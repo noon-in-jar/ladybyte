@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.24)
+project(first_app LANGUAGES CXX)
+add_subdirectory(../../.. ladybyte-build)
+add_executable(first_app main.cpp)
+target_link_libraries(first_app PRIVATE ladybyte)

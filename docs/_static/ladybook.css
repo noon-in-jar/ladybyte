@@ -1,0 +1,18 @@
+@font-face {
+  font-family: Chewy;
+  src: url("Chewy-Regular.ttf") format("truetype");
+  font-display: swap;
+}
+.sidebar-logo { max-width: 6rem; }
+.sidebar-brand-text { text-align: center; overflow-wrap: anywhere; }
+article { line-height: 1.65; }
+article h1 { border-bottom: 3px solid #9B7CFF; padding-bottom: .35em; }
+.hero {
+  background: #0B0816;
+  color: #FFF7EE;
+  padding: clamp(1rem, 5vw, 2rem);
+  border-left: .4rem solid #FF4D87;
+  border-radius: .5rem;
+}
+.hero strong { color: #5FFFD1; font: 2rem Chewy, sans-serif; }
+.admonition.planned { border-left-color: #9B7CFF; }
