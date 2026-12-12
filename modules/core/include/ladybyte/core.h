@@ -20,3 +20,5 @@ namespace ladybyte {
 
 	} // namespace core
 } // namespace ladybyte
+
+#include <ladybyte/core/system.h>

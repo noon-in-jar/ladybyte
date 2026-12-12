@@ -18,6 +18,38 @@ The string describes the linked library. It does not query Git at runtime
 or identify the host platform. See [platform coverage](../platforms/index.md).
 ```
 
+### System information
+
+`buildInfo()` identifies the linked Core target and CMake compiler ID and
+version. Architecture and pointer width describe the binary, including
+when it runs under emulation. The returned string views have static lifetime.
+
+```cpp
+#include <ladybyte/core.h>
+
+auto build = ladybyte::core::buildInfo();
+auto cpu = ladybyte::core::cpuInfo();
+auto ram = ladybyte::core::memoryInfo();
+auto disk = ladybyte::core::storageInfo("."); // defaults to the current directory
+```
+
+CPU name, physical core count and logical processor count are optional.
+Logical processors describe hardware concurrency, not a speed measurement
+or a guarantee of how many threads the scheduler will run. Linux and
+Android use procfs and sysfs where accessible.
+
+Call `memoryInfo()` again to refresh the snapshot. Total and available RAM
+are optional byte counts. Windows reports available physical memory,
+Linux and Android report MemAvailable, and Apple platforms estimate
+available RAM from free and inactive pages. These are system figures
+and may exceed application or container limits.
+
+Pass an existing path to query its filesystem. The returned optional
+contains capacity, free bytes and bytes available to the caller
+(`available`). A failed query returns `std::nullopt`. Web builds report
+logical concurrency when exposed by the browser and leave CPU model,
+physical core count, host RAM and disk space unknown.
+
 ## Platform and windowing
 
 Include `<ladybyte/app/window.h>` and link `ladybyte::platform`. Construct a
