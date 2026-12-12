@@ -10,6 +10,7 @@ Without Git metadata the build falls back to `0.0.0`.
 
 ## Unreleased changes
 
+- App adds native windows and mobile and browser surface integration.
 - Core exposes the compiled version. The UI archive contains no public operations.
 - Ladybook adds a generated C++ reference and a compiled CMake example.
 
@@ -26,18 +27,17 @@ Record breaking changes here with the affected versions and replacement steps.
 :class: planned
 
 These are goals for future documentation. They have no committed release dates
-or available CMake targets beyond the existing UI placeholder.
+for the capabilities below.
 ```
 
 | Goal | Capabilities needed |
 | --- | --- |
-| First native window | Platform window creation, Runtime lifecycle, Input events and shutdown |
+| Interactive window | Runtime lifecycle and Input events |
 | First 2D game | Mathematics, Graphics backend selection, shapes, sprite drawing and a 2D scene |
 | Load assets and play sound | Resources and virtual filesystem, Audio playback and lifetime management |
 | First 3D scene | 3D transforms, camera and supported rendering path |
 | Interactive tools | UI controls and Scripting integration |
 
 ```{warning}
-There is currently no rendering backend. A successful library build cannot
-open a window or draw a frame through LadyByte.
+There is currently no rendering backend. Opening a window does not create a graphics context.
 ```

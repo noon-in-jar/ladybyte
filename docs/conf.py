@@ -6,7 +6,7 @@ author = "Noon in Jar"
 copyright = "2026, Noon in Jar"
 build = Path(__file__).parent / "_build"
 build.mkdir(exist_ok=True)
-subprocess.run(["cmake", "-P", "../../cmake/Version.cmake"], cwd=build, check=True)
+subprocess.run(["cmake", "-P", "../../cmake/modules/Version.cmake"], cwd=build, check=True)
 version = release = (build / "version.txt").read_text().strip()
 extensions = ["myst_parser", "breathe", "sphinx.ext.graphviz"]
 exclude_patterns = ["README.md", ".venv", "_build"]

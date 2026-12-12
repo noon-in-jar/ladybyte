@@ -1,0 +1,11 @@
+function(ladybyte_module name)
+    set(target ladybyte-${name})
+    add_library(${target} STATIC ${ARGN})
+    add_library(ladybyte::${name} ALIAS ${target})
+    target_compile_features(${target} PUBLIC cxx_std_23)
+    target_include_directories(${target} PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
+    set_target_properties(${target} PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+    add_dependencies(${target} ladybyte-version)
+    target_link_libraries(ladybyte INTERFACE ladybyte::${name})
+endfunction()

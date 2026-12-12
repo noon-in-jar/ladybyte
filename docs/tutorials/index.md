@@ -1,14 +1,10 @@
 # Your first native application
 
-Use a console program to check that the headers and linked library agree.
-The umbrella header exposes {cpp:func}`ladybyte::core::version`.
-Pass the returned string directly to the standard output function.
+## Check the linked version
 
 ```{literalinclude} ../getting-started/example/main.cpp
 :language: cpp
 ```
-
-From the repository root run the following with a single-configuration generator.
 
 ```sh
 cmake -S docs/getting-started/example -B build/first
@@ -16,14 +12,28 @@ cmake --build build/first
 ./build/first/first_app
 ```
 
-For Visual Studio build with `--config Release` and run
-`build\first\Release\first_app.exe`. Compare the output with
-`build/first/ladybyte-build/version.txt`. If they differ, rebuild and
-check that you ran the executable from the same configuration.
+Compare {cpp:func}`ladybyte::core::version` with
+`build/first/ladybyte-build/version.txt`.
 
-```{admonition} Planned · First window and game
-:class: planned
+## Open a desktop window
 
-The console example needs no display. A window, input loop and renderer
-are still [roadmap items](../releases/index.md).
+Install the [platform prerequisites](../platforms/index.md), then run these
+commands from the repository root with a single-configuration generator.
+
+```sh
+cmake -S . -B build -DLADYBYTE_WINDOW_EXAMPLE=ON -DBUILD_TESTING=OFF
+cmake --build build --target ladybyte-window
+./build/ladybyte-window
 ```
+
+For Visual Studio add `--config Release` and run `build\Release\ladybyte-window.exe`.
+
+```{literalinclude} ../../examples/hello-window/main.cpp
+:language: cpp
+```
+
+{cpp:func}`ladybyte::app::Window::open` returns false if creation fails.
+Check for a running display server and a compiled backend on Linux.
+The example pumps events until the window closes and sleeps between polls
+to avoid busy waiting. The window starts blank. Use a host callback on
+mobile and Web instead of this desktop loop.

@@ -1,6 +1,7 @@
 # Getting started
 
 Install Git, CMake 3.24 or newer (including 4.x), and a compiler with C++23 support.
+Check the [window dependencies](../platforms/index.md) or disable them with `-DLADYBYTE_WINDOWING=OFF`.
 From the repository root, build the static libraries without downloading test dependencies.
 
 ```sh
@@ -26,5 +27,5 @@ file to the LadyByte checkout. Keep a separate binary directory such as
 and the C++23 requirement. There is no install rule or exported package yet.
 
 ```{tip}
-Link `ladybyte-core` alone if you only need version information.
+Link `ladybyte::core` alone if you only need version information.
 ```

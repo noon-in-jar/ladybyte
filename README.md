@@ -5,13 +5,14 @@
 [Ladybook — The official LadyByte documentation](docs/index.md) · [Build locally](docs/README.md)
 
 LadyByte is a collection of C++23 static libraries. Core exposes the build
-version and UI is a placeholder. Link either CMake target individually or use
-`ladybyte` to link both.
+version, Platform provides native windows and UI is a placeholder. Link a module
+individually or use `ladybyte::ladybyte` to link all enabled modules.
 
 | Module | CMake target | Archive on macOS and Linux |
 | --- | --- | --- |
-| <img src="branding/modules/core.svg" width="32" alt=""> Core | `ladybyte-core` | `libladybyte-core.a` |
-| <img src="branding/modules/ui.svg" width="32" alt=""> UI | `ladybyte-ui` | `libladybyte-ui.a` |
+| <img src="branding/modules/core.svg" width="32" alt=""> Core | `ladybyte::core` | `libladybyte-core.a` |
+| Platform | `ladybyte::platform` (also `ladybyte::app`) | `libladybyte-app.a` |
+| <img src="branding/modules/ui.svg" width="32" alt=""> UI | `ladybyte::ui` | `libladybyte-ui.a` |
 
 In future API documentation, the [module icons](branding/modules/) beside
 each function will show which modules it uses.
@@ -20,9 +21,23 @@ Include `<ladybyte.h>` for all modules or a single header such as
 `<ladybyte/core.h>`. Call `ladybyte::core::version()` to read the version
 of the linked Core library.
 
+## Repository layout
+
+Each active module owns its headers, sources and CMake target under
+`modules/`. The umbrella header is `modules/include/ladybyte.h`.
+Native implementations live under `modules/platform/src/`. Tests live in
+`tests/`. Directories containing only `.gitkeep` reserve space for future work.
+
 ## Build and test
 
-Use CMake 3.24 or newer and a C++23 compiler.
+Use `cmake --preset debug`, `cmake --build --preset debug` and
+`ctest --preset debug` to build and test in `build/debug`.
+The `release` configure and build presets omit tests by default.
+
+Use CMake 3.24 or newer and a C++23 compiler. On Linux install X11 or
+Wayland development files (see [platforms](docs/platforms/index.md)).
+Disable windowing with `-DLADYBYTE_WINDOWING=OFF` for headless builds.
+Enable `-DLADYBYTE_WINDOW_EXAMPLE=ON` to build the [desktop example](examples/hello-window/main.cpp).
 
 ```sh
 cmake -S . -B build

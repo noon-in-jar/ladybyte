@@ -4,14 +4,16 @@ Arrows point from each consumer to its dependency. The dashed edge
 marks a build ordering constraint.
 
 ```{graphviz}
-:alt: The application links both archives through ladybyte. Both depend on version generation. Only Core reads the generated header.
+:alt: The application links the enabled archives through ladybyte. All depend on version generation. Only Core reads the generated header.
 
 digraph dependencies {
   bgcolor="transparent"
   node [shape=box style="rounded,filled" fillcolor="#FFF7EE" color="#9B7CFF" fontname="Helvetica"]
   edge [color="#9373e7"]
   Application -> ladybyte
-  ladybyte -> {"ladybyte-core" "ladybyte-ui"}
+  ladybyte -> {"ladybyte-core" "ladybyte-ui" "ladybyte-app"}
+  "ladybyte-app" -> "ladybyte-version" [style=dashed]
+  "ladybyte-app" -> "Native window APIs"
   "ladybyte-core" -> "ladybyte_version.h" -> "ladybyte-version"
   "ladybyte-ui" -> "ladybyte-version" [style=dashed]
 }
@@ -19,15 +21,14 @@ digraph dependencies {
 
 ## Public boundary and lifetime
 
-Consumers compile against `include/`. The sources in `src/` and the generated
+Consumers compile against each module’s `include/` directory. Its `src/` tree and the generated
 header in the binary tree are implementation details. CMake runs
-`cmake/Version.cmake` at configure time and again during builds.
+`cmake/modules/Version.cmake` at configure time and again during builds.
 Only Core gets the private generated include path.
 
 {cpp:func}`ladybyte::core::version` returns borrowed static storage.
-There is no engine instance, worker thread, event loop or shutdown order
-to manage. Future modules should define thread affinity and ownership
-before exposing handles.
+Platform owns a private surface per window. The caller pumps desktop events on the main thread.
+Mobile and browser hosts supply their own event loops.
 
 ```{toctree}
 :caption: Decision records

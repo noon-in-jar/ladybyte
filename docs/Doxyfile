@@ -1,10 +1,10 @@
 PROJECT_NAME = LadyByte
 OUTPUT_DIRECTORY = _build
-INPUT = ../include
+INPUT = ../modules/include ../modules/core/include ../modules/platform/include ../modules/ui/include
 RECURSIVE = YES
 FILE_PATTERNS = *.h *.hpp *.hh *.hxx
 EXCLUDE_PATTERNS = */private/* */detail/* */internal/* */third_party/* */vendor/* */generated/* */build/* */_build/*
-STRIP_FROM_PATH = ../include
+STRIP_FROM_PATH = ../modules/include ../modules/core/include ../modules/platform/include ../modules/ui/include
 EXTRACT_ALL = YES
 EXTRACT_PRIVATE = NO
 WARN_IF_UNDOCUMENTED = NO

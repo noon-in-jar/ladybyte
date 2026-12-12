@@ -2,8 +2,10 @@
 
 Start with the [build prerequisites](../getting-started/index.md).
 Follow the existing four-space indentation and nested module namespaces.
-Keep declarations in `include/ladybyte/`, definitions in `src/` and update
-`include/ladybyte.h` when adding a public header. Keep generated headers private.
+Keep declarations in `modules/<name>/include/ladybyte/` and definitions in
+`modules/<name>/src/`. Register the module with `ladybyte_module` in its
+CMakeLists.txt and add its subdirectory to the root build. Update
+`modules/include/ladybyte.h` and the public include paths in `docs/Doxyfile`. Keep generated headers private.
 
 ## Run the tests
 
@@ -16,7 +18,7 @@ ctest --test-dir build --output-on-failure
 Install Catch2 3 locally for offline builds. Otherwise CMake fetches v3.8.1
 using Git. The smoke tests check language mode and a nonempty version.
 
-```{literalinclude} ../../testing/smoke.cpp
+```{literalinclude} ../../tests/smoke.cpp
 :language: cpp
 :start-at: TEST_CASE("Core
 ```

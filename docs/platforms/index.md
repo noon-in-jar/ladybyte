@@ -1,17 +1,62 @@
-# Platform support
+# Native window platforms
 
-The current CMake files build the same Core and UI sources on every host.
-There is no declared platform support matrix or platform abstraction.
-A successful console build only verifies that toolchain and configuration.
+Include `<ladybyte/app/window.h>` and link `ladybyte::platform` or `ladybyte::ladybyte`.
+Use the [desktop example](../tutorials/index.md) on Windows, macOS and Linux.
+All window calls, including destruction, belong on the main thread.
+The library creates a blank surface. Rendering and input APIs are still planned.
 
-| Target | Current scope |
-| --- | --- |
-| macOS | The console example builds with AppleClang 21. No app bundle target. |
-| Linux | The documentation workflow compiles the example on Ubuntu. No window system integration. |
-| Windows | The smoke test checks `_MSVC_LANG` on MSVC. No native window backend. |
-| Web | No browser entry point or web packaging configuration. |
-| Android | No application project or device lifecycle integration. |
-| iOS | No application target or deployment configuration. |
+## Windows and macOS
 
-For a new port, report the OS, compiler, CMake generator and
-[smoke test results](../contributing/index.md) separately from any graphics tests.
+Windows uses the wide Win32 API and User32. macOS uses Objective-C++ with
+ARC and the system AppKit and Foundation libraries. CMake links the native
+dependencies. Dimensions request a fixed client area in Win32 window units
+or macOS points. The desktop event pump services the calling thread.
+
+## Linux
+
+For both backends on Debian or Ubuntu, install the development packages.
+
+```sh
+sudo apt install pkg-config libx11-dev libwayland-dev wayland-protocols
+```
+
+Wayland requires a C compiler and `wayland-scanner` for stable xdg-shell
+bindings. The client maps its first frame with a shared memory buffer.
+There are no client-side title bars. Use the compositor's close shortcut
+if it supplies no decorations. X11 uses Xlib and the window manager's
+delete protocol.
+
+Automatic selection tries Wayland first, then X11. To require a backend
+at runtime set `config.backend` to `WindowBackend::Wayland` or
+`WindowBackend::X11`. To build just one, disable the other with
+`-DLADYBYTE_X11=OFF` or `-DLADYBYTE_WAYLAND=OFF`. At least one development
+package must be detected when windowing is enabled.
+
+## Android
+
+Use the Android NDK CMake toolchain. The activity creates and owns the
+surface. In `ANativeActivityCallbacks::onNativeWindowCreated`, pass the
+callback's `ANativeWindow*` as `config.host` and call `window.open(config)`.
+LadyByte acquires one reference. Keep the Window in activity state and call
+`window.close()` in `onNativeWindowDestroyed` before returning. Reopen on
+the next creation callback. Polling dimensions cannot replace these callbacks.
+
+## iOS
+
+Build for iOS 13 or later with Xcode. From an Objective-C++ scene delegate,
+pass `(__bridge void*)windowScene` as `config.host` when connecting a
+`UIWindowScene`. LadyByte creates a UIWindow with an empty root controller.
+Retain the C++ Window for the scene lifetime and close it when disconnecting.
+Both mobile platforms use host sizing and ignore the requested title.
+
+## Web with Emscripten
+
+Configure with `emcmake cmake -S . -B build/web -DBUILD_TESTING=OFF`.
+Supply an existing HTML canvas matching `config.canvas` (default `#canvas`).
+Opening sets the document title and canvas backing dimensions. Closing leaves
+the host element in the DOM. Keep the Window alive between browser animation
+frames and call `poll()` from a frame callback. A blocking loop prevents
+browser events.
+
+Mobile and browser applications supply their own entry points, packaging
+and event loops. The repository builds libraries for these hosts.

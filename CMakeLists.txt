@@ -5,28 +5,40 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-include(cmake/Version.cmake)
+include(cmake/modules/Version.cmake)
 message(STATUS "LadyByte ${LADYBYTE_VERSION}")
 add_custom_target(ladybyte-version ALL
-    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Version.cmake"
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules/Version.cmake"
     BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/version.txt"
                "${CMAKE_CURRENT_BINARY_DIR}/generated/ladybyte_version.h"
     VERBATIM)
 
 add_library(ladybyte INTERFACE)
-foreach(module IN ITEMS core ui)
-    add_library(ladybyte-${module} STATIC src/${module}.cpp)
-    target_compile_features(ladybyte-${module} PUBLIC cxx_std_23)
-    target_include_directories(ladybyte-${module} PUBLIC
-        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
-    add_dependencies(ladybyte-${module} ladybyte-version)
-    target_link_libraries(ladybyte INTERFACE ladybyte-${module})
-endforeach()
-target_include_directories(ladybyte-core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+add_library(ladybyte::ladybyte ALIAS ladybyte)
+option(LADYBYTE_WINDOWING "Build the native window module" ON)
+target_include_directories(ladybyte INTERFACE
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/modules/include>")
+
+include(cmake/modules/LadyByteModule.cmake)
+add_subdirectory(modules/core)
+add_subdirectory(modules/ui)
+if(LADYBYTE_WINDOWING)
+    add_subdirectory(modules/platform)
+endif()
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)
     if(BUILD_TESTING)
-        add_subdirectory(testing)
+        add_subdirectory(tests)
     endif()
+endif()
+
+option(LADYBYTE_WINDOW_EXAMPLE "Build desktop window example and display check" OFF)
+if(LADYBYTE_WINDOW_EXAMPLE)
+    if(NOT TARGET ladybyte-app)
+        message(FATAL_ERROR "The window example requires LADYBYTE_WINDOWING")
+    endif()
+    add_subdirectory(examples/hello-window)
+    add_executable(ladybyte-display-check tests/window_display.cpp)
+    target_link_libraries(ladybyte-display-check PRIVATE ladybyte::app)
 endif()
