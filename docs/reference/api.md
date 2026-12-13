@@ -314,9 +314,10 @@ See the [memory guide](../modules/memory.md) for usage examples.
 ```
 
 ```{doxygenclass} ladybyte::core::memory::Resources
-:members:
-:undoc-members:
 ```
+
+`Resources<T>` accepts a LadyByte allocator and exposes the operations of
+`core::HandleMap<T>` for creating, looking up and erasing resources.
 
 ```{doxygenclass} ladybyte::core::memory::Temporary
 :members:

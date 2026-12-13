@@ -4,6 +4,10 @@
 #define NDEBUG
 #endif
 
+#ifdef _MSC_VER
+#include <stdlib.h>
+#endif
+
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/diagnostics/emergency.h>
 
@@ -23,6 +27,9 @@ namespace {
 } // namespace
 
 int main(int argc, char **argv) {
+#ifdef _MSC_VER
+	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+#endif
 	if (argc != 2)
 		return 1;
 

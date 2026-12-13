@@ -12,9 +12,10 @@ namespace {
 
 	struct Resource : std::pmr::memory_resource {
 		bool fail{};
+		Size failSize{};
 
 		void *do_allocate(Size bytes, Size alignment) override {
-			if (fail)
+			if (fail || (failSize && bytes == failSize))
 				throw std::bad_alloc();
 			return std::pmr::new_delete_resource()->allocate(bytes, alignment);
 		}
@@ -71,9 +72,11 @@ TEST_CASE(
 	REQUIRE(queue.publish({std::string{"full"}}) == Publication::Full);
 	REQUIRE(queue.take(0).empty());
 
-	resource.fail = true;
+	// Target the event buffer. MSVC Debug also allocates iterator bookkeeping
+	// when constructing an empty vector, inside its noexcept constructor.
+	resource.failSize = sizeof(Message);
 	REQUIRE_THROWS_AS(queue.take(1), std::bad_alloc);
-	resource.fail = false;
+	resource.failSize = 0;
 	queue.shutdown();
 	REQUIRE(queue.wait(0ns));
 	auto batch = queue.take(1);

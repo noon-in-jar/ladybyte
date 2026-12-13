@@ -19,4 +19,4 @@ jobs:
       - uses: actions/checkout@v6
       - run: cmake --preset ${{ matrix.preset }} -DLADYBYTE_WINDOWING=OFF
       - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
-      - run: ctest --preset ${{ matrix.preset }}
+      - run: ctest --preset ${{ matrix.preset }} --timeout 120
