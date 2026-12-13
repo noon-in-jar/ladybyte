@@ -97,7 +97,7 @@ Arrows indicate allowed dependency direction between groups, not mandatory links
 | Module | Responsibility | Scope |
 | --- | --- | --- |
 | `core` | Memory, diagnostics, generic events, system information, I/O, time, threading, foundational utilities | Foundation |
-| `math` | Vectors, matrices, transforms, geometry, numerical utilities | Foundation; introduce as needed |
+| `math` | Vectors, matrices, transforms, geometry, numerical utilities | Foundation |
 | `graphics` | Colors, pixel formats, pixel buffers and shared graphics data types | Foundation |
 | `platform` | Native window handles, display enumeration, event collection, clipboard and native presentation surfaces | Shared runtime |
 | `app` | Application lifecycle, event routing, window management, input state and run-loop orchestration | Shared runtime |
@@ -123,7 +123,7 @@ The following table defines the initial permitted Ladybyte dependencies for the 
 | Module | Permitted direct Ladybyte dependencies |
 | --- | --- |
 | `core` | None |
-| `math` | `core` |
+| `math` | `core` permitted. No current dependency. |
 | `graphics` | `core`, `math` |
 | `platform` | `core`, `math`, `graphics` |
 | `app` | `core`, `math`, `graphics`, `platform` |
@@ -237,6 +237,18 @@ dependency on another Ladybyte module.
 
 See the [Ladybook migration notes](docs/modules/index.md#core-migration)
 for the previous spellings and include paths.
+
+### 4.2 Math layout
+
+Math exposes `<ladybyte/math.h>` and focused headers under
+`<ladybyte/math/>` in the `ladybyte::math` namespace. The `ladybyte::math`
+CMake target and installed `math` component can be consumed independently.
+Its GLM 1.0.3 dependency is header-only and confined to implementation
+translation units. Public vectors, matrices, quaternions, transforms, and
+geometry own their data. Matrix-valued composition preserves shear.
+
+See [Ladybook Mathematics](docs/modules/math.md) for indexing, coordinates,
+rotation order, precision, and checked-operation contracts.
 
 ## 5. Native platform architecture
 
@@ -475,6 +487,7 @@ Representative build profiles are Core-only, headless Text, standalone CPU Canva
 Each external library must have a single dependency-resolution owner. Use installed or toolchain-provided packages where appropriate, with reproducible pinned acquisition as a fallback when supported. Do not manually vendor third-party source into the repository. Network-dependent acquisition must have a documented offline/pre-provisioned alternative.
 
 - spdlog belongs to the Core logging implementation.
+- GLM 1.0.3 belongs to the Math implementation. Its license notice is installed with Math.
 - Pango and HarfBuzz belong to Text implementation.
 - Cairo may be shared by Canvas, Image, and Text adapters, but its dependency resolution must not belong exclusively to any one of those modules.
 

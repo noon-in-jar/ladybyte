@@ -14,3 +14,6 @@
 #ifdef LADYBYTE_HAS_UI
 #include <ladybyte/ui.h>
 #endif
+#ifdef LADYBYTE_HAS_MATH
+#include <ladybyte/math.h>
+#endif

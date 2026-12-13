@@ -93,3 +93,29 @@ foreach(mode assert panic default)
         "-Dprogram=$<TARGET_FILE:ladybyte-assert-debug>" "-Dmode=${mode}"
         "-Dexpected=${expected}" -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/core/AssertionFailure.cmake")
 endforeach()
+
+if(TARGET ladybyte-math)
+    add_executable(ladybyte-math-tests unit/math/test_math.cpp)
+    target_link_libraries(ladybyte-math-tests PRIVATE ladybyte::math Catch2::Catch2WithMain)
+    catch_discover_tests(ladybyte-math-tests)
+
+    if(NOT CMAKE_CROSSCOMPILING)
+        include(GNUInstallDirs)
+        add_test(NAME math-installed-consumer
+            COMMAND "${CMAKE_COMMAND}"
+                "-Droot_build=${PROJECT_BINARY_DIR}"
+                "-Dconsumer_source=${CMAKE_CURRENT_SOURCE_DIR}/consumer/math"
+                "-Dconsumer_work=${CMAKE_CURRENT_BINARY_DIR}/math-consumer/$<CONFIG>"
+                "-Dpackage_path=${CMAKE_INSTALL_LIBDIR}/cmake/ladybyte"
+                "-Dinstall_bindir=${CMAKE_INSTALL_BINDIR}"
+                "-Dgenerator=${CMAKE_GENERATOR}"
+                "-Dgenerator_platform=${CMAKE_GENERATOR_PLATFORM}"
+                "-Dgenerator_toolset=${CMAKE_GENERATOR_TOOLSET}"
+                "-Dosx_architectures=${CMAKE_OSX_ARCHITECTURES}"
+                "-Dcompiler=${CMAKE_CXX_COMPILER}"
+                "-Dconfig=$<CONFIG>"
+                "-Dsanitizers=${LADYBYTE_SANITIZERS}"
+                "-Dctest=${CMAKE_CTEST_COMMAND}"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/consumer/math/run_installed.cmake")
+    endif()
+endif()

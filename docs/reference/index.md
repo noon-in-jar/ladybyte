@@ -8,6 +8,8 @@ api
 
 | Setting | Effect |
 | --- | --- |
+| `LADYBYTE_MATH` | Build and export the [Math module](../modules/math.md). On by default outside Core-only builds. |
+| `BUILD_SHARED_LIBS` | Select shared linkage for Math. Math is static by default. |
 | `LADYBYTE_TEXT` | Build standalone typography. Off by default and included automatically with UI. |
 | `LADYBYTE_UI` | Enable the CPU drawing and widget library. Off by default. |
 | `LADYBYTE_WINDOWING` | Build and link App by default. Disable to omit native dependencies. |
@@ -26,7 +28,7 @@ The Core CMake target propagates `LADYBYTE_ENABLE_PROFILING` and the allocator
 configuration reflected in `LADYBYTE_ENABLE_MEMORY_TRACKING`.
 
 Use `ladybyte::ladybyte` in `target_link_libraries` to link all enabled modules,
-or select `ladybyte::core`, `ladybyte::text`, `ladybyte::ui` and `ladybyte::app` individually.
+or select `ladybyte::core`, `ladybyte::math`, `ladybyte::text`, `ladybyte::ui` and `ladybyte::app` individually.
 Both `ladybyte::platform` and its compatibility name `ladybyte::app` select the
 same window library, which supports headless windows even with native windowing disabled. These aliases preserve
 the original build target names. Build one archive with

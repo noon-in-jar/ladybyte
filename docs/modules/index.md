@@ -115,6 +115,7 @@ layout and widget callbacks.
 memory
 logging
 events
+math
 ```
 
 

@@ -1,6 +1,10 @@
 function(ladybyte_module name)
     set(target ladybyte-${name})
-    add_library(${target} STATIC ${ARGN})
+    cmake_parse_arguments(PARSE_ARGV 1 module "" "TYPE" "")
+    if(NOT module_TYPE)
+        set(module_TYPE STATIC)
+    endif()
+    add_library(${target} ${module_TYPE} ${module_UNPARSED_ARGUMENTS})
     add_library(ladybyte::${name} ALIAS ${target})
     target_compile_features(${target} PUBLIC cxx_std_23)
     target_include_directories(${target} PUBLIC
