@@ -23,8 +23,10 @@ if(PROJECT_IS_TOP_LEVEL)
     install(TARGETS ladybyte-core EXPORT LadybyteCore
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-    install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        PATTERN "detail" EXCLUDE)
     install(EXPORT LadybyteCore NAMESPACE ladybyte:: DESTINATION "${package_dir}")
     install(FILES "${PROJECT_SOURCE_DIR}/cmake/packaging/ladybyteConfig.cmake"
         DESTINATION "${package_dir}")
 endif()
+target_sources(ladybyte-core PRIVATE src/events.cpp)

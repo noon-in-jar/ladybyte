@@ -1,18 +1,244 @@
-#include "surface.h"
+#include <ladybyte/app/detail/keys.h>
+#include <ladybyte/app/detail/surface.h>
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
+
+#include <imm.h>
+#include <windowsx.h>
 
 namespace ladybyte::app::detail {
 
+	struct MessageWaiter final : Waiter {
+		HANDLE signal = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+		~MessageWaiter() {
+			if (signal)
+				CloseHandle(signal);
+		}
+		void wake() noexcept override {
+			SetEvent(signal);
+		}
+		bool wait(Nanoseconds timeout, std::span<Surface *>) override {
+			auto ms =
+				std::chrono::ceil<std::chrono::milliseconds>(timeout).count();
+			return MsgWaitForMultipleObjectsEx(
+					   1, &signal,
+					   static_cast<DWORD>(
+						   std::min<long long>(ms, INFINITE - 1)),
+					   QS_ALLINPUT, MWMO_INPUTAVAILABLE) != WAIT_FAILED;
+		}
+	};
+	std::shared_ptr<Waiter> createWaiter() {
+		auto w = std::make_shared<MessageWaiter>();
+		return w->signal ? w : nullptr;
+	}
+	static std::string utf8(std::wstring_view text) {
+		int size =
+			WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()),
+								nullptr, 0, nullptr, nullptr);
+		std::string value(size, '\0');
+		WideCharToMultiByte(CP_UTF8, 0, text.data(), int(text.size()),
+							value.data(), size, nullptr, nullptr);
+		return value;
+	}
 	struct Win32Surface final : Surface {
 		Win32Surface() : Surface(WindowBackend::Win32) {
 		}
-		HWND handle = nullptr;
+		HWND				   handle = nullptr;
+		bool				   raw{};
+		static inline unsigned registrations{};
 		~Win32Surface() override {
+			if (raw && !--registrations) {
+				RAWINPUTDEVICE remove{1, 2, RIDEV_REMOVE, nullptr};
+				RegisterRawInputDevices(&remove, 1, sizeof(remove));
+			}
 			if (handle)
 				DestroyWindow(handle);
 		}
 
+		double		 scale = 1;
+		std::wstring pending;
+		bool		 composing{}, tracking{};
+		void		 attached() override {
+			scale = GetDpiForWindow(handle) / 96.;
+			emit(WindowScaleChanged{scale});
+			if (GetFocus() == handle)
+				emit(WindowFocused{});
+			RECT r{};
+			GetClientRect(handle, &r);
+			resize(r.right, r.bottom);
+		}
+		void resize(int w, int h) {
+			emit(WindowResized{int(w / scale), int(h / scale)});
+			emit(FramebufferResized{w, h});
+		}
+		bool translate(HWND hwnd, UINT m, WPARAM w, LPARAM l) {
+			Point p{GET_X_LPARAM(l) / scale, GET_Y_LPARAM(l) / scale};
+			switch (m) {
+				case WM_INPUT: {
+					if (!raw)
+						break;
+					RAWINPUT packet{};
+					UINT	 bytes = sizeof(packet);
+					if (GetRawInputData(reinterpret_cast<HRAWINPUT>(l),
+										RID_INPUT, &packet, &bytes,
+										sizeof(RAWINPUTHEADER)) == bytes &&
+						packet.header.dwType == RIM_TYPEMOUSE &&
+						!(packet.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
+						auto &mouse = packet.data.mouse;
+						emit(
+							MouseMoved{
+								{},
+								{double(mouse.lLastX), double(mouse.lLastY)},
+								true},
+							reinterpret_cast<uintptr_t>(packet.header.hDevice));
+					}
+					break;
+				}
+				case WM_CLOSE:
+					return requestClose();
+				case WM_ACTIVATEAPP:
+					if (w)
+						emit(ApplicationActivated{});
+					else
+						emit(ApplicationDeactivated{});
+					break;
+				case WM_SETFOCUS:
+					emit(WindowFocused{});
+					break;
+				case WM_KILLFOCUS:
+					pending.clear();
+					emit(WindowUnfocused{});
+					break;
+				case WM_CAPTURECHANGED:
+					emit(MouseCaptureLost{}, 1);
+					break;
+				case WM_MOVE:
+					emit(WindowMoved{int(p.x), int(p.y)});
+					break;
+				case WM_SIZE:
+					if (w == SIZE_MINIMIZED)
+						emit(WindowMinimized{});
+					else if (w == SIZE_MAXIMIZED)
+						emit(WindowMaximized{});
+					else
+						emit(WindowRestored{});
+					resize(LOWORD(l), HIWORD(l));
+					break;
+				case WM_DPICHANGED: {
+					scale = HIWORD(w) / 96.;
+					emit(WindowScaleChanged{scale});
+					auto r = reinterpret_cast<RECT *>(l);
+					SetWindowPos(hwnd, nullptr, r->left, r->top,
+								 r->right - r->left, r->bottom - r->top,
+								 SWP_NOZORDER | SWP_NOACTIVATE);
+					return true;
+				}
+				case WM_INPUTLANGCHANGE:
+					emit(KeyboardLayoutChanged{});
+					break;
+				case WM_KEYDOWN:
+				case WM_KEYUP:
+				case WM_SYSKEYDOWN:
+				case WM_SYSKEYUP: {
+					unsigned code = (l >> 16) & 511, logical = unsigned(w);
+					unsigned mods = (GetKeyState(VK_SHIFT) < 0) |
+									((GetKeyState(VK_CONTROL) < 0) << 1) |
+									((GetKeyState(VK_MENU) < 0) << 2);
+					if (m == WM_KEYUP || m == WM_SYSKEYUP)
+						emit(KeyReleased{scanPosition(code), logical, mods});
+					else if (l & (1u << 30))
+						emit(KeyRepeated{scanPosition(code), logical, mods});
+					else
+						emit(KeyPressed{scanPosition(code), logical, mods});
+					break;
+				}
+				case WM_CHAR:
+					if (w < 32)
+						break;
+					pending += wchar_t(w);
+					if (w >= 0xd800 && w <= 0xdbff && pending.size() == 1)
+						return true;
+					emit(TextInput{utf8(pending)});
+					pending.clear();
+					return true;
+				case WM_IME_STARTCOMPOSITION:
+					composing = true;
+					emit(TextCompositionStarted{});
+					break;
+				case WM_IME_COMPOSITION: {
+					auto im = ImmGetContext(hwnd);
+					if (im) {
+						if (l & GCS_COMPSTR) {
+							auto n = ImmGetCompositionStringW(im, GCS_COMPSTR,
+															  nullptr, 0);
+							if (n >= 0) {
+								std::wstring str(n / sizeof(wchar_t), 0);
+								if (ImmGetCompositionStringW(
+										im, GCS_COMPSTR, str.data(), n) >= 0)
+									emit(TextCompositionUpdated{utf8(str)});
+							}
+						}
+						if (l & GCS_RESULTSTR) {
+							emit(TextCompositionEnded{});
+							composing = false;
+						}
+						ImmReleaseContext(hwnd, im);
+					}
+					break;
+				}
+				case WM_IME_ENDCOMPOSITION:
+					if (composing)
+						emit(TextCompositionCancelled{});
+					composing = false;
+					break;
+				case WM_MOUSEMOVE:
+					if (!tracking) {
+						TRACKMOUSEEVENT t{sizeof(t), TME_LEAVE, hwnd, 0};
+						tracking = TrackMouseEvent(&t);
+						emit(MouseEntered{}, 1);
+					}
+					motion(p);
+					break;
+				case WM_MOUSELEAVE:
+					tracking = false;
+					previous.reset();
+					emit(MouseLeft{}, 1);
+					break;
+				case WM_LBUTTONDOWN:
+				case WM_MBUTTONDOWN:
+				case WM_RBUTTONDOWN:
+					SetCapture(hwnd);
+					emit(MouseButtonPressed{m == WM_LBUTTONDOWN ? Button::left
+											: m == WM_MBUTTONDOWN
+												? Button::middle
+												: Button::right,
+											p},
+						 1);
+					break;
+				case WM_LBUTTONUP:
+				case WM_MBUTTONUP:
+				case WM_RBUTTONUP:
+					emit(MouseButtonReleased{m == WM_LBUTTONUP ? Button::left
+											 : m == WM_MBUTTONUP
+												 ? Button::middle
+												 : Button::right,
+											 p},
+						 1);
+					if (!(w & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
+						ReleaseCapture();
+					break;
+				case WM_MOUSEWHEEL:
+				case WM_MOUSEHWHEEL: {
+					double d = GET_WHEEL_DELTA_WPARAM(w) / 120.;
+					emit(MouseScrolled{m == WM_MOUSEWHEEL ? Point{0, -d}
+														  : Point{d, 0}},
+						 1);
+					return true;
+				}
+			}
+			return false;
+		}
 		static LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM w,
 										  LPARAM l) {
 			if (message == WM_NCCREATE) {
@@ -26,6 +252,10 @@ namespace ladybyte::app::detail {
 				if (self)
 					self->handle = nullptr;
 			}
+			if (auto self = reinterpret_cast<Win32Surface *>(
+					GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+				self && self->sink && self->translate(hwnd, message, w, l))
+				return 0;
 			return DefWindowProcW(hwnd, message, w, l);
 		}
 
@@ -33,6 +263,10 @@ namespace ladybyte::app::detail {
 			MSG message;
 			while (handle && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
 				if (message.message == WM_QUIT) {
+					if (sink) {
+						emit(ApplicationQuitRequested{});
+						break;
+					}
 					PostQuitMessage(static_cast<int>(message.wParam));
 					return false;
 				}
@@ -66,7 +300,7 @@ namespace ladybyte::app::detail {
 		if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
 								 config.title.c_str(), -1, title.data(), count))
 			return {};
-		constexpr DWORD style = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+		constexpr DWORD style = WS_OVERLAPPEDWINDOW;
 		RECT			rect{0, 0, config.width, config.height};
 		if (!AdjustWindowRect(&rect, style, FALSE))
 			return {};
@@ -77,6 +311,13 @@ namespace ladybyte::app::detail {
 			nullptr, nullptr, instance, surface.get());
 		if (!surface->handle)
 			return {};
+		if (config.rawMouse) {
+			RAWINPUTDEVICE mouse{1, 2, 0, nullptr};
+			if (!RegisterRawInputDevices(&mouse, 1, sizeof(mouse)))
+				return {};
+			surface->raw = true;
+			++Win32Surface::registrations;
+		}
 		ShowWindow(surface->handle, SW_SHOW);
 		return surface;
 	}

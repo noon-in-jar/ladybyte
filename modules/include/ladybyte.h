@@ -4,8 +4,8 @@
  */
 #pragma once
 
-#if defined(LADYBYTE_HAS_WINDOWING)
-#include <ladybyte/app/window.h>
+#if defined(LADYBYTE_HAS_APP)
+#include <ladybyte/app/application.h>
 #endif
 #include <ladybyte/core.h>
 #include <ladybyte/ui.h>

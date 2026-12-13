@@ -1,32 +1,254 @@
-#include "surface.h"
+#include <ladybyte/app/detail/keys.h>
+#include <ladybyte/app/detail/surface.h>
+#include <android/choreographer.h>
+#include <android/configuration.h>
+#include <android/input.h>
+#include <android/looper.h>
+#include <android/native_activity.h>
 #include <android/native_window.h>
 
 namespace ladybyte::app::detail {
-
+// A posted choreographer callback cannot be withdrawn. Only a weak reference
+// crosses the callback boundary.
+#if __ANDROID_API__ >= 24
+	struct Frames final : FrameDriver {
+		using Callback = std::function<bool()>;
+		std::shared_ptr<Callback> callback;
+		static void				  tick(long, void *data) {
+			std::unique_ptr<std::weak_ptr<Callback>> ref(
+				static_cast<std::weak_ptr<Callback> *>(data));
+			if (auto fn = ref->lock(); fn && (*fn)())
+				AChoreographer_postFrameCallback(AChoreographer_getInstance(),
+												 tick, ref.release());
+		}
+	};
+#endif
+	std::unique_ptr<FrameDriver> schedule(std::function<bool()> fn) {
+#if __ANDROID_API__ >= 24
+		auto choreographer = AChoreographer_getInstance();
+		if (!choreographer)
+			return {};
+		auto frames		 = std::make_unique<Frames>();
+		frames->callback = std::make_shared<Frames::Callback>(std::move(fn));
+		AChoreographer_postFrameCallback(
+			choreographer, Frames::tick,
+			new std::weak_ptr<Frames::Callback>(frames->callback));
+		return frames;
+#else
+		return {};
+#endif
+	}
 	struct AndroidSurface final : Surface {
-		explicit AndroidSurface(ANativeWindow *host) :
-			Surface(WindowBackend::Android), window(host) {
-			ANativeWindow_acquire(window);
+		ANativeWindow			*window{};
+		ANativeActivity			*activity{};
+		ANativeActivityCallbacks saved{};
+		AInputQueue				*input{};
+		explicit AndroidSurface(ANativeWindow *host, ANativeActivity *a) :
+			Surface(WindowBackend::Android), window(host), activity(a) {
+			if (window)
+				ANativeWindow_acquire(window);
 		}
 		~AndroidSurface() override {
-			ANativeWindow_release(window);
+			if (input)
+				AInputQueue_detachLooper(input);
+			if (activity && activity->instance == this) {
+				*activity->callbacks = saved;
+				activity->instance	 = nullptr;
+			}
+			if (window)
+				ANativeWindow_release(window);
+		}
+		PlatformCapabilities features() const override {
+			auto caps	  = Surface::features();
+			caps.keyboard = caps.touch = caps.scale = activity != nullptr;
+			return caps;
+		}
+		bool available() const override {
+			return window != nullptr;
 		}
 		bool poll() override {
-			return ANativeWindow_getWidth(window) > 0 &&
-				   ANativeWindow_getHeight(window) > 0;
+			return activity || (window && ANativeWindow_getWidth(window) > 0 &&
+								ANativeWindow_getHeight(window) > 0);
 		}
-		ANativeWindow *window;
+		bool keyboardVisible(bool show) override {
+			if (!activity)
+				return false;
+			if (show)
+				ANativeActivity_showSoftInput(activity, 0);
+			else
+				ANativeActivity_hideSoftInput(activity, 0);
+			return true;
+		}
+		double scale = 1;
+		void   resize() {
+			if (activity) {
+				auto config = AConfiguration_new();
+				if (config) {
+					AConfiguration_fromAssetManager(config,
+													activity->assetManager);
+					int density = AConfiguration_getDensity(config);
+					AConfiguration_delete(config);
+					if (density > 0 && density < 0xfffe)
+						scale = density / 160.;
+					emit(WindowScaleChanged{scale});
+				}
+			}
+			if (!window)
+				return;
+			auto w = ANativeWindow_getWidth(window),
+				 h = ANativeWindow_getHeight(window);
+			emit(WindowResized{int(w / scale), int(h / scale)});
+			emit(SurfaceResized{w, h});
+		}
+		bool translate(AInputEvent *e) {
+			auto device = DeviceId(AInputEvent_getDeviceId(e));
+			if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY) {
+				unsigned key	  = AKeyEvent_getKeyCode(e),
+						 scan	  = AKeyEvent_getScanCode(e);
+				auto	 physical = scan ? scanPosition(scan) : 0x20000u + key;
+				unsigned meta	  = AKeyEvent_getMetaState(e);
+				unsigned mods	  = !!(meta & AMETA_SHIFT_ON) |
+									(!!(meta & AMETA_CTRL_ON) << 1) |
+									(!!(meta & AMETA_ALT_ON) << 2) |
+									(!!(meta & AMETA_META_ON) << 3);
+				if (AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_UP)
+					emit(KeyReleased{physical, key, mods}, device);
+				else if (AKeyEvent_getRepeatCount(e))
+					emit(KeyRepeated{physical, key, mods}, device);
+				else
+					emit(KeyPressed{physical, key, mods}, device);
+				return false;
+			}
+			if (AInputEvent_getType(e) != AINPUT_EVENT_TYPE_MOTION)
+				return false;
+			auto action = AMotionEvent_getAction(e);
+			auto kind	= action & AMOTION_EVENT_ACTION_MASK;
+			for (size_t i = 0; i < AMotionEvent_getPointerCount(e); ++i) {
+				if (kind != AMOTION_EVENT_ACTION_MOVE &&
+					kind != AMOTION_EVENT_ACTION_CANCEL &&
+					i != ((action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >>
+						  AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT))
+					continue;
+				auto  id = AMotionEvent_getPointerId(e, i);
+				Point p{AMotionEvent_getX(e, i) / scale,
+						AMotionEvent_getY(e, i) / scale};
+				switch (kind) {
+					case AMOTION_EVENT_ACTION_DOWN:
+					case AMOTION_EVENT_ACTION_POINTER_DOWN:
+						emit(TouchStarted{id, p}, device);
+						break;
+					case AMOTION_EVENT_ACTION_UP:
+					case AMOTION_EVENT_ACTION_POINTER_UP:
+						emit(TouchEnded{id, p}, device);
+						break;
+					case AMOTION_EVENT_ACTION_MOVE:
+						emit(TouchMoved{id, p}, device);
+						break;
+					case AMOTION_EVENT_ACTION_CANCEL:
+						emit(TouchCancelled{id, p}, device);
+						break;
+					default:
+						return false;
+				}
+			}
+			return true;
+		}
+		static AndroidSurface &from(ANativeActivity *a) {
+			return *static_cast<AndroidSurface *>(a->instance);
+		}
+		void attached() override {
+			resize();
+			if (!activity)
+				return;
+			activity->instance		= this;
+			auto &c					= *activity->callbacks;
+			saved					= c;
+			c.onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {
+				auto &s	 = from(a);
+				s.window = w;
+				ANativeWindow_acquire(w);
+				s.emit(SurfaceCreated{});
+				s.resize();
+			};
+			c.onNativeWindowDestroyed = [](ANativeActivity *a,
+										   ANativeWindow   *w) {
+				auto &s = from(a);
+				s.emit(SurfaceDestroyed{});
+				ANativeWindow_release(w);
+				s.window = nullptr;
+			};
+			c.onNativeWindowResized = [](ANativeActivity *a, ANativeWindow *) {
+				from(a).resize();
+			};
+			c.onWindowFocusChanged = [](ANativeActivity *a, int focused) {
+				if (focused)
+					from(a).emit(WindowFocused{});
+				else
+					from(a).emit(WindowUnfocused{});
+			};
+			c.onLowMemory = [](ANativeActivity *a) {
+				from(a).emit(ApplicationLowMemory{});
+			};
+			c.onConfigurationChanged = [](ANativeActivity *a) {
+				from(a).emit(DisplayConfigurationChanged{});
+				from(a).resize();
+			};
+			c.onStart = [](ANativeActivity *a) {
+				from(a).emit(ApplicationEnteredForeground{});
+			};
+			c.onStop = [](ANativeActivity *a) {
+				from(a).emit(ApplicationEnteredBackground{});
+			};
+			c.onPause = [](ANativeActivity *a) {
+				from(a).emit(ApplicationSuspended{});
+			};
+			c.onResume = [](ANativeActivity *a) {
+				from(a).emit(ApplicationResumed{});
+			};
+			c.onDestroy = [](ANativeActivity *a) {
+				auto &s = from(a);
+				s.emit(ApplicationQuitRequested{});
+				s.activity	  = nullptr;
+				a->instance	  = nullptr;
+				*a->callbacks = s.saved;
+			};
+			c.onInputQueueCreated = [](ANativeActivity *a, AInputQueue *q) {
+				auto &s = from(a);
+				s.input = q;
+				AInputQueue_attachLooper(
+					q, ALooper_forThread(), ALOOPER_POLL_CALLBACK,
+					[](int, int, void *data) {
+						auto		&s = *static_cast<AndroidSurface *>(data);
+						AInputEvent *e;
+						while (AInputQueue_getEvent(s.input, &e) >= 0) {
+							if (AInputQueue_preDispatchEvent(s.input, e))
+								continue;
+							bool handled = s.translate(e);
+							AInputQueue_finishEvent(s.input, e, handled);
+						}
+						return 1;
+					},
+					&s);
+			};
+			c.onInputQueueDestroyed = [](ANativeActivity *a, AInputQueue *q) {
+				AInputQueue_detachLooper(q);
+				from(a).input = nullptr;
+			};
+		}
 	};
-
 	Owned createNative(const WindowConfig &config) {
-		if (!config.host || (config.backend != WindowBackend::Automatic &&
-							 config.backend != WindowBackend::Android))
+		if (config.backend != WindowBackend::Automatic &&
+			config.backend != WindowBackend::Android)
+			return {};
+		auto a = static_cast<ANativeActivity *>(config.activity);
+		if (a && (config.host || a->instance || !ALooper_forThread()))
+			return {};
+		if (!a && !config.host)
 			return {};
 		auto surface = std::make_unique<AndroidSurface>(
-			static_cast<ANativeWindow *>(config.host));
+			static_cast<ANativeWindow *>(config.host), a);
 		if (!surface->poll())
 			return {};
 		return surface;
 	}
-
 } // namespace ladybyte::app::detail

@@ -1,0 +1,280 @@
+#include <ladybyte/app/detail/surface.h>
+#include <ladybyte/app/application.h>
+#include <ladybyte/core/logging.h>
+namespace ladybyte::app {
+	using namespace core;
+	Application::Application(bool coalesce) :
+		queue(std::make_shared<EventQueue>(0, coalesce)) {
+	}
+	Application::~Application() {
+		shutdown();
+	}
+	bool Application::onOwner() const {
+		if (owner == std::this_thread::get_id())
+			return true;
+		getLogger("Ladybyte").error("Application operation on wrong thread");
+		return false;
+	}
+	bool Application::start() {
+		if (!onOwner() || phase != Lifecycle::uninitialized || queue->closed())
+			return false;
+		phase = Lifecycle::initializing;
+		last  = eventTime();
+		return queue->publish({ApplicationStarted{}}) == Publication::published;
+	}
+	bool Application::schedule(Nanoseconds			 delay,
+							   std::function<void()> callback) {
+		if (!onOwner() || !callback || phase >= Lifecycle::stopping)
+			return false;
+		auto now = eventTime();
+		work.emplace(
+			now + std::clamp(delay, Nanoseconds{}, Nanoseconds::max() - now),
+			std::move(callback));
+		return true;
+	}
+	WindowId Application::open(const WindowConfig &config) {
+		if (!onOwner() || phase == Lifecycle::uninitialized ||
+			phase >= Lifecycle::stopping)
+			return 0;
+		auto  id	 = ++next;
+		auto &window = windows[id];
+		if (!window.attach(config, *queue, id)) {
+			windows.erase(id);
+			return 0;
+		}
+		auto caps = capabilities(window.backend());
+		if (caps.native && caps.blockingWait && !waiter) {
+			waiter = detail::createWaiter();
+			queue->setWakeTarget(waiter);
+		}
+		return id;
+	}
+	bool Application::keyboardVisible(WindowId id, bool visible) {
+		return onOwner() && windows.contains(id) &&
+			   windows.at(id).surface_->keyboardVisible(visible);
+	}
+	bool Application::close(WindowId id) {
+		return onOwner() && windows.erase(id) > 0;
+	}
+	PlatformCapabilities Application::features(WindowId id) const {
+		auto it = windows.find(id);
+		if (it == windows.end())
+			return {};
+		auto result = it->second.surface_->features();
+		if (result.native && !waiter)
+			result.blockingWait = false;
+		return result;
+	}
+	WindowBackend Application::backend(WindowId id) const {
+		auto it = windows.find(id);
+		return it == windows.end() ? WindowBackend::Automatic
+								   : it->second.backend();
+	}
+	const WindowState *Application::window(WindowId id) const {
+		auto it = states.find(id);
+		return it == states.end() ? nullptr : &it->second;
+	}
+	bool Application::synchronize(const Event &e) {
+		if (e.get<ApplicationStarted>()) {
+			if (phase != Lifecycle::initializing)
+				return false;
+			phase = Lifecycle::running;
+		}
+		if (e.get<ApplicationSuspended>()) {
+			if (phase != Lifecycle::running)
+				return false;
+			phase = Lifecycle::suspended;
+		}
+		if (e.get<ApplicationResumed>()) {
+			if (phase != Lifecycle::suspended)
+				return false;
+			phase = Lifecycle::running;
+			last  = eventTime();
+		}
+		if (e.get<ApplicationQuitRequested>())
+			phase = Lifecycle::stopping;
+		if (e.get<ApplicationActivated>())
+			active_ = true;
+		if (e.get<ApplicationDeactivated>())
+			active_ = false;
+		if (e.get<ApplicationEnteredBackground>())
+			visible_ = false;
+		if (e.get<ApplicationEnteredForeground>())
+			visible_ = true;
+		if (auto p = e.get<WindowCreated>())
+			states[e.window] = {p->width, p->height, p->width, p->height};
+		if (e.get<WindowDestroyed>())
+			states.erase(e.window);
+		if (auto it = states.find(e.window); it != states.end()) {
+			auto &s = it->second;
+			if (auto p = e.get<WindowMoved>()) {
+				s.x = p->x;
+				s.y = p->y;
+			}
+			if (auto p = e.get<WindowResized>()) {
+				s.width	 = p->width;
+				s.height = p->height;
+			}
+			if (auto p = e.get<FramebufferResized>()) {
+				s.pixelWidth  = p->width;
+				s.pixelHeight = p->height;
+			}
+			if (auto p = e.get<SurfaceResized>()) {
+				s.pixelWidth  = p->width;
+				s.pixelHeight = p->height;
+			}
+			if (auto p = e.get<WindowScaleChanged>())
+				s.scale = p->scale;
+			if (e.get<WindowFocused>())
+				s.focused = true;
+			if (e.get<WindowUnfocused>())
+				s.focused = false;
+			if (e.get<SurfaceCreated>())
+				s.surface = true;
+			if (e.get<SurfaceDestroyed>())
+				s.surface = false;
+			if (e.get<WindowMinimized>() || e.get<WindowMaximized>() ||
+				e.get<WindowRestored>()) {
+				s.minimized = e.get<WindowMinimized>();
+				s.maximized = e.get<WindowMaximized>();
+			}
+		}
+		return true;
+	}
+	void Application::route(const Event &e) {
+		auto start = eventTime();
+		if (!synchronize(e)) {
+			getLogger("Ladybyte").warning("Invalid lifecycle transition");
+			return;
+		}
+		auto	   recovery = devices.apply(e);
+		const bool request	= e.get<WindowCloseRequested>() &&
+							  capabilities(backend(e.window)).closeCancellation;
+		auto	   context	= dispatcher.dispatch(e, request);
+		++stats_.dispatched;
+		for (auto &release: recovery) {
+			dispatcher.dispatch(release);
+			++stats_.dispatched;
+		}
+		if (request && context && windows.contains(e.window)) {
+			if (context->prevented())
+				windows.at(e.window).surface_->closeRequested = false;
+			else
+				close(e.window);
+		}
+		stats_.latency	= start - e.timestamp;
+		stats_.duration = eventTime() - start;
+	}
+	bool Application::frame(const Update &update, Nanoseconds timeout) {
+		if (!onOwner() || busy || phase == Lifecycle::uninitialized ||
+			phase >= Lifecycle::stopping)
+			return false;
+		busy = true;
+		struct Guard {
+			bool &flag;
+			~Guard() {
+				flag = false;
+			}
+		} guard{busy};
+		devices.begin();
+		auto pump = [&] {
+			for (auto it = windows.begin(); it != windows.end();) {
+				if (!it->second.poll())
+					it = windows.erase(it);
+				else
+					++it;
+			}
+		};
+		pump();
+		if (!work.empty())
+			timeout = std::min(timeout, work.begin()->first - eventTime());
+		if (timeout.count() > 0 && !queue->size() && !queue->closed()) {
+			std::vector<detail::Surface *> native;
+			for (auto &[id, w]: windows) {
+				auto caps = capabilities(w.backend());
+				if (caps.hostControlled || (caps.native && !waiter)) {
+					getLogger("Ladybyte").warning("Blocking wait unavailable");
+					return false;
+				}
+				if (caps.native)
+					native.push_back(w.surface_.get());
+			}
+			if (native.empty())
+				queue->wait(timeout);
+			else if (!waiter->wait(timeout, native)) {
+				getLogger("Ladybyte").error("Native wait failed");
+				return false;
+			}
+			pump();
+		}
+		for (auto &event: queue->take()) {
+			route(event);
+			if (phase == Lifecycle::terminated)
+				return false;
+		}
+		if (queue->closed())
+			phase = Lifecycle::stopping;
+		auto now = eventTime();
+		while (!work.empty() && work.begin()->first <= now &&
+			   phase < Lifecycle::stopping) {
+			auto task = work.extract(work.begin());
+			task.mapped()();
+		}
+		if (phase == Lifecycle::running && update)
+			update(std::chrono::duration<float>(now - last).count());
+		last = now;
+		if (phase == Lifecycle::terminated)
+			return false;
+		if (phase == Lifecycle::stopping) {
+			windows.clear();
+			queue->shutdown();
+			for (auto &event: queue->take()) {
+				route(event);
+				if (phase == Lifecycle::terminated)
+					return false;
+			}
+			shutdown();
+			return false;
+		}
+		return true;
+	}
+	bool Application::run(Execution mode, const Update &update,
+						  Nanoseconds idle) {
+		if (!onOwner() || busy || driver || idle.count() < 0)
+			return false;
+		if (phase == Lifecycle::uninitialized && !start())
+			return false;
+		if (phase >= Lifecycle::stopping)
+			return false;
+		if (mode == Execution::host) {
+			driver = detail::schedule([this, update] { return frame(update); });
+			return driver != nullptr;
+		}
+		while (phase < Lifecycle::stopping) {
+			for (auto &[id, w]: windows)
+				if (capabilities(w.backend()).hostControlled)
+					return false;
+			if (!frame(update, mode == Execution::eventDriven ||
+									   phase == Lifecycle::suspended
+								   ? idle
+								   : Nanoseconds{}))
+				break;
+		}
+		return phase == Lifecycle::terminated;
+	}
+	void Application::shutdown() {
+		if (!onOwner() || phase == Lifecycle::terminated)
+			return;
+		phase = Lifecycle::stopping;
+		driver.reset();
+		windows.clear();
+		queue->shutdown();
+		queue->setWakeTarget({});
+		waiter.reset();
+		dispatcher.shutdown();
+		work.clear();
+		states.clear();
+		devices = {};
+		phase	= Lifecycle::terminated;
+	}
+} // namespace ladybyte::app

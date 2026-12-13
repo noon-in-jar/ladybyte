@@ -1,3 +1,5 @@
+/// @file
+/// @brief Internal memory diagnostics for instrumented builds.
 #pragma once
 #include <cstddef>
 #ifndef __has_feature
@@ -13,6 +15,7 @@
 #include <valgrind/memcheck.h>
 #endif
 namespace ladybyte::core::memory {
+	/// @brief Mark the next n bytes at p inaccessible to supported diagnostics.
 	inline void invalidate(void *p, std::size_t n) {
 #if __has_feature(address_sanitizer) || defined(__SANITIZE_ADDRESS__)
 		__asan_poison_memory_region(p, n);
@@ -26,6 +29,7 @@ namespace ladybyte::core::memory {
 		(void) p;
 		(void) n;
 	}
+	/// @brief Restore addressability without promising initialized contents.
 	inline void expose(void *p, std::size_t n) {
 #if __has_feature(address_sanitizer) || defined(__SANITIZE_ADDRESS__)
 		__asan_unpoison_memory_region(p, n);
@@ -36,6 +40,7 @@ namespace ladybyte::core::memory {
 		(void) p;
 		(void) n;
 	}
+	/// @brief Mark the next n bytes at p accessible and initialized.
 	inline void known(void *p, std::size_t n) {
 		expose(p, n);
 #if __has_feature(memory_sanitizer)
@@ -45,6 +50,7 @@ namespace ladybyte::core::memory {
 		VALGRIND_MAKE_MEM_DEFINED(p, n);
 #endif
 	}
+	/// @brief Expose a new allocation and mark its contents uninitialized.
 	inline void fresh(void *p, std::size_t n) {
 		expose(p, n);
 #if __has_feature(memory_sanitizer)

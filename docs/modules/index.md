@@ -58,7 +58,8 @@ poll it from your main loop and close it before the native host goes away.
 The destructor also releases the surface. Failed opens leave a closed
 instance reusable. Opening an already open window returns false.
 
-Platform uses [native APIs](../platforms/index.md) independently of Core and UI.
+Platform links Core and uses [native APIs](../platforms/index.md).
+See [events and application loops](events.md) for state tracking and dispatch.
 See the [desktop example](../tutorials/index.md) for a complete loop.
 
 ## UI placeholder
@@ -71,9 +72,10 @@ or thread contract. All enabled targets are included by `ladybyte::ladybyte`.
 See the [generated reference](../reference/api.md) for declarations
 and the [roadmap](../releases/index.md) for future modules.
 
-## Core guides
+## Module guides
 
 ```{toctree}
 memory
 logging
+events
 ```

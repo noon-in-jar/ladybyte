@@ -3,13 +3,13 @@
 Include `<ladybyte/app/window.h>` and link `ladybyte::platform` or `ladybyte::ladybyte`.
 Use the [desktop example](../tutorials/index.md) on Windows, macOS and Linux.
 All window calls, including destruction, belong on the main thread.
-The library creates a blank surface. Rendering and input APIs are still planned.
+The library creates a blank surface. Use [Application](../modules/events.md) for input and event routing. Rendering remains separate.
 
 ## Windows and macOS
 
-Windows uses the wide Win32 API and User32. macOS uses Objective-C++ with
+Windows uses the wide Win32 API with User32 and Imm32. macOS uses Objective-C++ with
 ARC and the system AppKit and Foundation libraries. CMake links the native
-dependencies. Dimensions request a fixed client area in Win32 window units
+dependencies. Dimensions request an initial client area in Win32 window units
 or macOS points. The desktop event pump services the calling thread.
 
 ## Linux
@@ -17,7 +17,7 @@ or macOS points. The desktop event pump services the calling thread.
 For both backends on Debian or Ubuntu, install the development packages.
 
 ```sh
-sudo apt install pkg-config libx11-dev libwayland-dev wayland-protocols
+sudo apt install pkg-config libx11-dev libxi-dev libxkbcommon-dev libwayland-dev wayland-protocols
 ```
 
 Wayland requires a C compiler and `wayland-scanner` for stable xdg-shell

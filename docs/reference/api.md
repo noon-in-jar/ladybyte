@@ -269,6 +269,97 @@ See the [memory guide](../modules/memory.md) for usage examples.
 ```{doxygenfunction} ladybyte::core::memory::scratch
 ```
 
+## Events and application loops
+
+See the [event guide](../modules/events.md) for routing and threading examples.
+
+```{doxygenstruct} ladybyte::core::Event
+:members:
+:undoc-members:
+```
+
+```{doxygenfunction} ladybyte::core::eventTime
+```
+
+```{doxygenenum} ladybyte::core::Publication
+```
+
+```{doxygenstruct} ladybyte::core::QueueStats
+:members:
+:undoc-members:
+```
+
+```{doxygenstruct} ladybyte::core::WakeTarget
+:members:
+:undoc-members:
+```
+
+```{doxygenclass} ladybyte::core::EventQueue
+:members:
+```
+
+```{doxygenenum} ladybyte::core::Stage
+```
+
+```{doxygenstruct} ladybyte::core::Filter
+:members:
+:undoc-members:
+```
+
+```{doxygenclass} ladybyte::core::DispatchContext
+:members:
+```
+
+```{doxygenclass} ladybyte::core::Subscription
+:members:
+```
+
+```{doxygenclass} ladybyte::core::Dispatcher
+:members:
+```
+
+```{doxygenstruct} ladybyte::app::Buttons
+:members:
+:undoc-members:
+```
+
+```{doxygenstruct} ladybyte::app::InputState
+:members:
+:undoc-members:
+```
+
+```{doxygenclass} ladybyte::app::Input
+:members:
+```
+
+```{doxygenenum} ladybyte::app::Lifecycle
+```
+
+```{doxygenenum} ladybyte::app::Execution
+```
+
+```{doxygenstruct} ladybyte::app::WindowState
+:members:
+:undoc-members:
+```
+
+```{doxygenstruct} ladybyte::app::DispatchStats
+:members:
+:undoc-members:
+```
+
+```{doxygenclass} ladybyte::app::Application
+:members:
+```
+
+```{doxygenstruct} ladybyte::app::PlatformCapabilities
+:members:
+:undoc-members:
+```
+
+```{doxygenfunction} ladybyte::app::capabilities
+```
+
 ## Windowing
 
 ```{doxygenclass} ladybyte::app::Window

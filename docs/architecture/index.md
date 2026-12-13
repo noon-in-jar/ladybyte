@@ -13,7 +13,8 @@ digraph dependencies {
   Application -> ladybyte
   ladybyte -> {"ladybyte-core" "ladybyte-ui" "ladybyte-app"}
   "ladybyte-app" -> "ladybyte-version" [style=dashed]
-  "ladybyte-app" -> "Native window APIs"
+  "ladybyte-app" -> "ladybyte-core"
+  "ladybyte-app" -> "Native window APIs" [label="optional"]
   "ladybyte-core" -> "ladybyte_version.h" -> "ladybyte-version"
   "ladybyte-core" -> "spdlog" [label="private"]
   "ladybyte-ui" -> "ladybyte-version" [style=dashed]
@@ -29,7 +30,7 @@ Only Core gets the private generated include path.
 
 {cpp:func}`ladybyte::core::version` returns borrowed static storage.
 Platform owns a private surface per window. The caller pumps desktop events on the main thread.
-Mobile and browser hosts supply their own event loops.
+Mobile and browser hosts supply their own event loops. The [event guide](../modules/events.md) describes how callbacks enter the runtime.
 
 ```{toctree}
 :caption: Decision records

@@ -1,4 +1,4 @@
-#include "sanitizer.h"
+#include <ladybyte/core/detail/sanitizer.h>
 #include <ladybyte/core/memory/context.h>
 #include <stdexcept>
 #if LADYBYTE_MEMORY_STACKTRACE

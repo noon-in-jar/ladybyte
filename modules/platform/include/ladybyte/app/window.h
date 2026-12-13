@@ -1,5 +1,8 @@
+/// @file
+/// @brief Window creation and backend capabilities.
 #pragma once
 
+#include <ladybyte/core/events.h>
 #include <memory>
 #include <string>
 
@@ -14,10 +17,11 @@ namespace ladybyte::app {
 		X11,
 		Android,
 		UIKit,
-		Web
+		Web,
+		Headless
 	};
 
-	/// @brief Initial settings for a fixed-size desktop window or hosted
+	/// @brief Initial settings for a desktop window or hosted
 	/// surface.
 	struct WindowConfig {
 		/// UTF-8 desktop or browser title.
@@ -32,7 +36,24 @@ namespace ladybyte::app {
 		void *host = nullptr;
 		/// CSS selector for an existing browser canvas.
 		std::string canvas = "#canvas";
+		/// Optional exclusive NativeActivity integration, supplied at creation.
+		void *activity = nullptr;
+		/// Request relative mouse counts in addition to absolute motion.
+		bool rawMouse = false;
+		/// Browser actions requested inside the next pointer-down callback.
+		bool fullscreenOnPress	= false;
+		bool lockPointerOnPress = false;
 	};
+
+	/// @brief Features implemented by a backend or available on a live window.
+	struct PlatformCapabilities {
+		bool native{}, blockingWait{}, hostControlled{}, closeCancellation{},
+			keyboard{}, pointer{}, touch{}, text{}, composition{}, scale{},
+			rawMouse{}, gestureActions{};
+	};
+	/// @brief Query compiled support. Automatic and unavailable backends return
+	/// empty capabilities. Use Application::features() for live support.
+	PlatformCapabilities capabilities(WindowBackend backend);
 
 	namespace detail {
 		struct Surface;
@@ -41,9 +62,13 @@ namespace ladybyte::app {
 	/// @brief Owns a window. Create, poll and destroy on the main thread.
 	class Window final {
 	  public:
+		/// @brief Construct a closed window on the main thread.
 		Window();
+		/// @brief Release any remaining native surface on the main thread.
 		~Window();
-		Window(const Window &)			  = delete;
+		/// @brief Native window ownership cannot be copied.
+		Window(const Window &) = delete;
+		/// @brief Window handles cannot be reassigned.
 		Window &operator=(const Window &) = delete;
 
 		/// @brief Create or attach to a surface. An existing window is left
@@ -66,6 +91,10 @@ namespace ladybyte::app {
 		[[nodiscard]] WindowBackend backend() const noexcept;
 
 	  private:
+		friend class Application;
+		/// @brief Open a window and bind its native callbacks to the
+		/// application queue.
+		bool attach(const WindowConfig &, core::EventQueue &, core::WindowId);
 		std::unique_ptr<detail::Surface> surface_;
 	};
 

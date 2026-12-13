@@ -1,4 +1,4 @@
-#include "sanitizer.h"
+#include <ladybyte/core/detail/sanitizer.h>
 #include <ladybyte/core/memory/storage.h>
 #include <memory>
 #include <stdexcept>

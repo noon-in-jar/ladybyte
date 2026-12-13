@@ -1,10 +1,31 @@
-#include "surface.h"
+#include <ladybyte/app/detail/surface.h>
+#include <ladybyte/core/logging.h>
 #include <limits>
 
 namespace ladybyte::app {
 
-	Window::Window()  = default;
-	Window::~Window() = default;
+	Window::Window() = default;
+	Window::~Window() {
+		close();
+	}
+	bool Window::attach(const WindowConfig &config, core::EventQueue &sink,
+						core::WindowId id) {
+		if (!open(config)) {
+			core::getLogger("Ladybyte")
+				.error("Window backend initialization failed");
+			return false;
+		}
+		auto &s = *surface_;
+		s.sink	= &sink;
+		s.id	= id;
+		s.emit(core::WindowCreated{config.width, config.height});
+		if (s.available())
+			s.emit(core::SurfaceCreated{});
+		s.attached();
+		core::getLogger("Ladybyte")
+			.info("Opened backend {}", static_cast<int>(s.backend));
+		return true;
+	}
 
 	bool Window::open(const WindowConfig &config) {
 		// Keep four-byte strides and buffer sizes representable by native
@@ -16,7 +37,24 @@ namespace ladybyte::app {
 			config.title.contains('\0')) {
 			return false;
 		}
-#if defined(LADYBYTE_WAYLAND) || defined(LADYBYTE_X11)
+#ifndef LADYBYTE_WINDOWS
+		if (config.rawMouse)
+			return false;
+#endif
+#ifndef LADYBYTE_WEB
+		if (config.fullscreenOnPress || config.lockPointerOnPress)
+			return false;
+#endif
+		if (config.backend == WindowBackend::Headless) {
+			if (config.rawMouse || config.fullscreenOnPress ||
+				config.lockPointerOnPress)
+				return false;
+			surface_ = std::make_unique<detail::Headless>();
+			return true;
+		}
+#if defined(LADYBYTE_HEADLESS_ONLY)
+		return false;
+#elif defined(LADYBYTE_WAYLAND) || defined(LADYBYTE_X11)
 		const bool automatic = config.backend == WindowBackend::Automatic;
 #ifdef LADYBYTE_WAYLAND
 		if (automatic || config.backend == WindowBackend::Wayland)
@@ -39,6 +77,13 @@ namespace ladybyte::app {
 	}
 
 	void Window::close() noexcept {
+		if (surface_ && surface_->sink) {
+			if (surface_->available())
+				surface_->emit(core::SurfaceDestroyed{});
+			surface_->emit(core::WindowDestroyed{});
+			surface_->sink = nullptr;
+			core::getLogger("Ladybyte").info("Closed window {}", surface_->id);
+		}
 		surface_.reset();
 	}
 
@@ -46,4 +91,104 @@ namespace ladybyte::app {
 		return surface_ ? surface_->backend : WindowBackend::Automatic;
 	}
 
+} // namespace ladybyte::app
+
+namespace ladybyte::app {
+	PlatformCapabilities capabilities(WindowBackend type) {
+		switch (type) {
+			case WindowBackend::Headless:
+				return {.blockingWait = true, .closeCancellation = true};
+#ifdef LADYBYTE_WINDOWS
+			case WindowBackend::Win32:
+				return {.native			   = true,
+						.blockingWait	   = true,
+						.closeCancellation = true,
+						.keyboard		   = true,
+						.pointer		   = true,
+						.text			   = true,
+						.composition	   = true,
+						.scale			   = true,
+						.rawMouse		   = true};
+#elif defined(LADYBYTE_MACOS)
+			case WindowBackend::Cocoa:
+				return {.native			   = true,
+						.blockingWait	   = true,
+						.closeCancellation = true,
+						.keyboard		   = true,
+						.pointer		   = true,
+						.text			   = true,
+						.composition	   = true,
+						.scale			   = true};
+#elif defined(LADYBYTE_WEB)
+			case WindowBackend::Web:
+				return {.native			= true,
+						.hostControlled = true,
+						.keyboard		= true,
+						.pointer		= true,
+						.touch			= true,
+						.text			= true,
+						.composition	= true,
+						.scale			= true,
+						.gestureActions = true};
+#elif defined(LADYBYTE_IOS)
+			case WindowBackend::UIKit:
+				return {.native			= true,
+						.hostControlled = true,
+						.keyboard		= true,
+						.touch			= true,
+						.text			= true,
+						.scale			= true};
+#elif defined(LADYBYTE_ANDROID)
+			case WindowBackend::Android:
+				return {.native			= true,
+						.hostControlled = true,
+						.keyboard		= true,
+						.touch			= true,
+						.scale			= true};
+#endif
+#ifdef LADYBYTE_X11
+			case WindowBackend::X11:
+				return {.native			   = true,
+						.blockingWait	   = true,
+						.closeCancellation = true,
+						.keyboard		   = true,
+						.pointer		   = true,
+#ifdef LADYBYTE_XINPUT2
+						.touch = true,
+#endif
+						.text = true};
+#endif
+#ifdef LADYBYTE_WAYLAND
+			case WindowBackend::Wayland:
+				return {.native			   = true,
+						.blockingWait	   = true,
+						.closeCancellation = true,
+						.keyboard		   = true,
+						.pointer		   = true,
+						.touch			   = true,
+						.text			   = true,
+#ifdef LADYBYTE_TEXT_INPUT_V3
+						.composition = true,
+#endif
+						.scale = true};
+#endif
+			default:
+				return {};
+		}
+	}
+#ifndef LADYBYTE_HOSTED
+	std::unique_ptr<detail::FrameDriver>
+	detail::schedule(std::function<bool()>) {
+		return {};
+	}
+#else
+	std::shared_ptr<detail::Waiter> detail::createWaiter() {
+		return {};
+	}
+#endif
+#if defined(LADYBYTE_HEADLESS_ONLY)
+	std::shared_ptr<detail::Waiter> detail::createWaiter() {
+		return {};
+	}
+#endif
 } // namespace ladybyte::app
