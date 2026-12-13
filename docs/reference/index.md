@@ -15,7 +15,15 @@ api
 | `LADYBYTE_WINDOW_EXAMPLE` | Build the desktop example and display check. Off by default. |
 | `BUILD_TESTING` | CTest option, on by default for a top-level build. Disable to skip Catch2. |
 | `CMAKE_CXX_STANDARD` | Set to 23 in the project. The standard is required and extensions are disabled. |
+| `LADYBYTE_ENABLE_PROFILING` | Enable diagnostics scope profiling. On by default. |
 | `LADYBYTE_VERSION` | Computed by CMake from Git metadata, not a user option. |
+
+`<ladybyte/core/config.h>` exposes numeric compile-time flags. Each
+`LADYBYTE_PLATFORM_*` and `LADYBYTE_ARCH_*` flag evaluates to 0 or 1 for
+the current compilation target. `LADYBYTE_DEBUG` and
+`LADYBYTE_ENABLE_ASSERTIONS` follow that translation unit's `NDEBUG` setting.
+The Core CMake target propagates `LADYBYTE_ENABLE_PROFILING` and the allocator
+configuration reflected in `LADYBYTE_ENABLE_MEMORY_TRACKING`.
 
 Use `ladybyte::ladybyte` in `target_link_libraries` to link all enabled modules,
 or select `ladybyte::core`, `ladybyte::text`, `ladybyte::ui` and `ladybyte::app` individually.

@@ -45,7 +45,8 @@ target_link_libraries(logging-consumer PRIVATE ladybyte::core)
 add_test(NAME logging-consumer COMMAND logging-consumer)
 set_tests_properties(logging-consumer PROPERTIES PASS_REGULAR_EXPRESSION "Hello 42")
 target_sources(ladybyte-tests PRIVATE unit/core/events/test_events.cpp
-    unit/core/time/test_time.cpp)
+    unit/core/time/test_time.cpp
+    unit/core/concurrency/test_concurrency.cpp)
 
 if(TARGET ladybyte-text)
     add_executable(ladybyte-text-tests text.cpp)
@@ -64,4 +65,31 @@ foreach(mode uninitialized shutdown invalid-output)
     add_test(NAME allocation-failure-${mode} COMMAND "${CMAKE_COMMAND}"
         "-Dprogram=$<TARGET_FILE:ladybyte-allocation-failure>" "-Dmode=${mode}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/core/AllocationFailure.cmake")
+endforeach()
+
+target_sources(ladybyte-tests PRIVATE unit/core/diagnostics/test_diagnostics.cpp
+    unit/core/utility/test_utility.cpp)
+target_compile_definitions(ladybyte-tests PRIVATE LADYBYTE_TEST_SANITIZERS="${LADYBYTE_SANITIZERS}")
+foreach(assert_config debug release)
+    add_executable(ladybyte-assert-${assert_config} integration/core/test_assert.cpp)
+    target_link_libraries(ladybyte-assert-${assert_config} PRIVATE ladybyte::core)
+    target_compile_definitions(ladybyte-assert-${assert_config} PRIVATE
+        LADYBYTE_TEST_ASSERT_DEBUG=$<STREQUAL:${assert_config},debug>)
+    add_test(NAME assertion-evaluation-${assert_config} COMMAND ladybyte-assert-${assert_config} evaluation)
+    add_test(NAME verification-failure-${assert_config} COMMAND "${CMAKE_COMMAND}"
+        "-Dprogram=$<TARGET_FILE:ladybyte-assert-${assert_config}>" "-Dmode=verify"
+        "-Dexpected=false[|]verification message" -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/core/AssertionFailure.cmake")
+endforeach()
+add_test(NAME assertion-disabled-release COMMAND ladybyte-assert-release assert)
+foreach(mode assert panic default)
+    if(mode STREQUAL "assert")
+        set(expected "false[|]assertion message")
+    elseif(mode STREQUAL "panic")
+        set(expected "[|]panic message")
+    else()
+        set(expected "Ladybyte panic: default panic")
+    endif()
+    add_test(NAME fatal-${mode} COMMAND "${CMAKE_COMMAND}"
+        "-Dprogram=$<TARGET_FILE:ladybyte-assert-debug>" "-Dmode=${mode}"
+        "-Dexpected=${expected}" -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/core/AssertionFailure.cmake")
 endforeach()

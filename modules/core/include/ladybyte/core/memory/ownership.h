@@ -4,6 +4,7 @@
 #include <ladybyte/core/types.h>
 #include <atomic>
 #include <ladybyte/core/memory/allocator.h>
+#include <ladybyte/core/utility/handle.h>
 #include <memory>
 #include <span>
 #include <utility>
@@ -163,75 +164,19 @@ namespace ladybyte::core::memory {
 			return {static_cast<Byte *>(pointer), size};
 		}
 	};
-	/// @brief Table owning individually allocated values and issuing
-	/// generation-checked handles.
-	/// @tparam T Managed object type.
-	/// @note Synchronize accesses externally. Handles belong to the issuing
-	/// table only.
-	template<class T>
-	class Resources {
-		/// @cond INTERNAL
-		struct Slot {
-			u64 generation{1};
-			Unique<T>	  value{nullptr, Destroy<T>{nullptr}};
-		};
-		/// @endcond
-		Allocator			  &owner;
-		std::pmr::vector<Slot> slots;
+	/// @brief Compatibility entry point for allocator-backed resource tables.
+	template<typename T>
+	class Resources : public core::HandleMap<T> {
+		using Map = core::HandleMap<T>;
 
 	  public:
-		/// @brief Non-owning identifier scoped to the issuing table.
-		struct Handle {
-			/// @brief Slot position in the table.
-			Size index;
-			/// @brief Slot generation at creation. Erasure invalidates this
-			/// generation.
-			u64 generation;
-		};
-		/// @brief Create an empty table.
-		/// @param[in] a Allocator borrowed by the table and all its objects.
-		/// Must support arbitrary release order.
-		explicit Resources(Allocator &a) : owner(a), slots(&a) {
-		}
-		/// @brief Copy construction is disabled to keep ownership exclusive.
-		Resources(const Resources &) = delete;
-		/// @brief Copy assignment is disabled to keep ownership exclusive.
-		Resources &operator=(const Resources &) = delete;
-		/// @brief Construct and register a new resource.
-		/// @tparam Args Forwarded constructor argument types.
-		/// @param[in] args Arguments forwarded to the value constructor.
-		/// @return A handle valid until erasure or table destruction.
-		template<class... Args>
-		Handle create(Args &&...args) {
-			auto value = makeUnique<T>(owner, std::forward<Args>(args)...);
-			Size i	   = 0;
-			while (i < slots.size() && (slots[i].value || !slots[i].generation))
-				++i;
-			if (i == slots.size())
-				slots.emplace_back();
-			slots[i].value = std::move(value);
-			return {i, slots[i].generation};
-		}
-		/// @brief Look up a resource by generation.
-		/// @param[in] h Handle from this table.
-		/// @return A pointer borrowed until erasure or table destruction, or
-		/// null for a stale or invalid slot.
-		T *get(Handle h) const noexcept {
-			return h.index < slots.size() &&
-						   slots[h.index].generation == h.generation
-					   ? slots[h.index].value.get()
-					   : nullptr;
-		}
-		/// @brief Destroy one resource and invalidate its handle.
-		/// @param[in] h Handle from this table.
-		/// @return True if a live resource was removed.
-		bool erase(Handle h) {
-			if (!get(h))
-				return false;
-			auto &slot = slots[h.index];
-			++slot.generation;
-			slot.value.reset();
-			return true;
+		using typename Map::Handle;
+		using Map::get;
+
+		explicit Resources(Allocator &allocator) : Map(&allocator) {}
+
+		T *get(Handle handle) const noexcept {
+			return const_cast<T *>(Map::get(handle));
 		}
 	};
 } // namespace ladybyte::core::memory

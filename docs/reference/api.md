@@ -60,6 +60,80 @@ begin a fresh countdown. Elapsed time is capped at the timer's duration.
 Timers only measure time. Application loops control frame pacing and
 simulation time.
 
+## Concurrency
+
+Include `<ladybyte/core/concurrency.h>` for the APIs in
+`ladybyte::core::concurrency`. Executors take ownership of a move-only job
+and report submission errors through `core::Result<void>`.
+
+- `InlineExecutor` runs each job immediately. A thrown exception is reported
+  as `Error::JobFailed`.
+- `ManualExecutor` accepts submissions from producers. Its owner calls
+  `runOne()` or `runPending()` to execute jobs, and receives any exception
+  the job throws.
+- `ThreadPool` runs jobs on background workers. `submit()` returns a
+  `Result<Task<T>>`. The task can be polled or waited on, and `get()` yields
+  the result or rethrows the callable's exception. Keep exceptions from
+  fire-and-forget work inside the job if they need to be reported.
+
+Pool shutdown drains by default. `CancelPending` lets active jobs finish and
+abandons queued tasks, whose `get()` reports `std::future_errc::broken_promise`.
+A worker can request shutdown, while the pool owner joins the workers.
+Tasks must have enough available workers for any work they wait on.
+
+`ConcurrentQueue<T>` accepts pushes until full or closed. Closing wakes
+waiting consumers and leaves queued items available to drain. Keep the queue
+alive until callers have returned.
+
+Use inline or manual execution on the browser main thread or when WebAssembly
+threads are unavailable. A pool created in either context has zero workers and
+reports `Error::Unavailable` on submission. Use `tryPop()` and `Task::ready()`
+for polling. `waitPop()`, `Task::wait()` and `Task::get()` throw if fulfilling
+the operation would require blocking on an unsupported thread. Timed task waits
+poll in that context.
+
+## Diagnostics
+
+Include `<ladybyte/core/assert.h>` for fatal assertions and verification.
+`LADYBYTE_ASSERT` and `LADYBYTE_ASSERT_MSG` evaluate their condition in debug
+builds. Keep required side effects outside assertions. `LADYBYTE_VERIFY` and
+`LADYBYTE_VERIFY_MSG` evaluate and validate in every build. The message
+expression is evaluated only on failure.
+
+`core::diagnostics::panic()` and failed checks report their source location
+and abort. An assertion handler may report the borrowed `AssertionInfo`
+before termination. Passing null to `setAssertionHandler()` restores the
+stderr handler. Fatal reporting works independently of the logging API.
+
+Include `<ladybyte/core/diagnostics/sanitizer.h>` to query the instrumentation
+of the linked Core binary. `sanitizerInfo()` uses the build's configured
+sanitizers and compiler-reported features. Address instrumentation covers
+AddressSanitizer and HWAddressSanitizer.
+
+Include `<ladybyte/core/diagnostics/profiler.h>` for `ProfileScope`,
+`LADYBYTE_PROFILE_SCOPE(name)` and `LADYBYTE_PROFILE_FUNCTION()`. A scope
+started with a sink enabled measures monotonic elapsed time and reports to
+the sink registered when it ends. Callbacks run synchronously on the
+emitting thread and may run concurrently. Copy any data retained after the
+callback. The sink's context must outlive any in-flight call, even after
+the sink is replaced or disabled.
+
+## Utilities
+
+Include `<ladybyte/core/utility.h>` for these APIs in `ladybyte::core`.
+
+- `Uuid` generates version 4 UUIDs and parses hyphenated hexadecimal text in
+  either case. Formatting always uses lowercase and preserves the 16 bytes.
+- `HandleMap<T>` owns objects at stable addresses through a borrowed PMR
+  resource. Handles are table-local. Erasure and clearing invalidate each
+  affected generation, and a slot is retired when its generation wraps.
+- `hashBytes()` and `hashString()` use 64-bit FNV-1a. `hashCombine()` applies
+  the same algorithm to its two inputs encoded as consecutive little-endian
+  64-bit values. The outputs are stable across platforms and releases for the
+  same bytes, and the hashes are non-cryptographic.
+- `ScopeExit` runs its callable on scope exit unless released. Cleanup
+  callables must finish without throwing.
+
 ## System information
 
 ```{doxygenstruct} ladybyte::core::system::CpuInfo

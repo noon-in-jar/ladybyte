@@ -1,4 +1,7 @@
 include(CMakeFindDependencyMacro)
+if(NOT EMSCRIPTEN)
+    find_dependency(Threads)
+endif()
 if(NOT TARGET spdlog::spdlog)
     find_dependency(spdlog 1.12 CONFIG)
 endif()

@@ -73,9 +73,10 @@ A stack rejects out-of-order frees, so avoid growing containers on it.
   `Intrusive<T>` embeds a strong count alongside a value in one node.
   Different handles may share its atomic count. Synchronize value access
   separately and ensure the final thread may release the node.
-- `Resources<T>::create` returns a handle local to one table. `get` returns
-  a borrowed pointer or null for a stale generation. `erase` destroys the
-  object and advances its generation. Never transfer handles between tables.
+- `core::HandleMap<T>` manages generation-checked handles through a PMR
+  resource. `memory::Resources<T>` uses the same implementation with a
+  Ladybyte allocator. `get` returns a borrowed pointer or null for a stale
+  generation. Handles belong to their issuing table.
 
 ## Track a subsystem
 

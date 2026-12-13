@@ -1,26 +1,23 @@
 #include "ladybyte_version.h"
 #include <charconv>
 #include <climits>
+#include <ladybyte/core/config.h>
 #include <ladybyte/core/version.h>
-
-#if defined(__APPLE__)
-#include <TargetConditionals.h>
-#endif
 
 namespace ladybyte::core {
 	namespace {
 		constexpr std::string_view platform() {
-#if defined(__EMSCRIPTEN__)
+#if LADYBYTE_PLATFORM_WEB
 			return "Web";
-#elif defined(_WIN32)
+#elif LADYBYTE_PLATFORM_WINDOWS
 			return "Windows";
-#elif defined(__ANDROID__)
+#elif LADYBYTE_PLATFORM_ANDROID
 			return "Android";
-#elif defined(__linux__)
+#elif LADYBYTE_PLATFORM_LINUX
 			return "Linux";
-#elif defined(__APPLE__) && TARGET_OS_IOS
+#elif LADYBYTE_PLATFORM_IOS
 			return "iOS";
-#elif defined(__APPLE__) && TARGET_OS_OSX
+#elif LADYBYTE_PLATFORM_MACOS
 			return "macOS";
 #elif defined(__FreeBSD__)
 			return "FreeBSD";
@@ -32,13 +29,13 @@ namespace ladybyte::core {
 		constexpr std::string_view architecture() {
 #if defined(__wasm64__)
 			return "wasm64";
-#elif defined(__wasm32__)
+#elif LADYBYTE_ARCH_WASM32
 			return "wasm32";
-#elif defined(__aarch64__) || defined(_M_ARM64) || defined(_M_ARM64EC)
+#elif LADYBYTE_ARCH_ARM64
 			return "arm64";
 #elif defined(__arm__) || defined(_M_ARM)
 			return "arm";
-#elif defined(__x86_64__) || defined(_M_X64)
+#elif LADYBYTE_ARCH_X64
 			return "x86_64";
 #elif defined(__i386__) || defined(_M_IX86)
 			return "x86";
@@ -86,11 +83,7 @@ namespace ladybyte::core {
 	}
 
 	bool isDebugBuild() noexcept {
-#ifdef NDEBUG
-		return false;
-#else
-		return true;
-#endif
+		return LADYBYTE_DEBUG != 0;
 	}
 
 	bool isReleaseBuild() noexcept {

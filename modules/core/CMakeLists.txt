@@ -1,19 +1,31 @@
 ladybyte_module(core
     src/version.cpp
+    src/concurrency/thread_pool.cpp
+    src/diagnostics/assert.cpp
     src/diagnostics/emergency.cpp
+    src/diagnostics/profiler.cpp
+    src/diagnostics/sanitizer.cpp
     src/io/filesystem/storage.cpp
     src/io/logging/logger.cpp
     src/memory/allocator.cpp
     src/memory/context.cpp
     src/memory/pages.cpp
     src/memory/storage.cpp
-    src/system/info.cpp)
+    src/system/info.cpp
+    src/utility/uuid.cpp)
+option(LADYBYTE_ENABLE_PROFILING "Enable diagnostic scope profiling" ON)
+target_compile_definitions(ladybyte-core PUBLIC
+    LADYBYTE_ENABLE_PROFILING=$<BOOL:${LADYBYTE_ENABLE_PROFILING}>)
 target_compile_definitions(ladybyte-core PUBLIC LADYBYTE_CORE_STATIC
     PRIVATE LADYBYTE_CORE_BUILDING)
 target_include_directories(ladybyte-core PRIVATE "${PROJECT_BINARY_DIR}/generated")
 target_compile_definitions(ladybyte-core PRIVATE
     LADYBYTE_COMPILER="${CMAKE_CXX_COMPILER_ID}"
     LADYBYTE_COMPILER_VERSION="${CMAKE_CXX_COMPILER_VERSION}")
+if(NOT EMSCRIPTEN)
+    find_package(Threads REQUIRED)
+    target_link_libraries(ladybyte-core PUBLIC Threads::Threads)
+endif()
 if(WIN32)
     target_link_libraries(ladybyte-core PRIVATE advapi32)
 endif()
