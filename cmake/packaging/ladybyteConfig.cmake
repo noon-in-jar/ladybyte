@@ -1,0 +1,5 @@
+include(CMakeFindDependencyMacro)
+if(NOT TARGET spdlog::spdlog)
+    find_dependency(spdlog 1.12 CONFIG)
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/LadybyteCore.cmake")

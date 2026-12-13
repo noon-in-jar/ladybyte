@@ -53,3 +53,30 @@ a build, run the following without changing CI.
 
 Once the backlog is clear, switch those extraction and warning settings
 in the main configuration and fail CI on undocumented declarations.
+
+## Checking the Core package
+
+Core privately links compiled spdlog. CMake prefers an existing
+`spdlog::spdlog`, then a compatible config package (1.12 or newer in
+the 1.x series). Otherwise FetchContent checks out the official v1.17.0
+release in the build tree. Reconfigure the same tree to reuse the checkout.
+The fallback installs its package and the spdlog and bundled fmt license
+notices alongside standalone Core. With an external package, keep its
+matching binaries, package metadata and licenses available downstream.
+The static export resolves the dependency for linking only.
+
+Run this from the checkout to exercise automatic download and consumption.
+
+```sh
+cmake -S . -B build/package -DLADYBYTE_WINDOWING=OFF -DBUILD_TESTING=OFF -DCMAKE_DISABLE_FIND_PACKAGE_spdlog=ON
+cmake --build build/package
+cmake --install build/package --prefix "$PWD/build/prefix"
+cmake -S tests/logging-consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
+cmake --build build/consumer
+./build/consumer/consumer
+```
+
+Repeat in fresh directories with the disable flag omitted and a dependency
+prefix on `CMAKE_PREFIX_PATH` to exercise installed discovery. The consumer
+prints `Hello 42`. Use an exception-enabled standard library with C++23
+formatting support for each target, including cross builds.

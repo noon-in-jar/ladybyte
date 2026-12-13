@@ -6,7 +6,7 @@ Core reports the version embedded when the library was built. Include
 `<ladybyte/core.h>` and link `ladybyte::core`, or use the umbrella
 `<ladybyte.h>` and `ladybyte::ladybyte` as in the [example](../tutorials/index.md).
 Core depends on the [generated version header](../architecture/index.md)
-at build time. It has no UI or third-party runtime dependency.
+at build time. It works independently of UI and windowing.
 
 {cpp:func}`ladybyte::core::version` needs no initialization or shutdown.
 The library owns the returned string for the program's lifetime.
@@ -71,8 +71,9 @@ or thread contract. All enabled targets are included by `ladybyte::ladybyte`.
 See the [generated reference](../reference/api.md) for declarations
 and the [roadmap](../releases/index.md) for future modules.
 
-## Core memory
+## Core guides
 
 ```{toctree}
 memory
+logging
 ```

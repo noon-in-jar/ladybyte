@@ -15,6 +15,7 @@ digraph dependencies {
   "ladybyte-app" -> "ladybyte-version" [style=dashed]
   "ladybyte-app" -> "Native window APIs"
   "ladybyte-core" -> "ladybyte_version.h" -> "ladybyte-version"
+  "ladybyte-core" -> "spdlog" [label="private"]
   "ladybyte-ui" -> "ladybyte-version" [style=dashed]
 }
 ```
@@ -36,3 +37,17 @@ Mobile and browser hosts supply their own event loops.
 decisions/0001-documentation-system
 decisions/template
 ```
+
+## Core diagnostics
+
+Core owns the logging session in `src/logging.cpp`. Its name map keeps
+unregistered spdlog loggers alive independently of any host registry.
+This isolates names, defaults and shutdown when an embedding application
+also uses spdlog. Weak handles take temporary ownership during writes.
+An active flag prevents a pending write from keeping an expired handle
+usable. The session mutex protects lifecycle operations only.
+
+The public templates use C++23 toolchains with standard `<format>` and
+`<source_location>` support. The private implementation translates levels
+and delegates synchronous output, sink locking, filtering and flushing to
+spdlog. No allocation hooks, assertion handlers or fatal paths call logging.

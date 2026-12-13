@@ -24,7 +24,10 @@ The [console example](../tutorials/index.md) builds the checkout as a subdirecto
 For your own application, replace `../../..` with the path from your CMake
 file to the LadyByte checkout. Keep a separate binary directory such as
 `ladybyte-build`. The linked target supplies both the public include path
-and the C++23 requirement. There is no install rule or exported package yet.
+and the C++23 requirement. For a standalone Core installation, run
+`cmake --install build --prefix <prefix>` and add that prefix to
+`CMAKE_PREFIX_PATH`. Use `find_package(ladybyte CONFIG REQUIRED)` and link
+`ladybyte::core`. The package covers Core only.
 
 ```{tip}
 Link `ladybyte::core` alone if you only need version information.
