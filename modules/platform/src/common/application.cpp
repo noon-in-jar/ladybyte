@@ -6,7 +6,24 @@ namespace ladybyte::app {
 	Application::Application(bool coalesce) :
 		queue(std::make_shared<EventQueue>(0, coalesce)) {
 	}
-	Application::~Application() {
+	Presentation Application::present(WindowId id,PixelBuffer p){
+ if(!onOwner()||phase!=Lifecycle::running||!windows.contains(id))return Presentation::unavailable;
+ auto s=window(id);
+ if(!s||!s->surface||s->minimized||!visible_)return Presentation::unavailable;
+ return windows.at(id).present(p);
+}
+PixelBuffer Application::framebuffer(WindowId id) const{return onOwner()&&windows.contains(id)?windows.at(id).framebuffer():PixelBuffer{};}
+bool Application::requestRedraw(WindowId id){
+ if(!onOwner()||!windows.contains(id))return false;
+ windows.at(id).requestRedraw();return true;
+}
+bool Application::onRedraw(WindowId id,std::weak_ptr<Redraw> fn){
+ if(!onOwner()||!windows.contains(id))return false;
+ auto &slot=windows.at(id).surface_->redraw;
+ if(!slot.expired())return false;
+ slot=fn;return true;
+}
+Application::~Application() {
 		shutdown();
 	}
 	bool Application::onOwner() const {

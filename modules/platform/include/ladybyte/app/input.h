@@ -9,7 +9,14 @@ namespace ladybyte::app {
 	/// @tparam T Ordered key or button identity.
 	template<class T>
 	struct Buttons {
-		std::set<T> down, previous, pressed, released;
+		/// @brief Controls currently held.
+		std::set<T> down;
+		/// @brief Controls held at frame start.
+		std::set<T> previous;
+		/// @brief Controls pressed during this frame.
+		std::set<T> pressed;
+		/// @brief Controls released during this frame.
+		std::set<T> released;
 		/// @brief Save the held set and clear this frame's transition sets.
 		void begin() {
 			previous = down;
@@ -31,13 +38,28 @@ namespace ladybyte::app {
 	/// @brief Buttons, modifiers, pointer deltas, scroll totals and active
 	/// contacts.
 	struct InputState {
-		Buttons<unsigned>	  keys, gamepad;
+		/// @brief Physical key transitions.
+		Buttons<unsigned> keys;
+		/// @brief Gamepad button transitions.
+		Buttons<unsigned> gamepad;
+		/// @brief Mouse button transitions.
 		Buttons<core::Button> mouse;
-		unsigned			  modifiers{};
-		core::Point			  position{}, movement{}, lines{}, pixels{};
+		/// @brief Modifier mask from the latest keyboard event.
+		unsigned modifiers{};
+		/// @brief Last absolute pointer position.
+		core::Point position{};
+		/// @brief Accumulated movement this frame.
+		core::Point movement{};
+		/// @brief Scroll distance in lines this frame.
+		core::Point lines{};
+		/// @brief Scroll distance in pixels this frame.
+		core::Point pixels{};
+		/// @brief Active touch positions indexed by contact ID.
 		std::map<std::int64_t, core::Point> contacts;
-		std::map<core::Axis, float>			axes;
-		bool								connected{};
+		/// @brief Last reported value for each gamepad axis.
+		std::map<core::Axis, float> axes;
+		/// @brief Whether the gamepad is connected.
+		bool connected{};
 	};
 	/// @brief Maintain independent state for each window and device pair.
 	class Input {

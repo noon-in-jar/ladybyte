@@ -1,4 +1,5 @@
 #include <ladybyte/app/detail/surface.h>
+#import <QuartzCore/QuartzCore.h>
 #import <AppKit/AppKit.h>
 
 using namespace ladybyte::core;
@@ -266,6 +267,35 @@ struct Desktop final : Surface {
                                                        selector:@selector(activation:)
                                                            name:name
                                                          object:NSApp];
+        }
+    }
+    CALayer *frameLayer = nil;
+    Presentation present(PixelBuffer p) override {
+        @autoreleasepool {
+            auto data = CFDataCreate(nullptr, reinterpret_cast<const UInt8 *>(p.bytes.data()), p.bytes.size());
+            if (!data) return Presentation::failed;
+            auto provider = CGDataProviderCreateWithCFData(data);
+            CFRelease(data);
+            if (!provider) return Presentation::failed;
+            auto space = CGColorSpaceCreateDeviceRGB();
+            auto image = CGImageCreate(p.width,p.height,8,32,p.stride,space,
+                kCGBitmapByteOrder32Host | (uint32_t)kCGImageAlphaPremultipliedFirst,
+                provider,nullptr,false,kCGRenderingIntentDefault);
+            CGColorSpaceRelease(space);
+            CGDataProviderRelease(provider);
+            if (!image) return Presentation::failed;
+            NSView *host = window.contentView; host.wantsLayer = YES;
+            [CATransaction begin];
+            [CATransaction setDisableActions:YES];
+            if (!frameLayer) {
+                frameLayer = [CALayer layer];
+                [host.layer addSublayer:frameLayer];
+            }
+            frameLayer.frame = host.bounds;
+            frameLayer.contents = (__bridge ::id)image;
+            [CATransaction commit];
+            CGImageRelease(image);
+            return host ? Presentation::presented : Presentation::unavailable;
         }
     }
     bool poll() override {

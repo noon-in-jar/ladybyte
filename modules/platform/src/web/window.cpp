@@ -225,6 +225,19 @@ const h=Module['lbHosts'].get(target);
 const node=show?h.input:h.c;node.focus();return document.activeElement===node;
 });
 // clang-format on
+EM_JS(int,drawPixels,(const char* name,const void* ptr,int w,int h),{
+ try{
+ const ctx=document.querySelector(UTF8ToString(name)).getContext("2d");
+ if(!ctx)return 0;
+ const frame=ctx.createImageData(w,h);
+ const d=frame.data;
+ for(let i=0;i<d.length;i+=4){
+ const j=ptr+i,a=HEAPU8[j+3];d[i+3]=a;
+ if(a){d[i]=HEAPU8[j+2]*255/a;d[i+1]=HEAPU8[j+1]*255/a;d[i+2]=HEAPU8[j]*255/a;}
+ }
+ ctx.putImageData(frame,0,0);return 1;
+ }catch(e){return 0;}
+});
 struct Browser final : Surface {
 	explicit Browser(const WindowConfig &config) :
 		Surface(WindowBackend::Web), selector(config.canvas),
@@ -242,7 +255,12 @@ struct Browser final : Surface {
 	bool keyboardVisible(bool show) override {
 		return focusInput(this, show);
 	}
-	bool poll() override {
+	Presentation present(PixelBuffer p) override {
+
+ return drawPixels(selector.c_str(),p.bytes.data(),p.width,p.height)?Presentation::presented:Presentation::unavailable;
+
+}
+bool poll() override {
 		return hasCanvas(selector.c_str());
 	}
 	std::string selector;

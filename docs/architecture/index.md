@@ -11,12 +11,15 @@ digraph dependencies {
   node [shape=box style="rounded,filled" fillcolor="#FFF7EE" color="#9B7CFF" fontname="Helvetica"]
   edge [color="#9373e7"]
   Application -> ladybyte
-  ladybyte -> {"ladybyte-core" "ladybyte-ui" "ladybyte-app"}
+  ladybyte -> {"ladybyte-core" "ladybyte-text" "ladybyte-ui" "ladybyte-app"}
   "ladybyte-app" -> "ladybyte-version" [style=dashed]
   "ladybyte-app" -> "ladybyte-core"
   "ladybyte-app" -> "Native window APIs" [label="optional"]
   "ladybyte-core" -> "ladybyte_version.h" -> "ladybyte-version"
   "ladybyte-core" -> "spdlog" [label="private"]
+  "ladybyte-text" -> "ladybyte-version" [style=dashed]
+  "ladybyte-text" -> "Pango, HarfBuzz, Fontconfig and Cairo" [label="private"]
+  "ladybyte-ui" -> {"ladybyte-app" "ladybyte-text"}
   "ladybyte-ui" -> "ladybyte-version" [style=dashed]
 }
 ```

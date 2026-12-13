@@ -21,8 +21,15 @@ target_include_directories(ladybyte INTERFACE
 
 include(cmake/modules/LadyByteModule.cmake)
 add_subdirectory(modules/core)
-add_subdirectory(modules/ui)
 add_subdirectory(modules/platform)
+option(LADYBYTE_UI "Build CPU application UI" OFF)
+option(LADYBYTE_TEXT "Build standalone typography" OFF)
+if(LADYBYTE_TEXT OR LADYBYTE_UI)
+    add_subdirectory(modules/text)
+endif()
+if(LADYBYTE_UI)
+    add_subdirectory(modules/ui)
+endif()
 
 if(PROJECT_IS_TOP_LEVEL)
     include(CTest)

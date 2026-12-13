@@ -75,6 +75,7 @@ namespace ladybyte::app::detail {
 		bool translate(HWND hwnd, UINT m, WPARAM w, LPARAM l) {
 			Point p{GET_X_LPARAM(l) / scale, GET_Y_LPARAM(l) / scale};
 			switch (m) {
+ case WM_PAINT: if(!redraw.expired()){PAINTSTRUCT ps{};BeginPaint(hwnd,&ps);EndPaint(hwnd,&ps);requestRedraw();return true;} break;
 				case WM_INPUT: {
 					if (!raw)
 						break;
@@ -259,7 +260,18 @@ namespace ladybyte::app::detail {
 			return DefWindowProcW(hwnd, message, w, l);
 		}
 
-		bool poll() override {
+		Presentation present(PixelBuffer p) override {
+
+ if(!handle||IsIconic(handle))return Presentation::unavailable;
+ BITMAPINFO info{};
+ auto &h=info.bmiHeader;
+ h.biSize=sizeof h;h.biWidth=p.width;h.biHeight=-p.height;h.biPlanes=1;h.biBitCount=32;
+ auto dc=GetDC(handle);if(!dc)return Presentation::failed;
+ auto rows=SetDIBitsToDevice(dc,0,0,p.width,p.height,0,0,0,p.height,p.bytes.data(),&info,DIB_RGB_COLORS);
+ ReleaseDC(handle,dc);return rows==p.height?Presentation::presented:Presentation::failed;
+
+}
+bool poll() override {
 			MSG message;
 			while (handle && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
 				if (message.message == WM_QUIT) {

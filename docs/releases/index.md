@@ -11,7 +11,7 @@ Without Git metadata the build falls back to `0.0.0`.
 ## Unreleased changes
 
 - App adds native windows and mobile and browser surface integration.
-- Core exposes the compiled version. The UI archive contains no public operations.
+- Core exposes the compiled version. Optional UI adds software drawing, text, images and retained widgets.
 - Ladybook adds a generated C++ reference and a compiled CMake example.
 
 ## Migration checks

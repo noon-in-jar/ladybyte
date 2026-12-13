@@ -5,12 +5,13 @@
 [Ladybook — The official LadyByte documentation](docs/index.md) · [Build locally](docs/README.md)
 
 LadyByte is a collection of C++23 static libraries. Core exposes the build
-version, Platform provides native windows and UI is a placeholder. Link a module
+version, Platform provides native windows and optional UI provides CPU drawing and widgets. Link a module
 individually or use `ladybyte::ladybyte` to link all enabled modules.
 
 | Module | CMake target | Archive on macOS and Linux |
 | --- | --- | --- |
 | <img src="branding/modules/core.svg" width="32" alt=""> Core | `ladybyte::core` | `libladybyte-core.a` |
+| Text | `ladybyte::text` | `libladybyte-text.a` |
 | Platform | `ladybyte::platform` (also `ladybyte::app`) | `libladybyte-app.a` |
 | <img src="branding/modules/ui.svg" width="32" alt=""> UI | `ladybyte::ui` | `libladybyte-ui.a` |
 
@@ -27,6 +28,17 @@ Each active module owns its headers, sources and CMake target under
 `modules/`. The umbrella header is `modules/include/ladybyte.h`.
 Native implementations live under `modules/platform/src/`. Tests live in
 `tests/`. Directories containing only `.gitkeep` reserve space for future work.
+
+## Standalone typography
+
+Enable `LADYBYTE_TEXT` and link `ladybyte::text` to shape and measure UTF-8
+with `<ladybyte/text.h>`. UI enables Text automatically. See the
+[module guide](docs/modules/index.md) for dependencies and a usage example.
+
+```sh
+cmake -S . -B build/text -DLADYBYTE_TEXT=ON -DLADYBYTE_WINDOWING=OFF -DBUILD_TESTING=OFF
+cmake --build build/text --target ladybyte-text
+```
 
 ## Build and test
 

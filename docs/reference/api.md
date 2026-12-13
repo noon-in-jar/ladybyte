@@ -360,6 +360,18 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 ```{doxygenfunction} ladybyte::app::capabilities
 ```
 
+## Software presentation
+
+```{doxygenenum} ladybyte::app::PixelFormat
+```
+
+```{doxygenstruct} ladybyte::app::PixelBuffer
+:members:
+```
+
+```{doxygenenum} ladybyte::app::Presentation
+```
+
 ## Windowing
 
 ```{doxygenclass} ladybyte::app::Window
@@ -375,7 +387,16 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 ```{doxygenenum} ladybyte::app::WindowBackend
 ```
 
+(text-api)=
+## Typography
+
+```{doxygennamespace} ladybyte::text
+:members:
+```
+
+(ui-api)=
 ## User interface
 
 ```{doxygennamespace} ladybyte::ui
+:members:
 ```

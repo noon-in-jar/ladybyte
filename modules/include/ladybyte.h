@@ -8,4 +8,9 @@
 #include <ladybyte/app/application.h>
 #endif
 #include <ladybyte/core.h>
+#ifdef LADYBYTE_HAS_TEXT
+#include <ladybyte/text.h>
+#endif
+#ifdef LADYBYTE_HAS_UI
 #include <ladybyte/ui.h>
+#endif

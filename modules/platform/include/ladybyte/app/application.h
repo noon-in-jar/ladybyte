@@ -7,27 +7,63 @@
 namespace ladybyte::app {
 	/// @brief Application phases independent of focus and surface availability.
 	enum class Lifecycle {
+		/// @brief Constructed before start().
 		uninitialized,
+		/// @brief Waiting for ApplicationStarted dispatch.
 		initializing,
+		/// @brief Processing frames and updates.
 		running,
+		/// @brief Processing events with updates paused.
 		suspended,
+		/// @brief Draining final events and releasing windows.
 		stopping,
+		/// @brief Shutdown complete, no more frames accepted.
 		terminated
 	};
 	/// @brief Choose continuous updates, interruptible waits or host callbacks.
-	enum class Execution { continuous, eventDriven, host };
+	enum class Execution {
+		/// @brief Run frames without an idle wait while active.
+		continuous,
+		/// @brief Wait for native input, publication or scheduled work.
+		eventDriven,
+		/// @brief Register callbacks with the platform frame driver.
+		host
+	};
 	/// @brief Last dispatched logical geometry, framebuffer pixels and window
 	/// flags.
 	struct WindowState {
-		int	   width{}, height{}, pixelWidth{}, pixelHeight{}, x{}, y{};
+		/// @brief Logical client width.
+		int width{};
+		/// @brief Logical client height.
+		int height{};
+		/// @brief Framebuffer width in pixels.
+		int pixelWidth{};
+		/// @brief Framebuffer height in pixels.
+		int pixelHeight{};
+		/// @brief Horizontal window position.
+		int x{};
+		/// @brief Vertical window position.
+		int y{};
+		/// @brief Reported framebuffer pixels per logical unit.
 		double scale{1};
-		bool   focused{}, surface{}, minimized{}, maximized{};
+		/// @brief Window has input focus.
+		bool focused{};
+		/// @brief A presentation surface exists.
+		bool surface{};
+		/// @brief Window is minimized.
+		bool minimized{};
+		/// @brief Window is maximized.
+		bool maximized{};
 	};
 	/// @brief Total routed events and timing of the latest dispatch in
 	/// nanoseconds.
 	struct DispatchStats {
-		std::uint64_t	  dispatched{};
-		core::Nanoseconds latency{}, duration{};
+		/// @brief Total number of events routed, including synthetic releases.
+		std::uint64_t dispatched{};
+		/// @brief Time between event timestamp and start of routing.
+		core::Nanoseconds latency{};
+		/// @brief Time spent processing the last routed event.
+		core::Nanoseconds duration{};
 	};
 	namespace detail {
 		struct Waiter;
@@ -87,6 +123,22 @@ namespace ladybyte::app {
 		/// events.
 		/// @return True if the caller owned an open window with this ID.
 		bool close(core::WindowId id);
+		/// @brief Submit a frame on the owner thread while the application and
+		/// surface are active.
+		Presentation present(core::WindowId, PixelBuffer);
+		/// @brief Borrow the current headless pixels until the next
+		/// presentation or window close.
+		PixelBuffer framebuffer(core::WindowId) const;
+		/// @brief Notify a window's redraw listener if present. Return false
+		/// for a wrong thread or unknown ID.
+		bool requestRedraw(core::WindowId);
+		/// @brief Owner-thread callback used to schedule repaint work.
+		using Redraw = std::function<void()>;
+		/// @brief Register a weak listener for an open window. Keep the
+		/// callable alive to continue receiving requests.
+		/// @return False for the wrong thread, an unknown window or an existing
+		/// live listener.
+		bool onRedraw(core::WindowId, std::weak_ptr<Redraw>);
 		/// @brief Request a virtual keyboard or text focus for a window.
 		/// @param id Target window.
 		/// @param visible True to show, false to dismiss.

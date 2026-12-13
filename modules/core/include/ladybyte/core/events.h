@@ -18,233 +18,457 @@ namespace ladybyte::core {
 	/// window.
 	using WindowId = std::uint64_t;
 	/// @brief Input source within a window. Zero is also the default keyboard.
-	using DeviceId	  = std::uint64_t;
+	using DeviceId = std::uint64_t;
+	/// @brief Duration type used for timestamps, delays and timeouts.
 	using Nanoseconds = std::chrono::nanoseconds;
 	/// @brief Routing group derived from the active payload type.
 	enum class Category {
+		/// @brief Window geometry, focus and lifetime.
 		Window,
+		/// @brief Key transitions and layout changes.
 		Keyboard,
+		/// @brief Pointer movement, buttons and scroll.
 		Mouse,
+		/// @brief Contact tracking and cancellation.
 		Touch,
+		/// @brief Controller connections and input.
 		Gamepad,
+		/// @brief Committed text and input method composition.
 		Text,
+		/// @brief Application lifecycle and memory pressure.
 		Application,
+		/// @brief Drawable creation, resize and loss.
 		Surface,
+		/// @brief Display, file drop, theme and power notifications.
 		System
 	};
-	enum class ScrollUnit { lines, pixels };
-	enum class Button { left, middle, right, back, forward };
+	/// @brief Unit of both components of a scroll delta.
+	enum class ScrollUnit {
+		/// @brief Logical lines of text.
+		lines,
+		/// @brief Pixel displacement.
+		pixels
+	};
+	/// @brief Mouse button identity independent of native button numbering.
+	enum class Button {
+		/// @brief Left mouse button.
+		left,
+		/// @brief Middle or wheel button.
+		middle,
+		/// @brief Right mouse button.
+		right,
+		/// @brief Backward navigation button.
+		back,
+		/// @brief Forward navigation button.
+		forward
+	};
+	/// @brief Bit flags carried by keyboard events.
 	enum class Modifier : unsigned {
-		shift	= 1,
+		/// @brief Shift key held.
+		shift = 1,
+		/// @brief Control key held.
 		control = 2,
-		alt		= 4,
-		super	= 8
+		/// @brief Alt or Option key held.
+		alt = 4,
+		/// @brief Platform system modifier held.
+		super = 8
 	};
-	enum class Axis { leftX, leftY, rightX, rightY, leftTrigger, rightTrigger };
+	/// @brief Analog gamepad control reported by GamepadAxisChanged.
+	enum class Axis {
+		/// @brief Left stick horizontal component.
+		leftX,
+		/// @brief Left stick vertical component.
+		leftY,
+		/// @brief Right stick horizontal component.
+		rightX,
+		/// @brief Right stick vertical component.
+		rightY,
+		/// @brief Left analog trigger.
+		leftTrigger,
+		/// @brief Right analog trigger.
+		rightTrigger
+	};
+	/// @brief Two-dimensional position or displacement in the units of its
+	/// event.
 	struct Point {
-		double x{}, y{};
+		/// @brief Horizontal component.
+		double x{};
+		/// @brief Vertical component.
+		double y{};
 	};
+	/// @brief A new window has been attached to the application.
 	struct WindowCreated {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
-		int						  width{}, height{};
+		/// @brief Client width in logical units.
+		int width{};
+		/// @brief Client height in logical units.
+		int height{};
 	};
+	/// @brief A window has closed and its state has been removed.
 	struct WindowDestroyed {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+	/// @brief A native close request awaiting an application decision.
 	struct WindowCloseRequested {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+	/// @brief Logical client dimensions have changed.
 	struct WindowResized {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
-		int						  width{}, height{};
+		/// @brief Client width in logical units.
+		int width{};
+		/// @brief Client height in logical units.
+		int height{};
 	};
+	/// @brief The window has moved on the desktop.
 	struct WindowMoved {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
-		int						  x{}, y{};
+		/// @brief Horizontal desktop coordinate.
+		int x{};
+		/// @brief Vertical desktop coordinate.
+		int y{};
 	};
+	/// @brief The window gained input focus.
 	struct WindowFocused {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+	/// @brief The window lost focus. Held controls may receive synthetic
+	/// releases.
 	struct WindowUnfocused {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+	/// @brief The window was minimized and presentation should pause.
 	struct WindowMinimized {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+	/// @brief The window entered its maximized state.
 	struct WindowMaximized {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+	/// @brief The window returned to its normal state.
 	struct WindowRestored {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+	/// @brief The ratio between physical pixels and logical units changed.
 	struct WindowScaleChanged {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
-		double					  scale{1};
+		/// @brief New number of pixels per logical unit.
+		double scale{1};
 	};
+	/// @brief The drawable pixel dimensions changed independently of logical
+	/// size.
 	struct FramebufferResized {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
-		int						  width{}, height{};
+		/// @brief Drawable width in pixels.
+		int width{};
+		/// @brief Drawable height in pixels.
+		int height{};
 	};
+	/// @brief A keyboard key transitioned to down.
 	struct KeyPressed {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Keyboard;
-		unsigned				  physical{}, logical{}, modifiers{};
+		/// @brief Physical key position.
+		unsigned physical{};
+		/// @brief Layout-dependent key value.
+		unsigned logical{};
+		/// @brief Active Modifier bits.
+		unsigned modifiers{};
 	};
+	/// @brief A keyboard key transitioned to up.
 	struct KeyReleased {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Keyboard;
-		unsigned				  physical{}, logical{}, modifiers{};
+		/// @brief Physical key position.
+		unsigned physical{};
+		/// @brief Layout-dependent key value.
+		unsigned logical{};
+		/// @brief Active Modifier bits.
+		unsigned modifiers{};
 	};
+	/// @brief A held key generated an auto-repeat sample.
 	struct KeyRepeated {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Keyboard;
-		unsigned				  physical{}, logical{}, modifiers{};
+		/// @brief Physical key position.
+		unsigned physical{};
+		/// @brief Layout-dependent key value.
+		unsigned logical{};
+		/// @brief Active Modifier bits.
+		unsigned modifiers{};
 	};
+	/// @brief The mapping between physical and logical keys changed.
 	struct KeyboardLayoutChanged {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Keyboard;
 	};
+	/// @brief A mouse button transitioned to down.
 	struct MouseButtonPressed {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
-		Button					  button{};
-		Point					  position{};
+		/// @brief Mouse button that changed state.
+		Button button{};
+		/// @brief Contact or pointer position in logical client units.
+		Point position{};
 	};
+	/// @brief A mouse button transitioned to up.
 	struct MouseButtonReleased {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
-		Button					  button{};
-		Point					  position{};
+		/// @brief Mouse button that changed state.
+		Button button{};
+		/// @brief Contact or pointer position in logical client units.
+		Point position{};
 	};
+	/// @brief Absolute pointer motion or a relative motion sample.
 	struct MouseMoved {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
-		Point					  position{}, delta{};
-		bool					  relative{};
+		/// @brief Logical pointer position for absolute motion.
+		Point position{};
+		/// @brief Displacement or raw relative counts.
+		Point delta{};
+		/// @brief True for relative motion without a new absolute position.
+		bool relative{};
 	};
+	/// @brief Scroll distance along the horizontal and vertical axes.
 	struct MouseScrolled {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
-		Point					  delta{};
-		ScrollUnit				  unit{};
+		/// @brief Signed horizontal and vertical scroll distances.
+		Point delta{};
+		/// @brief Unit used for both scroll distances.
+		ScrollUnit unit{};
 	};
+	/// @brief The pointer entered the client area.
 	struct MouseEntered {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+	/// @brief The pointer left the client area.
 	struct MouseLeft {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+	/// @brief Native mouse capture ended. Cancel any pending mouse action.
 	struct MouseCaptureLost {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+	/// @brief A new touch contact began.
 	struct TouchStarted {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		std::int64_t			  contact{};
-		Point					  position{};
+		/// @brief Contact identifier within the source device.
+		std::int64_t contact{};
+		/// @brief Contact or pointer position in logical client units.
+		Point position{};
 	};
+	/// @brief An active contact changed position.
 	struct TouchMoved {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		std::int64_t			  contact{};
-		Point					  position{};
+		/// @brief Contact identifier within the source device.
+		std::int64_t contact{};
+		/// @brief Contact or pointer position in logical client units.
+		Point position{};
 	};
+	/// @brief A contact ended normally.
 	struct TouchEnded {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		std::int64_t			  contact{};
-		Point					  position{};
+		/// @brief Contact identifier within the source device.
+		std::int64_t contact{};
+		/// @brief Contact or pointer position in logical client units.
+		Point position{};
 	};
+	/// @brief A contact ended without completing its gesture.
 	struct TouchCancelled {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		std::int64_t			  contact{};
-		Point					  position{};
+		/// @brief Contact identifier within the source device.
+		std::int64_t contact{};
+		/// @brief Contact or pointer position in logical client units.
+		Point position{};
 	};
+	/// @brief A gamepad became available on the event device.
 	struct GamepadConnected {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Gamepad;
 	};
+	/// @brief A gamepad disconnected and its held inputs must be released.
 	struct GamepadDisconnected {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Gamepad;
 	};
+	/// @brief A gamepad button was pressed.
 	struct GamepadButtonPressed {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Gamepad;
-		unsigned				  button{};
+		/// @brief Controller button identifier.
+		unsigned button{};
 	};
+	/// @brief A gamepad button was released.
 	struct GamepadButtonReleased {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Gamepad;
-		unsigned				  button{};
+		/// @brief Controller button identifier.
+		unsigned button{};
 	};
+	/// @brief A gamepad analog control changed.
 	struct GamepadAxisChanged {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Gamepad;
-		Axis					  axis{};
-		float					  value{};
+		/// @brief Stick axis or trigger that changed.
+		Axis axis{};
+		/// @brief Latest analog reading from the device.
+		float value{};
 	};
+	/// @brief Text committed by a keyboard or input method.
 	struct TextInput {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
-		std::string				  text;
+		/// @brief Committed UTF-8 string.
+		std::string text;
 	};
+	/// @brief An input method began composing text.
 	struct TextCompositionStarted {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
 	};
+	/// @brief The current composition changed before commit.
 	struct TextCompositionUpdated {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
-		std::string				  text;
+		/// @brief Provisional UTF-8 text.
+		std::string text;
 	};
+	/// @brief Text composition finished.
 	struct TextCompositionEnded {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
 	};
+	/// @brief The input method discarded its composition.
 	struct TextCompositionCancelled {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
 	};
+	/// @brief Application initialization completed and updates can begin.
 	struct ApplicationStarted {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief Request an orderly application shutdown.
 	struct ApplicationQuitRequested {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief The application became active.
 	struct ApplicationActivated {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief The application lost activation.
 	struct ApplicationDeactivated {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief The application paused regular updates.
 	struct ApplicationSuspended {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief Regular updates resumed after suspension.
 	struct ApplicationResumed {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief The application moved into the background.
 	struct ApplicationEnteredBackground {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief The application returned to the foreground.
 	struct ApplicationEnteredForeground {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief The host requested that applications reduce memory use.
 	struct ApplicationLowMemory {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief A presentation surface became available for a window.
 	struct SurfaceCreated {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Surface;
 	};
+	/// @brief A window lost its presentation surface and may later regain it.
 	struct SurfaceDestroyed {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Surface;
 	};
+	/// @brief The native surface changed pixel dimensions.
 	struct SurfaceResized {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Surface;
-		int						  width{}, height{};
+		/// @brief Drawable width in pixels.
+		int width{};
+		/// @brief Drawable height in pixels.
+		int height{};
 	};
+	/// @brief The user dropped files on the application.
 	struct FilesDropped {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
-		std::vector<std::string>  paths;
+		/// @brief Paths supplied by the drop operation.
+		std::vector<std::string> paths;
 	};
+	/// @brief A display was added to the host configuration.
 	struct DisplayConnected {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
-		std::uint64_t			  display{};
+		/// @brief Host identifier of the new display.
+		std::uint64_t display{};
 	};
+	/// @brief A display was removed from the host configuration.
 	struct DisplayDisconnected {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
-		std::uint64_t			  display{};
+		/// @brief Host identifier of the removed display.
+		std::uint64_t display{};
 	};
+	/// @brief A connected display changed configuration.
 	struct DisplayConfigurationChanged {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
-		std::uint64_t			  display{};
+		/// @brief Host identifier of the affected display.
+		std::uint64_t display{};
 	};
+	/// @brief System appearance changed. Refresh theme-dependent resources.
 	struct ThemeChanged {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+	/// @brief The host reported a change in power state.
 	struct PowerStateChanged {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
 
+	/// @brief Owning variant of all payload types accepted by the queue.
 	using Payload = std::variant<
 		WindowCreated, WindowDestroyed, WindowCloseRequested, WindowResized,
 		WindowMoved, WindowFocused, WindowUnfocused, WindowMinimized,
@@ -264,11 +488,19 @@ namespace ladybyte::core {
 		PowerStateChanged>;
 	/// @brief An owned payload and its publication metadata.
 	struct Event {
-		Payload		  payload;
-		WindowId	  window{};
-		DeviceId	  device{};
-		bool		  synthetic{};
-		Nanoseconds	  timestamp{};
+		/// @brief Data identifying the event type and its associated values.
+		Payload payload;
+		/// @brief Target window, or zero for an application-wide event.
+		WindowId window{};
+		/// @brief Device that generated this event.
+		DeviceId device{};
+		/// @brief True for generated input such as a release after focus loss.
+		bool synthetic{};
+		/// @brief Steady-clock timestamp. The queue fills in zero on
+		/// publication.
+		Nanoseconds timestamp{};
+		/// @brief Increasing sequence assigned to each successful queue
+		/// publication.
 		std::uint64_t sequence{};
 		/// @brief Return the routing group of the active payload.
 		Category category() const {
@@ -292,10 +524,30 @@ namespace ladybyte::core {
 
 	/// @brief Result of one publication attempt. Only published and merged
 	/// succeed.
-	enum class Publication { published, merged, full, closed, noMemory };
+	enum class Publication {
+		/// @brief Appended a new queue entry.
+		published,
+		/// @brief Combined the event with the last pending entry.
+		merged,
+		/// @brief Capacity reached without a compatible merge.
+		full,
+		/// @brief Queue shutdown prevents further publication.
+		closed,
+		/// @brief Storage allocation failed.
+		noMemory
+	};
 	/// @brief Cumulative counts and peak queued event count since construction.
 	struct QueueStats {
-		std::uint64_t received{}, published{}, merged{}, rejected{}, peak{};
+		/// @brief Total publication attempts.
+		std::uint64_t received{};
+		/// @brief Successful publications including merges.
+		std::uint64_t published{};
+		/// @brief Publications combined with the queue tail.
+		std::uint64_t merged{};
+		/// @brief Failed publication attempts.
+		std::uint64_t rejected{};
+		/// @brief Largest number of pending events.
+		std::uint64_t peak{};
 	};
 	/// @brief Thread-safe bridge from a producer to a native wait primitive.
 	struct WakeTarget {
@@ -365,13 +617,26 @@ namespace ladybyte::core {
 	};
 
 	/// @brief Dispatch order, with registration order breaking ties.
-	enum class Stage { filter, ui, application, game };
+	enum class Stage {
+		/// @brief Inspect events before UI routing.
+		filter,
+		/// @brief Route interactions to user interface controls.
+		ui,
+		/// @brief Run application listeners after UI routing.
+		application,
+		/// @brief Run game listeners after application handlers.
+		game
+	};
 	/// @brief Select a routing stage and require all specified identities to
 	/// match.
 	struct Filter {
-		Stage					stage = Stage::application;
+		/// @brief Dispatch phase in which the listener runs.
+		Stage stage = Stage::application;
+		/// @brief Match only this payload group when set.
 		std::optional<Category> category;
+		/// @brief Match only this window when set.
 		std::optional<WindowId> window;
+		/// @brief Match only this device when set.
 		std::optional<DeviceId> device;
 	};
 	/// @brief Mutable decisions shared by listeners during one dispatch.

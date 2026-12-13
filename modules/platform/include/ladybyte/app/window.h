@@ -4,20 +4,78 @@
 
 #include <ladybyte/core/events.h>
 #include <memory>
+#include <span>
 #include <string>
 
+/// @brief Native windows, application lifecycle and input snapshots.
 namespace ladybyte::app {
+	/// @brief Four-byte pixel encodings accepted by Window::present().
+	enum class PixelFormat {
+		/// @brief Native-endian 0xAARRGGBB words with premultiplied color
+		/// channels.
+		argb32Premultiplied,
+		/// @brief Red, green, blue and straight alpha bytes in memory order.
+		rgba8
+	};
+	/// @brief Outcome of submitting one frame to a window.
+	enum class Presentation {
+		/// @brief The backend accepted the frame.
+		presented,
+		/// @brief The window or drawable is currently unavailable.
+		unavailable,
+		/// @brief The backend cannot present this format or surface.
+		unsupported,
+		/// @brief The buffer layout or dimensions are invalid.
+		invalid,
+		/// @brief All submission slots are in use. Retry on redraw.
+		busy,
+		/// @brief The backend failed to submit the frame.
+		failed
+	};
+	/// Native-endian premultiplied 0xAARRGGBB or straight RGBA bytes, top row
+	/// first.
+	struct PixelBuffer {
+		/// @brief Pixels per row.
+		int width{};
+		/// @brief Number of rows.
+		int height{};
+		/// @brief Byte distance between row starts.
+		int stride{};
+		/// @brief Borrowed rows including padding after the final row.
+		std::span<const std::byte> bytes;
+		/// @brief Channel encoding shared by all pixels.
+		PixelFormat format{};
+		/// @brief Check format, row size, capacity and positive dimensions up
+		/// to 32767 per axis. The full padded buffer must fit within 256 MiB.
+		bool valid() const noexcept {
+			return (format == PixelFormat::argb32Premultiplied ||
+					format == PixelFormat::rgba8) &&
+				   width > 0 && height > 0 && width <= 32767 &&
+				   height <= 32767 && stride >= 4 * width &&
+				   stride <= 268435456 / height &&
+				   bytes.size() >= size_t(stride) * height;
+		}
+	};
 
 	/// @brief Automatic selects the host backend, preferring Wayland over X11.
 	enum class WindowBackend {
+		/// @brief Choose the host default, trying Wayland before X11 on Linux.
 		Automatic,
+		/// @brief Windows desktop window.
 		Win32,
+		/// @brief macOS AppKit window.
 		Cocoa,
+		/// @brief Wayland xdg-shell surface.
 		Wayland,
+		/// @brief Xlib window on an X display.
 		X11,
+		/// @brief Android native window.
 		Android,
+		/// @brief UIKit window in an iOS scene.
 		UIKit,
+		/// @brief Browser canvas selected by WindowConfig::canvas.
 		Web,
+		/// @brief In-memory surface without a display connection.
 		Headless
 	};
 
@@ -41,15 +99,37 @@ namespace ladybyte::app {
 		/// Request relative mouse counts in addition to absolute motion.
 		bool rawMouse = false;
 		/// Browser actions requested inside the next pointer-down callback.
-		bool fullscreenOnPress	= false;
+		bool fullscreenOnPress = false;
+		/// @brief Request browser pointer lock on the next pointer press.
 		bool lockPointerOnPress = false;
 	};
 
 	/// @brief Features implemented by a backend or available on a live window.
 	struct PlatformCapabilities {
-		bool native{}, blockingWait{}, hostControlled{}, closeCancellation{},
-			keyboard{}, pointer{}, touch{}, text{}, composition{}, scale{},
-			rawMouse{}, gestureActions{};
+		/// @brief Uses a native host surface.
+		bool native{};
+		/// @brief Supports interruptible event waits.
+		bool blockingWait{};
+		/// @brief Host supplies the frame loop.
+		bool hostControlled{};
+		/// @brief A close request can be vetoed.
+		bool closeCancellation{};
+		/// @brief Reports key transitions.
+		bool keyboard{};
+		/// @brief Reports mouse or pointer input.
+		bool pointer{};
+		/// @brief Tracks touch contacts.
+		bool touch{};
+		/// @brief Reports committed text.
+		bool text{};
+		/// @brief Reports text composition changes.
+		bool composition{};
+		/// @brief Reports changes to display scale.
+		bool scale{};
+		/// @brief Supports relative mouse counts.
+		bool rawMouse{};
+		/// @brief Can request browser actions during a user gesture.
+		bool gestureActions{};
 	};
 	/// @brief Query compiled support. Automatic and unavailable backends return
 	/// empty capabilities. Use Application::features() for live support.
@@ -64,6 +144,16 @@ namespace ladybyte::app {
 	  public:
 		/// @brief Construct a closed window on the main thread.
 		Window();
+		/// @brief Submit a top-down frame. The caller may reuse the storage
+		/// after return.
+		Presentation present(PixelBuffer);
+		/// @brief Invoke the registered redraw callback synchronously, if
+		/// present.
+		void requestRedraw();
+		/// @brief Borrow the last headless frame until the next presentation or
+		/// close.
+		/// @return An empty view on other backends or before the first frame.
+		PixelBuffer framebuffer() const;
 		/// @brief Release any remaining native surface on the main thread.
 		~Window();
 		/// @brief Native window ownership cannot be copied.

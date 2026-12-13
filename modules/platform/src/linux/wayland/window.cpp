@@ -1,6 +1,7 @@
 #include <ladybyte/app/detail/linux/wayland/seat.h>
 #include "xdg-shell-client-protocol.h"
 #include <cerrno>
+#include <set>
 #include <cstdio>
 #include <cstring>
 #include <poll.h>
@@ -21,7 +22,8 @@ namespace ladybyte::app::detail {
 		xdg_surface	  *role{};
 		xdg_toplevel  *top{};
 		wl_buffer	  *buffer{};
-		bool		   configured = false;
+		std::set<wl_buffer*> pending;bool waiting{};
+bool configured = false;
 		bool		   closed	  = false;
 
 		struct Output {
@@ -105,7 +107,8 @@ namespace ladybyte::app::detail {
 		}
 		std::unique_ptr<Seat> seat = std::make_unique<Seat>(*this);
 		~WaylandSurface() override {
-			outputs.clear();
+			for(auto b:pending)wl_buffer_destroy(b);
+outputs.clear();
 			seat.reset();
 			if (top)
 				xdg_toplevel_destroy(top);
@@ -163,7 +166,7 @@ namespace ladybyte::app::detail {
 			}
 		}
 
-		wl_buffer *allocate(int w, int h) {
+		wl_buffer *allocate(int w, int h,const PixelBuffer* pixels=nullptr) {
 			if (w > INT32_MAX / 4 / h)
 				return nullptr;
 			const int									  size = w * h * 4;
@@ -171,7 +174,8 @@ namespace ladybyte::app::detail {
 															   std::fclose);
 			if (!file || ftruncate(fileno(file.get()), size))
 				return nullptr;
-			auto *pool = wl_shm_create_pool(shm, fileno(file.get()), size);
+			if(pixels&&(std::fwrite(pixels->bytes.data(),1,size,file.get())!=size_t(size)||std::fflush(file.get())))return nullptr;
+auto *pool = wl_shm_create_pool(shm, fileno(file.get()), size);
 			if (!pool)
 				return nullptr;
 			auto result = wl_shm_pool_create_buffer(pool, 0, w, h, w * 4,
@@ -274,7 +278,26 @@ namespace ladybyte::app::detail {
 			return !closed &&
 				   (wl_display_flush(display) >= 0 || errno == EAGAIN);
 		}
-		bool poll() override {
+		Presentation present(PixelBuffer p) override {
+
+ if(!configured||closed)return Presentation::unavailable;
+ if(p.width!=width*scale||p.height!=height*scale)return Presentation::invalid;
+ if(pending.size()>=3){waiting=true;return Presentation::busy;}
+ auto slot=pending.insert(nullptr).first;
+ auto b=allocate(p.width,p.height,&p);
+ auto node=pending.extract(slot);
+ if(!b)return Presentation::failed;
+ static const wl_buffer_listener listener{[](void* data,wl_buffer* b){
+ auto &self=*static_cast<WaylandSurface*>(data);self.pending.erase(b);wl_buffer_destroy(b);
+ if(self.waiting){self.waiting=false;self.requestRedraw();}
+ }};
+ if(wl_buffer_add_listener(b,&listener,this)){wl_buffer_destroy(b);return Presentation::failed;}
+ node.value()=b;pending.insert(std::move(node));
+ wl_surface_attach(surface,b,0,0);wl_surface_damage(surface,0,0,width,height);wl_surface_commit(surface);
+ return wl_display_flush(display)<0&&errno!=EAGAIN?Presentation::failed:Presentation::presented;
+
+}
+bool poll() override {
 			pollfd fd{descriptor(), prepare(), 0};
 			if (!fd.events)
 				return false;

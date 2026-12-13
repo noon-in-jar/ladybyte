@@ -7,7 +7,7 @@ The official LadyByte documentation
 ```
 
 LadyByte is a C++23 framework for native applications and games in early development.
-Create native windows and query the Core build version. UI is a placeholder.
+Create native windows and query the Core build version. Build {ref}`application interfaces <ui-api>` with the optional UI module.
 
 ## Start here
 

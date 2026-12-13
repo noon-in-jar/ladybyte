@@ -62,15 +62,45 @@ Platform links Core and uses [native APIs](../platforms/index.md).
 See [events and application loops](events.md) for state tracking and dispatch.
 See the [desktop example](../tutorials/index.md) for a complete loop.
 
-## UI placeholder
+## Text
 
-`ladybyte::ui` builds a static archive from a source file that includes
-`<ladybyte/ui.h>`. The namespace is empty. The target shares Core's version
-build step but does not link Core. It has no widgets, lifecycle, resources
-or thread contract. All enabled targets are included by `ladybyte::ladybyte`.
+Enable `-DLADYBYTE_TEXT=ON` and link `ladybyte::text` for font discovery,
+shaping and measurement without creating an application or a window.
+Install Cairo, Pango 1.50 or newer with PangoCairo and PangoFT2, HarfBuzz
+and Fontconfig. The backend uses Pango for layout and HarfBuzz for shaping.
+The public header exposes only LadyByte and standard C++ types.
 
-See the [generated reference](../reference/api.md) for declarations
-and the [roadmap](../releases/index.md) for future modules.
+```cpp
+#include <ladybyte/text.h>
+
+ladybyte::text::TextStyle style;
+style.font.family = "Lato, sans";
+style.font.size = 18;
+style.wrap = true;
+ladybyte::text::TextLayout title("Hello, world!", style, 160);
+auto size = title.metrics();
+```
+
+Use one thread for font registration and layout. Register bundled font files
+with `ladybyte::text::FontManager::add` before constructing layouts,
+especially on mobile and Web where the font map starts empty.
+See the {ref}`typography reference <text-api>` for font and layout APIs.
+
+## Application UI
+
+Configure with `-DLADYBYTE_UI=ON`, link `ladybyte::ui` and include
+`<ladybyte/ui.h>`. UI enables Text automatically and links Platform.
+Pass a `text::TextLayout` to `ui::Painter::text` to draw it. The UI header
+also re-exports the typography types for existing callers. Core and Platform
+builds can leave both options off.
+
+Create widgets with `std::make_shared`. A parent keeps its children alive.
+Keep the connection returned by `ui::View::attach` alive while the window
+needs input and painting. Use `invalidate()` for appearance changes and
+`invalidate(true)` when the content needs measuring again.
+
+See the {ref}`UI reference <ui-api>` for drawing,
+layout and widget callbacks.
 
 ## Module guides
 

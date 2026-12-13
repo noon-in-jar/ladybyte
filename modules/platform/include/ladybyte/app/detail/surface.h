@@ -16,7 +16,23 @@ namespace ladybyte::app::detail {
 		virtual ~Surface() = default;
 		/// @brief Drain pending events without blocking. False retires the
 		/// surface.
-		virtual bool		 poll() = 0;
+		virtual bool poll() = 0;
+		/// @brief Consume a validated, tightly packed frame without retaining
+		/// caller memory.
+		virtual Presentation present(PixelBuffer) {
+			return Presentation::unsupported;
+		}
+		/// @brief Borrow headless storage when available.
+		virtual PixelBuffer framebuffer() const {
+			return {};
+		}
+		/// @brief Non-owning listener for repaint requests.
+		std::weak_ptr<std::function<void()>> redraw;
+		/// @brief Deliver a repaint request to a live listener.
+		void requestRedraw() {
+			if (auto fn = redraw.lock())
+				(*fn)();
+		}
 		const WindowBackend	 backend;
 		EventQueue			*sink{};
 		WindowId			 id{};
@@ -102,6 +118,21 @@ namespace ladybyte::app::detail {
 	std::shared_ptr<Waiter> createWaiter();
 	/// @brief Simulate a window without a graphical connection.
 	struct Headless final : Surface {
+		/// @brief Owned bytes of the most recently presented frame.
+		std::vector<std::byte> pixels;
+		/// @brief Current view into the owned pixel bytes.
+		PixelBuffer frame{};
+		/// @brief Copy the submitted rows into headless storage.
+		Presentation present(PixelBuffer p) override {
+			pixels.assign(p.bytes.begin(), p.bytes.end());
+			frame		= p;
+			frame.bytes = pixels;
+			return Presentation::presented;
+		}
+		/// @brief Borrow the last copied frame.
+		PixelBuffer framebuffer() const override {
+			return frame;
+		}
 		/// @brief Select the headless backend.
 		Headless() : Surface(WindowBackend::Headless) {
 		}
