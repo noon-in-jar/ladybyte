@@ -33,9 +33,9 @@ int main(int argc, char **argv) {
 	if (!view)
 		return 3;
 	auto close =
-		application.events().subscribe<core::WindowDestroyed>([&](auto &) {
+		application.events().subscribe<app::WindowDestroyed>([&](auto &) {
 			application.publisher()->publish(
-				{core::ApplicationQuitRequested{}});
+				{app::ApplicationQuitRequested{}});
 		});
 	if (argc > 1 && std::string_view(argv[1]) == "--smoke") {
 		for (int i = 0; i < 3; i++)

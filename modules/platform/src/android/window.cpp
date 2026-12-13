@@ -1,3 +1,4 @@
+#include <ladybyte/core/types.h>
 #include <android/choreographer.h>
 #include <android/configuration.h>
 #include <android/input.h>
@@ -109,7 +110,7 @@ namespace ladybyte::app::detail {
 				ANativeActivity_hideSoftInput(activity, 0);
 			return true;
 		}
-		double scale = 1;
+		core::f64 scale = 1;
 		void   resize() {
 			if (activity) {
 				auto config = AConfiguration_new();

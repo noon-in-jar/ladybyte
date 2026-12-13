@@ -1,10 +1,13 @@
+#include <ladybyte/core/types.h>
 #include <ladybyte/app/application.h>
 #include <ladybyte/app/detail/surface.h>
-#include <ladybyte/core/logging.h>
+#include <ladybyte/core/io/logging/logger.h>
 namespace ladybyte::app {
-	using namespace core;
+	using namespace core::io::logging;
 	Application::Application(bool coalesce) :
-		queue(std::make_shared<EventQueue>(0, coalesce)) {
+		queue(std::make_shared<EventQueue>(
+			0, std::pmr::get_default_resource(),
+			coalesce ? EventQueue::Coalescer(coalesceEvents) : EventQueue::Coalescer{})) {
 	}
 	Presentation Application::present(WindowId id, PixelBuffer p) {
 		if (!onOwner() || phase != Lifecycle::running || !windows.contains(id))
@@ -48,7 +51,7 @@ namespace ladybyte::app {
 			return false;
 		phase = Lifecycle::initializing;
 		last  = eventTime();
-		return queue->publish({ApplicationStarted{}}) == Publication::published;
+		return queue->publish({ApplicationStarted{}}) == Publication::Published;
 	}
 	bool Application::schedule(Nanoseconds			 delay,
 							   std::function<void()> callback) {
@@ -130,10 +133,10 @@ namespace ladybyte::app {
 		if (e.get<ApplicationEnteredForeground>())
 			visible_ = true;
 		if (auto p = e.get<WindowCreated>())
-			states[e.window] = {p->width, p->height, p->width, p->height};
+			states[e.metadata.window] = {p->width, p->height, p->width, p->height};
 		if (e.get<WindowDestroyed>())
-			states.erase(e.window);
-		if (auto it = states.find(e.window); it != states.end()) {
+			states.erase(e.metadata.window);
+		if (auto it = states.find(e.metadata.window); it != states.end()) {
 			auto &s = it->second;
 			if (auto p = e.get<WindowMoved>()) {
 				s.x = p->x;
@@ -170,29 +173,32 @@ namespace ladybyte::app {
 		return true;
 	}
 	void Application::route(const Event &e) {
-		auto start = eventTime();
+		auto start = core::time::now();
 		if (!synchronize(e)) {
 			getLogger("Ladybyte")
 				.log(LogLevel::Warning, "Invalid lifecycle transition");
 			return;
 		}
-		auto	   recovery = devices.apply(e);
-		const bool request	= e.get<WindowCloseRequested>() &&
-							  capabilities(backend(e.window)).closeCancellation;
-		auto	   context	= dispatcher.dispatch(e, request);
+		auto recovery = devices.apply(e);
+		const auto id = e.metadata.window;
+		const bool request = e.is<WindowCloseRequested>() &&
+							 capabilities(backend(id)).closeCancellation;
+		auto context = dispatcher.dispatch(e, request);
 		++stats_.dispatched;
 		for (auto &release: recovery) {
 			dispatcher.dispatch(release);
 			++stats_.dispatched;
 		}
-		if (request && context && windows.contains(e.window)) {
+		if (request && context && windows.contains(id)) {
 			if (context->prevented())
-				windows.at(e.window).surface_->closeRequested = false;
+				windows.at(id).surface_->closeRequested = false;
 			else
-				close(e.window);
+				close(id);
 		}
-		stats_.latency	= start - e.timestamp;
-		stats_.duration = eventTime() - start;
+		stats_.latency =
+			std::chrono::duration_cast<Nanoseconds>(start - e.metadata.timestamp);
+		stats_.duration =
+			std::chrono::duration_cast<Nanoseconds>(core::time::now() - start);
 	}
 	bool Application::frame(const Update &update, Nanoseconds timeout) {
 		if (!onOwner() || busy || phase == Lifecycle::uninitialized ||
@@ -217,7 +223,7 @@ namespace ladybyte::app {
 		pump();
 		if (!work.empty())
 			timeout = std::min(timeout, work.begin()->first - eventTime());
-		if (timeout.count() > 0 && !queue->size() && !queue->closed()) {
+		if (timeout.count() > 0 && queue->empty() && !queue->closed()) {
 			std::vector<detail::Surface *> native;
 			for (auto &[id, w]: windows) {
 				auto caps = capabilities(w.backend());
@@ -252,7 +258,7 @@ namespace ladybyte::app {
 			task.mapped()();
 		}
 		if (phase == Lifecycle::running && update)
-			update(std::chrono::duration<float>(now - last).count());
+			update(std::chrono::duration<core::f32>(now - last).count());
 		last = now;
 		if (phase == Lifecycle::terminated)
 			return false;

@@ -143,7 +143,7 @@ Budgets count requested live bytes. A successful allocation above the soft
 limit emits a pressure event. A hard-limit violation fails before allocation.
 Calling `limits` without budget support throws `std::logic_error`.
 `failAfter(n)` permits n more successes before deterministic failure.
-Pass `SIZE_MAX` to disable injection. `Failure::terminate` terminates after
+Pass `SIZE_MAX` to disable injection. `Failure::Terminate` terminates after
 reporting a failure. The default raw API returns null.
 
 ### Profiling
@@ -165,7 +165,7 @@ and release events to a bounded queue for editor or profiler integration.
 
 ## Platform pages
 
-Use `ladybyte::core::memoryInfo()` for optional system estimates. Check
+Use `ladybyte::core::system::memoryInfo()` for optional system estimates. Check
 `pageInfo()` before using `Pages`. Reserve a nonempty page multiple, commit
 before access, and pass page-aligned offsets and lengths within the reservation.
 Check every boolean result. Release unmaps the entire reservation. Destruction

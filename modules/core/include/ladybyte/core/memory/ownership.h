@@ -1,6 +1,7 @@
 /// @file
 /// @brief Allocator-aware owners, borrowed views and generational resources.
 #pragma once
+#include <ladybyte/core/types.h>
 #include <atomic>
 #include <ladybyte/core/memory/allocator.h>
 #include <memory>
@@ -10,11 +11,11 @@
 namespace ladybyte::core::memory {
 	/// @brief Mutable byte span that borrows storage until its owner
 	/// invalidates it.
-	using View = std::span<std::byte>;
+	using View = MutableByteView;
 	/// @brief Read-only byte span with no ownership of its backing storage.
-	using ConstView = std::span<const std::byte>;
+	using ConstView = ByteView;
 	/// @brief Owning PMR byte vector. Reallocation invalidates borrowed views.
-	using Buffer = std::pmr::vector<std::byte>;
+	using Buffer = std::pmr::vector<Byte>;
 	/// @brief Weak observer of a shared value. Keep the allocator alive through
 	/// the last observer.
 	/// @tparam T Managed object type.
@@ -159,7 +160,7 @@ namespace ladybyte::core::memory {
 		/// @brief Borrow the scoped block.
 		/// @return A mutable span valid until destruction or allocator reset.
 		View view() const {
-			return {static_cast<std::byte *>(pointer), size};
+			return {static_cast<Byte *>(pointer), size};
 		}
 	};
 	/// @brief Table owning individually allocated values and issuing
@@ -171,7 +172,7 @@ namespace ladybyte::core::memory {
 	class Resources {
 		/// @cond INTERNAL
 		struct Slot {
-			std::uint64_t generation{1};
+			u64 generation{1};
 			Unique<T>	  value{nullptr, Destroy<T>{nullptr}};
 		};
 		/// @endcond
@@ -185,7 +186,7 @@ namespace ladybyte::core::memory {
 			Size index;
 			/// @brief Slot generation at creation. Erasure invalidates this
 			/// generation.
-			std::uint64_t generation;
+			u64 generation;
 		};
 		/// @brief Create an empty table.
 		/// @param[in] a Allocator borrowed by the table and all its objects.

@@ -1,6 +1,7 @@
 /// @file
 /// @brief CPU rendering and retained widgets for the application thread.
 #pragma once
+#include <ladybyte/core/types.h>
 #include <filesystem>
 #include <ladybyte/app/application.h>
 #include <ladybyte/text.h>
@@ -21,24 +22,24 @@ namespace ladybyte::ui {
 	using ::ladybyte::text::TextStyle;
 
 	/// @brief A position or displacement in logical coordinates.
-	using Point = core::Point;
+	using Point = app::Point;
 	/// @brief Extent in logical units.
 	struct Size {
 		/// @brief Horizontal extent.
-		double width{};
+		core::f64 width{};
 		/// @brief Vertical extent.
-		double height{};
+		core::f64 height{};
 	};
 	/// @brief Axis-aligned bounds with an origin at the top left.
 	struct Rect {
 		/// @brief Left edge.
-		double x{};
+		core::f64 x{};
 		/// @brief Top edge.
-		double y{};
+		core::f64 y{};
 		/// @brief Horizontal extent.
-		double width{};
+		core::f64 width{};
 		/// @brief Vertical extent.
-		double height{};
+		core::f64 height{};
 		/// @brief Test inclusion, excluding the right and bottom edges.
 		bool contains(Point p) const {
 			return p.x >= x && p.y >= y && p.x < x + width && p.y < y + height;
@@ -47,29 +48,29 @@ namespace ladybyte::ui {
 	/// @brief Distances from the four edges of a rectangle.
 	struct Insets {
 		/// @brief Distance from the left edge.
-		double left{};
+		core::f64 left{};
 		/// @brief Distance from the top edge.
-		double top{};
+		core::f64 top{};
 		/// @brief Distance from the right edge.
-		double right{};
+		core::f64 right{};
 		/// @brief Distance from the bottom edge.
-		double bottom{};
+		core::f64 bottom{};
 	};
 	/// @brief Affine matrix mapping (u,v) to (xx*u + xy*v + x, yx*u + yy*v +
 	/// y).
 	struct Transform {
 		/// @brief Horizontal contribution of the first axis.
-		double xx = 1;
+		core::f64 xx = 1;
 		/// @brief Vertical contribution of the first axis.
-		double yx{};
+		core::f64 yx{};
 		/// @brief Horizontal contribution of the second axis.
-		double xy{};
+		core::f64 xy{};
 		/// @brief Vertical contribution of the second axis.
-		double yy = 1;
+		core::f64 yy = 1;
 		/// @brief Horizontal translation.
-		double x{};
+		core::f64 x{};
 		/// @brief Vertical translation.
-		double y{};
+		core::f64 y{};
 	};
 	/// @brief Linear transition from the brush color to a second color.
 	struct Gradient {
@@ -98,7 +99,7 @@ namespace ladybyte::ui {
 		/// @brief Color or gradient applied along the stroke.
 		Brush brush;
 		/// @brief Line thickness in user coordinates.
-		double width = 1;
+		core::f64 width = 1;
 	};
 	/// @brief Sample the closest pixel or blend neighboring pixels when
 	/// resizing.
@@ -151,12 +152,12 @@ namespace ladybyte::ui {
 	  public:
 		/// @brief Read encoded bytes during the call and return an owned image
 		/// or an empty result.
-		using Decoder = std::function<Image(std::span<const std::byte>)>;
+		using Decoder = std::function<Image(core::ByteView)>;
 		/// @brief Copy validated rows and premultiply straight RGBA input.
 		static Image raw(ImageData);
 		/// @brief Decode a PNG of at most 64 MiB. Return an empty image on
 		/// invalid input.
-		static Image png(std::span<const std::byte>);
+		static Image png(core::ByteView);
 		/// @brief Select the decoder used by file(), defaulting to PNG.
 		explicit ImageLoader(Decoder decoder = png) :
 			decode(std::move(decoder)) {
@@ -171,12 +172,12 @@ namespace ladybyte::ui {
 	/// @brief Path-keyed PNG cache with a byte budget and at most 256 entries.
 	class ImageCache {
 		std::map<std::filesystem::path, Image> entries;
-		size_t								   used{}, budget;
+		core::Size								   used{}, budget;
 
 	  public:
 		/// @brief Limit retained pixel storage to the specified number of
 		/// bytes.
-		explicit ImageCache(size_t bytes = 16 << 20) : budget(bytes) {
+		explicit ImageCache(core::Size bytes = 16 << 20) : budget(bytes) {
 		}
 		/// @brief Share a cached image or decode the path. Oversized images
 		/// bypass the cache.
@@ -209,7 +210,7 @@ namespace ladybyte::ui {
 		Path &close();
 		/// @brief Add a closed rectangle with corner radius limited to half the
 		/// shorter side.
-		Path &rectangle(Rect, double radius = 0);
+		Path &rectangle(Rect, core::f64 radius = 0);
 		/// @brief Add a closed ellipse inscribed in the rectangle.
 		Path &ellipse(Rect);
 	};
@@ -236,13 +237,13 @@ namespace ladybyte::ui {
 		/// coordinates.
 		void clip(Rect);
 		/// @brief Offset the origin along the x and y axes.
-		void translate(double, double);
+		void translate(core::f64, core::f64);
 		/// @brief Multiply horizontal and vertical units by the supplied
 		/// factors.
-		void scale(double, double);
+		void scale(core::f64, core::f64);
 		/// @brief Rotate the coordinate system about its origin by an angle in
 		/// radians.
-		void rotate(double);
+		void rotate(core::f64);
 		/// @brief Concatenate an affine matrix with the current transform.
 		void transform(Transform);
 		/// @brief Enable default edge smoothing or disable it for hard edges.
@@ -256,7 +257,7 @@ namespace ladybyte::ui {
 		void stroke(const Path &, const Pen &);
 		/// @brief Resample the full image into the destination and composite
 		/// with opacity clamped to [0, 1].
-		void image(const Image &, Rect, double opacity = 1,
+		void image(const Image &, Rect, core::f64 opacity = 1,
 				   Filter = Filter::bilinear);
 		/// @brief Draw the layout at the given top-left origin using its text
 		/// style.
@@ -398,7 +399,7 @@ namespace ladybyte::ui {
 		}
 		/// @brief Handle a routed event. Return true to mark it handled and
 		/// stop widget bubbling.
-		virtual bool event(const core::Event &) {
+		virtual bool event(const app::Event &) {
 			return false;
 		}
 		/// @brief Perform the default action after a valid release.
@@ -441,7 +442,7 @@ namespace ladybyte::ui {
 		/// @brief Main axis of the stack.
 		Direction direction{};
 		/// @brief Gap in logical units between adjacent visible children.
-		double spacing{};
+		core::f64 spacing{};
 		/// @brief Sum main-axis extents and gaps and take the largest
 		/// cross-axis extent.
 		Size measureContent(Size) override;
@@ -527,8 +528,8 @@ namespace ladybyte::ui {
 		friend class Widget;
 		struct Impl;
 		std::unique_ptr<Impl> state;
-		View(app::Application &, core::WindowId, std::shared_ptr<Widget>);
-		void route(const core::Event &, core::DispatchContext &);
+		View(app::Application &, app::WindowId, std::shared_ptr<Widget>);
+		void route(const app::Event &, core::events::DispatchContext &);
 		void draw();
 		void cancel(Widget *subtree = nullptr);
 
@@ -537,7 +538,7 @@ namespace ladybyte::ui {
 		/// layout.
 		/// @return A connection to retain, or null for invalid or occupied
 		/// targets.
-		static std::shared_ptr<View> attach(app::Application &, core::WindowId,
+		static std::shared_ptr<View> attach(app::Application &, app::WindowId,
 											std::shared_ptr<Widget>);
 		/// @brief Disconnect event routing and detach the widget tree.
 		~View();
@@ -549,7 +550,7 @@ namespace ladybyte::ui {
 		void invalidate(bool layout = false);
 		/// @brief Count rasterized frames, including unsuccessful presentation
 		/// attempts.
-		size_t frames() const;
+		core::Size frames() const;
 		/// @brief Return the latest presentation status, initially unavailable.
 		app::Presentation result() const;
 	};

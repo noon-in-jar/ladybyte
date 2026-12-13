@@ -1,0 +1,24 @@
+#pragma once
+
+// The Core target supplies the feature values for the linked archive.
+#ifndef LADYBYTE_MEMORY_TRACKING
+#define LADYBYTE_MEMORY_TRACKING 0
+#endif
+#ifndef LADYBYTE_MEMORY_GUARDS
+#define LADYBYTE_MEMORY_GUARDS 0
+#endif
+#ifndef LADYBYTE_MEMORY_QUARANTINE
+#define LADYBYTE_MEMORY_QUARANTINE 0
+#endif
+#ifndef LADYBYTE_MEMORY_FILL
+#define LADYBYTE_MEMORY_FILL 0
+#endif
+#ifndef LADYBYTE_MEMORY_STACKTRACE
+#define LADYBYTE_MEMORY_STACKTRACE 0
+#endif
+#ifndef LADYBYTE_MEMORY_PROFILING
+#define LADYBYTE_MEMORY_PROFILING 0
+#endif
+#ifndef LADYBYTE_MEMORY_BUDGETS
+#define LADYBYTE_MEMORY_BUDGETS 0
+#endif

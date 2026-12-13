@@ -1,3 +1,4 @@
+#include <ladybyte/core/types.h>
 #include "cairo_text.h"
 #include <algorithm>
 #include <cairo.h>
@@ -42,9 +43,9 @@ namespace ladybyte::ui {
 		return {cairo_image_surface_get_width(s),
 				h,
 				stride,
-				{reinterpret_cast<const std::byte *>(
+				{reinterpret_cast<const core::Byte *>(
 					 cairo_image_surface_get_data(s)),
-				 size_t(stride) * h}};
+				 core::Size(stride) * h}};
 	}
 	bool Image::savePng(const std::filesystem::path &path) const {
 		if (!data)
@@ -89,7 +90,7 @@ namespace ladybyte::ui {
 		cairo_surface_mark_dirty(s);
 		return out;
 	}
-	Image ImageLoader::png(std::span<const std::byte> b) {
+	Image ImageLoader::png(core::ByteView b) {
 		if (b.size() < 33 || b.size() > 64 << 20 ||
 			std::memcmp(b.data(), "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16))
 			return {};
@@ -104,7 +105,7 @@ namespace ladybyte::ui {
 			return {};
 		auto s = cairo_image_surface_create_from_png_stream(
 			[](void *ctx, unsigned char *out, unsigned n) {
-				auto &bytes = *static_cast<std::span<const std::byte> *>(ctx);
+				auto &bytes = *static_cast<core::ByteView *>(ctx);
 				if (bytes.size() < n)
 					return CAIRO_STATUS_READ_ERROR;
 				std::memcpy(out, bytes.data(), n);
@@ -132,7 +133,7 @@ namespace ladybyte::ui {
 		if (!decode || n <= 0 || n > 64 << 20)
 			return {};
 		core::memory::System		memory;
-		std::pmr::vector<std::byte> bytes(size_t(n), &memory);
+		std::pmr::vector<core::Byte> bytes(core::Size(n), &memory);
 		if (!in.seekg(0).read(reinterpret_cast<char *>(bytes.data()), n))
 			return {};
 		return decode(bytes);
@@ -159,7 +160,7 @@ namespace ladybyte::ui {
 		if (!dst)
 			return {};
 		Painter p(dst);
-		p.image(*this, {0, 0, double(w), double(h)}, 1, f);
+		p.image(*this, {0, 0, core::f64(w), core::f64(h)}, 1, f);
 		return p.valid() ? dst : Image{};
 	}
 	Image Image::cropped(int x, int y, int w, int h) const {
@@ -171,8 +172,8 @@ namespace ladybyte::ui {
 		if (!dst)
 			return {};
 		Painter p(dst);
-		p.image(*this, {-double(x), -double(y), double(src.width),
-						double(src.height)});
+		p.image(*this, {-core::f64(x), -core::f64(y), core::f64(src.width),
+						core::f64(src.height)});
 		return p.valid() ? dst : Image{};
 	}
 	Path &Path::move(Point p) {
@@ -191,11 +192,11 @@ namespace ladybyte::ui {
 		commands.push_back({'z'});
 		return *this;
 	}
-	Path &Path::rectangle(Rect box, double radius) {
+	Path &Path::rectangle(Rect box, core::f64 radius) {
 		auto [x, y, w, h] = box;
 		if (w <= 0 || h <= 0)
 			return *this;
-		double r = std::clamp(radius, 0., std::min(w, h) / 2),
+		core::f64 r = std::clamp(radius, 0., std::min(w, h) / 2),
 			   k = r * .5522847498, R = x + w, B = y + h;
 		return move({x + r, y})
 			.line({R - r, y})
@@ -209,7 +210,7 @@ namespace ladybyte::ui {
 			.close();
 	}
 	Path &Path::ellipse(Rect b) {
-		double w = b.width / 2, h = b.height / 2, x = b.x + w, y = b.y + h,
+		core::f64 w = b.width / 2, h = b.height / 2, x = b.x + w, y = b.y + h,
 			   u = w * .5522847498, v = h * .5522847498;
 		return move({x + w, y})
 			.curve({x + w, y + v}, {x + u, y + h}, {x, y + h})
@@ -239,13 +240,13 @@ namespace ladybyte::ui {
 	void Painter::restore() {
 		cairo_restore(impl->c);
 	}
-	void Painter::translate(double x, double y) {
+	void Painter::translate(core::f64 x, core::f64 y) {
 		cairo_translate(impl->c, x, y);
 	}
-	void Painter::scale(double x, double y) {
+	void Painter::scale(core::f64 x, core::f64 y) {
 		cairo_scale(impl->c, x, y);
 	}
-	void Painter::rotate(double a) {
+	void Painter::rotate(core::f64 a) {
 		cairo_rotate(impl->c, a);
 	}
 	void Painter::transform(Transform t) {
@@ -287,7 +288,7 @@ namespace ladybyte::ui {
 		if (auto g = b.gradient) {
 			auto pattern = cairo_pattern_create_linear(g->from.x, g->from.y,
 													   g->to.x, g->to.y);
-			auto stop	 = [&](double pos, Color v) {
+			auto stop	 = [&](core::f64 pos, Color v) {
 				cairo_pattern_add_color_stop_rgba(pattern, pos, v.r, v.g, v.b,
 												  v.a);
 			};
@@ -307,7 +308,7 @@ namespace ladybyte::ui {
 		cairo_set_line_width(impl->c, pen.width);
 		cairo_stroke(impl->c);
 	}
-	void Painter::image(const Image &i, Rect r, double opacity, Filter f) {
+	void Painter::image(const Image &i, Rect r, core::f64 opacity, Filter f) {
 		if (!i || r.width <= 0 || r.height <= 0)
 			return;
 		auto c = impl->c;

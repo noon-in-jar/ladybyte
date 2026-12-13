@@ -1,5 +1,6 @@
+#include <ladybyte/core/types.h>
 #include <algorithm>
-#include <ladybyte/core/detail/diagnostics.h>
+#include <ladybyte/core/io/logging/log_id.h>
 #include <ladybyte/ui.h>
 #include <utility>
 namespace ladybyte::ui {
@@ -12,12 +13,12 @@ namespace ladybyte::ui {
 			auto s = shrink({r.width, r.height}, i);
 			return {r.x + i.left, r.y + i.top, s.width, s.height};
 		}
-		double offset(Alignment a, double spare) {
+		core::f64 offset(Alignment a, core::f64 spare) {
 			return a == Alignment::center ? spare / 2
 				   : a == Alignment::end  ? spare
 										  : 0;
 		}
-		double limit(double value, double low, double high) {
+		core::f64 limit(core::f64 value, core::f64 low, core::f64 high) {
 			return std::max({0., low, std::min(high, value)});
 		}
 		using Node = std::shared_ptr<Widget>;
@@ -106,11 +107,11 @@ namespace ladybyte::ui {
 		auto [pad, m, min, max, h, v, clip] = box_;
 		auto   r							= inset(slot, m);
 		auto   natural						= shrink(desired, m);
-		double w =
+		core::f64 w =
 			limit(h == Alignment::stretch ? r.width
 										  : std::min(natural.width, r.width),
 				  min.width, max.width);
-		double height =
+		core::f64 height =
 			limit(v == Alignment::stretch ? r.height
 										  : std::min(natural.height, r.height),
 				  min.height, max.height);
@@ -163,7 +164,7 @@ namespace ladybyte::ui {
 	}
 	Size Stack::measureContent(Size s) {
 		bool   vertical = direction == Direction::vertical;
-		double main = 0, cross = 0;
+		core::f64 main = 0, cross = 0;
 		bool   first = true;
 		for (auto &child: children())
 			if (child->parent().get() == this && child->visible()) {
@@ -177,23 +178,23 @@ namespace ladybyte::ui {
 	void Stack::arrangeContent(Rect r) {
 		bool   vertical = direction == Direction::vertical;
 		auto   list		= children();
-		double total = 0, flex = 0;
+		core::f64 total = 0, flex = 0;
 		int	   count = 0;
 		for (auto &c: list)
 			if (c->visible()) {
 				auto   b	   = c->box();
 				auto   n	   = c->measured();
 				auto   m	   = b.margin;
-				double extent  = vertical ? n.height : n.width;
-				double minimum = vertical ? b.minimum.height + m.top + m.bottom
+				core::f64 extent  = vertical ? n.height : n.width;
+				core::f64 minimum = vertical ? b.minimum.height + m.top + m.bottom
 										  : b.minimum.width + m.left + m.right;
 				total += extent;
 				flex += std::max(0., extent - minimum);
 				++count;
 			}
-		double deficit = total + std::max(0, count - 1) * spacing -
+		core::f64 deficit = total + std::max(0, count - 1) * spacing -
 						 (vertical ? r.height : r.width);
-		double ratio   = flex > 0 ? std::clamp(deficit / flex, 0., 1.) : 0;
+		core::f64 ratio   = flex > 0 ? std::clamp(deficit / flex, 0., 1.) : 0;
 		for (auto &c: list)
 			if (c->parent().get() == this && c->visible()) {
 				auto n	  = c->measured();
@@ -260,7 +261,7 @@ namespace ladybyte::ui {
 		auto i = source.pixels();
 		if (!i.valid())
 			return {};
-		double factor = std::min({1., s.width / i.width, s.height / i.height});
+		core::f64 factor = std::min({1., s.width / i.width, s.height / i.height});
 		return {i.width * factor, i.height * factor};
 	}
 	void ImageView::paint(Painter &p, const Theme &) {
@@ -272,7 +273,7 @@ namespace ladybyte::ui {
 			auto i = source.pixels();
 			auto x = r.width / i.width, y = r.height / i.height;
 			auto factor = fit == Fit::contain ? std::min(x, y) : std::max(x, y);
-			double w = i.width * factor, h = i.height * factor;
+			core::f64 w = i.width * factor, h = i.height * factor;
 			r = {r.x + offset(horizontal, r.width - w),
 				 r.y + offset(vertical, r.height - h), w, h};
 		}
@@ -280,31 +281,31 @@ namespace ladybyte::ui {
 	}
 	struct View::Impl {
 		app::Application						 &app;
-		core::WindowId							  id;
+		app::WindowId							  id;
 		Node									  root;
-		std::weak_ptr<core::EventQueue>			  queue;
-		core::Subscription						  subscription;
+		std::weak_ptr<app::EventQueue>			  queue;
+		core::events::Subscription						  subscription;
 		std::shared_ptr<app::Application::Redraw> redraw;
 		std::weak_ptr<Widget>					  focused, hovered, captured;
 		enum class Input { mouse, touch, key };
 		Input			  input{};
-		core::DeviceId	  device{};
+		app::DeviceId	  device{};
 		int64_t			  contact{};
 		bool			  scheduled{}, layout = true, paint = true, dead{};
-		size_t			  count{};
+		core::Size			  count{};
 		Surface			  frame;
 		app::Presentation status = app::Presentation::unavailable;
-		Impl(app::Application &a, core::WindowId id, Node root) :
+		Impl(app::Application &a, app::WindowId id, Node root) :
 			app(a), id(id), root(std::move(root)), queue(a.publisher()) {
 		}
 	};
-	View::View(app::Application &a, core::WindowId id, Node root) :
+	View::View(app::Application &a, app::WindowId id, Node root) :
 		state(std::make_unique<Impl>(a, id, std::move(root))) {
 	}
 	View::~View() {
 		state->root->bind({});
 	}
-	std::shared_ptr<View> View::attach(app::Application &a, core::WindowId id,
+	std::shared_ptr<View> View::attach(app::Application &a, app::WindowId id,
 									   Node root) {
 		if (!root || root->parent() || !root->view.expired())
 			return {};
@@ -318,16 +319,16 @@ namespace ladybyte::ui {
 		if (!a.onRedraw(id, s.redraw))
 			return {};
 		root->bind(v);
-		s.subscription = a.events().subscribe<core::Event>(
-			[weak](const core::Event &e, core::DispatchContext &ctx) {
+		s.subscription = a.events().subscribe<app::Event>(
+			[weak](const app::Event &e, core::events::DispatchContext &ctx) {
 				if (auto v = weak.lock())
 					v->route(e, ctx);
 			},
-			{.stage = core::Stage::ui});
+			{.stage = app::Stage::Ui});
 		v->invalidate(true);
 		return v;
 	}
-	size_t View::frames() const {
+	core::Size View::frames() const {
 		return state->count;
 	}
 	app::Presentation View::result() const {
@@ -357,8 +358,8 @@ namespace ladybyte::ui {
 		}
 		auto size = *w;
 		if (std::exchange(s.layout, false)) {
-			s.root->measure({double(size.width), double(size.height)});
-			s.root->arrange({0, 0, double(size.width), double(size.height)});
+			s.root->measure({core::f64(size.width), core::f64(size.height)});
+			s.root->arrange({0, 0, core::f64(size.width), core::f64(size.height)});
 		}
 		if (!std::exchange(s.paint, false) && s.frame) {
 			s.status = s.app.present(s.id, s.frame.pixels());
@@ -373,15 +374,15 @@ namespace ladybyte::ui {
 		}
 		Painter p(s.frame);
 		p.clear(theme.background);
-		p.scale(double(size.pixelWidth) / size.width,
-				double(size.pixelHeight) / size.height);
+		p.scale(core::f64(size.pixelWidth) / size.width,
+				core::f64(size.pixelHeight) / size.height);
 		s.root->render(p, theme);
 		++s.count;
 		s.status = p.valid() ? s.app.present(s.id, s.frame.pixels())
 							 : app::Presentation::failed;
 		if (s.status == app::Presentation::failed ||
 			s.status == app::Presentation::unsupported)
-			core::detail::logId(core::LogLevel::Warning,
+			core::io::logging::logId(core::io::logging::LogLevel::Warning,
 								"Software presentation failed for window ",
 								s.id);
 	}
@@ -401,11 +402,11 @@ namespace ladybyte::ui {
 		clear(s.hovered, &Widget::hover);
 		clear(s.captured, &Widget::down);
 	}
-	void View::route(const core::Event &e, core::DispatchContext &ctx) {
-		using namespace core;
+	void View::route(const app::Event &e, core::events::DispatchContext &ctx) {
+		using namespace app;
 		using Input = Impl::Input;
 		auto &s		= *state;
-		if (s.dead || (e.window && e.window != s.id))
+		if (s.dead || (e.metadata.window && e.metadata.window != s.id))
 			return;
 		if (e.get<WindowDestroyed>()) {
 			cancel();
@@ -434,7 +435,7 @@ namespace ladybyte::ui {
 			invalidate(true);
 			return;
 		}
-		if (e.window != s.id)
+		if (e.metadata.window != s.id)
 			return;
 		auto set = [&](auto &ref, Node next, bool Widget::*flag) {
 			auto prev = ref.lock();
@@ -473,14 +474,14 @@ namespace ladybyte::ui {
 			release();
 		if (auto c = e.get<TouchCancelled>(); c && s.input == Input::touch &&
 											  s.contact == c->contact &&
-											  s.device == e.device)
+											  s.device == e.metadata.device)
 			release();
 		auto win = s.app.window(s.id);
 		if (!win || !win->surface || win->minimized || !s.app.visible() ||
 			s.app.lifecycle() != app::Lifecycle::running)
 			return;
 		auto begin = [&](Node w, Input input, int64_t code) {
-			if (!w || !s.captured.expired() || ctx.handled() || e.synthetic ||
+			if (!w || !s.captured.expired() || ctx.handled() || e.metadata.synthetic ||
 				w->view.lock().get() != this || !w->enabled())
 				return;
 			for (auto p = w; p; p = p->parent())
@@ -488,25 +489,25 @@ namespace ladybyte::ui {
 					return;
 			focus(w);
 			s.input	  = input;
-			s.device  = e.device;
+			s.device  = e.metadata.device;
 			s.contact = code;
 			set(s.captured, w, &Widget::down);
 			ctx.markHandled();
 		};
 		auto end = [&](Node hit, Input input, int64_t code) {
 			auto w = s.captured.lock();
-			if (!w || s.input != input || s.device != e.device ||
+			if (!w || s.input != input || s.device != e.metadata.device ||
 				s.contact != code)
 				return;
 			release();
-			bool activate = !ctx.handled() && !e.synthetic && w == hit &&
+			bool activate = !ctx.handled() && !e.metadata.synthetic && w == hit &&
 							w->enabled() && w->view.lock().get() == this;
 			ctx.markHandled();
 			if (activate)
 				w->activate();
 		};
 		if (auto k = e.get<KeyPressed>()) {
-			if (ctx.handled() || e.synthetic || bubble(s.focused.lock()))
+			if (ctx.handled() || e.metadata.synthetic || bubble(s.focused.lock()))
 				return;
 			if (k->physical == 43 || k->logical == 9) {
 				std::vector<Node> order;
@@ -552,10 +553,10 @@ namespace ladybyte::ui {
 		bool	press = false, up = false;
 		if (auto p = e.get<MouseButtonPressed>()) {
 			pos	  = p->position;
-			press = p->button == core::Button::left;
+			press = p->button == app::Button::Left;
 		} else if (auto p = e.get<MouseButtonReleased>()) {
 			pos = p->position;
-			up	= p->button == core::Button::left;
+			up	= p->button == app::Button::Left;
 		} else if (auto p = e.get<MouseMoved>()) {
 			if (p->relative)
 				return;
@@ -584,8 +585,8 @@ namespace ladybyte::ui {
 			set(s.hovered, target, &Widget::hover);
 		auto captured = s.captured.lock();
 		bool match	  = captured && input == s.input && code == s.contact &&
-						s.device == e.device;
-		if (!ctx.handled() && !e.synthetic)
+						s.device == e.metadata.device;
+		if (!ctx.handled() && !e.metadata.synthetic)
 			bubble(match ? captured : hit);
 		if (up)
 			end(target, input, code);

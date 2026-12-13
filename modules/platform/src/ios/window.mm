@@ -2,7 +2,7 @@
 #import <UIKit/UIKit.h>
 #include <ladybyte/app/detail/surface.h>
 
-using namespace ladybyte::core;
+using namespace ladybyte::app;
 @interface LBFrame : NSObject {
   @public
 	std::function<bool()> frame;

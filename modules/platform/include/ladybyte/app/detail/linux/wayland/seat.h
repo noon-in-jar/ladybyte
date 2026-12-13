@@ -1,6 +1,7 @@
 /// @file
 /// @brief Wayland input device and text protocol listeners.
 #pragma once
+#include <ladybyte/core/time/clock.h>
 #include <algorithm>
 #include <ladybyte/app/detail/keys.h>
 #include <ladybyte/app/detail/surface.h>
@@ -164,7 +165,7 @@ namespace ladybyte::app::detail {
 						xkb_keymap_key_repeats(xkb_state_get_keymap(state),
 											   code + 8)) {
 						held = code;
-						next = eventTime() + std::chrono::milliseconds(delay);
+						next = eventTime() + core::time::Milliseconds(delay);
 					}
 				}
 				if (!editing && s.state) {
@@ -206,9 +207,9 @@ namespace ladybyte::app::detail {
 					if (code < 0x110 || code > 0x112)
 						return;
 					auto &s = from(d);
-					auto  b = code == 0x110	  ? Button::left
-							  : code == 0x111 ? Button::right
-											  : Button::middle;
+					auto  b = code == 0x110	  ? Button::Left
+							  : code == 0x111 ? Button::Right
+											  : Button::Middle;
 					if (down)
 						s.out.emit(MouseButtonPressed{b, s.position}, 1);
 					else
@@ -219,7 +220,7 @@ namespace ladybyte::app::detail {
 					auto delta = wl_fixed_to_double(value);
 					from(d).out.emit(
 						MouseScrolled{axis ? Point{delta, 0} : Point{0, delta},
-									  ScrollUnit::pixels},
+									  ScrollUnit::Pixels},
 						1);
 				}};
 			static const wl_keyboard_listener keys{

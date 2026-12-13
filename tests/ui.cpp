@@ -12,19 +12,19 @@ namespace {
 	}
 	struct Session {
 		app::Application a;
-		core::WindowId	 id;
+		app::WindowId	 id;
 		Session() {
 			REQUIRE(a.start());
 			id = open();
 		}
-		core::WindowId open() {
+		app::WindowId open() {
 			return a.open({.width	= 120,
 						   .height	= 80,
 						   .backend = app::WindowBackend::Headless});
 		}
-		void send(core::Payload p, bool synthetic = false) {
-			REQUIRE(a.publisher()->publish({std::move(p), id, 1, synthetic}) ==
-					core::Publication::published);
+		void send(app::Payload p, bool synthetic = false) {
+			REQUIRE(a.publisher()->publish({std::move(p), {id, 1, synthetic}}) ==
+					core::events::Publication::Published);
 		}
 		void frame() {
 			REQUIRE(a.frame());
@@ -69,7 +69,7 @@ TEST_CASE("CPU compositing clipping paths and PNG round trip", "[ui]") {
 	REQUIRE_FALSE(i.cropped(-1, 0, 1, 1));
 	auto file =
 		std::filesystem::temp_directory_path() /
-		("ladybyte-" + std::to_string(core::eventTime().count()) + ".png");
+		("ladybyte-" + std::to_string(app::eventTime().count()) + ".png");
 	REQUIRE(small.savePng(file));
 	ImageCache cache;
 	auto	   copy = cache.load(file);
@@ -136,8 +136,8 @@ TEST_CASE_METHOD(
 	auto other	= std::make_shared<Button>("other");
 	auto v2		= View::attach(a, open(), other);
 	int	 clicks = 0, handled = 0;
-	auto listener = a.events().subscribe<core::MouseButtonReleased>(
-		[&](auto &, core::DispatchContext &c) { handled += c.handled(); });
+	auto listener = a.events().subscribe<app::MouseButtonReleased>(
+		[&](auto &, core::events::DispatchContext &c) { handled += c.handled(); });
 	std::weak_ptr<Button> weak = b;
 	b->clicked				   = [&] {
 		clicks++;
@@ -147,9 +147,9 @@ TEST_CASE_METHOD(
 	frame();
 	REQUIRE(v->result() == app::Presentation::presented);
 	REQUIRE(a.framebuffer(id).valid());
-	send(core::MouseButtonPressed{});
-	send(core::MouseButtonReleased{});
-	send(core::MouseButtonReleased{});
+	send(app::MouseButtonPressed{});
+	send(app::MouseButtonReleased{});
+	send(app::MouseButtonReleased{});
 	frame();
 	REQUIRE(clicks == 1);
 	REQUIRE(handled == 1);
@@ -167,27 +167,27 @@ TEST_CASE_METHOD(Session, "Keyboard traversal activation and cancellation",
 	int	 clicks = 0;
 	c->clicked	= [&] { ++clicks; };
 	frame();
-	send(core::KeyPressed{43});
-	send(core::KeyPressed{43});
-	send(core::KeyPressed{44});
-	send(core::KeyRepeated{44});
-	send(core::KeyReleased{44});
+	send(app::KeyPressed{43});
+	send(app::KeyPressed{43});
+	send(app::KeyPressed{44});
+	send(app::KeyRepeated{44});
+	send(app::KeyReleased{44});
 	frame();
 	REQUIRE(c->focused());
 	REQUIRE(clicks == 1);
-	send(core::KeyPressed{40});
-	send(core::WindowUnfocused{});
-	send(core::KeyReleased{40});
+	send(app::KeyPressed{40});
+	send(app::WindowUnfocused{});
+	send(app::KeyReleased{40});
 	frame();
 	REQUIRE_FALSE(c->pressed());
 	REQUIRE(clicks == 1);
-	send(core::TouchStarted{1, {5, 50}});
-	send(core::TouchCancelled{1});
-	send(core::TouchEnded{1, {5, 50}});
+	send(app::TouchStarted{1, {5, 50}});
+	send(app::TouchCancelled{1});
+	send(app::TouchEnded{1, {5, 50}});
 	frame();
 	REQUIRE(clicks == 1);
-	send(core::TouchStarted{2, {5, 50}});
-	send(core::TouchEnded{2, {5, 50}});
+	send(app::TouchStarted{2, {5, 50}});
+	send(app::TouchEnded{2, {5, 50}});
 	frame();
 	REQUIRE(clicks == 2);
 }
@@ -200,17 +200,17 @@ TEST_CASE_METHOD(
 	int	 clicks = 0;
 	b->clicked	= [&] { clicks++; };
 	frame();
-	send(core::MouseButtonPressed{});
-	send(core::MouseButtonReleased{}, true);
-	send(core::MouseButtonPressed{});
-	send(core::MouseCaptureLost{});
-	send(core::MouseButtonReleased{});
-	send(core::MouseButtonPressed{});
+	send(app::MouseButtonPressed{});
+	send(app::MouseButtonReleased{}, true);
+	send(app::MouseButtonPressed{});
+	send(app::MouseCaptureLost{});
+	send(app::MouseButtonReleased{});
+	send(app::MouseButtonPressed{});
 	frame();
 	REQUIRE(b->pressed());
 	b->setEnabled(false);
 	b->setEnabled(true);
-	send(core::MouseButtonReleased{});
+	send(app::MouseButtonReleased{});
 	frame();
 	REQUIRE(clicks == 0);
 	REQUIRE_FALSE(b->pressed());
@@ -235,24 +235,24 @@ TEST_CASE_METHOD(Session,
 	frame();
 	REQUIRE(v->frames() == 2);
 	REQUIRE(root->measures == 1);
-	send(core::WindowScaleChanged{2});
-	send(core::FramebufferResized{240, 160});
+	send(app::WindowScaleChanged{2});
+	send(app::FramebufferResized{240, 160});
 	frame();
 	REQUIRE(root->geometry().width == 120);
 	REQUIRE(a.framebuffer(id).width == 240);
 	REQUIRE(root->measures == 2);
-	send(core::SurfaceDestroyed{});
+	send(app::SurfaceDestroyed{});
 	root->invalidate();
 	frame();
 	REQUIRE(v->frames() == 3);
-	send(core::SurfaceCreated{});
+	send(app::SurfaceCreated{});
 	frame();
 	REQUIRE(v->frames() == 4);
-	send(core::ApplicationSuspended{});
+	send(app::ApplicationSuspended{});
 	root->invalidate();
 	frame();
 	REQUIRE(v->frames() == 4);
-	send(core::ApplicationResumed{});
+	send(app::ApplicationResumed{});
 	frame();
 	REQUIRE(v->frames() == 5);
 	v.reset();

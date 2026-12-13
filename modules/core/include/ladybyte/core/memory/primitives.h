@@ -1,6 +1,7 @@
 /// @file
 /// @brief Byte operations, checked sizes and binary units.
 #pragma once
+#include <ladybyte/core/types.h>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -11,7 +12,7 @@
 /// @brief Raw storage, object ownership and memory diagnostics for Core.
 namespace ladybyte::core::memory {
 	/// @brief Unsigned byte count or alignment in bytes.
-	using Size = std::size_t;
+	using Size = core::Size;
 	/// @brief Default alignment for ordinary scalar types.
 	inline constexpr Size DefaultAlignment = alignof(std::max_align_t);
 	/// @brief Compare two readable byte ranges lexicographically.

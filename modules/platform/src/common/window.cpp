@@ -1,6 +1,7 @@
+#include <ladybyte/core/types.h>
 #include <cstring>
 #include <ladybyte/app/detail/surface.h>
-#include <ladybyte/core/detail/diagnostics.h>
+#include <ladybyte/core/io/logging/log_id.h>
 #include <limits>
 
 namespace ladybyte::app {
@@ -18,12 +19,12 @@ namespace ladybyte::app {
 			return Presentation::invalid;
 		if (!surface_ || !surface_->available())
 			return Presentation::unavailable;
-		p.bytes = p.bytes.first(size_t(p.stride) * p.height);
+		p.bytes = p.bytes.first(core::Size(p.stride) * p.height);
 		try {
 			if (p.format == PixelFormat::argb32Premultiplied &&
 				p.stride == 4 * p.width)
 				return surface_->present(p);
-			std::vector<uint32_t> packed(p.width * p.height);
+			std::vector<core::u32> packed(p.width * p.height);
 			for (int y = 0; y < p.height; y++) {
 				auto row = reinterpret_cast<const unsigned char *>(
 					p.bytes.data() + y * p.stride);
@@ -49,22 +50,22 @@ namespace ladybyte::app {
 	Window::~Window() {
 		close();
 	}
-	bool Window::attach(const WindowConfig &config, core::EventQueue &sink,
-						core::WindowId id) {
+	bool Window::attach(const WindowConfig &config, EventQueue &sink,
+						WindowId id) {
 		if (!open(config)) {
-			core::getLogger("Ladybyte")
-				.log(core::LogLevel::Error,
+			core::io::logging::getLogger("Ladybyte")
+				.log(core::io::logging::LogLevel::Error,
 					 "Window backend initialization failed");
 			return false;
 		}
 		auto &s = *surface_;
 		s.sink	= &sink;
 		s.id	= id;
-		s.emit(core::WindowCreated{config.width, config.height});
+		s.emit(WindowCreated{config.width, config.height});
 		if (s.available())
-			s.emit(core::SurfaceCreated{});
+			s.emit(SurfaceCreated{});
 		s.attached();
-		core::detail::logId(core::LogLevel::Info, "Opened backend ",
+		core::io::logging::logId(core::io::logging::LogLevel::Info, "Opened backend ",
 							static_cast<unsigned>(s.backend));
 		return true;
 	}
@@ -121,10 +122,10 @@ namespace ladybyte::app {
 	void Window::close() noexcept {
 		if (surface_ && surface_->sink) {
 			if (surface_->available())
-				surface_->emit(core::SurfaceDestroyed{});
-			surface_->emit(core::WindowDestroyed{});
+				surface_->emit(SurfaceDestroyed{});
+			surface_->emit(WindowDestroyed{});
 			surface_->sink = nullptr;
-			core::detail::logId(core::LogLevel::Info, "Closed window ",
+			core::io::logging::logId(core::io::logging::LogLevel::Info, "Closed window ",
 								surface_->id);
 		}
 		surface_.reset();

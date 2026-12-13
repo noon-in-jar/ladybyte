@@ -10,19 +10,20 @@ if(NOT Catch2_FOUND)
 endif()
 
 include(Catch)
-add_executable(ladybyte-tests smoke.cpp memory.cpp)
+add_executable(ladybyte-tests integration/core/test_smoke.cpp unit/core/memory/test_memory.cpp)
 target_link_libraries(ladybyte-tests PRIVATE ladybyte Catch2::Catch2WithMain)
 catch_discover_tests(ladybyte-tests)
 
 if(TARGET ladybyte-app)
-    target_sources(ladybyte-tests PRIVATE window.cpp)
+    target_sources(ladybyte-tests PRIVATE window.cpp integration/core/test_app_events.cpp
+        integration/platform/test_events.cpp)
 endif()
 
 if(LADYBYTE_SANITIZERS OR LADYBYTE_MEMORY_VALGRIND)
     target_compile_definitions(ladybyte-tests PRIVATE LB_INSTRUMENTED)
 endif()
 if(LADYBYTE_SANITIZERS MATCHES "(^|,)address(,|$)")
-    add_executable(memory-error memory_error.cpp)
+    add_executable(memory-error integration/core/test_memory_error.cpp)
     target_link_libraries(memory-error PRIVATE ladybyte-core)
     foreach(mode reset overflow released)
         set(expected use-after-poison)
@@ -34,16 +35,17 @@ if(LADYBYTE_SANITIZERS MATCHES "(^|,)address(,|$)")
         endif()
         add_test(NAME asan-${mode} COMMAND "${CMAKE_COMMAND}"
             "-Dprogram=$<TARGET_FILE:memory-error>" "-Dmode=${mode}"
-            "-Dexpected=${expected}" -P "${CMAKE_CURRENT_SOURCE_DIR}/memory_error.cmake")
+            "-Dexpected=${expected}" -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/core/MemoryError.cmake")
     endforeach()
 endif()
 
-target_sources(ladybyte-tests PRIVATE logging.cpp)
-add_executable(logging-consumer logging-consumer/main.cpp)
+target_sources(ladybyte-tests PRIVATE unit/core/io/logging/test_logging.cpp)
+add_executable(logging-consumer consumer/core/test_logging.cpp)
 target_link_libraries(logging-consumer PRIVATE ladybyte::core)
 add_test(NAME logging-consumer COMMAND logging-consumer)
 set_tests_properties(logging-consumer PROPERTIES PASS_REGULAR_EXPRESSION "Hello 42")
-target_sources(ladybyte-tests PRIVATE events.cpp)
+target_sources(ladybyte-tests PRIVATE unit/core/events/test_events.cpp
+    unit/core/time/test_time.cpp)
 
 if(TARGET ladybyte-text)
     add_executable(ladybyte-text-tests text.cpp)
@@ -55,3 +57,11 @@ if(TARGET ladybyte-ui)
     target_sources(ladybyte-tests PRIVATE ui.cpp)
     target_compile_definitions(ladybyte-tests PRIVATE LB_FONTS="${CMAKE_CURRENT_SOURCE_DIR}/fonts/")
 endif()
+
+add_executable(ladybyte-allocation-failure integration/core/test_allocation_failure.cpp)
+target_link_libraries(ladybyte-allocation-failure PRIVATE ladybyte::core)
+foreach(mode uninitialized shutdown invalid-output)
+    add_test(NAME allocation-failure-${mode} COMMAND "${CMAKE_COMMAND}"
+        "-Dprogram=$<TARGET_FILE:ladybyte-allocation-failure>" "-Dmode=${mode}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/integration/core/AllocationFailure.cmake")
+endforeach()

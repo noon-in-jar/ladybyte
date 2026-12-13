@@ -2,7 +2,6 @@
 #include <cmath>
 #include <ladybyte/app/input.h>
 namespace ladybyte::app {
-	using namespace core;
 	const InputState &Input::state(WindowId w, DeviceId d) const {
 		static const InputState empty;
 		auto					it = states.find({w, d});
@@ -27,13 +26,13 @@ namespace ladybyte::app {
 			e.get<WindowDestroyed>() || e.get<SurfaceDestroyed>()) {
 			for (auto &[target, s]: states) {
 				auto [w, d] = target;
-				if (disconnected ? d != e.device : (!all && w != e.window))
+				if (disconnected ? d != e.metadata.device : (!all && w != e.metadata.window))
 					continue;
-				if (capture && e.device && d != e.device)
+				if (capture && e.metadata.device && d != e.metadata.device)
 					continue;
 				auto release = [&](Payload p) {
 					recovery.push_back(
-						{std::move(p), w, d, true, e.timestamp, e.sequence});
+						{std::move(p), {w, d, true, e.metadata.timestamp, e.metadata.sequence}});
 				};
 				while (!s.mouse.down.empty()) {
 					auto b = *s.mouse.down.begin();
@@ -62,16 +61,15 @@ namespace ladybyte::app {
 			}
 			if (e.get<WindowDestroyed>())
 				std::erase_if(states, [&](auto &entry) {
-					return entry.first.first == e.window;
+					return entry.first.first == e.metadata.window;
 				});
 			return recovery;
 		}
-		if (e.category() != Category::Keyboard &&
-			e.category() != Category::Mouse &&
-			e.category() != Category::Touch &&
-			e.category() != Category::Gamepad)
+		const auto group = category(e);
+		if (group != Category::Keyboard && group != Category::Mouse &&
+			group != Category::Touch && group != Category::Gamepad)
 			return {};
-		auto &s		= states[{e.window, e.device}];
+		auto &s		= states[{e.metadata.window, e.metadata.device}];
 		s.connected = true;
 		if (auto p = e.get<KeyPressed>()) {
 			s.keys.press(p->physical);
@@ -98,7 +96,7 @@ namespace ladybyte::app {
 			s.movement.y += p->delta.y;
 		}
 		if (auto p = e.get<MouseScrolled>()) {
-			auto &v = p->unit == ScrollUnit::lines ? s.lines : s.pixels;
+			auto &v = p->unit == ScrollUnit::Lines ? s.lines : s.pixels;
 			v.x += p->delta.x;
 			v.y += p->delta.y;
 		}
@@ -118,7 +116,7 @@ namespace ladybyte::app {
 			s.axes[p->axis] =
 				std::isfinite(p->value)
 					? std::clamp(p->value,
-								 p->axis >= Axis::leftTrigger ? 0.f : -1.f, 1.f)
+								 p->axis >= Axis::LeftTrigger ? 0.f : -1.f, 1.f)
 					: 0.f;
 		return {};
 	}

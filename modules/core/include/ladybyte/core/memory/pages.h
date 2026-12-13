@@ -2,7 +2,6 @@
 /// @brief Virtual memory capabilities and platform page operations.
 #pragma once
 #include <ladybyte/core/memory/primitives.h>
-#include <ladybyte/core/system.h>
 namespace ladybyte::core::memory {
 	/// @brief Platform page sizes and supported virtual memory operations.
 	struct PageInfo {
@@ -26,11 +25,15 @@ namespace ladybyte::core::memory {
 	/// @brief Requested page permissions.
 	enum class Access {
 		/// @brief Deny access.
-		none,
+		NoAccess,
 		/// @brief Allow reads only.
-		read,
+		Read,
 		/// @brief Allow reads and writes.
-		readWrite,
+		ReadWrite,
+		// Transitional spellings.
+		none = NoAccess,
+		read = Read,
+		readWrite = ReadWrite,
 	};
 	/// @brief Own one contiguous virtual memory reservation.
 	/// @note Synchronize operations and access to the mapping externally. Check

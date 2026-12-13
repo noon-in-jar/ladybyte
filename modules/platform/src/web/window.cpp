@@ -1,3 +1,4 @@
+#include <ladybyte/core/types.h>
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #include <ladybyte/app/detail/surface.h>
@@ -33,7 +34,7 @@ namespace ladybyte::app::detail {
 			if (ticket)
 				emscripten_cancel_animation_frame(ticket);
 		}
-		static EM_BOOL tick(double, void *data) {
+		static EM_BOOL tick(core::f64, void *data) {
 			auto &self	= *static_cast<Animation *>(data);
 			self.ticket = 0;
 			auto fn		= self.callback;
@@ -51,7 +52,7 @@ namespace ladybyte::app::detail {
 		return result;
 	}
 	extern "C" EMSCRIPTEN_KEEPALIVE void lbBrowserEvent(Surface *s, int kind,
-														double x, double y,
+														core::f64 x, core::f64 y,
 														int code, int mods,
 														const char *text) {
 		Point p{x, y};
@@ -84,8 +85,8 @@ namespace ladybyte::app::detail {
 				s->motion(p);
 				break;
 			case 8:
-				s->emit(MouseScrolled{p, code ? ScrollUnit::lines
-											  : ScrollUnit::pixels},
+				s->emit(MouseScrolled{p, code ? ScrollUnit::Lines
+											  : ScrollUnit::Pixels},
 						1);
 				break;
 			case 9:

@@ -2,7 +2,8 @@
 /// @brief Window creation and backend capabilities.
 #pragma once
 
-#include <ladybyte/core/events.h>
+#include <ladybyte/core/types.h>
+#include <ladybyte/app/events.h>
 #include <memory>
 #include <span>
 #include <string>
@@ -42,7 +43,7 @@ namespace ladybyte::app {
 		/// @brief Byte distance between row starts.
 		int stride{};
 		/// @brief Borrowed rows including padding after the final row.
-		std::span<const std::byte> bytes;
+		core::ByteView bytes;
 		/// @brief Channel encoding shared by all pixels.
 		PixelFormat format{};
 		/// @brief Check format, row size, capacity and positive dimensions up
@@ -53,7 +54,7 @@ namespace ladybyte::app {
 				   width > 0 && height > 0 && width <= 32767 &&
 				   height <= 32767 && stride >= 4 * width &&
 				   stride <= 268435456 / height &&
-				   bytes.size() >= size_t(stride) * height;
+				   bytes.size() >= core::Size(stride) * height;
 		}
 	};
 
@@ -184,7 +185,7 @@ namespace ladybyte::app {
 		friend class Application;
 		/// @brief Open a window and bind its native callbacks to the
 		/// application queue.
-		bool attach(const WindowConfig &, core::EventQueue &, core::WindowId);
+		bool attach(const WindowConfig &, EventQueue &, WindowId);
 		std::unique_ptr<detail::Surface> surface_;
 	};
 

@@ -1,3 +1,4 @@
+#include <ladybyte/core/types.h>
 #include <X11/XKBlib.h>
 #include <X11/Xutil.h>
 #include <bit>
@@ -146,7 +147,7 @@ namespace ladybyte::app::detail {
 					break;
 				}
 				case MotionNotify:
-					motion({double(e.xmotion.x), double(e.xmotion.y)});
+					motion({core::f64(e.xmotion.x), core::f64(e.xmotion.y)});
 					break;
 				case EnterNotify:
 					emit(MouseEntered{}, 1);
@@ -160,16 +161,16 @@ namespace ladybyte::app::detail {
 					auto b = e.xbutton.button;
 					if (b >= 4 && b <= 7) {
 						if (e.type == ButtonPress)
-							emit(MouseScrolled{{double(b == 7) - double(b == 6),
-												double(b == 5) -
-													double(b == 4)}},
+							emit(MouseScrolled{{core::f64(b == 7) - core::f64(b == 6),
+												core::f64(b == 5) -
+													core::f64(b == 4)}},
 								 1);
 						break;
 					}
 					if (!b || b > 9)
 						break;
 					auto  button = static_cast<Button>(b <= 3 ? b - 1 : b - 5);
-					Point p{double(e.xbutton.x), double(e.xbutton.y)};
+					Point p{core::f64(e.xbutton.x), core::f64(e.xbutton.y)};
 					if (e.type == ButtonPress)
 						emit(MouseButtonPressed{button, p}, 1);
 					else
@@ -197,7 +198,7 @@ namespace ladybyte::app::detail {
 			auto im = XCreateImage(display, DefaultVisual(display, screen),
 								   DefaultDepth(display, screen), ZPixmap, 0,
 								   reinterpret_cast<char *>(
-									   const_cast<std::byte *>(p.bytes.data())),
+									   const_cast<core::Byte *>(p.bytes.data())),
 								   p.width, p.height, 32, p.stride);
 			if (!im)
 				return Presentation::failed;

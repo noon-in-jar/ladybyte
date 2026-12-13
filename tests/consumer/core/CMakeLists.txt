@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.24)
+project(logging-consumer LANGUAGES CXX)
+find_package(ladybyte CONFIG REQUIRED)
+add_executable(consumer test_logging.cpp)
+target_link_libraries(consumer PRIVATE ladybyte::core)

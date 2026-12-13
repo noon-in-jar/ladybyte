@@ -1,3 +1,5 @@
+#include <ladybyte/core/time/clock.h>
+#include <ladybyte/core/types.h>
 #include <ladybyte/app/detail/keys.h>
 #include <ladybyte/app/detail/surface.h>
 #define WIN32_LEAN_AND_MEAN
@@ -20,7 +22,7 @@ namespace ladybyte::app::detail {
 		}
 		bool wait(Nanoseconds timeout, std::span<Surface *>) override {
 			auto ms =
-				std::chrono::ceil<std::chrono::milliseconds>(timeout).count();
+				std::chrono::ceil<core::time::Milliseconds>(timeout).count();
 			return MsgWaitForMultipleObjectsEx(
 					   1, &signal,
 					   static_cast<DWORD>(
@@ -56,7 +58,7 @@ namespace ladybyte::app::detail {
 				DestroyWindow(handle);
 		}
 
-		double		 scale = 1;
+		core::f64		 scale = 1;
 		std::wstring pending;
 		bool		 composing{}, tracking{};
 		void		 attached() override {
@@ -98,7 +100,7 @@ namespace ladybyte::app::detail {
 						emit(
 							MouseMoved{
 								{},
-								{double(mouse.lLastX), double(mouse.lLastY)},
+								{core::f64(mouse.lLastX), core::f64(mouse.lLastY)},
 								true},
 							reinterpret_cast<uintptr_t>(packet.header.hDevice));
 					}
@@ -218,20 +220,20 @@ namespace ladybyte::app::detail {
 				case WM_MBUTTONDOWN:
 				case WM_RBUTTONDOWN:
 					SetCapture(hwnd);
-					emit(MouseButtonPressed{m == WM_LBUTTONDOWN ? Button::left
+					emit(MouseButtonPressed{m == WM_LBUTTONDOWN ? Button::Left
 											: m == WM_MBUTTONDOWN
-												? Button::middle
-												: Button::right,
+												? Button::Middle
+												: Button::Right,
 											p},
 						 1);
 					break;
 				case WM_LBUTTONUP:
 				case WM_MBUTTONUP:
 				case WM_RBUTTONUP:
-					emit(MouseButtonReleased{m == WM_LBUTTONUP ? Button::left
+					emit(MouseButtonReleased{m == WM_LBUTTONUP ? Button::Left
 											 : m == WM_MBUTTONUP
-												 ? Button::middle
-												 : Button::right,
+												 ? Button::Middle
+												 : Button::Right,
 											 p},
 						 1);
 					if (!(w & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
@@ -239,7 +241,7 @@ namespace ladybyte::app::detail {
 					break;
 				case WM_MOUSEWHEEL:
 				case WM_MOUSEHWHEEL: {
-					double d = GET_WHEEL_DELTA_WPARAM(w) / 120.;
+					core::f64 d = GET_WHEEL_DELTA_WPARAM(w) / 120.;
 					emit(MouseScrolled{m == WM_MOUSEWHEEL ? Point{0, -d}
 														  : Point{d, 0}},
 						 1);

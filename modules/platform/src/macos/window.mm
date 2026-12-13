@@ -1,8 +1,9 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#include <ladybyte/core/time/clock.h>
 #include <ladybyte/app/detail/surface.h>
 
-using namespace ladybyte::core;
+using namespace ladybyte::app;
 using ladybyte::app::detail::Surface;
 
 static std::string utf8(id value) {
@@ -150,7 +151,7 @@ static unsigned physical(unsigned key) {
 	[super unmarkText];
 	self.string = @"";
 }
-- (ladybyte::core::Point)position:(NSEvent *)e {
+- (ladybyte::app::Point)position:(NSEvent *)e {
 	NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
 	return {p.x, p.y};
 }
@@ -169,35 +170,35 @@ static unsigned physical(unsigned key) {
 }
 - (void)mouseDown:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonPressed{Button::left, [self position:e]}, 1);
+		_target->emit(MouseButtonPressed{Button::Left, [self position:e]}, 1);
 }
 - (void)mouseUp:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonReleased{Button::left, [self position:e]}, 1);
+		_target->emit(MouseButtonReleased{Button::Left, [self position:e]}, 1);
 }
 - (void)rightMouseDown:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonPressed{Button::right, [self position:e]}, 1);
+		_target->emit(MouseButtonPressed{Button::Right, [self position:e]}, 1);
 }
 - (void)rightMouseUp:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonReleased{Button::right, [self position:e]}, 1);
+		_target->emit(MouseButtonReleased{Button::Right, [self position:e]}, 1);
 }
 - (void)otherMouseDown:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonPressed{Button::middle, [self position:e]}, 1);
+		_target->emit(MouseButtonPressed{Button::Middle, [self position:e]}, 1);
 }
 - (void)otherMouseUp:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonReleased{Button::middle, [self position:e]},
+		_target->emit(MouseButtonReleased{Button::Middle, [self position:e]},
 					  1);
 }
 - (void)scrollWheel:(NSEvent *)e {
 	if (_target)
 		_target->emit(MouseScrolled{{-e.scrollingDeltaX, -e.scrollingDeltaY},
 									e.hasPreciseScrollingDeltas
-										? ScrollUnit::pixels
-										: ScrollUnit::lines},
+										? ScrollUnit::Pixels
+										: ScrollUnit::Lines},
 					  1);
 }
 @end
@@ -227,7 +228,7 @@ namespace ladybyte::app::detail {
 				if (pending.exchange(false))
 					return true;
 				NSDate *until = [NSDate
-					dateWithTimeIntervalSinceNow:std::chrono::duration<double>(
+					dateWithTimeIntervalSinceNow:core::time::Seconds(
 													 timeout)
 													 .count()];
 				[NSApp nextEventMatchingMask:NSEventMaskAny

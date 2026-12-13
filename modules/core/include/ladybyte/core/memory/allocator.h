@@ -52,11 +52,15 @@ namespace ladybyte::core::memory {
 	/// @brief Individual release discipline.
 	enum class Order {
 		/// @brief Release live blocks in any order.
-		arbitrary,
+		Arbitrary,
 		/// @brief Only a bulk reset recovers capacity.
-		linear,
+		Linear,
 		/// @brief Release the newest live allocation first.
-		lifo,
+		Lifo,
+		// Transitional spellings.
+		arbitrary = Arbitrary,
+		linear = Linear,
+		lifo = Lifo,
 	};
 	/// @brief Release, reset and synchronization guarantees of a resource.
 	struct Capabilities {
@@ -154,7 +158,7 @@ namespace ladybyte::core::memory {
 		}
 		/// @copydoc Allocator::capabilities
 		Capabilities capabilities() const override {
-			return {Order::arbitrary, false, true};
+			return {Order::Arbitrary, false, true};
 		}
 	};
 } // namespace ladybyte::core::memory

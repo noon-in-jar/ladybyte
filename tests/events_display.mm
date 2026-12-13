@@ -2,7 +2,7 @@
 #include <ladybyte/app/application.h>
 
 using namespace ladybyte::app;
-using namespace ladybyte::core;
+using namespace ladybyte::app;
 using namespace std::chrono_literals;
 
 int main() {
@@ -47,7 +47,7 @@ int main() {
 											keyCode:0]];
 		bool text = false, marked = false, key = false, pointer = false;
 		auto listener = app.events().subscribe([&](const Event &e) {
-			if (e.window != id2)
+			if (e.metadata.window != id2)
 				return;
 			if (auto p = e.get<TextInput>())
 				text |= p->text == "日";

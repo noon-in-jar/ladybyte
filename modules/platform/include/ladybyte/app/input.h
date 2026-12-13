@@ -1,7 +1,8 @@
 /// @file
 /// @brief Per-window and per-device input snapshots.
 #pragma once
-#include <ladybyte/core/events.h>
+#include <ladybyte/core/types.h>
+#include <ladybyte/app/events.h>
 #include <map>
 #include <set>
 namespace ladybyte::app {
@@ -43,33 +44,33 @@ namespace ladybyte::app {
 		/// @brief Gamepad button transitions.
 		Buttons<unsigned> gamepad;
 		/// @brief Mouse button transitions.
-		Buttons<core::Button> mouse;
+		Buttons<Button> mouse;
 		/// @brief Modifier mask from the latest keyboard event.
 		unsigned modifiers{};
 		/// @brief Last absolute pointer position.
-		core::Point position{};
+		Point position{};
 		/// @brief Accumulated movement this frame.
-		core::Point movement{};
+		Point movement{};
 		/// @brief Scroll distance in lines this frame.
-		core::Point lines{};
+		Point lines{};
 		/// @brief Scroll distance in pixels this frame.
-		core::Point pixels{};
+		Point pixels{};
 		/// @brief Active touch positions indexed by contact ID.
-		std::map<std::int64_t, core::Point> contacts;
+		std::map<core::i64, Point> contacts;
 		/// @brief Last reported value for each gamepad axis.
-		std::map<core::Axis, float> axes;
+		std::map<Axis, core::f32> axes;
 		/// @brief Whether the gamepad is connected.
 		bool connected{};
 	};
 	/// @brief Maintain independent state for each window and device pair.
 	class Input {
-		using Target = std::pair<core::WindowId, core::DeviceId>;
+		using Target = std::pair<WindowId, DeviceId>;
 		std::map<Target, InputState> states;
 		friend class Application;
 		/// @brief Reset per-frame movement, scroll and transition accumulators.
 		void begin();
 		/// @brief Update state and return synthetic releases for lost input.
-		std::vector<core::Event> apply(const core::Event &);
+		std::vector<Event> apply(const Event &);
 
 	  public:
 		/// @brief Look up input without creating a device.
@@ -77,7 +78,7 @@ namespace ladybyte::app {
 		/// @param device Source identity, defaulting to zero.
 		/// @return Borrowed state or an empty snapshot for unknown targets.
 		/// Re-query after window destruction or shutdown.
-		const InputState &state(core::WindowId window,
-								core::DeviceId device = 0) const;
+		const InputState &state(WindowId window,
+								DeviceId device = 0) const;
 	};
 } // namespace ladybyte::app

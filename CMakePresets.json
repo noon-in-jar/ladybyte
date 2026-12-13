@@ -18,6 +18,19 @@
       }
     },
     {
+      "name": "all",
+      "inherits": "debug",
+      "description": "Build all modules, desktop examples, tests and the memory benchmark.",
+      "cacheVariables": {
+        "LADYBYTE_WINDOWING": "ON",
+        "LADYBYTE_TEXT": "ON",
+        "LADYBYTE_UI": "ON",
+        "LADYBYTE_WINDOW_EXAMPLE": "ON",
+        "LADYBYTE_UI_EXAMPLE": "ON",
+        "LADYBYTE_MEMORY_BENCHMARK": "ON"
+      }
+    },
+    {
       "name": "memory",
       "inherits": "debug",
       "cacheVariables": {
@@ -92,6 +105,11 @@
       "configuration": "Release"
     },
     {
+      "name": "all",
+      "inherits": "debug",
+      "configurePreset": "all"
+    },
+    {
       "name": "memory",
       "configurePreset": "memory",
       "configuration": "Debug"
@@ -140,6 +158,11 @@
       "output": {
         "outputOnFailure": true
       }
+    },
+    {
+      "name": "all",
+      "inherits": "debug",
+      "configurePreset": "all"
     },
     {
       "name": "memory",

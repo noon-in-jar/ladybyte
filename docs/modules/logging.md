@@ -5,10 +5,10 @@ The default handle writes application diagnostics. Framework code uses
 `getLogger("Ladybyte")`.
 
 ```cpp
-#include <ladybyte/core/logging.h>
+#include <ladybyte/core/io/logging.h>
 
 int main() {
-    using namespace ladybyte::core;
+    using namespace ladybyte::core::io::logging;
     if (!initializeLogging())
         return 1;
 
@@ -45,7 +45,7 @@ This example sends graphics diagnostics only to an append-only file,
 including the source file and line.
 
 ```cpp
-using namespace ladybyte::core;
+using namespace ladybyte::core::io::logging;
 if (initializeLogging({.level = LogLevel::Info})) {
     auto graphics = createLogger("Graphics", {
         .level = LogLevel::Debug, .console = false,

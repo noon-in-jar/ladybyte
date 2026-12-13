@@ -18,7 +18,7 @@ ctest --test-dir build --output-on-failure
 Install Catch2 3 locally for offline builds. Otherwise CMake fetches v3.8.1
 using Git. The smoke tests check language mode and a nonempty version.
 
-```{literalinclude} ../../tests/smoke.cpp
+```{literalinclude} ../../tests/integration/core/test_smoke.cpp
 :language: cpp
 :start-at: TEST_CASE("Core
 ```
@@ -71,7 +71,7 @@ Run this from the checkout to exercise automatic download and consumption.
 cmake -S . -B build/package -DLADYBYTE_WINDOWING=OFF -DBUILD_TESTING=OFF -DCMAKE_DISABLE_FIND_PACKAGE_spdlog=ON
 cmake --build build/package
 cmake --install build/package --prefix "$PWD/build/prefix"
-cmake -S tests/logging-consumer -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
+cmake -S tests/consumer/core -B build/consumer -DCMAKE_PREFIX_PATH="$PWD/build/prefix"
 cmake --build build/consumer
 ./build/consumer/consumer
 ```

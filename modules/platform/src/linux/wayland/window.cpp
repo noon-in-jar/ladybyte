@@ -1,3 +1,4 @@
+#include <ladybyte/core/types.h>
 #include "xdg-shell-client-protocol.h"
 #include <cerrno>
 #include <cstdio>
@@ -59,7 +60,7 @@ namespace ladybyte::app::detail {
 			wl_surface_attach(surface, buffer, 0, 0);
 			wl_surface_damage(surface, 0, 0, width, height);
 			wl_surface_commit(surface);
-			emit(WindowScaleChanged{double(scale)});
+			emit(WindowScaleChanged{core::f64(scale)});
 			emit(FramebufferResized{width * scale, height * scale});
 		}
 		void entered(wl_output *handle, bool value) {
@@ -103,7 +104,7 @@ namespace ladybyte::app::detail {
 			return caps;
 		}
 		void attached() override {
-			emit(WindowScaleChanged{double(scale)});
+			emit(WindowScaleChanged{core::f64(scale)});
 			emit(FramebufferResized{width * scale, height * scale});
 		}
 		std::unique_ptr<Seat> seat = std::make_unique<Seat>(*this);

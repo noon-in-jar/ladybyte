@@ -1,3 +1,4 @@
+#include <ladybyte/core/types.h>
 #include "cairo_text.h"
 #include <algorithm>
 #include <cmath>
@@ -70,7 +71,7 @@ namespace ladybyte::text {
 		PangoLayout *layout{};
 		TextStyle	 style;
 		std::string	 text;
-		double		 width{};
+		core::f64		 width{};
 		unsigned	 revision{};
 		~Impl() {
 			if (layout)
@@ -78,7 +79,7 @@ namespace ladybyte::text {
 		}
 	};
 	TextLayout::TextLayout(std::string_view text, TextStyle style,
-						   double width) {
+						   core::f64 width) {
 		auto &f	   = fonts();
 		auto &font = style.font;
 		if (!f.map || text.size() > 65536 || !utf8(text) ||
@@ -151,9 +152,9 @@ namespace ladybyte::text {
 				 run; run = run->next)
 				glyphs += static_cast<PangoGlyphItem *>(run->data)
 							  ->glyphs->num_glyphs;
-		return {double(w) / PANGO_SCALE,
-				double(h) / PANGO_SCALE,
-				double(pango_layout_get_baseline(l)) / PANGO_SCALE,
+		return {core::f64(w) / PANGO_SCALE,
+				core::f64(h) / PANGO_SCALE,
+				core::f64(pango_layout_get_baseline(l)) / PANGO_SCALE,
 				pango_layout_get_line_count(l),
 				glyphs,
 				pango_layout_get_unknown_glyphs_count(l)};
@@ -162,8 +163,8 @@ namespace ladybyte::text {
 		auto m = TextLayout("Mg", {description}).metrics();
 		return {m.baseline, m.height - m.baseline};
 	}
-	void detail::CairoText::draw(cairo_t *c, const TextLayout &t, double x,
-								 double y) {
+	void detail::CairoText::draw(cairo_t *c, const TextLayout &t, core::f64 x,
+								 core::f64 y) {
 		if (!t.data)
 			return;
 		auto &d = *t.data;

@@ -1,12 +1,13 @@
 /// @file
 /// @brief Private native surface, wait and frame scheduling interfaces.
 #pragma once
+#include <ladybyte/core/types.h>
 #include <ladybyte/app/window.h>
+#include <functional>
 #include <span>
 
 namespace ladybyte::app::detail {
 
-	using namespace ladybyte::core;
 	/// @brief Own backend resources for one window on the UI thread.
 	struct Surface {
 		/// @brief Record the selected backend for the surface lifetime.
@@ -42,7 +43,7 @@ namespace ladybyte::app::detail {
 		/// device.
 		void emit(Payload payload, DeviceId device = 0) {
 			if (sink)
-				sink->publish({std::move(payload), id, device});
+				sink->publish({std::move(payload), {id, device}});
 		}
 		/// @brief Queue at most one close request. True defers native
 		/// destruction.
@@ -119,7 +120,7 @@ namespace ladybyte::app::detail {
 	/// @brief Simulate a window without a graphical connection.
 	struct Headless final : Surface {
 		/// @brief Owned bytes of the most recently presented frame.
-		std::vector<std::byte> pixels;
+		std::vector<core::Byte> pixels;
 		/// @brief Current view into the owned pixel bytes.
 		PixelBuffer frame{};
 		/// @brief Copy the submitted rows into headless storage.

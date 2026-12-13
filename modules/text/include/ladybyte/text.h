@@ -1,6 +1,7 @@
 /// @file
 /// @brief Font matching, shaping and logical text measurements.
 #pragma once
+#include <ladybyte/core/types.h>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -16,13 +17,13 @@ namespace ladybyte::text {
 	/// 1].
 	struct Color {
 		/// @brief Red intensity.
-		double r{};
+		core::f64 r{};
 		/// @brief Green intensity.
-		double g{};
+		core::f64 g{};
 		/// @brief Blue intensity.
-		double b{};
+		core::f64 b{};
 		/// @brief Opacity, initially opaque.
-		double a = 1;
+		core::f64 a = 1;
 	};
 	/// @brief Placement along an axis, with stretch filling the available
 	/// layout slot.
@@ -41,7 +42,7 @@ namespace ladybyte::text {
 		/// @brief UTF-8 family name or comma-separated fallback list.
 		std::string family = "sans";
 		/// @brief Absolute font size in logical units.
-		double size = 16;
+		core::f64 size = 16;
 		/// @brief Requested weight, with 400 for regular and 700 for bold.
 		int weight = 400;
 		/// @brief Request an italic face.
@@ -52,9 +53,9 @@ namespace ladybyte::text {
 	/// @brief Vertical measurements of the sample text Mg in logical units.
 	struct FontMetrics {
 		/// @brief Distance from the top to the baseline.
-		double ascent{};
+		core::f64 ascent{};
 		/// @brief Distance below the baseline.
-		double descent{};
+		core::f64 descent{};
 	};
 	/// @brief A font request resolved by the current font manager.
 	struct Font {
@@ -90,11 +91,11 @@ namespace ladybyte::text {
 	/// @brief Measurements of shaped text in logical units and glyph counts.
 	struct TextMetrics {
 		/// @brief Logical width of the layout.
-		double width{};
+		core::f64 width{};
 		/// @brief Combined line height.
-		double height{};
+		core::f64 height{};
 		/// @brief First baseline measured from the top.
-		double baseline{};
+		core::f64 baseline{};
 		/// @brief Number of laid out lines.
 		int lines{};
 		/// @brief Shaped glyph count across all runs.
@@ -112,7 +113,7 @@ namespace ladybyte::text {
 	  public:
 		/// @brief Copy and shape up to 65536 bytes. A negative width leaves
 		/// lines unconstrained. Malformed UTF-8 produces an empty layout.
-		TextLayout(std::string_view, TextStyle = {}, double width = -1);
+		TextLayout(std::string_view, TextStyle = {}, core::f64 width = -1);
 		/// @brief Return logical extents and shaping counts, or zeroes for an
 		/// empty layout.
 		TextMetrics metrics() const;

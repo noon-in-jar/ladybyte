@@ -42,9 +42,9 @@ decisions/0001-documentation-system
 decisions/template
 ```
 
-## Core diagnostics
+## Core I/O and diagnostics
 
-Core owns the logging session in `src/logging.cpp`. Its name map keeps
+Core owns the logging session in `modules/core/src/io/logging/logger.cpp`. Its name map keeps
 unregistered spdlog loggers alive independently of any host registry.
 This isolates names, defaults and shutdown when an embedding application
 also uses spdlog. Weak handles take temporary ownership during writes.
@@ -55,3 +55,7 @@ The public templates use C++23 toolchains with standard `<format>` and
 `<source_location>` support. The private implementation translates levels
 and delegates synchronous output, sink locking, filtering and flushing to
 spdlog. No allocation hooks, assertion handlers or fatal paths call logging.
+
+Fatal allocation failures use the emergency stderr path before invoking
+`std::terminate`. See the [Core layout](../../ARCHITECTURE.md#41-core-layout)
+for subsystem ownership and dependency rules.

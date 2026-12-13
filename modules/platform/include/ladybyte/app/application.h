@@ -1,6 +1,8 @@
 /// @file
 /// @brief Application lifecycle, window state and execution policies.
 #pragma once
+#include <ladybyte/core/types.h>
+#include <ladybyte/app/events.h>
 #include <ladybyte/app/input.h>
 #include <ladybyte/app/window.h>
 #include <thread>
@@ -45,7 +47,7 @@ namespace ladybyte::app {
 		/// @brief Vertical window position.
 		int y{};
 		/// @brief Reported framebuffer pixels per logical unit.
-		double scale{1};
+		core::f64 scale{1};
 		/// @brief Window has input focus.
 		bool focused{};
 		/// @brief A presentation surface exists.
@@ -59,11 +61,11 @@ namespace ladybyte::app {
 	/// nanoseconds.
 	struct DispatchStats {
 		/// @brief Total number of events routed, including synthetic releases.
-		std::uint64_t dispatched{};
+		core::u64 dispatched{};
 		/// @brief Time between event timestamp and start of routing.
-		core::Nanoseconds latency{};
+		Nanoseconds latency{};
 		/// @brief Time spent processing the last routed event.
-		core::Nanoseconds duration{};
+		Nanoseconds duration{};
 	};
 	namespace detail {
 		struct Waiter;
@@ -74,32 +76,32 @@ namespace ladybyte::app {
 	/// a copy of publisher().
 	class Application final {
 		const std::thread::id				 owner = std::this_thread::get_id();
-		std::shared_ptr<core::EventQueue>	 queue;
+		std::shared_ptr<EventQueue>	 queue;
 		std::shared_ptr<detail::Waiter>		 waiter;
 		std::unique_ptr<detail::FrameDriver> driver;
-		std::map<core::WindowId, Window>	 windows;
-		std::map<core::WindowId, WindowState>					states;
-		std::multimap<core::Nanoseconds, std::function<void()>> work;
-		core::WindowId											next{};
+		std::map<WindowId, Window>	 windows;
+		std::map<WindowId, WindowState>					states;
+		std::multimap<Nanoseconds, std::function<void()>> work;
+		WindowId											next{};
 		Lifecycle		  phase = Lifecycle::uninitialized;
 		bool			  active_{}, visible_ = true, busy{};
-		core::Nanoseconds last{};
-		core::Dispatcher  dispatcher;
+		Nanoseconds last{};
+		Dispatcher  dispatcher;
 		Input			  devices;
 		DispatchStats	  stats_;
 		/// @brief Apply window and lifecycle changes. Reject invalid
 		/// transitions.
-		bool synchronize(const core::Event &);
+		bool synchronize(const Event &);
 		/// @brief Synchronize state, dispatch listeners and apply the close
 		/// decision.
-		void route(const core::Event &);
+		void route(const Event &);
 		/// @brief Check the current thread against the construction thread.
 		bool onOwner() const;
 
 	  public:
 		/// @brief Frame callback receiving elapsed seconds while the
 		/// application runs.
-		using Update = std::function<void(float)>;
+		using Update = std::function<void(core::f32)>;
 		/// @brief Create an uninitialized application on the calling thread.
 		/// @param coalesce Merge compatible adjacent high-frequency events.
 		explicit Application(bool coalesce = false);
@@ -114,52 +116,52 @@ namespace ladybyte::app {
 		/// @param callback Work to run after event routing, before the update.
 		/// @return False for empty work, a wrong thread or a stopping or
 		/// terminated application.
-		bool schedule(core::Nanoseconds delay, std::function<void()> callback);
+		bool schedule(Nanoseconds delay, std::function<void()> callback);
 		/// @brief Create a window and enqueue its initial state after start().
 		/// @param config Backend choice and creation settings.
 		/// @return A nonzero window ID on success, otherwise zero.
-		core::WindowId open(const WindowConfig &config = {});
+		WindowId open(const WindowConfig &config = {});
 		/// @brief Release a window immediately and queue its destruction
 		/// events.
 		/// @return True if the caller owned an open window with this ID.
-		bool close(core::WindowId id);
+		bool close(WindowId id);
 		/// @brief Submit a frame on the owner thread while the application and
 		/// surface are active.
-		Presentation present(core::WindowId, PixelBuffer);
+		Presentation present(WindowId, PixelBuffer);
 		/// @brief Borrow the current headless pixels until the next
 		/// presentation or window close.
-		PixelBuffer framebuffer(core::WindowId) const;
+		PixelBuffer framebuffer(WindowId) const;
 		/// @brief Notify a window's redraw listener if present. Return false
 		/// for a wrong thread or unknown ID.
-		bool requestRedraw(core::WindowId);
+		bool requestRedraw(WindowId);
 		/// @brief Owner-thread callback used to schedule repaint work.
 		using Redraw = std::function<void()>;
 		/// @brief Register a weak listener for an open window. Keep the
 		/// callable alive to continue receiving requests.
 		/// @return False for the wrong thread, an unknown window or an existing
 		/// live listener.
-		bool onRedraw(core::WindowId, std::weak_ptr<Redraw>);
+		bool onRedraw(WindowId, std::weak_ptr<Redraw>);
 		/// @brief Request a virtual keyboard or text focus for a window.
 		/// @param id Target window.
 		/// @param visible True to show, false to dismiss.
 		/// @return False if unsupported or the request could not be issued.
-		bool keyboardVisible(core::WindowId id, bool visible);
+		bool keyboardVisible(WindowId id, bool visible);
 		/// @brief Query live capabilities. Unknown windows return empty
 		/// capabilities.
-		PlatformCapabilities features(core::WindowId id) const;
+		PlatformCapabilities features(WindowId id) const;
 		/// @brief Return the selected backend or Automatic for an unknown
 		/// window.
-		WindowBackend backend(core::WindowId id) const;
+		WindowBackend backend(WindowId id) const;
 		/// @brief Borrow the latest dispatched window state.
 		/// @return Null before creation is dispatched or after destruction.
 		/// Re-query after each frame.
-		const WindowState *window(core::WindowId id) const;
+		const WindowState *window(WindowId id) const;
 		/// @brief Pump native events, dispatch one batch and run due work.
 		/// @param update Optional callback invoked while running.
 		/// @param timeout Maximum idle wait. Use zero in host callbacks.
 		/// @return True to continue. False indicates shutdown or a failed or
 		/// recursive frame.
-		bool frame(const Update &update = {}, core::Nanoseconds timeout = {});
+		bool frame(const Update &update = {}, Nanoseconds timeout = {});
 		/// @brief Start if needed and enter the requested execution mode.
 		/// @param mode Hosted execution registers callbacks and returns
 		/// immediately. Keep this object alive until shutdown.
@@ -168,7 +170,7 @@ namespace ladybyte::app {
 		/// @return True for successful host registration or normal loop
 		/// termination.
 		bool run(Execution mode, const Update &update = {},
-				 core::Nanoseconds idle = core::Nanoseconds::max());
+				 Nanoseconds idle = Nanoseconds::max());
 		/// @brief Stop scheduling, release windows and disable dispatch
 		/// immediately. Use ApplicationQuitRequested for an orderly final
 		/// dispatch.
@@ -192,12 +194,12 @@ namespace ladybyte::app {
 		}
 		/// @brief Borrow the application dispatcher for owner-thread
 		/// subscriptions.
-		core::Dispatcher &events() {
+		Dispatcher &events() {
 			return dispatcher;
 		}
 		/// @brief Share the queue with producers. It rejects new events after
 		/// shutdown.
-		std::shared_ptr<core::EventQueue> publisher() const {
+		std::shared_ptr<EventQueue> publisher() const {
 			return queue;
 		}
 		/// @brief Copy dispatch counters and the latest processing times.

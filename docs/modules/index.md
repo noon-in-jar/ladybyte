@@ -18,19 +18,26 @@ The string describes the linked library. It does not query Git at runtime
 or identify the host platform. See [platform coverage](../platforms/index.md).
 ```
 
-### System information
+`semanticVersion()` returns the comparable major, minor and patch components.
+`buildInfo()` describes the linked Core binary and compiler. Its string
+views have static lifetime. `isDebugBuild()` and `isReleaseBuild()` report
+whether Core was compiled without or with `NDEBUG`, respectively.
 
-`buildInfo()` identifies the linked Core target and CMake compiler ID and
-version. Architecture and pointer width describe the binary, including
-when it runs under emulation. The returned string views have static lifetime.
+```cpp
+#include <ladybyte/core/version.h>
+
+auto version = ladybyte::core::semanticVersion();
+auto build = ladybyte::core::buildInfo();
+```
+
+### System information
 
 ```cpp
 #include <ladybyte/core.h>
 
-auto build = ladybyte::core::buildInfo();
-auto cpu = ladybyte::core::cpuInfo();
-auto ram = ladybyte::core::memoryInfo();
-auto disk = ladybyte::core::storageInfo("."); // defaults to the current directory
+auto cpu = ladybyte::core::system::cpuInfo();
+auto ram = ladybyte::core::system::memoryInfo();
+auto disk = ladybyte::core::io::filesystem::storageInfo("."); // defaults to the current directory
 ```
 
 CPU name, physical core count and logical processor count are optional.
@@ -109,3 +116,23 @@ memory
 logging
 events
 ```
+
+
+## Core migration
+
+| Existing entry point | Canonical entry point |
+| --- | --- |
+| `<ladybyte/core/logging.h>`, logging names in `ladybyte::core` | `<ladybyte/core/io/logging.h>`, `ladybyte::core::io::logging` |
+| `<ladybyte/core/system.h>`, host and build queries in `ladybyte::core` | `<ladybyte/core/system/info.h>`, `ladybyte::core::system` |
+| `ladybyte::core::storageInfo` | `<ladybyte/core/io/filesystem.h>`, `ladybyte::core::io::filesystem::storageInfo` |
+| Native event payloads, stage and filters formerly in Core | `<ladybyte/app/events.h>`, `ladybyte::app` |
+
+Existing public includes and root namespace aliases are transitional. The
+old lowercase enum spellings remain aliases of the PascalCase entries.
+Recompile clients against the new archive because namespace moves change
+compiled symbols. Callers of the former private logging helper can include
+`<ladybyte/core/io/logging/log_id.h>` and use `io::logging::logId`.
+
+Configure with `-DLADYBYTE_CORE_ONLY=ON` for a Core-only build. The installed
+package continues to export `ladybyte::core` and resolves spdlog for the final
+static link.

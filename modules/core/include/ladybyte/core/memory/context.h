@@ -1,6 +1,9 @@
 /// @file
 /// @brief Memory contexts, budget policies and diagnostics.
 #pragma once
+#include <ladybyte/core/time/clock.h>
+#include <ladybyte/core/types.h>
+#include <ladybyte/core/config.h>
 #include <array>
 #include <chrono>
 #include <ladybyte/core/memory/allocator.h>
@@ -20,8 +23,6 @@ namespace ladybyte::core::memory {
 		Audio,
 		/// @brief Physics simulation data.
 		Physics,
-		/// @brief Entity and component storage.
-		ECS,
 		/// @brief Network buffers and state.
 		Networking,
 		/// @brief Scripting runtime storage.
@@ -34,44 +35,65 @@ namespace ladybyte::core::memory {
 		/// available.
 		Custom,
 	};
+
 	/// @brief Reason for a synchronous reporter callback.
 	enum class Event {
 		/// @brief A profiled allocation succeeded.
-		allocated,
+		Allocated,
 		/// @brief A profiled block is being released.
-		freed,
+		Freed,
 		/// @brief Allocation failed or was deliberately rejected.
-		failed,
+		Failed,
 		/// @brief Successful allocation exceeded the soft byte limit.
-		softLimit,
+		SoftLimit,
 		/// @brief The hard byte limit prevented allocation.
-		hardLimit,
+		HardLimit,
 		/// @brief No matching pointer was found.
-		invalidFree,
+		InvalidFree,
 		/// @brief A retained record shows an earlier release.
-		doubleFree,
+		DoubleFree,
 		/// @brief A different channel in this context owns the block.
-		wrongAllocator,
+		WrongAllocator,
 		/// @brief The release violates thread affinity.
-		wrongThread,
+		WrongThread,
 		/// @brief Release size differs from the original request.
-		sizeMismatch,
+		SizeMismatch,
 		/// @brief Release alignment differs from the original request.
-		alignmentMismatch,
+		AlignmentMismatch,
 		/// @brief The leading guard was damaged.
-		underflow,
+		Underflow,
 		/// @brief The trailing guard was damaged.
-		overflow,
+		Overflow,
 		/// @brief A block remained live at shutdown.
-		leak,
+		Leak,
+		// Transitional spellings.
+		allocated = Allocated,
+		freed = Freed,
+		failed = Failed,
+		softLimit = SoftLimit,
+		hardLimit = HardLimit,
+		invalidFree = InvalidFree,
+		doubleFree = DoubleFree,
+		wrongAllocator = WrongAllocator,
+		wrongThread = WrongThread,
+		sizeMismatch = SizeMismatch,
+		alignmentMismatch = AlignmentMismatch,
+		underflow = Underflow,
+		overflow = Overflow,
+		leak = Leak,
 	};
+
 	/// @brief Response after reporting an allocation failure.
 	enum class Failure {
 		/// @brief Return null from the raw API. PMR allocation throws.
-		returnNull,
+		ReturnNull,
 		/// @brief Call std::terminate after reporting.
-		terminate,
+		Terminate,
+		// Transitional spellings.
+		returnNull = ReturnNull,
+		terminate = Terminate,
 	};
+
 	/// @brief Allocation metadata copied to snapshots or supplied to a
 	/// reporter.
 	/// @warning A record does not extend the lifetime of the block.
@@ -86,7 +108,7 @@ namespace ladybyte::core::memory {
 		Tag tag{};
 		/// @brief Successful allocation sequence within this context, or zero
 		/// when absent.
-		std::uint64_t id{};
+		u64 id{};
 		/// @brief Requesting thread when recorded.
 		std::thread::id thread{};
 		/// @brief Request location when tracking is enabled.
@@ -133,9 +155,9 @@ namespace ladybyte::core::memory {
 		/// @brief Channel storage counters.
 		Stats usage{};
 		/// @brief Sum of completed allocation lifetimes.
-		std::chrono::nanoseconds totalLifetime{};
+		time::Nanoseconds totalLifetime{};
 		/// @brief Longest completed lifetime, or zero if none.
-		std::chrono::nanoseconds longestLifetime{};
+		time::Nanoseconds longestLifetime{};
 	};
 	class Context;
 	/// @brief Context-owned allocator for one tag, serialized by its context.
@@ -163,7 +185,7 @@ namespace ladybyte::core::memory {
 		Stats stats() const override;
 		/// @copydoc Allocator::capabilities
 		Capabilities capabilities() const override {
-			return {Order::arbitrary, false, true};
+			return {Order::Arbitrary, false, true};
 		}
 	};
 
@@ -187,7 +209,7 @@ namespace ladybyte::core::memory {
 		std::unique_ptr<Entry[]>	  entries;
 		std::unique_ptr<ThreadData[]> threads;
 		Size		  threadCount{}, held{}, next{}, remaining = SIZE_MAX;
-		std::uint64_t sequence{}, retired{};
+		u64 sequence{}, retired{};
 		Stats		  usage;
 		bool		  closed{};
 		Channel		 &channel(Tag);
@@ -248,7 +270,7 @@ namespace ladybyte::core::memory {
 		/// @brief Mark the latest successful allocation.
 		/// @return A context-local sequence number for snapshot(), initially
 		/// zero.
-		std::uint64_t checkpoint() const;
+		u64 checkpoint() const;
 
 		/// @brief Copy live allocation records newer than a checkpoint.
 		/// @param[out] out Destination for as many matching records as fit. May
@@ -256,7 +278,7 @@ namespace ladybyte::core::memory {
 		/// @param[in] since Exclusive sequence threshold from this context, or
 		/// zero for all live blocks.
 		/// @return Total matches, including records that did not fit.
-		Size snapshot(std::span<Allocation> out, std::uint64_t since = 0) const;
+		Size snapshot(std::span<Allocation> out, u64 since = 0) const;
 
 		/// @brief Stop allocations, report leaks and reclaim all remaining
 		/// storage.

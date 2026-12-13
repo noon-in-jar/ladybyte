@@ -1,8 +1,9 @@
 # Events and application loops
 
 Link `ladybyte::app` for the application loop, windows and input state.
-For just the queue and dispatcher use `ladybyte::core` and
-`<ladybyte/core/events.h>`. Core includes no platform window headers.
+Include `<ladybyte/app/events.h>` for native payloads and routing types in
+`ladybyte::app`. Link `ladybyte::core` and include `<ladybyte/core/events.h>`
+for generic events, queues, dispatchers and signals.
 The original [Window API](../platforms/index.md) still works for programs
 that only want to open and poll a window.
 
@@ -15,7 +16,6 @@ an application can keep running after its last window closes.
 ```cpp
 #include <ladybyte/app/application.h>
 using namespace ladybyte::app;
-using namespace ladybyte::core;
 
 int main() {
     Application app;
@@ -27,7 +27,7 @@ int main() {
     auto guard = app.events().subscribe<WindowCloseRequested>(
         [&](const auto &, DispatchContext &ctx) {
             if (unsaved) ctx.preventDefault();
-        }, {.stage = Stage::filter, .window = id});
+        }, {.stage = Stage::Filter, .window = id});
 
     auto quit = app.events().subscribe<WindowDestroyed>(
         [queue = app.publisher()](const auto &) {
@@ -49,28 +49,48 @@ logical size, pixel size, scale and focus before drawing. The pointer can
 be null before creation is dispatched and after destruction. Re-query each
 frame. Surface availability alone does not guarantee a working renderer.
 
-## Publication and ownership
+## Core events and signals
 
-An `Event` owns its variant payload, including UTF-8 strings and file paths.
-Use `event.get<TextInput>()`, `std::visit` or a typed subscription. Category
-and repeat status derive from the payload. A subscription without a type
-receives the whole event, including window and device IDs, synthetic flag,
-timestamp and sequence. Copy data needed beyond the callback.
+```cpp
+#include <ladybyte/core/events.h>
+#include <string>
 
-The queue stamps a zero timestamp with steady-clock nanoseconds at publication.
-Native adapters use receipt time, so elapsed times include platform buffering
-only after receipt. The queue assigns increasing sequence numbers under its
-mutex. Each successful merge uses the newest sequence. Synthetic releases
-generated inside dispatch share the triggering event's sequence and time.
+namespace events = ladybyte::core::events;
+using Progress = events::Event<std::variant<int, std::string>>;
 
-`EventQueue(capacity, merge, allocator)` defaults to unlimited growth, no
-merging and a private Core System allocator. A supplied memory allocator must
-outlive the queue and support arbitrary deallocation. The deque uses that
-resource. Strings, vectors returned by `take` and callback storage use standard
-allocation. Check the allocator's statistics for outstanding queue blocks.
-`publish` reports published, merged, full, closed or noMemory. Retry or record
-failed publications yourself. Allocation of a payload or batch can throw
-before publication or retrieval. The application uses an unbounded queue.
+events::EventQueue<Progress> queue;
+events::Dispatcher<Progress> dispatcher;
+auto listener = dispatcher.subscribe<int>([](int percent) { /* update progress */ });
+queue.publish({42});
+if (auto event = queue.pop())
+    dispatcher.dispatch(*event);
+```
+
+An event owns its payload and metadata. Use `get<T>()` or `is<T>()` to
+inspect a plain payload or a variant alternative. `subscribeAll()` receives
+the full event and the dispatch context. Lower dispatch priorities run first,
+and subscriptions can provide a predicate to filter events.
+
+The queue fills in a default timestamp with the monotonic clock and assigns
+sequence numbers in publication order when the metadata exposes those fields.
+A successful merge uses the newest sequence. Platform events include a window
+ID, device ID and synthetic flag under `event.metadata`. Synthetic releases
+generated during native dispatch share the triggering event's sequence and time.
+
+A capacity of zero allows unlimited growth. An optional coalescer receives the
+last queued event and the incoming event under the queue lock. It can update
+the incoming event and return true to replace the tail. Queue entries and
+batches from `take()` use the supplied PMR resource, which must outlive both.
+Use a thread-safe resource if queue operations overlap with batch destruction.
+`publish()` returns `Published`, `Merged`, `Full`, `Closed` or `NoMemory`.
+Allocating a payload before publishing or allocating a batch can still throw.
+
+`Signal<Args...>` runs connected callbacks synchronously in registration
+order. Keep the connection returned by `connect()` alive, or call
+`disconnectAll()` to deactivate every connection. Dispatch and signal
+operations run on their owning thread. Queue producers can run concurrently.
+
+## Platform publication and routing
 
 Only consecutive motion, resize, framebuffer resize, touch motion and
 compatible scroll samples merge. Window, device, synthetic flag, relative

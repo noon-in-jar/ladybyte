@@ -1,3 +1,4 @@
+#include <ladybyte/core/time/clock.h>
 #include <cerrno>
 #include <climits>
 #include <ladybyte/app/detail/surface.h>
@@ -30,7 +31,7 @@ namespace ladybyte::app::detail {
 				fds[i] = {s.descriptor(), mask, 0};
 			}
 			auto ms =
-				std::chrono::ceil<std::chrono::milliseconds>(timeout).count();
+				std::chrono::ceil<core::time::Milliseconds>(timeout).count();
 			int result = valid ? ::poll(fds.data(), fds.size(),
 										int(std::min<long long>(ms, INT_MAX)))
 							   : 0;

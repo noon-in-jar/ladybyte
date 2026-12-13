@@ -1,6 +1,7 @@
 /// @file
 /// @brief Fixed-capacity storage and thread-local scratch space.
 #pragma once
+#include <ladybyte/core/types.h>
 #include <ladybyte/core/memory/allocator.h>
 namespace ladybyte::core::memory {
 	/// @brief Linear storage with bulk reclamation and optional stack
@@ -10,7 +11,7 @@ namespace ladybyte::core::memory {
 	class Arena : public Allocator {
 		struct Record;
 		Allocator &upstream;
-		std::byte *storage;
+		Byte *storage;
 		Size	   capacity, used{};
 		Record	  *last{};
 		Stats	   usage;
@@ -62,7 +63,7 @@ namespace ladybyte::core::memory {
 		}
 		/// @copydoc Allocator::capabilities
 		Capabilities capabilities() const override {
-			return {lifo ? Order::lifo : Order::linear, true, false};
+			return {lifo ? Order::Lifo : Order::Linear, true, false};
 		}
 		/// @brief Restore full capacity and invalidate every outstanding block.
 		/// @warning Destroy all objects before reset. No destructors run here.
@@ -102,7 +103,7 @@ namespace ladybyte::core::memory {
 	class Pool final : public Allocator {
 		struct Slot;
 		Allocator &upstream;
-		std::byte *storage;
+		Byte *storage;
 		Slot	  *slots;
 		Size	   block, count, alignment, stride, head{};
 		Stats	   usage;
@@ -141,7 +142,7 @@ namespace ladybyte::core::memory {
 		}
 		/// @copydoc Allocator::capabilities
 		Capabilities capabilities() const override {
-			return {Order::arbitrary, true, false};
+			return {Order::Arbitrary, true, false};
 		}
 		/// @brief Restore full capacity and invalidate every outstanding block.
 		/// @warning Destroy all objects before reset. No destructors run here.
