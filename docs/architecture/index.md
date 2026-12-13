@@ -57,5 +57,5 @@ and delegates synchronous output, sink locking, filtering and flushing to
 spdlog. No allocation hooks, assertion handlers or fatal paths call logging.
 
 Fatal allocation failures use the emergency stderr path before invoking
-`std::terminate`. See the [Core layout](../../ARCHITECTURE.md#41-core-layout)
+`std::terminate`. See the [Core layout](https://github.com/noon-in-jar/ladybyte/blob/main/ARCHITECTURE.md#41-core-layout)
 for subsystem ownership and dependency rules.
