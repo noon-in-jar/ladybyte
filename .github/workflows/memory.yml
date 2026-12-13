@@ -1,0 +1,22 @@
+name: Core memory
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+        preset: [memory]
+        include:
+          - {os: ubuntu-24.04, preset: asan}
+          - {os: ubuntu-24.04, preset: asan-system}
+          - {os: macos-latest, preset: tsan}
+          - {os: ubuntu-24.04, preset: lsan}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: cmake --preset ${{ matrix.preset }} -DLADYBYTE_WINDOWING=OFF
+      - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
+      - run: ctest --preset ${{ matrix.preset }}

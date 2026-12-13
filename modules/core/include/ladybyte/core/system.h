@@ -26,12 +26,16 @@ namespace ladybyte::core {
 
 	/// System RAM in bytes. Available memory is a platform-specific estimate.
 	struct MemoryInfo {
+		/// @brief Total system RAM in bytes, if reported by the host.
 		std::optional<std::uint64_t> totalBytes;
+		/// @brief Estimated available RAM in bytes, if reported by the host.
 		std::optional<std::uint64_t> availableBytes;
 	};
 
 	[[nodiscard]] BuildInfo buildInfo() noexcept;
 	[[nodiscard]] CpuInfo cpuInfo();
+	/// @brief Query host memory information.
+	/// @return A snapshot with empty fields for unavailable measurements.
 	[[nodiscard]] MemoryInfo memoryInfo();
 
 	/// Capacity, free and caller-available bytes on the filesystem containing

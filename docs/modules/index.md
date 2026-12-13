@@ -70,3 +70,9 @@ or thread contract. All enabled targets are included by `ladybyte::ladybyte`.
 
 See the [generated reference](../reference/api.md) for declarations
 and the [roadmap](../releases/index.md) for future modules.
+
+## Core memory
+
+```{toctree}
+memory
+```

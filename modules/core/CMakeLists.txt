@@ -6,3 +6,5 @@ target_compile_definitions(ladybyte-core PRIVATE
 if(WIN32)
     target_link_libraries(ladybyte-core PRIVATE advapi32)
 endif()
+target_sources(ladybyte-core PRIVATE src/memory.cpp src/pages.cpp src/storage.cpp src/context.cpp)
+include("${PROJECT_SOURCE_DIR}/cmake/modules/Memory.cmake")

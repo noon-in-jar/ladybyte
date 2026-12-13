@@ -62,4 +62,4 @@ jobs:
           emcmake cmake -S . -B build -DBUILD_TESTING=OFF -DLADYBYTE_WINDOW_EXAMPLE=ON
           cmake --build build --target ladybyte-display-check
       - if: matrix.platform != 'web'
-        run: cmake --build build --config Release --target ladybyte-app
+        run: cmake --build build --config Release --target ladybyte-app ladybyte-core

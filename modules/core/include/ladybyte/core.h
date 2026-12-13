@@ -22,3 +22,4 @@ namespace ladybyte {
 } // namespace ladybyte
 
 #include <ladybyte/core/system.h>
+#include <ladybyte/core/memory.h>

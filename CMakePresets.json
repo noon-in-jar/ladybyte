@@ -16,6 +16,68 @@
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_TESTING": "OFF"
       }
+    },
+    {
+      "name": "memory",
+      "inherits": "debug",
+      "cacheVariables": {
+        "LADYBYTE_MEMORY_TRACKING": "ON",
+        "LADYBYTE_MEMORY_GUARDS": "ON",
+        "LADYBYTE_MEMORY_FILL": "ON",
+        "LADYBYTE_MEMORY_QUARANTINE": "ON",
+        "LADYBYTE_MEMORY_PROFILING": "ON",
+        "LADYBYTE_MEMORY_BUDGETS": "ON"
+      }
+    },
+    {
+      "name": "asan",
+      "inherits": "memory",
+      "cacheVariables": {
+        "LADYBYTE_SANITIZERS": "address,undefined"
+      }
+    },
+    {
+      "name": "asan-system",
+      "inherits": "memory",
+      "cacheVariables": {
+        "LADYBYTE_SANITIZERS": "address,undefined",
+        "LADYBYTE_MEMORY_SYSTEM_BACKED": "ON"
+      }
+    },
+    {
+      "name": "tsan",
+      "inherits": "memory",
+      "cacheVariables": {
+        "LADYBYTE_SANITIZERS": "thread"
+      }
+    },
+    {
+      "name": "msan",
+      "inherits": "memory",
+      "cacheVariables": {
+        "LADYBYTE_SANITIZERS": "memory"
+      }
+    },
+    {
+      "name": "lsan",
+      "inherits": "memory",
+      "cacheVariables": {
+        "LADYBYTE_SANITIZERS": "leak"
+      }
+    },
+    {
+      "name": "hwasan",
+      "inherits": "memory",
+      "cacheVariables": {
+        "LADYBYTE_SANITIZERS": "hwaddress"
+      }
+    },
+    {
+      "name": "ubsan",
+      "inherits": "memory",
+      "cacheVariables": {
+        "LADYBYTE_SANITIZERS": "undefined"
+      }
     }
   ],
   "buildPresets": [
@@ -28,12 +90,116 @@
       "name": "release",
       "configurePreset": "release",
       "configuration": "Release"
+    },
+    {
+      "name": "memory",
+      "configurePreset": "memory",
+      "configuration": "Debug"
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "asan-system",
+      "configurePreset": "asan-system",
+      "configuration": "Debug"
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "msan",
+      "configurePreset": "msan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "lsan",
+      "configurePreset": "lsan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "hwasan",
+      "configurePreset": "hwasan",
+      "configuration": "Debug"
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan",
+      "configuration": "Debug"
     }
   ],
   "testPresets": [
     {
       "name": "debug",
       "configurePreset": "debug",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "memory",
+      "configurePreset": "memory",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan",
+      "configurePreset": "asan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan-system",
+      "configurePreset": "asan-system",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "tsan",
+      "configurePreset": "tsan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "msan",
+      "configurePreset": "msan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "lsan",
+      "configurePreset": "lsan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "hwasan",
+      "configurePreset": "hwasan",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "ubsan",
+      "configurePreset": "ubsan",
       "configuration": "Debug",
       "output": {
         "outputOnFailure": true
