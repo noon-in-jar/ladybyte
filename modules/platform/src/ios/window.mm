@@ -1,19 +1,18 @@
-#include <ladybyte/app/detail/surface.h>
-#import <QuartzCore/QuartzCore.h>
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
+#include <ladybyte/app/detail/surface.h>
 
 using namespace ladybyte::core;
 @interface LBFrame : NSObject {
   @public
-    std::function<bool()> frame;
+	std::function<bool()> frame;
 }
 @end
 @implementation LBFrame
 - (void)tick:(CADisplayLink *)link {
-    auto callback = frame;
-    if (!callback())
-        [link invalidate];
+	auto callback = frame;
+	if (!callback())
+		[link invalidate];
 }
 @end
 
@@ -22,212 +21,232 @@ using namespace ladybyte::core;
 @end
 @implementation LBView
 - (BOOL)canBecomeFirstResponder {
-    return YES;
+	return YES;
 }
 - (BOOL)hasText {
-    return YES;
+	return YES;
 }
 - (void)insertText:(NSString *)text {
-    if (_target)
-        _target->emit(TextInput{std::string(
-            text.UTF8String, [text lengthOfBytesUsingEncoding:NSUTF8StringEncoding])});
+	if (_target)
+		_target->emit(TextInput{std::string(
+			text.UTF8String,
+			[text lengthOfBytesUsingEncoding:NSUTF8StringEncoding])});
 }
 - (void)deleteBackward {
-    if (_target) {
-        _target->emit(KeyPressed{42, 8});
-        _target->emit(KeyReleased{42, 8});
-    }
+	if (_target) {
+		_target->emit(KeyPressed{42, 8});
+		_target->emit(KeyReleased{42, 8});
+	}
 }
 - (void)layoutSubviews {
-    [super layoutSubviews];
-    if (!_target || !self.window)
-        return;
-    auto size = self.bounds.size;
-    double scale = self.window.screen.scale;
-    _target->emit(WindowScaleChanged{scale});
-    _target->emit(WindowResized{int(size.width), int(size.height)});
-    _target->emit(SurfaceResized{int(size.width * scale), int(size.height * scale)});
+	[super layoutSubviews];
+	if (!_target || !self.window)
+		return;
+	auto   size	 = self.bounds.size;
+	double scale = self.window.screen.scale;
+	_target->emit(WindowScaleChanged{scale});
+	_target->emit(WindowResized{int(size.width), int(size.height)});
+	_target->emit(
+		SurfaceResized{int(size.width * scale), int(size.height * scale)});
 }
 - (void)contacts:(NSSet<UITouch *> *)touches {
-    if (!_target)
-        return;
-    for (UITouch *touch in touches) {
-        auto contact = reinterpret_cast<intptr_t>((__bridge void *)touch);
-        auto p = [touch locationInView:self];
-        switch (touch.phase) {
-        case UITouchPhaseBegan:
-            _target->emit(TouchStarted{contact, {p.x, p.y}}, 2);
-            break;
-        case UITouchPhaseMoved:
-            _target->emit(TouchMoved{contact, {p.x, p.y}}, 2);
-            break;
-        case UITouchPhaseEnded:
-            _target->emit(TouchEnded{contact, {p.x, p.y}}, 2);
-            break;
-        case UITouchPhaseCancelled:
-            _target->emit(TouchCancelled{contact, {p.x, p.y}}, 2);
-            break;
-        default:
-            break;
-        }
-    }
+	if (!_target)
+		return;
+	for (UITouch *touch in touches) {
+		auto contact = reinterpret_cast<intptr_t>((__bridge void *) touch);
+		auto p		 = [touch locationInView:self];
+		switch (touch.phase) {
+			case UITouchPhaseBegan:
+				_target->emit(TouchStarted{contact, {p.x, p.y}}, 2);
+				break;
+			case UITouchPhaseMoved:
+				_target->emit(TouchMoved{contact, {p.x, p.y}}, 2);
+				break;
+			case UITouchPhaseEnded:
+				_target->emit(TouchEnded{contact, {p.x, p.y}}, 2);
+				break;
+			case UITouchPhaseCancelled:
+				_target->emit(TouchCancelled{contact, {p.x, p.y}}, 2);
+				break;
+			default:
+				break;
+		}
+	}
 }
 - (void)touchesBegan:(NSSet<UITouch *> *)set withEvent:(UIEvent *)event {
-    [self contacts:set];
+	[self contacts:set];
 }
 - (void)touchesMoved:(NSSet<UITouch *> *)set withEvent:(UIEvent *)event {
-    [self contacts:set];
+	[self contacts:set];
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)set withEvent:(UIEvent *)event {
-    [self contacts:set];
+	[self contacts:set];
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)set withEvent:(UIEvent *)event {
-    [self contacts:set];
+	[self contacts:set];
 }
 - (void)pressesBegan:(NSSet<UIPress *> *)set withEvent:(UIPressesEvent *)event {
-    if (@available(iOS 13.4, *))
-        for (UIPress *press in set)
-            if (_target && press.key)
-                _target->emit(
-                    KeyPressed{unsigned(press.key.keyCode), unsigned(press.key.keyCode)});
-    [super pressesBegan:set withEvent:event];
+	if (@available(iOS 13.4, *))
+		for (UIPress *press in set)
+			if (_target && press.key)
+				_target->emit(KeyPressed{unsigned(press.key.keyCode),
+										 unsigned(press.key.keyCode)});
+	[super pressesBegan:set withEvent:event];
 }
 - (void)pressesEnded:(NSSet<UIPress *> *)set withEvent:(UIPressesEvent *)event {
-    if (@available(iOS 13.4, *))
-        for (UIPress *press in set)
-            if (_target && press.key)
-                _target->emit(
-                    KeyReleased{unsigned(press.key.keyCode), unsigned(press.key.keyCode)});
-    [super pressesEnded:set withEvent:event];
+	if (@available(iOS 13.4, *))
+		for (UIPress *press in set)
+			if (_target && press.key)
+				_target->emit(KeyReleased{unsigned(press.key.keyCode),
+										  unsigned(press.key.keyCode)});
+	[super pressesEnded:set withEvent:event];
 }
 - (void)notify:(NSNotification *)note API_AVAILABLE(ios(13.0)) {
-    if (!_target)
-        return;
-    if ([note.name isEqual:UISceneDidActivateNotification]) {
-        _target->emit(ApplicationActivated{});
-        _target->emit(WindowFocused{});
-    }
-    if ([note.name isEqual:UISceneWillDeactivateNotification]) {
-        _target->emit(WindowUnfocused{});
-        _target->emit(ApplicationDeactivated{});
-    }
-    if ([note.name isEqual:UIApplicationDidEnterBackgroundNotification]) {
-        _target->emit(ApplicationEnteredBackground{});
-        _target->emit(ApplicationSuspended{});
-    }
-    if ([note.name isEqual:UIApplicationWillEnterForegroundNotification]) {
-        _target->emit(ApplicationEnteredForeground{});
-        _target->emit(ApplicationResumed{});
-    }
-    if ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification])
-        _target->emit(ApplicationLowMemory{});
+	if (!_target)
+		return;
+	if ([note.name isEqual:UISceneDidActivateNotification]) {
+		_target->emit(ApplicationActivated{});
+		_target->emit(WindowFocused{});
+	}
+	if ([note.name isEqual:UISceneWillDeactivateNotification]) {
+		_target->emit(WindowUnfocused{});
+		_target->emit(ApplicationDeactivated{});
+	}
+	if ([note.name isEqual:UIApplicationDidEnterBackgroundNotification]) {
+		_target->emit(ApplicationEnteredBackground{});
+		_target->emit(ApplicationSuspended{});
+	}
+	if ([note.name isEqual:UIApplicationWillEnterForegroundNotification]) {
+		_target->emit(ApplicationEnteredForeground{});
+		_target->emit(ApplicationResumed{});
+	}
+	if ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification])
+		_target->emit(ApplicationLowMemory{});
 }
 @end
 
 namespace ladybyte::app::detail {
-struct Frames final : FrameDriver {
-    CADisplayLink *link = nil;
-    ~Frames() { [link invalidate]; }
-};
-std::unique_ptr<FrameDriver> schedule(std::function<bool()> callback) {
-    if (!NSThread.isMainThread)
-        return {};
-    LBFrame *frame = [LBFrame new];
-    frame->frame = std::move(callback);
-    auto driver = std::make_unique<Frames>();
-    driver->link = [CADisplayLink displayLinkWithTarget:frame selector:@selector(tick:)];
-    [driver->link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
-    return driver;
-}
-struct Mobile final : Surface {
-    Mobile() : Surface(WindowBackend::UIKit) {}
-    UIWindow *window = nil;
-    LBView *view = nil;
-    ~Mobile() override {
-        if (view)
-            [NSNotificationCenter.defaultCenter removeObserver:view];
-        view.target = nullptr;
-        window.hidden = YES;
-    }
-    bool keyboardVisible(bool show) override {
-        return show ? [view becomeFirstResponder] : [view resignFirstResponder];
-    }
-    CALayer *frameLayer = nil;
-    Presentation present(PixelBuffer p) override {
-        @autoreleasepool {
-            auto data = CFDataCreate(nullptr, reinterpret_cast<const UInt8 *>(p.bytes.data()), p.bytes.size());
-            if (!data) return Presentation::failed;
-            auto provider = CGDataProviderCreateWithCFData(data);
-            CFRelease(data);
-            if (!provider) return Presentation::failed;
-            auto space = CGColorSpaceCreateDeviceRGB();
-            auto image = CGImageCreate(p.width,p.height,8,32,p.stride,space,
-                kCGBitmapByteOrder32Host | (uint32_t)kCGImageAlphaPremultipliedFirst,
-                provider,nullptr,false,kCGRenderingIntentDefault);
-            CGColorSpaceRelease(space);
-            CGDataProviderRelease(provider);
-            if (!image) return Presentation::failed;
-            UIView *host = window.rootViewController.view;
-            [CATransaction begin];
-            [CATransaction setDisableActions:YES];
-            if (!frameLayer) {
-                frameLayer = [CALayer layer];
-                [host.layer addSublayer:frameLayer];
-            }
-            frameLayer.frame = host.bounds;
-            frameLayer.contents = (__bridge ::id)image;
-            [CATransaction commit];
-            CGImageRelease(image);
-            return host ? Presentation::presented : Presentation::unavailable;
-        }
-    }
-    bool poll() override {
-        if (@available(iOS 13.0, *))
-            return window.windowScene != nil;
-        return false;
-    }
-    void attached() override {
-        if (@available(iOS 13.0, *)) {
-            view = [[LBView alloc] initWithFrame:window.bounds];
-            view.target = this;
-            view.multipleTouchEnabled = YES;
-            window.rootViewController.view = view;
-            [view setNeedsLayout];
-            for (NSString *name in
-                 @[ UISceneDidActivateNotification, UISceneWillDeactivateNotification ])
-                [NSNotificationCenter.defaultCenter addObserver:view
-                                                       selector:@selector(notify:)
-                                                           name:name
-                                                         object:window.windowScene];
-            for (NSString *name in @[
-                     UIApplicationDidEnterBackgroundNotification,
-                     UIApplicationWillEnterForegroundNotification,
-                     UIApplicationDidReceiveMemoryWarningNotification
-                 ])
-                [NSNotificationCenter.defaultCenter addObserver:view
-                                                       selector:@selector(notify:)
-                                                           name:name
-                                                         object:nil];
-        }
-    }
-};
-Owned createNative(const WindowConfig &config) {
-    if (!NSThread.isMainThread || !config.host ||
-        (config.backend != WindowBackend::Automatic &&
-         config.backend != WindowBackend::UIKit))
-        return {};
-    if (@available(iOS 13.0, *)) {
-        auto scene = (__bridge UIWindowScene *)config.host;
-        auto surface = std::make_unique<Mobile>();
-        surface->window = [[UIWindow alloc] initWithWindowScene:scene];
-        if (!surface->window)
-            return {};
-        surface->window.rootViewController = [UIViewController new];
-        surface->window.backgroundColor = UIColor.blackColor;
-        [surface->window makeKeyAndVisible];
-        return surface;
-    }
-    return {};
-}
+	struct Frames final : FrameDriver {
+		CADisplayLink *link = nil;
+		~Frames() {
+			[link invalidate];
+		}
+	};
+	std::unique_ptr<FrameDriver> schedule(std::function<bool()> callback) {
+		if (!NSThread.isMainThread)
+			return {};
+		LBFrame *frame = [LBFrame new];
+		frame->frame   = std::move(callback);
+		auto driver	   = std::make_unique<Frames>();
+		driver->link   = [CADisplayLink displayLinkWithTarget:frame
+													 selector:@selector(tick:)];
+		[driver->link addToRunLoop:NSRunLoop.mainRunLoop
+						   forMode:NSRunLoopCommonModes];
+		return driver;
+	}
+	struct Mobile final : Surface {
+		Mobile() : Surface(WindowBackend::UIKit) {
+		}
+		UIWindow *window = nil;
+		LBView	 *view	 = nil;
+		~Mobile() override {
+			if (view)
+				[NSNotificationCenter.defaultCenter removeObserver:view];
+			view.target	  = nullptr;
+			window.hidden = YES;
+		}
+		bool keyboardVisible(bool show) override {
+			return show ? [view becomeFirstResponder]
+						: [view resignFirstResponder];
+		}
+		CALayer		*frameLayer = nil;
+		Presentation present(PixelBuffer p) override {
+			@autoreleasepool {
+				auto data = CFDataCreate(
+					nullptr, reinterpret_cast<const UInt8 *>(p.bytes.data()),
+					p.bytes.size());
+				if (!data)
+					return Presentation::failed;
+				auto provider = CGDataProviderCreateWithCFData(data);
+				CFRelease(data);
+				if (!provider)
+					return Presentation::failed;
+				auto space = CGColorSpaceCreateDeviceRGB();
+				auto image = CGImageCreate(
+					p.width, p.height, 8, 32, p.stride, space,
+					kCGBitmapByteOrder32Host |
+						(uint32_t) kCGImageAlphaPremultipliedFirst,
+					provider, nullptr, false, kCGRenderingIntentDefault);
+				CGColorSpaceRelease(space);
+				CGDataProviderRelease(provider);
+				if (!image)
+					return Presentation::failed;
+				UIView *host = window.rootViewController.view;
+				[CATransaction begin];
+				[CATransaction setDisableActions:YES];
+				if (!frameLayer) {
+					frameLayer = [CALayer layer];
+					[host.layer addSublayer:frameLayer];
+				}
+				frameLayer.frame	= host.bounds;
+				frameLayer.contents = (__bridge ::id) image;
+				[CATransaction commit];
+				CGImageRelease(image);
+				return host ? Presentation::presented
+							: Presentation::unavailable;
+			}
+		}
+		bool poll() override {
+			if (@available(iOS 13.0, *))
+				return window.windowScene != nil;
+			return false;
+		}
+		void attached() override {
+			if (@available(iOS 13.0, *)) {
+				view		= [[LBView alloc] initWithFrame:window.bounds];
+				view.target = this;
+				view.multipleTouchEnabled	   = YES;
+				window.rootViewController.view = view;
+				[view setNeedsLayout];
+				for (NSString *name in @[
+						 UISceneDidActivateNotification,
+						 UISceneWillDeactivateNotification
+					 ])
+					[NSNotificationCenter.defaultCenter
+						addObserver:view
+						   selector:@selector(notify:)
+							   name:name
+							 object:window.windowScene];
+				for (NSString *name in @[
+						 UIApplicationDidEnterBackgroundNotification,
+						 UIApplicationWillEnterForegroundNotification,
+						 UIApplicationDidReceiveMemoryWarningNotification
+					 ])
+					[NSNotificationCenter.defaultCenter
+						addObserver:view
+						   selector:@selector(notify:)
+							   name:name
+							 object:nil];
+			}
+		}
+	};
+	Owned createNative(const WindowConfig &config) {
+		if (!NSThread.isMainThread || !config.host ||
+			(config.backend != WindowBackend::Automatic &&
+			 config.backend != WindowBackend::UIKit))
+			return {};
+		if (@available(iOS 13.0, *)) {
+			auto scene		= (__bridge UIWindowScene *) config.host;
+			auto surface	= std::make_unique<Mobile>();
+			surface->window = [[UIWindow alloc] initWithWindowScene:scene];
+			if (!surface->window)
+				return {};
+			surface->window.rootViewController = [UIViewController new];
+			surface->window.backgroundColor	   = UIColor.blackColor;
+			[surface->window makeKeyAndVisible];
+			return surface;
+		}
+		return {};
+	}
 
 } // namespace ladybyte::app::detail

@@ -1,6 +1,7 @@
 /// @file
 /// @brief Wayland input device and text protocol listeners.
 #pragma once
+#include <algorithm>
 #include <ladybyte/app/detail/keys.h>
 #include <ladybyte/app/detail/surface.h>
 #include <map>

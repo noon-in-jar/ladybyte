@@ -1,10 +1,10 @@
-#include <ladybyte/app/detail/keys.h>
-#include <ladybyte/app/detail/surface.h>
 #include <X11/XKBlib.h>
 #include <X11/Xutil.h>
+#include <bit>
+#include <ladybyte/app/detail/keys.h>
+#include <ladybyte/app/detail/surface.h>
 #include <poll.h>
 #include <set>
-#include <bit>
 #ifdef LADYBYTE_XINPUT2
 #include <X11/extensions/XInput2.h>
 #endif
@@ -72,7 +72,10 @@ namespace ladybyte::app::detail {
 		}
 		void translate(XEvent &e) {
 			switch (e.type) {
-case Expose: if(!e.xexpose.count)requestRedraw();break;
+				case Expose:
+					if (!e.xexpose.count)
+						requestRedraw();
+					break;
 #ifdef LADYBYTE_XINPUT2
 				case GenericEvent:
 					touch(e.xcookie);
@@ -188,19 +191,31 @@ case Expose: if(!e.xexpose.count)requestRedraw();break;
 
 		Presentation present(PixelBuffer p) override {
 
- if(!window)return Presentation::unavailable;
- auto screen=DefaultScreen(display);
- auto im=XCreateImage(display,DefaultVisual(display,screen),DefaultDepth(display,screen),ZPixmap,0,
- reinterpret_cast<char*>(const_cast<std::byte*>(p.bytes.data())),p.width,p.height,32,p.stride);
- if(!im)return Presentation::failed;
- bool valid=im->bits_per_pixel==32&&im->red_mask==0xff0000&&im->green_mask==0xff00&&im->blue_mask==255;
- if(valid){im->byte_order=std::endian::native==std::endian::little?LSBFirst:MSBFirst;
- XPutImage(display,window,DefaultGC(display,screen),im,0,0,0,0,p.width,p.height);XFlush(display);}
- im->data=nullptr;XDestroyImage(im);
- return valid?Presentation::presented:Presentation::unsupported;
-
-}
-bool poll() override {
+			if (!window)
+				return Presentation::unavailable;
+			auto screen = DefaultScreen(display);
+			auto im = XCreateImage(display, DefaultVisual(display, screen),
+								   DefaultDepth(display, screen), ZPixmap, 0,
+								   reinterpret_cast<char *>(
+									   const_cast<std::byte *>(p.bytes.data())),
+								   p.width, p.height, 32, p.stride);
+			if (!im)
+				return Presentation::failed;
+			bool valid = im->bits_per_pixel == 32 && im->red_mask == 0xff0000 &&
+						 im->green_mask == 0xff00 && im->blue_mask == 255;
+			if (valid) {
+				im->byte_order = std::endian::native == std::endian::little
+									 ? LSBFirst
+									 : MSBFirst;
+				XPutImage(display, window, DefaultGC(display, screen), im, 0, 0,
+						  0, 0, p.width, p.height);
+				XFlush(display);
+			}
+			im->data = nullptr;
+			XDestroyImage(im);
+			return valid ? Presentation::presented : Presentation::unsupported;
+		}
+		bool poll() override {
 			while (XPending(display)) {
 				XEvent event;
 				XNextEvent(display, &event);
@@ -233,9 +248,10 @@ bool poll() override {
 			return {};
 		surface->window = window;
 		XSelectInput(display, window,
-					 ExposureMask | StructureNotifyMask | KeyPressMask | KeyReleaseMask |
-						 FocusChangeMask | ButtonPressMask | ButtonReleaseMask |
-						 PointerMotionMask | EnterWindowMask | LeaveWindowMask);
+					 ExposureMask | StructureNotifyMask | KeyPressMask |
+						 KeyReleaseMask | FocusChangeMask | ButtonPressMask |
+						 ButtonReleaseMask | PointerMotionMask |
+						 EnterWindowMask | LeaveWindowMask);
 #ifdef LADYBYTE_XINPUT2
 		surface->enableTouch();
 #endif

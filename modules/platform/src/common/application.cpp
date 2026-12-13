@@ -1,35 +1,46 @@
-#include <ladybyte/app/detail/surface.h>
 #include <ladybyte/app/application.h>
+#include <ladybyte/app/detail/surface.h>
 #include <ladybyte/core/logging.h>
 namespace ladybyte::app {
 	using namespace core;
 	Application::Application(bool coalesce) :
 		queue(std::make_shared<EventQueue>(0, coalesce)) {
 	}
-	Presentation Application::present(WindowId id,PixelBuffer p){
- if(!onOwner()||phase!=Lifecycle::running||!windows.contains(id))return Presentation::unavailable;
- auto s=window(id);
- if(!s||!s->surface||s->minimized||!visible_)return Presentation::unavailable;
- return windows.at(id).present(p);
-}
-PixelBuffer Application::framebuffer(WindowId id) const{return onOwner()&&windows.contains(id)?windows.at(id).framebuffer():PixelBuffer{};}
-bool Application::requestRedraw(WindowId id){
- if(!onOwner()||!windows.contains(id))return false;
- windows.at(id).requestRedraw();return true;
-}
-bool Application::onRedraw(WindowId id,std::weak_ptr<Redraw> fn){
- if(!onOwner()||!windows.contains(id))return false;
- auto &slot=windows.at(id).surface_->redraw;
- if(!slot.expired())return false;
- slot=fn;return true;
-}
-Application::~Application() {
+	Presentation Application::present(WindowId id, PixelBuffer p) {
+		if (!onOwner() || phase != Lifecycle::running || !windows.contains(id))
+			return Presentation::unavailable;
+		auto s = window(id);
+		if (!s || !s->surface || s->minimized || !visible_)
+			return Presentation::unavailable;
+		return windows.at(id).present(p);
+	}
+	PixelBuffer Application::framebuffer(WindowId id) const {
+		return onOwner() && windows.contains(id) ? windows.at(id).framebuffer()
+												 : PixelBuffer{};
+	}
+	bool Application::requestRedraw(WindowId id) {
+		if (!onOwner() || !windows.contains(id))
+			return false;
+		windows.at(id).requestRedraw();
+		return true;
+	}
+	bool Application::onRedraw(WindowId id, std::weak_ptr<Redraw> fn) {
+		if (!onOwner() || !windows.contains(id))
+			return false;
+		auto &slot = windows.at(id).surface_->redraw;
+		if (!slot.expired())
+			return false;
+		slot = fn;
+		return true;
+	}
+	Application::~Application() {
 		shutdown();
 	}
 	bool Application::onOwner() const {
 		if (owner == std::this_thread::get_id())
 			return true;
-		getLogger("Ladybyte").error("Application operation on wrong thread");
+		getLogger("Ladybyte")
+			.log(LogLevel::Error, "Application operation on wrong thread");
 		return false;
 	}
 	bool Application::start() {
@@ -161,7 +172,8 @@ Application::~Application() {
 	void Application::route(const Event &e) {
 		auto start = eventTime();
 		if (!synchronize(e)) {
-			getLogger("Ladybyte").warning("Invalid lifecycle transition");
+			getLogger("Ladybyte")
+				.log(LogLevel::Warning, "Invalid lifecycle transition");
 			return;
 		}
 		auto	   recovery = devices.apply(e);
@@ -210,7 +222,8 @@ Application::~Application() {
 			for (auto &[id, w]: windows) {
 				auto caps = capabilities(w.backend());
 				if (caps.hostControlled || (caps.native && !waiter)) {
-					getLogger("Ladybyte").warning("Blocking wait unavailable");
+					getLogger("Ladybyte")
+						.log(LogLevel::Warning, "Blocking wait unavailable");
 					return false;
 				}
 				if (caps.native)
@@ -219,7 +232,8 @@ Application::~Application() {
 			if (native.empty())
 				queue->wait(timeout);
 			else if (!waiter->wait(timeout, native)) {
-				getLogger("Ladybyte").error("Native wait failed");
+				getLogger("Ladybyte")
+					.log(LogLevel::Error, "Native wait failed");
 				return false;
 			}
 			pump();

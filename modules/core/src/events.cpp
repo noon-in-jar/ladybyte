@@ -50,7 +50,7 @@ namespace ladybyte::core {
 		if (!merged && limit && events.size() >= limit) {
 			++counters.rejected;
 			lock.unlock();
-			getLogger("Ladybyte").warning("Event queue full");
+			getLogger("Ladybyte").log(LogLevel::Warning, "Event queue full");
 			return Publication::full;
 		}
 		event.sequence = next + 1;
@@ -65,7 +65,8 @@ namespace ladybyte::core {
 		} catch (const std::bad_alloc &) {
 			++counters.rejected;
 			lock.unlock();
-			getLogger("Ladybyte").error("Event allocation failed");
+			getLogger("Ladybyte")
+				.log(LogLevel::Error, "Event allocation failed");
 			return Publication::noMemory;
 		}
 		++next;
@@ -162,7 +163,8 @@ namespace ladybyte::core {
 	std::optional<DispatchContext> Dispatcher::dispatch(const Event &e,
 														bool allowClose) {
 		if (closed || busy) {
-			getLogger("Ladybyte").warning("Closed or recursive dispatch");
+			getLogger("Ladybyte")
+				.log(LogLevel::Warning, "Closed or recursive dispatch");
 			return {};
 		}
 		DispatchContext context;

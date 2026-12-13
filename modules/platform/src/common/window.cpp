@@ -1,31 +1,51 @@
-#include <ladybyte/app/detail/surface.h>
-#include <ladybyte/core/logging.h>
-#include <limits>
 #include <cstring>
+#include <ladybyte/app/detail/surface.h>
+#include <ladybyte/core/detail/diagnostics.h>
+#include <limits>
 
 namespace ladybyte::app {
 
 	Window::Window() = default;
-void Window::requestRedraw(){if(surface_)surface_->requestRedraw();}
-PixelBuffer Window::framebuffer() const{return surface_?surface_->framebuffer():PixelBuffer{};}
-Presentation Window::present(PixelBuffer p){
- if(!p.valid())return Presentation::invalid;
- if(!surface_||!surface_->available())return Presentation::unavailable;
- p.bytes=p.bytes.first(size_t(p.stride)*p.height);
- try{
- if(p.format==PixelFormat::argb32Premultiplied&&p.stride==4*p.width)return surface_->present(p);
- std::vector<uint32_t> packed(p.width*p.height);
- for(int y=0;y<p.height;y++){
- auto row=reinterpret_cast<const unsigned char*>(p.bytes.data()+y*p.stride);
- auto out=packed.data()+y*p.width;
- if(p.format==PixelFormat::argb32Premultiplied)std::memcpy(out,row,p.width*4);
- else for(int x=0;x<p.width;x++,row+=4){
- unsigned a=row[3];auto mul=[a](unsigned v){return (v*a+127)/255;};
- out[x]=(a<<24)|(mul(row[0])<<16)|(mul(row[1])<<8)|mul(row[2]);
- }}
- return surface_->present({p.width,p.height,p.width*4,std::as_bytes(std::span(packed))});
- }catch(const std::bad_alloc&){return Presentation::failed;}
-}
+	void Window::requestRedraw() {
+		if (surface_)
+			surface_->requestRedraw();
+	}
+	PixelBuffer Window::framebuffer() const {
+		return surface_ ? surface_->framebuffer() : PixelBuffer{};
+	}
+	Presentation Window::present(PixelBuffer p) {
+		if (!p.valid())
+			return Presentation::invalid;
+		if (!surface_ || !surface_->available())
+			return Presentation::unavailable;
+		p.bytes = p.bytes.first(size_t(p.stride) * p.height);
+		try {
+			if (p.format == PixelFormat::argb32Premultiplied &&
+				p.stride == 4 * p.width)
+				return surface_->present(p);
+			std::vector<uint32_t> packed(p.width * p.height);
+			for (int y = 0; y < p.height; y++) {
+				auto row = reinterpret_cast<const unsigned char *>(
+					p.bytes.data() + y * p.stride);
+				auto out = packed.data() + y * p.width;
+				if (p.format == PixelFormat::argb32Premultiplied)
+					std::memcpy(out, row, p.width * 4);
+				else
+					for (int x = 0; x < p.width; x++, row += 4) {
+						unsigned a	 = row[3];
+						auto	 mul = [a](unsigned v) {
+							return (v * a + 127) / 255;
+						};
+						out[x] = (a << 24) | (mul(row[0]) << 16) |
+								 (mul(row[1]) << 8) | mul(row[2]);
+					}
+			}
+			return surface_->present({p.width, p.height, p.width * 4,
+									  std::as_bytes(std::span(packed))});
+		} catch (const std::bad_alloc &) {
+			return Presentation::failed;
+		}
+	}
 	Window::~Window() {
 		close();
 	}
@@ -33,7 +53,8 @@ Presentation Window::present(PixelBuffer p){
 						core::WindowId id) {
 		if (!open(config)) {
 			core::getLogger("Ladybyte")
-				.error("Window backend initialization failed");
+				.log(core::LogLevel::Error,
+					 "Window backend initialization failed");
 			return false;
 		}
 		auto &s = *surface_;
@@ -43,8 +64,8 @@ Presentation Window::present(PixelBuffer p){
 		if (s.available())
 			s.emit(core::SurfaceCreated{});
 		s.attached();
-		core::getLogger("Ladybyte")
-			.info("Opened backend {}", static_cast<int>(s.backend));
+		core::detail::logId(core::LogLevel::Info, "Opened backend ",
+							static_cast<unsigned>(s.backend));
 		return true;
 	}
 
@@ -103,7 +124,8 @@ Presentation Window::present(PixelBuffer p){
 				surface_->emit(core::SurfaceDestroyed{});
 			surface_->emit(core::WindowDestroyed{});
 			surface_->sink = nullptr;
-			core::getLogger("Ladybyte").info("Closed window {}", surface_->id);
+			core::detail::logId(core::LogLevel::Info, "Closed window ",
+								surface_->id);
 		}
 		surface_.reset();
 	}

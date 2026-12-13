@@ -26,10 +26,14 @@ int main(int argc, char **argv) {
 		if (config.backend != WindowBackend::Automatic &&
 			window.backend() != config.backend)
 			return 4;
-		std::vector<uint32_t> pixels(config.width*config.height,0xff204080);
- if(window.present({config.width,config.height,config.width*4,std::as_bytes(std::span(pixels))})!=Presentation::presented)return 6;
- if(!window.poll())return 7;
- window.close();
+		std::vector<uint32_t> pixels(config.width * config.height, 0xff204080);
+		if (window.present({config.width, config.height, config.width * 4,
+							std::as_bytes(std::span(pixels))}) !=
+			Presentation::presented)
+			return 6;
+		if (!window.poll())
+			return 7;
+		window.close();
 		if (window.poll())
 			return 5;
 	}

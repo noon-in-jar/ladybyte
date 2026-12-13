@@ -40,7 +40,7 @@ TEST_CASE("Core identifies the linked build") {
 }
 
 TEST_CASE("Core reports CPU and memory resources") {
-	auto cpu = ladybyte::core::cpuInfo();
+	auto cpu	= ladybyte::core::cpuInfo();
 	auto memory = ladybyte::core::memoryInfo();
 #if defined(_WIN32) || defined(__APPLE__) || defined(__linux__)
 	REQUIRE(cpu.logicalCores.value_or(0) > 0);
@@ -65,6 +65,8 @@ TEST_CASE("Core queries storage for a specific filesystem") {
 	REQUIRE(space->capacity > 0);
 	REQUIRE(space->available <= space->free);
 	REQUIRE(space->free <= space->capacity);
-	REQUIRE_FALSE(ladybyte::core::storageInfo("./ladybyte-missing-volume-test/child").has_value());
+	REQUIRE_FALSE(
+		ladybyte::core::storageInfo("./ladybyte-missing-volume-test/child")
+			.has_value());
 #endif
 }

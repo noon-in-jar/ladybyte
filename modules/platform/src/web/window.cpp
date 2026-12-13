@@ -1,6 +1,6 @@
-#include <ladybyte/app/detail/surface.h>
 #include <emscripten.h>
 #include <emscripten/html5.h>
+#include <ladybyte/app/detail/surface.h>
 
 namespace ladybyte::app::detail {
 
@@ -101,7 +101,7 @@ namespace ladybyte::app::detail {
 				s->emit(TouchCancelled{code, p}, 2);
 				break;
 			case 13:
-				s->emit(TextInput{text});
+				s->emit(TextInput{text ? text : ""});
 				break;
 			case 14:
 				s->emit(TextCompositionStarted{});
@@ -148,7 +148,7 @@ namespace ladybyte::app::detail {
 		}
 	}
 	// clang-format off
-EM_JS_DEPS(lbEventStrings, "$stringToNewUTF8,$UTF8ToString,free");
+EM_JS_DEPS(lbEventStrings, "$lengthBytesUTF8,$stringToUTF8,$UTF8ToString");
 EM_JS(void, observe,(const char* selector,void* target,bool fullscreen,bool lock),{
 const c=document.querySelector(UTF8ToString(selector));
 let active=true;
@@ -159,9 +159,14 @@ document.body.appendChild(input);
 const listen=(node,type,fn)=>node.addEventListener(type,fn,{signal:abort.signal});
 function send(kind,x=0,y=0,code=0,mods=0,text=''){
 if(!active)return;
-const str=text?stringToNewUTF8(text):0;
-try{_lbBrowserEvent(target,kind,x,y,code,mods,str);}
-finally{if(str)_free(str);}
+let str=0;
+if(text){
+    const size=lengthBytesUTF8(text)+1;
+    str=_lbBrowserTextBuffer(target,size);
+    if(!str)return;
+    stringToUTF8(text,str,size);
+}
+_lbBrowserEvent(target,kind,x,y,code,mods,str);
 }
 const old=c.getAttribute('tabindex');
 if(c.tabIndex<0)c.tabIndex=0;
@@ -225,18 +230,27 @@ const h=Module['lbHosts'].get(target);
 const node=show?h.input:h.c;node.focus();return document.activeElement===node;
 });
 // clang-format on
-EM_JS(int,drawPixels,(const char* name,const void* ptr,int w,int h),{
- try{
- const ctx=document.querySelector(UTF8ToString(name)).getContext("2d");
- if(!ctx)return 0;
- const frame=ctx.createImageData(w,h);
- const d=frame.data;
- for(let i=0;i<d.length;i+=4){
- const j=ptr+i,a=HEAPU8[j+3];d[i+3]=a;
- if(a){d[i]=HEAPU8[j+2]*255/a;d[i+1]=HEAPU8[j+1]*255/a;d[i+2]=HEAPU8[j]*255/a;}
- }
- ctx.putImageData(frame,0,0);return 1;
- }catch(e){return 0;}
+EM_JS(int, drawPixels, (const char *name, const void *ptr, int w, int h), {
+	try {
+		const ctx = document.querySelector(UTF8ToString(name)).getContext("2d");
+		if (!ctx)
+			return 0;
+		const frame = ctx.createImageData(w, h);
+		const d		= frame.data;
+		for (let i = 0; i < d.length; i += 4) {
+			const j = ptr + i, a = HEAPU8[j + 3];
+			d[i + 3] = a;
+			if (a) {
+				d[i]	 = HEAPU8[j + 2] * 255 / a;
+				d[i + 1] = HEAPU8[j + 1] * 255 / a;
+				d[i + 2] = HEAPU8[j] * 255 / a;
+			}
+		}
+		ctx.putImageData(frame, 0, 0);
+		return 1;
+	} catch (e) {
+		return 0;
+	}
 });
 struct Browser final : Surface {
 	explicit Browser(const WindowConfig &config) :
@@ -257,15 +271,31 @@ struct Browser final : Surface {
 	}
 	Presentation present(PixelBuffer p) override {
 
- return drawPixels(selector.c_str(),p.bytes.data(),p.width,p.height)?Presentation::presented:Presentation::unavailable;
-
-}
-bool poll() override {
+		return drawPixels(selector.c_str(), p.bytes.data(), p.width, p.height)
+				   ? Presentation::presented
+				   : Presentation::unavailable;
+	}
+	bool poll() override {
 		return hasCanvas(selector.c_str());
 	}
 	std::string selector;
+	std::string textBuffer;
 	bool		fullscreen, lock;
 };
+
+// The event copies the text synchronously. Keep the staging bytes on the
+// window so JavaScript never needs to import the native heap allocator.
+extern "C" EMSCRIPTEN_KEEPALIVE char *lbBrowserTextBuffer(Browser *window,
+														  size_t   size) {
+	if (!size)
+		return nullptr;
+	try {
+		window->textBuffer.resize(size);
+		return window->textBuffer.data();
+	} catch (...) {
+		return nullptr;
+	}
+}
 
 Owned createNative(const WindowConfig &config) {
 	if (config.backend != WindowBackend::Automatic &&

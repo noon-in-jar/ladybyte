@@ -13,7 +13,7 @@ int main(int argc, char **argv) {
 	auto stack = std::make_shared<ui::Stack>();
 	stack->setBox({.padding = {36, 32, 36, 32}});
 	stack->spacing = 20;
-	auto title	   = std::make_shared<ui::Label>("Hello, LadyByte");
+	auto title	   = std::make_shared<ui::Label>("سلام به Ladybytes.");
 	title->style   = {{"Lato", 28, 700}, {.1, .12, .28}, ui::Alignment::center};
 	stack->add(title);
 	ui::Image	icon(100, 100);

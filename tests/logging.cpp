@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <ladybyte/core/detail/diagnostics.h>
 #include <ladybyte/core/logging.h>
 
 #include <algorithm>
@@ -22,14 +23,16 @@ struct std::formatter<CountFormats> : std::formatter<int> {
 
 namespace {
 	struct Session {
-		~Session() { shutdownLogging(); }
+		~Session() {
+			shutdownLogging();
+		}
 	};
 
 	std::string readLog(const char *file) {
 		std::ifstream stream(file);
 		return {std::istreambuf_iterator<char>(stream), {}};
 	}
-}
+} // namespace
 
 TEST_CASE("Logging sessions own named handles") {
 	Session cleanup;
@@ -68,9 +71,9 @@ TEST_CASE("Logging sessions own named handles") {
 TEST_CASE("Concurrent shutdown retires handles across restart") {
 	Session cleanup;
 	REQUIRE(initializeLogging({.console = false}));
-	auto old = getLogger();
+	auto			 old = getLogger();
 	std::atomic_bool started{false};
-	std::jthread writer([&](std::stop_token stop) {
+	std::jthread	 writer([&](std::stop_token stop) {
 		while (!stop.stop_requested()) {
 			old.info("old session");
 			started = true;
@@ -87,15 +90,30 @@ TEST_CASE("Concurrent shutdown retires handles across restart") {
 #endif
 
 #ifndef __EMSCRIPTEN__
+TEST_CASE(
+	"Window diagnostics preserve the full numeric ID without std::format") {
+	Session		cleanup;
+	const char *file = "ladybyte-window-id.log";
+	std::remove(file);
+	REQUIRE(initializeLogging({.console = false, .file = file}));
+	ladybyte::core::detail::logId(LogLevel::Info, "Window ", UINT64_MAX);
+	getLogger("Ladybyte").flush();
+	REQUIRE(readLog(file).contains("Window 18446744073709551615"));
+	shutdownLogging();
+	std::remove(file);
+}
+
 TEST_CASE("Logging filters, formats and flushes to a configured file") {
-	Session cleanup;
+	Session		cleanup;
 	const char *file = "ladybyte-output.log";
 	std::remove(file);
 	REQUIRE_FALSE(initializeLogging({.console = false, .file = "."}));
 	REQUIRE_FALSE(getLogger());
 	REQUIRE(initializeLogging());
-	auto log = createLogger("Render", {.level = LogLevel::Info, .console = false,
-	                                   .file = file, .showSource = true});
+	auto log = createLogger("Render", {.level	   = LogLevel::Info,
+									   .console	   = false,
+									   .file	   = file,
+									   .showSource = true});
 	REQUIRE(log);
 	log.trace("hidden");
 	log.debug("hidden {}", 1);
@@ -120,13 +138,13 @@ TEST_CASE("Logging filters, formats and flushes to a configured file") {
 }
 
 TEST_CASE("Concurrent writers share a logger") {
-	Session cleanup;
+	Session		cleanup;
 	const char *file = "ladybyte-workers.log";
 	std::remove(file);
 	REQUIRE(initializeLogging({.console = false, .file = file}));
 	{
 		std::jthread workers[4];
-		for (auto &worker : workers)
+		for (auto &worker: workers)
 			worker = std::jthread([] {
 				auto logger = createLogger("Worker");
 				for (int i = 0; i < 100; ++i)

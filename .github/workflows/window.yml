@@ -15,7 +15,9 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y pkg-config libx11-dev libwayland-dev wayland-protocols weston xvfb xauth
+          sudo apt-get install -y pkg-config libx11-dev libwayland-dev libxkbcommon-dev wayland-protocols weston xvfb xauth
+          pkg-config --exists --print-errors x11 wayland-client xkbcommon wayland-protocols
+          command -v wayland-scanner
       - run: cmake -S . -B build -DLADYBYTE_WINDOW_EXAMPLE=ON
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
@@ -50,7 +52,13 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - if: matrix.platform == 'ios'
-        run: cmake -S . -B build -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 -DBUILD_TESTING=OFF
+        run: |
+          sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+          minimum="$(plutil -extract SupportedTargets.iphonesimulator.MinimumDeploymentTarget raw "$sdk/SDKSettings.json")"
+          if (( ${minimum%%.*} < 13 )); then minimum=13.0; fi
+          echo "Building for iOS Simulator $minimum"
+          cmake -S . -B build -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphonesimulator \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$minimum" -DBUILD_TESTING=OFF
       - if: matrix.platform == 'android'
         run: cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DBUILD_TESTING=OFF
       - if: matrix.platform == 'web'

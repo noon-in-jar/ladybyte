@@ -1,6 +1,6 @@
-#include <ladybyte/app/detail/surface.h>
 #include <cerrno>
 #include <climits>
+#include <ladybyte/app/detail/surface.h>
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>

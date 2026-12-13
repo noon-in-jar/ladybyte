@@ -1,6 +1,6 @@
-#include <ladybyte.h>
 #include <cstdio>
+#include <ladybyte.h>
 
 int main() {
-    std::puts(ladybyte::core::version());
+	std::puts(ladybyte::core::version());
 }

@@ -1,12 +1,12 @@
-#include <ladybyte/app/detail/keys.h>
-#include <ladybyte/app/detail/surface.h>
-#include <cstring>
 #include <android/choreographer.h>
 #include <android/configuration.h>
 #include <android/input.h>
 #include <android/looper.h>
 #include <android/native_activity.h>
 #include <android/native_window.h>
+#include <cstring>
+#include <ladybyte/app/detail/keys.h>
+#include <ladybyte/app/detail/surface.h>
 
 namespace ladybyte::app::detail {
 // A posted choreographer callback cannot be withdrawn. Only a weak reference
@@ -69,18 +69,34 @@ namespace ladybyte::app::detail {
 		}
 		Presentation present(PixelBuffer p) override {
 
- if(!window)return Presentation::unavailable;
- if(ANativeWindow_getFormat(window)!=WINDOW_FORMAT_RGBA_8888&&ANativeWindow_setBuffersGeometry(window,0,0,WINDOW_FORMAT_RGBA_8888))return Presentation::unsupported;
- ANativeWindow_Buffer dst{};
- if(ANativeWindow_lock(window,&dst,nullptr))return Presentation::failed;
- bool ok=dst.bits&&dst.width==p.width&&dst.height==p.height&&dst.stride>=p.width&&dst.stride<=INT32_MAX/4/p.height&&dst.format==WINDOW_FORMAT_RGBA_8888;
- if(ok)for(int y=0;y<p.height;y++)for(int x=0;x<p.width;x++){
- uint32_t v;std::memcpy(&v,p.bytes.data()+y*p.stride+x*4,4);
- static_cast<uint32_t*>(dst.bits)[y*dst.stride+x]=(v&0xff00ff00)|((v&255)<<16)|((v>>16)&255);}
- return ANativeWindow_unlockAndPost(window)||!ok?Presentation::failed:Presentation::presented;
-
-}
-bool poll() override {
+			if (!window)
+				return Presentation::unavailable;
+			if (ANativeWindow_getFormat(window) != WINDOW_FORMAT_RGBA_8888 &&
+				ANativeWindow_setBuffersGeometry(window, 0, 0,
+												 WINDOW_FORMAT_RGBA_8888))
+				return Presentation::unsupported;
+			ANativeWindow_Buffer dst{};
+			if (ANativeWindow_lock(window, &dst, nullptr))
+				return Presentation::failed;
+			bool ok = dst.bits && dst.width == p.width &&
+					  dst.height == p.height && dst.stride >= p.width &&
+					  dst.stride <= INT32_MAX / 4 / p.height &&
+					  dst.format == WINDOW_FORMAT_RGBA_8888;
+			if (ok)
+				for (int y = 0; y < p.height; y++)
+					for (int x = 0; x < p.width; x++) {
+						uint32_t v;
+						std::memcpy(&v, p.bytes.data() + y * p.stride + x * 4,
+									4);
+						static_cast<uint32_t *>(dst.bits)[y * dst.stride + x] =
+							(v & 0xff00ff00) | ((v & 255) << 16) |
+							((v >> 16) & 255);
+					}
+			return ANativeWindow_unlockAndPost(window) || !ok
+					   ? Presentation::failed
+					   : Presentation::presented;
+		}
+		bool poll() override {
 			return activity || (window && ANativeWindow_getWidth(window) > 0 &&
 								ANativeWindow_getHeight(window) > 0);
 		}
@@ -191,8 +207,11 @@ bool poll() override {
 				ANativeWindow_release(w);
 				s.window = nullptr;
 			};
-			c.onNativeWindowRedrawNeeded=[](ANativeActivity*a,ANativeWindow*){from(a).requestRedraw();};
-c.onNativeWindowResized = [](ANativeActivity *a, ANativeWindow *) {
+			c.onNativeWindowRedrawNeeded = [](ANativeActivity *a,
+											  ANativeWindow *) {
+				from(a).requestRedraw();
+			};
+			c.onNativeWindowResized = [](ANativeActivity *a, ANativeWindow *) {
 				from(a).resize();
 			};
 			c.onWindowFocusChanged = [](ANativeActivity *a, int focused) {

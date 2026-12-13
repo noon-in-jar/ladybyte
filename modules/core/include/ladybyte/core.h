@@ -21,7 +21,7 @@ namespace ladybyte {
 	} // namespace core
 } // namespace ladybyte
 
-#include <ladybyte/core/system.h>
-#include <ladybyte/core/memory.h>
-#include <ladybyte/core/logging.h>
 #include <ladybyte/core/events.h>
+#include <ladybyte/core/logging.h>
+#include <ladybyte/core/memory.h>
+#include <ladybyte/core/system.h>

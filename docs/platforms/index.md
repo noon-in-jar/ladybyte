@@ -43,7 +43,13 @@ the next creation callback. Polling dimensions cannot replace these callbacks.
 
 ## iOS
 
-Build for iOS 13 or later with Xcode. From an Objective-C++ scene delegate,
+Target iOS 13 or the oldest deployment target supported by your Xcode SDK,
+whichever is newer. On targets earlier than iOS 16.3, use
+`Logger::log(level, text)` for preformatted messages. The standard library's
+formatting functions can require newer floating-point conversions even for
+integer arguments.
+
+From an Objective-C++ scene delegate,
 pass `(__bridge void*)windowScene` as `config.host` when connecting a
 `UIWindowScene`. LadyByte creates a UIWindow with an empty root controller.
 Retain the C++ Window for the scene lifetime and close it when disconnecting.
