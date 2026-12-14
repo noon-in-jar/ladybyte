@@ -1,9 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
-#include <ladybyte/graphics/color.h>
 // X11 defines both names before clients include the graphics headers.
 #define None 0L
 #define Success 0
-#include <ladybyte/graphics/pixel_buffer.h>
+#include <ladybyte/graphics.h>
 static_assert(None == 0L && Success == 0);
 #undef Success
 #undef None

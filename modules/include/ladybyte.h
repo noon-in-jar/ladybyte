@@ -8,6 +8,9 @@
 #include <ladybyte/app/application.h>
 #endif
 #include <ladybyte/core.h>
+#if defined(LADYBYTE_HAS_GRAPHICS)
+#include <ladybyte/graphics.h>
+#endif
 #ifdef LADYBYTE_HAS_TEXT
 #include <ladybyte/text.h>
 #endif

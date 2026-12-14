@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.24)
+project(ladybyte_graphics_consumer LANGUAGES CXX)
+
+set(CMAKE_DISABLE_FIND_PACKAGE_glm TRUE)
+set(CMAKE_DISABLE_FIND_PACKAGE_spdlog TRUE)
+set(CMAKE_DISABLE_FIND_PACKAGE_Threads TRUE)
+find_package(ladybyte CONFIG REQUIRED COMPONENTS graphics)
+foreach(dependency IN ITEMS core math image platform app text ui)
+    if(TARGET ladybyte::${dependency})
+        message(FATAL_ERROR "Unexpected graphics dependency: ladybyte::${dependency}")
+    endif()
+endforeach()
+
+add_executable(graphics-consumer main.cpp)
+target_link_libraries(graphics-consumer PRIVATE ladybyte::graphics)
+enable_testing()
+add_test(NAME graphics-consumer COMMAND graphics-consumer)

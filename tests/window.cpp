@@ -1,3 +1,5 @@
+#include <array>
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <ladybyte.h>
 #include <type_traits>
@@ -23,4 +25,61 @@ TEST_CASE("Invalid window settings fail before accessing a display") {
 	REQUIRE_FALSE(window.open({.backend = WindowBackend::Android}));
 	REQUIRE_FALSE(window.open({.backend = WindowBackend::UIKit}));
 	REQUIRE_FALSE(window.poll());
+}
+
+TEST_CASE("Window frame adapters borrow padded straight RGBA rows", "[window]") {
+	using namespace ladybyte::graphics;
+	std::array<std::byte, 16> storage{};
+	ladybyte::app::PixelBuffer frame{1, 2, 8, storage, ladybyte::app::PixelFormat::rgba8};
+	REQUIRE(frame.valid());
+
+	const auto pixels = frame.pixel_buffer();
+	REQUIRE(pixels.validate() == PixelBufferError::Valid);
+	CHECK(pixels.layout.width == 1);
+	CHECK(pixels.layout.height == 2);
+	CHECK(pixels.layout.stride == 8);
+	CHECK(pixels.layout.format == ladybyte::graphics::PixelFormat::RGBA8);
+	CHECK(pixels.layout.color_space == ColorSpace::Unknown);
+	CHECK(pixels.layout.alpha_mode == AlphaMode::Straight);
+	CHECK(pixels.layout.origin == Origin::TopLeft);
+	CHECK(pixels.bytes.data() == storage.data());
+	CHECK(pixels.bytes.size() == storage.size());
+	CHECK(pixels.row(1).size() == 4);
+	storage[8] = std::byte{0x80};
+	CHECK(pixels.row(1).front() == std::byte{0x80});
+
+	// Graphics accepts a final active row without trailing padding.
+	auto trimmed = pixels;
+	trimmed.bytes = trimmed.bytes.first(12);
+	CHECK(trimmed.validate() == PixelBufferError::Valid);
+	frame.bytes = trimmed.bytes;
+	CHECK_FALSE(frame.valid());
+	frame.bytes = storage;
+	frame.stride = 3;
+	CHECK_FALSE(frame.valid());
+}
+
+TEST_CASE("Window frame adapters describe native premultiplied ARGB bytes", "[window]") {
+	using namespace ladybyte::graphics;
+	constexpr std::uint32_t argb = 0x80402010;
+	const std::array words{argb};
+	const auto bytes = std::as_bytes(std::span(words));
+	const ladybyte::app::PixelBuffer frame{
+		1, 1, 4, bytes, ladybyte::app::PixelFormat::argb32Premultiplied};
+	REQUIRE(frame.valid());
+	const auto pixels = frame.pixel_buffer();
+	REQUIRE(pixels.validate() == PixelBufferError::Valid);
+	CHECK(pixels.layout.alpha_mode == AlphaMode::Premultiplied);
+	CHECK(pixels.layout.origin == Origin::TopLeft);
+	REQUIRE(pixels.row(0).size() == 4);
+
+	if constexpr (std::endian::native == std::endian::little) {
+		CHECK(pixels.layout.format == ladybyte::graphics::PixelFormat::BGRA8);
+		CHECK(pixels.row(0)[0] == std::byte{0x10});
+		CHECK(pixels.row(0)[3] == std::byte{0x80});
+	} else if constexpr (std::endian::native == std::endian::big) {
+		CHECK(pixels.layout.format == ladybyte::graphics::PixelFormat::ARGB8);
+		CHECK(pixels.row(0)[0] == std::byte{0x80});
+		CHECK(pixels.row(0)[3] == std::byte{0x10});
+	}
 }

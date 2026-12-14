@@ -48,7 +48,11 @@ namespace ladybyte::app {
 		core::ByteView bytes;
 		/// @brief Channel encoding shared by all pixels.
 		PixelFormat format{};
-		/// @brief Expose a window frame as shared graphics data.
+		/// @brief Borrow the same bytes and stride as a top-left graphics view.
+		/// @note The view retains final-row padding and uses the caller's
+		/// storage. Its lifetime and invalidation rules are the same as those
+		/// of this frame's bytes. The presentation encoding leaves color space
+		/// unspecified.
 		/// @pre valid() is true.
 		[[nodiscard]] graphics::PixelBuffer pixel_buffer() const noexcept {
 			const auto packed = format == PixelFormat::argb32Premultiplied;

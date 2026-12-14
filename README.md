@@ -11,6 +11,7 @@ individually or use `ladybyte::ladybyte` to link all enabled modules.
 | Module | CMake target | Archive on macOS and Linux |
 | --- | --- | --- |
 | <img src="branding/modules/core.svg" width="32" alt=""> Core | `ladybyte::core` | `libladybyte-core.a` |
+| Graphics | `ladybyte::graphics` | `libladybyte-graphics.a` |
 | Text | `ladybyte::text` | `libladybyte-text.a` |
 | Platform | `ladybyte::platform` (also `ladybyte::app`) | `libladybyte-app.a` |
 | <img src="branding/modules/ui.svg" width="32" alt=""> UI | `ladybyte::ui` | `libladybyte-ui.a` |
@@ -28,6 +29,24 @@ Each active module owns its headers, sources and CMake target under
 `modules/`. The umbrella header is `modules/include/ladybyte.h`.
 Native implementations live under `modules/platform/src/`. Tests live in
 `tests/`. Directories containing only `.gitkeep` reserve space for future work.
+
+## Shared graphics data
+
+Include `<ladybyte/graphics.h>` and link `ladybyte::graphics` for colors,
+geometry, pixel formats and borrowed pixel buffers. Graphics uses the C++
+standard library. Image, Platform, Text and UI share its types.
+Applications that also link `ladybyte::math` can include
+`<ladybyte/graphics/math.h>` for vector and matrix conversions.
+
+With the installed package:
+
+```cmake
+find_package(ladybyte CONFIG REQUIRED COMPONENTS graphics)
+target_link_libraries(my_target PRIVATE ladybyte::graphics)
+```
+
+See the [Graphics guide](docs/modules/graphics.md) for pixel layouts and
+window frame compatibility.
 
 ## Standalone typography
 

@@ -1,4 +1,5 @@
 ladybyte_module(graphics src/pixel_format.cpp)
+target_compile_definitions(ladybyte-graphics PUBLIC LADYBYTE_HAS_GRAPHICS=1)
 set_target_properties(ladybyte-graphics PROPERTIES EXPORT_NAME graphics)
 
 if(PROJECT_IS_TOP_LEVEL)
