@@ -6,6 +6,8 @@
 #include <ladybyte/core/types.h>
 #include <filesystem>
 #include <ladybyte/app/application.h>
+#include <ladybyte/image/encode_options.h>
+#include <ladybyte/image/image_view.h>
 #include <ladybyte/text.h>
 #include <vector>
 /// @brief CPU drawing, text layout and retained widgets for the application
@@ -86,7 +88,6 @@ namespace ladybyte::ui {
 		struct Impl;
 		std::shared_ptr<Impl> data;
 		friend class Painter;
-		friend class ImageLoader;
 
 	  public:
 		/// @brief Construct an empty image.
@@ -101,6 +102,14 @@ namespace ladybyte::ui {
 		/// @brief Borrow native premultiplied pixels until the last owning
 		/// image is released.
 		ImageData pixels() const;
+		/// @brief Borrow top-left native premultiplied pixels. Keep an owning
+		/// surface alive and finish painting before reading the view.
+		image::ImageView imageView() const;
+		/// @brief Copy source pixels into an independent drawing surface.
+		static core::Result<Image, image::ImageError> fromImage(image::ImageView);
+		/// @brief Encode the surface with the supplied Image codec options.
+		core::Result<void, image::ImageError>
+		save(const std::filesystem::path &, const image::EncodeOptions & = {}) const;
 		/// @brief Encode as PNG, replacing the destination. Return false on
 		/// write failure.
 		bool savePng(const std::filesystem::path &) const;
@@ -125,8 +134,15 @@ namespace ladybyte::ui {
 		/// @brief Decode a PNG of at most 64 MiB. Return an empty image on
 		/// invalid input.
 		static Image png(core::ByteView);
-		/// @brief Select the decoder used by file(), defaulting to PNG.
-		explicit ImageLoader(Decoder decoder = png) :
+		/// @brief Decode a supported container and preserve codec errors.
+		static core::Result<Image, image::ImageError> decodeImage(core::ByteView);
+		/// @brief Load a supported container and preserve codec and I/O errors.
+		static core::Result<Image, image::ImageError>
+		loadImage(const std::filesystem::path &);
+		/// @brief Use automatic format detection.
+		ImageLoader();
+		/// @brief Select a custom decoder for file().
+		explicit ImageLoader(Decoder decoder) :
 			decode(std::move(decoder)) {
 		}
 		/// @brief Read up to 64 MiB and decode the file. Read failures return
@@ -136,7 +152,7 @@ namespace ladybyte::ui {
 		/// encoding.
 		Decoder decode;
 	};
-	/// @brief Path-keyed PNG cache with a byte budget and at most 256 entries.
+	/// @brief Path-keyed image cache with a byte budget and at most 256 entries.
 	class ImageCache {
 		std::map<std::filesystem::path, Image> entries;
 		core::Size								   used{}, budget;
@@ -485,6 +501,8 @@ namespace ladybyte::ui {
 		/// @brief Measure the image at natural size or smaller to fit the
 		/// available space.
 		Size measureContent(Size) override;
+		/// @brief Copy shared Image pixels and remeasure on success.
+		core::Result<void, image::ImageError> setImage(image::ImageView);
 		/// @brief Scale and align the image, clipping excess pixels to the
 		/// content area.
 		void paint(Painter &, const Theme &) override;

@@ -90,6 +90,76 @@ TEST_CASE("CPU compositing clipping paths and PNG round trip", "[ui]") {
 	REQUIRE_FALSE(ImageLoader::png(data));
 	REQUIRE_FALSE(ImageLoader::png({}));
 }
+TEST_CASE("UI copies shared image rows with their origin and alpha", "[ui]") {
+	using namespace ladybyte::image;
+	ui::ImageView widget;
+	{
+		const std::uint8_t rows[] = {0, 0, 255, 255, 99, 99, 99, 99,
+									 255, 0, 0, 128};
+		auto source = image::ImageView::create(
+			std::as_bytes(std::span(rows)),
+			{1, 2, image::PixelFormat::RGBA8, ChannelModel::RGBA,
+			 ColorSpace::SRGB, AlphaMode::Straight, ImageOrigin::BottomLeft}, 8);
+		REQUIRE(source);
+		REQUIRE(widget.setImage(*source));
+	}
+	auto invalid = widget.setImage({});
+	REQUIRE_FALSE(invalid);
+	REQUIRE(invalid.error() == ImageError::InvalidImage);
+	widget.arrange({0, 0, 1, 2});
+	ui::Image target(1, 2);
+	Painter painter(target);
+	widget.paint(painter, Theme{});
+	REQUIRE(pixel(target.pixels(), 0, 0) == 0x80800000);
+	REQUIRE(pixel(target.pixels(), 0, 1) == 0xff0000ff);
+	auto borrowed = target.imageView();
+	REQUIRE(borrowed.data() == target.pixels().bytes.data());
+	REQUIRE(borrowed.origin() == ImageOrigin::TopLeft);
+	REQUIRE(borrowed.alpha_mode() == AlphaMode::Premultiplied);
+}
+
+TEST_CASE("UI loads JPEG through the Image codecs and preserves errors", "[ui]") {
+	ui::Image surface(8, 8);
+	Painter(surface).clear({1, 0, 0});
+	const auto path = std::filesystem::temp_directory_path() /
+		("ladybyte-ui-" + std::to_string(app::eventTime().count()) + ".jpg");
+	image::EncodeOptions options;
+	options.format = image::ImageFormat::Jpeg;
+	options.alpha_policy = image::EncodeAlphaPolicy::Discard;
+	REQUIRE(surface.save(path, options));
+	auto loaded = ImageLoader::loadImage(path);
+	auto defaultLoaded = ImageLoader{}.file(path);
+	auto cached = ImageCache{}.load(path);
+	bool customCalled = false;
+	ImageLoader loader([&](core::ByteView bytes) {
+		customCalled = true;
+		REQUIRE_FALSE(bytes.empty());
+		REQUIRE_FALSE(ImageLoader::png(bytes));
+		return surface;
+	});
+	auto custom = loader.file(path);
+	std::filesystem::remove(path);
+
+	REQUIRE(loaded);
+	REQUIRE(defaultLoaded);
+	REQUIRE(cached);
+	REQUIRE(loaded->pixels().width == 8);
+	const auto red = pixel(loaded->pixels());
+	REQUIRE((red & 0xffff0000) >= 0xfff00000);
+	REQUIRE(((red >> 8) & 0xff) < 8);
+	REQUIRE((red & 0xff) < 8);
+	REQUIRE(pixel(defaultLoaded.pixels()) == red);
+	REQUIRE(pixel(cached.pixels()) == red);
+	REQUIRE(customCalled);
+	REQUIRE(custom.pixels().bytes.data() == surface.pixels().bytes.data());
+
+	auto missing = ImageLoader::loadImage(path);
+	REQUIRE_FALSE(missing);
+	REQUIRE(missing.error() == image::ImageError::FileReadFailed);
+	auto empty = ImageLoader::decodeImage({});
+	REQUIRE_FALSE(empty);
+	REQUIRE(empty.error() == image::ImageError::EmptyInput);
+}
 TEST_CASE("Painter accepts standalone text layouts", "[ui]") {
 	REQUIRE(text::FontManager::add(LB_FONTS "Lato-Regular.ttf"));
 	REQUIRE(text::FontManager::add(LB_FONTS "arabic/NotoNaskhArabic.ttf"));

@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cairo.h>
 #include <cmath>
-#include <cstring>
+#include <ladybyte/image/image_decoder.h>
+#include <ladybyte/image/image_encoder.h>
+#include <ladybyte/image/image_operations.h>
 #include <fstream>
 #include <ladybyte/core/memory/allocator.h>
 #include <ladybyte/ui.h>
@@ -13,6 +15,35 @@ namespace ladybyte::ui {
 			return w > 0 && h > 0 && w <= 32767 && h <= 32767 &&
 				   w <= (1 << 26) / h;
 		}
+		image::ImageInfo imageInfo(graphics::PixelLayout layout) {
+			return {layout.width, layout.height, layout.format,
+					image::ChannelModel::RGBA, layout.color_space,
+					layout.alpha_mode, layout.origin};
+		}
+
+		image::DecodeOptions decodeOptions() {
+			image::DecodeOptions options;
+			options.pixel_format = image::PixelFormat::RGBA8;
+			options.limits.max_input_bytes = 64 << 20;
+			options.limits.max_width = options.limits.max_height = 32767;
+			return options;
+		}
+
+		core::Result<Image, image::ImageError>
+		toSurface(core::Result<image::Image, image::ImageError> decoded) {
+			if (!decoded)
+				return std::unexpected(decoded.error());
+			return Image::fromImage(decoded->const_view());
+		}
+
+		Image orEmpty(core::Result<Image, image::ImageError> result) {
+			return result ? std::move(*result) : Image{};
+		}
+
+		Image decodeSurface(core::ByteView bytes) {
+			return orEmpty(ImageLoader::decodeImage(bytes));
+		}
+
 		void color(cairo_t *c, Color v) {
 			cairo_set_source_rgba(c, v.r, v.g, v.b, v.a);
 		}
@@ -47,85 +78,86 @@ namespace ladybyte::ui {
 					 cairo_image_surface_get_data(s)),
 				 core::Size(stride) * h}};
 	}
-	bool Image::savePng(const std::filesystem::path &path) const {
+	image::ImageView Image::imageView() const {
 		if (!data)
-			return false;
-		std::ofstream out(path, std::ios::binary);
-		return out &&
-			   cairo_surface_write_to_png_stream(
-				   data->surface,
-				   [](void *ctx, const unsigned char *b, unsigned n) {
-					   return static_cast<std::ofstream *>(ctx)->write(
-								  reinterpret_cast<const char *>(b), n)
-								  ? CAIRO_STATUS_SUCCESS
-								  : CAIRO_STATUS_WRITE_ERROR;
-				   },
-				   &out) == CAIRO_STATUS_SUCCESS &&
-			   out.flush();
+			return {};
+		const auto buffer = pixels().pixel_buffer();
+		auto info = imageInfo(buffer.layout);
+		info.color_space = image::ColorSpace::SRGB;
+		return *image::ImageView::create(buffer.bytes, info, buffer.layout.stride);
 	}
-	Image ImageLoader::raw(ImageData p) {
-		if (!p.valid())
-			return {};
-		Image out(p.width, p.height);
-		if (!out)
-			return {};
-		auto s = out.data->surface;
-		cairo_surface_flush(s);
-		const auto pixels = p.pixel_buffer();
-		for (int y = 0; y < p.height; y++) {
-			auto src = reinterpret_cast<const unsigned char *>(pixels.row(y).data());
-			auto dst = cairo_image_surface_get_data(s) +
-					   y * cairo_image_surface_get_stride(s);
-			if (p.format == ImageFormat::argb32Premultiplied)
-				std::memcpy(dst, src, 4 * p.width);
-			else
-				for (int x = 0; x < p.width; x++, src += 4) {
-					const auto v = graphics::premultiply_argb32(
-						src[0], src[1], src[2], src[3]);
-					std::memcpy(dst + 4 * x, &v, 4);
-				}
+
+	core::Result<Image, image::ImageError> Image::fromImage(image::ImageView source) {
+		using image::ImageError;
+		if (!source)
+			return std::unexpected(ImageError::InvalidImage);
+		if (source.width() > 32767 || source.height() > 32767 ||
+			!dimensions(static_cast<int>(source.width()), static_cast<int>(source.height())))
+			return std::unexpected(ImageError::DimensionLimitExceeded);
+		try {
+			Image out(static_cast<int>(source.width()), static_cast<int>(source.height()));
+			if (!out)
+				return std::unexpected(ImageError::OutOfMemory);
+			const auto surface = out.data->surface;
+			const auto buffer = out.pixels().pixel_buffer();
+			auto info = imageInfo(buffer.layout);
+			if (source.color_space() != image::ColorSpace::Unknown)
+				info.color_space = image::ColorSpace::SRGB;
+			auto destination = image::MutableImageView::create(
+				{reinterpret_cast<std::byte *>(cairo_image_surface_get_data(surface)),
+				 buffer.bytes.size()}, info, buffer.layout.stride);
+			if (!destination)
+				return std::unexpected(destination.error());
+			if (auto converted = image::convert(source, *destination); !converted)
+				return std::unexpected(converted.error());
+			cairo_surface_mark_dirty(surface);
+			return out;
+		} catch (const std::bad_alloc &) {
+			return std::unexpected(ImageError::OutOfMemory);
 		}
-		cairo_surface_mark_dirty(s);
-		return out;
 	}
-	Image ImageLoader::png(core::ByteView b) {
-		if (b.size() < 33 || b.size() > 64 << 20 ||
-			std::memcmp(b.data(), "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16))
-			return {};
-		auto read = [&](int i) {
-			unsigned v = 0;
-			for (int j = 0; j < 4; j++)
-				v = v * 256 + unsigned(b[i + j]);
-			return v;
-		};
-		int w = read(16), h = read(20);
-		if (!dimensions(w, h))
-			return {};
-		auto s = cairo_image_surface_create_from_png_stream(
-			[](void *ctx, unsigned char *out, unsigned n) {
-				auto &bytes = *static_cast<core::ByteView *>(ctx);
-				if (bytes.size() < n)
-					return CAIRO_STATUS_READ_ERROR;
-				std::memcpy(out, bytes.data(), n);
-				bytes = bytes.subspan(n);
-				return CAIRO_STATUS_SUCCESS;
-			},
-			&b);
-		std::unique_ptr<cairo_surface_t, decltype(&cairo_surface_destroy)>
-			guard(s, cairo_surface_destroy);
-		if (cairo_surface_status(s))
-			return {};
-		Image image(w, h);
-		if (!image)
-			return {};
-		auto c = cairo_create(image.data->surface);
-		cairo_set_source_surface(c, s, 0, 0);
-		cairo_paint(c);
-		auto ok = !cairo_status(c);
-		cairo_destroy(c);
-		return ok ? image : Image{};
+
+	core::Result<void, image::ImageError>
+	Image::save(const std::filesystem::path &path, const image::EncodeOptions &options) const {
+		return image::ImageEncoder::save(path, imageView(), options);
 	}
+
+	bool Image::savePng(const std::filesystem::path &path) const {
+		return bool(save(path));
+	}
+
+	Image ImageLoader::raw(ImageData pixels) {
+		if (!pixels.valid())
+			return {};
+		const auto buffer = pixels.pixel_buffer();
+		auto view = image::ImageView::create(buffer.bytes, imageInfo(buffer.layout),
+											buffer.layout.stride);
+		return view ? orEmpty(Image::fromImage(*view)) : Image{};
+	}
+
+	Image ImageLoader::png(core::ByteView bytes) {
+		auto options = decodeOptions();
+		options.format_hint = image::ImageFormat::Png;
+		return orEmpty(toSurface(image::ImageDecoder::decode(bytes, options)));
+	}
+
+	core::Result<Image, image::ImageError> ImageLoader::decodeImage(core::ByteView bytes) {
+		return toSurface(image::ImageDecoder::decode(bytes, decodeOptions()));
+	}
+
+	core::Result<Image, image::ImageError>
+	ImageLoader::loadImage(const std::filesystem::path &path) {
+		return toSurface(image::ImageDecoder::load(path, decodeOptions()));
+	}
+
+	ImageLoader::ImageLoader() : decode(decodeSurface) {
+	}
+
 	Image ImageLoader::file(const std::filesystem::path &path) const {
+		// The default decoder can use the Image module's bounded file reader.
+		if (const auto target = decode.target<decltype(&decodeSurface)>();
+			target && *target == decodeSurface)
+			return orEmpty(loadImage(path));
 		std::ifstream in(path, std::ios::binary | std::ios::ate);
 		auto		  n = in.tellg();
 		if (!decode || n <= 0 || n > 64 << 20)
@@ -139,7 +171,7 @@ namespace ladybyte::ui {
 	Image ImageCache::load(const std::filesystem::path &path) {
 		if (auto it = entries.find(path); it != entries.end())
 			return it->second;
-		auto image = ImageLoader{}.file(path);
+		auto image = orEmpty(ImageLoader::loadImage(path));
 		auto n	   = image.pixels().bytes.size();
 		if (n && n <= budget) {
 			while (used > budget - n || entries.size() >= 256) {

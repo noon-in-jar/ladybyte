@@ -257,6 +257,14 @@ namespace ladybyte::ui {
 		TextLayout layout(text(), s, r.width);
 		p.text(layout, {r.x, r.y + (r.height - layout.metrics().height) / 2});
 	}
+	core::Result<void, image::ImageError> ImageView::setImage(image::ImageView pixels) {
+		auto surface = Image::fromImage(pixels);
+		if (!surface)
+			return std::unexpected(surface.error());
+		source = std::move(*surface);
+		invalidate(true);
+		return {};
+	}
 	Size ImageView::measureContent(Size s) {
 		auto i = source.pixels();
 		if (!i.valid())

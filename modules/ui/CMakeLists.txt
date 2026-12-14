@@ -1,6 +1,6 @@
 ladybyte_module(ui src/ui.cpp src/widgets.cpp)
 target_compile_definitions(ladybyte-ui PUBLIC LADYBYTE_HAS_UI=1)
-target_link_libraries(ladybyte-ui PUBLIC ladybyte::graphics ladybyte::platform ladybyte::text PRIVATE ladybyte-text-cairo)
+target_link_libraries(ladybyte-ui PUBLIC ladybyte::image ladybyte::graphics ladybyte::platform ladybyte::text PRIVATE ladybyte-text-cairo)
 
 option(LADYBYTE_UI_EXAMPLE "Build hello-ui" OFF)
 if(LADYBYTE_UI_EXAMPLE)

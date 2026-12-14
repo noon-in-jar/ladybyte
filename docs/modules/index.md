@@ -96,7 +96,7 @@ See the {ref}`typography reference <text-api>` for font and layout APIs.
 ## Application UI
 
 Configure with `-DLADYBYTE_UI=ON`, link `ladybyte::ui` and include
-`<ladybyte/ui.h>`. UI enables Text automatically and links Platform.
+`<ladybyte/ui.h>`. UI enables Text and Image automatically and links Platform.
 Pass a `text::TextLayout` to `ui::Painter::text` to draw it. The UI header
 also re-exports the typography types for existing callers. Core and Platform
 builds can leave both options off.
@@ -105,6 +105,18 @@ Create widgets with `std::make_shared`. A parent keeps its children alive.
 Keep the connection returned by `ui::View::attach` alive while the window
 needs input and painting. Use `invalidate()` for appearance changes and
 `invalidate(true)` when the content needs measuring again.
+
+Use `ui::ImageLoader::loadImage` or `decodeImage` to detect supported formats,
+including PNG and JPEG, and receive Image module errors. The existing
+`ImageLoader::file` and `ImageCache::load` return an empty surface on failure.
+Assign a custom `ImageLoader::Decoder` to handle encoded bytes in `file`.
+
+Pass an `image::ImageView` to `ui::Image::fromImage` or
+`ui::ImageView::setImage` to copy its pixels into a top-left, native
+premultiplied surface. Source rows can be padded or bottom-up. Untagged pixels
+are treated as sRGB. `ui::Image::imageView` borrows the surface storage, so keep
+a surface owner alive while using it. Use `ui::Image::save` with Image encode
+options to write a supported format or `savePng` for PNG.
 
 See the {ref}`UI reference <ui-api>` for drawing,
 layout and widget callbacks.
