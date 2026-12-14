@@ -1,6 +1,8 @@
 /// @file
 /// @brief Font matching, shaping and logical text measurements.
 #pragma once
+
+#include <ladybyte/graphics/color.h>
 #include <ladybyte/core/types.h>
 #include <filesystem>
 #include <memory>
@@ -13,18 +15,7 @@ namespace ladybyte::text {
 	namespace detail {
 		struct CairoText;
 	}
-	/// @brief Straight red, green, blue and opacity channels in the range [0,
-	/// 1].
-	struct Color {
-		/// @brief Red intensity.
-		core::f64 r{};
-		/// @brief Green intensity.
-		core::f64 g{};
-		/// @brief Blue intensity.
-		core::f64 b{};
-		/// @brief Opacity, initially opaque.
-		core::f64 a = 1;
-	};
+	using graphics::Color;
 	/// @brief Placement along an axis, with stretch filling the available
 	/// layout slot.
 	enum class Alignment {

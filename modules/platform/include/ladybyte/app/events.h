@@ -2,6 +2,8 @@
 /// @brief Native window, input and application events.
 #pragma once
 
+#include <ladybyte/graphics/geometry.h>
+
 #include <ladybyte/core/events/dispatcher.h>
 #include <ladybyte/core/events/event_queue.h>
 #include <string>
@@ -118,14 +120,7 @@ namespace ladybyte::app {
 		rightTrigger = RightTrigger,
 	};
 
-	/// @brief Two-dimensional position or displacement in the units of its
-	/// event.
-	struct Point {
-		/// @brief Horizontal component.
-		f64 x{};
-		/// @brief Vertical component.
-		f64 y{};
-	};
+	using graphics::Point;
 
 	/// @brief A new window has been attached to the application.
 	struct WindowCreated {

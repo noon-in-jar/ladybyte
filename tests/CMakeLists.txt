@@ -123,3 +123,13 @@ endif()
 if(TARGET ladybyte-image)
     add_subdirectory("${PROJECT_SOURCE_DIR}/modules/image/tests" image)
 endif()
+
+if(TARGET ladybyte-graphics)
+    add_executable(ladybyte-graphics-tests unit/graphics/test_graphics.cpp)
+    target_link_libraries(ladybyte-graphics-tests PRIVATE
+        ladybyte::graphics ladybyte-sanitizers Catch2::Catch2WithMain)
+    if(TARGET ladybyte-math)
+        target_link_libraries(ladybyte-graphics-tests PRIVATE ladybyte::math)
+    endif()
+    catch_discover_tests(ladybyte-graphics-tests)
+endif()

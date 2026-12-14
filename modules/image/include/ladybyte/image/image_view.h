@@ -87,6 +87,12 @@ namespace ladybyte::image {
 		[[nodiscard]]
 		std::span<const std::byte> pixels() const noexcept;
 
+		/// @brief Borrow the same storage through the shared graphics contract.
+		[[nodiscard]] graphics::PixelBuffer pixel_buffer() const noexcept {
+			return {{width(), height(), stride(), pixel_format(), color_space(),
+					 alpha_mode(), origin()}, pixels_};
+		}
+
 		/// @brief Borrow just the pixel bytes of a stored row. An invalid index
 		/// returns an empty span.
 		[[nodiscard]]
@@ -207,6 +213,11 @@ namespace ladybyte::image {
 		/// @brief Borrow the storage span, including any padding in the span.
 		[[nodiscard]]
 		std::span<std::byte> pixels() const noexcept;
+
+		/// @brief Borrow the same storage through the shared graphics contract.
+		[[nodiscard]] graphics::MutablePixelBuffer pixel_buffer() const noexcept {
+			return {view_.pixel_buffer().layout, pixels_};
+		}
 
 		/// @brief Borrow just the pixel bytes of a stored row. An invalid index
 		/// returns an empty span.

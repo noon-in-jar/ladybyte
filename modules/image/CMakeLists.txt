@@ -16,7 +16,7 @@ ladybyte_module(image
     src/operations/fill.cpp
     src/operations/flip.cpp
     stb/stb_codec.cpp)
-target_link_libraries(ladybyte-image PUBLIC ladybyte::core)
+target_link_libraries(ladybyte-image PUBLIC ladybyte::core ladybyte::graphics)
 target_compile_definitions(ladybyte-image PUBLIC LADYBYTE_IMAGE_STATIC LADYBYTE_HAS_IMAGE PRIVATE LADYBYTE_IMAGE_BUILDING)
 
 option(LADYBYTE_IMAGE_FUZZ "Build the image decoder libFuzzer harness" OFF)

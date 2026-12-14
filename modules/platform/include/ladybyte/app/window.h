@@ -2,7 +2,9 @@
 /// @brief Window creation and backend capabilities.
 #pragma once
 
+#include <bit>
 #include <ladybyte/core/types.h>
+#include <ladybyte/graphics/pixel_buffer.h>
 #include <ladybyte/app/events.h>
 #include <memory>
 #include <span>
@@ -46,15 +48,33 @@ namespace ladybyte::app {
 		core::ByteView bytes;
 		/// @brief Channel encoding shared by all pixels.
 		PixelFormat format{};
+		/// @brief Expose a window frame as shared graphics data.
+		/// @pre valid() is true.
+		[[nodiscard]] graphics::PixelBuffer pixel_buffer() const noexcept {
+			const auto packed = format == PixelFormat::argb32Premultiplied;
+			const auto storage = packed
+				? (std::endian::native == std::endian::little
+					? graphics::PixelFormat::BGRA8 : graphics::PixelFormat::ARGB8)
+				: graphics::PixelFormat::RGBA8;
+			return {{static_cast<std::uint32_t>(width),
+					 static_cast<std::uint32_t>(height),
+					 static_cast<std::size_t>(stride), storage,
+					 graphics::ColorSpace::Unknown,
+					 packed ? graphics::AlphaMode::Premultiplied
+							: graphics::AlphaMode::Straight,
+					 graphics::Origin::TopLeft}, bytes};
+		}
+
 		/// @brief Check format, row size, capacity and positive dimensions up
 		/// to 32767 per axis. The full padded buffer must fit within 256 MiB.
 		bool valid() const noexcept {
 			return (format == PixelFormat::argb32Premultiplied ||
 					format == PixelFormat::rgba8) &&
 				   width > 0 && height > 0 && width <= 32767 &&
-				   height <= 32767 && stride >= 4 * width &&
+				   height <= 32767 && stride > 0 &&
 				   stride <= 268435456 / height &&
-				   bytes.size() >= core::Size(stride) * height;
+				   bytes.size() >= core::Size(stride) * height &&
+				   pixel_buffer().validate() == graphics::PixelBufferError::None;
 		}
 	};
 

@@ -36,6 +36,10 @@ TEST_CASE("Pixel views reject impossible storage and convert padded RGBA",
 	unsigned char b[] = {255, 0,   0, 128, 0, 0, 0, 0,
 						 0,	  255, 0, 255, 0, 0, 0, 0};
 	ImageData	  p{1, 2, 8, std::as_bytes(std::span(b)), ImageFormat::rgba8};
+	const auto shared = p.pixel_buffer();
+	CHECK(shared.layout.format == graphics::PixelFormat::RGBA8);
+	CHECK(shared.layout.alpha_mode == graphics::AlphaMode::Straight);
+	CHECK(shared.row(1).size() == 4);
 	app::Window	  w;
 	REQUIRE(w.open({.backend = app::WindowBackend::Headless}));
 	REQUIRE(w.present(p) == app::Presentation::presented);

@@ -2,6 +2,7 @@
 #pragma once
 
 #include <ladybyte/core/result.h>
+#include <ladybyte/graphics/pixel_buffer.h>
 #include <ladybyte/image/alpha_mode.h>
 #include <ladybyte/image/color_space.h>
 #include <ladybyte/image/export.h>
@@ -27,7 +28,7 @@ namespace ladybyte::image {
 	};
 
 	/// @brief Image corner corresponding to the first stored row.
-	enum class ImageOrigin : std::uint8_t { TopLeft = 0, BottomLeft };
+	using ImageOrigin = graphics::Origin;
 
 	/// @brief Dimensions and interpretation of an in-memory image.
 	struct LADYBYTE_IMAGE_API ImageInfo {

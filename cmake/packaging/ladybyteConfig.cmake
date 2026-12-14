@@ -1,6 +1,6 @@
 include(CMakeFindDependencyMacro)
 
-# Preserve Core as the default. Explicit Math consumers need no Core dependencies.
+# Preserve Core as the default for callers that omit components.
 if(NOT ladybyte_FIND_COMPONENTS)
     set(ladybyte_FIND_COMPONENTS core)
     set(ladybyte_FIND_REQUIRED_core TRUE)
@@ -21,6 +21,9 @@ foreach(component IN LISTS ladybyte_FIND_COMPONENTS)
     elseif(component STREQUAL "math" AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/LadybyteMath.cmake")
         include("${CMAKE_CURRENT_LIST_DIR}/LadybyteMath.cmake")
         set(ladybyte_math_FOUND TRUE)
+    elseif(component STREQUAL "graphics" AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/LadybyteGraphics.cmake")
+        include("${CMAKE_CURRENT_LIST_DIR}/LadybyteGraphics.cmake")
+        set(ladybyte_graphics_FOUND TRUE)
     endif()
     if(ladybyte_FIND_REQUIRED_${component} AND NOT ladybyte_${component}_FOUND)
         set(ladybyte_FOUND FALSE)

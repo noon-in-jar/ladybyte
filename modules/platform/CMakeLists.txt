@@ -1,5 +1,5 @@
 ladybyte_module(app src/common/window.cpp src/common/application.cpp src/common/input.cpp src/common/events.cpp)
-target_link_libraries(ladybyte-app PUBLIC ladybyte::core)
+target_link_libraries(ladybyte-app PUBLIC ladybyte::core ladybyte::graphics)
 target_compile_definitions(ladybyte-app PUBLIC LADYBYTE_HAS_APP=1)
 add_library(ladybyte::platform ALIAS ladybyte-app)
 if(NOT LADYBYTE_WINDOWING)

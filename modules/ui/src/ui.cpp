@@ -71,19 +71,17 @@ namespace ladybyte::ui {
 			return {};
 		auto s = out.data->surface;
 		cairo_surface_flush(s);
+		const auto pixels = p.pixel_buffer();
 		for (int y = 0; y < p.height; y++) {
-			auto src = reinterpret_cast<const unsigned char *>(p.bytes.data() +
-															   y * p.stride);
+			auto src = reinterpret_cast<const unsigned char *>(pixels.row(y).data());
 			auto dst = cairo_image_surface_get_data(s) +
 					   y * cairo_image_surface_get_stride(s);
 			if (p.format == ImageFormat::argb32Premultiplied)
 				std::memcpy(dst, src, 4 * p.width);
 			else
 				for (int x = 0; x < p.width; x++, src += 4) {
-					unsigned a = src[3];
-					auto mul = [a](unsigned v) { return (v * a + 127) / 255; };
-					uint32_t v = (a << 24) | (mul(src[0]) << 16) |
-								 (mul(src[1]) << 8) | mul(src[2]);
+					const auto v = graphics::premultiply_argb32(
+						src[0], src[1], src[2], src[3]);
 					std::memcpy(dst + 4 * x, &v, 4);
 				}
 		}

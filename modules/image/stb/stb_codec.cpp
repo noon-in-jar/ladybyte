@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -372,7 +373,7 @@ namespace ladybyte::image::detail {
 		const auto requested = options.pixel_format == PixelFormat::Unknown
 								   ? source->native_pixel_format
 								   : options.pixel_format;
-		if (!is_valid(requested))
+		if (!is_valid(requested) || requested == PixelFormat::ARGB8)
 			return std::unexpected(ImageError::InvalidPixelFormat);
 		const auto native = source->native_pixel_format;
 		const auto count  = std::uint64_t{source->width} * source->height;
@@ -469,7 +470,10 @@ namespace ladybyte::image::detail {
 
 		try {
 			AllocationScope		  scratch;
-			core::memory::Buffer  output;
+			// MSVC's noexcept empty constructor can allocate an iterator
+			// proxy in debug builds. The size constructor can propagate failure.
+			const core::memory::Buffer::allocator_type allocator{scratch.resource};
+			core::memory::Buffer output(0, allocator);
 			static std::mutex	  encoder_settings;
 			const std::lock_guard lock(encoder_settings);
 			int					  written = 0;
@@ -512,7 +516,8 @@ namespace ladybyte::image::detail {
 			}
 			if (!written || output.empty())
 				return std::unexpected(ImageError::EncodeFailed);
-			return output;
+			return core::Result<core::memory::Buffer, ImageError>(
+				std::in_place, std::move(output), allocator);
 		} catch (const std::bad_alloc &) {
 			return std::unexpected(ImageError::OutOfMemory);
 		} catch (const std::length_error &) {

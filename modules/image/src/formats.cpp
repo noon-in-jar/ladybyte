@@ -18,11 +18,11 @@ namespace ladybyte::image {
 	}
 	bool can_decode(ImageFormat format, PixelFormat output) noexcept {
 		return can_decode(format) &&
-			   (output == PixelFormat::Unknown || is_valid(output));
+			   (output == PixelFormat::Unknown || (is_valid(output) && output != PixelFormat::ARGB8));
 	}
 	bool can_encode(ImageFormat format, PixelFormat input) noexcept {
 		const auto info = pixel_format_info(input);
-		return can_encode(format) &&
+		return can_encode(format) && input != PixelFormat::ARGB8 &&
 			   (format == ImageFormat::Hdr ? info.floating_point
 										   : info.bytes_per_channel == 1);
 	}

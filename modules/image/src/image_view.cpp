@@ -1,10 +1,8 @@
-#include <ladybyte/core/memory/primitives.h>
 #include <ladybyte/image/image_view.h>
 
 #include <ladybyte/image/detail/layout.h>
 
 namespace ladybyte::image {
-	namespace memory = core::memory;
 
 	core::Result<ImageView, ImageError>
 	ImageView::create(std::span<const std::byte> pixels, const ImageInfo &info,
@@ -12,31 +10,31 @@ namespace ladybyte::image {
 		if (const auto error = detail::validate(info);
 			error != ImageError::None)
 			return std::unexpected(error);
-		const auto row		 = info.minimum_row_size();
-		const auto alignment = bytes_per_channel(info.pixel_format);
-		if (row > SIZE_MAX)
-			return std::unexpected(ImageError::IntegerOverflow);
-		if (stride < row || stride % alignment != 0)
-			return std::unexpected(ImageError::InvalidStride);
-		const auto prefix = memory::checkedMultiply(stride, info.height - 1);
-		const auto size =
-			prefix ? memory::checkedAdd(*prefix, static_cast<std::size_t>(row))
-				   : std::nullopt;
-		if (!size)
-			return std::unexpected(ImageError::IntegerOverflow);
-		if (pixels.size() < *size)
-			return std::unexpected(ImageError::InvalidBufferSize);
-		if (!memory::aligned(pixels.data(), alignment))
-			return std::unexpected(ImageError::InvalidArgument);
 		ImageView result;
-		result.info_   = info;
+		result.info_ = info;
 		result.stride_ = stride;
-		result.pixels_ = pixels.first(*size);
+		result.pixels_ = pixels;
+		const auto buffer = result.pixel_buffer();
+		switch (buffer.validate()) {
+			case graphics::PixelBufferError::None:
+				break;
+			case graphics::PixelBufferError::InvalidLayout:
+			case graphics::PixelBufferError::Misaligned:
+				return std::unexpected(ImageError::InvalidArgument);
+			case graphics::PixelBufferError::InvalidStride:
+				return std::unexpected(ImageError::InvalidStride);
+			case graphics::PixelBufferError::Overflow:
+				return std::unexpected(ImageError::IntegerOverflow);
+			case graphics::PixelBufferError::TooSmall:
+				return std::unexpected(ImageError::InvalidBufferSize);
+		}
+		result.pixels_ = pixels.first((info.height - 1) * stride +
+			static_cast<std::size_t>(buffer.layout.row_size_bytes()));
 		return result;
 	}
 
 	std::span<const std::byte> ImageView::row(std::uint32_t y) const {
-		return y < height() ? pixels_.subspan(y * stride_, row_size_bytes())
+		return y < height() ? pixels_.subspan(y * stride(), row_size_bytes())
 							: std::span<const std::byte>{};
 	}
 

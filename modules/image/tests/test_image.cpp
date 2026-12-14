@@ -153,6 +153,9 @@ TEST_CASE("Padded image views borrow pixels and bound each region", "[image]") {
 	REQUIRE(region);
 	CHECK(region->stride() == 4);
 	CHECK(region->size_bytes() == 6);
+	const auto shared = region->pixel_buffer();
+	CHECK(shared.layout.stride == 4);
+	CHECK(shared.row(1).data() == region->row(1).data());
 	const std::array color{byte{22}};
 	REQUIRE(fill(*region, color));
 	CHECK(view->as_const().pixel(1, 2)[0] == byte{22});

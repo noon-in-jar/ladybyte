@@ -3,6 +3,7 @@
 #include <ladybyte/image/detail/layout.h>
 
 #include <algorithm>
+#include <utility>
 #include <ladybyte/core/memory/primitives.h>
 
 namespace ladybyte::image {

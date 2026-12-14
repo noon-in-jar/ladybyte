@@ -124,7 +124,7 @@ The following table defines the initial permitted Ladybyte dependencies for the 
 | --- | --- |
 | `core` | None |
 | `math` | `core` permitted. No current dependency. |
-| `graphics` | `core`, `math` |
+| `graphics` | Optional Math geometry conversions |
 | `platform` | `core`, `math`, `graphics` |
 | `app` | `core`, `math`, `graphics`, `platform` |
 | `text` | `core`, `math`, `graphics` |
@@ -141,7 +141,12 @@ Neither `ui` nor `canvas` may depend on `gpu`, `render2d`, or `render3d`. Game r
 ### 3.3 Shared type ownership
 
 - Generic event queues and dispatch primitives belong to `core`; window and native input event contracts belong to `platform`; application routing and input state belong to `app`; widget events belong to `ui`.
-- `Color`, `PixelFormat`, and reusable `PixelBuffer` types belong to `graphics`, not `text`, `app`, or `ui`.
+- `ladybyte::graphics` defines color, pixel storage, transfer function, alpha, origin, and borrowed pixel buffers. The target is usable through `find_package(ladybyte REQUIRED COMPONENTS graphics)` or directly when building from source.
+- `graphics::Color` holds straight RGBA in the range [0, 1]. Pixel formats specify component storage and order. Alpha mode and color space describe the samples independently of their storage.
+- Pixel buffers borrow bytes. The caller keeps storage alive and stationary for the lifetime of every view. Stride is a positive byte distance between row starts. Buffer data and stride must align to the component byte width. The last row may omit trailing padding.
+- Stored coordinates start at the declared left corner. X increases to the right, and Y increases in storage order, down for `TopLeft` and up for `BottomLeft`. Changing the origin metadata does not rearrange bytes.
+- Image owns image allocations and adds channel interpretation and codec metadata. Image views expose the common buffer. The window frame adapter retains the native-endian packed ARGB and straight RGBA presentation encodings and the window API's full-row padding requirement.
+- Platform and UI share double-precision geometry with named fields. UI rectangles use a top-left origin and exclude the right and bottom edges from hit testing. The optional `ladybyte/graphics/math.h` header converts these field-based types to Math vectors and homogeneous matrices.
 - Mathematical geometry belongs to `math`; UI-specific layout constraints and styling belong to `ui`.
 - Font metadata and shaped text belong to `text`; image decoding belongs to `image`; painting and raster surfaces belong to `canvas`.
 - Native presentation handles belong to `platform`; CPU drawing surfaces belong to `canvas`; GPU textures and swapchains belong to `gpu`.
@@ -381,24 +386,10 @@ Use meaningful nouns for types and verbs for operations. Prefer descriptive bool
 ```cpp
 namespace ladybyte::graphics {
 
-enum class PixelFormat {
-    Rgba8,
-    Bgra8,
-};
+enum class Origin : std::uint8_t { TopLeft = 0, BottomLeft };
 
-struct ImageSize {
-    int width;
-    int height;
-};
-
-class PixelBuffer {
-public:
-    [[nodiscard]] ImageSize size() const noexcept;
-    [[nodiscard]] bool isEmpty() const noexcept;
-
-private:
-    ImageSize size_{};
-};
+using PixelBuffer = BasicPixelBuffer<const std::byte>;
+using MutablePixelBuffer = BasicPixelBuffer<std::byte>;
 
 } // namespace ladybyte::graphics
 ```

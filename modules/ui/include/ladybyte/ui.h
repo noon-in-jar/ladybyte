@@ -1,6 +1,8 @@
 /// @file
 /// @brief CPU rendering and retained widgets for the application thread.
 #pragma once
+
+#include <ladybyte/graphics/geometry.h>
 #include <ladybyte/core/types.h>
 #include <filesystem>
 #include <ladybyte/app/application.h>
@@ -12,7 +14,7 @@ namespace ladybyte::ui {
 
 	// Preserve source compatibility for applications using the UI header.
 	using ::ladybyte::text::Alignment;
-	using ::ladybyte::text::Color;
+	using graphics::Color;
 	using ::ladybyte::text::Font;
 	using ::ladybyte::text::FontDescription;
 	using ::ladybyte::text::FontManager;
@@ -22,29 +24,9 @@ namespace ladybyte::ui {
 	using ::ladybyte::text::TextStyle;
 
 	/// @brief A position or displacement in logical coordinates.
-	using Point = app::Point;
-	/// @brief Extent in logical units.
-	struct Size {
-		/// @brief Horizontal extent.
-		core::f64 width{};
-		/// @brief Vertical extent.
-		core::f64 height{};
-	};
-	/// @brief Axis-aligned bounds with an origin at the top left.
-	struct Rect {
-		/// @brief Left edge.
-		core::f64 x{};
-		/// @brief Top edge.
-		core::f64 y{};
-		/// @brief Horizontal extent.
-		core::f64 width{};
-		/// @brief Vertical extent.
-		core::f64 height{};
-		/// @brief Test inclusion, excluding the right and bottom edges.
-		bool contains(Point p) const {
-			return p.x >= x && p.y >= y && p.x < x + width && p.y < y + height;
-		}
-	};
+	using graphics::Point;
+	using graphics::Size;
+	using graphics::Rect;
 	/// @brief Distances from the four edges of a rectangle.
 	struct Insets {
 		/// @brief Distance from the left edge.
@@ -56,22 +38,7 @@ namespace ladybyte::ui {
 		/// @brief Distance from the bottom edge.
 		core::f64 bottom{};
 	};
-	/// @brief Affine matrix mapping (u,v) to (xx*u + xy*v + x, yx*u + yy*v +
-	/// y).
-	struct Transform {
-		/// @brief Horizontal contribution of the first axis.
-		core::f64 xx = 1;
-		/// @brief Vertical contribution of the first axis.
-		core::f64 yx{};
-		/// @brief Horizontal contribution of the second axis.
-		core::f64 xy{};
-		/// @brief Vertical contribution of the second axis.
-		core::f64 yy = 1;
-		/// @brief Horizontal translation.
-		core::f64 x{};
-		/// @brief Vertical translation.
-		core::f64 y{};
-	};
+	using graphics::Transform;
 	/// @brief Linear transition from the brush color to a second color.
 	struct Gradient {
 		/// @brief Start of the gradient axis.
