@@ -17,3 +17,6 @@
 #ifdef LADYBYTE_HAS_MATH
 #include <ladybyte/math.h>
 #endif
+#ifdef LADYBYTE_HAS_IMAGE
+#include <ladybyte/image.h>
+#endif

@@ -119,3 +119,7 @@ if(TARGET ladybyte-math)
                 -P "${CMAKE_CURRENT_SOURCE_DIR}/consumer/math/run_installed.cmake")
     endif()
 endif()
+
+if(TARGET ladybyte-image)
+    add_subdirectory("${PROJECT_SOURCE_DIR}/modules/image/tests" image)
+endif()

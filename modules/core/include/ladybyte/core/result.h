@@ -14,6 +14,6 @@ namespace ladybyte::core {
 		InvalidArgument,
 	};
 
-	template<typename T>
-	using Result = std::expected<T, Error>;
+	template<typename T, typename E = Error>
+	using Result = std::expected<T, E>;
 } // namespace ladybyte::core

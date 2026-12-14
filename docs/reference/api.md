@@ -530,3 +530,11 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 ```{doxygennamespace} ladybyte::ui
 :members:
 ```
+
+## Images
+
+Include `<ladybyte/image.h>` and link `ladybyte::image`.
+
+```{doxygennamespace} ladybyte::image
+:members:
+```
