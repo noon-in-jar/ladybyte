@@ -74,7 +74,7 @@ namespace ladybyte::app {
 				   height <= 32767 && stride > 0 &&
 				   stride <= 268435456 / height &&
 				   bytes.size() >= core::Size(stride) * height &&
-				   pixel_buffer().validate() == graphics::PixelBufferError::None;
+				   pixel_buffer().validate() == graphics::PixelBufferError::Success;
 		}
 	};
 

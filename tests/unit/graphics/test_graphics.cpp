@@ -1,6 +1,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <ladybyte/graphics/color.h>
+// Xlib defines None before clients include the graphics headers.
+#define None 0L
 #include <ladybyte/graphics/pixel_buffer.h>
+static_assert(None == 0L);
+#undef None
 
 #include <array>
 #include <limits>
@@ -26,7 +30,7 @@ TEST_CASE("Shared graphics pixel formats describe component storage", "[graphics
 TEST_CASE("Shared pixel buffers validate stride, capacity and alignment", "[graphics]") {
 	alignas(4) std::array<std::byte, 17> storage{};
 	MutablePixelBuffer pixels{{2, 2, 8, PixelFormat::RG16}, storage};
-	REQUIRE(pixels.validate() == PixelBufferError::None);
+	REQUIRE(pixels.validate() == PixelBufferError::Success);
 	pixels.layout.width = 1;
 	pixels.bytes = std::span(storage).first(12);
 	CHECK(pixels.row(1).size() == 4);
@@ -50,7 +54,7 @@ TEST_CASE("Shared pixel origin and alpha describe stored rows", "[graphics]") {
 		std::byte{20}, {}, {}, std::byte{128}};
 	PixelBuffer pixels{{1, 2, 4, PixelFormat::RGBA8, ColorSpace::SRGB,
 						AlphaMode::Straight, Origin::BottomLeft}, storage};
-	REQUIRE(pixels.validate() == PixelBufferError::None);
+	REQUIRE(pixels.validate() == PixelBufferError::Success);
 	CHECK(pixels.row(0)[0] == std::byte{10});
 	CHECK(pixels.row(1)[0] == std::byte{20});
 	pixels.layout.origin = Origin::TopLeft;

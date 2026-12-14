@@ -45,7 +45,7 @@ namespace ladybyte::image {
 		/// @brief Color transfer function, when known.
 		ColorSpace color_space = ColorSpace::Unknown;
 		/// @brief Relationship between alpha and color components.
-		AlphaMode alpha_mode = AlphaMode::None;
+		AlphaMode alpha_mode = AlphaMode::NoAlpha;
 		/// @brief Corner associated with the first stored row.
 		ImageOrigin origin = ImageOrigin::TopLeft;
 

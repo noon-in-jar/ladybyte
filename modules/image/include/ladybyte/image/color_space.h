@@ -1,9 +1,8 @@
 /// @file
 #pragma once
 
-#include <ladybyte/graphics/color_space.h>
+#include <ladybyte/image/pixel_format.h>
 
 namespace ladybyte::image {
 	using graphics::ColorSpace;
-	using graphics::to_string;
 }

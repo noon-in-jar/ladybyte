@@ -308,7 +308,7 @@ namespace ladybyte::image::detail {
 			if (info.pixel_format == conversion.pixel_format &&
 				info.channel_model == conversion.channel_model &&
 				info.alpha_mode ==
-					conversion.alpha_mode.value_or(AlphaMode::None) &&
+					conversion.alpha_mode.value_or(AlphaMode::NoAlpha) &&
 				info.origin == options.output_origin &&
 				(source.is_contiguous() ||
 				 (options.format == ImageFormat::Png &&
@@ -420,7 +420,7 @@ namespace ladybyte::image::detail {
 						source->channel_model,
 						options.assumed_color_space,
 						source->has_alpha ? AlphaMode::Straight
-										  : AlphaMode::None};
+										  : AlphaMode::NoAlpha};
 		const auto row	= static_cast<std::size_t>(info.minimum_row_size());
 		const auto view = ImageView::create(
 			{static_cast<const std::byte *>(storage.get()), row * info.height},

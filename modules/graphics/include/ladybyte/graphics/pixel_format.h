@@ -81,7 +81,7 @@ namespace ladybyte::graphics {
 	[[nodiscard]] std::string_view to_string(PixelFormat format) noexcept;
 
 	/// @brief Relationship between color samples and alpha.
-	enum class AlphaMode : std::uint8_t { None = 0, Straight, Premultiplied };
+	enum class AlphaMode : std::uint8_t { NoAlpha = 0, Straight, Premultiplied };
 
 	/// @brief Return the display name for the value.
 	[[nodiscard]] std::string_view to_string(AlphaMode mode) noexcept;

@@ -31,7 +31,7 @@ namespace ladybyte::image {
 		if (info.color_space > ColorSpace::LinearSRGB)
 			return ImageError::InvalidColorSpace;
 		if (info.alpha_mode > AlphaMode::Premultiplied ||
-			info.has_alpha() != (info.alpha_mode != AlphaMode::None))
+			info.has_alpha() != (info.alpha_mode != AlphaMode::NoAlpha))
 			return ImageError::InvalidAlphaMode;
 		if (info.origin > ImageOrigin::BottomLeft)
 			return ImageError::InvalidArgument;

@@ -108,7 +108,7 @@ namespace ladybyte::image {
 		const auto default_alpha =
 			info.has_alpha() ? (source.info().has_alpha() ? info.alpha_mode
 														  : AlphaMode::Straight)
-							 : AlphaMode::None;
+							 : AlphaMode::NoAlpha;
 		info.alpha_mode = options.alpha_mode.value_or(default_alpha);
 		if (info.color_space != source.color_space() &&
 			source.color_space() == ColorSpace::Unknown)

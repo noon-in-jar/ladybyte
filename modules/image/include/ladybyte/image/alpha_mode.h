@@ -1,9 +1,8 @@
 /// @file
 #pragma once
 
-#include <ladybyte/graphics/alpha_mode.h>
+#include <ladybyte/image/pixel_format.h>
 
 namespace ladybyte::image {
 	using graphics::AlphaMode;
-	using graphics::to_string;
 }

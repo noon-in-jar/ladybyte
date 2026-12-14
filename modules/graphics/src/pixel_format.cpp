@@ -69,7 +69,7 @@ namespace ladybyte::graphics {
 
 	std::string_view to_string(AlphaMode mode) noexcept {
 		switch (mode) {
-			case AlphaMode::None:
+			case AlphaMode::NoAlpha:
 				return "None";
 			case AlphaMode::Straight:
 				return "Straight";

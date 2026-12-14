@@ -28,7 +28,7 @@ namespace ladybyte::graphics {
 	};
 
 	enum class PixelBufferError {
-		None, InvalidLayout, InvalidStride, Overflow, TooSmall, Misaligned
+		Success, InvalidLayout, InvalidStride, Overflow, TooSmall, Misaligned
 	};
 
 	/// @brief Borrowed pixels. The caller keeps the backing storage alive and
@@ -60,12 +60,12 @@ namespace ladybyte::graphics {
 				return PixelBufferError::TooSmall;
 			if (reinterpret_cast<std::uintptr_t>(bytes.data()) % alignment)
 				return PixelBufferError::Misaligned;
-			return PixelBufferError::None;
+			return PixelBufferError::Success;
 		}
 
 		/// @brief Active bytes in a stored row, excluding padding.
 		[[nodiscard]] std::span<Byte> row(std::uint32_t y) const noexcept {
-			if (y >= layout.height || validate() != PixelBufferError::None)
+			if (y >= layout.height || validate() != PixelBufferError::Success)
 				return {};
 			return bytes.subspan(y * layout.stride,
 								 static_cast<std::size_t>(layout.row_size_bytes()));

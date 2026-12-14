@@ -16,7 +16,7 @@ namespace ladybyte::image {
 		result.pixels_ = pixels;
 		const auto buffer = result.pixel_buffer();
 		switch (buffer.validate()) {
-			case graphics::PixelBufferError::None:
+			case graphics::PixelBufferError::Success:
 				break;
 			case graphics::PixelBufferError::InvalidLayout:
 			case graphics::PixelBufferError::Misaligned:
