@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include <ladybyte/platform/capabilities.h>
+#include <ladybyte/platform/event_loop.h>
 #include <memory>
 #include <thread>
 
@@ -8,6 +9,7 @@ namespace ladybyte::platform {
 	namespace detail {
 		class ContextBorrower;
 		struct LinuxConnection;
+		struct Surface;
 	}
 
 	/// @brief Own the process's platform backend session.
@@ -59,13 +61,87 @@ namespace ladybyte::platform {
 		/// @return Potential support from compiled paths, without runtime probing.
 		[[nodiscard]] static PlatformCapabilitySnapshot compiled_capabilities() noexcept;
 
+		/// @brief Collect native events across the session without dispatching
+		/// subscribers. Call on the platform thread.
+		/// @return Collection status, including queue overflow or backend
+		/// failure.
+		[[nodiscard]] EventLoopResult pollEvents();
+		/// @brief Wait for native activity, a queued event or explicit wake.
+		/// @return Wait status or Unsupported on a native-managed loop.
+		[[nodiscard]] EventLoopResult waitEvents();
+		/// @brief Wait up to seconds for activity. Zero polls, negative and
+		/// non-finite durations fail. Host-owned loops cannot block.
+		/// @param seconds Maximum wait duration in seconds.
+		/// @return Wait, timeout or error status.
+		[[nodiscard]] EventLoopResult waitEventsTimeout(core::f64 seconds);
+		/// @brief Signal the next or current wait from any thread. Keep this
+		/// Context alive until all calls have returned.
+		/// @return Succeeded when a wake primitive is available.
+		[[nodiscard]] EventLoopResult wakeEventLoop() noexcept;
+		/// @brief Query the active backend's native loop ownership and waiting
+		/// support.
+		/// @return Capabilities for this session. Query on the event thread.
+		[[nodiscard]] EventLoopCapabilities
+		eventLoopCapabilities() const noexcept;
+		/// @brief Check whether an event source is available in this session.
+		/// @param type Normalized event kind to query.
+		/// @return True when a platform or live Context window can emit this
+		/// event kind. Query on the event thread.
+		[[nodiscard]] bool supportsEvent(EventType type) const noexcept;
+
+		/// @brief Get a thread-safe snapshot of the session queue counters.
+		/// @return Publication and consumption totals sampled together.
+		[[nodiscard]] EventQueueStatistics
+		eventQueueStatistics() const noexcept;
+		/// @return The current queue depth, accessible from any thread.
+		[[nodiscard]] core::Size pendingEventCount() const noexcept;
+		/// @return Whether events are ready for consumption.
+		[[nodiscard]] bool hasPendingEvents() const noexcept {
+			return pendingEventCount() != 0;
+		}
+		/// @brief Consume the oldest event in manual mode on the event thread.
+		/// @param event Output, unchanged if no event was consumed.
+		/// @return True if an event was consumed and its state applied.
+		[[nodiscard]] bool nextEvent(Event &event);
+		/// @brief Copy the oldest event without consuming or applying it.
+		/// @param event Output, unchanged if no event was available.
+		/// @return True when the oldest pending event was copied.
+		[[nodiscard]] bool peekEvent(Event &event);
+
+		/// @brief Register an event-thread callback. The caller owns userData.
+		/// @param filter Optional routing constraints for the callback.
+		/// @param callback Function invoked in registration order.
+		/// @param userData Borrowed context passed to the function.
+		/// @return An empty token on failure.
+		[[nodiscard]] EventSubscription
+		subscribeEvents(const EventFilter &filter, EventCallback callback,
+						void *userData = nullptr);
+		/// @brief Change modes on the event thread, outside callback dispatch.
+		/// @param mode Consumption mode to activate.
+		/// @return Succeeded when the mode was selected.
+		[[nodiscard]] EventLoopResult
+		setEventDispatchMode(EventDispatchMode mode);
+		/// @return The consumption mode. Call on the event thread.
+		[[nodiscard]] EventDispatchMode eventDispatchMode() const noexcept;
+		/// @brief Deliver the initial queue batch in subscription order.
+		/// @return Number consumed, or zero in manual mode, off-thread or
+		/// during recursive dispatch.
+		[[nodiscard]] core::Size dispatchEvents();
+
 	  private:
 		friend class Window;
 		friend class EventWaiter;
 		friend struct FrameDriver;
 		friend class detail::ContextBorrower;
 		friend struct detail::LinuxConnection;
+		friend struct detail::Surface;
 
+		struct EventRuntime;
+		std::unique_ptr<EventRuntime> events_;
+		EventLoopResult				  waitForEvents(Nanoseconds timeout);
+		void						  applyEvent(const Event &event);
+		void						  publishGlobal(Payload payload);
+		bool isGlobalSource(const detail::Surface &source) const noexcept;
 		void refresh_capabilities() noexcept;
 		void connect_wayland() noexcept;
 		void connect_x11() noexcept;

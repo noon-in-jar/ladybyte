@@ -472,12 +472,11 @@ namespace ladybyte::platform::detail {
 			XDestroyImage(im);
 			return valid ? Presentation::presented : Presentation::unsupported;
 		}
-		bool poll() override {
-			if (!connection_.poll() || !usable())
-				return false;
-			if (std::exchange(redrawPending, false))
-				requestRedraw();
-			return true;
+		bool maintain() override {
+			return usable();
+		}
+		bool takeRedraw() override {
+			return std::exchange(redrawPending, false);
 		}
 	};
 

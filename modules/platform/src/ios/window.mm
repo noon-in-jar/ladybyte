@@ -206,7 +206,7 @@ namespace ladybyte::platform::detail {
 							: Presentation::unavailable;
 			}
 		}
-		bool poll() override {
+		bool maintain() override {
 			if (@available(iOS 13.0, *))
 				return window.windowScene != nil;
 			return false;

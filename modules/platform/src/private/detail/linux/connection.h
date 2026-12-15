@@ -20,6 +20,7 @@ namespace ladybyte::platform::detail {
 		bool poll();
 
 	  protected:
+		void publish(Payload payload);
 		void capabilities_changed() const noexcept {
 			if (owner)
 				owner->refresh_capabilities();

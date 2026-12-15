@@ -10,9 +10,7 @@ Snapshots reflect dispatched observations. Consult [state provenance](../guide/w
 
 Header `<ladybyte/app/application.h>`.
 
-```{doxygenstruct} ladybyte::app::WindowState
-:members:
-```
+App exposes the [Platform window snapshot](../../platform/api/window-state.md) as `app::WindowState`.
 
 ## Copy a dispatched snapshot
 

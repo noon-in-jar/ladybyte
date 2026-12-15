@@ -1,4 +1,6 @@
-# Events and input snapshots
+# App input snapshots
+
+For direct Platform consumption, see [the Context event loop](event-loop.md).
 
 Include `<ladybyte/app/events.h>` and link Platform. A Platform event owns a
 variant payload and metadata carrying window, device, synthetic marker,

@@ -20,14 +20,20 @@ namespace ladybyte::platform::detail {
 		void wake() noexcept override {
 			SetEvent(signal);
 		}
-		bool wait(Nanoseconds timeout, std::span<Surface *>) override {
-			auto ms =
+		EventLoopResult wait(Nanoseconds timeout,
+							 std::span<LinuxConnection *>) override {
+			const auto ms =
 				std::chrono::ceil<core::time::Milliseconds>(timeout).count();
-			return MsgWaitForMultipleObjectsEx(
-					   1, &signal,
-					   static_cast<DWORD>(
-						   std::min<long long>(ms, INFINITE - 1)),
-					   QS_ALLINPUT, MWMO_INPUTAVAILABLE) != WAIT_FAILED;
+			const auto result = MsgWaitForMultipleObjectsEx(
+				1, &signal,
+				timeout == Nanoseconds::max()
+					? INFINITE
+					: static_cast<DWORD>(std::min<long long>(ms, INFINITE - 1)),
+				QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+			if (result == WAIT_FAILED)
+				return EventLoopResult::Failed;
+			return result == WAIT_TIMEOUT ? EventLoopResult::TimedOut
+										  : EventLoopResult::Succeeded;
 		}
 	};
 	std::shared_ptr<Waiter> createWaiter() {
@@ -164,7 +170,7 @@ namespace ladybyte::platform::detail {
 						PAINTSTRUCT ps{};
 						BeginPaint(hwnd, &ps);
 						EndPaint(hwnd, &ps);
-						requestRedraw();
+						notifyRedraw();
 						return true;
 					}
 					break;
@@ -195,6 +201,9 @@ namespace ladybyte::platform::detail {
 						emit(ApplicationActivated{});
 					else
 						emit(ApplicationDeactivated{});
+					break;
+				case WM_DISPLAYCHANGE:
+					emit(DisplayConfigurationChanged{});
 					break;
 				case WM_SHOWWINDOW:
 					emit(WindowPropertiesChanged{.visible = w != 0});
@@ -381,23 +390,21 @@ namespace ladybyte::platform::detail {
 			return rows == p.height ? Presentation::presented
 									: Presentation::failed;
 		}
-		bool poll() override {
-			MSG message;
-			while (handle && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
-				if (message.message == WM_QUIT) {
-					if (sink) {
-						emit(ApplicationQuitRequested{});
-						break;
-					}
-					PostQuitMessage(static_cast<int>(message.wParam));
-					return false;
-				}
-				TranslateMessage(&message);
-				DispatchMessageW(&message);
-			}
+		bool maintain() override {
 			return handle != nullptr;
 		}
 	};
+
+	bool pollDesktop() {
+		MSG message;
+		while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+			if (message.message == WM_QUIT)
+				return true;
+			TranslateMessage(&message);
+			DispatchMessageW(&message);
+		}
+		return false;
+	}
 
 	namespace {
 		constexpr wchar_t windowClass[] = L"LadyByte.App.Window";

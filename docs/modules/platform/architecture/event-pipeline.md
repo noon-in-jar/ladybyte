@@ -1,5 +1,13 @@
 # Event pipeline and thread ownership
 
+Context drives desktop thread queues and shared display connections. Native
+handlers normalize directly into the owning Platform variant. The session
+queue stamps publications and retains window IDs independently of native
+handles. Manual and callback consumers apply window state after dequeue.
+See the [Context event loop](../guide/event-loop.md) for this low-level path.
+
+The App pipeline adds higher-level lifecycle, recovery and policy.
+
 Native callbacks translate events on the UI thread. Worker producers can
 share the queue. The queue establishes publication sequence and wakes waiting
 frames. Frame takes an owning batch and synchronizes window and lifecycle

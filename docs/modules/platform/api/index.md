@@ -13,6 +13,7 @@ to check individual features.
 
 context
 window
+window-state
 window-config
 execution-services
 capabilities
@@ -25,7 +26,6 @@ types
 :hidden:
 
 application
-window-state
 lifecycle
 execution
 input

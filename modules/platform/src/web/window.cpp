@@ -295,7 +295,7 @@ struct Browser final : Surface {
 				   ? Presentation::presented
 				   : Presentation::unavailable;
 	}
-	bool poll() override {
+	bool maintain() override {
 		return hasCanvas(selector.c_str());
 	}
 	std::string selector;

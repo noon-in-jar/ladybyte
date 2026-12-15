@@ -1,13 +1,72 @@
 #import <AppKit/AppKit.h>
 #include <ladybyte/app/application.h>
+#include <string_view>
 
-using namespace ladybyte::app;
 using namespace ladybyte::app;
 using namespace std::chrono_literals;
 
-int main() {
+bool testContextEvents(ladybyte::platform::Context &context) {
+	namespace platform = ladybyte::platform;
+	platform::Event event;
+	while (context.nextEvent(event)) {
+	}
+	[NSNotificationCenter.defaultCenter
+		postNotificationName:NSApplicationDidChangeScreenParametersNotification
+					  object:NSApp];
+	if (!context.supportsEvent(
+			platform::EventType::DisplayConfigurationChanged) ||
+		!context.nextEvent(event) ||
+		!event.is<platform::DisplayConfigurationChanged>() ||
+		event.metadata.window != 0)
+		return false;
+
+	platform::Window first{context}, second{context};
+	if (!first.open({.title = "Ladybyte Context test A"}) ||
+		!second.open({.title = "Ladybyte Context test B"}))
+		return false;
+	if (first.state().width != 0 || second.state().width != 0)
+		return false;
+	bool firstCreated = false, secondCreated = false;
+	while (context.nextEvent(event)) {
+		if (const auto *created = event.get<platform::WindowCreated>()) {
+			if (event.metadata.window == first.id())
+				firstCreated = first.state().width == created->width;
+			if (event.metadata.window == second.id())
+				secondCreated = second.state().width == created->width;
+		}
+	}
+	if (!firstCreated || !secondCreated)
+		return false;
+
+	for (NSWindow *candidate in NSApp.windows) {
+		if ([candidate.title isEqual:@"Ladybyte Context test B"]) {
+			[candidate.contentView
+				keyUp:[NSEvent keyEventWithType:NSEventTypeKeyUp
+											 location:NSZeroPoint
+										modifierFlags:0
+											timestamp:0
+										 windowNumber:candidate.windowNumber
+											  context:nil
+										   characters:@"a"
+						  charactersIgnoringModifiers:@"a"
+											isARepeat:NO
+											  keyCode:0]];
+			break;
+		}
+	}
+	if (context.pollEvents() != platform::EventLoopResult::Succeeded)
+		return false;
+	while (context.nextEvent(event))
+		if (event.is<platform::KeyReleased>())
+			return event.metadata.window == second.id();
+	return false;
+}
+
+int main(int argc, char **argv) {
 	@autoreleasepool {
 		ladybyte::platform::Context platform;
+		if (argc > 1 && std::string_view(argv[1]) == "--context")
+			return testContextEvents(platform) ? 0 : 10;
 		Application app{platform};
 		if (!app.start())
 			return 1;

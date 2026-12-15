@@ -49,6 +49,10 @@ namespace ladybyte::core::events {
 		u64 rejected{};
 		/// @brief Largest number of pending events.
 		u64 peak{};
+		/// @brief Events removed by pop or take.
+		u64 consumed{};
+		/// @brief Entries present when statistics were sampled.
+		Size pending{};
 	};
 	/// @brief Thread-safe bridge from a producer to a native wait primitive.
 	struct WakeTarget {
@@ -86,6 +90,15 @@ namespace ladybyte::core::events {
 			: events(resource), limit(capacity), coalesce(std::move(coalesce)) {
 		}
 
+		/// @brief Reserve entries above the ordinary limit for priority events.
+		/// @details The predicate runs under the publication lock and must not
+		/// call this queue. A zero capacity remains unlimited.
+		using Priority = bool (*)(const EventType &) noexcept;
+		EventQueue(Size capacity, Size reserve, Priority priority) :
+			events(std::pmr::get_default_resource()), limit(capacity),
+			reserved(std::min(reserve, capacity)), priority(priority) {
+		}
+
 		/// @brief Publish and stamp compatible metadata in publication order.
 		Publication publish(EventType event) {
 			std::unique_lock lock(mutex);
@@ -99,7 +112,10 @@ namespace ladybyte::core::events {
 			try {
 				if (coalesce && !events.empty())
 					merged = coalesce(events.back(), event);
-				if (!merged && limit && events.size() >= limit) {
+				if (!merged && limit &&
+					(events.size() >= limit ||
+					 (reserved && events.size() >= limit - reserved &&
+					  (!priority || !priority(event))))) {
 					++counters.rejected;
 					return Publication::Full;
 				}
@@ -143,6 +159,7 @@ namespace ladybyte::core::events {
 			std::optional<EventType> event(std::in_place,
 										   std::move(events.front()));
 			events.pop_front();
+			++counters.consumed;
 			return event;
 		}
 
@@ -153,11 +170,20 @@ namespace ladybyte::core::events {
 				events.get_allocator().resource());
 			auto count = std::min(maximum, events.size());
 			batch.reserve(count);
+			counters.consumed += count;
 			while (count--) {
 				batch.push_back(std::move(events.front()));
 				events.pop_front();
 			}
 			return batch;
+		}
+
+		/// @brief Copy the front entry without removing it.
+		[[nodiscard]] std::optional<EventType> peek() const {
+			std::lock_guard lock(mutex);
+			if (events.empty())
+				return {};
+			return events.front();
 		}
 
 		/// @brief Discard pending events, keeping statistics and sequence
@@ -178,7 +204,9 @@ namespace ladybyte::core::events {
 
 		[[nodiscard]] QueueStats stats() const {
 			std::lock_guard lock(mutex);
-			return counters;
+			auto			snapshot = counters;
+			snapshot.pending		 = events.size();
+			return snapshot;
 		}
 
 		[[nodiscard]] bool closed() const {
@@ -214,8 +242,16 @@ namespace ladybyte::core::events {
 			};
 			if (timeout == time::Nanoseconds::max())
 				ready.wait(lock, predicate);
-			else if (!ready.wait_for(lock, timeout, predicate))
-				return false;
+			else {
+				const auto now = time::now();
+				const auto remaining =
+					std::chrono::duration_cast<time::Nanoseconds>(
+						time::TimePoint::max() - now);
+				const auto deadline =
+					now + std::clamp(timeout, time::Nanoseconds{}, remaining);
+				if (!ready.wait_until(lock, deadline, predicate))
+					return false;
+			}
 			signaled = false;
 			return !stopped || !events.empty();
 		}
@@ -236,6 +272,8 @@ namespace ladybyte::core::events {
 		std::pmr::deque<EventType>	events;
 		const Size					limit;
 		const Coalescer				coalesce;
+		const Size					reserved{};
+		const Priority				priority{};
 		bool						stopped{}, signaled{};
 		u64							next{};
 		QueueStats					counters;

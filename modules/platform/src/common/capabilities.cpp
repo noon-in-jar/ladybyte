@@ -1,3 +1,4 @@
+#include <detail/event_runtime.h>
 #include <detail/linux/connection.h>
 #include <ladybyte/platform/context.h>
 
@@ -199,4 +200,175 @@ namespace ladybyte::platform {
 			x11->describe_capabilities(registry);
 		capabilitySnapshot = registry.snapshot;
 	}
+
+	bool Context::supportsEvent(EventType type) const noexcept {
+		if (!is_main_thread() || !events_)
+			return false;
+		using Type		 = EventType;
+		using Capability = PlatformCapability;
+#ifdef LADYBYTE_WINDOWS
+		if (type == Type::ApplicationQuitRequested)
+			return true;
+#endif
+#ifdef LADYBYTE_MACOS
+		if (type == Type::ApplicationActivated ||
+			type == Type::ApplicationDeactivated ||
+			type == Type::DisplayConfigurationChanged)
+			return bool(events_->nativeEvents);
+#endif
+		if (type == Type::DisplayConnected || type == Type::DisplayDisconnected)
+			return supports(Capability::MonitorHotplug);
+
+		for (const auto &[id, window]: events_->windows) {
+			if (window->surface_->sink != &events_->queue)
+				continue;
+			const auto backend = window->backend();
+			const auto caps	   = window->features();
+			switch (type) {
+				case Type::WindowCreated:
+				case Type::WindowDestroyed:
+				case Type::SurfaceCreated:
+				case Type::SurfaceDestroyed:
+					return true;
+				case Type::FramebufferResized:
+					if (backend != WindowBackend::Android &&
+						backend != WindowBackend::UIKit)
+						return true;
+					break;
+				case Type::WindowCloseRequested:
+					if (caps.native && caps.closeCancellation)
+						return true;
+					break;
+				case Type::WindowFocused:
+				case Type::WindowUnfocused:
+				case Type::WindowPropertiesChanged:
+					if (caps.native)
+						return true;
+					break;
+				case Type::WindowResized:
+					if (caps.native && backend != WindowBackend::Wayland)
+						return true;
+					break;
+				case Type::WindowMoved:
+					if (backend == WindowBackend::Win32 ||
+						backend == WindowBackend::Cocoa ||
+						backend == WindowBackend::X11)
+						return true;
+					break;
+				case Type::WindowScaleChanged:
+					if (caps.scale)
+						return true;
+					break;
+				case Type::KeyPressed:
+				case Type::KeyReleased:
+					if (caps.keyboard)
+						return true;
+					break;
+				case Type::KeyRepeated:
+					if (caps.keyboard && backend != WindowBackend::UIKit)
+						return true;
+					break;
+				case Type::TextInput:
+					if (caps.text)
+						return true;
+					break;
+				case Type::TextCompositionStarted:
+				case Type::TextCompositionUpdated:
+				case Type::TextCompositionEnded:
+				case Type::TextCompositionCancelled:
+					if (caps.composition)
+						return true;
+					break;
+				case Type::MouseMoved:
+				case Type::MouseButtonPressed:
+				case Type::MouseButtonReleased:
+				case Type::MouseScrolled:
+				case Type::MouseEntered:
+				case Type::MouseLeft:
+					if (caps.pointer)
+						return true;
+					break;
+				case Type::TouchStarted:
+				case Type::TouchMoved:
+				case Type::TouchEnded:
+					if (caps.touch)
+						return true;
+					break;
+				case Type::TouchCancelled:
+					if (caps.touch && backend != WindowBackend::X11)
+						return true;
+					break;
+				case Type::ApplicationActivated:
+				case Type::ApplicationDeactivated:
+					if (backend == WindowBackend::Win32 ||
+						backend == WindowBackend::UIKit)
+						return true;
+					break;
+				case Type::ApplicationSuspended:
+				case Type::ApplicationResumed:
+				case Type::ApplicationEnteredBackground:
+				case Type::ApplicationEnteredForeground:
+					if (supports(Capability::ApplicationVisibility) &&
+						caps.hostControlled)
+						return true;
+					break;
+				case Type::ApplicationLowMemory:
+					if (supports(Capability::MemoryPressureNotifications) &&
+						caps.hostControlled)
+						return true;
+					break;
+				case Type::ApplicationQuitRequested:
+					if (backend == WindowBackend::Android)
+						return true;
+					break;
+				case Type::SurfaceResized:
+					if (backend == WindowBackend::Android ||
+						backend == WindowBackend::UIKit)
+						return true;
+					break;
+				case Type::DisplayConfigurationChanged:
+					if (backend == WindowBackend::Win32 ||
+						backend == WindowBackend::Android ||
+						backend == WindowBackend::Web)
+						return true;
+					break;
+				case Type::WindowMinimized:
+					if (backend == WindowBackend::Win32 ||
+						backend == WindowBackend::Cocoa ||
+						backend == WindowBackend::X11)
+						return true;
+					break;
+				case Type::WindowMaximized:
+				case Type::WindowRestored:
+					if (backend == WindowBackend::Win32 ||
+						backend == WindowBackend::Cocoa ||
+						backend == WindowBackend::X11 ||
+						backend == WindowBackend::Wayland)
+						return true;
+					break;
+				case Type::KeyboardLayoutChanged:
+					if (caps.keyboard && (backend == WindowBackend::Win32 ||
+										  backend == WindowBackend::X11 ||
+										  backend == WindowBackend::Wayland))
+						return true;
+					break;
+				case Type::WindowRedrawRequested:
+					if (backend == WindowBackend::Win32 ||
+						backend == WindowBackend::X11 ||
+						backend == WindowBackend::Wayland ||
+						backend == WindowBackend::Android)
+						return true;
+					break;
+				case Type::MouseCaptureLost:
+					if (caps.pointer && (backend == WindowBackend::Win32 ||
+										 backend == WindowBackend::Web))
+						return true;
+					break;
+				default:
+					return false;
+			}
+		}
+		return false;
+	}
+
 } // namespace ladybyte::platform

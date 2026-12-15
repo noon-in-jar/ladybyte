@@ -1,0 +1,42 @@
+#pragma once
+
+#include <detail/surface.h>
+#include <map>
+
+namespace ladybyte::platform {
+	namespace detail {
+		struct EventListener {
+			EventFilter	  filter;
+			EventCallback callback;
+			void		 *userData;
+			bool		  active{true};
+		};
+	} // namespace detail
+
+	struct Context::EventRuntime {
+		// Finite queue. Rejection is surfaced by the next collection call.
+		static bool priority(const Event &event) noexcept {
+			return scope(event) == EventScope::Application ||
+				   event.is<KeyReleased>() || event.is<MouseButtonReleased>() ||
+				   event.is<GamepadButtonReleased>() ||
+				   event.is<GamepadDisconnected>() ||
+				   event.is<TouchCancelled>() || event.is<TouchEnded>() ||
+				   event.is<WindowCloseRequested>() ||
+				   event.is<WindowDestroyed>() ||
+				   event.is<SurfaceDestroyed>() ||
+				   event.is<DisplayDisconnected>() ||
+				   event.is<DeviceDisconnected>() ||
+				   event.is<SystemSuspending>() || event.is<SystemResumed>();
+		}
+		EventQueue						queue{65536, 4096, priority};
+		std::shared_ptr<detail::Waiter> waiter;
+		std::shared_ptr<void>			nativeEvents;
+		std::map<WindowId, Window *>	windows;
+		std::vector<std::shared_ptr<detail::EventListener>> listeners;
+		WindowId											lastRegistration{};
+		u64													reportedDrops{};
+		EventDispatchMode mode{EventDispatchMode::Manual};
+		bool			  dispatching{};
+		bool			  collecting{};
+	};
+} // namespace ladybyte::platform

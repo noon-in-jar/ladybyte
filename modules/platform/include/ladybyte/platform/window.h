@@ -205,6 +205,150 @@ namespace ladybyte::platform {
 		struct Surface;
 	}
 
+	/// @brief Last dispatched logical geometry, framebuffer pixels and window
+	/// flags.
+	struct WindowState {
+		/// @brief Logical client width.
+		int width{};
+		/// @brief Logical client height.
+		int height{};
+		/// @brief Framebuffer width in pixels.
+		int pixelWidth{};
+		/// @brief Framebuffer height in pixels.
+		int pixelHeight{};
+		/// @brief Horizontal window position.
+		int x{};
+		/// @brief Vertical window position.
+		int y{};
+		/// @brief Reported framebuffer pixels per logical unit.
+		core::f64 scale{1};
+		/// @brief Window has input focus.
+		bool focused{};
+		/// @brief A presentation surface exists.
+		bool surface{};
+		/// @brief Window is minimized.
+		bool minimized{};
+		/// @brief Window is maximized.
+		bool maximized{};
+
+		/// @brief Application foreground state, initially true.
+		bool foreground = true;
+		/// @brief Last reported fullscreen state.
+		bool fullscreen{};
+		/// @brief Whether native resizing is enabled. Initially inferred for
+		/// desktop backends.
+		bool resizable{};
+		/// @brief Whether native decorations are enabled. Initially inferred
+		/// for desktop backends.
+		bool decorated{};
+		/// @brief Last reported occlusion state.
+		bool occluded{};
+		/// @brief Last reported topmost state.
+		bool alwaysOnTop{};
+		/// @brief Last reported transparency state.
+		bool transparent{};
+		/// @brief Last reported native visibility before foreground and
+		/// minimization checks.
+		bool visible{};
+		/// @brief Pointer is inside the client area according to enter and
+		/// leave events.
+		bool hovered{};
+		/// @brief Last reported window activation, also updated by focus
+		/// transitions.
+		bool active{};
+		/// @brief Last reported modality.
+		bool modal{};
+		/// @brief A consumed close request is awaiting a decision.
+		bool closeRequested{};
+		/// @brief Framebuffer pixels per horizontal logical unit.
+		core::f64 scaleX{1};
+		/// @brief Framebuffer pixels per vertical logical unit.
+		core::f64 scaleY{1};
+		/// @brief Last reported display identity, zero when unknown.
+		DisplayId displayId{};
+		/// @brief Last reported safe-area insets in logical units.
+		Insets safeArea{};
+		/// @brief Increments each time a surface becomes available for this
+		/// window.
+		core::u64 surfaceGeneration{};
+
+		/// @brief Apply one already-routed window event to this snapshot.
+		/// @param event Event whose window identity was resolved by the caller.
+		void apply(const Event &event) noexcept;
+
+		/// @return The current value of the focused flag.
+		bool is_focused() const noexcept {
+			return focused;
+		}
+		/// @return The current value of the surface flag.
+		bool is_surface_available() const noexcept {
+			return surface;
+		}
+		/// @return The current value of the minimized flag.
+		bool is_minimized() const noexcept {
+			return minimized;
+		}
+		/// @return The current value of the maximized flag.
+		bool is_maximized() const noexcept {
+			return maximized;
+		}
+		/// @return True when visible, in the foreground and outside the
+		/// minimized state.
+		bool is_visible() const noexcept {
+			return visible && foreground && !minimized;
+		}
+		/// @return The current value of the fullscreen flag.
+		bool is_fullscreen() const noexcept {
+			return fullscreen;
+		}
+		/// @return The current value of the resizable flag.
+		bool is_resizable() const noexcept {
+			return resizable;
+		}
+		/// @brief Compatibility spelling of is_resizable().
+		/// @return The current value of the resizable flag.
+		bool is_resizeable() const noexcept {
+			return is_resizable();
+		}
+		/// @return The current value of the decorated flag.
+		bool is_decorated() const noexcept {
+			return decorated;
+		}
+		/// @return The current value of the occluded flag.
+		bool is_occluded() const noexcept {
+			return occluded;
+		}
+		/// @return The current value of the alwaysOnTop flag.
+		bool is_always_on_top() const noexcept {
+			return alwaysOnTop;
+		}
+		/// @brief Compatibility spelling of is_always_on_top().
+		/// @return The current value of the alwaysOnTop flag.
+		bool is_alwaysOnTop() const noexcept {
+			return is_always_on_top();
+		}
+		/// @return The current value of the hovered flag.
+		bool is_hovered() const noexcept {
+			return hovered;
+		}
+		/// @return The current value of the active flag.
+		bool is_active() const noexcept {
+			return active;
+		}
+		/// @return The current value of the modal flag.
+		bool is_modal() const noexcept {
+			return modal;
+		}
+		/// @return The current value of the closeRequested flag.
+		bool is_close_requested() const noexcept {
+			return closeRequested;
+		}
+		/// @return The current value of the transparent flag.
+		bool is_transparent() const noexcept {
+			return transparent;
+		}
+	};
+
 	/// @brief Owns a window. Create, poll and destroy on the main thread.
 	class Window final {
 	  public:
@@ -289,15 +433,18 @@ namespace ladybyte::platform {
 		/// @brief Window handles cannot be reassigned.
 		Window &operator=(const Window &) = delete;
 
-		/// @brief Create or attach to a surface. An existing window is left
-		/// unchanged.
+		/// @brief Create or attach a surface to the Context event stream.
+		/// @details Native close requests can be resolved through
+		/// resolveCloseRequest() after consuming Context events.
 		/// @param config Settings copied or consumed during this call.
 		/// @return False for invalid settings, an occupied window or
 		/// unavailable backend.
 		[[nodiscard]] bool open(const WindowConfig &config = {});
 
-		/// @brief Pump pending desktop events. Hosted platforms use their own
-		/// event loop.
+		/// @brief Pump the Context for legacy standalone callers.
+		/// @details This helper accepts a pending close on this window when
+		/// opened with the Context stream. Use Context::pollEvents() for
+		/// explicit close decisions.
 		/// @return False when closed, disconnected or asked to close.
 		[[nodiscard]] bool poll();
 
@@ -321,6 +468,8 @@ namespace ladybyte::platform {
 		/// @return Live capability flags, or empty flags for a closed window.
 		PlatformCapabilities features() const;
 		/// @brief Register a weak redraw callback if the current slot is free.
+		/// @details Explicit redraw requests invoke this callback. Native
+		/// invalidation of a Context window can publish WindowRedrawRequested.
 		/// @param callback Weak reference to a caller-owned callback.
 		/// @return True when an open window accepted the registration.
 		bool onRedraw(std::weak_ptr<std::function<void()>> callback);
@@ -332,8 +481,19 @@ namespace ladybyte::platform {
 		/// @param accept True to close the window, false to keep it open.
 		void resolveCloseRequest(bool accept);
 
+		/// @return The open window's event identity or zero after close.
+		[[nodiscard]] WindowId id() const noexcept;
+		/// @return State consumed through Context. Query on the event thread.
+		[[nodiscard]] const WindowState &state() const noexcept {
+			return state_;
+		}
+
 	  private:
+		friend class Context;
 		friend class EventWaiter;
+		bool					openSurface(const WindowConfig &config);
+		WindowId				registration_{};
+		WindowState				state_;
 		Context &context_;
 		detail::ContextBorrower borrower_{context_};
 		bool create(const WindowConfig &config);

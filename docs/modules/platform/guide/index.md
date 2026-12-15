@@ -11,6 +11,7 @@ execution
 windows
 window-state
 multi-window
+event-loop
 events
 event-dispatching
 keyboard

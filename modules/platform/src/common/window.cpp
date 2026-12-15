@@ -1,7 +1,8 @@
+#include <array>
 #include <cstdlib>
 #include <cstring>
+#include <detail/event_runtime.h>
 #include <detail/linux/connection.h>
-#include <detail/surface.h>
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/log_id.h>
 #include <ladybyte/core/types.h>
@@ -29,6 +30,19 @@ namespace ladybyte::platform {
 	} // namespace
 #endif
 
+	void detail::Surface::notifyRedraw() noexcept {
+		try {
+			if (context)
+				emit(WindowRedrawRequested{});
+			else
+				requestRedraw();
+		} catch (...) {
+			using namespace core::io::logging;
+			getLogger("Ladybyte")
+				.log(LogLevel::Error, "Native redraw callback failed");
+		}
+	}
+
 	Window::Window(Context &context) : context_(context) {}
 	PlatformCapabilities Window::features() const {
 		return context_.is_main_thread() && surface_ ? surface_->features()
@@ -48,8 +62,10 @@ namespace ladybyte::platform {
 			return;
 		if (accept)
 			close();
-		else
+		else {
 			surface_->closeRequested = false;
+			state_.closeRequested	 = false;
+		}
 	}
 
 	struct EventWaiter::Bridge final : WakeTarget {
@@ -92,14 +108,22 @@ namespace ladybyte::platform {
 	bool EventWaiter::wait(Nanoseconds timeout, std::span<Window *const> windows) {
 		if (!waiter_ || !context_.is_main_thread())
 			return false;
-		std::vector<detail::Surface *> surfaces;
-		surfaces.reserve(windows.size());
-		for (auto *window : windows) {
-			if (!window || !window->surface_ || window->surface_->sink != &queue_)
+		std::array<detail::LinuxConnection *, 2> connections{};
+		core::Size								 count{};
+		for (auto *window: windows) {
+			if (!window || &window->context_ != &context_ ||
+				!window->surface_ || window->surface_->sink != &queue_)
 				return false;
-			surfaces.push_back(window->surface_.get());
+			auto	  *connection = window->surface_->connection();
+			const auto known	  = std::span(connections).first(count);
+			if (connection && std::find(known.begin(), known.end(),
+										connection) == known.end())
+				connections[count++] = connection;
 		}
-		return !queue_.empty() || queue_.closed() || waiter_->native->wait(timeout, surfaces);
+		return !queue_.empty() || queue_.closed() ||
+			   waiter_->native->wait(timeout,
+									 std::span(connections).first(count)) !=
+				   EventLoopResult::Failed;
 	}
 
 	struct FrameDriver::Registration final : FrameDriver {
@@ -171,7 +195,7 @@ namespace ladybyte::platform {
 	}
 	bool Window::open(const WindowConfig &config, EventQueue &sink,
 						WindowId id) {
-		if (!open(config)) {
+		if (!openSurface(config)) {
 			core::io::logging::getLogger("Ladybyte")
 				.log(core::io::logging::LogLevel::Error,
 					 "Window backend initialization failed");
@@ -191,9 +215,41 @@ namespace ladybyte::platform {
 	}
 
 	bool Window::open(const WindowConfig &config) {
+		if (!openSurface(config))
+			return false;
+		auto &s	  = *surface_;
+		s.context = &context_;
+		s.sink	  = &context_.events_->queue;
+		s.id	  = registration_;
+		s.emit(WindowCreated{config.width, config.height});
+		if (s.backend == WindowBackend::Headless)
+			s.emit(FramebufferResized{config.width, config.height});
+		if (s.available())
+			s.emit(SurfaceCreated{});
+		s.attached();
+		return true;
+	}
+
+	bool Window::openSurface(const WindowConfig &config) {
 		if (!context_.is_initialized() || !context_.is_main_thread() ||
 			!create(config))
 			return false;
+		auto &runtime = *context_.events_;
+		// Only the active Context can allocate identities. Its process slot
+		// orders allocations across successive Context lifetimes.
+		static WindowId lastId{};
+		if (lastId == std::numeric_limits<WindowId>::max()) {
+			surface_.reset();
+			return false;
+		}
+		try {
+			runtime.windows.emplace(lastId + 1, this);
+		} catch (const std::bad_alloc &) {
+			surface_.reset();
+			return false;
+		}
+		registration_ = runtime.lastRegistration = ++lastId;
+		state_									 = {};
 		++context_.resources;
 		return true;
 	}
@@ -274,7 +330,10 @@ namespace ladybyte::platform {
 	bool Window::poll() {
 		if (!context_.is_main_thread())
 			return false;
-		if (surface_ && !surface_->poll())
+		if (!surface_)
+			return false;
+		(void) context_.pollEvents();
+		if (surface_ && surface_->context && surface_->closeRequested)
 			close();
 		return surface_ != nullptr;
 	}
@@ -292,6 +351,8 @@ namespace ladybyte::platform {
 			core::io::logging::logId(core::io::logging::LogLevel::Info,
 									 "Closed window ", surface_->id);
 		}
+		context_.events_->windows.erase(registration_);
+		registration_ = 0;
 		surface_.reset();
 		--context_.resources;
 	}
@@ -385,17 +446,13 @@ namespace ladybyte::platform {
 				return {};
 		}
 	}
-#ifndef LADYBYTE_HOSTED
+#if !defined(LADYBYTE_HOSTED) || defined(LADYBYTE_HEADLESS_ONLY)
 	std::unique_ptr<FrameDriver>
 	detail::schedule(std::function<bool()>) {
 		return {};
 	}
-#else
-	std::shared_ptr<detail::Waiter> detail::createWaiter() {
-		return {};
-	}
 #endif
-#if defined(LADYBYTE_HEADLESS_ONLY)
+#if defined(LADYBYTE_HEADLESS_ONLY) || defined(LADYBYTE_HOSTED)
 	std::shared_ptr<detail::Waiter> detail::createWaiter() {
 		return {};
 	}

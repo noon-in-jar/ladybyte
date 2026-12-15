@@ -285,19 +285,26 @@ namespace ladybyte::platform::detail {
 						 atStart:NO];
 			}
 		}
-		bool wait(Nanoseconds timeout, std::span<Surface *>) override {
+		EventLoopResult wait(Nanoseconds timeout,
+							 std::span<LinuxConnection *>) override {
 			@autoreleasepool {
 				if (pending.exchange(false))
-					return true;
-				NSDate *until = [NSDate
-					dateWithTimeIntervalSinceNow:core::time::Seconds(
-													 timeout)
-													 .count()];
-				[NSApp nextEventMatchingMask:NSEventMaskAny
-								   untilDate:until
-									  inMode:NSDefaultRunLoopMode
-									 dequeue:NO];
-				return true;
+					return EventLoopResult::Succeeded;
+				NSDate *until =
+					timeout == Nanoseconds::max()
+						? [NSDate distantFuture]
+						: [NSDate
+							  dateWithTimeIntervalSinceNow:core::time::Seconds(
+															   timeout)
+															   .count()];
+				NSEvent *event =
+					[NSApp nextEventMatchingMask:NSEventMaskAny
+									   untilDate:until
+										  inMode:NSDefaultRunLoopMode
+										 dequeue:NO];
+				return pending.exchange(false) || event
+						   ? EventLoopResult::Succeeded
+						   : EventLoopResult::TimedOut;
 			}
 		}
 	};
@@ -390,17 +397,18 @@ namespace ladybyte::platform::detail {
 				[view properties];
 				if (window.keyWindow)
 					emit(WindowFocused{});
-				if (NSApp.active)
+				if (!context && NSApp.active)
 					emit(ApplicationActivated{});
 				for (NSString *name in @[
 						 NSApplicationDidBecomeActiveNotification,
 						 NSApplicationDidResignActiveNotification
 					 ])
-					[NSNotificationCenter.defaultCenter
-						addObserver:view
-						   selector:@selector(activation:)
-							   name:name
-							 object:NSApp];
+					if (!context)
+						[NSNotificationCenter.defaultCenter
+							addObserver:view
+							   selector:@selector(activation:)
+								   name:name
+								 object:NSApp];
 			}
 		}
 		CALayer		*frameLayer = nil;
@@ -441,20 +449,74 @@ namespace ladybyte::platform::detail {
 							: Presentation::unavailable;
 			}
 		}
-		bool poll() override {
-			@autoreleasepool {
-				while (NSEvent *event =
-						   [NSApp nextEventMatchingMask:NSEventMaskAny
-											  untilDate:nil
-												 inMode:NSDefaultRunLoopMode
-												dequeue:YES]) {
-					[NSApp sendEvent:event];
-				}
-				[NSApp updateWindows];
-				return hiddenByCommand || window.visible || window.miniaturized || NSApp.hidden;
-			}
+		bool maintain() override {
+			return hiddenByCommand || window.visible || window.miniaturized ||
+				   NSApp.hidden;
 		}
 	};
+	bool pollDesktop() {
+		@autoreleasepool {
+			if (NSApp.running)
+				return false;
+			while (NSEvent *event =
+					   [NSApp nextEventMatchingMask:NSEventMaskAny
+										  untilDate:nil
+											 inMode:NSDefaultRunLoopMode
+											dequeue:YES])
+				[NSApp sendEvent:event];
+			[NSApp updateWindows];
+		}
+		return false;
+	}
+	bool desktopLoopManaged() noexcept {
+		return NSApp.running;
+	}
+
+	struct ApplicationObservers {
+		id activated   = nil;
+		id deactivated = nil;
+		id display	   = nil;
+		~ApplicationObservers() {
+			if (activated)
+				[NSNotificationCenter.defaultCenter removeObserver:activated];
+			if (deactivated)
+				[NSNotificationCenter.defaultCenter removeObserver:deactivated];
+			if (display)
+				[NSNotificationCenter.defaultCenter removeObserver:display];
+		}
+	};
+
+	std::shared_ptr<void> installDesktopEvents(EventQueue &queue) {
+		@autoreleasepool {
+			auto  observers		   = std::make_shared<ApplicationObservers>();
+			auto *sink			   = &queue;
+			auto *center		   = NSNotificationCenter.defaultCenter;
+			observers->activated   = [center
+				addObserverForName:NSApplicationDidBecomeActiveNotification
+							object:NSApp
+							 queue:nil
+						usingBlock:^(NSNotification *) {
+						  sink->publish({ApplicationActivated{}});
+						}];
+			observers->deactivated = [center
+				addObserverForName:NSApplicationDidResignActiveNotification
+							object:NSApp
+							 queue:nil
+						usingBlock:^(NSNotification *) {
+						  sink->publish({ApplicationDeactivated{}});
+						}];
+			observers->display	   = [center
+				addObserverForName:
+					NSApplicationDidChangeScreenParametersNotification
+							object:NSApp
+							 queue:nil
+						usingBlock:^(NSNotification *) {
+						  sink->publish({DisplayConfigurationChanged{}});
+						}];
+			return observers;
+		}
+	}
+
 	bool initializeBackend() noexcept {
 		@autoreleasepool {
 			if (!NSApp) {

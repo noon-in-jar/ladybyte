@@ -327,12 +327,11 @@ namespace ladybyte::platform::detail {
 			return connection_.flush() ? Presentation::presented
 									   : Presentation::failed;
 		}
-		bool poll() override {
-			if (!connection_.poll() || closed)
-				return false;
-			if (std::exchange(redrawPending, false))
-				requestRedraw();
-			return true;
+		bool maintain() override {
+			return !closed && !connection_.lost;
+		}
+		bool takeRedraw() override {
+			return std::exchange(redrawPending, false);
 		}
 	};
 
@@ -443,18 +442,16 @@ namespace ladybyte::platform::detail {
 			return;
 		wl_output_add_listener(output->handle, &listener, output.get());
 		outputs.emplace(name, std::move(output));
-		for (auto *window: windows)
-			window->emit(DisplayConnected{name});
+		publish(DisplayConnected{name});
 	}
 
 	void WaylandConnection::removeOutput(uint32_t name) {
 		auto output = outputs.extract(name);
 		if (output.empty())
 			return;
-		for (auto *window: windows) {
-			window->emit(DisplayDisconnected{name});
+		publish(DisplayDisconnected{name});
+		for (auto *window: windows)
 			window->entered(output.mapped()->handle, false);
-		}
 	}
 
 	void WaylandConnection::updateOutput(const Output &output) {
@@ -491,8 +488,9 @@ namespace ladybyte::platform::detail {
 		readPrepared = wl_display_prepare_read(display) == 0;
 		if (!readPrepared)
 			timeout = Nanoseconds{};
-		timeout = std::min(timeout,
-						   std::max(Nanoseconds{}, seat->next - eventTime()));
+		if (seat->next != Nanoseconds::max())
+			timeout = std::min(
+				timeout, std::max(Nanoseconds{}, seat->next - eventTime()));
 		if (wl_display_flush(display) >= 0)
 			return POLLIN;
 		if (errno == EAGAIN)

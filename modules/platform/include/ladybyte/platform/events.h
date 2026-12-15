@@ -42,7 +42,7 @@ namespace ladybyte::platform {
 		f64 bottom{};
 	};
 
-	/// @brief Input source within a window. Zero is also the default keyboard.
+	/// @brief Input source identity. Zero denotes an unspecified source.
 	using DeviceId = u64;
 
 	/// @brief Routing group derived from the active payload type.
@@ -502,10 +502,18 @@ namespace ladybyte::platform {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+	/// @brief Severity supplied by a native memory-pressure source.
+	enum class MemoryPressureLevel : core::u8 {
+		Unknown,  ///< The host supplied no severity.
+		Warning,  ///< The host asks applications to reduce cached memory.
+		Critical, ///< The host reported critical memory pressure.
+	};
 	/// @brief The host requested that applications reduce memory use.
 	struct ApplicationLowMemory {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
+		/// @brief Memory pressure level reported by the host.
+		MemoryPressureLevel level{};
 	};
 	/// @brief A presentation surface became available for a window.
 	struct SurfaceCreated {
@@ -554,15 +562,168 @@ namespace ladybyte::platform {
 		/// @brief Host identifier of the affected display.
 		u64 display{};
 	};
+	/// @brief Application appearance preference reported by the host.
+	enum class SystemTheme : core::u8 {
+		Unknown, ///< The preference was unavailable.
+		Light,	 ///< The host prefers a light appearance.
+		Dark,	 ///< The host prefers a dark appearance.
+	};
 	/// @brief System appearance changed. Refresh theme-dependent resources.
 	struct ThemeChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
+		/// @brief Preference reported before this change.
+		SystemTheme previousTheme{};
+		/// @brief Preference reported after this change.
+		SystemTheme theme{};
 	};
 	/// @brief The host reported a change in power state.
 	struct PowerStateChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
+	};
+
+	/// @brief The host is preparing to suspend the application.
+	struct ApplicationSuspending {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Application;
+	};
+	/// @brief A pen moved within the input target.
+	struct PenMoved {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Mouse;
+		/// @brief Position in logical client units.
+		Point position{};
+		/// @brief Normalized pressure, where available.
+		f32 pressure{};
+	};
+	/// @brief A pen began contact with the input surface.
+	struct PenPressed {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Mouse;
+		/// @brief Position in logical client units.
+		Point position{};
+		/// @brief Normalized pressure, where available.
+		f32 pressure{};
+	};
+	/// @brief A pen ended contact with the input surface.
+	struct PenReleased {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Mouse;
+		/// @brief Position in logical client units.
+		Point position{};
+	};
+	/// @brief A pen entered the digitizer detection range.
+	struct PenProximityEntered {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Mouse;
+	};
+	/// @brief A pen left the digitizer detection range.
+	struct PenProximityLeft {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Mouse;
+	};
+	/// @brief The host changed the orientation of a display.
+	struct DisplayOrientationChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+		/// @brief Identity of the affected display.
+		DisplayId display{};
+		/// @brief Clockwise rotation in degrees from the natural orientation.
+		std::optional<int> rotationDegrees;
+	};
+	/// @brief Host classification of an independently identified input device.
+	enum class DeviceType : core::u8 {
+		Unknown,  ///< The host supplied no known device classification.
+		Keyboard, ///< The device provides keyboard input.
+		Mouse,	  ///< The device provides mouse input.
+		Touch,	  ///< The device provides touchscreen or touchpad input.
+		Pen,	  ///< The device provides stylus input.
+		Gamepad,  ///< The device provides game controller input.
+	};
+	/// @brief An independently identified input device became available.
+	/// @details The affected device is identified by EventMetadata::device.
+	struct DeviceConnected {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+		/// @brief Classification supplied by the host.
+		DeviceType deviceType{};
+	};
+	/// @brief An independently identified input device was removed.
+	/// @details The affected device is identified by EventMetadata::device.
+	struct DeviceDisconnected {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+		/// @brief Classification supplied by the host.
+		DeviceType deviceType{};
+	};
+	/// @brief An independently identified input device changed configuration.
+	/// @details The affected device is identified by EventMetadata::device.
+	struct DeviceChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+		/// @brief Classification supplied by the host.
+		DeviceType deviceType{};
+	};
+	/// @brief The host changed its locale configuration.
+	struct SystemLocaleChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+	/// @brief The host changed platform settings.
+	struct SystemSettingsChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+	/// @brief The host changed accessibility settings.
+	struct SystemAccessibilityChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+	/// @brief The host changed the wall clock or its configuration.
+	struct SystemTimeChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+	/// @brief The host switched its power source.
+	struct PowerSourceChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+	/// @brief The host is preparing to suspend the system.
+	struct SystemSuspending {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+	/// @brief The host has resumed system execution.
+	struct SystemResumed {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+	/// @brief The host requested that files be opened.
+	struct FileOpenRequested {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Application;
+		/// @brief Owned paths supplied by the host.
+		std::vector<std::string> paths{};
+	};
+	/// @brief The host requested that a URL be opened.
+	struct UrlOpenRequested {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Application;
+		/// @brief Owned URL supplied by the host.
+		std::string url{};
+	};
+	/// @brief The host reported a change to the clipboard.
+	struct ClipboardChanged {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::System;
+	};
+
+	/// @brief The host invalidated a window and requested repaint.
+	struct WindowRedrawRequested {
+		/// @brief Routing group used by category filters.
+		static constexpr Category category = Category::Window;
 	};
 
 	/// @brief Owning variant of supported native and application payloads.
@@ -582,7 +743,185 @@ namespace ladybyte::platform {
 		ApplicationEnteredForeground, ApplicationLowMemory, SurfaceCreated,
 		SurfaceDestroyed, SurfaceResized, FilesDropped, DisplayConnected,
 		DisplayDisconnected, DisplayConfigurationChanged, ThemeChanged,
-		PowerStateChanged, WindowPropertiesChanged>;
+		PowerStateChanged, WindowPropertiesChanged, ApplicationSuspending,
+		PenMoved, PenPressed, PenReleased, PenProximityEntered,
+		PenProximityLeft, DisplayOrientationChanged, DeviceConnected,
+		DeviceDisconnected, DeviceChanged, SystemLocaleChanged,
+		SystemSettingsChanged, SystemAccessibilityChanged, SystemTimeChanged,
+		PowerSourceChanged, SystemSuspending, SystemResumed, FileOpenRequested,
+		UrlOpenRequested, ClipboardChanged, WindowRedrawRequested>;
+	/// @brief Primary routing destination, independent of the payload category.
+	enum class EventScope : core::u8 {
+		Platform,	 ///< Host-wide notifications and changes.
+		Application, ///< Application lifecycle transitions and requests.
+		Window,		 ///< A specific platform window or its input target.
+		Device,		 ///< An independently identified input device.
+	};
+
+	/// @brief Event kind derived from the active payload. Values are stable
+	/// when new payload alternatives are appended.
+	enum class EventType : core::u16 {
+		/// @brief Empty or invalid event payload.
+		Unknown,
+		/// @brief Event carrying a WindowCreated payload.
+		WindowCreated,
+		/// @brief Event carrying a WindowDestroyed payload.
+		WindowDestroyed,
+		/// @brief Event carrying a WindowCloseRequested payload.
+		WindowCloseRequested,
+		/// @brief Event carrying a WindowResized payload.
+		WindowResized,
+		/// @brief Event carrying a WindowMoved payload.
+		WindowMoved,
+		/// @brief Event carrying a WindowFocused payload.
+		WindowFocused,
+		/// @brief Event carrying a WindowUnfocused payload.
+		WindowUnfocused,
+		/// @brief Event carrying a WindowMinimized payload.
+		WindowMinimized,
+		/// @brief Event carrying a WindowMaximized payload.
+		WindowMaximized,
+		/// @brief Event carrying a WindowRestored payload.
+		WindowRestored,
+		/// @brief Event carrying a WindowScaleChanged payload.
+		WindowScaleChanged,
+		/// @brief Event carrying a FramebufferResized payload.
+		FramebufferResized,
+		/// @brief Event carrying a KeyPressed payload.
+		KeyPressed,
+		/// @brief Event carrying a KeyReleased payload.
+		KeyReleased,
+		/// @brief Event carrying a KeyRepeated payload.
+		KeyRepeated,
+		/// @brief Event carrying a KeyboardLayoutChanged payload.
+		KeyboardLayoutChanged,
+		/// @brief Event carrying a MouseButtonPressed payload.
+		MouseButtonPressed,
+		/// @brief Event carrying a MouseButtonReleased payload.
+		MouseButtonReleased,
+		/// @brief Event carrying a MouseMoved payload.
+		MouseMoved,
+		/// @brief Event carrying a MouseScrolled payload.
+		MouseScrolled,
+		/// @brief Event carrying a MouseEntered payload.
+		MouseEntered,
+		/// @brief Event carrying a MouseLeft payload.
+		MouseLeft,
+		/// @brief Event carrying a MouseCaptureLost payload.
+		MouseCaptureLost,
+		/// @brief Event carrying a TouchStarted payload.
+		TouchStarted,
+		/// @brief Event carrying a TouchMoved payload.
+		TouchMoved,
+		/// @brief Event carrying a TouchEnded payload.
+		TouchEnded,
+		/// @brief Event carrying a TouchCancelled payload.
+		TouchCancelled,
+		/// @brief Event carrying a GamepadConnected payload.
+		GamepadConnected,
+		/// @brief Event carrying a GamepadDisconnected payload.
+		GamepadDisconnected,
+		/// @brief Event carrying a GamepadButtonPressed payload.
+		GamepadButtonPressed,
+		/// @brief Event carrying a GamepadButtonReleased payload.
+		GamepadButtonReleased,
+		/// @brief Event carrying a GamepadAxisChanged payload.
+		GamepadAxisChanged,
+		/// @brief Event carrying a TextInput payload.
+		TextInput,
+		/// @brief Event carrying a TextCompositionStarted payload.
+		TextCompositionStarted,
+		/// @brief Event carrying a TextCompositionUpdated payload.
+		TextCompositionUpdated,
+		/// @brief Event carrying a TextCompositionEnded payload.
+		TextCompositionEnded,
+		/// @brief Event carrying a TextCompositionCancelled payload.
+		TextCompositionCancelled,
+		/// @brief Event carrying a ApplicationStarted payload.
+		ApplicationStarted,
+		/// @brief Event carrying a ApplicationQuitRequested payload.
+		ApplicationQuitRequested,
+		/// @brief Event carrying a ApplicationActivated payload.
+		ApplicationActivated,
+		/// @brief Event carrying a ApplicationDeactivated payload.
+		ApplicationDeactivated,
+		/// @brief Event carrying a ApplicationSuspended payload.
+		ApplicationSuspended,
+		/// @brief Event carrying a ApplicationResumed payload.
+		ApplicationResumed,
+		/// @brief Event carrying a ApplicationEnteredBackground payload.
+		ApplicationEnteredBackground,
+		/// @brief Event carrying a ApplicationEnteredForeground payload.
+		ApplicationEnteredForeground,
+		/// @brief Event carrying a ApplicationLowMemory payload.
+		ApplicationLowMemory,
+		/// @brief Event carrying a SurfaceCreated payload.
+		SurfaceCreated,
+		/// @brief Event carrying a SurfaceDestroyed payload.
+		SurfaceDestroyed,
+		/// @brief Event carrying a SurfaceResized payload.
+		SurfaceResized,
+		/// @brief Event carrying a FilesDropped payload.
+		FilesDropped,
+		/// @brief Event carrying a DisplayConnected payload.
+		DisplayConnected,
+		/// @brief Event carrying a DisplayDisconnected payload.
+		DisplayDisconnected,
+		/// @brief Event carrying a DisplayConfigurationChanged payload.
+		DisplayConfigurationChanged,
+		/// @brief Event carrying a ThemeChanged payload.
+		ThemeChanged,
+		/// @brief Event carrying a PowerStateChanged payload.
+		PowerStateChanged,
+		/// @brief Event carrying a WindowPropertiesChanged payload.
+		WindowPropertiesChanged,
+		/// @brief Event carrying a ApplicationSuspending payload.
+		ApplicationSuspending,
+		/// @brief Event carrying a PenMoved payload.
+		PenMoved,
+		/// @brief Event carrying a PenPressed payload.
+		PenPressed,
+		/// @brief Event carrying a PenReleased payload.
+		PenReleased,
+		/// @brief Event carrying a PenProximityEntered payload.
+		PenProximityEntered,
+		/// @brief Event carrying a PenProximityLeft payload.
+		PenProximityLeft,
+		/// @brief Event carrying a DisplayOrientationChanged payload.
+		DisplayOrientationChanged,
+		/// @brief Event carrying a DeviceConnected payload.
+		DeviceConnected,
+		/// @brief Event carrying a DeviceDisconnected payload.
+		DeviceDisconnected,
+		/// @brief Event carrying a DeviceChanged payload.
+		DeviceChanged,
+		/// @brief Event carrying a SystemLocaleChanged payload.
+		SystemLocaleChanged,
+		/// @brief Event carrying a SystemSettingsChanged payload.
+		SystemSettingsChanged,
+		/// @brief Event carrying a SystemAccessibilityChanged payload.
+		SystemAccessibilityChanged,
+		/// @brief Event carrying a SystemTimeChanged payload.
+		SystemTimeChanged,
+		/// @brief Event carrying a PowerSourceChanged payload.
+		PowerSourceChanged,
+		/// @brief Event carrying a SystemSuspending payload.
+		SystemSuspending,
+		/// @brief Event carrying a SystemResumed payload.
+		SystemResumed,
+		/// @brief Event carrying a FileOpenRequested payload.
+		FileOpenRequested,
+		/// @brief Event carrying a UrlOpenRequested payload.
+		UrlOpenRequested,
+		/// @brief Event carrying a ClipboardChanged payload.
+		ClipboardChanged,
+		/// @brief Event carrying a WindowRedrawRequested payload.
+		WindowRedrawRequested,
+	};
+
+	static_assert(static_cast<core::u16>(EventType::WindowRedrawRequested) ==
+				  std::variant_size_v<Payload>);
+
 	/// @brief Routing identities and publication metadata for native events.
 	struct EventMetadata {
 		/// @brief Target window, with zero used for application-wide events.
@@ -591,7 +930,8 @@ namespace ladybyte::platform {
 		DeviceId			  device{};
 		/// @brief True when the publisher marks the event as synthetic.
 		bool				  synthetic{};
-		/// @brief Monotonic time. The queue fills in a default timestamp on publication.
+		/// @brief Monotonic Core steady-clock time, stamped on publication when
+		/// unset.
 		core::time::TimePoint timestamp{};
 		/// @brief Queue sequence number assigned at publication.
 		u64					  sequence{};
@@ -608,6 +948,35 @@ namespace ladybyte::platform {
 	inline Category category(const Event &event) {
 		return std::visit([](const auto &payload) { return payload.category; },
 						  event.payload);
+	}
+
+	/// @brief Get the kind corresponding to an event's owning payload.
+	/// @param event An owning event envelope.
+	/// @return The normalized event kind.
+	inline EventType type(const Event &event) noexcept {
+		return event.payload.valueless_by_exception()
+				   ? EventType::Unknown
+				   : static_cast<EventType>(event.payload.index() + 1);
+	}
+
+	/// @brief Get the primary routing destination for an event.
+	/// @param event An owning event envelope.
+	/// @return The event's primary routing scope.
+	inline EventScope scope(const Event &event) noexcept {
+		if (event.payload.valueless_by_exception())
+			return EventScope::Platform;
+		const auto group = category(event);
+		if (group == Category::Application)
+			return EventScope::Application;
+		if (group == Category::Gamepad || event.is<DeviceConnected>() ||
+			event.is<DeviceDisconnected>() || event.is<DeviceChanged>())
+			return EventScope::Device;
+		if (group == Category::System && !event.is<FilesDropped>())
+			return EventScope::Platform;
+		if (event.metadata.window)
+			return EventScope::Window;
+		return event.metadata.device ? EventScope::Device
+									 : EventScope::Platform;
 	}
 
 	/// @brief Combine compatible motion, resize and scroll samples.

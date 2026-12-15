@@ -27,6 +27,7 @@ envelopes, including source IDs, sequence numbers and synthetic flags.
 ```{toctree}
 :maxdepth: 1
 
+loop
 queue
 dispatcher
 keyboard
@@ -38,6 +39,7 @@ surface
 touch
 text
 system
+additional
 ```
 
 ## `Category`
@@ -81,4 +83,19 @@ Header `<ladybyte/platform/events.h>`.
 Header `<ladybyte/platform/events.h>`.
 
 ```{doxygenfunction} ladybyte::platform::eventTime
+```
+
+
+## Routing and event identity
+
+```{doxygenenum} ladybyte::platform::EventScope
+```
+
+```{doxygenenum} ladybyte::platform::EventType
+```
+
+```{doxygenfunction} ladybyte::platform::scope
+```
+
+```{doxygenfunction} ladybyte::platform::type
 ```

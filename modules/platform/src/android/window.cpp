@@ -97,7 +97,7 @@ namespace ladybyte::platform::detail {
 					   ? Presentation::failed
 					   : Presentation::presented;
 		}
-		bool poll() override {
+		bool maintain() override {
 			return activity || (window && ANativeWindow_getWidth(window) > 0 &&
 								ANativeWindow_getHeight(window) > 0);
 		}
@@ -213,7 +213,7 @@ namespace ladybyte::platform::detail {
 			};
 			c.onNativeWindowRedrawNeeded = [](ANativeActivity *a,
 											  ANativeWindow *) {
-				from(a).requestRedraw();
+				from(a).notifyRedraw();
 			};
 			c.onNativeWindowResized = [](ANativeActivity *a, ANativeWindow *) {
 				from(a).resize();

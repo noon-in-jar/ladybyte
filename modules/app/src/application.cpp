@@ -157,65 +157,8 @@ namespace ladybyte::app {
 		}
 		if (e.get<WindowDestroyed>())
 			states.erase(e.metadata.window);
-		if (auto it = states.find(e.metadata.window); it != states.end()) {
-			auto &s = it->second;
-			if (auto p = e.get<WindowMoved>()) {
-				s.x = p->x;
-				s.y = p->y;
-			}
-			if (auto p = e.get<WindowResized>()) {
-				s.width	 = p->width;
-				s.height = p->height;
-			}
-			const auto resizeFramebuffer = [&](int width, int height) {
-				s.pixelWidth = width;
-				s.pixelHeight = height;
-				s.scaleX = s.width > 0 && width > 0 ? core::f64(width) / s.width : s.scale;
-				s.scaleY = s.height > 0 && height > 0 ? core::f64(height) / s.height : s.scale;
-			};
-			if (auto p = e.get<WindowScaleChanged>())
-				s.scaleX = s.scaleY = s.scale = p->scale;
-			if (auto p = e.get<FramebufferResized>())
-				resizeFramebuffer(p->width, p->height);
-			if (auto p = e.get<SurfaceResized>())
-				resizeFramebuffer(p->width, p->height);
-			if (e.is<WindowFocused>())
-				s.active = s.focused = true;
-			if (e.is<WindowUnfocused>())
-				s.active = s.focused = false;
-			if (e.is<MouseEntered>())
-				s.hovered = true;
-			if (e.is<MouseLeft>())
-				s.hovered = false;
-			if (e.is<WindowCloseRequested>())
-				s.closeRequested = true;
-			if (e.is<SurfaceCreated>() && !s.surface) {
-				s.surface = true;
-				++s.surfaceGeneration;
-			}
-			if (e.is<SurfaceDestroyed>()) {
-				s.surface = false;
-				s.hovered = false;
-			}
-			if (auto p = e.get<WindowPropertiesChanged>()) {
-				s.visible = p->visible.value_or(s.visible);
-				s.fullscreen = p->fullscreen.value_or(s.fullscreen);
-				s.resizable = p->resizable.value_or(s.resizable);
-				s.decorated = p->decorated.value_or(s.decorated);
-				s.occluded = p->occluded.value_or(s.occluded);
-				s.alwaysOnTop = p->alwaysOnTop.value_or(s.alwaysOnTop);
-				s.active = p->active.value_or(s.active);
-				s.modal = p->modal.value_or(s.modal);
-				s.transparent = p->transparent.value_or(s.transparent);
-				s.displayId = p->displayId.value_or(s.displayId);
-				s.safeArea = p->safeArea.value_or(s.safeArea);
-			}
-			if (e.get<WindowMinimized>() || e.get<WindowMaximized>() ||
-				e.get<WindowRestored>()) {
-				s.minimized = e.get<WindowMinimized>();
-				s.maximized = e.get<WindowMaximized>();
-			}
-		}
+		if (auto it = states.find(e.metadata.window); it != states.end())
+			it->second.apply(e);
 		return true;
 	}
 	void Application::route(const Event &e) {
@@ -263,12 +206,10 @@ namespace ladybyte::app {
 		} guard{busy};
 		devices.begin();
 		auto pump = [&] {
-			for (auto it = windows.begin(); it != windows.end();) {
-				if (!it->second.poll())
-					it = windows.erase(it);
-				else
-					++it;
-			}
+			(void) context.pollEvents();
+			std::erase_if(windows, [](const auto &entry) {
+				return entry.second.backend() == WindowBackend::Automatic;
+			});
 		};
 		pump();
 		if (!work.empty())

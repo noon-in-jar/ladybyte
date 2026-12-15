@@ -16,9 +16,11 @@ namespace ladybyte::platform::detail {
 		}
 		/// @brief Release native resources after detaching from the sink.
 		virtual ~Surface() = default;
-		/// @brief Drain pending events without blocking. False retires the
-		/// surface.
-		virtual bool poll() = 0;
+		/// @brief Check local lifetime after shared native collection.
+		virtual bool maintain() = 0;
+		virtual bool takeRedraw() {
+			return false;
+		}
 		virtual bool perform(WindowAction) {
 			return false;
 		}
@@ -38,16 +40,30 @@ namespace ladybyte::platform::detail {
 			if (auto fn = redraw.lock())
 				(*fn)();
 		}
+		// Native paint notification. The legacy redraw bridge may run on
+		// an OS callback stack, so contain user exceptions at this boundary.
+		void				 notifyRedraw() noexcept;
 		const WindowBackend	 backend;
 		EventQueue			*sink{};
 		WindowId			 id{};
 		std::optional<Point> previous;
 		bool				 closeRequested{};
+		Context				*context{};
 		/// @brief Publish an owned payload tagged with this window and source
 		/// device.
-		void emit(Payload payload, DeviceId device = 0) {
-			if (sink)
-				sink->publish({std::move(payload), {id, device}});
+		bool emit(Payload payload, DeviceId device = 0) {
+			if (!sink)
+				return false;
+			Event event{std::move(payload), {id, device}};
+			if (context && (category(event) == Category::Application ||
+							event.is<DisplayConfigurationChanged>())) {
+				if (!context->isGlobalSource(*this))
+					return true;
+				event.metadata.window = 0;
+			}
+			const auto result = sink->publish(std::move(event));
+			return result == Publication::Published ||
+				   result == Publication::Merged;
 		}
 		/// @brief Queue at most one close request. True defers native
 		/// destruction.
@@ -55,8 +71,7 @@ namespace ladybyte::platform::detail {
 			if (!sink)
 				return false;
 			if (!closeRequested)
-				emit(WindowCloseRequested{});
-			closeRequested = true;
+				closeRequested = emit(WindowCloseRequested{});
 			return true;
 		}
 		/// @brief Compute movement from the last position in logical content
@@ -94,12 +109,20 @@ namespace ladybyte::platform::detail {
 	std::unique_ptr<FrameDriver> schedule(std::function<bool()>);
 	/// @brief Combine native readiness and producer notifications.
 	struct Waiter : WakeTarget {
-		/// @brief Wait for native input, wake or timeout. Return false on
-		/// native failure.
-		virtual bool wait(Nanoseconds, std::span<Surface *>) = 0;
+		/// @brief Wait on native readiness, a wake signal or a deadline.
+		/// @pre At most the Context's X11 and Wayland connections are passed.
+		virtual EventLoopResult wait(Nanoseconds,
+									 std::span<LinuxConnection *>) = 0;
 	};
 	/// @brief Create a platform wait bridge or return null if unavailable.
 	std::shared_ptr<Waiter> createWaiter();
+#if defined(LADYBYTE_WINDOWS) || defined(LADYBYTE_MACOS)
+	// Returns true if the desktop pump consumed a native quit request.
+	bool pollDesktop();
+#endif
+#ifdef LADYBYTE_MACOS
+	std::shared_ptr<void> installDesktopEvents(EventQueue &queue);
+#endif
 	/// @brief Simulate a window without a graphical connection.
 	struct Headless final : Surface {
 		/// @brief Owned bytes of the most recently presented frame.
@@ -121,7 +144,7 @@ namespace ladybyte::platform::detail {
 		Headless() : Surface(WindowBackend::Headless) {
 		}
 		/// @brief Remain open until explicitly closed by the application.
-		bool poll() override {
+		bool maintain() override {
 			return true;
 		}
 	};

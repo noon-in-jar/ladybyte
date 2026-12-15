@@ -1,6 +1,6 @@
 #include <cstdlib>
+#include <detail/event_runtime.h>
 #include <detail/linux/connection.h>
-#include <detail/surface.h>
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/logger.h>
 #include <ladybyte/platform/context.h>
@@ -61,6 +61,23 @@ namespace ladybyte::platform {
 				"Platform context initialization failed: native backend startup failed");
 			return;
 		}
+		try {
+			events_			= std::make_unique<EventRuntime>();
+			events_->waiter = detail::createWaiter();
+			events_->queue.setWakeTarget(events_->waiter);
+#ifdef LADYBYTE_MACOS
+			events_->nativeEvents =
+				detail::installDesktopEvents(events_->queue);
+#endif
+		} catch (const std::bad_alloc &) {
+			events_.reset();
+#ifdef LADYBYTE_WINDOWS
+			detail::shutdownBackend();
+#endif
+			initialized = false;
+			active.clear(std::memory_order_release);
+			return;
+		}
 		// A missing display must still permit use of the in-memory backend.
 #ifdef LADYBYTE_WAYLAND
 		if (std::getenv("WAYLAND_SOCKET") || std::getenv("WAYLAND_DISPLAY") ||
@@ -118,6 +135,10 @@ namespace ladybyte::platform {
 #ifdef LADYBYTE_WINDOWS
 		detail::shutdownBackend();
 #endif
+		events_->nativeEvents.reset();
+		events_->queue.setWakeTarget({});
+		events_->queue.shutdown();
+		events_.reset();
 		wayland.reset();
 		x11.reset();
 		active.clear(std::memory_order_release);
