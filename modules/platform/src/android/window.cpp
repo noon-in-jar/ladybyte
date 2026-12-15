@@ -188,6 +188,7 @@ namespace ladybyte::app::detail {
 			return *static_cast<AndroidSurface *>(a->instance);
 		}
 		void attached() override {
+			emit(WindowPropertiesChanged{.visible = available()});
 			resize();
 			if (!activity)
 				return;
@@ -199,12 +200,14 @@ namespace ladybyte::app::detail {
 				s.window = w;
 				ANativeWindow_acquire(w);
 				s.emit(SurfaceCreated{});
+				s.emit(WindowPropertiesChanged{.visible = true});
 				s.resize();
 			};
 			c.onNativeWindowDestroyed = [](ANativeActivity *a,
 										   ANativeWindow   *w) {
 				auto &s = from(a);
 				s.emit(SurfaceDestroyed{});
+				s.emit(WindowPropertiesChanged{.visible = false});
 				ANativeWindow_release(w);
 				s.window = nullptr;
 			};

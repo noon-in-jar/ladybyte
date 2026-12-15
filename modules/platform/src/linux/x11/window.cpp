@@ -1,4 +1,5 @@
 #include <ladybyte/core/types.h>
+#include <X11/Xatom.h>
 #include <X11/XKBlib.h>
 #include <X11/Xutil.h>
 #include <bit>
@@ -25,6 +26,101 @@ namespace ladybyte::app::detail {
 		Display *display = XOpenDisplay(nullptr);
 		::Window window	 = 0;
 		Atom	 protocols{}, remove{};
+		Atom wmState{}, fullscreenState{}, aboveState{}, modalState{}, hiddenState{};
+		Atom maximizedVert{}, maximizedHorz{}, activeWindow{};
+
+		void observeModes() {
+			Atom type{};
+			int format{};
+			unsigned long count{}, remaining{};
+			unsigned char *data{};
+			if (XGetWindowProperty(display, window, wmState, 0, 1024, False,
+								   XA_ATOM, &type, &format, &count, &remaining,
+								   &data) != Success)
+				return;
+			WindowPropertiesChanged properties{
+				.fullscreen = false, .alwaysOnTop = false, .modal = false,
+			};
+			bool hidden{}, vertical{}, horizontal{};
+			if (type == XA_ATOM && format == 32) {
+				auto atoms = reinterpret_cast<const Atom *>(data);
+				for (unsigned long i = 0; i < count; ++i) {
+					if (atoms[i] == fullscreenState)
+						properties.fullscreen = true;
+					if (atoms[i] == aboveState)
+						properties.alwaysOnTop = true;
+					if (atoms[i] == modalState)
+						properties.modal = true;
+					hidden |= atoms[i] == hiddenState;
+					vertical |= atoms[i] == maximizedVert;
+					horizontal |= atoms[i] == maximizedHorz;
+				}
+			}
+			if (data)
+				XFree(data);
+			emit(properties);
+			if (hidden)
+				emit(WindowMinimized{});
+			else if (vertical && horizontal)
+				emit(WindowMaximized{});
+			else
+				emit(WindowRestored{});
+		}
+		void attached() override {
+			XWindowAttributes attributes{};
+			if (XGetWindowAttributes(display, window, &attributes))
+				emit(WindowPropertiesChanged{
+					.visible = attributes.map_state == IsViewable,
+					.displayId = static_cast<DisplayId>(RootWindowOfScreen(attributes.screen)),
+				});
+			observeModes();
+		}
+		bool sendRequest(Atom message, long first, long second, long third, long fourth) {
+			XEvent event{};
+			event.xclient.type = ClientMessage;
+			event.xclient.window = window;
+			event.xclient.message_type = message;
+			event.xclient.format = 32;
+			event.xclient.data.l[0] = first;
+			event.xclient.data.l[1] = second;
+			event.xclient.data.l[2] = third;
+			event.xclient.data.l[3] = fourth;
+			const bool sent = XSendEvent(display, DefaultRootWindow(display), False,
+				SubstructureRedirectMask | SubstructureNotifyMask, &event) != 0;
+			XFlush(display);
+			return sent;
+		}
+		bool perform(WindowAction action) override {
+			switch (action) {
+				case WindowAction::fullscreen:
+					return sendRequest(wmState, 2, fullscreenState, 0, 1);
+				case WindowAction::alwaysOnTop:
+					return sendRequest(wmState, 2, aboveState, 0, 1);
+				case WindowAction::maximize:
+					return sendRequest(wmState, 1, maximizedVert, maximizedHorz, 1);
+				case WindowAction::restore:
+					XMapWindow(display, window);
+					return sendRequest(wmState, 0, maximizedVert, maximizedHorz, 1);
+				case WindowAction::activate:
+					return sendRequest(activeWindow, 1, CurrentTime, 0, 0);
+				case WindowAction::show:
+					XMapWindow(display, window);
+					break;
+				case WindowAction::hide:
+					if (!XWithdrawWindow(display, window, DefaultScreen(display)))
+						return false;
+					break;
+				case WindowAction::minimize:
+					if (!XIconifyWindow(display, window, DefaultScreen(display)))
+						return false;
+					break;
+				default:
+					return false;
+			}
+			XFlush(display);
+			return true;
+		}
+
 
 #ifdef LADYBYTE_XINPUT2
 		int	 xi = -1;
@@ -92,6 +188,21 @@ namespace ladybyte::app::detail {
 						XUnsetICFocus(ic);
 					held.clear();
 					emit(WindowUnfocused{});
+					break;
+				case VisibilityNotify:
+					emit(WindowPropertiesChanged{
+						.occluded = e.xvisibility.state == VisibilityFullyObscured,
+					});
+					break;
+				case MapNotify:
+					emit(WindowPropertiesChanged{.visible = true});
+					break;
+				case UnmapNotify:
+					emit(WindowPropertiesChanged{.visible = false});
+					break;
+				case PropertyNotify:
+					if (e.xproperty.atom == wmState)
+						observeModes();
 					break;
 				case ConfigureNotify:
 					emit(WindowMoved{e.xconfigure.x, e.xconfigure.y});
@@ -252,7 +363,7 @@ namespace ladybyte::app::detail {
 					 ExposureMask | StructureNotifyMask | KeyPressMask |
 						 KeyReleaseMask | FocusChangeMask | ButtonPressMask |
 						 ButtonReleaseMask | PointerMotionMask |
-						 EnterWindowMask | LeaveWindowMask);
+						 EnterWindowMask | LeaveWindowMask | PropertyChangeMask | VisibilityChangeMask);
 #ifdef LADYBYTE_XINPUT2
 		surface->enableTouch();
 #endif
@@ -266,6 +377,14 @@ namespace ladybyte::app::detail {
 		surface->protocols = XInternAtom(display, "WM_PROTOCOLS", False);
 		surface->remove	   = XInternAtom(display, "WM_DELETE_WINDOW", False);
 		XSetWMProtocols(display, window, &surface->remove, 1);
+		surface->wmState = XInternAtom(display, "_NET_WM_STATE", False);
+		surface->fullscreenState = XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", False);
+		surface->aboveState = XInternAtom(display, "_NET_WM_STATE_ABOVE", False);
+		surface->modalState = XInternAtom(display, "_NET_WM_STATE_MODAL", False);
+		surface->hiddenState = XInternAtom(display, "_NET_WM_STATE_HIDDEN", False);
+		surface->maximizedVert = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+		surface->maximizedHorz = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
+		surface->activeWindow = XInternAtom(display, "_NET_ACTIVE_WINDOW", False);
 		XStoreName(display, window, config.title.c_str());
 		XChangeProperty(
 			display, window, XInternAtom(display, "_NET_WM_NAME", False),

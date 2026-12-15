@@ -38,6 +38,16 @@ using namespace ladybyte::app;
 		_target->emit(KeyReleased{42, 8});
 	}
 }
+- (void)safeAreaInsetsDidChange {
+	[super safeAreaInsetsDidChange];
+	if (_target) {
+		auto insets = self.safeAreaInsets;
+		_target->emit(WindowPropertiesChanged{
+			.displayId = reinterpret_cast<DisplayId>((__bridge void *) self.window.screen),
+			.safeArea = Insets{insets.left, insets.top, insets.right, insets.bottom},
+		});
+	}
+}
 - (void)layoutSubviews {
 	[super layoutSubviews];
 	if (!_target || !self.window)
@@ -201,6 +211,13 @@ namespace ladybyte::app::detail {
 				return window.windowScene != nil;
 			return false;
 		}
+		bool perform(WindowAction action) override {
+			if (action != WindowAction::show && action != WindowAction::hide)
+				return false;
+			window.hidden = action == WindowAction::hide;
+			emit(WindowPropertiesChanged{.visible = !window.hidden});
+			return true;
+		}
 		void attached() override {
 			if (@available(iOS 13.0, *)) {
 				view		= [[LBView alloc] initWithFrame:window.bounds];
@@ -208,6 +225,11 @@ namespace ladybyte::app::detail {
 				view.multipleTouchEnabled	   = YES;
 				window.rootViewController.view = view;
 				[view setNeedsLayout];
+				[view safeAreaInsetsDidChange];
+				emit(WindowPropertiesChanged{
+					.visible = !window.hidden,
+					.active = window.windowScene.activationState == UISceneActivationStateForegroundActive,
+				});
 				for (NSString *name in @[
 						 UISceneDidActivateNotification,
 						 UISceneWillDeactivateNotification

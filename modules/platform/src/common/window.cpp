@@ -7,6 +7,9 @@
 namespace ladybyte::app {
 
 	Window::Window() = default;
+	bool Window::perform(WindowAction action) {
+		return surface_ && surface_->perform(action);
+	}
 	void Window::requestRedraw() {
 		if (surface_)
 			surface_->requestRedraw();

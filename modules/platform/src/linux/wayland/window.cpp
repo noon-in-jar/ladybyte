@@ -41,6 +41,47 @@ namespace ladybyte::app::detail {
 		std::map<uint32_t, std::unique_ptr<Output>> outputs;
 		int	 width{}, height{}, scale = 1;
 		bool scaled{};
+		bool fullscreen{}, active{}, maximized{};
+		void observeDisplay() {
+			DisplayId displayId{};
+			int bestScale{};
+			for (const auto &[id, output] : outputs) {
+				if (output->entered && output->scale > bestScale) {
+					displayId = id;
+					bestScale = output->scale;
+				}
+			}
+			emit(WindowPropertiesChanged{.displayId = displayId});
+		}
+		void observeMode() {
+			emit(WindowPropertiesChanged{.fullscreen = fullscreen, .active = active});
+			if (maximized)
+				emit(WindowMaximized{});
+			else
+				emit(WindowRestored{});
+		}
+		bool perform(WindowAction action) override {
+			switch (action) {
+				case WindowAction::fullscreen:
+					if (fullscreen)
+						xdg_toplevel_unset_fullscreen(top);
+					else
+						xdg_toplevel_set_fullscreen(top, nullptr);
+					break;
+				case WindowAction::minimize:
+					xdg_toplevel_set_minimized(top);
+					break;
+				case WindowAction::maximize:
+					xdg_toplevel_set_maximized(top);
+					break;
+				case WindowAction::restore:
+					xdg_toplevel_unset_maximized(top);
+					break;
+				default:
+					return false;
+			}
+			return wl_display_flush(display) >= 0 || errno == EAGAIN;
+		}
 		void updateScale() {
 			if (!scaled || !surface || !configured)
 				return;
@@ -68,6 +109,7 @@ namespace ladybyte::app::detail {
 				if (o->handle == handle)
 					o->entered = value;
 			updateScale();
+			observeDisplay();
 		}
 		void output(wl_registry *r, uint32_t name) {
 			static const wl_output_listener listener{
@@ -104,6 +146,8 @@ namespace ladybyte::app::detail {
 			return caps;
 		}
 		void attached() override {
+			observeDisplay();
+			observeMode();
 			emit(WindowScaleChanged{core::f64(scale)});
 			emit(FramebufferResized{width * scale, height * scale});
 		}
@@ -196,6 +240,7 @@ namespace ladybyte::app::detail {
 					if (s.outputs.erase(name)) {
 						s.emit(DisplayDisconnected{name});
 						s.updateScale();
+						s.observeDisplay();
 					}
 				}};
 			if (!display || !(registry = wl_display_get_registry(display)))
@@ -229,10 +274,21 @@ namespace ladybyte::app::detail {
 			static const xdg_surface_listener configure{
 				[](void *data, xdg_surface *role, uint32_t serial) {
 					xdg_surface_ack_configure(role, serial);
-					static_cast<WaylandSurface *>(data)->configured = true;
+					auto &s = *static_cast<WaylandSurface *>(data);
+					s.configured = true;
+					s.observeMode();
 				}};
 			static const xdg_toplevel_listener events{
-				[](void *, xdg_toplevel *, int32_t, int32_t, wl_array *) {},
+				[](void *data, xdg_toplevel *, int32_t, int32_t, wl_array *states) {
+					auto &s = *static_cast<WaylandSurface *>(data);
+					s.fullscreen = s.active = s.maximized = false;
+					auto values = static_cast<const uint32_t *>(states->data);
+					for (size_t i = 0; i < states->size / sizeof(*values); ++i) {
+						s.fullscreen |= values[i] == XDG_TOPLEVEL_STATE_FULLSCREEN;
+						s.active |= values[i] == XDG_TOPLEVEL_STATE_ACTIVATED;
+						s.maximized |= values[i] == XDG_TOPLEVEL_STATE_MAXIMIZED;
+					}
+				},
 				[](void *data, xdg_toplevel *) {
 					auto &s	 = *static_cast<WaylandSurface *>(data);
 					s.closed = !s.requestClose();

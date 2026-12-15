@@ -23,6 +23,13 @@ namespace ladybyte::app {
 	/// @brief Application-local window identity. Zero denotes no specific
 	/// window.
 	using WindowId = u64;
+	/// @brief Host display identity. Zero denotes an unknown display.
+	using DisplayId = u64;
+
+	/// @brief Insets from each client edge, in logical units.
+	struct Insets {
+		f64 left{}, top{}, right{}, bottom{};
+	};
 
 	/// @brief Input source within a window. Zero is also the default keyboard.
 	using DeviceId = u64;
@@ -198,6 +205,15 @@ namespace ladybyte::app {
 		static constexpr Category category = Category::Window;
 		/// @brief New number of pixels per logical unit.
 		f64 scale{1};
+	};
+	/// @brief A partial update from the window system. Empty fields leave the
+	/// last observation intact.
+	struct WindowPropertiesChanged {
+		static constexpr Category category = Category::Window;
+		std::optional<bool> visible, fullscreen, resizable, decorated, occluded,
+			alwaysOnTop, active, modal, transparent;
+		std::optional<DisplayId> displayId;
+		std::optional<Insets> safeArea;
 	};
 	/// @brief The drawable pixel dimensions changed independently of logical
 	/// size.
@@ -518,7 +534,7 @@ namespace ladybyte::app {
 		ApplicationEnteredForeground, ApplicationLowMemory, SurfaceCreated,
 		SurfaceDestroyed, SurfaceResized, FilesDropped, DisplayConnected,
 		DisplayDisconnected, DisplayConfigurationChanged, ThemeChanged,
-		PowerStateChanged>;
+		PowerStateChanged, WindowPropertiesChanged>;
 	/// @brief Routing identities and publication metadata for native events.
 	struct EventMetadata {
 		WindowId			  window{};

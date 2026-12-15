@@ -13,7 +13,7 @@ namespace ladybyte::app {
 		if (!onOwner() || phase != Lifecycle::running || !windows.contains(id))
 			return Presentation::unavailable;
 		auto s = window(id);
-		if (!s || !s->is_visible())
+		if (!s || !s->is_surface_available() || !s->is_visible())
 			return Presentation::unavailable;
 		return windows.at(id).present(p);
 	}
@@ -80,6 +80,12 @@ namespace ladybyte::app {
 		}
 		return id;
 	}
+	bool Application::perform(WindowId id, WindowAction action) {
+		if (!onOwner())
+			return false;
+		auto it = windows.find(id);
+		return it != windows.end() && it->second.perform(action);
+	}
 	bool Application::keyboardVisible(WindowId id, bool visible) {
 		return onOwner() && windows.contains(id) &&
 			   windows.at(id).surface_->keyboardVisible(visible);
@@ -145,8 +151,9 @@ namespace ladybyte::app {
 				.pixelWidth = p->width,
 				.pixelHeight = p->height,
 				.foreground = visible_,
-				.resizable = decorated || backend == WindowBackend::Wayland,
+				.resizable = decorated,
 				.decorated = decorated,
+				.visible = backend != WindowBackend::Android,
 			};
 		}
 		if (e.get<WindowDestroyed>())
@@ -161,24 +168,49 @@ namespace ladybyte::app {
 				s.width	 = p->width;
 				s.height = p->height;
 			}
-			if (auto p = e.get<FramebufferResized>()) {
-				s.pixelWidth  = p->width;
-				s.pixelHeight = p->height;
-			}
-			if (auto p = e.get<SurfaceResized>()) {
-				s.pixelWidth  = p->width;
-				s.pixelHeight = p->height;
-			}
+			const auto resizeFramebuffer = [&](int width, int height) {
+				s.pixelWidth = width;
+				s.pixelHeight = height;
+				s.scaleX = s.width > 0 && width > 0 ? core::f64(width) / s.width : s.scale;
+				s.scaleY = s.height > 0 && height > 0 ? core::f64(height) / s.height : s.scale;
+			};
 			if (auto p = e.get<WindowScaleChanged>())
-				s.scale = p->scale;
-			if (e.get<WindowFocused>())
-				s.focused = true;
-			if (e.get<WindowUnfocused>())
-				s.focused = false;
-			if (e.get<SurfaceCreated>())
+				s.scaleX = s.scaleY = s.scale = p->scale;
+			if (auto p = e.get<FramebufferResized>())
+				resizeFramebuffer(p->width, p->height);
+			if (auto p = e.get<SurfaceResized>())
+				resizeFramebuffer(p->width, p->height);
+			if (e.is<WindowFocused>())
+				s.active = s.focused = true;
+			if (e.is<WindowUnfocused>())
+				s.active = s.focused = false;
+			if (e.is<MouseEntered>())
+				s.hovered = true;
+			if (e.is<MouseLeft>())
+				s.hovered = false;
+			if (e.is<WindowCloseRequested>())
+				s.closeRequested = true;
+			if (e.is<SurfaceCreated>() && !s.surface) {
 				s.surface = true;
-			if (e.get<SurfaceDestroyed>())
+				++s.surfaceGeneration;
+			}
+			if (e.is<SurfaceDestroyed>()) {
 				s.surface = false;
+				s.hovered = false;
+			}
+			if (auto p = e.get<WindowPropertiesChanged>()) {
+				s.visible = p->visible.value_or(s.visible);
+				s.fullscreen = p->fullscreen.value_or(s.fullscreen);
+				s.resizable = p->resizable.value_or(s.resizable);
+				s.decorated = p->decorated.value_or(s.decorated);
+				s.occluded = p->occluded.value_or(s.occluded);
+				s.alwaysOnTop = p->alwaysOnTop.value_or(s.alwaysOnTop);
+				s.active = p->active.value_or(s.active);
+				s.modal = p->modal.value_or(s.modal);
+				s.transparent = p->transparent.value_or(s.transparent);
+				s.displayId = p->displayId.value_or(s.displayId);
+				s.safeArea = p->safeArea.value_or(s.safeArea);
+			}
 			if (e.get<WindowMinimized>() || e.get<WindowMaximized>() ||
 				e.get<WindowRestored>()) {
 				s.minimized = e.get<WindowMinimized>();
@@ -204,11 +236,15 @@ namespace ladybyte::app {
 			dispatcher.dispatch(release);
 			++stats_.dispatched;
 		}
-		if (request && context && windows.contains(id)) {
-			if (context->prevented())
-				windows.at(id).surface_->closeRequested = false;
-			else
-				close(id);
+		if (e.is<WindowCloseRequested>()) {
+			if (auto state = states.find(id); state != states.end())
+				state->second.closeRequested = false;
+			if (request && context && windows.contains(id)) {
+				if (context->prevented())
+					windows.at(id).surface_->closeRequested = false;
+				else
+					close(id);
+			}
 		}
 		stats_.latency =
 			std::chrono::duration_cast<Nanoseconds>(start - e.metadata.timestamp);

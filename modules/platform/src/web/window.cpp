@@ -134,7 +134,11 @@ namespace ladybyte::app::detail {
 			case 21:
 				s->emit(MouseCaptureLost{}, 1);
 				break;
+			case 27:
+				s->emit(DisplayConfigurationChanged{});
+				break;
 			case 22:
+				s->emit(WindowPropertiesChanged{.fullscreen = x != 0});
 				s->emit(DisplayConfigurationChanged{});
 				break;
 			case 23:
@@ -202,8 +206,9 @@ else send([5,7,6,21][i],e.clientX-r.left,e.clientY-r.top,e.button);
 });}
 listen(c,'wheel',e=>send(8,e.deltaX,e.deltaY,e.deltaMode));
 listen(document,'visibilitychange',()=>send(document.hidden?19:20));
-listen(document,'fullscreenchange',()=>send(22));
-listen(document,'pointerlockchange',()=>send(document.pointerLockElement===c?22:21));
+listen(document,'fullscreenchange',()=>send(22,document.fullscreenElement===c?1:0));
+send(22,document.fullscreenElement===c?1:0);
+listen(document,'pointerlockchange',()=>send(document.pointerLockElement===c?27:21));
 let ratio=0,width=-1,height=-1;
 function resize(){
 const d=window.devicePixelRatio||1;
@@ -231,6 +236,17 @@ const h=Module['lbHosts'].get(target);
 const node=show?h.input:h.c;node.focus();return document.activeElement===node;
 });
 // clang-format on
+EM_JS(bool, toggleFullscreen, (const char *selector), {
+	const canvas = document.querySelector(UTF8ToString(selector));
+	if (!canvas) return false;
+	const exit = document.fullscreenElement === canvas;
+	if (exit ? !document.exitFullscreen
+	         : !canvas.requestFullscreen || !navigator.userActivation?.isActive)
+		return false;
+	const request = exit ? document.exitFullscreen() : canvas.requestFullscreen();
+	request.catch(() => {});
+	return true;
+});
 EM_JS(int, drawPixels, (const char *name, const void *ptr, int w, int h), {
 	try {
 		const ctx = document.querySelector(UTF8ToString(name)).getContext("2d");
@@ -267,6 +283,9 @@ struct Browser final : Surface {
 			detach(this);
 	}
 	bool observing{};
+	bool perform(WindowAction action) override {
+		return action == WindowAction::fullscreen && toggleFullscreen(selector.c_str());
+	}
 	bool keyboardVisible(bool show) override {
 		return focusInput(this, show);
 	}

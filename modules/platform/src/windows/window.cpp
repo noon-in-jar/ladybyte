@@ -58,6 +58,88 @@ namespace ladybyte::app::detail {
 				DestroyWindow(handle);
 		}
 
+		WINDOWPLACEMENT placement{sizeof(WINDOWPLACEMENT)};
+		LONG_PTR windowedStyle{};
+		bool fullscreen{};
+
+		void observeProperties() {
+			const auto style = GetWindowLongPtrW(handle, GWL_STYLE);
+			const auto exStyle = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+			emit(WindowPropertiesChanged{
+				.visible = IsWindowVisible(handle) != FALSE,
+				.fullscreen = fullscreen,
+				.resizable = (style & WS_THICKFRAME) != 0,
+				.decorated = (style & WS_CAPTION) == WS_CAPTION,
+				.alwaysOnTop = (exStyle & WS_EX_TOPMOST) != 0,
+				.active = GetActiveWindow() == handle,
+				.displayId = reinterpret_cast<DisplayId>(
+					MonitorFromWindow(handle, MONITOR_DEFAULTTONULL)),
+			});
+		}
+		bool toggleFullscreen() {
+			if (fullscreen) {
+				SetWindowLongPtrW(handle, GWL_STYLE, windowedStyle);
+				SetWindowPlacement(handle, &placement);
+				fullscreen = false;
+				SetWindowPos(handle, nullptr, 0, 0, 0, 0,
+							 SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER |
+							 SWP_NOACTIVATE | SWP_FRAMECHANGED);
+				return true;
+			}
+			MONITORINFO monitor{sizeof(MONITORINFO)};
+			if (!GetWindowPlacement(handle, &placement) ||
+				!GetMonitorInfoW(MonitorFromWindow(handle, MONITOR_DEFAULTTONEAREST),
+								 &monitor))
+				return false;
+			windowedStyle = GetWindowLongPtrW(handle, GWL_STYLE);
+			SetWindowLongPtrW(handle, GWL_STYLE, windowedStyle & ~WS_OVERLAPPEDWINDOW);
+			const auto &rect = monitor.rcMonitor;
+			fullscreen = SetWindowPos(handle, nullptr, rect.left, rect.top,
+				rect.right - rect.left, rect.bottom - rect.top,
+				SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED) != FALSE;
+			if (!fullscreen)
+				SetWindowLongPtrW(handle, GWL_STYLE, windowedStyle);
+			return fullscreen;
+		}
+		bool perform(WindowAction action) override {
+			switch (action) {
+				case WindowAction::show: ShowWindow(handle, SW_SHOW); break;
+				case WindowAction::hide: ShowWindow(handle, SW_HIDE); break;
+				case WindowAction::minimize: ShowWindow(handle, SW_MINIMIZE); break;
+				case WindowAction::maximize: ShowWindow(handle, SW_MAXIMIZE); break;
+				case WindowAction::restore: ShowWindow(handle, SW_RESTORE); break;
+				case WindowAction::activate: return SetForegroundWindow(handle) != FALSE;
+				case WindowAction::fullscreen:
+					if (!toggleFullscreen())
+						return false;
+					break;
+				case WindowAction::alwaysOnTop: {
+					const auto style = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+					if (!SetWindowPos(handle, (style & WS_EX_TOPMOST) ? HWND_NOTOPMOST : HWND_TOPMOST,
+									  0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
+						return false;
+					break;
+				}
+				case WindowAction::resizable:
+				case WindowAction::decorated: {
+					if (fullscreen)
+						return false;
+					const auto style = GetWindowLongPtrW(handle, GWL_STYLE);
+					const LONG_PTR mask = action == WindowAction::resizable ? WS_THICKFRAME : WS_CAPTION;
+					SetWindowLongPtrW(handle, GWL_STYLE,
+						(style & mask) == mask ? style & ~mask : style | mask);
+					if (!SetWindowPos(handle, nullptr, 0, 0, 0, 0, SWP_NOMOVE |
+									  SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED))
+						return false;
+					break;
+				}
+				case WindowAction::transparent:
+					return false;
+			}
+			observeProperties();
+			return true;
+		}
+
 		core::f64		 scale = 1;
 		std::wstring pending;
 		bool		 composing{}, tracking{};
@@ -69,6 +151,7 @@ namespace ladybyte::app::detail {
 			RECT r{};
 			GetClientRect(handle, &r);
 			resize(r.right, r.bottom);
+			observeProperties();
 		}
 		void resize(int w, int h) {
 			emit(WindowResized{int(w / scale), int(h / scale)});
@@ -114,6 +197,12 @@ namespace ladybyte::app::detail {
 					else
 						emit(ApplicationDeactivated{});
 					break;
+				case WM_SHOWWINDOW:
+					emit(WindowPropertiesChanged{.visible = w != 0});
+					break;
+				case WM_ACTIVATE:
+					emit(WindowPropertiesChanged{.active = LOWORD(w) != WA_INACTIVE});
+					break;
 				case WM_SETFOCUS:
 					emit(WindowFocused{});
 					break;
@@ -126,6 +215,8 @@ namespace ladybyte::app::detail {
 					break;
 				case WM_MOVE:
 					emit(WindowMoved{int(p.x), int(p.y)});
+					emit(WindowPropertiesChanged{.displayId = reinterpret_cast<DisplayId>(
+						MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL))});
 					break;
 				case WM_SIZE:
 					if (w == SIZE_MINIMIZED)

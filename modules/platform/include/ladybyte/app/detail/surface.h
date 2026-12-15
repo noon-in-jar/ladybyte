@@ -18,6 +18,9 @@ namespace ladybyte::app::detail {
 		/// @brief Drain pending events without blocking. False retires the
 		/// surface.
 		virtual bool poll() = 0;
+		virtual bool perform(WindowAction) {
+			return false;
+		}
 		/// @brief Consume a validated, tightly packed frame without retaining
 		/// caller memory.
 		virtual Presentation present(PixelBuffer) {

@@ -110,6 +110,12 @@ namespace ladybyte::app {
 		Headless
 	};
 
+	/// @brief Runtime window commands. Support depends on the native host.
+	enum class WindowAction {
+		show, hide, fullscreen, resizable, decorated, alwaysOnTop, transparent,
+		minimize, maximize, restore, activate
+	};
+
 	/// @brief Initial settings for a desktop window or hosted
 	/// surface.
 	struct WindowConfig {
@@ -182,6 +188,20 @@ namespace ladybyte::app {
 		/// @brief Invoke the registered redraw callback synchronously, if
 		/// present.
 		void requestRedraw();
+		/// @brief Request a native change on the UI thread.
+		/// @return True when the backend accepted the command.
+		bool perform(WindowAction);
+		bool show() { return perform(WindowAction::show); }
+		bool hide() { return perform(WindowAction::hide); }
+		bool fullscreen() { return perform(WindowAction::fullscreen); }
+		bool resizable() { return perform(WindowAction::resizable); }
+		bool decorated() { return perform(WindowAction::decorated); }
+		bool alwaysOnTop() { return perform(WindowAction::alwaysOnTop); }
+		bool transparent() { return perform(WindowAction::transparent); }
+		bool minimize() { return perform(WindowAction::minimize); }
+		bool maximize() { return perform(WindowAction::maximize); }
+		bool restore() { return perform(WindowAction::restore); }
+		bool activate() { return perform(WindowAction::activate); }
 		/// @brief Borrow the last headless frame until the next presentation or
 		/// close.
 		/// @return An empty view on other backends or before the first frame.

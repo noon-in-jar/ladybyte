@@ -33,12 +33,65 @@ static unsigned physical(unsigned key) {
 @property(nonatomic, assign) Surface *target;
 @end
 
-@implementation LBContent
+@implementation LBContent {
+	NSTrackingArea *_windowTrackingArea;
+	bool _zoomed;
+}
 - (BOOL)isFlipped {
 	return YES;
 }
 - (BOOL)acceptsFirstResponder {
 	return YES;
+}
+- (void)properties {
+	if (!_target)
+		return;
+	NSWindow *window = self.window;
+	_target->emit(WindowPropertiesChanged{
+		.visible = bool(window.visible),
+		.fullscreen = bool(window.styleMask & NSWindowStyleMaskFullScreen),
+		.resizable = bool(window.styleMask & NSWindowStyleMaskResizable),
+		.decorated = bool(window.styleMask & NSWindowStyleMaskTitled),
+		.occluded = !(window.occlusionState & NSWindowOcclusionStateVisible),
+		.alwaysOnTop = window.level > NSNormalWindowLevel,
+		.active = bool(window.keyWindow),
+		.modal = window == NSApp.modalWindow || window.sheetParent != nil,
+		.transparent = !window.opaque,
+		.displayId = [window.screen.deviceDescription[@"NSScreenNumber"] unsignedLongLongValue],
+	});
+}
+- (void)windowDidChangeOcclusionState:(NSNotification *)n {
+	[self properties];
+}
+- (void)windowDidChangeScreen:(NSNotification *)n {
+	[self properties];
+}
+- (void)windowDidEnterFullScreen:(NSNotification *)n {
+	[self properties];
+}
+- (void)windowDidExitFullScreen:(NSNotification *)n {
+	[self properties];
+}
+- (void)updateTrackingAreas {
+	[super updateTrackingAreas];
+	if (_windowTrackingArea)
+		[self removeTrackingArea:_windowTrackingArea];
+	_windowTrackingArea = [[NSTrackingArea alloc]
+		initWithRect:NSZeroRect
+			 options:NSTrackingMouseEnteredAndExited | NSTrackingActiveAlways |
+					 NSTrackingInVisibleRect
+			   owner:self userInfo:nil];
+	[self addTrackingArea:_windowTrackingArea];
+}
+- (void)mouseEntered:(NSEvent *)event {
+	if (_target)
+		_target->emit(MouseEntered{}, 1);
+}
+- (void)mouseExited:(NSEvent *)event {
+	if (_target) {
+		_target->previous.reset();
+		_target->emit(MouseLeft{}, 1);
+	}
 }
 - (void)geometry {
 	if (!_target)
@@ -54,6 +107,15 @@ static unsigned physical(unsigned key) {
 }
 - (void)windowDidResize:(NSNotification *)n {
 	[self geometry];
+	const bool zoomed = self.window.zoomed &&
+						!(self.window.styleMask & NSWindowStyleMaskFullScreen);
+	if (_target && zoomed != _zoomed && !self.window.miniaturized) {
+		_zoomed = zoomed;
+		if (zoomed)
+			_target->emit(WindowMaximized{});
+		else
+			_target->emit(WindowRestored{});
+	}
 }
 - (void)windowDidChangeBackingProperties:(NSNotification *)n {
 	[self geometry];
@@ -247,6 +309,61 @@ namespace ladybyte::app::detail {
 		Desktop() : Surface(WindowBackend::Cocoa) {
 		}
 		NSWindow  *window = nil;
+		bool hiddenByCommand{};
+		bool perform(WindowAction action) override {
+			@autoreleasepool {
+				switch (action) {
+					case WindowAction::show:
+						hiddenByCommand = false;
+						[window orderFront:nil];
+						break;
+					case WindowAction::hide:
+						hiddenByCommand = true;
+						[window orderOut:nil];
+						break;
+					case WindowAction::fullscreen:
+						[window toggleFullScreen:nil];
+						return true;
+					case WindowAction::resizable:
+						if (window.styleMask & NSWindowStyleMaskFullScreen)
+							return false;
+						window.styleMask ^= NSWindowStyleMaskResizable;
+						break;
+					case WindowAction::decorated:
+						if (window.styleMask & NSWindowStyleMaskFullScreen)
+							return false;
+						window.styleMask ^= NSWindowStyleMaskTitled;
+						break;
+					case WindowAction::alwaysOnTop:
+						window.level = window.level == NSNormalWindowLevel
+							? NSFloatingWindowLevel : NSNormalWindowLevel;
+						break;
+					case WindowAction::transparent:
+						window.opaque = !window.opaque;
+						window.backgroundColor = window.opaque ? NSColor.windowBackgroundColor : NSColor.clearColor;
+						break;
+					case WindowAction::minimize:
+						[window miniaturize:nil];
+						break;
+					case WindowAction::maximize:
+						if (!window.zoomed)
+							[window zoom:nil];
+						break;
+					case WindowAction::restore:
+						if (window.miniaturized)
+							[window deminiaturize:nil];
+						else if (window.zoomed)
+							[window zoom:nil];
+						break;
+					case WindowAction::activate:
+						hiddenByCommand = false;
+						[window makeKeyAndOrderFront:nil];
+						break;
+				}
+				[view properties];
+				return true;
+			}
+		}
 		LBContent *view	  = nil;
 		~Desktop() override {
 			@autoreleasepool {
@@ -270,6 +387,7 @@ namespace ladybyte::app::detail {
 				window.contentView			   = view;
 				[window makeFirstResponder:view];
 				[view geometry];
+				[view properties];
 				if (window.keyWindow)
 					emit(WindowFocused{});
 				if (NSApp.active)
@@ -333,7 +451,7 @@ namespace ladybyte::app::detail {
 					[NSApp sendEvent:event];
 				}
 				[NSApp updateWindows];
-				return window.visible || window.miniaturized || NSApp.hidden;
+				return hiddenByCommand || window.visible || window.miniaturized || NSApp.hidden;
 			}
 		}
 	};

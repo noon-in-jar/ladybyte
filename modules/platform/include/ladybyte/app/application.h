@@ -66,6 +66,16 @@ namespace ladybyte::app {
 		bool occluded{};
 		bool alwaysOnTop{};
 		bool transparent{};
+		bool visible{};
+		bool hovered{};
+		bool active{};
+		bool modal{};
+		bool closeRequested{};
+		core::f64 scaleX{1}, scaleY{1};
+		DisplayId displayId{};
+		Insets safeArea{};
+		/// @brief Increments each time a surface becomes available for this window.
+		core::u64 surfaceGeneration{};
 
 		bool is_focused() const noexcept {
 			return focused;
@@ -80,23 +90,25 @@ namespace ladybyte::app {
 			return maximized;
 		}
 		bool is_visible() const noexcept {
-			return foreground && surface && !minimized;
+			return visible && foreground && !minimized;
 		}
 		bool is_fullscreen() const noexcept {
 			return fullscreen;
 		}
-		bool is_resizeable() const noexcept {
-			return resizable;
-		}
+		bool is_resizable() const noexcept { return resizable; }
+		bool is_resizeable() const noexcept { return is_resizable(); }
 		bool is_decorated() const noexcept {
 			return decorated;
 		}
 		bool is_occluded() const noexcept {
 			return occluded;
 		}
-		bool is_alwaysOnTop() const noexcept {
-			return alwaysOnTop;
-		}
+		bool is_always_on_top() const noexcept { return alwaysOnTop; }
+		bool is_alwaysOnTop() const noexcept { return is_always_on_top(); }
+		bool is_hovered() const noexcept { return hovered; }
+		bool is_active() const noexcept { return active; }
+		bool is_modal() const noexcept { return modal; }
+		bool is_close_requested() const noexcept { return closeRequested; }
 		bool is_transparent() const noexcept {
 			return transparent;
 		}
@@ -174,6 +186,19 @@ namespace ladybyte::app {
 		/// events.
 		/// @return True if the caller owned an open window with this ID.
 		bool close(WindowId id);
+		/// @brief Request a native change on the owner thread.
+		bool perform(WindowId, WindowAction);
+		bool show(WindowId id) { return perform(id, WindowAction::show); }
+		bool hide(WindowId id) { return perform(id, WindowAction::hide); }
+		bool fullscreen(WindowId id) { return perform(id, WindowAction::fullscreen); }
+		bool resizable(WindowId id) { return perform(id, WindowAction::resizable); }
+		bool decorated(WindowId id) { return perform(id, WindowAction::decorated); }
+		bool alwaysOnTop(WindowId id) { return perform(id, WindowAction::alwaysOnTop); }
+		bool transparent(WindowId id) { return perform(id, WindowAction::transparent); }
+		bool minimize(WindowId id) { return perform(id, WindowAction::minimize); }
+		bool maximize(WindowId id) { return perform(id, WindowAction::maximize); }
+		bool restore(WindowId id) { return perform(id, WindowAction::restore); }
+		bool activate(WindowId id) { return perform(id, WindowAction::activate); }
 
 		/// @brief Submit a frame on the owner thread while the application and
 		/// surface are active.
@@ -244,15 +269,17 @@ namespace ladybyte::app {
 		}
 
 		/// @brief Return the most recent application activation state.
-		bool active() const {
+		bool is_active() const {
 			return active_;
 		}
 
 		/// @brief Return whether the application is in the foreground.
-		bool visible() const {
+		bool is_visible() const {
 			return visible_;
 		}
 
+		bool active() const { return is_active(); }
+		bool visible() const { return is_visible(); }
 		/// @brief Borrow input state synchronized before application callbacks.
 		const Input &input() const {
 			return devices;
