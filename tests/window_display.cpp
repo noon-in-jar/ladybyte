@@ -7,6 +7,14 @@
 #include <thread>
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <algorithm>
+#include <filesystem>
+#include <map>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#endif
+
 using namespace ladybyte::platform;
 
 #ifndef __EMSCRIPTEN__
@@ -44,6 +52,101 @@ static bool waitForPublication(Context &platform, const WindowConfig &config) {
 }
 #endif
 
+#if defined(__linux__) && !defined(__ANDROID__)
+static std::map<ino_t, int> connectedSockets() {
+	std::map<ino_t, int> result;
+	for (const auto &entry:
+		 std::filesystem::directory_iterator("/proc/self/fd")) {
+		const int		 fd = std::stoi(entry.path().filename().string());
+		sockaddr_storage address{};
+		socklen_t		 length = sizeof(address);
+		struct stat		 status{};
+		if (getpeername(fd, reinterpret_cast<sockaddr *>(&address), &length) ==
+				0 &&
+			fstat(fd, &status) == 0)
+			result.emplace(status.st_ino, fd);
+	}
+	return result;
+}
+
+static bool checkSharedConnection(WindowConfig config) {
+	using namespace std::chrono_literals;
+
+	const auto before = connectedSockets();
+	{
+		Context	   context;
+		EventQueue events;
+		Window	   first{context}, second{context};
+		config.title = "Ladybyte shared connection A";
+		if (!first.open(config, events, 1))
+			return false;
+		const auto opened = connectedSockets();
+		if (opened.size() != before.size() + 1)
+			return false;
+		config.title = "Ladybyte shared connection B";
+		if (!second.open(config, events, 2) ||
+			second.backend() != first.backend() || connectedSockets() != opened)
+			return false;
+
+		EventWaiter waiter{context, events};
+		// With two Wayland surfaces, preparing the same display twice would
+		// leave an unmatched read or block this wait.
+		const std::array windows{&first, &second};
+		if (!waiter || !first.poll())
+			return false;
+		events.clear();
+		if (!waiter.wait(10ms, windows))
+			return false;
+
+		if (second.backend() == WindowBackend::X11) {
+			// A native UnmapNotify for the second window must be delivered
+			// once, even though only the first window pumps the connection.
+			if (!second.hide())
+				return false;
+			const auto deadline = eventTime() + 2s;
+			int		   hidden{};
+			do {
+				const auto remaining = deadline - eventTime();
+				if (remaining <= Nanoseconds{} ||
+					!waiter.wait(remaining, windows) || !first.poll())
+					return false;
+				for (const auto &event: events.take()) {
+					const auto *properties =
+						event.get<WindowPropertiesChanged>();
+					if (properties && properties->visible == false) {
+						if (event.metadata.window != 2)
+							return false;
+						++hidden;
+					}
+				}
+			} while (hidden == 0);
+			if (hidden != 1)
+				return false;
+		}
+
+		first.close();
+		if (!second.poll() || connectedSockets() != opened)
+			return false;
+		second.close();
+		if (connectedSockets() != opened)
+			return false;
+		if (!first.open(config, events, 3) || !second.open(config, events, 4) ||
+			!first.poll() || connectedSockets() != opened)
+			return false;
+
+		// Interrupt only this client's connection, leaving the server
+		// available for the context and window recreation checks below.
+		const auto native = std::find_if(opened.begin(), opened.end(),
+			[&](const auto &socket) { return !before.contains(socket.first); });
+		events.clear();
+		if (native == opened.end() || ::shutdown(native->second, SHUT_RDWR) != 0 ||
+			waiter.wait(10ms, windows) || first.poll() || second.poll())
+			return false;
+	}
+	return connectedSockets() == before;
+}
+#endif
+
 int main(int argc, char **argv) {
 	WindowConfig config;
 	config.title = "LadyByte test";
@@ -61,6 +164,11 @@ int main(int argc, char **argv) {
 		else if (argc != 3 || std::string_view(argv[2]) != "auto")
 			return 1;
 	}
+
+#if defined(__linux__) && !defined(__ANDROID__)
+	if (!checkSharedConnection(config))
+		return 10;
+#endif
 
 	EventQueue events;
 	Context platform;

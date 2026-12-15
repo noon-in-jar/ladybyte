@@ -7,6 +7,7 @@
 #include <span>
 
 namespace ladybyte::platform::detail {
+	struct LinuxConnection;
 
 	/// @brief Own backend resources for one window on the UI thread.
 	struct Surface {
@@ -83,24 +84,8 @@ namespace ladybyte::platform::detail {
 		virtual bool keyboardVisible(bool) {
 			return false;
 		}
-		/// @brief Return the next absolute pump deadline or the maximum
-		/// duration.
-		virtual Nanoseconds deadline() const {
-			return Nanoseconds::max();
-		}
-		/// @brief Return a pollable descriptor or minus one if unavailable.
-		virtual int descriptor() const {
-			return -1;
-		}
-		/// @brief Prepare descriptor polling and return the desired readiness
-		/// mask.
-		virtual short prepare() {
-			return 0;
-		}
-		/// @brief Complete or cancel a prepared read using the returned
-		/// readiness mask.
-		virtual bool finish(short) {
-			return false;
+		virtual LinuxConnection *connection() const {
+			return nullptr;
 		}
 	};
 
@@ -149,8 +134,8 @@ namespace ladybyte::platform::detail {
 	Owned createNative(const WindowConfig &);
 #endif
 	/// @brief Connect to a Wayland compositor and create an xdg-shell surface.
-	Owned createWayland(const WindowConfig &);
+	Owned createWayland(std::unique_ptr<LinuxConnection> &, const WindowConfig &);
 	/// @brief Open an X display and create a managed window.
-	Owned createX11(const WindowConfig &);
+	Owned createX11(std::unique_ptr<LinuxConnection> &, const WindowConfig &);
 
 } // namespace ladybyte::platform::detail

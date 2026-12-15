@@ -8,8 +8,16 @@ wayland-protocols`. For Wayland-only builds turn off `LADYBYTE_X11`.
 
 [Auto selection](../guide/windows.md) prefers Wayland in a Wayland session
 and can fall back to X11. Explicit Wayland disables fallback. A desktop compositor with xdg-shell and shared
-memory is required. The owner thread dispatches the connection; the wait
-bridge combines descriptor readiness and producer wake-up.
+memory is required. The first Wayland window opens the context's connection.
+Windows share the registry, protocol managers, outputs and seat. The owner
+thread dispatches events from that connection, and the wait bridge monitors
+its descriptor once. Pointer and keyboard focus and per-contact touch targets
+determine which window receives input.
+
+Closing the last window leaves the connection available for later windows.
+The context disconnects when it is destroyed. If the compositor disconnects,
+polling retires the affected windows and the connection remains unavailable
+until the context is recreated. Automatic selection can still try X11.
 
 The adapter uses xdg-shell configure and close, lacks global positioning
 and client decorations, and opens a constrained initial size. It can

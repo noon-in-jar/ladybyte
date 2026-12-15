@@ -17,7 +17,7 @@ namespace ladybyte::platform::detail {
 	// Version four adds repeat_info and needs the seat name listener.
 	/// @brief Manage the input proxies for one Wayland seat.
 	struct Seat {
-		Surface				   &out;
+		Surface				   *pointerFocus{}, *keyboardFocus{}, *textFocus{};
 		wl_seat				   *seat{};
 		wl_pointer			   *pointer{};
 		wl_keyboard			   *keyboard{};
@@ -40,37 +40,55 @@ namespace ladybyte::platform::detail {
 				next = eventTime() + Nanoseconds(1000000000 / rate);
 			}
 		}
-		std::map<int, Point> contacts;
-		/// @brief Borrow the owning surface for translated events.
-		explicit Seat(Surface &s) : out(s) {
+		struct Contact {
+			Surface *surface;
+			Point	 position;
+		};
+		std::map<int, Contact> contacts;
+
+		static Surface *target(wl_surface *surface) {
+			return surface ? static_cast<Surface *>(
+								 wl_surface_get_user_data(surface))
+						   : nullptr;
 		}
-		bool editing{};
+
+		void forget(Surface &surface) {
+			if (pointerFocus == &surface)
+				pointerFocus = nullptr;
+			if (keyboardFocus == &surface) {
+				keyboardFocus = nullptr;
+				stop();
+			}
 #ifdef LADYBYTE_TEXT_INPUT_V3
-		zwp_text_input_manager_v3 *manager{};
+			if (textFocus == &surface)
+				clearText();
+#endif
+			std::erase_if(contacts, [&](const auto &entry) {
+				return entry.second.surface == &surface;
+			});
+		}
+#ifdef LADYBYTE_TEXT_INPUT_V3
 		zwp_text_input_v3		  *input{};
 		bool					   composing{};
 		std::optional<std::string> preedit, commit;
 		/// @brief Bind the text input protocol once the manager and seat exist.
-		void setupText() {
+		void setupText(zwp_text_input_manager_v3 *manager) {
 			if (!manager || !seat || input)
 				return;
 			input = zwp_text_input_manager_v3_get_text_input(manager, seat);
 			static const zwp_text_input_v3_listener listener{
-				[](void *d, zwp_text_input_v3 *i, wl_surface *) {
-					from(d).editing = true;
-					zwp_text_input_v3_enable(i);
-					zwp_text_input_v3_commit(i);
+				[](void *d, zwp_text_input_v3 *i, wl_surface *surface) {
+					auto &s		= from(d);
+					s.textFocus = target(surface);
+					if (s.textFocus) {
+						zwp_text_input_v3_enable(i);
+						zwp_text_input_v3_commit(i);
+					}
 				},
-				[](void *d, zwp_text_input_v3 *i, wl_surface *) {
-					auto &s	  = from(d);
-					s.editing = false;
-					if (s.composing)
-						s.out.emit(TextCompositionCancelled{});
-					s.composing = false;
-					s.preedit.reset();
-					s.commit.reset();
-					zwp_text_input_v3_disable(i);
-					zwp_text_input_v3_commit(i);
+				[](void *d, zwp_text_input_v3 *, wl_surface *surface) {
+					auto &s = from(d);
+					if (s.textFocus && s.textFocus == target(surface))
+						s.clearText();
 				},
 				[](void *d, zwp_text_input_v3 *, const char *v, int32_t,
 				   int32_t) { from(d).preedit = v ? v : ""; },
@@ -80,21 +98,26 @@ namespace ladybyte::platform::detail {
 				[](void *, zwp_text_input_v3 *, uint32_t, uint32_t) {},
 				[](void *d, zwp_text_input_v3 *, uint32_t) {
 					auto &s = from(d);
+					if (!s.textFocus) {
+						s.preedit.reset();
+						s.commit.reset();
+						return;
+					}
 					if (s.composing &&
 						(s.commit || (s.preedit && s.preedit->empty()))) {
 						if (s.commit)
-							s.out.emit(TextCompositionEnded{});
+							s.textFocus->emit(TextCompositionEnded{});
 						else
-							s.out.emit(TextCompositionCancelled{});
+							s.textFocus->emit(TextCompositionCancelled{});
 						s.composing = false;
 					}
 					if (s.commit && !s.commit->empty())
-						s.out.emit(TextInput{std::move(*s.commit)});
+						s.textFocus->emit(TextInput{std::move(*s.commit)});
 					if (s.preedit && !s.preedit->empty()) {
 						if (!s.composing)
-							s.out.emit(TextCompositionStarted{});
+							s.textFocus->emit(TextCompositionStarted{});
 						s.composing = true;
-						s.out.emit(
+						s.textFocus->emit(
 							TextCompositionUpdated{std::move(*s.preedit)});
 					}
 					s.commit.reset();
@@ -103,22 +126,50 @@ namespace ladybyte::platform::detail {
 			if (input)
 				zwp_text_input_v3_add_listener(input, &listener, this);
 		}
+		void clearText() {
+			if (composing)
+				textFocus->emit(TextCompositionCancelled{});
+			textFocus = nullptr;
+			composing = false;
+			preedit.reset();
+			commit.reset();
+			zwp_text_input_v3_disable(input);
+			zwp_text_input_v3_commit(input);
+		}
 #endif
+		static void release(wl_pointer *proxy) {
+			if (wl_pointer_get_version(proxy) >=
+				WL_POINTER_RELEASE_SINCE_VERSION)
+				wl_pointer_release(proxy);
+			else
+				wl_pointer_destroy(proxy);
+		}
+		static void release(wl_keyboard *proxy) {
+			if (wl_keyboard_get_version(proxy) >=
+				WL_KEYBOARD_RELEASE_SINCE_VERSION)
+				wl_keyboard_release(proxy);
+			else
+				wl_keyboard_destroy(proxy);
+		}
+		static void release(wl_touch *proxy) {
+			if (wl_touch_get_version(proxy) >= WL_TOUCH_RELEASE_SINCE_VERSION)
+				wl_touch_release(proxy);
+			else
+				wl_touch_destroy(proxy);
+		}
 		/// @brief Release protocol objects and keyboard state before
 		/// disconnecting.
 		~Seat() {
 #ifdef LADYBYTE_TEXT_INPUT_V3
 			if (input)
 				zwp_text_input_v3_destroy(input);
-			if (manager)
-				zwp_text_input_manager_v3_destroy(manager);
 #endif
 			if (pointer)
-				wl_pointer_destroy(pointer);
+				release(pointer);
 			if (keyboard)
-				wl_keyboard_destroy(keyboard);
+				release(keyboard);
 			if (touch)
-				wl_touch_destroy(touch);
+				release(touch);
 			if (seat)
 				wl_seat_destroy(seat);
 			xkb_state_unref(state);
@@ -146,7 +197,9 @@ namespace ladybyte::platform::detail {
 		}
 		/// @brief Translate an XKB key transition or repeat and optional text.
 		void key(unsigned code, bool down, bool repeated) {
-			auto	&s = *this;
+			auto &s = *this;
+			if (!keyboardFocus)
+				return;
 			unsigned sym =
 				s.state ? xkb_state_key_get_one_sym(s.state, code + 8) : 0;
 			auto mod = [&](const char *name) {
@@ -158,9 +211,11 @@ namespace ladybyte::platform::detail {
 							(mod("Mod1") << 2) | (mod("Mod4") << 3);
 			if (down) {
 				if (repeated)
-					s.out.emit(KeyRepeated{scanPosition(code), sym, mods});
+					s.keyboardFocus->emit(
+						KeyRepeated{scanPosition(code), sym, mods});
 				else {
-					s.out.emit(KeyPressed{scanPosition(code), sym, mods});
+					s.keyboardFocus->emit(
+						KeyPressed{scanPosition(code), sym, mods});
 					if (rate > 0 && state &&
 						xkb_keymap_key_repeats(xkb_state_get_keymap(state),
 											   code + 8)) {
@@ -168,60 +223,72 @@ namespace ladybyte::platform::detail {
 						next = eventTime() + core::time::Milliseconds(delay);
 					}
 				}
-				if (!editing && s.state) {
+				if (textFocus != keyboardFocus && s.state) {
 					char buf[64];
 					auto n = xkb_state_key_get_utf8(s.state, code + 8, buf,
 													sizeof buf);
 					if (n > 0 && n < int(sizeof buf))
-						s.out.emit(TextInput{std::string(buf, n)});
+						s.keyboardFocus->emit(TextInput{std::string(buf, n)});
 				}
 			} else {
 				if (held == code)
 					stop();
-				s.out.emit(KeyReleased{scanPosition(code), sym, mods});
+				s.keyboardFocus->emit(
+					KeyReleased{scanPosition(code), sym, mods});
 			}
 		}
 		/// @brief Reconcile keyboard, touch and pointer proxies with the seat
 		/// mask.
 		void devices(uint32_t mask) {
 			static const wl_pointer_listener mouse{
-				[](void *d, wl_pointer *, uint32_t, wl_surface *, wl_fixed_t x,
-				   wl_fixed_t y) {
-					auto &s	   = from(d);
+				[](void *d, wl_pointer *, uint32_t, wl_surface *surface,
+				   wl_fixed_t x, wl_fixed_t y) {
+					auto &s		   = from(d);
+					s.pointerFocus = target(surface);
 					s.position = point(x, y);
-					s.out.emit(MouseEntered{}, 1);
-					s.out.motion(s.position);
+					if (s.pointerFocus) {
+						s.pointerFocus->emit(MouseEntered{}, 1);
+						s.pointerFocus->motion(s.position);
+					}
 				},
-				[](void *d, wl_pointer *, uint32_t, wl_surface *) {
-					from(d).out.previous.reset();
-					from(d).out.emit(MouseLeft{}, 1);
+				[](void *d, wl_pointer *, uint32_t, wl_surface *surface) {
+					auto &s = from(d);
+					if (s.pointerFocus && s.pointerFocus == target(surface)) {
+						s.pointerFocus->previous.reset();
+						s.pointerFocus->emit(MouseLeft{}, 1);
+						s.pointerFocus = nullptr;
+					}
 				},
 				[](void *d, wl_pointer *, uint32_t, wl_fixed_t x,
 				   wl_fixed_t y) {
 					auto &s	   = from(d);
 					s.position = point(x, y);
-					s.out.motion(s.position);
+					if (s.pointerFocus)
+						s.pointerFocus->motion(s.position);
 				},
 				[](void *d, wl_pointer *, uint32_t, uint32_t, uint32_t code,
 				   uint32_t down) {
-					if (code < 0x110 || code > 0x112)
-						return;
 					auto &s = from(d);
-					auto  b = code == 0x110	  ? Button::Left
-							  : code == 0x111 ? Button::Right
-											  : Button::Middle;
+					if (!s.pointerFocus || code < 0x110 || code > 0x112)
+						return;
+					auto b = code == 0x110	 ? Button::Left
+							 : code == 0x111 ? Button::Right
+											 : Button::Middle;
 					if (down)
-						s.out.emit(MouseButtonPressed{b, s.position}, 1);
+						s.pointerFocus->emit(MouseButtonPressed{b, s.position},
+											 1);
 					else
-						s.out.emit(MouseButtonReleased{b, s.position}, 1);
+						s.pointerFocus->emit(MouseButtonReleased{b, s.position},
+											 1);
 				},
 				[](void *d, wl_pointer *, uint32_t, uint32_t axis,
 				   wl_fixed_t value) {
 					auto delta = wl_fixed_to_double(value);
-					from(d).out.emit(
-						MouseScrolled{axis ? Point{delta, 0} : Point{0, delta},
-									  ScrollUnit::Pixels},
-						1);
+					if (auto *surface = from(d).pointerFocus)
+						surface->emit(MouseScrolled{axis ? Point{delta, 0}
+														 : Point{0, delta},
+													ScrollUnit::Pixels},
+									  1);
 				}};
 			static const wl_keyboard_listener keys{
 				[](void *d, wl_keyboard *, uint32_t format, int32_t fd,
@@ -246,14 +313,24 @@ namespace ladybyte::platform::detail {
 						}
 					}
 					munmap(p, size);
-					s.out.emit(KeyboardLayoutChanged{});
+					if (s.keyboardFocus)
+						s.keyboardFocus->emit(KeyboardLayoutChanged{});
 				},
-				[](void *d, wl_keyboard *, uint32_t, wl_surface *, wl_array *) {
-					from(d).out.emit(WindowFocused{});
+				[](void *d, wl_keyboard *, uint32_t, wl_surface *surface,
+				   wl_array *) {
+					auto &s = from(d);
+					s.stop();
+					s.keyboardFocus = target(surface);
+					if (s.keyboardFocus)
+						s.keyboardFocus->emit(WindowFocused{});
 				},
-				[](void *d, wl_keyboard *, uint32_t, wl_surface *) {
-					from(d).stop();
-					from(d).out.emit(WindowUnfocused{});
+				[](void *d, wl_keyboard *, uint32_t, wl_surface *surface) {
+					auto &s = from(d);
+					if (s.keyboardFocus && s.keyboardFocus == target(surface)) {
+						s.stop();
+						s.keyboardFocus->emit(WindowUnfocused{});
+						s.keyboardFocus = nullptr;
+					}
 				},
 				[](void *d, wl_keyboard *, uint32_t, uint32_t, uint32_t code,
 				   uint32_t down) { from(d).key(code, down, false); },
@@ -271,22 +348,32 @@ namespace ladybyte::platform::detail {
 					s.delay = std::max(delay, 0);
 				}};
 			static const wl_touch_listener fingers{
-				[](void	  *d, wl_touch *, uint32_t, uint32_t, wl_surface *,
+				[](void *d, wl_touch *, uint32_t, uint32_t, wl_surface *surface,
 				   int32_t id, wl_fixed_t x, wl_fixed_t y) {
-					auto &s		   = from(d);
-					s.contacts[id] = point(x, y);
-					s.out.emit(TouchStarted{id, s.contacts[id]}, 2);
+					if (auto *out = target(surface)) {
+						auto position		 = point(x, y);
+						from(d).contacts[id] = {out, position};
+						out->emit(TouchStarted{id, position}, 2);
+					}
 				},
 				[](void *d, wl_touch *, uint32_t, uint32_t, int32_t id) {
-					auto &s = from(d);
-					s.out.emit(TouchEnded{id, s.contacts[id]}, 2);
-					s.contacts.erase(id);
+					auto &contacts = from(d).contacts;
+					auto  it	   = contacts.find(id);
+					if (it != contacts.end()) {
+						it->second.surface->emit(
+							TouchEnded{id, it->second.position}, 2);
+						contacts.erase(it);
+					}
 				},
 				[](void *d, wl_touch *, uint32_t, int32_t id, wl_fixed_t x,
 				   wl_fixed_t y) {
-					auto &s		   = from(d);
-					s.contacts[id] = point(x, y);
-					s.out.emit(TouchMoved{id, s.contacts[id]}, 2);
+					auto &contacts = from(d).contacts;
+					auto  it	   = contacts.find(id);
+					if (it != contacts.end()) {
+						it->second.position = point(x, y);
+						it->second.surface->emit(
+							TouchMoved{id, it->second.position}, 2);
+					}
 				},
 				[](void *, wl_touch *) {},
 				[](void *d, wl_touch *) { from(d).cancel(); }};
@@ -294,32 +381,38 @@ namespace ladybyte::platform::detail {
 				if (!pointer && (pointer = wl_seat_get_pointer(seat)))
 					wl_pointer_add_listener(pointer, &mouse, this);
 			} else if (pointer) {
-				wl_pointer_destroy(pointer);
+				release(pointer);
 				pointer = nullptr;
-				out.emit(MouseCaptureLost{}, 1);
+				if (pointerFocus) {
+					pointerFocus->emit(MouseCaptureLost{}, 1);
+					pointerFocus = nullptr;
+				}
 			}
 			if (mask & WL_SEAT_CAPABILITY_KEYBOARD) {
 				if (!keyboard && (keyboard = wl_seat_get_keyboard(seat)))
 					wl_keyboard_add_listener(keyboard, &keys, this);
 			} else if (keyboard) {
-				wl_keyboard_destroy(keyboard);
+				release(keyboard);
 				keyboard = nullptr;
 				stop();
-				out.emit(WindowUnfocused{});
+				if (keyboardFocus) {
+					keyboardFocus->emit(WindowUnfocused{});
+					keyboardFocus = nullptr;
+				}
 			}
 			if (mask & WL_SEAT_CAPABILITY_TOUCH) {
 				if (!touch && (touch = wl_seat_get_touch(seat)))
 					wl_touch_add_listener(touch, &fingers, this);
 			} else if (touch) {
-				wl_touch_destroy(touch);
+				release(touch);
 				touch = nullptr;
 				cancel();
 			}
 		}
 		/// @brief Cancel all active contacts before removing the touch device.
 		void cancel() {
-			for (auto &[id, p]: contacts)
-				out.emit(TouchCancelled{id, p}, 2);
+			for (auto &[id, contact]: contacts)
+				contact.surface->emit(TouchCancelled{id, contact.position}, 2);
 			contacts.clear();
 		}
 	};

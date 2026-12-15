@@ -1,10 +1,12 @@
 #pragma once
 #include <atomic>
+#include <memory>
 #include <thread>
 
 namespace ladybyte::platform {
 	namespace detail {
 		class ContextBorrower;
+		struct LinuxConnection;
 	}
 
 	/// @brief Own the process's platform backend session.
@@ -44,6 +46,8 @@ namespace ladybyte::platform {
 		std::atomic<unsigned> borrowers{};
 		unsigned resources{};
 		unsigned rawInputUsers{};
+		std::unique_ptr<detail::LinuxConnection> wayland;
+		std::unique_ptr<detail::LinuxConnection> x11;
 	};
 
 	namespace detail {

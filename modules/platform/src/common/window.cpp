@@ -1,7 +1,7 @@
 #include <cstdlib>
-#include <ladybyte/core/assert.h>
 #include <cstring>
 #include <detail/surface.h>
+#include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/log_id.h>
 #include <ladybyte/core/types.h>
 #include <limits>
@@ -229,23 +229,21 @@ namespace ladybyte::platform {
 #if defined(LADYBYTE_WAYLAND) && defined(LADYBYTE_X11)
 		if (automatic) {
 			const bool x11First = preferX11();
-			const auto preferred =
-				x11First ? detail::createX11 : detail::createWayland;
-			const auto fallback =
-				x11First ? detail::createWayland : detail::createX11;
-			surface_ = preferred(config);
+			surface_ = x11First ? detail::createX11(context_.x11, config)
+								: detail::createWayland(context_.wayland, config);
 			if (!surface_)
-				surface_ = fallback(config);
+				surface_ = x11First ? detail::createWayland(context_.wayland, config)
+									: detail::createX11(context_.x11, config);
 			return surface_ != nullptr;
 		}
 #endif
 #ifdef LADYBYTE_WAYLAND
 		if (automatic || config.backend == WindowBackend::Wayland)
-			surface_ = detail::createWayland(config);
+			surface_ = detail::createWayland(context_.wayland, config);
 #endif
 #ifdef LADYBYTE_X11
 		if (!surface_ && (automatic || config.backend == WindowBackend::X11))
-			surface_ = detail::createX11(config);
+			surface_ = detail::createX11(context_.x11, config);
 #endif
 #else
 		#ifdef LADYBYTE_WINDOWS

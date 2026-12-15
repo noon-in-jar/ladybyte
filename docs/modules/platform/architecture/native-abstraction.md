@@ -9,7 +9,9 @@ queue-free open and poll loop.
 
 The native factory follows the build configuration. Linux may contain both
 factories. Auto uses the runtime display session to order them. Headless bypasses
-host selection.
+host selection. A Linux context opens each native connection on demand and owns
+it until teardown. Surfaces own their window-specific resources and receive
+events from the shared event stream.
 The Waiter uses the Windows message pump and wake event, Cocoa’s run loop,
 or Linux display readiness and a wake descriptor. Hosted builds use a
 separate frame driver. Consumers use the Platform wait and frame registration

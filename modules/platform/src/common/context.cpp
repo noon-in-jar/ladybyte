@@ -1,3 +1,4 @@
+#include <detail/linux/connection.h>
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/logger.h>
 #include <ladybyte/platform/context.h>
@@ -21,7 +22,8 @@ namespace ladybyte::platform {
 #if defined(LADYBYTE_MACOS) || defined(LADYBYTE_WINDOWS)
 		bool initializeBackend() noexcept;
 #else
-		// Other backends use host-owned services or per-window connections.
+		// Linux display connections are opened on demand. Hosted services
+		// are supplied by the host.
 		bool initializeBackend() noexcept { return true; }
 #endif
 #ifdef LADYBYTE_WINDOWS
@@ -70,6 +72,8 @@ namespace ladybyte::platform {
 #ifdef LADYBYTE_WINDOWS
 		detail::shutdownBackend();
 #endif
+		wayland.reset();
+		x11.reset();
 		active.clear(std::memory_order_release);
 	}
 

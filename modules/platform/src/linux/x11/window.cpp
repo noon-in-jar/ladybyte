@@ -1,10 +1,16 @@
-#include <ladybyte/core/types.h>
-#include <X11/Xatom.h>
 #include <X11/XKBlib.h>
+#include <X11/Xatom.h>
+#include <X11/Xlibint.h>
+#undef min
+#undef max
 #include <X11/Xutil.h>
+#include <ladybyte/core/types.h>
 #include <bit>
 #include <detail/keys.h>
+#include <detail/linux/connection.h>
 #include <detail/surface.h>
+#include <ladybyte/core/io/logging/logger.h>
+#include <map>
 #include <poll.h>
 #include <set>
 #ifdef LADYBYTE_XINPUT2
@@ -13,8 +19,105 @@
 
 namespace ladybyte::platform::detail {
 
+	struct XSurface;
+
+	struct XConnection final : LinuxConnection {
+		Display						  *display{};
+		std::map<::Window, XSurface *> windows;
+		XIM							   inputMethod{};
+		Atom						   protocols{}, remove{};
+		Atom wmState{}, fullscreenState{}, aboveState{}, modalState{},
+			hiddenState{};
+		Atom maximizedVert{}, maximizedHorz{}, activeWindow{}, wmName{}, utf8{};
+#ifdef LADYBYTE_XINPUT2
+		int xi = -1;
+#endif
+		bool lost{};
+
+		~XConnection() override {
+			if (display) {
+				checkConnection();
+				if (inputMethod)
+					XCloseIM(inputMethod);
+				XCloseDisplay(display);
+			}
+		}
+
+		bool initialize() {
+			display = XOpenDisplay(nullptr);
+			if (!display)
+				return false;
+			const auto atom = [&](const char *name) {
+				return XInternAtom(display, name, False);
+			};
+			protocols		= atom("WM_PROTOCOLS");
+			remove			= atom("WM_DELETE_WINDOW");
+			wmState			= atom("_NET_WM_STATE");
+			fullscreenState = atom("_NET_WM_STATE_FULLSCREEN");
+			aboveState		= atom("_NET_WM_STATE_ABOVE");
+			modalState		= atom("_NET_WM_STATE_MODAL");
+			hiddenState		= atom("_NET_WM_STATE_HIDDEN");
+			maximizedVert	= atom("_NET_WM_STATE_MAXIMIZED_VERT");
+			maximizedHorz	= atom("_NET_WM_STATE_MAXIMIZED_HORZ");
+			activeWindow	= atom("_NET_ACTIVE_WINDOW");
+			wmName			= atom("_NET_WM_NAME");
+			utf8			= atom("UTF8_STRING");
+			Bool supported{};
+			XkbSetDetectableAutoRepeat(display, True, &supported);
+#ifdef LADYBYTE_XINPUT2
+			int event, error, major = 2, minor = 2;
+			if (!XQueryExtension(display, "XInputExtension", &xi, &event,
+								 &error) ||
+				XIQueryVersion(display, &major, &minor) != Success ||
+				major < 2 || (major == 2 && minor < 2))
+				xi = -1;
+#endif
+			if (!protocols || !remove || !wmState || !fullscreenState ||
+				!aboveState || !modalState || !hiddenState || !maximizedVert ||
+				!maximizedHorz || !activeWindow || !wmName || !utf8)
+				return false;
+			inputMethod = XOpenIM(display, nullptr, nullptr, nullptr);
+			return true;
+		}
+
+		int descriptor() const override {
+			return ConnectionNumber(display);
+		}
+		bool checkConnection() {
+			if (lost)
+				return false;
+			pollfd fd{descriptor(), 0, 0};
+			::poll(&fd, 1, 0);
+			return finish(fd.revents);
+		}
+		bool finish(short readiness) override {
+			if (lost)
+				return false;
+			if (!(readiness & (POLLERR | POLLHUP | POLLNVAL)) &&
+				!(display->flags & XlibDisplayIOError))
+				return true;
+			lost = true;
+			// Suppress Xlib's transport during XCloseDisplay after a known
+			// disconnect. Keep its process-wide error handlers untouched.
+			display->flags |= XlibDisplayIOError;
+			using namespace core::io::logging;
+			getLogger("Ladybyte").log(LogLevel::Error, "X11 connection lost");
+			return false;
+		}
+		short prepare(Nanoseconds &timeout) override {
+			if (lost)
+				return 0;
+			if (XEventsQueued(display, QueuedAlready))
+				timeout = Nanoseconds{};
+			return POLLIN;
+		}
+		bool dispatch() override;
+	};
+
 	struct XSurface final : Surface {
-		XSurface() : Surface(WindowBackend::X11) {
+		explicit XSurface(XConnection &backend) :
+			Surface(WindowBackend::X11), connection_(backend),
+			display(backend.display) {
 		}
 		bool				 touchEnabled{};
 		PlatformCapabilities features() const override {
@@ -23,20 +126,26 @@ namespace ladybyte::platform::detail {
 			caps.text  = ic != nullptr;
 			return caps;
 		}
-		Display *display = XOpenDisplay(nullptr);
-		::Window window	 = 0;
-		Atom	 protocols{}, remove{};
-		Atom wmState{}, fullscreenState{}, aboveState{}, modalState{}, hiddenState{};
-		Atom maximizedVert{}, maximizedHorz{}, activeWindow{};
+		XConnection	  &connection_;
+		Display *const display;
+		::Window	   window{};
+		bool		   closed{}, redrawPending{};
+
+		LinuxConnection *connection() const override {
+			return &connection_;
+		}
+		bool usable() const {
+			return window && !closed && !connection_.lost;
+		}
 
 		void observeModes() {
 			Atom type{};
 			int format{};
 			unsigned long count{}, remaining{};
 			unsigned char *data{};
-			if (XGetWindowProperty(display, window, wmState, 0, 1024, False,
-								   XA_ATOM, &type, &format, &count, &remaining,
-								   &data) != Success)
+			if (XGetWindowProperty(display, window, connection_.wmState, 0,
+								   1024, False, XA_ATOM, &type, &format, &count,
+								   &remaining, &data) != Success)
 				return;
 			WindowPropertiesChanged properties{
 				.fullscreen = false, .alwaysOnTop = false, .modal = false,
@@ -45,15 +154,15 @@ namespace ladybyte::platform::detail {
 			if (type == XA_ATOM && format == 32) {
 				auto atoms = reinterpret_cast<const Atom *>(data);
 				for (unsigned long i = 0; i < count; ++i) {
-					if (atoms[i] == fullscreenState)
+					if (atoms[i] == connection_.fullscreenState)
 						properties.fullscreen = true;
-					if (atoms[i] == aboveState)
+					if (atoms[i] == connection_.aboveState)
 						properties.alwaysOnTop = true;
-					if (atoms[i] == modalState)
+					if (atoms[i] == connection_.modalState)
 						properties.modal = true;
-					hidden |= atoms[i] == hiddenState;
-					vertical |= atoms[i] == maximizedVert;
-					horizontal |= atoms[i] == maximizedHorz;
+					hidden |= atoms[i] == connection_.hiddenState;
+					vertical |= atoms[i] == connection_.maximizedVert;
+					horizontal |= atoms[i] == connection_.maximizedHorz;
 				}
 			}
 			if (data)
@@ -91,18 +200,27 @@ namespace ladybyte::platform::detail {
 			return sent;
 		}
 		bool perform(WindowAction action) override {
+			if (!usable() || !connection_.checkConnection())
+				return false;
 			switch (action) {
 				case WindowAction::fullscreen:
-					return sendRequest(wmState, 2, fullscreenState, 0, 1);
+					return sendRequest(connection_.wmState, 2,
+									   connection_.fullscreenState, 0, 1);
 				case WindowAction::alwaysOnTop:
-					return sendRequest(wmState, 2, aboveState, 0, 1);
+					return sendRequest(connection_.wmState, 2,
+									   connection_.aboveState, 0, 1);
 				case WindowAction::maximize:
-					return sendRequest(wmState, 1, maximizedVert, maximizedHorz, 1);
+					return sendRequest(connection_.wmState, 1,
+									   connection_.maximizedVert,
+									   connection_.maximizedHorz, 1);
 				case WindowAction::restore:
 					XMapWindow(display, window);
-					return sendRequest(wmState, 0, maximizedVert, maximizedHorz, 1);
+					return sendRequest(connection_.wmState, 0,
+									   connection_.maximizedVert,
+									   connection_.maximizedHorz, 1);
 				case WindowAction::activate:
-					return sendRequest(activeWindow, 1, CurrentTime, 0, 0);
+					return sendRequest(connection_.activeWindow, 1, CurrentTime,
+									   0, 0);
 				case WindowAction::show:
 					XMapWindow(display, window);
 					break;
@@ -123,13 +241,8 @@ namespace ladybyte::platform::detail {
 
 
 #ifdef LADYBYTE_XINPUT2
-		int	 xi = -1;
 		void enableTouch() {
-			int event, error, major = 2, minor = 2;
-			if (!XQueryExtension(display, "XInputExtension", &xi, &event,
-								 &error) ||
-				XIQueryVersion(display, &major, &minor) != Success ||
-				major < 2 || (major == 2 && minor < 2))
+			if (connection_.xi < 0)
 				return;
 			unsigned char bits[XIMaskLen(XI_TouchEnd)]{};
 			XISetMask(bits, XI_TouchBegin);
@@ -138,46 +251,25 @@ namespace ladybyte::platform::detail {
 			XIEventMask mask{XIAllMasterDevices, int(sizeof bits), bits};
 			touchEnabled = XISelectEvents(display, window, &mask, 1) == Success;
 		}
-		void touch(XGenericEventCookie &cookie) {
-			if (cookie.extension != xi || !XGetEventData(display, &cookie))
-				return;
-			if (cookie.evtype >= XI_TouchBegin &&
-				cookie.evtype <= XI_TouchEnd) {
-				auto &e = *static_cast<XIDeviceEvent *>(cookie.data);
-				Point p{e.event_x, e.event_y};
-				if (cookie.evtype == XI_TouchBegin)
-					emit(TouchStarted{e.detail, p}, e.sourceid);
-				else if (cookie.evtype == XI_TouchUpdate)
-					emit(TouchMoved{e.detail, p}, e.sourceid);
-				else
-					emit(TouchEnded{e.detail, p}, e.sourceid);
-			}
-			XFreeEventData(display, &cookie);
+		void touch(int type, const XIDeviceEvent &event) {
+			Point p{event.event_x, event.event_y};
+			if (type == XI_TouchBegin)
+				emit(TouchStarted{event.detail, p}, event.sourceid);
+			else if (type == XI_TouchUpdate)
+				emit(TouchMoved{event.detail, p}, event.sourceid);
+			else
+				emit(TouchEnded{event.detail, p}, event.sourceid);
 		}
+
 #endif
-		XIM				   im{};
 		XIC				   ic{};
 		std::set<unsigned> held;
-		int				   descriptor() const override {
-			return ConnectionNumber(display);
-		}
-		short prepare() override {
-			return POLLIN;
-		}
-		bool finish(short flags) override {
-			return !(flags & (POLLERR | POLLHUP | POLLNVAL));
-		}
 		void translate(XEvent &e) {
 			switch (e.type) {
 				case Expose:
 					if (!e.xexpose.count)
-						requestRedraw();
+						redrawPending = true;
 					break;
-#ifdef LADYBYTE_XINPUT2
-				case GenericEvent:
-					touch(e.xcookie);
-					break;
-#endif
 				case FocusIn:
 					if (ic)
 						XSetICFocus(ic);
@@ -201,7 +293,7 @@ namespace ladybyte::platform::detail {
 					emit(WindowPropertiesChanged{.visible = false});
 					break;
 				case PropertyNotify:
-					if (e.xproperty.atom == wmState)
+					if (e.xproperty.atom == connection_.wmState)
 						observeModes();
 					break;
 				case ConfigureNotify:
@@ -210,10 +302,6 @@ namespace ladybyte::platform::detail {
 						WindowResized{e.xconfigure.width, e.xconfigure.height});
 					emit(FramebufferResized{e.xconfigure.width,
 											e.xconfigure.height});
-					break;
-				case MappingNotify:
-					XRefreshKeyboardMapping(&e.xmapping);
-					emit(KeyboardLayoutChanged{});
 					break;
 				case KeyPress:
 				case KeyRelease: {
@@ -291,19 +379,20 @@ namespace ladybyte::platform::detail {
 			}
 		}
 		~XSurface() override {
+			if (window)
+				connection_.windows.erase(window);
+			const bool connected = connection_.checkConnection();
 			if (ic)
 				XDestroyIC(ic);
-			if (im)
-				XCloseIM(im);
-			if (window)
+			if (window && connected) {
 				XDestroyWindow(display, window);
-			if (display)
-				XCloseDisplay(display);
+				XFlush(display);
+			}
 		}
 
 		Presentation present(PixelBuffer p) override {
 
-			if (!window)
+			if (!usable() || !connection_.checkConnection())
 				return Presentation::unavailable;
 			auto screen = DefaultScreen(display);
 			auto im = XCreateImage(display, DefaultVisual(display, screen),
@@ -328,37 +417,84 @@ namespace ladybyte::platform::detail {
 			return valid ? Presentation::presented : Presentation::unsupported;
 		}
 		bool poll() override {
-			while (XPending(display)) {
-				XEvent event;
-				XNextEvent(display, &event);
-				if (XFilterEvent(&event, None))
-					continue;
-				translate(event);
-				if (event.type == DestroyNotify) {
-					window = 0;
-					return false;
-				}
-				if (event.type == ClientMessage &&
-					event.xclient.message_type == protocols &&
-					static_cast<Atom>(event.xclient.data.l[0]) == remove &&
-					!requestClose())
-					return false;
-			}
+			if (!connection_.poll() || !usable())
+				return false;
+			if (std::exchange(redrawPending, false))
+				requestRedraw();
 			return true;
 		}
 	};
 
-	Owned createX11(const WindowConfig &config) {
-		auto  surface = std::make_unique<XSurface>();
-		auto *display = surface->display;
-		if (!display)
+	bool XConnection::dispatch() {
+		while (!lost && XPending(display)) {
+			XEvent event;
+			XNextEvent(display, &event);
+			if (XFilterEvent(&event, None))
+				continue;
+			if (event.type == MappingNotify) {
+				XRefreshKeyboardMapping(&event.xmapping);
+				for (auto &[id, surface]: windows)
+					if (!surface->closed)
+						surface->emit(KeyboardLayoutChanged{});
+				continue;
+			}
+#ifdef LADYBYTE_XINPUT2
+			if (event.type == GenericEvent) {
+				auto &cookie = event.xcookie;
+				if (cookie.extension == xi && cookie.evtype >= XI_TouchBegin &&
+					cookie.evtype <= XI_TouchEnd &&
+					XGetEventData(display, &cookie)) {
+					auto &touch = *static_cast<XIDeviceEvent *>(cookie.data);
+					auto  it	= windows.find(touch.event);
+					if (it != windows.end() && !it->second->closed)
+						it->second->touch(cookie.evtype, touch);
+					XFreeEventData(display, &cookie);
+				}
+				continue;
+			}
+#endif
+			const auto id = event.type == DestroyNotify
+								? event.xdestroywindow.window
+								: event.xany.window;
+			auto	   it = windows.find(id);
+			if (it == windows.end())
+				continue;
+			auto &surface = *it->second;
+			if (event.type == DestroyNotify) {
+				surface.window = 0;
+				windows.erase(it);
+			} else if (!surface.closed) {
+				if (event.type == ClientMessage &&
+					event.xclient.message_type == protocols &&
+					static_cast<Atom>(event.xclient.data.l[0]) == remove)
+					surface.closed = !surface.requestClose();
+				else
+					surface.translate(event);
+			}
+		}
+		return !lost;
+	}
+
+	Owned createX11(std::unique_ptr<LinuxConnection> &state,
+					const WindowConfig				 &config) {
+		if (!state) {
+			auto connection = std::make_unique<XConnection>();
+			if (!connection->initialize())
+				return {};
+			state = std::move(connection);
+		}
+		auto &connection = static_cast<XConnection &>(*state);
+		if (!connection.checkConnection())
 			return {};
+		auto  surface = std::make_unique<XSurface>(connection);
+		auto *display = connection.display;
 		auto window = XCreateSimpleWindow(
 			display, DefaultRootWindow(display), 0, 0, config.width,
 			config.height, 0, 0, BlackPixel(display, DefaultScreen(display)));
 		if (!window)
 			return {};
 		surface->window = window;
+		connection.windows.emplace(window, surface.get());
 		XSelectInput(display, window,
 					 ExposureMask | StructureNotifyMask | KeyPressMask |
 						 KeyReleaseMask | FocusChangeMask | ButtonPressMask |
@@ -367,28 +503,16 @@ namespace ladybyte::platform::detail {
 #ifdef LADYBYTE_XINPUT2
 		surface->enableTouch();
 #endif
-		Bool supported{};
-		XkbSetDetectableAutoRepeat(display, True, &supported);
-		surface->im = XOpenIM(display, nullptr, nullptr, nullptr);
-		if (surface->im)
-			surface->ic = XCreateIC(
-				surface->im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing,
-				XNClientWindow, window, XNFocusWindow, window, nullptr);
-		surface->protocols = XInternAtom(display, "WM_PROTOCOLS", False);
-		surface->remove	   = XInternAtom(display, "WM_DELETE_WINDOW", False);
-		XSetWMProtocols(display, window, &surface->remove, 1);
-		surface->wmState = XInternAtom(display, "_NET_WM_STATE", False);
-		surface->fullscreenState = XInternAtom(display, "_NET_WM_STATE_FULLSCREEN", False);
-		surface->aboveState = XInternAtom(display, "_NET_WM_STATE_ABOVE", False);
-		surface->modalState = XInternAtom(display, "_NET_WM_STATE_MODAL", False);
-		surface->hiddenState = XInternAtom(display, "_NET_WM_STATE_HIDDEN", False);
-		surface->maximizedVert = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_VERT", False);
-		surface->maximizedHorz = XInternAtom(display, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
-		surface->activeWindow = XInternAtom(display, "_NET_ACTIVE_WINDOW", False);
+		if (connection.inputMethod)
+			surface->ic =
+				XCreateIC(connection.inputMethod, XNInputStyle,
+						  XIMPreeditNothing | XIMStatusNothing, XNClientWindow,
+						  window, XNFocusWindow, window, nullptr);
+		XSetWMProtocols(display, window, &connection.remove, 1);
 		XStoreName(display, window, config.title.c_str());
 		XChangeProperty(
-			display, window, XInternAtom(display, "_NET_WM_NAME", False),
-			XInternAtom(display, "UTF8_STRING", False), 8, PropModeReplace,
+			display, window, connection.wmName, connection.utf8, 8,
+			PropModeReplace,
 			reinterpret_cast<const unsigned char *>(config.title.data()),
 			config.title.size());
 		XMapWindow(display, window);
