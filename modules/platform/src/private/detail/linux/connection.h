@@ -1,10 +1,14 @@
 #pragma once
+#include <detail/capabilities.h>
 #include <ladybyte/core/time/clock.h>
+#include <ladybyte/platform/context.h>
 
 namespace ladybyte::platform::detail {
 	// One native event stream, shared by every surface on this connection.
 	struct LinuxConnection {
 		virtual ~LinuxConnection() = default;
+		virtual void describe_capabilities(CapabilityRegistry &registry) const noexcept = 0;
+		void observe(Context &context) noexcept { owner = &context; }
 		virtual int descriptor() const = 0;
 		// Shorten the wait for buffered events or a backend deadline. Zero
 		// readiness means preparation failed and there is no read to finish.
@@ -14,5 +18,16 @@ namespace ladybyte::platform::detail {
 		virtual bool dispatch() = 0;
 
 		bool poll();
+
+	  protected:
+		void capabilities_changed() const noexcept {
+			if (owner)
+				owner->refresh_capabilities();
+		}
+
+	  private:
+		Context *owner{};
 	};
+	void describe_x11(CapabilityRegistry &, bool text, bool touch) noexcept;
+	void describe_wayland(CapabilityRegistry &, bool scaled, bool seat, bool composition) noexcept;
 }

@@ -1,4 +1,6 @@
+#include <cstdlib>
 #include <detail/linux/connection.h>
+#include <detail/surface.h>
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/logger.h>
 #include <ladybyte/platform/context.h>
@@ -22,7 +24,7 @@ namespace ladybyte::platform {
 #if defined(LADYBYTE_MACOS) || defined(LADYBYTE_WINDOWS)
 		bool initializeBackend() noexcept;
 #else
-		// Linux display connections are opened on demand. Hosted services
+		// Linux display connections are optional. Hosted services
 		// are supplied by the host.
 		bool initializeBackend() noexcept { return true; }
 #endif
@@ -57,8 +59,52 @@ namespace ladybyte::platform {
 			active.clear(std::memory_order_release);
 			getLogger("Ladybyte").log(LogLevel::Error,
 				"Platform context initialization failed: native backend startup failed");
+			return;
+		}
+		// A missing display must still permit use of the in-memory backend.
+#ifdef LADYBYTE_WAYLAND
+		if (std::getenv("WAYLAND_SOCKET") || std::getenv("WAYLAND_DISPLAY") ||
+			std::getenv("XDG_RUNTIME_DIR"))
+			connect_wayland();
+#endif
+#ifdef LADYBYTE_X11
+		if (const auto *display = std::getenv("DISPLAY"); display && *display)
+			connect_x11();
+#endif
+		refresh_capabilities();
+	}
+
+#ifdef LADYBYTE_WAYLAND
+	void Context::connect_wayland() noexcept {
+		if (wayland)
+			return;
+		try {
+			wayland = detail::connectWayland();
+		} catch (const std::bad_alloc &) {
+			return;
+		}
+		if (wayland) {
+			wayland->observe(*this);
+			refresh_capabilities();
 		}
 	}
+#endif
+
+#ifdef LADYBYTE_X11
+	void Context::connect_x11() noexcept {
+		if (x11)
+			return;
+		try {
+			x11 = detail::connectX11();
+		} catch (const std::bad_alloc &) {
+			return;
+		}
+		if (x11) {
+			x11->observe(*this);
+			refresh_capabilities();
+		}
+	}
+#endif
 
 	Context::~Context() noexcept {
 		if (borrowers.load(std::memory_order_acquire) != 0)

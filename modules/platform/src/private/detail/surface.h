@@ -134,8 +134,10 @@ namespace ladybyte::platform::detail {
 	Owned createNative(const WindowConfig &);
 #endif
 	/// @brief Connect to a Wayland compositor and create an xdg-shell surface.
-	Owned createWayland(std::unique_ptr<LinuxConnection> &, const WindowConfig &);
+	std::unique_ptr<LinuxConnection> connectWayland();
+	Owned createWayland(LinuxConnection &, const WindowConfig &);
 	/// @brief Open an X display and create a managed window.
-	Owned createX11(std::unique_ptr<LinuxConnection> &, const WindowConfig &);
+	std::unique_ptr<LinuxConnection> connectX11();
+	Owned createX11(LinuxConnection &, const WindowConfig &);
 
 } // namespace ladybyte::platform::detail

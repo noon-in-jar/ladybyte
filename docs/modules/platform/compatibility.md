@@ -87,3 +87,20 @@ if (backend == ladybyte::app::WindowBackend::Headless)
 if (app.features(id).closeCancellation)
     std::cout << "Close requests can be vetoed\n";
 ```
+
+## Platform Context capability coverage
+
+The table lists the native paths reported as `Supported` or `Partial` by
+[Context capability queries](api/capabilities.md). A listed path can still
+depend on the installed adapter, host configuration, or runtime protocol.
+
+| Backend | Reported capabilities |
+| --- | --- |
+| Win32 | Multiple windows, move and resize observation, native decorations, minimize, maximize, fullscreen, always on top, HiDPI, hover, pointer capture, optional raw mouse input, physical keyboard, keyboard layout notifications, text input and composition, application activation. |
+| Cocoa | Multiple windows, move and resize observation, native decorations, transparency, minimize, maximize, fullscreen, always on top, HiDPI, hover, physical keyboard, text input and composition, application activation. |
+| X11 | Multiple windows, move and resize observation, minimize, hover, physical keyboard and keyboard layout notifications. EWMH gates maximize, fullscreen and always on top. XIM gates text input. XI 2.2 gates touch and multitouch. |
+| Wayland | Multiple windows, minimize, maximize, fullscreen, output hotplug and protocol-dependent HiDPI. A seat enables the keyboard, layout notification, text, touch, multitouch and hover paths. The optional text-input protocol enables composition. |
+| Android | NativeActivity resize observation, HiDPI, physical keyboard, soft keyboard and its visibility requests, touch and multitouch, foreground and background, suspension and resumption, memory pressure. |
+| UIKit | Hosted multiple windows, resize observation, HiDPI, physical keyboard, soft keyboard and its visibility requests, text input, touch and multitouch, application activation, foreground and background, suspension and resumption, memory pressure. |
+| Web | Hosted multiple canvases and resize observation, HiDPI, fullscreen, hover, pointer capture, pointer lock and relative mouse input, physical keyboard, soft keyboard and its visibility requests, text input and composition, touch and multitouch, document visibility and the lifecycle events derived from it. |
+| Headless | No native platform capabilities. |

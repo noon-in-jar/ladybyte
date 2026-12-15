@@ -8,7 +8,6 @@
 #endif
 
 #if defined(__linux__) && !defined(__ANDROID__)
-#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <sys/socket.h>
@@ -74,14 +73,17 @@ static bool checkSharedConnection(WindowConfig config) {
 
 	const auto before = connectedSockets();
 	{
-		Context	   context;
+		Context context;
+		const auto initial = context.get_capabilities();
+		if (!initial.fully_supports(PlatformCapability::MultipleWindows))
+			return false;
 		EventQueue events;
 		Window	   first{context}, second{context};
 		config.title = "Ladybyte shared connection A";
 		if (!first.open(config, events, 1))
 			return false;
 		const auto opened = connectedSockets();
-		if (opened.size() != before.size() + 1)
+		if (opened.size() <= before.size() || opened.size() > before.size() + 2)
 			return false;
 		config.title = "Ladybyte shared connection B";
 		if (!second.open(config, events, 2) ||
@@ -136,11 +138,16 @@ static bool checkSharedConnection(WindowConfig config) {
 
 		// Interrupt only this client's connection, leaving the server
 		// available for the context and window recreation checks below.
-		const auto native = std::find_if(opened.begin(), opened.end(),
-			[&](const auto &socket) { return !before.contains(socket.first); });
+		const auto capability = first.backend() == WindowBackend::X11
+			? PlatformCapability::WindowPositioning : PlatformCapability::MonitorHotplug;
+		if (!context.supports(capability))
+			return false;
+		for (const auto &[inode, fd] : opened)
+			if (!before.contains(inode) && ::shutdown(fd, SHUT_RDWR) != 0)
+				return false;
 		events.clear();
-		if (native == opened.end() || ::shutdown(native->second, SHUT_RDWR) != 0 ||
-			waiter.wait(10ms, windows) || first.poll() || second.poll())
+		if (waiter.wait(10ms, windows) || first.poll() || second.poll() ||
+			context.supports(capability) || !initial.supports(capability))
 			return false;
 	}
 	return connectedSockets() == before;

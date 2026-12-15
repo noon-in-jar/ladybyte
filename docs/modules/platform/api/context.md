@@ -18,6 +18,8 @@ Destroying a context with live borrowers reports a fatal diagnostic, even
 if the context failed to initialize. AppKit and
 host-provided application objects follow their OS or host lifetime.
 
+The Context also exposes the shared [platform capability registry](capabilities.md).
+
 ```{doxygenclass} ladybyte::platform::Context
 :members:
 ```

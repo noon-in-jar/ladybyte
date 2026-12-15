@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <ladybyte/platform/capabilities.h>
 #include <memory>
 #include <thread>
 
@@ -35,11 +36,40 @@ namespace ladybyte::platform {
 		/// without a prescribed main thread, this is the construction thread.
 		[[nodiscard]] bool is_main_thread() const noexcept;
 
+		/// @brief Query cached platform support on the platform thread.
+		/// @param capability Capability to query.
+		/// @return Support and prerequisites for the requested capability.
+		[[nodiscard]] CapabilityInfo get_capability(PlatformCapability capability) const noexcept {
+			return capabilitySnapshot.get(capability);
+		}
+		/// @param capability Capability to query.
+		/// @return Whether at least partial platform support is available.
+		[[nodiscard]] bool supports(PlatformCapability capability) const noexcept {
+			return capabilitySnapshot.supports(capability);
+		}
+		/// @param capability Capability to query.
+		/// @return Whether the platform support level is Supported.
+		[[nodiscard]] bool fully_supports(PlatformCapability capability) const noexcept {
+			return capabilitySnapshot.fully_supports(capability);
+		}
+		/// @return A copy of the current platform capability information.
+		[[nodiscard]] PlatformCapabilitySnapshot get_capabilities() const noexcept {
+			return capabilitySnapshot;
+		}
+		/// @return Potential support from compiled paths, without runtime probing.
+		[[nodiscard]] static PlatformCapabilitySnapshot compiled_capabilities() noexcept;
+
 	  private:
 		friend class Window;
 		friend class EventWaiter;
 		friend struct FrameDriver;
 		friend class detail::ContextBorrower;
+		friend struct detail::LinuxConnection;
+
+		void refresh_capabilities() noexcept;
+		void connect_wayland() noexcept;
+		void connect_x11() noexcept;
+		PlatformCapabilitySnapshot capabilitySnapshot;
 
 		const std::thread::id owner = std::this_thread::get_id();
 		bool initialized{};

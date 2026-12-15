@@ -25,7 +25,8 @@ namespace ladybyte::platform::detail {
 #ifdef LADYBYTE_TEXT_INPUT_V3
 		zwp_text_input_manager_v3 *textManager{};
 #endif
-		bool					   scaled{};
+		uint32_t compositorName{}, shmName{}, shellName{}, seatName{}, textManagerName{};
+		bool scaled{};
 		bool					   lost{};
 		bool					   readPrepared{};
 		std::set<WaylandSurface *> windows;
@@ -59,7 +60,15 @@ namespace ladybyte::platform::detail {
 		void		updateOutput(const Output &output);
 		bool		flush();
 		bool		disconnect();
-		int			descriptor() const override {
+		void describe_capabilities(CapabilityRegistry &registry) const noexcept override {
+			bool composition = false;
+#ifdef LADYBYTE_TEXT_INPUT_V3
+			composition = textManagerName && seat->input;
+#endif
+			if (!lost && compositorName && shmName && shellName)
+				describe_wayland(registry, scaled, seatName != 0, composition);
+		}
+		int descriptor() const override {
 			return wl_display_get_fd(display);
 		}
 		short prepare(Nanoseconds &timeout) override;
@@ -349,7 +358,13 @@ namespace ladybyte::platform::detail {
 	bool WaylandConnection::initialize() {
 		static const wl_registry_listener globals{
 			bind, [](void *data, wl_registry *, uint32_t name) {
-				static_cast<WaylandConnection *>(data)->removeOutput(name);
+				auto &self = *static_cast<WaylandConnection *>(data);
+				for (auto *global : {&self.compositorName, &self.shmName,
+									 &self.shellName, &self.seatName, &self.textManagerName})
+					if (*global == name)
+						*global = 0;
+				self.capabilities_changed();
+				self.removeOutput(name);
 			}};
 		display = wl_display_connect(nullptr);
 		if (!display || !(registry = wl_display_get_registry(display)))
@@ -362,14 +377,20 @@ namespace ladybyte::platform::detail {
 								 uint32_t name, const char *interface,
 								 uint32_t version) {
 		auto &self = *static_cast<WaylandConnection *>(data);
-		if (!self.seat->seat && !std::strcmp(interface, "wl_seat"))
+		if (!self.seat->seat && !std::strcmp(interface, "wl_seat")) {
 			self.seat->bind(registry, name, version);
+			if (self.seat->seat)
+				self.seatName = name;
+		}
 #ifdef LADYBYTE_TEXT_INPUT_V3
 		if (!self.textManager &&
-			!std::strcmp(interface, "zwp_text_input_manager_v3"))
+			!std::strcmp(interface, "zwp_text_input_manager_v3")) {
 			self.textManager =
 				static_cast<zwp_text_input_manager_v3 *>(wl_registry_bind(
 					registry, name, &zwp_text_input_manager_v3_interface, 1));
+			if (self.textManager)
+				self.textManagerName = name;
+		}
 		self.seat->setupText(self.textManager);
 #endif
 		if (version >= 2 && !std::strcmp(interface, "wl_output"))
@@ -379,10 +400,15 @@ namespace ladybyte::platform::detail {
 			self.compositor = static_cast<wl_compositor *>(
 				wl_registry_bind(registry, name, &wl_compositor_interface,
 								 std::min(version, 3u)));
+			if (self.compositor)
+				self.compositorName = name;
 		}
-		if (!self.shm && !std::strcmp(interface, "wl_shm"))
+		if (!self.shm && !std::strcmp(interface, "wl_shm")) {
 			self.shm = static_cast<wl_shm *>(
 				wl_registry_bind(registry, name, &wl_shm_interface, 1));
+			if (self.shm)
+				self.shmName = name;
+		}
 		if (!self.shell && !std::strcmp(interface, "xdg_wm_base")) {
 			self.shell = static_cast<xdg_wm_base *>(
 				wl_registry_bind(registry, name, &xdg_wm_base_interface, 1));
@@ -390,9 +416,12 @@ namespace ladybyte::platform::detail {
 				[](void *, xdg_wm_base *base, uint32_t serial) {
 					xdg_wm_base_pong(base, serial);
 				}};
-			if (self.shell)
+			if (self.shell) {
+				self.shellName = name;
 				xdg_wm_base_add_listener(self.shell, &listener, data);
+			}
 		}
+		self.capabilities_changed();
 	}
 
 	void WaylandConnection::bindOutput(uint32_t name, uint32_t version) {
@@ -440,6 +469,7 @@ namespace ladybyte::platform::detail {
 	bool WaylandConnection::disconnect() {
 		if (!lost) {
 			lost = true;
+			capabilities_changed();
 			using namespace core::io::logging;
 			getLogger("Ladybyte")
 				.log(LogLevel::Error, "Wayland connection lost");
@@ -497,15 +527,15 @@ namespace ladybyte::platform::detail {
 		return flush();
 	}
 
-	Owned createWayland(std::unique_ptr<LinuxConnection> &state,
-						const WindowConfig				 &config) {
-		if (!state) {
-			auto connection = std::make_unique<WaylandConnection>();
-			if (!connection->initialize())
-				return {};
-			state = std::move(connection);
-		}
-		auto &connection = static_cast<WaylandConnection &>(*state);
+	std::unique_ptr<LinuxConnection> connectWayland() {
+		auto connection = std::make_unique<WaylandConnection>();
+		if (!connection->initialize())
+			return {};
+		return connection;
+	}
+
+	Owned createWayland(LinuxConnection &state, const WindowConfig &config) {
+		auto &connection = static_cast<WaylandConnection &>(state);
 		if (connection.lost)
 			return {};
 		auto surface = std::make_unique<WaylandSurface>(connection);

@@ -1,5 +1,6 @@
 #include <cstdlib>
 #include <cstring>
+#include <detail/linux/connection.h>
 #include <detail/surface.h>
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/log_id.h>
@@ -226,29 +227,44 @@ namespace ladybyte::platform {
 		return false;
 #elif defined(LADYBYTE_WAYLAND) || defined(LADYBYTE_X11)
 		const bool automatic = config.backend == WindowBackend::Auto;
+#ifdef LADYBYTE_WAYLAND
+		const auto openWayland = [&] {
+			context_.connect_wayland();
+			return context_.wayland ? detail::createWayland(*context_.wayland, config)
+									: detail::Owned{};
+		};
+#endif
+#ifdef LADYBYTE_X11
+		const auto openX11 = [&] {
+			context_.connect_x11();
+			return context_.x11 ? detail::createX11(*context_.x11, config)
+								: detail::Owned{};
+		};
+#endif
 #if defined(LADYBYTE_WAYLAND) && defined(LADYBYTE_X11)
 		if (automatic) {
 			const bool x11First = preferX11();
-			surface_ = x11First ? detail::createX11(context_.x11, config)
-								: detail::createWayland(context_.wayland, config);
+			surface_ = x11First ? openX11() : openWayland();
 			if (!surface_)
-				surface_ = x11First ? detail::createWayland(context_.wayland, config)
-									: detail::createX11(context_.x11, config);
+				surface_ = x11First ? openWayland() : openX11();
 			return surface_ != nullptr;
 		}
 #endif
 #ifdef LADYBYTE_WAYLAND
 		if (automatic || config.backend == WindowBackend::Wayland)
-			surface_ = detail::createWayland(context_.wayland, config);
+			surface_ = openWayland();
 #endif
 #ifdef LADYBYTE_X11
 		if (!surface_ && (automatic || config.backend == WindowBackend::X11))
-			surface_ = detail::createX11(context_.x11, config);
+			surface_ = openX11();
 #endif
 #else
-		#ifdef LADYBYTE_WINDOWS
+#ifdef LADYBYTE_WINDOWS
 		surface_ = detail::createNative(config, context_.rawInputUsers);
 #else
+#ifdef LADYBYTE_WEB
+		context_.refresh_capabilities();
+#endif
 		surface_ = detail::createNative(config);
 #endif
 #endif

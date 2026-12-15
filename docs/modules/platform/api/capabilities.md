@@ -7,26 +7,98 @@
 Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
-Compiled flags describe potential features. Live flags depend on the open window, display server, host and wait integration.
+## Platform-wide queries
 
-## `PlatformCapabilities`
+Include `<ladybyte/platform/capabilities.h>` for the types or
+`<ladybyte/platform/context.h>` for the Context API. Create a Context and
+check `is_initialized()` before querying live support. An uninitialized
+Context reports `Unsupported` for every capability.
 
-Header `<ladybyte/platform/window.h>`.
+```cpp
+using namespace ladybyte::platform;
+
+Context context;
+if (context.is_initialized()) {
+    const auto fullscreen = context.get_capability(PlatformCapability::WindowFullscreen);
+    if ((fullscreen.requirements & CapabilityRequirement::UserActivation) !=
+        CapabilityRequirement::None) {
+        // Offer fullscreen through a user gesture.
+    }
+}
+```
+
+- `Context::supports()` accepts `Partial` or `Supported`.
+- `Context::fully_supports()` accepts only `Supported`.
+- `Context::get_capability()` returns the support level and prerequisite flags.
+- `Context::get_capabilities()` copies the current registry into a read-only
+  snapshot with `get()`, `supports()`, and `fully_supports()`.
+- `Context::compiled_capabilities()` returns the potential support of the
+  compiled adapters before checking native services.
+
+Query the live Context on its platform thread. Lookups and copies allocate
+no memory and perform no native operations. A copied snapshot can be read
+independently of the Context and keeps its captured values after updates
+or shutdown. `PlatformCapability::Count` and invalid enum values always
+return the default record.
+
+Capability support describes an available Ladybyte adapter path. It gives
+no information about which hardware is attached, whether a permission has
+been granted, or whether the current host, window, focus or gesture can
+satisfy an operation. Check those conditions separately where relevant and
+handle each operation's result. `Partial` covers limited implementations
+such as observation-only support or hosted paths that require a specific
+integration. Flags describe prerequisites even if they are currently met.
+
+Linux combines the available display connections, reporting the strongest
+support level. Detection uses the shared connections at startup and updates
+when a connection is opened, detects disconnection, or processes relevant
+Wayland registry changes. Browser detection checks the page at Context
+initialization and native window creation. Android and UIKit describe the
+compiled hosted paths. Their native host objects are supplied when a window
+opens. Headless exposes synthetic window behavior through the window API
+and reports no native platform capabilities.
+
+```{doxygenenum} ladybyte::platform::PlatformCapability
+```
+
+```{doxygenenum} ladybyte::platform::CapabilitySupport
+```
+
+```{doxygenenum} ladybyte::platform::CapabilityRequirement
+```
+
+```{doxygenstruct} ladybyte::platform::CapabilityInfo
+:members:
+```
+
+```{doxygenclass} ladybyte::platform::PlatformCapabilitySnapshot
+:members:
+```
+
+```{doxygenfunction} ladybyte::platform::operator|
+```
+
+```{doxygenfunction} ladybyte::platform::operator&
+```
+
+```{doxygenfunction} ladybyte::platform::operator|=
+```
+
+```{doxygenfunction} ladybyte::platform::operator&=
+```
+
+## Window feature flags
+
+Header `<ladybyte/platform/window.h>`. Use `capabilities(WindowBackend)` for
+compiled window flags and `Window::features()` or `app.features(id)` for
+the live window's flags.
 
 ```{doxygenstruct} ladybyte::platform::PlatformCapabilities
 :members:
 ```
 
-## `capabilities`
-
-Header `<ladybyte/platform/window.h>`.
-
 ```{doxygenfunction} ladybyte::platform::capabilities
 ```
-
-## Check live composition support
-
-Use live capabilities once the window opens. This prints the features available to the current editor.
 
 ```cpp
 const auto features = app.features(id);

@@ -32,6 +32,8 @@ namespace ladybyte::platform::detail {
 #ifdef LADYBYTE_XINPUT2
 		int xi = -1;
 #endif
+		Atom wmSupported{};
+		bool wmFullscreen{}, wmAbove{}, wmMaximize{};
 		bool lost{};
 
 		~XConnection() override {
@@ -53,6 +55,7 @@ namespace ladybyte::platform::detail {
 			protocols		= atom("WM_PROTOCOLS");
 			remove			= atom("WM_DELETE_WINDOW");
 			wmState			= atom("_NET_WM_STATE");
+			wmSupported = atom("_NET_SUPPORTED");
 			fullscreenState = atom("_NET_WM_STATE_FULLSCREEN");
 			aboveState		= atom("_NET_WM_STATE_ABOVE");
 			modalState		= atom("_NET_WM_STATE_MODAL");
@@ -72,14 +75,66 @@ namespace ladybyte::platform::detail {
 				major < 2 || (major == 2 && minor < 2))
 				xi = -1;
 #endif
-			if (!protocols || !remove || !wmState || !fullscreenState ||
+			if (!protocols || !remove || !wmState || !wmSupported || !fullscreenState ||
 				!aboveState || !modalState || !hiddenState || !maximizedVert ||
 				!maximizedHorz || !activeWindow || !wmName || !utf8)
 				return false;
 			inputMethod = XOpenIM(display, nullptr, nullptr, nullptr);
+			XSelectInput(display, DefaultRootWindow(display), PropertyChangeMask);
+			updateWindowManagerCapabilities();
 			return true;
 		}
 
+		void describe_capabilities(CapabilityRegistry &registry) const noexcept override {
+			bool touch = false;
+#ifdef LADYBYTE_XINPUT2
+			touch = xi >= 0;
+#endif
+			if (lost)
+				return;
+			describe_x11(registry, inputMethod != nullptr, touch);
+			using C = PlatformCapability;
+			constexpr auto partial = CapabilitySupport::Partial;
+			if (wmFullscreen)
+				registry.add({C::WindowFullscreen}, partial);
+			if (wmAbove)
+				registry.add({C::AlwaysOnTop}, partial);
+			if (wmMaximize)
+				registry.add({C::WindowMaximization}, partial);
+		}
+
+		void updateWindowManagerCapabilities() {
+			bool fullscreen{}, above{}, vertical{}, horizontal{};
+			long offset = 0;
+			unsigned long remaining;
+			do {
+				Atom type{};
+				int format{};
+				unsigned long count{};
+				unsigned char *data{};
+				const auto result = XGetWindowProperty(display, DefaultRootWindow(display),
+					wmSupported, offset, 64, False, XA_ATOM, &type, &format, &count,
+					&remaining, &data);
+				if (result != Success || type != XA_ATOM || format != 32 || !count) {
+					if (data)
+						XFree(data);
+					break;
+				}
+				const auto *atoms = reinterpret_cast<const Atom *>(data);
+				for (unsigned long i = 0; i < count; ++i) {
+					fullscreen |= atoms[i] == fullscreenState;
+					above |= atoms[i] == aboveState;
+					vertical |= atoms[i] == maximizedVert;
+					horizontal |= atoms[i] == maximizedHorz;
+				}
+				XFree(data);
+				offset += static_cast<long>(count);
+			} while (remaining);
+			wmFullscreen = fullscreen;
+			wmAbove = above;
+			wmMaximize = vertical && horizontal;
+			capabilities_changed();
+		}
 		int descriptor() const override {
 			return ConnectionNumber(display);
 		}
@@ -97,6 +152,7 @@ namespace ladybyte::platform::detail {
 				!(display->flags & XlibDisplayIOError))
 				return true;
 			lost = true;
+			capabilities_changed();
 			// Suppress Xlib's transport during XCloseDisplay after a known
 			// disconnect. Keep its process-wide error handlers untouched.
 			display->flags |= XlibDisplayIOError;
@@ -431,6 +487,11 @@ namespace ladybyte::platform::detail {
 			XNextEvent(display, &event);
 			if (XFilterEvent(&event, None))
 				continue;
+			if (event.type == PropertyNotify && event.xproperty.atom == wmSupported &&
+				event.xproperty.window == DefaultRootWindow(display)) {
+				updateWindowManagerCapabilities();
+				continue;
+			}
 			if (event.type == MappingNotify) {
 				XRefreshKeyboardMapping(&event.xmapping);
 				for (auto &[id, surface]: windows)
@@ -475,15 +536,15 @@ namespace ladybyte::platform::detail {
 		return !lost;
 	}
 
-	Owned createX11(std::unique_ptr<LinuxConnection> &state,
-					const WindowConfig				 &config) {
-		if (!state) {
-			auto connection = std::make_unique<XConnection>();
-			if (!connection->initialize())
-				return {};
-			state = std::move(connection);
-		}
-		auto &connection = static_cast<XConnection &>(*state);
+	std::unique_ptr<LinuxConnection> connectX11() {
+		auto connection = std::make_unique<XConnection>();
+		if (!connection->initialize())
+			return {};
+		return connection;
+	}
+
+	Owned createX11(LinuxConnection &state, const WindowConfig &config) {
+		auto &connection = static_cast<XConnection &>(state);
 		if (!connection.checkConnection())
 			return {};
 		auto  surface = std::make_unique<XSurface>(connection);
