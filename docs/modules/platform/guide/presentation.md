@@ -1,6 +1,6 @@
 # Software presentation
 
-Include `<ladybyte/app/window.h>` and link Platform. A `PixelBuffer` borrows
+Include `<ladybyte/platform/window.h>` and link Platform. A `PixelBuffer` borrows
 top-down bytes until submission returns. Use native-endian premultiplied
 `0xAARRGGBB` words or straight RGBA bytes. For premultiplied colors, color
 components have already been scaled by alpha. `pixel_buffer()` exposes a

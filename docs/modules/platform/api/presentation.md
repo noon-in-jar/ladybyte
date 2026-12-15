@@ -4,31 +4,31 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 Submission is synchronous with respect to the caller’s borrowed bytes. See [buffer layout and recovery](../guide/presentation.md).
 
 ## `PixelBuffer`
 
-Header `<ladybyte/app/window.h>`.
+Header `<ladybyte/platform/window.h>`.
 
-```{doxygenstruct} ladybyte::app::PixelBuffer
+```{doxygenstruct} ladybyte::platform::PixelBuffer
 :members:
 ```
 
 ## `PixelFormat`
 
-Header `<ladybyte/app/window.h>`.
+Header `<ladybyte/platform/window.h>`.
 
-```{doxygenenum} ladybyte::app::PixelFormat
+```{doxygenenum} ladybyte::platform::PixelFormat
 ```
 
 ## `Presentation`
 
-Header `<ladybyte/app/window.h>`.
+Header `<ladybyte/platform/window.h>`.
 
-```{doxygenenum} ladybyte::app::Presentation
+```{doxygenenum} ladybyte::platform::Presentation
 ```
 
 ## Build and submit a CPU frame

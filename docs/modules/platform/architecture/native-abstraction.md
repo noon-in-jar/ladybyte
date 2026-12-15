@@ -4,14 +4,16 @@ Application owns the windows by ID and shares the Core queue with producers.
 Each Window owns one backend object. Native callbacks emit owning values
 through the application sink while attached. On close the sink receives
 surface destruction when appropriate and window destruction before native
-resources are released. Standalone Window bypasses that sink and exposes
-open, poll, close and presentation directly.
+resources are released. A standalone window can attach to a caller-owned queue or use the simpler
+queue-free open and poll loop.
 
 The native factory follows the build configuration. Linux may contain both
-factories; Automatic attempts Wayland then X11. Headless bypasses host selection.
+factories. Auto uses the runtime display session to order them. Headless bypasses
+host selection.
 The Waiter uses the Windows message pump and wake event, Cocoa’s run loop,
 or Linux display readiness and a wake descriptor. Hosted builds use a
-separate frame driver. These interfaces are implementation details.
+separate frame driver. Consumers use the Platform wait and frame registration
+interfaces. Backend descriptors and surface objects stay private.
 
 
 ```{graphviz}
@@ -38,7 +40,7 @@ digraph {
   graph [bgcolor="transparent", rankdir=LR];
   node [shape=box, style=filled, fillcolor="#f4eaff", color="#714da5", fontcolor="#231637"];
   edge [color="#916cba", fontcolor="#916cba"];
-  Platform [label="Platform · ladybyte::platform"]; Platform -> {Core Graphics};
+  Platform [label="Platform · ladybyte::platform"]; App -> Platform; Platform -> {Core Graphics};
 }
 ```
 

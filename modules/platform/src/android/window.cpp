@@ -6,10 +6,10 @@
 #include <android/native_activity.h>
 #include <android/native_window.h>
 #include <cstring>
-#include <ladybyte/app/detail/keys.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/keys.h>
+#include <detail/surface.h>
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 // A posted choreographer callback cannot be withdrawn. Only a weak reference
 // crosses the callback boundary.
 #if __ANDROID_API__ >= 24
@@ -289,4 +289,4 @@ namespace ladybyte::app::detail {
 			return {};
 		return surface;
 	}
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

@@ -17,7 +17,8 @@ cmake --build build/platform-doc --config Release
 
 `LADYBYTE_WINDOWING=OFF` keeps Platform and builds only its Headless backend.
 Turn it on for native window creation. `LADYBYTE_CORE_ONLY=ON` omits
-Platform entirely. The examples option adds the programs listed in [Examples](examples/index.md).
+Platform and App entirely. Set `LADYBYTE_APP=OFF` for a Platform-only
+build. UI requires App and enables it when selected. The examples option adds the programs listed in [Examples](examples/index.md).
 
 ## Use a source dependency
 
@@ -48,12 +49,12 @@ For a consumer of the installed dependencies alone, use
 
 ## Choose an entry point
 
-A [standalone window](examples/hello-window.md) includes `<ladybyte/app/window.h>`,
+A [standalone window](examples/hello-window.md) includes `<ladybyte/platform/window.h>`,
 checks `Window::open`, and polls until native close. Build it with windowing
 enabled and use it in a desktop session. Put a short delay in a simple
 polling demonstration to avoid spinning.
 
-An [application](examples/hello-application.md) includes
+Link `ladybyte::app` for the [application example](examples/hello-application.md). It includes
 `<ladybyte/app/application.h>`, calls `start()` before `open()`, checks for
 a nonzero window ID and keeps subscriptions in scope. Opening attaches a
 window while the first frame supplies the initial snapshot. An update or an
@@ -68,3 +69,20 @@ It returns success after normal termination.
 ```{literalinclude} ../../../examples/platform/hello-application.cpp
 :language: cpp
 ```
+
+## Collect events without App
+
+Declare the queue before the window, then call `window.open(config, queue, id)`
+with a caller-assigned ID unique within that queue. The window borrows the queue
+until it closes. Keep the queue alive through teardown so it can receive the
+surface and window destruction events. Move events out with `queue.take()`.
+Each returned event owns its payload. The Core queue also supports concurrent
+publication and optional adjacent event coalescing.
+
+Create, poll, present, handle close requests and destroy windows on the native
+UI thread. When a cancellable `WindowCloseRequested` arrives, call
+`window.resolveCloseRequest(true)` to close or pass `false` to keep the window.
+The queue-free `open(config)` supports a simple poll-until-close loop.
+For native waits, use one `EventWaiter` per queue on its owner thread and keep
+the queue alive until the waiter is destroyed. Hosted programs use host
+callbacks through `scheduleFrames` and keep the returned registration alive.

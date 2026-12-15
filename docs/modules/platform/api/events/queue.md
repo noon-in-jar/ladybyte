@@ -4,7 +4,7 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 Platform uses the [Core queue](../../../events.md) with an optional Platform coalescer. Producers can share a queue across threads.
@@ -21,16 +21,16 @@ synchronizes state as it consumes the queued events.
 
 ## `EventQueue`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::EventQueue
+```{doxygentypedef} ladybyte::platform::EventQueue
 ```
 
 ## `coalesceEvents`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenfunction} ladybyte::app::coalesceEvents
+```{doxygenfunction} ladybyte::platform::coalesceEvents
 ```
 
 ## Publish a typed event
@@ -38,7 +38,7 @@ Header `<ladybyte/app/events.h>`.
 A standalone queue of capacity 16 accepts a synthetic key event. Check the publication result before trying to consume it.
 
 ```cpp
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 EventQueue queue(16);
 const auto result = queue.publish({KeyPressed{44}, 1, 0, true});
 if (result == Publication::Published) {

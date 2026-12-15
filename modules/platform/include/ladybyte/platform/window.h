@@ -3,15 +3,16 @@
 #pragma once
 
 #include <bit>
-#include <ladybyte/app/events.h>
+#include <functional>
+#include <ladybyte/platform/events.h>
 #include <ladybyte/core/types.h>
 #include <ladybyte/graphics/pixel_buffer.h>
 #include <memory>
 #include <span>
 #include <string>
 
-/// @brief Native windows, application lifecycle and input snapshots.
-namespace ladybyte::app {
+/// @brief Native window and software presentation services.
+namespace ladybyte::platform {
 	/// @brief Four-byte pixel encodings accepted by Window::present().
 	enum class PixelFormat {
 		/// @brief Native-endian 0xAARRGGBB words with premultiplied color
@@ -90,10 +91,12 @@ namespace ladybyte::app {
 		}
 	};
 
-	/// @brief Automatic selects the host backend, preferring Wayland over X11.
+	/// @brief Native window backend selection.
 	enum class WindowBackend {
-		/// @brief Choose the host default, trying Wayland before X11 on Linux.
-		Automatic,
+		/// @brief Choose the host backend at runtime.
+		Auto = 0,
+		/// @brief Compatibility spelling of Auto.
+		Automatic = Auto,
 		/// @brief Windows desktop window.
 		Win32,
 		/// @brief macOS AppKit window.
@@ -148,7 +151,7 @@ namespace ladybyte::app {
 		/// Client height. Mobile hosts determine both dimensions.
 		int height = 600;
 		/// Explicit selection disables fallback.
-		WindowBackend backend{};
+		WindowBackend backend = WindowBackend::Auto;
 		/// Android ANativeWindow* or bridged iOS UIWindowScene*.
 		void *host = nullptr;
 		/// CSS selector for an existing browser canvas.
@@ -192,7 +195,7 @@ namespace ladybyte::app {
 	};
 
 	/// @brief Query compiled support. Automatic and unavailable backends return
-	/// empty capabilities. Use Application::features() for live support.
+	/// empty capabilities. Use Window::features() for live support.
 	/// @param backend Explicit backend to inspect.
 	/// @return Feature flags for the compiled backend.
 	PlatformCapabilities capabilities(WindowBackend backend);
@@ -220,37 +223,59 @@ namespace ladybyte::app {
 		bool perform(WindowAction action);
 		/// @brief Show the window.
 		/// @return Whether the backend accepted the command.
-		bool show() { return perform(WindowAction::show); }
+		bool show() {
+			return perform(WindowAction::show);
+		}
 		/// @brief Hide the window.
 		/// @return Whether the backend accepted the command.
-		bool hide() { return perform(WindowAction::hide); }
+		bool hide() {
+			return perform(WindowAction::hide);
+		}
 		/// @brief Request a fullscreen transition.
 		/// @return Whether the backend accepted the command.
-		bool fullscreen() { return perform(WindowAction::fullscreen); }
+		bool fullscreen() {
+			return perform(WindowAction::fullscreen);
+		}
 		/// @brief Toggle native resizing where supported.
 		/// @return Whether the backend accepted the command.
-		bool resizable() { return perform(WindowAction::resizable); }
+		bool resizable() {
+			return perform(WindowAction::resizable);
+		}
 		/// @brief Toggle native window decorations where supported.
 		/// @return Whether the backend accepted the command.
-		bool decorated() { return perform(WindowAction::decorated); }
+		bool decorated() {
+			return perform(WindowAction::decorated);
+		}
 		/// @brief Request a change to the topmost window level.
 		/// @return Whether the backend accepted the command.
-		bool alwaysOnTop() { return perform(WindowAction::alwaysOnTop); }
+		bool alwaysOnTop() {
+			return perform(WindowAction::alwaysOnTop);
+		}
 		/// @brief Request a change to native window transparency.
 		/// @return Whether the backend accepted the command.
-		bool transparent() { return perform(WindowAction::transparent); }
+		bool transparent() {
+			return perform(WindowAction::transparent);
+		}
 		/// @brief Request that the native host minimize the window.
 		/// @return Whether the backend accepted the command.
-		bool minimize() { return perform(WindowAction::minimize); }
+		bool minimize() {
+			return perform(WindowAction::minimize);
+		}
 		/// @brief Request that the native host maximize the window.
 		/// @return Whether the backend accepted the command.
-		bool maximize() { return perform(WindowAction::maximize); }
+		bool maximize() {
+			return perform(WindowAction::maximize);
+		}
 		/// @brief Request restoration from a minimized or maximized state.
 		/// @return Whether the backend accepted the command.
-		bool restore() { return perform(WindowAction::restore); }
+		bool restore() {
+			return perform(WindowAction::restore);
+		}
 		/// @brief Request foreground activation.
 		/// @return Whether the backend accepted the command.
-		bool activate() { return perform(WindowAction::activate); }
+		bool activate() {
+			return perform(WindowAction::activate);
+		}
 		/// @brief Borrow the last headless frame until the next presentation or
 		/// close.
 		/// @return An empty view on other backends or before the first frame.
@@ -282,12 +307,22 @@ namespace ladybyte::app {
 		/// @return The backend selected by open(), or Automatic when closed.
 		[[nodiscard]] WindowBackend backend() const noexcept;
 
+		/// @brief Open with a borrowed event sink and a caller-assigned window ID.
+		/// @pre The queue outlives the open window, including close/destruction.
+		/// @note The owner thread must resolve cancellable close requests.
+		[[nodiscard]] bool open(const WindowConfig &, EventQueue &, WindowId);
+		/// @brief Query currently available features.
+		PlatformCapabilities features() const;
+		/// @brief Register a weak redraw callback if the current slot is free.
+		bool onRedraw(std::weak_ptr<std::function<void()>>);
+		/// @brief Request native text keyboard visibility.
+		bool keyboardVisible(bool);
+		/// @brief Apply the owner's decision on a cancellable close request.
+		void resolveCloseRequest(bool accept);
+
 	  private:
-		friend class Application;
-		/// @brief Open a window and bind its native callbacks to the
-		/// application queue.
-		bool attach(const WindowConfig &, EventQueue &, WindowId);
+		friend class EventWaiter;
 		std::unique_ptr<detail::Surface> surface_;
 	};
 
-} // namespace ladybyte::app
+} // namespace ladybyte::platform

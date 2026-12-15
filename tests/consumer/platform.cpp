@@ -1,0 +1,34 @@
+#include <array>
+#include <ladybyte/platform.h>
+
+#if defined(LADYBYTE_HAS_APP) || __has_include(<ladybyte/app/application.h>)
+#error Platform exposes App
+#endif
+
+int main() {
+	using namespace ladybyte::platform;
+	EventQueue events;
+	{
+		Window window;
+		const WindowConfig config{.width = 1, .height = 1,
+								  .backend = WindowBackend::Headless};
+		if (!window.open(config, events, 7) || !window.poll() ||
+			window.backend() != WindowBackend::Headless ||
+			!window.features().blockingWait || window.show() || window.open(config))
+			return 1;
+
+		const std::array<ladybyte::core::u32, 1> pixel{0xff112233};
+		if (window.present({1, 1, 4, std::as_bytes(std::span(pixel))}) !=
+				Presentation::presented ||
+			window.framebuffer().bytes.size() != 4)
+			return 2;
+	}
+	const auto batch = events.take();
+	if (batch.size() != 4 || !batch[0].is<WindowCreated>() ||
+		!batch[1].is<SurfaceCreated>() || !batch[2].is<SurfaceDestroyed>() ||
+		!batch[3].is<WindowDestroyed>())
+		return 3;
+	for (std::size_t i = 0; i < batch.size(); ++i)
+		if (batch[i].metadata.window != 7 || batch[i].metadata.sequence != i + 1)
+			return 4;
+}

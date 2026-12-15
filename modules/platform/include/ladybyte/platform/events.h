@@ -4,12 +4,11 @@
 
 #include <ladybyte/graphics/geometry.h>
 
-#include <ladybyte/core/events/dispatcher.h>
 #include <ladybyte/core/events/event_queue.h>
 #include <string>
 #include <vector>
 
-namespace ladybyte::app {
+namespace ladybyte::platform {
 	/// @brief Single-precision alias imported from Core.
 	using core::f32;
 	/// @brief Double-precision alias imported from Core.
@@ -18,12 +17,8 @@ namespace ladybyte::app {
 	using core::i64;
 	/// @brief Unsigned 64-bit alias imported from Core.
 	using core::u64;
-	/// @brief Core callback context carrying handling, propagation and default decisions.
-	using core::events::DispatchContext;
 	/// @brief Core result of submitting an event to a queue.
 	using core::events::Publication;
-	/// @brief Core move-only handle that keeps a listener registered.
-	using core::events::Subscription;
 	/// @brief Core interface used to wake a native event wait.
 	using core::events::WakeTarget;
 	/// @brief Core monotonic duration used for event timing and deadlines.
@@ -628,94 +623,4 @@ namespace ladybyte::app {
 			core::time::now().time_since_epoch());
 	}
 
-	/// @brief Dispatch order from the earliest filter through game listeners.
-	enum class Stage {
-		/// @brief Early policy and input filtering.
-		Filter,
-		/// @brief User interface listeners.
-		Ui,
-		/// @brief Application listeners and the default stage.
-		Application,
-		/// @brief Game logic listeners.
-		Game,
-		/// @brief Compatibility spelling of Filter.
-		filter		= Filter,
-		/// @brief Compatibility spelling of Ui.
-		ui			= Ui,
-		/// @brief Compatibility spelling of Application.
-		application = Application,
-		/// @brief Compatibility spelling of Game.
-		game		= Game,
-	};
-
-	/// @brief Subscription stage and optional routing constraints. All specified constraints must match.
-	struct Filter {
-		/// @brief Stage at which the callback runs.
-		Stage					stage = Stage::Application;
-		/// @brief Required payload category, or any category when empty.
-		std::optional<Category> category;
-		/// @brief Required window identity, or any window when empty.
-		std::optional<WindowId> window;
-		/// @brief Required device identity, or any device when empty.
-		std::optional<DeviceId> device;
-	};
-
-	/// @brief Apply native stage, filtering and cancellation rules on dispatch.
-	class Dispatcher {
-		core::events::Dispatcher<Event> dispatcher;
-
-	  public:
-		/// @brief Register a listener on the dispatch owner thread.
-		/// @tparam T The whole Event or a Payload alternative.
-		/// @tparam F Callable accepted by the Core dispatcher.
-		/// @param callback Callback stored by the dispatcher. Arguments are borrowed during dispatch.
-		/// @param filter Stage and matching constraints.
-		/// @return Subscription whose lifetime controls registration.
-		template<typename T = Event, typename F>
-		[[nodiscard]] Subscription subscribe(F &&callback, Filter filter = {}) {
-			return dispatcher.subscribe<T>(
-				std::forward<F>(callback),
-				{static_cast<int>(filter.stage), [filter](const Event &event) {
-					 const auto &metadata = event.metadata;
-					 return (!filter.window ||
-							 *filter.window == metadata.window) &&
-							(!filter.device ||
-							 *filter.device == metadata.device) &&
-							(!filter.category ||
-							 *filter.category == category(event));
-				 }});
-		}
-
-		/// @brief Register a callback that sees each matching event.
-		/// @param callback Callable receiving the borrowed event and mutable dispatch context.
-		/// @param filter Stage and matching constraints.
-		/// @return Subscription, or an empty handle when the callable is empty.
-		[[nodiscard]] Subscription subscribeAll(
-			std::function<void(const Event &, DispatchContext &)> callback,
-			Filter												  filter = {}) {
-			if (!callback)
-				return {};
-			return subscribe(std::move(callback), filter);
-		}
-
-		/// @brief Route an event synchronously on the dispatch owner thread.
-		/// @param event Event borrowed for the duration of dispatch.
-		/// @param allowClose Whether a window close request may be prevented.
-		/// @return Final context, or an empty result if dispatch was rejected.
-		std::optional<DispatchContext> dispatch(const Event &event,
-												bool allowClose = false) {
-			return dispatcher.tryDispatch(
-				event, allowClose && event.is<WindowCloseRequested>());
-		}
-
-		/// @brief Disconnect all current listeners while leaving registration available.
-		void clear() {
-			dispatcher.clear();
-		}
-
-		/// @brief Stop dispatch and disconnect listeners permanently.
-		void shutdown() {
-			dispatcher.shutdown();
-		}
-	};
-} // namespace ladybyte::app
+} // namespace ladybyte::platform

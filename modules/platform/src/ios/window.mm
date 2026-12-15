@@ -1,8 +1,8 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/surface.h>
 
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 @interface LBFrame : NSObject {
   @public
 	std::function<bool()> frame;
@@ -17,7 +17,7 @@ using namespace ladybyte::app;
 @end
 
 @interface LBView : UIView <UIKeyInput>
-@property(nonatomic, assign) ladybyte::app::detail::Surface *target;
+@property(nonatomic, assign) ladybyte::platform::detail::Surface *target;
 @end
 @implementation LBView
 - (BOOL)canBecomeFirstResponder {
@@ -135,7 +135,7 @@ using namespace ladybyte::app;
 }
 @end
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 	struct Frames final : FrameDriver {
 		CADisplayLink *link = nil;
 		~Frames() {
@@ -271,4 +271,4 @@ namespace ladybyte::app::detail {
 		return {};
 	}
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

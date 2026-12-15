@@ -4,7 +4,7 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 For dispatch timing, metadata and usage, see the [presentation guide](../../guide/presentation.md) and the [backend matrix](../../compatibility.md).
@@ -13,31 +13,31 @@ During an Application frame, matching listeners receive events after state synch
 
 ## `SurfaceCreated`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Common managed open for an available surface, and Android on native recreation. Marks the drawable available and increments generation on a transition.
 
-```{doxygenstruct} ladybyte::app::SurfaceCreated
+```{doxygenstruct} ladybyte::platform::SurfaceCreated
 :members:
 ```
 
 ## `SurfaceDestroyed`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Common managed close for an available surface, and Android on native loss. Clears availability and hover and triggers input recovery.
 
-```{doxygenstruct} ladybyte::app::SurfaceDestroyed
+```{doxygenstruct} ladybyte::platform::SurfaceDestroyed
 :members:
 ```
 
 ## `SurfaceResized`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Android and UIKit. Updates framebuffer geometry and per-axis scale.
 
-```{doxygenstruct} ladybyte::app::SurfaceResized
+```{doxygenstruct} ladybyte::platform::SurfaceResized
 :members:
 ```
 
@@ -47,6 +47,6 @@ Use the surface loss notification before the next presentation attempt.
 
 ```cpp
 std::vector<std::uint32_t> pixels;
-auto lost = app.events().subscribe<ladybyte::app::SurfaceDestroyed>(
+auto lost = app.events().subscribe<ladybyte::platform::SurfaceDestroyed>(
     [&pixels](const auto &) { pixels.clear(); }, {.window = id});
 ```

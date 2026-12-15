@@ -1,6 +1,6 @@
 #pragma once
 #include <string_view>
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 	/// @brief Map scan codes to USB HID keyboard page usages for common desktop
 	/// positions. Preserve unknown positions in a disjoint range so they cannot
 	/// alias a mapped key.
@@ -52,4 +52,4 @@ namespace ladybyte::app::detail {
 				return 0x10000 + code;
 		}
 	}
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

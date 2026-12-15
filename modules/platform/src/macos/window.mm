@@ -1,10 +1,10 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
 #include <ladybyte/core/time/clock.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/surface.h>
 
-using namespace ladybyte::app;
-using ladybyte::app::detail::Surface;
+using namespace ladybyte::platform;
+using ladybyte::platform::detail::Surface;
 
 static std::string utf8(id value) {
 	NSString *string =
@@ -213,7 +213,7 @@ static unsigned physical(unsigned key) {
 	[super unmarkText];
 	self.string = @"";
 }
-- (ladybyte::app::Point)position:(NSEvent *)e {
+- (ladybyte::platform::Point)position:(NSEvent *)e {
 	NSPoint p = [self convertPoint:e.locationInWindow fromView:nil];
 	return {p.x, p.y};
 }
@@ -265,7 +265,7 @@ static unsigned physical(unsigned key) {
 }
 @end
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 	struct CocoaWaiter final : Waiter {
 		std::atomic_bool pending{};
 		void			 wake() noexcept override {
@@ -492,4 +492,4 @@ namespace ladybyte::app::detail {
 		}
 	}
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

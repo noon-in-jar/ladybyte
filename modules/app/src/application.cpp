@@ -1,6 +1,5 @@
 #include <ladybyte/core/types.h>
 #include <ladybyte/app/application.h>
-#include <ladybyte/app/detail/surface.h>
 #include <ladybyte/core/io/logging/logger.h>
 namespace ladybyte::app {
 	using namespace core::io::logging;
@@ -30,11 +29,7 @@ namespace ladybyte::app {
 	bool Application::onRedraw(WindowId id, std::weak_ptr<Redraw> fn) {
 		if (!onOwner() || !windows.contains(id))
 			return false;
-		auto &slot = windows.at(id).surface_->redraw;
-		if (!slot.expired())
-			return false;
-		slot = fn;
-		return true;
+		return windows.at(id).onRedraw(std::move(fn));
 	}
 	Application::~Application() {
 		shutdown();
@@ -69,14 +64,15 @@ namespace ladybyte::app {
 			return 0;
 		auto  id	 = ++next;
 		auto &window = windows[id];
-		if (!window.attach(config, *queue, id)) {
+		if (!window.open(config, *queue, id)) {
 			windows.erase(id);
 			return 0;
 		}
 		auto caps = capabilities(window.backend());
 		if (caps.native && caps.blockingWait && !waiter) {
-			waiter = detail::createWaiter();
-			queue->setWakeTarget(waiter);
+			waiter.emplace(*queue);
+			if (!*waiter)
+				waiter.reset();
 		}
 		return id;
 	}
@@ -88,7 +84,7 @@ namespace ladybyte::app {
 	}
 	bool Application::keyboardVisible(WindowId id, bool visible) {
 		return onOwner() && windows.contains(id) &&
-			   windows.at(id).surface_->keyboardVisible(visible);
+			   windows.at(id).keyboardVisible(visible);
 	}
 	bool Application::close(WindowId id) {
 		return onOwner() && windows.erase(id) > 0;
@@ -97,7 +93,7 @@ namespace ladybyte::app {
 		auto it = windows.find(id);
 		if (it == windows.end())
 			return {};
-		auto result = it->second.surface_->features();
+		auto result = it->second.features();
 		if (result.native && !waiter)
 			result.blockingWait = false;
 		return result;
@@ -241,7 +237,7 @@ namespace ladybyte::app {
 				state->second.closeRequested = false;
 			if (request && context && windows.contains(id)) {
 				if (context->prevented())
-					windows.at(id).surface_->closeRequested = false;
+					windows.at(id).resolveCloseRequest(false);
 				else
 					close(id);
 			}
@@ -275,7 +271,7 @@ namespace ladybyte::app {
 		if (!work.empty())
 			timeout = std::min(timeout, work.begin()->first - eventTime());
 		if (timeout.count() > 0 && queue->empty() && !queue->closed()) {
-			std::vector<detail::Surface *> native;
+			std::vector<platform::Window *> native;
 			for (auto &[id, w]: windows) {
 				auto caps = capabilities(w.backend());
 				if (caps.hostControlled || (caps.native && !waiter)) {
@@ -284,7 +280,7 @@ namespace ladybyte::app {
 					return false;
 				}
 				if (caps.native)
-					native.push_back(w.surface_.get());
+					native.push_back(&w);
 			}
 			if (native.empty())
 				queue->wait(timeout);
@@ -335,7 +331,7 @@ namespace ladybyte::app {
 		if (phase >= Lifecycle::stopping)
 			return false;
 		if (mode == Execution::host) {
-			driver = detail::schedule([this, update] { return frame(update); });
+			driver = platform::scheduleFrames([this, update] { return frame(update); });
 			return driver != nullptr;
 		}
 		while (phase < Lifecycle::stopping) {
@@ -357,7 +353,6 @@ namespace ladybyte::app {
 		driver.reset();
 		windows.clear();
 		queue->shutdown();
-		queue->setWakeTarget({});
 		waiter.reset();
 		dispatcher.shutdown();
 		work.clear();

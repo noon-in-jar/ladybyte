@@ -4,73 +4,73 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 These aliases and value types carry Platform coordinates, identities and timing. Identity scope is local to the application or native source.
 
 ## `DeviceId`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::DeviceId
+```{doxygentypedef} ladybyte::platform::DeviceId
 ```
 
 ## `DisplayId`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::DisplayId
+```{doxygentypedef} ladybyte::platform::DisplayId
 ```
 
 ## `Insets`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenstruct} ladybyte::app::Insets
+```{doxygenstruct} ladybyte::platform::Insets
 :members:
 ```
 
 ## `Nanoseconds`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::Nanoseconds
+```{doxygentypedef} ladybyte::platform::Nanoseconds
 ```
 
 ## `WindowId`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::WindowId
+```{doxygentypedef} ladybyte::platform::WindowId
 ```
 
 ## `f32`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::f32
+```{doxygentypedef} ladybyte::platform::f32
 ```
 
 ## `f64`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::f64
+```{doxygentypedef} ladybyte::platform::f64
 ```
 
 ## `i64`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::i64
+```{doxygentypedef} ladybyte::platform::i64
 ```
 
 ## `u64`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::u64
+```{doxygentypedef} ladybyte::platform::u64
 ```
 
 ## Keep window and device IDs separate
@@ -78,8 +78,8 @@ Header `<ladybyte/app/events.h>`.
 Use both identities when retrieving a snapshot. The application owns the returned reference.
 
 ```cpp
-ladybyte::app::WindowId window = id;
-ladybyte::app::DeviceId keyboard = 0;
+ladybyte::platform::WindowId window = id;
+ladybyte::platform::DeviceId keyboard = 0;
 const auto &keys = app.input().state(window, keyboard).keys;
 const bool space_held = keys.down.contains(44);
 ```

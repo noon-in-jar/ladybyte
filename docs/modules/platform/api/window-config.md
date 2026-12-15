@@ -4,16 +4,16 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 Creation settings are supplied to either opening API. [Window initialization](../guide/windows.md) explains validation and native host parameters.
 
 ## `WindowConfig`
 
-Header `<ladybyte/app/window.h>`.
+Header `<ladybyte/platform/window.h>`.
 
-```{doxygenstruct} ladybyte::app::WindowConfig
+```{doxygenstruct} ladybyte::platform::WindowConfig
 :members:
 ```
 
@@ -22,7 +22,7 @@ Header `<ladybyte/app/window.h>`.
 Pass creation settings to an Application after `start()`.
 
 ```cpp
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 const WindowConfig config{
     .title = "Preview", .width = 320, .height = 200,
     .backend = WindowBackend::Headless,

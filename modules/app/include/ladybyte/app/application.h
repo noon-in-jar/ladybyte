@@ -5,6 +5,7 @@
 #include <ladybyte/app/input.h>
 #include <ladybyte/app/window.h>
 #include <ladybyte/core/types.h>
+#include <ladybyte/platform/execution.h>
 #include <thread>
 namespace ladybyte::app {
 	/// @brief Application phases independent of focus and surface availability.
@@ -161,18 +162,14 @@ namespace ladybyte::app {
 		Nanoseconds duration{};
 	};
 
-	namespace detail {
-		struct Waiter;
-		struct FrameDriver;
-	} // namespace detail
 	/// @brief Coordinate event routing, window lifetimes and frame updates.
 	/// @warning Construct, use and destroy on the main UI thread. Give workers
 	/// a copy of publisher().
 	class Application final {
 		const std::thread::id				 owner = std::this_thread::get_id();
 		std::shared_ptr<EventQueue>			 queue;
-		std::shared_ptr<detail::Waiter>		 waiter;
-		std::unique_ptr<detail::FrameDriver> driver;
+		std::optional<platform::EventWaiter>		 waiter;
+		std::unique_ptr<platform::FrameDriver> driver;
 		std::map<WindowId, Window>			 windows;
 		std::map<WindowId, WindowState>		 states;
 		std::multimap<Nanoseconds, std::function<void()>> work;

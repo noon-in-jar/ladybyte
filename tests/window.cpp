@@ -1,10 +1,10 @@
 #include <array>
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
-#include <ladybyte.h>
+#include <ladybyte/platform/window.h>
 #include <type_traits>
 
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 
 TEST_CASE("A closed window owns no backend") {
 	STATIC_REQUIRE_FALSE(std::is_copy_constructible_v<Window>);
@@ -30,7 +30,7 @@ TEST_CASE("Invalid window settings fail before accessing a display") {
 TEST_CASE("Window frame adapters borrow padded straight RGBA rows", "[window]") {
 	using namespace ladybyte::graphics;
 	std::array<std::byte, 16> storage{};
-	ladybyte::app::PixelBuffer frame{1, 2, 8, storage, ladybyte::app::PixelFormat::rgba8};
+	ladybyte::platform::PixelBuffer frame{1, 2, 8, storage, ladybyte::platform::PixelFormat::rgba8};
 	REQUIRE(frame.valid());
 
 	const auto pixels = frame.pixel_buffer();
@@ -64,8 +64,8 @@ TEST_CASE("Window frame adapters describe native premultiplied ARGB bytes", "[wi
 	constexpr std::uint32_t argb = 0x80402010;
 	const std::array words{argb};
 	const auto bytes = std::as_bytes(std::span(words));
-	const ladybyte::app::PixelBuffer frame{
-		1, 1, 4, bytes, ladybyte::app::PixelFormat::argb32Premultiplied};
+	const ladybyte::platform::PixelBuffer frame{
+		1, 1, 4, bytes, ladybyte::platform::PixelFormat::argb32Premultiplied};
 	REQUIRE(frame.valid());
 	const auto pixels = frame.pixel_buffer();
 	REQUIRE(pixels.validate() == PixelBufferError::Valid);

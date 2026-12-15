@@ -4,7 +4,7 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 Platform specializes the [Core event envelope](../../../events.md) with an owning variant. See [metadata and routing](../../guide/events.md).
@@ -16,8 +16,8 @@ lifetime.
 
 ```cpp
 bool focused = false;
-auto listener = app.events().subscribe<ladybyte::app::WindowFocused>(
-    [&focused](const ladybyte::app::WindowFocused &) { focused = true; },
+auto listener = app.events().subscribe<ladybyte::platform::WindowFocused>(
+    [&focused](const ladybyte::platform::WindowFocused &) { focused = true; },
     {.window = id});
 ```
 
@@ -42,43 +42,43 @@ system
 
 ## `Category`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenenum} ladybyte::app::Category
+```{doxygenenum} ladybyte::platform::Category
 ```
 
 ## `Event`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::Event
+```{doxygentypedef} ladybyte::platform::Event
 ```
 
 ## `EventMetadata`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenstruct} ladybyte::app::EventMetadata
+```{doxygenstruct} ladybyte::platform::EventMetadata
 :members:
 ```
 
 ## `Payload`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygentypedef} ladybyte::app::Payload
+```{doxygentypedef} ladybyte::platform::Payload
 ```
 
 ## `category`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenfunction} ladybyte::app::category
+```{doxygenfunction} ladybyte::platform::category
 ```
 
 ## `eventTime`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenfunction} ladybyte::app::eventTime
+```{doxygenfunction} ladybyte::platform::eventTime
 ```

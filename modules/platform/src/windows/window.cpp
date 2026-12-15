@@ -1,7 +1,7 @@
 #include <ladybyte/core/time/clock.h>
 #include <ladybyte/core/types.h>
-#include <ladybyte/app/detail/keys.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/keys.h>
+#include <detail/surface.h>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -9,7 +9,7 @@
 #include <imm.h>
 #include <windowsx.h>
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 
 	struct MessageWaiter final : Waiter {
 		HANDLE signal = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -445,4 +445,4 @@ namespace ladybyte::app::detail {
 		return surface;
 	}
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

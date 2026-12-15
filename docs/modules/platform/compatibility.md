@@ -47,14 +47,14 @@ pointer lock and browser policy. X11 resizing and actions depend partly on
 the window manager. Wayland presentation uses a finite number of buffers
 and checks scaled dimensions. Host-dependent Android features distinguish
 the exclusive NativeActivity integration from a borrowed native window.
-Synthetic cells describe common Platform routing and snapshots; they have
+Synthetic cells describe App routing and snapshots; they have
 no native producer on Headless.
 
 ## Testing coverage
 
 This table describes the repository’s tests and CI configuration. See the
 [native window workflow](https://github.com/noon-in-jar/ladybyte/actions/workflows/window.yml)
-for executed job results. Catch2 integration tests exercise Platform using
+for executed job results. Catch2 integration tests exercise Platform and App using
 in-memory windows. Native runtime smoke tests exercise an actual display
 protocol and a subset of the adapter.
 
@@ -67,7 +67,7 @@ protocol and a subset of the adapter.
 | Android | Cross-compiled only | Shared logic tested through Headless | Unverified by this workflow. |
 | UIKit | Cross-compiled only | Shared logic tested through Headless | Unverified by this workflow. |
 | Web | Cross-compiled only | Shared logic tested through Headless | Unverified by this workflow. |
-| Headless | Compiled in CI | Unit tested and integration tested via Platform suites | In-memory CTest coverage for routing, input recovery, lifecycle, waits and presentation. |
+| Headless | Compiled in CI | Unit tested and integration tested via Platform and App suites | In-memory CTest coverage for routing, input recovery, lifecycle, waits and presentation. |
 
 The local Cocoa event harness returned exit code 4 at its resize and
 window-state assertion, both with this documentation change and on the

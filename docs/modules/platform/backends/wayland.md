@@ -6,8 +6,8 @@ wayland-scanner. The build uses a C compiler for generated xdg-shell
 bindings. On Ubuntu install `pkg-config libwayland-dev libxkbcommon-dev
 wayland-protocols`. For Wayland-only builds turn off `LADYBYTE_X11`.
 
-Automatic attempts Wayland first and then X11 if creation fails. Explicit
-Wayland disables fallback. A desktop compositor with xdg-shell and shared
+[Auto selection](../guide/windows.md) prefers Wayland in a Wayland session
+and can fall back to X11. Explicit Wayland disables fallback. A desktop compositor with xdg-shell and shared
 memory is required. The owner thread dispatches the connection; the wait
 bridge combines descriptor readiness and producer wake-up.
 

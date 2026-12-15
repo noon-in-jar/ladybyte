@@ -1,6 +1,6 @@
-#include <ladybyte/app/events.h>
+#include <ladybyte/platform/events.h>
 
-namespace ladybyte::app {
+namespace ladybyte::platform {
 	namespace {
 		void accumulate(Point &into, Point delta) {
 			into.x += delta.x;
@@ -29,4 +29,4 @@ namespace ladybyte::app {
 			return old.get<WindowResized>() || old.get<FramebufferResized>();
 		return true;
 	}
-} // namespace ladybyte::app
+} // namespace ladybyte::platform

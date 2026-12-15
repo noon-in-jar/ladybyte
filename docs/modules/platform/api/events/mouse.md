@@ -4,7 +4,7 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 For dispatch timing, metadata and usage, see the [mouse guide](../../guide/mouse.md) and the [backend matrix](../../compatibility.md).
@@ -15,86 +15,86 @@ During an Application frame, matching listeners receive events after state synch
 
 ## `Button`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenenum} ladybyte::app::Button
+```{doxygenenum} ladybyte::platform::Button
 ```
 
 ## `MouseButtonPressed`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11, Wayland and Web. Updates held buttons and the absolute pointer position.
 
-```{doxygenstruct} ladybyte::app::MouseButtonPressed
+```{doxygenstruct} ladybyte::platform::MouseButtonPressed
 :members:
 ```
 
 ## `MouseButtonReleased`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11, Wayland and Web, plus synthetic recovery. Clears the held button and retains the event position.
 
-```{doxygenstruct} ladybyte::app::MouseButtonReleased
+```{doxygenstruct} ladybyte::platform::MouseButtonReleased
 :members:
 ```
 
 ## `MouseCaptureLost`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Wayland and Web. Releases matching held mouse buttons after capture loss.
 
-```{doxygenstruct} ladybyte::app::MouseCaptureLost
+```{doxygenstruct} ladybyte::platform::MouseCaptureLost
 :members:
 ```
 
 ## `MouseEntered`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11, Wayland and Web. Sets window hover.
 
-```{doxygenstruct} ladybyte::app::MouseEntered
+```{doxygenstruct} ladybyte::platform::MouseEntered
 :members:
 ```
 
 ## `MouseLeft`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11, Wayland and Web. Clears window hover.
 
-```{doxygenstruct} ladybyte::app::MouseLeft
+```{doxygenstruct} ladybyte::platform::MouseLeft
 :members:
 ```
 
 ## `MouseMoved`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11, Wayland and Web. Accumulates delta and updates absolute positions only for absolute events. Can coalesce within one relative mode.
 
-```{doxygenstruct} ladybyte::app::MouseMoved
+```{doxygenstruct} ladybyte::platform::MouseMoved
 :members:
 ```
 
 ## `MouseScrolled`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11, Wayland and Web. Accumulates deltas independently by unit. Can coalesce within one unit.
 
-```{doxygenstruct} ladybyte::app::MouseScrolled
+```{doxygenstruct} ladybyte::platform::MouseScrolled
 :members:
 ```
 
 ## `ScrollUnit`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenenum} ladybyte::app::ScrollUnit
+```{doxygenenum} ladybyte::platform::ScrollUnit
 ```
 
 ## Keep pixel and line scroll separate
@@ -102,7 +102,7 @@ Header `<ladybyte/app/events.h>`.
 This listener consumes only pixel scroll samples for the target window.
 
 ```cpp
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 double scroll_y = 0;
 auto scroll = app.events().subscribe<MouseScrolled>(
     [&scroll_y](const MouseScrolled &event) {

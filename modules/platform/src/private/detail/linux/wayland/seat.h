@@ -3,8 +3,8 @@
 #pragma once
 #include <ladybyte/core/time/clock.h>
 #include <algorithm>
-#include <ladybyte/app/detail/keys.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/keys.h>
+#include <detail/surface.h>
 #include <map>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -13,7 +13,7 @@
 #ifdef LADYBYTE_TEXT_INPUT_V3
 #include "text-input-v3.h"
 #endif
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 	// Version four adds repeat_info and needs the seat name listener.
 	/// @brief Manage the input proxies for one Wayland seat.
 	struct Seat {
@@ -323,4 +323,4 @@ namespace ladybyte::app::detail {
 			contacts.clear();
 		}
 	};
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

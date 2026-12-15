@@ -1,9 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
-#include <ladybyte/app/events.h>
+#include <ladybyte/app/application.h>
 #include <thread>
 using namespace ladybyte::app;
 using namespace std::chrono_literals;
-#include <ladybyte/app/application.h>
+
 TEST_CASE("Headless windows synchronize input and lifecycle before routing",
 		  "[events]") {
 	Application app;
@@ -138,3 +138,19 @@ TEST_CASE("Repeated shutdown leaves producers with a closed queue",
 	}
 }
 
+
+TEST_CASE("Continuous execution supplies elapsed time and drains quit", "[events]") {
+	Application app;
+	REQUIRE(app.start());
+	REQUIRE(app.open({.backend = WindowBackend::Headless}));
+
+	int frames = 0;
+	REQUIRE(app.run(Execution::continuous, [&](auto elapsed) {
+		CHECK(elapsed >= 0);
+		if (++frames == 2)
+			CHECK(app.publisher()->publish({ApplicationQuitRequested{}}) ==
+				  Publication::Published);
+	}));
+	CHECK(frames == 2);
+	CHECK(app.lifecycle() == Lifecycle::terminated);
+}

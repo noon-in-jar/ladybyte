@@ -4,24 +4,24 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 Compiled flags describe potential features. Live flags depend on the open window, display server, host and wait integration.
 
 ## `PlatformCapabilities`
 
-Header `<ladybyte/app/window.h>`.
+Header `<ladybyte/platform/window.h>`.
 
-```{doxygenstruct} ladybyte::app::PlatformCapabilities
+```{doxygenstruct} ladybyte::platform::PlatformCapabilities
 :members:
 ```
 
 ## `capabilities`
 
-Header `<ladybyte/app/window.h>`.
+Header `<ladybyte/platform/window.h>`.
 
-```{doxygenfunction} ladybyte::app::capabilities
+```{doxygenfunction} ladybyte::platform::capabilities
 ```
 
 ## Check live composition support

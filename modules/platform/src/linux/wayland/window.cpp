@@ -3,13 +3,13 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
-#include <ladybyte/app/detail/linux/wayland/seat.h>
+#include <detail/linux/wayland/seat.h>
 #include <poll.h>
 #include <set>
 #include <unistd.h>
 #include <wayland-client.h>
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 
 	struct WaylandSurface final : Surface {
 		WaylandSurface() : Surface(WindowBackend::Wayland) {
@@ -400,4 +400,4 @@ namespace ladybyte::app::detail {
 		return surface;
 	}
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

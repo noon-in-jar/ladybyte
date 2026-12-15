@@ -1,9 +1,9 @@
 #include <chrono>
-#include <ladybyte/app/window.h>
+#include <ladybyte/platform/window.h>
 #include <thread>
 
 int main() {
-    ladybyte::app::Window window;
+    ladybyte::platform::Window window;
     if (!window.open({.title = "LadyByte standalone window"}))
         return 1;
 

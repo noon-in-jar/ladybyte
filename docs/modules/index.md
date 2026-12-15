@@ -70,7 +70,9 @@ physical core count, host RAM and disk space unknown.
 
 [Platform](platform/index.md)
 
-Native windows, application lifecycle, input events and software presentation.
+Native windows, native event collection and software presentation.
+
+[App](app/index.md) adds lifecycle, execution and input state.
 
 ```{container} dependency-indicator
 Core and Graphics
@@ -135,7 +137,7 @@ and saves the result through the Image module. See the
 
 Configure with `-DLADYBYTE_UI=ON`, link `ladybyte::ui` and include
 `<ladybyte/ui.h>`. UI enables Canvas, Text and Image automatically and links
-Platform. Existing UI drawing names resolve to Canvas types. `ui::Image` adapts Canvas pixels for
+App. Existing UI drawing names resolve to Canvas types. `ui::Image` adapts Canvas pixels for
 window presentation.
 Pass a `text::TextLayout` to `ui::Painter::text` to draw it. The UI header
 also re-exports the typography types for existing callers. Core and Platform
@@ -190,6 +192,7 @@ int main() {
 
 ```{toctree}
 platform/index
+app/index
 memory
 logging
 events
@@ -205,7 +208,7 @@ graphics
 | `<ladybyte/core/logging.h>`, logging names in `ladybyte::core` | `<ladybyte/core/io/logging.h>`, `ladybyte::core::io::logging` |
 | `<ladybyte/core/system.h>`, host and build queries in `ladybyte::core` | `<ladybyte/core/system/info.h>`, `ladybyte::core::system` |
 | `ladybyte::core::storageInfo` | `<ladybyte/core/io/filesystem.h>`, `ladybyte::core::io::filesystem::storageInfo` |
-| Native event payloads, stage and filters formerly in Core | `<ladybyte/app/events.h>`, `ladybyte::app` |
+| Native event payloads, stages and filters formerly in Core | `<ladybyte/platform/events.h>` and `<ladybyte/app/dispatcher.h>` |
 
 Existing public includes and root namespace aliases are transitional. The
 old lowercase enum spellings remain aliases of the PascalCase entries.

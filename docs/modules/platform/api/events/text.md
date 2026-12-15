@@ -4,7 +4,7 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 For dispatch timing, metadata and usage, see the [text input guide](../../guide/text-input.md) and the [backend matrix](../../compatibility.md).
@@ -13,51 +13,51 @@ During an Application frame, matching listeners receive events after state synch
 
 ## `TextCompositionCancelled`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, Wayland with text-input-v3, and Web. Discard preedit for an interrupted composition.
 
-```{doxygenstruct} ladybyte::app::TextCompositionCancelled
+```{doxygenstruct} ladybyte::platform::TextCompositionCancelled
 :members:
 ```
 
 ## `TextCompositionEnded`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, Wayland with text-input-v3, and Web. Clear the preedit after a completed composition.
 
-```{doxygenstruct} ladybyte::app::TextCompositionEnded
+```{doxygenstruct} ladybyte::platform::TextCompositionEnded
 :members:
 ```
 
 ## `TextCompositionStarted`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, Wayland with text-input-v3, and Web. Begin provisional input for that window.
 
-```{doxygenstruct} ladybyte::app::TextCompositionStarted
+```{doxygenstruct} ladybyte::platform::TextCompositionStarted
 :members:
 ```
 
 ## `TextCompositionUpdated`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, Wayland with text-input-v3, and Web. Replace provisional text with this UTF-8 update.
 
-```{doxygenstruct} ladybyte::app::TextCompositionUpdated
+```{doxygenstruct} ladybyte::platform::TextCompositionUpdated
 :members:
 ```
 
 ## `TextInput`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11 with XIM, Wayland with XKB or text-input-v3, UIKit and Web. Deliver committed UTF-8 to the active editor.
 
-```{doxygenstruct} ladybyte::app::TextInput
+```{doxygenstruct} ladybyte::platform::TextInput
 :members:
 ```
 
@@ -67,7 +67,7 @@ Keep the document buffer alive while the subscription can run.
 
 ```cpp
 std::string committed;
-auto text = app.events().subscribe<ladybyte::app::TextInput>(
+auto text = app.events().subscribe<ladybyte::platform::TextInput>(
     [&committed](const auto &event) { committed += event.text; },
     {.window = id});
 ```

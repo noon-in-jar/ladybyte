@@ -1,6 +1,8 @@
-# Monitoring events from a worker
+# Collecting Platform events
 
-Run on a desktop or a headless desktop build. A worker publishes owned samples while the application thread monitors the queue. The worker only retains the publisher and window ID.
+This program drains an owning event queue after opening and closing a
+Headless window. It links only `ladybyte::platform`. With a desktop window,
+call `poll()` before draining the queue to collect pending native events.
 
 ```{literalinclude} ../../../../examples/platform/event-monitor.cpp
 :language: cpp

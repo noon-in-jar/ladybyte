@@ -1,12 +1,6 @@
 # Platform developer guide
 
-Start with application ownership and lifecycle, then choose the window, input and rendering guides for your program.
-
-## Start with an event-driven loop
-
-```{literalinclude} ../../../../examples/platform/hello-application.cpp
-:language: cpp
-```
+Start with [standalone window creation](windows.md) or the [App guide](../../app/index.md).
 
 ```{toctree}
 :maxdepth: 1

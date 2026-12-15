@@ -3,15 +3,15 @@
 #include <X11/XKBlib.h>
 #include <X11/Xutil.h>
 #include <bit>
-#include <ladybyte/app/detail/keys.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/keys.h>
+#include <detail/surface.h>
 #include <poll.h>
 #include <set>
 #ifdef LADYBYTE_XINPUT2
 #include <X11/extensions/XInput2.h>
 #endif
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 
 	struct XSurface final : Surface {
 		XSurface() : Surface(WindowBackend::X11) {
@@ -396,4 +396,4 @@ namespace ladybyte::app::detail {
 		return surface;
 	}
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

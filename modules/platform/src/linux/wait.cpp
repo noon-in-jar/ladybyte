@@ -1,11 +1,11 @@
 #include <ladybyte/core/time/clock.h>
 #include <cerrno>
 #include <climits>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/surface.h>
 #include <poll.h>
 #include <sys/eventfd.h>
 #include <unistd.h>
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 	struct DescriptorWaiter final : Waiter {
 		int fd = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
 		~DescriptorWaiter() {
@@ -51,4 +51,4 @@ namespace ladybyte::app::detail {
 		auto w = std::make_shared<DescriptorWaiter>();
 		return w->fd >= 0 ? w : nullptr;
 	}
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

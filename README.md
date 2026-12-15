@@ -11,7 +11,8 @@ individually or use `ladybyte::ladybyte` to link all enabled modules.
 | Module | CMake target | Archive on macOS and Linux |
 | --- | --- | --- |
 | <img src="branding/modules/core.svg" width="32" alt=""> Core | `ladybyte::core` | `libladybyte-core.a` |
-| <img src="branding/modules/platform.svg" width="32" alt=""> [Platform](docs/modules/platform/index.md) | `ladybyte::platform` (also `ladybyte::app`) | `libladybyte-app.a` |
+| <img src="branding/modules/platform.svg" width="32" alt=""> [Platform](docs/modules/platform/index.md) | `ladybyte::platform` | `libladybyte-platform.a` |
+| [App](docs/modules/app/index.md) | `ladybyte::app` | `libladybyte-app.a` |
 | <img src="branding/modules/math.svg" width="32" alt=""> Math | `ladybyte::math` | `libladybyte-math.a` (default) |
 | <img src="branding/modules/graphics.svg" width="32" alt=""> Graphics | `ladybyte::graphics` | `libladybyte-graphics.a` |
 | <img src="branding/modules/image.svg" width="32" alt=""> Image | `ladybyte::image` | `libladybyte-image.a` |

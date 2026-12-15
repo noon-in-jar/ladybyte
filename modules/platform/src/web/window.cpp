@@ -1,9 +1,9 @@
 #include <ladybyte/core/types.h>
 #include <emscripten.h>
 #include <emscripten/html5.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/surface.h>
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 
 	EM_JS(bool, configureCanvas,
 		  (const char *selector, const char *title, int width, int height), {
@@ -328,4 +328,4 @@ Owned createNative(const WindowConfig &config) {
 	return std::make_unique<Browser>(config);
 }
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

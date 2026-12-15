@@ -4,7 +4,7 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 For dispatch timing, metadata and usage, see the [gamepad guide](../../guide/gamepad.md) and the [backend matrix](../../compatibility.md).
@@ -13,58 +13,58 @@ During an Application frame, matching listeners receive events after state synch
 
 ## `Axis`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenenum} ladybyte::app::Axis
+```{doxygenenum} ladybyte::platform::Axis
 ```
 
 ## `GamepadAxisChanged`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Publish from a client poller. The snapshot clamps by axis class; callbacks receive the original reading.
 
-```{doxygenstruct} ladybyte::app::GamepadAxisChanged
+```{doxygenstruct} ladybyte::platform::GamepadAxisChanged
 :members:
 ```
 
 ## `GamepadButtonPressed`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Publish from a client poller. Adds the controller button to the held and pressed sets.
 
-```{doxygenstruct} ladybyte::app::GamepadButtonPressed
+```{doxygenstruct} ladybyte::platform::GamepadButtonPressed
 :members:
 ```
 
 ## `GamepadButtonReleased`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Publish from a client poller or observe synthetic recovery. Removes the button from the held set.
 
-```{doxygenstruct} ladybyte::app::GamepadButtonReleased
+```{doxygenstruct} ladybyte::platform::GamepadButtonReleased
 :members:
 ```
 
 ## `GamepadConnected`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Publish from a client poller. Marks the target device connected.
 
-```{doxygenstruct} ladybyte::app::GamepadConnected
+```{doxygenstruct} ladybyte::platform::GamepadConnected
 :members:
 ```
 
 ## `GamepadDisconnected`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Publish from a client poller. Clears axes and releases held controls for matching device identities.
 
-```{doxygenstruct} ladybyte::app::GamepadDisconnected
+```{doxygenstruct} ladybyte::platform::GamepadDisconnected
 :members:
 ```
 
@@ -73,7 +73,7 @@ Publish from a client poller. Clears axes and releases held controls for matchin
 A client with its own poller can publish an axis reading to a managed window. Capture the shared queue before starting the poller.
 
 ```cpp
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 auto queue = app.publisher();
 const DeviceId controller = 7;
 const auto result = queue->publish(

@@ -4,7 +4,7 @@
 ```
 
 ```{container} api-symbol-header
-Platform · `ladybyte::app` · link `ladybyte::platform`
+Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
 For dispatch timing, metadata and usage, see the [keyboard guide](../../guide/keyboard.md) and the [backend matrix](../../compatibility.md).
@@ -13,49 +13,49 @@ During an Application frame, matching listeners receive events after state synch
 
 ## `KeyPressed`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 All native adapters when the keyboard source is available. Updates held keys and modifiers.
 
-```{doxygenstruct} ladybyte::app::KeyPressed
+```{doxygenstruct} ladybyte::platform::KeyPressed
 :members:
 ```
 
 ## `KeyReleased`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 All native adapters, with synthetic recovery on input loss. Clears the held physical key and updates modifiers.
 
-```{doxygenstruct} ladybyte::app::KeyReleased
+```{doxygenstruct} ladybyte::platform::KeyReleased
 :members:
 ```
 
 ## `KeyRepeated`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, Cocoa, X11, Wayland, Android and Web. Updates modifiers without a new press transition.
 
-```{doxygenstruct} ladybyte::app::KeyRepeated
+```{doxygenstruct} ladybyte::platform::KeyRepeated
 :members:
 ```
 
 ## `KeyboardLayoutChanged`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
 Win32, X11 and Wayland. A mapping notification with no snapshot transition.
 
-```{doxygenstruct} ladybyte::app::KeyboardLayoutChanged
+```{doxygenstruct} ladybyte::platform::KeyboardLayoutChanged
 :members:
 ```
 
 ## `Modifier`
 
-Header `<ladybyte/app/events.h>`.
+Header `<ladybyte/platform/events.h>`.
 
-```{doxygenenum} ladybyte::app::Modifier
+```{doxygenenum} ladybyte::platform::Modifier
 ```
 
 ## Match a modifier and a physical key
@@ -63,7 +63,7 @@ Header `<ladybyte/app/events.h>`.
 Use physical positions for a shortcut that follows the key location.
 
 ```cpp
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 auto quit = app.events().subscribe<KeyPressed>(
     [queue = app.publisher()](const KeyPressed &key) {
         constexpr auto control = static_cast<unsigned>(Modifier::Control);

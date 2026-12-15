@@ -1,12 +1,78 @@
-#include <ladybyte/core/types.h>
+#include <cstdlib>
 #include <cstring>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/surface.h>
 #include <ladybyte/core/io/logging/log_id.h>
+#include <ladybyte/core/types.h>
 #include <limits>
+#include <string_view>
 
-namespace ladybyte::app {
+namespace ladybyte::platform {
+
+#if defined(LADYBYTE_WAYLAND) && defined(LADYBYTE_X11)
+	namespace {
+		std::string_view displayEnvironment(const char *name) {
+			const auto *value = std::getenv(name);
+			return value ? std::string_view(value) : std::string_view{};
+		}
+
+		bool preferX11() {
+			const auto session = displayEnvironment("XDG_SESSION_TYPE");
+			if (session == "x11" || session == "wayland")
+				return session == "x11";
+			return displayEnvironment("WAYLAND_DISPLAY").empty() &&
+				   displayEnvironment("WAYLAND_SOCKET").empty() &&
+				   !displayEnvironment("DISPLAY").empty();
+		}
+	} // namespace
+#endif
 
 	Window::Window() = default;
+	PlatformCapabilities Window::features() const {
+		return surface_ ? surface_->features() : PlatformCapabilities{};
+	}
+	bool Window::onRedraw(std::weak_ptr<std::function<void()>> callback) {
+		if (!surface_ || !surface_->redraw.expired())
+			return false;
+		surface_->redraw = std::move(callback);
+		return true;
+	}
+	bool Window::keyboardVisible(bool visible) {
+		return surface_ && surface_->keyboardVisible(visible);
+	}
+	void Window::resolveCloseRequest(bool accept) {
+		if (!surface_)
+			return;
+		if (accept)
+			close();
+		else
+			surface_->closeRequested = false;
+	}
+
+	EventWaiter::EventWaiter(EventQueue &queue) :
+		queue_(queue), waiter_(detail::createWaiter()) {
+		if (waiter_)
+			queue_.setWakeTarget(waiter_);
+	}
+	EventWaiter::~EventWaiter() {
+		if (waiter_)
+			queue_.setWakeTarget({});
+	}
+	bool EventWaiter::wait(Nanoseconds timeout, std::span<Window *const> windows) {
+		if (!waiter_)
+			return false;
+		std::vector<detail::Surface *> surfaces;
+		surfaces.reserve(windows.size());
+		for (auto *window : windows) {
+			if (!window || !window->surface_ || window->surface_->sink != &queue_)
+				return false;
+			surfaces.push_back(window->surface_.get());
+		}
+		return !queue_.empty() || queue_.closed() || waiter_->wait(timeout, surfaces);
+	}
+
+	std::unique_ptr<FrameDriver> scheduleFrames(std::function<bool()> callback) {
+		return callback ? detail::schedule(std::move(callback)) : nullptr;
+	}
 	bool Window::perform(WindowAction action) {
 		return surface_ && surface_->perform(action);
 	}
@@ -28,7 +94,7 @@ namespace ladybyte::app {
 				p.stride == 4 * p.width)
 				return surface_->present(p);
 			std::vector<core::u32> packed(p.width * p.height);
-			const auto pixels = p.pixel_buffer();
+			const auto			   pixels = p.pixel_buffer();
 			for (int y = 0; y < p.height; y++) {
 				auto row = reinterpret_cast<const unsigned char *>(
 					pixels.row(y).data());
@@ -37,8 +103,8 @@ namespace ladybyte::app {
 					std::memcpy(out, row, p.width * 4);
 				else
 					for (int x = 0; x < p.width; x++, row += 4)
-						out[x] = graphics::premultiply_argb32(
-							row[0], row[1], row[2], row[3]);
+						out[x] = graphics::premultiply_argb32(row[0], row[1],
+															  row[2], row[3]);
 			}
 			return surface_->present({p.width, p.height, p.width * 4,
 									  std::as_bytes(std::span(packed))});
@@ -49,7 +115,7 @@ namespace ladybyte::app {
 	Window::~Window() {
 		close();
 	}
-	bool Window::attach(const WindowConfig &config, EventQueue &sink,
+	bool Window::open(const WindowConfig &config, EventQueue &sink,
 						WindowId id) {
 		if (!open(config)) {
 			core::io::logging::getLogger("Ladybyte")
@@ -64,8 +130,9 @@ namespace ladybyte::app {
 		if (s.available())
 			s.emit(SurfaceCreated{});
 		s.attached();
-		core::io::logging::logId(core::io::logging::LogLevel::Info, "Opened backend ",
-							static_cast<unsigned>(s.backend));
+		core::io::logging::logId(core::io::logging::LogLevel::Info,
+								 "Opened backend ",
+								 static_cast<unsigned>(s.backend));
 		return true;
 	}
 
@@ -97,7 +164,20 @@ namespace ladybyte::app {
 #if defined(LADYBYTE_HEADLESS_ONLY)
 		return false;
 #elif defined(LADYBYTE_WAYLAND) || defined(LADYBYTE_X11)
-		const bool automatic = config.backend == WindowBackend::Automatic;
+		const bool automatic = config.backend == WindowBackend::Auto;
+#if defined(LADYBYTE_WAYLAND) && defined(LADYBYTE_X11)
+		if (automatic) {
+			const bool x11First = preferX11();
+			const auto preferred =
+				x11First ? detail::createX11 : detail::createWayland;
+			const auto fallback =
+				x11First ? detail::createWayland : detail::createX11;
+			surface_ = preferred(config);
+			if (!surface_)
+				surface_ = fallback(config);
+			return surface_ != nullptr;
+		}
+#endif
 #ifdef LADYBYTE_WAYLAND
 		if (automatic || config.backend == WindowBackend::Wayland)
 			surface_ = detail::createWayland(config);
@@ -124,19 +204,19 @@ namespace ladybyte::app {
 				surface_->emit(SurfaceDestroyed{});
 			surface_->emit(WindowDestroyed{});
 			surface_->sink = nullptr;
-			core::io::logging::logId(core::io::logging::LogLevel::Info, "Closed window ",
-								surface_->id);
+			core::io::logging::logId(core::io::logging::LogLevel::Info,
+									 "Closed window ", surface_->id);
 		}
 		surface_.reset();
 	}
 
 	WindowBackend Window::backend() const noexcept {
-		return surface_ ? surface_->backend : WindowBackend::Automatic;
+		return surface_ ? surface_->backend : WindowBackend::Auto;
 	}
 
-} // namespace ladybyte::app
+} // namespace ladybyte::platform
 
-namespace ladybyte::app {
+namespace ladybyte::platform {
 	PlatformCapabilities capabilities(WindowBackend type) {
 		switch (type) {
 			case WindowBackend::Headless:
@@ -220,7 +300,7 @@ namespace ladybyte::app {
 		}
 	}
 #ifndef LADYBYTE_HOSTED
-	std::unique_ptr<detail::FrameDriver>
+	std::unique_ptr<FrameDriver>
 	detail::schedule(std::function<bool()>) {
 		return {};
 	}
@@ -234,4 +314,4 @@ namespace ladybyte::app {
 		return {};
 	}
 #endif
-} // namespace ladybyte::app
+} // namespace ladybyte::platform

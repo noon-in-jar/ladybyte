@@ -2,11 +2,11 @@
 /// @brief Private native surface, wait and frame scheduling interfaces.
 #pragma once
 #include <ladybyte/core/types.h>
-#include <ladybyte/app/window.h>
+#include <ladybyte/platform/execution.h>
 #include <functional>
 #include <span>
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
 
 	/// @brief Own backend resources for one window on the UI thread.
 	struct Surface {
@@ -104,11 +104,6 @@ namespace ladybyte::app::detail {
 		}
 	};
 
-	/// @brief Own a host callback registration until shutdown.
-	struct FrameDriver {
-		/// @brief Cancel future host callbacks.
-		virtual ~FrameDriver() = default;
-	};
 	/// @brief Register a host callback that returns false to stop. Null
 	/// indicates unsupported scheduling.
 	std::unique_ptr<FrameDriver> schedule(std::function<bool()>);
@@ -154,4 +149,4 @@ namespace ladybyte::app::detail {
 	/// @brief Open an X display and create a managed window.
 	Owned createX11(const WindowConfig &);
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

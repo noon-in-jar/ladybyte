@@ -36,6 +36,17 @@ jobs:
             sleep 0.1
           done
           ./build/ladybyte-display-check wayland
+          XDG_SESSION_TYPE=x11 xvfb-run -a ./build/ladybyte-display-check x11 auto
+          XDG_SESSION_TYPE=wayland xvfb-run -a ./build/ladybyte-display-check wayland auto
+          XDG_SESSION_TYPE=wayland WAYLAND_DISPLAY=missing xvfb-run -a ./build/ladybyte-display-check x11 auto
+
+  platform-only:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - run: cmake -S . -B build -DLADYBYTE_APP=OFF -DLADYBYTE_WINDOWING=OFF -DLADYBYTE_MATH=OFF -DLADYBYTE_IMAGE=OFF -DLADYBYTE_PLATFORM_EXAMPLES=ON
+      - run: cmake --build build --parallel 4
+      - run: ctest --test-dir build --output-on-failure
 
   hosted:
     strategy:
@@ -70,7 +81,7 @@ jobs:
           emcmake cmake -S . -B build -DBUILD_TESTING=OFF -DLADYBYTE_WINDOW_EXAMPLE=ON
           cmake --build build --target ladybyte-display-check
       - if: matrix.platform != 'web'
-        run: cmake --build build --config Release --target ladybyte-app ladybyte-core
+        run: cmake --build build --config Release --target ladybyte-platform ladybyte-app ladybyte-core
       - name: Check hosted Text and UI capability
         env:
           HOSTED_PLATFORM: ${{ matrix.platform }}
