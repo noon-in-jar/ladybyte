@@ -1,9 +1,10 @@
 find_package(Catch2 3 CONFIG QUIET)
 if(NOT Catch2_FOUND)
     include(FetchContent)
+    file(STRINGS "${PROJECT_SOURCE_DIR}/cmake/dependencies/Catch2.version" catch2_tag LIMIT_COUNT 1)
     FetchContent_Declare(Catch2
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-        GIT_TAG v3.8.1
+        GIT_TAG "${catch2_tag}"
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(Catch2)
     list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")

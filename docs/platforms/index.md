@@ -53,13 +53,17 @@ target dependency set is provisioned, the same jobs compile Text and UI.
 Other configure errors and build failures fail the job.
 
 Desktop CI uses shared libraries from the [vcpkg 2025.06.13 registry](https://github.com/microsoft/vcpkg/releases/tag/2025.06.13)
-and restricts pkg-config to that installation. To reproduce the dependency selection, use
+and caches compiled packages by runner image and triplet. It verifies the
+typography dependencies with pkg-config restricted to the vcpkg installation.
+To reproduce the dependency selection, use
 `x64-windows`, `arm64-osx-dynamic`, or `x64-linux-dynamic` with that registry
 and install `pango`, `cairo[fontconfig,freetype]`, `harfbuzz`, `fontconfig`,
 and `pkgconf`. Set `PKG_CONFIG_LIBDIR` to the triplet's `lib/pkgconfig` and
 `share/pkgconfig` directories, clear `PKG_CONFIG_PATH`, and pass
 `-DPKG_CONFIG_EXECUTABLE=<path-to-pkgconf>` to CMake. On Windows, add the
-triplet's `bin` directory to `PATH` for the DLLs.
+triplet's `bin` directory to `PATH` for the DLLs. For the Linux UI build,
+append the system search path from `pkg-config --variable=pc_path pkg-config`
+to `PKG_CONFIG_LIBDIR` so CMake can also find the native display packages.
 
 For a hosted build, point `PKG_CONFIG_LIBDIR` at target-only package metadata
 and set `PKG_CONFIG_SYSROOT_DIR` if those files use sysroot-relative prefixes.

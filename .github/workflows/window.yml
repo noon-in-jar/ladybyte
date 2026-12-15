@@ -14,6 +14,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-catch2
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -50,6 +51,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-catch2
       - run: cmake -S . -B build -DLADYBYTE_APP=OFF -DLADYBYTE_WINDOWING=OFF -DLADYBYTE_MATH=OFF -DLADYBYTE_IMAGE=OFF -DLADYBYTE_PLATFORM_EXAMPLES=ON
       - run: cmake --build build --parallel 4
       - run: ctest --test-dir build --output-on-failure
