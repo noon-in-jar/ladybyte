@@ -18,7 +18,7 @@ jobs:
           sudo apt-get install -y pkg-config libx11-dev libwayland-dev libxkbcommon-dev wayland-protocols weston xvfb xauth
           pkg-config --exists --print-errors x11 wayland-client xkbcommon wayland-protocols
           command -v wayland-scanner
-      - run: cmake -S . -B build -DLADYBYTE_WINDOW_EXAMPLE=ON
+      - run: cmake -S . -B build -DLADYBYTE_WINDOW_EXAMPLE=ON -DLADYBYTE_TEXT=OFF -DLADYBYTE_UI=OFF -DLADYBYTE_IMAGE=OFF
       - run: cmake --build build --config Release --parallel 4
       - run: ctest --test-dir build -C Release --output-on-failure
       - name: Check both Linux displays
@@ -71,3 +71,26 @@ jobs:
           cmake --build build --target ladybyte-display-check
       - if: matrix.platform != 'web'
         run: cmake --build build --config Release --target ladybyte-app ladybyte-core
+      - name: Check hosted Text and UI capability
+        env:
+          HOSTED_PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          if [[ "$HOSTED_PLATFORM" == web ]]; then
+            source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          fi
+          log=build/hosted-typography.log
+          status=0
+          cmake -S . -B build -DLADYBYTE_TEXT=ON -DLADYBYTE_UI=ON > "$log" 2>&1 || status=$?
+          cat "$log"
+          if (( status == 0 )); then
+            cmake --build build --config Release --target ladybyte-text ladybyte-ui --parallel 4
+            echo "Text/UI on $HOSTED_PLATFORM: compile-only build passed." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$(grep -c '^CMake Error' "$log")" == 1 ]] &&
+               grep -q 'LADYBYTE_TARGET_TYPOGRAPHY_REQUIRED:' "$log"; then
+            reason="Text/UI on $HOSTED_PLATFORM: blocked by missing target Pango/FreeType Cairo, HarfBuzz and Fontconfig packages."
+            echo "::warning::$reason"
+            echo "$reason Tracked in [issue #8](https://github.com/noon-in-jar/ladybyte/issues/8)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            exit "$status"
+          fi

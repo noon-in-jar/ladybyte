@@ -1,0 +1,118 @@
+name: Text and UI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    name: Text and UI on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, triplet: x64-windows}
+          - {os: macos-15, triplet: arm64-osx-dynamic}
+          - {os: ubuntu-24.04, triplet: x64-linux-dynamic}
+    env:
+      VCPKG_TRIPLET: ${{ matrix.triplet }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: microsoft/vcpkg
+          ref: ef7dbf94b9198bc58f45951adcf1f041fcbc5ea0 # 2025.06.13
+          path: build/ci-vcpkg
+          persist-credentials: false
+      - name: Install Linux build and display tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y g++-14 autoconf automake libtool patchelf pkg-config libx11-dev libxi-dev libwayland-dev libxkbcommon-dev wayland-protocols weston xvfb xauth
+          echo 'CXX=g++-14' >> "$GITHUB_ENV"
+      - name: Bootstrap vcpkg on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./build/ci-vcpkg/bootstrap-vcpkg.bat -disableMetrics
+      - name: Bootstrap vcpkg on Unix
+        if: runner.os != 'Windows'
+        shell: bash
+        run: ./build/ci-vcpkg/bootstrap-vcpkg.sh -disableMetrics
+      - name: Install pinned typography dependencies
+        shell: bash
+        run: |
+          vcpkg="$PWD/build/ci-vcpkg/vcpkg"
+          prefix="$PWD/build/ci-vcpkg/installed/$VCPKG_TRIPLET"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            vcpkg="$vcpkg.exe"
+          fi
+          "$vcpkg" install --classic --triplet "$VCPKG_TRIPLET" \
+            pango 'cairo[fontconfig,freetype]' harfbuzz fontconfig pkgconf
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            prefix="$(cygpath -m "$prefix")"
+            pkg_config="$prefix/tools/pkgconf/pkgconf.exe"
+            libdirs="$prefix/lib/pkgconfig;$prefix/share/pkgconfig"
+            echo "$prefix/bin" >> "$GITHUB_PATH"
+          else
+            pkg_config="$prefix/tools/pkgconf/pkgconf"
+            libdirs="$prefix/lib/pkgconfig:$prefix/share/pkgconfig"
+            if [[ "$RUNNER_OS" == Linux ]]; then
+              echo "LD_LIBRARY_PATH=$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+            fi
+          fi
+          test -f "$pkg_config"
+          {
+            echo "PKG_CONFIG_EXECUTABLE=$pkg_config"
+            echo "PKG_CONFIG_LIBDIR=$libdirs"
+            echo "PKG_CONFIG_PATH="
+            echo "PKG_CONFIG_SYSROOT_DIR="
+          } >> "$GITHUB_ENV"
+      - name: Verify the dependency set
+        shell: bash
+        run: |
+          "$PKG_CONFIG_EXECUTABLE" --exists --print-errors 'pangocairo >= 1.50' pangoft2 cairo-ft harfbuzz fontconfig
+          "$PKG_CONFIG_EXECUTABLE" --modversion pangocairo pangoft2 cairo-ft harfbuzz fontconfig
+      - name: Build and test standalone Text
+        shell: bash
+        run: |
+          cmake -S . -B build/ci-text -DCMAKE_BUILD_TYPE=Release \
+            -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG_EXECUTABLE" \
+            -DLADYBYTE_TEXT=ON -DLADYBYTE_UI=OFF -DLADYBYTE_WINDOWING=OFF \
+            -DLADYBYTE_MATH=OFF -DLADYBYTE_IMAGE=OFF -DBUILD_TESTING=ON
+          cmake --build build/ci-text --config Release --target ladybyte-text-tests --parallel 4
+          ctest --test-dir build/ci-text -C Release --output-on-failure --timeout 120 \
+            --no-tests=error -R '^Bundled typography'
+      - name: Build and test UI
+        shell: bash
+        run: |
+          cmake -S . -B build/ci-ui -DCMAKE_BUILD_TYPE=Release \
+            -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG_EXECUTABLE" \
+            -DLADYBYTE_TEXT=ON -DLADYBYTE_UI=ON -DLADYBYTE_UI_EXAMPLE=ON \
+            -DLADYBYTE_WINDOWING=ON -DLADYBYTE_MATH=OFF -DBUILD_TESTING=ON
+          cmake --build build/ci-ui --config Release --parallel 4
+          ctest --test-dir build/ci-ui -C Release --output-on-failure --timeout 120 --no-tests=error
+      - name: Present UI under X11 and Wayland
+        if: runner.os == 'Linux'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          demo=./build/ci-ui/modules/ui/hello-ui/hello-ui
+          xvfb-run -a "$demo" --smoke x11
+
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          export WAYLAND_DISPLAY=ladybyte-ui-test
+          weston --backend=headless-backend.so --socket="$WAYLAND_DISPLAY" --log=build/ci-ui/weston.log &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; rm -rf "$XDG_RUNTIME_DIR"' EXIT
+          for i in {1..50}; do
+            if [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then break; fi
+            sleep 0.1
+          done
+          if [[ ! -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]; then
+            cat build/ci-ui/weston.log
+            exit 1
+          fi
+          "$demo" --smoke wayland

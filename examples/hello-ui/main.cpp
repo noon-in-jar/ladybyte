@@ -1,20 +1,43 @@
+#include <chrono>
+#include <iostream>
 #include <ladybyte/ui.h>
+#include <string_view>
+#include <thread>
 using namespace ladybyte;
 
 int main(int argc, char **argv) {
+	using namespace std::chrono_literals;
+	const bool smoke = argc > 1 && std::string_view(argv[1]) == "--smoke";
+	app::WindowConfig config{
+		.title = "Hello LadyByte", .width = 480, .height = 320};
+	if (smoke && argc > 2) {
+		const std::string_view backend = argv[2];
+		if (backend == "headless")
+			config.backend = app::WindowBackend::Headless;
+		else if (backend == "x11")
+			config.backend = app::WindowBackend::X11;
+		else if (backend == "wayland")
+			config.backend = app::WindowBackend::Wayland;
+		else {
+			std::cerr << "Unknown smoke backend: " << backend << '\n';
+			return 1;
+		}
+	}
 	app::Application application;
 	if (!application.start())
 		return 1;
-	auto id = application.open(
-		{.title = "Hello LadyByte", .width = 480, .height = 320});
-	if (!id || !ui::FontManager::add(LB_FONT))
+	auto id = application.open(config);
+	if (!id || !ui::FontManager::add(LB_FONT) ||
+		!ui::FontManager::add(LB_ARABIC_FONT))
 		return 2;
 
 	auto stack = std::make_shared<ui::Stack>();
 	stack->setBox({.padding = {36, 32, 36, 32}});
 	stack->spacing = 20;
 	auto title	   = std::make_shared<ui::Label>("سلام به Ladybytes.");
-	title->style   = {{"Lato", 28, 700}, {.1, .12, .28}, ui::Alignment::center};
+	title->style   = {{"Lato, Noto Naskh Arabic", 28, 700},
+					  {.1, .12, .28},
+					  ui::Alignment::center};
 	stack->add(title);
 	ui::Image	icon(100, 100);
 	ui::Painter p(icon);
@@ -34,14 +57,21 @@ int main(int argc, char **argv) {
 		return 3;
 	auto close =
 		application.events().subscribe<app::WindowDestroyed>([&](auto &) {
-			application.publisher()->publish(
-				{app::ApplicationQuitRequested{}});
+			application.publisher()->publish({app::ApplicationQuitRequested{}});
 		});
-	if (argc > 1 && std::string_view(argv[1]) == "--smoke") {
-		for (int i = 0; i < 3; i++)
+	if (smoke) {
+		const auto deadline = std::chrono::steady_clock::now() + 3s;
+		do {
 			if (!application.frame())
 				return 4;
-		return view->result() == app::Presentation::presented ? 0 : 5;
+			if (view->frames() &&
+				view->result() == app::Presentation::presented)
+				return 0;
+			std::this_thread::sleep_for(10ms);
+		} while (std::chrono::steady_clock::now() < deadline);
+		std::cerr << "UI presentation timed out (status "
+				  << static_cast<int>(view->result()) << ")\n";
+		return 5;
 	}
 	return application.run(app::Execution::eventDriven) ? 0 : 6;
 }
