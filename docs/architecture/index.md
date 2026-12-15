@@ -39,6 +39,16 @@ Only Core gets the private generated include path.
 Platform owns a private surface per window. The caller pumps desktop events on the main thread.
 Mobile and browser hosts supply their own event loops. The [event guide](../modules/events.md) describes how callbacks enter the runtime.
 
+## Declare a narrow module dependency
+
+This CMake fragment links a native application to Platform. Its public dependencies supply Core and Graphics.
+
+```cmake
+add_executable(my_app main.cpp)
+target_compile_features(my_app PRIVATE cxx_std_23)
+target_link_libraries(my_app PRIVATE ladybyte::platform)
+```
+
 ```{toctree}
 :caption: Decision records
 

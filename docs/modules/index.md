@@ -1,4 +1,4 @@
-# Engine modules
+# Modules
 
 ## Core
 
@@ -59,15 +59,24 @@ physical core count, host RAM and disk space unknown.
 
 ## Platform and windowing
 
-Include `<ladybyte/app/window.h>` and link `ladybyte::platform`. Construct a
-{cpp:class}`ladybyte::app::Window` on the main thread. Open it once,
-poll it from your main loop and close it before the native host goes away.
-The destructor also releases the surface. Failed opens leave a closed
-instance reusable. Opening an already open window returns false.
+```{literalinclude} ../../examples/platform/hello-window.cpp
+:language: cpp
+```
 
-Platform links Core and Graphics and uses [native APIs](../platforms/index.md).
-See [events and application loops](events.md) for state tracking and dispatch.
-See the [desktop example](../tutorials/index.md) for a complete loop.
+:::::{container} module-cards
+::::{container} module-card
+```{module-badge} platform
+```
+
+[Platform](platform/index.md)
+
+Native windows, application lifecycle, input events and software presentation.
+
+```{container} dependency-indicator
+Core and Graphics
+```
+::::
+:::::
 
 ## Text
 
@@ -95,6 +104,10 @@ See the {ref}`typography reference <text-api>` for font and layout APIs.
 
 ## Canvas
 
+```{literalinclude} ../../examples/canvas/offscreen/main.cpp
+:language: cpp
+```
+
 Configure with `-DLADYBYTE_CANVAS=ON`, link `ladybyte::canvas`, and include
 `<ladybyte/canvas.h>`. Canvas enables Image and Text and works in processes
 without a window or application loop. Use `-DLADYBYTE_WINDOWING=OFF` for builds
@@ -115,6 +128,10 @@ and saves the result through the Image module. See the
 {ref}`Canvas API reference <canvas-api>` for the drawing interface.
 
 ## Application UI
+
+```{literalinclude} ../../examples/hello-ui/main.cpp
+:language: cpp
+```
 
 Configure with `-DLADYBYTE_UI=ON`, link `ladybyte::ui` and include
 `<ladybyte/ui.h>`. UI enables Canvas, Text and Image automatically and links
@@ -144,9 +161,35 @@ options to write a supported format or `savePng` for PNG.
 See the {ref}`UI reference <ui-api>` for drawing,
 layout and widget callbacks.
 
+## Image
+
+Link `ladybyte::image` and include `<ladybyte/image.h>` to decode images and
+write encoded files. The decoded Image owns the pixels used by the encoder.
+
+```cpp
+#include <iostream>
+#include <ladybyte/image.h>
+
+int main() {
+    using namespace ladybyte::image;
+    const auto decoded = ImageDecoder::load("input.png");
+    if (!decoded) {
+        std::cerr << to_string(decoded.error()) << '\n';
+        return 1;
+    }
+    const auto saved = ImageEncoder::save(
+        "output.png", decoded->view(), {.format = ImageFormat::Png});
+    if (!saved) {
+        std::cerr << to_string(saved.error()) << '\n';
+        return 2;
+    }
+}
+```
+
 ## Module guides
 
 ```{toctree}
+platform/index
 memory
 logging
 events

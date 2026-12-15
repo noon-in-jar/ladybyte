@@ -21,9 +21,9 @@ python -m pip install -r docs\requirements.txt
 docs\make.bat html
 ```
 
-Both entry points regenerate XML before Sphinx and treat Sphinx warnings as
-errors. The parser accepts C++17-style declarations. Building the example
-requires C++23. Branding and the licensed font come from `branding/`.
+Both entry points regenerate XML, check Platform API coverage and build HTML.
+Doxygen and Sphinx warnings fail the build. Platform examples use C++23.
+Run `make -C docs api-check` for the inventory report alone. Branding and the licensed font come from `branding/`.
 Reserve `_templates/` for Furo overrides. Keep generated output out of Git.
 
 Select GitHub Actions as the repository's Pages source. Pull requests build

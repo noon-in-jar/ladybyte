@@ -57,6 +57,7 @@ namespace ladybyte::app {
 		/// of this frame's bytes. The presentation encoding leaves color space
 		/// unspecified.
 		/// @pre valid() is true.
+		/// @return A Graphics view borrowing the original frame storage.
 		[[nodiscard]] graphics::PixelBuffer pixel_buffer() const noexcept {
 			const auto packed = format == PixelFormat::argb32Premultiplied;
 			const auto storage =
@@ -76,6 +77,7 @@ namespace ladybyte::app {
 
 		/// @brief Check format, row size, capacity and positive dimensions up
 		/// to 32767 per axis. The full padded buffer must fit within 256 MiB.
+		/// @return True when the view satisfies the presentation layout limits.
 		bool valid() const noexcept {
 			return (format == PixelFormat::argb32Premultiplied ||
 					format == PixelFormat::rgba8) &&
@@ -112,8 +114,28 @@ namespace ladybyte::app {
 
 	/// @brief Runtime window commands. Support depends on the native host.
 	enum class WindowAction {
-		show, hide, fullscreen, resizable, decorated, alwaysOnTop, transparent,
-		minimize, maximize, restore, activate
+		/// @brief Show the window.
+		show,
+		/// @brief Hide the window.
+		hide,
+		/// @brief Request a fullscreen transition.
+		fullscreen,
+		/// @brief Toggle native resizing where supported.
+		resizable,
+		/// @brief Toggle native window decorations where supported.
+		decorated,
+		/// @brief Request a change to the topmost window level.
+		alwaysOnTop,
+		/// @brief Request a change to native window transparency.
+		transparent,
+		/// @brief Request that the native host minimize the window.
+		minimize,
+		/// @brief Request that the native host maximize the window.
+		maximize,
+		/// @brief Request restoration from a minimized or maximized state.
+		restore,
+		/// @brief Request foreground activation.
+		activate
 	};
 
 	/// @brief Initial settings for a desktop window or hosted
@@ -171,6 +193,8 @@ namespace ladybyte::app {
 
 	/// @brief Query compiled support. Automatic and unavailable backends return
 	/// empty capabilities. Use Application::features() for live support.
+	/// @param backend Explicit backend to inspect.
+	/// @return Feature flags for the compiled backend.
 	PlatformCapabilities capabilities(WindowBackend backend);
 
 	namespace detail {
@@ -184,23 +208,48 @@ namespace ladybyte::app {
 		Window();
 		/// @brief Submit a top-down frame. The caller may reuse the storage
 		/// after return.
-		Presentation present(PixelBuffer);
+		/// @param frame Borrowed top-down pixel data.
+		/// @return The validation or backend submission result.
+		Presentation present(PixelBuffer frame);
 		/// @brief Invoke the registered redraw callback synchronously, if
 		/// present.
 		void requestRedraw();
 		/// @brief Request a native change on the UI thread.
 		/// @return True when the backend accepted the command.
-		bool perform(WindowAction);
+		/// @param action Command to send to the current backend.
+		bool perform(WindowAction action);
+		/// @brief Show the window.
+		/// @return Whether the backend accepted the command.
 		bool show() { return perform(WindowAction::show); }
+		/// @brief Hide the window.
+		/// @return Whether the backend accepted the command.
 		bool hide() { return perform(WindowAction::hide); }
+		/// @brief Request a fullscreen transition.
+		/// @return Whether the backend accepted the command.
 		bool fullscreen() { return perform(WindowAction::fullscreen); }
+		/// @brief Toggle native resizing where supported.
+		/// @return Whether the backend accepted the command.
 		bool resizable() { return perform(WindowAction::resizable); }
+		/// @brief Toggle native window decorations where supported.
+		/// @return Whether the backend accepted the command.
 		bool decorated() { return perform(WindowAction::decorated); }
+		/// @brief Request a change to the topmost window level.
+		/// @return Whether the backend accepted the command.
 		bool alwaysOnTop() { return perform(WindowAction::alwaysOnTop); }
+		/// @brief Request a change to native window transparency.
+		/// @return Whether the backend accepted the command.
 		bool transparent() { return perform(WindowAction::transparent); }
+		/// @brief Request that the native host minimize the window.
+		/// @return Whether the backend accepted the command.
 		bool minimize() { return perform(WindowAction::minimize); }
+		/// @brief Request that the native host maximize the window.
+		/// @return Whether the backend accepted the command.
 		bool maximize() { return perform(WindowAction::maximize); }
+		/// @brief Request restoration from a minimized or maximized state.
+		/// @return Whether the backend accepted the command.
 		bool restore() { return perform(WindowAction::restore); }
+		/// @brief Request foreground activation.
+		/// @return Whether the backend accepted the command.
 		bool activate() { return perform(WindowAction::activate); }
 		/// @brief Borrow the last headless frame until the next presentation or
 		/// close.
@@ -230,6 +279,7 @@ namespace ladybyte::app {
 		void close() noexcept;
 
 		/// @brief Identify the active backend, or Automatic when closed.
+		/// @return The backend selected by open(), or Automatic when closed.
 		[[nodiscard]] WindowBackend backend() const noexcept;
 
 	  private:

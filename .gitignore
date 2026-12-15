@@ -2,3 +2,5 @@
 
 /docs/_build/
 /docs/.venv/
+
+__pycache__/

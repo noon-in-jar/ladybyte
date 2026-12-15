@@ -1,0 +1,14 @@
+{% if ladybook_module %}
+<nav class="module-context" aria-label="Current module">
+  <a href="{{ pathto('modules/index') }}">Modules</a>
+  <span aria-hidden="true">/</span>
+  <a href="{{ pathto('modules/' ~ ladybook_module ~ '/index') }}">
+    <img alt="" src="{{ pathto('_static/module-icons/' ~ ladybook_module ~ '.svg', 1) }}">
+    {{ ladybook_module_name }}
+  </a>
+</nav>
+{% endif %}
+{% if ladybook_legacy_links %}
+<script id="ladybook-legacy-api" type="application/json">{{ ladybook_legacy_links | tojson }}</script>
+<script defer src="{{ pathto('_static/legacy-api.js', 1) }}"></script>
+{% endif %}

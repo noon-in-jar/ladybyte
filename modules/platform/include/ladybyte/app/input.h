@@ -7,7 +7,7 @@
 #include <set>
 namespace ladybyte::app {
 	/// @brief Track held controls and both transition sets within a frame.
-	/// @tparam T Ordered key or button identity.
+	/// @tparam T Copyable, ordered key or button identity for std::set.
 	template<class T>
 	struct Buttons {
 		/// @brief Controls currently held.
@@ -25,12 +25,14 @@ namespace ladybyte::app {
 			released.clear();
 		}
 		/// @brief Record a transition only when the control was up.
+		/// @param key Control whose state is changing.
 		void press(T key) {
 			if (down.insert(key).second)
 				pressed.insert(key);
 		}
 		/// @brief Release a held control, preserving any press earlier in this
 		/// frame.
+		/// @param key Control whose state is changing.
 		void release(T key) {
 			if (down.erase(key))
 				released.insert(key);

@@ -1,7 +1,17 @@
 # Build and API reference
 
+## Build an in-memory Platform example
+
+```sh
+cmake -S . -B build/doc-smoke -DBUILD_TESTING=OFF \
+  -DLADYBYTE_WINDOWING=OFF -DLADYBYTE_PLATFORM_EXAMPLES=ON \
+  -DLADYBYTE_MATH=OFF -DLADYBYTE_IMAGE=OFF
+cmake --build build/doc-smoke --target ladybyte-platform-headless-testing
+```
+
 ```{toctree}
 api
+../modules/platform/api/index
 ```
 
 ## Configuration
@@ -14,6 +24,7 @@ api
 | `LADYBYTE_UI` | Enable the CPU drawing and widget library. Off by default. |
 | `LADYBYTE_WINDOWING` | Build and link App by default. Disable to omit native dependencies. |
 | `LADYBYTE_WAYLAND`, `LADYBYTE_X11` | Enable automatic detection of each Linux backend by default. |
+| `LADYBYTE_PLATFORM_EXAMPLES` | Build optional Platform documentation examples. Off by default. |
 | `LADYBYTE_WINDOW_EXAMPLE` | Build the desktop example and display check. Off by default. |
 | `BUILD_TESTING` | CTest option, on by default for a top-level build. Disable to skip Catch2. |
 | `CMAKE_CXX_STANDARD` | Set to 23 in the project. The standard is required and extensions are disabled. |

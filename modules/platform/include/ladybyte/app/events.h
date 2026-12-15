@@ -10,14 +10,23 @@
 #include <vector>
 
 namespace ladybyte::app {
+	/// @brief Single-precision alias imported from Core.
 	using core::f32;
+	/// @brief Double-precision alias imported from Core.
 	using core::f64;
+	/// @brief Signed 64-bit alias imported from Core.
 	using core::i64;
+	/// @brief Unsigned 64-bit alias imported from Core.
 	using core::u64;
+	/// @brief Core callback context carrying handling, propagation and default decisions.
 	using core::events::DispatchContext;
+	/// @brief Core result of submitting an event to a queue.
 	using core::events::Publication;
+	/// @brief Core move-only handle that keeps a listener registered.
 	using core::events::Subscription;
+	/// @brief Core interface used to wake a native event wait.
 	using core::events::WakeTarget;
+	/// @brief Core monotonic duration used for event timing and deadlines.
 	using core::time::Nanoseconds;
 
 	/// @brief Application-local window identity. Zero denotes no specific
@@ -28,7 +37,14 @@ namespace ladybyte::app {
 
 	/// @brief Insets from each client edge, in logical units.
 	struct Insets {
-		f64 left{}, top{}, right{}, bottom{};
+		/// @brief Distance inward from the left edge.
+		f64 left{};
+		/// @brief Distance inward from the top edge.
+		f64 top{};
+		/// @brief Distance inward from the right edge.
+		f64 right{};
+		/// @brief Distance inward from the bottom edge.
+		f64 bottom{};
 	};
 
 	/// @brief Input source within a window. Zero is also the default keyboard.
@@ -60,10 +76,12 @@ namespace ladybyte::app {
 	enum class ScrollUnit {
 		/// @brief Logical lines of text.
 		Lines,
-		/// @brief Pixel displacement.
+		/// @brief Scroll displacement measured in pixels.
 		Pixels,
 		// Transitional spellings.
+		/// @brief Compatibility spelling of Lines.
 		lines  = Lines,
+		/// @brief Compatibility spelling of Pixels.
 		pixels = Pixels,
 	};
 
@@ -80,10 +98,15 @@ namespace ladybyte::app {
 		/// @brief Forward navigation button.
 		Forward,
 		// Transitional spellings.
+		/// @brief Compatibility spelling of Left.
 		left	= Left,
+		/// @brief Compatibility spelling of Middle.
 		middle	= Middle,
+		/// @brief Compatibility spelling of Right.
 		right	= Right,
+		/// @brief Compatibility spelling of Back.
 		back	= Back,
+		/// @brief Compatibility spelling of Forward.
 		forward = Forward,
 	};
 
@@ -98,9 +121,13 @@ namespace ladybyte::app {
 		/// @brief Platform system modifier held.
 		Super = 8,
 		// Transitional spellings.
+		/// @brief Compatibility spelling of Shift.
 		shift	= Shift,
+		/// @brief Compatibility spelling of Control.
 		control = Control,
+		/// @brief Compatibility spelling of Alt.
 		alt		= Alt,
+		/// @brief Compatibility spelling of Super.
 		super	= Super,
 	};
 
@@ -119,14 +146,21 @@ namespace ladybyte::app {
 		/// @brief Right analog trigger.
 		RightTrigger,
 		// Transitional spellings.
+		/// @brief Compatibility spelling of LeftX.
 		leftX		 = LeftX,
+		/// @brief Compatibility spelling of LeftY.
 		leftY		 = LeftY,
+		/// @brief Compatibility spelling of RightX.
 		rightX		 = RightX,
+		/// @brief Compatibility spelling of RightY.
 		rightY		 = RightY,
+		/// @brief Compatibility spelling of LeftTrigger.
 		leftTrigger	 = LeftTrigger,
+		/// @brief Compatibility spelling of RightTrigger.
 		rightTrigger = RightTrigger,
 	};
 
+	/// @brief Graphics coordinate pair used for position and deltas.
 	using graphics::Point;
 
 	/// @brief A new window has been attached to the application.
@@ -209,10 +243,29 @@ namespace ladybyte::app {
 	/// @brief A partial update from the window system. Empty fields leave the
 	/// last observation intact.
 	struct WindowPropertiesChanged {
+		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
-		std::optional<bool> visible, fullscreen, resizable, decorated, occluded,
-			alwaysOnTop, active, modal, transparent;
+		/// @brief Native visibility flag.
+		std::optional<bool> visible;
+		/// @brief Native fullscreen flag.
+		std::optional<bool> fullscreen;
+		/// @brief Whether native resizing is enabled.
+		std::optional<bool> resizable;
+		/// @brief Whether native decorations are enabled.
+		std::optional<bool> decorated;
+		/// @brief Native occlusion flag.
+		std::optional<bool> occluded;
+		/// @brief Whether the window is topmost.
+		std::optional<bool> alwaysOnTop;
+		/// @brief Native activation flag.
+		std::optional<bool> active;
+		/// @brief Native modality flag.
+		std::optional<bool> modal;
+		/// @brief Whether native transparency is enabled.
+		std::optional<bool> transparent;
+		/// @brief Host display identity.
 		std::optional<DisplayId> displayId;
+		/// @brief Insets in logical client units.
 		std::optional<Insets> safeArea;
 	};
 	/// @brief The drawable pixel dimensions changed independently of logical
@@ -537,45 +590,73 @@ namespace ladybyte::app {
 		PowerStateChanged, WindowPropertiesChanged>;
 	/// @brief Routing identities and publication metadata for native events.
 	struct EventMetadata {
+		/// @brief Target window, with zero used for application-wide events.
 		WindowId			  window{};
+		/// @brief Input source identity within the target window.
 		DeviceId			  device{};
+		/// @brief True when the publisher marks the event as synthetic.
 		bool				  synthetic{};
+		/// @brief Monotonic time. The queue fills in a default timestamp on publication.
 		core::time::TimePoint timestamp{};
+		/// @brief Queue sequence number assigned at publication.
 		u64					  sequence{};
 	};
 
+	/// @brief Owning Core event specialized for Platform payloads and metadata.
 	using Event		 = core::events::Event<Payload, EventMetadata>;
+	/// @brief Concurrent Core queue specialized for Platform events.
 	using EventQueue = core::events::EventQueue<Event>;
 
+	/// @brief Classify the currently held payload.
+	/// @param event Event to inspect.
+	/// @return Routing category of the active alternative.
 	inline Category category(const Event &event) {
 		return std::visit([](const auto &payload) { return payload.category; },
 						  event.payload);
 	}
 
 	/// @brief Combine compatible motion, resize and scroll samples.
+	/// @param previous Tail event already waiting in the queue.
+	/// @param incoming New event, updated with accumulated deltas on a merge.
+	/// @return True when the incoming event can replace the tail.
 	bool coalesceEvents(const Event &previous, Event &incoming);
 
 	/// @brief Monotonic time expressed as a duration for platform deadlines.
+	/// @return Nanoseconds since the monotonic clock epoch.
 	inline Nanoseconds eventTime() noexcept {
 		return std::chrono::duration_cast<Nanoseconds>(
 			core::time::now().time_since_epoch());
 	}
 
+	/// @brief Dispatch order from the earliest filter through game listeners.
 	enum class Stage {
+		/// @brief Early policy and input filtering.
 		Filter,
+		/// @brief User interface listeners.
 		Ui,
+		/// @brief Application listeners and the default stage.
 		Application,
+		/// @brief Game logic listeners.
 		Game,
+		/// @brief Compatibility spelling of Filter.
 		filter		= Filter,
+		/// @brief Compatibility spelling of Ui.
 		ui			= Ui,
+		/// @brief Compatibility spelling of Application.
 		application = Application,
+		/// @brief Compatibility spelling of Game.
 		game		= Game,
 	};
 
+	/// @brief Subscription stage and optional routing constraints. All specified constraints must match.
 	struct Filter {
+		/// @brief Stage at which the callback runs.
 		Stage					stage = Stage::Application;
+		/// @brief Required payload category, or any category when empty.
 		std::optional<Category> category;
+		/// @brief Required window identity, or any window when empty.
 		std::optional<WindowId> window;
+		/// @brief Required device identity, or any device when empty.
 		std::optional<DeviceId> device;
 	};
 
@@ -584,6 +665,12 @@ namespace ladybyte::app {
 		core::events::Dispatcher<Event> dispatcher;
 
 	  public:
+		/// @brief Register a listener on the dispatch owner thread.
+		/// @tparam T The whole Event or a Payload alternative.
+		/// @tparam F Callable accepted by the Core dispatcher.
+		/// @param callback Callback stored by the dispatcher. Arguments are borrowed during dispatch.
+		/// @param filter Stage and matching constraints.
+		/// @return Subscription whose lifetime controls registration.
 		template<typename T = Event, typename F>
 		[[nodiscard]] Subscription subscribe(F &&callback, Filter filter = {}) {
 			return dispatcher.subscribe<T>(
@@ -599,6 +686,10 @@ namespace ladybyte::app {
 				 }});
 		}
 
+		/// @brief Register a callback that sees each matching event.
+		/// @param callback Callable receiving the borrowed event and mutable dispatch context.
+		/// @param filter Stage and matching constraints.
+		/// @return Subscription, or an empty handle when the callable is empty.
 		[[nodiscard]] Subscription subscribeAll(
 			std::function<void(const Event &, DispatchContext &)> callback,
 			Filter												  filter = {}) {
@@ -607,16 +698,22 @@ namespace ladybyte::app {
 			return subscribe(std::move(callback), filter);
 		}
 
+		/// @brief Route an event synchronously on the dispatch owner thread.
+		/// @param event Event borrowed for the duration of dispatch.
+		/// @param allowClose Whether a window close request may be prevented.
+		/// @return Final context, or an empty result if dispatch was rejected.
 		std::optional<DispatchContext> dispatch(const Event &event,
 												bool allowClose = false) {
 			return dispatcher.tryDispatch(
 				event, allowClose && event.is<WindowCloseRequested>());
 		}
 
+		/// @brief Disconnect all current listeners while leaving registration available.
 		void clear() {
 			dispatcher.clear();
 		}
 
+		/// @brief Stop dispatch and disconnect listeners permanently.
 		void shutdown() {
 			dispatcher.shutdown();
 		}

@@ -1,0 +1,85 @@
+# System and display events
+
+```{module-badge} platform
+```
+
+```{container} api-symbol-header
+Platform · `ladybyte::app` · link `ladybyte::platform`
+```
+
+For dispatch timing, metadata and usage, see the [display scaling guide](../../guide/display-scaling.md) and the [backend matrix](../../compatibility.md).
+
+During an Application frame, matching listeners receive events after state synchronization. Payloads can be published synthetically with window and device metadata. Only the motion and resize cases identified below can coalesce. Default prevention applies to supported close requests.
+
+## `DisplayConfigurationChanged`
+
+Header `<ladybyte/app/events.h>`.
+
+Android configuration and Web notification paths can emit this with its default zero ID. Treat it as a signal to re-query geometry.
+
+```{doxygenstruct} ladybyte::app::DisplayConfigurationChanged
+:members:
+```
+
+## `DisplayConnected`
+
+Header `<ladybyte/app/events.h>`.
+
+Wayland output announcement. The host ID is local to the display connection.
+
+```{doxygenstruct} ladybyte::app::DisplayConnected
+:members:
+```
+
+## `DisplayDisconnected`
+
+Header `<ladybyte/app/events.h>`.
+
+Wayland output removal. Re-query display observations for affected windows.
+
+```{doxygenstruct} ladybyte::app::DisplayDisconnected
+:members:
+```
+
+## `FilesDropped`
+
+Header `<ladybyte/app/events.h>`.
+
+Declared payload with no native producer in this checkout.
+
+```{doxygenstruct} ladybyte::app::FilesDropped
+:members:
+```
+
+## `PowerStateChanged`
+
+Header `<ladybyte/app/events.h>`.
+
+Declared payload with no native producer in this checkout.
+
+```{doxygenstruct} ladybyte::app::PowerStateChanged
+:members:
+```
+
+## `ThemeChanged`
+
+Header `<ladybyte/app/events.h>`.
+
+Declared payload with no native producer in this checkout.
+
+```{doxygenstruct} ladybyte::app::ThemeChanged
+:members:
+```
+
+## Track a reported display change
+
+Subscribe to the full event when you need both the payload and its routing metadata.
+
+```cpp
+using namespace ladybyte::app;
+auto display_change = app.events().subscribe([](const Event &event) {
+    if (const auto *change = event.get<DisplayConfigurationChanged>())
+        std::cout << "window " << event.metadata.window
+                  << ", display " << change->display << '\n';
+});
+```

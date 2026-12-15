@@ -1,0 +1,14 @@
+#include <chrono>
+#include <ladybyte/app/window.h>
+#include <thread>
+
+int main() {
+    ladybyte::app::Window window;
+    if (!window.open({.title = "LadyByte standalone window"}))
+        return 1;
+
+    while (window.poll())
+        std::this_thread::sleep_for(std::chrono::milliseconds(8));
+
+    window.close();
+}

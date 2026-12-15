@@ -28,7 +28,12 @@ for body copy and a monospace font for code.
 
 ![Linux, Windows, macOS, Web, Android and iOS](platforms.svg)
 
-Browse [module icons](modules/), [platform icons](platforms/) and
+Find icons for the current libraries in the [module icon directory](modules/).
+[Math](modules/math.svg), [Graphics](modules/graphics.svg),
+[Image](modules/image.svg), [Text](modules/text.svg) and [Canvas](modules/canvas.svg)
+use the same mascot base as Core, Platform and UI.
+
+Browse [platform icons](platforms/) and
 [labeled badges](badges/). The [Net badge](badges/net.svg) is a concept
 from the brand artwork. See the [roadmap](../../README.md#development-roadmap)
 and [platform table](../../README.md#platform-support) for engineering status.
@@ -37,8 +42,8 @@ From the repository root, use a small icon beside a heading or a larger badge
 on its own. Leave the alt text empty when adjacent text already names the icon.
 
 ```html
-<img src="docs/brand/modules/audio.svg" width="48" alt=""> Audio
-<img src="docs/brand/badges/linux.svg" width="100" alt="Linux">
+<img src="branding/modules/audio.svg" width="48" alt=""> Audio
+<img src="branding/badges/linux.svg" width="100" alt="Linux">
 ```
 
 ## Palette

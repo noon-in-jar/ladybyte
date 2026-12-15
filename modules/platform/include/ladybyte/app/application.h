@@ -59,56 +59,92 @@ namespace ladybyte::app {
 		/// @brief Window is maximized.
 		bool maximized{};
 
+		/// @brief Application foreground state, initially true.
 		bool foreground = true;
+		/// @brief Last reported fullscreen state.
 		bool fullscreen{};
+		/// @brief Whether native resizing is enabled. Initially inferred for desktop backends.
 		bool resizable{};
+		/// @brief Whether native decorations are enabled. Initially inferred for desktop backends.
 		bool decorated{};
+		/// @brief Last reported occlusion state.
 		bool occluded{};
+		/// @brief Last reported topmost state.
 		bool alwaysOnTop{};
+		/// @brief Last reported transparency state.
 		bool transparent{};
+		/// @brief Last reported native visibility before foreground and minimization checks.
 		bool visible{};
+		/// @brief Pointer is inside the client area according to enter and leave events.
 		bool hovered{};
+		/// @brief Last reported window activation, also updated by focus transitions.
 		bool active{};
+		/// @brief Last reported modality.
 		bool modal{};
+		/// @brief True during dispatch of this window’s close request.
 		bool closeRequested{};
-		core::f64 scaleX{1}, scaleY{1};
+		/// @brief Framebuffer pixels per horizontal logical unit.
+		core::f64 scaleX{1};
+		/// @brief Framebuffer pixels per vertical logical unit.
+		core::f64 scaleY{1};
+		/// @brief Last reported display identity, zero when unknown.
 		DisplayId displayId{};
+		/// @brief Last reported safe-area insets in logical units.
 		Insets safeArea{};
 		/// @brief Increments each time a surface becomes available for this window.
 		core::u64 surfaceGeneration{};
 
+		/// @return The current value of the focused flag.
 		bool is_focused() const noexcept {
 			return focused;
 		}
+		/// @return The current value of the surface flag.
 		bool is_surface_available() const noexcept {
 			return surface;
 		}
+		/// @return The current value of the minimized flag.
 		bool is_minimized() const noexcept {
 			return minimized;
 		}
+		/// @return The current value of the maximized flag.
 		bool is_maximized() const noexcept {
 			return maximized;
 		}
+		/// @return True when visible, in the foreground and outside the minimized state.
 		bool is_visible() const noexcept {
 			return visible && foreground && !minimized;
 		}
+		/// @return The current value of the fullscreen flag.
 		bool is_fullscreen() const noexcept {
 			return fullscreen;
 		}
+		/// @return The current value of the resizable flag.
 		bool is_resizable() const noexcept { return resizable; }
+		/// @brief Compatibility spelling of is_resizable().
+		/// @return The current value of the resizable flag.
 		bool is_resizeable() const noexcept { return is_resizable(); }
+		/// @return The current value of the decorated flag.
 		bool is_decorated() const noexcept {
 			return decorated;
 		}
+		/// @return The current value of the occluded flag.
 		bool is_occluded() const noexcept {
 			return occluded;
 		}
+		/// @return The current value of the alwaysOnTop flag.
 		bool is_always_on_top() const noexcept { return alwaysOnTop; }
+		/// @brief Compatibility spelling of is_always_on_top().
+		/// @return The current value of the alwaysOnTop flag.
 		bool is_alwaysOnTop() const noexcept { return is_always_on_top(); }
+		/// @return The current value of the hovered flag.
 		bool is_hovered() const noexcept { return hovered; }
+		/// @return The current value of the active flag.
 		bool is_active() const noexcept { return active; }
+		/// @return The current value of the modal flag.
 		bool is_modal() const noexcept { return modal; }
+		/// @return The current value of the closeRequested flag.
 		bool is_close_requested() const noexcept { return closeRequested; }
+		/// @return The current value of the transparent flag.
 		bool is_transparent() const noexcept {
 			return transparent;
 		}
@@ -158,7 +194,8 @@ namespace ladybyte::app {
 
 	  public:
 		/// @brief Frame callback receiving elapsed seconds while the
-		/// application runs.
+		/// application runs. Invoked synchronously on the owner thread after
+		/// event dispatch and scheduled work.
 		using Update = std::function<void(core::f32)>;
 		/// @brief Create an uninitialized application on the calling thread.
 		/// @param coalesce Merge compatible adjacent high-frequency events.
@@ -185,41 +222,89 @@ namespace ladybyte::app {
 		/// @brief Release a window immediately and queue its destruction
 		/// events.
 		/// @return True if the caller owned an open window with this ID.
+		/// @param id Target window.
 		bool close(WindowId id);
 		/// @brief Request a native change on the owner thread.
-		bool perform(WindowId, WindowAction);
+		/// @param id Target window.
+		/// @param action Native request.
+		/// @return Whether the backend accepted the command.
+		bool perform(WindowId id, WindowAction action);
+		/// @brief Show the window.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool show(WindowId id) { return perform(id, WindowAction::show); }
+		/// @brief Hide the window.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool hide(WindowId id) { return perform(id, WindowAction::hide); }
+		/// @brief Request a fullscreen transition.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool fullscreen(WindowId id) { return perform(id, WindowAction::fullscreen); }
+		/// @brief Toggle native resizing where supported.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool resizable(WindowId id) { return perform(id, WindowAction::resizable); }
+		/// @brief Toggle native window decorations where supported.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool decorated(WindowId id) { return perform(id, WindowAction::decorated); }
+		/// @brief Request a change to the topmost window level.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool alwaysOnTop(WindowId id) { return perform(id, WindowAction::alwaysOnTop); }
+		/// @brief Request a change to native window transparency.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool transparent(WindowId id) { return perform(id, WindowAction::transparent); }
+		/// @brief Request minimization.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool minimize(WindowId id) { return perform(id, WindowAction::minimize); }
+		/// @brief Request maximization.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool maximize(WindowId id) { return perform(id, WindowAction::maximize); }
+		/// @brief Request restoration from a minimized or maximized state.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool restore(WindowId id) { return perform(id, WindowAction::restore); }
+		/// @brief Request foreground activation.
+		/// @param id Target window.
+		/// @return Whether the backend accepted the command.
 		bool activate(WindowId id) { return perform(id, WindowAction::activate); }
 
 		/// @brief Submit a frame on the owner thread while the application and
 		/// surface are active.
-		Presentation present(WindowId, PixelBuffer);
+		/// @param id Target window.
+		/// @param frame Borrowed pixel data.
+		/// @return Submission result, or unavailable if the application cannot present.
+		Presentation present(WindowId id, PixelBuffer frame);
 
 		/// @brief Borrow the current headless pixels until the next
 		/// presentation or window close.
-		PixelBuffer framebuffer(WindowId) const;
+		/// @param id Target window.
+		/// @return Current borrowed headless pixels, or an empty view.
+		PixelBuffer framebuffer(WindowId id) const;
 
 		/// @brief Notify a window's redraw listener if present. Return false
 		/// for a wrong thread or unknown ID.
-		bool requestRedraw(WindowId);
+		/// @param id Target window.
+		/// @return True when the window was found on the owner thread, including when there was no listener.
+		bool requestRedraw(WindowId id);
 
 		/// @brief Owner-thread callback used to schedule repaint work.
+		/// Redraw requests can invoke it synchronously. Keep the callable and
+		/// its captured objects alive while it is registered.
 		using Redraw = std::function<void()>;
 
 		/// @brief Register a weak listener for an open window. Keep the
 		/// callable alive to continue receiving requests.
 		/// @return False for the wrong thread, an unknown window or an existing
 		/// live listener.
-		bool onRedraw(WindowId, std::weak_ptr<Redraw>);
+		/// @param id Target window.
+		/// @param callback Weak handle to the callable. Keep a strong reference in client code.
+		bool onRedraw(WindowId id, std::weak_ptr<Redraw> callback);
 
 		/// @brief Request a virtual keyboard or text focus for a window.
 		/// @param id Target window.
@@ -229,15 +314,20 @@ namespace ladybyte::app {
 
 		/// @brief Query live capabilities. Unknown windows return empty
 		/// capabilities.
+		/// @param id Target window.
+		/// @return Live feature flags, or empty flags for an unknown window.
 		PlatformCapabilities features(WindowId id) const;
 
 		/// @brief Return the selected backend or Automatic for an unknown
 		/// window.
+		/// @param id Target window.
+		/// @return The selected backend, or Automatic for an unknown window.
 		WindowBackend backend(WindowId id) const;
 
 		/// @brief Borrow the latest dispatched window state.
 		/// @return Null before creation is dispatched or after destruction.
 		/// Re-query after each frame.
+		/// @param id Target window.
 		const WindowState *window(WindowId id) const;
 
 		/// @brief Pump native events, dispatch one batch and run due work.
@@ -264,40 +354,49 @@ namespace ladybyte::app {
 
 		/// @brief Return the current phase, including transitions already
 		/// dispatched.
+		/// @return The current phase.
 		Lifecycle lifecycle() const {
 			return phase;
 		}
 
 		/// @brief Return the most recent application activation state.
+		/// @return True after activation until deactivation.
 		bool is_active() const {
 			return active_;
 		}
 
 		/// @brief Return whether the application is in the foreground.
+		/// @return True while the application is in the foreground.
 		bool is_visible() const {
 			return visible_;
 		}
 
+		/// @return The same activation state as is_active().
 		bool active() const { return is_active(); }
+		/// @return The same foreground state as is_visible().
 		bool visible() const { return is_visible(); }
 		/// @brief Borrow input state synchronized before application callbacks.
+		/// @return The application-owned input tracker.
 		const Input &input() const {
 			return devices;
 		}
 
 		/// @brief Borrow the application dispatcher for owner-thread
 		/// subscriptions.
+		/// @return The application-owned dispatcher.
 		Dispatcher &events() {
 			return dispatcher;
 		}
 
 		/// @brief Share the queue with producers. It rejects new events after
 		/// shutdown.
+		/// @return Shared ownership of the event queue.
 		std::shared_ptr<EventQueue> publisher() const {
 			return queue;
 		}
 
 		/// @brief Copy dispatch counters and the latest processing times.
+		/// @return A snapshot of the routing counters and timings.
 		DispatchStats stats() const {
 			return stats_;
 		}

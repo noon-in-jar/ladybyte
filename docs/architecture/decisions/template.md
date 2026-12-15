@@ -25,3 +25,10 @@ List benefits, costs, risks and migration work.
 ## References
 
 Link the discussion, implementation and any superseded records.
+
+## Validate a decision that changes Ladybook
+
+```sh
+git diff --check
+make -C docs html
+```

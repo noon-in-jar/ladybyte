@@ -24,6 +24,29 @@ For Math conversions, include the last header separately and link
 
 ## Pixel buffers
 
+The two stored rows below have an eight-byte stride. The 12-byte allocation includes padding after the first row and ends after the final active pixel.
+
+```cpp
+#include <array>
+#include <cstddef>
+#include <ladybyte/graphics.h>
+
+int main() {
+    using namespace ladybyte::graphics;
+    std::array<std::byte, 12> storage{};
+    const MutablePixelBuffer view{
+        {1, 2, 8, PixelFormat::RGBA8, ColorSpace::SRGB,
+         AlphaMode::Straight, Origin::TopLeft},
+        storage,
+    };
+    if (view.validate() != PixelBufferError::Valid)
+        return 1;
+    auto first = view.row(0);
+    first[0] = std::byte{255};
+    first[3] = std::byte{255};
+}
+```
+
 A buffer borrows storage from the caller or another module. Keep that
 storage alive and at the same address for as long as any view is in use.
 The layout records dimensions, a positive byte stride and component

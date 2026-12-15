@@ -73,3 +73,8 @@ if(LADYBYTE_WINDOW_EXAMPLE AND NOT LADYBYTE_CORE_ONLY AND CMAKE_SYSTEM_NAME STRE
     target_compile_options(ladybyte-events-check PRIVATE -fobjc-arc)
     target_link_libraries(ladybyte-events-check PRIVATE ladybyte::app)
 endif()
+
+option(LADYBYTE_PLATFORM_EXAMPLES "Build the Platform documentation examples" OFF)
+if(LADYBYTE_PLATFORM_EXAMPLES AND NOT LADYBYTE_CORE_ONLY)
+    add_subdirectory(examples/platform)
+endif()

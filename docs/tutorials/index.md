@@ -17,6 +17,8 @@ Compare {cpp:func}`ladybyte::core::version` with
 
 ## Open a desktop window
 
+See [Platform getting started](../modules/platform/getting-started.md) for managed applications and backend setup.
+
 Install the [platform prerequisites](../platforms/index.md), then run these
 commands from the repository root with a single-configuration generator.
 
