@@ -13,9 +13,9 @@ event processing and backend details.
 | `WindowId` | Logical application window. |
 | `DisplayId` | Tracked display connection. |
 | `SurfaceId` | Platform presentation instance. |
-| `InputDeviceId` | Physical input device. |
-| `CursorId` | Managed cursor. |
-| `GamepadId` | Connected gamepad. |
+| `DeviceId` | Runtime ID for a tracked input device. An invalid ID denotes an unspecified source. |
+| `CursorId` | Reserved for managed cursors. |
+| `GamepadId` | Reserved for managed gamepads. Current gamepad events use `DeviceId`. |
 | `TouchId` | Active touch contact. |
 | `Display` | Noncopyable, Context-owned record for a tracked display. Declared in `<ladybyte/platform/display.h>`. |
 
@@ -33,8 +33,31 @@ event processing and backend details.
 | `Context::hasDisplay(id)` | Tests for a live display. |
 | `Context::findSurfaceWindow(id)` | Borrows the window currently owning a live presentation instance as a const pointer. |
 | `Context::hasSurface(id)` | Tests for a live presentation instance. |
+| `SurfaceCreated::surface`, `SurfaceDestroyed::surface`, `SurfaceResized::surface` | Identify the presentation instance captured at publication. |
 | `EventMetadata::surface` | Identifies the presentation instance for lifecycle and pixel resize events. |
 | `TouchStarted::contact`, `TouchMoved::contact`, `TouchEnded::contact`, `TouchCancelled::contact` | Carry the typed contact identity. |
 
 Lookup calls return null or false for invalid, unknown and retired identities
 and for calls from outside the platform thread.
+
+## Identity declarations
+
+```{doxygenstruct} ladybyte::platform::ResourceId
+:members:
+```
+
+```{doxygentypedef} ladybyte::platform::SurfaceId
+```
+
+```{doxygentypedef} ladybyte::platform::CursorId
+```
+
+```{doxygentypedef} ladybyte::platform::GamepadId
+```
+
+```{doxygentypedef} ladybyte::platform::TouchId
+```
+
+```{doxygenclass} ladybyte::platform::Display
+:members:
+```

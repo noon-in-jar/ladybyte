@@ -26,7 +26,7 @@ TEST_CASE("Context routes an owning FIFO across windows",
 	CHECK(type(event) == EventType::WindowCreated);
 	CHECK(scope(event) == EventScope::Window);
 	CHECK(event.metadata.window == oldId);
-	CHECK(event.metadata.device == 0);
+	CHECK(!event.metadata.device);
 	CHECK(event.metadata.timestamp <= ladybyte::core::time::now());
 	CHECK(event.get<WindowResized>() == nullptr);
 	CHECK(first.state().width == 320);
@@ -181,8 +181,8 @@ TEST_CASE("Scope classifies events without a native window",
 	CHECK((EventFilter{.scope = EventScope::Application,
 					   .type  = EventType::ApplicationQuitRequested}
 			   .matches(application)));
-	CHECK(scope(Event{DisplayConnected{7}}) == EventScope::Platform);
-	CHECK(scope(Event{GamepadConnected{}, {.device = 8}}) ==
+	CHECK(scope(Event{DisplayConnected{DisplayId{7}}}) == EventScope::Platform);
+	CHECK(scope(Event{GamepadConnected{}, {.device = DeviceId{8}}}) ==
 		  EventScope::Device);
 }
 
@@ -199,13 +199,16 @@ TEST_CASE("Context reports overflow while retaining destruction events",
 	CHECK(stats.dropped > 0);
 	CHECK(stats.collected + stats.dropped == 65000);
 	CHECK(context.pollEvents() == EventLoopResult::Overflow);
-	CHECK(context.pollEvents() == EventLoopResult::Succeeded);
+
 	Event event;
-	int	  destructions{};
-	while (context.nextEvent(event))
-		if (event.is<WindowDestroyed>())
-			++destructions;
-	CHECK(destructions == 13000);
+	int windowDestructions{}, surfaceDestructions{};
+	while (context.nextEvent(event)) {
+		windowDestructions += event.is<WindowDestroyed>();
+		surfaceDestructions += event.is<SurfaceDestroyed>();
+	}
+	CHECK(windowDestructions == 13000);
+	CHECK(surfaceDestructions == 13000);
+	CHECK(context.pollEvents() == EventLoopResult::Succeeded);
 }
 
 TEST_CASE(

@@ -334,9 +334,13 @@ namespace ladybyte::platform {
 
 	  private:
 		friend struct detail::CapabilityRegistry;
-		std::array<CapabilityInfo,
-				   static_cast<std::size_t>(PlatformCapability::Count)>
-			entries{};
+		using Entries = std::array<CapabilityInfo,
+								   static_cast<std::size_t>(PlatformCapability::Count)>;
+		Entries entries = [] {
+			Entries result{};
+			result.fill(CapabilityInfo{});
+			return result;
+		}();
 	};
 } // namespace ladybyte::platform
 

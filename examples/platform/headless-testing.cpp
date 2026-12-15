@@ -11,8 +11,8 @@ int main() {
         return 2;
 
     auto queue = app.publisher();
-    if (queue->publish({KeyPressed{44}, id, 0, true}) != Publication::Published ||
-        queue->publish({WindowUnfocused{}, id, 0, true}) != Publication::Published ||
+    if (queue->publish({KeyPressed{44}, id, DeviceId{}, true}) != Publication::Published ||
+        queue->publish({WindowUnfocused{}, id, DeviceId{}, true}) != Publication::Published ||
         !app.frame())
         return 3;
 

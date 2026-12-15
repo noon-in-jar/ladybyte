@@ -14,7 +14,7 @@ namespace ladybyte::platform {
 		class ContextBorrower;
 		struct LinuxConnection;
 		struct Surface;
-	}
+	} // namespace detail
 
 	/// @brief Own the process's platform backend session.
 	/// @warning Destroy on the platform main thread after all borrowers, even
@@ -23,7 +23,8 @@ namespace ladybyte::platform {
 	  public:
 		/// @brief Initialize the backend. Check is_initialized() before use.
 		Context() noexcept;
-		/// @brief Release the backend session and allow another context to start.
+		/// @brief Release the backend session and allow another context to
+		/// start.
 		~Context() noexcept;
 
 		/// @brief A platform session has one owner.
@@ -62,32 +63,43 @@ namespace ladybyte::platform {
 		[[nodiscard]] PlatformCapabilitySnapshot get_capabilities() const noexcept {
 			return capabilitySnapshot;
 		}
-		/// @return Potential support from compiled paths, without runtime probing.
-		[[nodiscard]] static PlatformCapabilitySnapshot compiled_capabilities() noexcept;
+		/// @return Potential support from compiled paths, without runtime
+		/// probing.
+		[[nodiscard]] static PlatformCapabilitySnapshot
+		compiled_capabilities() noexcept;
 
 		/// @brief Borrow the live window with this identity on the platform
 		/// thread.
+		/// @param id Identity to resolve.
 		/// @return Null for invalid, unknown or retired identities, or
 		/// off-thread calls.
 		/// @warning The pointer is valid only until the window closes.
 		[[nodiscard]] Window *findWindow(WindowId id) noexcept;
 		/// @brief Borrow a read-only live window under the same rules as
 		/// findWindow().
+		/// @param id Identity to resolve.
+		/// @return A borrowed const pointer, or null if lookup fails.
 		[[nodiscard]] const Window *findWindow(WindowId id) const noexcept;
 		/// @brief Check whether the identity resolves on the platform thread.
+		/// @param id Window identity to check.
+		/// @return True when the window is open.
 		[[nodiscard]] bool hasWindow(WindowId id) const noexcept;
 
 		/// @brief Borrow a connected display on the platform thread until
 		/// disconnection.
+		/// @param id Display identity to resolve.
 		/// @return Null for invalid, unknown or retired identities, or
 		/// off-thread calls.
 		[[nodiscard]] const Display *findDisplay(DisplayId id) const noexcept;
 		/// @brief Check whether the display identity resolves on the platform
 		/// thread.
+		/// @param id Display identity to check.
+		/// @return True when the display is connected.
 		[[nodiscard]] bool hasDisplay(DisplayId id) const noexcept;
 
 		/// @brief Borrow the owner of a live presentation instance on the
 		/// platform thread.
+		/// @param id Presentation identity to resolve.
 		/// @return Null for invalid, unknown or retired identities, or
 		/// off-thread calls.
 		/// @warning The pointer is valid only until the window closes. Compare
@@ -95,6 +107,8 @@ namespace ladybyte::platform {
 		[[nodiscard]] const Window *
 		findSurfaceWindow(SurfaceId id) const noexcept;
 		/// @brief Check whether the presentation instance is currently live.
+		/// @param id Presentation identity to check.
+		/// @return True when a live window owns the instance.
 		[[nodiscard]] bool hasSurface(SurfaceId id) const noexcept;
 
 		/// @brief Collect native events across the session without dispatching
@@ -176,7 +190,7 @@ namespace ladybyte::platform {
 		std::unique_ptr<EventRuntime> events_;
 		EventLoopResult				  waitForEvents(Nanoseconds timeout);
 		void						  applyEvent(const Event &event);
-		void						  publishGlobal(Payload payload);
+		void publishGlobal(Payload payload, DeviceId device = {});
 		void registerDisplay(DisplayId id);
 		DisplayId syncDisplays(WindowBackend backend, std::span<const core::u64> native,
 							   core::u64 current, bool announceConnections = true);
@@ -196,7 +210,8 @@ namespace ladybyte::platform {
 	};
 
 	namespace detail {
-		// Keep the context borrowed until all other members have been destroyed.
+		// Keep the context borrowed until all other members have been
+		// destroyed.
 		class ContextBorrower final {
 		  public:
 			explicit ContextBorrower(Context &context) noexcept;
@@ -207,5 +222,5 @@ namespace ladybyte::platform {
 		  private:
 			Context &context;
 		};
-	}
-}
+	} // namespace detail
+} // namespace ladybyte::platform

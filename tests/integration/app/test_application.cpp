@@ -1,7 +1,7 @@
+#include "../../test_thread.h"
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
 #include <ladybyte/app/application.h>
-#include <thread>
 using namespace ladybyte::app;
 using namespace std::chrono_literals;
 
@@ -21,21 +21,28 @@ TEST_CASE("Headless windows synchronize input and lifecycle before routing",
 			++releases;
 		}
 	});
-	q->publish({KeyPressed{4}, {a, 8}});
-	q->publish({KeyReleased{4}, {a, 8}});
-	q->publish({KeyPressed{4}, {b, 8}});
+	q->publish({KeyPressed{4}, {a, ladybyte::platform::DeviceId{8}}});
+	q->publish({KeyReleased{4}, {a, ladybyte::platform::DeviceId{8}}});
+	q->publish({KeyPressed{4}, {b, ladybyte::platform::DeviceId{8}}});
 	REQUIRE(app.frame());
-	CHECK(app.input().state(a, 8).keys.pressed.contains(4));
-	CHECK(app.input().state(a, 8).keys.released.contains(4));
+	CHECK(app.input()
+			  .state(a, ladybyte::platform::DeviceId{8})
+			  .keys.pressed.contains(4));
+	CHECK(app.input()
+			  .state(a, ladybyte::platform::DeviceId{8})
+			  .keys.released.contains(4));
 	CHECK(app.window(b)->surface);
 	q->publish({WindowUnfocused{}, {b}});
-	q->publish({SurfaceDestroyed{}, {a}});
+	const auto retired = app.window(a)->surfaceIdentity;
+	q->publish({SurfaceDestroyed{retired}, {a}});
 	q->publish({ApplicationSuspended{}});
 	REQUIRE(app.frame());
 	CHECK(releases == 1);
 	CHECK_FALSE(app.window(a)->surface);
 	CHECK(app.lifecycle() == Lifecycle::suspended);
-	q->publish({SurfaceCreated{}, {a}});
+	q->publish(
+		{SurfaceCreated{ladybyte::platform::SurfaceId{retired.value + 1}},
+		 {a}});
 	q->publish({ApplicationResumed{}});
 	q->publish({WindowCloseRequested{}, {b}});
 	REQUIRE(app.frame());
@@ -43,7 +50,7 @@ TEST_CASE("Headless windows synchronize input and lifecycle before routing",
 	CHECK(app.lifecycle() == Lifecycle::running);
 	REQUIRE(app.frame());
 	CHECK_FALSE(app.window(b));
-	std::jthread worker([q] { q->publish({ApplicationQuitRequested{}}); });
+	TestThread worker([q] { q->publish({ApplicationQuitRequested{}}); });
 	CHECK(app.run(Execution::eventDriven, {}, 1s));
 	CHECK(q->closed());
 }
@@ -60,27 +67,69 @@ TEST_CASE(
 	CHECK(capabilities(app.backend(id)).blockingWait);
 	CHECK_FALSE(capabilities(app.backend(id)).native);
 	CHECK_FALSE(app.keyboardVisible(id, true));
-	q->publish({MouseButtonPressed{}, {id, 1}});
-	q->publish({MouseMoved{{4, 5}, {2, -2}}, {id, 1}});
-	q->publish({TouchStarted{ladybyte::platform::TouchId{55}}, {id, 2}});
-	q->publish({GamepadConnected{}, {{}, 3}});
-	q->publish({GamepadAxisChanged{Axis::LeftTrigger, -1}, {{}, 3}});
-	q->publish({GamepadButtonPressed{1}, {{}, 3}});
+	q->publish({MouseButtonPressed{}, {id, ladybyte::platform::DeviceId{1}}});
+	q->publish(
+		{MouseMoved{{4, 5}, {2, -2}}, {id, ladybyte::platform::DeviceId{1}}});
+	q->publish({TouchStarted{ladybyte::platform::TouchId{55}},
+				{id, ladybyte::platform::DeviceId{2}}});
+	q->publish({GamepadConnected{}, {{}, ladybyte::platform::DeviceId{3}}});
+	q->publish({GamepadAxisChanged{Axis::LeftTrigger, -1},
+				{{}, ladybyte::platform::DeviceId{3}}});
+	q->publish(
+		{GamepadButtonPressed{1}, {{}, ladybyte::platform::DeviceId{3}}});
 	REQUIRE(app.frame());
-	CHECK(app.input().state(id, 1).movement.y == -2);
-	CHECK(app.input().state({}, 3).axes.at(Axis::LeftTrigger) == 0);
-	q->publish({MouseCaptureLost{}, {id, 1}});
-	q->publish({GamepadDisconnected{}, {{}, 3}});
+	CHECK(app.input().state(id, ladybyte::platform::DeviceId{1}).movement.y ==
+		  -2);
+	CHECK(app.input()
+			  .state({}, ladybyte::platform::DeviceId{3})
+			  .axes.at(Axis::LeftTrigger) == 0);
+	q->publish({MouseCaptureLost{}, {id, ladybyte::platform::DeviceId{1}}});
+	q->publish({GamepadDisconnected{}, {{}, ladybyte::platform::DeviceId{3}}});
 	REQUIRE(app.frame());
-	CHECK(app.input().state(id, 1).mouse.released.contains(Button::Left));
-	CHECK(app.input().state(id, 2).contacts.contains(
-		ladybyte::platform::TouchId{55}));
-	CHECK_FALSE(app.input().state({}, 3).connected);
-	CHECK(app.input().state({}, 3).gamepad.released.contains(1));
+	CHECK(app.input()
+			  .state(id, ladybyte::platform::DeviceId{1})
+			  .mouse.released.contains(Button::Left));
+	CHECK(app.input()
+			  .state(id, ladybyte::platform::DeviceId{2})
+			  .contacts.contains(ladybyte::platform::TouchId{55}));
+	CHECK_FALSE(
+		app.input().state({}, ladybyte::platform::DeviceId{3}).connected);
+	CHECK(app.input()
+			  .state({}, ladybyte::platform::DeviceId{3})
+			  .gamepad.released.contains(1));
 	q->publish({WindowUnfocused{}, {id}});
 	REQUIRE(app.frame());
-	CHECK(app.input().state(id, 2).contacts.empty());
+	CHECK(app.input()
+			  .state(id, ladybyte::platform::DeviceId{2})
+			  .contacts.empty());
 }
+TEST_CASE("Removing a tracked input device cancels only its contacts", "[events]") {
+	using ladybyte::platform::DeviceConnected;
+	using ladybyte::platform::DeviceDisconnected;
+	using ladybyte::platform::DeviceType;
+	using ladybyte::platform::TouchId;
+	ladybyte::platform::Context platform;
+	Application app{platform};
+	REQUIRE(app.start());
+	const auto window = app.open({.backend = WindowBackend::Headless});
+	REQUIRE(window);
+	const auto queue = app.publisher();
+	const DeviceId first{17}, second{19};
+	queue->publish({DeviceConnected{DeviceType::Touch}, {{}, first}});
+	queue->publish({TouchStarted{TouchId{1}}, {window, first}});
+	queue->publish({TouchStarted{TouchId{2}}, {window, second}});
+	REQUIRE(app.frame());
+	CHECK(app.input().state({}, first).connected);
+	CHECK(app.input().state(window, first).contacts.contains(TouchId{1}));
+
+	queue->publish({DeviceDisconnected{DeviceType::Touch}, {{}, first}});
+	REQUIRE(app.frame());
+	CHECK_FALSE(app.input().state({}, first).connected);
+	CHECK_FALSE(app.input().state(window, first).connected);
+	CHECK(app.input().state(window, first).contacts.empty());
+	CHECK(app.input().state(window, second).contacts.contains(TouchId{2}));
+}
+
 TEST_CASE("Scheduled work and deferred publication drive idle frames",
 		  "[events]") {
 	ladybyte::platform::Context platform;
@@ -136,7 +185,7 @@ TEST_CASE("Repeated shutdown leaves producers with a closed queue",
 			REQUIRE(app->close(id));
 		}
 		REQUIRE(app->frame());
-		std::jthread worker([q] {
+		TestThread worker([q] {
 			for (int j = 0; j < 100; ++j)
 				q->publish({MouseMoved{}});
 		});

@@ -4,7 +4,7 @@
 ```
 
 Platform assigns a typed runtime identity to each logical window, tracked
-display, presentation instance and active touch contact. An event contains
+display, presentation instance, supported input device and active touch contact. An event contains
 identity values that remain safe to inspect after the resource closes or
 disconnects. Native handles and contact numbers stay in the backend.
 
@@ -17,9 +17,11 @@ identity value has no effect on a resource. Compare or hash identities of the
 same type. For example, use `std::unordered_set<WindowId>` to store window IDs.
 
 Platform allocates strictly increasing values within each type. It keeps
-allocation counters across Context shutdown and startup, and terminates if a
-type exhausts its values. Allocations can run concurrently. Identity values
-have process lifetime and different types have independent sequences.
+allocation counters across Context shutdown and startup. Allocations can run
+concurrently. Each type has its own sequence for the lifetime of the process.
+If a sequence is exhausted, window creation fails for window IDs. Other
+resources remain unavailable through their identity APIs until process exit.
+A logical window can remain open without a presentation ID.
 
 A window keeps its identity across geometry, focus and fullscreen changes and
 through changes to its native presentation instance. Closing a window
@@ -75,8 +77,9 @@ with values stored in historical events.
 
 ## Presentation instances
 
-Surface lifecycle and pixel resize events carry their instance in
-`event.metadata.surface` and their owner in `event.metadata.window`. For
+Surface lifecycle events carry their instance in the payload’s `surface`
+field and their owner in `event.metadata.window`. Native surface lifecycle
+and framebuffer resize events also provide `event.metadata.surface`. For
 example, after Android replaces the native window, `SurfaceDestroyed` carries
 the old surface ID and `SurfaceCreated` carries a new one. Both events carry
 the same logical window ID. A resize within one presentation lifetime
@@ -103,11 +106,37 @@ can carry an invalid display ID when the host reports a configuration change
 without naming an individual display. Android, Web and Headless provide no
 individually tracked displays.
 
-Platform provides the ID types for managed cursors, physical input devices
-and gamepads. There are currently no corresponding managed-resource
-registries. `EventMetadata::device` still carries an input routing token,
-which can represent an aggregate source such as the system pointer. Win32 raw
-mouse events use the pointer routing token and keep RAWINPUT handles private.
-Touch-capable backends translate native contact numbers at collection time.
+XInput2 assigns a runtime `DeviceId` to an independently identified touch
+source when it first produces a contact. The X connection retires the ID on
+device removal or disablement. Core X11 keys and pointer events represent
+aggregate sources. Wayland touch IDs use the seat as part of the private
+contact key. Cocoa, UIKit and Web publish invalid device IDs. Android uses
+the native device and source numbers to scope contacts within the input queue.
+Its NativeActivity integration has no physical-device removal notifications,
+so those numbers stay private. Win32 raw mouse motion currently uses an
+unspecified device ID. Its existing registration supplies relative motion
+without a device lifetime feed. Headless device IDs are supplied only by
+synthetic publishers. `CursorId` and `GamepadId` are reserved. Gamepad events
+use `EventMetadata::device`.
+
+## Migrate callers
+
+Use `window.open(config, queue)` for a caller-owned queue and read
+`window.id()` after the open succeeds. Change integer event filters and App
+input lookups to use an identity from the resource or event. Use `DeviceId{}`
+to filter for unspecified sources and `std::nullopt` to accept every source.
+For synthetic input, construct typed values explicitly with braces. Use
+`.value` when formatting an ID for diagnostics.
+
+Apply resize events only to the presentation instance they describe. For
+example, after a surface is recreated, a delayed resize for the retired
+instance can still be inspected without affecting the active framebuffer.
+
+```cpp
+if (const auto* resized = event.get<SurfaceResized>()) {
+    if (const auto* window = context.findSurfaceWindow(resized->surface))
+        resizeRenderer(window->id(), resized->width, resized->height);
+}
+```
 
 See the [resource identity API reference](api/identities.md).

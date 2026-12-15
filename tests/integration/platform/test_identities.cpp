@@ -1,9 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 #include <detail/surface.h>
 
+#include "../../test_thread.h"
 #include <algorithm>
 #include <array>
-#include <thread>
 #include <type_traits>
 #include <unordered_set>
 
@@ -13,6 +13,8 @@ TEST_CASE("Platform identity values are structurally typed",
 		  "[platform][identity]") {
 	static_assert(std::is_trivially_copyable_v<WindowId>);
 	static_assert(!std::is_convertible_v<WindowId, DisplayId>);
+	static_assert(!std::is_convertible_v<DeviceId, DeviceId::ValueType>);
+	static_assert(!std::is_convertible_v<DeviceId::ValueType, DeviceId>);
 	static_assert(!std::is_convertible_v<WindowId, WindowId::ValueType>);
 	static_assert(!std::is_convertible_v<WindowId::ValueType, WindowId>);
 	static_assert(!WindowId{}.valid());
@@ -31,7 +33,7 @@ TEST_CASE("Platform identity allocation is concurrent and saturating",
 	CHECK(first < next);
 
 	std::array<std::array<TouchId, 512>, 4> allocations{};
-	std::vector<std::jthread>				workers;
+	std::vector<TestThread>					workers;
 	for (auto &batch: allocations)
 		workers.emplace_back([&batch] {
 			for (auto &id: batch)
@@ -114,12 +116,16 @@ TEST_CASE("Native contact and presentation reuse preserve queued identities",
 	mock.sink = &queue;
 	mock.id	  = detail::allocateIdentity<WindowId>();
 	REQUIRE(mock.emit(SurfaceCreated{}));
-	REQUIRE(mock.emitTouch<TouchStarted>(12, {}, 2));
-	REQUIRE(mock.emitTouch<TouchEnded>(12, {}, 2));
+	REQUIRE(
+		mock.emitTouch<TouchStarted>(12, {}, ladybyte::platform::DeviceId{2}));
+	REQUIRE(
+		mock.emitTouch<TouchEnded>(12, {}, ladybyte::platform::DeviceId{2}));
 	REQUIRE(mock.emit(SurfaceDestroyed{}));
 	REQUIRE(mock.emit(SurfaceCreated{}));
-	CHECK_FALSE(mock.emitTouch<TouchMoved>(12, {}, 2));
-	REQUIRE(mock.emitTouch<TouchStarted>(12, {}, 2));
+	CHECK_FALSE(
+		mock.emitTouch<TouchMoved>(12, {}, ladybyte::platform::DeviceId{2}));
+	REQUIRE(
+		mock.emitTouch<TouchStarted>(12, {}, ladybyte::platform::DeviceId{2}));
 
 	const auto events = queue.take();
 	REQUIRE(events.size() == 6);
@@ -133,6 +139,68 @@ TEST_CASE("Native contact and presentation reuse preserve queued identities",
 		  events[2].get<TouchEnded>()->contact);
 	CHECK(events[1].get<TouchStarted>()->contact !=
 		  events[5].get<TouchStarted>()->contact);
+}
+
+TEST_CASE("Stale and duplicate presentation notifications preserve the current "
+		  "surface",
+		  "[platform][identity]") {
+	EventQueue		 queue;
+	detail::Headless mock;
+	mock.sink = &queue;
+	WindowState state;
+	REQUIRE(mock.emit(SurfaceCreated{}));
+	CHECK_FALSE(mock.emit(SurfaceCreated{}));
+	REQUIRE(mock.emit(SurfaceResized{640, 480}));
+	REQUIRE(mock.emit(SurfaceDestroyed{}));
+	CHECK_FALSE(mock.emit(SurfaceDestroyed{}));
+	CHECK_FALSE(mock.emit(SurfaceResized{320, 240}));
+	REQUIRE(mock.emit(SurfaceCreated{}));
+	REQUIRE(mock.emit(SurfaceResized{800, 600}));
+
+	const auto events = queue.take();
+	REQUIRE(events.size() == 5);
+	const auto original = events[0].get<SurfaceCreated>()->surface;
+	REQUIRE(original);
+	CHECK(events[1].get<SurfaceResized>()->surface == original);
+	CHECK(events[2].get<SurfaceDestroyed>()->surface == original);
+	CHECK_FALSE(state.surfaceIdentity);
+	for (const auto &event: events)
+		state.apply(event);
+	const auto current = events[3].get<SurfaceCreated>()->surface;
+	CHECK(current > original);
+	CHECK(state.surfaceIdentity == current);
+	CHECK(state.surfaceGeneration == 2);
+	state.apply(events[3]);
+	state.apply(events[0]);
+	state.apply(events[1]);
+	state.apply(events[2]);
+	CHECK(state.surfaceIdentity == current);
+	CHECK(state.surfaceGeneration == 2);
+	CHECK(state.pixelWidth == 800);
+}
+
+TEST_CASE("Native contact scopes isolate simultaneous device-less contacts",
+		  "[platform][identity]") {
+	EventQueue		 queue;
+	detail::Headless mock;
+	mock.sink = &queue;
+	REQUIRE(mock.emitTouch<TouchStarted>(0, {}, {}, 1));
+	REQUIRE(mock.emitTouch<TouchStarted>(0, {}, {}, 2));
+	CHECK_FALSE(mock.emitTouch<TouchStarted>(0, {}, {}, 1));
+	REQUIRE(mock.emitTouch<TouchMoved>(0, {8, 9}, {}, 1));
+	mock.cancelContacts();
+	CHECK_FALSE(mock.emitTouch<TouchEnded>(0, {}, {}, 2));
+
+	const auto events = queue.take();
+	REQUIRE(events.size() == 5);
+	const auto first  = events[0].get<TouchStarted>()->contact;
+	const auto second = events[1].get<TouchStarted>()->contact;
+	CHECK(first != second);
+	CHECK_FALSE(events[0].metadata.device);
+	CHECK(events[2].get<TouchMoved>()->contact == first);
+	CHECK(events[3].get<TouchCancelled>()->contact == first);
+	CHECK(events[3].get<TouchCancelled>()->position.x == 8);
+	CHECK(events[4].get<TouchCancelled>()->contact == second);
 }
 
 TEST_CASE(

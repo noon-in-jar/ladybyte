@@ -37,9 +37,6 @@ namespace ladybyte::platform {
 		f64 bottom{};
 	};
 
-	/// @brief Backend input routing token. Zero denotes an unspecified source.
-	using DeviceId = u64;
-
 	/// @brief Routing group derived from the active payload type.
 	enum class Category {
 		/// @brief Window geometry, focus and lifetime.
@@ -514,11 +511,15 @@ namespace ladybyte::platform {
 	struct SurfaceCreated {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Surface;
+		/// @brief Identity of this presentation instance.
+		SurfaceId surface{};
 	};
 	/// @brief A window lost its presentation surface and may later regain it.
 	struct SurfaceDestroyed {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Surface;
+		/// @brief Identity of this presentation instance.
+		SurfaceId surface{};
 	};
 	/// @brief The native surface changed pixel dimensions.
 	struct SurfaceResized {
@@ -528,6 +529,8 @@ namespace ladybyte::platform {
 		int width{};
 		/// @brief Drawable height in pixels.
 		int height{};
+		/// @brief Identity of this presentation instance.
+		SurfaceId surface{};
 	};
 	/// @brief The user dropped files on the application.
 	struct FilesDropped {
@@ -921,7 +924,7 @@ namespace ladybyte::platform {
 	struct EventMetadata {
 		/// @brief Target window, with zero used for application-wide events.
 		WindowId			  window{};
-		/// @brief Input source identity within the target window.
+		/// @brief Runtime identity of the input device, invalid when unknown.
 		DeviceId			  device{};
 		/// @brief True when the publisher marks the event as synthetic.
 		bool				  synthetic{};

@@ -1,3 +1,4 @@
+#include "../../../test_thread.h"
 #include <catch2/catch_test_macros.hpp>
 #include <ladybyte/core/concurrency.h>
 
@@ -61,8 +62,8 @@ TEST_CASE("Queue close wakes consumers waiting for work") {
 		if (!queue.waitPop())
 			++drained;
 	};
-	std::jthread first(consume, std::ref(firstEntered));
-	std::jthread second(consume, std::ref(secondEntered));
+	TestThread first(consume, std::ref(firstEntered));
+	TestThread second(consume, std::ref(secondEntered));
 	firstEntered.get_future().wait();
 	secondEntered.get_future().wait();
 	queue.close();

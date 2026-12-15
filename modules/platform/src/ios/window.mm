@@ -20,6 +20,17 @@ using namespace ladybyte::platform;
 @property(nonatomic, assign) ladybyte::platform::detail::Surface *target;
 @end
 @implementation LBView
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	if (!_target)
+		return;
+	if (self.window) {
+		_target->emit(SurfaceCreated{});
+		[self setNeedsLayout];
+	} else {
+		_target->emit(SurfaceDestroyed{});
+	}
+}
 - (BOOL)canBecomeFirstResponder {
 	return YES;
 }
@@ -74,16 +85,16 @@ using namespace ladybyte::platform;
 		auto p		 = [touch locationInView:self];
 		switch (touch.phase) {
 			case UITouchPhaseBegan:
-				_target->emitTouch<TouchStarted>(contact, {p.x, p.y}, 2);
+				_target->emitTouch<TouchStarted>(contact, {p.x, p.y});
 				break;
 			case UITouchPhaseMoved:
-				_target->emitTouch<TouchMoved>(contact, {p.x, p.y}, 2);
+				_target->emitTouch<TouchMoved>(contact, {p.x, p.y});
 				break;
 			case UITouchPhaseEnded:
-				_target->emitTouch<TouchEnded>(contact, {p.x, p.y}, 2);
+				_target->emitTouch<TouchEnded>(contact, {p.x, p.y});
 				break;
 			case UITouchPhaseCancelled:
-				_target->emitTouch<TouchCancelled>(contact, {p.x, p.y}, 2);
+				_target->emitTouch<TouchCancelled>(contact, {p.x, p.y});
 				break;
 			default:
 				break;
@@ -181,6 +192,8 @@ namespace ladybyte::platform::detail {
 		}
 		CALayer		*frameLayer = nil;
 		Presentation present(PixelBuffer p) override {
+			if (!available())
+				return Presentation::unavailable;
 			@autoreleasepool {
 				auto data = CFDataCreate(
 					nullptr, reinterpret_cast<const UInt8 *>(p.bytes.data()),
@@ -215,6 +228,9 @@ namespace ladybyte::platform::detail {
 				return host ? Presentation::presented
 							: Presentation::unavailable;
 			}
+		}
+		bool available() const override {
+			return view.window != nil;
 		}
 		bool maintain() override {
 			if (@available(iOS 13.0, *))

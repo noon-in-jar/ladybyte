@@ -1,7 +1,7 @@
 #include <cstdlib>
-#include <ladybyte/core/types.h>
 #include <ladybyte/app/application.h>
 #include <ladybyte/core/io/logging/logger.h>
+#include <ladybyte/core/types.h>
 namespace ladybyte::app {
 	using namespace core::io::logging;
 	Application::Application(platform::Context &context, bool coalesce) :
@@ -148,16 +148,13 @@ namespace ladybyte::app {
 			const bool decorated = backend == WindowBackend::Win32 ||
 								   backend == WindowBackend::Cocoa ||
 								   backend == WindowBackend::X11;
-			states[e.metadata.window] = {
-				.width = p->width,
-				.height = p->height,
-				.pixelWidth = p->width,
-				.pixelHeight = p->height,
-				.foreground = visible_,
-				.resizable = decorated,
-				.decorated = decorated,
-				.visible = backend != WindowBackend::Android,
-			};
+			WindowState state;
+			state.pixelWidth  = p->width;
+			state.pixelHeight = p->height;
+			state.foreground  = visible_;
+			state.resizable = state.decorated = decorated;
+			state.visible			  = backend != WindowBackend::Android;
+			states[e.metadata.window] = state;
 		}
 		if (e.get<WindowDestroyed>())
 			states.erase(e.metadata.window);
@@ -172,8 +169,12 @@ namespace ladybyte::app {
 				.log(LogLevel::Warning, "Invalid lifecycle transition");
 			return;
 		}
-		auto recovery = devices.apply(e);
 		const auto id = e.metadata.window;
+		const auto *state	  = window(id);
+		const auto *destroyed = e.get<SurfaceDestroyed>();
+		const bool	staleLoss = destroyed && state && state->surfaceIdentity &&
+								destroyed->surface < state->surfaceIdentity;
+		auto recovery = staleLoss ? std::vector<Event>{} : devices.apply(e);
 		const bool request = e.is<WindowCloseRequested>() &&
 							 capabilities(backend(id)).closeCancellation;
 		auto context = dispatcher.dispatch(e, request);

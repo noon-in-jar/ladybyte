@@ -25,9 +25,9 @@ namespace ladybyte::platform {
 		};
 	} // namespace
 
-	void detail::LinuxConnection::publish(Payload payload) {
+	void detail::LinuxConnection::publish(Payload payload, DeviceId device) {
 		if (owner)
-			owner->publishGlobal(std::move(payload));
+			owner->publishGlobal(std::move(payload), device);
 	}
 
 	void Context::registerDisplay(DisplayId id) {
@@ -35,13 +35,13 @@ namespace ladybyte::platform {
 			events_->displays.emplace(id, std::unique_ptr<Display>(new Display(id)));
 	}
 
-	void Context::publishGlobal(Payload payload) {
+	void Context::publishGlobal(Payload payload, DeviceId device) {
 		if (const auto *connected = std::get_if<DisplayConnected>(&payload))
 			registerDisplay(connected->display);
 		if (const auto *disconnected =
 				std::get_if<DisplayDisconnected>(&payload))
 			events_->displays.erase(disconnected->display);
-		events_->queue.publish({payload});
+		events_->queue.publish({payload, {{}, device}});
 		for (auto it = events_->windows.begin(); it != events_->windows.end();
 			 ++it) {
 			auto *sink = it->second->surface_->sink;
@@ -50,7 +50,7 @@ namespace ladybyte::platform {
 							 [sink](const auto &entry) {
 								 return entry.second->surface_->sink == sink;
 							 }))
-				sink->publish({payload});
+				sink->publish({payload, {{}, device}});
 		}
 	}
 
@@ -78,6 +78,8 @@ namespace ladybyte::platform {
 			if (known.contains(handle))
 				continue;
 			const auto id = detail::allocateIdentity<DisplayId>();
+			if (!id)
+				break;
 			const auto binding = known.emplace(handle, id).first;
 			try {
 				if (announceConnections)
@@ -326,9 +328,12 @@ namespace ladybyte::platform {
 		};
 		if (auto p = event.get<WindowScaleChanged>())
 			s.scaleX = s.scaleY = s.scale = p->scale;
-		if (auto p = event.get<FramebufferResized>())
+		if (auto p = event.get<FramebufferResized>();
+			p && (!event.metadata.surface ||
+				  event.metadata.surface == s.surfaceIdentity))
 			resizeFramebuffer(p->width, p->height);
-		if (auto p = event.get<SurfaceResized>())
+		if (auto p = event.get<SurfaceResized>();
+			p && p->surface && p->surface == s.surfaceIdentity)
 			resizeFramebuffer(p->width, p->height);
 		if (event.is<WindowFocused>())
 			s.active = s.focused = true;
@@ -340,13 +345,17 @@ namespace ladybyte::platform {
 			s.hovered = false;
 		if (event.is<WindowCloseRequested>())
 			s.closeRequested = true;
-		if (event.is<SurfaceCreated>()) {
-			if (!s.surface || s.surfaceIdentity != event.metadata.surface)
+		if (const auto *created = event.get<SurfaceCreated>();
+			created && created->surface > lastSurface_) {
+			lastSurface_ = s.surfaceIdentity = created->surface;
+			s.surface						 = true;
 				++s.surfaceGeneration;
-			s.surface = true;
-			s.surfaceIdentity = event.metadata.surface;
 		}
-		if (event.is<SurfaceDestroyed>()) {
+		if (const auto *destroyed = event.get<SurfaceDestroyed>();
+			destroyed && destroyed->surface &&
+			(destroyed->surface > lastSurface_ ||
+			 destroyed->surface == s.surfaceIdentity)) {
+			lastSurface_	  = destroyed->surface;
 			s.surface = false;
 			s.surfaceIdentity = {};
 			s.hovered = false;

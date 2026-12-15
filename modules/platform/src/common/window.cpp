@@ -165,7 +165,8 @@ namespace ladybyte::platform {
 	Presentation Window::present(PixelBuffer p) {
 		if (!p.valid())
 			return Presentation::invalid;
-		if (!context_.is_main_thread() || !surface_ || !surface_->available())
+		if (!context_.is_main_thread() || !surface_ || !surface_->presentation ||
+			!surface_->available())
 			return Presentation::unavailable;
 		p.bytes = p.bytes.first(core::Size(p.stride) * p.height);
 		try {
@@ -222,10 +223,8 @@ namespace ladybyte::platform {
 		s.sink	  = &context_.events_->queue;
 		s.id	  = registration_;
 		s.emit(WindowCreated{config.width, config.height});
-		if (s.backend == WindowBackend::Headless) {
-			s.presentation = detail::allocateIdentity<SurfaceId>();
+		if (s.backend == WindowBackend::Headless)
 			s.emit(FramebufferResized{config.width, config.height});
-		}
 		if (s.available())
 			s.emit(SurfaceCreated{});
 		s.attached();
@@ -237,7 +236,11 @@ namespace ladybyte::platform {
 			!create(config))
 			return false;
 		auto &runtime = *context_.events_;
-		const auto id	   = detail::allocateIdentity<WindowId>();
+		const auto id = detail::allocateIdentity<WindowId>();
+		if (!id) {
+			surface_.reset();
+			return false;
+		}
 		try {
 			runtime.windows.emplace(id, this);
 		} catch (const std::bad_alloc &) {

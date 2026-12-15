@@ -1,10 +1,10 @@
 /// @file
 /// @brief Wayland input device and text protocol listeners.
 #pragma once
-#include <ladybyte/core/time/clock.h>
 #include <algorithm>
 #include <detail/keys.h>
 #include <detail/surface.h>
+#include <ladybyte/core/time/clock.h>
 #include <map>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -247,7 +247,7 @@ namespace ladybyte::platform::detail {
 					s.pointerFocus = target(surface);
 					s.position = point(x, y);
 					if (s.pointerFocus) {
-						s.pointerFocus->emit(MouseEntered{}, 1);
+						s.pointerFocus->emit(MouseEntered{});
 						s.pointerFocus->motion(s.position);
 					}
 				},
@@ -255,7 +255,7 @@ namespace ladybyte::platform::detail {
 					auto &s = from(d);
 					if (s.pointerFocus && s.pointerFocus == target(surface)) {
 						s.pointerFocus->previous.reset();
-						s.pointerFocus->emit(MouseLeft{}, 1);
+						s.pointerFocus->emit(MouseLeft{});
 						s.pointerFocus = nullptr;
 					}
 				},
@@ -275,11 +275,10 @@ namespace ladybyte::platform::detail {
 							 : code == 0x111 ? Button::Right
 											 : Button::Middle;
 					if (down)
-						s.pointerFocus->emit(MouseButtonPressed{b, s.position},
-											 1);
+						s.pointerFocus->emit(MouseButtonPressed{b, s.position});
 					else
-						s.pointerFocus->emit(MouseButtonReleased{b, s.position},
-											 1);
+						s.pointerFocus->emit(
+							MouseButtonReleased{b, s.position});
 				},
 				[](void *d, wl_pointer *, uint32_t, uint32_t axis,
 				   wl_fixed_t value) {
@@ -287,8 +286,7 @@ namespace ladybyte::platform::detail {
 					if (auto *surface = from(d).pointerFocus)
 						surface->emit(MouseScrolled{axis ? Point{delta, 0}
 														 : Point{0, delta},
-													ScrollUnit::Pixels},
-									  1);
+													ScrollUnit::Pixels});
 				}};
 			static const wl_keyboard_listener keys{
 				[](void *d, wl_keyboard *, uint32_t format, int32_t fd,
@@ -353,7 +351,9 @@ namespace ladybyte::platform::detail {
 					if (auto *out = target(surface)) {
 						auto position		 = point(x, y);
 						from(d).contacts[id] = {out, position};
-						out->emitTouch<TouchStarted>(id, position, 2);
+						out->emitTouch<TouchStarted>(
+							id, position, {},
+							reinterpret_cast<std::uintptr_t>(d));
 					}
 				},
 				[](void *d, wl_touch *, uint32_t, uint32_t, int32_t id) {
@@ -361,7 +361,8 @@ namespace ladybyte::platform::detail {
 					auto  it	   = contacts.find(id);
 					if (it != contacts.end()) {
 						it->second.surface->emitTouch<TouchEnded>(
-							id, it->second.position, 2);
+							id, it->second.position, {},
+							reinterpret_cast<std::uintptr_t>(d));
 						contacts.erase(it);
 					}
 				},
@@ -372,7 +373,8 @@ namespace ladybyte::platform::detail {
 					if (it != contacts.end()) {
 						it->second.position = point(x, y);
 						it->second.surface->emitTouch<TouchMoved>(
-							id, it->second.position, 2);
+							id, it->second.position, {},
+							reinterpret_cast<std::uintptr_t>(d));
 					}
 				},
 				[](void *, wl_touch *) {},
@@ -384,7 +386,7 @@ namespace ladybyte::platform::detail {
 				release(pointer);
 				pointer = nullptr;
 				if (pointerFocus) {
-					pointerFocus->emit(MouseCaptureLost{}, 1);
+					pointerFocus->emit(MouseCaptureLost{});
 					pointerFocus = nullptr;
 				}
 			}
@@ -412,8 +414,9 @@ namespace ladybyte::platform::detail {
 		/// @brief Cancel all active contacts before removing the touch device.
 		void cancel() {
 			for (auto &[id, contact]: contacts)
-				contact.surface->emitTouch<TouchCancelled>(id, contact.position,
-														   2);
+				contact.surface->emitTouch<TouchCancelled>(
+					id, contact.position, {},
+					reinterpret_cast<std::uintptr_t>(this));
 			contacts.clear();
 		}
 	};

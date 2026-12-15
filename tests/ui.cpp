@@ -24,7 +24,9 @@ namespace {
 						   .backend = app::WindowBackend::Headless});
 		}
 		void send(app::Payload p, bool synthetic = false) {
-			REQUIRE(a.publisher()->publish({std::move(p), {id, 1, synthetic}}) ==
+			REQUIRE(a.publisher()->publish(
+						{std::move(p),
+						 {id, ladybyte::platform::DeviceId{1}, synthetic}}) ==
 					core::events::Publication::Published);
 		}
 		void frame() {
@@ -257,13 +259,13 @@ TEST_CASE_METHOD(Session, "Keyboard traversal activation and cancellation",
 	frame();
 	REQUIRE_FALSE(c->pressed());
 	REQUIRE(clicks == 1);
-	send(app::TouchStarted{1, {5, 50}});
-	send(app::TouchCancelled{1});
-	send(app::TouchEnded{1, {5, 50}});
+	send(app::TouchStarted{ladybyte::platform::TouchId{1}, {5, 50}});
+	send(app::TouchCancelled{ladybyte::platform::TouchId{1}});
+	send(app::TouchEnded{ladybyte::platform::TouchId{1}, {5, 50}});
 	frame();
 	REQUIRE(clicks == 1);
-	send(app::TouchStarted{2, {5, 50}});
-	send(app::TouchEnded{2, {5, 50}});
+	send(app::TouchStarted{ladybyte::platform::TouchId{2}, {5, 50}});
+	send(app::TouchEnded{ladybyte::platform::TouchId{2}, {5, 50}});
 	frame();
 	REQUIRE(clicks == 2);
 }
@@ -317,13 +319,19 @@ TEST_CASE_METHOD(Session,
 	REQUIRE(root->geometry().width == 120);
 	REQUIRE(a.framebuffer(id).width == 240);
 	REQUIRE(root->measures == 2);
-	send(app::SurfaceDestroyed{});
+	const auto retired = a.window(id)->surfaceIdentity;
+	send(app::SurfaceDestroyed{retired});
 	root->invalidate();
 	frame();
 	REQUIRE(v->frames() == 3);
-	send(app::SurfaceCreated{});
+	send(app::SurfaceCreated{ladybyte::platform::SurfaceId{retired.value + 1}});
 	frame();
 	REQUIRE(v->frames() == 4);
+	send(app::SurfaceDestroyed{retired});
+	send(app::SurfaceResized{640, 480, retired});
+	frame();
+	CHECK(v->frames() == 4);
+	CHECK(v->result() == app::Presentation::presented);
 	send(app::ApplicationSuspended{});
 	root->invalidate();
 	frame();

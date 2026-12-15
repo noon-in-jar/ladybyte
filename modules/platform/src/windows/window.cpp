@@ -1,7 +1,7 @@
-#include <ladybyte/core/time/clock.h>
-#include <ladybyte/core/types.h>
 #include <detail/keys.h>
 #include <detail/surface.h>
+#include <ladybyte/core/time/clock.h>
+#include <ladybyte/core/types.h>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -204,11 +204,10 @@ namespace ladybyte::platform::detail {
 						packet.header.dwType == RIM_TYPEMOUSE &&
 						!(packet.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
 						auto &mouse = packet.data.mouse;
-						emit(MouseMoved{{},
-										{core::f64(mouse.lLastX),
-										 core::f64(mouse.lLastY)},
-										true},
-							 1);
+						emit(MouseMoved{
+							{},
+							{core::f64(mouse.lLastX), core::f64(mouse.lLastY)},
+							true});
 					}
 					break;
 				}
@@ -238,7 +237,7 @@ namespace ladybyte::platform::detail {
 					emit(WindowUnfocused{});
 					break;
 				case WM_CAPTURECHANGED:
-					emit(MouseCaptureLost{}, 1);
+					emit(MouseCaptureLost{});
 					break;
 				case WM_MOVE:
 					emit(WindowMoved{int(p.x), int(p.y)});
@@ -325,14 +324,14 @@ namespace ladybyte::platform::detail {
 					if (!tracking) {
 						TRACKMOUSEEVENT t{sizeof(t), TME_LEAVE, hwnd, 0};
 						tracking = TrackMouseEvent(&t);
-						emit(MouseEntered{}, 1);
+						emit(MouseEntered{});
 					}
 					motion(p);
 					break;
 				case WM_MOUSELEAVE:
 					tracking = false;
 					previous.reset();
-					emit(MouseLeft{}, 1);
+					emit(MouseLeft{});
 					break;
 				case WM_LBUTTONDOWN:
 				case WM_MBUTTONDOWN:
@@ -342,8 +341,7 @@ namespace ladybyte::platform::detail {
 											: m == WM_MBUTTONDOWN
 												? Button::Middle
 												: Button::Right,
-											p},
-						 1);
+											p});
 					break;
 				case WM_LBUTTONUP:
 				case WM_MBUTTONUP:
@@ -352,8 +350,7 @@ namespace ladybyte::platform::detail {
 											 : m == WM_MBUTTONUP
 												 ? Button::Middle
 												 : Button::Right,
-											 p},
-						 1);
+											 p});
 					if (!(w & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON)))
 						ReleaseCapture();
 					break;
@@ -361,8 +358,7 @@ namespace ladybyte::platform::detail {
 				case WM_MOUSEHWHEEL: {
 					core::f64 d = GET_WHEEL_DELTA_WPARAM(w) / 120.;
 					emit(MouseScrolled{m == WM_MOUSEWHEEL ? Point{0, -d}
-														  : Point{d, 0}},
-						 1);
+														  : Point{d, 0}});
 					return true;
 				}
 			}

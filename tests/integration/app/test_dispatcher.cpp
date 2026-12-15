@@ -15,7 +15,8 @@ TEST_CASE("Routing snapshot respects removal and cancellation", "[events]") {
 			CHECK(c.preventDefault());
 			++calls;
 		},
-		{Stage::Filter, Category::Window, WindowId{2}, 3});
+		{Stage::Filter, Category::Window, WindowId{2},
+		 ladybyte::platform::DeviceId{3}});
 	later	= d.subscribe([&](auto &) { FAIL(); });
 	auto ui = d.subscribe(
 		[&](auto &, DispatchContext &c) {
@@ -24,7 +25,9 @@ TEST_CASE("Routing snapshot respects removal and cancellation", "[events]") {
 			++calls;
 		},
 		{Stage::Ui});
-	auto result = d.dispatch({WindowCloseRequested{}, {WindowId{2}, 3}}, true);
+	auto result = d.dispatch({WindowCloseRequested{},
+							  {WindowId{2}, ladybyte::platform::DeviceId{3}}},
+							 true);
 	REQUIRE(result);
 	CHECK(result->prevented());
 	CHECK(calls == 2);

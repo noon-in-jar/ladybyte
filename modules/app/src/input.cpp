@@ -21,7 +21,9 @@ namespace ladybyte::app {
 										  e.get<ApplicationDeactivated>() ||
 										  e.get<ApplicationEnteredBackground>();
 		bool			   capture		= e.get<MouseCaptureLost>();
-		bool			   disconnected = e.get<GamepadDisconnected>();
+		bool			   disconnected =
+			e.metadata.device && (e.is<GamepadDisconnected>() ||
+								  e.is<platform::DeviceDisconnected>());
 		if (all || capture || disconnected || e.get<WindowUnfocused>() ||
 			e.get<WindowDestroyed>() || e.get<SurfaceDestroyed>()) {
 			for (auto &[target, s]: states) {
@@ -63,6 +65,10 @@ namespace ladybyte::app {
 				std::erase_if(states, [&](auto &entry) {
 					return entry.first.first == e.metadata.window;
 				});
+			return recovery;
+		}
+		if (e.is<platform::DeviceConnected>() && e.metadata.device) {
+			states[{e.metadata.window, e.metadata.device}].connected = true;
 			return recovery;
 		}
 		const auto group = category(e);

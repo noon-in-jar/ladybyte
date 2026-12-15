@@ -1,3 +1,4 @@
+#include "test_thread.h"
 #import <AppKit/AppKit.h>
 #include <ladybyte/app/application.h>
 #include <string_view>
@@ -138,7 +139,7 @@ int main(int argc, char **argv) {
 		if (!app.frame() || app.backend(id2) != WindowBackend::Automatic)
 			return 8;
 		auto		 q = app.publisher();
-		std::jthread worker([q] {
+		TestThread worker([q] {
 			std::this_thread::sleep_for(50ms);
 			q->publish({ApplicationQuitRequested{}});
 		});

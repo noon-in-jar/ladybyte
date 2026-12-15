@@ -19,18 +19,18 @@ int main() {
         {.window = id});
 
     const Event samples[] = {
-        {KeyPressed{44}, id, 0, true},
-        {KeyReleased{44}, id, 0, true},
-        {MouseMoved{{20, 10}, {3, 5}}, id, 1, true},
-        {MouseScrolled{{0, 2}, ScrollUnit::Lines}, id, 1, true},
-        {TouchStarted{8, {13, 9}}, id, 2, true},
-        {GamepadConnected{}, id, 3, true},
-        {GamepadButtonPressed{1}, id, 3, true},
-        {GamepadAxisChanged{Axis::LeftX, 0.5f}, id, 3, true},
-        {TextCompositionStarted{}, id, 0, true},
-        {TextCompositionUpdated{"a"}, id, 0, true},
-        {TextCompositionEnded{}, id, 0, true},
-        {TextInput{"a"}, id, 0, true},
+        {KeyPressed{44}, id, DeviceId{}, true},
+        {KeyReleased{44}, id, DeviceId{}, true},
+        {MouseMoved{{20, 10}, {3, 5}}, id, DeviceId{1}, true},
+        {MouseScrolled{{0, 2}, ScrollUnit::Lines}, id, DeviceId{1}, true},
+        {TouchStarted{ladybyte::platform::TouchId{8}, {13, 9}}, id, DeviceId{2}, true},
+        {GamepadConnected{}, id, DeviceId{3}, true},
+        {GamepadButtonPressed{1}, id, DeviceId{3}, true},
+        {GamepadAxisChanged{Axis::LeftX, 0.5f}, id, DeviceId{3}, true},
+        {TextCompositionStarted{}, id, DeviceId{}, true},
+        {TextCompositionUpdated{"a"}, id, DeviceId{}, true},
+        {TextCompositionEnded{}, id, DeviceId{}, true},
+        {TextInput{"a"}, id, DeviceId{}, true},
     };
     for (const auto &sample : samples)
         if (app.publisher()->publish(sample) != Publication::Published)
@@ -41,8 +41,8 @@ int main() {
     const auto &keys = app.input().state(id).keys;
     std::cout << "Space transitions: " << keys.pressed.contains(44) << '/'
               << keys.released.contains(44) << '\n'
-              << "Pointer x: " << app.input().state(id, 1).position.x << '\n'
-              << "Contacts: " << app.input().state(id, 2).contacts.size() << '\n'
-              << "Controller button down: " << app.input().state(id, 3).gamepad.down.contains(1) << '\n'
-              << "Stick x: " << app.input().state(id, 3).axes.at(Axis::LeftX) << '\n';
+              << "Pointer x: " << app.input().state(id, DeviceId{1}).position.x << '\n'
+              << "Contacts: " << app.input().state(id, DeviceId{2}).contacts.size() << '\n'
+              << "Controller button down: " << app.input().state(id, DeviceId{3}).gamepad.down.contains(1) << '\n'
+              << "Stick x: " << app.input().state(id, DeviceId{3}).axes.at(Axis::LeftX) << '\n';
 }

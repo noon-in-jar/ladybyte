@@ -5,9 +5,9 @@
 
 #include <bit>
 #include <functional>
-#include <ladybyte/platform/events.h>
 #include <ladybyte/core/types.h>
 #include <ladybyte/graphics/pixel_buffer.h>
+#include <ladybyte/platform/events.h>
 #include <memory>
 #include <span>
 #include <string>
@@ -349,6 +349,11 @@ namespace ladybyte::platform {
 		bool is_transparent() const noexcept {
 			return transparent;
 		}
+
+	  private:
+		// Retain the last seen identity after retirement to reject delayed
+		// events.
+		SurfaceId lastSurface_{};
 	};
 
 	/// @brief Owns a window. Create, poll and destroy on the main thread.
@@ -489,12 +494,16 @@ namespace ladybyte::platform {
 		/// close.
 		[[nodiscard]] WindowId id() const noexcept;
 		/// @brief Return the surface identity from the last consumed Context
-		/// event.
+		/// event. External queue consumers can read the ID from each lifecycle
+		/// event or query Context::findSurfaceWindow for immediate
+		/// availability.
+		/// @return Id of the surface.
 		[[nodiscard]] SurfaceId surfaceId() const noexcept {
 			return state_.surfaceIdentity;
 		}
 		/// @brief Report whether the dispatched state has a presentation
 		/// surface.
+		/// @return True when the dispatched snapshot has a surface.
 		[[nodiscard]] bool hasSurface() const noexcept {
 			return state_.surface;
 		}
@@ -509,9 +518,9 @@ namespace ladybyte::platform {
 		bool					openSurface(const WindowConfig &config);
 		WindowId				registration_{};
 		WindowState				state_;
-		Context &context_;
+		Context				   &context_;
 		detail::ContextBorrower borrower_{context_};
-		bool create(const WindowConfig &config);
+		bool					create(const WindowConfig &config);
 		std::unique_ptr<detail::Surface> surface_;
 	};
 

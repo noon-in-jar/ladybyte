@@ -1,7 +1,7 @@
+#include "../../../test_thread.h"
 #include <catch2/catch_test_macros.hpp>
 #include <ladybyte/core/events.h>
 #include <string>
-#include <thread>
 
 using namespace ladybyte::core;
 using namespace ladybyte::core::events;
@@ -172,7 +172,7 @@ TEST_CASE("Concurrent producers serialize publication", "[events]") {
 			queue.publish({4});
 	};
 	{
-		std::jthread a(producer), b(producer), c(producer);
+		TestThread a(producer), b(producer), c(producer);
 	}
 	REQUIRE(queue.size() == 15000);
 	for (u64 sequence = 1; sequence <= 15000; ++sequence) {
@@ -182,7 +182,7 @@ TEST_CASE("Concurrent producers serialize publication", "[events]") {
 	}
 	queue.wake();
 	REQUIRE(queue.wait(0ns));
-	std::jthread stop([&] { queue.shutdown(); });
+	TestThread stop([&] { queue.shutdown(); });
 	REQUIRE_FALSE(queue.wait(1s));
 	REQUIRE(queue.publish({5}) == Publication::Closed);
 }

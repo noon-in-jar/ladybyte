@@ -6,7 +6,7 @@
 
 namespace ladybyte::platform::detail {
 	// Saturate at the maximum issued value. Zero from this private primitive
-	// signals exhaustion and is never returned by allocateIdentity.
+	// signals exhaustion and produces an invalid typed identity.
 	class IdentityCounter {
 		std::atomic<core::u64> last_;
 

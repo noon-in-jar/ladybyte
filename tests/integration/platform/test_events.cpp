@@ -1,7 +1,7 @@
+#include "../../test_thread.h"
 #include <catch2/catch_test_macros.hpp>
-#include <ladybyte/platform/events.h>
 #include <ladybyte/core/memory/allocator.h>
-#include <thread>
+#include <ladybyte/platform/events.h>
 using namespace ladybyte::platform;
 using namespace std::chrono_literals;
 TEST_CASE("Owned events and adjacent coalescing", "[events]") {
@@ -26,10 +26,14 @@ TEST_CASE("Queue boundaries preserve semantics and release allocator storage",
 	ladybyte::core::memory::System storage;
 	{
 		EventQueue q(0, &storage, coalesceEvents);
-		q.publish({TouchMoved{TouchId{5}}, {WindowId{1}, 2}});
-		q.publish({TouchMoved{TouchId{6}}, {WindowId{1}, 2}});
-		q.publish({TouchMoved{TouchId{6}}, {WindowId{2}, 2}});
-		q.publish({TouchMoved{TouchId{6}}, {WindowId{2}, 3}});
+		q.publish({TouchMoved{TouchId{5}},
+				   {WindowId{1}, ladybyte::platform::DeviceId{2}}});
+		q.publish({TouchMoved{TouchId{6}},
+				   {WindowId{1}, ladybyte::platform::DeviceId{2}}});
+		q.publish({TouchMoved{TouchId{6}},
+				   {WindowId{2}, ladybyte::platform::DeviceId{2}}});
+		q.publish({TouchMoved{TouchId{6}},
+				   {WindowId{2}, ladybyte::platform::DeviceId{3}}});
 		q.publish({MouseScrolled{{1, 2}}});
 		q.publish({MouseScrolled{{1, 2}, ScrollUnit::Pixels}});
 		q.publish({MouseScrolled{{1, 2}, ScrollUnit::Pixels}});
@@ -51,10 +55,10 @@ TEST_CASE("A producer can wake a waiting consumer before or during wait",
 		  "[events]") {
 	EventQueue		 q;
 	std::atomic_uint consumed{};
-	std::jthread	 producer([&](std::stop_token stop) {
+	TestThread		 producer([&](const std::atomic_bool &stop) {
 		for (unsigned i = 0; i < 500; ++i) {
 			while (consumed.load() != i) {
-				if (stop.stop_requested())
+				if (stop.load())
 					return;
 				std::this_thread::yield();
 			}

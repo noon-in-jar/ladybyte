@@ -1,4 +1,3 @@
-#include <ladybyte/core/types.h>
 #include <android/choreographer.h>
 #include <android/configuration.h>
 #include <android/input.h>
@@ -8,6 +7,7 @@
 #include <cstring>
 #include <detail/keys.h>
 #include <detail/surface.h>
+#include <ladybyte/core/types.h>
 
 namespace ladybyte::platform::detail {
 // A posted choreographer callback cannot be withdrawn. Only a weak reference
@@ -132,7 +132,10 @@ namespace ladybyte::platform::detail {
 			emit(SurfaceResized{w, h});
 		}
 		bool translate(AInputEvent *e) {
-			auto device = DeviceId(AInputEvent_getDeviceId(e));
+			const auto source =
+				(core::u64{static_cast<core::u32>(AInputEvent_getDeviceId(e))}
+				 << 32) |
+				static_cast<core::u32>(AInputEvent_getSource(e));
 			if (AInputEvent_getType(e) == AINPUT_EVENT_TYPE_KEY) {
 				unsigned key	  = AKeyEvent_getKeyCode(e),
 						 scan	  = AKeyEvent_getScanCode(e);
@@ -143,11 +146,11 @@ namespace ladybyte::platform::detail {
 									(!!(meta & AMETA_ALT_ON) << 2) |
 									(!!(meta & AMETA_META_ON) << 3);
 				if (AKeyEvent_getAction(e) == AKEY_EVENT_ACTION_UP)
-					emit(KeyReleased{physical, key, mods}, device);
+					emit(KeyReleased{physical, key, mods});
 				else if (AKeyEvent_getRepeatCount(e))
-					emit(KeyRepeated{physical, key, mods}, device);
+					emit(KeyRepeated{physical, key, mods});
 				else
-					emit(KeyPressed{physical, key, mods}, device);
+					emit(KeyPressed{physical, key, mods});
 				return false;
 			}
 			if (AInputEvent_getType(e) != AINPUT_EVENT_TYPE_MOTION)
@@ -166,17 +169,17 @@ namespace ladybyte::platform::detail {
 				switch (kind) {
 					case AMOTION_EVENT_ACTION_DOWN:
 					case AMOTION_EVENT_ACTION_POINTER_DOWN:
-						emitTouch<TouchStarted>(id, p, device);
+						emitTouch<TouchStarted>(id, p, {}, source);
 						break;
 					case AMOTION_EVENT_ACTION_UP:
 					case AMOTION_EVENT_ACTION_POINTER_UP:
-						emitTouch<TouchEnded>(id, p, device);
+						emitTouch<TouchEnded>(id, p, {}, source);
 						break;
 					case AMOTION_EVENT_ACTION_MOVE:
-						emitTouch<TouchMoved>(id, p, device);
+						emitTouch<TouchMoved>(id, p, {}, source);
 						break;
 					case AMOTION_EVENT_ACTION_CANCEL:
-						emitTouch<TouchCancelled>(id, p, device);
+						emitTouch<TouchCancelled>(id, p, {}, source);
 						break;
 					default:
 						return false;
@@ -258,12 +261,23 @@ namespace ladybyte::platform::detail {
 			c.onDestroy = [](ANativeActivity *a) {
 				auto &s = from(a);
 				s.emit(ApplicationQuitRequested{});
+				if (s.input) {
+					AInputQueue_detachLooper(s.input);
+					s.input = nullptr;
+					s.cancelContacts();
+				}
 				s.activity	  = nullptr;
 				a->instance	  = nullptr;
 				*a->callbacks = s.saved;
 			};
 			c.onInputQueueCreated = [](ANativeActivity *a, AInputQueue *q) {
 				auto &s = from(a);
+				if (s.input == q)
+					return;
+				if (s.input) {
+					AInputQueue_detachLooper(s.input);
+					s.cancelContacts();
+				}
 				s.input = q;
 				AInputQueue_attachLooper(
 					q, ALooper_forThread(), ALOOPER_POLL_CALLBACK,
@@ -282,7 +296,11 @@ namespace ladybyte::platform::detail {
 			};
 			c.onInputQueueDestroyed = [](ANativeActivity *a, AInputQueue *q) {
 				AInputQueue_detachLooper(q);
-				from(a).input = nullptr;
+				auto &s = from(a);
+				if (s.input == q) {
+					s.input = nullptr;
+					s.cancelContacts();
+				}
 			};
 		}
 	};
@@ -297,7 +315,7 @@ namespace ladybyte::platform::detail {
 			return {};
 		auto surface = std::make_unique<AndroidSurface>(
 			static_cast<ANativeWindow *>(config.host), a);
-		if (!surface->poll())
+		if (!surface->maintain())
 			return {};
 		return surface;
 	}

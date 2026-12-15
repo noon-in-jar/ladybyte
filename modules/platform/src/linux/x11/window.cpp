@@ -32,6 +32,21 @@ namespace ladybyte::platform::detail {
 		Atom maximizedVert{}, maximizedHorz{}, activeWindow{}, wmName{}, utf8{};
 #ifdef LADYBYTE_XINPUT2
 		int xi = -1;
+		std::map<int, DeviceId> touchDevices;
+		void					retireTouchDevice(int native);
+		DeviceId				touchDevice(int native, bool begin) {
+			if (auto found = touchDevices.find(native);
+				found != touchDevices.end())
+				return found->second;
+			if (!begin)
+				return {};
+			const auto id = allocateIdentity<DeviceId>();
+			if (!id)
+				return {};
+			touchDevices.emplace(native, id);
+			publish(DeviceConnected{DeviceType::Touch}, id);
+			return id;
+		}
 #endif
 		Atom wmSupported{};
 		bool wmFullscreen{}, wmAbove{}, wmMaximize{};
@@ -82,6 +97,15 @@ namespace ladybyte::platform::detail {
 				XIQueryVersion(display, &major, &minor) != Success ||
 				major < 2 || (major == 2 && minor < 2))
 				xi = -1;
+			if (xi >= 0) {
+				unsigned char bits[XIMaskLen(XI_HierarchyChanged)]{};
+				XISetMask(bits, XI_HierarchyChanged);
+				XISetMask(bits, XI_DeviceChanged);
+				XIEventMask mask{XIAllDevices, int(sizeof bits), bits};
+				if (XISelectEvents(display, DefaultRootWindow(display), &mask,
+								   1) != Success)
+					xi = -1;
+			}
 #endif
 			if (!protocols || !remove || !wmState || !wmSupported || !fullscreenState ||
 				!aboveState || !modalState || !hiddenState || !maximizedVert ||
@@ -160,6 +184,10 @@ namespace ladybyte::platform::detail {
 				!(display->flags & XlibDisplayIOError))
 				return true;
 			lost = true;
+#ifdef LADYBYTE_XINPUT2
+			while (!touchDevices.empty())
+				retireTouchDevice(touchDevices.begin()->first);
+#endif
 			syncDisplays(WindowBackend::X11, {});
 			capabilities_changed();
 			// Suppress Xlib's transport during XCloseDisplay after a known
@@ -330,12 +358,16 @@ namespace ladybyte::platform::detail {
 		}
 		void touch(int type, const XIDeviceEvent &event) {
 			Point p{event.event_x, event.event_y};
+			const auto device =
+				connection_.touchDevice(event.sourceid, type == XI_TouchBegin);
+			if (!device)
+				return;
 			if (type == XI_TouchBegin)
-				emitTouch<TouchStarted>(event.detail, p, event.sourceid);
+				emitTouch<TouchStarted>(event.detail, p, device);
 			else if (type == XI_TouchUpdate)
-				emitTouch<TouchMoved>(event.detail, p, event.sourceid);
+				emitTouch<TouchMoved>(event.detail, p, device);
 			else
-				emitTouch<TouchEnded>(event.detail, p, event.sourceid);
+				emitTouch<TouchEnded>(event.detail, p, device);
 		}
 
 #endif
@@ -426,21 +458,20 @@ namespace ladybyte::platform::detail {
 					motion({core::f64(e.xmotion.x), core::f64(e.xmotion.y)});
 					break;
 				case EnterNotify:
-					emit(MouseEntered{}, 1);
+					emit(MouseEntered{});
 					break;
 				case LeaveNotify:
 					previous.reset();
-					emit(MouseLeft{}, 1);
+					emit(MouseLeft{});
 					break;
 				case ButtonPress:
 				case ButtonRelease: {
 					auto b = e.xbutton.button;
 					if (b >= 4 && b <= 7) {
 						if (e.type == ButtonPress)
-							emit(MouseScrolled{{core::f64(b == 7) - core::f64(b == 6),
-												core::f64(b == 5) -
-													core::f64(b == 4)}},
-								 1);
+							emit(MouseScrolled{
+								{core::f64(b == 7) - core::f64(b == 6),
+								 core::f64(b == 5) - core::f64(b == 4)}});
 						break;
 					}
 					if (!b || b > 9)
@@ -448,9 +479,9 @@ namespace ladybyte::platform::detail {
 					auto  button = static_cast<Button>(b <= 3 ? b - 1 : b - 5);
 					Point p{core::f64(e.xbutton.x), core::f64(e.xbutton.y)};
 					if (e.type == ButtonPress)
-						emit(MouseButtonPressed{button, p}, 1);
+						emit(MouseButtonPressed{button, p});
 					else
-						emit(MouseButtonReleased{button, p}, 1);
+						emit(MouseButtonReleased{button, p});
 					break;
 				}
 			}
@@ -501,6 +532,19 @@ namespace ladybyte::platform::detail {
 		}
 	};
 
+#ifdef LADYBYTE_XINPUT2
+	void XConnection::retireTouchDevice(int native) {
+		const auto found = touchDevices.find(native);
+		if (found == touchDevices.end())
+			return;
+		const auto id = found->second;
+		touchDevices.erase(found);
+		for (auto &[window, surface]: windows)
+			surface->cancelContacts(id);
+		publish(DeviceDisconnected{DeviceType::Touch}, id);
+	}
+#endif
+
 	bool XConnection::dispatch() {
 		while (!lost && XPending(display)) {
 			XEvent event;
@@ -522,14 +566,30 @@ namespace ladybyte::platform::detail {
 #ifdef LADYBYTE_XINPUT2
 			if (event.type == GenericEvent) {
 				auto &cookie = event.xcookie;
-				if (cookie.extension == xi && cookie.evtype >= XI_TouchBegin &&
-					cookie.evtype <= XI_TouchEnd &&
-					XGetEventData(display, &cookie)) {
-					auto &touch = *static_cast<XIDeviceEvent *>(cookie.data);
+				if (cookie.extension == xi && XGetEventData(display, &cookie)) {
+					if (cookie.evtype == XI_HierarchyChanged) {
+						const auto &change =
+							*static_cast<XIHierarchyEvent *>(cookie.data);
+						for (int i = 0; i < change.num_info; ++i) {
+							const auto &info = change.info[i];
+							if (info.flags &
+								(XISlaveRemoved | XIDeviceDisabled))
+								retireTouchDevice(info.deviceid);
+						}
+					} else if (cookie.evtype == XI_DeviceChanged) {
+						const auto &change =
+							*static_cast<XIDeviceChangedEvent *>(cookie.data);
+						if (auto id = touchDevice(change.deviceid, false))
+							publish(DeviceChanged{DeviceType::Touch}, id);
+					} else if (cookie.evtype >= XI_TouchBegin &&
+							   cookie.evtype <= XI_TouchEnd) {
+						const auto &touch =
+							*static_cast<XIDeviceEvent *>(cookie.data);
 					auto  it	= windows.find(touch.event);
 					if (it != windows.end() && !it->second->closed &&
 						it->second->accepts(touch.serial))
 						it->second->touch(cookie.evtype, touch);
+					}
 					XFreeEventData(display, &cookie);
 				}
 				continue;

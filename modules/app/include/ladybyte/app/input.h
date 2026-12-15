@@ -1,8 +1,8 @@
 /// @file
 /// @brief Per-window and per-device input snapshots.
 #pragma once
-#include <ladybyte/core/types.h>
 #include <ladybyte/app/events.h>
+#include <ladybyte/core/types.h>
 #include <map>
 #include <set>
 namespace ladybyte::app {
@@ -80,7 +80,6 @@ namespace ladybyte::app {
 		/// @param device Source identity, defaulting to zero.
 		/// @return Borrowed state or an empty snapshot for unknown targets.
 		/// Re-query after window destruction or shutdown.
-		const InputState &state(WindowId window,
-								DeviceId device = 0) const;
+		const InputState &state(WindowId window, DeviceId device = {}) const;
 	};
 } // namespace ladybyte::app

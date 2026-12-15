@@ -449,20 +449,23 @@ namespace ladybyte::platform::detail {
 		output->id	  = allocateIdentity<DisplayId>();
 		const auto id = output->id;
 		outputs.emplace(name, std::move(output));
-		publish(DisplayConnected{id});
+		if (id)
+			publish(DisplayConnected{id});
 	}
 
 	void WaylandConnection::removeOutput(uint32_t name) {
 		auto output = outputs.extract(name);
 		if (output.empty())
 			return;
-		publish(DisplayDisconnected{output.mapped()->id});
+		if (output.mapped()->id)
+			publish(DisplayDisconnected{output.mapped()->id});
 		for (auto *window: windows)
 			window->entered(output.mapped()->handle, false);
 	}
 
 	void WaylandConnection::updateOutput(const Output &output) {
-		publish(DisplayConfigurationChanged{output.id});
+		if (output.id)
+			publish(DisplayConfigurationChanged{output.id});
 		for (auto *window: windows) {
 			if (window->enteredOutputs.contains(output.handle)) {
 				window->updateScale();

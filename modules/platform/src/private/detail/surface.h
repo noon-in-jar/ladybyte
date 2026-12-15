@@ -7,6 +7,7 @@
 #include <ladybyte/platform/execution.h>
 #include <map>
 #include <span>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -52,7 +53,11 @@ namespace ladybyte::platform::detail {
 		EventQueue			*sink{};
 		WindowId			 id{};
 		SurfaceId			 presentation{};
-		std::map<std::pair<DeviceId, core::i64>, TouchId> contacts;
+		struct Contact {
+			TouchId id;
+			Point	position;
+		};
+		std::map<std::tuple<DeviceId, core::u64, core::i64>, Contact> contacts;
 		std::optional<Point> previous;
 		bool				 closeRequested{};
 		Context				*context{};
@@ -64,18 +69,31 @@ namespace ladybyte::platform::detail {
 		}
 		/// @brief Publish an owned payload tagged with this window and source
 		/// device.
-		bool emit(Payload payload, DeviceId device = 0) {
+		bool emit(Payload payload, DeviceId device = {}) {
 			if (!sink)
 				return false;
 			Event event{std::move(payload), {id, device}};
-			if (event.is<SurfaceCreated>() && !presentation)
+			if (auto *created = std::get_if<SurfaceCreated>(&event.payload)) {
+				if (presentation)
+					return false;
 				presentation = allocateIdentity<SurfaceId>();
-			if (event.is<SurfaceCreated>() || event.is<SurfaceDestroyed>() ||
-				event.is<SurfaceResized>() || event.is<FramebufferResized>())
-				event.metadata.surface = presentation;
-			if (event.is<SurfaceDestroyed>()) {
-				presentation = {};
+				if (!presentation)
+					return false;
+				created->surface = event.metadata.surface = presentation;
+			} else if (auto *destroyed =
+						   std::get_if<SurfaceDestroyed>(&event.payload)) {
+				if (!presentation)
+					return false;
+				destroyed->surface = event.metadata.surface =
+					std::exchange(presentation, {});
 				contacts.clear();
+			} else if (auto *resized =
+						   std::get_if<SurfaceResized>(&event.payload)) {
+				if (!presentation)
+					return false;
+				resized->surface = event.metadata.surface = presentation;
+			} else if (event.is<FramebufferResized>()) {
+				event.metadata.surface = presentation;
 			}
 			if (context && (category(event) == Category::Application ||
 							event.is<DisplayConfigurationChanged>())) {
@@ -89,15 +107,18 @@ namespace ladybyte::platform::detail {
 		}
 		// Native contact numbers are scoped to a window and input source.
 		template<typename Phase>
-		bool emitTouch(core::i64 native, Point position, DeviceId device) {
+		bool emitTouch(core::i64 native, Point position, DeviceId device = {},
+					   core::u64 source = 0) {
 			if (!sink)
 				return false;
-			const auto key = std::pair{device, native};
+			const auto key = std::tuple{device, source, native};
 			if constexpr (std::is_same_v<Phase, TouchStarted>) {
 				if (contacts.contains(key))
 					return false;
 				const auto touch = allocateIdentity<TouchId>();
-				contacts.emplace(key, touch);
+				if (!touch)
+					return false;
+				contacts.emplace(key, Contact{touch, position});
 				if (emit(Phase{touch, position}, device))
 					return true;
 				contacts.erase(key);
@@ -106,10 +127,25 @@ namespace ladybyte::platform::detail {
 				const auto contact = contacts.find(key);
 				if (contact == contacts.end())
 					return false;
-				const auto touch = contact->second;
-				if constexpr (!std::is_same_v<Phase, TouchMoved>)
+				const auto touch = contact->second.id;
+				if constexpr (std::is_same_v<Phase, TouchMoved>)
+					contact->second.position = position;
+				else
 					contacts.erase(contact);
 				return emit(Phase{touch, position}, device);
+			}
+		}
+
+		void cancelContacts(DeviceId device = {}) {
+			for (auto it = contacts.begin(); it != contacts.end();) {
+				const auto source = std::get<0>(it->first);
+				if (device && device != source) {
+					++it;
+					continue;
+				}
+				const auto [id, position] = it->second;
+				it						  = contacts.erase(it);
+				emit(TouchCancelled{id, position}, source);
 			}
 		}
 
@@ -124,7 +160,7 @@ namespace ladybyte::platform::detail {
 		}
 		/// @brief Compute movement from the last position in logical content
 		/// units.
-		void motion(Point point, DeviceId device = 1) {
+		void motion(Point point, DeviceId device = {}) {
 			auto last = previous.value_or(point);
 			previous  = point;
 			emit(MouseMoved{point, {point.x - last.x, point.y - last.y}},

@@ -3,8 +3,8 @@
 #include <vector>
 
 #ifndef __EMSCRIPTEN__
+#include "test_thread.h"
 #include <array>
-#include <thread>
 #endif
 
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -34,9 +34,10 @@ static bool waitForPublication(Context &platform, const WindowConfig &config) {
 
 	const std::array windows{&window};
 	const auto id = window.id();
-	std::jthread producer([&] {
+	TestThread		 producer([&] {
 		std::this_thread::sleep_for(50ms);
-		events.publish({KeyPressed{44}, {id, 0, true}});
+		events.publish(
+			{KeyPressed{44}, {id, ladybyte::platform::DeviceId{0}, true}});
 	});
 
 	const auto deadline = eventTime() + 2s;

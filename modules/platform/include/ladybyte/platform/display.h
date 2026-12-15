@@ -10,7 +10,7 @@ namespace ladybyte::platform {
 	/// @brief A borrowed record for a connected display.
 	class Display final {
 	  public:
-		/// @brief Return the runtime identity assigned to this connection.
+		/// @return The runtime identity assigned to this display connection.
 		[[nodiscard]] DisplayId id() const noexcept {
 			return id_;
 		}

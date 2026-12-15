@@ -75,7 +75,7 @@ A client with its own poller can publish an axis reading to a managed window. Ca
 ```cpp
 using namespace ladybyte::platform;
 auto queue = app.publisher();
-const DeviceId controller = 7;
+const DeviceId controller{7};
 const auto result = queue->publish(
     {GamepadAxisChanged{Axis::LeftX, 0.25f}, id, controller, true});
 ```

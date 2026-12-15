@@ -34,7 +34,7 @@ namespace ladybyte::platform::detail {
 			if (owner)
 				owner->syncDisplays(backend, keys, 0, announceConnections);
 		}
-		void publish(Payload payload);
+		void publish(Payload payload, DeviceId device = {});
 		void capabilities_changed() const noexcept {
 			if (owner)
 				owner->refresh_capabilities();
@@ -44,5 +44,6 @@ namespace ladybyte::platform::detail {
 		Context *owner{};
 	};
 	void describe_x11(CapabilityRegistry &, bool text, bool touch) noexcept;
-	void describe_wayland(CapabilityRegistry &, bool scaled, bool seat, bool composition) noexcept;
-}
+	void describe_wayland(CapabilityRegistry &, bool scaled, bool seat,
+						  bool composition) noexcept;
+} // namespace ladybyte::platform::detail

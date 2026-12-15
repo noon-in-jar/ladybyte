@@ -7,25 +7,25 @@
 Platform · `ladybyte::platform` · link `ladybyte::platform`
 ```
 
-These aliases and value types carry Platform coordinates, identities and timing. Identity scope is local to the application or native source.
+These aliases and value types carry Platform coordinates, identities and timing. Runtime identity values are process-local.
 
 ## `DeviceId`
 
-Header `<ladybyte/platform/events.h>`.
+Header `<ladybyte/platform/identity.h>`.
 
 ```{doxygentypedef} ladybyte::platform::DeviceId
 ```
 
 ## `DisplayId`
 
-Header `<ladybyte/platform/events.h>`.
+Header `<ladybyte/platform/identity.h>`.
 
 ```{doxygentypedef} ladybyte::platform::DisplayId
 ```
 
 ## `Insets`
 
-Header `<ladybyte/platform/events.h>`.
+Header `<ladybyte/platform/identity.h>`.
 
 ```{doxygenstruct} ladybyte::platform::Insets
 :members:
@@ -79,7 +79,7 @@ Use both identities when retrieving a snapshot. The application owns the returne
 
 ```cpp
 ladybyte::platform::WindowId window = id;
-ladybyte::platform::DeviceId keyboard = 0;
+ladybyte::platform::DeviceId keyboard{};
 const auto &keys = app.input().state(window, keyboard).keys;
 const bool space_held = keys.down.contains(44);
 ```

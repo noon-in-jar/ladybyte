@@ -1,7 +1,7 @@
-#include <ladybyte/core/types.h>
+#include <detail/surface.h>
 #include <emscripten.h>
 #include <emscripten/html5.h>
-#include <detail/surface.h>
+#include <ladybyte/core/types.h>
 
 namespace ladybyte::platform::detail {
 
@@ -19,11 +19,6 @@ namespace ladybyte::platform::detail {
 			  } catch (error) {
 				  return false;
 			  }
-		  });
-
-	EM_JS(bool, hasCanvas, (const char *selector), {
-		return document.querySelector(UTF8ToString(selector))
-			instanceof HTMLCanvasElement;
 	});
 
 	struct Animation final : FrameDriver {
@@ -76,30 +71,29 @@ namespace ladybyte::platform::detail {
 					KeyRepeated{unsigned(code), unsigned(x), unsigned(mods)});
 				break;
 			case 5:
-				s->emit(MouseButtonPressed{Button(code), p}, 1);
+				s->emit(MouseButtonPressed{Button(code), p});
 				break;
 			case 6:
-				s->emit(MouseButtonReleased{Button(code), p}, 1);
+				s->emit(MouseButtonReleased{Button(code), p});
 				break;
 			case 7:
 				s->motion(p);
 				break;
 			case 8:
 				s->emit(MouseScrolled{p, code ? ScrollUnit::Lines
-											  : ScrollUnit::Pixels},
-						1);
+											  : ScrollUnit::Pixels});
 				break;
 			case 9:
-				s->emitTouch<TouchStarted>(code, p, 2);
+				s->emitTouch<TouchStarted>(code, p);
 				break;
 			case 10:
-				s->emitTouch<TouchMoved>(code, p, 2);
+				s->emitTouch<TouchMoved>(code, p);
 				break;
 			case 11:
-				s->emitTouch<TouchEnded>(code, p, 2);
+				s->emitTouch<TouchEnded>(code, p);
 				break;
 			case 12:
-				s->emitTouch<TouchCancelled>(code, p, 2);
+				s->emitTouch<TouchCancelled>(code, p);
 				break;
 			case 13:
 				s->emit(TextInput{text ? text : ""});
@@ -132,7 +126,7 @@ namespace ladybyte::platform::detail {
 				s->emit(ApplicationResumed{});
 				break;
 			case 21:
-				s->emit(MouseCaptureLost{}, 1);
+				s->emit(MouseCaptureLost{});
 				break;
 			case 27:
 				s->emit(DisplayConfigurationChanged{});
@@ -142,20 +136,21 @@ namespace ladybyte::platform::detail {
 				s->emit(DisplayConfigurationChanged{});
 				break;
 			case 23:
-				s->emit(MouseMoved{{}, {x, y}, true}, 1);
+				s->emit(MouseMoved{{}, {x, y}, true});
 				break;
 			case 24:
-				s->emit(MouseEntered{}, 1);
+				s->emit(MouseEntered{});
 				break;
 			case 25:
-				s->emit(MouseLeft{}, 1);
+				s->emit(MouseLeft{});
 				break;
 		}
 	}
 	// clang-format off
 EM_JS_DEPS(lbEventStrings, "$lengthBytesUTF8,$stringToUTF8,$UTF8ToString");
 EM_JS(void, observe,(const char* selector,void* target,bool fullscreen,bool lock),{
-const c=document.querySelector(UTF8ToString(selector));
+const name=UTF8ToString(selector);
+const c=document.querySelector(name);
 let active=true;
 const abort=new AbortController();
 const input=document.createElement('textarea');
@@ -163,7 +158,7 @@ input.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;
 document.body.appendChild(input);
 const listen=(node,type,fn)=>node.addEventListener(type,fn,{signal:abort.signal});
 function send(kind,x=0,y=0,code=0,mods=0,text=''){
-if(!active)return;
+if(!active || document.querySelector(name)!==c)return;
 let str=0;
 if(text){
     const size=lengthBytesUTF8(text)+1;
@@ -231,6 +226,10 @@ EM_JS(void, detach,(void* target),{
 const hosts=Module['lbHosts'];
 if(hosts&&hosts.has(target)){hosts.get(target).dispose();hosts.delete(target);}
 });
+EM_JS(bool, sameCanvas, (const char* selector, void* target), {
+const host=Module['lbHosts']?.get(target);
+return !!host && document.querySelector(UTF8ToString(selector))===host.c;
+});
 EM_JS(bool, focusInput,(void* target,bool show),{
 const h=Module['lbHosts'].get(target);
 const node=show?h.input:h.c;node.focus();return document.activeElement===node;
@@ -284,19 +283,21 @@ struct Browser final : Surface {
 	}
 	bool observing{};
 	bool perform(WindowAction action) override {
-		return action == WindowAction::fullscreen && toggleFullscreen(selector.c_str());
+		return action == WindowAction::fullscreen && maintain() &&
+			   toggleFullscreen(selector.c_str());
 	}
 	bool keyboardVisible(bool show) override {
-		return focusInput(this, show);
+		return maintain() && focusInput(this, show);
 	}
 	Presentation present(PixelBuffer p) override {
 
-		return drawPixels(selector.c_str(), p.bytes.data(), p.width, p.height)
+		return maintain() && drawPixels(selector.c_str(), p.bytes.data(),
+										p.width, p.height)
 				   ? Presentation::presented
 				   : Presentation::unavailable;
 	}
 	bool maintain() override {
-		return hasCanvas(selector.c_str());
+		return sameCanvas(selector.c_str(), this);
 	}
 	std::string selector;
 	std::string textBuffer;

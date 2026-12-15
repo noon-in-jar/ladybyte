@@ -1,12 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
-#include <ladybyte/core/io/logging/log_id.h>
 #include <ladybyte/core/io/logging.h>
+#include <ladybyte/core/io/logging/log_id.h>
 
+#include "../../../../test_thread.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <fstream>
-#include <thread>
 
 using namespace ladybyte::core::io::logging;
 
@@ -73,8 +73,8 @@ TEST_CASE("Concurrent shutdown retires handles across restart") {
 	REQUIRE(initializeLogging({.console = false}));
 	auto			 old = getLogger();
 	std::atomic_bool started{false};
-	std::jthread	 writer([&](std::stop_token stop) {
-		while (!stop.stop_requested()) {
+	TestThread		 writer([&](const std::atomic_bool &stop) {
+		while (!stop.load()) {
 			old.info("old session");
 			started = true;
 			getLogger().flush();
@@ -143,9 +143,9 @@ TEST_CASE("Concurrent writers share a logger") {
 	std::remove(file);
 	REQUIRE(initializeLogging({.console = false, .file = file}));
 	{
-		std::jthread workers[4];
+		TestThread workers[4];
 		for (auto &worker: workers)
-			worker = std::jthread([] {
+			worker = TestThread([] {
 				auto logger = createLogger("Worker");
 				for (int i = 0; i < 100; ++i)
 					logger.info("job {}", i);

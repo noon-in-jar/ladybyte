@@ -1,7 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
-#include <ladybyte/core/time/clock.h>
 #include <detail/surface.h>
+#include <ladybyte/core/time/clock.h>
 
 using namespace ladybyte::platform;
 using ladybyte::platform::detail::Surface;
@@ -88,12 +88,12 @@ static unsigned physical(unsigned key) {
 }
 - (void)mouseEntered:(NSEvent *)event {
 	if (_target)
-		_target->emit(MouseEntered{}, 1);
+		_target->emit(MouseEntered{});
 }
 - (void)mouseExited:(NSEvent *)event {
 	if (_target) {
 		_target->previous.reset();
-		_target->emit(MouseLeft{}, 1);
+		_target->emit(MouseLeft{});
 	}
 }
 - (void)geometry {
@@ -235,36 +235,34 @@ static unsigned physical(unsigned key) {
 }
 - (void)mouseDown:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonPressed{Button::Left, [self position:e]}, 1);
+		_target->emit(MouseButtonPressed{Button::Left, [self position:e]});
 }
 - (void)mouseUp:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonReleased{Button::Left, [self position:e]}, 1);
+		_target->emit(MouseButtonReleased{Button::Left, [self position:e]});
 }
 - (void)rightMouseDown:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonPressed{Button::Right, [self position:e]}, 1);
+		_target->emit(MouseButtonPressed{Button::Right, [self position:e]});
 }
 - (void)rightMouseUp:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonReleased{Button::Right, [self position:e]}, 1);
+		_target->emit(MouseButtonReleased{Button::Right, [self position:e]});
 }
 - (void)otherMouseDown:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonPressed{Button::Middle, [self position:e]}, 1);
+		_target->emit(MouseButtonPressed{Button::Middle, [self position:e]});
 }
 - (void)otherMouseUp:(NSEvent *)e {
 	if (_target)
-		_target->emit(MouseButtonReleased{Button::Middle, [self position:e]},
-					  1);
+		_target->emit(MouseButtonReleased{Button::Middle, [self position:e]});
 }
 - (void)scrollWheel:(NSEvent *)e {
 	if (_target)
 		_target->emit(MouseScrolled{{-e.scrollingDeltaX, -e.scrollingDeltaY},
 									e.hasPreciseScrollingDeltas
 										? ScrollUnit::Pixels
-										: ScrollUnit::Lines},
-					  1);
+										: ScrollUnit::Lines});
 }
 @end
 

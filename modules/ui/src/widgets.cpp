@@ -424,6 +424,21 @@ namespace ladybyte::ui {
 			s.status = app::Presentation::unavailable;
 			return;
 		}
+		if (const auto *window = s.app.window(s.id)) {
+			const auto current = window->surfaceIdentity;
+			if (const auto *lost = e.get<SurfaceDestroyed>(); current && lost &&
+				lost->surface < current)
+				return;
+			if (const auto *created = e.get<SurfaceCreated>();
+				created && created->surface != current)
+				return;
+			if (const auto *resized = e.get<SurfaceResized>();
+				resized && resized->surface != current)
+				return;
+			if (e.is<FramebufferResized>() && e.metadata.surface &&
+				e.metadata.surface != current)
+				return;
+		}
 		if (e.get<ApplicationSuspended>() || e.get<ApplicationDeactivated>() ||
 			e.get<ApplicationEnteredBackground>() || e.get<WindowUnfocused>() ||
 			e.get<SurfaceDestroyed>() || e.get<WindowMinimized>()) {
