@@ -15,7 +15,8 @@ target_link_libraries(ladybyte-tests PRIVATE ladybyte Catch2::Catch2WithMain)
 catch_discover_tests(ladybyte-tests)
 
 if(TARGET ladybyte-platform)
-    add_executable(ladybyte-platform-tests window.cpp integration/platform/test_events.cpp)
+    add_executable(ladybyte-platform-tests window.cpp
+        integration/platform/test_events.cpp integration/platform/test_event_waiter.cpp)
     target_link_libraries(ladybyte-platform-tests PRIVATE ladybyte::platform Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-platform-tests)
     add_executable(platform-consumer consumer/platform.cpp)

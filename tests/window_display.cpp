@@ -1,8 +1,48 @@
-#include <ladybyte/platform/window.h>
+#include <ladybyte/platform/execution.h>
 #include <string_view>
 #include <vector>
 
+#ifndef __EMSCRIPTEN__
+#include <array>
+#include <thread>
+#endif
+
 using namespace ladybyte::platform;
+
+#ifndef __EMSCRIPTEN__
+static bool waitForPublication(const WindowConfig &config) {
+	using namespace std::chrono_literals;
+
+	EventQueue events;
+	Window window;
+	if (!window.open(config, events, 1))
+		return false;
+	if (!window.features().blockingWait)
+		return true;
+
+	EventWaiter waiter(events);
+	if (!waiter || !window.poll())
+		return false;
+	events.clear();
+
+	const std::array windows{&window};
+	std::jthread producer([&] {
+		std::this_thread::sleep_for(50ms);
+		events.publish({KeyPressed{44}, {1, 0, true}});
+	});
+
+	const auto deadline = eventTime() + 2s;
+	while (true) {
+		const auto remaining = deadline - eventTime();
+		if (remaining <= Nanoseconds::zero() || !waiter.wait(remaining, windows) ||
+			!window.poll() || eventTime() >= deadline)
+			return false;
+		for (const auto &event : events.take())
+			if (event.metadata.synthetic && event.is<KeyPressed>())
+				return true;
+	}
+}
+#endif
 
 int main(int argc, char **argv) {
 	WindowConfig config;
@@ -46,4 +86,8 @@ int main(int argc, char **argv) {
 			!batch.back().is<WindowDestroyed>())
 			return 8;
 	}
+#ifndef __EMSCRIPTEN__
+	if (!waitForPublication(config))
+		return 9;
+#endif
 }
