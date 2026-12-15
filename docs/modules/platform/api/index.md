@@ -11,6 +11,7 @@ to check individual features.
 ```{toctree}
 :maxdepth: 1
 
+context
 window
 window-config
 execution-services

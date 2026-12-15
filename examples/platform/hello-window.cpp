@@ -3,7 +3,8 @@
 #include <thread>
 
 int main() {
-    ladybyte::platform::Window window;
+    ladybyte::platform::Context platform;
+    ladybyte::platform::Window window{platform};
     if (!window.open({.title = "LadyByte standalone window"}))
         return 1;
 

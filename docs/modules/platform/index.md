@@ -3,7 +3,8 @@
 ```{module-badge} platform
 ```
 
-Platform provides native windows, event collection and software presentation.
+Platform owns the native backend session through a caller-created
+[`Context`](api/context.md). It provides native windows, event collection and software presentation.
 Use [App](../app/index.md) for lifecycle and execution policy, event routing
 and input snapshots.
 
@@ -12,7 +13,7 @@ and input snapshots.
 | Public namespace | `ladybyte::platform` |
 | Build-tree target | `ladybyte::platform` |
 | Library target | `ladybyte-platform` |
-| Entry headers | `ladybyte/platform.h`, `ladybyte/platform/window.h`, `ladybyte/platform/events.h` |
+| Entry headers | `ladybyte/platform.h`, `ladybyte/platform/context.h`, `ladybyte/platform/window.h`, `ladybyte/platform/events.h` |
 | Public dependencies | Core and Graphics |
 
 ## Quick start

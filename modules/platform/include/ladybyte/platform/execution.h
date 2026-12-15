@@ -2,18 +2,15 @@
 #include <ladybyte/platform/window.h>
 
 namespace ladybyte::platform {
-	namespace detail {
-		struct Waiter;
-	}
-
 	/// @brief Bridge one queue and its windows to a native blocking wait.
 	/// @note Create and wait on the window owner thread. The queue must
 	/// outlive the bridge. Use one bridge per queue.
 	class EventWaiter {
 	  public:
 		/// @brief Connect the queue to this native wait bridge.
+		/// @param context Borrowed platform session that outlives the bridge.
 		/// @param queue Borrowed queue that publishes wake notifications.
-		explicit EventWaiter(EventQueue &queue);
+		EventWaiter(Context &context, EventQueue &queue);
 		/// @brief Detach the wake target from the queue.
 		~EventWaiter();
 		/// @brief A bridge has exclusive responsibility for its wake registration.
@@ -32,18 +29,31 @@ namespace ladybyte::platform {
 		bool wait(Nanoseconds timeout, std::span<Window *const> windows);
 
 	  private:
+		Context &context_;
 		EventQueue &queue_;
-		std::shared_ptr<detail::Waiter> waiter_;
+		struct Bridge;
+		std::shared_ptr<Bridge> waiter_;
 	};
 
 	/// @brief Own a host callback registration. Destruction cancels it.
 	struct FrameDriver {
 		/// @brief Cancel the registered host callback.
 		virtual ~FrameDriver() = default;
+
+	  protected:
+		FrameDriver() = default;
+		FrameDriver(const FrameDriver &) = delete;
+		FrameDriver &operator=(const FrameDriver &) = delete;
+
+	  private:
+		friend std::unique_ptr<FrameDriver> scheduleFrames(
+			Context &, std::function<bool()>);
+		struct Registration;
 	};
 
 	/// @brief Register a frame callback on the host thread.
+	/// @param context Borrowed platform session that outlives the registration.
 	/// @param callback Function that returns false to stop receiving frames.
 	/// @return The owned registration, or null if registration is unavailable.
-	std::unique_ptr<FrameDriver> scheduleFrames(std::function<bool()> callback);
+	std::unique_ptr<FrameDriver> scheduleFrames(Context &context, std::function<bool()> callback);
 }

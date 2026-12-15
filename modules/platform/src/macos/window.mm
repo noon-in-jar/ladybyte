@@ -455,6 +455,18 @@ namespace ladybyte::platform::detail {
 			}
 		}
 	};
+	bool initializeBackend() noexcept {
+		@autoreleasepool {
+			if (!NSApp) {
+				if (![NSApplication sharedApplication])
+					return false;
+				[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+				[NSApp finishLaunching];
+			}
+			return true;
+		}
+	}
+
 	Owned createNative(const WindowConfig &config) {
 		if (!NSThread.isMainThread)
 			return {};
@@ -466,12 +478,6 @@ namespace ladybyte::platform::detail {
 				[NSString stringWithUTF8String:config.title.c_str()];
 			if (!title)
 				return {};
-			if (!NSApp) {
-				[NSApplication sharedApplication];
-				[NSApp
-					setActivationPolicy:NSApplicationActivationPolicyRegular];
-				[NSApp finishLaunching];
-			}
 			auto surface	= std::make_unique<Desktop>();
 			surface->window = [[NSWindow alloc]
 				initWithContentRect:NSMakeRect(0, 0, config.width,

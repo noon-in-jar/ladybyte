@@ -1,6 +1,7 @@
 /// @file
 /// @brief Window creation and backend capabilities.
 #pragma once
+#include <ladybyte/platform/context.h>
 
 #include <bit>
 #include <functional>
@@ -208,7 +209,8 @@ namespace ladybyte::platform {
 	class Window final {
 	  public:
 		/// @brief Construct a closed window on the main thread.
-		Window();
+		/// @param context Borrowed platform session that outlives the window.
+		explicit Window(Context &context);
 		/// @brief Submit a top-down frame. The caller may reuse the storage
 		/// after return.
 		/// @param frame Borrowed top-down pixel data.
@@ -332,6 +334,8 @@ namespace ladybyte::platform {
 
 	  private:
 		friend class EventWaiter;
+		Context &context_;
+		bool create(const WindowConfig &config);
 		std::unique_ptr<detail::Surface> surface_;
 	};
 

@@ -10,17 +10,17 @@
 using namespace ladybyte::platform;
 
 #ifndef __EMSCRIPTEN__
-static bool waitForPublication(const WindowConfig &config) {
+static bool waitForPublication(Context &platform, const WindowConfig &config) {
 	using namespace std::chrono_literals;
 
 	EventQueue events;
-	Window window;
+	Window window{platform};
 	if (!window.open(config, events, 1))
 		return false;
 	if (!window.features().blockingWait)
 		return true;
 
-	EventWaiter waiter(events);
+	EventWaiter waiter(platform, events);
 	if (!waiter || !window.poll())
 		return false;
 	events.clear();
@@ -63,7 +63,8 @@ int main(int argc, char **argv) {
 	}
 
 	EventQueue events;
-	Window window;
+	Context platform;
+	Window window{platform};
 	for (int i = 0; i < 2; ++i) {
 		if (!window.open(config, events, 1) || !window.poll() || window.open(config))
 			return 2;
@@ -87,7 +88,7 @@ int main(int argc, char **argv) {
 			return 8;
 	}
 #ifndef __EMSCRIPTEN__
-	if (!waitForPublication(config))
+	if (!waitForPublication(platform, config))
 		return 9;
 #endif
 }

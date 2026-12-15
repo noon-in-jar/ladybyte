@@ -5,7 +5,8 @@
 
 int main() {
     using namespace ladybyte::app;
-    Application app;
+    ladybyte::platform::Context platform;
+    Application app{platform};
     if (!app.start())
         return 1;
     const auto id = app.open({.width = 64, .height = 48, .backend = WindowBackend::Headless});

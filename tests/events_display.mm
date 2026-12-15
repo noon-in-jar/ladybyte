@@ -7,7 +7,8 @@ using namespace std::chrono_literals;
 
 int main() {
 	@autoreleasepool {
-		Application app;
+		ladybyte::platform::Context platform;
+		Application app{platform};
 		if (!app.start())
 			return 1;
 		auto id1 = app.open({.title = "Ladybyte event test A"});

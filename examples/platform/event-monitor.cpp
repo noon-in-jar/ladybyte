@@ -4,7 +4,8 @@
 int main() {
     using namespace ladybyte::platform;
     EventQueue events;
-    Window window;
+    Context platform;
+    Window window{platform};
     if (!window.open({.backend = WindowBackend::Headless}, events, 1))
         return 1;
 

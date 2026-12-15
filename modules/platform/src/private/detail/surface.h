@@ -143,7 +143,11 @@ namespace ladybyte::platform::detail {
 
 	using Owned = std::unique_ptr<Surface>;
 	/// @brief Open the target system's native surface or return null.
+	#ifdef LADYBYTE_WINDOWS
+	Owned createNative(const WindowConfig &, unsigned &rawInputUsers);
+#else
 	Owned createNative(const WindowConfig &);
+#endif
 	/// @brief Connect to a Wayland compositor and create an xdg-shell surface.
 	Owned createWayland(const WindowConfig &);
 	/// @brief Open an X display and create a managed window.

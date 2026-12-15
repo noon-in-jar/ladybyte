@@ -1,6 +1,7 @@
 # UI thread and worker publication
 
-Construct, use and destroy Window and Application on the main UI thread.
+Construct, use and destroy the platform context and its borrowers on the
+main UI thread.
 Use that thread for subscriptions, snapshots, window actions and scheduling.
 Some wrong-thread calls log or fail, and direct accessors assume the owner
 thread. Hosted frame callbacks must return on the owning host thread.

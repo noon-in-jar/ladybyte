@@ -2,7 +2,8 @@
 
 int main() {
     using namespace ladybyte::app;
-    Application app;
+    ladybyte::platform::Context platform;
+    Application app{platform};
     if (!app.start())
         return 1;
     const auto id = app.open({.backend = WindowBackend::Headless});

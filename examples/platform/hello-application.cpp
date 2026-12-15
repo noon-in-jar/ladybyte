@@ -4,7 +4,8 @@
 
 int main() {
     using namespace ladybyte::app;
-    Application app;
+    ladybyte::platform::Context platform;
+    Application app{platform};
     auto started = app.events().subscribe<ApplicationStarted>([](const auto &) {
         std::cout << "Application started\n";
     });

@@ -46,11 +46,10 @@ namespace ladybyte::platform::detail {
 	struct Win32Surface final : Surface {
 		Win32Surface() : Surface(WindowBackend::Win32) {
 		}
-		HWND				   handle = nullptr;
-		bool				   raw{};
-		static inline unsigned registrations{};
+		HWND handle = nullptr;
+		unsigned *rawInputUsers{};
 		~Win32Surface() override {
-			if (raw && !--registrations) {
+			if (rawInputUsers && !--*rawInputUsers) {
 				RAWINPUTDEVICE remove{1, 2, RIDEV_REMOVE, nullptr};
 				RegisterRawInputDevices(&remove, 1, sizeof(remove));
 			}
@@ -170,7 +169,7 @@ namespace ladybyte::platform::detail {
 					}
 					break;
 				case WM_INPUT: {
-					if (!raw)
+					if (!rawInputUsers)
 						break;
 					RAWINPUT packet{};
 					UINT	 bytes = sizeof(packet);
@@ -400,20 +399,30 @@ namespace ladybyte::platform::detail {
 		}
 	};
 
-	Owned createNative(const WindowConfig &config) {
-		if (config.backend != WindowBackend::Automatic &&
-			config.backend != WindowBackend::Win32)
-			return {};
-		auto	  instance = GetModuleHandleW(nullptr);
+	namespace {
+		constexpr wchar_t windowClass[] = L"LadyByte.App.Window";
+	}
+
+	bool initializeBackend() noexcept {
+		auto instance = GetModuleHandleW(nullptr);
 		WNDCLASSW cls{};
 		cls.hInstance	  = instance;
-		cls.lpszClassName = L"LadyByte.App.Window";
+		cls.lpszClassName = windowClass;
 		cls.lpfnWndProc	  = Win32Surface::procedure;
 		cls.hCursor		  = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
 		cls.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
-		if (!RegisterClassW(&cls) &&
-			GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+		return RegisterClassW(&cls) != 0;
+	}
+
+	void shutdownBackend() noexcept {
+		UnregisterClassW(windowClass, GetModuleHandleW(nullptr));
+	}
+
+	Owned createNative(const WindowConfig &config, unsigned &rawInputUsers) {
+		if (config.backend != WindowBackend::Automatic &&
+			config.backend != WindowBackend::Win32)
 			return {};
+		auto instance = GetModuleHandleW(nullptr);
 
 		int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
 										config.title.c_str(), -1, nullptr, 0);
@@ -429,7 +438,7 @@ namespace ladybyte::platform::detail {
 			return {};
 		auto surface	= std::make_unique<Win32Surface>();
 		surface->handle = CreateWindowExW(
-			0, cls.lpszClassName, title.c_str(), style, CW_USEDEFAULT,
+			0, windowClass, title.c_str(), style, CW_USEDEFAULT,
 			CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top,
 			nullptr, nullptr, instance, surface.get());
 		if (!surface->handle)
@@ -438,8 +447,8 @@ namespace ladybyte::platform::detail {
 			RAWINPUTDEVICE mouse{1, 2, 0, nullptr};
 			if (!RegisterRawInputDevices(&mouse, 1, sizeof(mouse)))
 				return {};
-			surface->raw = true;
-			++Win32Surface::registrations;
+			surface->rawInputUsers = &rawInputUsers;
+			++rawInputUsers;
 		}
 		ShowWindow(surface->handle, SW_SHOW);
 		return surface;

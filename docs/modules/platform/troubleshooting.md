@@ -22,7 +22,8 @@ to distinguish publication pressure from dispatch latency.
 Run this in a desktop entry point. The separate errors tell you which operation failed.
 
 ```cpp
-ladybyte::app::Application app;
+ladybyte::platform::Context platform;
+ladybyte::app::Application app{platform};
 if (!app.start()) {
     std::cerr << "Startup failed\n";
     return 1;

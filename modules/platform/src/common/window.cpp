@@ -1,9 +1,11 @@
 #include <cstdlib>
+#include <exception>
 #include <cstring>
 #include <detail/surface.h>
 #include <ladybyte/core/io/logging/log_id.h>
 #include <ladybyte/core/types.h>
 #include <limits>
+#include <mutex>
 #include <string_view>
 
 namespace ladybyte::platform {
@@ -26,21 +28,22 @@ namespace ladybyte::platform {
 	} // namespace
 #endif
 
-	Window::Window() = default;
+	Window::Window(Context &context) : context_(context) {}
 	PlatformCapabilities Window::features() const {
-		return surface_ ? surface_->features() : PlatformCapabilities{};
+		return context_.is_main_thread() && surface_ ? surface_->features()
+													 : PlatformCapabilities{};
 	}
 	bool Window::onRedraw(std::weak_ptr<std::function<void()>> callback) {
-		if (!surface_ || !surface_->redraw.expired())
+		if (!context_.is_main_thread() || !surface_ || !surface_->redraw.expired())
 			return false;
 		surface_->redraw = std::move(callback);
 		return true;
 	}
 	bool Window::keyboardVisible(bool visible) {
-		return surface_ && surface_->keyboardVisible(visible);
+		return context_.is_main_thread() && surface_ && surface_->keyboardVisible(visible);
 	}
 	void Window::resolveCloseRequest(bool accept) {
-		if (!surface_)
+		if (!context_.is_main_thread() || !surface_)
 			return;
 		if (accept)
 			close();
@@ -48,17 +51,45 @@ namespace ladybyte::platform {
 			surface_->closeRequested = false;
 	}
 
-	EventWaiter::EventWaiter(EventQueue &queue) :
-		queue_(queue), waiter_(detail::createWaiter()) {
-		if (waiter_)
+	struct EventWaiter::Bridge final : WakeTarget {
+		std::mutex mutex;
+		std::shared_ptr<detail::Waiter> native;
+
+		explicit Bridge(std::shared_ptr<detail::Waiter> waiter) :
+			native(std::move(waiter)) {}
+
+		void wake() noexcept override {
+			std::lock_guard lock(mutex);
+			if (native)
+				native->wake();
+		}
+		void detach() {
+			std::lock_guard lock(mutex);
+			native.reset();
+		}
+	};
+
+	EventWaiter::EventWaiter(Context &context, EventQueue &queue) :
+		context_(context), queue_(queue) {
+		if (!context.is_initialized() || !context.is_main_thread())
+			return;
+		if (auto native = detail::createWaiter()) {
+			waiter_ = std::make_shared<Bridge>(std::move(native));
 			queue_.setWakeTarget(waiter_);
+			++context_.resources;
+		}
 	}
 	EventWaiter::~EventWaiter() {
-		if (waiter_)
+		if (waiter_) {
+			if (!context_.is_main_thread())
+				std::terminate();
 			queue_.setWakeTarget({});
+			waiter_->detach();
+			--context_.resources;
+		}
 	}
 	bool EventWaiter::wait(Nanoseconds timeout, std::span<Window *const> windows) {
-		if (!waiter_)
+		if (!waiter_ || !context_.is_main_thread())
 			return false;
 		std::vector<detail::Surface *> surfaces;
 		surfaces.reserve(windows.size());
@@ -67,26 +98,47 @@ namespace ladybyte::platform {
 				return false;
 			surfaces.push_back(window->surface_.get());
 		}
-		return !queue_.empty() || queue_.closed() || waiter_->wait(timeout, surfaces);
+		return !queue_.empty() || queue_.closed() || waiter_->native->wait(timeout, surfaces);
 	}
 
-	std::unique_ptr<FrameDriver> scheduleFrames(std::function<bool()> callback) {
-		return callback ? detail::schedule(std::move(callback)) : nullptr;
+	struct FrameDriver::Registration final : FrameDriver {
+		Context &context;
+		std::unique_ptr<FrameDriver> native;
+
+		Registration(Context &context, std::unique_ptr<FrameDriver> driver) :
+			context(context), native(std::move(driver)) {
+			++context.resources;
+		}
+		~Registration() override {
+			if (!context.is_main_thread())
+				std::terminate();
+			native.reset();
+			--context.resources;
+		}
+	};
+
+	std::unique_ptr<FrameDriver> scheduleFrames(Context &context,
+											   std::function<bool()> callback) {
+		if (!callback || !context.is_initialized() || !context.is_main_thread())
+			return {};
+		auto driver = detail::schedule(std::move(callback));
+		return driver ? std::make_unique<FrameDriver::Registration>(
+			context, std::move(driver)) : nullptr;
 	}
 	bool Window::perform(WindowAction action) {
-		return surface_ && surface_->perform(action);
+		return context_.is_main_thread() && surface_ && surface_->perform(action);
 	}
 	void Window::requestRedraw() {
-		if (surface_)
+		if (context_.is_main_thread() && surface_)
 			surface_->requestRedraw();
 	}
 	PixelBuffer Window::framebuffer() const {
-		return surface_ ? surface_->framebuffer() : PixelBuffer{};
+		return context_.is_main_thread() && surface_ ? surface_->framebuffer() : PixelBuffer{};
 	}
 	Presentation Window::present(PixelBuffer p) {
 		if (!p.valid())
 			return Presentation::invalid;
-		if (!surface_ || !surface_->available())
+		if (!context_.is_main_thread() || !surface_ || !surface_->available())
 			return Presentation::unavailable;
 		p.bytes = p.bytes.first(core::Size(p.stride) * p.height);
 		try {
@@ -137,6 +189,14 @@ namespace ladybyte::platform {
 	}
 
 	bool Window::open(const WindowConfig &config) {
+		if (!context_.is_initialized() || !context_.is_main_thread() ||
+			!create(config))
+			return false;
+		++context_.resources;
+		return true;
+	}
+
+	bool Window::create(const WindowConfig &config) {
 		// Keep four-byte strides and buffer sizes representable by native
 		// signed APIs.
 		if (surface_ || config.width <= 0 || config.height <= 0 ||
@@ -187,19 +247,29 @@ namespace ladybyte::platform {
 			surface_ = detail::createX11(config);
 #endif
 #else
+		#ifdef LADYBYTE_WINDOWS
+		surface_ = detail::createNative(config, context_.rawInputUsers);
+#else
 		surface_ = detail::createNative(config);
+#endif
 #endif
 		return surface_ != nullptr;
 	}
 
 	bool Window::poll() {
+		if (!context_.is_main_thread())
+			return false;
 		if (surface_ && !surface_->poll())
 			close();
 		return surface_ != nullptr;
 	}
 
 	void Window::close() noexcept {
-		if (surface_ && surface_->sink) {
+		if (!surface_)
+			return;
+		if (!context_.is_main_thread())
+			std::terminate();
+		if (surface_->sink) {
 			if (surface_->available())
 				surface_->emit(SurfaceDestroyed{});
 			surface_->emit(WindowDestroyed{});
@@ -208,10 +278,11 @@ namespace ladybyte::platform {
 									 "Closed window ", surface_->id);
 		}
 		surface_.reset();
+		--context_.resources;
 	}
 
 	WindowBackend Window::backend() const noexcept {
-		return surface_ ? surface_->backend : WindowBackend::Auto;
+		return context_.is_main_thread() && surface_ ? surface_->backend : WindowBackend::Auto;
 	}
 
 } // namespace ladybyte::platform

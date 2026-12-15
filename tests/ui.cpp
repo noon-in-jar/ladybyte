@@ -11,7 +11,8 @@ namespace {
 		return v;
 	}
 	struct Session {
-		app::Application a;
+		ladybyte::platform::Context platform;
+		app::Application a{platform};
 		app::WindowId	 id;
 		Session() {
 			REQUIRE(a.start());
@@ -40,7 +41,8 @@ TEST_CASE("Pixel views reject impossible storage and convert padded RGBA",
 	CHECK(shared.layout.format == graphics::PixelFormat::RGBA8);
 	CHECK(shared.layout.alpha_mode == graphics::AlphaMode::Straight);
 	CHECK(shared.row(1).size() == 4);
-	app::Window	  w;
+	platform::Context platform;
+	app::Window w{platform};
 	REQUIRE(w.open({.backend = app::WindowBackend::Headless}));
 	REQUIRE(w.present(p) == app::Presentation::presented);
 	REQUIRE(pixel(w.framebuffer()) == 0x80800000);

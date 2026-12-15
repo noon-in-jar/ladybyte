@@ -6,7 +6,8 @@ using namespace ladybyte::platform;
 
 TEST_CASE("EventWaiter follows desktop backend availability", "[platform][wait]") {
 	EventQueue events;
-	EventWaiter waiter(events);
+	Context platform;
+	EventWaiter waiter(platform, events);
 	const bool desktop = capabilities(WindowBackend::Win32).blockingWait ||
 						 capabilities(WindowBackend::Cocoa).blockingWait ||
 						 capabilities(WindowBackend::Wayland).blockingWait ||
@@ -28,9 +29,10 @@ TEST_CASE("EventWaiter rejects invalid windows even with pending events",
 		  "[platform][wait]") {
 	EventQueue events;
 	EventQueue other;
-	EventWaiter waiter(events);
-	Window detached;
-	Window foreign;
+	Context platform;
+	EventWaiter waiter(platform, events);
+	Window detached{platform};
+	Window foreign{platform};
 	REQUIRE(foreign.open({.backend = WindowBackend::Headless}, other, 1));
 	REQUIRE(events.publish({KeyPressed{44}}) == Publication::Published);
 

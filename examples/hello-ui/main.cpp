@@ -23,7 +23,8 @@ int main(int argc, char **argv) {
 			return 1;
 		}
 	}
-	app::Application application;
+	ladybyte::platform::Context platform;
+	app::Application application{platform};
 	if (!application.start())
 		return 1;
 	auto id = application.open(config);

@@ -9,7 +9,8 @@ int main() {
 	using namespace ladybyte::platform;
 	EventQueue events;
 	{
-		Window window;
+		Context platform;
+		Window window{platform};
 		const WindowConfig config{.width = 1, .height = 1,
 								  .backend = WindowBackend::Headless};
 		if (!window.open(config, events, 7) || !window.poll() ||

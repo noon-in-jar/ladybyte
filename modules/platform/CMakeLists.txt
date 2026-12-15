@@ -1,4 +1,4 @@
-ladybyte_module(platform src/common/window.cpp src/common/events.cpp)
+ladybyte_module(platform src/common/context.cpp src/common/window.cpp src/common/events.cpp)
 target_link_libraries(ladybyte-platform PUBLIC ladybyte::core ladybyte::graphics)
 target_include_directories(ladybyte-platform PRIVATE src/private)
 target_compile_definitions(ladybyte-platform PUBLIC LADYBYTE_HAS_PLATFORM=1)

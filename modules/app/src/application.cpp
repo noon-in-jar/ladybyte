@@ -1,9 +1,11 @@
+#include <cstdlib>
 #include <ladybyte/core/types.h>
 #include <ladybyte/app/application.h>
 #include <ladybyte/core/io/logging/logger.h>
 namespace ladybyte::app {
 	using namespace core::io::logging;
-	Application::Application(bool coalesce) :
+	Application::Application(platform::Context &context, bool coalesce) :
+		context(context),
 		queue(std::make_shared<EventQueue>(
 			0, std::pmr::get_default_resource(),
 			coalesce ? EventQueue::Coalescer(coalesceEvents) : EventQueue::Coalescer{})) {
@@ -35,14 +37,15 @@ namespace ladybyte::app {
 		shutdown();
 	}
 	bool Application::onOwner() const {
-		if (owner == std::this_thread::get_id())
+		if (owner == std::this_thread::get_id() && context.is_main_thread())
 			return true;
 		getLogger("Ladybyte")
 			.log(LogLevel::Error, "Application operation on wrong thread");
 		return false;
 	}
 	bool Application::start() {
-		if (!onOwner() || phase != Lifecycle::uninitialized || queue->closed())
+		if (!onOwner() || !context.is_initialized() ||
+			phase != Lifecycle::uninitialized || queue->closed())
 			return false;
 		phase = Lifecycle::initializing;
 		last  = eventTime();
@@ -63,14 +66,14 @@ namespace ladybyte::app {
 			phase >= Lifecycle::stopping)
 			return 0;
 		auto  id	 = ++next;
-		auto &window = windows[id];
+		auto &window = windows.try_emplace(id, context).first->second;
 		if (!window.open(config, *queue, id)) {
 			windows.erase(id);
 			return 0;
 		}
 		auto caps = capabilities(window.backend());
 		if (caps.native && caps.blockingWait && !waiter) {
-			waiter.emplace(*queue);
+			waiter.emplace(context, *queue);
 			if (!*waiter)
 				waiter.reset();
 		}
@@ -322,6 +325,9 @@ namespace ladybyte::app {
 		}
 		return true;
 	}
+	int Application::run() {
+		return run(Execution::continuous) ? EXIT_SUCCESS : EXIT_FAILURE;
+	}
 	bool Application::run(Execution mode, const Update &update,
 						  Nanoseconds idle) {
 		if (!onOwner() || busy || driver || idle.count() < 0)
@@ -331,7 +337,8 @@ namespace ladybyte::app {
 		if (phase >= Lifecycle::stopping)
 			return false;
 		if (mode == Execution::host) {
-			driver = platform::scheduleFrames([this, update] { return frame(update); });
+			driver = platform::scheduleFrames(
+				context, [this, update] { return frame(update); });
 			return driver != nullptr;
 		}
 		while (phase < Lifecycle::stopping) {

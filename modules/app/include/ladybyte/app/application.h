@@ -168,6 +168,7 @@ namespace ladybyte::app {
 	/// a copy of publisher().
 	class Application final {
 		const std::thread::id				 owner = std::this_thread::get_id();
+		platform::Context &context;
 		std::shared_ptr<EventQueue>			 queue;
 		std::optional<platform::EventWaiter>		 waiter;
 		std::unique_ptr<platform::FrameDriver> driver;
@@ -196,8 +197,9 @@ namespace ladybyte::app {
 		/// event dispatch and scheduled work.
 		using Update = std::function<void(core::f32)>;
 		/// @brief Create an uninitialized application on the calling thread.
+		/// @param context Borrowed platform session that outlives the application.
 		/// @param coalesce Merge compatible adjacent high-frequency events.
-		explicit Application(bool coalesce = false);
+		explicit Application(platform::Context &context, bool coalesce = false);
 		/// @brief Shut down without dispatching pending callbacks.
 		~Application();
 		/// @brief Enter initialization and enqueue ApplicationStarted.
@@ -334,6 +336,10 @@ namespace ladybyte::app {
 		/// @return True to continue. False indicates shutdown or a failed or
 		/// recursive frame.
 		bool frame(const Update &update = {}, Nanoseconds timeout = {});
+
+		/// @brief Run the continuous loop.
+		/// @return EXIT_SUCCESS after normal termination, EXIT_FAILURE otherwise.
+		int run();
 
 		/// @brief Start if needed and enter the requested execution mode.
 		/// @param mode Hosted execution registers callbacks and returns

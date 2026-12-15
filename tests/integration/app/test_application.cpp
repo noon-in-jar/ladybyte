@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <ladybyte/app/application.h>
 #include <thread>
 using namespace ladybyte::app;
@@ -6,7 +7,8 @@ using namespace std::chrono_literals;
 
 TEST_CASE("Headless windows synchronize input and lifecycle before routing",
 		  "[events]") {
-	Application app;
+	ladybyte::platform::Context platform;
+	Application app{platform};
 	REQUIRE(app.start());
 	auto a = app.open({.backend = WindowBackend::Headless});
 	auto b = app.open({.backend = WindowBackend::Headless});
@@ -49,7 +51,8 @@ TEST_CASE("Headless windows synchronize input and lifecycle before routing",
 TEST_CASE(
 	"Input routing recovers contacts, capture and disconnected controllers",
 	"[events]") {
-	Application app;
+	ladybyte::platform::Context platform;
+	Application app{platform};
 	REQUIRE(app.start());
 	CHECK_FALSE(app.start());
 	auto q	= app.publisher();
@@ -79,7 +82,8 @@ TEST_CASE(
 }
 TEST_CASE("Scheduled work and deferred publication drive idle frames",
 		  "[events]") {
-	Application app;
+	ladybyte::platform::Context platform;
+	Application app{platform};
 	REQUIRE(app.start());
 	auto q	 = app.publisher();
 	auto sub = app.events().subscribe<ApplicationStarted>([&](auto &) {
@@ -101,7 +105,8 @@ TEST_CASE("Scheduled work and deferred publication drive idle frames",
 	CHECK(app.lifecycle() == Lifecycle::terminated);
 }
 TEST_CASE("Headless close cancellation and capability reporting", "[events]") {
-	Application app;
+	ladybyte::platform::Context platform;
+	Application app{platform};
 	REQUIRE(app.start());
 	auto id = app.open({.backend = WindowBackend::Headless});
 	REQUIRE(app.features(id).closeCancellation);
@@ -120,8 +125,9 @@ TEST_CASE("Headless close cancellation and capability reporting", "[events]") {
 
 TEST_CASE("Repeated shutdown leaves producers with a closed queue",
 		  "[events]") {
+	ladybyte::platform::Context platform;
 	for (int i = 0; i < 50; ++i) {
-		auto app = std::make_unique<Application>();
+		auto app = std::make_unique<Application>(platform);
 		REQUIRE(app->start());
 		auto q = app->publisher();
 		for (int j = 0; j < 20; ++j) {
@@ -140,7 +146,8 @@ TEST_CASE("Repeated shutdown leaves producers with a closed queue",
 
 
 TEST_CASE("Continuous execution supplies elapsed time and drains quit", "[events]") {
-	Application app;
+	ladybyte::platform::Context platform;
+	Application app{platform};
 	REQUIRE(app.start());
 	REQUIRE(app.open({.backend = WindowBackend::Headless}));
 
@@ -153,4 +160,24 @@ TEST_CASE("Continuous execution supplies elapsed time and drains quit", "[events
 	}));
 	CHECK(frames == 2);
 	CHECK(app.lifecycle() == Lifecycle::terminated);
+}
+
+TEST_CASE("Application requires an initialized platform context", "[events]") {
+	ladybyte::platform::Context platform;
+	REQUIRE(platform.is_initialized());
+	ladybyte::platform::Context duplicate;
+	Application unavailable{duplicate};
+	CHECK_FALSE(unavailable.start());
+	CHECK(unavailable.run() == EXIT_FAILURE);
+	{
+		Application app{platform};
+		REQUIRE(app.start());
+		REQUIRE(app.open({.backend = WindowBackend::Headless}));
+	}
+	Application next{platform};
+	REQUIRE(next.schedule(Nanoseconds::zero(), [&] {
+		CHECK(next.publisher()->publish({ApplicationQuitRequested{}}) ==
+			  Publication::Published);
+	}));
+	CHECK(next.run() == EXIT_SUCCESS);
 }

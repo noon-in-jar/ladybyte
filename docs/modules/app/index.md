@@ -13,10 +13,12 @@ synchronizes window and input state, routes events through the filter,
 UI, application and game stages, and applies the close decision. App
 also routes synthetic recovery events after the event that triggered them.
 
-Create and drive the application on the UI thread. Worker threads can
+Create a `ladybyte::platform::Context` on the UI thread and pass it to
+`Application`. Keep the context alive until after the application is destroyed. Worker threads can
 publish owned events through a copy of `publisher()`. Use continuous
 execution for frame updates, event-driven execution for interruptible idle
-waits, and hosted execution for Android, iOS and Web host callbacks.
+waits, and hosted execution for Android, iOS and Web host callbacks. The
+no-argument `run()` runs continuously and returns a process exit status.
 
 ```{literalinclude} ../../../examples/platform/hello-application.cpp
 :language: cpp

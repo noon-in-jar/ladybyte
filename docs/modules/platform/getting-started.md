@@ -72,7 +72,8 @@ It returns success after normal termination.
 
 ## Collect events without App
 
-Declare the queue before the window, then call `window.open(config, queue, id)`
+Create a `platform::Context` and an event queue, then construct the window
+with `Window window{context}` and call `window.open(config, queue, id)`
 with a caller-assigned ID unique within that queue. The window borrows the queue
 until it closes. Keep the queue alive through teardown so it can receive the
 surface and window destruction events. Move events out with `queue.take()`.
@@ -83,6 +84,6 @@ Create, poll, present, handle close requests and destroy windows on the native
 UI thread. When a cancellable `WindowCloseRequested` arrives, call
 `window.resolveCloseRequest(true)` to close or pass `false` to keep the window.
 The queue-free `open(config)` supports a simple poll-until-close loop.
-For native waits, use one `EventWaiter` per queue on its owner thread and keep
+For native waits, use one `EventWaiter{context, queue}` per queue on its owner thread and keep
 the queue alive until the waiter is destroyed. Hosted programs use host
-callbacks through `scheduleFrames` and keep the returned registration alive.
+callbacks through `scheduleFrames(context, callback)` and keep the returned registration alive.

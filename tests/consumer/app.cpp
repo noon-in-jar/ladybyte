@@ -10,7 +10,8 @@ static_assert(std::is_same_v<ladybyte::app::Event, ladybyte::platform::Event>);
 
 int main() {
 	using namespace ladybyte::app;
-	Application app;
+	ladybyte::platform::Context platform;
+	Application app{platform};
 	if (!app.start() || !app.open({.backend = WindowBackend::Headless}) ||
 		app.publisher()->publish({ApplicationQuitRequested{}}) != Publication::Published)
 		return 1;

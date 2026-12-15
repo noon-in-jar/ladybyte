@@ -6,7 +6,8 @@ int main(int argc, char **argv) {
     using namespace ladybyte::app;
     const bool native = argc > 1 && std::string_view(argv[1]) == "--native";
     const auto backend = native ? WindowBackend::Automatic : WindowBackend::Headless;
-    Application app;
+    ladybyte::platform::Context platform;
+    Application app{platform};
     if (!app.start())
         return 1;
     const auto document = app.open({.title = "Document", .backend = backend});

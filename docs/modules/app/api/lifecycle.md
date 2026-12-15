@@ -19,7 +19,8 @@ A zero-timeout frame dispatches the startup event without waiting for input.
 
 ```cpp
 using namespace ladybyte::app;
-Application app;
+ladybyte::platform::Context platform;
+Application app{platform};
 if (!app.start() || !app.frame())
     return 1;
 return app.lifecycle() == Lifecycle::running ? 0 : 2;

@@ -20,7 +20,7 @@ clears matching device states. Recovery releases and contact cancellations
 reach listeners after the triggering event, with input already synchronized.
 
 Opening uses Core’s queue with Platform’s optional tail coalescer. Pass
-`Application(true)` to merge adjacent compatible mouse motion, scroll,
+`Application(context, true)` to merge adjacent compatible mouse motion, scroll,
 touch moves, logical resizes and framebuffer resizes. Identities, synthetic
 flag and payload type must match. Relative mode, scroll unit or contact ID
 must also match where applicable. Motion and scroll accumulate deltas.

@@ -2,13 +2,15 @@
 #include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <ladybyte/platform/window.h>
+#include <thread>
 #include <type_traits>
 
 using namespace ladybyte::platform;
 
 TEST_CASE("A closed window owns no backend") {
 	STATIC_REQUIRE_FALSE(std::is_copy_constructible_v<Window>);
-	Window window;
+	Context platform;
+	Window window{platform};
 	window.close();
 	window.close();
 	REQUIRE_FALSE(window.poll());
@@ -16,7 +18,8 @@ TEST_CASE("A closed window owns no backend") {
 }
 
 TEST_CASE("Invalid window settings fail before accessing a display") {
-	Window window;
+	Context platform;
+	Window window{platform};
 	REQUIRE_FALSE(window.open({.width = 0}));
 	REQUIRE_FALSE(window.open({.height = -1}));
 	REQUIRE_FALSE(window.open({.width = 32768}));
@@ -83,3 +86,55 @@ TEST_CASE("Window frame adapters describe native premultiplied ARGB bytes", "[wi
 		CHECK(pixels.row(0)[3] == std::byte{0x10});
 	}
 }
+
+TEST_CASE("Platform context reserves the process until destruction", "[platform]") {
+	STATIC_REQUIRE_FALSE(std::is_copy_constructible_v<Context>);
+	STATIC_REQUIRE_FALSE(std::is_copy_assignable_v<Context>);
+	STATIC_REQUIRE_FALSE(std::is_move_constructible_v<Context>);
+	STATIC_REQUIRE_FALSE(std::is_move_assignable_v<Context>);
+
+	{
+		Context platform;
+		REQUIRE(platform.is_initialized());
+		CHECK(platform.is_main_thread());
+		{
+			Context duplicate;
+			CHECK_FALSE(duplicate.is_initialized());
+			Window window{duplicate};
+			CHECK_FALSE(window.open({.backend = WindowBackend::Headless}));
+		}
+
+		bool workerIsMain = true;
+		bool workerInitialized = true;
+		bool workerOpened = true;
+		Window window{platform};
+		std::thread worker([&] {
+			workerIsMain = platform.is_main_thread();
+			Context duplicate;
+			workerInitialized = duplicate.is_initialized();
+			workerOpened = window.open({.backend = WindowBackend::Headless});
+		});
+		worker.join();
+		CHECK_FALSE(workerIsMain);
+		CHECK_FALSE(workerInitialized);
+		CHECK_FALSE(workerOpened);
+		CHECK(window.open({.backend = WindowBackend::Headless}));
+	}
+
+	Context next;
+	CHECK(next.is_initialized());
+}
+
+#if defined(__APPLE__)
+TEST_CASE("Apple platform startup requires the process main thread", "[platform]") {
+	bool initialized = true;
+	std::thread worker([&] {
+		Context platform;
+		initialized = platform.is_initialized();
+	});
+	worker.join();
+	CHECK_FALSE(initialized);
+	Context platform;
+	CHECK(platform.is_initialized());
+}
+#endif
