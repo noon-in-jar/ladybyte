@@ -36,6 +36,7 @@ namespace ladybyte::platform {
 		std::unordered_map<DisplayId, std::unique_ptr<Display>> displays;
 		std::map<DisplayId, WindowBackend> displayBackends;
 		std::map<WindowBackend, std::map<core::u64, DisplayId>> nativeDisplays;
+		std::optional<WindowBackend> displayAuthority;
 		std::vector<std::shared_ptr<detail::EventListener>> listeners;
 		WindowId											lastRegistration{};
 		u64													reportedDrops{};

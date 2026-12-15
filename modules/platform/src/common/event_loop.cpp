@@ -60,29 +60,71 @@ namespace ladybyte::platform {
 
 	void detail::LinuxConnection::publish(Payload payload, DeviceId device) {
 		if (owner)
-			owner->publishGlobal(std::move(payload), device);
+			owner->publishGlobal(std::move(payload), device, displayBackend());
 	}
 
 	void Context::registerDisplay(DisplayId id, WindowBackend backend) {
 		if (!id)
 			return;
+		events_->displayBackends.insert_or_assign(id, backend);
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+		if ((backend == WindowBackend::X11 || backend == WindowBackend::Wayland) &&
+			(!events_->displayAuthority || *events_->displayAuthority != backend))
+			return;
+#endif
 		if (!events_->displays.contains(id))
 			events_->displays.emplace(id, std::unique_ptr<Display>(new Display(id)));
-		events_->displayBackends.insert_or_assign(id, backend);
 	}
 
-	void Context::publishGlobal(Payload payload, DeviceId device) {
+	void Context::publishGlobal(Payload payload, DeviceId device,
+								std::optional<WindowBackend> source) {
+		bool publish = true;
 		if (const auto *connected = std::get_if<DisplayConnected>(&payload)) {
-			if (!events_->displays.contains(connected->display))
+			auto backend = source;
+			if (!backend) {
+				const auto found = events_->displayBackends.find(connected->display);
+				if (found != events_->displayBackends.end())
+					backend = found->second;
+			}
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			if (backend && (*backend == WindowBackend::X11 ||
+							*backend == WindowBackend::Wayland) &&
+				(!events_->displayAuthority ||
+				 *events_->displayAuthority != *backend))
+				publish = false;
+#endif
+			if (publish && !events_->displays.contains(connected->display))
 				events_->displays.emplace(
 					connected->display,
 					std::unique_ptr<Display>(new Display(connected->display)));
 		}
 		if (const auto *disconnected =
 				std::get_if<DisplayDisconnected>(&payload)) {
+			auto backend = source;
+			if (!backend) {
+				const auto found = events_->displayBackends.find(disconnected->display);
+				if (found != events_->displayBackends.end())
+					backend = found->second;
+			}
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			if (backend && (*backend == WindowBackend::X11 ||
+							*backend == WindowBackend::Wayland))
+				publish = events_->displayAuthority &&
+						  *events_->displayAuthority == *backend;
+#endif
 			events_->displays.erase(disconnected->display);
 			events_->displayBackends.erase(disconnected->display);
 		}
+		if (std::holds_alternative<DisplayConfigurationChanged>(payload) &&
+			source) {
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			if (*source == WindowBackend::X11 || *source == WindowBackend::Wayland)
+				publish = events_->displayAuthority &&
+						  *events_->displayAuthority == *source;
+#endif
+		}
+		if (!publish)
+			return;
 		events_->queue.publish({payload, {{}, device}});
 		for (auto it = events_->windows.begin(); it != events_->windows.end();
 			 ++it) {
@@ -97,45 +139,90 @@ namespace ladybyte::platform {
 	}
 
 	DisplayId Context::syncDisplays(WindowBackend backend, std::span<const core::u64> native,
-									core::u64 current, bool announceConnections) {
+									core::u64 current, bool announceConnections,
+									bool *succeeded) {
+		if (succeeded)
+			*succeeded = false;
 		if (!events_ || !is_main_thread())
 			return {};
-		auto group = events_->nativeDisplays.find(backend);
-		if (group == events_->nativeDisplays.end()) {
-			if (native.empty())
-				return {};
-			group = events_->nativeDisplays.try_emplace(backend).first;
-		}
-		auto &known = group->second;
-		for (auto it = known.begin(); it != known.end();) {
-			if (std::ranges::find(native, it->first) != native.end()) {
-				++it;
-				continue;
+		try {
+			auto group = events_->nativeDisplays.find(backend);
+			std::map<core::u64, DisplayId> staged =
+				group == events_->nativeDisplays.end() ? std::map<core::u64, DisplayId>{}
+															 : group->second;
+			std::vector<DisplayId> disconnected, connected;
+			for (auto it = staged.begin(); it != staged.end();) {
+				if (std::ranges::find(native, it->first) != native.end()) {
+					++it;
+					continue;
+				}
+				disconnected.push_back(it->second);
+				it = staged.erase(it);
 			}
-			const auto id = it->second;
-			it			  = known.erase(it);
-			publishGlobal(DisplayDisconnected{id});
-		}
-		for (const auto handle: native) {
-			if (known.contains(handle))
-				continue;
-			const auto id = detail::allocateIdentity<DisplayId>();
-			if (!id)
-				break;
-			const auto binding = known.emplace(handle, id).first;
-			try {
-				registerDisplay(id, backend);
-				if (announceConnections)
-					publishGlobal(DisplayConnected{id});
-			} catch (...) {
+			for (const auto handle: native) {
+				if (staged.contains(handle))
+					continue;
+				const auto id = detail::allocateIdentity<DisplayId>();
+				if (!id)
+					return {};
+				staged.emplace(handle, id);
+				connected.push_back(id);
+			}
+
+			auto stagedBackends = events_->displayBackends;
+			for (const auto id: disconnected)
+				stagedBackends.erase(id);
+			for (const auto id: connected)
+				stagedBackends.insert_or_assign(id, backend);
+
+			std::unordered_map<DisplayId, std::unique_ptr<Display>> stagedDisplays;
+			bool expose = true;
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			if (backend == WindowBackend::X11 || backend == WindowBackend::Wayland)
+				expose = events_->displayAuthority == backend;
+#endif
+			if (expose) {
+				for (const auto id: connected)
+					stagedDisplays.emplace(id,
+						std::unique_ptr<Display>(new Display(id)));
+				events_->displays.reserve(events_->displays.size() +
+										  stagedDisplays.size());
+			}
+
+			std::map<WindowBackend, std::map<core::u64, DisplayId>> stagedGroup;
+			if (group == events_->nativeDisplays.end())
+				stagedGroup.emplace(backend, std::move(staged));
+			if (group == events_->nativeDisplays.end())
+				events_->nativeDisplays.merge(stagedGroup);
+			else
+				group->second.swap(staged);
+			events_->displayBackends.swap(stagedBackends);
+			for (const auto id: disconnected)
 				events_->displays.erase(id);
-				events_->displayBackends.erase(id);
-				known.erase(binding);
-				throw;
+			events_->displays.merge(stagedDisplays);
+
+			if (announceConnections) {
+				for (const auto id: disconnected)
+					publishGlobal(DisplayDisconnected{id});
+				for (const auto id: connected)
+					publishGlobal(DisplayConnected{id});
 			}
+			const auto &known = events_->nativeDisplays.find(backend)->second;
+			const auto entry = known.find(current);
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			if ((backend == WindowBackend::X11 || backend == WindowBackend::Wayland) &&
+				(!events_->displayAuthority || *events_->displayAuthority != backend)) {
+				if (succeeded)
+					*succeeded = true;
+				return {};
+			}
+#endif
+			if (succeeded)
+				*succeeded = true;
+			return entry == known.end() ? DisplayId{} : entry->second;
+		} catch (...) {
+			return {};
 		}
-		const auto entry = known.find(current);
-		return entry == known.end() ? DisplayId{} : entry->second;
 	}
 
 	const Display *Context::findDisplay(DisplayId id) const noexcept {
@@ -147,6 +234,47 @@ namespace ladybyte::platform {
 
 	bool Context::hasDisplay(DisplayId id) const noexcept {
 		return findDisplay(id) != nullptr;
+	}
+
+	bool Context::refreshDisplayAuthority() noexcept {
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+		try {
+			const auto source = detail::preferredDisplaySource(
+				wayland && wayland->displayEnumerationAvailable(),
+				x11 && x11->displayEnumerationAvailable());
+			std::optional<WindowBackend> next;
+			if (source == detail::LinuxDisplaySource::Wayland)
+				next = WindowBackend::Wayland;
+			else if (source == detail::LinuxDisplaySource::X11)
+				next = WindowBackend::X11;
+			if (events_->displayAuthority != next) {
+				if (events_->displayAuthority) {
+					const auto previous = *events_->displayAuthority;
+					for (auto it = events_->displays.begin();
+						 it != events_->displays.end();) {
+						const auto id = it->first;
+						const auto backend = events_->displayBackends.find(id);
+						++it;
+						if (backend != events_->displayBackends.end() &&
+							backend->second == previous)
+							publishGlobal(DisplayDisconnected{id}, {}, previous);
+					}
+				}
+				events_->displayAuthority = next;
+			}
+			if (next) {
+				for (const auto &[id, backend] : events_->displayBackends) {
+					if (backend != *next || events_->displays.contains(id))
+						continue;
+					registerDisplay(id, backend);
+					publishGlobal(DisplayConnected{id}, {}, backend);
+				}
+			}
+		} catch (...) {
+			return false;
+		}
+#endif
+		return true;
 	}
 
 	bool Context::refreshDisplaySnapshot() noexcept {
@@ -164,21 +292,34 @@ namespace ladybyte::platform {
 								 reinterpret_cast<LPARAM>(&collection)) ||
 				collection.failed)
 				return false;
-			(void)syncDisplays(WindowBackend::Win32, collection.monitors, 0);
+			bool synchronized{};
+			(void)syncDisplays(WindowBackend::Win32, collection.monitors, 0, true,
+							   &synchronized);
+			if (!synchronized)
+				return false;
 #elif defined(LADYBYTE_MACOS)
 			const auto native = detail::desktopDisplays();
-			(void)syncDisplays(WindowBackend::Cocoa, native, 0);
+			bool synchronized{};
+			(void)syncDisplays(WindowBackend::Cocoa, native, 0, true, &synchronized);
+			if (!synchronized)
+				return false;
 #elif defined(LADYBYTE_IOS)
 			const auto native = detail::hostedDisplays();
-			(void)syncDisplays(WindowBackend::UIKit, native, 0);
+			bool synchronized{};
+			(void)syncDisplays(WindowBackend::UIKit, native, 0, true, &synchronized);
+			if (!synchronized)
+				return false;
 #elif defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
 			// Collect through the Context guard so enumeration cannot start a
 			// nested native read while another operation is collecting events.
 			if (events_->collecting || events_->dispatching ||
 				pollEvents() != EventLoopResult::Succeeded)
 				return false;
-			return (wayland && wayland->displayEnumerationAvailable()) ||
-				   (x11 && x11->displayEnumerationAvailable());
+			if (events_->displayAuthority == WindowBackend::Wayland && wayland)
+				return wayland->refreshDisplaySnapshot();
+			if (events_->displayAuthority == WindowBackend::X11 && x11)
+				return x11->refreshDisplaySnapshot();
+			return false;
 #elif defined(LADYBYTE_HEADLESS_ONLY)
 			return true;
 #else
@@ -209,19 +350,22 @@ namespace ladybyte::platform {
 #endif
 			return {DisplayEnumerationStatus::Unsupported, {}};
 		}
-		if (!refreshDisplaySnapshot())
+		bool useCurrentSnapshot = false;
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+		// Display lifecycle payloads are queued only after their registry changes
+		// have been applied. Subscribers can read that synchronized snapshot
+		// without trying to collect native events recursively.
+		useCurrentSnapshot = events_->dispatching;
+#endif
+		if (!useCurrentSnapshot && !refreshDisplaySnapshot())
 			return {DisplayEnumerationStatus::Failed, {}};
 		DisplayEnumeration result{DisplayEnumerationStatus::Succeeded, {}};
 		try {
 #if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
-			const auto source = detail::preferredDisplaySource(
-				wayland && wayland->displayEnumerationAvailable(),
-				x11 && x11->displayEnumerationAvailable());
-			const auto backend = source == detail::LinuxDisplaySource::Wayland
-								 ? WindowBackend::Wayland
-								 : WindowBackend::X11;
+			const auto backend = events_->displayAuthority.value_or(
+				WindowBackend::Automatic);
 			result.displays.reserve(events_->displayBackends.size());
-			if (source != detail::LinuxDisplaySource::None) {
+			if (events_->displayAuthority) {
 				for (const auto &[id, source] : events_->displayBackends)
 					if (source == backend && events_->displays.contains(id))
 						result.displays.push_back(id);
@@ -298,9 +442,15 @@ namespace ladybyte::platform {
 #endif
 		bool healthy = true;
 #if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
-		if (x11 && !x11->poll())
+		const bool x11Healthy = !x11 || x11->poll();
+		const bool waylandHealthy = !wayland || wayland->poll();
+		if (!refreshDisplayAuthority())
 			healthy = false;
-		if (wayland && !wayland->poll())
+		if (events_->displayAuthority == WindowBackend::X11)
+			healthy = healthy && x11Healthy;
+		else if (events_->displayAuthority == WindowBackend::Wayland)
+			healthy = healthy && waylandHealthy;
+		else if ((x11 || wayland) && !x11Healthy && !waylandHealthy)
 			healthy = false;
 #endif
 

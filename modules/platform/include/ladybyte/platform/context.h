@@ -4,6 +4,7 @@
 #include <ladybyte/platform/display.h>
 #include <ladybyte/platform/event_loop.h>
 #include <memory>
+#include <optional>
 #include <span>
 #include <thread>
 
@@ -196,12 +197,15 @@ namespace ladybyte::platform {
 		std::unique_ptr<EventRuntime> events_;
 		EventLoopResult				  waitForEvents(Nanoseconds timeout);
 		void						  applyEvent(const Event &event);
-		void publishGlobal(Payload payload, DeviceId device = {});
+		void publishGlobal(Payload payload, DeviceId device = {},
+					   std::optional<WindowBackend> source = {});
 		bool refreshDisplaySnapshot() noexcept;
+		bool refreshDisplayAuthority() noexcept;
 		void notifyDisplayConfigurationChanged() noexcept;
 		void registerDisplay(DisplayId id, WindowBackend backend);
 		DisplayId syncDisplays(WindowBackend backend, std::span<const core::u64> native,
-							   core::u64 current, bool announceConnections = true);
+							   core::u64 current, bool announceConnections = true,
+							   bool *succeeded = nullptr);
 		bool isGlobalSource(const detail::Surface &source) const noexcept;
 		void refresh_capabilities() noexcept;
 		void connect_wayland() noexcept;

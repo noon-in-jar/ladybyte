@@ -109,6 +109,7 @@ namespace ladybyte::platform {
 		if (const auto *display = std::getenv("DISPLAY"); display && *display)
 			connect_x11();
 #endif
+		(void)refreshDisplayAuthority();
 		refresh_capabilities();
 	}
 

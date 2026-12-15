@@ -16,6 +16,7 @@ namespace ladybyte::platform::detail {
 	struct LinuxConnection {
 		virtual ~LinuxConnection() = default;
 		virtual void describe_capabilities(CapabilityRegistry &registry) const noexcept = 0;
+		virtual WindowBackend displayBackend() const noexcept = 0;
 		void observe(Context &context) {
 			owner = &context;
 			observed();
@@ -27,6 +28,8 @@ namespace ladybyte::platform::detail {
 		// Pair with successful preparation even on timeout or interruption.
 		virtual bool finish(short readiness) = 0;
 		virtual bool dispatch() = 0;
+		virtual bool displayEnumerationAvailable() const noexcept = 0;
+		virtual bool refreshDisplaySnapshot() noexcept = 0;
 
 		bool poll();
 
@@ -37,11 +40,13 @@ namespace ladybyte::platform::detail {
 			if (owner)
 				owner->registerDisplay(id, backend);
 		}
-		virtual bool displayEnumerationAvailable() const noexcept = 0;
-		void syncDisplays(WindowBackend backend, std::span<const core::u64> keys,
-						  bool announceConnections = true) {
+		bool syncDisplays(WindowBackend backend, std::span<const core::u64> keys,
+					  bool announceConnections = true) {
+			bool succeeded{};
 			if (owner)
-				owner->syncDisplays(backend, keys, 0, announceConnections);
+				owner->syncDisplays(backend, keys, 0, announceConnections,
+									&succeeded);
+			return succeeded;
 		}
 		void publish(Payload payload, DeviceId device = {});
 		void capabilities_changed() const noexcept {

@@ -29,6 +29,9 @@ namespace ladybyte::platform::detail {
 	struct XSurface;
 
 	struct XConnection final : LinuxConnection {
+		WindowBackend displayBackend() const noexcept override {
+			return WindowBackend::X11;
+		}
 		::Display					  *display{};
 		std::map<::Window, XSurface *> windows;
 		XIM							   inputMethod{};
@@ -62,6 +65,9 @@ namespace ladybyte::platform::detail {
 		bool lost{};
 		bool displayEnumerationAvailable() const noexcept override {
 			return !lost && display;
+		}
+		bool refreshDisplaySnapshot() noexcept override {
+			return refreshMonitors();
 		}
 
 		void observed() override {
@@ -107,12 +113,15 @@ namespace ladybyte::platform::detail {
 #endif
 			return true;
 		}
-		bool refreshMonitors(bool announce = true) {
-			std::vector<core::u64> monitors;
-			if (!enumerateMonitors(monitors))
+		bool refreshMonitors(bool announce = true) noexcept {
+			try {
+				std::vector<core::u64> monitors;
+				if (!enumerateMonitors(monitors))
+					return false;
+				return syncDisplays(WindowBackend::X11, monitors, announce);
+			} catch (...) {
 				return false;
-			syncDisplays(WindowBackend::X11, monitors, announce);
-			return true;
+			}
 		}
 
 		~XConnection() override {

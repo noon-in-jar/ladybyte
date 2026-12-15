@@ -16,6 +16,9 @@ namespace ladybyte::platform::detail {
 	struct WaylandSurface;
 
 	struct WaylandConnection final : LinuxConnection {
+		WindowBackend displayBackend() const noexcept override {
+			return WindowBackend::Wayland;
+		}
 		wl_display			 *display{};
 		wl_registry			 *registry{};
 		wl_compositor		 *compositor{};
@@ -61,6 +64,9 @@ namespace ladybyte::platform::detail {
 		void		updateOutput(const Output &output);
 		bool displayEnumerationAvailable() const noexcept override {
 			return !lost && display && registry;
+		}
+		bool refreshDisplaySnapshot() noexcept override {
+			return displayEnumerationAvailable();
 		}
 		void		observed() override {
 			for (const auto &[name, output]: outputs)

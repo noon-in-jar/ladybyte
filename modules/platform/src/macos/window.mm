@@ -523,7 +523,6 @@ namespace ladybyte::platform::detail {
 							 queue:nil
 						usingBlock:^(NSNotification *) {
 						  displayChanged();
-						  sink->publish({DisplayConfigurationChanged{}});
 						}];
 			return observers;
 		}

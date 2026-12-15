@@ -265,3 +265,37 @@ TEST_CASE("Display enumeration returns a deduplicated live identity snapshot",
 	REQUIRE(repeated.status == DisplayEnumerationStatus::Succeeded);
 	CHECK(repeated.displays == snapshot.displays);
 }
+
+TEST_CASE("Display enumeration from a lifecycle subscriber uses the current snapshot",
+		  "[platform][display][events]") {
+	struct Capture {
+		Context *context{};
+		bool called{};
+		DisplayEnumerationStatus status{DisplayEnumerationStatus::Failed};
+	};
+	const auto callback = [](const Event &event, void *data) {
+		if (!event.is<DisplayConnected>())
+			return;
+		auto &capture = *static_cast<Capture *>(data);
+		capture.called = true;
+		capture.status = capture.context->enumerateDisplays().status;
+	};
+
+	Context context;
+	REQUIRE(context.is_initialized());
+	Capture capture{&context};
+	auto subscription = context.subscribeEvents({}, callback, &capture);
+	REQUIRE(subscription.valid());
+	REQUIRE(context.setEventDispatchMode(EventDispatchMode::Callback) ==
+			EventLoopResult::Succeeded);
+	detail::Headless mock;
+	mock.owner = &context;
+	const std::array<ladybyte::core::u64, 1> key{91};
+	REQUIRE(mock.syncDisplays(key, key.front()));
+	REQUIRE(context.dispatchEvents() > 0);
+	CHECK(capture.called);
+	const auto expected = context.supports(PlatformCapability::MonitorEnumeration)
+						  ? DisplayEnumerationStatus::Succeeded
+						  : DisplayEnumerationStatus::Unsupported;
+	CHECK(capture.status == expected);
+}
