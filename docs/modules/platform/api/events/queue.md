@@ -15,6 +15,7 @@ storage and any batches still using it. See `Publication` in the
 {ref}`Core event declarations <events-and-application-loops>`
 for success, merge, capacity, shutdown and allocation outcomes. A blocking
 wait can also return after an explicit wake; re-check the queue.
+`WakeTarget` is the Core interface for signaling a native wait bridge.
 
 Avoid draining an application’s queue externally because Application
 synchronizes state as it consumes the queued events.

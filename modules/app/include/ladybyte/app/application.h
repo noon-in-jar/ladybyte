@@ -7,6 +7,7 @@
 #include <ladybyte/core/types.h>
 #include <ladybyte/platform/execution.h>
 #include <thread>
+/// @brief Application lifecycle, event routing and input state.
 namespace ladybyte::app {
 	/// @brief Application phases independent of focus and surface availability.
 	enum class Lifecycle {

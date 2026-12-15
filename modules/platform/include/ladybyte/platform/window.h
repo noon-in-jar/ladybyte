@@ -310,14 +310,24 @@ namespace ladybyte::platform {
 		/// @brief Open with a borrowed event sink and a caller-assigned window ID.
 		/// @pre The queue outlives the open window, including close/destruction.
 		/// @note The owner thread must resolve cancellable close requests.
-		[[nodiscard]] bool open(const WindowConfig &, EventQueue &, WindowId);
+		/// @param config Settings copied or consumed during this call.
+		/// @param sink Borrowed queue receiving native and window lifetime events.
+		/// @param id Caller-assigned identity written to each event.
+		/// @return True if the window opened and attached to the queue.
+		[[nodiscard]] bool open(const WindowConfig &config, EventQueue &sink, WindowId id);
 		/// @brief Query currently available features.
+		/// @return Live capability flags, or empty flags for a closed window.
 		PlatformCapabilities features() const;
 		/// @brief Register a weak redraw callback if the current slot is free.
-		bool onRedraw(std::weak_ptr<std::function<void()>>);
+		/// @param callback Weak reference to a caller-owned callback.
+		/// @return True when an open window accepted the registration.
+		bool onRedraw(std::weak_ptr<std::function<void()>> callback);
 		/// @brief Request native text keyboard visibility.
-		bool keyboardVisible(bool);
+		/// @param visible Whether to show or hide the keyboard.
+		/// @return True if the backend accepted the request.
+		bool keyboardVisible(bool visible);
 		/// @brief Apply the owner's decision on a cancellable close request.
+		/// @param accept True to close the window, false to keep it open.
 		void resolveCloseRequest(bool accept);
 
 	  private:

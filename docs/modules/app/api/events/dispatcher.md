@@ -4,7 +4,9 @@
 App · `ladybyte::app` · link `ladybyte::app`
 ```
 
-App uses the [Core dispatcher and handles](../../../events.md). Callbacks receive the Core dispatch context. See {ref}`Core event declarations <events-and-application-loops>` for details.
+App uses the [Core dispatcher and handles](../../../events.md). Callbacks receive
+a `DispatchContext`, and the returned `Subscription` keeps the callback
+registered. Both types are defined in {ref}`Core <events-and-application-loops>`.
 
 A typed callback accepts the payload by const reference, optionally followed
 by `DispatchContext &`. Use the default `Event` template argument when you
