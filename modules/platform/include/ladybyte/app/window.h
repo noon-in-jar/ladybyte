@@ -3,9 +3,9 @@
 #pragma once
 
 #include <bit>
+#include <ladybyte/app/events.h>
 #include <ladybyte/core/types.h>
 #include <ladybyte/graphics/pixel_buffer.h>
-#include <ladybyte/app/events.h>
 #include <memory>
 #include <span>
 #include <string>
@@ -20,6 +20,7 @@ namespace ladybyte::app {
 		/// @brief Red, green, blue and straight alpha bytes in memory order.
 		rgba8
 	};
+
 	/// @brief Outcome of submitting one frame to a window.
 	enum class Presentation {
 		/// @brief The backend accepted the frame.
@@ -35,6 +36,7 @@ namespace ladybyte::app {
 		/// @brief The backend failed to submit the frame.
 		failed
 	};
+
 	/// Native-endian premultiplied 0xAARRGGBB or straight RGBA bytes, top row
 	/// first.
 	struct PixelBuffer {
@@ -48,6 +50,7 @@ namespace ladybyte::app {
 		core::ByteView bytes;
 		/// @brief Channel encoding shared by all pixels.
 		PixelFormat format{};
+
 		/// @brief Borrow the same bytes and stride as a top-left graphics view.
 		/// @note The view retains final-row padding and uses the caller's
 		/// storage. Its lifetime and invalidation rules are the same as those
@@ -56,17 +59,19 @@ namespace ladybyte::app {
 		/// @pre valid() is true.
 		[[nodiscard]] graphics::PixelBuffer pixel_buffer() const noexcept {
 			const auto packed = format == PixelFormat::argb32Premultiplied;
-			const auto storage = packed
-				? (std::endian::native == std::endian::little
-					? graphics::PixelFormat::BGRA8 : graphics::PixelFormat::ARGB8)
-				: graphics::PixelFormat::RGBA8;
+			const auto storage =
+				packed ? (std::endian::native == std::endian::little
+							  ? graphics::PixelFormat::BGRA8
+							  : graphics::PixelFormat::ARGB8)
+					   : graphics::PixelFormat::RGBA8;
 			return {{static_cast<std::uint32_t>(width),
 					 static_cast<std::uint32_t>(height),
 					 static_cast<std::size_t>(stride), storage,
 					 graphics::ColorSpace::Unknown,
 					 packed ? graphics::AlphaMode::Premultiplied
 							: graphics::AlphaMode::Straight,
-					 graphics::Origin::TopLeft}, bytes};
+					 graphics::Origin::TopLeft},
+					bytes};
 		}
 
 		/// @brief Check format, row size, capacity and positive dimensions up
@@ -78,7 +83,8 @@ namespace ladybyte::app {
 				   height <= 32767 && stride > 0 &&
 				   stride <= 268435456 / height &&
 				   bytes.size() >= core::Size(stride) * height &&
-				   pixel_buffer().validate() == graphics::PixelBufferError::Valid;
+				   pixel_buffer().validate() ==
+					   graphics::PixelBufferError::Valid;
 		}
 	};
 
@@ -156,6 +162,7 @@ namespace ladybyte::app {
 		/// @brief Can request browser actions during a user gesture.
 		bool gestureActions{};
 	};
+
 	/// @brief Query compiled support. Automatic and unavailable backends return
 	/// empty capabilities. Use Application::features() for live support.
 	PlatformCapabilities capabilities(WindowBackend backend);

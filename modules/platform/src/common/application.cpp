@@ -13,7 +13,7 @@ namespace ladybyte::app {
 		if (!onOwner() || phase != Lifecycle::running || !windows.contains(id))
 			return Presentation::unavailable;
 		auto s = window(id);
-		if (!s || !s->surface || s->minimized || !visible_)
+		if (!s || !s->is_visible())
 			return Presentation::unavailable;
 		return windows.at(id).present(p);
 	}
@@ -128,12 +128,27 @@ namespace ladybyte::app {
 			active_ = true;
 		if (e.get<ApplicationDeactivated>())
 			active_ = false;
-		if (e.get<ApplicationEnteredBackground>())
-			visible_ = false;
-		if (e.get<ApplicationEnteredForeground>())
-			visible_ = true;
-		if (auto p = e.get<WindowCreated>())
-			states[e.metadata.window] = {p->width, p->height, p->width, p->height};
+		if (e.is<ApplicationEnteredBackground>() ||
+			e.is<ApplicationEnteredForeground>()) {
+			visible_ = e.is<ApplicationEnteredForeground>();
+			for (auto &entry : states)
+				entry.second.foreground = visible_;
+		}
+		if (auto p = e.get<WindowCreated>()) {
+			const auto backend = this->backend(e.metadata.window);
+			const bool decorated = backend == WindowBackend::Win32 ||
+								   backend == WindowBackend::Cocoa ||
+								   backend == WindowBackend::X11;
+			states[e.metadata.window] = {
+				.width = p->width,
+				.height = p->height,
+				.pixelWidth = p->width,
+				.pixelHeight = p->height,
+				.foreground = visible_,
+				.resizable = decorated || backend == WindowBackend::Wayland,
+				.decorated = decorated,
+			};
+		}
 		if (e.get<WindowDestroyed>())
 			states.erase(e.metadata.window);
 		if (auto it = states.find(e.metadata.window); it != states.end()) {
