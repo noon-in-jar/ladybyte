@@ -210,6 +210,14 @@ namespace ladybyte::platform::detail {
 	installDesktopEvents(EventQueue			  &queue,
 						 std::function<void()> displayChanged);
 #endif
+#ifdef LADYBYTE_WINDOWS
+	std::shared_ptr<void>
+	installDisplayNotifications(std::function<void()> onChange);
+#endif
+#ifdef LADYBYTE_IOS
+	std::shared_ptr<void>
+	installHostedDisplayNotifications(std::function<void()> onChange);
+#endif
 	/// @brief Simulate a window without a graphical connection.
 	struct Headless final : Surface {
 		/// @brief Owned bytes of the most recently presented frame.

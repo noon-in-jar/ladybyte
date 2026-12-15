@@ -171,6 +171,9 @@ namespace ladybyte::platform {
 #else
 		describe_native(registry);
 #endif
+#if defined(LADYBYTE_WINDOWS) || defined(LADYBYTE_MACOS) || defined(LADYBYTE_IOS)
+		registry.add({C::MonitorHotplug}, S::Partial);
+#endif
 #ifdef LADYBYTE_X11
 		registry.add(
 			{C::WindowMaximization, C::WindowFullscreen, C::AlwaysOnTop},
@@ -212,6 +215,8 @@ namespace ladybyte::platform {
 			wayland->describe_capabilities(registry);
 		if (x11)
 			x11->describe_capabilities(registry);
+		if (events_ && events_->nativeEvents)
+			registry.add({C::MonitorHotplug}, S::Partial);
 		capabilitySnapshot = registry.snapshot;
 	}
 
@@ -230,20 +235,9 @@ namespace ladybyte::platform {
 			type == Type::DisplayConfigurationChanged)
 			return bool(events_->nativeEvents);
 #endif
-		if (type == Type::DisplayConnected || type == Type::DisplayDisconnected) {
-			if (supports(Capability::MonitorHotplug))
-				return true;
-			for (const auto &[id, window]: events_->windows) {
-				const auto backend = window->backend();
-				if (backend == WindowBackend::Win32 ||
-					backend == WindowBackend::Cocoa || backend == WindowBackend::UIKit ||
-					backend == WindowBackend::X11)
-					return true;
-			}
-			return x11 != nullptr ||
-				   events_->nativeDisplays.contains(WindowBackend::Cocoa);
-		}
-		if (type == Type::DisplayConfigurationChanged &&
+		if ((type == Type::DisplayConnected ||
+			 type == Type::DisplayDisconnected ||
+			 type == Type::DisplayConfigurationChanged) &&
 			supports(Capability::MonitorHotplug))
 			return true;
 
@@ -355,8 +349,7 @@ namespace ladybyte::platform {
 						return true;
 					break;
 				case Type::DisplayConfigurationChanged:
-					if (backend == WindowBackend::Win32 ||
-						backend == WindowBackend::Android ||
+					if (backend == WindowBackend::Android ||
 						backend == WindowBackend::Web)
 						return true;
 					break;

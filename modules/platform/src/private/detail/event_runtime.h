@@ -34,6 +34,7 @@ namespace ladybyte::platform {
 		std::shared_ptr<void>			nativeEvents;
 		std::map<WindowId, Window *>	windows;
 		std::unordered_map<DisplayId, std::unique_ptr<Display>> displays;
+		std::map<DisplayId, WindowBackend> displayBackends;
 		std::map<WindowBackend, std::map<core::u64, DisplayId>> nativeDisplays;
 		std::vector<std::shared_ptr<detail::EventListener>> listeners;
 		WindowId											lastRegistration{};
@@ -41,5 +42,6 @@ namespace ladybyte::platform {
 		EventDispatchMode mode{EventDispatchMode::Manual};
 		bool			  dispatching{};
 		bool			  collecting{};
+		bool			  refreshingDisplays{};
 	};
 } // namespace ladybyte::platform

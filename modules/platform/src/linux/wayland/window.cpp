@@ -59,9 +59,12 @@ namespace ladybyte::platform::detail {
 		void		bindOutput(uint32_t name, uint32_t version);
 		void		removeOutput(uint32_t name);
 		void		updateOutput(const Output &output);
+		bool displayEnumerationAvailable() const noexcept override {
+			return !lost && display && registry;
+		}
 		void		observed() override {
 			for (const auto &[name, output]: outputs)
-				registerDisplay(output->id);
+				registerDisplay(output->id, WindowBackend::Wayland);
 		}
 		bool		flush();
 		bool		disconnect();
@@ -449,8 +452,10 @@ namespace ladybyte::platform::detail {
 		output->id	  = allocateIdentity<DisplayId>();
 		const auto id = output->id;
 		outputs.emplace(name, std::move(output));
-		if (id)
+		if (id) {
+			registerDisplay(id, WindowBackend::Wayland);
 			publish(DisplayConnected{id});
+		}
 	}
 
 	void WaylandConnection::removeOutput(uint32_t name) {

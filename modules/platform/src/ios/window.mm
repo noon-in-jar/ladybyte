@@ -151,8 +151,8 @@ using namespace ladybyte::platform;
 	if ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification])
 		_target->emit(ApplicationLowMemory{});
 	if ([note.name isEqual:UIScreenDidConnectNotification] ||
-		[note.name isEqual:UIScreenDidDisconnectNotification]) {
-		_target->emit(DisplayConfigurationChanged{});
+		[note.name isEqual:UIScreenDidDisconnectNotification] ||
+		[note.name isEqual:UIScreenModeDidChangeNotification]) {
 		[self safeAreaInsetsDidChange];
 	}
 }
@@ -165,6 +165,57 @@ namespace ladybyte::platform::detail {
 			displays.push_back(
 				reinterpret_cast<uintptr_t>((__bridge void *)screen));
 		return displays;
+	}
+
+	std::shared_ptr<void>
+	installHostedDisplayNotifications(std::function<void()> onChange) {
+		struct State {
+			std::atomic_bool active{true};
+			std::function<void()> callback;
+			std::vector<id> tokens;
+			~State() {
+				active.store(false, std::memory_order_release);
+				for (id token : tokens)
+					[NSNotificationCenter.defaultCenter removeObserver:token];
+			}
+		};
+		try {
+			auto state = std::make_shared<State>();
+			state->callback = std::move(onChange);
+			const std::weak_ptr<State> weak = state;
+			for (NSNotificationName name in @[
+					 UIScreenDidConnectNotification,
+					 UIScreenDidDisconnectNotification,
+					 UIScreenModeDidChangeNotification]) {
+				id token = [NSNotificationCenter.defaultCenter
+					addObserverForName:name
+							object:nil
+							 queue:nil
+						usingBlock:^(NSNotification *) {
+						auto invoke = ^{
+							auto locked = weak.lock();
+							if (locked && locked->active.load(
+											  std::memory_order_acquire))
+								locked->callback();
+						};
+						if (NSThread.isMainThread)
+							invoke();
+						else
+							dispatch_async(dispatch_get_main_queue(), invoke);
+					}];
+				if (!token)
+					return {};
+				try {
+					state->tokens.push_back(token);
+				} catch (...) {
+					[NSNotificationCenter.defaultCenter removeObserver:token];
+					throw;
+				}
+			}
+			return state;
+		} catch (...) {
+			return {};
+		}
 	}
 }
 
@@ -282,7 +333,8 @@ namespace ladybyte::platform::detail {
 						 UIApplicationWillEnterForegroundNotification,
 						 UIApplicationDidReceiveMemoryWarningNotification,
 						 UIScreenDidConnectNotification,
-						 UIScreenDidDisconnectNotification
+						 UIScreenDidDisconnectNotification,
+						 UIScreenModeDidChangeNotification
 					 ])
 					[NSNotificationCenter.defaultCenter
 						addObserver:view

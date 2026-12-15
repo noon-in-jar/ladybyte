@@ -4,6 +4,14 @@
 #include <ladybyte/platform/context.h>
 
 namespace ladybyte::platform::detail {
+	enum class LinuxDisplaySource { None, Wayland, X11 };
+	constexpr LinuxDisplaySource preferredDisplaySource(bool waylandAvailable,
+													 bool x11Available) noexcept {
+		return waylandAvailable ? LinuxDisplaySource::Wayland
+								 : x11Available ? LinuxDisplaySource::X11
+												 : LinuxDisplaySource::None;
+	}
+
 	// One native event stream, shared by every surface on this connection.
 	struct LinuxConnection {
 		virtual ~LinuxConnection() = default;
@@ -25,10 +33,11 @@ namespace ladybyte::platform::detail {
 	  protected:
 		virtual void observed() {
 		}
-		void registerDisplay(DisplayId id) {
+		void registerDisplay(DisplayId id, WindowBackend backend) {
 			if (owner)
-				owner->registerDisplay(id);
+				owner->registerDisplay(id, backend);
 		}
+		virtual bool displayEnumerationAvailable() const noexcept = 0;
 		void syncDisplays(WindowBackend backend, std::span<const core::u64> keys,
 						  bool announceConnections = true) {
 			if (owner)

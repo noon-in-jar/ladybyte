@@ -68,9 +68,21 @@ namespace ladybyte::platform {
 #ifdef LADYBYTE_MACOS
 			events_->nativeEvents =
 				detail::installDesktopEvents(events_->queue, [this] {
-					if (events_->nativeDisplays.contains(WindowBackend::Cocoa))
-						syncDisplays(WindowBackend::Cocoa,
-									 detail::desktopDisplays(), 0);
+					if (refreshDisplaySnapshot())
+						notifyDisplayConfigurationChanged();
+				});
+#endif
+#ifdef LADYBYTE_WINDOWS
+			events_->nativeEvents = detail::installDisplayNotifications([this] {
+				if (refreshDisplaySnapshot())
+					notifyDisplayConfigurationChanged();
+			});
+#endif
+#ifdef LADYBYTE_IOS
+			events_->nativeEvents =
+				detail::installHostedDisplayNotifications([this] {
+					if (refreshDisplaySnapshot())
+						notifyDisplayConfigurationChanged();
 				});
 #endif
 		} catch (const std::bad_alloc &) {
@@ -82,6 +94,11 @@ namespace ladybyte::platform {
 			active.clear(std::memory_order_release);
 			return;
 		}
+		// Install observers before the initial snapshot so notifications queued
+		// during startup are reconciled against the same identity registry.
+#if defined(LADYBYTE_MACOS) || defined(LADYBYTE_WINDOWS) || defined(LADYBYTE_IOS)
+		(void)refreshDisplaySnapshot();
+#endif
 		// A missing display must still permit use of the in-memory backend.
 #ifdef LADYBYTE_WAYLAND
 		if (std::getenv("WAYLAND_SOCKET") || std::getenv("WAYLAND_DISPLAY") ||
@@ -136,10 +153,10 @@ namespace ladybyte::platform {
 			core::diagnostics::panic("Platform context destroyed off its main thread");
 		if (resources)
 			core::diagnostics::panic("Platform context destroyed with live native resources");
+		events_->nativeEvents.reset();
 #ifdef LADYBYTE_WINDOWS
 		detail::shutdownBackend();
 #endif
-		events_->nativeEvents.reset();
 		events_->queue.setWakeTarget({});
 		events_->queue.shutdown();
 		events_.reset();

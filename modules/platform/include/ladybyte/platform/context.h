@@ -198,7 +198,8 @@ namespace ladybyte::platform {
 		void						  applyEvent(const Event &event);
 		void publishGlobal(Payload payload, DeviceId device = {});
 		bool refreshDisplaySnapshot() noexcept;
-		void registerDisplay(DisplayId id);
+		void notifyDisplayConfigurationChanged() noexcept;
+		void registerDisplay(DisplayId id, WindowBackend backend);
 		DisplayId syncDisplays(WindowBackend backend, std::span<const core::u64> native,
 							   core::u64 current, bool announceConnections = true);
 		bool isGlobalSource(const detail::Surface &source) const noexcept;

@@ -76,9 +76,19 @@ and for calls from outside the platform thread.
 ```
 
 Enumeration returns identities only. Native window handles are never exposed.
+The observer belongs to `Context`, so the initial snapshot and subsequent
+connection, disconnection, and configuration events do not require a
+`Window` or `Application`. Native callbacks update the shared display registry
+first and publish lifecycle events through the Context event queue. Observer
+tokens and native windows are released when the Context is destroyed.
 Windows and macOS enumerate the host display list, iOS enumerates UIKit
 screens, X11 uses RandR monitor objects when available and falls back to X
-screens, and Wayland uses announced `wl_output` objects. Web, Android, and
-headless sessions report `Unsupported`. Call on the platform thread. Refreshes
+screens, and Wayland uses announced `wl_output` objects. When both Linux
+connections are active, Wayland is authoritative; X11 is used only when its
+Wayland connection is unavailable. This avoids returning duplicate physical
+displays through XWayland. Web and Android sessions report `Unsupported`.
+Headless-only builds return `Succeeded` with an empty list. A native build
+without an active display connection reports `Unsupported`. Call on the
+platform thread. Refreshes
 reuse identities for displays that remain connected and publish the existing
 display lifecycle events for topology changes.

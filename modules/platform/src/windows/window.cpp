@@ -7,6 +7,7 @@
 #include <windows.h>
 
 #include <imm.h>
+#include <dbt.h>
 #include <windowsx.h>
 
 namespace ladybyte::platform::detail {
@@ -221,7 +222,6 @@ namespace ladybyte::platform::detail {
 					break;
 				case WM_DISPLAYCHANGE:
 					observeProperties();
-					emit(DisplayConfigurationChanged{});
 					break;
 				case WM_SHOWWINDOW:
 					emit(WindowPropertiesChanged{.visible = w != 0});
@@ -410,6 +410,75 @@ namespace ladybyte::platform::detail {
 			return handle != nullptr;
 		}
 	};
+
+	std::shared_ptr<void>
+	installDisplayNotifications(std::function<void()> onChange) {
+		struct Observer {
+			HWND handle{};
+			HINSTANCE instance{GetModuleHandleW(nullptr)};
+			bool ownsClass{};
+			std::function<void()> callback;
+			~Observer() {
+				if (handle)
+					DestroyWindow(handle);
+				if (ownsClass)
+					UnregisterClassW(L"LadyByte.Display.Observer", instance);
+			}
+			static LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM w,
+										  LPARAM l) noexcept {
+				auto *self = reinterpret_cast<Observer *>(
+					GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+				if (message == WM_NCCREATE) {
+					auto *create = reinterpret_cast<CREATESTRUCTW *>(l);
+					self = static_cast<Observer *>(create->lpCreateParams);
+					SetLastError(ERROR_SUCCESS);
+					if (!SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+									  reinterpret_cast<LONG_PTR>(self)) &&
+						GetLastError() != ERROR_SUCCESS)
+						return FALSE;
+				}
+				if (self && (message == WM_DISPLAYCHANGE ||
+							 (message == WM_DEVICECHANGE &&
+							  w == DBT_DEVNODES_CHANGED))) {
+					try {
+						if (self->callback)
+							self->callback();
+					} catch (...) {
+					}
+				}
+				if (message == WM_NCDESTROY)
+					SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+				return DefWindowProcW(hwnd, message, w, l);
+			}
+		};
+		try {
+			auto observer = std::make_shared<Observer>();
+			observer->callback = std::move(onChange);
+			WNDCLASSEXW cls{sizeof(WNDCLASSEXW)};
+			cls.hInstance = observer->instance;
+			cls.lpszClassName = L"LadyByte.Display.Observer";
+			cls.lpfnWndProc = Observer::procedure;
+			if (RegisterClassExW(&cls))
+				observer->ownsClass = true;
+			else {
+				if (GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+					return {};
+				WNDCLASSEXW existing{sizeof(WNDCLASSEXW)};
+				if (!GetClassInfoExW(observer->instance, cls.lpszClassName,
+									 &existing) ||
+					existing.lpfnWndProc != Observer::procedure)
+					return {};
+			}
+			observer->handle = CreateWindowExW(
+				0, cls.lpszClassName, L"", 0, 0, 0, 0, 0, nullptr, nullptr,
+				observer->instance, observer.get());
+			if (!observer->handle)
+				return {};
+			return observer;
+		} catch (...) {
+			return {};
+		}
+	}
 
 	bool pollDesktop() {
 		MSG message;

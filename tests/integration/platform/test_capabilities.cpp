@@ -35,6 +35,16 @@ TEST_CASE("Context reports platform capabilities independently of windows",
 	REQUIRE(context.is_initialized());
 	const auto initial	= context.get_capabilities();
 	const auto compiled = Context::compiled_capabilities();
+	const auto displays = context.enumerateDisplays();
+	if (context.supports(C::MonitorEnumeration))
+		CHECK(displays.status == DisplayEnumerationStatus::Succeeded);
+	else
+		CHECK(displays.status == DisplayEnumerationStatus::Unsupported);
+	if (context.supports(C::MonitorHotplug)) {
+		CHECK(context.supportsEvent(EventType::DisplayConnected));
+		CHECK(context.supportsEvent(EventType::DisplayDisconnected));
+		CHECK(context.supportsEvent(EventType::DisplayConfigurationChanged));
+	}
 	REQUIRE_FALSE(context.supports(C::Count));
 	REQUIRE_FALSE(context.supports(C::Camera));
 

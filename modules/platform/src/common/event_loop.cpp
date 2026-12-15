@@ -63,17 +63,26 @@ namespace ladybyte::platform {
 			owner->publishGlobal(std::move(payload), device);
 	}
 
-	void Context::registerDisplay(DisplayId id) {
-		if (id && !events_->displays.contains(id))
+	void Context::registerDisplay(DisplayId id, WindowBackend backend) {
+		if (!id)
+			return;
+		if (!events_->displays.contains(id))
 			events_->displays.emplace(id, std::unique_ptr<Display>(new Display(id)));
+		events_->displayBackends.insert_or_assign(id, backend);
 	}
 
 	void Context::publishGlobal(Payload payload, DeviceId device) {
-		if (const auto *connected = std::get_if<DisplayConnected>(&payload))
-			registerDisplay(connected->display);
+		if (const auto *connected = std::get_if<DisplayConnected>(&payload)) {
+			if (!events_->displays.contains(connected->display))
+				events_->displays.emplace(
+					connected->display,
+					std::unique_ptr<Display>(new Display(connected->display)));
+		}
 		if (const auto *disconnected =
-				std::get_if<DisplayDisconnected>(&payload))
+				std::get_if<DisplayDisconnected>(&payload)) {
 			events_->displays.erase(disconnected->display);
+			events_->displayBackends.erase(disconnected->display);
+		}
 		events_->queue.publish({payload, {{}, device}});
 		for (auto it = events_->windows.begin(); it != events_->windows.end();
 			 ++it) {
@@ -115,13 +124,13 @@ namespace ladybyte::platform {
 				break;
 			const auto binding = known.emplace(handle, id).first;
 			try {
+				registerDisplay(id, backend);
 				if (announceConnections)
 					publishGlobal(DisplayConnected{id});
-				else
-					registerDisplay(id);
 			} catch (...) {
-				if (!events_->displays.contains(id))
-					known.erase(binding);
+				events_->displays.erase(id);
+				events_->displayBackends.erase(id);
+				known.erase(binding);
 				throw;
 			}
 		}
@@ -141,6 +150,13 @@ namespace ladybyte::platform {
 	}
 
 	bool Context::refreshDisplaySnapshot() noexcept {
+		if (!is_main_thread() || !events_ || events_->refreshingDisplays)
+			return false;
+		events_->refreshingDisplays = true;
+		struct RefreshGuard {
+			bool &active;
+			~RefreshGuard() { active = false; }
+		} guard{events_->refreshingDisplays};
 		try {
 #ifdef LADYBYTE_WINDOWS
 			DisplayCollection collection;
@@ -156,12 +172,13 @@ namespace ladybyte::platform {
 			const auto native = detail::hostedDisplays();
 			(void)syncDisplays(WindowBackend::UIKit, native, 0);
 #elif defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
-			// Linux connection observers refresh each backend's tracked topology.
-			if (x11 && !x11->poll())
+			// Collect through the Context guard so enumeration cannot start a
+			// nested native read while another operation is collecting events.
+			if (events_->collecting || events_->dispatching ||
+				pollEvents() != EventLoopResult::Succeeded)
 				return false;
-			if (wayland && !wayland->poll())
-				return false;
-			return x11 != nullptr || wayland != nullptr;
+			return (wayland && wayland->displayEnumerationAvailable()) ||
+				   (x11 && x11->displayEnumerationAvailable());
 #elif defined(LADYBYTE_HEADLESS_ONLY)
 			return true;
 #else
@@ -173,6 +190,11 @@ namespace ladybyte::platform {
 		}
 	}
 
+	void Context::notifyDisplayConfigurationChanged() noexcept {
+		if (is_main_thread() && events_)
+			publishGlobal(DisplayConfigurationChanged{});
+	}
+
 	DisplayEnumeration Context::enumerateDisplays() {
 		if (!is_main_thread())
 			return {DisplayEnumerationStatus::WrongThread, {}};
@@ -180,7 +202,9 @@ namespace ladybyte::platform {
 			return {DisplayEnumerationStatus::NotInitialized, {}};
 		if (!supports(PlatformCapability::MonitorEnumeration)) {
 #if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
-			if ((x11 && !x11->poll()) || (wayland && !wayland->poll()))
+			if ((x11 || wayland) &&
+				(!x11 || !x11->displayEnumerationAvailable()) &&
+				(!wayland || !wayland->displayEnumerationAvailable()))
 				return {DisplayEnumerationStatus::Failed, {}};
 #endif
 			return {DisplayEnumerationStatus::Unsupported, {}};
@@ -189,9 +213,24 @@ namespace ladybyte::platform {
 			return {DisplayEnumerationStatus::Failed, {}};
 		DisplayEnumeration result{DisplayEnumerationStatus::Succeeded, {}};
 		try {
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			const auto source = detail::preferredDisplaySource(
+				wayland && wayland->displayEnumerationAvailable(),
+				x11 && x11->displayEnumerationAvailable());
+			const auto backend = source == detail::LinuxDisplaySource::Wayland
+								 ? WindowBackend::Wayland
+								 : WindowBackend::X11;
+			result.displays.reserve(events_->displayBackends.size());
+			if (source != detail::LinuxDisplaySource::None) {
+				for (const auto &[id, source] : events_->displayBackends)
+					if (source == backend && events_->displays.contains(id))
+						result.displays.push_back(id);
+			}
+#else
 			result.displays.reserve(events_->displays.size());
 			for (const auto &[id, display] : events_->displays)
 				result.displays.push_back(id);
+#endif
 		} catch (...) {
 			return {DisplayEnumerationStatus::Failed, {}};
 		}

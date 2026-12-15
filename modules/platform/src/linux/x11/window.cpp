@@ -60,26 +60,36 @@ namespace ladybyte::platform::detail {
 		Atom wmSupported{};
 		bool wmFullscreen{}, wmAbove{}, wmMaximize{};
 		bool lost{};
+		bool displayEnumerationAvailable() const noexcept override {
+			return !lost && display;
+		}
 
 		void observed() override {
 			refreshMonitors(false);
 		}
-		std::vector<core::u64> enumerateMonitors() const {
-			std::vector<core::u64> monitors;
+		bool enumerateMonitors(std::vector<core::u64> &monitors) const {
 #ifdef LADYBYTE_XRANDR
 			int eventBase{}, errorBase{};
 			if (XRRQueryExtension(display, &eventBase, &errorBase)) {
+				int major{}, minor{};
+				if (!XRRQueryVersion(display, &major, &minor))
+					return false;
+				if (major < 1 || (major == 1 && minor < 5)) {
+					for (int screen = 0; screen < ScreenCount(display); ++screen)
+						monitors.push_back(RootWindow(display, screen));
+					return true;
+				}
 				for (int screen = 0; screen < ScreenCount(display); ++screen) {
 					auto *resources = XRRGetScreenResourcesCurrent(
 						display, RootWindow(display, screen));
 					if (!resources)
-						return {};
+						return false;
 					int count{};
 					auto *native = XRRGetMonitors(
 						display, RootWindow(display, screen), True, &count);
 					if (!native) {
 						XRRFreeScreenResources(resources);
-						return {};
+						return false;
 					}
 					for (int i = 0; i < count; ++i)
 						monitors.push_back((core::u64(screen) << 32) |
@@ -95,11 +105,14 @@ namespace ladybyte::platform::detail {
 			for (int screen = 0; screen < ScreenCount(display); ++screen)
 				monitors.push_back(RootWindow(display, screen));
 #endif
-			return monitors;
+			return true;
 		}
-		void refreshMonitors(bool announce = true) {
-			const auto monitors = enumerateMonitors();
+		bool refreshMonitors(bool announce = true) {
+			std::vector<core::u64> monitors;
+			if (!enumerateMonitors(monitors))
+				return false;
 			syncDisplays(WindowBackend::X11, monitors, announce);
+			return true;
 		}
 
 		~XConnection() override {
@@ -266,7 +279,9 @@ namespace ladybyte::platform::detail {
 	struct XSurface final : Surface {
 		unsigned long born{};
 		DisplayId	  observeDisplay(::Window root) {
-			auto monitors = connection_.enumerateMonitors();
+			std::vector<core::u64> monitors;
+			if (!connection_.enumerateMonitors(monitors))
+				return {};
 			auto current = core::u64(root);
 #ifdef LADYBYTE_XRANDR
 			for (int screen = 0; screen < ScreenCount(display); ++screen) {
@@ -628,7 +643,8 @@ namespace ladybyte::platform::detail {
 				event.type == randrEventBase + RRNotify) {
 				if (event.type == randrEventBase + RRScreenChangeNotify)
 					XRRUpdateConfiguration(&event);
-				refreshMonitors();
+				if (!refreshMonitors())
+					return false;
 				publish(DisplayConfigurationChanged{});
 				continue;
 			}

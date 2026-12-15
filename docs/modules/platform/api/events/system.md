@@ -18,6 +18,11 @@ Header `<ladybyte/platform/events.h>`.
 Backends emit this after a display topology or configuration change. Treat it
 as a signal to call `Context::enumerateDisplays()` and re-query any display
 observations you cache. A zero ID means the host did not identify one display.
+Context-owned observers publish topology updates even when no application
+window exists. When a refresh changes the topology, connection or disconnection
+events are queued after the registry is updated, followed by the configuration
+notification. Native callbacks enqueue events; subscribers run during the
+normal Context dispatch step.
 
 ```{doxygenstruct} ladybyte::platform::DisplayConfigurationChanged
 :members:
