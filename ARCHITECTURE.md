@@ -320,11 +320,11 @@ flowchart LR
 | --- | --- |
 | Text layout and shaping | Pango and HarfBuzz |
 | CPU drawing | Cairo |
-| Image processing | Cairo where supported; additional codecs when needed |
+| Image codecs and pixel processing | Standalone Image module |
 | Widgets and layout | Ladybyte |
 | Native presentation | Platform-specific backend |
 
-Cairo is not a general-purpose image codec library; its PNG support is a reasonable starting point, but other formats require appropriate decoding libraries. Font discovery and platform-specific font integration must be encapsulated within the Text module. Pango/HarfBuzz/Cairo dependencies may vary by target and must be validated for each supported toolchain.
+Canvas uses Cairo for rasterization and the Image module for codecs and pixel conversion. Canvas links Graphics, Image and Text. UI adapts its shared pixel buffers for native presentation. Font discovery and platform-specific font integration must be encapsulated within the Text module. Pango/HarfBuzz/Cairo dependencies may vary by target and must be validated for each supported toolchain.
 
 ### 6.2 Game rendering
 

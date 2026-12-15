@@ -524,6 +524,13 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 :members:
 ```
 
+(canvas-api)=
+## Canvas
+
+```{doxygennamespace} ladybyte::canvas
+:members:
+```
+
 (ui-api)=
 ## User interface
 

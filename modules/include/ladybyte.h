@@ -14,6 +14,9 @@
 #ifdef LADYBYTE_HAS_TEXT
 #include <ladybyte/text.h>
 #endif
+#ifdef LADYBYTE_HAS_CANVAS
+#include <ladybyte/canvas.h>
+#endif
 #ifdef LADYBYTE_HAS_UI
 #include <ladybyte/ui.h>
 #endif

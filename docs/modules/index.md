@@ -93,10 +93,33 @@ with `ladybyte::text::FontManager::add` before constructing layouts,
 especially on mobile and Web where the font map starts empty.
 See the {ref}`typography reference <text-api>` for font and layout APIs.
 
+## Canvas
+
+Configure with `-DLADYBYTE_CANVAS=ON`, link `ladybyte::canvas`, and include
+`<ladybyte/canvas.h>`. Canvas enables Image and Text and works in processes
+without a window or application loop. Use `-DLADYBYTE_WINDOWING=OFF` for builds
+without native window backends.
+
+`canvas::Painter` targets a `canvas::Surface`. Surface copies share pixel storage,
+and a painter keeps its target alive. Serialize access to shared surfaces.
+`Surface::pixels()` borrows a top-left, native-endian, premultiplied sRGB
+`graphics::PixelBuffer`. Call `imageView()` to borrow it as an Image view, or
+`Surface::fromImage()` to copy a source view into an independent surface. Keep
+an owner alive while using either borrowed view. `Painter::text()` accepts a
+`text::TextLayout`.
+
+Enable `-DLADYBYTE_CANVAS_EXAMPLE=ON` alongside Canvas, build the
+`canvas-offscreen` target, and run it with an optional PNG output path.
+The source in `examples/canvas/offscreen/main.cpp` fills and strokes paths
+and saves the result through the Image module. See the
+{ref}`Canvas API reference <canvas-api>` for the drawing interface.
+
 ## Application UI
 
 Configure with `-DLADYBYTE_UI=ON`, link `ladybyte::ui` and include
-`<ladybyte/ui.h>`. UI enables Text and Image automatically and links Platform.
+`<ladybyte/ui.h>`. UI enables Canvas, Text and Image automatically and links
+Platform. Existing UI drawing names resolve to Canvas types. `ui::Image` adapts Canvas pixels for
+window presentation.
 Pass a `text::TextLayout` to `ui::Painter::text` to draw it. The UI header
 also re-exports the typography types for existing callers. Core and Platform
 builds can leave both options off.
