@@ -298,7 +298,7 @@ namespace ladybyte::ui {
 		enum class Input { mouse, touch, key };
 		Input			  input{};
 		app::DeviceId	  device{};
-		int64_t			  contact{};
+		core::u64			  contact{};
 		bool			  scheduled{}, layout = true, paint = true, dead{};
 		core::Size			  count{};
 		Surface			  frame;
@@ -391,8 +391,8 @@ namespace ladybyte::ui {
 		if (s.status == app::Presentation::failed ||
 			s.status == app::Presentation::unsupported)
 			core::io::logging::logId(core::io::logging::LogLevel::Warning,
-								"Software presentation failed for window ",
-								s.id);
+									 "Software presentation failed for window ",
+									 s.id.value);
 	}
 	void View::cancel(Widget *subtree) {
 		auto &s		= *state;
@@ -481,14 +481,14 @@ namespace ladybyte::ui {
 		if (e.get<MouseCaptureLost>() && s.input == Input::mouse)
 			release();
 		if (auto c = e.get<TouchCancelled>(); c && s.input == Input::touch &&
-											  s.contact == c->contact &&
+											  s.contact == c->contact.value &&
 											  s.device == e.metadata.device)
 			release();
 		auto win = s.app.window(s.id);
 		if (!win || !win->surface || win->minimized || !s.app.visible() ||
 			s.app.lifecycle() != app::Lifecycle::running)
 			return;
-		auto begin = [&](Node w, Input input, int64_t code) {
+		auto begin = [&](Node w, Input input, core::u64 code) {
 			if (!w || !s.captured.expired() || ctx.handled() || e.metadata.synthetic ||
 				w->view.lock().get() != this || !w->enabled())
 				return;
@@ -502,7 +502,7 @@ namespace ladybyte::ui {
 			set(s.captured, w, &Widget::down);
 			ctx.markHandled();
 		};
-		auto end = [&](Node hit, Input input, int64_t code) {
+		auto end = [&](Node hit, Input input, core::u64 code) {
 			auto w = s.captured.lock();
 			if (!w || s.input != input || s.device != e.metadata.device ||
 				s.contact != code)
@@ -557,7 +557,7 @@ namespace ladybyte::ui {
 		}
 		Point	pos{};
 		Input	input = Input::mouse;
-		int64_t code  = 0;
+		core::u64 code{};
 		bool	press = false, up = false;
 		if (auto p = e.get<MouseButtonPressed>()) {
 			pos	  = p->position;
@@ -572,16 +572,16 @@ namespace ladybyte::ui {
 		} else if (auto p = e.get<TouchStarted>()) {
 			pos	  = p->position;
 			input = Input::touch;
-			code  = p->contact;
+			code  = p->contact.value;
 			press = true;
 		} else if (auto p = e.get<TouchMoved>()) {
 			pos	  = p->position;
 			input = Input::touch;
-			code  = p->contact;
+			code  = p->contact.value;
 		} else if (auto p = e.get<TouchEnded>()) {
 			pos	  = p->position;
 			input = Input::touch;
-			code  = p->contact;
+			code  = p->contact.value;
 			up	  = true;
 		} else
 			return;

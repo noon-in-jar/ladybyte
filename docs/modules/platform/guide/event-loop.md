@@ -154,7 +154,7 @@ guides](../backends/index.md) for native integration requirements.
 
 ## Compatibility
 
-The explicit `Window::open(config, queue, id)` and `EventWaiter` APIs retain
+The explicit `Window::open(config, queue)` and `EventWaiter` APIs retain
 their borrowed-queue contract. App collects native events through Context
 and keeps its publisher, dispatch stages and recovery policy. Use default
 open with Context consumption for applications that need the bounded,

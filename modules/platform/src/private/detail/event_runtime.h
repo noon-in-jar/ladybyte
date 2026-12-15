@@ -2,6 +2,7 @@
 
 #include <detail/surface.h>
 #include <map>
+#include <unordered_map>
 
 namespace ladybyte::platform {
 	namespace detail {
@@ -32,6 +33,8 @@ namespace ladybyte::platform {
 		std::shared_ptr<detail::Waiter> waiter;
 		std::shared_ptr<void>			nativeEvents;
 		std::map<WindowId, Window *>	windows;
+		std::unordered_map<DisplayId, std::unique_ptr<Display>> displays;
+		std::map<WindowBackend, std::map<core::u64, DisplayId>> nativeDisplays;
 		std::vector<std::shared_ptr<detail::EventListener>> listeners;
 		WindowId											lastRegistration{};
 		u64													reportedDrops{};

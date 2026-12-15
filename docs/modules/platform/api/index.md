@@ -11,6 +11,7 @@ to check individual features.
 ```{toctree}
 :maxdepth: 1
 
+identities
 context
 window
 window-state

@@ -353,15 +353,15 @@ namespace ladybyte::platform::detail {
 					if (auto *out = target(surface)) {
 						auto position		 = point(x, y);
 						from(d).contacts[id] = {out, position};
-						out->emit(TouchStarted{id, position}, 2);
+						out->emitTouch<TouchStarted>(id, position, 2);
 					}
 				},
 				[](void *d, wl_touch *, uint32_t, uint32_t, int32_t id) {
 					auto &contacts = from(d).contacts;
 					auto  it	   = contacts.find(id);
 					if (it != contacts.end()) {
-						it->second.surface->emit(
-							TouchEnded{id, it->second.position}, 2);
+						it->second.surface->emitTouch<TouchEnded>(
+							id, it->second.position, 2);
 						contacts.erase(it);
 					}
 				},
@@ -371,8 +371,8 @@ namespace ladybyte::platform::detail {
 					auto  it	   = contacts.find(id);
 					if (it != contacts.end()) {
 						it->second.position = point(x, y);
-						it->second.surface->emit(
-							TouchMoved{id, it->second.position}, 2);
+						it->second.surface->emitTouch<TouchMoved>(
+							id, it->second.position, 2);
 					}
 				},
 				[](void *, wl_touch *) {},
@@ -412,7 +412,8 @@ namespace ladybyte::platform::detail {
 		/// @brief Cancel all active contacts before removing the touch device.
 		void cancel() {
 			for (auto &[id, contact]: contacts)
-				contact.surface->emit(TouchCancelled{id, contact.position}, 2);
+				contact.surface->emitTouch<TouchCancelled>(id, contact.position,
+														   2);
 			contacts.clear();
 		}
 	};

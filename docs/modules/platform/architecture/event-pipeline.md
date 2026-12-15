@@ -60,6 +60,6 @@ The listener runs on the application thread after the frame drains its event bat
 using namespace ladybyte::app;
 auto trace = app.events().subscribe([](const Event &event) {
     std::cout << event.metadata.sequence << " on window "
-              << event.metadata.window << '\n';
+              << event.metadata.window.value << '\n';
 });
 ```

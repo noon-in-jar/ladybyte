@@ -73,8 +73,8 @@ It returns success after normal termination.
 ## Collect events without App
 
 Create a `platform::Context` and an event queue, then construct the window
-with `Window window{context}` and call `window.open(config, queue, id)`
-with a caller-assigned ID unique within that queue. The window borrows the queue
+with `Window window{context}` and call `window.open(config, queue)`.
+Read the assigned identity with `window.id()`. The window borrows the queue
 until it closes. Keep the queue alive through teardown so it can receive the
 surface and window destruction events. Move events out with `queue.take()`.
 Each returned event owns its payload. The Core queue also supports concurrent

@@ -1,0 +1,40 @@
+# Resource identity API
+
+```{module-badge} platform
+```
+
+Include `<ladybyte/platform.h>` or `<ladybyte/platform/identity.h>` for identity
+values. See [Resource identities](../resource-identities.md) for ownership,
+event processing and backend details.
+
+| Type | Meaning |
+| --- | --- |
+| `ResourceId<Tag>` | Value type for one identity domain. `ValueType` is `core::u64` and `value` defaults to zero. `valid()` and explicit Boolean conversion test for a nonzero value. Comparison and `std::hash` operate on the value within one type. |
+| `WindowId` | Logical application window. |
+| `DisplayId` | Tracked display connection. |
+| `SurfaceId` | Platform presentation instance. |
+| `InputDeviceId` | Physical input device. |
+| `CursorId` | Managed cursor. |
+| `GamepadId` | Connected gamepad. |
+| `TouchId` | Active touch contact. |
+| `Display` | Noncopyable, Context-owned record for a tracked display. Declared in `<ladybyte/platform/display.h>`. |
+
+| API | Behavior |
+| --- | --- |
+| `Window::id()` | Returns the current logical window ID, or an invalid ID while closed. |
+| `Window::open(config, queue)` | Borrows the caller's queue and assigns a Platform identity. The queue must outlive the open window. |
+| `Window::surfaceId()` | Returns the surface ID from the last consumed Context lifecycle transition, or an invalid ID when there is no dispatched surface. |
+| `Window::hasSurface()` | Tests the last consumed Context surface state. |
+| `WindowState::surfaceIdentity` | Records the surface ID in a state snapshot. |
+| `Display::id()` | Returns the display's connection identity. |
+| `Context::findWindow(id)` | Borrows a live window. The const overload returns a const pointer. |
+| `Context::hasWindow(id)` | Tests for a live window. |
+| `Context::findDisplay(id)` | Borrows a live display as a const pointer. |
+| `Context::hasDisplay(id)` | Tests for a live display. |
+| `Context::findSurfaceWindow(id)` | Borrows the window currently owning a live presentation instance as a const pointer. |
+| `Context::hasSurface(id)` | Tests for a live presentation instance. |
+| `EventMetadata::surface` | Identifies the presentation instance for lifecycle and pixel resize events. |
+| `TouchStarted::contact`, `TouchMoved::contact`, `TouchEnded::contact`, `TouchCancelled::contact` | Carry the typed contact identity. |
+
+Lookup calls return null or false for invalid, unknown and retired identities
+and for calls from outside the platform thread.

@@ -64,13 +64,17 @@ namespace ladybyte::app {
 	WindowId Application::open(const WindowConfig &config) {
 		if (!onOwner() || phase == Lifecycle::uninitialized ||
 			phase >= Lifecycle::stopping)
-			return 0;
-		auto  id	 = ++next;
-		auto &window = windows.try_emplace(id, context).first->second;
-		if (!window.open(config, *queue, id)) {
-			windows.erase(id);
-			return 0;
-		}
+			return {};
+		// Keep the Window at a stable address while Platform assigns its ID.
+		// Reinserting the node under that ID requires no allocation.
+		auto entry =
+			windows.extract(windows.try_emplace(WindowId{}, context).first);
+		auto &window = entry.mapped();
+		if (!window.open(config, *queue))
+			return {};
+		const auto id = window.id();
+		entry.key()	  = id;
+		windows.insert(std::move(entry));
 		auto caps = capabilities(window.backend());
 		if (caps.native && caps.blockingWait && !waiter) {
 			waiter.emplace(context, *queue);

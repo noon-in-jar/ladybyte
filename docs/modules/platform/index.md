@@ -28,6 +28,7 @@ See [Getting started](getting-started.md) and [Compatibility](compatibility.md).
 :maxdepth: 1
 
 getting-started
+resource-identities
 guide/index
 api/index
 backends/index

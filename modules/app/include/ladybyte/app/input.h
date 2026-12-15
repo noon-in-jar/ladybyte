@@ -58,7 +58,7 @@ namespace ladybyte::app {
 		/// @brief Scroll distance in pixels this frame.
 		Point pixels{};
 		/// @brief Active touch positions indexed by contact ID.
-		std::map<core::i64, Point> contacts;
+		std::map<platform::TouchId, Point> contacts;
 		/// @brief Last reported value for each gamepad axis.
 		std::map<Axis, core::f32> axes;
 		/// @brief Whether the gamepad is connected.

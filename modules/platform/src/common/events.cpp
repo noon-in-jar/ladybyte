@@ -11,6 +11,7 @@ namespace ladybyte::platform {
 	bool coalesceEvents(const Event &old, Event &event) {
 		if (old.metadata.window != event.metadata.window ||
 			old.metadata.device != event.metadata.device ||
+			old.metadata.surface != event.metadata.surface ||
 			old.metadata.synthetic != event.metadata.synthetic ||
 			old.payload.index() != event.payload.index())
 			return false;

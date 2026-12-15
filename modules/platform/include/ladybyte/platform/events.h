@@ -1,6 +1,7 @@
 /// @file
 /// @brief Native window, input and application events.
 #pragma once
+#include <ladybyte/platform/identity.h>
 
 #include <ladybyte/graphics/geometry.h>
 
@@ -24,12 +25,6 @@ namespace ladybyte::platform {
 	/// @brief Core monotonic duration used for event timing and deadlines.
 	using core::time::Nanoseconds;
 
-	/// @brief Application-local window identity. Zero denotes no specific
-	/// window.
-	using WindowId = u64;
-	/// @brief Host display identity. Zero denotes an unknown display.
-	using DisplayId = u64;
-
 	/// @brief Insets from each client edge, in logical units.
 	struct Insets {
 		/// @brief Distance inward from the left edge.
@@ -42,7 +37,7 @@ namespace ladybyte::platform {
 		f64 bottom{};
 	};
 
-	/// @brief Input source identity. Zero denotes an unspecified source.
+	/// @brief Backend input routing token. Zero denotes an unspecified source.
 	using DeviceId = u64;
 
 	/// @brief Routing group derived from the active payload type.
@@ -368,8 +363,8 @@ namespace ladybyte::platform {
 	struct TouchStarted {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		/// @brief Contact identifier within the source device.
-		i64 contact{};
+		/// @brief Runtime identity of the touch contact.
+		TouchId contact{};
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
@@ -377,8 +372,8 @@ namespace ladybyte::platform {
 	struct TouchMoved {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		/// @brief Contact identifier within the source device.
-		i64 contact{};
+		/// @brief Runtime identity of the touch contact.
+		TouchId contact{};
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
@@ -386,8 +381,8 @@ namespace ladybyte::platform {
 	struct TouchEnded {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		/// @brief Contact identifier within the source device.
-		i64 contact{};
+		/// @brief Runtime identity of the touch contact.
+		TouchId contact{};
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
@@ -395,8 +390,8 @@ namespace ladybyte::platform {
 	struct TouchCancelled {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Touch;
-		/// @brief Contact identifier within the source device.
-		i64 contact{};
+		/// @brief Runtime identity of the touch contact.
+		TouchId contact{};
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
@@ -545,22 +540,22 @@ namespace ladybyte::platform {
 	struct DisplayConnected {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
-		/// @brief Host identifier of the new display.
-		u64 display{};
+		/// @brief Runtime identity of the new display.
+		DisplayId display{};
 	};
 	/// @brief A display was removed from the host configuration.
 	struct DisplayDisconnected {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
-		/// @brief Host identifier of the removed display.
-		u64 display{};
+		/// @brief Runtime identity of the removed display.
+		DisplayId display{};
 	};
 	/// @brief A connected display changed configuration.
 	struct DisplayConfigurationChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
-		/// @brief Host identifier of the affected display.
-		u64 display{};
+		/// @brief Runtime identity of the affected display.
+		DisplayId display{};
 	};
 	/// @brief Application appearance preference reported by the host.
 	enum class SystemTheme : core::u8 {
@@ -935,6 +930,9 @@ namespace ladybyte::platform {
 		core::time::TimePoint timestamp{};
 		/// @brief Queue sequence number assigned at publication.
 		u64					  sequence{};
+		/// @brief Presentation instance for surface lifecycle and resize
+		/// events.
+		SurfaceId surface{};
 	};
 
 	/// @brief Owning Core event specialized for Platform payloads and metadata.

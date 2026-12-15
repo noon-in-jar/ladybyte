@@ -62,7 +62,7 @@ namespace ladybyte::app {
 		std::map<WindowId, Window>			 windows;
 		std::map<WindowId, WindowState>		 states;
 		std::multimap<Nanoseconds, std::function<void()>> work;
-		WindowId										  next{};
+
 		Lifecycle	  phase = Lifecycle::uninitialized;
 		bool		  active_{}, visible_ = true, busy{};
 		Nanoseconds	  last{};

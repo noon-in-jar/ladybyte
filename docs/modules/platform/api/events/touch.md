@@ -53,13 +53,13 @@ X11 with XI2, Wayland, Android, UIKit and Web. Creates or replaces a contact in 
 
 ## Observe a cancelled contact
 
-Use the full event to retain the source device even when two devices report the same contact ID.
+Use the full event to retain its input routing information.
 
 ```cpp
 using namespace ladybyte::platform;
 auto abandoned = app.events().subscribe([id](const Event &event) {
     if (const auto *touch = event.get<TouchCancelled>();
         touch && event.metadata.window == id)
-        std::cout << event.metadata.device << ':' << touch->contact << '\n';
+        std::cout << event.metadata.device << ':' << touch->contact.value << '\n';
 });
 ```

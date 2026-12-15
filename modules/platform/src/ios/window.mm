@@ -42,9 +42,16 @@ using namespace ladybyte::platform;
 	[super safeAreaInsetsDidChange];
 	if (_target) {
 		auto insets = self.safeAreaInsets;
+		std::vector<ladybyte::core::u64> screens;
+		for (UIScreen *screen in UIScreen.screens)
+			screens.push_back(
+				reinterpret_cast<uintptr_t>((__bridge void *) screen));
 		_target->emit(WindowPropertiesChanged{
-			.displayId = reinterpret_cast<DisplayId>((__bridge void *) self.window.screen),
-			.safeArea = Insets{insets.left, insets.top, insets.right, insets.bottom},
+			.displayId = _target->syncDisplays(
+				screens, reinterpret_cast<uintptr_t>(
+							 (__bridge void *) self.window.screen)),
+			.safeArea =
+				Insets{insets.left, insets.top, insets.right, insets.bottom},
 		});
 	}
 }
@@ -67,16 +74,16 @@ using namespace ladybyte::platform;
 		auto p		 = [touch locationInView:self];
 		switch (touch.phase) {
 			case UITouchPhaseBegan:
-				_target->emit(TouchStarted{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchStarted>(contact, {p.x, p.y}, 2);
 				break;
 			case UITouchPhaseMoved:
-				_target->emit(TouchMoved{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchMoved>(contact, {p.x, p.y}, 2);
 				break;
 			case UITouchPhaseEnded:
-				_target->emit(TouchEnded{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchEnded>(contact, {p.x, p.y}, 2);
 				break;
 			case UITouchPhaseCancelled:
-				_target->emit(TouchCancelled{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchCancelled>(contact, {p.x, p.y}, 2);
 				break;
 			default:
 				break;
@@ -132,6 +139,9 @@ using namespace ladybyte::platform;
 	}
 	if ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification])
 		_target->emit(ApplicationLowMemory{});
+	if ([note.name isEqual:UIScreenDidConnectNotification] ||
+		[note.name isEqual:UIScreenDidDisconnectNotification])
+		[self safeAreaInsetsDidChange];
 }
 @end
 
@@ -242,7 +252,9 @@ namespace ladybyte::platform::detail {
 				for (NSString *name in @[
 						 UIApplicationDidEnterBackgroundNotification,
 						 UIApplicationWillEnterForegroundNotification,
-						 UIApplicationDidReceiveMemoryWarningNotification
+						 UIApplicationDidReceiveMemoryWarningNotification,
+						 UIScreenDidConnectNotification,
+						 UIScreenDidDisconnectNotification
 					 ])
 					[NSNotificationCenter.defaultCenter
 						addObserver:view

@@ -48,16 +48,19 @@ static unsigned physical(unsigned key) {
 		return;
 	NSWindow *window = self.window;
 	_target->emit(WindowPropertiesChanged{
-		.visible = bool(window.visible),
-		.fullscreen = bool(window.styleMask & NSWindowStyleMaskFullScreen),
-		.resizable = bool(window.styleMask & NSWindowStyleMaskResizable),
-		.decorated = bool(window.styleMask & NSWindowStyleMaskTitled),
-		.occluded = !(window.occlusionState & NSWindowOcclusionStateVisible),
+		.visible	 = bool(window.visible),
+		.fullscreen	 = bool(window.styleMask & NSWindowStyleMaskFullScreen),
+		.resizable	 = bool(window.styleMask & NSWindowStyleMaskResizable),
+		.decorated	 = bool(window.styleMask & NSWindowStyleMaskTitled),
+		.occluded	 = !(window.occlusionState & NSWindowOcclusionStateVisible),
 		.alwaysOnTop = window.level > NSNormalWindowLevel,
-		.active = bool(window.keyWindow),
-		.modal = window == NSApp.modalWindow || window.sheetParent != nil,
+		.active		 = bool(window.keyWindow),
+		.modal		 = window == NSApp.modalWindow || window.sheetParent != nil,
 		.transparent = !window.opaque,
-		.displayId = [window.screen.deviceDescription[@"NSScreenNumber"] unsignedLongLongValue],
+		.displayId	 = _target->syncDisplays(
+			ladybyte::platform::detail::desktopDisplays(),
+			[window.screen.deviceDescription[@"NSScreenNumber"]
+				unsignedLongLongValue]),
 	});
 }
 - (void)windowDidChangeOcclusionState:(NSNotification *)n {
@@ -486,7 +489,17 @@ namespace ladybyte::platform::detail {
 		}
 	};
 
-	std::shared_ptr<void> installDesktopEvents(EventQueue &queue) {
+	std::vector<core::u64> desktopDisplays() {
+		std::vector<core::u64> screens;
+		for (NSScreen *screen in NSScreen.screens)
+			screens.push_back([screen.deviceDescription[@"NSScreenNumber"]
+				unsignedLongLongValue]);
+		return screens;
+	}
+
+	std::shared_ptr<void>
+	installDesktopEvents(EventQueue			  &queue,
+						 std::function<void()> displayChanged) {
 		@autoreleasepool {
 			auto  observers		   = std::make_shared<ApplicationObservers>();
 			auto *sink			   = &queue;
@@ -511,6 +524,7 @@ namespace ladybyte::platform::detail {
 							object:NSApp
 							 queue:nil
 						usingBlock:^(NSNotification *) {
+						  displayChanged();
 						  sink->publish({DisplayConfigurationChanged{}});
 						}];
 			return observers;

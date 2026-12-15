@@ -22,7 +22,7 @@ static bool waitForPublication(Context &platform, const WindowConfig &config) {
 
 	EventQueue events;
 	Window window{platform};
-	if (!window.open(config, events, 1))
+	if (!window.open(config, events))
 		return false;
 	if (!window.features().blockingWait)
 		return true;
@@ -33,9 +33,10 @@ static bool waitForPublication(Context &platform, const WindowConfig &config) {
 	events.clear();
 
 	const std::array windows{&window};
+	const auto id = window.id();
 	std::jthread producer([&] {
 		std::this_thread::sleep_for(50ms);
-		events.publish({KeyPressed{44}, {1, 0, true}});
+		events.publish({KeyPressed{44}, {id, 0, true}});
 	});
 
 	const auto deadline = eventTime() + 2s;
@@ -80,13 +81,13 @@ static bool checkSharedConnection(WindowConfig config) {
 		EventQueue events;
 		Window	   first{context}, second{context};
 		config.title = "Ladybyte shared connection A";
-		if (!first.open(config, events, 1))
+		if (!first.open(config, events))
 			return false;
 		const auto opened = connectedSockets();
 		if (opened.size() <= before.size() || opened.size() > before.size() + 2)
 			return false;
 		config.title = "Ladybyte shared connection B";
-		if (!second.open(config, events, 2) ||
+		if (!second.open(config, events) ||
 			second.backend() != first.backend() || connectedSockets() != opened)
 			return false;
 
@@ -116,7 +117,7 @@ static bool checkSharedConnection(WindowConfig config) {
 					const auto *properties =
 						event.get<WindowPropertiesChanged>();
 					if (properties && properties->visible == false) {
-						if (event.metadata.window != 2)
+						if (event.metadata.window != second.id())
 							return false;
 						++hidden;
 					}
@@ -132,7 +133,7 @@ static bool checkSharedConnection(WindowConfig config) {
 		second.close();
 		if (connectedSockets() != opened)
 			return false;
-		if (!first.open(config, events, 3) || !second.open(config, events, 4) ||
+		if (!first.open(config, events) || !second.open(config, events) ||
 			!first.poll() || connectedSockets() != opened)
 			return false;
 
@@ -181,7 +182,8 @@ int main(int argc, char **argv) {
 	Context platform;
 	Window window{platform};
 	for (int i = 0; i < 2; ++i) {
-		if (!window.open(config, events, 1) || !window.poll() || window.open(config))
+		if (!window.open(config, events) || !window.poll() ||
+			window.open(config))
 			return 2;
 		if (window.backend() == WindowBackend::Automatic)
 			return 3;

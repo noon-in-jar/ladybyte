@@ -33,7 +33,7 @@ TEST_CASE("EventWaiter rejects invalid windows even with pending events",
 	EventWaiter waiter(platform, events);
 	Window detached{platform};
 	Window foreign{platform};
-	REQUIRE(foreign.open({.backend = WindowBackend::Headless}, other, 1));
+	REQUIRE(foreign.open({.backend = WindowBackend::Headless}, other));
 	REQUIRE(events.publish({KeyPressed{44}}) == Publication::Published);
 
 	CHECK_FALSE(waiter.wait(Nanoseconds::zero(), std::array<Window *, 1>{nullptr}));

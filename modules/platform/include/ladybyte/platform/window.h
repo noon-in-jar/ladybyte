@@ -271,6 +271,8 @@ namespace ladybyte::platform {
 		/// @brief Increments each time a surface becomes available for this
 		/// window.
 		core::u64 surfaceGeneration{};
+		/// @brief Surface identity from the last consumed lifecycle event.
+		SurfaceId surfaceIdentity{};
 
 		/// @brief Apply one already-routed window event to this snapshot.
 		/// @param event Event whose window identity was resolved by the caller.
@@ -456,14 +458,16 @@ namespace ladybyte::platform {
 		/// @return The backend selected by open(), or Automatic when closed.
 		[[nodiscard]] WindowBackend backend() const noexcept;
 
-		/// @brief Open with a borrowed event sink and a caller-assigned window ID.
-		/// @pre The queue outlives the open window, including close/destruction.
+		/// @brief Open with a borrowed event sink and a Platform-assigned
+		/// identity.
+		/// @pre The queue outlives the open window, including
+		/// close/destruction.
 		/// @note The owner thread must resolve cancellable close requests.
 		/// @param config Settings copied or consumed during this call.
-		/// @param sink Borrowed queue receiving native and window lifetime events.
-		/// @param id Caller-assigned identity written to each event.
+		/// @param sink Borrowed queue receiving native and window lifetime
+		/// events.
 		/// @return True if the window opened and attached to the queue.
-		[[nodiscard]] bool open(const WindowConfig &config, EventQueue &sink, WindowId id);
+		[[nodiscard]] bool open(const WindowConfig &config, EventQueue &sink);
 		/// @brief Query currently available features.
 		/// @return Live capability flags, or empty flags for a closed window.
 		PlatformCapabilities features() const;
@@ -481,8 +485,19 @@ namespace ladybyte::platform {
 		/// @param accept True to close the window, false to keep it open.
 		void resolveCloseRequest(bool accept);
 
-		/// @return The open window's event identity or zero after close.
+		/// @return The open window's identity, or an invalid identity after
+		/// close.
 		[[nodiscard]] WindowId id() const noexcept;
+		/// @brief Return the surface identity from the last consumed Context
+		/// event.
+		[[nodiscard]] SurfaceId surfaceId() const noexcept {
+			return state_.surfaceIdentity;
+		}
+		/// @brief Report whether the dispatched state has a presentation
+		/// surface.
+		[[nodiscard]] bool hasSurface() const noexcept {
+			return state_.surface;
+		}
 		/// @return State consumed through Context. Query on the event thread.
 		[[nodiscard]] const WindowState &state() const noexcept {
 			return state_;

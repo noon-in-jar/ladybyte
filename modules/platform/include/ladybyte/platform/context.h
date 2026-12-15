@@ -1,11 +1,15 @@
 #pragma once
 #include <atomic>
 #include <ladybyte/platform/capabilities.h>
+#include <ladybyte/platform/display.h>
 #include <ladybyte/platform/event_loop.h>
 #include <memory>
+#include <span>
 #include <thread>
 
 namespace ladybyte::platform {
+	class Window;
+	enum class WindowBackend;
 	namespace detail {
 		class ContextBorrower;
 		struct LinuxConnection;
@@ -60,6 +64,38 @@ namespace ladybyte::platform {
 		}
 		/// @return Potential support from compiled paths, without runtime probing.
 		[[nodiscard]] static PlatformCapabilitySnapshot compiled_capabilities() noexcept;
+
+		/// @brief Borrow the live window with this identity on the platform
+		/// thread.
+		/// @return Null for invalid, unknown or retired identities, or
+		/// off-thread calls.
+		/// @warning The pointer is valid only until the window closes.
+		[[nodiscard]] Window *findWindow(WindowId id) noexcept;
+		/// @brief Borrow a read-only live window under the same rules as
+		/// findWindow().
+		[[nodiscard]] const Window *findWindow(WindowId id) const noexcept;
+		/// @brief Check whether the identity resolves on the platform thread.
+		[[nodiscard]] bool hasWindow(WindowId id) const noexcept;
+
+		/// @brief Borrow a connected display on the platform thread until
+		/// disconnection.
+		/// @return Null for invalid, unknown or retired identities, or
+		/// off-thread calls.
+		[[nodiscard]] const Display *findDisplay(DisplayId id) const noexcept;
+		/// @brief Check whether the display identity resolves on the platform
+		/// thread.
+		[[nodiscard]] bool hasDisplay(DisplayId id) const noexcept;
+
+		/// @brief Borrow the owner of a live presentation instance on the
+		/// platform thread.
+		/// @return Null for invalid, unknown or retired identities, or
+		/// off-thread calls.
+		/// @warning The pointer is valid only until the window closes. Compare
+		/// Window::surfaceId() for the identity in the last dispatched state.
+		[[nodiscard]] const Window *
+		findSurfaceWindow(SurfaceId id) const noexcept;
+		/// @brief Check whether the presentation instance is currently live.
+		[[nodiscard]] bool hasSurface(SurfaceId id) const noexcept;
 
 		/// @brief Collect native events across the session without dispatching
 		/// subscribers. Call on the platform thread.
@@ -141,6 +177,9 @@ namespace ladybyte::platform {
 		EventLoopResult				  waitForEvents(Nanoseconds timeout);
 		void						  applyEvent(const Event &event);
 		void						  publishGlobal(Payload payload);
+		void registerDisplay(DisplayId id);
+		DisplayId syncDisplays(WindowBackend backend, std::span<const core::u64> native,
+							   core::u64 current, bool announceConnections = true);
 		bool isGlobalSource(const detail::Surface &source) const noexcept;
 		void refresh_capabilities() noexcept;
 		void connect_wayland() noexcept;

@@ -166,17 +166,17 @@ namespace ladybyte::platform::detail {
 				switch (kind) {
 					case AMOTION_EVENT_ACTION_DOWN:
 					case AMOTION_EVENT_ACTION_POINTER_DOWN:
-						emit(TouchStarted{id, p}, device);
+						emitTouch<TouchStarted>(id, p, device);
 						break;
 					case AMOTION_EVENT_ACTION_UP:
 					case AMOTION_EVENT_ACTION_POINTER_UP:
-						emit(TouchEnded{id, p}, device);
+						emitTouch<TouchEnded>(id, p, device);
 						break;
 					case AMOTION_EVENT_ACTION_MOVE:
-						emit(TouchMoved{id, p}, device);
+						emitTouch<TouchMoved>(id, p, device);
 						break;
 					case AMOTION_EVENT_ACTION_CANCEL:
-						emit(TouchCancelled{id, p}, device);
+						emitTouch<TouchCancelled>(id, p, device);
 						break;
 					default:
 						return false;
@@ -197,6 +197,12 @@ namespace ladybyte::platform::detail {
 			saved					= c;
 			c.onNativeWindowCreated = [](ANativeActivity *a, ANativeWindow *w) {
 				auto &s	 = from(a);
+				if (s.window == w)
+					return;
+				if (s.window) {
+					s.emit(SurfaceDestroyed{});
+					ANativeWindow_release(s.window);
+				}
 				s.window = w;
 				ANativeWindow_acquire(w);
 				s.emit(SurfaceCreated{});
@@ -206,17 +212,23 @@ namespace ladybyte::platform::detail {
 			c.onNativeWindowDestroyed = [](ANativeActivity *a,
 										   ANativeWindow   *w) {
 				auto &s = from(a);
+				if (s.window != w)
+					return;
+				s.window = nullptr;
 				s.emit(SurfaceDestroyed{});
 				s.emit(WindowPropertiesChanged{.visible = false});
 				ANativeWindow_release(w);
-				s.window = nullptr;
 			};
 			c.onNativeWindowRedrawNeeded = [](ANativeActivity *a,
-											  ANativeWindow *) {
-				from(a).notifyRedraw();
+											  ANativeWindow	  *w) {
+				auto &s = from(a);
+				if (s.window == w)
+					s.notifyRedraw();
 			};
-			c.onNativeWindowResized = [](ANativeActivity *a, ANativeWindow *) {
-				from(a).resize();
+			c.onNativeWindowResized = [](ANativeActivity *a, ANativeWindow *w) {
+				auto &s = from(a);
+				if (s.window == w)
+					s.resize();
 			};
 			c.onWindowFocusChanged = [](ANativeActivity *a, int focused) {
 				if (focused)

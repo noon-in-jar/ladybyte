@@ -79,7 +79,7 @@ Subscribe to the full event when you need both the payload and its routing metad
 using namespace ladybyte::platform;
 auto display_change = app.events().subscribe([](const Event &event) {
     if (const auto *change = event.get<DisplayConfigurationChanged>())
-        std::cout << "window " << event.metadata.window
-                  << ", display " << change->display << '\n';
+        std::cout << "window " << event.metadata.window.value
+                  << ", display " << change->display.value << '\n';
 });
 ```

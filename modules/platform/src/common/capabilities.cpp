@@ -216,8 +216,22 @@ namespace ladybyte::platform {
 			type == Type::DisplayConfigurationChanged)
 			return bool(events_->nativeEvents);
 #endif
-		if (type == Type::DisplayConnected || type == Type::DisplayDisconnected)
-			return supports(Capability::MonitorHotplug);
+		if (type == Type::DisplayConnected || type == Type::DisplayDisconnected) {
+			if (supports(Capability::MonitorHotplug))
+				return true;
+			for (const auto &[id, window]: events_->windows) {
+				const auto backend = window->backend();
+				if (backend == WindowBackend::Win32 ||
+					backend == WindowBackend::Cocoa || backend == WindowBackend::UIKit ||
+					backend == WindowBackend::X11)
+					return true;
+			}
+			return x11 != nullptr ||
+				   events_->nativeDisplays.contains(WindowBackend::Cocoa);
+		}
+		if (type == Type::DisplayConfigurationChanged &&
+			supports(Capability::MonitorHotplug))
+			return true;
 
 		for (const auto &[id, window]: events_->windows) {
 			if (window->surface_->sink != &events_->queue)

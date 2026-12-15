@@ -2,6 +2,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <detail/event_runtime.h>
+#include <detail/identity_allocator.h>
 #include <detail/linux/connection.h>
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/log_id.h>
@@ -193,8 +194,7 @@ namespace ladybyte::platform {
 	Window::~Window() {
 		close();
 	}
-	bool Window::open(const WindowConfig &config, EventQueue &sink,
-						WindowId id) {
+	bool Window::open(const WindowConfig &config, EventQueue &sink) {
 		if (!openSurface(config)) {
 			core::io::logging::getLogger("Ladybyte")
 				.log(core::io::logging::LogLevel::Error,
@@ -203,7 +203,7 @@ namespace ladybyte::platform {
 		}
 		auto &s = *surface_;
 		s.sink	= &sink;
-		s.id	= id;
+		s.id	= registration_;
 		s.emit(WindowCreated{config.width, config.height});
 		if (s.available())
 			s.emit(SurfaceCreated{});
@@ -222,8 +222,10 @@ namespace ladybyte::platform {
 		s.sink	  = &context_.events_->queue;
 		s.id	  = registration_;
 		s.emit(WindowCreated{config.width, config.height});
-		if (s.backend == WindowBackend::Headless)
+		if (s.backend == WindowBackend::Headless) {
+			s.presentation = detail::allocateIdentity<SurfaceId>();
 			s.emit(FramebufferResized{config.width, config.height});
+		}
 		if (s.available())
 			s.emit(SurfaceCreated{});
 		s.attached();
@@ -235,20 +237,15 @@ namespace ladybyte::platform {
 			!create(config))
 			return false;
 		auto &runtime = *context_.events_;
-		// Only the active Context can allocate identities. Its process slot
-		// orders allocations across successive Context lifetimes.
-		static WindowId lastId{};
-		if (lastId == std::numeric_limits<WindowId>::max()) {
-			surface_.reset();
-			return false;
-		}
+		const auto id	   = detail::allocateIdentity<WindowId>();
 		try {
-			runtime.windows.emplace(lastId + 1, this);
+			runtime.windows.emplace(id, this);
 		} catch (const std::bad_alloc &) {
 			surface_.reset();
 			return false;
 		}
-		registration_ = runtime.lastRegistration = ++lastId;
+		surface_->owner = &context_;
+		registration_ = runtime.lastRegistration = id;
 		state_									 = {};
 		++context_.resources;
 		return true;
@@ -343,16 +340,18 @@ namespace ladybyte::platform {
 			return;
 		if (!context_.is_main_thread())
 			core::diagnostics::panic("Window closed off the platform main thread");
+		context_.events_->windows.erase(registration_);
+		registration_		   = {};
+		state_.surface		   = false;
+		state_.surfaceIdentity = {};
 		if (surface_->sink) {
-			if (surface_->available())
+			if (surface_->presentation)
 				surface_->emit(SurfaceDestroyed{});
 			surface_->emit(WindowDestroyed{});
 			surface_->sink = nullptr;
 			core::io::logging::logId(core::io::logging::LogLevel::Info,
-									 "Closed window ", surface_->id);
+									 "Closed window ", surface_->id.value);
 		}
-		context_.events_->windows.erase(registration_);
-		registration_ = 0;
 		surface_.reset();
 		--context_.resources;
 	}

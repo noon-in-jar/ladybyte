@@ -34,6 +34,7 @@ namespace ladybyte::platform::detail {
 		struct Output {
 			WaylandConnection &connection;
 			wl_output		  *handle{};
+			DisplayId		   id{};
 			int				   scale = 1;
 
 			explicit Output(WaylandConnection &connection) :
@@ -58,6 +59,10 @@ namespace ladybyte::platform::detail {
 		void		bindOutput(uint32_t name, uint32_t version);
 		void		removeOutput(uint32_t name);
 		void		updateOutput(const Output &output);
+		void		observed() override {
+			for (const auto &[name, output]: outputs)
+				registerDisplay(output->id);
+		}
 		bool		flush();
 		bool		disconnect();
 		void describe_capabilities(CapabilityRegistry &registry) const noexcept override {
@@ -102,7 +107,7 @@ namespace ladybyte::platform::detail {
 			for (const auto &[id, output]: connection_.outputs) {
 				if (enteredOutputs.contains(output->handle) &&
 					output->scale > bestScale) {
-					displayId = id;
+					displayId = output->id;
 					bestScale = output->scale;
 				}
 			}
@@ -441,20 +446,23 @@ namespace ladybyte::platform::detail {
 		if (!output->handle)
 			return;
 		wl_output_add_listener(output->handle, &listener, output.get());
+		output->id	  = allocateIdentity<DisplayId>();
+		const auto id = output->id;
 		outputs.emplace(name, std::move(output));
-		publish(DisplayConnected{name});
+		publish(DisplayConnected{id});
 	}
 
 	void WaylandConnection::removeOutput(uint32_t name) {
 		auto output = outputs.extract(name);
 		if (output.empty())
 			return;
-		publish(DisplayDisconnected{name});
+		publish(DisplayDisconnected{output.mapped()->id});
 		for (auto *window: windows)
 			window->entered(output.mapped()->handle, false);
 	}
 
 	void WaylandConnection::updateOutput(const Output &output) {
+		publish(DisplayConfigurationChanged{output.id});
 		for (auto *window: windows) {
 			if (window->enteredOutputs.contains(output.handle)) {
 				window->updateScale();
@@ -466,6 +474,8 @@ namespace ladybyte::platform::detail {
 	bool WaylandConnection::disconnect() {
 		if (!lost) {
 			lost = true;
+			for (const auto &[name, output]: outputs)
+				publish(DisplayDisconnected{output->id});
 			capabilities_changed();
 			using namespace core::io::logging;
 			getLogger("Ladybyte")

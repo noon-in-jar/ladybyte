@@ -4,12 +4,13 @@
 #undef min
 #undef max
 #include <X11/Xutil.h>
-#include <ladybyte/core/types.h>
 #include <bit>
 #include <detail/keys.h>
 #include <detail/linux/connection.h>
 #include <detail/surface.h>
 #include <ladybyte/core/io/logging/logger.h>
+#include <ladybyte/core/types.h>
+#include <limits>
 #include <map>
 #include <poll.h>
 #include <set>
@@ -22,7 +23,7 @@ namespace ladybyte::platform::detail {
 	struct XSurface;
 
 	struct XConnection final : LinuxConnection {
-		Display						  *display{};
+		::Display					  *display{};
 		std::map<::Window, XSurface *> windows;
 		XIM							   inputMethod{};
 		Atom						   protocols{}, remove{};
@@ -35,6 +36,13 @@ namespace ladybyte::platform::detail {
 		Atom wmSupported{};
 		bool wmFullscreen{}, wmAbove{}, wmMaximize{};
 		bool lost{};
+
+		void observed() override {
+			std::vector<core::u64> screens;
+			for (int i = 0; i < ScreenCount(display); ++i)
+				screens.push_back(RootWindow(display, i));
+			syncDisplays(WindowBackend::X11, screens, false);
+		}
 
 		~XConnection() override {
 			if (display) {
@@ -152,6 +160,7 @@ namespace ladybyte::platform::detail {
 				!(display->flags & XlibDisplayIOError))
 				return true;
 			lost = true;
+			syncDisplays(WindowBackend::X11, {});
 			capabilities_changed();
 			// Suppress Xlib's transport during XCloseDisplay after a known
 			// disconnect. Keep its process-wide error handlers untouched.
@@ -171,6 +180,17 @@ namespace ladybyte::platform::detail {
 	};
 
 	struct XSurface final : Surface {
+		unsigned long born{};
+		DisplayId	  observeDisplay(::Window root) {
+			std::vector<core::u64> screens;
+			for (int i = 0; i < ScreenCount(display); ++i)
+				screens.push_back(RootWindow(display, i));
+			return syncDisplays(screens, root);
+		}
+		bool accepts(unsigned long serial) const noexcept {
+			return serial - born <=
+				   std::numeric_limits<unsigned long>::max() / 2;
+		}
 		explicit XSurface(XConnection &backend) :
 			Surface(WindowBackend::X11), connection_(backend),
 			display(backend.display) {
@@ -183,7 +203,7 @@ namespace ladybyte::platform::detail {
 			return caps;
 		}
 		XConnection	  &connection_;
-		Display *const display;
+		::Display *const display;
 		::Window	   window{};
 		bool		   closed{}, redrawPending{};
 
@@ -236,7 +256,8 @@ namespace ladybyte::platform::detail {
 			if (XGetWindowAttributes(display, window, &attributes))
 				emit(WindowPropertiesChanged{
 					.visible = attributes.map_state == IsViewable,
-					.displayId = static_cast<DisplayId>(RootWindowOfScreen(attributes.screen)),
+					.displayId =
+						observeDisplay(RootWindowOfScreen(attributes.screen)),
 				});
 			observeModes();
 		}
@@ -310,11 +331,11 @@ namespace ladybyte::platform::detail {
 		void touch(int type, const XIDeviceEvent &event) {
 			Point p{event.event_x, event.event_y};
 			if (type == XI_TouchBegin)
-				emit(TouchStarted{event.detail, p}, event.sourceid);
+				emitTouch<TouchStarted>(event.detail, p, event.sourceid);
 			else if (type == XI_TouchUpdate)
-				emit(TouchMoved{event.detail, p}, event.sourceid);
+				emitTouch<TouchMoved>(event.detail, p, event.sourceid);
 			else
-				emit(TouchEnded{event.detail, p}, event.sourceid);
+				emitTouch<TouchEnded>(event.detail, p, event.sourceid);
 		}
 
 #endif
@@ -506,7 +527,8 @@ namespace ladybyte::platform::detail {
 					XGetEventData(display, &cookie)) {
 					auto &touch = *static_cast<XIDeviceEvent *>(cookie.data);
 					auto  it	= windows.find(touch.event);
-					if (it != windows.end() && !it->second->closed)
+					if (it != windows.end() && !it->second->closed &&
+						it->second->accepts(touch.serial))
 						it->second->touch(cookie.evtype, touch);
 					XFreeEventData(display, &cookie);
 				}
@@ -517,7 +539,7 @@ namespace ladybyte::platform::detail {
 								? event.xdestroywindow.window
 								: event.xany.window;
 			auto	   it = windows.find(id);
-			if (it == windows.end())
+			if (it == windows.end() || !it->second->accepts(event.xany.serial))
 				continue;
 			auto &surface = *it->second;
 			if (event.type == DestroyNotify) {
@@ -548,6 +570,7 @@ namespace ladybyte::platform::detail {
 			return {};
 		auto  surface = std::make_unique<XSurface>(connection);
 		auto *display = connection.display;
+		surface->born = NextRequest(display);
 		auto window = XCreateSimpleWindow(
 			display, DefaultRootWindow(display), 0, 0, config.width,
 			config.height, 0, 0, BlackPixel(display, DefaultScreen(display)));

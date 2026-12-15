@@ -8,7 +8,10 @@ namespace ladybyte::platform::detail {
 	struct LinuxConnection {
 		virtual ~LinuxConnection() = default;
 		virtual void describe_capabilities(CapabilityRegistry &registry) const noexcept = 0;
-		void observe(Context &context) noexcept { owner = &context; }
+		void observe(Context &context) {
+			owner = &context;
+			observed();
+		}
 		virtual int descriptor() const = 0;
 		// Shorten the wait for buffered events or a backend deadline. Zero
 		// readiness means preparation failed and there is no read to finish.
@@ -20,6 +23,17 @@ namespace ladybyte::platform::detail {
 		bool poll();
 
 	  protected:
+		virtual void observed() {
+		}
+		void registerDisplay(DisplayId id) {
+			if (owner)
+				owner->registerDisplay(id);
+		}
+		void syncDisplays(WindowBackend backend, std::span<const core::u64> keys,
+						  bool announceConnections = true) {
+			if (owner)
+				owner->syncDisplays(backend, keys, 0, announceConnections);
+		}
 		void publish(Payload payload);
 		void capabilities_changed() const noexcept {
 			if (owner)

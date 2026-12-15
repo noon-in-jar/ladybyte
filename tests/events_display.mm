@@ -17,7 +17,7 @@ bool testContextEvents(ladybyte::platform::Context &context) {
 			platform::EventType::DisplayConfigurationChanged) ||
 		!context.nextEvent(event) ||
 		!event.is<platform::DisplayConfigurationChanged>() ||
-		event.metadata.window != 0)
+		event.metadata.window)
 		return false;
 
 	platform::Window first{context}, second{context};
@@ -74,6 +74,7 @@ int main(int argc, char **argv) {
 		auto id2 = app.open({.title = "Ladybyte event test B"});
 		if (!id1 || !id2 || !app.frame())
 			return 2;
+		const int firstWidth = app.window(id1)->width;
 		NSWindow *window = nil;
 		for (NSWindow *candidate in NSApp.windows)
 			if ([candidate.title isEqual:@"Ladybyte event test B"])
@@ -86,8 +87,10 @@ int main(int argc, char **argv) {
 			   selectedRange:NSMakeRange(1, 0)
 			replacementRange:NSMakeRange(NSNotFound, 0)];
 		[view insertText:@"日" replacementRange:NSMakeRange(NSNotFound, 0)];
+		const NSPoint pointerLocation = NSMakePoint(10, 20);
+		const NSPoint expectedPointer = [view convertPoint:pointerLocation fromView:nil];
 		[view mouseMoved:[NSEvent mouseEventWithType:NSEventTypeMouseMoved
-											location:NSMakePoint(10, 20)
+											location:pointerLocation
 									   modifierFlags:0
 										   timestamp:0
 										windowNumber:window.windowNumber
@@ -115,10 +118,11 @@ int main(int argc, char **argv) {
 				marked |= p->text == "に";
 			key |= e.get<KeyReleased>() != nullptr;
 			if (auto p = e.get<MouseMoved>())
-				pointer |= p->position.x == 10 && p->position.y == 340;
+				pointer |= p->position.x == expectedPointer.x &&
+						   p->position.y == expectedPointer.y;
 		});
 		if (!app.frame() || app.window(id2)->width != 420 ||
-			app.window(id1)->width != 800)
+			app.window(id1)->width != firstWidth)
 			return 4;
 		if (!text || !marked || !key || !pointer)
 			return 5;

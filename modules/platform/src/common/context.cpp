@@ -67,7 +67,11 @@ namespace ladybyte::platform {
 			events_->queue.setWakeTarget(events_->waiter);
 #ifdef LADYBYTE_MACOS
 			events_->nativeEvents =
-				detail::installDesktopEvents(events_->queue);
+				detail::installDesktopEvents(events_->queue, [this] {
+					if (events_->nativeDisplays.contains(WindowBackend::Cocoa))
+						syncDisplays(WindowBackend::Cocoa,
+									 detail::desktopDisplays(), 0);
+				});
 #endif
 		} catch (const std::bad_alloc &) {
 			events_.reset();
@@ -97,13 +101,13 @@ namespace ladybyte::platform {
 			return;
 		try {
 			wayland = detail::connectWayland();
+			if (wayland)
+				wayland->observe(*this);
 		} catch (const std::bad_alloc &) {
 			return;
 		}
-		if (wayland) {
-			wayland->observe(*this);
+		if (wayland)
 			refresh_capabilities();
-		}
 	}
 #endif
 
@@ -113,13 +117,13 @@ namespace ladybyte::platform {
 			return;
 		try {
 			x11 = detail::connectX11();
+			if (x11)
+				x11->observe(*this);
 		} catch (const std::bad_alloc &) {
 			return;
 		}
-		if (x11) {
-			x11->observe(*this);
+		if (x11)
 			refresh_capabilities();
-		}
 	}
 #endif
 

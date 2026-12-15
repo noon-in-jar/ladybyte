@@ -30,7 +30,17 @@ namespace ladybyte::platform {
 			owner->publishGlobal(std::move(payload));
 	}
 
+	void Context::registerDisplay(DisplayId id) {
+		if (id && !events_->displays.contains(id))
+			events_->displays.emplace(id, std::unique_ptr<Display>(new Display(id)));
+	}
+
 	void Context::publishGlobal(Payload payload) {
+		if (const auto *connected = std::get_if<DisplayConnected>(&payload))
+			registerDisplay(connected->display);
+		if (const auto *disconnected =
+				std::get_if<DisplayDisconnected>(&payload))
+			events_->displays.erase(disconnected->display);
 		events_->queue.publish({payload});
 		for (auto it = events_->windows.begin(); it != events_->windows.end();
 			 ++it) {
@@ -42,6 +52,70 @@ namespace ladybyte::platform {
 							 }))
 				sink->publish({payload});
 		}
+	}
+
+	DisplayId Context::syncDisplays(WindowBackend backend, std::span<const core::u64> native,
+									core::u64 current, bool announceConnections) {
+		if (!events_ || !is_main_thread())
+			return {};
+		auto group = events_->nativeDisplays.find(backend);
+		if (group == events_->nativeDisplays.end()) {
+			if (native.empty())
+				return {};
+			group = events_->nativeDisplays.try_emplace(backend).first;
+		}
+		auto &known = group->second;
+		for (auto it = known.begin(); it != known.end();) {
+			if (std::ranges::find(native, it->first) != native.end()) {
+				++it;
+				continue;
+			}
+			const auto id = it->second;
+			it			  = known.erase(it);
+			publishGlobal(DisplayDisconnected{id});
+		}
+		for (const auto handle: native) {
+			if (known.contains(handle))
+				continue;
+			const auto id = detail::allocateIdentity<DisplayId>();
+			const auto binding = known.emplace(handle, id).first;
+			try {
+				if (announceConnections)
+					publishGlobal(DisplayConnected{id});
+				else
+					registerDisplay(id);
+			} catch (...) {
+				if (!events_->displays.contains(id))
+					known.erase(binding);
+				throw;
+			}
+		}
+		const auto entry = known.find(current);
+		return entry == known.end() ? DisplayId{} : entry->second;
+	}
+
+	const Display *Context::findDisplay(DisplayId id) const noexcept {
+		if (!is_main_thread() || !events_ || !id)
+			return nullptr;
+		const auto entry = events_->displays.find(id);
+		return entry == events_->displays.end() ? nullptr : entry->second.get();
+	}
+
+	bool Context::hasDisplay(DisplayId id) const noexcept {
+		return findDisplay(id) != nullptr;
+	}
+
+	const Window *Context::findSurfaceWindow(SurfaceId id) const noexcept {
+		if (!is_main_thread() || !events_ || !id)
+			return nullptr;
+		for (const auto &[windowId, window]: events_->windows)
+			if (window->surface_->presentation == id)
+				return window;
+		return nullptr;
+	}
+
+	bool Context::hasSurface(SurfaceId id) const noexcept {
+		return findSurfaceWindow(id) != nullptr;
 	}
 
 	bool Context::isGlobalSource(const detail::Surface &source) const noexcept {
@@ -266,12 +340,15 @@ namespace ladybyte::platform {
 			s.hovered = false;
 		if (event.is<WindowCloseRequested>())
 			s.closeRequested = true;
-		if (event.is<SurfaceCreated>() && !s.surface) {
+		if (event.is<SurfaceCreated>()) {
+			if (!s.surface || s.surfaceIdentity != event.metadata.surface)
+				++s.surfaceGeneration;
 			s.surface = true;
-			++s.surfaceGeneration;
+			s.surfaceIdentity = event.metadata.surface;
 		}
 		if (event.is<SurfaceDestroyed>()) {
 			s.surface = false;
+			s.surfaceIdentity = {};
 			s.hovered = false;
 		}
 		if (auto p = event.get<WindowPropertiesChanged>()) {
@@ -389,7 +466,22 @@ namespace ladybyte::platform {
 		return count;
 	}
 
+	Window *Context::findWindow(WindowId id) noexcept {
+		return const_cast<Window *>(std::as_const(*this).findWindow(id));
+	}
+
+	const Window *Context::findWindow(WindowId id) const noexcept {
+		if (!is_main_thread() || !events_ || !id)
+			return nullptr;
+		const auto entry = events_->windows.find(id);
+		return entry == events_->windows.end() ? nullptr : entry->second;
+	}
+
+	bool Context::hasWindow(WindowId id) const noexcept {
+		return findWindow(id) != nullptr;
+	}
+
 	WindowId Window::id() const noexcept {
-		return surface_ ? surface_->id : 0;
+		return registration_;
 	}
 } // namespace ladybyte::platform

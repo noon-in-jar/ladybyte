@@ -67,18 +67,37 @@ namespace ladybyte::platform::detail {
 		LONG_PTR windowedStyle{};
 		bool fullscreen{};
 
+		DisplayId observeDisplay(HWND window) {
+			std::vector<core::u64> monitors;
+			if (!EnumDisplayMonitors(nullptr, nullptr, collectMonitor,
+									 reinterpret_cast<LPARAM>(&monitors)))
+				return {};
+			return syncDisplays(monitors,
+								reinterpret_cast<uintptr_t>(MonitorFromWindow(
+									window, MONITOR_DEFAULTTONULL)));
+		}
+		static BOOL CALLBACK collectMonitor(HMONITOR monitor, HDC, LPRECT,
+											LPARAM	 data) {
+			auto &monitors = *reinterpret_cast<std::vector<core::u64> *>(data);
+			try {
+				monitors.push_back(reinterpret_cast<uintptr_t>(monitor));
+				return TRUE;
+			} catch (const std::bad_alloc &) {
+				return FALSE;
+			}
+		}
+
 		void observeProperties() {
 			const auto style = GetWindowLongPtrW(handle, GWL_STYLE);
 			const auto exStyle = GetWindowLongPtrW(handle, GWL_EXSTYLE);
 			emit(WindowPropertiesChanged{
-				.visible = IsWindowVisible(handle) != FALSE,
-				.fullscreen = fullscreen,
-				.resizable = (style & WS_THICKFRAME) != 0,
-				.decorated = (style & WS_CAPTION) == WS_CAPTION,
+				.visible	 = IsWindowVisible(handle) != FALSE,
+				.fullscreen	 = fullscreen,
+				.resizable	 = (style & WS_THICKFRAME) != 0,
+				.decorated	 = (style & WS_CAPTION) == WS_CAPTION,
 				.alwaysOnTop = (exStyle & WS_EX_TOPMOST) != 0,
-				.active = GetActiveWindow() == handle,
-				.displayId = reinterpret_cast<DisplayId>(
-					MonitorFromWindow(handle, MONITOR_DEFAULTTONULL)),
+				.active		 = GetActiveWindow() == handle,
+				.displayId	 = observeDisplay(handle),
 			});
 		}
 		bool toggleFullscreen() {
@@ -185,12 +204,11 @@ namespace ladybyte::platform::detail {
 						packet.header.dwType == RIM_TYPEMOUSE &&
 						!(packet.data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
 						auto &mouse = packet.data.mouse;
-						emit(
-							MouseMoved{
-								{},
-								{core::f64(mouse.lLastX), core::f64(mouse.lLastY)},
-								true},
-							reinterpret_cast<uintptr_t>(packet.header.hDevice));
+						emit(MouseMoved{{},
+										{core::f64(mouse.lLastX),
+										 core::f64(mouse.lLastY)},
+										true},
+							 1);
 					}
 					break;
 				}
@@ -203,6 +221,7 @@ namespace ladybyte::platform::detail {
 						emit(ApplicationDeactivated{});
 					break;
 				case WM_DISPLAYCHANGE:
+					observeProperties();
 					emit(DisplayConfigurationChanged{});
 					break;
 				case WM_SHOWWINDOW:
@@ -223,8 +242,8 @@ namespace ladybyte::platform::detail {
 					break;
 				case WM_MOVE:
 					emit(WindowMoved{int(p.x), int(p.y)});
-					emit(WindowPropertiesChanged{.displayId = reinterpret_cast<DisplayId>(
-						MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL))});
+					emit(WindowPropertiesChanged{.displayId =
+													 observeDisplay(hwnd)});
 					break;
 				case WM_SIZE:
 					if (w == SIZE_MINIMIZED)
@@ -359,6 +378,7 @@ namespace ladybyte::platform::detail {
 			} else if (message == WM_NCDESTROY) {
 				auto *self = reinterpret_cast<Win32Surface *>(
 					GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+				SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
 				if (self)
 					self->handle = nullptr;
 			}

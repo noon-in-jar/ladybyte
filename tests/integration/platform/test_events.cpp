@@ -9,10 +9,10 @@ TEST_CASE("Owned events and adjacent coalescing", "[events]") {
 	std::string text = "日本語";
 	queue.publish({TextInput{text}});
 	text.clear();
-	queue.publish({MouseMoved{{1, 1}, {1, 1}}, {1}});
-	CHECK(queue.publish({MouseMoved{{3, 1}, {2, 0}}, {1}}) ==
+	queue.publish({MouseMoved{{1, 1}, {1, 1}}, {WindowId{1}}});
+	CHECK(queue.publish({MouseMoved{{3, 1}, {2, 0}}, {WindowId{1}}}) ==
 		  Publication::Merged);
-	CHECK(queue.publish({MouseMoved{}, {2}}) == Publication::Full);
+	CHECK(queue.publish({MouseMoved{}, {WindowId{2}}}) == Publication::Full);
 	auto batch = queue.take();
 	REQUIRE(batch.size() == 2);
 	CHECK(category(batch[0]) == Category::Text);
@@ -26,10 +26,10 @@ TEST_CASE("Queue boundaries preserve semantics and release allocator storage",
 	ladybyte::core::memory::System storage;
 	{
 		EventQueue q(0, &storage, coalesceEvents);
-		q.publish({TouchMoved{5}, {1, 2}});
-		q.publish({TouchMoved{6}, {1, 2}});
-		q.publish({TouchMoved{6}, {2, 2}});
-		q.publish({TouchMoved{6}, {2, 3}});
+		q.publish({TouchMoved{TouchId{5}}, {WindowId{1}, 2}});
+		q.publish({TouchMoved{TouchId{6}}, {WindowId{1}, 2}});
+		q.publish({TouchMoved{TouchId{6}}, {WindowId{2}, 2}});
+		q.publish({TouchMoved{TouchId{6}}, {WindowId{2}, 3}});
 		q.publish({MouseScrolled{{1, 2}}});
 		q.publish({MouseScrolled{{1, 2}, ScrollUnit::Pixels}});
 		q.publish({MouseScrolled{{1, 2}, ScrollUnit::Pixels}});

@@ -71,22 +71,26 @@ TEST_CASE(
 			Window				  &window;
 			EventSubscription	   self, late, removed;
 			std::vector<EventType> received;
-			bool stateApplied{}, recursiveRejected{}, manualRejected{};
+			bool stateApplied{}, liveWhenCreated{}, retiredWhenDestroyed{};
+			bool recursiveRejected{}, manualRejected{};
 		} data{context, window};
 		data.self = context.subscribeEvents(
 			{.scope	 = EventScope::Window,
 			 .type	 = EventType::WindowCreated,
 			 .window = id},
-			[](const Event &, void *opaque) {
+			[](const Event &event, void *opaque) {
 				auto &data		  = *static_cast<ListenerState *>(opaque);
 				data.stateApplied = data.window.state().width != 0;
+				data.liveWhenCreated = data.context.findWindow(event.metadata.window) == &data.window;
 				data.self.reset();
 				data.removed.reset();
 				data.late = data.context.subscribeEvents(
 					{},
 					[](const Event &event, void *opaque) {
-						static_cast<ListenerState *>(opaque)
-							->received.push_back(type(event));
+						auto &data = *static_cast<ListenerState *>(opaque);
+						data.received.push_back(type(event));
+						if (event.is<WindowDestroyed>())
+							data.retiredWhenDestroyed = !data.context.hasWindow(event.metadata.window);
 					},
 					opaque);
 				data.window.close();
@@ -102,7 +106,7 @@ TEST_CASE(
 					EventType::Unknown);
 			},
 			&data);
-		saved = context.subscribeEvents({.window = 0},
+		saved = context.subscribeEvents({.window = WindowId{}},
 										[](const Event &, void *) {});
 		REQUIRE(data.self.valid());
 		CHECK(context.dispatchEvents() == 0);
@@ -111,10 +115,12 @@ TEST_CASE(
 		CHECK(context.dispatchEvents() == 3);
 		CHECK(data.received.empty());
 		CHECK(data.stateApplied);
+		CHECK(data.liveWhenCreated);
 		CHECK(data.recursiveRejected);
 		CHECK(data.manualRejected);
 		CHECK_FALSE(data.self.valid());
 		CHECK(context.dispatchEvents() == 2);
+		CHECK(data.retiredWhenDestroyed);
 		CHECK(data.received == std::vector{EventType::SurfaceDestroyed,
 										   EventType::WindowDestroyed});
 	}
@@ -171,7 +177,7 @@ TEST_CASE("Scope classifies events without a native window",
 		  "[platform][event-loop]") {
 	const Event application{ApplicationQuitRequested{}};
 	CHECK(scope(application) == EventScope::Application);
-	CHECK(application.metadata.window == 0);
+	CHECK(!application.metadata.window);
 	CHECK((EventFilter{.scope = EventScope::Application,
 					   .type  = EventType::ApplicationQuitRequested}
 			   .matches(application)));

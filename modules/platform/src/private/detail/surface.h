@@ -1,10 +1,15 @@
 /// @file
 /// @brief Private native surface, wait and frame scheduling interfaces.
 #pragma once
+#include <detail/identity_allocator.h>
+#include <functional>
 #include <ladybyte/core/types.h>
 #include <ladybyte/platform/execution.h>
-#include <functional>
+#include <map>
 #include <span>
+#include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace ladybyte::platform::detail {
 	struct LinuxConnection;
@@ -46,25 +51,68 @@ namespace ladybyte::platform::detail {
 		const WindowBackend	 backend;
 		EventQueue			*sink{};
 		WindowId			 id{};
+		SurfaceId			 presentation{};
+		std::map<std::pair<DeviceId, core::i64>, TouchId> contacts;
 		std::optional<Point> previous;
 		bool				 closeRequested{};
 		Context				*context{};
+		Context											 *owner{};
+		DisplayId syncDisplays(std::span<const core::u64> native,
+							   core::u64				  current) {
+			return owner ? owner->syncDisplays(backend, native, current)
+						 : DisplayId{};
+		}
 		/// @brief Publish an owned payload tagged with this window and source
 		/// device.
 		bool emit(Payload payload, DeviceId device = 0) {
 			if (!sink)
 				return false;
 			Event event{std::move(payload), {id, device}};
+			if (event.is<SurfaceCreated>() && !presentation)
+				presentation = allocateIdentity<SurfaceId>();
+			if (event.is<SurfaceCreated>() || event.is<SurfaceDestroyed>() ||
+				event.is<SurfaceResized>() || event.is<FramebufferResized>())
+				event.metadata.surface = presentation;
+			if (event.is<SurfaceDestroyed>()) {
+				presentation = {};
+				contacts.clear();
+			}
 			if (context && (category(event) == Category::Application ||
 							event.is<DisplayConfigurationChanged>())) {
 				if (!context->isGlobalSource(*this))
 					return true;
-				event.metadata.window = 0;
+				event.metadata.window = {};
 			}
 			const auto result = sink->publish(std::move(event));
 			return result == Publication::Published ||
 				   result == Publication::Merged;
 		}
+		// Native contact numbers are scoped to a window and input source.
+		template<typename Phase>
+		bool emitTouch(core::i64 native, Point position, DeviceId device) {
+			if (!sink)
+				return false;
+			const auto key = std::pair{device, native};
+			if constexpr (std::is_same_v<Phase, TouchStarted>) {
+				if (contacts.contains(key))
+					return false;
+				const auto touch = allocateIdentity<TouchId>();
+				contacts.emplace(key, touch);
+				if (emit(Phase{touch, position}, device))
+					return true;
+				contacts.erase(key);
+				return false;
+			} else {
+				const auto contact = contacts.find(key);
+				if (contact == contacts.end())
+					return false;
+				const auto touch = contact->second;
+				if constexpr (!std::is_same_v<Phase, TouchMoved>)
+					contacts.erase(contact);
+				return emit(Phase{touch, position}, device);
+			}
+		}
+
 		/// @brief Queue at most one close request. True defers native
 		/// destruction.
 		bool requestClose() {
@@ -121,7 +169,10 @@ namespace ladybyte::platform::detail {
 	bool pollDesktop();
 #endif
 #ifdef LADYBYTE_MACOS
-	std::shared_ptr<void> installDesktopEvents(EventQueue &queue);
+	std::vector<core::u64> desktopDisplays();
+	std::shared_ptr<void>
+	installDesktopEvents(EventQueue			  &queue,
+						 std::function<void()> displayChanged);
 #endif
 	/// @brief Simulate a window without a graphical connection.
 	struct Headless final : Surface {

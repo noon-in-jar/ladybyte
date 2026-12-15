@@ -90,16 +90,16 @@ namespace ladybyte::platform::detail {
 						1);
 				break;
 			case 9:
-				s->emit(TouchStarted{code, p}, 2);
+				s->emitTouch<TouchStarted>(code, p, 2);
 				break;
 			case 10:
-				s->emit(TouchMoved{code, p}, 2);
+				s->emitTouch<TouchMoved>(code, p, 2);
 				break;
 			case 11:
-				s->emit(TouchEnded{code, p}, 2);
+				s->emitTouch<TouchEnded>(code, p, 2);
 				break;
 			case 12:
-				s->emit(TouchCancelled{code, p}, 2);
+				s->emitTouch<TouchCancelled>(code, p, 2);
 				break;
 			case 13:
 				s->emit(TextInput{text ? text : ""});
