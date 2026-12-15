@@ -169,6 +169,7 @@ namespace ladybyte::app {
 	class Application final {
 		const std::thread::id				 owner = std::this_thread::get_id();
 		platform::Context &context;
+		platform::detail::ContextBorrower borrower{context};
 		std::shared_ptr<EventQueue>			 queue;
 		std::optional<platform::EventWaiter>		 waiter;
 		std::unique_ptr<platform::FrameDriver> driver;

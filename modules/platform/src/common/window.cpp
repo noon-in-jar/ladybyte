@@ -1,5 +1,5 @@
 #include <cstdlib>
-#include <exception>
+#include <ladybyte/core/assert.h>
 #include <cstring>
 #include <detail/surface.h>
 #include <ladybyte/core/io/logging/log_id.h>
@@ -82,7 +82,7 @@ namespace ladybyte::platform {
 	EventWaiter::~EventWaiter() {
 		if (waiter_) {
 			if (!context_.is_main_thread())
-				std::terminate();
+				core::diagnostics::panic("EventWaiter destroyed off the platform main thread");
 			queue_.setWakeTarget({});
 			waiter_->detach();
 			--context_.resources;
@@ -103,6 +103,7 @@ namespace ladybyte::platform {
 
 	struct FrameDriver::Registration final : FrameDriver {
 		Context &context;
+		detail::ContextBorrower borrower{context};
 		std::unique_ptr<FrameDriver> native;
 
 		Registration(Context &context, std::unique_ptr<FrameDriver> driver) :
@@ -111,7 +112,7 @@ namespace ladybyte::platform {
 		}
 		~Registration() override {
 			if (!context.is_main_thread())
-				std::terminate();
+				core::diagnostics::panic("FrameDriver destroyed off the platform main thread");
 			native.reset();
 			--context.resources;
 		}
@@ -268,7 +269,7 @@ namespace ladybyte::platform {
 		if (!surface_)
 			return;
 		if (!context_.is_main_thread())
-			std::terminate();
+			core::diagnostics::panic("Window closed off the platform main thread");
 		if (surface_->sink) {
 			if (surface_->available())
 				surface_->emit(SurfaceDestroyed{});

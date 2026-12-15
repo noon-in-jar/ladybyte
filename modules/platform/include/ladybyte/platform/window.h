@@ -335,6 +335,7 @@ namespace ladybyte::platform {
 	  private:
 		friend class EventWaiter;
 		Context &context_;
+		detail::ContextBorrower borrower_{context_};
 		bool create(const WindowConfig &config);
 		std::unique_ptr<detail::Surface> surface_;
 	};

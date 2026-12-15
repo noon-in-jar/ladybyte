@@ -1,5 +1,5 @@
-#include <atomic>
-#include <exception>
+#include <ladybyte/core/assert.h>
+#include <ladybyte/core/io/logging/logger.h>
 #include <ladybyte/platform/context.h>
 
 #if defined(__APPLE__)
@@ -29,19 +29,44 @@ namespace ladybyte::platform {
 #endif
 	}
 
+	detail::ContextBorrower::ContextBorrower(Context &context) noexcept :
+		context(context) {
+		context.borrowers.fetch_add(1, std::memory_order_relaxed);
+	}
+
+	detail::ContextBorrower::~ContextBorrower() noexcept {
+		context.borrowers.fetch_sub(1, std::memory_order_acq_rel);
+	}
+
 	Context::Context() noexcept {
-		if (!is_main_thread() || active.test_and_set(std::memory_order_acquire))
+		using namespace core::io::logging;
+		if (!is_main_thread()) {
+			getLogger("Ladybyte").log(LogLevel::Error,
+				"Platform context initialization requires the main thread");
 			return;
+		}
+		if (active.test_and_set(std::memory_order_acquire)) {
+			getLogger("Ladybyte").log(LogLevel::Error,
+				"Platform context initialization failed: another context is active");
+			return;
+		}
 		initialized = detail::initializeBackend();
-		if (!initialized)
+		if (!initialized) {
 			active.clear(std::memory_order_release);
+			getLogger("Ladybyte").log(LogLevel::Error,
+				"Platform context initialization failed: native backend startup failed");
+		}
 	}
 
 	Context::~Context() noexcept {
+		if (borrowers.load(std::memory_order_acquire) != 0)
+			core::diagnostics::panic("Platform context destroyed with live borrowers");
 		if (!initialized)
 			return;
-		if (!is_main_thread() || resources)
-			std::terminate();
+		if (!is_main_thread())
+			core::diagnostics::panic("Platform context destroyed off its main thread");
+		if (resources)
+			core::diagnostics::panic("Platform context destroyed with live native resources");
 #ifdef LADYBYTE_WINDOWS
 		detail::shutdownBackend();
 #endif

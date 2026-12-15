@@ -1,9 +1,15 @@
 #pragma once
+#include <atomic>
 #include <thread>
 
 namespace ladybyte::platform {
+	namespace detail {
+		class ContextBorrower;
+	}
+
 	/// @brief Own the process's platform backend session.
-	/// @warning Destroy on the platform main thread after all borrowers.
+	/// @warning Destroy on the platform main thread after all borrowers, even
+	/// when initialization failed or borrowers have already released resources.
 	class Context final {
 	  public:
 		/// @brief Initialize the backend. Check is_initialized() before use.
@@ -31,10 +37,26 @@ namespace ladybyte::platform {
 		friend class Window;
 		friend class EventWaiter;
 		friend struct FrameDriver;
+		friend class detail::ContextBorrower;
 
 		const std::thread::id owner = std::this_thread::get_id();
 		bool initialized{};
+		std::atomic<unsigned> borrowers{};
 		unsigned resources{};
 		unsigned rawInputUsers{};
 	};
+
+	namespace detail {
+		// Keep the context borrowed until all other members have been destroyed.
+		class ContextBorrower final {
+		  public:
+			explicit ContextBorrower(Context &context) noexcept;
+			~ContextBorrower() noexcept;
+			ContextBorrower(const ContextBorrower &) = delete;
+			ContextBorrower &operator=(const ContextBorrower &) = delete;
+
+		  private:
+			Context &context;
+		};
+	}
 }

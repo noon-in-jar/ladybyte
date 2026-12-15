@@ -30,6 +30,7 @@ namespace ladybyte::platform {
 
 	  private:
 		Context &context_;
+		detail::ContextBorrower borrower_{context_};
 		EventQueue &queue_;
 		struct Bridge;
 		std::shared_ptr<Bridge> waiter_;
