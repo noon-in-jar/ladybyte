@@ -231,3 +231,60 @@ TEST_CASE(
 	CHECK(event.get<DisplayDisconnected>()->display == original);
 	CHECK_FALSE(context.hasDisplay(original));
 }
+
+TEST_CASE("Display enumeration returns a deduplicated live identity snapshot",
+		  "[platform][display]") {
+	Context context;
+	REQUIRE(context.is_initialized());
+	detail::Headless mock;
+	mock.owner = &context;
+	const auto snapshot = context.enumerateDisplays();
+	if (!context.supports(PlatformCapability::MonitorEnumeration)) {
+		CHECK(snapshot.status == DisplayEnumerationStatus::Unsupported);
+		CHECK(snapshot.displays.empty());
+		return;
+	}
+	REQUIRE(snapshot.status == DisplayEnumerationStatus::Succeeded);
+	const auto baseline = snapshot.displays;
+	const std::array<ladybyte::core::u64, 1> one{11};
+	const auto first = mock.syncDisplays(one, one.front());
+	REQUIRE(first);
+	auto single = context.enumerateDisplays();
+	REQUIRE(single.status == DisplayEnumerationStatus::Succeeded);
+	CHECK(single.displays.size() == baseline.size() + 1);
+	CHECK(std::ranges::count(single.displays, first) == 1);
+
+	const std::array<ladybyte::core::u64, 2> multiple{22, 33};
+	const auto second = mock.syncDisplays(multiple, multiple.front());
+	REQUIRE(second);
+	CHECK(mock.syncDisplays(multiple, multiple.front()) == second);
+	auto several = context.enumerateDisplays();
+	REQUIRE(several.status == DisplayEnumerationStatus::Succeeded);
+	CHECK(several.displays.size() == baseline.size() + 2);
+	CHECK(std::ranges::count(several.displays, second) == 1);
+	CHECK(std::ranges::count(several.displays, first) == 0);
+	const auto thirdEntry = std::ranges::find_if(several.displays, [&](DisplayId id) {
+		return id != second &&
+			   std::ranges::find(baseline, id) == baseline.end();
+	});
+	REQUIRE(thirdEntry != several.displays.end());
+	const auto third = *thirdEntry;
+	CHECK(third);
+
+	const std::array<ladybyte::core::u64, 1> changed{33};
+	mock.syncDisplays(changed, changed.front());
+	auto topology = context.enumerateDisplays();
+	REQUIRE(topology.status == DisplayEnumerationStatus::Succeeded);
+	CHECK(topology.displays.size() == baseline.size() + 1);
+	CHECK_FALSE(context.hasDisplay(second));
+
+	mock.syncDisplays({}, 0);
+	auto empty = context.enumerateDisplays();
+	REQUIRE(empty.status == DisplayEnumerationStatus::Succeeded);
+	CHECK(empty.displays == baseline);
+	std::unordered_set<DisplayId> unique(empty.displays.begin(),
+										 empty.displays.end());
+	CHECK(unique.size() == empty.displays.size());
+	for (const auto id : empty.displays)
+		CHECK(context.hasDisplay(id));
+}

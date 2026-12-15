@@ -15,7 +15,9 @@ During an Application frame, matching listeners receive events after state synch
 
 Header `<ladybyte/platform/events.h>`.
 
-Android configuration and Web notification paths can emit this with its default zero ID. Treat it as a signal to re-query geometry.
+Backends emit this after a display topology or configuration change. Treat it
+as a signal to call `Context::enumerateDisplays()` and re-query any display
+observations you cache. A zero ID means the host did not identify one display.
 
 ```{doxygenstruct} ladybyte::platform::DisplayConfigurationChanged
 :members:
@@ -25,7 +27,8 @@ Android configuration and Web notification paths can emit this with its default 
 
 Header `<ladybyte/platform/events.h>`.
 
-Wayland output announcement. The host ID is local to the display connection.
+Display connection announcement. The ID is a Ladybyte identity, independent
+of any host ID.
 
 ```{doxygenstruct} ladybyte::platform::DisplayConnected
 :members:
@@ -35,7 +38,7 @@ Wayland output announcement. The host ID is local to the display connection.
 
 Header `<ladybyte/platform/events.h>`.
 
-Wayland output removal. Re-query display observations for affected windows.
+Display removal. The identity is retired before subscribers receive the event.
 
 ```{doxygenstruct} ladybyte::platform::DisplayDisconnected
 :members:

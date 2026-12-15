@@ -31,6 +31,7 @@ event processing and backend details.
 | `Context::hasWindow(id)` | Tests for a live window. |
 | `Context::findDisplay(id)` | Borrows a live display as a const pointer. |
 | `Context::hasDisplay(id)` | Tests for a live display. |
+| `Context::enumerateDisplays()` | Returns a value-owned snapshot of connected display IDs and a status. `Succeeded` with an empty list means no connected displays; other statuses distinguish unsupported, failed, wrong-thread, and uninitialized queries. |
 | `Context::findSurfaceWindow(id)` | Borrows the window currently owning a live presentation instance as a const pointer. |
 | `Context::hasSurface(id)` | Tests for a live presentation instance. |
 | `SurfaceCreated::surface`, `SurfaceDestroyed::surface`, `SurfaceResized::surface` | Identify the presentation instance captured at publication. |
@@ -61,3 +62,23 @@ and for calls from outside the platform thread.
 ```{doxygenclass} ladybyte::platform::Display
 :members:
 ```
+
+```{doxygenenum} ladybyte::platform::DisplayEnumerationStatus
+```
+
+```{doxygenstruct} ladybyte::platform::DisplayEnumeration
+:members:
+```
+
+## Enumerate connected displays
+
+```{literalinclude} ../../../../examples/platform/display-enumeration.cpp
+```
+
+Enumeration returns identities only. Native window handles are never exposed.
+Windows and macOS enumerate the host display list, iOS enumerates UIKit
+screens, X11 uses RandR monitor objects when available and falls back to X
+screens, and Wayland uses announced `wl_output` objects. Web, Android, and
+headless sessions report `Unsupported`. Call on the platform thread. Refreshes
+reuse identities for displays that remain connected and publish the existing
+display lifecycle events for topology changes.

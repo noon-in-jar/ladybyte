@@ -34,6 +34,7 @@ describes runtime evidence in the testing table.
 | Text commits | Supported | Supported | Host-dependent | Host-dependent | Unsupported | Supported | Host-dependent | Synthetic |
 | IME composition | Supported | Supported | Unsupported | Host-dependent | Unsupported | Unsupported | Supported | Synthetic |
 | Display scaling | Host-dependent | Supported | Unsupported | Partially supported | Host-dependent | Supported | Supported | Synthetic |
+| Connected display enumeration | Supported | Supported | Partially supported | Partially supported | Unsupported | Partially supported | Unsupported | Supported (empty) |
 | Close cancellation | Supported | Supported | Supported | Supported | Unsupported | Unsupported | Unsupported | Supported |
 | Blocking event waits | Supported | Supported | Supported | Supported | Unsupported | Unsupported | Unsupported | Supported |
 | Hosted execution | Unsupported | Unsupported | Unsupported | Unsupported | Host-dependent | Supported | Supported | Unsupported |

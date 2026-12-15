@@ -151,10 +151,22 @@ using namespace ladybyte::platform;
 	if ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification])
 		_target->emit(ApplicationLowMemory{});
 	if ([note.name isEqual:UIScreenDidConnectNotification] ||
-		[note.name isEqual:UIScreenDidDisconnectNotification])
+		[note.name isEqual:UIScreenDidDisconnectNotification]) {
+		_target->emit(DisplayConfigurationChanged{});
 		[self safeAreaInsetsDidChange];
+	}
 }
 @end
+
+namespace ladybyte::platform::detail {
+	std::vector<core::u64> hostedDisplays() {
+		std::vector<core::u64> displays;
+		for (UIScreen *screen in UIScreen.screens)
+			displays.push_back(
+				reinterpret_cast<uintptr_t>((__bridge void *)screen));
+		return displays;
+	}
+}
 
 namespace ladybyte::platform::detail {
 	struct Frames final : FrameDriver {

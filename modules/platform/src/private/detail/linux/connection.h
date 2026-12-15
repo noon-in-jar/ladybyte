@@ -43,7 +43,8 @@ namespace ladybyte::platform::detail {
 	  private:
 		Context *owner{};
 	};
-	void describe_x11(CapabilityRegistry &, bool text, bool touch) noexcept;
+	void describe_x11(CapabilityRegistry &, bool text, bool touch,
+					  bool monitorHotplug) noexcept;
 	void describe_wayland(CapabilityRegistry &, bool scaled, bool seat,
 						  bool composition) noexcept;
 } // namespace ladybyte::platform::detail

@@ -87,7 +87,8 @@ namespace ladybyte::platform {
 						  C::WindowMaximization, C::WindowFullscreen,
 						  C::AlwaysOnTop, C::PhysicalKeyboard, C::TextInput,
 						  C::TextComposition, C::PointerHover,
-						  C::ApplicationActivation, C::HighDPI});
+						  C::ApplicationActivation, C::HighDPI,
+						  C::MonitorEnumeration});
 			registry.add({C::WindowPositioning, C::WindowResizing,
 						  C::ServerSideDecorations},
 						 S::Partial);
@@ -108,6 +109,7 @@ namespace ladybyte::platform {
 						  C::TextInput, C::VirtualKeyboard,
 						  C::VirtualKeyboardControl},
 						 S::Partial, R::Foreground);
+			registry.add({C::MonitorEnumeration}, S::Partial);
 #elif defined(LADYBYTE_ANDROID)
 			registry.add({C::WindowResizing, C::HighDPI,
 						  C::ApplicationVisibility, C::ApplicationSuspension,
@@ -117,6 +119,8 @@ namespace ladybyte::platform {
 			registry.add({C::PhysicalKeyboard, C::TouchInput, C::MultiTouch,
 						  C::VirtualKeyboard, C::VirtualKeyboardControl},
 						 S::Partial, R::Foreground);
+#elif defined(LADYBYTE_HEADLESS_ONLY)
+			registry.add({C::MonitorEnumeration});
 #endif
 		}
 #endif
@@ -124,9 +128,12 @@ namespace ladybyte::platform {
 
 #ifdef LADYBYTE_X11
 	void detail::describe_x11(CapabilityRegistry &registry, bool text,
-							  bool touch) noexcept {
+							  bool touch, bool monitorHotplug) noexcept {
 		registry.add(
 			{C::MultipleWindows, C::PhysicalKeyboard, C::PointerHover});
+		registry.add({C::MonitorEnumeration}, S::Partial);
+		if (monitorHotplug)
+			registry.add({C::MonitorHotplug}, S::Partial);
 		registry.add({C::WindowPositioning, C::WindowResizing,
 					  C::WindowMinimization, C::KeyboardLayout},
 					 S::Partial);
@@ -142,7 +149,8 @@ namespace ladybyte::platform {
 								  bool seat, bool composition) noexcept {
 		registry.add({C::MultipleWindows});
 		registry.add({C::WindowMinimization, C::WindowMaximization,
-					  C::WindowFullscreen, C::MonitorHotplug},
+					  C::WindowFullscreen, C::MonitorHotplug,
+					  C::MonitorEnumeration},
 					 S::Partial);
 		if (scaled)
 			registry.add({C::HighDPI}, S::Partial);
@@ -172,6 +180,12 @@ namespace ladybyte::platform {
 							 true
 #else
 							 false
+#endif
+			,
+#ifdef LADYBYTE_XRANDR
+			 true
+#else
+			 false
 #endif
 		);
 #endif

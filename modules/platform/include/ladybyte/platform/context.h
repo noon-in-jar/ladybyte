@@ -96,6 +96,12 @@ namespace ladybyte::platform {
 		/// @param id Display identity to check.
 		/// @return True when the display is connected.
 		[[nodiscard]] bool hasDisplay(DisplayId id) const noexcept;
+		/// @brief Return a coherent snapshot of connected display identities.
+		/// @return Succeeded with an empty list when no displays are connected,
+		/// Unsupported when enumeration is unavailable, Failed when the native
+		/// snapshot could not be collected, or WrongThread/NotInitialized when the
+		/// query cannot run.
+		[[nodiscard]] DisplayEnumeration enumerateDisplays();
 
 		/// @brief Borrow the owner of a live presentation instance on the
 		/// platform thread.
@@ -191,6 +197,7 @@ namespace ladybyte::platform {
 		EventLoopResult				  waitForEvents(Nanoseconds timeout);
 		void						  applyEvent(const Event &event);
 		void publishGlobal(Payload payload, DeviceId device = {});
+		bool refreshDisplaySnapshot() noexcept;
 		void registerDisplay(DisplayId id);
 		DisplayId syncDisplays(WindowBackend backend, std::span<const core::u64> native,
 							   core::u64 current, bool announceConnections = true);

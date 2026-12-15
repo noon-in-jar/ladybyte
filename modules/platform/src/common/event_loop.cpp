@@ -5,8 +5,41 @@
 #include <detail/event_runtime.h>
 #include <detail/linux/connection.h>
 #include <ladybyte/core/io/logging/logger.h>
+#include <vector>
+#ifdef LADYBYTE_WINDOWS
+#define NOMINMAX
+#include <windows.h>
+#undef min
+#undef max
+#endif
 
 namespace ladybyte::platform {
+#ifdef LADYBYTE_WINDOWS
+	namespace {
+		struct DisplayCollection {
+			std::vector<core::u64> monitors;
+			bool failed{};
+		};
+		BOOL CALLBACK collectDisplay(HMONITOR monitor, HDC, LPRECT, LPARAM data) {
+			auto &collection = *reinterpret_cast<DisplayCollection *>(data);
+			try {
+				collection.monitors.push_back(reinterpret_cast<uintptr_t>(monitor));
+			} catch (...) {
+				collection.failed = true;
+				return FALSE;
+			}
+			return TRUE;
+		}
+	}
+	#endif
+	namespace detail {
+#ifdef LADYBYTE_MACOS
+		std::vector<core::u64> desktopDisplays();
+#endif
+#ifdef LADYBYTE_IOS
+		std::vector<core::u64> hostedDisplays();
+#endif
+	}
 #ifdef LADYBYTE_MACOS
 	namespace detail {
 		bool desktopLoopManaged() noexcept;
@@ -105,6 +138,64 @@ namespace ladybyte::platform {
 
 	bool Context::hasDisplay(DisplayId id) const noexcept {
 		return findDisplay(id) != nullptr;
+	}
+
+	bool Context::refreshDisplaySnapshot() noexcept {
+		try {
+#ifdef LADYBYTE_WINDOWS
+			DisplayCollection collection;
+			if (!EnumDisplayMonitors(nullptr, nullptr, collectDisplay,
+								 reinterpret_cast<LPARAM>(&collection)) ||
+				collection.failed)
+				return false;
+			(void)syncDisplays(WindowBackend::Win32, collection.monitors, 0);
+#elif defined(LADYBYTE_MACOS)
+			const auto native = detail::desktopDisplays();
+			(void)syncDisplays(WindowBackend::Cocoa, native, 0);
+#elif defined(LADYBYTE_IOS)
+			const auto native = detail::hostedDisplays();
+			(void)syncDisplays(WindowBackend::UIKit, native, 0);
+#elif defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			// Linux connection observers refresh each backend's tracked topology.
+			if (x11 && !x11->poll())
+				return false;
+			if (wayland && !wayland->poll())
+				return false;
+			return x11 != nullptr || wayland != nullptr;
+#elif defined(LADYBYTE_HEADLESS_ONLY)
+			return true;
+#else
+			return false;
+#endif
+			return true;
+		} catch (...) {
+			return false;
+		}
+	}
+
+	DisplayEnumeration Context::enumerateDisplays() {
+		if (!is_main_thread())
+			return {DisplayEnumerationStatus::WrongThread, {}};
+		if (!events_)
+			return {DisplayEnumerationStatus::NotInitialized, {}};
+		if (!supports(PlatformCapability::MonitorEnumeration)) {
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+			if ((x11 && !x11->poll()) || (wayland && !wayland->poll()))
+				return {DisplayEnumerationStatus::Failed, {}};
+#endif
+			return {DisplayEnumerationStatus::Unsupported, {}};
+		}
+		if (!refreshDisplaySnapshot())
+			return {DisplayEnumerationStatus::Failed, {}};
+		DisplayEnumeration result{DisplayEnumerationStatus::Succeeded, {}};
+		try {
+			result.displays.reserve(events_->displays.size());
+			for (const auto &[id, display] : events_->displays)
+				result.displays.push_back(id);
+		} catch (...) {
+			return {DisplayEnumerationStatus::Failed, {}};
+		}
+		return result;
 	}
 
 	const Window *Context::findSurfaceWindow(SurfaceId id) const noexcept {

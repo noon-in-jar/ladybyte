@@ -1,6 +1,11 @@
 #include <X11/XKBlib.h>
 #include <X11/Xatom.h>
 #include <X11/Xlibint.h>
+#ifdef LADYBYTE_XRANDR
+#include <X11/extensions/Xrandr.h>
+#endif
+#include <algorithm>
+#include <vector>
 #undef min
 #undef max
 #include <X11/Xutil.h>
@@ -13,6 +18,7 @@
 #include <limits>
 #include <map>
 #include <poll.h>
+#include <ranges>
 #include <set>
 #ifdef LADYBYTE_XINPUT2
 #include <X11/extensions/XInput2.h>
@@ -48,15 +54,52 @@ namespace ladybyte::platform::detail {
 			return id;
 		}
 #endif
+#ifdef LADYBYTE_XRANDR
+		int randrEventBase{}, randrErrorBase{};
+#endif
 		Atom wmSupported{};
 		bool wmFullscreen{}, wmAbove{}, wmMaximize{};
 		bool lost{};
 
 		void observed() override {
-			std::vector<core::u64> screens;
-			for (int i = 0; i < ScreenCount(display); ++i)
-				screens.push_back(RootWindow(display, i));
-			syncDisplays(WindowBackend::X11, screens, false);
+			refreshMonitors(false);
+		}
+		std::vector<core::u64> enumerateMonitors() const {
+			std::vector<core::u64> monitors;
+#ifdef LADYBYTE_XRANDR
+			int eventBase{}, errorBase{};
+			if (XRRQueryExtension(display, &eventBase, &errorBase)) {
+				for (int screen = 0; screen < ScreenCount(display); ++screen) {
+					auto *resources = XRRGetScreenResourcesCurrent(
+						display, RootWindow(display, screen));
+					if (!resources)
+						return {};
+					int count{};
+					auto *native = XRRGetMonitors(
+						display, RootWindow(display, screen), True, &count);
+					if (!native) {
+						XRRFreeScreenResources(resources);
+						return {};
+					}
+					for (int i = 0; i < count; ++i)
+						monitors.push_back((core::u64(screen) << 32) |
+										   native[i].name);
+					XRRFreeMonitors(native);
+					XRRFreeScreenResources(resources);
+				}
+			} else {
+				for (int screen = 0; screen < ScreenCount(display); ++screen)
+					monitors.push_back(RootWindow(display, screen));
+			}
+#else
+			for (int screen = 0; screen < ScreenCount(display); ++screen)
+				monitors.push_back(RootWindow(display, screen));
+#endif
+			return monitors;
+		}
+		void refreshMonitors(bool announce = true) {
+			const auto monitors = enumerateMonitors();
+			syncDisplays(WindowBackend::X11, monitors, announce);
 		}
 
 		~XConnection() override {
@@ -72,6 +115,13 @@ namespace ladybyte::platform::detail {
 			display = XOpenDisplay(nullptr);
 			if (!display)
 				return false;
+#ifdef LADYBYTE_XRANDR
+			if (XRRQueryExtension(display, &randrEventBase, &randrErrorBase))
+				for (int screen = 0; screen < ScreenCount(display); ++screen)
+					XRRSelectInput(display, RootWindow(display, screen),
+								   RRScreenChangeNotifyMask | RROutputChangeNotifyMask |
+									   RROutputPropertyNotifyMask);
+#endif
 			const auto atom = [&](const char *name) {
 				return XInternAtom(display, name, False);
 			};
@@ -124,7 +174,13 @@ namespace ladybyte::platform::detail {
 #endif
 			if (lost)
 				return;
-			describe_x11(registry, inputMethod != nullptr, touch);
+			describe_x11(registry, inputMethod != nullptr, touch,
+#ifdef LADYBYTE_XRANDR
+						 randrEventBase != 0
+#else
+						 false
+#endif
+			);
 			using C = PlatformCapability;
 			constexpr auto partial = CapabilitySupport::Partial;
 			if (wmFullscreen)
@@ -210,10 +266,21 @@ namespace ladybyte::platform::detail {
 	struct XSurface final : Surface {
 		unsigned long born{};
 		DisplayId	  observeDisplay(::Window root) {
-			std::vector<core::u64> screens;
-			for (int i = 0; i < ScreenCount(display); ++i)
-				screens.push_back(RootWindow(display, i));
-			return syncDisplays(screens, root);
+			auto monitors = connection_.enumerateMonitors();
+			auto current = core::u64(root);
+#ifdef LADYBYTE_XRANDR
+			for (int screen = 0; screen < ScreenCount(display); ++screen) {
+				if (RootWindow(display, screen) != root)
+					continue;
+				const auto monitor = std::ranges::find_if(monitors, [screen](auto id) {
+					return (id >> 32) == core::u64(screen);
+				});
+				if (monitor != monitors.end())
+					current = *monitor;
+				break;
+			}
+#endif
+			return syncDisplays(monitors, current);
 		}
 		bool accepts(unsigned long serial) const noexcept {
 			return serial - born <=
@@ -556,6 +623,16 @@ namespace ladybyte::platform::detail {
 				updateWindowManagerCapabilities();
 				continue;
 			}
+#ifdef LADYBYTE_XRANDR
+			if (event.type == randrEventBase + RRScreenChangeNotify ||
+				event.type == randrEventBase + RRNotify) {
+				if (event.type == randrEventBase + RRScreenChangeNotify)
+					XRRUpdateConfiguration(&event);
+				refreshMonitors();
+				publish(DisplayConfigurationChanged{});
+				continue;
+			}
+#endif
 			if (event.type == MappingNotify) {
 				XRefreshKeyboardMapping(&event.xmapping);
 				for (auto &[id, surface]: windows)
