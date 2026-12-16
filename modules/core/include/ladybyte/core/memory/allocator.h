@@ -1,14 +1,17 @@
 /// @file
 /// @brief Allocator contracts, usage counters and system storage.
 #pragma once
-#include <algorithm>
 #include <ladybyte/core/memory/primitives.h>
+
+#include <algorithm>
 #include <memory_resource>
 #include <mutex>
 #include <source_location>
+
 namespace ladybyte::core::memory {
 	/// @brief Source location recorded for a direct allocation request.
 	using Source = std::source_location;
+
 	/// @brief Snapshot of allocator counters. Byte counts describe allocator
 	/// storage, not resident memory.
 	struct Stats {
@@ -32,6 +35,7 @@ namespace ladybyte::core::memory {
 		Size metadata{};
 		/// @brief Padding, block slack and unreclaimed arena bytes.
 		Size unused{};
+
 		/// @brief Record one successful allocation and update the peak.
 		/// @param[in] n Requested bytes that fit in the remaining counter
 		/// range.
@@ -41,6 +45,7 @@ namespace ladybyte::core::memory {
 			++active;
 			++allocations;
 		}
+
 		/// @brief Record release of one live block.
 		/// @param[in] n Original requested byte count of the block.
 		void remove(Size n) {
@@ -62,6 +67,7 @@ namespace ladybyte::core::memory {
 		linear = Linear,
 		lifo = Lifo,
 	};
+
 	/// @brief Release, reset and synchronization guarantees of a resource.
 	struct Capabilities {
 		/// @brief Individual release discipline.
@@ -78,7 +84,7 @@ namespace ladybyte::core::memory {
 	/// @warning Destroy objects before releasing storage. Keep the allocator
 	/// alive through the last release.
 	class Allocator : public std::pmr::memory_resource {
-	  public:
+	public:
 		/// @brief Request raw storage without constructing objects.
 		/// @param[in] bytes Requested size in bytes. A successful zero-size
 		/// request still requires release.
@@ -87,9 +93,9 @@ namespace ladybyte::core::memory {
 		/// @return An aligned block to release through this allocator, or null
 		/// on failure.
 		/// @note A context may be configured to terminate on failure.
-		virtual void *
-		tryAllocate(Size bytes, Size alignment = DefaultAlignment,
-					Source source = Source::current()) noexcept = 0;
+		virtual void* tryAllocate(Size bytes,
+		                          Size alignment = DefaultAlignment,
+		                          Source source = Source::current()) noexcept = 0;
 		/// @brief Return storage without invoking destructors.
 		/// @param[in] p Live block from this allocator, or null for a no-op.
 		/// @param[in] bytes Original requested byte count.
@@ -98,8 +104,7 @@ namespace ladybyte::core::memory {
 		/// reject an invalid release.
 		/// @warning Invalid releases through System can cause undefined
 		/// behavior.
-		virtual bool release(void *p, Size bytes,
-							 Size alignment = DefaultAlignment) noexcept = 0;
+		virtual bool release(void* p, Size bytes, Size alignment = DefaultAlignment) noexcept = 0;
 		/// @brief Read current usage counters.
 		/// @return A copy of this resource’s statistics.
 		virtual Stats stats() const = 0;
@@ -120,45 +125,53 @@ namespace ladybyte::core::memory {
 		/// @note Both blocks must fit simultaneously. Live stack blocks cannot
 		/// be resized to a nonzero size.
 		/// @warning Only use for data that can be relocated by copying bytes.
-		void *resize(void *p, Size oldSize, Size bytes,
-					 Size	alignment = DefaultAlignment,
-					 Source source	  = Source::current()) noexcept;
+		void* resize(void* p,
+		             Size oldSize,
+		             Size bytes,
+		             Size alignment = DefaultAlignment,
+		             Source source = Source::current()) noexcept;
 
-	  private:
-		void *do_allocate(Size n, Size a) override {
-			if (auto p = tryAllocate(n, a))
+	private:
+		void* do_allocate(Size n, Size a) override {
+			if (auto p = tryAllocate(n, a)) {
 				return p;
+			}
 			throw std::bad_alloc();
 		}
-		void do_deallocate(void *p, Size n, Size a) override {
+
+		void do_deallocate(void* p, Size n, Size a) override {
 			release(p, n, a);
 		}
-		bool do_is_equal(const memory_resource &other) const noexcept override {
+
+		bool do_is_equal(const memory_resource& other) const noexcept override {
 			return this == &other;
 		}
 	};
+
 	/// @brief Thread-safe allocator backed by the standard new/delete resource.
 	/// @warning Release each block with its exact size and alignment before
 	/// destroying the resource.
 	class System final : public Allocator {
 		mutable std::mutex mutex;
-		Stats			   usage;
+		Stats usage;
 
-	  public:
+	public:
 		/// @copydoc Allocator::tryAllocate
-		void *tryAllocate(Size bytes, Size alignment = DefaultAlignment,
-						  Source source = Source::current()) noexcept override;
+		void* tryAllocate(Size bytes,
+		                  Size alignment = DefaultAlignment,
+		                  Source source = Source::current()) noexcept override;
 		/// @copydoc Allocator::release
-		bool release(void *p, Size bytes,
-					 Size alignment = DefaultAlignment) noexcept override;
+		bool release(void* p, Size bytes, Size alignment = DefaultAlignment) noexcept override;
+
 		/// @copydoc Allocator::stats
 		Stats stats() const override {
 			std::lock_guard lock(mutex);
 			return usage;
 		}
+
 		/// @copydoc Allocator::capabilities
 		Capabilities capabilities() const override {
 			return {Order::Arbitrary, false, true};
 		}
 	};
-} // namespace ladybyte::core::memory
+}  // namespace ladybyte::core::memory

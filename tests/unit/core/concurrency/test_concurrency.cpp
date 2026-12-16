@@ -1,4 +1,5 @@
-#include <catch2/catch_test_macros.hpp>
+#include "../../../test_thread.h"
+
 #include <ladybyte/core/concurrency.h>
 
 #include <atomic>
@@ -6,25 +7,33 @@
 #include <stdexcept>
 #include <string>
 
+#include <catch2/catch_test_macros.hpp>
+
 using namespace ladybyte::core;
 using namespace ladybyte::core::concurrency;
 using namespace std::chrono_literals;
 
 TEST_CASE("Inline and manual executors accept move-only work") {
 	InlineExecutor immediate;
-	Executor	  &executor = immediate;
-	int			   sum		= 0;
-	REQUIRE(executor.execute(
-		[value = std::make_unique<int>(2), &sum] { sum += *value; }));
+	Executor& executor = immediate;
+	int sum = 0;
+	REQUIRE(executor.execute([value = std::make_unique<int>(2), &sum] {
+		sum += *value;
+	}));
 	REQUIRE(sum == 2);
 	REQUIRE(executor.execute({}).error() == Error::InvalidJob);
-	REQUIRE(executor.execute([] { throw std::runtime_error("job"); }).error() ==
-			Error::JobFailed);
+	REQUIRE(executor
+	            .execute([] {
+		            throw std::runtime_error("job");
+	            })
+	            .error() == Error::JobFailed);
 
 	ManualExecutor manual;
 	REQUIRE(manual.execute([&, value = std::make_unique<int>(3)] {
 		sum += *value;
-		(void) manual.execute([&] { sum += 4; });
+		(void)manual.execute([&] {
+			sum += 4;
+		});
 	}));
 	REQUIRE(sum == 2);
 	REQUIRE(manual.runPending() == 1);
@@ -51,18 +60,20 @@ TEST_CASE("Concurrent queue enforces capacity and drains after close") {
 }
 
 TEST_CASE("Queue close wakes consumers waiting for work") {
-	if (!detail::blockingAllowed())
+	if (!detail::blockingAllowed()) {
 		return;
+	}
 	ConcurrentQueue<int> queue;
-	std::atomic<int>	 drained{};
-	std::promise<void>	 firstEntered, secondEntered;
-	auto				 consume = [&](std::promise<void> &entered) {
+	std::atomic<int> drained{};
+	std::promise<void> firstEntered, secondEntered;
+	auto consume = [&](std::promise<void>& entered) {
 		entered.set_value();
-		if (!queue.waitPop())
+		if (!queue.waitPop()) {
 			++drained;
+		}
 	};
-	std::jthread first(consume, std::ref(firstEntered));
-	std::jthread second(consume, std::ref(secondEntered));
+	TestThread first(consume, std::ref(firstEntered));
+	TestThread second(consume, std::ref(secondEntered));
 	firstEntered.get_future().wait();
 	secondEntered.get_future().wait();
 	queue.close();
@@ -75,16 +86,26 @@ TEST_CASE("Thread pool drains and delivers values and exceptions") {
 	ThreadPool pool(2);
 	if (!pool.workerCount()) {
 		REQUIRE(pool.execute([] {}).error() == Error::Unavailable);
-		REQUIRE(pool.submit([] { return 1; }).error() == Error::Unavailable);
+		REQUIRE(pool.submit([] {
+			            return 1;
+		            })
+		            .error() == Error::Unavailable);
 		return;
 	}
 	REQUIRE(pool.workerCount() == 2);
-	auto value =
-		pool.submit([owned = std::make_unique<int>(41)] { return *owned + 1; });
-	auto exception = pool.submit([] { throw std::runtime_error("from task"); });
-	int	 target	   = 7;
-	auto reference = pool.submit([&]() -> int & { return target; });
-	REQUIRE(pool.execute([] { throw std::runtime_error("fire and forget"); }));
+	auto value = pool.submit([owned = std::make_unique<int>(41)] {
+		return *owned + 1;
+	});
+	auto exception = pool.submit([] {
+		throw std::runtime_error("from task");
+	});
+	int target = 7;
+	auto reference = pool.submit([&]() -> int& {
+		return target;
+	});
+	REQUIRE(pool.execute([] {
+		throw std::runtime_error("fire and forget");
+	}));
 	auto completion = pool.submit([] {});
 	pool.shutdown();
 	pool.shutdown();
@@ -108,24 +129,28 @@ TEST_CASE("Thread pool drains and delivers values and exceptions") {
 
 TEST_CASE("CancelPending abandons queued tasks and lets active jobs finish") {
 	ThreadPool pool(1);
-	if (!pool.workerCount())
+	if (!pool.workerCount()) {
 		return;
+	}
 	std::promise<void> entered, cancelNow;
-	auto			   start   = entered.get_future();
-	auto			   release = cancelNow.get_future();
-	auto			   active  = pool.submit([&] {
+	auto start = entered.get_future();
+	auto release = cancelNow.get_future();
+	auto active = pool.submit([&] {
 		entered.set_value();
 		release.wait();
 		pool.shutdown(ShutdownMode::CancelPending);
 		return 17;
 	});
-	if (!active)
+	if (!active) {
 		FAIL("The initial task was rejected");
+	}
 	start.wait();
 
-	auto	   pending			 = pool.submit([] { return 5; });
-	const auto activeCount		 = pool.activeCount();
-	const auto pendingCount		 = pool.pendingCount();
+	auto pending = pool.submit([] {
+		return 5;
+	});
+	const auto activeCount = pool.activeCount();
+	const auto pendingCount = pool.pendingCount();
 	const bool readyBeforeCancel = pending && pending->waitFor(1ms);
 	cancelNow.set_value();
 	pool.waitIdle();
@@ -138,9 +163,9 @@ TEST_CASE("CancelPending abandons queued tasks and lets active jobs finish") {
 	REQUIRE(pending);
 	REQUIRE(pending->ready());
 	try {
-		(void) pending->get();
+		(void)pending->get();
 		FAIL("The cancelled task returned a value");
-	} catch (const std::future_error &error) {
+	} catch (const std::future_error& error) {
 		REQUIRE(error.code() == std::future_errc::broken_promise);
 	}
 }

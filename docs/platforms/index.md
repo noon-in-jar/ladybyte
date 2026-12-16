@@ -1,72 +1,29 @@
 # Native window platforms
 
-Include `<ladybyte/app/window.h>` and link `ladybyte::platform` or `ladybyte::ladybyte`.
-Use the [desktop example](../tutorials/index.md) on Windows, macOS and Linux.
-All window calls, including destruction, belong on the main thread.
-The library creates a blank surface. Use [Application](../modules/events.md) for input and event routing. Rendering remains separate.
+See [Platform backend setup](../modules/platform/backends/index.md) and
+[compatibility](../modules/platform/compatibility.md) for native application
+infrastructure. Backend-specific entry points remain available here for
+existing links.
 
 ## Windows and macOS
 
-Windows uses the wide Win32 API with User32 and Imm32. macOS uses Objective-C++ with
-ARC and the system AppKit and Foundation libraries. CMake links the native
-dependencies. Dimensions request an initial client area in Win32 window units
-or macOS points. The desktop event pump services the calling thread.
+[Win32](../modules/platform/backends/windows.md) · [Cocoa](../modules/platform/backends/macos.md)
 
 ## Linux
 
-For both backends on Debian or Ubuntu, install the development packages.
-
-```sh
-sudo apt install pkg-config libx11-dev libxi-dev libxkbcommon-dev libwayland-dev wayland-protocols
-```
-
-Wayland requires a C compiler and `wayland-scanner` for stable xdg-shell
-bindings. The client maps its first frame with a shared memory buffer.
-There are no client-side title bars. Use the compositor's close shortcut
-if it supplies no decorations. X11 uses Xlib and the window manager's
-delete protocol.
-
-Automatic selection tries Wayland first, then X11. To require a backend
-at runtime set `config.backend` to `WindowBackend::Wayland` or
-`WindowBackend::X11`. To build just one, disable the other with
-`-DLADYBYTE_X11=OFF` or `-DLADYBYTE_WAYLAND=OFF`. At least one development
-package must be detected when windowing is enabled.
+[X11](../modules/platform/backends/x11.md) · [Wayland](../modules/platform/backends/wayland.md)
 
 ## Android
 
-Use the Android NDK CMake toolchain. The activity creates and owns the
-surface. In `ANativeActivityCallbacks::onNativeWindowCreated`, pass the
-callback's `ANativeWindow*` as `config.host` and call `window.open(config)`.
-LadyByte acquires one reference. Keep the Window in activity state and call
-`window.close()` in `onNativeWindowDestroyed` before returning. Reopen on
-the next creation callback. Polling dimensions cannot replace these callbacks.
+[NativeActivity and native surfaces](../modules/platform/backends/android.md)
 
 ## iOS
 
-Target iOS 13 or the oldest deployment target supported by your Xcode SDK,
-whichever is newer. On targets earlier than iOS 16.3, use
-`Logger::log(level, text)` for preformatted messages. The standard library's
-formatting functions can require newer floating-point conversions even for
-integer arguments.
-
-From an Objective-C++ scene delegate,
-pass `(__bridge void*)windowScene` as `config.host` when connecting a
-`UIWindowScene`. LadyByte creates a UIWindow with an empty root controller.
-Retain the C++ Window for the scene lifetime and close it when disconnecting.
-Both mobile platforms use host sizing and ignore the requested title.
+[UIKit and scene integration](../modules/platform/backends/ios.md)
 
 ## Web with Emscripten
 
-Configure with `emcmake cmake -S . -B build/web -DBUILD_TESTING=OFF`.
-Supply an existing HTML canvas matching `config.canvas` (default `#canvas`).
-Opening sets the document title and canvas backing dimensions. Closing leaves
-the host element in the DOM. Keep the Window alive between browser animation
-frames and call `poll()` from a frame callback. A blocking loop prevents
-browser events.
-
-Mobile and browser applications supply their own entry points, packaging
-and event loops. The repository builds libraries for these hosts.
-
+[Browser and canvas integration](../modules/platform/backends/web.md)
 
 ## Text and UI coverage
 
@@ -96,13 +53,17 @@ target dependency set is provisioned, the same jobs compile Text and UI.
 Other configure errors and build failures fail the job.
 
 Desktop CI uses shared libraries from the [vcpkg 2025.06.13 registry](https://github.com/microsoft/vcpkg/releases/tag/2025.06.13)
-and restricts pkg-config to that installation. To reproduce the dependency selection, use
+and caches compiled packages by runner image and triplet. It verifies the
+typography dependencies with pkg-config restricted to the vcpkg installation.
+To reproduce the dependency selection, use
 `x64-windows`, `arm64-osx-dynamic`, or `x64-linux-dynamic` with that registry
 and install `pango`, `cairo[fontconfig,freetype]`, `harfbuzz`, `fontconfig`,
 and `pkgconf`. Set `PKG_CONFIG_LIBDIR` to the triplet's `lib/pkgconfig` and
 `share/pkgconfig` directories, clear `PKG_CONFIG_PATH`, and pass
 `-DPKG_CONFIG_EXECUTABLE=<path-to-pkgconf>` to CMake. On Windows, add the
-triplet's `bin` directory to `PATH` for the DLLs.
+triplet's `bin` directory to `PATH` for the DLLs. For the Linux UI build,
+append the system search path from `pkg-config --variable=pc_path pkg-config`
+to `PKG_CONFIG_LIBDIR` so CMake can also find the native display packages.
 
 For a hosted build, point `PKG_CONFIG_LIBDIR` at target-only package metadata
 and set `PKG_CONFIG_SYSROOT_DIR` if those files use sysroot-relative prefixes.
@@ -110,3 +71,9 @@ A compatible `LADYBYTE_UI_FETCH` triplet is another way to supply the target
 libraries. The hosted CI configurations currently ship neither those packages
 nor a maintained dependency recipe. Follow
 [issue #8](https://github.com/noon-in-jar/ladybyte/issues/8) for the hosted gaps.
+
+## Open a window using the desktop default
+
+```{literalinclude} ../../examples/platform/hello-window.cpp
+:language: cpp
+```

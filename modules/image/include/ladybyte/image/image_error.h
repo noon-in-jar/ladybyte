@@ -1,8 +1,9 @@
 /// @file
 #pragma once
 
-#include <cstdint>
 #include <ladybyte/image/export.h>
+
+#include <cstdint>
 #include <string_view>
 
 namespace ladybyte::image {
@@ -55,4 +56,4 @@ namespace ladybyte::image {
 	[[nodiscard]]
 	LADYBYTE_IMAGE_API std::string_view to_string(ImageError error) noexcept;
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

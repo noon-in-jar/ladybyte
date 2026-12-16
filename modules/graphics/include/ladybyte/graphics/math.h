@@ -17,7 +17,7 @@ namespace ladybyte::graphics {
 	/// @brief Represent an affine transform as a homogeneous column matrix.
 	[[nodiscard]] constexpr math::DMat3 to_matrix(Transform transform) noexcept {
 		return math::DMat3({math::DVec3{transform.xx, transform.yx, 0.0},
-						   math::DVec3{transform.xy, transform.yy, 0.0},
-						   math::DVec3{transform.x, transform.y, 1.0}});
+		                    math::DVec3{transform.xy, transform.yy, 0.0},
+		                    math::DVec3{transform.x, transform.y, 1.0}});
 	}
-} // namespace ladybyte::graphics
+}  // namespace ladybyte::graphics

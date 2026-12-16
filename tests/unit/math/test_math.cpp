@@ -1,10 +1,10 @@
 #include <ladybyte/math.h>
 
-#include <catch2/catch_approx.hpp>
-#include <catch2/catch_test_macros.hpp>
-
 #include <limits>
 #include <type_traits>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
 
 using namespace ladybyte::math;
 using Catch::Approx;
@@ -23,16 +23,15 @@ static_assert(Vec4{}.w() == 0.0F);
 static_assert(Mat4{}(3, 3) == 1.0F);
 static_assert(Quat{}.w == 1.0F);
 
-template<class T>
+template <class T>
 concept CanNormalize = requires(T value) { normalize(value); };
 static_assert(!CanNormalize<IVec3>);
 static_assert(!CanNormalize<UVec4>);
 
-TEST_CASE("Scalar operations preserve expected ranges and precision",
-		  "[math]") {
+TEST_CASE("Scalar operations preserve expected ranges and precision", "[math]") {
 	CHECK(ladybyte::math::abs(-3.0F) == 3.0F);
 	CHECK(ladybyte::math::abs(std::numeric_limits<int>::min()) ==
-		  static_cast<unsigned>(std::numeric_limits<int>::max()) + 1U);
+	      static_cast<unsigned>(std::numeric_limits<int>::max()) + 1U);
 	CHECK(min(3, 7) == 3);
 	CHECK(max(3, 7) == 7);
 	CHECK(clamp(-2, -1, 1) == -1);
@@ -79,15 +78,13 @@ TEST_CASE("Angles use explicit units and shortest paths", "[math]") {
 	CHECK(toDegrees(DRadians{Pi<double>}).value == Approx(180.0));
 	CHECK(wrap(Degrees{-15.0F}).value == 345.0F);
 	CHECK(normalize(Degrees{180.0F}).value == -180.0F);
-	CHECK(shortestAngularDistance(DDegrees{350.0}, DDegrees{10.0}).value ==
-		  20.0);
+	CHECK(shortestAngularDistance(DDegrees{350.0}, DDegrees{10.0}).value == 20.0);
 	CHECK(lerp(Degrees{350.0F}, Degrees{10.0F}, 0.5F).value == 0.0F);
 	CHECK(normalize(DRadians{1e-100}).value == 1e-100);
 	CHECK(isNaN(wrap(Radians{Infinity<>}).value));
 }
 
-TEST_CASE("Vectors support component arithmetic and geometric queries",
-		  "[math]") {
+TEST_CASE("Vectors support component arithmetic and geometric queries", "[math]") {
 	Vec3 a{1, 2, 3};
 	a += Vec3::right();
 	a.z() = 4;
@@ -115,7 +112,7 @@ TEST_CASE("Vectors support component arithmetic and geometric queries",
 	CHECK(refract(Vec2::right(), Vec2::up(), 2.0F) == Vec2{});
 	CHECK(lerp(Vec3{}, Vec3::one(), 0.5F) == Vec3(0.5F));
 
-	constexpr auto low	= std::numeric_limits<std::int32_t>::min();
+	constexpr auto low = std::numeric_limits<std::int32_t>::min();
 	constexpr auto high = std::numeric_limits<std::int32_t>::max();
 	CHECK(IVec2{high, low} + IVec2{1, -1} == IVec2{low, high});
 	CHECK(IVec2{low, 1} / IVec2{-1, 0} == IVec2{low, 0});
@@ -138,23 +135,20 @@ TEST_CASE("Matrices use column storage and checked inverses", "[math]") {
 	CHECK_FALSE(tryInverse(Mat2{}, -1.0F));
 	CHECK_FALSE(tryInverse(Mat2({Vec2{1, 0}, Vec2{1, 1e-6F}}), 1e-5F));
 
-	const auto scale	   = scalingMatrix(DVec3{1e-200, 1e200, 2.0});
+	const auto scale = scalingMatrix(DVec3{1e-200, 1e200, 2.0});
 	const auto invertScale = tryInverse(scale);
 	REQUIRE(invertScale);
 	CHECK(approximatelyEqual(scale * *invertScale, DMat4{}));
 	CHECK(approximatelyEqual(
-		transformDirection(
-			rotationMatrix(DVec3::up(), DRadians{HalfPi<double>}),
-			DVec3::forward()),
-		DVec3::left()));
+	    transformDirection(rotationMatrix(DVec3::up(), DRadians{HalfPi<double>}), DVec3::forward()),
+	    DVec3::left()));
 }
 
 TEST_CASE("Projection is right-handed with zero-to-one depth", "[math]") {
-	const auto perspective =
-		perspectiveRH_ZO(Radians{HalfPi<>}, 2.0F, 1.0F, 5.0F);
+	const auto perspective = perspectiveRH_ZO(Radians{HalfPi<>}, 2.0F, 1.0F, 5.0F);
 	REQUIRE(perspective);
 	const auto nearPoint = projectPoint(*perspective, Vec3{2, 1, -1});
-	const auto farPoint	 = projectPoint(*perspective, Vec3{0, 0, -5});
+	const auto farPoint = projectPoint(*perspective, Vec3{0, 0, -5});
 	REQUIRE(nearPoint);
 	REQUIRE(farPoint);
 	CHECK(approximatelyEqual(*nearPoint, Vec3{1, 1, 0}));
@@ -168,8 +162,7 @@ TEST_CASE("Projection is right-handed with zero-to-one depth", "[math]") {
 
 	const auto ortho = orthographicRH_ZO(-2.0, 2.0, 1.0, -1.0, 0.0, 4.0);
 	REQUIRE(ortho);
-	CHECK(approximatelyEqual(transformPoint(*ortho, DVec3{2, 1, -4}),
-							 DVec3{1, -1, 1}));
+	CHECK(approximatelyEqual(transformPoint(*ortho, DVec3{2, 1, -4}), DVec3{1, -1, 1}));
 	CHECK_FALSE(orthographicRH_ZO(2.0, 2.0, -1.0, 1.0, 0.0, 4.0));
 
 	const Vec3 eye{1, 2, 3};
@@ -181,62 +174,48 @@ TEST_CASE("Projection is right-handed with zero-to-one depth", "[math]") {
 	CHECK_FALSE(lookAtRH(eye, eye + Vec3::up(), Vec3::up()));
 }
 
-TEST_CASE(
-	"Quaternion rotations and interpolation agree with matrix conventions",
-	"[math]") {
+TEST_CASE("Quaternion rotations and interpolation agree with matrix conventions", "[math]") {
 	const auto quarter = Quat::fromAxisAngle(Vec3::up(), Radians{HalfPi<>});
 	CHECK(approximatelyEqual(rotate(quarter, Vec3::forward()), Vec3::left()));
-	CHECK(approximatelyEqual(
-		transformDirection(quarter.toMat4(), Vec3::forward()), Vec3::left()));
+	CHECK(approximatelyEqual(transformDirection(quarter.toMat4(), Vec3::forward()), Vec3::left()));
 	CHECK(angularDistance(Quat::fromMatrix(quarter.toMat3()), quarter).value ==
-		  Approx(0.0F).margin(1e-6F));
-	CHECK(angularDistance(quarter * inverse(quarter), Quat{}).value ==
-		  Approx(0.0F).margin(1e-6F));
+	      Approx(0.0F).margin(1e-6F));
+	CHECK(angularDistance(quarter * inverse(quarter), Quat{}).value == Approx(0.0F).margin(1e-6F));
 	CHECK(approximatelyEqual(
-		rotate(Quat::fromDirections(Vec3::right(), Vec3::left()),
-			   Vec3::right()),
-		Vec3::left()));
+	    rotate(Quat::fromDirections(Vec3::right(), Vec3::left()), Vec3::right()), Vec3::left()));
 	CHECK(Quat::fromDirections(Vec3{}, Vec3::left()) == Quat{});
 	CHECK(normalize(Quat{0, 0, 0, 0}) == Quat{});
 
 	const DRadians angle{HalfPi<double>};
-	const auto	   xyz = DQuat::fromEulerXYZ(angle, angle, DRadians{});
+	const auto xyz = DQuat::fromEulerXYZ(angle, angle, DRadians{});
 	CHECK(approximatelyEqual(rotate(xyz, DVec3::up()), DVec3::right()));
 	const auto halfway = slerp(Quat{}, quarter, 0.5F);
 	CHECK(angularDistance(Quat{}, halfway).value == Approx(Pi<> / 4.0F));
-	CHECK(angularDistance(Quat{}, nlerp(Quat{}, quarter, 0.5F)).value ==
-		  Approx(Pi<> / 4.0F));
-	const auto oppositeSign =
-		Quat{-quarter.x, -quarter.y, -quarter.z, -quarter.w};
+	CHECK(angularDistance(Quat{}, nlerp(Quat{}, quarter, 0.5F)).value == Approx(Pi<> / 4.0F));
+	const auto oppositeSign = Quat{-quarter.x, -quarter.y, -quarter.z, -quarter.w};
 	CHECK(angularDistance(slerp(quarter, oppositeSign, 0.5F), quarter).value ==
-		  Approx(0.0F).margin(1e-6F));
+	      Approx(0.0F).margin(1e-6F));
 	CHECK(lerp(Quat{}, quarter, 0.0F) == Quat{});
 }
 
 TEST_CASE("Transform composition retains shear and affine inverses", "[math]") {
 	const Transform2D outer{Vec2{4, 5}, Radians{}, Vec2{2, 1}};
 	const Transform2D inner{Vec2{1, 2}, Radians{Pi<> / 4}, Vec2::one()};
-	const Vec2		  point{2, 3};
-	const Mat3		  composite = compose(outer, inner);
-	CHECK(approximatelyEqual(
-		transformPoint(composite, point),
-		transformPoint(outer, transformPoint(inner, point))));
-	CHECK_FALSE(
-		approximatelyEqual(dot(transformDirection(composite, Vec2::right()),
-							   transformDirection(composite, Vec2::up())),
-						   0.0F));
+	const Vec2 point{2, 3};
+	const Mat3 composite = compose(outer, inner);
+	CHECK(approximatelyEqual(transformPoint(composite, point),
+	                         transformPoint(outer, transformPoint(inner, point))));
+	CHECK_FALSE(approximatelyEqual(dot(transformDirection(composite, Vec2::right()),
+	                                   transformDirection(composite, Vec2::up())),
+	                               0.0F));
 	const auto inverted = tryInverse(composite);
 	REQUIRE(inverted);
-	CHECK(approximatelyEqual(
-		transformPoint(*inverted, transformPoint(composite, point)), point));
+	CHECK(approximatelyEqual(transformPoint(*inverted, transformPoint(composite, point)), point));
 
-	const Transform3D object{Vec3{7, 8, 9},
-							 Quat::fromAxisAngle(Vec3::up(), Radians{HalfPi<>}),
-							 Vec3{2, 3, 4}};
-	CHECK(approximatelyEqual(transformDirection(object, Vec3::forward()),
-							 Vec3{-4, 0, 0}));
-	CHECK(approximatelyEqual(transformPoint(object, Vec3::forward()),
-							 Vec3{3, 8, 9}));
+	const Transform3D object{
+	    Vec3{7, 8, 9}, Quat::fromAxisAngle(Vec3::up(), Radians{HalfPi<>}), Vec3{2, 3, 4}};
+	CHECK(approximatelyEqual(transformDirection(object, Vec3::forward()), Vec3{-4, 0, 0}));
+	CHECK(approximatelyEqual(transformPoint(object, Vec3::forward()), Vec3{3, 8, 9}));
 	REQUIRE(tryInverse(object));
 	CHECK_FALSE(tryInverse(Transform3D{Vec3{}, Quat{}, Vec3{1, 0, 1}}));
 }

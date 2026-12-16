@@ -11,10 +11,12 @@ digraph dependencies {
   node [shape=box style="rounded,filled" fillcolor="#FFF7EE" color="#9B7CFF" fontname="Helvetica"]
   edge [color="#9373e7"]
   Application -> ladybyte
-  ladybyte -> {"ladybyte-core" "ladybyte-text" "ladybyte-ui" "ladybyte-app" "ladybyte-graphics" "ladybyte-image"}
+  ladybyte -> {"ladybyte-core" "ladybyte-text" "ladybyte-ui" "ladybyte-app" "ladybyte-platform" "ladybyte-graphics" "ladybyte-image"}
   "ladybyte-app" -> "ladybyte-version" [style=dashed]
-  "ladybyte-app" -> {"ladybyte-core" "ladybyte-graphics"}
-  "ladybyte-app" -> "Native window APIs" [label="optional"]
+  "ladybyte-app" -> "ladybyte-platform"
+  "ladybyte-platform" -> {"ladybyte-core" "ladybyte-graphics"}
+  "ladybyte-platform" -> "ladybyte-version" [style=dashed]
+  "ladybyte-platform" -> "Native window APIs" [label="optional"]
   "ladybyte-core" -> "ladybyte_version.h" -> "ladybyte-version"
   "ladybyte-core" -> "spdlog" [label="private"]
   "ladybyte-text" -> "ladybyte-graphics"
@@ -39,10 +41,21 @@ Only Core gets the private generated include path.
 Platform owns a private surface per window. The caller pumps desktop events on the main thread.
 Mobile and browser hosts supply their own event loops. The [event guide](../modules/events.md) describes how callbacks enter the runtime.
 
+## Declare a narrow module dependency
+
+This CMake fragment links App, which brings in Platform, Core and Graphics.
+
+```cmake
+add_executable(my_app main.cpp)
+target_compile_features(my_app PRIVATE cxx_std_23)
+target_link_libraries(my_app PRIVATE ladybyte::app)
+```
+
 ```{toctree}
 :caption: Decision records
 
 decisions/0001-documentation-system
+decisions/0002-platform-and-app
 decisions/template
 ```
 

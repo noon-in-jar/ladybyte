@@ -2,9 +2,10 @@
 
 #include <atomic>
 #include <map>
+#include <mutex>
 #include <string>
 #include <utility>
-#include <mutex>
+
 #include <spdlog/logger.h>
 #if defined(__ANDROID__)
 #include <spdlog/sinks/android_sink.h>
@@ -38,34 +39,31 @@ namespace ladybyte::core::io::logging {
 			}
 			return spdlog::level::off;
 		}
-	} // namespace
+	}  // namespace
 
 	struct Logger::Impl {
 		std::atomic_bool active{true};
-		spdlog::logger	 backend;
+		spdlog::logger backend;
 
-		Impl(std::string name, const LogConfig &config) :
-			backend(std::move(name)) {
+		Impl(std::string name, const LogConfig& config)
+		    : backend(std::move(name)) {
 			using namespace spdlog::sinks;
 			if (config.console) {
 #if defined(__ANDROID__)
-				backend.sinks().push_back(
-					std::make_shared<android_sink_mt>("Ladybyte"));
+				backend.sinks().push_back(std::make_shared<android_sink_mt>("Ladybyte"));
 #elif defined(__EMSCRIPTEN__)
 				backend.sinks().push_back(std::make_shared<stdout_sink_mt>());
 #else
-				backend.sinks().push_back(
-					std::make_shared<stdout_color_sink_mt>());
+				backend.sinks().push_back(std::make_shared<stdout_color_sink_mt>());
 #endif
 			}
 #ifndef __EMSCRIPTEN__
-			if (!config.file.empty())
-				backend.sinks().push_back(
-					std::make_shared<basic_file_sink_mt>(config.file));
+			if (!config.file.empty()) {
+				backend.sinks().push_back(std::make_shared<basic_file_sink_mt>(config.file));
+			}
 #endif
-			backend.set_pattern(config.showSource
-									? "[%T.%e] [%n] [%^%l%$] [%s:%#] %v"
-									: "[%T.%e] [%n] [%^%l%$] %v");
+			backend.set_pattern(config.showSource ? "[%T.%e] [%n] [%^%l%$] [%s:%#] %v"
+			                                      : "[%T.%e] [%n] [%^%l%$] %v");
 			backend.set_level(severity(config.level));
 			backend.flush_on(spdlog::level::err);
 		}
@@ -75,39 +73,41 @@ namespace ladybyte::core::io::logging {
 	// host.
 	struct LoggingSession {
 		LogConfig defaults;
-		std::map<std::string, std::shared_ptr<Logger::Impl>, std::less<>>
-			loggers;
+		std::map<std::string, std::shared_ptr<Logger::Impl>, std::less<>> loggers;
 
-		Logger lookup(std::string_view name, const LogConfig *config) {
-			if (auto it = loggers.find(name); it != loggers.end())
+		Logger lookup(std::string_view name, const LogConfig* config) {
+			if (auto it = loggers.find(name); it != loggers.end()) {
 				return Logger(it->second);
-			if (!config || name.empty())
+			}
+			if (!config || name.empty()) {
 				return {};
+			}
 #ifdef __EMSCRIPTEN__
-			if (!config->file.empty())
+			if (!config->file.empty()) {
 				return {};
+			}
 #endif
-			auto value =
-				std::make_shared<Logger::Impl>(std::string(name), *config);
+			auto value = std::make_shared<Logger::Impl>(std::string(name), *config);
 			loggers.emplace(name, value);
 			return Logger(value);
 		}
 	};
 
 	namespace {
-		std::mutex						lifecycle;
+		std::mutex lifecycle;
 		std::unique_ptr<LoggingSession> session;
-	} // namespace
+	}  // namespace
 
-	bool initializeLogging(const LogConfig &defaults) noexcept try {
+	bool initializeLogging(const LogConfig& defaults) noexcept try {
 		std::lock_guard lock(lifecycle);
-		if (session)
+		if (session) {
 			return true;
-		auto next	   = std::make_unique<LoggingSession>();
+		}
+		auto next = std::make_unique<LoggingSession>();
 		next->defaults = defaults;
-		if (!next->lookup("Ladybyte", &defaults) ||
-			!next->lookup("Application", &defaults))
+		if (!next->lookup("Ladybyte", &defaults) || !next->lookup("Application", &defaults)) {
 			return false;
+		}
 		session = std::move(next);
 		return true;
 	} catch (...) {
@@ -116,9 +116,11 @@ namespace ladybyte::core::io::logging {
 
 	void shutdownLogging() noexcept {
 		std::lock_guard lock(lifecycle);
-		if (session)
-			for (auto &[name, value]: session->loggers)
+		if (session) {
+			for (auto& [name, value] : session->loggers) {
 				value->active = false;
+			}
+		}
 		session.reset();
 	}
 
@@ -134,8 +136,7 @@ namespace ladybyte::core::io::logging {
 		return {};
 	}
 
-	Logger createLogger(std::string_view name, const LogConfig &config) noexcept
-		try {
+	Logger createLogger(std::string_view name, const LogConfig& config) noexcept try {
 		std::lock_guard lock(lifecycle);
 		return session ? session->lookup(name, &config) : Logger{};
 	} catch (...) {
@@ -157,32 +158,34 @@ namespace ladybyte::core::io::logging {
 
 	bool Logger::enabled(LogLevel level) const noexcept {
 		auto value = impl_.lock();
-		return value && value->active &&
-			   severity(level) != spdlog::level::off &&
-			   value->backend.should_log(severity(level));
+		return value && value->active && severity(level) != spdlog::level::off &&
+		       value->backend.should_log(severity(level));
 	}
 
 	void Logger::setLevel(LogLevel level) const noexcept {
-		if (auto value = impl_.lock(); value && value->active)
+		if (auto value = impl_.lock(); value && value->active) {
 			value->backend.set_level(severity(level));
+		}
 	}
 
 	void Logger::flush() const noexcept try {
-		if (auto value = impl_.lock(); value && value->active)
+		if (auto value = impl_.lock(); value && value->active) {
 			value->backend.flush();
+		}
 	} catch (...) {
 	}
 
-	void Logger::write(LogLevel level, std::string_view message,
-					   std::source_location where) const noexcept try {
+	void Logger::write(LogLevel level,
+	                   std::string_view message,
+	                   std::source_location where) const noexcept try {
 		if (auto value = impl_.lock();
-			value && value->active && severity(level) != spdlog::level::off)
+		    value && value->active && severity(level) != spdlog::level::off) {
 			value->backend.log(
-				{where.file_name(), static_cast<int>(where.line()),
-				 where.function_name()},
-				severity(level),
-				spdlog::string_view_t(message.data(), message.size()));
+			    {where.file_name(), static_cast<int>(where.line()), where.function_name()},
+			    severity(level),
+			    spdlog::string_view_t(message.data(), message.size()));
+		}
 	} catch (...) {
 	}
 
-} // namespace ladybyte::core::io::logging
+}  // namespace ladybyte::core::io::logging

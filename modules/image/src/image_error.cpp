@@ -64,4 +64,4 @@ namespace ladybyte::image {
 		}
 		return "Unknown image error";
 	}
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

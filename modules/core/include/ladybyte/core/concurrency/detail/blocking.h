@@ -18,7 +18,8 @@ namespace ladybyte::core::concurrency::detail {
 	}
 
 	inline void requireBlockingAllowed() {
-		if (!blockingAllowed())
+		if (!blockingAllowed()) {
 			throw std::logic_error("Blocking is unavailable on this thread");
+		}
 	}
-} // namespace ladybyte::core::concurrency::detail
+}  // namespace ladybyte::core::concurrency::detail

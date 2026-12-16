@@ -13,15 +13,21 @@ Create native windows and query the Core build version. Build {ref}`application 
 
 - [Build LadyByte](getting-started/index.md) and link a CMake project.
 - [Write a native console app](tutorials/index.md) that prints the linked version.
-- [Open a window](tutorials/index.md) or explore the [game development roadmap](releases/index.md).
+- [Open a window](modules/platform/getting-started.md) or explore the [game development roadmap](releases/index.md).
 
 ## Explore the engine
 
-Compare [modules](modules/index.md) and [platform support](platforms/index.md),
+Compare [modules](modules/index.md) and [Platform compatibility](modules/platform/compatibility.md),
 look up the [public API](reference/api.md), or trace the [build dependencies](architecture/index.md).
 Read the [contribution guide](contributing/index.md) before changing an interface.
 
 [LadyByte on GitHub](https://github.com/noon-in-jar/ladybyte) · MIT
+
+## Check the version linked into an application
+
+```{literalinclude} getting-started/example/main.cpp
+:language: cpp
+```
 
 ```{toctree}
 :hidden:

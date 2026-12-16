@@ -1,14 +1,18 @@
+#include <ladybyte/platform/window.h>
+
 #include <array>
 #include <bit>
-#include <catch2/catch_test_macros.hpp>
-#include <ladybyte.h>
+#include <thread>
 #include <type_traits>
 
-using namespace ladybyte::app;
+#include <catch2/catch_test_macros.hpp>
+
+using namespace ladybyte::platform;
 
 TEST_CASE("A closed window owns no backend") {
 	STATIC_REQUIRE_FALSE(std::is_copy_constructible_v<Window>);
-	Window window;
+	Context platform;
+	Window window{platform};
 	window.close();
 	window.close();
 	REQUIRE_FALSE(window.poll());
@@ -16,7 +20,8 @@ TEST_CASE("A closed window owns no backend") {
 }
 
 TEST_CASE("Invalid window settings fail before accessing a display") {
-	Window window;
+	Context platform;
+	Window window{platform};
 	REQUIRE_FALSE(window.open({.width = 0}));
 	REQUIRE_FALSE(window.open({.height = -1}));
 	REQUIRE_FALSE(window.open({.width = 32768}));
@@ -30,7 +35,7 @@ TEST_CASE("Invalid window settings fail before accessing a display") {
 TEST_CASE("Window frame adapters borrow padded straight RGBA rows", "[window]") {
 	using namespace ladybyte::graphics;
 	std::array<std::byte, 16> storage{};
-	ladybyte::app::PixelBuffer frame{1, 2, 8, storage, ladybyte::app::PixelFormat::rgba8};
+	ladybyte::platform::PixelBuffer frame{1, 2, 8, storage, ladybyte::platform::PixelFormat::rgba8};
 	REQUIRE(frame.valid());
 
 	const auto pixels = frame.pixel_buffer();
@@ -64,8 +69,8 @@ TEST_CASE("Window frame adapters describe native premultiplied ARGB bytes", "[wi
 	constexpr std::uint32_t argb = 0x80402010;
 	const std::array words{argb};
 	const auto bytes = std::as_bytes(std::span(words));
-	const ladybyte::app::PixelBuffer frame{
-		1, 1, 4, bytes, ladybyte::app::PixelFormat::argb32Premultiplied};
+	const ladybyte::platform::PixelBuffer frame{
+	    1, 1, 4, bytes, ladybyte::platform::PixelFormat::argb32Premultiplied};
 	REQUIRE(frame.valid());
 	const auto pixels = frame.pixel_buffer();
 	REQUIRE(pixels.validate() == PixelBufferError::Valid);
@@ -83,3 +88,55 @@ TEST_CASE("Window frame adapters describe native premultiplied ARGB bytes", "[wi
 		CHECK(pixels.row(0)[3] == std::byte{0x10});
 	}
 }
+
+TEST_CASE("Platform context reserves the process until destruction", "[platform]") {
+	STATIC_REQUIRE_FALSE(std::is_copy_constructible_v<Context>);
+	STATIC_REQUIRE_FALSE(std::is_copy_assignable_v<Context>);
+	STATIC_REQUIRE_FALSE(std::is_move_constructible_v<Context>);
+	STATIC_REQUIRE_FALSE(std::is_move_assignable_v<Context>);
+
+	{
+		Context platform;
+		REQUIRE(platform.is_initialized());
+		CHECK(platform.is_main_thread());
+		{
+			Context duplicate;
+			CHECK_FALSE(duplicate.is_initialized());
+			Window window{duplicate};
+			CHECK_FALSE(window.open({.backend = WindowBackend::Headless}));
+		}
+
+		bool workerIsMain = true;
+		bool workerInitialized = true;
+		bool workerOpened = true;
+		Window window{platform};
+		std::thread worker([&] {
+			workerIsMain = platform.is_main_thread();
+			Context duplicate;
+			workerInitialized = duplicate.is_initialized();
+			workerOpened = window.open({.backend = WindowBackend::Headless});
+		});
+		worker.join();
+		CHECK_FALSE(workerIsMain);
+		CHECK_FALSE(workerInitialized);
+		CHECK_FALSE(workerOpened);
+		CHECK(window.open({.backend = WindowBackend::Headless}));
+	}
+
+	Context next;
+	CHECK(next.is_initialized());
+}
+
+#if defined(__APPLE__)
+TEST_CASE("Apple platform startup requires the process main thread", "[platform]") {
+	bool initialized = true;
+	std::thread worker([&] {
+		Context platform;
+		initialized = platform.is_initialized();
+	});
+	worker.join();
+	CHECK_FALSE(initialized);
+	Context platform;
+	CHECK(platform.is_initialized());
+}
+#endif

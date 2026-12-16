@@ -19,41 +19,36 @@ namespace ladybyte::math {
 		return result;
 	}
 
-	Mat3 compose(const Transform2D &a, const Transform2D &b) noexcept {
+	Mat3 compose(const Transform2D& a, const Transform2D& b) noexcept {
 		return a.toMatrix() * b.toMatrix();
 	}
 
-	Mat4 compose(const Transform3D &a, const Transform3D &b) noexcept {
+	Mat4 compose(const Transform3D& a, const Transform3D& b) noexcept {
 		return a.toMatrix() * b.toMatrix();
 	}
 
-	std::optional<Mat3> tryInverse(const Transform2D &transform,
-								   float			  tolerance) noexcept {
+	std::optional<Mat3> tryInverse(const Transform2D& transform, float tolerance) noexcept {
 		return tryInverse(transform.toMatrix(), tolerance);
 	}
 
-	std::optional<Mat4> tryInverse(const Transform3D &transform,
-								   float			  tolerance) noexcept {
+	std::optional<Mat4> tryInverse(const Transform3D& transform, float tolerance) noexcept {
 		return tryInverse(transform.toMatrix(), tolerance);
 	}
 
-	Vec2 transformPoint(const Transform2D &transform, Vec2 point) noexcept {
+	Vec2 transformPoint(const Transform2D& transform, Vec2 point) noexcept {
 		return transform.translation + transformDirection(transform, point);
 	}
 
-	Vec3 transformPoint(const Transform3D &transform, Vec3 point) noexcept {
+	Vec3 transformPoint(const Transform3D& transform, Vec3 point) noexcept {
 		return transform.translation + transformDirection(transform, point);
 	}
 
-	Vec2 transformDirection(const Transform2D &transform,
-							Vec2			   direction) noexcept {
-		return transformDirection(rotationMatrix(transform.rotation),
-								  transform.scale * direction);
+	Vec2 transformDirection(const Transform2D& transform, Vec2 direction) noexcept {
+		return transformDirection(rotationMatrix(transform.rotation), transform.scale * direction);
 	}
 
-	Vec3 transformDirection(const Transform3D &transform,
-							Vec3			   direction) noexcept {
+	Vec3 transformDirection(const Transform3D& transform, Vec3 direction) noexcept {
 		return rotate(transform.rotation, transform.scale * direction);
 	}
 
-} // namespace ladybyte::math
+}  // namespace ladybyte::math

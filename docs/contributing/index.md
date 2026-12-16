@@ -80,3 +80,9 @@ Repeat in fresh directories with the disable flag omitted and a dependency
 prefix on `CMAKE_PREFIX_PATH` to exercise installed discovery. The consumer
 prints `Hello 42`. Use an exception-enabled standard library with C++23
 formatting support for each target, including cross builds.
+
+```{toctree}
+:maxdepth: 1
+
+module-documentation
+```

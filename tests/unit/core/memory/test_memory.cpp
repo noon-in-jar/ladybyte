@@ -1,9 +1,12 @@
-#include <catch2/catch_test_macros.hpp>
 #include <ladybyte/core/memory.h>
+
 #include <random>
 #include <thread>
+
+#include <catch2/catch_test_macros.hpp>
 using namespace ladybyte::core::memory;
 using namespace ladybyte::core::memory::literals;
+
 TEST_CASE("Checked bytes and pages") {
 	STATIC_REQUIRE(2_MiB == 2048_KiB);
 	STATIC_REQUIRE(!checkedAdd(SIZE_MAX, 1));
@@ -17,8 +20,8 @@ TEST_CASE("Checked bytes and pages") {
 	secureZero(data, 5);
 	CHECK(data[4] == 0);
 	Pages pages;
-	auto  info = pageInfo();
-	auto  n	   = info.pageSize;
+	auto info = pageInfo();
+	auto n = info.pageSize;
 	CHECK_FALSE(pages.reserve(n - 1));
 	if (!info.reservation) {
 		CHECK_FALSE(pages.reserve(n));
@@ -34,6 +37,7 @@ TEST_CASE("Checked bytes and pages") {
 	CHECK(pages.commit(0, n));
 	CHECK(pages.release());
 }
+
 TEST_CASE("Raw storage and PMR ownership") {
 	System s;
 	CHECK_FALSE(s.tryAllocate(SIZE_MAX));
@@ -44,10 +48,10 @@ TEST_CASE("Raw storage and PMR ownership") {
 	memset(p, 42, 4);
 	auto q = s.resize(p, 4, 8, 64);
 	REQUIRE(q);
-	CHECK(*static_cast<char *>(q) == 42);
+	CHECK(*static_cast<char*>(q) == 42);
 	s.release(q, 8, 64);
 	{
-		Frame  frame(s, 4_KiB);
+		Frame frame(s, 4_KiB);
 		Buffer buffer(&s);
 		buffer.resize(32);
 		auto x = makeUnique<int>(frame, 7);
@@ -58,18 +62,18 @@ TEST_CASE("Raw storage and PMR ownership") {
 		Weak<int> weak;
 		{
 			auto value = makeShared<int>(s, 9);
-			weak	   = value;
+			weak = value;
 			CHECK(*weak.lock() == 9);
 		}
 		CHECK(weak.expired());
 		Resources<int> table(s);
-		auto		   old = table.create(5);
+		auto old = table.create(5);
 		CHECK(table.erase(old));
 		auto next = table.create(6);
 		CHECK_FALSE(table.get(old));
 		CHECK(*table.get(next) == 6);
 		Stack stack(s, 1_KiB);
-		auto  first = stack.tryAllocate(5);
+		auto first = stack.tryAllocate(5);
 		REQUIRE(first);
 		{
 			Temporary temp(stack, 8);
@@ -80,15 +84,16 @@ TEST_CASE("Raw storage and PMR ownership") {
 	}
 	CHECK(s.stats().active == 0);
 }
+
 TEST_CASE("Random pool reuse and scratch isolation") {
 	System s;
-	Pool   pool(s, 64, 32, 64);
+	Pool pool(s, 64, 32, 64);
 	CHECK_FALSE(pool.tryAllocate(65));
 	CHECK_FALSE(pool.tryAllocate(4, 128));
 	std::mt19937 rng(42);
-	void		*live[32]{};
+	void* live[32]{};
 	for (int j = 0; j < 5000; j++) {
-		auto &p = live[rng() % 32];
+		auto& p = live[rng() % 32];
 		if (p) {
 			REQUIRE(pool.release(p, 33, 64));
 			CHECK_FALSE(pool.release(p, 33, 64));
@@ -102,8 +107,8 @@ TEST_CASE("Random pool reuse and scratch isolation") {
 	}
 	pool.reset();
 	CHECK(pool.stats().active == 0);
-	auto		mainArena = &scratch();
-	bool		isolated  = false;
+	auto mainArena = &scratch();
+	bool isolated = false;
 	std::thread t([&] {
 		isolated = &scratch() != mainArena;
 		Temporary temp(scratch(), 32);
@@ -112,31 +117,35 @@ TEST_CASE("Random pool reuse and scratch isolation") {
 	t.join();
 	CHECK(isolated);
 }
+
 struct Events {
-	unsigned	counts[32]{};
-	static void record(Event e, const Allocation &, void *user) noexcept {
-		++static_cast<Events *>(user)->counts[unsigned(e)];
+	unsigned counts[32]{};
+
+	static void record(Event e, const Allocation&, void* user) noexcept {
+		++static_cast<Events*>(user)->counts[unsigned(e)];
 	}
+
 	unsigned operator[](Event e) const {
 		return counts[unsigned(e)];
 	}
 };
+
 TEST_CASE("Context reports failures, validation and leaks") {
-	Events	events;
-	Context context({.capacity	 = 4,
-					 .quarantine = 1,
-					 .stackTrace = true,
-					 .report	 = Events::record,
-					 .user		 = &events});
-	auto   &a = context.bind(Tag::Audio);
-	auto   &b = context.bind(Tag::UI);
+	Events events;
+	Context context({.capacity = 4,
+	                 .quarantine = 1,
+	                 .stackTrace = true,
+	                 .report = Events::record,
+	                 .user = &events});
+	auto& a = context.bind(Tag::Audio);
+	auto& b = context.bind(Tag::UI);
 #if LADYBYTE_MEMORY_BUDGETS
 	context.limits(Tag::Audio, 3, 8);
 	CHECK_FALSE(a.tryAllocate(9));
 	CHECK(events[Event::HardLimit] == 1);
 #endif
 	auto mark = context.checkpoint();
-	auto p	  = a.tryAllocate(7, 128);
+	auto p = a.tryAllocate(7, 128);
 	REQUIRE(p);
 	CHECK(aligned(p, 128));
 #if LADYBYTE_MEMORY_BUDGETS
@@ -176,38 +185,42 @@ TEST_CASE("Context reports failures, validation and leaks") {
 }
 #if LADYBYTE_MEMORY_GUARDS && !defined(LB_INSTRUMENTED)
 TEST_CASE("Canaries catch both edges") {
-	Events	events;
+	Events events;
 	Context context({.report = Events::record, .user = &events});
-	auto   &c = context.bind(Tag::Core);
-	auto	p = static_cast<unsigned char *>(c.tryAllocate(5));
+	auto& c = context.bind(Tag::Core);
+	auto p = static_cast<unsigned char*>(c.tryAllocate(5));
 	REQUIRE(p);
 	p[-1] = 0;
-	p[5]  = 0;
+	p[5] = 0;
 	CHECK(c.release(p, 5));
 	CHECK(events[Event::Underflow] == 1);
 	CHECK(events[Event::Overflow] == 1);
 }
 #endif
 TEST_CASE("Serialized context and thread policy") {
-	System					   parent;
-	Pool					   pool(parent, 128, 16);
-	Context					   context({.capacity = 32});
-	auto					  &channel = context.bind(Tag::Custom, &pool);
+	System parent;
+	Pool pool(parent, 128, 16);
+	Context context({.capacity = 32});
+	auto& channel = context.bind(Tag::Custom, &pool);
 	std::array<std::thread, 4> workers;
-	for (auto &worker: workers)
+	for (auto& worker : workers) {
 		worker = std::thread([&] {
 			for (int i = 0; i < 500; i++) {
 				Temporary t(channel, 8);
 				zero(t.view().data(), 8);
 			}
 		});
-	for (auto &worker: workers)
+	}
+	for (auto& worker : workers) {
 		worker.join();
+	}
 	CHECK(channel.stats().allocations == 2000);
 	auto p = channel.tryAllocate(2);
 	REQUIRE(p);
-	bool		ok = false;
-	std::thread other([&] { ok = channel.release(p, 2); });
+	bool ok = false;
+	std::thread other([&] {
+		ok = channel.release(p, 2);
+	});
 	other.join();
 	CHECK(ok);
 	CHECK(context.stats().active == 0);
@@ -216,39 +229,47 @@ TEST_CASE("Serialized context and thread policy") {
 	CHECK(context.profile(Tag::Custom).totalLifetime.count() > 0);
 #endif
 	Context restricted({.crossThread = false});
-	auto   &local = restricted.bind(Tag::Core);
-	auto	q	  = local.tryAllocate(4);
+	auto& local = restricted.bind(Tag::Core);
+	auto q = local.tryAllocate(4);
 	REQUIRE(q);
-	std::thread rejected([&] { ok = local.release(q, 4); });
+	std::thread rejected([&] {
+		ok = local.release(q, 4);
+	});
 	rejected.join();
 	CHECK_FALSE(ok);
 	CHECK(local.release(q, 4));
 }
+
 TEST_CASE("Object lifetime, unwind and independent contexts") {
 	struct Counted {
-		int &live;
-		explicit Counted(int &count) : live(count) {
+		int& live;
+
+		explicit Counted(int& count)
+		    : live(count) {
 			++live;
 		}
+
 		~Counted() {
 			--live;
 		}
 	};
+
 	struct Throws {
 		Throws() {
 			throw 42;
 		}
 	};
-	int		live = 0;
+
+	int live = 0;
 	Context a({.capacity = 1}), b({.capacity = 1});
-	auto   &x = a.bind(Tag::Custom);
-	auto   &y = b.bind(Tag::Custom);
+	auto& x = a.bind(Tag::Custom);
+	auto& y = b.bind(Tag::Custom);
 	CHECK_THROWS_AS(makeUnique<Throws>(x), int);
 	CHECK(x.stats().active == 0);
 	{
 		Intrusive<Counted> first(x, live);
-		auto			   second = first;
-		first					  = {};
+		auto second = first;
+		first = {};
 		CHECK(second.get());
 		CHECK(live == 1);
 		CHECK_FALSE(x.tryAllocate(1));
@@ -259,11 +280,12 @@ TEST_CASE("Object lifetime, unwind and independent contexts") {
 	CHECK(a.shutdown() == 0);
 	CHECK(b.shutdown() == 0);
 }
+
 TEST_CASE("Failure preserves old contents and upstream accounting") {
-	System	system;
+	System system;
 	Context context;
-	auto   &channel = context.bind(Tag::Assets, &system);
-	auto	p		= static_cast<char *>(channel.tryAllocate(1));
+	auto& channel = context.bind(Tag::Assets, &system);
+	auto p = static_cast<char*>(channel.tryAllocate(1));
 	REQUIRE(p);
 	*p = 17;
 	context.failAfter(0);
@@ -275,9 +297,10 @@ TEST_CASE("Failure preserves old contents and upstream accounting") {
 	CHECK(system.stats().active == 0);
 	CHECK_THROWS_AS(Pool(system, SIZE_MAX, 2), std::bad_alloc);
 }
+
 TEST_CASE("Linear boundaries and zero-size allocations") {
 	System s;
-	Arena  arena(s, 2048);
+	Arena arena(s, 2048);
 	CHECK_FALSE(arena.tryAllocate(SIZE_MAX));
 	CHECK_FALSE(arena.tryAllocate(7, 3));
 	auto x = arena.tryAllocate(0);

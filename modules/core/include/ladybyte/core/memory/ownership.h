@@ -1,14 +1,16 @@
 /// @file
 /// @brief Allocator-aware owners, borrowed views and generational resources.
 #pragma once
-#include <ladybyte/core/types.h>
-#include <atomic>
 #include <ladybyte/core/memory/allocator.h>
+#include <ladybyte/core/types.h>
 #include <ladybyte/core/utility/handle.h>
+
+#include <atomic>
 #include <memory>
 #include <span>
 #include <utility>
 #include <vector>
+
 namespace ladybyte::core::memory {
 	/// @brief Mutable byte span that borrows storage until its owner
 	/// invalidates it.
@@ -20,26 +22,29 @@ namespace ladybyte::core::memory {
 	/// @brief Weak observer of a shared value. Keep the allocator alive through
 	/// the last observer.
 	/// @tparam T Managed object type.
-	template<class T>
+	template <class T>
 	using Weak = std::weak_ptr<T>;
+
 	/// @brief Deleter that destroys an object and returns storage to its
 	/// allocator.
 	/// @tparam T Managed object type.
-	template<class T>
+	template <class T>
 	struct Destroy {
 		/// @brief Borrowed allocator that must remain valid through object
 		/// destruction.
-		Allocator *owner;
+		Allocator* owner;
+
 		/// @brief Destroy and deallocate one object.
 		/// @param[in] object Non-null live object allocated through owner.
-		void operator()(T *object) const noexcept {
+		void operator()(T* object) const noexcept {
 			std::pmr::polymorphic_allocator<T>(owner).delete_object(object);
 		}
 	};
 	/// @brief Exclusive owner with a borrowed allocator in its deleter.
 	/// @tparam T Managed object type.
-	template<class T>
+	template <class T>
 	using Unique = std::unique_ptr<T, Destroy<T>>;
+
 	/// @brief Construct a value with exclusive ownership.
 	/// @tparam T Value type to construct.
 	/// @tparam Args Forwarded constructor argument types.
@@ -48,12 +53,13 @@ namespace ladybyte::core::memory {
 	/// @return An exclusive owner.
 	/// @throws std::bad_alloc If storage is unavailable. Constructor exceptions
 	/// propagate.
-	template<class T, class... Args>
-	Unique<T> makeUnique(Allocator &owner, Args &&...args) {
-		auto p = std::pmr::polymorphic_allocator<>(&owner).new_object<T>(
-			std::forward<Args>(args)...);
+	template <class T, class... Args>
+	Unique<T> makeUnique(Allocator& owner, Args&&... args) {
+		auto p =
+		    std::pmr::polymorphic_allocator<>(&owner).new_object<T>(std::forward<Args>(args)...);
 		return Unique<T>(p, Destroy<T>{&owner});
 	}
+
 	/// @brief Construct a value with shared ownership.
 	/// @tparam T Value type to construct.
 	/// @tparam Args Forwarded constructor argument types.
@@ -63,11 +69,10 @@ namespace ladybyte::core::memory {
 	/// @return A shared owner whose control block uses the same allocator.
 	/// @throws std::bad_alloc If storage is unavailable. Constructor exceptions
 	/// propagate.
-	template<class T, class... Args>
-	std::shared_ptr<T> makeShared(Allocator &owner, Args &&...args) {
-		return std::allocate_shared<T>(
-			std::pmr::polymorphic_allocator<T>(&owner),
-			std::forward<Args>(args)...);
+	template <class T, class... Args>
+	std::shared_ptr<T> makeShared(Allocator& owner, Args&&... args) {
+		return std::allocate_shared<T>(std::pmr::polymorphic_allocator<T>(&owner),
+		                               std::forward<Args>(args)...);
 	}
 
 	/// @brief Shared node containing a value and an atomic strong count.
@@ -75,108 +80,123 @@ namespace ladybyte::core::memory {
 	/// @note Distinct handles share an atomic count. Synchronize value access
 	/// separately. The allocator must allow release on the final owner’s
 	/// thread.
-	template<class T>
+	template <class T>
 	class Intrusive {
 		/// @cond INTERNAL
 		struct Node {
 			std::atomic<Size> references{1};
-			Allocator		 &owner;
-			T				  value;
-			template<class... Args>
-			Node(Allocator &a, Args &&...args) :
-				owner(a), value(std::forward<Args>(args)...) {
-			}
-		};
-		/// @endcond
-		Node *node{};
+			Allocator& owner;
+			T value;
 
-	  public:
+			template <class... Args>
+			Node(Allocator& a, Args&&... args)
+			    : owner(a),
+			      value(std::forward<Args>(args)...) {}
+		};
+
+		/// @endcond
+		Node* node{};
+
+	public:
 		/// @brief Create an empty handle.
 		Intrusive() = default;
+
 		/// @brief Construct a value and its counter in one allocation.
 		/// @tparam Args Forwarded constructor argument types.
 		/// @param[in] owner Allocator borrowed through the last release.
 		/// @param[in] args Arguments forwarded to the value constructor.
-		template<class... Args>
-		explicit Intrusive(Allocator &owner, Args &&...args) :
-			node(makeUnique<Node>(owner, owner, std::forward<Args>(args)...)
-					 .release()) {
-		}
+		template <class... Args>
+		explicit Intrusive(Allocator& owner, Args&&... args)
+		    : node(makeUnique<Node>(owner, owner, std::forward<Args>(args)...).release()) {}
+
 		/// @brief Acquire another strong reference.
 		/// @param[in] other Handle to share, possibly empty.
-		Intrusive(const Intrusive &other) noexcept : node(other.node) {
-			if (node)
+		Intrusive(const Intrusive& other) noexcept
+		    : node(other.node) {
+			if (node) {
 				node->references.fetch_add(1, std::memory_order_relaxed);
+			}
 		}
+
 		/// @brief Transfer ownership and leave the source empty.
 		/// @param[in,out] other Source handle.
-		Intrusive(Intrusive &&other) noexcept :
-			node(std::exchange(other.node, nullptr)) {
-		}
+		Intrusive(Intrusive&& other) noexcept
+		    : node(std::exchange(other.node, nullptr)) {}
+
 		/// @brief Replace the current reference using copy or move assignment.
 		/// @param[in] other Replacement reference.
 		/// @return This handle after assignment.
-		Intrusive &operator=(Intrusive other) noexcept {
+		Intrusive& operator=(Intrusive other) noexcept {
 			std::swap(node, other.node);
 			return *this;
 		}
+
 		/// @brief Drop one reference and destroy the node on the final release.
 		~Intrusive() {
-			if (node &&
-				node->references.fetch_sub(1, std::memory_order_acq_rel) == 1)
+			if (node && node->references.fetch_sub(1, std::memory_order_acq_rel) == 1) {
 				Destroy<Node>{&node->owner}(node);
+			}
 		}
+
 		/// @brief Inspect the shared value.
 		/// @return A pointer borrowed until the final release, or null for an
 		/// empty handle.
-		T *get() const noexcept {
+		T* get() const noexcept {
 			return node ? &node->value : nullptr;
 		}
 	};
+
 	/// @brief Scoped raw block released through its original allocator.
 	/// @note With a stack allocator, destroy scopes in reverse allocation
 	/// order.
 	class Temporary {
-		Allocator &owner;
-		Size	   size, alignment;
-		void	  *pointer;
+		Allocator& owner;
+		Size size, alignment;
+		void* pointer;
 
-	  public:
+	public:
 		/// @brief Obtain uninitialized byte storage.
 		/// @param[in] a Allocator borrowed for this scope.
 		/// @param[in] n Requested byte count.
 		/// @param[in] align Power-of-two alignment in bytes.
 		/// @throws std::bad_alloc If allocation fails.
-		Temporary(Allocator &a, Size n, Size align = DefaultAlignment) :
-			owner(a), size(n), alignment(align), pointer(a.allocate(n, align)) {
-		}
+		Temporary(Allocator& a, Size n, Size align = DefaultAlignment)
+		    : owner(a),
+		      size(n),
+		      alignment(align),
+		      pointer(a.allocate(n, align)) {}
+
 		/// @brief Copy construction is disabled to keep ownership exclusive.
-		Temporary(const Temporary &) = delete;
+		Temporary(const Temporary&) = delete;
 		/// @brief Copy assignment is disabled to keep ownership exclusive.
-		Temporary &operator=(const Temporary &) = delete;
+		Temporary& operator=(const Temporary&) = delete;
+
 		/// @brief Release the block without invoking user destructors.
 		~Temporary() {
 			owner.deallocate(pointer, size, alignment);
 		}
+
 		/// @brief Borrow the scoped block.
 		/// @return A mutable span valid until destruction or allocator reset.
 		View view() const {
-			return {static_cast<Byte *>(pointer), size};
+			return {static_cast<Byte*>(pointer), size};
 		}
 	};
+
 	/// @brief Compatibility entry point for allocator-backed resource tables.
-	template<typename T>
+	template <typename T>
 	class Resources : public core::HandleMap<T> {
 		using Map = core::HandleMap<T>;
 
-	  public:
-		using typename Map::Handle;
+	public:
 		using Map::get;
+		using typename Map::Handle;
 
-		explicit Resources(Allocator &allocator) : Map(&allocator) {}
+		explicit Resources(Allocator& allocator)
+		    : Map(&allocator) {}
 
-		T *get(Handle handle) const noexcept {
-			return const_cast<T *>(Map::get(handle));
+		T* get(Handle handle) const noexcept {
+			return const_cast<T*>(Map::get(handle));
 		}
 	};
-} // namespace ladybyte::core::memory
+}  // namespace ladybyte::core::memory

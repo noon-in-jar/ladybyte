@@ -27,7 +27,8 @@ file to the LadyByte checkout. Keep a separate binary directory such as
 and the C++23 requirement. For a standalone Core installation, run
 `cmake --install build --prefix <prefix>` and add that prefix to
 `CMAKE_PREFIX_PATH`. Use `find_package(ladybyte CONFIG REQUIRED)` and link
-`ladybyte::core`. The package covers Core only.
+`ladybyte::core`. The package also provides Graphics and optional Math. For Platform,
+see [source dependency setup](../modules/platform/getting-started.md).
 
 ```{tip}
 Link `ladybyte::core` alone if you only need version information.

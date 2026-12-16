@@ -1,25 +1,30 @@
-#include <algorithm>
 #include <ladybyte/core/concurrency/thread_pool.h>
+
+#include <algorithm>
 #include <stdexcept>
 
 namespace ladybyte::core::concurrency {
 	namespace {
-		thread_local ThreadPool *currentPool = nullptr;
+		thread_local ThreadPool* currentPool = nullptr;
 	}
 
 	ThreadPool::ThreadPool(Size count) {
 #if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
-		(void) count;
+		(void)count;
 #else
-		if (!detail::blockingAllowed())
+		if (!detail::blockingAllowed()) {
 			return;
+		}
 
-		jobs  = std::make_unique<Queue>();
+		jobs = std::make_unique<Queue>();
 		count = std::max<Size>(1, count);
 		workers.reserve(count);
 		try {
-			for (Size i = 0; i < count; ++i)
-				workers.emplace_back([this] { work(); });
+			for (Size i = 0; i < count; ++i) {
+				workers.emplace_back([this] {
+					work();
+				});
+			}
 		} catch (...) {
 			shutdown(ShutdownMode::CancelPending);
 			throw;
@@ -32,17 +37,20 @@ namespace ladybyte::core::concurrency {
 	}
 
 	Result<void> ThreadPool::execute(Job job) {
-		if (!job)
+		if (!job) {
 			return std::unexpected(Error::InvalidJob);
+		}
 		{
 			std::lock_guard lock(mutex);
-			if (stopped)
+			if (stopped) {
 				return std::unexpected(Error::Closed);
-			if (workers.empty())
+			}
+			if (workers.empty()) {
 				return std::unexpected(Error::Unavailable);
+			}
 			try {
 				jobs->push_back(std::move(job));
-			} catch (const std::bad_alloc &) {
+			} catch (const std::bad_alloc&) {
 				return std::unexpected(Error::NoMemory);
 			}
 		}
@@ -57,10 +65,12 @@ namespace ladybyte::core::concurrency {
 				Job job;
 				{
 					std::unique_lock lock(mutex);
-					available.wait(lock,
-								   [&] { return stopped || !jobs->empty(); });
-					if (!jobs || jobs->empty())
+					available.wait(lock, [&] {
+						return stopped || !jobs->empty();
+					});
+					if (!jobs || jobs->empty()) {
 						return;
+					}
 
 					job = std::move(jobs->front());
 					jobs->pop_front();
@@ -81,18 +91,19 @@ namespace ladybyte::core::concurrency {
 				--active;
 				becameIdle = !active && (!jobs || jobs->empty());
 			}
-			if (becameIdle)
+			if (becameIdle) {
 				idle.notify_all();
+			}
 		}
 	}
 
 	void ThreadPool::waitIdle() {
-		if (currentPool == this)
-			throw std::logic_error(
-				"A worker cannot wait for its own pool to become idle");
+		if (currentPool == this) {
+			throw std::logic_error("A worker cannot wait for its own pool to become idle");
+		}
 
 		std::unique_lock lock(mutex);
-		const auto		 finished = [&] {
+		const auto finished = [&] {
 			return !active && (!jobs || jobs->empty());
 		};
 		if (!finished()) {
@@ -103,15 +114,17 @@ namespace ladybyte::core::concurrency {
 
 	void ThreadPool::shutdown(ShutdownMode mode) {
 		const bool fromWorker = currentPool == this;
-		if (!fromWorker && !workers.empty())
+		if (!fromWorker && !workers.empty()) {
 			detail::requireBlockingAllowed();
+		}
 
 		std::unique_ptr<Queue> discarded;
 		{
 			std::lock_guard lock(mutex);
 			stopped = true;
-			if (mode == ShutdownMode::CancelPending)
+			if (mode == ShutdownMode::CancelPending) {
 				discarded = std::move(jobs);
+			}
 		}
 		available.notify_all();
 		discarded.reset();
@@ -119,9 +132,11 @@ namespace ladybyte::core::concurrency {
 
 		if (!fromWorker) {
 			std::lock_guard lock(joinMutex);
-			for (auto &worker: workers)
-				if (worker.joinable())
+			for (auto& worker : workers) {
+				if (worker.joinable()) {
 					worker.join();
+				}
+			}
 		}
 	}
 
@@ -138,4 +153,4 @@ namespace ladybyte::core::concurrency {
 		std::lock_guard lock(mutex);
 		return active;
 	}
-} // namespace ladybyte::core::concurrency
+}  // namespace ladybyte::core::concurrency

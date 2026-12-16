@@ -3,6 +3,7 @@
 
 #include <ladybyte/image/export.h>
 #include <ladybyte/image/image_view.h>
+
 #include <memory>
 #include <memory_resource>
 
@@ -21,7 +22,7 @@ namespace ladybyte::image {
 	/// @brief Move-only owner of pixel storage and its metadata. Moving leaves
 	/// the source empty.
 	class LADYBYTE_IMAGE_API Image {
-	  public:
+	public:
 		/// @brief Construct an empty image.
 		Image() noexcept = default;
 		/// @brief Release owned pixel storage.
@@ -30,14 +31,14 @@ namespace ladybyte::image {
 		// Explicit ownership semantics.
 
 		/// @brief Copy construction is disabled. See clone().
-		Image(const Image &) = delete;
+		Image(const Image&) = delete;
 		/// @brief Copy assignment is disabled. See copy_from().
-		Image &operator=(const Image &) = delete;
+		Image& operator=(const Image&) = delete;
 
 		/// @brief Transfer pixel storage and leave the source empty.
-		Image(Image &&other) noexcept;
+		Image(Image&& other) noexcept;
 		/// @brief Replace owned storage and leave the source empty.
-		Image &operator=(Image &&other) noexcept;
+		Image& operator=(Image&& other) noexcept;
 
 		// Creation.
 
@@ -45,20 +46,21 @@ namespace ladybyte::image {
 		/// @note Uses the current default PMR resource, which must outlive the
 		/// image.
 		[[nodiscard]]
-		static core::Result<Image, ImageError>
-		create(const ImageInfo &info, const ImageCreateOptions &options = {});
+		static core::Result<Image, ImageError> create(const ImageInfo& info,
+		                                              const ImageCreateOptions& options = {});
 
 		/// @brief Allocate pixel storage and infer the channel model from the
 		/// format.
 		[[nodiscard]]
-		static core::Result<Image, ImageError>
-		create(std::uint32_t width, std::uint32_t height, PixelFormat format,
-			   const ImageCreateOptions &options = {});
+		static core::Result<Image, ImageError> create(std::uint32_t width,
+		                                              std::uint32_t height,
+		                                              PixelFormat format,
+		                                              const ImageCreateOptions& options = {});
 
 		/// @brief Copy the source pixels into independently owned storage.
 		[[nodiscard]]
-		static core::Result<Image, ImageError>
-		copy_from(ImageView source, const ImageCreateOptions &options = {});
+		static core::Result<Image, ImageError> copy_from(ImageView source,
+		                                                 const ImageCreateOptions& options = {});
 
 		/// @brief Copy pixels and metadata into independently owned storage.
 		[[nodiscard]]
@@ -68,7 +70,7 @@ namespace ladybyte::image {
 
 		/// @brief Return the image metadata.
 		[[nodiscard]]
-		const ImageInfo &info() const noexcept;
+		const ImageInfo& info() const noexcept;
 
 		/// @brief Return the width in pixels.
 		[[nodiscard]]
@@ -131,11 +133,11 @@ namespace ladybyte::image {
 
 		/// @brief Borrow a pointer to the start of pixel storage.
 		[[nodiscard]]
-		std::byte *data() noexcept;
+		std::byte* data() noexcept;
 
 		/// @brief Borrow a pointer to the start of pixel storage.
 		[[nodiscard]]
-		const std::byte *data() const noexcept;
+		const std::byte* data() const noexcept;
 
 		/// @brief Borrow the storage span, including any padding in the span.
 		[[nodiscard]]
@@ -163,8 +165,7 @@ namespace ladybyte::image {
 		/// @brief Borrow one pixel in stored coordinates. An invalid coordinate
 		/// returns an empty span.
 		[[nodiscard]]
-		std::span<const std::byte> pixel(std::uint32_t x,
-										 std::uint32_t y) const;
+		std::span<const std::byte> pixel(std::uint32_t x, std::uint32_t y) const;
 
 		// Views.
 
@@ -204,24 +205,24 @@ namespace ladybyte::image {
 
 		void reset() noexcept;
 
-		void swap(Image &other) noexcept;
+		void swap(Image& other) noexcept;
 
-	  private:
-		friend core::Result<void, ImageError> convert_origin(Image &,
-															 ImageOrigin);
-		friend core::Result<void, ImageError> premultiply_alpha(Image &);
-		friend core::Result<void, ImageError> unpremultiply_alpha(Image &);
+	private:
+		friend core::Result<void, ImageError> convert_origin(Image&, ImageOrigin);
+		friend core::Result<void, ImageError> premultiply_alpha(Image&);
+		friend core::Result<void, ImageError> unpremultiply_alpha(Image&);
 
-		ImageInfo	info_;
+		ImageInfo info_;
 		std::size_t stride_{};
+
 		struct StorageDeleter {
-			std::pmr::memory_resource *resource{};
-			std::size_t				   size{};
-			std::size_t				   alignment{};
-			void operator()(std::byte *pointer) const noexcept;
+			std::pmr::memory_resource* resource{};
+			std::size_t size{};
+			std::size_t alignment{};
+			void operator()(std::byte* pointer) const noexcept;
 		};
-		std::unique_ptr<std::byte[], StorageDeleter> buffer_{nullptr,
-															 StorageDeleter{}};
+
+		std::unique_ptr<std::byte[], StorageDeleter> buffer_{nullptr, StorageDeleter{}};
 	};
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

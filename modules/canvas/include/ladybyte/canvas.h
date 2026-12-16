@@ -2,12 +2,13 @@
 /// @brief Offscreen CPU raster surfaces and immediate drawing.
 #pragma once
 
-#include <filesystem>
 #include <ladybyte/core/types.h>
 #include <ladybyte/graphics/geometry.h>
 #include <ladybyte/image/encode_options.h>
 #include <ladybyte/image/image_view.h>
 #include <ladybyte/text.h>
+
+#include <filesystem>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -27,19 +28,24 @@ namespace ladybyte::canvas {
 		/// @brief Color at the end of the gradient.
 		Color end;
 	};
+
 	/// @brief Paint source for fills and strokes.
 	struct Brush {
 		/// @brief Solid color or initial gradient stop.
 		Color color;
 		/// @brief Optional pair of endpoints and final color.
 		std::optional<Gradient> gradient{};
+
 		/// @brief Create a solid brush.
-		Brush(Color c) : color(c) {
-		}
+		Brush(Color c)
+		    : color(c) {}
+
 		/// @brief Interpolate from c along the gradient axis.
-		Brush(Color c, Gradient g) : color(c), gradient(g) {
-		}
+		Brush(Color c, Gradient g)
+		    : color(c),
+		      gradient(g) {}
 	};
+
 	/// @brief Stroke style for a path outline.
 	struct Pen {
 		/// @brief Color or gradient applied along the stroke.
@@ -55,6 +61,7 @@ namespace ladybyte::canvas {
 		/// @brief Blend the four surrounding source pixels.
 		bilinear
 	};
+
 	/// @brief Shared CPU pixel storage. Painting through one copy changes every
 	/// alias.
 	class Surface {
@@ -62,16 +69,18 @@ namespace ladybyte::canvas {
 		std::shared_ptr<Impl> data;
 		friend class Painter;
 
-	  public:
+	public:
 		/// @brief Construct an empty image.
 		Surface() = default;
 		/// @brief Allocate transparent pixels. Invalid dimensions produce an
 		/// empty image.
 		Surface(int width, int height);
+
 		/// @brief Return whether the image owns usable pixel storage.
 		explicit operator bool() const {
 			return bool(data);
 		}
+
 		/// @brief Borrow native premultiplied pixels until the last owning
 		/// image is released.
 		graphics::PixelBuffer pixels() const;
@@ -79,15 +88,13 @@ namespace ladybyte::canvas {
 		/// surface alive and finish painting before reading the view.
 		image::ImageView imageView() const;
 		/// @brief Copy source pixels into an independent drawing surface.
-		static core::Result<Surface, image::ImageError>
-			fromImage(image::ImageView);
+		static core::Result<Surface, image::ImageError> fromImage(image::ImageView);
 		/// @brief Encode the surface with the supplied Image codec options.
-		core::Result<void, image::ImageError>
-		save(const std::filesystem::path &,
-			 const image::EncodeOptions & = {}) const;
+		core::Result<void, image::ImageError> save(const std::filesystem::path&,
+		                                           const image::EncodeOptions& = {}) const;
 		/// @brief Encode as PNG, replacing the destination. Return false on
 		/// write failure.
-		bool savePng(const std::filesystem::path &) const;
+		bool savePng(const std::filesystem::path&) const;
 		/// @brief Create a resampled copy at the requested pixel width and
 		/// height.
 		Surface scaled(int, int, Filter = Filter::bilinear) const;
@@ -95,41 +102,45 @@ namespace ladybyte::canvas {
 		/// lies outside.
 		Surface cropped(int x, int y, int width, int height) const;
 	};
+
 	/// @brief Ordered drawing commands. Each operation appends to this path and
 	/// returns it.
 	class Path {
 		friend class Painter;
+
 		struct Command {
-			char  kind;
+			char kind;
 			Point a, b, c;
 		};
+
 		std::vector<Command> commands;
 
-	  public:
+	public:
 		/// @brief Begin a new contour at the point.
-		Path &move(Point);
+		Path& move(Point);
 		/// @brief Append a straight segment to the point.
-		Path &line(Point);
+		Path& line(Point);
 		/// @brief Append a cubic Bézier segment given two control points and an
 		/// endpoint.
-		Path &curve(Point, Point, Point);
+		Path& curve(Point, Point, Point);
 		/// @brief Join the current contour to its starting point.
-		Path &close();
+		Path& close();
 		/// @brief Add a closed rectangle with corner radius limited to half the
 		/// shorter side.
-		Path &rectangle(Rect, core::f64 radius = 0);
+		Path& rectangle(Rect, core::f64 radius = 0);
 		/// @brief Add a closed ellipse inscribed in the rectangle.
-		Path &ellipse(Rect);
+		Path& ellipse(Rect);
 	};
+
 	/// @brief Immediate drawing context that retains its target pixel storage.
 	class Painter {
 		struct Impl;
 		std::unique_ptr<Impl> impl;
-		void				  path(const Path &, const Brush &);
+		void path(const Path&, const Brush&);
 
-	  public:
+	public:
 		/// @brief Begin drawing into the shared surface without clearing it.
-		explicit Painter(const Surface &);
+		explicit Painter(const Surface&);
 		/// @brief Release the drawing context and its reference to the target.
 		~Painter();
 		/// @brief Check whether the context was created and remains free of
@@ -159,15 +170,14 @@ namespace ladybyte::canvas {
 		/// alpha.
 		void clear(Color);
 		/// @brief Paint the path interior with the supplied brush.
-		void fill(const Path &, const Brush &);
+		void fill(const Path&, const Brush&);
 		/// @brief Draw the path outline with the supplied pen.
-		void stroke(const Path &, const Pen &);
+		void stroke(const Path&, const Pen&);
 		/// @brief Resample the full image into the destination and composite
 		/// with opacity clamped to [0, 1].
-		void image(const Surface &, Rect, core::f64 opacity = 1,
-				   Filter = Filter::bilinear);
+		void image(const Surface&, Rect, core::f64 opacity = 1, Filter = Filter::bilinear);
 		/// @brief Draw the layout at the given top-left origin using its text
 		/// style.
-		void text(const text::TextLayout &, Point);
+		void text(const text::TextLayout&, Point);
 	};
-} // namespace ladybyte::canvas
+}  // namespace ladybyte::canvas

@@ -1,8 +1,9 @@
 #pragma once
 
-#include <ladybyte/core/types.h>
 #include <ladybyte/core/export.h>
+#include <ladybyte/core/types.h>
 #include <ladybyte/core/version.h>
+
 #include <optional>
 #include <string>
 
@@ -35,4 +36,4 @@ namespace ladybyte::core::system {
 	/// @brief Query host memory information.
 	/// @return A snapshot with empty fields for unavailable measurements.
 	[[nodiscard]] LADYBYTE_CORE_API MemoryInfo memoryInfo();
-} // namespace ladybyte::core::system
+}  // namespace ladybyte::core::system

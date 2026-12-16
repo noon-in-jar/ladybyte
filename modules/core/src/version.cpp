@@ -1,8 +1,10 @@
 #include "ladybyte_version.h"
-#include <charconv>
-#include <climits>
+
 #include <ladybyte/core/config.h>
 #include <ladybyte/core/version.h>
+
+#include <charconv>
+#include <climits>
 
 namespace ladybyte::core {
 	namespace {
@@ -46,40 +48,43 @@ namespace ladybyte::core {
 #endif
 		}
 
-	} // namespace
+	}  // namespace
 
-	const char *version() noexcept {
+	const char* version() noexcept {
 		return LADYBYTE_BUILD_VERSION;
 	}
 
 	Version semanticVersion() noexcept {
 		constexpr std::string_view text = LADYBYTE_BUILD_VERSION;
-		const auto *end = text.data() + text.size();
+		const auto* end = text.data() + text.size();
 		Version result;
 
-		auto [majorEnd, majorError] =
-			std::from_chars(text.data(), end, result.major);
-		if (majorError != std::errc{} || majorEnd == end || *majorEnd != '.')
+		auto [majorEnd, majorError] = std::from_chars(text.data(), end, result.major);
+		if (majorError != std::errc{} || majorEnd == end || *majorEnd != '.') {
 			return {};
+		}
 
-		auto [minorEnd, minorError] =
-			std::from_chars(majorEnd + 1, end, result.minor);
-		if (minorError != std::errc{} || minorEnd == end || *minorEnd != '.')
+		auto [minorEnd, minorError] = std::from_chars(majorEnd + 1, end, result.minor);
+		if (minorError != std::errc{} || minorEnd == end || *minorEnd != '.') {
 			return {};
+		}
 
-		auto [patchEnd, patchError] =
-			std::from_chars(minorEnd + 1, end, result.patch);
+		auto [patchEnd, patchError] = std::from_chars(minorEnd + 1, end, result.patch);
 		if (patchError != std::errc{} ||
-			(patchEnd != end && *patchEnd != '-' && *patchEnd != '+'))
+		    (patchEnd != end && *patchEnd != '-' && *patchEnd != '+')) {
 			return {};
+		}
 
 		return result;
 	}
 
 	BuildInfo buildInfo() noexcept {
-		return {platform(), architecture(), LADYBYTE_COMPILER,
-				LADYBYTE_COMPILER_VERSION, sizeof(void *) * CHAR_BIT,
-				isDebugBuild()};
+		return {platform(),
+		        architecture(),
+		        LADYBYTE_COMPILER,
+		        LADYBYTE_COMPILER_VERSION,
+		        sizeof(void*) * CHAR_BIT,
+		        isDebugBuild()};
 	}
 
 	bool isDebugBuild() noexcept {
@@ -89,4 +94,4 @@ namespace ladybyte::core {
 	bool isReleaseBuild() noexcept {
 		return !isDebugBuild();
 	}
-} // namespace ladybyte::core
+}  // namespace ladybyte::core

@@ -1,5 +1,9 @@
 name: Core memory
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 jobs:
@@ -17,6 +21,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-catch2
+        with:
+          configuration: Debug
       - run: cmake --preset ${{ matrix.preset }} -DLADYBYTE_WINDOWING=OFF
       - run: cmake --build --preset ${{ matrix.preset }} --parallel 4
       - run: ctest --preset ${{ matrix.preset }} --timeout 120

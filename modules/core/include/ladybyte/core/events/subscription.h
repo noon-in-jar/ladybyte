@@ -8,21 +8,21 @@
 
 namespace ladybyte::core::events {
 	namespace detail {
-		template<typename Callback>
+		template <typename Callback>
 		class CallbackList;
 	}
 
 	class Subscription {
-		template<typename Callback>
+		template <typename Callback>
 		friend class detail::CallbackList;
 
 		std::shared_ptr<std::atomic_bool> connected;
 
-	  public:
-		Subscription()						   = default;
-		Subscription(Subscription &&) noexcept = default;
+	public:
+		Subscription() = default;
+		Subscription(Subscription&&) noexcept = default;
 
-		Subscription &operator=(Subscription &&other) noexcept {
+		Subscription& operator=(Subscription&& other) noexcept {
 			if (this != &other) {
 				reset();
 				connected = std::move(other.connected);
@@ -35,8 +35,9 @@ namespace ladybyte::core::events {
 		}
 
 		void reset() noexcept {
-			if (connected)
+			if (connected) {
 				connected->store(false);
+			}
 			connected.reset();
 		}
 
@@ -44,4 +45,4 @@ namespace ladybyte::core::events {
 			return connected && connected->load();
 		}
 	};
-} // namespace ladybyte::core::events
+}  // namespace ladybyte::core::events

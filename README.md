@@ -11,9 +11,13 @@ individually or use `ladybyte::ladybyte` to link all enabled modules.
 | Module | CMake target | Archive on macOS and Linux |
 | --- | --- | --- |
 | <img src="branding/modules/core.svg" width="32" alt=""> Core | `ladybyte::core` | `libladybyte-core.a` |
-| Graphics | `ladybyte::graphics` | `libladybyte-graphics.a` |
-| Text | `ladybyte::text` | `libladybyte-text.a` |
-| Platform | `ladybyte::platform` (also `ladybyte::app`) | `libladybyte-app.a` |
+| <img src="branding/modules/platform.svg" width="32" alt=""> [Platform](docs/modules/platform/index.md) | `ladybyte::platform` | `libladybyte-platform.a` |
+| <img src="branding/modules/app.svg" width="32" alt=""> [App](docs/modules/app/index.md) | `ladybyte::app` | `libladybyte-app.a` |
+| <img src="branding/modules/math.svg" width="32" alt=""> Math | `ladybyte::math` | `libladybyte-math.a` (default) |
+| <img src="branding/modules/graphics.svg" width="32" alt=""> Graphics | `ladybyte::graphics` | `libladybyte-graphics.a` |
+| <img src="branding/modules/image.svg" width="32" alt=""> Image | `ladybyte::image` | `libladybyte-image.a` |
+| <img src="branding/modules/text.svg" width="32" alt=""> Text | `ladybyte::text` | `libladybyte-text.a` |
+| <img src="branding/modules/canvas.svg" width="32" alt=""> Canvas | `ladybyte::canvas` | `libladybyte-canvas.a` |
 | <img src="branding/modules/ui.svg" width="32" alt=""> UI | `ladybyte::ui` | `libladybyte-ui.a` |
 
 In future API documentation, the [module icons](branding/modules/) beside

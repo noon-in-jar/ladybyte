@@ -4,8 +4,11 @@
  */
 #pragma once
 
+#if defined(LADYBYTE_HAS_PLATFORM)
+#include <ladybyte/platform.h>
+#endif
 #if defined(LADYBYTE_HAS_APP)
-#include <ladybyte/app/application.h>
+#include <ladybyte/app.h>
 #endif
 #include <ladybyte/core.h>
 #if defined(LADYBYTE_HAS_GRAPHICS)

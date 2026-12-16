@@ -1,15 +1,17 @@
 /// @file
 /// @brief Memory contexts, budget policies and diagnostics.
 #pragma once
+#include <ladybyte/core/config.h>
+#include <ladybyte/core/memory/allocator.h>
 #include <ladybyte/core/time/clock.h>
 #include <ladybyte/core/types.h>
-#include <ladybyte/core/config.h>
+
 #include <array>
 #include <chrono>
-#include <ladybyte/core/memory/allocator.h>
 #include <memory>
 #include <span>
 #include <thread>
+
 namespace ladybyte::core::memory {
 	/// @brief Accounting categories within a context.
 	enum class Tag : unsigned {
@@ -99,7 +101,7 @@ namespace ladybyte::core::memory {
 	/// @warning A record does not extend the lifetime of the block.
 	struct Allocation {
 		/// @brief Reported address, possibly null on failure.
-		void *pointer{};
+		void* pointer{};
 		/// @brief Requested bytes.
 		Size size{};
 		/// @brief Requested alignment in bytes.
@@ -116,14 +118,16 @@ namespace ladybyte::core::memory {
 #if LADYBYTE_MEMORY_STACKTRACE
 		/// @brief Optional native return addresses. Unused entries are null.
 		/// Requires LADYBYTE_MEMORY_STACKTRACE.
-		std::array<void *, 16> trace{};
+		std::array<void*, 16> trace{};
 #endif
 	};
+
 	/// @brief Synchronous callback receiving the event, borrowed record and
 	/// Config::user.
 	/// @warning Runs under the context lock. Do not reenter the context, retain
 	/// the record reference or allocate while handling failures.
-	using Reporter = void (*)(Event, const Allocation &, void *) noexcept;
+	using Reporter = void (*)(Event, const Allocation&, void*) noexcept;
+
 	/// @brief Context initialization options. Optional features also require
 	/// their build switches.
 	struct Config {
@@ -148,8 +152,9 @@ namespace ladybyte::core::memory {
 		/// @brief Optional synchronous event callback.
 		Reporter report{};
 		/// @brief Opaque callback state borrowed through shutdown.
-		void *user{};
+		void* user{};
 	};
+
 	/// @brief Per-category statistics and durations for profiled releases.
 	struct Profile {
 		/// @brief Channel storage counters.
@@ -160,29 +165,31 @@ namespace ladybyte::core::memory {
 		time::Nanoseconds longestLifetime{};
 	};
 	class Context;
+
 	/// @brief Context-owned allocator for one tag, serialized by its context.
 	/// @note Obtain through Context::bind(). The context must outlive every
 	/// user of this channel.
 	class Channel final : public Allocator {
 		friend class Context;
-		Channel()							  = default;
-		Channel(const Channel &)			  = delete;
-		Channel	  &operator=(const Channel &) = delete;
-		Context	  *context{};
-		Allocator *parent{};
-		Tag		   tag{};
-		Profile	   profile;
-		Size	   soft = SIZE_MAX, hard = SIZE_MAX;
+		Channel() = default;
+		Channel(const Channel&) = delete;
+		Channel& operator=(const Channel&) = delete;
+		Context* context{};
+		Allocator* parent{};
+		Tag tag{};
+		Profile profile;
+		Size soft = SIZE_MAX, hard = SIZE_MAX;
 
-	  public:
+	public:
 		/// @copydoc Allocator::tryAllocate
-		void *tryAllocate(Size bytes, Size alignment = DefaultAlignment,
-						  Source source = Source::current()) noexcept override;
+		void* tryAllocate(Size bytes,
+		                  Size alignment = DefaultAlignment,
+		                  Source source = Source::current()) noexcept override;
 		/// @copydoc Allocator::release
-		bool release(void *p, Size bytes,
-					 Size alignment = DefaultAlignment) noexcept override;
+		bool release(void* p, Size bytes, Size alignment = DefaultAlignment) noexcept override;
 		/// @copydoc Allocator::stats
 		Stats stats() const override;
+
 		/// @copydoc Allocator::capabilities
 		Capabilities capabilities() const override {
 			return {Order::Arbitrary, false, true};
@@ -196,30 +203,32 @@ namespace ladybyte::core::memory {
 	class Context final {
 		friend class Channel;
 		struct Entry;
+
 		/// @cond INTERNAL
 		struct ThreadData {
 			std::thread::id thread;
-			Stats			usage;
+			Stats usage;
 		};
-		/// @endcond
-		Config						  config;
-		System						  system;
-		mutable std::mutex			  mutex;
-		std::array<Channel, 64>		  channels{};
-		std::unique_ptr<Entry[]>	  entries;
-		std::unique_ptr<ThreadData[]> threads;
-		Size		  threadCount{}, held{}, next{}, remaining = SIZE_MAX;
-		u64 sequence{}, retired{};
-		Stats		  usage;
-		bool		  closed{};
-		Channel		 &channel(Tag);
-		void		  report(Event, const Allocation &) const noexcept;
-		void		  discard(Entry &) noexcept;
-		void		  drainOne() noexcept;
-		void		 *allocate(Channel &, Size, Size, Source) noexcept;
-		bool		  free(Channel &, void *, Size, Size) noexcept;
 
-	  public:
+		/// @endcond
+		Config config;
+		System system;
+		mutable std::mutex mutex;
+		std::array<Channel, 64> channels{};
+		std::unique_ptr<Entry[]> entries;
+		std::unique_ptr<ThreadData[]> threads;
+		Size threadCount{}, held{}, next{}, remaining = SIZE_MAX;
+		u64 sequence{}, retired{};
+		Stats usage;
+		bool closed{};
+		Channel& channel(Tag);
+		void report(Event, const Allocation&) const noexcept;
+		void discard(Entry&) noexcept;
+		void drainOne() noexcept;
+		void* allocate(Channel&, Size, Size, Source) noexcept;
+		bool free(Channel&, void*, Size, Size) noexcept;
+
+	public:
 		/// @brief Initialize channels and preallocate bookkeeping storage.
 		/// @param[in] options Configuration copied into the context.
 		/// @throws std::invalid_argument If capacity is zero.
@@ -237,7 +246,7 @@ namespace ladybyte::core::memory {
 		/// @throws std::invalid_argument For another channel, an ordered
 		/// backend or a backend change after successful use.
 		/// @warning Keep upstream dependencies acyclic.
-		Channel &bind(Tag tag, Allocator *upstream = nullptr);
+		Channel& bind(Tag tag, Allocator* upstream = nullptr);
 		/// @brief Configure limits on live requested bytes for a channel.
 		/// @param[in] tag Category value from 0 through 63.
 		/// @param[in] soft Emit a notification above this byte count.
@@ -265,8 +274,7 @@ namespace ladybyte::core::memory {
 		/// not recorded.
 		/// @note At most Config::capacity distinct thread IDs are recorded. IDs
 		/// can be reused.
-		Stats
-		threadStats(std::thread::id id = std::this_thread::get_id()) const;
+		Stats threadStats(std::thread::id id = std::this_thread::get_id()) const;
 		/// @brief Mark the latest successful allocation.
 		/// @return A context-local sequence number for snapshot(), initially
 		/// zero.
@@ -287,4 +295,4 @@ namespace ladybyte::core::memory {
 		/// outstanding pointers without calling user destructors.
 		Size shutdown() noexcept;
 	};
-} // namespace ladybyte::core::memory
+}  // namespace ladybyte::core::memory

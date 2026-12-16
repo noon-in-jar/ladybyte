@@ -1,23 +1,27 @@
 #include <ladybyte/core/utility/uuid.h>
+
 #include <random>
 #include <stdexcept>
 
 namespace ladybyte::core {
 	namespace {
 		int hexDigit(char digit) noexcept {
-			if (digit >= '0' && digit <= '9')
+			if (digit >= '0' && digit <= '9') {
 				return digit - '0';
-			if (digit >= 'a' && digit <= 'f')
+			}
+			if (digit >= 'a' && digit <= 'f') {
 				return digit - 'a' + 10;
-			if (digit >= 'A' && digit <= 'F')
+			}
+			if (digit >= 'A' && digit <= 'F') {
 				return digit - 'A' + 10;
+			}
 			return -1;
 		}
 
 		constexpr bool separator(Size offset) noexcept {
 			return offset == 8 || offset == 13 || offset == 18 || offset == 23;
 		}
-	} // namespace
+	}  // namespace
 
 	Uuid Uuid::nil() noexcept {
 		return {};
@@ -26,13 +30,14 @@ namespace ladybyte::core {
 	Result<Uuid> Uuid::generate() {
 		Uuid id;
 		try {
-			std::random_device						random;
+			std::random_device random;
 			std::uniform_int_distribution<unsigned> byte(0, 255);
-			for (auto &value: id.value)
+			for (auto& value : id.value) {
 				value = static_cast<Byte>(byte(random));
-		} catch (const std::bad_alloc &) {
+			}
+		} catch (const std::bad_alloc&) {
 			return std::unexpected(Error::NoMemory);
-		} catch (const std::runtime_error &) {
+		} catch (const std::runtime_error&) {
 			return std::unexpected(Error::Unavailable);
 		}
 
@@ -42,21 +47,24 @@ namespace ladybyte::core {
 	}
 
 	Result<Uuid> Uuid::parse(std::string_view text) {
-		if (text.size() != 36)
+		if (text.size() != 36) {
 			return std::unexpected(Error::InvalidArgument);
+		}
 
 		Uuid id;
 		Size index = 0;
 		for (Size offset = 0; offset < text.size();) {
 			if (separator(offset)) {
-				if (text[offset++] != '-')
+				if (text[offset++] != '-') {
 					return std::unexpected(Error::InvalidArgument);
+				}
 				continue;
 			}
 			const int high = hexDigit(text[offset++]);
-			const int low  = hexDigit(text[offset++]);
-			if (high < 0 || low < 0)
+			const int low = hexDigit(text[offset++]);
+			if (high < 0 || low < 0) {
 				return std::unexpected(Error::InvalidArgument);
+			}
 			id.value[index++] = static_cast<Byte>((high << 4) | low);
 		}
 		return id;
@@ -64,14 +72,15 @@ namespace ladybyte::core {
 
 	std::string Uuid::toString() const {
 		constexpr char digits[] = "0123456789abcdef";
-		std::string	   text(36, '-');
-		Size		   offset = 0;
-		for (auto byte: value) {
-			if (separator(offset))
+		std::string text(36, '-');
+		Size offset = 0;
+		for (auto byte : value) {
+			if (separator(offset)) {
 				++offset;
+			}
 			const auto octet = std::to_integer<unsigned>(byte);
-			text[offset++]	 = digits[octet >> 4];
-			text[offset++]	 = digits[octet & 0x0f];
+			text[offset++] = digits[octet >> 4];
+			text[offset++] = digits[octet & 0x0f];
 		}
 		return text;
 	}
@@ -83,4 +92,4 @@ namespace ladybyte::core {
 	bool Uuid::isNil() const noexcept {
 		return *this == nil();
 	}
-} // namespace ladybyte::core
+}  // namespace ladybyte::core

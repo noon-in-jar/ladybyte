@@ -6,29 +6,29 @@
 
 namespace ladybyte::core::time {
 	class Stopwatch {
-		TimePoint	startedAt{};
+		TimePoint startedAt{};
 		Nanoseconds accumulated{};
-		bool		active{};
+		bool active{};
 
-	  public:
+	public:
 		/// @brief Start measuring, keeping any previously accumulated time.
 		void start() noexcept {
 			if (!active) {
 				startedAt = now();
-				active	  = true;
+				active = true;
 			}
 		}
 
 		/// @brief Stop measuring and retain the elapsed time.
 		void stop() noexcept {
 			accumulated = elapsed();
-			active		= false;
+			active = false;
 		}
 
 		/// @brief Clear the elapsed time and leave the stopwatch stopped.
 		void reset() noexcept {
 			accumulated = Nanoseconds::zero();
-			active		= false;
+			active = false;
 		}
 
 		/// @brief Clear the elapsed time and start measuring immediately.
@@ -38,14 +38,14 @@ namespace ladybyte::core::time {
 		}
 
 		[[nodiscard]] Nanoseconds elapsed() const noexcept {
-			if (!active)
+			if (!active) {
 				return accumulated;
-			return accumulated +
-				   std::chrono::duration_cast<Nanoseconds>(now() - startedAt);
+			}
+			return accumulated + std::chrono::duration_cast<Nanoseconds>(now() - startedAt);
 		}
 
 		[[nodiscard]] bool running() const noexcept {
 			return active;
 		}
 	};
-} // namespace ladybyte::core::time
+}  // namespace ladybyte::core::time

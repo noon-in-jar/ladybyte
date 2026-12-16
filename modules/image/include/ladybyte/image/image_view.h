@@ -1,9 +1,10 @@
 /// @file
 #pragma once
 
-#include <cstddef>
 #include <ladybyte/image/export.h>
 #include <ladybyte/image/image_info.h>
+
+#include <cstddef>
 #include <span>
 
 namespace ladybyte::image {
@@ -13,7 +14,7 @@ namespace ladybyte::image {
 	/// @brief Borrowed read-only pixels. Keep the underlying storage alive and
 	/// stationary.
 	class LADYBYTE_IMAGE_API ImageView {
-	  public:
+	public:
 		/// @brief Construct an empty view.
 		ImageView() noexcept = default;
 
@@ -23,14 +24,13 @@ namespace ladybyte::image {
 		/// trailing padding.
 		[[nodiscard]]
 		static core::Result<ImageView, ImageError>
-		create(std::span<const std::byte> pixels, const ImageInfo &info,
-			   std::size_t stride);
+		create(std::span<const std::byte> pixels, const ImageInfo& info, std::size_t stride);
 
 		// Information.
 
 		/// @brief Return the image metadata.
 		[[nodiscard]]
-		const ImageInfo &info() const noexcept;
+		const ImageInfo& info() const noexcept;
 
 		/// @brief Return the width in pixels.
 		[[nodiscard]]
@@ -81,7 +81,7 @@ namespace ladybyte::image {
 
 		/// @brief Borrow a pointer to the start of pixel storage.
 		[[nodiscard]]
-		const std::byte *data() const noexcept;
+		const std::byte* data() const noexcept;
 
 		/// @brief Borrow the storage span, including any padding in the span.
 		[[nodiscard]]
@@ -89,8 +89,14 @@ namespace ladybyte::image {
 
 		/// @brief Borrow the same storage through the shared graphics contract.
 		[[nodiscard]] graphics::PixelBuffer pixel_buffer() const noexcept {
-			return {{width(), height(), stride(), pixel_format(), color_space(),
-					 alpha_mode(), origin()}, pixels_};
+			return {{width(),
+			         height(),
+			         stride(),
+			         pixel_format(),
+			         color_space(),
+			         alpha_mode(),
+			         origin()},
+			        pixels_};
 		}
 
 		/// @brief Borrow just the pixel bytes of a stored row. An invalid index
@@ -101,8 +107,7 @@ namespace ladybyte::image {
 		/// @brief Borrow one pixel in stored coordinates. An invalid coordinate
 		/// returns an empty span.
 		[[nodiscard]]
-		std::span<const std::byte> pixel(std::uint32_t x,
-										 std::uint32_t y) const;
+		std::span<const std::byte> pixel(std::uint32_t x, std::uint32_t y) const;
 
 		// Subregions.
 
@@ -110,8 +115,7 @@ namespace ladybyte::image {
 		/// origin.
 		[[nodiscard]]
 		core::Result<ImageView, ImageError>
-		subview(std::uint32_t x, std::uint32_t y, std::uint32_t width,
-				std::uint32_t height) const;
+		subview(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) const;
 
 		// State.
 
@@ -131,16 +135,16 @@ namespace ladybyte::image {
 		[[nodiscard]]
 		explicit operator bool() const noexcept;
 
-	  private:
+	private:
 		std::span<const std::byte> pixels_;
-		ImageInfo				   info_;
-		std::size_t				   stride_{};
+		ImageInfo info_;
+		std::size_t stride_{};
 	};
 
 	/// @brief Borrowed writable pixels. Keep the underlying storage alive and
 	/// stationary.
 	class LADYBYTE_IMAGE_API MutableImageView {
-	  public:
+	public:
 		/// @brief Construct an empty view.
 		MutableImageView() noexcept = default;
 
@@ -150,14 +154,13 @@ namespace ladybyte::image {
 		/// trailing padding.
 		[[nodiscard]]
 		static core::Result<MutableImageView, ImageError>
-		create(std::span<std::byte> pixels, const ImageInfo &info,
-			   std::size_t stride);
+		create(std::span<std::byte> pixels, const ImageInfo& info, std::size_t stride);
 
 		// Information.
 
 		/// @brief Return the image metadata.
 		[[nodiscard]]
-		const ImageInfo &info() const noexcept;
+		const ImageInfo& info() const noexcept;
 
 		/// @brief Return the width in pixels.
 		[[nodiscard]]
@@ -208,7 +211,7 @@ namespace ladybyte::image {
 
 		/// @brief Borrow a pointer to the start of pixel storage.
 		[[nodiscard]]
-		std::byte *data() const noexcept;
+		std::byte* data() const noexcept;
 
 		/// @brief Borrow the storage span, including any padding in the span.
 		[[nodiscard]]
@@ -235,8 +238,7 @@ namespace ladybyte::image {
 		/// origin.
 		[[nodiscard]]
 		core::Result<MutableImageView, ImageError>
-		subview(std::uint32_t x, std::uint32_t y, std::uint32_t width,
-				std::uint32_t height) const;
+		subview(std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height) const;
 
 		// Conversion.
 
@@ -266,9 +268,9 @@ namespace ladybyte::image {
 		[[nodiscard]]
 		explicit operator bool() const noexcept;
 
-	  private:
+	private:
 		std::span<std::byte> pixels_;
-		ImageView			 view_;
+		ImageView view_;
 	};
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

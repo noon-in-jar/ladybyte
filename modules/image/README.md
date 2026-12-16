@@ -29,3 +29,27 @@ appearance when changing the origin. Encoder output origin chooses which
 source row is written first.
 
 See the [vendored revision](stb/vendor/REVISION.md) for codec provenance.
+
+## Decode and save a PNG
+
+Run this program with an `input.png` in the working directory. Keep the decoded image alive until the encoder finishes using its view.
+
+```cpp
+#include <iostream>
+#include <ladybyte/image.h>
+
+int main() {
+    using namespace ladybyte::image;
+    const auto decoded = ImageDecoder::load("input.png");
+    if (!decoded) {
+        std::cerr << to_string(decoded.error()) << '\n';
+        return 1;
+    }
+    const auto saved = ImageEncoder::save(
+        "output.png", decoded->view(), {.format = ImageFormat::Png});
+    if (!saved) {
+        std::cerr << to_string(saved.error()) << '\n';
+        return 2;
+    }
+}
+```

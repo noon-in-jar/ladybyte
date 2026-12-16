@@ -41,3 +41,9 @@ for the capabilities below.
 ```{warning}
 There is currently no rendering backend. Opening a window does not create a graphics context.
 ```
+
+## Print the version reported by the linked library
+
+```{literalinclude} ../getting-started/example/main.cpp
+:language: cpp
+```

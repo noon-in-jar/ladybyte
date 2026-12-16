@@ -1,6 +1,8 @@
-#include <catch2/catch_test_macros.hpp>
 #include <ladybyte/core/time.h>
+
 #include <thread>
+
+#include <catch2/catch_test_macros.hpp>
 
 using namespace ladybyte::core::time;
 using namespace std::chrono_literals;

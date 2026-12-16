@@ -28,3 +28,9 @@ warnings and compiles the introductory example.
 ## References
 
 [Header standard](../../contributing/index.md) and [generated API](../../reference/api.md).
+
+## Build the documented pipeline
+
+```sh
+make -C docs html
+```

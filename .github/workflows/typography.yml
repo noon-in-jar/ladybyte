@@ -1,5 +1,9 @@
 name: Text and UI
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
 permissions:
   contents: read
 
@@ -17,6 +21,7 @@ jobs:
           - {os: ubuntu-24.04, triplet: x64-linux-dynamic}
     env:
       VCPKG_TRIPLET: ${{ matrix.triplet }}
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/build/vcpkg-archives
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,6 +38,21 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++-14 autoconf automake libtool patchelf pkg-config libx11-dev libxi-dev libwayland-dev libxkbcommon-dev wayland-protocols weston xvfb xauth
           echo 'CXX=g++-14' >> "$GITHUB_ENV"
+          echo "SYSTEM_PC_PATH=$(pkg-config --variable=pc_path pkg-config)" >> "$GITHUB_ENV"
+      - name: Prepare vcpkg binary cache
+        id: cache-info
+        shell: bash
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "image=$ImageVersion" >> "$GITHUB_OUTPUT"
+      - name: Restore vcpkg binaries
+        id: vcpkg-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          # The workflow pins both the registry and the requested port features.
+          key: vcpkg-${{ matrix.os }}-${{ matrix.triplet }}-${{ hashFiles('.github/workflows/typography.yml') }}-${{ steps.cache-info.outputs.image }}
+          restore-keys: vcpkg-${{ matrix.os }}-${{ matrix.triplet }}-
       - name: Bootstrap vcpkg on Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -75,6 +95,13 @@ jobs:
         run: |
           "$PKG_CONFIG_EXECUTABLE" --exists --print-errors 'pangocairo >= 1.50' pangoft2 cairo-ft harfbuzz fontconfig
           "$PKG_CONFIG_EXECUTABLE" --modversion pangocairo pangoft2 cairo-ft harfbuzz fontconfig
+      - name: Save verified vcpkg binaries
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/setup-catch2
       - name: Build and test standalone Text
         shell: bash
         run: |
@@ -88,6 +115,14 @@ jobs:
       - name: Build and test UI
         shell: bash
         run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Keep vcpkg first, then allow the native window backends to find system packages.
+            export PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR:${SYSTEM_PC_PATH:?}"
+            "$PKG_CONFIG_EXECUTABLE" --exists --print-errors x11 wayland-client xkbcommon wayland-protocols
+            command -v wayland-scanner
+            protocols="$("$PKG_CONFIG_EXECUTABLE" --variable=pkgdatadir wayland-protocols)"
+            test -f "$protocols/stable/xdg-shell/xdg-shell.xml"
+          fi
           cmake -S . -B build/ci-ui -DCMAKE_BUILD_TYPE=Release \
             -DPKG_CONFIG_EXECUTABLE="$PKG_CONFIG_EXECUTABLE" \
             -DLADYBYTE_TEXT=ON -DLADYBYTE_UI=ON -DLADYBYTE_UI_EXAMPLE=ON \
@@ -100,8 +135,10 @@ jobs:
         shell: bash
         run: |
           demo=./build/ci-ui/modules/ui/hello-ui/hello-ui
+          echo "Checking X11 presentation under Xvfb"
           xvfb-run -a "$demo" --smoke x11
 
+          echo "Checking Wayland presentation under Weston"
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           export WAYLAND_DISPLAY=ladybyte-ui-test
           weston --backend=headless-backend.so --socket="$WAYLAND_DISPLAY" --log=build/ci-ui/weston.log &

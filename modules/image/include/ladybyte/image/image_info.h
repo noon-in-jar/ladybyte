@@ -103,4 +103,4 @@ namespace ladybyte::image {
 		bool is_hdr = false;
 	};
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

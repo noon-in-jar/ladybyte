@@ -1,8 +1,8 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
-#include <ladybyte/app/detail/surface.h>
+#include <detail/surface.h>
 
-using namespace ladybyte::app;
+using namespace ladybyte::platform;
 @interface LBFrame : NSObject {
   @public
 	std::function<bool()> frame;
@@ -17,9 +17,20 @@ using namespace ladybyte::app;
 @end
 
 @interface LBView : UIView <UIKeyInput>
-@property(nonatomic, assign) ladybyte::app::detail::Surface *target;
+@property(nonatomic, assign) ladybyte::platform::detail::Surface *target;
 @end
 @implementation LBView
+- (void)didMoveToWindow {
+	[super didMoveToWindow];
+	if (!_target)
+		return;
+	if (self.window) {
+		_target->emit(SurfaceCreated{});
+		[self setNeedsLayout];
+	} else {
+		_target->emit(SurfaceDestroyed{});
+	}
+}
 - (BOOL)canBecomeFirstResponder {
 	return YES;
 }
@@ -36,6 +47,23 @@ using namespace ladybyte::app;
 	if (_target) {
 		_target->emit(KeyPressed{42, 8});
 		_target->emit(KeyReleased{42, 8});
+	}
+}
+- (void)safeAreaInsetsDidChange {
+	[super safeAreaInsetsDidChange];
+	if (_target) {
+		auto insets = self.safeAreaInsets;
+		std::vector<ladybyte::core::u64> screens;
+		for (UIScreen *screen in UIScreen.screens)
+			screens.push_back(
+				reinterpret_cast<uintptr_t>((__bridge void *) screen));
+		_target->emit(WindowPropertiesChanged{
+			.displayId = _target->syncDisplays(
+				screens, reinterpret_cast<uintptr_t>(
+							 (__bridge void *) self.window.screen)),
+			.safeArea =
+				Insets{insets.left, insets.top, insets.right, insets.bottom},
+		});
 	}
 }
 - (void)layoutSubviews {
@@ -57,16 +85,16 @@ using namespace ladybyte::app;
 		auto p		 = [touch locationInView:self];
 		switch (touch.phase) {
 			case UITouchPhaseBegan:
-				_target->emit(TouchStarted{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchStarted>(contact, {p.x, p.y});
 				break;
 			case UITouchPhaseMoved:
-				_target->emit(TouchMoved{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchMoved>(contact, {p.x, p.y});
 				break;
 			case UITouchPhaseEnded:
-				_target->emit(TouchEnded{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchEnded>(contact, {p.x, p.y});
 				break;
 			case UITouchPhaseCancelled:
-				_target->emit(TouchCancelled{contact, {p.x, p.y}}, 2);
+				_target->emitTouch<TouchCancelled>(contact, {p.x, p.y});
 				break;
 			default:
 				break;
@@ -122,10 +150,81 @@ using namespace ladybyte::app;
 	}
 	if ([note.name isEqual:UIApplicationDidReceiveMemoryWarningNotification])
 		_target->emit(ApplicationLowMemory{});
+	if ([note.name isEqual:UIScreenDidConnectNotification] ||
+		[note.name isEqual:UIScreenDidDisconnectNotification] ||
+		[note.name isEqual:UIScreenModeDidChangeNotification]) {
+		[self safeAreaInsetsDidChange];
+	}
 }
 @end
 
-namespace ladybyte::app::detail {
+namespace ladybyte::platform::detail {
+	core::u64 hostedPrimaryDisplay() { return reinterpret_cast<uintptr_t>((__bridge void *)UIScreen.mainScreen); }
+
+	std::vector<core::u64> hostedDisplays() {
+		std::vector<core::u64> displays;
+		for (UIScreen *screen in UIScreen.screens)
+			displays.push_back(
+				reinterpret_cast<uintptr_t>((__bridge void *)screen));
+		return displays;
+	}
+
+	std::shared_ptr<void>
+	installHostedDisplayNotifications(std::function<void()> onChange,
+									  bool &observerAvailable) {
+		observerAvailable = false;
+		struct State {
+			std::atomic_bool active{true};
+			std::function<void()> callback;
+			std::vector<id> tokens;
+			~State() {
+				active.store(false, std::memory_order_release);
+				for (id token : tokens)
+					[NSNotificationCenter.defaultCenter removeObserver:token];
+			}
+		};
+		try {
+			auto state = std::make_shared<State>();
+			state->callback = std::move(onChange);
+			const std::weak_ptr<State> weak = state;
+			for (NSNotificationName name in @[
+					 UIScreenDidConnectNotification,
+					 UIScreenDidDisconnectNotification,
+					 UIScreenModeDidChangeNotification]) {
+				id token = [NSNotificationCenter.defaultCenter
+					addObserverForName:name
+							object:nil
+							 queue:nil
+						usingBlock:^(NSNotification *) {
+						auto invoke = ^{
+							auto locked = weak.lock();
+							if (locked && locked->active.load(
+											  std::memory_order_acquire))
+								locked->callback();
+						};
+						if (NSThread.isMainThread)
+							invoke();
+						else
+							dispatch_async(dispatch_get_main_queue(), invoke);
+					}];
+				if (!token)
+					return {};
+				try {
+					state->tokens.push_back(token);
+				} catch (...) {
+					[NSNotificationCenter.defaultCenter removeObserver:token];
+					throw;
+				}
+			}
+			observerAvailable = true;
+			return state;
+		} catch (...) {
+			return {};
+		}
+	}
+}
+
+namespace ladybyte::platform::detail {
 	struct Frames final : FrameDriver {
 		CADisplayLink *link = nil;
 		~Frames() {
@@ -161,6 +260,8 @@ namespace ladybyte::app::detail {
 		}
 		CALayer		*frameLayer = nil;
 		Presentation present(PixelBuffer p) override {
+			if (!available())
+				return Presentation::unavailable;
 			@autoreleasepool {
 				auto data = CFDataCreate(
 					nullptr, reinterpret_cast<const UInt8 *>(p.bytes.data()),
@@ -196,10 +297,20 @@ namespace ladybyte::app::detail {
 							: Presentation::unavailable;
 			}
 		}
-		bool poll() override {
+		bool available() const override {
+			return view.window != nil;
+		}
+		bool maintain() override {
 			if (@available(iOS 13.0, *))
 				return window.windowScene != nil;
 			return false;
+		}
+		bool perform(WindowAction action) override {
+			if (action != WindowAction::show && action != WindowAction::hide)
+				return false;
+			window.hidden = action == WindowAction::hide;
+			emit(WindowPropertiesChanged{.visible = !window.hidden});
+			return true;
 		}
 		void attached() override {
 			if (@available(iOS 13.0, *)) {
@@ -208,6 +319,11 @@ namespace ladybyte::app::detail {
 				view.multipleTouchEnabled	   = YES;
 				window.rootViewController.view = view;
 				[view setNeedsLayout];
+				[view safeAreaInsetsDidChange];
+				emit(WindowPropertiesChanged{
+					.visible = !window.hidden,
+					.active = window.windowScene.activationState == UISceneActivationStateForegroundActive,
+				});
 				for (NSString *name in @[
 						 UISceneDidActivateNotification,
 						 UISceneWillDeactivateNotification
@@ -220,7 +336,10 @@ namespace ladybyte::app::detail {
 				for (NSString *name in @[
 						 UIApplicationDidEnterBackgroundNotification,
 						 UIApplicationWillEnterForegroundNotification,
-						 UIApplicationDidReceiveMemoryWarningNotification
+						 UIApplicationDidReceiveMemoryWarningNotification,
+						 UIScreenDidConnectNotification,
+						 UIScreenDidDisconnectNotification,
+						 UIScreenModeDidChangeNotification
 					 ])
 					[NSNotificationCenter.defaultCenter
 						addObserver:view
@@ -249,4 +368,4 @@ namespace ladybyte::app::detail {
 		return {};
 	}
 
-} // namespace ladybyte::app::detail
+} // namespace ladybyte::platform::detail

@@ -1,19 +1,20 @@
-#include <catch2/catch_test_macros.hpp>
-#include <cstring>
 #include <ladybyte/canvas.h>
+
+#include <cstring>
+
+#include <catch2/catch_test_macros.hpp>
 
 using namespace ladybyte;
 using namespace ladybyte::canvas;
 
 namespace {
-	std::uint32_t pixel(const Surface &surface, std::uint32_t x,
-						std::uint32_t y) {
-		const auto	  view = surface.imageView();
+	std::uint32_t pixel(const Surface& surface, std::uint32_t x, std::uint32_t y) {
+		const auto view = surface.imageView();
 		std::uint32_t value{};
 		std::memcpy(&value, view.pixel(x, y).data(), sizeof(value));
 		return value;
 	}
-} // namespace
+}  // namespace
 
 TEST_CASE("Canvas rasterizes paths with transforms and clipping", "[canvas]") {
 	Surface target(6, 4);
@@ -35,27 +36,27 @@ TEST_CASE("Canvas rasterizes paths with transforms and clipping", "[canvas]") {
 	CHECK(pixel(target, 4, 0) == 0xff00ff00);
 }
 
-TEST_CASE("Canvas imports Image views and composites a shared surface",
-		  "[canvas]") {
-	const std::uint8_t rows[] = {0,	 0,	 255, 255, 99, 99,
-								 99, 99, 255, 0,   0,  128};
-	auto			   view	  = image::ImageView::create(
-		std::as_bytes(std::span(rows)),
-		{1, 2, graphics::PixelFormat::RGBA8, image::ChannelModel::RGBA,
-		 graphics::ColorSpace::SRGB, graphics::AlphaMode::Straight,
-		 graphics::Origin::BottomLeft},
-		8);
+TEST_CASE("Canvas imports Image views and composites a shared surface", "[canvas]") {
+	const std::uint8_t rows[] = {0, 0, 255, 255, 99, 99, 99, 99, 255, 0, 0, 128};
+	auto view = image::ImageView::create(std::as_bytes(std::span(rows)),
+	                                     {1,
+	                                      2,
+	                                      graphics::PixelFormat::RGBA8,
+	                                      image::ChannelModel::RGBA,
+	                                      graphics::ColorSpace::SRGB,
+	                                      graphics::AlphaMode::Straight,
+	                                      graphics::Origin::BottomLeft},
+	                                     8);
 	REQUIRE(view);
 	auto source = Surface::fromImage(*view);
 	REQUIRE(source);
 	CHECK(pixel(*source, 0, 0) == 0x80800000);
 	CHECK(pixel(*source, 0, 1) == 0xff0000ff);
-	CHECK(source->pixels().layout.alpha_mode ==
-		  graphics::AlphaMode::Premultiplied);
+	CHECK(source->pixels().layout.alpha_mode == graphics::AlphaMode::Premultiplied);
 	CHECK(source->pixels().layout.origin == graphics::Origin::TopLeft);
 
 	Surface target(2, 2);
-	auto	alias = target;
+	auto alias = target;
 	Painter painter(target);
 	painter.clear({0, 1, 0});
 	painter.image(*source, {0, 0, 2, 2}, 1, Filter::nearest);

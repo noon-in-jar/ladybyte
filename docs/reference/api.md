@@ -16,6 +16,10 @@ respectively. The backing storage must remain valid while a view is in use.
 
 ## Core version and build metadata
 
+```{literalinclude} ../getting-started/example/main.cpp
+:language: cpp
+```
+
 Include `<ladybyte/core/version.h>` for version and build metadata.
 
 ```{doxygenstruct} ladybyte::core::Version
@@ -388,9 +392,10 @@ See the [memory guide](../modules/memory.md) for usage examples.
 ```{doxygenfunction} ladybyte::core::memory::scratch
 ```
 
+(events-and-application-loops)=
 ## Events and application loops
 
-See the [event guide](../modules/events.md) for routing and threading examples.
+See the [Core event guide](../modules/events.md) for generic routing and threading.
 
 ```{doxygenstruct} ladybyte::core::events::Event
 :members:
@@ -419,14 +424,6 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 :members:
 ```
 
-```{doxygenenum} ladybyte::app::Stage
-```
-
-```{doxygenstruct} ladybyte::app::Filter
-:members:
-:undoc-members:
-```
-
 ```{doxygenclass} ladybyte::core::events::DispatchContext
 :members:
 ```
@@ -443,82 +440,42 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 :members:
 ```
 
-```{doxygenstruct} ladybyte::app::EventMetadata
-:members:
-:undoc-members:
-```
-
-```{doxygenstruct} ladybyte::app::Buttons
-:members:
-:undoc-members:
-```
-
-```{doxygenstruct} ladybyte::app::InputState
-:members:
-:undoc-members:
-```
-
-```{doxygenclass} ladybyte::app::Input
-:members:
-```
-
-```{doxygenenum} ladybyte::app::Lifecycle
-```
-
-```{doxygenenum} ladybyte::app::Execution
-```
-
-```{doxygenstruct} ladybyte::app::WindowState
-:members:
-:undoc-members:
-```
-
-```{doxygenstruct} ladybyte::app::DispatchStats
-:members:
-:undoc-members:
-```
-
-```{doxygenclass} ladybyte::app::Application
-:members:
-```
-
-```{doxygenstruct} ladybyte::app::PlatformCapabilities
-:members:
-:undoc-members:
-```
-
-```{doxygenfunction} ladybyte::app::capabilities
-```
+See the [Platform API reference](../modules/platform/api/index.md) for native payloads,
+application lifecycle, windows and input snapshots.
 
 ## Software presentation
 
-```{doxygenenum} ladybyte::app::PixelFormat
+```{literalinclude} ../../examples/platform/software-rendering.cpp
+:language: cpp
 ```
 
-```{doxygenstruct} ladybyte::app::PixelBuffer
-:members:
-```
-
-```{doxygenenum} ladybyte::app::Presentation
-```
+See [Platform presentation](../modules/platform/api/presentation.md) for software buffers and submission results.
 
 ## Windowing
 
-```{doxygenclass} ladybyte::app::Window
-:members:
-:undoc-members:
+```{literalinclude} ../../examples/platform/hello-window.cpp
+:language: cpp
 ```
 
-```{doxygenstruct} ladybyte::app::WindowConfig
-:members:
-:undoc-members:
-```
-
-```{doxygenenum} ladybyte::app::WindowBackend
-```
+See [Platform windowing](../modules/platform/api/window.md) for the window and backend types.
 
 (text-api)=
 ## Typography
+
+```cpp
+#include <iostream>
+#include <ladybyte/text.h>
+
+int main() {
+    ladybyte::text::TextStyle style;
+    style.font.family = "Lato, sans";
+    style.font.size = 18;
+    style.wrap = true;
+
+    const ladybyte::text::TextLayout title("Hello, LadyByte", style, 160);
+    std::cout << title.metrics().width << '\n';
+}
+```
 
 ```{doxygennamespace} ladybyte::text
 :members:
@@ -527,6 +484,10 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 (canvas-api)=
 ## Canvas
 
+```{literalinclude} ../../examples/canvas/offscreen/main.cpp
+:language: cpp
+```
+
 ```{doxygennamespace} ladybyte::canvas
 :members:
 ```
@@ -534,11 +495,37 @@ See the [event guide](../modules/events.md) for routing and threading examples.
 (ui-api)=
 ## User interface
 
+```{literalinclude} ../../examples/hello-ui/main.cpp
+:language: cpp
+```
+
 ```{doxygennamespace} ladybyte::ui
 :members:
 ```
 
 ## Images
+
+This example decodes a file and saves it with explicit PNG encoding.
+
+```cpp
+#include <iostream>
+#include <ladybyte/image.h>
+
+int main() {
+    using namespace ladybyte::image;
+    const auto decoded = ImageDecoder::load("input.png");
+    if (!decoded) {
+        std::cerr << to_string(decoded.error()) << '\n';
+        return 1;
+    }
+    const auto saved = ImageEncoder::save(
+        "output.png", decoded->view(), {.format = ImageFormat::Png});
+    if (!saved) {
+        std::cerr << to_string(saved.error()) << '\n';
+        return 2;
+    }
+}
+```
 
 Include `<ladybyte/image.h>` and link `ladybyte::image`.
 

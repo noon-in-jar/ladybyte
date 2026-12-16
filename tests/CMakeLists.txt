@@ -1,9 +1,10 @@
 find_package(Catch2 3 CONFIG QUIET)
 if(NOT Catch2_FOUND)
     include(FetchContent)
+    file(STRINGS "${PROJECT_SOURCE_DIR}/cmake/dependencies/Catch2.version" catch2_tag LIMIT_COUNT 1)
     FetchContent_Declare(Catch2
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-        GIT_TAG v3.8.1
+        GIT_TAG "${catch2_tag}"
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(Catch2)
     list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
@@ -14,9 +15,51 @@ add_executable(ladybyte-tests integration/core/test_smoke.cpp unit/core/memory/t
 target_link_libraries(ladybyte-tests PRIVATE ladybyte Catch2::Catch2WithMain)
 catch_discover_tests(ladybyte-tests)
 
+if(TARGET ladybyte-platform)
+    add_executable(ladybyte-platform-tests window.cpp
+        integration/platform/test_events.cpp integration/platform/test_event_waiter.cpp
+        integration/platform/test_capabilities.cpp integration/platform/test_event_loop.cpp
+        integration/platform/test_identities.cpp)
+    target_include_directories(ladybyte-platform-tests PRIVATE ../modules/platform/src/private)
+    target_link_libraries(ladybyte-platform-tests PRIVATE ladybyte::platform Catch2::Catch2WithMain)
+    if(NOT LADYBYTE_WINDOWING)
+        target_compile_definitions(ladybyte-platform-tests PRIVATE LADYBYTE_TEST_HEADLESS)
+    elseif(APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        enable_language(OBJCXX)
+        target_sources(ladybyte-platform-tests PRIVATE integration/platform/test_display_observer.mm)
+        set_property(TARGET ladybyte-platform-tests PROPERTY OBJCXX_STANDARD 23)
+        set_source_files_properties(integration/platform/test_display_observer.mm
+            PROPERTIES COMPILE_DEFINITIONS LADYBYTE_MACOS COMPILE_OPTIONS "-fobjc-arc")
+    endif()
+    catch_discover_tests(ladybyte-platform-tests)
+    add_executable(platform-consumer consumer/platform.cpp)
+    target_link_libraries(platform-consumer PRIVATE ladybyte::platform)
+    add_test(NAME platform-consumer COMMAND platform-consumer)
+
+    add_executable(platform-context-lifetime integration/platform/test_context_lifetime.cpp)
+    set(context_lifetime_modes closed-window waiter uninitialized-context wrong-thread)
+    if(TARGET ladybyte-app)
+        target_link_libraries(platform-context-lifetime PRIVATE ladybyte::app)
+        list(APPEND context_lifetime_modes stopped-app)
+    else()
+        target_link_libraries(platform-context-lifetime PRIVATE ladybyte::platform)
+    endif()
+    foreach(mode IN LISTS context_lifetime_modes)
+        set(expected "Platform context destroyed with live borrowers")
+        if(mode STREQUAL "wrong-thread")
+            set(expected "Platform context destroyed off its main thread")
+        endif()
+        add_test(NAME platform-context-${mode} COMMAND "${CMAKE_COMMAND}"
+            "-Dprogram=$<TARGET_FILE:platform-context-lifetime>" "-Dmode=${mode}"
+            "-Dexpected=${expected}" "-P${CMAKE_CURRENT_SOURCE_DIR}/integration/core/AssertionFailure.cmake")
+    endforeach()
+    add_test(NAME platform-context-recreate COMMAND platform-context-lifetime recreate)
+endif()
 if(TARGET ladybyte-app)
-    target_sources(ladybyte-tests PRIVATE window.cpp integration/core/test_app_events.cpp
-        integration/platform/test_events.cpp)
+    target_sources(ladybyte-tests PRIVATE integration/app/test_application.cpp integration/app/test_dispatcher.cpp)
+    add_executable(app-consumer consumer/app.cpp)
+    target_link_libraries(app-consumer PRIVATE ladybyte::app)
+    add_test(NAME app-consumer COMMAND app-consumer)
 endif()
 
 if(LADYBYTE_SANITIZERS OR LADYBYTE_MEMORY_VALGRIND)

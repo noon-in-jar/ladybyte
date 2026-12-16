@@ -2,37 +2,37 @@
 /// @brief Future-backed handle for an executor result.
 #pragma once
 
-#include <future>
 #include <ladybyte/core/concurrency/detail/blocking.h>
 #include <ladybyte/core/time/clock.h>
+
+#include <future>
 #include <utility>
 
 namespace ladybyte::core::concurrency {
 	class ThreadPool;
 
-	template<typename T>
+	template <typename T>
 	class Task {
 		friend class ThreadPool;
 		std::future<T> future;
 
-		explicit Task(std::future<T> value) noexcept :
-			future(std::move(value)) {
-		}
+		explicit Task(std::future<T> value) noexcept
+		    : future(std::move(value)) {}
 
-	  public:
-		Task(Task &&) noexcept			  = default;
-		Task &operator=(Task &&) noexcept = default;
+	public:
+		Task(Task&&) noexcept = default;
+		Task& operator=(Task&&) noexcept = default;
 
 		/// @brief An empty or consumed task has no result to report.
 		[[nodiscard]] bool ready() const {
 			return future.valid() &&
-				   future.wait_for(time::Nanoseconds::zero()) ==
-					   std::future_status::ready;
+			       future.wait_for(time::Nanoseconds::zero()) == std::future_status::ready;
 		}
 
 		void wait() const {
-			if (!future.valid())
+			if (!future.valid()) {
 				throw std::future_error(std::future_errc::no_state);
+			}
 			if (!ready()) {
 				detail::requireBlockingAllowed();
 				future.wait();
@@ -40,11 +40,13 @@ namespace ladybyte::core::concurrency {
 		}
 
 		[[nodiscard]] bool waitFor(time::Nanoseconds timeout) const {
-			if (ready())
+			if (ready()) {
 				return true;
+			}
 			if (!future.valid() || timeout <= time::Nanoseconds::zero() ||
-				!detail::blockingAllowed())
+			    !detail::blockingAllowed()) {
 				return false;
+			}
 			if (timeout == time::Nanoseconds::max()) {
 				future.wait();
 				return true;
@@ -60,4 +62,4 @@ namespace ladybyte::core::concurrency {
 			return future.get();
 		}
 	};
-} // namespace ladybyte::core::concurrency
+}  // namespace ladybyte::core::concurrency

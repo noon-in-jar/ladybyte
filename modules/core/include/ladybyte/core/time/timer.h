@@ -2,26 +2,27 @@
 /// @brief A countdown measured against the monotonic clock.
 #pragma once
 
-#include <algorithm>
 #include <ladybyte/core/time/stopwatch.h>
+
+#include <algorithm>
 
 namespace ladybyte::core::time {
 	class Timer {
 		Nanoseconds limit;
-		Stopwatch	stopwatch;
-		bool		started{};
+		Stopwatch stopwatch;
+		bool started{};
 
-	  public:
+	public:
 		/// @brief Construct an idle timer. Negative durations are treated as
 		/// zero.
-		explicit Timer(Nanoseconds duration) noexcept :
-			limit(std::max(duration, Nanoseconds::zero())) {
-		}
+		explicit Timer(Nanoseconds duration) noexcept
+		    : limit(std::max(duration, Nanoseconds::zero())) {}
 
 		/// @brief Begin an idle timer. Use resume() to continue a paused timer.
 		void start() noexcept {
-			if (!started)
+			if (!started) {
 				restart();
+			}
 		}
 
 		/// @brief Return to the idle state with the full duration remaining.
@@ -43,8 +44,9 @@ namespace ladybyte::core::time {
 
 		/// @brief Continue a previously started countdown that has time left.
 		void resume() noexcept {
-			if (started && !expired())
+			if (started && !expired()) {
 				stopwatch.start();
+			}
 		}
 
 		/// @brief Check whether the countdown has reached zero since starting.
@@ -69,4 +71,4 @@ namespace ladybyte::core::time {
 			return std::min(stopwatch.elapsed(), limit);
 		}
 	};
-} // namespace ladybyte::core::time
+}  // namespace ladybyte::core::time

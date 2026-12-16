@@ -35,13 +35,11 @@ namespace ladybyte::image {
 
 	/// @brief Return the available formats and their codec capabilities.
 	[[nodiscard]]
-	LADYBYTE_IMAGE_API std::span<const FormatCapabilities>
-					   supported_formats() noexcept;
+	LADYBYTE_IMAGE_API std::span<const FormatCapabilities> supported_formats() noexcept;
 
 	/// @brief Return codec features for the given container.
 	[[nodiscard]]
-	LADYBYTE_IMAGE_API
-		FormatCapabilities format_capabilities(ImageFormat format) noexcept;
+	LADYBYTE_IMAGE_API FormatCapabilities format_capabilities(ImageFormat format) noexcept;
 
 	/// @brief Return whether the format can be decoded.
 	[[nodiscard]]
@@ -53,12 +51,10 @@ namespace ladybyte::image {
 
 	/// @brief Return whether the format can be decoded.
 	[[nodiscard]]
-	LADYBYTE_IMAGE_API bool can_decode(ImageFormat format,
-									   PixelFormat output_format) noexcept;
+	LADYBYTE_IMAGE_API bool can_decode(ImageFormat format, PixelFormat output_format) noexcept;
 
 	/// @brief Return whether the format can be encoded.
 	[[nodiscard]]
-	LADYBYTE_IMAGE_API bool can_encode(ImageFormat format,
-									   PixelFormat input_format) noexcept;
+	LADYBYTE_IMAGE_API bool can_encode(ImageFormat format, PixelFormat input_format) noexcept;
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

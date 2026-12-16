@@ -264,23 +264,19 @@ modules/platform/
 │   ├── platform.h
 │   └── platform/
 │       ├── window.h
-│       ├── display.h
-│       ├── surface.h
 │       ├── events.h
-│       └── capabilities.h
+│       └── execution.h
 └── src/
     ├── common/
-    ├── internal/
-    └── backends/
-        ├── headless/
-        ├── windows/
-        ├── macos/
-        ├── linux/
-        │   ├── wayland/
-        │   └── x11/
-        ├── android/
-        ├── ios/
-        └── web/
+    ├── private/
+    ├── windows/
+    ├── macos/
+    ├── linux/
+    │   ├── wayland/
+    │   └── x11/
+    ├── android/
+    ├── ios/
+    └── web/
 ```
 
 | Platform | Intended native integration |
@@ -293,7 +289,7 @@ modules/platform/
 | Web | Browser APIs through the selected WebAssembly toolchain |
 | Headless | Test and non-interactive backend |
 
-These are intended backend boundaries, not a statement of current implementation coverage. Each implemented backend should have a local `CMakeLists.txt` and may have private support headers. Backends must not depend on one another except through documented shared infrastructure.
+Platform’s CMake target owns backend selection and native dependencies. The Headless backend lives with the shared surface code. Backend implementation files use shared private interfaces for event publication, waiting and frame registration.
 
 The portable platform interface must not expose OS-specific headers as ordinary dependencies. Native handles may be exposed through explicit interoperability APIs with documented type, lifetime, and availability contracts.
 

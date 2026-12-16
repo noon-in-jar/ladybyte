@@ -1,0 +1,39 @@
+name: Set up Catch2
+description: Reuse an installed Catch2 package across compatible test jobs.
+inputs:
+  configuration:
+    description: CMake build configuration
+    default: Release
+runs:
+  using: composite
+  steps:
+    - name: Select Catch2 version and toolchain
+      id: package
+      shell: bash
+      run: |
+        echo "tag=$(cat cmake/dependencies/Catch2.version)" >> "$GITHUB_OUTPUT"
+        echo "toolchain=${ImageOS:-$RUNNER_OS}-$ImageVersion-$RUNNER_ARCH-${CXX:-default}" >> "$GITHUB_OUTPUT"
+        echo "Catch2_ROOT=$GITHUB_WORKSPACE/build/ci-catch2" >> "$GITHUB_ENV"
+    - uses: actions/cache/restore@v6
+      id: cache
+      with:
+        path: build/ci-catch2
+        key: catch2-${{ steps.package.outputs.tag }}-${{ steps.package.outputs.toolchain }}-${{ inputs.configuration }}
+    - name: Build and install Catch2
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        TAG: ${{ steps.package.outputs.tag }}
+        CONFIGURATION: ${{ inputs.configuration }}
+      run: |
+        git clone --depth 1 --branch "$TAG" https://github.com/catchorg/Catch2.git build/ci-catch2-src
+        cmake -S build/ci-catch2-src -B build/ci-catch2-build \
+          -DCMAKE_BUILD_TYPE="$CONFIGURATION" -DCMAKE_INSTALL_PREFIX="$Catch2_ROOT" \
+          -DCMAKE_CXX_STANDARD=23 -DCMAKE_CXX_EXTENSIONS=OFF -DCATCH_INSTALL_DOCS=OFF
+        cmake --build build/ci-catch2-build --config "$CONFIGURATION" --parallel 4
+        cmake --install build/ci-catch2-build --config "$CONFIGURATION"
+    - uses: actions/cache/save@v6
+      if: steps.cache.outputs.cache-hit != 'true'
+      with:
+        path: build/ci-catch2
+        key: ${{ steps.cache.outputs.cache-primary-key }}

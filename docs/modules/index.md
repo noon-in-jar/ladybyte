@@ -1,4 +1,4 @@
-# Engine modules
+# Modules
 
 ## Core
 
@@ -59,15 +59,26 @@ physical core count, host RAM and disk space unknown.
 
 ## Platform and windowing
 
-Include `<ladybyte/app/window.h>` and link `ladybyte::platform`. Construct a
-{cpp:class}`ladybyte::app::Window` on the main thread. Open it once,
-poll it from your main loop and close it before the native host goes away.
-The destructor also releases the surface. Failed opens leave a closed
-instance reusable. Opening an already open window returns false.
+```{literalinclude} ../../examples/platform/hello-window.cpp
+:language: cpp
+```
 
-Platform links Core and Graphics and uses [native APIs](../platforms/index.md).
-See [events and application loops](events.md) for state tracking and dispatch.
-See the [desktop example](../tutorials/index.md) for a complete loop.
+:::::{container} module-cards
+::::{container} module-card
+```{module-badge} platform
+```
+
+[Platform](platform/index.md)
+
+Native windows, native event collection and software presentation.
+
+[App](app/index.md) adds lifecycle, execution and input state.
+
+```{container} dependency-indicator
+Core and Graphics
+```
+::::
+:::::
 
 ## Text
 
@@ -95,6 +106,10 @@ See the {ref}`typography reference <text-api>` for font and layout APIs.
 
 ## Canvas
 
+```{literalinclude} ../../examples/canvas/offscreen/main.cpp
+:language: cpp
+```
+
 Configure with `-DLADYBYTE_CANVAS=ON`, link `ladybyte::canvas`, and include
 `<ladybyte/canvas.h>`. Canvas enables Image and Text and works in processes
 without a window or application loop. Use `-DLADYBYTE_WINDOWING=OFF` for builds
@@ -116,9 +131,13 @@ and saves the result through the Image module. See the
 
 ## Application UI
 
+```{literalinclude} ../../examples/hello-ui/main.cpp
+:language: cpp
+```
+
 Configure with `-DLADYBYTE_UI=ON`, link `ladybyte::ui` and include
 `<ladybyte/ui.h>`. UI enables Canvas, Text and Image automatically and links
-Platform. Existing UI drawing names resolve to Canvas types. `ui::Image` adapts Canvas pixels for
+App. Existing UI drawing names resolve to Canvas types. `ui::Image` adapts Canvas pixels for
 window presentation.
 Pass a `text::TextLayout` to `ui::Painter::text` to draw it. The UI header
 also re-exports the typography types for existing callers. Core and Platform
@@ -144,9 +163,36 @@ options to write a supported format or `savePng` for PNG.
 See the {ref}`UI reference <ui-api>` for drawing,
 layout and widget callbacks.
 
+## Image
+
+Link `ladybyte::image` and include `<ladybyte/image.h>` to decode images and
+write encoded files. The decoded Image owns the pixels used by the encoder.
+
+```cpp
+#include <iostream>
+#include <ladybyte/image.h>
+
+int main() {
+    using namespace ladybyte::image;
+    const auto decoded = ImageDecoder::load("input.png");
+    if (!decoded) {
+        std::cerr << to_string(decoded.error()) << '\n';
+        return 1;
+    }
+    const auto saved = ImageEncoder::save(
+        "output.png", decoded->view(), {.format = ImageFormat::Png});
+    if (!saved) {
+        std::cerr << to_string(saved.error()) << '\n';
+        return 2;
+    }
+}
+```
+
 ## Module guides
 
 ```{toctree}
+platform/index
+app/index
 memory
 logging
 events
@@ -162,7 +208,7 @@ graphics
 | `<ladybyte/core/logging.h>`, logging names in `ladybyte::core` | `<ladybyte/core/io/logging.h>`, `ladybyte::core::io::logging` |
 | `<ladybyte/core/system.h>`, host and build queries in `ladybyte::core` | `<ladybyte/core/system/info.h>`, `ladybyte::core::system` |
 | `ladybyte::core::storageInfo` | `<ladybyte/core/io/filesystem.h>`, `ladybyte::core::io::filesystem::storageInfo` |
-| Native event payloads, stage and filters formerly in Core | `<ladybyte/app/events.h>`, `ladybyte::app` |
+| Native event payloads, stages and filters formerly in Core | `<ladybyte/platform/events.h>` and `<ladybyte/app/dispatcher.h>` |
 
 Existing public includes and root namespace aliases are transitional. The
 old lowercase enum spellings remain aliases of the PascalCase entries.

@@ -2,6 +2,7 @@
 /// @brief Virtual memory capabilities and platform page operations.
 #pragma once
 #include <ladybyte/core/memory/primitives.h>
+
 namespace ladybyte::core::memory {
 	/// @brief Platform page sizes and supported virtual memory operations.
 	struct PageInfo {
@@ -18,6 +19,7 @@ namespace ladybyte::core::memory {
 		/// @brief Page access permissions can be changed.
 		bool protection;
 	};
+
 	/// @brief Query page sizes and virtual memory capabilities.
 	/// @return Platform capabilities. WebAssembly reports no independent page
 	/// operations.
@@ -35,27 +37,30 @@ namespace ladybyte::core::memory {
 		read = Read,
 		readWrite = ReadWrite,
 	};
+
 	/// @brief Own one contiguous virtual memory reservation.
 	/// @note Synchronize operations and access to the mapping externally. Check
 	/// pageInfo() before use.
 	/// @warning Reservation alone does not permit reading or writing.
 	class Pages {
-		void *base{};
-		Size  length{};
-		bool  valid(Size, Size) const noexcept;
+		void* base{};
+		Size length{};
+		bool valid(Size, Size) const noexcept;
 
-	  public:
+	public:
 		/// @brief Create an empty reservation owner.
 		Pages() = default;
 		/// @brief Copy construction is disabled for exclusive mapping
 		/// ownership.
-		Pages(const Pages &) = delete;
+		Pages(const Pages&) = delete;
 		/// @brief Copy assignment is disabled for exclusive mapping ownership.
-		Pages &operator=(const Pages &) = delete;
+		Pages& operator=(const Pages&) = delete;
+
 		/// @brief Attempt to release any remaining mapping.
 		~Pages() {
 			release();
 		}
+
 		/// @brief Reserve a region with access disabled.
 		/// @param[in] bytes Nonzero multiple of the platform page size.
 		/// @return True on success. Fails if already reserved, unsupported or
@@ -96,16 +101,18 @@ namespace ladybyte::core::memory {
 		/// @return True if released or already empty. Failure retains
 		/// ownership.
 		bool release() noexcept;
+
 		/// @brief Inspect the reservation base.
 		/// @return A borrowed address until release, or null when empty. Access
 		/// depends on commit and protection.
-		void *data() const noexcept {
+		void* data() const noexcept {
 			return base;
 		}
+
 		/// @brief Inspect the reservation extent.
 		/// @return Reserved bytes, or zero when empty.
 		Size size() const noexcept {
 			return length;
 		}
 	};
-} // namespace ladybyte::core::memory
+}  // namespace ladybyte::core::memory
