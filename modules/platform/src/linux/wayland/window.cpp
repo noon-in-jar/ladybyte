@@ -28,14 +28,16 @@ namespace ladybyte::platform::detail {
 #ifdef LADYBYTE_TEXT_INPUT_V3
 		zwp_text_input_manager_v3 *textManager{};
 #endif
-		uint32_t compositorName{}, shmName{}, shellName{}, seatName{}, textManagerName{};
-		bool scaled{};
-		bool					   lost{};
-		bool					   readPrepared{};
-		bool					   outputSnapshotValid{};
-		bool					   outputCollectionFailed{};
+		uint32_t compositorName{}, shmName{}, shellName{}, seatName{},
+			textManagerName{};
+		bool						 scaled{};
+		bool						 lost{};
+		bool						 readPrepared{};
+		bool						 outputSnapshotValid{};
+		bool						 outputCollectionFailed{};
+		bool						 unresolvedOutputStateLost{};
 		std::map<uint32_t, uint32_t> unresolvedOutputs;
-		std::set<WaylandSurface *> windows;
+		std::set<WaylandSurface *>	 windows;
 
 		struct Output {
 			WaylandConnection &connection;
@@ -65,7 +67,7 @@ namespace ladybyte::platform::detail {
 		void		bindOutput(uint32_t name, uint32_t version);
 		void		removeOutput(uint32_t name);
 		void		updateOutput(const Output &output);
-		bool displayEnumerationAvailable() const noexcept override {
+		bool		displayEnumerationAvailable() const noexcept override {
 			return !lost && display && registry;
 		}
 		bool displaySnapshotAvailable() const noexcept override {
@@ -77,8 +79,8 @@ namespace ladybyte::platform::detail {
 				return false;
 			return synchronizeOutputs(true);
 		}
-		void		observed() override {
-			(void)synchronizeOutputs(false);
+		void observed() override {
+			(void) synchronizeOutputs(false);
 		}
 		bool connectionHealthy() const noexcept override {
 			return !lost && display && registry;
@@ -89,9 +91,10 @@ namespace ladybyte::platform::detail {
 		bool synchronizeOutputs(bool announce) noexcept;
 		void displayIdentitiesChanged(
 			const std::map<core::u64, DisplayId> &identities) noexcept override;
-		bool		flush();
-		bool		disconnect();
-		void describe_capabilities(CapabilityRegistry &registry) const noexcept override {
+		bool flush();
+		bool disconnect();
+		void describe_capabilities(
+			CapabilityRegistry &registry) const noexcept override {
 			bool composition = false;
 #ifdef LADYBYTE_TEXT_INPUT_V3
 			composition = textManagerName && seat->input;
@@ -126,10 +129,10 @@ namespace ladybyte::platform::detail {
 
 		std::set<wl_output *> enteredOutputs;
 		int					  width{}, height{}, scale = 1;
-		bool fullscreen{}, active{}, maximized{};
-		void observeDisplay() {
+		bool				  fullscreen{}, active{}, maximized{};
+		void				  observeDisplay() {
 			DisplayId displayId{};
-			int bestScale{};
+			int		  bestScale{};
 			for (const auto &[id, output]: connection_.outputs) {
 				if (enteredOutputs.contains(output->handle) &&
 					output->scale > bestScale) {
@@ -140,7 +143,8 @@ namespace ladybyte::platform::detail {
 			emit(WindowPropertiesChanged{.displayId = displayId});
 		}
 		void observeMode() {
-			emit(WindowPropertiesChanged{.fullscreen = fullscreen, .active = active});
+			emit(WindowPropertiesChanged{.fullscreen = fullscreen,
+										 .active	 = active});
 			if (maximized)
 				emit(WindowMaximized{});
 			else
@@ -285,19 +289,23 @@ namespace ladybyte::platform::detail {
 			static const xdg_surface_listener configure{
 				[](void *data, xdg_surface *role, uint32_t serial) {
 					xdg_surface_ack_configure(role, serial);
-					auto &s = *static_cast<WaylandSurface *>(data);
+					auto &s		 = *static_cast<WaylandSurface *>(data);
 					s.configured = true;
 					s.observeMode();
 				}};
 			static const xdg_toplevel_listener events{
-				[](void *data, xdg_toplevel *, int32_t, int32_t, wl_array *states) {
-					auto &s = *static_cast<WaylandSurface *>(data);
+				[](void		*data, xdg_toplevel *, int32_t, int32_t,
+				   wl_array *states) {
+					auto &s		 = *static_cast<WaylandSurface *>(data);
 					s.fullscreen = s.active = s.maximized = false;
 					auto values = static_cast<const uint32_t *>(states->data);
-					for (size_t i = 0; i < states->size / sizeof(*values); ++i) {
-						s.fullscreen |= values[i] == XDG_TOPLEVEL_STATE_FULLSCREEN;
+					for (size_t i = 0; i < states->size / sizeof(*values);
+						 ++i) {
+						s.fullscreen |=
+							values[i] == XDG_TOPLEVEL_STATE_FULLSCREEN;
 						s.active |= values[i] == XDG_TOPLEVEL_STATE_ACTIVATED;
-						s.maximized |= values[i] == XDG_TOPLEVEL_STATE_MAXIMIZED;
+						s.maximized |=
+							values[i] == XDG_TOPLEVEL_STATE_MAXIMIZED;
 					}
 				},
 				[](void *data, xdg_toplevel *) {
@@ -342,7 +350,7 @@ namespace ladybyte::platform::detail {
 					self.pending.erase(b);
 					wl_buffer_destroy(b);
 					if (self.waiting) {
-						self.waiting = false;
+						self.waiting	   = false;
 						self.redrawPending = true;
 					}
 				}};
@@ -370,7 +378,8 @@ namespace ladybyte::platform::detail {
 		const std::map<core::u64, DisplayId> &identities) noexcept {
 		for (auto &[name, output]: outputs) {
 			const auto found = identities.find(name);
-			output->id = found == identities.end() ? DisplayId{} : found->second;
+			output->id =
+				found == identities.end() ? DisplayId{} : found->second;
 		}
 		for (auto *window: windows)
 			window->observeDisplay();
@@ -399,8 +408,9 @@ namespace ladybyte::platform::detail {
 		static const wl_registry_listener globals{
 			bind, [](void *data, wl_registry *, uint32_t name) {
 				auto &self = *static_cast<WaylandConnection *>(data);
-				for (auto *global : {&self.compositorName, &self.shmName,
-									 &self.shellName, &self.seatName, &self.textManagerName})
+				for (auto *global:
+					 {&self.compositorName, &self.shmName, &self.shellName,
+					  &self.seatName, &self.textManagerName})
 					if (*global == name)
 						*global = 0;
 				self.capabilities_changed();
@@ -423,51 +433,51 @@ namespace ladybyte::platform::detail {
 								 uint32_t version) {
 		auto &self = *static_cast<WaylandConnection *>(data);
 		try {
-		if (!self.seat->seat && !std::strcmp(interface, "wl_seat")) {
-			self.seat->bind(registry, name, version);
-			if (self.seat->seat)
-				self.seatName = name;
-		}
-#ifdef LADYBYTE_TEXT_INPUT_V3
-		if (!self.textManager &&
-			!std::strcmp(interface, "zwp_text_input_manager_v3")) {
-			self.textManager =
-				static_cast<zwp_text_input_manager_v3 *>(wl_registry_bind(
-					registry, name, &zwp_text_input_manager_v3_interface, 1));
-			if (self.textManager)
-				self.textManagerName = name;
-		}
-		self.seat->setupText(self.textManager);
-#endif
-		if (version >= 1 && !std::strcmp(interface, "wl_output"))
-			self.bindOutput(name, version);
-		if (!self.compositor && !std::strcmp(interface, "wl_compositor")) {
-			self.scaled		= version >= 3;
-			self.compositor = static_cast<wl_compositor *>(
-				wl_registry_bind(registry, name, &wl_compositor_interface,
-								 std::min(version, 3u)));
-			if (self.compositor)
-				self.compositorName = name;
-		}
-		if (!self.shm && !std::strcmp(interface, "wl_shm")) {
-			self.shm = static_cast<wl_shm *>(
-				wl_registry_bind(registry, name, &wl_shm_interface, 1));
-			if (self.shm)
-				self.shmName = name;
-		}
-		if (!self.shell && !std::strcmp(interface, "xdg_wm_base")) {
-			self.shell = static_cast<xdg_wm_base *>(
-				wl_registry_bind(registry, name, &xdg_wm_base_interface, 1));
-			static const xdg_wm_base_listener listener{
-				[](void *, xdg_wm_base *base, uint32_t serial) {
-					xdg_wm_base_pong(base, serial);
-				}};
-			if (self.shell) {
-				self.shellName = name;
-				xdg_wm_base_add_listener(self.shell, &listener, data);
+			if (!self.seat->seat && !std::strcmp(interface, "wl_seat")) {
+				self.seat->bind(registry, name, version);
+				if (self.seat->seat)
+					self.seatName = name;
 			}
-		}
-		self.capabilities_changed();
+#ifdef LADYBYTE_TEXT_INPUT_V3
+			if (!self.textManager &&
+				!std::strcmp(interface, "zwp_text_input_manager_v3")) {
+				self.textManager = static_cast<zwp_text_input_manager_v3 *>(
+					wl_registry_bind(registry, name,
+									 &zwp_text_input_manager_v3_interface, 1));
+				if (self.textManager)
+					self.textManagerName = name;
+			}
+			self.seat->setupText(self.textManager);
+#endif
+			if (version >= 1 && !std::strcmp(interface, "wl_output"))
+				self.bindOutput(name, version);
+			if (!self.compositor && !std::strcmp(interface, "wl_compositor")) {
+				self.scaled		= version >= 3;
+				self.compositor = static_cast<wl_compositor *>(
+					wl_registry_bind(registry, name, &wl_compositor_interface,
+									 std::min(version, 3u)));
+				if (self.compositor)
+					self.compositorName = name;
+			}
+			if (!self.shm && !std::strcmp(interface, "wl_shm")) {
+				self.shm = static_cast<wl_shm *>(
+					wl_registry_bind(registry, name, &wl_shm_interface, 1));
+				if (self.shm)
+					self.shmName = name;
+			}
+			if (!self.shell && !std::strcmp(interface, "xdg_wm_base")) {
+				self.shell = static_cast<xdg_wm_base *>(wl_registry_bind(
+					registry, name, &xdg_wm_base_interface, 1));
+				static const xdg_wm_base_listener listener{
+					[](void *, xdg_wm_base *base, uint32_t serial) {
+						xdg_wm_base_pong(base, serial);
+					}};
+				if (self.shell) {
+					self.shellName = name;
+					xdg_wm_base_add_listener(self.shell, &listener, data);
+				}
+			}
+			self.capabilities_changed();
 		} catch (...) {
 			// Native protocol callbacks must not unwind through libwayland.
 		}
@@ -495,7 +505,8 @@ namespace ladybyte::platform::detail {
 			output->handle = static_cast<wl_output *>(wl_registry_bind(
 				registry, name, &wl_output_interface, std::min(version, 3u)));
 			if (!output->handle ||
-				wl_output_add_listener(output->handle, &listener, output.get()) < 0) {
+				wl_output_add_listener(output->handle, &listener,
+									   output.get()) < 0) {
 				outputCollectionFailed = true;
 				unresolvedOutputs.insert_or_assign(name, version);
 				return;
@@ -507,6 +518,12 @@ namespace ladybyte::platform::detail {
 			try {
 				unresolvedOutputs.insert_or_assign(name, version);
 			} catch (...) {
+				unresolvedOutputStateLost = true;
+				outputSnapshotValid		  = false;
+				lost					  = true;
+				if (display)
+					wl_display_disconnect(display);
+				display = nullptr;
 			}
 		}
 	}
@@ -522,8 +539,11 @@ namespace ladybyte::platform::detail {
 
 	bool WaylandConnection::synchronizeOutputs(bool announce) noexcept {
 		try {
+			if (unresolvedOutputStateLost)
+				return false;
 			outputCollectionFailed = false;
-			for (auto it = unresolvedOutputs.begin(); it != unresolvedOutputs.end();) {
+			for (auto it = unresolvedOutputs.begin();
+				 it != unresolvedOutputs.end();) {
 				const auto [name, version] = *it++;
 				bindOutput(name, version);
 			}
@@ -532,19 +552,11 @@ namespace ladybyte::platform::detail {
 			std::vector<core::u64> keys;
 			keys.reserve(outputs.size());
 			for (const auto &[name, output]: outputs) {
-				(void)output;
+				(void) output;
 				keys.push_back(name);
 			}
 			if (!syncDisplays(WindowBackend::Wayland, keys, announce))
 				return false;
-			for (auto &[name, output]: outputs) {
-				bool succeeded{};
-				const auto id = syncDisplayIdentity(WindowBackend::Wayland, keys,
-											 name, false, succeeded);
-				if (!succeeded || !id)
-					return false;
-				output->id = id;
-			}
 			outputSnapshotValid = true;
 			return true;
 		} catch (...) {
@@ -566,7 +578,7 @@ namespace ladybyte::platform::detail {
 	bool WaylandConnection::disconnect() {
 		if (!lost) {
 			lost = true;
-			(void)syncDisplays(WindowBackend::Wayland, {});
+			(void) syncDisplays(WindowBackend::Wayland, {});
 			capabilities_changed();
 			using namespace core::io::logging;
 			getLogger("Ladybyte")
