@@ -208,15 +208,18 @@ namespace ladybyte::platform::detail {
 	std::vector<core::u64> desktopDisplays();
 	std::shared_ptr<void>
 	installDesktopEvents(EventQueue			  &queue,
-						 std::function<void()> displayChanged);
+						 std::function<void()> displayChanged,
+						 bool &displayObserverAvailable);
 #endif
 #ifdef LADYBYTE_WINDOWS
 	std::shared_ptr<void>
-	installDisplayNotifications(std::function<void()> onChange);
+	installDisplayNotifications(std::function<void()> onChange,
+								bool &observerAvailable);
 #endif
 #ifdef LADYBYTE_IOS
 	std::shared_ptr<void>
-	installHostedDisplayNotifications(std::function<void()> onChange);
+	installHostedDisplayNotifications(std::function<void()> onChange,
+									  bool &observerAvailable);
 #endif
 	/// @brief Simulate a window without a graphical connection.
 	struct Headless final : Surface {

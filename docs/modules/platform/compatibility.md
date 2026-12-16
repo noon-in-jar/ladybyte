@@ -35,7 +35,7 @@ describes runtime evidence in the testing table.
 | IME composition | Supported | Supported | Unsupported | Host-dependent | Unsupported | Unsupported | Supported | Synthetic |
 | Display scaling | Host-dependent | Supported | Unsupported | Partially supported | Host-dependent | Supported | Supported | Synthetic |
 | Connected display enumeration | Supported | Supported | Partially supported | Partially supported | Unsupported | Partially supported | Unsupported | Supported (empty) |
-| Window-independent display hotplug events | Supported | Supported | Partially supported | Partially supported | Unsupported | Partially supported | Unsupported | Unsupported |
+| Window-independent display hotplug events | Supported | Observer-dependent | RandR-dependent | Supported with a live Wayland registry | Unsupported | Observer-dependent | Unsupported | Unsupported |
 | Close cancellation | Supported | Supported | Supported | Supported | Unsupported | Unsupported | Unsupported | Supported |
 | Blocking event waits | Supported | Supported | Supported | Supported | Unsupported | Unsupported | Unsupported | Supported |
 | Hosted execution | Unsupported | Unsupported | Unsupported | Unsupported | Host-dependent | Supported | Supported | Unsupported |
@@ -45,7 +45,12 @@ describes runtime evidence in the testing table.
 :::
 
 In a headless-only build, enumeration succeeds with an empty list. A native
-build whose display connection is unavailable reports `Unsupported`.
+build whose display connection is unavailable reports `Unsupported`; a connected
+native backend whose current topology cannot be collected reports `Failed` and
+keeps the last successful registry. Linux prefers Wayland when it has a valid
+snapshot, falls back to X11 otherwise, and retires public IDs when authority
+changes. Native runtime support remains dependent on the host protocol and is
+not implied by the compile-time compatibility table.
 
 Win32 fullscreen uses a borderless toggle. Browser relative movement requires
 pointer lock and browser policy. X11 resizing and actions depend partly on

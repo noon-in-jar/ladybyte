@@ -32,6 +32,7 @@ namespace ladybyte::platform {
 		EventQueue						queue{65536, 4096, priority};
 		std::shared_ptr<detail::Waiter> waiter;
 		std::shared_ptr<void>			nativeEvents;
+		bool monitorHotplugObserver{};
 		std::map<WindowId, Window *>	windows;
 		std::unordered_map<DisplayId, std::unique_ptr<Display>> displays;
 		std::map<DisplayId, WindowBackend> displayBackends;
@@ -44,5 +45,6 @@ namespace ladybyte::platform {
 		bool			  dispatching{};
 		bool			  collecting{};
 		bool			  refreshingDisplays{};
+		bool			  displaySnapshotInitialized{};
 	};
 } // namespace ladybyte::platform

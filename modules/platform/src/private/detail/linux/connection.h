@@ -2,6 +2,7 @@
 #include <detail/capabilities.h>
 #include <ladybyte/core/time/clock.h>
 #include <ladybyte/platform/context.h>
+#include <map>
 
 namespace ladybyte::platform::detail {
 	enum class LinuxDisplaySource { None, Wayland, X11 };
@@ -28,8 +29,13 @@ namespace ladybyte::platform::detail {
 		// Pair with successful preparation even on timeout or interruption.
 		virtual bool finish(short readiness) = 0;
 		virtual bool dispatch() = 0;
+		virtual bool connectionHealthy() const noexcept = 0;
 		virtual bool displayEnumerationAvailable() const noexcept = 0;
+		virtual bool displaySnapshotAvailable() const noexcept = 0;
+		virtual bool displayHotplugAvailable() const noexcept = 0;
 		virtual bool refreshDisplaySnapshot() noexcept = 0;
+		virtual void displayIdentitiesChanged(
+			const std::map<core::u64, DisplayId> &) noexcept {}
 
 		bool poll();
 
@@ -47,6 +53,16 @@ namespace ladybyte::platform::detail {
 				owner->syncDisplays(backend, keys, 0, announceConnections,
 									&succeeded);
 			return succeeded;
+		}
+		DisplayId syncDisplayIdentity(WindowBackend backend,
+									  std::span<const core::u64> keys,
+									  core::u64 current,
+									  bool announceConnections,
+									  bool &succeeded) {
+			succeeded = false;
+			return owner ? owner->syncDisplays(backend, keys, current,
+											announceConnections, &succeeded)
+						  : DisplayId{};
 		}
 		void publish(Payload payload, DeviceId device = {});
 		void capabilities_changed() const noexcept {

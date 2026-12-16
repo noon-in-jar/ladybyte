@@ -22,7 +22,11 @@ Context-owned observers publish topology updates even when no application
 window exists. When a refresh changes the topology, connection or disconnection
 events are queued after the registry is updated, followed by the configuration
 notification. Native callbacks enqueue events; subscribers run during the
-normal Context dispatch step.
+normal Context dispatch step. Enumeration from a subscriber returns the latest
+committed snapshot and does not recursively collect native events. If native
+collection fails, enumeration reports `Failed`; it does not substitute an empty
+snapshot. The event queue has finite capacity, so refresh the complete snapshot
+after overflow instead of relying only on event deltas.
 
 ```{doxygenstruct} ladybyte::platform::DisplayConfigurationChanged
 :members:

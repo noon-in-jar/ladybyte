@@ -49,10 +49,13 @@ handle each operation's result. `Partial` covers limited implementations
 such as observation-only support or hosted paths that require a specific
 integration. Flags describe prerequisites even if they are currently met.
 
-Linux combines the available display connections, reporting the strongest
-support level. Detection uses the shared connections at startup and updates
-when a connection is opened, detects disconnection, or processes relevant
-Wayland registry changes. Browser detection checks the page at Context
+Linux uses Wayland for display enumeration when it has a valid native snapshot,
+and uses X11 when Wayland is unavailable or has not produced a valid snapshot.
+Display enumeration and hotplug capability levels follow that authoritative
+source; the secondary connection cannot upgrade them. Other window and input
+capabilities may still be contributed by both connections. Detection uses the
+shared connections at startup and updates when authority changes, a connection
+is lost, or relevant Wayland registry changes are processed. Browser detection checks the page at Context
 initialization and native window creation. Android and UIKit describe the
 compiled hosted paths. Their native host objects are supplied when a window
 opens. Headless exposes synthetic window behavior through the window API

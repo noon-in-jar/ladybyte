@@ -70,20 +70,20 @@ namespace ladybyte::platform {
 				detail::installDesktopEvents(events_->queue, [this] {
 					if (refreshDisplaySnapshot())
 						notifyDisplayConfigurationChanged();
-				});
+				}, events_->monitorHotplugObserver);
 #endif
 #ifdef LADYBYTE_WINDOWS
 			events_->nativeEvents = detail::installDisplayNotifications([this] {
 				if (refreshDisplaySnapshot())
 					notifyDisplayConfigurationChanged();
-			});
+			}, events_->monitorHotplugObserver);
 #endif
 #ifdef LADYBYTE_IOS
 			events_->nativeEvents =
 				detail::installHostedDisplayNotifications([this] {
 					if (refreshDisplaySnapshot())
 						notifyDisplayConfigurationChanged();
-				});
+				}, events_->monitorHotplugObserver);
 #endif
 		} catch (const std::bad_alloc &) {
 			events_.reset();

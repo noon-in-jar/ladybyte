@@ -19,5 +19,10 @@ namespace ladybyte::platform::detail {
 			for (auto capability: capabilities)
 				set(capability, {support, requirements});
 		}
+		void replace(PlatformCapability capability, CapabilityInfo info) noexcept {
+			const auto index = static_cast<std::size_t>(capability);
+			if (index < snapshot.entries.size())
+				snapshot.entries[index] = info;
+		}
 	};
 } // namespace ladybyte::platform::detail

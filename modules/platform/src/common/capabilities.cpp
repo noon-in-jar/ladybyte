@@ -215,8 +215,23 @@ namespace ladybyte::platform {
 			wayland->describe_capabilities(registry);
 		if (x11)
 			x11->describe_capabilities(registry);
-		if (events_ && events_->nativeEvents)
+		if (events_ && events_->monitorHotplugObserver)
 			registry.add({C::MonitorHotplug}, S::Partial);
+#if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
+		registry.replace(C::MonitorEnumeration, {});
+		registry.replace(C::MonitorHotplug, {});
+		if (events_ && events_->displayAuthority) {
+			const auto *source = *events_->displayAuthority == WindowBackend::Wayland
+								 ? wayland.get()
+								 : x11.get();
+			if (source && source->displayEnumerationAvailable())
+				registry.replace(C::MonitorEnumeration,
+					{CapabilitySupport::Partial, CapabilityRequirement::None});
+			if (source && source->displayHotplugAvailable())
+				registry.replace(C::MonitorHotplug,
+					{CapabilitySupport::Partial, CapabilityRequirement::None});
+		}
+#endif
 		capabilitySnapshot = registry.snapshot;
 	}
 
@@ -231,9 +246,10 @@ namespace ladybyte::platform {
 #endif
 #ifdef LADYBYTE_MACOS
 		if (type == Type::ApplicationActivated ||
-			type == Type::ApplicationDeactivated ||
-			type == Type::DisplayConfigurationChanged)
+			type == Type::ApplicationDeactivated)
 			return bool(events_->nativeEvents);
+		if (type == Type::DisplayConfigurationChanged)
+			return events_->monitorHotplugObserver;
 #endif
 		if ((type == Type::DisplayConnected ||
 			 type == Type::DisplayDisconnected ||

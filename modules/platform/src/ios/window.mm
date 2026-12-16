@@ -168,7 +168,9 @@ namespace ladybyte::platform::detail {
 	}
 
 	std::shared_ptr<void>
-	installHostedDisplayNotifications(std::function<void()> onChange) {
+	installHostedDisplayNotifications(std::function<void()> onChange,
+									  bool &observerAvailable) {
+		observerAvailable = false;
 		struct State {
 			std::atomic_bool active{true};
 			std::function<void()> callback;
@@ -212,6 +214,7 @@ namespace ladybyte::platform::detail {
 					throw;
 				}
 			}
+			observerAvailable = true;
 			return state;
 		} catch (...) {
 			return {};

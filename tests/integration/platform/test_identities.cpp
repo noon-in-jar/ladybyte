@@ -7,6 +7,7 @@
 #include <array>
 #include <type_traits>
 #include <unordered_set>
+#include <vector>
 
 using namespace ladybyte::platform;
 
@@ -222,6 +223,9 @@ TEST_CASE(
 	Context			 context;
 	detail::Headless mock;
 	mock.owner = &context;
+	Event queued;
+	while (context.nextEvent(queued)) {
+	}
 	const std::array<ladybyte::core::u64, 1> keys{7};
 	const auto original = mock.syncDisplays(keys, keys.front());
 	REQUIRE(original.valid());
@@ -271,6 +275,8 @@ TEST_CASE("Display enumeration from a lifecycle subscriber uses the current snap
 	struct Capture {
 		Context *context{};
 		bool called{};
+	DisplayId eventDisplay{};
+	DisplayEnumeration snapshot;
 		DisplayEnumerationStatus status{DisplayEnumerationStatus::Failed};
 	};
 	const auto callback = [](const Event &event, void *data) {
@@ -278,11 +284,16 @@ TEST_CASE("Display enumeration from a lifecycle subscriber uses the current snap
 			return;
 		auto &capture = *static_cast<Capture *>(data);
 		capture.called = true;
-		capture.status = capture.context->enumerateDisplays().status;
+		capture.eventDisplay = event.get<DisplayConnected>()->display;
+		capture.snapshot = capture.context->enumerateDisplays();
+		capture.status = capture.snapshot.status;
 	};
 
 	Context context;
 	REQUIRE(context.is_initialized());
+	Event queued;
+	while (context.nextEvent(queued)) {
+	}
 	Capture capture{&context};
 	auto subscription = context.subscribeEvents({}, callback, &capture);
 	REQUIRE(subscription.valid());
@@ -291,11 +302,47 @@ TEST_CASE("Display enumeration from a lifecycle subscriber uses the current snap
 	detail::Headless mock;
 	mock.owner = &context;
 	const std::array<ladybyte::core::u64, 1> key{91};
-	REQUIRE(mock.syncDisplays(key, key.front()));
+	const auto connected = mock.syncDisplays(key, key.front());
+	REQUIRE(connected);
 	REQUIRE(context.dispatchEvents() > 0);
 	CHECK(capture.called);
-	const auto expected = context.supports(PlatformCapability::MonitorEnumeration)
-						  ? DisplayEnumerationStatus::Succeeded
-						  : DisplayEnumerationStatus::Unsupported;
-	CHECK(capture.status == expected);
+	CHECK(capture.eventDisplay == connected);
+	if (context.supports(PlatformCapability::MonitorEnumeration))
+		CHECK(capture.status == DisplayEnumerationStatus::Succeeded);
+	else
+		CHECK((capture.status == DisplayEnumerationStatus::Unsupported ||
+			   capture.status == DisplayEnumerationStatus::Failed));
+	if (capture.status == DisplayEnumerationStatus::Succeeded)
+		for (const auto id : capture.snapshot.displays)
+			CHECK(context.hasDisplay(id));
+}
+
+TEST_CASE("Display topology synchronization deduplicates and preserves unchanged IDs",
+		  "[platform][display]") {
+	Context context;
+	REQUIRE(context.is_initialized());
+	detail::Headless mock;
+	mock.owner = &context;
+	Event queued;
+	while (context.nextEvent(queued)) {
+	}
+	const std::array<ladybyte::core::u64, 0> empty{};
+	mock.syncDisplays(empty, 0);
+	CHECK_FALSE(context.nextEvent(queued));
+	const std::array<ladybyte::core::u64, 5> initial{11, 11, 22, 22, 33};
+	const auto current = mock.syncDisplays(initial, 22);
+	REQUIRE(current);
+	CHECK(context.hasDisplay(current));
+	std::vector<DisplayId> connected;
+	while (context.nextEvent(queued))
+		if (const auto *event = queued.get<DisplayConnected>())
+			connected.push_back(event->display);
+	REQUIRE(connected.size() == 3);
+	const std::unordered_set<DisplayId> unique(connected.begin(), connected.end());
+	CHECK(unique.size() == connected.size());
+	for (const auto id : connected)
+		CHECK(context.hasDisplay(id));
+	const std::array<ladybyte::core::u64, 3> reordered{33, 11, 22};
+	CHECK(mock.syncDisplays(reordered, 22) == current);
+	CHECK_FALSE(context.nextEvent(queued));
 }

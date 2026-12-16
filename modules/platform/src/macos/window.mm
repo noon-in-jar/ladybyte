@@ -497,8 +497,11 @@ namespace ladybyte::platform::detail {
 
 	std::shared_ptr<void>
 	installDesktopEvents(EventQueue			  &queue,
-						 std::function<void()> displayChanged) {
-		@autoreleasepool {
+						 std::function<void()> displayChanged,
+						 bool &displayObserverAvailable) {
+		displayObserverAvailable = false;
+		try {
+			@autoreleasepool {
 			auto  observers		   = std::make_shared<ApplicationObservers>();
 			auto *sink			   = &queue;
 			auto *center		   = NSNotificationCenter.defaultCenter;
@@ -522,9 +525,16 @@ namespace ladybyte::platform::detail {
 							object:NSApp
 							 queue:nil
 						usingBlock:^(NSNotification *) {
-						  displayChanged();
+						  try {
+							  displayChanged();
+						  } catch (...) {
+						  }
 						}];
-			return observers;
+			displayObserverAvailable = observers->display != nil;
+				return observers;
+			}
+		} catch (...) {
+			return {};
 		}
 	}
 

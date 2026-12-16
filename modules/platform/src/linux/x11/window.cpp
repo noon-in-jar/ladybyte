@@ -59,16 +59,33 @@ namespace ladybyte::platform::detail {
 #endif
 #ifdef LADYBYTE_XRANDR
 		int randrEventBase{}, randrErrorBase{};
+		bool randrEventsSupported{};
 #endif
 		Atom wmSupported{};
 		bool wmFullscreen{}, wmAbove{}, wmMaximize{};
 		bool lost{};
-		bool displayEnumerationAvailable() const noexcept override {
+		bool displaySnapshotValid{};
+		bool connectionHealthy() const noexcept override {
 			return !lost && display;
+		}
+		bool displayEnumerationAvailable() const noexcept override {
+			return connectionHealthy();
+		}
+		bool displaySnapshotAvailable() const noexcept override {
+			return connectionHealthy() && displaySnapshotValid;
+		}
+		bool displayHotplugAvailable() const noexcept override {
+#ifdef LADYBYTE_XRANDR
+			return connectionHealthy() && randrEventsSupported;
+#else
+			return false;
+#endif
 		}
 		bool refreshDisplaySnapshot() noexcept override {
 			return refreshMonitors();
 		}
+		void displayIdentitiesChanged(
+			const std::map<core::u64, DisplayId> &) noexcept override;
 
 		void observed() override {
 			refreshMonitors(false);
@@ -86,22 +103,24 @@ namespace ladybyte::platform::detail {
 					return true;
 				}
 				for (int screen = 0; screen < ScreenCount(display); ++screen) {
-					auto *resources = XRRGetScreenResourcesCurrent(
-						display, RootWindow(display, screen));
+					std::unique_ptr<XRRScreenResources,
+									decltype(&XRRFreeScreenResources)> resources(
+						XRRGetScreenResourcesCurrent(
+							display, RootWindow(display, screen)),
+						XRRFreeScreenResources);
 					if (!resources)
 						return false;
 					int count{};
-					auto *native = XRRGetMonitors(
-						display, RootWindow(display, screen), True, &count);
+					std::unique_ptr<XRRMonitorInfo, decltype(&XRRFreeMonitors)> native(
+						XRRGetMonitors(display, RootWindow(display, screen), True,
+									   &count),
+						XRRFreeMonitors);
 					if (!native) {
-						XRRFreeScreenResources(resources);
 						return false;
 					}
 					for (int i = 0; i < count; ++i)
-						monitors.push_back((core::u64(screen) << 32) |
-										   native[i].name);
-					XRRFreeMonitors(native);
-					XRRFreeScreenResources(resources);
+					monitors.push_back((core::u64(screen) << 32) |
+										   native.get()[i].name);
 				}
 			} else {
 				for (int screen = 0; screen < ScreenCount(display); ++screen)
@@ -118,7 +137,10 @@ namespace ladybyte::platform::detail {
 				std::vector<core::u64> monitors;
 				if (!enumerateMonitors(monitors))
 					return false;
-				return syncDisplays(WindowBackend::X11, monitors, announce);
+				if (!syncDisplays(WindowBackend::X11, monitors, announce))
+					return false;
+				displaySnapshotValid = true;
+				return true;
 			} catch (...) {
 				return false;
 			}
@@ -138,11 +160,16 @@ namespace ladybyte::platform::detail {
 			if (!display)
 				return false;
 #ifdef LADYBYTE_XRANDR
-			if (XRRQueryExtension(display, &randrEventBase, &randrErrorBase))
+			int major{}, minor{};
+			if (XRRQueryExtension(display, &randrEventBase, &randrErrorBase) &&
+				XRRQueryVersion(display, &major, &minor) &&
+				(major > 1 || (major == 1 && minor >= 2))) {
+				randrEventsSupported = true;
 				for (int screen = 0; screen < ScreenCount(display); ++screen)
 					XRRSelectInput(display, RootWindow(display, screen),
 								   RRScreenChangeNotifyMask | RROutputChangeNotifyMask |
 									   RROutputPropertyNotifyMask);
+			}
 #endif
 			const auto atom = [&](const char *name) {
 				return XInternAtom(display, name, False);
@@ -198,7 +225,7 @@ namespace ladybyte::platform::detail {
 				return;
 			describe_x11(registry, inputMethod != nullptr, touch,
 #ifdef LADYBYTE_XRANDR
-						 randrEventBase != 0
+				 randrEventsSupported
 #else
 						 false
 #endif
@@ -305,6 +332,23 @@ namespace ladybyte::platform::detail {
 			}
 #endif
 			return syncDisplays(monitors, current);
+		}
+		void refreshDisplayIdentity() noexcept {
+			if (!usable())
+				return;
+			try {
+				XWindowAttributes attributes{};
+				const auto id = XGetWindowAttributes(display, window, &attributes)
+								? observeDisplay(RootWindowOfScreen(attributes.screen))
+								: DisplayId{};
+					emit(WindowPropertiesChanged{.displayId = id});
+			} catch (...) {
+				// A failed refresh must not expose the previous backend's identity.
+				try {
+					emit(WindowPropertiesChanged{.displayId = DisplayId{}});
+				} catch (...) {
+				}
+			}
 		}
 		bool accepts(unsigned long serial) const noexcept {
 			return serial - born <=
@@ -623,6 +667,13 @@ namespace ladybyte::platform::detail {
 		}
 	};
 
+	void XConnection::displayIdentitiesChanged(
+		const std::map<core::u64, DisplayId> &) noexcept {
+		for (auto &[native, surface]: windows)
+			if (surface)
+				surface->refreshDisplayIdentity();
+	}
+
 #ifdef LADYBYTE_XINPUT2
 	void XConnection::retireTouchDevice(int native) {
 		const auto found = touchDevices.find(native);
@@ -648,8 +699,9 @@ namespace ladybyte::platform::detail {
 				continue;
 			}
 #ifdef LADYBYTE_XRANDR
-			if (event.type == randrEventBase + RRScreenChangeNotify ||
-				event.type == randrEventBase + RRNotify) {
+			if (randrEventsSupported &&
+				(event.type == randrEventBase + RRScreenChangeNotify ||
+				 event.type == randrEventBase + RRNotify)) {
 				if (event.type == randrEventBase + RRScreenChangeNotify)
 					XRRUpdateConfiguration(&event);
 				if (!refreshMonitors())

@@ -198,7 +198,8 @@ namespace ladybyte::platform {
 		EventLoopResult				  waitForEvents(Nanoseconds timeout);
 		void						  applyEvent(const Event &event);
 		void publishGlobal(Payload payload, DeviceId device = {},
-					   std::optional<WindowBackend> source = {});
+					   std::optional<WindowBackend> source = {},
+					   bool authorityTransition = false);
 		bool refreshDisplaySnapshot() noexcept;
 		bool refreshDisplayAuthority() noexcept;
 		void notifyDisplayConfigurationChanged() noexcept;

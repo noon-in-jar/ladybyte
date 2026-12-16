@@ -92,3 +92,23 @@ without an active display connection reports `Unsupported`. Call on the
 platform thread. Refreshes
 reuse identities for displays that remain connected and publish the existing
 display lifecycle events for topology changes.
+
+Enumeration returns a fresh, value-owned snapshot. A failed native collection
+or topology synchronization returns `Failed` and leaves the last committed
+registry intact; a successful empty snapshot is different from failure and
+unsupported enumeration. Existing IDs remain stable while a display stays
+continuously in the public topology. Removed IDs are retired and never reused,
+including when a native handle later reappears. During Linux event subscriber
+callbacks, enumeration reads the latest committed snapshot without collecting
+native events again.
+
+When both Linux connections have a valid snapshot, Wayland supplies the public
+display topology. X11 continues tracking its native topology privately, but its
+events and IDs are not exposed while Wayland is authoritative. When authority
+changes, outgoing public IDs are retired and the newly exposed source gets
+fresh IDs. Physical displays are not correlated across X11 and Wayland.
+
+`MonitorEnumeration` reports the selected source's adapter availability;
+`MonitorHotplug` is reported only when that source has an active native
+observer. Event queues have finite capacity, so refresh the full snapshot after
+an overflow instead of relying only on event deltas.

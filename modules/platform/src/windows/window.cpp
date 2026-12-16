@@ -412,7 +412,9 @@ namespace ladybyte::platform::detail {
 	};
 
 	std::shared_ptr<void>
-	installDisplayNotifications(std::function<void()> onChange) {
+	installDisplayNotifications(std::function<void()> onChange,
+								bool &observerAvailable) {
+		observerAvailable = false;
 		struct Observer {
 			HWND handle{};
 			HINSTANCE instance{GetModuleHandleW(nullptr)};
@@ -474,6 +476,7 @@ namespace ladybyte::platform::detail {
 				observer->instance, observer.get());
 			if (!observer->handle)
 				return {};
+			observerAvailable = true;
 			return observer;
 		} catch (...) {
 			return {};
