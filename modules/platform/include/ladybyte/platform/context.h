@@ -209,6 +209,7 @@ namespace ladybyte::platform {
 		                   DeviceId device = {},
 		                   std::optional<WindowBackend> source = {},
 		                   bool authorityTransition = false);
+		DisplayId syncDesktopDisplays(core::u64 current, bool& synchronized);
 		bool refreshDisplaySnapshot() noexcept;
 		bool refreshDisplayAuthority() noexcept;
 		void notifyDisplayConfigurationChanged() noexcept;

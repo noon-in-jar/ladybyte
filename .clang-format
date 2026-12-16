@@ -111,3 +111,13 @@ InsertNewlineAtEOF: true
 RemoveSemicolon: false
 RemoveParentheses: Leave
 DisableFormat: false
+
+# Objective-C
+Language: ObjC
+BasedOnStyle: InheritParentConfig
+
+ObjCBlockIndentWidth: 4
+ObjCSpaceAfterProperty: true
+ObjCSpaceBeforeProtocolList: true
+ObjCBreakBeforeNestedBlockParam: true
+ColumnLimit: 100
