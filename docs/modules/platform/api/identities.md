@@ -98,7 +98,7 @@ or topology synchronization returns `Failed` and leaves the last committed
 registry intact; a successful empty snapshot is different from failure and
 unsupported enumeration. Existing IDs remain stable while a display stays
 continuously in the public topology. Removed IDs are retired and never reused,
-including when a native handle later reappears. During Linux event subscriber
+including when a native handle later reappears. During event subscriber
 callbacks, enumeration reads the latest committed snapshot without collecting
 native events again.
 

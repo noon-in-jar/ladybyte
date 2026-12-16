@@ -2,7 +2,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
-#include <detail/linux/connection.h>
+#include <detail/linux/wayland/outputs.h>
 #include <detail/linux/wayland/seat.h>
 #include <ladybyte/core/io/logging/logger.h>
 #include <ladybyte/core/types.h>
@@ -33,10 +33,7 @@ namespace ladybyte::platform::detail {
 		bool						 scaled{};
 		bool						 lost{};
 		bool						 readPrepared{};
-		bool						 outputSnapshotValid{};
-		bool						 outputCollectionFailed{};
-		bool						 unresolvedOutputStateLost{};
-		std::map<uint32_t, uint32_t> unresolvedOutputs;
+		WaylandOutputs<> observations;
 		std::set<WaylandSurface *>	 windows;
 
 		struct Output {
@@ -71,11 +68,12 @@ namespace ladybyte::platform::detail {
 			return !lost && display && registry;
 		}
 		bool displaySnapshotAvailable() const noexcept override {
-			return connectionHealthy() && outputSnapshotValid;
+			return connectionHealthy() && observations.valid;
 		}
 		bool refreshDisplaySnapshot() noexcept override {
-			if (lost || !display || !registry ||
-				wl_display_roundtrip(display) < 0)
+			if (!connectionHealthy() || readPrepared)
+				return false;
+			if (!dispatchNative(wl_display_roundtrip))
 				return false;
 			return synchronizeOutputs(true);
 		}
@@ -91,8 +89,12 @@ namespace ladybyte::platform::detail {
 		bool synchronizeOutputs(bool announce) noexcept;
 		void displayIdentitiesChanged(
 			const std::map<core::u64, DisplayId> &identities) noexcept override;
+		bool dispatchNative(int (*operation)(wl_display *)) noexcept {
+			return !lost && display && !readPrepared && observations.dispatch(
+				[&] { return operation(display); }, [this] { disconnect(); });
+		}
 		bool flush();
-		bool disconnect();
+		bool disconnect() noexcept;
 		void describe_capabilities(
 			CapabilityRegistry &registry) const noexcept override {
 			bool composition = false;
@@ -196,13 +198,15 @@ namespace ladybyte::platform::detail {
 			emit(WindowScaleChanged{core::f64(scale)});
 			emit(FramebufferResized{width * scale, height * scale});
 		}
-		void entered(wl_output *handle, bool value) {
+		void entered(wl_output *handle, bool value) noexcept try {
 			if (value)
 				enteredOutputs.insert(handle);
 			else
 				enteredOutputs.erase(handle);
 			updateScale();
 			observeDisplay();
+		} catch (...) {
+			connection_.observations.incomplete = true;
 		}
 		PlatformCapabilities features() const override {
 			auto caps	  = Surface::features();
@@ -291,7 +295,11 @@ namespace ladybyte::platform::detail {
 					xdg_surface_ack_configure(role, serial);
 					auto &s		 = *static_cast<WaylandSurface *>(data);
 					s.configured = true;
-					s.observeMode();
+					try {
+						s.observeMode();
+					} catch (...) {
+						s.closed = true;
+					}
 				}};
 			static const xdg_toplevel_listener events{
 				[](void		*data, xdg_toplevel *, int32_t, int32_t,
@@ -310,7 +318,11 @@ namespace ladybyte::platform::detail {
 				},
 				[](void *data, xdg_toplevel *) {
 					auto &s	 = *static_cast<WaylandSurface *>(data);
-					s.closed = !s.requestClose();
+					try {
+						s.closed = !s.requestClose();
+					} catch (...) {
+						s.closed = true;
+					}
 				}};
 			xdg_surface_add_listener(role, &configure, this);
 			xdg_toplevel_add_listener(top, &events, this);
@@ -319,8 +331,8 @@ namespace ladybyte::platform::detail {
 			xdg_toplevel_set_max_size(top, config.width, config.height);
 			wl_surface_commit(surface);
 			while (!configured && !closed)
-				if (wl_display_dispatch(connection_.display) < 0)
-					return connection_.disconnect();
+				if (!connection_.dispatchNative(wl_display_dispatch))
+					return false;
 			if (closed)
 				return false;
 			wl_surface_attach(surface, buffer, 0, 0);
@@ -376,16 +388,17 @@ namespace ladybyte::platform::detail {
 
 	void WaylandConnection::displayIdentitiesChanged(
 		const std::map<core::u64, DisplayId> &identities) noexcept {
-		for (auto &[name, output]: outputs) {
-			const auto found = identities.find(name);
-			output->id =
-				found == identities.end() ? DisplayId{} : found->second;
-		}
+		observations.assign(outputs, identities);
 		for (auto *window: windows)
-			window->observeDisplay();
+			try {
+				window->observeDisplay();
+			} catch (...) {
+			}
 	}
 
 	WaylandConnection::~WaylandConnection() {
+		if (readPrepared)
+			wl_display_cancel_read(display);
 		seat.reset();
 #ifdef LADYBYTE_TEXT_INPUT_V3
 		if (textManager)
@@ -417,7 +430,7 @@ namespace ladybyte::platform::detail {
 				try {
 					self.removeOutput(name);
 				} catch (...) {
-					self.outputCollectionFailed = true;
+					self.observations.incomplete = true;
 				}
 			}};
 		display = wl_display_connect(nullptr);
@@ -425,7 +438,7 @@ namespace ladybyte::platform::detail {
 			return false;
 		if (wl_registry_add_listener(registry, &globals, this) < 0)
 			return false;
-		return wl_display_roundtrip(display) >= 0 && compositor && shm && shell;
+		return dispatchNative(wl_display_roundtrip) && compositor && shm && shell;
 	}
 
 	void WaylandConnection::bind(void *data, wl_registry *registry,
@@ -433,6 +446,13 @@ namespace ladybyte::platform::detail {
 								 uint32_t version) {
 		auto &self = *static_cast<WaylandConnection *>(data);
 		try {
+			if (!std::strcmp(interface, "wl_output")) {
+				if (version >= 1)
+					self.bindOutput(name, version);
+				else
+					self.observations.incomplete = true;
+				return;
+			}
 			if (!self.seat->seat && !std::strcmp(interface, "wl_seat")) {
 				self.seat->bind(registry, name, version);
 				if (self.seat->seat)
@@ -449,8 +469,6 @@ namespace ladybyte::platform::detail {
 			}
 			self.seat->setupText(self.textManager);
 #endif
-			if (version >= 1 && !std::strcmp(interface, "wl_output"))
-				self.bindOutput(name, version);
 			if (!self.compositor && !std::strcmp(interface, "wl_compositor")) {
 				self.scaled		= version >= 3;
 				self.compositor = static_cast<wl_compositor *>(
@@ -498,39 +516,25 @@ namespace ladybyte::platform::detail {
 			[](void *data, wl_output *, int32_t scale) {
 				static_cast<Output *>(data)->scale = scale;
 			}};
-		if (outputs.contains(name))
-			return;
-		try {
+		observations.bind(name, version, [&] {
+			if (outputs.contains(name))
+				return true;
 			auto output	   = std::make_unique<Output>(*this);
 			output->handle = static_cast<wl_output *>(wl_registry_bind(
 				registry, name, &wl_output_interface, std::min(version, 3u)));
 			if (!output->handle ||
 				wl_output_add_listener(output->handle, &listener,
 									   output.get()) < 0) {
-				outputCollectionFailed = true;
-				unresolvedOutputs.insert_or_assign(name, version);
-				return;
+				return false;
 			}
 			outputs.emplace(name, std::move(output));
-			unresolvedOutputs.erase(name);
-		} catch (...) {
-			outputCollectionFailed = true;
-			try {
-				unresolvedOutputs.insert_or_assign(name, version);
-			} catch (...) {
-				unresolvedOutputStateLost = true;
-				outputSnapshotValid		  = false;
-				lost					  = true;
-				if (display)
-					wl_display_disconnect(display);
-				display = nullptr;
-			}
-		}
+			return true;
+		});
 	}
 
 	void WaylandConnection::removeOutput(uint32_t name) {
 		auto output = outputs.extract(name);
-		unresolvedOutputs.erase(name);
+		observations.unresolved.erase(name);
 		if (output.empty())
 			return;
 		for (auto *window: windows)
@@ -538,30 +542,11 @@ namespace ladybyte::platform::detail {
 	}
 
 	bool WaylandConnection::synchronizeOutputs(bool announce) noexcept {
-		try {
-			if (unresolvedOutputStateLost)
-				return false;
-			outputCollectionFailed = false;
-			for (auto it = unresolvedOutputs.begin();
-				 it != unresolvedOutputs.end();) {
-				const auto [name, version] = *it++;
-				bindOutput(name, version);
-			}
-			if (outputCollectionFailed || !unresolvedOutputs.empty())
-				return false;
-			std::vector<core::u64> keys;
-			keys.reserve(outputs.size());
-			for (const auto &[name, output]: outputs) {
-				(void) output;
-				keys.push_back(name);
-			}
-			if (!syncDisplays(WindowBackend::Wayland, keys, announce))
-				return false;
-			outputSnapshotValid = true;
-			return true;
-		} catch (...) {
-			return false;
-		}
+		return observations.synchronize(outputs,
+			[this](auto name, auto version) { bindOutput(name, version); },
+			[this, announce](const auto &keys) {
+				return syncDisplays(WindowBackend::Wayland, keys, announce);
+			});
 	}
 
 	void WaylandConnection::updateOutput(const Output &output) {
@@ -575,14 +560,15 @@ namespace ladybyte::platform::detail {
 		}
 	}
 
-	bool WaylandConnection::disconnect() {
+	bool WaylandConnection::disconnect() noexcept {
 		if (!lost) {
 			lost = true;
-			(void) syncDisplays(WindowBackend::Wayland, {});
 			capabilities_changed();
-			using namespace core::io::logging;
-			getLogger("Ladybyte")
-				.log(LogLevel::Error, "Wayland connection lost");
+			try {
+				using namespace core::io::logging;
+				getLogger("Ladybyte").log(LogLevel::Error, "Wayland connection lost");
+			} catch (...) {
+			}
 		}
 		return false;
 	}
@@ -632,11 +618,11 @@ namespace ladybyte::platform::detail {
 	}
 
 	bool WaylandConnection::dispatch() {
-		if (lost || wl_display_dispatch_pending(display) < 0)
-			return disconnect();
-		seat->repeat();
-		if (!synchronizeOutputs(true))
+		if (!dispatchNative(wl_display_dispatch_pending))
 			return false;
+		seat->repeat();
+		// Display collection can be retried independently of surface events.
+		(void) synchronizeOutputs(true);
 		return flush();
 	}
 

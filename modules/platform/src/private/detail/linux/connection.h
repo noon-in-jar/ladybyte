@@ -15,6 +15,7 @@ namespace ladybyte::platform::detail {
 
 	// One native event stream, shared by every surface on this connection.
 	struct LinuxConnection {
+		struct Fixture;
 		virtual ~LinuxConnection() = default;
 		virtual void describe_capabilities(CapabilityRegistry &registry) const noexcept = 0;
 		virtual WindowBackend displayBackend() const noexcept = 0;
@@ -38,6 +39,8 @@ namespace ladybyte::platform::detail {
 			const std::map<core::u64, DisplayId> &) noexcept {}
 
 		bool poll();
+		const std::map<core::u64, DisplayId> &displayIdentities() const noexcept;
+		static bool refreshSources(Context &) noexcept;
 
 	  protected:
 		virtual void observed() {
@@ -53,16 +56,6 @@ namespace ladybyte::platform::detail {
 				owner->syncDisplays(backend, keys, 0, announceConnections,
 									&succeeded);
 			return succeeded;
-		}
-		DisplayId syncDisplayIdentity(WindowBackend backend,
-									  std::span<const core::u64> keys,
-									  core::u64 current,
-									  bool announceConnections,
-									  bool &succeeded) {
-			succeeded = false;
-			return owner ? owner->syncDisplays(backend, keys, current,
-											announceConnections, &succeeded)
-						  : DisplayId{};
 		}
 		void publish(Payload payload, DeviceId device = {});
 		void capabilities_changed() const noexcept {

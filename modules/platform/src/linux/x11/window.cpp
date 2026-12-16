@@ -82,7 +82,11 @@ namespace ladybyte::platform::detail {
 #endif
 		}
 		bool refreshDisplaySnapshot() noexcept override {
-			return refreshMonitors();
+			try {
+				return checkConnection() && refreshMonitors();
+			} catch (...) {
+				return false;
+			}
 		}
 		void displayIdentitiesChanged(
 			const std::map<core::u64, DisplayId> &) noexcept override;
@@ -293,7 +297,6 @@ namespace ladybyte::platform::detail {
 			while (!touchDevices.empty())
 				retireTouchDevice(touchDevices.begin()->first);
 #endif
-			syncDisplays(WindowBackend::X11, {});
 			capabilities_changed();
 			// Suppress Xlib's transport during XCloseDisplay after a known
 			// disconnect. Keep its process-wide error handlers untouched.
@@ -314,40 +317,23 @@ namespace ladybyte::platform::detail {
 
 	struct XSurface final : Surface {
 		unsigned long born{};
-		DisplayId	  observeDisplay(::Window root) {
-			std::vector<core::u64> monitors;
-			if (!connection_.enumerateMonitors(monitors))
-				return {};
-			auto current = core::u64(root);
+		DisplayId observeDisplay(const std::map<core::u64, DisplayId> &ids) const noexcept {
+			// XSurface windows are created on DefaultRootWindow.
+			const auto root = ids.find(DefaultRootWindow(display));
+			if (root != ids.end())
+				return root->second;
 #ifdef LADYBYTE_XRANDR
-			for (int screen = 0; screen < ScreenCount(display); ++screen) {
-				if (RootWindow(display, screen) != root)
-					continue;
-				const auto monitor = std::ranges::find_if(monitors, [screen](auto id) {
-					return (id >> 32) == core::u64(screen);
-				});
-				if (monitor != monitors.end())
-					current = *monitor;
-				break;
-			}
+			const auto screen = core::u64(DefaultScreen(display));
+			const auto monitor = ids.lower_bound(screen << 32);
+			if (monitor != ids.end() && (monitor->first >> 32) == screen)
+				return monitor->second;
 #endif
-			return syncDisplays(monitors, current);
+			return {};
 		}
-		void refreshDisplayIdentity() noexcept {
-			if (!usable())
-				return;
+		void refreshDisplayIdentity(const std::map<core::u64, DisplayId> &ids) noexcept {
 			try {
-				XWindowAttributes attributes{};
-				const auto id = XGetWindowAttributes(display, window, &attributes)
-								? observeDisplay(RootWindowOfScreen(attributes.screen))
-								: DisplayId{};
-					emit(WindowPropertiesChanged{.displayId = id});
+				emit(WindowPropertiesChanged{.displayId = observeDisplay(ids)});
 			} catch (...) {
-				// A failed refresh must not expose the previous backend's identity.
-				try {
-					emit(WindowPropertiesChanged{.displayId = DisplayId{}});
-				} catch (...) {
-				}
 			}
 		}
 		bool accepts(unsigned long serial) const noexcept {
@@ -420,7 +406,7 @@ namespace ladybyte::platform::detail {
 				emit(WindowPropertiesChanged{
 					.visible = attributes.map_state == IsViewable,
 					.displayId =
-						observeDisplay(RootWindowOfScreen(attributes.screen)),
+						observeDisplay(connection_.displayIdentities()),
 				});
 			observeModes();
 		}
@@ -668,10 +654,10 @@ namespace ladybyte::platform::detail {
 	};
 
 	void XConnection::displayIdentitiesChanged(
-		const std::map<core::u64, DisplayId> &) noexcept {
+		const std::map<core::u64, DisplayId> &ids) noexcept {
 		for (auto &[native, surface]: windows)
 			if (surface)
-				surface->refreshDisplayIdentity();
+				surface->refreshDisplayIdentity(ids);
 	}
 
 #ifdef LADYBYTE_XINPUT2

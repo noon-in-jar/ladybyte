@@ -33,6 +33,8 @@ namespace ladybyte::platform {
 		std::shared_ptr<detail::Waiter> waiter;
 		std::shared_ptr<void>			nativeEvents;
 		bool monitorHotplugObserver{};
+		bool displayChangePending{};
+		DisplayId (*allocateDisplay)() noexcept = detail::allocateIdentity<DisplayId>;
 		std::map<WindowId, Window *>	windows;
 		std::unordered_map<DisplayId, std::unique_ptr<Display>> displays;
 		std::map<DisplayId, WindowBackend> displayBackends;

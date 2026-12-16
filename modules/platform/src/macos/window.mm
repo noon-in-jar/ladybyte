@@ -500,6 +500,8 @@ namespace ladybyte::platform::detail {
 						 std::function<void()> displayChanged,
 						 bool &displayObserverAvailable) {
 		displayObserverAvailable = false;
+		if (!displayChanged)
+			return {};
 		try {
 			@autoreleasepool {
 			auto  observers		   = std::make_shared<ApplicationObservers>();

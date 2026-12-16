@@ -68,21 +68,18 @@ namespace ladybyte::platform {
 #ifdef LADYBYTE_MACOS
 			events_->nativeEvents =
 				detail::installDesktopEvents(events_->queue, [this] {
-					if (refreshDisplaySnapshot())
-						notifyDisplayConfigurationChanged();
+					notifyDisplayConfigurationChanged();
 				}, events_->monitorHotplugObserver);
 #endif
 #ifdef LADYBYTE_WINDOWS
 			events_->nativeEvents = detail::installDisplayNotifications([this] {
-				if (refreshDisplaySnapshot())
-					notifyDisplayConfigurationChanged();
+				notifyDisplayConfigurationChanged();
 			}, events_->monitorHotplugObserver);
 #endif
 #ifdef LADYBYTE_IOS
 			events_->nativeEvents =
 				detail::installHostedDisplayNotifications([this] {
-					if (refreshDisplaySnapshot())
-						notifyDisplayConfigurationChanged();
+					notifyDisplayConfigurationChanged();
 				}, events_->monitorHotplugObserver);
 #endif
 		} catch (const std::bad_alloc &) {
@@ -98,6 +95,9 @@ namespace ladybyte::platform {
 		// during startup are reconciled against the same identity registry.
 #if defined(LADYBYTE_MACOS) || defined(LADYBYTE_WINDOWS) || defined(LADYBYTE_IOS)
 		(void)refreshDisplaySnapshot();
+#endif
+#ifdef LADYBYTE_HEADLESS_ONLY
+		events_->displaySnapshotInitialized = true;
 #endif
 		// A missing display must still permit use of the in-memory backend.
 #ifdef LADYBYTE_WAYLAND
