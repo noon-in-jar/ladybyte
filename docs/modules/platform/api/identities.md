@@ -141,3 +141,14 @@ Queries refresh native selection together with display enumeration. Subscribers
 read the committed selection without collecting native events again. Re-query
 after display lifecycle or configuration events. Changing the primary selection
 preserves the identities of displays that remain connected.
+
+Primary-display support is checked before refreshing native state. An active
+backend without primary semantics returns `Unsupported` even if display
+collection would fail. On a supported backend, a failed refresh returns `Failed`
+and preserves the last committed selection, which remains readable in subscribers.
+The query resolves its result directly from the committed identity registry
+without constructing a display enumeration vector.
+
+With RandR versions older than 1.5, the X11 enumeration adapter exposes X screens.
+Its primary identity is therefore the default X screen. It does not claim to
+identify an individual primary output within that screen.

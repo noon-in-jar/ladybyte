@@ -836,3 +836,82 @@ TEST_CASE("Primary selection changes independently of display identities",
 	CHECK_FALSE(context.primaryDisplay().display);
 }
 #endif
+
+TEST_CASE("Primary queries enforce Context ownership and initialization", "[platform][display]") {
+ Context context;
+ REQUIRE(context.is_initialized());
+ PrimaryDisplay result;
+ TestThread worker([&] { result = context.primaryDisplay(); });
+ worker.join();
+ CHECK(result.status == DisplayEnumerationStatus::WrongThread);
+ CHECK_FALSE(result.display);
+ Context unavailable;
+ REQUIRE_FALSE(unavailable.is_initialized());
+ CHECK(unavailable.primaryDisplay().status == DisplayEnumerationStatus::NotInitialized);
+}
+#ifdef LADYBYTE_TEST_HEADLESS
+TEST_CASE("Primary queries reject unsupported semantics before collection", "[platform][display]") {
+ Context context;
+ auto &wl = install(context, WindowBackend::Wayland, {11});
+ REQUIRE(Fixture::reconcile(context));
+ wl.failed = true;
+ Fixture::runtime(context).displaySnapshotInitialized = false;
+ const int commits = wl.commits;
+ CHECK(context.primaryDisplay().status == DisplayEnumerationStatus::Unsupported);
+ CHECK(wl.commits == commits);
+ Fixture::runtime(context).dispatching = true;
+ CHECK(context.primaryDisplay().status == DisplayEnumerationStatus::Unsupported);
+ Fixture::runtime(context).dispatching = false;
+}
+TEST_CASE("Primary removal and failed refresh retain a coherent committed selection", "[platform][display]") {
+ Context context;
+ auto &x = install(context, WindowBackend::X11, {11, 22});
+ x.primarySupported = true;
+ x.primaryKey = 11;
+ REQUIRE(Fixture::reconcile(context));
+ const auto first = x.id(11), second = x.id(22);
+ x.outputs.erase(11);
+ x.failed = true;
+ CHECK_FALSE(Fixture::refresh(context));
+ Fixture::runtime(context).dispatching = true;
+ const auto retained = context.primaryDisplay();
+ Fixture::runtime(context).dispatching = false;
+ CHECK(retained.status == DisplayEnumerationStatus::Succeeded);
+ CHECK(retained.display == first);
+ CHECK(context.hasDisplay(first));
+ x.failed = false;
+ REQUIRE(Fixture::refresh(context));
+ x.primaryKey = 22;
+ CHECK(context.primaryDisplay().display == second);
+ CHECK_FALSE(context.hasDisplay(first));
+ x.outputs.clear();
+ REQUIRE(Fixture::refresh(context));
+ x.primaryKey = 0;
+ CHECK_FALSE(context.primaryDisplay().display);
+ x.add(33);
+ REQUIRE(Fixture::refresh(context));
+ x.primaryKey = 33;
+ CHECK(context.primaryDisplay().display == x.id(33));
+ CHECK(x.id(33) != first);
+}
+TEST_CASE("Primary capabilities follow X11 Wayland authority transitions", "[platform][display]") {
+ Context context;
+ auto &x = install(context, WindowBackend::X11, {11});
+ x.primarySupported = true;
+ x.primaryKey = 11;
+ REQUIRE(Fixture::reconcile(context));
+ REQUIRE(context.supports(PlatformCapability::PrimaryDisplay));
+ const auto original = context.primaryDisplay().display;
+ auto &wl = install(context, WindowBackend::Wayland, {22});
+ REQUIRE(Fixture::reconcile(context));
+ CHECK_FALSE(context.supports(PlatformCapability::PrimaryDisplay));
+ CHECK(context.primaryDisplay().status == DisplayEnumerationStatus::Unsupported);
+ wl.live = false;
+ REQUIRE(Fixture::reconcile(context));
+ CHECK(context.supports(PlatformCapability::PrimaryDisplay));
+ const auto restored = context.primaryDisplay();
+ CHECK(restored.status == DisplayEnumerationStatus::Succeeded);
+ CHECK(restored.display == x.id(11));
+ CHECK(restored.display != original);
+}
+#endif

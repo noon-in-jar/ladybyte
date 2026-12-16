@@ -219,25 +219,30 @@ namespace ladybyte::platform {
 		if (events_ && events_->monitorHotplugObserver)
 			registry.add({C::MonitorHotplug}, S::Partial);
 #if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
-		registry.replace(C::MonitorEnumeration, {});
-		registry.replace(C::PrimaryDisplay, {});
-		registry.replace(C::MonitorHotplug, {});
-		if (events_ && events_->displayAuthority) {
-			const auto *source = *events_->displayAuthority == WindowBackend::Wayland
-								 ? wayland.get()
-								 : x11.get();
-			if (source && source->displayEnumerationAvailable())
-				registry.replace(C::MonitorEnumeration,
-					{CapabilitySupport::Partial, CapabilityRequirement::None});
-			if (source && source->primaryDisplayAvailable())
-				registry.replace(
-					C::PrimaryDisplay,
-					{CapabilitySupport::Partial, CapabilityRequirement::None});
-			if (source && source->displayHotplugAvailable())
-				registry.replace(C::MonitorHotplug,
-					{CapabilitySupport::Partial, CapabilityRequirement::None});
-		}
+		const bool reconcileDisplays = true;
+#else
+		const bool reconcileDisplays = events_ && events_->displayAuthority.has_value();
 #endif
+		if (reconcileDisplays) {
+			registry.replace(C::MonitorEnumeration, {});
+			registry.replace(C::PrimaryDisplay, {});
+			registry.replace(C::MonitorHotplug, {});
+			if (events_ && events_->displayAuthority) {
+				const auto *source = *events_->displayAuthority == WindowBackend::Wayland
+									 ? wayland.get()
+									 : x11.get();
+				if (source && source->displayEnumerationAvailable())
+					registry.replace(C::MonitorEnumeration,
+						{CapabilitySupport::Partial, CapabilityRequirement::None});
+				if (source && source->primaryDisplayAvailable())
+					registry.replace(
+						C::PrimaryDisplay,
+						{CapabilitySupport::Partial, CapabilityRequirement::None});
+				if (source && source->displayHotplugAvailable())
+					registry.replace(C::MonitorHotplug,
+						{CapabilitySupport::Partial, CapabilityRequirement::None});
+			}
+		}
 		capabilitySnapshot = registry.snapshot;
 	}
 

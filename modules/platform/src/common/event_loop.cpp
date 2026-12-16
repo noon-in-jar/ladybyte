@@ -470,9 +470,25 @@ namespace ladybyte::platform {
 			return {DisplayEnumerationStatus::WrongThread, {}};
 		if (!events_)
 			return {DisplayEnumerationStatus::NotInitialized, {}};
-		const auto snapshot = enumerateDisplays();
-		if (snapshot.status != DisplayEnumerationStatus::Succeeded)
-			return {snapshot.status, {}};
+		const auto available = [&] {
+			if (events_->displayAuthority) {
+				const auto *source = *events_->displayAuthority == WindowBackend::Wayland
+					? wayland.get() : x11.get();
+				return source && source->primaryDisplayAvailable();
+			}
+			return supports(PlatformCapability::PrimaryDisplay);
+		};
+		if (!available())
+			return {DisplayEnumerationStatus::Unsupported, {}};
+		const bool cached = events_->dispatching || events_->collecting ||
+							events_->refreshingDisplays;
+		const bool refreshed = cached ? events_->displaySnapshotInitialized
+			: refreshDisplaySnapshot();
+		// A refresh can change Linux authority and its primary semantics.
+		if (!available())
+			return {DisplayEnumerationStatus::Unsupported, {}};
+		if (!refreshed)
+			return {DisplayEnumerationStatus::Failed, {}};
 		WindowBackend backend = WindowBackend::Headless;
 		core::u64	  key{};
 		if (events_->displayAuthority) {
