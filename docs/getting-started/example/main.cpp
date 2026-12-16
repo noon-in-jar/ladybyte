@@ -1,4 +1,5 @@
 #include <cstdio>
+
 #include <ladybyte.h>
 
 int main() {

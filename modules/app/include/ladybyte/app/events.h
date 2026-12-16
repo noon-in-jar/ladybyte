@@ -2,6 +2,8 @@
 #include <ladybyte/app/dispatcher.h>
 
 namespace ladybyte::app {
+	using core::events::DispatchContext;
+	using core::events::Subscription;
 	using platform::ApplicationActivated;
 	using platform::ApplicationDeactivated;
 	using platform::ApplicationEnteredBackground;
@@ -14,8 +16,9 @@ namespace ladybyte::app {
 	using platform::Axis;
 	using platform::Button;
 	using platform::Category;
+	using platform::category;
+	using platform::coalesceEvents;
 	using platform::DeviceId;
-	using core::events::DispatchContext;
 	using platform::DisplayConfigurationChanged;
 	using platform::DisplayConnected;
 	using platform::DisplayDisconnected;
@@ -23,6 +26,9 @@ namespace ladybyte::app {
 	using platform::Event;
 	using platform::EventMetadata;
 	using platform::EventQueue;
+	using platform::eventTime;
+	using platform::f32;
+	using platform::f64;
 	using platform::FilesDropped;
 	using platform::FramebufferResized;
 	using platform::GamepadAxisChanged;
@@ -30,11 +36,12 @@ namespace ladybyte::app {
 	using platform::GamepadButtonReleased;
 	using platform::GamepadConnected;
 	using platform::GamepadDisconnected;
+	using platform::i64;
 	using platform::Insets;
+	using platform::KeyboardLayoutChanged;
 	using platform::KeyPressed;
 	using platform::KeyReleased;
 	using platform::KeyRepeated;
-	using platform::KeyboardLayoutChanged;
 	using platform::Modifier;
 	using platform::MouseButtonPressed;
 	using platform::MouseButtonReleased;
@@ -49,7 +56,6 @@ namespace ladybyte::app {
 	using platform::PowerStateChanged;
 	using platform::Publication;
 	using platform::ScrollUnit;
-	using core::events::Subscription;
 	using platform::SurfaceCreated;
 	using platform::SurfaceDestroyed;
 	using platform::SurfaceResized;
@@ -63,6 +69,7 @@ namespace ladybyte::app {
 	using platform::TouchEnded;
 	using platform::TouchMoved;
 	using platform::TouchStarted;
+	using platform::u64;
 	using platform::WakeTarget;
 	using platform::WindowCloseRequested;
 	using platform::WindowCreated;
@@ -77,11 +84,4 @@ namespace ladybyte::app {
 	using platform::WindowRestored;
 	using platform::WindowScaleChanged;
 	using platform::WindowUnfocused;
-	using platform::category;
-	using platform::coalesceEvents;
-	using platform::eventTime;
-	using platform::f32;
-	using platform::f64;
-	using platform::i64;
-	using platform::u64;
-}
+}  // namespace ladybyte::app

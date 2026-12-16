@@ -44,4 +44,4 @@ namespace ladybyte::image {
 		DecodeLimits limits;
 	};
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

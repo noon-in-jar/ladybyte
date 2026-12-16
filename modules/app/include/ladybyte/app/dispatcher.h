@@ -14,19 +14,19 @@ namespace ladybyte::app {
 		/// @brief Game logic listeners.
 		Game,
 		/// @brief Compatibility spelling of Filter.
-		filter		= Filter,
+		filter = Filter,
 		/// @brief Compatibility spelling of Ui.
-		ui			= Ui,
+		ui = Ui,
 		/// @brief Compatibility spelling of Application.
 		application = Application,
 		/// @brief Compatibility spelling of Game.
-		game		= Game,
+		game = Game,
 	};
 
 	/// @brief core::events::Subscription stage and optional routing constraints. All specified constraints must match.
 	struct Filter {
 		/// @brief Stage at which the callback runs.
-		Stage					stage = Stage::Application;
+		Stage stage = Stage::Application;
 		/// @brief Required payload category, or any category when empty.
 		std::optional<platform::Category> category;
 		/// @brief Required window identity, or any window when empty.
@@ -39,26 +39,23 @@ namespace ladybyte::app {
 	class Dispatcher {
 		core::events::Dispatcher<platform::Event> dispatcher;
 
-	  public:
+	public:
 		/// @brief Register a listener on the dispatch owner thread.
 		/// @tparam T The whole platform::Event or a Payload alternative.
 		/// @tparam F Callable accepted by the Core dispatcher.
 		/// @param callback Callback stored by the dispatcher. Arguments are borrowed during dispatch.
 		/// @param filter Stage and matching constraints.
 		/// @return core::events::Subscription whose lifetime controls registration.
-		template<typename T = platform::Event, typename F>
-		[[nodiscard]] core::events::Subscription subscribe(F &&callback, Filter filter = {}) {
+		template <typename T = platform::Event, typename F>
+		[[nodiscard]] core::events::Subscription subscribe(F&& callback, Filter filter = {}) {
 			return dispatcher.subscribe<T>(
-				std::forward<F>(callback),
-				{static_cast<int>(filter.stage), [filter](const platform::Event &event) {
-					 const auto &metadata = event.metadata;
-					 return (!filter.window ||
-							 *filter.window == metadata.window) &&
-							(!filter.device ||
-							 *filter.device == metadata.device) &&
-							(!filter.category ||
-							 *filter.category == category(event));
-				 }});
+			    std::forward<F>(callback),
+			    {static_cast<int>(filter.stage), [filter](const platform::Event& event) {
+				     const auto& metadata = event.metadata;
+				     return (!filter.window || *filter.window == metadata.window) &&
+					        (!filter.device || *filter.device == metadata.device) &&
+					        (!filter.category || *filter.category == category(event));
+			     }});
 		}
 
 		/// @brief Register a callback that sees each matching event.
@@ -66,10 +63,11 @@ namespace ladybyte::app {
 		/// @param filter Stage and matching constraints.
 		/// @return core::events::Subscription, or an empty handle when the callable is empty.
 		[[nodiscard]] core::events::Subscription subscribeAll(
-			std::function<void(const platform::Event &, core::events::DispatchContext &)> callback,
-			Filter												  filter = {}) {
-			if (!callback)
+		    std::function<void(const platform::Event&, core::events::DispatchContext&)> callback,
+		    Filter filter = {}) {
+			if (!callback) {
 				return {};
+			}
 			return subscribe(std::move(callback), filter);
 		}
 
@@ -77,10 +75,10 @@ namespace ladybyte::app {
 		/// @param event platform::Event borrowed for the duration of dispatch.
 		/// @param allowClose Whether a window close request may be prevented.
 		/// @return Final context, or an empty result if dispatch was rejected.
-		std::optional<core::events::DispatchContext> dispatch(const platform::Event &event,
-												bool allowClose = false) {
-			return dispatcher.tryDispatch(
-				event, allowClose && event.is<platform::WindowCloseRequested>());
+		std::optional<core::events::DispatchContext> dispatch(const platform::Event& event,
+		                                                      bool allowClose = false) {
+			return dispatcher.tryDispatch(event,
+			                              allowClose && event.is<platform::WindowCloseRequested>());
 		}
 
 		/// @brief Disconnect all current listeners while leaving registration available.
@@ -93,4 +91,4 @@ namespace ladybyte::app {
 			dispatcher.shutdown();
 		}
 	};
-} // namespace ladybyte::app
+}  // namespace ladybyte::app

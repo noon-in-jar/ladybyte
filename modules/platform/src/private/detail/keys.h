@@ -1,22 +1,25 @@
 #pragma once
 #include <string_view>
+
 namespace ladybyte::platform::detail {
 	/// @brief Map scan codes to USB HID keyboard page usages for common desktop
 	/// positions. Preserve unknown positions in a disjoint range so they cannot
 	/// alias a mapped key.
 	inline unsigned scanPosition(unsigned code) {
-		constexpr std::string_view rows[]  = {"qwertyuiop", "asdfghjkl",
-											  "zxcvbnm"};
-		constexpr unsigned		   start[] = {16, 30, 44};
+		constexpr std::string_view rows[] = {"qwertyuiop", "asdfghjkl", "zxcvbnm"};
+		constexpr unsigned start[] = {16, 30, 44};
 		for (unsigned i = 0; i < 3; i++) {
 			auto offset = code - start[i];
-			if (offset < rows[i].size())
+			if (offset < rows[i].size()) {
 				return 4 + rows[i][offset] - 'a';
+			}
 		}
-		if (code >= 2 && code <= 11)
+		if (code >= 2 && code <= 11) {
 			return 28 + code;
-		if (code >= 59 && code <= 68)
+		}
+		if (code >= 59 && code <= 68) {
 			return code - 1;
+		}
 		switch (code) {
 			case 1:
 				return 41;
@@ -52,4 +55,4 @@ namespace ladybyte::platform::detail {
 				return 0x10000 + code;
 		}
 	}
-} // namespace ladybyte::platform::detail
+}  // namespace ladybyte::platform::detail

@@ -1,9 +1,11 @@
+#include <ladybyte/platform/window.h>
+
 #include <array>
 #include <bit>
-#include <catch2/catch_test_macros.hpp>
-#include <ladybyte/platform/window.h>
 #include <thread>
 #include <type_traits>
+
+#include <catch2/catch_test_macros.hpp>
 
 using namespace ladybyte::platform;
 
@@ -68,7 +70,7 @@ TEST_CASE("Window frame adapters describe native premultiplied ARGB bytes", "[wi
 	const std::array words{argb};
 	const auto bytes = std::as_bytes(std::span(words));
 	const ladybyte::platform::PixelBuffer frame{
-		1, 1, 4, bytes, ladybyte::platform::PixelFormat::argb32Premultiplied};
+	    1, 1, 4, bytes, ladybyte::platform::PixelFormat::argb32Premultiplied};
 	REQUIRE(frame.valid());
 	const auto pixels = frame.pixel_buffer();
 	REQUIRE(pixels.validate() == PixelBufferError::Valid);

@@ -1,24 +1,25 @@
 /// @file
 #pragma once
 
-#include <filesystem>
 #include <ladybyte/core/memory/ownership.h>
 #include <ladybyte/image/encode_options.h>
 #include <ladybyte/image/export.h>
 #include <ladybyte/image/image.h>
+
+#include <filesystem>
 #include <ostream>
 
 namespace ladybyte::image {
 
 	/// @brief Encode images into memory, streams, or files.
 	class LADYBYTE_IMAGE_API ImageEncoder {
-	  public:
+	public:
 		// Encode into an owning byte buffer.
 
 		/// @brief Encode pixels into an owning byte buffer.
 		[[nodiscard]]
 		static core::Result<core::memory::Buffer, ImageError>
-		encode(ImageView image, const EncodeOptions &options = {});
+		encode(ImageView image, const EncodeOptions& options = {});
 
 		// Encode into an output stream.
 
@@ -26,23 +27,21 @@ namespace ladybyte::image {
 		/// stream position.
 		[[nodiscard]]
 		static core::Result<void, ImageError>
-		encode(std::ostream &stream, ImageView image,
-			   const EncodeOptions &options = {});
+		encode(std::ostream& stream, ImageView image, const EncodeOptions& options = {});
 
 		// Infer format from file extension.
 
 		/// @brief Save using the format inferred from the path extension.
 		[[nodiscard]]
-		static core::Result<void, ImageError>
-		save(const std::filesystem::path &path, ImageView image);
+		static core::Result<void, ImageError> save(const std::filesystem::path& path,
+		                                           ImageView image);
 
 		// Use explicitly selected format.
 
 		/// @brief Save using the explicitly requested format.
 		[[nodiscard]]
 		static core::Result<void, ImageError>
-		save(const std::filesystem::path &path, ImageView image,
-			 const EncodeOptions &options);
+		save(const std::filesystem::path& path, ImageView image, const EncodeOptions& options);
 
 		// Capabilities.
 
@@ -51,4 +50,4 @@ namespace ladybyte::image {
 		static bool supports(ImageFormat format) noexcept;
 	};
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

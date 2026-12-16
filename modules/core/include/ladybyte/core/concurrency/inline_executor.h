@@ -5,10 +5,11 @@
 namespace ladybyte::core::concurrency {
 	/// @brief Run submitted work immediately on the calling thread.
 	class InlineExecutor final : public Executor {
-	  public:
+	public:
 		Result<void> execute(Job job) override {
-			if (!job)
+			if (!job) {
 				return std::unexpected(Error::InvalidJob);
+			}
 			try {
 				job();
 			} catch (...) {
@@ -17,4 +18,4 @@ namespace ladybyte::core::concurrency {
 			return {};
 		}
 	};
-} // namespace ladybyte::core::concurrency
+}  // namespace ladybyte::core::concurrency

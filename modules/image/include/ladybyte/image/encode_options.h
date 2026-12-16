@@ -24,7 +24,10 @@ namespace ladybyte::image {
 	};
 
 	/// @brief Controls whether encoding may discard alpha.
-	enum class EncodeAlphaPolicy : std::uint8_t { RejectLoss = 0, Discard };
+	enum class EncodeAlphaPolicy : std::uint8_t {
+		RejectLoss = 0,
+		Discard
+	};
 
 	/// @brief Output format, row origin, and codec options.
 	struct EncodeOptions {
@@ -45,4 +48,4 @@ namespace ladybyte::image {
 		TgaEncodeOptions tga;
 	};
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

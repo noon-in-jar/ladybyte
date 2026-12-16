@@ -2,16 +2,17 @@
 /// @brief Monotonic time for measurements and wall time for timestamps.
 #pragma once
 
-#include <chrono>
 #include <ladybyte/core/types.h>
 
+#include <chrono>
+
 namespace ladybyte::core::time {
-	using Nanoseconds  = std::chrono::nanoseconds;
+	using Nanoseconds = std::chrono::nanoseconds;
 	using Microseconds = std::chrono::microseconds;
 	using Milliseconds = std::chrono::milliseconds;
-	using Seconds	   = std::chrono::duration<f64>;
+	using Seconds = std::chrono::duration<f64>;
 
-	using Clock		= std::chrono::steady_clock;
+	using Clock = std::chrono::steady_clock;
 	using WallClock = std::chrono::system_clock;
 	using TimePoint = Clock::time_point;
 
@@ -24,4 +25,4 @@ namespace ladybyte::core::time {
 	[[nodiscard]] inline WallClock::time_point wallNow() noexcept {
 		return WallClock::now();
 	}
-} // namespace ladybyte::core::time
+}  // namespace ladybyte::core::time

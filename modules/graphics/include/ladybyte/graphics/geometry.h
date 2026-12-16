@@ -28,6 +28,7 @@ namespace ladybyte::graphics {
 		double width{};
 		/// @brief Vertical extent.
 		double height{};
+
 		/// @brief Test inclusion, excluding the right and bottom edges.
 		bool contains(Point p) const {
 			return p.x >= x && p.y >= y && p.x < x + width && p.y < y + height;
@@ -50,4 +51,4 @@ namespace ladybyte::graphics {
 		/// @brief Vertical translation.
 		double y{};
 	};
-} // namespace ladybyte::graphics
+}  // namespace ladybyte::graphics

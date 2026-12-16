@@ -2,9 +2,10 @@
 /// @brief Version and build metadata for the linked Core library.
 #pragma once
 
-#include <compare>
 #include <ladybyte/core/export.h>
 #include <ladybyte/core/types.h>
+
+#include <compare>
 #include <string_view>
 
 namespace ladybyte::core {
@@ -14,7 +15,7 @@ namespace ladybyte::core {
 		u32 minor{};
 		u32 patch{};
 
-		auto operator<=>(const Version &) const = default;
+		auto operator<=>(const Version&) const = default;
 	};
 
 	/// @brief Target, toolchain and build mode used to compile Core.
@@ -25,12 +26,12 @@ namespace ladybyte::core {
 		std::string_view compilerVersion;
 
 		unsigned pointerBits{};
-		bool	 debug{};
+		bool debug{};
 	};
 
 	/// @brief Return the compiled version string, including any Git suffixes.
 	/// @return A null-terminated string valid for the lifetime of the program.
-	[[nodiscard]] LADYBYTE_CORE_API const char *version() noexcept;
+	[[nodiscard]] LADYBYTE_CORE_API const char* version() noexcept;
 
 	/// @brief Return the numeric version, ignoring prerelease and build suffixes.
 	/// @return Zero for all components if the version cannot be represented.
@@ -44,4 +45,4 @@ namespace ladybyte::core {
 
 	/// @brief Return true if Core was compiled with NDEBUG.
 	[[nodiscard]] LADYBYTE_CORE_API bool isReleaseBuild() noexcept;
-} // namespace ladybyte::core
+}  // namespace ladybyte::core

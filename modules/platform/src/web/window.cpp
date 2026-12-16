@@ -1,55 +1,58 @@
+#include <ladybyte/core/types.h>
+
 #include <detail/surface.h>
 #include <emscripten.h>
 #include <emscripten/html5.h>
-#include <ladybyte/core/types.h>
 
 namespace ladybyte::platform::detail {
 
-	EM_JS(bool, configureCanvas,
-		  (const char *selector, const char *title, int width, int height), {
-			  try {
-				  const canvas = document.querySelector(UTF8ToString(selector));
-				  if (!(canvas instanceof HTMLCanvasElement))
-					  return false;
-				  canvas.width	= width;
-				  canvas.height = height;
+	EM_JS(bool, configureCanvas, (const char* selector, const char* title, int width, int height), {
+		try {
+			const canvas = document.querySelector(UTF8ToString(selector));
+			if (!(canvas instanceof HTMLCanvasElement)) {
+				return false;
+			}
+			canvas.width = width;
+			canvas.height = height;
 
-				  document.title = UTF8ToString(title);
-				  return true;
-			  } catch (error) {
-				  return false;
-			  }
+			document.title = UTF8ToString(title);
+			return true;
+		} catch (error) {
+			return false;
+		}
 	});
 
 	struct Animation final : FrameDriver {
 		using Callback = std::function<bool()>;
 		std::shared_ptr<Callback> callback;
-		long					  ticket{};
+		long ticket{};
+
 		~Animation() {
-			if (ticket)
+			if (ticket) {
 				emscripten_cancel_animation_frame(ticket);
+			}
 		}
-		static EM_BOOL tick(core::f64, void *data) {
-			auto &self	= *static_cast<Animation *>(data);
+
+		static EM_BOOL tick(core::f64, void* data) {
+			auto& self = *static_cast<Animation*>(data);
 			self.ticket = 0;
-			auto fn		= self.callback;
-			if ((*fn)() && fn.use_count() > 1)
+			auto fn = self.callback;
+			if ((*fn)() && fn.use_count() > 1) {
 				self.ticket = emscripten_request_animation_frame(tick, data);
+			}
 			return EM_FALSE;
 		}
 	};
+
 	std::unique_ptr<FrameDriver> schedule(std::function<bool()> callback) {
 		auto result = std::make_unique<Animation>();
-		result->callback =
-			std::make_shared<Animation::Callback>(std::move(callback));
-		result->ticket =
-			emscripten_request_animation_frame(Animation::tick, result.get());
+		result->callback = std::make_shared<Animation::Callback>(std::move(callback));
+		result->ticket = emscripten_request_animation_frame(Animation::tick, result.get());
 		return result;
 	}
-	extern "C" EMSCRIPTEN_KEEPALIVE void lbBrowserEvent(Surface *s, int kind,
-														core::f64 x, core::f64 y,
-														int code, int mods,
-														const char *text) {
+
+	extern "C" EMSCRIPTEN_KEEPALIVE void lbBrowserEvent(
+	    Surface* s, int kind, core::f64 x, core::f64 y, int code, int mods, const char* text) {
 		Point p{x, y};
 		switch (kind) {
 			case 0:
@@ -59,16 +62,13 @@ namespace ladybyte::platform::detail {
 				s->emit(WindowUnfocused{});
 				break;
 			case 2:
-				s->emit(
-					KeyPressed{unsigned(code), unsigned(x), unsigned(mods)});
+				s->emit(KeyPressed{unsigned(code), unsigned(x), unsigned(mods)});
 				break;
 			case 3:
-				s->emit(
-					KeyReleased{unsigned(code), unsigned(x), unsigned(mods)});
+				s->emit(KeyReleased{unsigned(code), unsigned(x), unsigned(mods)});
 				break;
 			case 4:
-				s->emit(
-					KeyRepeated{unsigned(code), unsigned(x), unsigned(mods)});
+				s->emit(KeyRepeated{unsigned(code), unsigned(x), unsigned(mods)});
 				break;
 			case 5:
 				s->emit(MouseButtonPressed{Button(code), p});
@@ -80,8 +80,7 @@ namespace ladybyte::platform::detail {
 				s->motion(p);
 				break;
 			case 8:
-				s->emit(MouseScrolled{p, code ? ScrollUnit::Lines
-											  : ScrollUnit::Pixels});
+				s->emit(MouseScrolled{p, code ? ScrollUnit::Lines : ScrollUnit::Pixels});
 				break;
 			case 9:
 				s->emitTouch<TouchStarted>(code, p);
@@ -105,10 +104,11 @@ namespace ladybyte::platform::detail {
 				s->emit(TextCompositionUpdated{text ? text : ""});
 				break;
 			case 16:
-				if (text && *text)
+				if (text && *text) {
 					s->emit(TextCompositionEnded{});
-				else
+				} else {
 					s->emit(TextCompositionCancelled{});
+				}
 				break;
 			case 17:
 				s->emit(WindowResized{int(x), int(y)});
@@ -146,6 +146,7 @@ namespace ladybyte::platform::detail {
 				break;
 		}
 	}
+
 	// clang-format off
 EM_JS_DEPS(lbEventStrings, "$lengthBytesUTF8,$stringToUTF8,$UTF8ToString");
 EM_JS(void, observe,(const char* selector,void* target,bool fullscreen,bool lock),{
@@ -235,29 +236,33 @@ const h=Module['lbHosts'].get(target);
 const node=show?h.input:h.c;node.focus();return document.activeElement===node;
 });
 // clang-format on
-EM_JS(bool, toggleFullscreen, (const char *selector), {
+EM_JS(bool, toggleFullscreen, (const char* selector), {
 	const canvas = document.querySelector(UTF8ToString(selector));
-	if (!canvas) return false;
-	const exit = document.fullscreenElement === canvas;
-	if (exit ? !document.exitFullscreen
-	         : !canvas.requestFullscreen || !navigator.userActivation?.isActive)
+	if (!canvas) {
 		return false;
+	}
+	const exit = document.fullscreenElement == = canvas;
+	if (exit ? !document.exitFullscreen
+	         : !canvas.requestFullscreen || !navigator.userActivation?.isActive){
+		return false;
+	}
 	const request = exit ? document.exitFullscreen() : canvas.requestFullscreen();
-	request.catch(() => {});
+	request.catch(() = > {});
 	return true;
 });
-EM_JS(int, drawPixels, (const char *name, const void *ptr, int w, int h), {
+EM_JS(int, drawPixels, (const char* name, const void* ptr, int w, int h), {
 	try {
 		const ctx = document.querySelector(UTF8ToString(name)).getContext("2d");
-		if (!ctx)
+		if (!ctx) {
 			return 0;
+		}
 		const frame = ctx.createImageData(w, h);
-		const d		= frame.data;
+		const d = frame.data;
 		for (let i = 0; i < d.length; i += 4) {
 			const j = ptr + i, a = HEAPU8[j + 3];
 			d[i + 3] = a;
 			if (a) {
-				d[i]	 = HEAPU8[j + 2] * 255 / a;
+				d[i] = HEAPU8[j + 2] * 255 / a;
 				d[i + 1] = HEAPU8[j + 1] * 255 / a;
 				d[i + 2] = HEAPU8[j] * 255 / a;
 			}
@@ -268,48 +273,57 @@ EM_JS(int, drawPixels, (const char *name, const void *ptr, int w, int h), {
 		return 0;
 	}
 });
+
 struct Browser final : Surface {
-	explicit Browser(const WindowConfig &config) :
-		Surface(WindowBackend::Web), selector(config.canvas),
-		fullscreen(config.fullscreenOnPress), lock(config.lockPointerOnPress) {
-	}
+	explicit Browser(const WindowConfig& config)
+	    : Surface(WindowBackend::Web),
+	      selector(config.canvas),
+	      fullscreen(config.fullscreenOnPress),
+	      lock(config.lockPointerOnPress) {}
+
 	void attached() override {
 		observing = true;
 		observe(selector.c_str(), this, fullscreen, lock);
 	}
+
 	~Browser() override {
-		if (observing)
+		if (observing) {
 			detach(this);
+		}
 	}
+
 	bool observing{};
+
 	bool perform(WindowAction action) override {
 		return action == WindowAction::fullscreen && maintain() &&
-			   toggleFullscreen(selector.c_str());
+		       toggleFullscreen(selector.c_str());
 	}
+
 	bool keyboardVisible(bool show) override {
 		return maintain() && focusInput(this, show);
 	}
-	Presentation present(PixelBuffer p) override {
 
-		return maintain() && drawPixels(selector.c_str(), p.bytes.data(),
-										p.width, p.height)
-				   ? Presentation::presented
+	Presentation present(PixelBuffer p) override {
+		return maintain() && drawPixels(selector.c_str(), p.bytes.data(), p.width, p.height)
+		           ? Presentation::presented
 				   : Presentation::unavailable;
 	}
+
 	bool maintain() override {
 		return sameCanvas(selector.c_str(), this);
 	}
+
 	std::string selector;
 	std::string textBuffer;
-	bool		fullscreen, lock;
+	bool fullscreen, lock;
 };
 
 // The event copies the text synchronously. Keep the staging bytes on the
 // window so JavaScript never needs to import the native heap allocator.
-extern "C" EMSCRIPTEN_KEEPALIVE char *lbBrowserTextBuffer(Browser *window,
-														  size_t   size) {
-	if (!size)
+extern "C" EMSCRIPTEN_KEEPALIVE char* lbBrowserTextBuffer(Browser* window, size_t size) {
+	if (!size) {
 		return nullptr;
+	}
 	try {
 		window->textBuffer.resize(size);
 		return window->textBuffer.data();
@@ -318,15 +332,16 @@ extern "C" EMSCRIPTEN_KEEPALIVE char *lbBrowserTextBuffer(Browser *window,
 	}
 }
 
-Owned createNative(const WindowConfig &config) {
-	if (config.backend != WindowBackend::Automatic &&
-		config.backend != WindowBackend::Web)
+Owned createNative(const WindowConfig& config) {
+	if (config.backend != WindowBackend::Automatic && config.backend != WindowBackend::Web) {
 		return {};
+	}
 	if (config.canvas.find('\0') != std::string::npos ||
-		!configureCanvas(config.canvas.c_str(), config.title.c_str(),
-						 config.width, config.height))
+	    !configureCanvas(
+	        config.canvas.c_str(), config.title.c_str(), config.width, config.height)) {
 		return {};
+	}
 	return std::make_unique<Browser>(config);
 }
 
-} // namespace ladybyte::platform::detail
+}  // namespace ladybyte::platform::detail

@@ -1,9 +1,10 @@
 /// @file
 #pragma once
 
+#include <ladybyte/image/export.h>
+
 #include <cstddef>
 #include <cstdint>
-#include <ladybyte/image/export.h>
 #include <span>
 #include <string_view>
 
@@ -34,19 +35,16 @@ namespace ladybyte::image {
 
 	/// @brief Return the canonical lowercase extension without a leading dot.
 	[[nodiscard]]
-	LADYBYTE_IMAGE_API std::string_view
-					   file_extension(ImageFormat format) noexcept;
+	LADYBYTE_IMAGE_API std::string_view file_extension(ImageFormat format) noexcept;
 
 	/// @brief Parse an extension with an optional leading dot, ignoring ASCII
 	/// case.
 	[[nodiscard]]
-	LADYBYTE_IMAGE_API
-		ImageFormat format_from_extension(std::string_view extension) noexcept;
+	LADYBYTE_IMAGE_API ImageFormat format_from_extension(std::string_view extension) noexcept;
 
 	/// @brief Identify the container using signatures and bounded header
 	/// inspection.
 	[[nodiscard]]
-	LADYBYTE_IMAGE_API
-		ImageFormat detect_format(std::span<const std::byte> data) noexcept;
+	LADYBYTE_IMAGE_API ImageFormat detect_format(std::span<const std::byte> data) noexcept;
 
-} // namespace ladybyte::image
+}  // namespace ladybyte::image

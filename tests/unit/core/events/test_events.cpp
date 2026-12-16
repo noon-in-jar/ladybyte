@@ -1,7 +1,10 @@
 #include "../../../test_thread.h"
-#include <catch2/catch_test_macros.hpp>
+
 #include <ladybyte/core/events.h>
+
 #include <string>
+
+#include <catch2/catch_test_macros.hpp>
 
 using namespace ladybyte::core;
 using namespace ladybyte::core::events;
@@ -14,29 +17,30 @@ namespace {
 		bool fail{};
 		Size failSize{};
 
-		void *do_allocate(Size bytes, Size alignment) override {
-			if (fail || (failSize && bytes == failSize))
+		void* do_allocate(Size bytes, Size alignment) override {
+			if (fail || (failSize && bytes == failSize)) {
 				throw std::bad_alloc();
+			}
 			return std::pmr::new_delete_resource()->allocate(bytes, alignment);
 		}
 
-		void do_deallocate(void *ptr, Size bytes, Size alignment) override {
+		void do_deallocate(void* ptr, Size bytes, Size alignment) override {
 			std::pmr::new_delete_resource()->deallocate(ptr, bytes, alignment);
 		}
 
-		bool do_is_equal(
-			const std::pmr::memory_resource &other) const noexcept override {
+		bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
 			return this == &other;
 		}
 	};
 
 	struct WakeCounter : WakeTarget {
-		int	 calls{};
+		int calls{};
+
 		void wake() noexcept override {
 			++calls;
 		}
 	};
-} // namespace
+}  // namespace
 
 TEST_CASE("Generic events can carry variant or plain payloads") {
 	Message message{42};
@@ -48,22 +52,22 @@ TEST_CASE("Generic events can carry variant or plain payloads") {
 	struct Metadata {
 		int source;
 	};
+
 	Event<int, Metadata> plain{11, {7}};
 	REQUIRE(*plain.get<int>() == 11);
 	REQUIRE_FALSE(plain.is<std::string>());
 	REQUIRE(plain.metadata.source == 7);
 }
 
-TEST_CASE(
-	"Generic queue coalesces through a caller policy and uses its resource") {
-	Resource			resource;
-	EventQueue<Message> queue(
-		1, &resource, [](const Message &old, Message &incoming) {
-			if (!old.is<int>() || !incoming.is<int>())
-				return false;
-			incoming.payload = *old.get<int>() + *incoming.get<int>();
-			return true;
-		});
+TEST_CASE("Generic queue coalesces through a caller policy and uses its resource") {
+	Resource resource;
+	EventQueue<Message> queue(1, &resource, [](const Message& old, Message& incoming) {
+		if (!old.is<int>() || !incoming.is<int>()) {
+			return false;
+		}
+		incoming.payload = *old.get<int>() + *incoming.get<int>();
+		return true;
+	});
 	auto wake = std::make_shared<WakeCounter>();
 	queue.setWakeTarget(wake);
 	const auto timestamp = time::now();
@@ -91,14 +95,14 @@ TEST_CASE(
 	REQUIRE(wake->calls == 3);
 }
 
-TEST_CASE(
-	"Allocation failure rejects a publication without advancing sequence") {
-	Resource			resource;
+TEST_CASE("Allocation failure rejects a publication without advancing sequence") {
+	Resource resource;
 	EventQueue<Message> queue(0, &resource);
 	resource.fail = true;
-	auto result	  = Publication::Published;
-	for (int i = 0; i < 4096 && result == Publication::Published; ++i)
+	auto result = Publication::Published;
+	for (int i = 0; i < 4096 && result == Publication::Published; ++i) {
 		result = queue.publish({4});
+	}
 	REQUIRE(result == Publication::NoMemory);
 	const auto succeeded = queue.size();
 	REQUIRE(queue.stats().rejected == 1);
@@ -107,24 +111,25 @@ TEST_CASE(
 	REQUIRE(queue.take().back().metadata.sequence == succeeded + 1);
 }
 
-TEST_CASE(
-	"Generic dispatcher supports typed listeners and dispatch decisions") {
+TEST_CASE("Generic dispatcher supports typed listeners and dispatch decisions") {
 	Dispatcher<Message> dispatcher;
-	auto				all =
-		dispatcher.subscribeAll([](const Message &, DispatchContext &context) {
-			REQUIRE(context.handled());
-			REQUIRE(context.preventDefault());
-		});
+	auto all = dispatcher.subscribeAll([](const Message&, DispatchContext& context) {
+		REQUIRE(context.handled());
+		REQUIRE(context.preventDefault());
+	});
 	auto typed = dispatcher.subscribe<int>(
-		[](int value, DispatchContext &context) {
-			REQUIRE(value == 5);
-			context.markHandled();
-		},
-		{-1});
+	    [](int value, DispatchContext& context) {
+		    REQUIRE(value == 5);
+		    context.markHandled();
+	    },
+	    {-1});
 	REQUIRE(dispatcher.dispatch({5}).prevented());
 
 	auto stop = dispatcher.subscribe<int>(
-		[](int, DispatchContext &context) { context.stopPropagation(); }, {-2});
+	    [](int, DispatchContext& context) {
+		    context.stopPropagation();
+	    },
+	    {-2});
 	REQUIRE(dispatcher.dispatch({5}).stopped());
 
 	dispatcher.clear();
@@ -136,17 +141,22 @@ TEST_CASE(
 }
 
 TEST_CASE("Signals disconnect scoped callbacks during synchronous emission") {
-	Signal<int>	 signal;
+	Signal<int> signal;
 	Subscription later;
 	Subscription added;
-	int			 sum   = 0;
-	auto		 first = signal.connect([&](int value) {
+	int sum = 0;
+	auto first = signal.connect([&](int value) {
 		sum += value;
 		later.reset();
-		if (!added.active())
-			added = signal.connect([&](int next) { sum += next; });
+		if (!added.active()) {
+			added = signal.connect([&](int next) {
+				sum += next;
+			});
+		}
 	});
-	later			   = signal.connect([](int) { FAIL(); });
+	later = signal.connect([](int) {
+		FAIL();
+	});
 	signal.emit(3);
 	REQUIRE(sum == 3);
 	signal.emit(4);
@@ -167,9 +177,10 @@ TEST_CASE("Signals disconnect scoped callbacks during synchronous emission") {
 
 TEST_CASE("Concurrent producers serialize publication", "[events]") {
 	EventQueue<Message> queue;
-	auto				producer = [&] {
-		for (int i = 0; i < 5000; ++i)
+	auto producer = [&] {
+		for (int i = 0; i < 5000; ++i) {
 			queue.publish({4});
+		}
 	};
 	{
 		TestThread a(producer), b(producer), c(producer);
@@ -182,7 +193,9 @@ TEST_CASE("Concurrent producers serialize publication", "[events]") {
 	}
 	queue.wake();
 	REQUIRE(queue.wait(0ns));
-	TestThread stop([&] { queue.shutdown(); });
+	TestThread stop([&] {
+		queue.shutdown();
+	});
 	REQUIRE_FALSE(queue.wait(1s));
 	REQUIRE(queue.publish({5}) == Publication::Closed);
 }

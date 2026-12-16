@@ -2,8 +2,9 @@
 /// @brief Font matching, shaping and logical text measurements.
 #pragma once
 
-#include <ladybyte/graphics/color.h>
 #include <ladybyte/core/types.h>
+#include <ladybyte/graphics/color.h>
+
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -15,6 +16,7 @@ namespace ladybyte::text {
 	namespace detail {
 		struct CairoText;
 	}
+
 	using graphics::Color;
 	/// @brief Placement along an axis, with stretch filling the available
 	/// layout slot.
@@ -28,6 +30,7 @@ namespace ladybyte::text {
 		/// @brief Expand widget bounds to fill the slot.
 		stretch
 	};
+
 	/// @brief Family and style preferences used during font matching.
 	struct FontDescription {
 		/// @brief UTF-8 family name or comma-separated fallback list.
@@ -39,8 +42,9 @@ namespace ladybyte::text {
 		/// @brief Request an italic face.
 		bool italic{};
 		/// @brief Compare all requested font properties.
-		bool operator==(const FontDescription &) const = default;
+		bool operator==(const FontDescription&) const = default;
 	};
+
 	/// @brief Vertical measurements of the sample text Mg in logical units.
 	struct FontMetrics {
 		/// @brief Distance from the top to the baseline.
@@ -48,6 +52,7 @@ namespace ladybyte::text {
 		/// @brief Distance below the baseline.
 		core::f64 descent{};
 	};
+
 	/// @brief A font request resolved by the current font manager.
 	struct Font {
 		/// @brief Family and style to measure.
@@ -55,17 +60,19 @@ namespace ladybyte::text {
 		/// @brief Measure the sample line above and below its baseline.
 		FontMetrics metrics() const;
 	};
+
 	/// @brief Manage fonts shared by layouts on the calling thread.
 	struct FontManager {
 		/// @brief Register a font file and refresh matching. Return false if
 		/// registration fails.
-		static bool add(const std::filesystem::path &);
+		static bool add(const std::filesystem::path&);
 		/// @brief List family names visible to the current font backend.
 		static std::vector<std::string> families();
 		/// @brief Notify the font backend of changes and invalidate future
 		/// layout cache lookups.
 		static void refresh();
 	};
+
 	/// @brief Font, ink and line layout options.
 	struct TextStyle {
 		/// @brief Requested family, size, weight and slant.
@@ -79,6 +86,7 @@ namespace ladybyte::text {
 		/// @brief Mark omitted text with a trailing ellipsis.
 		bool ellipsis{};
 	};
+
 	/// @brief Measurements of shaped text in logical units and glyph counts.
 	struct TextMetrics {
 		/// @brief Logical width of the layout.
@@ -94,6 +102,7 @@ namespace ladybyte::text {
 		/// @brief Number of unresolved glyphs.
 		int missing{};
 	};
+
 	/// @brief Shared snapshot of shaped UTF-8 text with bidirectional layout
 	/// and fallback.
 	class TextLayout {
@@ -101,17 +110,18 @@ namespace ladybyte::text {
 		std::shared_ptr<Impl> data;
 		friend struct detail::CairoText;
 
-	  public:
+	public:
 		/// @brief Copy and shape up to 65536 bytes. A negative width leaves
 		/// lines unconstrained. Malformed UTF-8 produces an empty layout.
 		TextLayout(std::string_view, TextStyle = {}, core::f64 width = -1);
 		/// @brief Return logical extents and shaping counts, or zeroes for an
 		/// empty layout.
 		TextMetrics metrics() const;
+
 		/// @brief Return whether layout creation succeeded, even if some glyphs
 		/// are missing.
 		explicit operator bool() const {
 			return bool(data);
 		}
 	};
-} // namespace ladybyte::text
+}  // namespace ladybyte::text

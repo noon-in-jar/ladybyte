@@ -1,4 +1,5 @@
 #include <ladybyte/platform.h>
+
 #include <iostream>
 
 int main() {
@@ -16,9 +17,10 @@ int main() {
 		case ladybyte::platform::DisplayEnumerationStatus::WrongThread:
 		case ladybyte::platform::DisplayEnumerationStatus::NotInitialized:
 			std::cerr << "Display enumeration requires an initialized Context "
-					 "on its platform thread\n";
+			             "on its platform thread\n";
 			return 1;
 	}
-	for (const auto display : snapshot.displays)
+	for (const auto display : snapshot.displays) {
 		std::cout << "Display " << display.value << '\n';
+	}
 }

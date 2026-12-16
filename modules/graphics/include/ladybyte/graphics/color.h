@@ -14,4 +14,4 @@ namespace ladybyte::graphics {
 		/// @brief Opacity, initially opaque.
 		double a = 1;
 	};
-} // namespace ladybyte::graphics
+}  // namespace ladybyte::graphics

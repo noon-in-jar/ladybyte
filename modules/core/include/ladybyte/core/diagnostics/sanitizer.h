@@ -16,4 +16,4 @@ namespace ladybyte::core::diagnostics {
 	/// @brief Report enabled instrumentation, including hardware address
 	/// checking.
 	[[nodiscard]] LADYBYTE_CORE_API SanitizerInfo sanitizerInfo() noexcept;
-} // namespace ladybyte::core::diagnostics
+}  // namespace ladybyte::core::diagnostics

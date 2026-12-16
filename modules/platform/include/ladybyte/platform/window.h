@@ -1,13 +1,13 @@
 /// @file
 /// @brief Window creation and backend capabilities.
 #pragma once
+#include <ladybyte/core/types.h>
+#include <ladybyte/graphics/pixel_buffer.h>
 #include <ladybyte/platform/context.h>
+#include <ladybyte/platform/events.h>
 
 #include <bit>
 #include <functional>
-#include <ladybyte/core/types.h>
-#include <ladybyte/graphics/pixel_buffer.h>
-#include <ladybyte/platform/events.h>
 #include <memory>
 #include <span>
 #include <string>
@@ -63,32 +63,27 @@ namespace ladybyte::platform {
 		[[nodiscard]] graphics::PixelBuffer pixel_buffer() const noexcept {
 			const auto packed = format == PixelFormat::argb32Premultiplied;
 			const auto storage =
-				packed ? (std::endian::native == std::endian::little
-							  ? graphics::PixelFormat::BGRA8
-							  : graphics::PixelFormat::ARGB8)
-					   : graphics::PixelFormat::RGBA8;
+			    packed ? (std::endian::native == std::endian::little ? graphics::PixelFormat::BGRA8
+				                                                     : graphics::PixelFormat::ARGB8)
+				       : graphics::PixelFormat::RGBA8;
 			return {{static_cast<std::uint32_t>(width),
-					 static_cast<std::uint32_t>(height),
-					 static_cast<std::size_t>(stride), storage,
-					 graphics::ColorSpace::Unknown,
-					 packed ? graphics::AlphaMode::Premultiplied
-							: graphics::AlphaMode::Straight,
-					 graphics::Origin::TopLeft},
-					bytes};
+			         static_cast<std::uint32_t>(height),
+			         static_cast<std::size_t>(stride),
+			         storage,
+			         graphics::ColorSpace::Unknown,
+			         packed ? graphics::AlphaMode::Premultiplied : graphics::AlphaMode::Straight,
+			         graphics::Origin::TopLeft},
+			        bytes};
 		}
 
 		/// @brief Check format, row size, capacity and positive dimensions up
 		/// to 32767 per axis. The full padded buffer must fit within 256 MiB.
 		/// @return True when the view satisfies the presentation layout limits.
 		bool valid() const noexcept {
-			return (format == PixelFormat::argb32Premultiplied ||
-					format == PixelFormat::rgba8) &&
-				   width > 0 && height > 0 && width <= 32767 &&
-				   height <= 32767 && stride > 0 &&
-				   stride <= 268435456 / height &&
-				   bytes.size() >= core::Size(stride) * height &&
-				   pixel_buffer().validate() ==
-					   graphics::PixelBufferError::Valid;
+			return (format == PixelFormat::argb32Premultiplied || format == PixelFormat::rgba8) &&
+			       width > 0 && height > 0 && width <= 32767 && height <= 32767 && stride > 0 &&
+			       stride <= 268435456 / height && bytes.size() >= core::Size(stride) * height &&
+			       pixel_buffer().validate() == graphics::PixelBufferError::Valid;
 		}
 	};
 
@@ -154,11 +149,11 @@ namespace ladybyte::platform {
 		/// Explicit selection disables fallback.
 		WindowBackend backend = WindowBackend::Auto;
 		/// Android ANativeWindow* or bridged iOS UIWindowScene*.
-		void *host = nullptr;
+		void* host = nullptr;
 		/// CSS selector for an existing browser canvas.
 		std::string canvas = "#canvas";
 		/// Optional exclusive NativeActivity integration, supplied at creation.
-		void *activity = nullptr;
+		void* activity = nullptr;
 		/// Request relative mouse counts in addition to absolute motion.
 		bool rawMouse = false;
 		/// Browser actions requested inside the next pointer-down callback.
@@ -276,81 +271,97 @@ namespace ladybyte::platform {
 
 		/// @brief Apply one already-routed window event to this snapshot.
 		/// @param event Event whose window identity was resolved by the caller.
-		void apply(const Event &event) noexcept;
+		void apply(const Event& event) noexcept;
 
 		/// @return The current value of the focused flag.
 		bool is_focused() const noexcept {
 			return focused;
 		}
+
 		/// @return The current value of the surface flag.
 		bool is_surface_available() const noexcept {
 			return surface;
 		}
+
 		/// @return The current value of the minimized flag.
 		bool is_minimized() const noexcept {
 			return minimized;
 		}
+
 		/// @return The current value of the maximized flag.
 		bool is_maximized() const noexcept {
 			return maximized;
 		}
+
 		/// @return True when visible, in the foreground and outside the
 		/// minimized state.
 		bool is_visible() const noexcept {
 			return visible && foreground && !minimized;
 		}
+
 		/// @return The current value of the fullscreen flag.
 		bool is_fullscreen() const noexcept {
 			return fullscreen;
 		}
+
 		/// @return The current value of the resizable flag.
 		bool is_resizable() const noexcept {
 			return resizable;
 		}
+
 		/// @brief Compatibility spelling of is_resizable().
 		/// @return The current value of the resizable flag.
 		bool is_resizeable() const noexcept {
 			return is_resizable();
 		}
+
 		/// @return The current value of the decorated flag.
 		bool is_decorated() const noexcept {
 			return decorated;
 		}
+
 		/// @return The current value of the occluded flag.
 		bool is_occluded() const noexcept {
 			return occluded;
 		}
+
 		/// @return The current value of the alwaysOnTop flag.
 		bool is_always_on_top() const noexcept {
 			return alwaysOnTop;
 		}
+
 		/// @brief Compatibility spelling of is_always_on_top().
 		/// @return The current value of the alwaysOnTop flag.
 		bool is_alwaysOnTop() const noexcept {
 			return is_always_on_top();
 		}
+
 		/// @return The current value of the hovered flag.
 		bool is_hovered() const noexcept {
 			return hovered;
 		}
+
 		/// @return The current value of the active flag.
 		bool is_active() const noexcept {
 			return active;
 		}
+
 		/// @return The current value of the modal flag.
 		bool is_modal() const noexcept {
 			return modal;
 		}
+
 		/// @return The current value of the closeRequested flag.
 		bool is_close_requested() const noexcept {
 			return closeRequested;
 		}
+
 		/// @return The current value of the transparent flag.
 		bool is_transparent() const noexcept {
 			return transparent;
 		}
 
-	  private:
+	private:
 		// Retain the last seen identity after retirement to reject delayed
 		// events.
 		SurfaceId lastSurface_{};
@@ -358,10 +369,10 @@ namespace ladybyte::platform {
 
 	/// @brief Owns a window. Create, poll and destroy on the main thread.
 	class Window final {
-	  public:
+	public:
 		/// @brief Construct a closed window on the main thread.
 		/// @param context Borrowed platform session that outlives the window.
-		explicit Window(Context &context);
+		explicit Window(Context& context);
 		/// @brief Submit a top-down frame. The caller may reuse the storage
 		/// after return.
 		/// @param frame Borrowed top-down pixel data.
@@ -374,61 +385,73 @@ namespace ladybyte::platform {
 		/// @return True when the backend accepted the command.
 		/// @param action Command to send to the current backend.
 		bool perform(WindowAction action);
+
 		/// @brief Show the window.
 		/// @return Whether the backend accepted the command.
 		bool show() {
 			return perform(WindowAction::show);
 		}
+
 		/// @brief Hide the window.
 		/// @return Whether the backend accepted the command.
 		bool hide() {
 			return perform(WindowAction::hide);
 		}
+
 		/// @brief Request a fullscreen transition.
 		/// @return Whether the backend accepted the command.
 		bool fullscreen() {
 			return perform(WindowAction::fullscreen);
 		}
+
 		/// @brief Toggle native resizing where supported.
 		/// @return Whether the backend accepted the command.
 		bool resizable() {
 			return perform(WindowAction::resizable);
 		}
+
 		/// @brief Toggle native window decorations where supported.
 		/// @return Whether the backend accepted the command.
 		bool decorated() {
 			return perform(WindowAction::decorated);
 		}
+
 		/// @brief Request a change to the topmost window level.
 		/// @return Whether the backend accepted the command.
 		bool alwaysOnTop() {
 			return perform(WindowAction::alwaysOnTop);
 		}
+
 		/// @brief Request a change to native window transparency.
 		/// @return Whether the backend accepted the command.
 		bool transparent() {
 			return perform(WindowAction::transparent);
 		}
+
 		/// @brief Request that the native host minimize the window.
 		/// @return Whether the backend accepted the command.
 		bool minimize() {
 			return perform(WindowAction::minimize);
 		}
+
 		/// @brief Request that the native host maximize the window.
 		/// @return Whether the backend accepted the command.
 		bool maximize() {
 			return perform(WindowAction::maximize);
 		}
+
 		/// @brief Request restoration from a minimized or maximized state.
 		/// @return Whether the backend accepted the command.
 		bool restore() {
 			return perform(WindowAction::restore);
 		}
+
 		/// @brief Request foreground activation.
 		/// @return Whether the backend accepted the command.
 		bool activate() {
 			return perform(WindowAction::activate);
 		}
+
 		/// @brief Borrow the last headless frame until the next presentation or
 		/// close.
 		/// @return An empty view on other backends or before the first frame.
@@ -436,9 +459,9 @@ namespace ladybyte::platform {
 		/// @brief Release any remaining native surface on the main thread.
 		~Window();
 		/// @brief Native window ownership cannot be copied.
-		Window(const Window &) = delete;
+		Window(const Window&) = delete;
 		/// @brief Window handles cannot be reassigned.
-		Window &operator=(const Window &) = delete;
+		Window& operator=(const Window&) = delete;
 
 		/// @brief Create or attach a surface to the Context event stream.
 		/// @details Native close requests can be resolved through
@@ -446,7 +469,7 @@ namespace ladybyte::platform {
 		/// @param config Settings copied or consumed during this call.
 		/// @return False for invalid settings, an occupied window or
 		/// unavailable backend.
-		[[nodiscard]] bool open(const WindowConfig &config = {});
+		[[nodiscard]] bool open(const WindowConfig& config = {});
 
 		/// @brief Pump the Context for legacy standalone callers.
 		/// @details This helper accepts a pending close on this window when
@@ -472,7 +495,7 @@ namespace ladybyte::platform {
 		/// @param sink Borrowed queue receiving native and window lifetime
 		/// events.
 		/// @return True if the window opened and attached to the queue.
-		[[nodiscard]] bool open(const WindowConfig &config, EventQueue &sink);
+		[[nodiscard]] bool open(const WindowConfig& config, EventQueue& sink);
 		/// @brief Query currently available features.
 		/// @return Live capability flags, or empty flags for a closed window.
 		PlatformCapabilities features() const;
@@ -493,6 +516,7 @@ namespace ladybyte::platform {
 		/// @return The open window's identity, or an invalid identity after
 		/// close.
 		[[nodiscard]] WindowId id() const noexcept;
+
 		/// @brief Return the surface identity from the last consumed Context
 		/// event. External queue consumers can read the ID from each lifecycle
 		/// event or query Context::findSurfaceWindow for immediate
@@ -501,27 +525,29 @@ namespace ladybyte::platform {
 		[[nodiscard]] SurfaceId surfaceId() const noexcept {
 			return state_.surfaceIdentity;
 		}
+
 		/// @brief Report whether the dispatched state has a presentation
 		/// surface.
 		/// @return True when the dispatched snapshot has a surface.
 		[[nodiscard]] bool hasSurface() const noexcept {
 			return state_.surface;
 		}
+
 		/// @return State consumed through Context. Query on the event thread.
-		[[nodiscard]] const WindowState &state() const noexcept {
+		[[nodiscard]] const WindowState& state() const noexcept {
 			return state_;
 		}
 
-	  private:
+	private:
 		friend class Context;
 		friend class EventWaiter;
-		bool					openSurface(const WindowConfig &config);
-		WindowId				registration_{};
-		WindowState				state_;
-		Context				   &context_;
+		bool openSurface(const WindowConfig& config);
+		WindowId registration_{};
+		WindowState state_;
+		Context& context_;
 		detail::ContextBorrower borrower_{context_};
-		bool					create(const WindowConfig &config);
+		bool create(const WindowConfig& config);
 		std::unique_ptr<detail::Surface> surface_;
 	};
 
-} // namespace ladybyte::platform
+}  // namespace ladybyte::platform

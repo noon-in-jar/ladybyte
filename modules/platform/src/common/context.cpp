@@ -1,9 +1,11 @@
-#include <cstdlib>
-#include <detail/event_runtime.h>
-#include <detail/linux/connection.h>
 #include <ladybyte/core/assert.h>
 #include <ladybyte/core/io/logging/logger.h>
 #include <ladybyte/platform/context.h>
+
+#include <cstdlib>
+
+#include <detail/event_runtime.h>
+#include <detail/linux/connection.h>
 
 #if defined(__APPLE__)
 #include <pthread.h>
@@ -18,7 +20,7 @@ namespace ladybyte::platform {
 		// Reserve the process slot through startup and shutdown. Backend
 		// resources and thread ownership live in the context itself.
 		constinit std::atomic_flag active;
-	}
+	}  // namespace
 
 	namespace detail {
 #if defined(LADYBYTE_MACOS) || defined(LADYBYTE_WINDOWS)
@@ -26,15 +28,17 @@ namespace ladybyte::platform {
 #else
 		// Linux display connections are optional. Hosted services
 		// are supplied by the host.
-		bool initializeBackend() noexcept { return true; }
+		bool initializeBackend() noexcept {
+			return true;
+		}
 #endif
 #ifdef LADYBYTE_WINDOWS
 		void shutdownBackend() noexcept;
 #endif
-	}
+	}  // namespace detail
 
-	detail::ContextBorrower::ContextBorrower(Context &context) noexcept :
-		context(context) {
+	detail::ContextBorrower::ContextBorrower(Context& context) noexcept
+	    : context(context) {
 		context.borrowers.fetch_add(1, std::memory_order_relaxed);
 	}
 
@@ -45,44 +49,51 @@ namespace ladybyte::platform {
 	Context::Context() noexcept {
 		using namespace core::io::logging;
 		if (!is_main_thread()) {
-			getLogger("Ladybyte").log(LogLevel::Error,
-				"Platform context initialization requires the main thread");
+			getLogger("Ladybyte")
+			    .log(LogLevel::Error, "Platform context initialization requires the main thread");
 			return;
 		}
 		if (active.test_and_set(std::memory_order_acquire)) {
-			getLogger("Ladybyte").log(LogLevel::Error,
-				"Platform context initialization failed: another context is active");
+			getLogger("Ladybyte")
+			    .log(LogLevel::Error,
+				     "Platform context initialization failed: another context is active");
 			return;
 		}
 		initialized = detail::initializeBackend();
 		if (!initialized) {
 			active.clear(std::memory_order_release);
-			getLogger("Ladybyte").log(LogLevel::Error,
-				"Platform context initialization failed: native backend startup failed");
+			getLogger("Ladybyte")
+			    .log(LogLevel::Error,
+				     "Platform context initialization failed: native backend startup failed");
 			return;
 		}
 		try {
-			events_			= std::make_unique<EventRuntime>();
+			events_ = std::make_unique<EventRuntime>();
 			events_->waiter = detail::createWaiter();
 			events_->queue.setWakeTarget(events_->waiter);
 #ifdef LADYBYTE_MACOS
-			events_->nativeEvents =
-				detail::installDesktopEvents(events_->queue, [this] {
-					notifyDisplayConfigurationChanged();
-				}, events_->monitorHotplugObserver);
+			events_->nativeEvents = detail::installDesktopEvents(
+			    events_->queue,
+			    [this] {
+				    notifyDisplayConfigurationChanged();
+			    },
+			    events_->monitorHotplugObserver);
 #endif
 #ifdef LADYBYTE_WINDOWS
-			events_->nativeEvents = detail::installDisplayNotifications([this] {
-				notifyDisplayConfigurationChanged();
-			}, events_->monitorHotplugObserver);
+			events_->nativeEvents = detail::installDisplayNotifications(
+			    [this] {
+				    notifyDisplayConfigurationChanged();
+			    },
+			    events_->monitorHotplugObserver);
 #endif
 #ifdef LADYBYTE_IOS
-			events_->nativeEvents =
-				detail::installHostedDisplayNotifications([this] {
-					notifyDisplayConfigurationChanged();
-				}, events_->monitorHotplugObserver);
+			events_->nativeEvents = detail::installHostedDisplayNotifications(
+			    [this] {
+				    notifyDisplayConfigurationChanged();
+			    },
+			    events_->monitorHotplugObserver);
 #endif
-		} catch (const std::bad_alloc &) {
+		} catch (const std::bad_alloc&) {
 			events_.reset();
 #ifdef LADYBYTE_WINDOWS
 			detail::shutdownBackend();
@@ -102,12 +113,14 @@ namespace ladybyte::platform {
 		// A missing display must still permit use of the in-memory backend.
 #ifdef LADYBYTE_WAYLAND
 		if (std::getenv("WAYLAND_SOCKET") || std::getenv("WAYLAND_DISPLAY") ||
-			std::getenv("XDG_RUNTIME_DIR"))
+		    std::getenv("XDG_RUNTIME_DIR")) {
 			connect_wayland();
+		}
 #endif
 #ifdef LADYBYTE_X11
-		if (const auto *display = std::getenv("DISPLAY"); display && *display)
+		if (const auto* display = std::getenv("DISPLAY"); display && *display) {
 			connect_x11();
+		}
 #endif
 		(void)refreshDisplayAuthority();
 		refresh_capabilities();
@@ -115,45 +128,55 @@ namespace ladybyte::platform {
 
 #ifdef LADYBYTE_WAYLAND
 	void Context::connect_wayland() noexcept {
-		if (wayland)
-			return;
-		try {
-			wayland = detail::connectWayland();
-			if (wayland)
-				wayland->observe(*this);
-		} catch (const std::bad_alloc &) {
+		if (wayland) {
 			return;
 		}
-		if (wayland)
+		try {
+			wayland = detail::connectWayland();
+			if (wayland) {
+				wayland->observe(*this);
+			}
+		} catch (const std::bad_alloc&) {
+			return;
+		}
+		if (wayland) {
 			refresh_capabilities();
+		}
 	}
 #endif
 
 #ifdef LADYBYTE_X11
 	void Context::connect_x11() noexcept {
-		if (x11)
-			return;
-		try {
-			x11 = detail::connectX11();
-			if (x11)
-				x11->observe(*this);
-		} catch (const std::bad_alloc &) {
+		if (x11) {
 			return;
 		}
-		if (x11)
+		try {
+			x11 = detail::connectX11();
+			if (x11) {
+				x11->observe(*this);
+			}
+		} catch (const std::bad_alloc&) {
+			return;
+		}
+		if (x11) {
 			refresh_capabilities();
+		}
 	}
 #endif
 
 	Context::~Context() noexcept {
-		if (borrowers.load(std::memory_order_acquire) != 0)
+		if (borrowers.load(std::memory_order_acquire) != 0) {
 			core::diagnostics::panic("Platform context destroyed with live borrowers");
-		if (!initialized)
+		}
+		if (!initialized) {
 			return;
-		if (!is_main_thread())
+		}
+		if (!is_main_thread()) {
 			core::diagnostics::panic("Platform context destroyed off its main thread");
-		if (resources)
+		}
+		if (resources) {
 			core::diagnostics::panic("Platform context destroyed with live native resources");
+		}
 		events_->nativeEvents.reset();
 #ifdef LADYBYTE_WINDOWS
 		detail::shutdownBackend();
@@ -177,4 +200,4 @@ namespace ladybyte::platform {
 		return owner == std::this_thread::get_id();
 #endif
 	}
-}
+}  // namespace ladybyte::platform

@@ -2,6 +2,7 @@
 
 #include <ladybyte/core/export.h>
 #include <ladybyte/core/io/logging/log_level.h>
+
 #include <string>
 
 namespace ladybyte::core::io::logging {
@@ -18,4 +19,4 @@ namespace ladybyte::core::io::logging {
 		/// Include the calling file name and line number in each entry.
 		bool showSource = false;
 	};
-} // namespace ladybyte::core::io::logging
+}  // namespace ladybyte::core::io::logging

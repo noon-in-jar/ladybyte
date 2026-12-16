@@ -1,5 +1,6 @@
-#include <atomic>
 #include <ladybyte/core/diagnostics/profiler.h>
+
+#include <atomic>
 #include <mutex>
 
 namespace ladybyte::core::diagnostics {
@@ -7,23 +8,23 @@ namespace ladybyte::core::diagnostics {
 #if LADYBYTE_ENABLE_PROFILING
 		struct Registration {
 			ProfileSink sink{};
-			void	   *context{};
+			void* context{};
 		};
 
-		constinit std::mutex	   registrationMutex;
-		constinit Registration	   registration;
+		constinit std::mutex registrationMutex;
+		constinit Registration registration;
 		constinit std::atomic_bool enabled{false};
 #endif
-	} // namespace
+	}  // namespace
 
-	void setProfileSink(ProfileSink sink, void *context) noexcept {
+	void setProfileSink(ProfileSink sink, void* context) noexcept {
 #if LADYBYTE_ENABLE_PROFILING
 		std::lock_guard lock(registrationMutex);
 		registration = {sink, context};
 		enabled.store(sink != nullptr);
 #else
-		(void) sink;
-		(void) context;
+		(void)sink;
+		(void)context;
 #endif
 	}
 
@@ -35,20 +36,22 @@ namespace ladybyte::core::diagnostics {
 #endif
 	}
 
-	ProfileScope::ProfileScope(std::string_view name) noexcept :
-		name(name), active(profilingEnabled()) {
-		if (active)
+	ProfileScope::ProfileScope(std::string_view name) noexcept
+	    : name(name),
+	      active(profilingEnabled()) {
+		if (active) {
 			start = time::now();
+		}
 	}
 
 	ProfileScope::~ProfileScope() noexcept {
 #if LADYBYTE_ENABLE_PROFILING
 		thread_local bool reporting = false;
-		if (!active || reporting)
+		if (!active || reporting) {
 			return;
+		}
 
-		const auto duration =
-			std::chrono::duration_cast<time::Nanoseconds>(time::now() - start);
+		const auto duration = std::chrono::duration_cast<time::Nanoseconds>(time::now() - start);
 		Registration current;
 		{
 			std::lock_guard lock(registrationMutex);
@@ -56,10 +59,9 @@ namespace ladybyte::core::diagnostics {
 		}
 		if (current.sink) {
 			reporting = true;
-			current.sink({name, start, duration, std::this_thread::get_id()},
-						 current.context);
+			current.sink({name, start, duration, std::this_thread::get_id()}, current.context);
 			reporting = false;
 		}
 #endif
 	}
-} // namespace ladybyte::core::diagnostics
+}  // namespace ladybyte::core::diagnostics

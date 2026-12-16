@@ -2,15 +2,16 @@
 /// @brief Runtime identities for platform resources.
 #pragma once
 
+#include <ladybyte/core/types.h>
+
 #include <compare>
 #include <functional>
-#include <ladybyte/core/types.h>
 
 namespace ladybyte::platform {
 	/// @brief A typed runtime identity with zero reserved for the invalid
 	/// value.
 	/// @tparam Tag Distinct marker for the resource domain.
-	template<typename Tag>
+	template <typename Tag>
 	struct ResourceId {
 		/// @brief Unsigned storage type for the identity.
 		using ValueType = core::u64;
@@ -24,14 +25,16 @@ namespace ladybyte::platform {
 		[[nodiscard]] constexpr bool valid() const noexcept {
 			return value != 0;
 		}
+
 		/// @brief Test structural validity.
 		/// @return True when the numeric representation is nonzero.
 		[[nodiscard]] constexpr explicit operator bool() const noexcept {
 			return valid();
 		}
+
 		/// @brief Compare identities of the same type.
 		/// @return The ordering of the numeric identity values.
-		constexpr auto operator<=>(const ResourceId &) const noexcept = default;
+		constexpr auto operator<=>(const ResourceId&) const noexcept = default;
 	};
 
 	/// @brief Logical application window identity.
@@ -48,10 +51,10 @@ namespace ladybyte::platform {
 	using GamepadId = ResourceId<struct GamepadTag>;
 	/// @brief Active touch contact identity.
 	using TouchId = ResourceId<struct TouchTag>;
-} // namespace ladybyte::platform
+}  // namespace ladybyte::platform
 
 /// @brief Standard hashing for typed platform identities.
-template<typename Tag>
+template <typename Tag>
 struct std::hash<ladybyte::platform::ResourceId<Tag>> {
 	/// @brief Hash the identity's numeric value.
 	size_t operator()(ladybyte::platform::ResourceId<Tag> id) const noexcept {

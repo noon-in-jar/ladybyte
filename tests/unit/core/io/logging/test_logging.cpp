@@ -1,22 +1,24 @@
-#include <catch2/catch_test_macros.hpp>
+#include "../../../../test_thread.h"
+
 #include <ladybyte/core/io/logging.h>
 #include <ladybyte/core/io/logging/log_id.h>
 
-#include "../../../../test_thread.h"
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <fstream>
 
+#include <catch2/catch_test_macros.hpp>
+
 using namespace ladybyte::core::io::logging;
 
 struct CountFormats {
-	int &calls;
+	int& calls;
 };
 
-template<>
+template <>
 struct std::formatter<CountFormats> : std::formatter<int> {
-	auto format(CountFormats value, std::format_context &context) const {
+	auto format(CountFormats value, std::format_context& context) const {
 		return std::formatter<int>::format(++value.calls, context);
 	}
 };
@@ -28,11 +30,11 @@ namespace {
 		}
 	};
 
-	std::string readLog(const char *file) {
+	std::string readLog(const char* file) {
 		std::ifstream stream(file);
 		return {std::istreambuf_iterator<char>(stream), {}};
 	}
-} // namespace
+}  // namespace
 
 TEST_CASE("Logging sessions own named handles") {
 	Session cleanup;
@@ -71,17 +73,18 @@ TEST_CASE("Logging sessions own named handles") {
 TEST_CASE("Concurrent shutdown retires handles across restart") {
 	Session cleanup;
 	REQUIRE(initializeLogging({.console = false}));
-	auto			 old = getLogger();
+	auto old = getLogger();
 	std::atomic_bool started{false};
-	TestThread		 writer([&](const std::atomic_bool &stop) {
+	TestThread writer([&](const std::atomic_bool& stop) {
 		while (!stop.load()) {
 			old.info("old session");
 			started = true;
 			getLogger().flush();
 		}
 	});
-	while (!started)
+	while (!started) {
 		std::this_thread::yield();
+	}
 	shutdownLogging();
 	REQUIRE(initializeLogging({.console = false}));
 	REQUIRE_FALSE(old);
@@ -90,10 +93,9 @@ TEST_CASE("Concurrent shutdown retires handles across restart") {
 #endif
 
 #ifndef __EMSCRIPTEN__
-TEST_CASE(
-	"Window diagnostics preserve the full numeric ID without std::format") {
-	Session		cleanup;
-	const char *file = "ladybyte-window-id.log";
+TEST_CASE("Window diagnostics preserve the full numeric ID without std::format") {
+	Session cleanup;
+	const char* file = "ladybyte-window-id.log";
 	std::remove(file);
 	REQUIRE(initializeLogging({.console = false, .file = file}));
 	ladybyte::core::io::logging::logId(LogLevel::Info, "Window ", UINT64_MAX);
@@ -104,16 +106,14 @@ TEST_CASE(
 }
 
 TEST_CASE("Logging filters, formats and flushes to a configured file") {
-	Session		cleanup;
-	const char *file = "ladybyte-output.log";
+	Session cleanup;
+	const char* file = "ladybyte-output.log";
 	std::remove(file);
 	REQUIRE_FALSE(initializeLogging({.console = false, .file = "."}));
 	REQUIRE_FALSE(getLogger());
 	REQUIRE(initializeLogging());
-	auto log = createLogger("Render", {.level	   = LogLevel::Info,
-									   .console	   = false,
-									   .file	   = file,
-									   .showSource = true});
+	auto log = createLogger(
+	    "Render", {.level = LogLevel::Info, .console = false, .file = file, .showSource = true});
 	REQUIRE(log);
 	log.trace("hidden");
 	log.debug("hidden {}", 1);
@@ -138,18 +138,20 @@ TEST_CASE("Logging filters, formats and flushes to a configured file") {
 }
 
 TEST_CASE("Concurrent writers share a logger") {
-	Session		cleanup;
-	const char *file = "ladybyte-workers.log";
+	Session cleanup;
+	const char* file = "ladybyte-workers.log";
 	std::remove(file);
 	REQUIRE(initializeLogging({.console = false, .file = file}));
 	{
 		TestThread workers[4];
-		for (auto &worker: workers)
+		for (auto& worker : workers) {
 			worker = TestThread([] {
 				auto logger = createLogger("Worker");
-				for (int i = 0; i < 100; ++i)
+				for (int i = 0; i < 100; ++i) {
 					logger.info("job {}", i);
+				}
 			});
+		}
 	}
 	shutdownLogging();
 	auto output = readLog(file);

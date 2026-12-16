@@ -1,40 +1,41 @@
-#include <catch2/catch_test_macros.hpp>
 #include <ladybyte/core/diagnostics.h>
+
+#include <catch2/catch_test_macros.hpp>
 
 using namespace ladybyte::core;
 using namespace ladybyte::core::diagnostics;
 
 namespace {
 	struct Observation {
-		bool			  load{};
-		bool			  function{};
-		int				  calls{};
-		time::TimePoint	  start{};
+		bool load{};
+		bool function{};
+		int calls{};
+		time::TimePoint start{};
 		time::Nanoseconds duration{};
-		std::thread::id	  thread;
+		std::thread::id thread;
 	};
 
-	void countEvent(const ProfileEvent &event, void *data) noexcept {
-		auto &seen	  = *static_cast<Observation *>(data);
-		seen.load	  = event.name == "load";
+	void countEvent(const ProfileEvent& event, void* data) noexcept {
+		auto& seen = *static_cast<Observation*>(data);
+		seen.load = event.name == "load";
 		seen.function = event.name == "profiledFunction";
 		++seen.calls;
-		seen.start	  = event.start;
+		seen.start = event.start;
 		seen.duration = event.duration;
-		seen.thread	  = event.thread;
+		seen.thread = event.thread;
 		LADYBYTE_PROFILE_SCOPE("nested callback");
 	}
 
 	void profiledFunction() {
 		LADYBYTE_PROFILE_FUNCTION();
 	}
-} // namespace
+}  // namespace
 
 TEST_CASE("Scope profiling records monotonic timings on the emitting thread") {
 	Observation seen;
 	setProfileSink(countEvent, &seen);
 	const bool enabled = profilingEnabled();
-	const auto before  = time::now();
+	const auto before = time::now();
 	{
 		LADYBYTE_PROFILE_SCOPE("load");
 	}
@@ -57,16 +58,21 @@ TEST_CASE("Scope profiling records monotonic timings on the emitting thread") {
 }
 
 TEST_CASE("Sanitizer metadata includes configured instrumentation") {
-	const auto				   info		  = sanitizerInfo();
+	const auto info = sanitizerInfo();
 	constexpr std::string_view configured = LADYBYTE_TEST_SANITIZERS;
-	if (configured.find("address") != std::string_view::npos)
+	if (configured.find("address") != std::string_view::npos) {
 		REQUIRE(info.address);
-	if (configured.find("thread") != std::string_view::npos)
+	}
+	if (configured.find("thread") != std::string_view::npos) {
 		REQUIRE(info.thread);
-	if (configured.find("undefined") != std::string_view::npos)
+	}
+	if (configured.find("undefined") != std::string_view::npos) {
 		REQUIRE(info.undefinedBehavior);
-	if (configured.find("memory") != std::string_view::npos)
+	}
+	if (configured.find("memory") != std::string_view::npos) {
 		REQUIRE(info.memory);
-	if (configured.find("leak") != std::string_view::npos)
+	}
+	if (configured.find("leak") != std::string_view::npos) {
 		REQUIRE(info.leak);
+	}
 }

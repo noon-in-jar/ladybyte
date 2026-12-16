@@ -2,8 +2,9 @@
 /// @brief Direct, synchronous callbacks with scoped connections.
 #pragma once
 
-#include <functional>
 #include <ladybyte/core/events/detail/callback_list.h>
+
+#include <functional>
 #include <type_traits>
 
 namespace ladybyte::core::events {
@@ -11,25 +12,26 @@ namespace ladybyte::core::events {
 	/// @details Value arguments are copied for each listener. Use references
 	/// for shared arguments. A connection added during emission joins the next
 	/// emit.
-	template<typename... Args>
+	template <typename... Args>
 	class Signal {
 		using Handler = std::function<void(Args...)>;
 		detail::CallbackList<Handler> callbacks;
 
-	  public:
-		template<typename F>
-		[[nodiscard]] Subscription connect(F &&callback) {
+	public:
+		template <typename F>
+		[[nodiscard]] Subscription connect(F&& callback) {
 			Handler handler(std::forward<F>(callback));
-			if (!handler)
+			if (!handler) {
 				return {};
+			}
 			return callbacks.add(std::move(handler));
 		}
 
 		void emit(Args... args) {
-			callbacks.visit([&](const Handler &handler) {
-				handler(static_cast<std::conditional_t<
-							std::is_rvalue_reference_v<Args>, Args, Args &>>(
-					args)...);
+			callbacks.visit([&](const Handler& handler) {
+				handler(
+				    static_cast<std::conditional_t<std::is_rvalue_reference_v<Args>, Args, Args&>>(
+				        args)...);
 				return true;
 			});
 		}
@@ -42,4 +44,4 @@ namespace ladybyte::core::events {
 			return callbacks.empty();
 		}
 	};
-} // namespace ladybyte::core::events
+}  // namespace ladybyte::core::events

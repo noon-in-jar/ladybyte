@@ -1,8 +1,9 @@
+#include <ladybyte/app.h>
 #include <ladybyte/app/dispatcher.h>
 #include <ladybyte/app/events.h>
 #include <ladybyte/app/window.h>
-#include <ladybyte/app.h>
 #include <ladybyte/platform.h>
+
 #include <type_traits>
 
 static_assert(std::is_same_v<ladybyte::app::Window, ladybyte::platform::Window>);
@@ -13,7 +14,8 @@ int main() {
 	ladybyte::platform::Context platform;
 	Application app{platform};
 	if (!app.start() || !app.open({.backend = WindowBackend::Headless}) ||
-		app.publisher()->publish({ApplicationQuitRequested{}}) != Publication::Published)
+	    app.publisher()->publish({ApplicationQuitRequested{}}) != Publication::Published) {
 		return 1;
+	}
 	return app.run(Execution::eventDriven) ? 0 : 2;
 }

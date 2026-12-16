@@ -1,6 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 // X11 defines both names before clients include the graphics headers.
-#define None 0L
+#define None    0L
 #define Success 0
 #include <ladybyte/graphics.h>
 static_assert(None == 0L && Success == 0);
@@ -51,10 +51,10 @@ TEST_CASE("Shared pixel buffers validate stride, capacity and alignment", "[grap
 
 TEST_CASE("Shared pixel origin and alpha describe stored rows", "[graphics]") {
 	const std::array<std::byte, 8> storage{
-		std::byte{10}, {}, {}, std::byte{255},
-		std::byte{20}, {}, {}, std::byte{128}};
-	PixelBuffer pixels{{1, 2, 4, PixelFormat::RGBA8, ColorSpace::SRGB,
-						AlphaMode::Straight, Origin::BottomLeft}, storage};
+	    std::byte{10}, {}, {}, std::byte{255}, std::byte{20}, {}, {}, std::byte{128}};
+	PixelBuffer pixels{
+	    {1, 2, 4, PixelFormat::RGBA8, ColorSpace::SRGB, AlphaMode::Straight, Origin::BottomLeft},
+	    storage};
 	REQUIRE(pixels.validate() == PixelBufferError::Valid);
 	CHECK(pixels.row(0)[0] == std::byte{10});
 	CHECK(pixels.row(1)[0] == std::byte{20});

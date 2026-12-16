@@ -1,8 +1,9 @@
 #pragma once
 
-#include <algorithm>
 #include <ladybyte/core/concurrency/concurrent_queue.h>
 #include <ladybyte/core/concurrency/executor.h>
+
+#include <algorithm>
 #include <limits>
 
 namespace ladybyte::core::concurrency {
@@ -10,13 +11,14 @@ namespace ladybyte::core::concurrency {
 	class ManualExecutor final : public Executor {
 		ConcurrentQueue<Job> jobs;
 
-	  public:
+	public:
 		Result<void> execute(Job job) override {
-			if (!job)
+			if (!job) {
 				return std::unexpected(Error::InvalidJob);
+			}
 			try {
 				jobs.push(std::move(job));
-			} catch (const std::bad_alloc &) {
+			} catch (const std::bad_alloc&) {
 				return std::unexpected(Error::NoMemory);
 			}
 			return {};
@@ -26,8 +28,9 @@ namespace ladybyte::core::concurrency {
 		/// caller.
 		bool runOne() {
 			auto job = jobs.tryPop();
-			if (!job)
+			if (!job) {
 				return false;
+			}
 			(*job)();
 			return true;
 		}
@@ -35,9 +38,10 @@ namespace ladybyte::core::concurrency {
 		/// @brief Execute up to maximum jobs pending when pumping begins.
 		Size runPending(Size maximum = std::numeric_limits<Size>::max()) {
 			const auto limit = std::min(maximum, pendingCount());
-			Size	   count = 0;
-			while (count < limit && runOne())
+			Size count = 0;
+			while (count < limit && runOne()) {
 				++count;
+			}
 			return count;
 		}
 
@@ -45,4 +49,4 @@ namespace ladybyte::core::concurrency {
 			return jobs.size();
 		}
 	};
-} // namespace ladybyte::core::concurrency
+}  // namespace ladybyte::core::concurrency

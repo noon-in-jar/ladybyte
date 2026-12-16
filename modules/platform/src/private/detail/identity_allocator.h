@@ -1,7 +1,8 @@
 #pragma once
 
-#include <atomic>
 #include <ladybyte/platform/identity.h>
+
+#include <atomic>
 #include <limits>
 
 namespace ladybyte::platform::detail {
@@ -10,22 +11,21 @@ namespace ladybyte::platform::detail {
 	class IdentityCounter {
 		std::atomic<core::u64> last_;
 
-	  public:
-		explicit constexpr IdentityCounter(core::u64 last = 0) noexcept :
-			last_(last) {
-		}
+	public:
+		explicit constexpr IdentityCounter(core::u64 last = 0) noexcept
+		    : last_(last) {}
 
 		[[nodiscard]] core::u64 tryAllocate() noexcept {
 			auto last = last_.load(std::memory_order_relaxed);
 			while (last != std::numeric_limits<core::u64>::max()) {
-				if (last_.compare_exchange_weak(last, last + 1,
-												std::memory_order_relaxed))
+				if (last_.compare_exchange_weak(last, last + 1, std::memory_order_relaxed)) {
 					return last + 1;
+				}
 			}
 			return 0;
 		}
 	};
 
-	template<typename Id>
+	template <typename Id>
 	[[nodiscard]] Id allocateIdentity() noexcept;
-} // namespace ladybyte::platform::detail
+}  // namespace ladybyte::platform::detail

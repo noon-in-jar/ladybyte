@@ -3,12 +3,14 @@
 #pragma once
 #include <ladybyte/app/events.h>
 #include <ladybyte/core/types.h>
+
 #include <map>
 #include <set>
+
 namespace ladybyte::app {
 	/// @brief Track held controls and both transition sets within a frame.
 	/// @tparam T Copyable, ordered key or button identity for std::set.
-	template<class T>
+	template <class T>
 	struct Buttons {
 		/// @brief Controls currently held.
 		std::set<T> down;
@@ -18,26 +20,32 @@ namespace ladybyte::app {
 		std::set<T> pressed;
 		/// @brief Controls released during this frame.
 		std::set<T> released;
+
 		/// @brief Save the held set and clear this frame's transition sets.
 		void begin() {
 			previous = down;
 			pressed.clear();
 			released.clear();
 		}
+
 		/// @brief Record a transition only when the control was up.
 		/// @param key Control whose state is changing.
 		void press(T key) {
-			if (down.insert(key).second)
+			if (down.insert(key).second) {
 				pressed.insert(key);
+			}
 		}
+
 		/// @brief Release a held control, preserving any press earlier in this
 		/// frame.
 		/// @param key Control whose state is changing.
 		void release(T key) {
-			if (down.erase(key))
+			if (down.erase(key)) {
 				released.insert(key);
+			}
 		}
 	};
+
 	/// @brief Buttons, modifiers, pointer deltas, scroll totals and active
 	/// contacts.
 	struct InputState {
@@ -64,6 +72,7 @@ namespace ladybyte::app {
 		/// @brief Whether the gamepad is connected.
 		bool connected{};
 	};
+
 	/// @brief Maintain independent state for each window and device pair.
 	class Input {
 		using Target = std::pair<WindowId, DeviceId>;
@@ -72,14 +81,14 @@ namespace ladybyte::app {
 		/// @brief Reset per-frame movement, scroll and transition accumulators.
 		void begin();
 		/// @brief Update state and return synthetic releases for lost input.
-		std::vector<Event> apply(const Event &);
+		std::vector<Event> apply(const Event&);
 
-	  public:
+	public:
 		/// @brief Look up input without creating a device.
 		/// @param window Window identity associated with the events.
 		/// @param device Source identity, defaulting to zero.
 		/// @return Borrowed state or an empty snapshot for unknown targets.
 		/// Re-query after window destruction or shutdown.
-		const InputState &state(WindowId window, DeviceId device = {}) const;
+		const InputState& state(WindowId window, DeviceId device = {}) const;
 	};
-} // namespace ladybyte::app
+}  // namespace ladybyte::app

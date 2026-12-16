@@ -2,6 +2,7 @@
 /// @brief Internal memory diagnostics for instrumented builds.
 #pragma once
 #include <ladybyte/core/types.h>
+
 #include <cstddef>
 #ifndef __has_feature
 #define __has_feature(x) 0
@@ -18,7 +19,7 @@
 
 namespace ladybyte::core::memory {
 	/// @brief Mark the next n bytes at p inaccessible to supported diagnostics.
-	inline void invalidate(void *p, Size n) {
+	inline void invalidate(void* p, Size n) {
 #if __has_feature(address_sanitizer) || defined(__SANITIZE_ADDRESS__)
 		__asan_poison_memory_region(p, n);
 #endif
@@ -28,24 +29,24 @@ namespace ladybyte::core::memory {
 #ifdef LADYBYTE_VALGRIND
 		VALGRIND_MAKE_MEM_NOACCESS(p, n);
 #endif
-		(void) p;
-		(void) n;
+		(void)p;
+		(void)n;
 	}
 
 	/// @brief Restore addressability without promising initialized contents.
-	inline void expose(void *p, Size n) {
+	inline void expose(void* p, Size n) {
 #if __has_feature(address_sanitizer) || defined(__SANITIZE_ADDRESS__)
 		__asan_unpoison_memory_region(p, n);
 #endif
 #ifdef LADYBYTE_VALGRIND
 		VALGRIND_MAKE_MEM_UNDEFINED(p, n);
 #endif
-		(void) p;
-		(void) n;
+		(void)p;
+		(void)n;
 	}
 
 	/// @brief Mark the next n bytes at p accessible and initialized.
-	inline void known(void *p, Size n) {
+	inline void known(void* p, Size n) {
 		expose(p, n);
 #if __has_feature(memory_sanitizer)
 		__msan_unpoison(p, n);
@@ -56,10 +57,10 @@ namespace ladybyte::core::memory {
 	}
 
 	/// @brief Expose a new allocation and mark its contents uninitialized.
-	inline void fresh(void *p, Size n) {
+	inline void fresh(void* p, Size n) {
 		expose(p, n);
 #if __has_feature(memory_sanitizer)
 		__msan_allocated_memory(p, n);
 #endif
 	}
-} // namespace ladybyte::core::memory
+}  // namespace ladybyte::core::memory

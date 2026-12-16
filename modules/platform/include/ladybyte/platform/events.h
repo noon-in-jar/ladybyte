@@ -1,11 +1,10 @@
 /// @file
 /// @brief Native window, input and application events.
 #pragma once
+#include <ladybyte/core/events/event_queue.h>
+#include <ladybyte/graphics/geometry.h>
 #include <ladybyte/platform/identity.h>
 
-#include <ladybyte/graphics/geometry.h>
-
-#include <ladybyte/core/events/event_queue.h>
 #include <string>
 #include <vector>
 
@@ -67,7 +66,7 @@ namespace ladybyte::platform {
 		Pixels,
 		// Transitional spellings.
 		/// @brief Compatibility spelling of Lines.
-		lines  = Lines,
+		lines = Lines,
 		/// @brief Compatibility spelling of Pixels.
 		pixels = Pixels,
 	};
@@ -86,13 +85,13 @@ namespace ladybyte::platform {
 		Forward,
 		// Transitional spellings.
 		/// @brief Compatibility spelling of Left.
-		left	= Left,
+		left = Left,
 		/// @brief Compatibility spelling of Middle.
-		middle	= Middle,
+		middle = Middle,
 		/// @brief Compatibility spelling of Right.
-		right	= Right,
+		right = Right,
 		/// @brief Compatibility spelling of Back.
-		back	= Back,
+		back = Back,
 		/// @brief Compatibility spelling of Forward.
 		forward = Forward,
 	};
@@ -109,13 +108,13 @@ namespace ladybyte::platform {
 		Super = 8,
 		// Transitional spellings.
 		/// @brief Compatibility spelling of Shift.
-		shift	= Shift,
+		shift = Shift,
 		/// @brief Compatibility spelling of Control.
 		control = Control,
 		/// @brief Compatibility spelling of Alt.
-		alt		= Alt,
+		alt = Alt,
 		/// @brief Compatibility spelling of Super.
-		super	= Super,
+		super = Super,
 	};
 
 	/// @brief Analog gamepad control reported by GamepadAxisChanged.
@@ -134,15 +133,15 @@ namespace ladybyte::platform {
 		RightTrigger,
 		// Transitional spellings.
 		/// @brief Compatibility spelling of LeftX.
-		leftX		 = LeftX,
+		leftX = LeftX,
 		/// @brief Compatibility spelling of LeftY.
-		leftY		 = LeftY,
+		leftY = LeftY,
 		/// @brief Compatibility spelling of RightX.
-		rightX		 = RightX,
+		rightX = RightX,
 		/// @brief Compatibility spelling of RightY.
-		rightY		 = RightY,
+		rightY = RightY,
 		/// @brief Compatibility spelling of LeftTrigger.
-		leftTrigger	 = LeftTrigger,
+		leftTrigger = LeftTrigger,
 		/// @brief Compatibility spelling of RightTrigger.
 		rightTrigger = RightTrigger,
 	};
@@ -210,16 +209,19 @@ namespace ladybyte::platform {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+
 	/// @brief The window entered its maximized state.
 	struct WindowMaximized {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+
 	/// @brief The window returned to its normal state.
 	struct WindowRestored {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Window;
 	};
+
 	/// @brief The ratio between physical pixels and logical units changed.
 	struct WindowScaleChanged {
 		/// @brief Routing group used by category filters.
@@ -227,6 +229,7 @@ namespace ladybyte::platform {
 		/// @brief New number of pixels per logical unit.
 		f64 scale{1};
 	};
+
 	/// @brief A partial update from the window system. Empty fields leave the
 	/// last observation intact.
 	struct WindowPropertiesChanged {
@@ -255,6 +258,7 @@ namespace ladybyte::platform {
 		/// @brief Insets in logical client units.
 		std::optional<Insets> safeArea;
 	};
+
 	/// @brief The drawable pixel dimensions changed independently of logical
 	/// size.
 	struct FramebufferResized {
@@ -265,6 +269,7 @@ namespace ladybyte::platform {
 		/// @brief Drawable height in pixels.
 		int height{};
 	};
+
 	/// @brief A keyboard key transitioned to down.
 	struct KeyPressed {
 		/// @brief Routing group used by category filters.
@@ -276,6 +281,7 @@ namespace ladybyte::platform {
 		/// @brief Active Modifier bits.
 		unsigned modifiers{};
 	};
+
 	/// @brief A keyboard key transitioned to up.
 	struct KeyReleased {
 		/// @brief Routing group used by category filters.
@@ -287,6 +293,7 @@ namespace ladybyte::platform {
 		/// @brief Active Modifier bits.
 		unsigned modifiers{};
 	};
+
 	/// @brief A held key generated an auto-repeat sample.
 	struct KeyRepeated {
 		/// @brief Routing group used by category filters.
@@ -298,11 +305,13 @@ namespace ladybyte::platform {
 		/// @brief Active Modifier bits.
 		unsigned modifiers{};
 	};
+
 	/// @brief The mapping between physical and logical keys changed.
 	struct KeyboardLayoutChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Keyboard;
 	};
+
 	/// @brief A mouse button transitioned to down.
 	struct MouseButtonPressed {
 		/// @brief Routing group used by category filters.
@@ -312,6 +321,7 @@ namespace ladybyte::platform {
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
+
 	/// @brief A mouse button transitioned to up.
 	struct MouseButtonReleased {
 		/// @brief Routing group used by category filters.
@@ -321,6 +331,7 @@ namespace ladybyte::platform {
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
+
 	/// @brief Absolute pointer motion or a relative motion sample.
 	struct MouseMoved {
 		/// @brief Routing group used by category filters.
@@ -332,6 +343,7 @@ namespace ladybyte::platform {
 		/// @brief True for relative motion without a new absolute position.
 		bool relative{};
 	};
+
 	/// @brief Scroll distance along the horizontal and vertical axes.
 	struct MouseScrolled {
 		/// @brief Routing group used by category filters.
@@ -341,21 +353,25 @@ namespace ladybyte::platform {
 		/// @brief Unit used for both scroll distances.
 		ScrollUnit unit{};
 	};
+
 	/// @brief The pointer entered the client area.
 	struct MouseEntered {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+
 	/// @brief The pointer left the client area.
 	struct MouseLeft {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+
 	/// @brief Native mouse capture ended. Cancel any pending mouse action.
 	struct MouseCaptureLost {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+
 	/// @brief A new touch contact began.
 	struct TouchStarted {
 		/// @brief Routing group used by category filters.
@@ -365,6 +381,7 @@ namespace ladybyte::platform {
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
+
 	/// @brief An active contact changed position.
 	struct TouchMoved {
 		/// @brief Routing group used by category filters.
@@ -374,6 +391,7 @@ namespace ladybyte::platform {
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
+
 	/// @brief A contact ended normally.
 	struct TouchEnded {
 		/// @brief Routing group used by category filters.
@@ -383,6 +401,7 @@ namespace ladybyte::platform {
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
+
 	/// @brief A contact ended without completing its gesture.
 	struct TouchCancelled {
 		/// @brief Routing group used by category filters.
@@ -392,16 +411,19 @@ namespace ladybyte::platform {
 		/// @brief Contact or pointer position in logical client units.
 		Point position{};
 	};
+
 	/// @brief A gamepad became available on the event device.
 	struct GamepadConnected {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Gamepad;
 	};
+
 	/// @brief A gamepad disconnected and its held inputs must be released.
 	struct GamepadDisconnected {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Gamepad;
 	};
+
 	/// @brief A gamepad button was pressed.
 	struct GamepadButtonPressed {
 		/// @brief Routing group used by category filters.
@@ -409,6 +431,7 @@ namespace ladybyte::platform {
 		/// @brief Controller button identifier.
 		unsigned button{};
 	};
+
 	/// @brief A gamepad button was released.
 	struct GamepadButtonReleased {
 		/// @brief Routing group used by category filters.
@@ -416,6 +439,7 @@ namespace ladybyte::platform {
 		/// @brief Controller button identifier.
 		unsigned button{};
 	};
+
 	/// @brief A gamepad analog control changed.
 	struct GamepadAxisChanged {
 		/// @brief Routing group used by category filters.
@@ -425,6 +449,7 @@ namespace ladybyte::platform {
 		/// @brief Latest analog reading from the device.
 		f32 value{};
 	};
+
 	/// @brief Text committed by a keyboard or input method.
 	struct TextInput {
 		/// @brief Routing group used by category filters.
@@ -432,11 +457,13 @@ namespace ladybyte::platform {
 		/// @brief Committed UTF-8 string.
 		std::string text;
 	};
+
 	/// @brief An input method began composing text.
 	struct TextCompositionStarted {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
 	};
+
 	/// @brief The current composition changed before commit.
 	struct TextCompositionUpdated {
 		/// @brief Routing group used by category filters.
@@ -444,51 +471,61 @@ namespace ladybyte::platform {
 		/// @brief Provisional UTF-8 text.
 		std::string text;
 	};
+
 	/// @brief Text composition finished.
 	struct TextCompositionEnded {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
 	};
+
 	/// @brief The input method discarded its composition.
 	struct TextCompositionCancelled {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Text;
 	};
+
 	/// @brief Application initialization completed and updates can begin.
 	struct ApplicationStarted {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief Request an orderly application shutdown.
 	struct ApplicationQuitRequested {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief The application became active.
 	struct ApplicationActivated {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief The application lost activation.
 	struct ApplicationDeactivated {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief The application paused regular updates.
 	struct ApplicationSuspended {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief Regular updates resumed after suspension.
 	struct ApplicationResumed {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief The application moved into the background.
 	struct ApplicationEnteredBackground {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief The application returned to the foreground.
 	struct ApplicationEnteredForeground {
 		/// @brief Routing group used by category filters.
@@ -496,10 +533,11 @@ namespace ladybyte::platform {
 	};
 	/// @brief Severity supplied by a native memory-pressure source.
 	enum class MemoryPressureLevel : core::u8 {
-		Unknown,  ///< The host supplied no severity.
-		Warning,  ///< The host asks applications to reduce cached memory.
-		Critical, ///< The host reported critical memory pressure.
+		Unknown,   ///< The host supplied no severity.
+		Warning,   ///< The host asks applications to reduce cached memory.
+		Critical,  ///< The host reported critical memory pressure.
 	};
+
 	/// @brief The host requested that applications reduce memory use.
 	struct ApplicationLowMemory {
 		/// @brief Routing group used by category filters.
@@ -507,6 +545,7 @@ namespace ladybyte::platform {
 		/// @brief Memory pressure level reported by the host.
 		MemoryPressureLevel level{};
 	};
+
 	/// @brief A presentation surface became available for a window.
 	struct SurfaceCreated {
 		/// @brief Routing group used by category filters.
@@ -514,6 +553,7 @@ namespace ladybyte::platform {
 		/// @brief Identity of this presentation instance.
 		SurfaceId surface{};
 	};
+
 	/// @brief A window lost its presentation surface and may later regain it.
 	struct SurfaceDestroyed {
 		/// @brief Routing group used by category filters.
@@ -521,6 +561,7 @@ namespace ladybyte::platform {
 		/// @brief Identity of this presentation instance.
 		SurfaceId surface{};
 	};
+
 	/// @brief The native surface changed pixel dimensions.
 	struct SurfaceResized {
 		/// @brief Routing group used by category filters.
@@ -532,6 +573,7 @@ namespace ladybyte::platform {
 		/// @brief Identity of this presentation instance.
 		SurfaceId surface{};
 	};
+
 	/// @brief The user dropped files on the application.
 	struct FilesDropped {
 		/// @brief Routing group used by category filters.
@@ -539,6 +581,7 @@ namespace ladybyte::platform {
 		/// @brief Paths supplied by the drop operation.
 		std::vector<std::string> paths;
 	};
+
 	/// @brief A display was added to the host configuration.
 	struct DisplayConnected {
 		/// @brief Routing group used by category filters.
@@ -546,6 +589,7 @@ namespace ladybyte::platform {
 		/// @brief Runtime identity of the new display.
 		DisplayId display{};
 	};
+
 	/// @brief A display was removed from the host configuration.
 	struct DisplayDisconnected {
 		/// @brief Routing group used by category filters.
@@ -553,6 +597,7 @@ namespace ladybyte::platform {
 		/// @brief Runtime identity of the removed display.
 		DisplayId display{};
 	};
+
 	/// @brief A connected display changed configuration.
 	struct DisplayConfigurationChanged {
 		/// @brief Routing group used by category filters.
@@ -562,10 +607,11 @@ namespace ladybyte::platform {
 	};
 	/// @brief Application appearance preference reported by the host.
 	enum class SystemTheme : core::u8 {
-		Unknown, ///< The preference was unavailable.
-		Light,	 ///< The host prefers a light appearance.
-		Dark,	 ///< The host prefers a dark appearance.
+		Unknown,  ///< The preference was unavailable.
+		Light,    ///< The host prefers a light appearance.
+		Dark,     ///< The host prefers a dark appearance.
 	};
+
 	/// @brief System appearance changed. Refresh theme-dependent resources.
 	struct ThemeChanged {
 		/// @brief Routing group used by category filters.
@@ -575,6 +621,7 @@ namespace ladybyte::platform {
 		/// @brief Preference reported after this change.
 		SystemTheme theme{};
 	};
+
 	/// @brief The host reported a change in power state.
 	struct PowerStateChanged {
 		/// @brief Routing group used by category filters.
@@ -586,6 +633,7 @@ namespace ladybyte::platform {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Application;
 	};
+
 	/// @brief A pen moved within the input target.
 	struct PenMoved {
 		/// @brief Routing group used by category filters.
@@ -595,6 +643,7 @@ namespace ladybyte::platform {
 		/// @brief Normalized pressure, where available.
 		f32 pressure{};
 	};
+
 	/// @brief A pen began contact with the input surface.
 	struct PenPressed {
 		/// @brief Routing group used by category filters.
@@ -604,6 +653,7 @@ namespace ladybyte::platform {
 		/// @brief Normalized pressure, where available.
 		f32 pressure{};
 	};
+
 	/// @brief A pen ended contact with the input surface.
 	struct PenReleased {
 		/// @brief Routing group used by category filters.
@@ -611,16 +661,19 @@ namespace ladybyte::platform {
 		/// @brief Position in logical client units.
 		Point position{};
 	};
+
 	/// @brief A pen entered the digitizer detection range.
 	struct PenProximityEntered {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+
 	/// @brief A pen left the digitizer detection range.
 	struct PenProximityLeft {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::Mouse;
 	};
+
 	/// @brief The host changed the orientation of a display.
 	struct DisplayOrientationChanged {
 		/// @brief Routing group used by category filters.
@@ -632,13 +685,14 @@ namespace ladybyte::platform {
 	};
 	/// @brief Host classification of an independently identified input device.
 	enum class DeviceType : core::u8 {
-		Unknown,  ///< The host supplied no known device classification.
-		Keyboard, ///< The device provides keyboard input.
-		Mouse,	  ///< The device provides mouse input.
-		Touch,	  ///< The device provides touchscreen or touchpad input.
-		Pen,	  ///< The device provides stylus input.
-		Gamepad,  ///< The device provides game controller input.
+		Unknown,   ///< The host supplied no known device classification.
+		Keyboard,  ///< The device provides keyboard input.
+		Mouse,     ///< The device provides mouse input.
+		Touch,     ///< The device provides touchscreen or touchpad input.
+		Pen,       ///< The device provides stylus input.
+		Gamepad,   ///< The device provides game controller input.
 	};
+
 	/// @brief An independently identified input device became available.
 	/// @details The affected device is identified by EventMetadata::device.
 	struct DeviceConnected {
@@ -647,6 +701,7 @@ namespace ladybyte::platform {
 		/// @brief Classification supplied by the host.
 		DeviceType deviceType{};
 	};
+
 	/// @brief An independently identified input device was removed.
 	/// @details The affected device is identified by EventMetadata::device.
 	struct DeviceDisconnected {
@@ -655,6 +710,7 @@ namespace ladybyte::platform {
 		/// @brief Classification supplied by the host.
 		DeviceType deviceType{};
 	};
+
 	/// @brief An independently identified input device changed configuration.
 	/// @details The affected device is identified by EventMetadata::device.
 	struct DeviceChanged {
@@ -663,41 +719,49 @@ namespace ladybyte::platform {
 		/// @brief Classification supplied by the host.
 		DeviceType deviceType{};
 	};
+
 	/// @brief The host changed its locale configuration.
 	struct SystemLocaleChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+
 	/// @brief The host changed platform settings.
 	struct SystemSettingsChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+
 	/// @brief The host changed accessibility settings.
 	struct SystemAccessibilityChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+
 	/// @brief The host changed the wall clock or its configuration.
 	struct SystemTimeChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+
 	/// @brief The host switched its power source.
 	struct PowerSourceChanged {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+
 	/// @brief The host is preparing to suspend the system.
 	struct SystemSuspending {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+
 	/// @brief The host has resumed system execution.
 	struct SystemResumed {
 		/// @brief Routing group used by category filters.
 		static constexpr Category category = Category::System;
 	};
+
 	/// @brief The host requested that files be opened.
 	struct FileOpenRequested {
 		/// @brief Routing group used by category filters.
@@ -705,6 +769,7 @@ namespace ladybyte::platform {
 		/// @brief Owned paths supplied by the host.
 		std::vector<std::string> paths{};
 	};
+
 	/// @brief The host requested that a URL be opened.
 	struct UrlOpenRequested {
 		/// @brief Routing group used by category filters.
@@ -712,6 +777,7 @@ namespace ladybyte::platform {
 		/// @brief Owned URL supplied by the host.
 		std::string url{};
 	};
+
 	/// @brief The host reported a change to the clipboard.
 	struct ClipboardChanged {
 		/// @brief Routing group used by category filters.
@@ -725,35 +791,89 @@ namespace ladybyte::platform {
 	};
 
 	/// @brief Owning variant of supported native and application payloads.
-	using Payload = std::variant<
-		WindowCreated, WindowDestroyed, WindowCloseRequested, WindowResized,
-		WindowMoved, WindowFocused, WindowUnfocused, WindowMinimized,
-		WindowMaximized, WindowRestored, WindowScaleChanged, FramebufferResized,
-		KeyPressed, KeyReleased, KeyRepeated, KeyboardLayoutChanged,
-		MouseButtonPressed, MouseButtonReleased, MouseMoved, MouseScrolled,
-		MouseEntered, MouseLeft, MouseCaptureLost, TouchStarted, TouchMoved,
-		TouchEnded, TouchCancelled, GamepadConnected, GamepadDisconnected,
-		GamepadButtonPressed, GamepadButtonReleased, GamepadAxisChanged,
-		TextInput, TextCompositionStarted, TextCompositionUpdated,
-		TextCompositionEnded, TextCompositionCancelled, ApplicationStarted,
-		ApplicationQuitRequested, ApplicationActivated, ApplicationDeactivated,
-		ApplicationSuspended, ApplicationResumed, ApplicationEnteredBackground,
-		ApplicationEnteredForeground, ApplicationLowMemory, SurfaceCreated,
-		SurfaceDestroyed, SurfaceResized, FilesDropped, DisplayConnected,
-		DisplayDisconnected, DisplayConfigurationChanged, ThemeChanged,
-		PowerStateChanged, WindowPropertiesChanged, ApplicationSuspending,
-		PenMoved, PenPressed, PenReleased, PenProximityEntered,
-		PenProximityLeft, DisplayOrientationChanged, DeviceConnected,
-		DeviceDisconnected, DeviceChanged, SystemLocaleChanged,
-		SystemSettingsChanged, SystemAccessibilityChanged, SystemTimeChanged,
-		PowerSourceChanged, SystemSuspending, SystemResumed, FileOpenRequested,
-		UrlOpenRequested, ClipboardChanged, WindowRedrawRequested>;
+	using Payload = std::variant<WindowCreated,
+	                             WindowDestroyed,
+	                             WindowCloseRequested,
+	                             WindowResized,
+	                             WindowMoved,
+	                             WindowFocused,
+	                             WindowUnfocused,
+	                             WindowMinimized,
+	                             WindowMaximized,
+	                             WindowRestored,
+	                             WindowScaleChanged,
+	                             FramebufferResized,
+	                             KeyPressed,
+	                             KeyReleased,
+	                             KeyRepeated,
+	                             KeyboardLayoutChanged,
+	                             MouseButtonPressed,
+	                             MouseButtonReleased,
+	                             MouseMoved,
+	                             MouseScrolled,
+	                             MouseEntered,
+	                             MouseLeft,
+	                             MouseCaptureLost,
+	                             TouchStarted,
+	                             TouchMoved,
+	                             TouchEnded,
+	                             TouchCancelled,
+	                             GamepadConnected,
+	                             GamepadDisconnected,
+	                             GamepadButtonPressed,
+	                             GamepadButtonReleased,
+	                             GamepadAxisChanged,
+	                             TextInput,
+	                             TextCompositionStarted,
+	                             TextCompositionUpdated,
+	                             TextCompositionEnded,
+	                             TextCompositionCancelled,
+	                             ApplicationStarted,
+	                             ApplicationQuitRequested,
+	                             ApplicationActivated,
+	                             ApplicationDeactivated,
+	                             ApplicationSuspended,
+	                             ApplicationResumed,
+	                             ApplicationEnteredBackground,
+	                             ApplicationEnteredForeground,
+	                             ApplicationLowMemory,
+	                             SurfaceCreated,
+	                             SurfaceDestroyed,
+	                             SurfaceResized,
+	                             FilesDropped,
+	                             DisplayConnected,
+	                             DisplayDisconnected,
+	                             DisplayConfigurationChanged,
+	                             ThemeChanged,
+	                             PowerStateChanged,
+	                             WindowPropertiesChanged,
+	                             ApplicationSuspending,
+	                             PenMoved,
+	                             PenPressed,
+	                             PenReleased,
+	                             PenProximityEntered,
+	                             PenProximityLeft,
+	                             DisplayOrientationChanged,
+	                             DeviceConnected,
+	                             DeviceDisconnected,
+	                             DeviceChanged,
+	                             SystemLocaleChanged,
+	                             SystemSettingsChanged,
+	                             SystemAccessibilityChanged,
+	                             SystemTimeChanged,
+	                             PowerSourceChanged,
+	                             SystemSuspending,
+	                             SystemResumed,
+	                             FileOpenRequested,
+	                             UrlOpenRequested,
+	                             ClipboardChanged,
+	                             WindowRedrawRequested>;
 	/// @brief Primary routing destination, independent of the payload category.
 	enum class EventScope : core::u8 {
-		Platform,	 ///< Host-wide notifications and changes.
-		Application, ///< Application lifecycle transitions and requests.
-		Window,		 ///< A specific platform window or its input target.
-		Device,		 ///< An independently identified input device.
+		Platform,     ///< Host-wide notifications and changes.
+		Application,  ///< Application lifecycle transitions and requests.
+		Window,       ///< A specific platform window or its input target.
+		Device,       ///< An independently identified input device.
 	};
 
 	/// @brief Event kind derived from the active payload. Values are stable
@@ -918,79 +1038,85 @@ namespace ladybyte::platform {
 	};
 
 	static_assert(static_cast<core::u16>(EventType::WindowRedrawRequested) ==
-				  std::variant_size_v<Payload>);
+	              std::variant_size_v<Payload>);
 
 	/// @brief Routing identities and publication metadata for native events.
 	struct EventMetadata {
 		/// @brief Target window, with zero used for application-wide events.
-		WindowId			  window{};
+		WindowId window{};
 		/// @brief Runtime identity of the input device, invalid when unknown.
-		DeviceId			  device{};
+		DeviceId device{};
 		/// @brief True when the publisher marks the event as synthetic.
-		bool				  synthetic{};
+		bool synthetic{};
 		/// @brief Monotonic Core steady-clock time, stamped on publication when
 		/// unset.
 		core::time::TimePoint timestamp{};
 		/// @brief Queue sequence number assigned at publication.
-		u64					  sequence{};
+		u64 sequence{};
 		/// @brief Presentation instance for surface lifecycle and resize
 		/// events.
 		SurfaceId surface{};
 	};
 
 	/// @brief Owning Core event specialized for Platform payloads and metadata.
-	using Event		 = core::events::Event<Payload, EventMetadata>;
+	using Event = core::events::Event<Payload, EventMetadata>;
 	/// @brief Concurrent Core queue specialized for Platform events.
 	using EventQueue = core::events::EventQueue<Event>;
 
 	/// @brief Classify the currently held payload.
 	/// @param event Event to inspect.
 	/// @return Routing category of the active alternative.
-	inline Category category(const Event &event) {
-		return std::visit([](const auto &payload) { return payload.category; },
-						  event.payload);
+	inline Category category(const Event& event) {
+		return std::visit(
+		    [](const auto& payload) {
+			    return payload.category;
+		    },
+		    event.payload);
 	}
 
 	/// @brief Get the kind corresponding to an event's owning payload.
 	/// @param event An owning event envelope.
 	/// @return The normalized event kind.
-	inline EventType type(const Event &event) noexcept {
+	inline EventType type(const Event& event) noexcept {
 		return event.payload.valueless_by_exception()
-				   ? EventType::Unknown
+		           ? EventType::Unknown
 				   : static_cast<EventType>(event.payload.index() + 1);
 	}
 
 	/// @brief Get the primary routing destination for an event.
 	/// @param event An owning event envelope.
 	/// @return The event's primary routing scope.
-	inline EventScope scope(const Event &event) noexcept {
-		if (event.payload.valueless_by_exception())
+	inline EventScope scope(const Event& event) noexcept {
+		if (event.payload.valueless_by_exception()) {
 			return EventScope::Platform;
+		}
 		const auto group = category(event);
-		if (group == Category::Application)
+		if (group == Category::Application) {
 			return EventScope::Application;
+		}
 		if (group == Category::Gamepad || event.is<DeviceConnected>() ||
-			event.is<DeviceDisconnected>() || event.is<DeviceChanged>())
+		    event.is<DeviceDisconnected>() || event.is<DeviceChanged>()) {
 			return EventScope::Device;
-		if (group == Category::System && !event.is<FilesDropped>())
+		}
+		if (group == Category::System && !event.is<FilesDropped>()) {
 			return EventScope::Platform;
-		if (event.metadata.window)
+		}
+		if (event.metadata.window) {
 			return EventScope::Window;
-		return event.metadata.device ? EventScope::Device
-									 : EventScope::Platform;
+		}
+		return event.metadata.device ? EventScope::Device : EventScope::Platform;
 	}
 
 	/// @brief Combine compatible motion, resize and scroll samples.
 	/// @param previous Tail event already waiting in the queue.
 	/// @param incoming New event, updated with accumulated deltas on a merge.
 	/// @return True when the incoming event can replace the tail.
-	bool coalesceEvents(const Event &previous, Event &incoming);
+	bool coalesceEvents(const Event& previous, Event& incoming);
 
 	/// @brief Monotonic time expressed as a duration for platform deadlines.
 	/// @return Nanoseconds since the monotonic clock epoch.
 	inline Nanoseconds eventTime() noexcept {
-		return std::chrono::duration_cast<Nanoseconds>(
-			core::time::now().time_since_epoch());
+		return std::chrono::duration_cast<Nanoseconds>(core::time::now().time_since_epoch());
 	}
 
-} // namespace ladybyte::platform
+}  // namespace ladybyte::platform
