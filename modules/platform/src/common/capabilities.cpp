@@ -88,7 +88,7 @@ namespace ladybyte::platform {
 						  C::AlwaysOnTop, C::PhysicalKeyboard, C::TextInput,
 						  C::TextComposition, C::PointerHover,
 						  C::ApplicationActivation, C::HighDPI,
-						  C::MonitorEnumeration});
+						  C::MonitorEnumeration, C::PrimaryDisplay});
 			registry.add({C::WindowPositioning, C::WindowResizing,
 						  C::ServerSideDecorations},
 						 S::Partial);
@@ -109,7 +109,7 @@ namespace ladybyte::platform {
 						  C::TextInput, C::VirtualKeyboard,
 						  C::VirtualKeyboardControl},
 						 S::Partial, R::Foreground);
-			registry.add({C::MonitorEnumeration}, S::Partial);
+			registry.add({C::MonitorEnumeration, C::PrimaryDisplay}, S::Partial);
 #elif defined(LADYBYTE_ANDROID)
 			registry.add({C::WindowResizing, C::HighDPI,
 						  C::ApplicationVisibility, C::ApplicationSuspension,
@@ -120,7 +120,7 @@ namespace ladybyte::platform {
 						  C::VirtualKeyboard, C::VirtualKeyboardControl},
 						 S::Partial, R::Foreground);
 #elif defined(LADYBYTE_HEADLESS_ONLY)
-			registry.add({C::MonitorEnumeration});
+			registry.add({C::MonitorEnumeration, C::PrimaryDisplay});
 #endif
 		}
 #endif
@@ -131,7 +131,7 @@ namespace ladybyte::platform {
 							  bool touch, bool monitorHotplug) noexcept {
 		registry.add(
 			{C::MultipleWindows, C::PhysicalKeyboard, C::PointerHover});
-		registry.add({C::MonitorEnumeration}, S::Partial);
+		registry.add({C::MonitorEnumeration, C::PrimaryDisplay}, S::Partial);
 		if (monitorHotplug)
 			registry.add({C::MonitorHotplug}, S::Partial);
 		registry.add({C::WindowPositioning, C::WindowResizing,
@@ -171,7 +171,8 @@ namespace ladybyte::platform {
 #else
 		describe_native(registry);
 #endif
-#if defined(LADYBYTE_WINDOWS) || defined(LADYBYTE_MACOS) || defined(LADYBYTE_IOS)
+#if defined(LADYBYTE_WINDOWS) || defined(LADYBYTE_MACOS) ||                    \
+	defined(LADYBYTE_IOS)
 		registry.add({C::MonitorHotplug}, S::Partial);
 #endif
 #ifdef LADYBYTE_X11
@@ -219,6 +220,7 @@ namespace ladybyte::platform {
 			registry.add({C::MonitorHotplug}, S::Partial);
 #if defined(LADYBYTE_X11) || defined(LADYBYTE_WAYLAND)
 		registry.replace(C::MonitorEnumeration, {});
+		registry.replace(C::PrimaryDisplay, {});
 		registry.replace(C::MonitorHotplug, {});
 		if (events_ && events_->displayAuthority) {
 			const auto *source = *events_->displayAuthority == WindowBackend::Wayland
@@ -226,6 +228,10 @@ namespace ladybyte::platform {
 								 : x11.get();
 			if (source && source->displayEnumerationAvailable())
 				registry.replace(C::MonitorEnumeration,
+					{CapabilitySupport::Partial, CapabilityRequirement::None});
+			if (source && source->primaryDisplayAvailable())
+				registry.replace(
+					C::PrimaryDisplay,
 					{CapabilitySupport::Partial, CapabilityRequirement::None});
 			if (source && source->displayHotplugAvailable())
 				registry.replace(C::MonitorHotplug,

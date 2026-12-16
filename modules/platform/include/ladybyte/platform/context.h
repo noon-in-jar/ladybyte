@@ -38,7 +38,9 @@ namespace ladybyte::platform {
 		Context &operator=(Context &&) = delete;
 
 		/// @return False if startup failed or another context is active.
-		[[nodiscard]] bool is_initialized() const noexcept { return initialized; }
+		[[nodiscard]] bool is_initialized() const noexcept {
+			return initialized;
+		}
 
 		/// @return Whether the caller is on the platform thread. On backends
 		/// without a prescribed main thread, this is the construction thread.
@@ -47,21 +49,25 @@ namespace ladybyte::platform {
 		/// @brief Query cached platform support on the platform thread.
 		/// @param capability Capability to query.
 		/// @return Support and prerequisites for the requested capability.
-		[[nodiscard]] CapabilityInfo get_capability(PlatformCapability capability) const noexcept {
+		[[nodiscard]] CapabilityInfo
+		get_capability(PlatformCapability capability) const noexcept {
 			return capabilitySnapshot.get(capability);
 		}
 		/// @param capability Capability to query.
 		/// @return Whether at least partial platform support is available.
-		[[nodiscard]] bool supports(PlatformCapability capability) const noexcept {
+		[[nodiscard]] bool
+		supports(PlatformCapability capability) const noexcept {
 			return capabilitySnapshot.supports(capability);
 		}
 		/// @param capability Capability to query.
 		/// @return Whether the platform support level is Supported.
-		[[nodiscard]] bool fully_supports(PlatformCapability capability) const noexcept {
+		[[nodiscard]] bool
+		fully_supports(PlatformCapability capability) const noexcept {
 			return capabilitySnapshot.fully_supports(capability);
 		}
 		/// @return A copy of the current platform capability information.
-		[[nodiscard]] PlatformCapabilitySnapshot get_capabilities() const noexcept {
+		[[nodiscard]] PlatformCapabilitySnapshot
+		get_capabilities() const noexcept {
 			return capabilitySnapshot;
 		}
 		/// @return Potential support from compiled paths, without runtime
@@ -100,9 +106,12 @@ namespace ladybyte::platform {
 		/// @brief Return a coherent snapshot of connected display identities.
 		/// @return Succeeded with an empty list when no displays are connected,
 		/// Unsupported when enumeration is unavailable, Failed when the native
-		/// snapshot could not be collected, or WrongThread/NotInitialized when the
-		/// query cannot run.
+		/// snapshot could not be collected, or WrongThread/NotInitialized when
+		/// the query cannot run.
 		[[nodiscard]] DisplayEnumeration enumerateDisplays();
+		/// @brief Refresh and query the primary display, or read the committed
+		/// value in subscribers.
+		[[nodiscard]] PrimaryDisplay primaryDisplay();
 
 		/// @brief Borrow the owner of a live presentation instance on the
 		/// platform thread.
@@ -197,27 +206,29 @@ namespace ladybyte::platform {
 		std::unique_ptr<EventRuntime> events_;
 		EventLoopResult				  waitForEvents(Nanoseconds timeout);
 		void						  applyEvent(const Event &event);
-		void publishGlobal(Payload payload, DeviceId device = {},
-					   std::optional<WindowBackend> source = {},
-					   bool authorityTransition = false);
-		bool refreshDisplaySnapshot() noexcept;
-		bool refreshDisplayAuthority() noexcept;
-		void notifyDisplayConfigurationChanged() noexcept;
-		void registerDisplay(DisplayId id, WindowBackend backend);
-		DisplayId syncDisplays(WindowBackend backend, std::span<const core::u64> native,
-							   core::u64 current, bool announceConnections = true,
-							   bool *succeeded = nullptr);
-		bool isGlobalSource(const detail::Surface &source) const noexcept;
-		void refresh_capabilities() noexcept;
-		void connect_wayland() noexcept;
-		void connect_x11() noexcept;
+		void	  publishGlobal(Payload payload, DeviceId device = {},
+								std::optional<WindowBackend> source = {},
+								bool authorityTransition			= false);
+		bool	  refreshDisplaySnapshot() noexcept;
+		bool	  refreshDisplayAuthority() noexcept;
+		void	  notifyDisplayConfigurationChanged() noexcept;
+		void	  registerDisplay(DisplayId id, WindowBackend backend);
+		DisplayId syncDisplays(WindowBackend			  backend,
+							   std::span<const core::u64> native,
+							   core::u64				  current,
+							   bool	 announceConnections = true,
+							   bool *succeeded			 = nullptr);
+		bool	  isGlobalSource(const detail::Surface &source) const noexcept;
+		void	  refresh_capabilities() noexcept;
+		void	  connect_wayland() noexcept;
+		void	  connect_x11() noexcept;
 		PlatformCapabilitySnapshot capabilitySnapshot;
 
 		const std::thread::id owner = std::this_thread::get_id();
-		bool initialized{};
+		bool				  initialized{};
 		std::atomic<unsigned> borrowers{};
-		unsigned resources{};
-		unsigned rawInputUsers{};
+		unsigned			  resources{};
+		unsigned			  rawInputUsers{};
 		std::unique_ptr<detail::LinuxConnection> wayland;
 		std::unique_ptr<detail::LinuxConnection> x11;
 	};
@@ -229,7 +240,7 @@ namespace ladybyte::platform {
 		  public:
 			explicit ContextBorrower(Context &context) noexcept;
 			~ContextBorrower() noexcept;
-			ContextBorrower(const ContextBorrower &) = delete;
+			ContextBorrower(const ContextBorrower &)			= delete;
 			ContextBorrower &operator=(const ContextBorrower &) = delete;
 
 		  private:

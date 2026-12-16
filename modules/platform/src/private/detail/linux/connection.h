@@ -6,20 +6,21 @@
 
 namespace ladybyte::platform::detail {
 	enum class LinuxDisplaySource { None, Wayland, X11 };
-	constexpr LinuxDisplaySource preferredDisplaySource(bool waylandAvailable,
-													 bool x11Available) noexcept {
+	constexpr LinuxDisplaySource
+	preferredDisplaySource(bool waylandAvailable, bool x11Available) noexcept {
 		return waylandAvailable ? LinuxDisplaySource::Wayland
-								 : x11Available ? LinuxDisplaySource::X11
-												 : LinuxDisplaySource::None;
+			   : x11Available	? LinuxDisplaySource::X11
+								: LinuxDisplaySource::None;
 	}
 
 	// One native event stream, shared by every surface on this connection.
 	struct LinuxConnection {
 		struct Fixture;
 		virtual ~LinuxConnection() = default;
-		virtual void describe_capabilities(CapabilityRegistry &registry) const noexcept = 0;
-		virtual WindowBackend displayBackend() const noexcept = 0;
-		void observe(Context &context) {
+		virtual void
+		describe_capabilities(CapabilityRegistry &registry) const noexcept = 0;
+		virtual WindowBackend displayBackend() const noexcept			   = 0;
+		void				  observe(Context &context) {
 			owner = &context;
 			observed();
 		}
@@ -28,18 +29,26 @@ namespace ladybyte::platform::detail {
 		// readiness means preparation failed and there is no read to finish.
 		virtual short prepare(core::time::Nanoseconds &timeout) = 0;
 		// Pair with successful preparation even on timeout or interruption.
-		virtual bool finish(short readiness) = 0;
-		virtual bool dispatch() = 0;
-		virtual bool connectionHealthy() const noexcept = 0;
+		virtual bool finish(short readiness)					  = 0;
+		virtual bool dispatch()									  = 0;
+		virtual bool connectionHealthy() const noexcept			  = 0;
 		virtual bool displayEnumerationAvailable() const noexcept = 0;
-		virtual bool displaySnapshotAvailable() const noexcept = 0;
-		virtual bool displayHotplugAvailable() const noexcept = 0;
-		virtual bool refreshDisplaySnapshot() noexcept = 0;
+		virtual bool displaySnapshotAvailable() const noexcept	  = 0;
+		virtual bool displayHotplugAvailable() const noexcept	  = 0;
+		virtual bool refreshDisplaySnapshot() noexcept			  = 0;
 		virtual void displayIdentitiesChanged(
-			const std::map<core::u64, DisplayId> &) noexcept {}
+			const std::map<core::u64, DisplayId> &) noexcept {
+		}
 
-		bool poll();
-		const std::map<core::u64, DisplayId> &displayIdentities() const noexcept;
+		bool		 poll();
+		virtual bool primaryDisplayAvailable() const noexcept {
+			return false;
+		}
+		virtual core::u64 primaryDisplayKey() const noexcept {
+			return 0;
+		}
+		const std::map<core::u64, DisplayId>			 &
+		displayIdentities() const noexcept;
 		static bool refreshSources(Context &) noexcept;
 
 	  protected:
@@ -49,8 +58,9 @@ namespace ladybyte::platform::detail {
 			if (owner)
 				owner->registerDisplay(id, backend);
 		}
-		bool syncDisplays(WindowBackend backend, std::span<const core::u64> keys,
-					  bool announceConnections = true) {
+		bool syncDisplays(WindowBackend				 backend,
+						  std::span<const core::u64> keys,
+						  bool announceConnections = true) {
 			bool succeeded{};
 			if (owner)
 				owner->syncDisplays(backend, keys, 0, announceConnections,

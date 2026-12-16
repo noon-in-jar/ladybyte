@@ -487,6 +487,8 @@ namespace ladybyte::platform::detail {
 		}
 	};
 
+	core::u64 desktopPrimaryDisplay() { return CGMainDisplayID(); }
+
 	std::vector<core::u64> desktopDisplays() {
 		std::vector<core::u64> screens;
 		for (NSScreen *screen in NSScreen.screens)

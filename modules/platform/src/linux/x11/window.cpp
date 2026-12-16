@@ -40,7 +40,7 @@ namespace ladybyte::platform::detail {
 			hiddenState{};
 		Atom maximizedVert{}, maximizedHorz{}, activeWindow{}, wmName{}, utf8{};
 #ifdef LADYBYTE_XINPUT2
-		int xi = -1;
+		int						xi = -1;
 		std::map<int, DeviceId> touchDevices;
 		void					retireTouchDevice(int native);
 		DeviceId				touchDevice(int native, bool begin) {
@@ -58,13 +58,20 @@ namespace ladybyte::platform::detail {
 		}
 #endif
 #ifdef LADYBYTE_XRANDR
-		int randrEventBase{}, randrErrorBase{};
+		int	 randrEventBase{}, randrErrorBase{};
 		bool randrEventsSupported{};
 #endif
-		Atom wmSupported{};
-		bool wmFullscreen{}, wmAbove{}, wmMaximize{};
-		bool lost{};
-		bool displaySnapshotValid{};
+		Atom	  wmSupported{};
+		bool	  wmFullscreen{}, wmAbove{}, wmMaximize{};
+		bool	  lost{};
+		bool	  displaySnapshotValid{};
+		core::u64 primary{};
+		bool	  primaryDisplayAvailable() const noexcept override {
+			return connectionHealthy();
+		}
+		core::u64 primaryDisplayKey() const noexcept override {
+			return primary;
+		}
 		bool connectionHealthy() const noexcept override {
 			return !lost && display;
 		}
@@ -94,7 +101,9 @@ namespace ladybyte::platform::detail {
 		void observed() override {
 			refreshMonitors(false);
 		}
-		bool enumerateMonitors(std::vector<core::u64> &monitors) const {
+		bool enumerateMonitors(std::vector<core::u64> &monitors,
+							   core::u64			  &selected) const {
+			selected = RootWindow(display, DefaultScreen(display));
 #ifdef LADYBYTE_XRANDR
 			int eventBase{}, errorBase{};
 			if (XRRQueryExtension(display, &eventBase, &errorBase)) {
@@ -102,29 +111,37 @@ namespace ladybyte::platform::detail {
 				if (!XRRQueryVersion(display, &major, &minor))
 					return false;
 				if (major < 1 || (major == 1 && minor < 5)) {
-					for (int screen = 0; screen < ScreenCount(display); ++screen)
+					for (int screen = 0; screen < ScreenCount(display);
+						 ++screen)
 						monitors.push_back(RootWindow(display, screen));
 					return true;
 				}
+				selected = 0;
 				for (int screen = 0; screen < ScreenCount(display); ++screen) {
 					std::unique_ptr<XRRScreenResources,
-									decltype(&XRRFreeScreenResources)> resources(
-						XRRGetScreenResourcesCurrent(
-							display, RootWindow(display, screen)),
-						XRRFreeScreenResources);
+									decltype(&XRRFreeScreenResources)>
+						resources(XRRGetScreenResourcesCurrent(
+									  display, RootWindow(display, screen)),
+								  XRRFreeScreenResources);
 					if (!resources)
 						return false;
 					int count{};
-					std::unique_ptr<XRRMonitorInfo, decltype(&XRRFreeMonitors)> native(
-						XRRGetMonitors(display, RootWindow(display, screen), True,
-									   &count),
-						XRRFreeMonitors);
+					std::unique_ptr<XRRMonitorInfo, decltype(&XRRFreeMonitors)>
+						native(XRRGetMonitors(display,
+											  RootWindow(display, screen), True,
+											  &count),
+							   XRRFreeMonitors);
 					if (!native) {
 						return false;
 					}
-					for (int i = 0; i < count; ++i)
-					monitors.push_back((core::u64(screen) << 32) |
-										   native.get()[i].name);
+					for (int i = 0; i < count; ++i) {
+						const auto key =
+							(core::u64(screen) << 32) | native.get()[i].name;
+						monitors.push_back(key);
+						if (screen == DefaultScreen(display) &&
+							native.get()[i].primary)
+							selected = key;
+					}
 				}
 			} else {
 				for (int screen = 0; screen < ScreenCount(display); ++screen)
@@ -139,10 +156,12 @@ namespace ladybyte::platform::detail {
 		bool refreshMonitors(bool announce = true) noexcept {
 			try {
 				std::vector<core::u64> monitors;
-				if (!enumerateMonitors(monitors))
+				core::u64			   selected{};
+				if (!enumerateMonitors(monitors, selected))
 					return false;
 				if (!syncDisplays(WindowBackend::X11, monitors, announce))
 					return false;
+				primary				 = selected;
 				displaySnapshotValid = true;
 				return true;
 			} catch (...) {
@@ -171,7 +190,8 @@ namespace ladybyte::platform::detail {
 				randrEventsSupported = true;
 				for (int screen = 0; screen < ScreenCount(display); ++screen)
 					XRRSelectInput(display, RootWindow(display, screen),
-								   RRScreenChangeNotifyMask | RROutputChangeNotifyMask |
+								   RRScreenChangeNotifyMask |
+									   RROutputChangeNotifyMask |
 									   RROutputPropertyNotifyMask);
 			}
 #endif
@@ -181,7 +201,7 @@ namespace ladybyte::platform::detail {
 			protocols		= atom("WM_PROTOCOLS");
 			remove			= atom("WM_DELETE_WINDOW");
 			wmState			= atom("_NET_WM_STATE");
-			wmSupported = atom("_NET_SUPPORTED");
+			wmSupported		= atom("_NET_SUPPORTED");
 			fullscreenState = atom("_NET_WM_STATE_FULLSCREEN");
 			aboveState		= atom("_NET_WM_STATE_ABOVE");
 			modalState		= atom("_NET_WM_STATE_MODAL");
@@ -210,17 +230,20 @@ namespace ladybyte::platform::detail {
 					xi = -1;
 			}
 #endif
-			if (!protocols || !remove || !wmState || !wmSupported || !fullscreenState ||
-				!aboveState || !modalState || !hiddenState || !maximizedVert ||
-				!maximizedHorz || !activeWindow || !wmName || !utf8)
+			if (!protocols || !remove || !wmState || !wmSupported ||
+				!fullscreenState || !aboveState || !modalState ||
+				!hiddenState || !maximizedVert || !maximizedHorz ||
+				!activeWindow || !wmName || !utf8)
 				return false;
 			inputMethod = XOpenIM(display, nullptr, nullptr, nullptr);
-			XSelectInput(display, DefaultRootWindow(display), PropertyChangeMask);
+			XSelectInput(display, DefaultRootWindow(display),
+						 PropertyChangeMask);
 			updateWindowManagerCapabilities();
 			return true;
 		}
 
-		void describe_capabilities(CapabilityRegistry &registry) const noexcept override {
+		void describe_capabilities(
+			CapabilityRegistry &registry) const noexcept override {
 			bool touch = false;
 #ifdef LADYBYTE_XINPUT2
 			touch = xi >= 0;
@@ -229,12 +252,12 @@ namespace ladybyte::platform::detail {
 				return;
 			describe_x11(registry, inputMethod != nullptr, touch,
 #ifdef LADYBYTE_XRANDR
-				 randrEventsSupported
+						 randrEventsSupported
 #else
 						 false
 #endif
 			);
-			using C = PlatformCapability;
+			using C				   = PlatformCapability;
 			constexpr auto partial = CapabilitySupport::Partial;
 			if (wmFullscreen)
 				registry.add({C::WindowFullscreen}, partial);
@@ -245,18 +268,20 @@ namespace ladybyte::platform::detail {
 		}
 
 		void updateWindowManagerCapabilities() {
-			bool fullscreen{}, above{}, vertical{}, horizontal{};
-			long offset = 0;
+			bool		  fullscreen{}, above{}, vertical{}, horizontal{};
+			long		  offset = 0;
 			unsigned long remaining;
 			do {
-				Atom type{};
-				int format{};
-				unsigned long count{};
+				Atom		   type{};
+				int			   format{};
+				unsigned long  count{};
 				unsigned char *data{};
-				const auto result = XGetWindowProperty(display, DefaultRootWindow(display),
-					wmSupported, offset, 64, False, XA_ATOM, &type, &format, &count,
-					&remaining, &data);
-				if (result != Success || type != XA_ATOM || format != 32 || !count) {
+				const auto	   result = XGetWindowProperty(
+					display, DefaultRootWindow(display), wmSupported, offset,
+					64, False, XA_ATOM, &type, &format, &count, &remaining,
+					&data);
+				if (result != Success || type != XA_ATOM || format != 32 ||
+					!count) {
 					if (data)
 						XFree(data);
 					break;
@@ -272,8 +297,8 @@ namespace ladybyte::platform::detail {
 				offset += static_cast<long>(count);
 			} while (remaining);
 			wmFullscreen = fullscreen;
-			wmAbove = above;
-			wmMaximize = vertical && horizontal;
+			wmAbove		 = above;
+			wmMaximize	 = vertical && horizontal;
 			capabilities_changed();
 		}
 		int descriptor() const override {
@@ -317,20 +342,22 @@ namespace ladybyte::platform::detail {
 
 	struct XSurface final : Surface {
 		unsigned long born{};
-		DisplayId observeDisplay(const std::map<core::u64, DisplayId> &ids) const noexcept {
+		DisplayId	  observeDisplay(
+			const std::map<core::u64, DisplayId> &ids) const noexcept {
 			// XSurface windows are created on DefaultRootWindow.
 			const auto root = ids.find(DefaultRootWindow(display));
 			if (root != ids.end())
 				return root->second;
 #ifdef LADYBYTE_XRANDR
-			const auto screen = core::u64(DefaultScreen(display));
+			const auto screen  = core::u64(DefaultScreen(display));
 			const auto monitor = ids.lower_bound(screen << 32);
 			if (monitor != ids.end() && (monitor->first >> 32) == screen)
 				return monitor->second;
 #endif
 			return {};
 		}
-		void refreshDisplayIdentity(const std::map<core::u64, DisplayId> &ids) noexcept {
+		void refreshDisplayIdentity(
+			const std::map<core::u64, DisplayId> &ids) noexcept {
 			try {
 				emit(WindowPropertiesChanged{.displayId = observeDisplay(ids)});
 			} catch (...) {
@@ -351,10 +378,10 @@ namespace ladybyte::platform::detail {
 			caps.text  = ic != nullptr;
 			return caps;
 		}
-		XConnection	  &connection_;
+		XConnection		&connection_;
 		::Display *const display;
-		::Window	   window{};
-		bool		   closed{}, redrawPending{};
+		::Window		 window{};
+		bool			 closed{}, redrawPending{};
 
 		LinuxConnection *connection() const override {
 			return &connection_;
@@ -364,16 +391,18 @@ namespace ladybyte::platform::detail {
 		}
 
 		void observeModes() {
-			Atom type{};
-			int format{};
-			unsigned long count{}, remaining{};
+			Atom		   type{};
+			int			   format{};
+			unsigned long  count{}, remaining{};
 			unsigned char *data{};
 			if (XGetWindowProperty(display, window, connection_.wmState, 0,
 								   1024, False, XA_ATOM, &type, &format, &count,
 								   &remaining, &data) != Success)
 				return;
 			WindowPropertiesChanged properties{
-				.fullscreen = false, .alwaysOnTop = false, .modal = false,
+				.fullscreen	 = false,
+				.alwaysOnTop = false,
+				.modal		 = false,
 			};
 			bool hidden{}, vertical{}, horizontal{};
 			if (type == XA_ATOM && format == 32) {
@@ -410,18 +439,21 @@ namespace ladybyte::platform::detail {
 				});
 			observeModes();
 		}
-		bool sendRequest(Atom message, long first, long second, long third, long fourth) {
+		bool sendRequest(Atom message, long first, long second, long third,
+						 long fourth) {
 			XEvent event{};
-			event.xclient.type = ClientMessage;
-			event.xclient.window = window;
+			event.xclient.type		   = ClientMessage;
+			event.xclient.window	   = window;
 			event.xclient.message_type = message;
-			event.xclient.format = 32;
-			event.xclient.data.l[0] = first;
-			event.xclient.data.l[1] = second;
-			event.xclient.data.l[2] = third;
-			event.xclient.data.l[3] = fourth;
-			const bool sent = XSendEvent(display, DefaultRootWindow(display), False,
-				SubstructureRedirectMask | SubstructureNotifyMask, &event) != 0;
+			event.xclient.format	   = 32;
+			event.xclient.data.l[0]	   = first;
+			event.xclient.data.l[1]	   = second;
+			event.xclient.data.l[2]	   = third;
+			event.xclient.data.l[3]	   = fourth;
+			const bool sent =
+				XSendEvent(display, DefaultRootWindow(display), False,
+						   SubstructureRedirectMask | SubstructureNotifyMask,
+						   &event) != 0;
 			XFlush(display);
 			return sent;
 		}
@@ -451,11 +483,13 @@ namespace ladybyte::platform::detail {
 					XMapWindow(display, window);
 					break;
 				case WindowAction::hide:
-					if (!XWithdrawWindow(display, window, DefaultScreen(display)))
+					if (!XWithdrawWindow(display, window,
+										 DefaultScreen(display)))
 						return false;
 					break;
 				case WindowAction::minimize:
-					if (!XIconifyWindow(display, window, DefaultScreen(display)))
+					if (!XIconifyWindow(display, window,
+										DefaultScreen(display)))
 						return false;
 					break;
 				default:
@@ -464,7 +498,6 @@ namespace ladybyte::platform::detail {
 			XFlush(display);
 			return true;
 		}
-
 
 #ifdef LADYBYTE_XINPUT2
 		void enableTouch() {
@@ -478,7 +511,7 @@ namespace ladybyte::platform::detail {
 			touchEnabled = XISelectEvents(display, window, &mask, 1) == Success;
 		}
 		void touch(int type, const XIDeviceEvent &event) {
-			Point p{event.event_x, event.event_y};
+			Point	   p{event.event_x, event.event_y};
 			const auto device =
 				connection_.touchDevice(event.sourceid, type == XI_TouchBegin);
 			if (!device)
@@ -494,7 +527,7 @@ namespace ladybyte::platform::detail {
 #endif
 		XIC				   ic{};
 		std::set<unsigned> held;
-		void translate(XEvent &e) {
+		void			   translate(XEvent &e) {
 			switch (e.type) {
 				case Expose:
 					if (!e.xexpose.count)
@@ -513,7 +546,8 @@ namespace ladybyte::platform::detail {
 					break;
 				case VisibilityNotify:
 					emit(WindowPropertiesChanged{
-						.occluded = e.xvisibility.state == VisibilityFullyObscured,
+						.occluded =
+							e.xvisibility.state == VisibilityFullyObscured,
 					});
 					break;
 				case MapNotify:
@@ -624,11 +658,12 @@ namespace ladybyte::platform::detail {
 			if (!usable() || !connection_.checkConnection())
 				return Presentation::unavailable;
 			auto screen = DefaultScreen(display);
-			auto im = XCreateImage(display, DefaultVisual(display, screen),
-								   DefaultDepth(display, screen), ZPixmap, 0,
-								   reinterpret_cast<char *>(
-									   const_cast<core::Byte *>(p.bytes.data())),
-								   p.width, p.height, 32, p.stride);
+			auto im =
+				XCreateImage(display, DefaultVisual(display, screen),
+							 DefaultDepth(display, screen), ZPixmap, 0,
+							 reinterpret_cast<char *>(
+								 const_cast<core::Byte *>(p.bytes.data())),
+							 p.width, p.height, 32, p.stride);
 			if (!im)
 				return Presentation::failed;
 			bool valid = im->bits_per_pixel == 32 && im->red_mask == 0xff0000 &&
@@ -679,7 +714,8 @@ namespace ladybyte::platform::detail {
 			XNextEvent(display, &event);
 			if (XFilterEvent(&event, None))
 				continue;
-			if (event.type == PropertyNotify && event.xproperty.atom == wmSupported &&
+			if (event.type == PropertyNotify &&
+				event.xproperty.atom == wmSupported &&
 				event.xproperty.window == DefaultRootWindow(display)) {
 				updateWindowManagerCapabilities();
 				continue;
@@ -725,10 +761,10 @@ namespace ladybyte::platform::detail {
 							   cookie.evtype <= XI_TouchEnd) {
 						const auto &touch =
 							*static_cast<XIDeviceEvent *>(cookie.data);
-					auto  it	= windows.find(touch.event);
-					if (it != windows.end() && !it->second->closed &&
-						it->second->accepts(touch.serial))
-						it->second->touch(cookie.evtype, touch);
+						auto it = windows.find(touch.event);
+						if (it != windows.end() && !it->second->closed &&
+							it->second->accepts(touch.serial))
+							it->second->touch(cookie.evtype, touch);
 					}
 					XFreeEventData(display, &cookie);
 				}
@@ -771,7 +807,7 @@ namespace ladybyte::platform::detail {
 		auto  surface = std::make_unique<XSurface>(connection);
 		auto *display = connection.display;
 		surface->born = NextRequest(display);
-		auto window = XCreateSimpleWindow(
+		auto window	  = XCreateSimpleWindow(
 			display, DefaultRootWindow(display), 0, 0, config.width,
 			config.height, 0, 0, BlackPixel(display, DefaultScreen(display)));
 		if (!window)
@@ -782,7 +818,8 @@ namespace ladybyte::platform::detail {
 					 ExposureMask | StructureNotifyMask | KeyPressMask |
 						 KeyReleaseMask | FocusChangeMask | ButtonPressMask |
 						 ButtonReleaseMask | PointerMotionMask |
-						 EnterWindowMask | LeaveWindowMask | PropertyChangeMask | VisibilityChangeMask);
+						 EnterWindowMask | LeaveWindowMask |
+						 PropertyChangeMask | VisibilityChangeMask);
 #ifdef LADYBYTE_XINPUT2
 		surface->enableTouch();
 #endif

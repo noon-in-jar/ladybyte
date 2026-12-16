@@ -242,6 +242,7 @@ namespace ladybyte::platform {
 								 ///< installation.
 		UserActivationQuery, ///< Platform support for user activation query.
 
+		PrimaryDisplay, ///< Query the primary display identity where defined.
 		Count ///< Sentinel. Queries return Unsupported for this value.
 	};
 
@@ -334,8 +335,9 @@ namespace ladybyte::platform {
 
 	  private:
 		friend struct detail::CapabilityRegistry;
-		using Entries = std::array<CapabilityInfo,
-								   static_cast<std::size_t>(PlatformCapability::Count)>;
+		using Entries =
+			std::array<CapabilityInfo,
+					   static_cast<std::size_t>(PlatformCapability::Count)>;
 		Entries entries = [] {
 			Entries result{};
 			result.fill(CapabilityInfo{});

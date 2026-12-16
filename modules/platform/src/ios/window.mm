@@ -159,6 +159,8 @@ using namespace ladybyte::platform;
 @end
 
 namespace ladybyte::platform::detail {
+	core::u64 hostedPrimaryDisplay() { return reinterpret_cast<uintptr_t>((__bridge void *)UIScreen.mainScreen); }
+
 	std::vector<core::u64> hostedDisplays() {
 		std::vector<core::u64> displays;
 		for (UIScreen *screen in UIScreen.screens)

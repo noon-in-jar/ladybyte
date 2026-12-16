@@ -1,7 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
-#include <detail/surface.h>
-#include <detail/linux/wayland/outputs.h>
 #include <detail/event_runtime.h>
+#include <detail/linux/wayland/outputs.h>
+#include <detail/surface.h>
 
 #include "../../test_thread.h"
 #include <algorithm>
@@ -19,7 +19,8 @@ TEST_CASE("Linux display enumeration prefers Wayland when both sessions exist",
 		  LinuxDisplaySource::Wayland);
 	CHECK(detail::preferredDisplaySource(true, false) ==
 		  LinuxDisplaySource::Wayland);
-	CHECK(detail::preferredDisplaySource(false, true) == LinuxDisplaySource::X11);
+	CHECK(detail::preferredDisplaySource(false, true) ==
+		  LinuxDisplaySource::X11);
 	CHECK(detail::preferredDisplaySource(false, false) ==
 		  LinuxDisplaySource::None);
 }
@@ -264,30 +265,31 @@ TEST_CASE("Display enumeration returns a deduplicated live identity snapshot",
 	std::unordered_set<DisplayId> unique(snapshot.displays.begin(),
 										 snapshot.displays.end());
 	CHECK(unique.size() == snapshot.displays.size());
-	for (const auto id : snapshot.displays)
+	for (const auto id: snapshot.displays)
 		CHECK(context.hasDisplay(id));
 	const auto repeated = context.enumerateDisplays();
 	REQUIRE(repeated.status == DisplayEnumerationStatus::Succeeded);
 	CHECK(repeated.displays == snapshot.displays);
 }
 
-TEST_CASE("Display enumeration from a lifecycle subscriber uses the current snapshot",
-		  "[platform][display][events]") {
+TEST_CASE(
+	"Display enumeration from a lifecycle subscriber uses the current snapshot",
+	"[platform][display][events]") {
 	struct Capture {
-		Context *context{};
-		bool called{};
-	DisplayId eventDisplay{};
-	DisplayEnumeration snapshot;
+		Context					*context{};
+		bool					 called{};
+		DisplayId				 eventDisplay{};
+		DisplayEnumeration		 snapshot;
 		DisplayEnumerationStatus status{DisplayEnumerationStatus::Failed};
 	};
 	const auto callback = [](const Event &event, void *data) {
 		if (!event.is<DisplayConnected>())
 			return;
-		auto &capture = *static_cast<Capture *>(data);
-		capture.called = true;
+		auto &capture		 = *static_cast<Capture *>(data);
+		capture.called		 = true;
 		capture.eventDisplay = event.get<DisplayConnected>()->display;
-		capture.snapshot = capture.context->enumerateDisplays();
-		capture.status = capture.snapshot.status;
+		capture.snapshot	 = capture.context->enumerateDisplays();
+		capture.status		 = capture.snapshot.status;
 	};
 
 	Context context;
@@ -296,7 +298,7 @@ TEST_CASE("Display enumeration from a lifecycle subscriber uses the current snap
 	while (context.nextEvent(queued)) {
 	}
 	Capture capture{&context};
-	auto subscription = context.subscribeEvents({}, callback, &capture);
+	auto	subscription = context.subscribeEvents({}, callback, &capture);
 	REQUIRE(subscription.valid());
 	REQUIRE(context.setEventDispatchMode(EventDispatchMode::Callback) ==
 			EventLoopResult::Succeeded);
@@ -317,12 +319,13 @@ TEST_CASE("Display enumeration from a lifecycle subscriber uses the current snap
 	CHECK(capture.snapshot.displays == std::vector<DisplayId>{connected});
 #endif
 	if (capture.status == DisplayEnumerationStatus::Succeeded)
-		for (const auto id : capture.snapshot.displays)
+		for (const auto id: capture.snapshot.displays)
 			CHECK(context.hasDisplay(id));
 }
 
-TEST_CASE("Display topology synchronization deduplicates and preserves unchanged IDs",
-		  "[platform][display]") {
+TEST_CASE(
+	"Display topology synchronization deduplicates and preserves unchanged IDs",
+	"[platform][display]") {
 	Context context;
 	REQUIRE(context.is_initialized());
 	detail::Headless mock;
@@ -342,9 +345,10 @@ TEST_CASE("Display topology synchronization deduplicates and preserves unchanged
 		if (const auto *event = queued.get<DisplayConnected>())
 			connected.push_back(event->display);
 	REQUIRE(connected.size() == 3);
-	const std::unordered_set<DisplayId> unique(connected.begin(), connected.end());
+	const std::unordered_set<DisplayId> unique(connected.begin(),
+											   connected.end());
 	CHECK(unique.size() == connected.size());
-	for (const auto id : connected)
+	for (const auto id: connected)
 		CHECK(context.hasDisplay(id));
 	const std::array<ladybyte::core::u64, 3> reordered{33, 11, 22};
 	CHECK(mock.syncDisplays(reordered, 22) == current);
@@ -352,12 +356,19 @@ TEST_CASE("Display topology synchronization deduplicates and preserves unchanged
 }
 
 struct detail::LinuxConnection::Fixture {
-	static auto &runtime(Context &context) { return *context.events_; }
-	static auto &slot(Context &context, WindowBackend backend) {
-		return backend == WindowBackend::Wayland ? context.wayland : context.x11;
+	static auto &runtime(Context &context) {
+		return *context.events_;
 	}
-	static bool refresh(Context &context) { return refreshSources(context); }
-	static bool reconcile(Context &context) { return context.refreshDisplayAuthority(); }
+	static auto &slot(Context &context, WindowBackend backend) {
+		return backend == WindowBackend::Wayland ? context.wayland
+												 : context.x11;
+	}
+	static bool refresh(Context &context) {
+		return refreshSources(context);
+	}
+	static bool reconcile(Context &context) {
+		return context.refreshDisplayAuthority();
+	}
 	static void disableEnumeration(Context &context) {
 		context.capabilitySnapshot = {};
 	}
@@ -371,20 +382,24 @@ TEST_CASE("Subscribers read the committed snapshot without a nested poll",
 	Context context;
 	REQUIRE(context.is_initialized());
 	const auto before = context.enumerateDisplays();
-	Event queued;
-	while (context.nextEvent(queued)) {}
+	Event	   queued;
+	while (context.nextEvent(queued)) {
+	}
 	struct Capture {
-		Context &context;
+		Context			  &context;
 		DisplayEnumeration snapshot;
-		EventLoopResult poll{};
-		int calls{};
+		EventLoopResult	   poll{};
+		int				   calls{};
 	} capture{context};
-	auto subscription = context.subscribeEvents({}, [](const Event &, void *data) {
-		auto &c = *static_cast<Capture *>(data);
-		++c.calls;
-		c.snapshot = c.context.enumerateDisplays();
-		c.poll = c.context.pollEvents();
-	}, &capture);
+	auto subscription = context.subscribeEvents(
+		{},
+		[](const Event &, void *data) {
+			auto &c = *static_cast<Capture *>(data);
+			++c.calls;
+			c.snapshot = c.context.enumerateDisplays();
+			c.poll	   = c.context.pollEvents();
+		},
+		&capture);
 	REQUIRE(context.setEventDispatchMode(EventDispatchMode::Callback) ==
 			EventLoopResult::Succeeded);
 	detail::LinuxConnection::Fixture::signal(context);
@@ -405,29 +420,60 @@ TEST_CASE("Subscribers read the committed snapshot without a nested poll",
 namespace {
 	using Fixture = detail::LinuxConnection::Fixture;
 	struct Source final : detail::LinuxConnection {
-		struct Output { DisplayId id; };
+		struct Output {
+			DisplayId id;
+		};
 		std::map<uint32_t, std::unique_ptr<Output>> outputs;
-		detail::WaylandOutputs<> state;
-		WindowBackend backend;
-		bool live = true, failed{};
-		int commits{}, callbacks{};
+		detail::WaylandOutputs<>					state;
+		WindowBackend								backend;
+		bool										live = true, failed{};
+		bool										primarySupported{};
+		ladybyte::core::u64							primaryKey{};
+		bool primaryDisplayAvailable() const noexcept override {
+			return primarySupported;
+		}
+		ladybyte::core::u64 primaryDisplayKey() const noexcept override {
+			return primaryKey;
+		}
+		int	  commits{}, callbacks{};
 		bool *destroyed{};
 
-		explicit Source(WindowBackend b) : backend(b) {}
+		explicit Source(WindowBackend b) : backend(b) {
+		}
 		~Source() override {
 			if (destroyed)
 				*destroyed = true;
 		}
-		void describe_capabilities(detail::CapabilityRegistry &) const noexcept override {}
-		WindowBackend displayBackend() const noexcept override { return backend; }
-		int descriptor() const override { return -1; }
-		short prepare(Nanoseconds &) override { return 0; }
-		bool finish(short) override { return false; }
-		bool dispatch() override { return false; }
-		bool connectionHealthy() const noexcept override { return live; }
-		bool displayEnumerationAvailable() const noexcept override { return live; }
-		bool displayHotplugAvailable() const noexcept override { return live; }
-		bool displaySnapshotAvailable() const noexcept override { return live && state.valid; }
+		void describe_capabilities(
+			detail::CapabilityRegistry &) const noexcept override {
+		}
+		WindowBackend displayBackend() const noexcept override {
+			return backend;
+		}
+		int descriptor() const override {
+			return -1;
+		}
+		short prepare(Nanoseconds &) override {
+			return 0;
+		}
+		bool finish(short) override {
+			return false;
+		}
+		bool dispatch() override {
+			return false;
+		}
+		bool connectionHealthy() const noexcept override {
+			return live;
+		}
+		bool displayEnumerationAvailable() const noexcept override {
+			return live;
+		}
+		bool displayHotplugAvailable() const noexcept override {
+			return live;
+		}
+		bool displaySnapshotAvailable() const noexcept override {
+			return live && state.valid;
+		}
 		void add(uint32_t name) {
 			state.bind(name, 1, [&] {
 				if (failed)
@@ -437,37 +483,45 @@ namespace {
 			});
 		}
 		bool refreshDisplaySnapshot() noexcept override {
-			return state.synchronize(outputs, [this](auto key, auto) { add(key); },
+			return state.synchronize(
+				outputs, [this](auto key, auto) { add(key); },
 				[this](const auto &keys) {
 					++commits;
 					return !failed && syncDisplays(backend, keys);
 				});
 		}
-		void observed() override { refreshDisplaySnapshot(); }
-		void displayIdentitiesChanged(const std::map<ladybyte::core::u64, DisplayId> &ids) noexcept override {
+		void observed() override {
+			refreshDisplaySnapshot();
+		}
+		void
+		displayIdentitiesChanged(const std::map<ladybyte::core::u64, DisplayId>
+									 &ids) noexcept override {
 			++callbacks;
 			state.assign(outputs, ids);
 		}
 		void configure(uint32_t name) {
 			publish(DisplayConfigurationChanged{outputs.at(name)->id});
 		}
-		DisplayId id(uint32_t name) const { return outputs.at(name)->id; }
+		DisplayId id(uint32_t name) const {
+			return outputs.at(name)->id;
+		}
 	};
 
 	Source &install(Context &context, WindowBackend backend,
 					std::initializer_list<uint32_t> keys, bool failed = false) {
-		auto source = std::make_unique<Source>(backend);
-		auto &ref = *source;
-		ref.failed = failed;
+		auto  source = std::make_unique<Source>(backend);
+		auto &ref	 = *source;
+		ref.failed	 = failed;
 		for (auto key: keys)
 			ref.add(key);
 		Fixture::slot(context, backend) = std::move(source);
 		ref.observe(context);
 		return ref;
 	}
-}
+} // namespace
 
-TEST_CASE("Subscriber status distinguishes missing capabilities from a failed snapshot",
+TEST_CASE("Subscriber status distinguishes missing capabilities from a failed "
+		  "snapshot",
 		  "[platform][display]") {
 	Context context;
 	REQUIRE(context.is_initialized());
@@ -479,12 +533,19 @@ TEST_CASE("Subscriber status distinguishes missing capabilities from a failed sn
 	SECTION("supported but no successful collection") {
 		Fixture::runtime(context).displaySnapshotInitialized = false;
 	}
-	struct Capture { Context &context; DisplayEnumeration snapshot; int calls{}; } c{context};
-	auto subscription = context.subscribeEvents({}, [](const Event &, void *data) {
-		auto &capture = *static_cast<Capture *>(data);
-		++capture.calls;
-		capture.snapshot = capture.context.enumerateDisplays();
-	}, &c);
+	struct Capture {
+		Context			  &context;
+		DisplayEnumeration snapshot;
+		int				   calls{};
+	} c{context};
+	auto subscription = context.subscribeEvents(
+		{},
+		[](const Event &, void *data) {
+			auto &capture = *static_cast<Capture *>(data);
+			++capture.calls;
+			capture.snapshot = capture.context.enumerateDisplays();
+		},
+		&c);
 	REQUIRE(context.setEventDispatchMode(EventDispatchMode::Callback) ==
 			EventLoopResult::Succeeded);
 	Fixture::signal(context);
@@ -494,16 +555,18 @@ TEST_CASE("Subscriber status distinguishes missing capabilities from a failed sn
 	CHECK(c.snapshot.displays.empty());
 }
 
-TEST_CASE("Wayland observation precedes authority and hotplug updates the committed mapping",
+TEST_CASE("Wayland observation precedes authority and hotplug updates the "
+		  "committed mapping",
 		  "[platform][display]") {
 	bool destroyed{};
 	{
 		Context context;
-		auto &wl = install(context, WindowBackend::Wayland, {});
+		auto   &wl	 = install(context, WindowBackend::Wayland, {});
 		wl.destroyed = &destroyed;
 		REQUIRE(wl.state.valid);
 		REQUIRE(Fixture::reconcile(context));
-		CHECK(Fixture::runtime(context).displayAuthority == WindowBackend::Wayland);
+		CHECK(Fixture::runtime(context).displayAuthority ==
+			  WindowBackend::Wayland);
 		CHECK(context.enumerateDisplays().displays.empty());
 		wl.add(11);
 		REQUIRE(Fixture::refresh(context));
@@ -539,13 +602,20 @@ TEST_CASE("Wayland observation precedes authority and hotplug updates the commit
 		REQUIRE(Fixture::refresh(context));
 		CHECK_FALSE(context.hasDisplay(first));
 		CHECK(saved.displays == std::vector<DisplayId>{first});
-		struct Capture { Context &context; DisplayEnumeration snapshot; } capture{context};
-		auto subscription = context.subscribeEvents({}, [](const Event &e, void *data) {
-			auto &c = *static_cast<Capture *>(data);
-			if (e.is<DisplayDisconnected>())
-				c.snapshot = c.context.enumerateDisplays();
-		}, &capture);
-		REQUIRE(context.setEventDispatchMode(EventDispatchMode::Callback) == EventLoopResult::Succeeded);
+		struct Capture {
+			Context			  &context;
+			DisplayEnumeration snapshot;
+		} capture{context};
+		auto subscription = context.subscribeEvents(
+			{},
+			[](const Event &e, void *data) {
+				auto &c = *static_cast<Capture *>(data);
+				if (e.is<DisplayDisconnected>())
+					c.snapshot = c.context.enumerateDisplays();
+			},
+			&capture);
+		REQUIRE(context.setEventDispatchMode(EventDispatchMode::Callback) ==
+				EventLoopResult::Succeeded);
 		REQUIRE(context.dispatchEvents() == 1);
 		CHECK(capture.snapshot.status == DisplayEnumerationStatus::Succeeded);
 		CHECK(capture.snapshot.displays == std::vector<DisplayId>{second});
@@ -554,10 +624,11 @@ TEST_CASE("Wayland observation precedes authority and hotplug updates the commit
 	CHECK(destroyed);
 }
 
-TEST_CASE("Failed Wayland observation recovers and authority transitions roll back",
-		  "[platform][display]") {
+TEST_CASE(
+	"Failed Wayland observation recovers and authority transitions roll back",
+	"[platform][display]") {
 	Context context;
-	auto &wl = install(context, WindowBackend::Wayland, {10, 20}, true);
+	auto   &wl = install(context, WindowBackend::Wayland, {10, 20}, true);
 	REQUIRE_FALSE(Fixture::refresh(context));
 	CHECK_FALSE(wl.state.valid);
 	CHECK(wl.state.unresolved.size() == 2);
@@ -567,10 +638,10 @@ TEST_CASE("Failed Wayland observation recovers and authority transitions roll ba
 	REQUIRE(original);
 	Event event;
 	REQUIRE(context.nextEvent(event));
-	auto &runtime = Fixture::runtime(context);
-	const auto allocate = runtime.allocateDisplay;
+	auto	  &runtime		= Fixture::runtime(context);
+	const auto allocate		= runtime.allocateDisplay;
 	runtime.allocateDisplay = []() noexcept { return DisplayId{}; };
-	wl.failed = false;
+	wl.failed				= false;
 	CHECK_FALSE(Fixture::refresh(context));
 	CHECK(wl.state.valid);
 	CHECK(wl.state.unresolved.empty());
@@ -589,7 +660,8 @@ TEST_CASE("Failed Wayland observation recovers and authority transitions roll ba
 	CHECK(context.hasDisplay(b));
 	for (int i = 0; i < 3; ++i) {
 		REQUIRE(context.nextEvent(event));
-		CHECK((i == 0 ? event.is<DisplayDisconnected>() : event.is<DisplayConnected>()));
+		CHECK((i == 0 ? event.is<DisplayDisconnected>()
+					  : event.is<DisplayConnected>()));
 	}
 	x.add(40);
 	x.configure(40);
@@ -624,31 +696,38 @@ TEST_CASE("Failed Wayland observation recovers and authority transitions roll ba
 }
 #endif
 
-TEST_CASE("An unrecordable Wayland global blocks partial snapshots until reinitialization",
+TEST_CASE("An unrecordable Wayland global blocks partial snapshots until "
+		  "reinitialization",
 		  "[platform][display]") {
 	struct FailedRecords : std::map<uint32_t, uint32_t> {
-		void insert_or_assign(uint32_t, uint32_t) { throw std::bad_alloc{}; }
+		void insert_or_assign(uint32_t, uint32_t) {
+			throw std::bad_alloc{};
+		}
 	};
 	detail::WaylandOutputs<FailedRecords> state;
-	std::map<uint32_t, int> outputs{{1, 0}};
-	int commits{};
-	auto synchronize = [&] {
-		return state.synchronize(outputs, [](auto, auto) {}, [&](const auto &) {
-			++commits;
-			return true;
-		});
+	std::map<uint32_t, int>				  outputs{{1, 0}};
+	int									  commits{};
+	auto								  synchronize = [&] {
+		return state.synchronize(
+			outputs, [](auto, auto) {},
+			[&](const auto &) {
+				++commits;
+				return true;
+			});
 	};
 	REQUIRE(synchronize());
-	bool inside{}, disconnected{}, premature{};
-	const bool dispatched = state.dispatch([&] {
-		inside = true;
-		state.bind(2, 1, [] { return false; });
-		inside = false;
-		return 0;
-	}, [&] {
-		premature = inside;
-		disconnected = true;
-	});
+	bool	   inside{}, disconnected{}, premature{};
+	const bool dispatched = state.dispatch(
+		[&] {
+			inside = true;
+			state.bind(2, 1, [] { return false; });
+			inside = false;
+			return 0;
+		},
+		[&] {
+			premature	 = inside;
+			disconnected = true;
+		});
 	CHECK_FALSE(dispatched);
 	CHECK(disconnected);
 	CHECK_FALSE(premature);
@@ -661,11 +740,13 @@ TEST_CASE("An unrecordable Wayland global blocks partial snapshots until reiniti
 }
 
 #ifdef LADYBYTE_TEST_HEADLESS
-TEST_CASE("Wayland starts with private native keys and exposes exactly the initial set",
+TEST_CASE("Wayland starts with private native keys and exposes exactly the "
+		  "initial set",
 		  "[platform][display]") {
 	Context context;
-	auto &wl = install(context, WindowBackend::Wayland, {1});
-	SECTION("one") {}
+	auto   &wl = install(context, WindowBackend::Wayland, {1});
+	SECTION("one") {
+	}
 	SECTION("multiple") {
 		wl.add(2);
 		wl.add(3);
@@ -685,5 +766,73 @@ TEST_CASE("Wayland starts with private native keys and exposes exactly the initi
 		CHECK(context.findDisplay(id));
 		CHECK(std::ranges::count(snapshot.displays, id) == 1);
 	}
+}
+#endif
+
+TEST_CASE(
+	"Primary display queries resolve existing identities or report absence",
+	"[platform][display]") {
+	Context context;
+	REQUIRE(context.is_initialized());
+	const auto result = context.primaryDisplay();
+	if (context.supports(PlatformCapability::PrimaryDisplay)) {
+		REQUIRE(result.status == DisplayEnumerationStatus::Succeeded);
+		if (result.display) {
+			CHECK(context.hasDisplay(result.display));
+			CHECK(context.findDisplay(result.display));
+		}
+	} else
+		CHECK(result.status == DisplayEnumerationStatus::Unsupported);
+#ifdef LADYBYTE_TEST_HEADLESS
+	CHECK_FALSE(result.display);
+#endif
+}
+#ifdef LADYBYTE_TEST_HEADLESS
+TEST_CASE("Primary selection changes independently of display identities",
+		  "[platform][display]") {
+	Context context;
+	auto   &source			= install(context, WindowBackend::X11, {11, 22});
+	source.primarySupported = true;
+	source.primaryKey		= 11;
+	REQUIRE(Fixture::reconcile(context));
+	const auto first = source.id(11), second = source.id(22);
+	REQUIRE(first);
+	REQUIRE(second);
+	CHECK(context.primaryDisplay().display == first);
+	source.primaryKey = 22;
+	CHECK(context.primaryDisplay().display == second);
+	CHECK(source.id(11) == first);
+	CHECK(source.id(22) == second);
+	Event event;
+	while (context.nextEvent(event)) {
+	}
+	struct Capture {
+		Context		  &context;
+		PrimaryDisplay primary;
+	} c{context};
+	auto subscription = context.subscribeEvents(
+		{},
+		[](const Event &, void *data) {
+			auto &capture	= *static_cast<Capture *>(data);
+			capture.primary = capture.context.primaryDisplay();
+		},
+		&c);
+	REQUIRE(context.setEventDispatchMode(EventDispatchMode::Callback) ==
+			EventLoopResult::Succeeded);
+	Fixture::signal(context);
+	REQUIRE(context.dispatchEvents() == 1);
+	CHECK(c.primary.status == DisplayEnumerationStatus::Succeeded);
+	CHECK(c.primary.display == second);
+	source.primaryKey = 0;
+	CHECK(context.primaryDisplay().status ==
+		  DisplayEnumerationStatus::Succeeded);
+	CHECK_FALSE(context.primaryDisplay().display);
+	source.primarySupported = false;
+	CHECK(context.primaryDisplay().status ==
+		  DisplayEnumerationStatus::Unsupported);
+	source.outputs.clear();
+	REQUIRE(Fixture::refresh(context));
+	source.primarySupported = true;
+	CHECK_FALSE(context.primaryDisplay().display);
 }
 #endif

@@ -112,3 +112,32 @@ fresh IDs. Physical displays are not correlated across X11 and Wayland.
 `MonitorHotplug` is reported only when that source has an active native
 observer. Event queues have finite capacity, so refresh the full snapshot after
 an overflow instead of relying only on event deltas.
+
+## Primary display
+
+`Context::primaryDisplay()` returns a `PrimaryDisplay` containing `status` and
+`display`. A successful result with an invalid identity means no primary display
+is defined, including an empty headless environment. A valid identity resolves
+through `findDisplay()` and `hasDisplay()`. `Unsupported` means the backend does
+not expose primary-display semantics. Thread, initialization and collection
+failures use the same statuses as enumeration.
+
+```cpp
+const auto primary = context.primaryDisplay();
+if (primary.status == DisplayEnumerationStatus::Succeeded && primary.display) {
+    const auto *display = context.findDisplay(primary.display);
+    // Use the existing display identity.
+}
+```
+
+Query `PlatformCapability::PrimaryDisplay` for availability. Windows uses the
+primary monitor, macOS uses the main Core Graphics display, and UIKit uses the
+main screen. X11 uses the primary RandR monitor on the default X screen, or the
+default screen when monitor enumeration is unavailable. RandR with no primary
+monitor returns a successful absent identity. Wayland, Android and Web report
+unsupported. Headless builds support a successful absent identity.
+
+Queries refresh native selection together with display enumeration. Subscribers
+read the committed selection without collecting native events again. Re-query
+after display lifecycle or configuration events. Changing the primary selection
+preserves the identities of displays that remain connected.
