@@ -1,4 +1,0 @@
-Sphinx==8.2.3
-myst-parser==4.0.1
-breathe==4.36.0
-furo==2025.9.25
