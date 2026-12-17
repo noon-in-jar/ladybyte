@@ -15,15 +15,32 @@ option(
     ON
 )
 
+option(
+    BUILD_SHARED_LIBS
+    "Build shared libraries by default"
+    OFF
+)
+
+option(
+    LADYBYTE_PLATFORM_BUILD_SHARED
+    "Build Ladybyte Platform as a shared library"
+    ${BUILD_SHARED_LIBS}
+)
+
 # --- Include CMake modules ---
 
 ## TODO: What if we want to install this library standalone?
-include(cmake/SDL3-Dependecy.cmake)
+include(GenerateExportHeader)
+include(cmake/SDL3Dependency.cmake)
 
 # --- Library ---
 
-## TODO: we also need to have shared target so we also need to add this feature.
-add_library(ladybyte-platform STATIC)
+if(LADYBYTE_PLATFORM_BUILD_SHARED)
+    add_library(ladybyte-platform SHARED)
+else()
+    add_library(ladybyte-platform STATIC)
+endif()
+
 add_library(ladybyte::platform ALIAS ladybyte-platform)
 
 # --- Sources ---
@@ -31,7 +48,29 @@ add_library(ladybyte::platform ALIAS ladybyte-platform)
 target_sources(ladybyte-platform
     PRIVATE
     src/window.cc
+
+    PUBLIC
+    FILE_SET HEADERS
+    BASE_DIRS include
+    FILES
+    include/ladybyte/platform.h
 )
+
+# --- Export Config ---
+
+generate_export_header(ladybyte-platform
+    EXPORT_MACRO_NAME LB_PLATFORM_API
+    STATIC_DEFINE LB_PLATFORM_STATIC
+    EXPORT_FILE_NAME
+    "${CMAKE_CURRENT_BINARY_DIR}/include/ladybyte/platform/export.h"
+)
+
+if(NOT LADYBYTE_PLATFORM_BUILD_SHARED)
+    target_compile_definitions(ladybyte-platform
+        PUBLIC
+        LB_PLATFORM_STATIC
+    )
+endif()
 
 # --- Include directories ---
 
@@ -57,7 +96,8 @@ set_target_properties(
     PROPERTIES
     CXX_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON
-    EXPORT_NAME lb_platform
+    EXPORT_NAME platform # This is the name that will be used when exporting the target to a CMake package.
+    OUTPUT_NAME lb_platform # This is the name that will be used when generating the library file (e.g., liblb_platform.a or lb_platform.lib).
 )
 
 # --- Link dependencies ---

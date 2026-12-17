@@ -1,65 +1,107 @@
 {
-    "version": 10,
-    "cmakeMinimumRequired": {
-        "major": 4,
-        "minor": 0,
-        "patch": 0
+  "version": 10,
+  "cmakeMinimumRequired": {
+    "major": 4,
+    "minor": 0,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "macos-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      },
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "LADYBYTE_ENABLE_CLANG_TIDY": "OFF"
+      }
     },
-    "configurePresets": [
-        {
-            "name": "macos-base",
-            "hidden": true,
-            "generator": "Ninja",
-            "condition": {
-                "type": "equals",
-                "lhs": "${hostSystemName}",
-                "rhs": "Darwin"
-            },
-            "cacheVariables": {
-                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-                "LADYBYTE_ENABLE_CLANG_TIDY": "OFF"
-            }
-        },
-        {
-            "name": "debug",
-            "displayName": "macOS Debug",
-            "inherits": "macos-base",
-            "binaryDir": "${sourceDir}/build",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Debug"
-            }
-        },
-        {
-            "name": "release",
-            "displayName": "macOS Release",
-            "inherits": "macos-base",
-            "binaryDir": "${sourceDir}/build-release",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "Release"
-            }
-        },
-        {
-            "name": "relwithdebinfo",
-            "displayName": "macOS Release with Debug Information",
-            "inherits": "macos-base",
-            "binaryDir": "${sourceDir}/build-relwithdebinfo",
-            "cacheVariables": {
-                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
-            }
-        }
-    ],
-    "buildPresets": [
-        {
-            "name": "debug",
-            "configurePreset": "debug"
-        },
-        {
-            "name": "release",
-            "configurePreset": "release"
-        },
-        {
-            "name": "relwithdebinfo",
-            "configurePreset": "relwithdebinfo"
-        }
-    ]
+    {
+      "name": "debug",
+      "displayName": "macOS Debug",
+      "inherits": "macos-base",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "macOS Release",
+      "inherits": "macos-base",
+      "binaryDir": "${sourceDir}/build-release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "relwithdebinfo",
+      "displayName": "macOS Release with Debug Information",
+      "inherits": "macos-base",
+      "binaryDir": "${sourceDir}/build-relwithdebinfo",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+      }
+    },
+    {
+      "name": "debug-shared",
+      "displayName": "macOS Debug (Shared)",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build-shared",
+      "cacheVariables": {
+        "BUILD_SHARED_LIBS": "ON",
+        "LADYBYTE_PLATFORM_BUILD_SHARED": "ON"
+      }
+    },
+    {
+      "name": "release-shared",
+      "displayName": "macOS Release (Shared)",
+      "inherits": "release",
+      "binaryDir": "${sourceDir}/build-release-shared",
+      "cacheVariables": {
+        "BUILD_SHARED_LIBS": "ON",
+        "LADYBYTE_PLATFORM_BUILD_SHARED": "ON"
+      }
+    },
+    {
+      "name": "relwithdebinfo-shared",
+      "displayName": "macOS Release with Debug Information (Shared)",
+      "inherits": "relwithdebinfo",
+      "binaryDir": "${sourceDir}/build-relwithdebinfo-shared",
+      "cacheVariables": {
+        "BUILD_SHARED_LIBS": "ON",
+        "LADYBYTE_PLATFORM_BUILD_SHARED": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "debug",
+      "configurePreset": "debug"
+    },
+    {
+      "name": "release",
+      "configurePreset": "release"
+    },
+    {
+      "name": "relwithdebinfo",
+      "configurePreset": "relwithdebinfo"
+    },
+    {
+      "name": "debug-shared",
+      "configurePreset": "debug-shared"
+    },
+    {
+      "name": "release-shared",
+      "configurePreset": "release-shared"
+    },
+    {
+      "name": "relwithdebinfo-shared",
+      "configurePreset": "relwithdebinfo-shared"
+    }
+  ]
 }
