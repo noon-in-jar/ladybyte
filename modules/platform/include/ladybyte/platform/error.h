@@ -7,6 +7,10 @@ namespace ladybyte::platform {
     InitializationFailed,
     AlreadyInitialized,
     UnsupportedBackend,
+    InvalidWindowDescriptor,
+    WindowNotFound,
+    WindowCreationFailed,
+    WindowOperationFailed,
   };
 
   struct Error {

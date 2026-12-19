@@ -56,6 +56,8 @@ target_sources(ladybyte-platform
     src/context_manager.cc
     src/backends/sdl3/context.cc
     src/backends/sdl3/context.h
+    src/backends/sdl3/window.cc
+    src/backends/sdl3/window.h
 
     PUBLIC
     FILE_SET HEADERS
@@ -66,6 +68,10 @@ target_sources(ladybyte-platform
     include/ladybyte/platform/context.h
     include/ladybyte/platform/context_manager.h
     include/ladybyte/platform/error.h
+    include/ladybyte/platform/window_rule.h
+    include/ladybyte/platform/window_id.h
+    include/ladybyte/platform/window.h
+    include/ladybyte/platform/window_descriptor.h
 )
 
 # --- Export Config ---

@@ -1,24 +1,15 @@
 #include <ladybyte/platform.h>
 
 #include <SDL3/SDL_error.h>
-#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
 
 #include <catch2/catch_test_macros.hpp>
 #include <utility>
 
-namespace ladybyte::platform {
-  namespace {
-    struct VideoFixture {
-        VideoFixture() {
-          REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
-        }
+#include "video_fixture.h"
 
-        ~VideoFixture() {
-          SDL_Quit();
-        }
-    };
-  }  // namespace
+namespace ladybyte::platform {
+  using test::VideoFixture;
 
   TEST_CASE("An empty manager tolerates repeated shutdown") {
     ContextManager manager;
@@ -111,4 +102,5 @@ namespace ladybyte::platform {
     REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
     CHECK(manager.initialize().has_value());
   }
+
 }  // namespace ladybyte::platform
