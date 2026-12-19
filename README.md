@@ -9,6 +9,18 @@ simplicity, and long-term maintainability.
 All contributions are expected to follow the
 [Development Principles](DEVELOPMENT.md).
 
+## Linking Ladybyte
+
+With Ladybyte checked out in `external/ladybyte`, link both modules through
+a single CMake target.
+
+```cmake
+add_subdirectory(external/ladybyte)
+target_link_libraries(my_app PRIVATE ladybyte::ladybyte)
+```
+
+The individual `ladybyte::core` and `ladybyte::platform` targets remain available.
+
 ## Testing
 
 CTest enables tests by default. With `BUILD_TESTING=ON`, CMake looks for
