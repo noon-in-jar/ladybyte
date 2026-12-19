@@ -22,10 +22,21 @@ namespace ladybyte::platform::sdl3 {
         closeRequested_ = true;
       }
 
+      void collectNativeClose(std::uint64_t timestamp) noexcept {
+        requestClose();
+        closeTimestamp_ = timestamp;
+      }
+
+      std::optional<std::uint64_t> closeTimestamp() const noexcept {
+        return closeTimestamp_;
+      }
+
       bool closeRequested() const noexcept {
         return closeRequested_;
       }
 
+      core::Result<void, Error> startTextInput() override;
+      core::Result<void, Error> stopTextInput() override;
       core::Result<void, Error> setTitle(std::string_view title) override;
       core::Result<void, Error> setSize(int width, int height) override;
       bool isVisible() const noexcept override;
@@ -38,5 +49,6 @@ namespace ladybyte::platform::sdl3 {
       Handle handle_;
       std::optional<WindowId> parent_;
       bool closeRequested_ = false;
+      std::optional<std::uint64_t> closeTimestamp_;
   };
 }  // namespace ladybyte::platform::sdl3

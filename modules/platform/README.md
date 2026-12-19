@@ -30,6 +30,157 @@ creation returns `WindowCreationFailed` with the SDL error message.
 `isVisible()` reports whether SDL marks the window as hidden. It does not
 test whether another window obscures it.
 
+## Using events
+
+Link your application to `ladybyte::platform` or `ladybyte::ladybyte` and
+include `<ladybyte/platform.h>`. Choose the dispatcher based on which events
+you want to receive.
+
+| Subscribe on | Use it for |
+| --- | --- |
+| `context.getEventDispatcher()` | Application quit and events across the context's windows |
+| `window->getEventDispatcher()` | Input and window changes for that window, plus broadcasts such as quit |
+
+Call `context.pollEvents()` once per frame on the main thread. SDL has one
+queue, so polling any context delivers events to all participating contexts.
+Use this in place of your own [SDL polling loop](https://wiki.libsdl.org/SDL3/SDL_PollEvent).
+
+### Example application
+
+This example prints horizontal and vertical scroll amounts. Press Q or use
+the native close button to close the window. An application quit request
+also ends the loop.
+
+```cpp
+#include <ladybyte/platform.h>
+
+#include <chrono>
+#include <iostream>
+#include <thread>
+
+int main() {
+  using namespace ladybyte::platform;
+
+  ContextManager manager;
+  if (auto result = manager.initialize(); !result) {
+    std::cerr << result.error().message << '\n';
+    return 1;
+  }
+
+  auto& context = *manager.getContext();
+  auto id = context.createWindow({});
+  if (!id) {
+    std::cerr << id.error().message << '\n';
+    return 1;
+  }
+
+  auto* window = context.getWindow(*id);
+  auto& events = window->getEventDispatcher();
+  bool running = true;
+
+  auto quit = context.getEventDispatcher().subscribe<QuitEvent>(
+    [&](const QuitEvent&) { running = false; });
+
+  auto key = events.subscribe<KeyPressEvent>(
+    [window](const KeyPressEvent& event) {
+      if (!event.repeat && event.codePoint == U'q') {
+        window->requestClose();
+      }
+    });
+
+  auto wheel = events.subscribe<MouseWheelEvent>(
+    [](const MouseWheelEvent& event) {
+      std::cout << event.deltaX << ", " << event.deltaY << '\n';
+    });
+
+  while (running) {
+    context.pollEvents();
+    if (!running || !context.getWindow(*id)) {
+      break;
+    }
+    // A real application can update and draw here.
+    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+  }
+}
+```
+
+**Keep each connection alive.** Discarding the return value of `subscribe()`
+immediately disconnects that listener. Call `wheel.disconnect()` to stop
+receiving wheel events early. Destroying a window disconnects its listeners.
+After polling, look up the window by ID before using it again.
+
+### Using a listener object
+
+For a stateful handler, implement `ladybyte::core::EventListener`. Insert
+this example before the loop above. The subscription filters by event type
+before calling `onEvent()`, which receives a base reference.
+
+```cpp
+struct ResizeListener final : ladybyte::core::EventListener {
+  void onEvent(const ladybyte::core::Event& event) override {
+    if (const auto* size = dynamic_cast<const WindowResizedEvent*>(&event)) {
+      std::cout << size->width << " x " << size->height << '\n';
+    }
+  }
+};
+
+ResizeListener listener;
+auto resize = events.subscribe<WindowResizedEvent>(listener);
+```
+
+Declare the listener before its connection so the connection is destroyed
+first. Copy any event data you need after the callback returns. See the
+[core event guide](../core/README.md) for subscription and lifetime rules.
+
+### Event routing and payloads
+
+- A targeted event goes first to the owning context and then to its window.
+  The window's parent and siblings do not receive it. Events without a target,
+  including `QuitEvent`, go to each context and its windows. Quit is a
+  notification. The application decides when to exit.
+- SDL reports `WindowDestroyedEvent` after removal. All contexts receive that
+  notification with the old ID. Other events for absent windows are ignored.
+- Delivery is synchronous. Nested polling returns immediately. Contexts created
+  during a pass participate starting with the next pass. Shutdown detaches the
+  manager immediately, but the current pass retains its contexts until it ends.
+  Disconnect listeners before releasing their application state.
+- Subscribe to `PlatformEvent` for all events, or to a family such as
+  `KeyEvent`, `MouseEvent`, `WindowEvent`, `FingerEvent`, or `DeviceEvent`.
+  [events.h](include/ladybyte/platform/events.h) lists the concrete types.
+  Every event exposes `timestampNs`, `windowId` (zero for no target), and
+  `nativeType`. Numeric codes, masks and device IDs use SDL3 values.
+- `KeyPressEvent` and `KeyReleaseEvent` carry the layout key code, physical
+  scan code, raw code, modifiers, repeat flag and optional Unicode code point.
+  For typed text, call `window->startTextInput()` and check its result.
+  `TextInputEvent::text` contains committed UTF-8. Editing and candidate
+  events carry IME composition data. Call `stopTextInput()` when done.
+  See [SDL text input](https://wiki.libsdl.org/SDL3/SDL_StartTextInput).
+- `MouseWheelEvent::deltaX` and `deltaY` retain fractional scroll amounts
+  and SDL's direction. If `flipped` is true, negate both values to undo the
+  direction reversal. Whole ticks are optional starting in SDL 3.2.12.
+- Text, candidate lists, file drops and clipboard MIME types are copied.
+  `UserEvent::data1` and `data2` remain borrowed, with ownership defined
+  by the sender. Unrecognized event types produce `UnknownEvent`.
+- Polling translates events SDL delivers. The context initializes video.
+  Device events requiring other subsystems, opened devices or permissions
+  depend on the application enabling them. Platform lifecycle notifications
+  available only through native callbacks cannot be recovered by polling.
+  Pinch, screen keyboard and display usable-bounds events require SDL 3.4
+  headers. Newer pen metadata is optional.
+
+## Closing windows
+
+`pollEvents()` delivers native `WindowCloseRequestedEvent` notifications and
+then closes requested windows after draining the queue. `requestClose()`
+schedules removal without generating a native event. Closing a parent releases
+all descendants before the parent. Closing a child preserves its parent and
+siblings. `destroyWindow(id)` is immediate outside polling and deferred during
+callbacks.
+
+For applications that drain SDL directly, `processWindowCloseRequests()`
+remains a separate close-only path. Call it for each context before consuming
+other events. It leaves unrelated events in the SDL queue.
+
 ## Window tests
 
 With `BUILD_TESTING=ON`, run the automated platform suite from the repository root
@@ -64,23 +215,3 @@ On Hyprland with SDL 3.4.22 the Wayland driver kept the original size during
 the resize check, even after synchronization. To compare with X11 when
 XWayland is available, run
 `SDL_VIDEO_DRIVER=x11 cmake --build build --target check-window-visual`.
-
-## Closing windows
-
-On the main thread, call `processWindowCloseRequests()` once per frame on each
-context before polling SDL events. It pumps native events, consumes close
-requests for its own windows and leaves other events (including application
-quit) for the application. Continue draining other events in your event loop.
-
-```cpp
-// Request closure from application code, or use the native close button.
-if (auto* window = context.getWindow(id)) {
-  window->requestClose();
-}
-context.processWindowCloseRequests();
-```
-
-A request is deferred until processing. Closing a parent releases all descendants
-before the parent, including hidden windows. Closing a child leaves its parent
-and siblings open. Reacquire borrowed pointers after processing. Use
-`destroyWindow(id)` for immediate removal.

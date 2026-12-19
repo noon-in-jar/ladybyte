@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ladybyte/core/events/event_dispatcher.h>
 #include <ladybyte/core/result.h>
 #include <ladybyte/platform/error.h>
 #include <ladybyte/platform/window_id.h>
@@ -30,6 +31,9 @@ namespace ladybyte::platform {
 
       virtual void requestClose() noexcept = 0;
 
+      virtual core::Result<void, Error> startTextInput() = 0;
+      virtual core::Result<void, Error> stopTextInput() = 0;
+
       virtual core::Result<void, Error> setTitle(std::string_view title) = 0;
 
       virtual core::Result<void, Error> setSize(int width, int height) = 0;
@@ -37,7 +41,14 @@ namespace ladybyte::platform {
       [[nodiscard]]
       virtual bool isVisible() const noexcept = 0;
 
+      [[nodiscard]] core::EventDispatcher& getEventDispatcher() noexcept {
+        return dispatcher_;
+      }
+
     protected:
       Window() = default;
+
+    private:
+      core::EventDispatcher dispatcher_;
   };
 }  // namespace ladybyte::platform

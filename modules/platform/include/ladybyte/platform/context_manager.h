@@ -33,6 +33,7 @@ namespace ladybyte::platform {
       const Context* getContext() const noexcept;
 
     private:
-      std::unique_ptr<Context> context_;
+      // An active event pump retains its participants until callbacks finish.
+      std::shared_ptr<Context> context_;
   };
 }  // namespace ladybyte::platform

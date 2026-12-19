@@ -6,12 +6,47 @@ project(ladybyte-core
     LANGUAGES C CXX
 )
 
-add_library(ladybyte-core INTERFACE)
+include(GenerateExportHeader)
+
+add_library(ladybyte-core
+    src/events/event.cc
+    src/events/event_bus.cc
+    src/events/event_connection.cc
+    src/events/event_dispatcher.cc
+    src/events/event_connection_state.h
+)
 add_library(ladybyte::core ALIAS ladybyte-core)
 
-target_compile_features(ladybyte-core
-  INTERFACE cxx_std_23
+set_target_properties(ladybyte-core PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    EXPORT_NAME core
+    OUTPUT_NAME lb_core
 )
-target_include_directories(ladybyte-core
-  INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include
+
+generate_export_header(ladybyte-core
+    EXPORT_MACRO_NAME LB_CORE_API
+    STATIC_DEFINE LB_CORE_STATIC
+    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/include/ladybyte/core/export.h"
 )
+
+if(NOT BUILD_SHARED_LIBS)
+    target_compile_definitions(ladybyte-core PUBLIC LB_CORE_STATIC)
+endif()
+
+target_compile_features(ladybyte-core PUBLIC cxx_std_23)
+target_include_directories(ladybyte-core PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+
+if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+    if(BUILD_TESTING)
+        include(../../cmake/Catch2Dependency.cmake)
+    endif()
+endif()
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

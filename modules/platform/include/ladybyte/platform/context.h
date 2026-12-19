@@ -22,7 +22,10 @@ namespace ladybyte::platform {
 
       virtual core::Result<void, Error> destroyWindow(WindowId id) = 0;
 
-      // Call on the main thread before polling other events. May invalidate window pointers.
+      // Poll the shared native queue on the main thread. May invalidate window pointers.
+      virtual void pollEvents() = 0;
+
+      // For applications that otherwise consume the native queue themselves.
       virtual void processWindowCloseRequests() = 0;
 
       [[nodiscard]]
@@ -31,7 +34,14 @@ namespace ladybyte::platform {
       [[nodiscard]]
       virtual const Window* getWindow(WindowId id) const noexcept = 0;
 
+      [[nodiscard]] core::EventDispatcher& getEventDispatcher() noexcept {
+        return dispatcher_;
+      }
+
     protected:
       Context() = default;
+
+    private:
+      core::EventDispatcher dispatcher_;
   };
 }  // namespace ladybyte::platform

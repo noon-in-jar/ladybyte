@@ -8,10 +8,27 @@
 #include <algorithm>
 #include <expected>
 #include <utility>
+#include <vector>
 
 namespace ladybyte::platform::sdl3 {
-  core::Result<std::unique_ptr<Context>, Error> Context::create() {
-    auto context = std::unique_ptr<Context>(new Context());
+  namespace {
+    // All SDL video contexts share one event queue on the main thread.
+    std::vector<std::weak_ptr<Context>> contexts;
+    bool pumping = false;
+
+    struct PumpGuard {
+        PumpGuard() {
+          pumping = true;
+        }
+
+        ~PumpGuard() {
+          pumping = false;
+        }
+    };
+  }  // namespace
+
+  core::Result<std::shared_ptr<Context>, Error> Context::create() {
+    auto context = std::shared_ptr<Context>(new Context());
 
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
       return std::unexpected(
@@ -19,6 +36,10 @@ namespace ladybyte::platform::sdl3 {
     }
 
     context->initialized_ = true;
+    std::erase_if(contexts, [](const auto& entry) {
+      return entry.expired();
+    });
+    contexts.push_back(context);
     return context;
   }
 
@@ -91,7 +112,12 @@ namespace ladybyte::platform::sdl3 {
       return std::unexpected(Error{ErrorCode::WindowNotFound, "Window not found."});
     }
 
-    eraseWindow(window);
+    // Keep borrowed window pointers and their dispatchers alive through callbacks.
+    if (pumping) {
+      window->second.requestClose();
+    } else {
+      eraseWindow(window);
+    }
     return {};
   }
 
@@ -106,15 +132,91 @@ namespace ladybyte::platform::sdl3 {
       if (!window) {
         return true;  // Another context may own this window.
       }
-      window->requestClose();
+      window->collectNativeClose(event->window.timestamp);
       return false;
     }
   }  // namespace
 
+  Context::Participants Context::activeContexts() {
+    Participants active;
+    for (const auto& entry : contexts) {
+      if (auto context = entry.lock()) {
+        active.push_back(std::move(context));
+      }
+    }
+    return active;
+  }
+
+  void Context::pollEvents() {
+    if (pumping) {
+      return;
+    }
+    PumpGuard guard;
+    // Keep callbacks safe even when they shut down their own manager.
+    const auto active = activeContexts();
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+      translateEvent(event, active);
+    }
+    for (const auto& context : active) {
+      context->closeRequestedWindows();
+    }
+  }
+
+  void Context::routeEvent(const PlatformEvent& event, const Participants& active) {
+    for (const auto& context : active) {
+      if (event.windowId.value == 0) {
+        context->deliverEvent(event);
+      } else if (context->getWindow(event.windowId)) {
+        context->deliverEvent(event);
+        return;
+      } else if (event.nativeType == SDL_EVENT_WINDOW_DESTROYED) {
+        // SDL reports destruction after the original window has left the registry.
+        context->getEventDispatcher().publish(event);
+      }
+    }
+  }
+
+  void Context::deliverEvent(const PlatformEvent& event) {
+    if (event.windowId.value != 0) {
+      auto* window = getWindow(event.windowId);
+      if (event.nativeType == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+        window->requestClose();
+      }
+      getEventDispatcher().publish(event);
+      window->getEventDispatcher().publish(event);
+      return;
+    }
+
+    // Windows created by a listener should only see subsequent broadcasts.
+    std::vector<WindowId> recipients;
+    for (const auto& entry : windows_) {
+      recipients.push_back(entry.first);
+    }
+    getEventDispatcher().publish(event);
+    for (const auto id : recipients) {
+      getWindow(id)->getEventDispatcher().publish(event);
+    }
+  }
+
   void Context::processWindowCloseRequests() {
+    if (pumping) {
+      return;
+    }
+    PumpGuard guard;
+    const auto active = activeContexts();
     SDL_PumpEvents();
     SDL_FilterEvents(collectCloseRequest, this);
 
+    for (const auto& context : active) {
+      if (context.get() == this) {
+        context->closeRequestedWindows();
+        break;
+      }
+    }
+  }
+
+  void Context::closeRequestedWindows() {
     // Destroy outside the event filter. Removing a parent can invalidate multiple iterators.
     while (true) {
       auto window = std::ranges::find_if(windows_, [](const auto& entry) {
@@ -122,6 +224,14 @@ namespace ladybyte::platform::sdl3 {
       });
       if (window == windows_.end()) {
         return;
+      }
+      // The close-only filter cannot invoke application code inside SDL's queue lock.
+      if (auto timestamp = window->second.closeTimestamp()) {
+        WindowCloseRequestedEvent event;
+        event.timestampNs = *timestamp;
+        event.nativeType = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+        event.windowId = window->first;
+        deliverEvent(event);
       }
       eraseWindow(window);
     }

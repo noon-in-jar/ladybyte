@@ -1,6 +1,7 @@
 #include "window.h"
 
 #include <SDL3/SDL_error.h>
+#include <SDL3/SDL_keyboard.h>
 
 #include <expected>
 #include <string>
@@ -35,6 +36,14 @@ namespace ladybyte::platform::sdl3 {
 
   core::Result<void, Error> Window::hide() {
     return windowResult(SDL_HideWindow(handle_.get()));
+  }
+
+  core::Result<void, Error> Window::startTextInput() {
+    return windowResult(SDL_StartTextInput(handle_.get()));
+  }
+
+  core::Result<void, Error> Window::stopTextInput() {
+    return windowResult(SDL_StopTextInput(handle_.get()));
   }
 
   core::Result<void, Error> Window::setTitle(std::string_view title) {
