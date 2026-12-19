@@ -11,7 +11,7 @@ All contributions are expected to follow the
 
 ## Linking Ladybyte
 
-With Ladybyte checked out in `external/ladybyte`, link both modules through
+With Ladybyte checked out in `external/ladybyte`, link all modules through
 a single CMake target.
 
 ```cmake
@@ -19,7 +19,11 @@ add_subdirectory(external/ladybyte)
 target_link_libraries(my_app PRIVATE ladybyte::ladybyte)
 ```
 
-The individual `ladybyte::core` and `ladybyte::platform` targets remain available.
+You can also link individual modules.
+
+- [Core](modules/core/README.md) provides `ladybyte::core`.
+- [Platform](modules/platform/README.md) provides `ladybyte::platform`.
+- [Graphics](modules/graphics/README.md) provides `ladybyte::graphics` for SDL3 window surfaces.
 
 ## Testing
 
@@ -34,5 +38,5 @@ ctest --test-dir build-tests --output-on-failure
 ```
 
 Module tests link privately to `Catch2::Catch2WithMain` and register cases
-with `catch_discover_tests`. The platform tests use SDL3's dummy video driver
-and can run without a display.
+with `catch_discover_tests`. The platform and graphics tests use SDL3's dummy
+video driver and can run without a display.

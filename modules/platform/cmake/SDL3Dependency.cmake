@@ -1,5 +1,5 @@
 if(NOT TARGET SDL3::SDL3)
-    find_package(SDL3 3.2 CONFIG QUIET)
+    find_package(SDL3 3.2 CONFIG QUIET GLOBAL)
 endif()
 
 if(NOT TARGET SDL3::SDL3)
@@ -9,8 +9,14 @@ if(NOT TARGET SDL3::SDL3)
 
     include(FetchContent)
 
-    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
-    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    # Platform and graphics must share SDL's window registry across library boundaries.
+    if(BUILD_SHARED_LIBS OR LADYBYTE_PLATFORM_BUILD_SHARED)
+        set(SDL_SHARED ON CACHE BOOL "" FORCE)
+        set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    else()
+        set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+        set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    endif()
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
     set(SDL_TESTS OFF CACHE BOOL "" FORCE)
     set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
