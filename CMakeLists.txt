@@ -16,5 +16,20 @@ if(LADYBYTE_ENABLE_CLANG_TIDY)
     set(CMAKE_OBJCXX_CLANG_TIDY "${CLANG_TIDY_EXECUTABLE}")
 endif()
 
+include(CTest)
+if(BUILD_TESTING)
+    include(cmake/Catch2Dependency.cmake)
+endif()
+
 # --- Modules ---
+add_subdirectory(modules/core)
 add_subdirectory(modules/platform)
+
+# --- Aggregate target ---
+add_library(ladybyte INTERFACE)
+add_library(ladybyte::ladybyte ALIAS ladybyte)
+
+target_link_libraries(ladybyte INTERFACE
+    ladybyte::core
+    ladybyte::platform
+)

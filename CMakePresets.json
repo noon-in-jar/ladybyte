@@ -7,13 +7,13 @@
   },
   "configurePresets": [
     {
-      "name": "macos-base",
+      "name": "desktop-base",
       "hidden": true,
       "generator": "Ninja",
       "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Darwin"
+        "type": "inList",
+        "string": "${hostSystemName}",
+        "list": ["Darwin", "Linux"]
       },
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
@@ -22,8 +22,8 @@
     },
     {
       "name": "debug",
-      "displayName": "macOS Debug",
-      "inherits": "macos-base",
+      "displayName": "Debug",
+      "inherits": "desktop-base",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
@@ -31,8 +31,8 @@
     },
     {
       "name": "release",
-      "displayName": "macOS Release",
-      "inherits": "macos-base",
+      "displayName": "Release",
+      "inherits": "desktop-base",
       "binaryDir": "${sourceDir}/build-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
@@ -40,8 +40,8 @@
     },
     {
       "name": "relwithdebinfo",
-      "displayName": "macOS Release with Debug Information",
-      "inherits": "macos-base",
+      "displayName": "Release with Debug Information",
+      "inherits": "desktop-base",
       "binaryDir": "${sourceDir}/build-relwithdebinfo",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo"
@@ -49,7 +49,7 @@
     },
     {
       "name": "debug-shared",
-      "displayName": "macOS Debug (Shared)",
+      "displayName": "Debug (Shared)",
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build-shared",
       "cacheVariables": {
@@ -59,7 +59,7 @@
     },
     {
       "name": "release-shared",
-      "displayName": "macOS Release (Shared)",
+      "displayName": "Release (Shared)",
       "inherits": "release",
       "binaryDir": "${sourceDir}/build-release-shared",
       "cacheVariables": {
@@ -69,7 +69,7 @@
     },
     {
       "name": "relwithdebinfo-shared",
-      "displayName": "macOS Release with Debug Information (Shared)",
+      "displayName": "Release with Debug Information (Shared)",
       "inherits": "relwithdebinfo",
       "binaryDir": "${sourceDir}/build-relwithdebinfo-shared",
       "cacheVariables": {
