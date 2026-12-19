@@ -33,6 +33,12 @@ option(
 include(GenerateExportHeader)
 include(cmake/SDL3Dependency.cmake)
 
+# --- Internal dependency ---
+
+if(NOT TARGET ladybyte::core)
+    add_subdirectory(../core "${CMAKE_CURRENT_BINARY_DIR}/core")
+endif()
+
 # --- Library ---
 
 if(LADYBYTE_PLATFORM_BUILD_SHARED)
@@ -47,13 +53,19 @@ add_library(ladybyte::platform ALIAS ladybyte-platform)
 
 target_sources(ladybyte-platform
     PRIVATE
-    src/window.cc
+    src/context_manager.cc
+    src/backends/sdl3/context.cc
+    src/backends/sdl3/context.h
 
     PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
     FILES
     include/ladybyte/platform.h
+    include/ladybyte/platform/backend.h
+    include/ladybyte/platform/context.h
+    include/ladybyte/platform/context_manager.h
+    include/ladybyte/platform/error.h
 )
 
 # --- Export Config ---
@@ -78,6 +90,7 @@ target_include_directories(
     ladybyte-platform
     PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:include>
     PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -96,14 +109,31 @@ set_target_properties(
     PROPERTIES
     CXX_EXTENSIONS OFF
     POSITION_INDEPENDENT_CODE ON
-    EXPORT_NAME platform # This is the name that will be used when exporting the target to a CMake package.
-    OUTPUT_NAME lb_platform # This is the name that will be used when generating the library file (e.g., liblb_platform.a or lb_platform.lib).
+    EXPORT_NAME platform
+    # This is the name that will be used when
+    # exporting the target to a CMake package.
+    OUTPUT_NAME lb_platform
+    # This is the name that will be used when generating
+    # the library file (e.g., liblb_platform.a or lb_platform.lib).
 )
 
 # --- Link dependencies ---
 
 target_link_libraries(
     ladybyte-platform
+    PUBLIC
+    ladybyte::core
     PRIVATE
     SDL3::SDL3
 )
+
+if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+    if(BUILD_TESTING)
+        include(../../cmake/Catch2Dependency.cmake)
+    endif()
+endif()
+
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()
