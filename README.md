@@ -24,6 +24,12 @@ You can also link individual modules.
 - [Core](modules/core/README.md) provides `ladybyte::core`.
 - [Platform](modules/platform/README.md) provides `ladybyte::platform`.
 - [Graphics](modules/graphics/README.md) provides `ladybyte::graphics` for SDL3 window surfaces.
+- [Text](docs/ui.md) provides `ladybyte::text` for UTF-8 layout.
+- [UI](docs/ui.md) provides `ladybyte::ui` for window-independent widgets.
+- [Application](docs/ui.md) provides `ladybyte::application` for event-driven windows.
+
+The aggregate build needs pkg-config and development packages for PangoCairo
+(Pango 1.50 or newer), Cairo and HarfBuzz. See the [desktop example](modules/application/examples/desktop.cc).
 
 ## Testing
 

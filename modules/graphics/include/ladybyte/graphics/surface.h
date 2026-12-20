@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ladybyte/core/result.h>
+#include <ladybyte/graphics/canvas.h>
 #include <ladybyte/graphics/export.h>
 #include <ladybyte/platform/window.h>
 
@@ -8,9 +9,6 @@
 #include <string>
 
 namespace ladybyte::graphics {
-  struct Color {
-      std::uint8_t red{}, green{}, blue{};
-  };
 
   struct Size {
       int width{}, height{};
@@ -44,6 +42,8 @@ namespace ladybyte::graphics {
       [[nodiscard]] core::Result<void, Error> present();
 
     private:
+      friend class CairoRenderer;
+      core::Result<void, Error> upload(Size size, void* pixels, int pitch);
       platform::WindowId windowId_;
   };
 }  // namespace ladybyte::graphics

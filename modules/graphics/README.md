@@ -2,8 +2,8 @@
 
 Link `ladybyte::graphics` or `ladybyte::ladybyte` and include
 `<ladybyte/graphics.h>`. The graphics target links the platform module.
-The current backend supports opaque RGB fills on SDL3 software window
-surfaces. Cairo and vector paths are planned for later.
+Use immediate pixel fills or record a [logical frame](../../docs/ui.md) with
+`Canvas` and play it through `CairoRenderer`. Both use SDL3 software surfaces.
 
 ## Draw a frame
 

@@ -35,7 +35,8 @@ namespace ladybyte::graphics {
       }
 
       auto* surface = target->surface;
-      const auto pixel = SDL_MapSurfaceRGB(surface, color.red, color.green, color.blue);
+      const auto pixel =
+        SDL_MapSurfaceRGBA(surface, color.red, color.green, color.blue, color.alpha);
       if (!SDL_FillSurfaceRect(surface, rect, pixel)) {
         return std::unexpected(Error{ErrorCode::DrawFailed, SDL_GetError()});
       }
@@ -78,6 +79,31 @@ namespace ladybyte::graphics {
     }
     if (!SDL_UpdateWindowSurface(target->window)) {
       return std::unexpected(Error{ErrorCode::PresentFailed, SDL_GetError()});
+    }
+    return {};
+  }
+
+  core::Result<void, Error> Surface::upload(Size size, void* pixels, int pitch) {
+    auto target = acquire(windowId_);
+    if (!target) {
+      return std::unexpected(target.error());
+    }
+    auto* surface = target->surface;
+    if (size.width != surface->w || size.height != surface->h) {
+      return std::unexpected(
+        Error{ErrorCode::SurfaceUnavailable, "Surface resized during drawing"});
+    }
+    // Cairo RGB24 uses native-endian XRGB words. SDL handles destination pitch,
+    // format conversion and locking. The wrapper borrows pixels only for the blit.
+    auto* source =
+      SDL_CreateSurfaceFrom(size.width, size.height, SDL_PIXELFORMAT_XRGB8888, pixels, pitch);
+    if (!source) {
+      return std::unexpected(Error{ErrorCode::DrawFailed, SDL_GetError()});
+    }
+    bool ok = SDL_BlitSurface(source, nullptr, surface, nullptr);
+    SDL_DestroySurface(source);
+    if (!ok) {
+      return std::unexpected(Error{ErrorCode::DrawFailed, SDL_GetError()});
     }
     return {};
   }

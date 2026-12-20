@@ -104,3 +104,39 @@ namespace ladybyte::graphics {
     CHECK_FALSE(surface.present().has_value());
   }
 }  // namespace ladybyte::graphics
+
+namespace ladybyte::graphics {
+  TEST_CASE_METHOD(WindowFixture, "Cairo replays retained text and scaled clipped shapes") {
+    Surface surface(*manager.getContext()->getWindow(id));
+    DisplayList list;
+    Canvas c(list);
+    c.save();
+    c.translate({1, 1});
+    c.clipRect({0, 0, 6, 6});
+    c.drawRoundedRect({0, 0, 10, 10}, 2, {{255, 0, 0, 128}});
+    c.restore();
+    REQUIRE(list.commands().size() == 5);
+    CHECK(std::holds_alternative<Save>(list.commands().front()));
+    c.drawText(text::TextLayoutEngine{}.layout("سلام", {"Sans", 10}), {1, 9}, {0, 0, 0});
+    REQUIRE(CairoRenderer{}.render(list, surface, 2).has_value());
+    checkPixel(6, 6, {255, 127, 127});
+    checkPixel(15, 6, {255, 255, 255});
+    auto* pixels = SDL_GetWindowSurface(SDL_GetWindowFromID(static_cast<SDL_WindowID>(id.value)));
+    bool ink = false;
+    for (int y = 18; y < 48 && !ink; ++y) {
+      for (int x = 0; x < 64; ++x) {
+        SDL_Color color{};
+        if (SDL_ReadSurfacePixel(pixels, x, y, &color.r, &color.g, &color.b, &color.a)
+          && color.r < 200) {
+          ink = true;
+          break;
+        }
+      }
+    }
+    CHECK(ink);
+    list.clear();
+    CHECK(list.empty());
+    c.restore();
+    CHECK_FALSE(CairoRenderer{}.render(list, surface).has_value());
+  }
+}  // namespace ladybyte::graphics

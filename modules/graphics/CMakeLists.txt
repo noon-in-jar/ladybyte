@@ -19,7 +19,14 @@ if(NOT TARGET ladybyte::platform)
     add_subdirectory(../platform "${CMAKE_CURRENT_BINARY_DIR}/platform")
 endif()
 
-add_library(ladybyte-graphics src/backends/sdl3/surface.cc)
+if(NOT TARGET ladybyte::text)
+    add_subdirectory(../text "${CMAKE_CURRENT_BINARY_DIR}/text")
+endif()
+include(Drawing.cmake)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET pangocairo)
+add_library(ladybyte-graphics src/backends/sdl3/surface.cc src/backends/cairo/renderer.cc)
+target_include_directories(ladybyte-graphics PRIVATE ../text/src)
 add_library(ladybyte::graphics ALIAS ladybyte-graphics)
 
 target_sources(ladybyte-graphics PUBLIC
@@ -27,6 +34,8 @@ target_sources(ladybyte-graphics PUBLIC
     BASE_DIRS include
     FILES
     include/ladybyte/graphics.h
+    include/ladybyte/graphics/canvas.h
+    include/ladybyte/graphics/renderer.h
     include/ladybyte/graphics/surface.h
 )
 
@@ -51,7 +60,7 @@ target_include_directories(ladybyte-graphics PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-graphics PUBLIC ladybyte::platform PRIVATE SDL3::SDL3)
+target_link_libraries(ladybyte-graphics PUBLIC ladybyte::platform ladybyte::drawing PRIVATE PkgConfig::CAIRO SDL3::SDL3)
 
 if(BUILD_TESTING)
     add_subdirectory(tests)

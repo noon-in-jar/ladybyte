@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 4.0)
+
+project(LadybyteUi
+    VERSION 0.1.0
+    DESCRIPTION "Ladybyte ui"
+    LANGUAGES C CXX
+)
+
+include(GenerateExportHeader)
+
+if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+    if(BUILD_TESTING)
+        include(../../cmake/Catch2Dependency.cmake)
+    endif()
+endif()
+
+if(NOT TARGET ladybyte::text)
+    add_subdirectory(../text "${CMAKE_CURRENT_BINARY_DIR}/text")
+endif()
+
+include(../graphics/Drawing.cmake)
+add_library(ladybyte-ui src/ui.cc)
+add_library(ladybyte::ui ALIAS ladybyte-ui)
+
+target_sources(ladybyte-ui PUBLIC
+    FILE_SET HEADERS
+    BASE_DIRS include
+    FILES
+    include/ladybyte/ui.h
+)
+
+set_target_properties(ladybyte-ui PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    EXPORT_NAME ui
+    OUTPUT_NAME lb_ui
+)
+
+generate_export_header(ladybyte-ui
+    EXPORT_MACRO_NAME LB_UI_API
+    STATIC_DEFINE LB_UI_STATIC
+    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/include/ladybyte/ui/export.h"
+)
+
+if(NOT BUILD_SHARED_LIBS)
+    target_compile_definitions(ladybyte-ui PUBLIC LB_UI_STATIC)
+endif()
+
+target_compile_features(ladybyte-ui PUBLIC cxx_std_23)
+target_include_directories(ladybyte-ui PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing)
+
+if(BUILD_TESTING)
+    add_executable(ladybyte-ui-tests tests/ui.cc)
+    target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
+    catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
+endif()

@@ -24,7 +24,10 @@ endif()
 # --- Modules ---
 add_subdirectory(modules/core)
 add_subdirectory(modules/platform)
+add_subdirectory(modules/text)
 add_subdirectory(modules/graphics)
+add_subdirectory(modules/ui)
+add_subdirectory(modules/application)
 
 # --- Aggregate target ---
 add_library(ladybyte INTERFACE)
@@ -34,4 +37,5 @@ target_link_libraries(ladybyte INTERFACE
     ladybyte::core
     ladybyte::platform
     ladybyte::graphics
+    ladybyte::application
 )
