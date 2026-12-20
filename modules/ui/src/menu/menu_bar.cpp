@@ -11,7 +11,7 @@ namespace ladybyte::ui {
   }
 
   Size MenuBar::measureContent(Size, text::TextLayoutEngine& engine) {
-    Size size{};
+    auto size = Element::measureContent({unbounded, unbounded}, engine);
     auto font = style().font;
     for (auto& menu : menus_) {
       menu->title_ = engine.layout(menu->label_, font);
@@ -26,13 +26,13 @@ namespace ladybyte::ui {
   void MenuBar::arrange(Rect r) {
     // A root element receives the full viewport even when its content is shorter.
     auto padding = style().padding;
-    float height = 0;
+    float height = layout_.size.height;
     for (auto& menu : menus_) {
       height = std::max(height, menu->title_.size.height);
     }
     r.height = std::min(r.height, height + padding.top + padding.bottom);
     Element::arrange(r);
-    float x = content().x;
+    float x = content().x + layout_.size.width - scrollOffset().x;
     for (auto& menu : menus_) {
       menu->tab_ = {x, r.y, menu->tab_.width, r.height};
       x += menu->tab_.width;

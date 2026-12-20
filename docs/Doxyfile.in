@@ -3,17 +3,17 @@ OUTPUT_DIRECTORY = static
 HTML_OUTPUT = api
 GENERATE_TAGFILE = "@CMAKE_CURRENT_BINARY_DIR@/ladybyte.tag"
 INPUT = ../modules/core/include ../modules/platform/include ../modules/application/include \
-        ../modules/text/include ../modules/graphics/include ../modules/ui/include
+        ../modules/css/include ../modules/text/include ../modules/graphics/include ../modules/ui/include
 RECURSIVE = YES
 INPUT += ../modules/application/src/application.cc ../modules/core/src/events \
-         ../modules/platform/src/context_manager.cc ../modules/ui/src/ui.cc ../modules/text/src/text.cc
+         ../modules/platform/src/context_manager.cc ../modules/ui/src/element.cc ../modules/ui/src/panel.cc ../modules/ui/src/context.cc ../modules/text/src/text.cc
 FILE_PATTERNS = *.h *.cc
 EXCLUDE_PATTERNS = *event_connection_state.h
 EXTRACT_ALL = YES
 ENABLE_PREPROCESSING = YES
 MACRO_EXPANSION = YES
 EXPAND_ONLY_PREDEF = YES
-PREDEFINED = LB_APPLICATION_API= LB_CORE_API= LB_GRAPHICS_API= LB_PLATFORM_API= LB_TEXT_API= LB_UI_API=
+PREDEFINED = LB_APPLICATION_API= LB_CORE_API= LB_CSS_API= LB_GRAPHICS_API= LB_PLATFORM_API= LB_TEXT_API= LB_UI_API=
 STRIP_FROM_PATH = ../modules/
 GENERATE_LATEX = NO
 GENERATE_TREEVIEW = YES

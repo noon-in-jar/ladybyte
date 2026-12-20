@@ -1,20 +1,44 @@
 # Panel
 
-Stacks owned children vertically by default. Choose horizontal orientation and a gap in logical units for a row.
+A panel owns an ordered list of [elements](Element.md). It stacks children
+vertically by default. Pass an orientation and a gap in logical units to
+create a row.
 
-## Example
+## Build a tree
+
+Call `createElement<T>(args...)` on the parent. It forwards the arguments
+to the constructor, attaches the child and returns a borrowed `T&`.
+A [Toolbar](Toolbar.md) is a horizontal panel with the same creation API.
 
 ```cpp
-ui::Panel column;
-auto row = std::make_unique<ui::Panel>(ui::Orientation::Horizontal, 8);
-row->add(std::make_unique<ui::Label>("Name"));
-auto& child = column.add(std::move(row));
-auto detached = column.remove(child);
-column.add(std::move(detached));
+ui::Context tree;
+auto& column = tree.createElement<ui::Panel>();
+auto& row = column.createElement<ui::Panel>(ui::Orientation::Horizontal, 8);
+row.createElement<ui::Label>("Name");
+auto& save = row.createElement<ui::Button>("Save");
+save.setEnabled(false);
 ```
 
-## Behavior and constraints
+For a window with a [MenuBar](MenuBar.md), see the
+[desktop recipe](../../cookbook/Desktop.md).
 
-Add requires a detached non-null child and rejects cycles. Removal returns ownership or null for a non-child. Defer removal during input. Measurement combines visible children and spacing. Arrangement respects [Box](Box.md). Overflow clips without scrolling or shrink.
+## Move a subtree
+
+```cpp
+auto detached = column.remove(row);
+auto& other = column.createElement<ui::Panel>();
+other.add(std::move(detached));
+```
+
+Removal transfers ownership of a direct child and its descendants to the
+caller. It returns null for a non-child. References stay valid while the
+subtree lives. Defer removal until input dispatch finishes. Use `add` for
+a detached, non-null element. It rejects cycles.
+
+## Layout
+
+Creating, adding or removing a child invalidates layout. Measurement combines
+visible children and spacing. Arrangement respects [Box](Box.md). Overflow
+clips by default. Enable [scrolling](Element.md) with `setScrollable(true)`. Panel text sits above the children.
 
 [API Reference · ui::Panel](api:ui::Panel)

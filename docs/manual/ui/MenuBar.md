@@ -5,10 +5,12 @@ content in a vertical [Panel](Panel.md). A click and a keyboard shortcut
 both publish [MenuInvoked](api:ui::MenuInvoked) through the same item's
 `invoked` dispatcher, so one listener handles both.
 
+MenuBar remains a custom-drawn element. It uses toolbar theme defaults and is excluded from [CSS](Styles.md).
+
 ## Example
 
-This example starts with the grid off. Click **View** and then **Grid**, or
-press **Ctrl+G** while the menu is closed. The label shows the new state.
+The grid starts off. This example simulates Ctrl+G with the menu closed.
+In a window, clicking **View** and then **Grid** updates the same label.
 
 ```cpp
 #include <ladybyte/ui/menu/menu_bar.h>
@@ -16,9 +18,9 @@ press **Ctrl+G** while the menu is closed. The label shows the new state.
 int main() {
   using namespace ladybyte;
   ui::Context tree;
-  auto root = std::make_unique<ui::Panel>();
-  auto bar = std::make_unique<ui::MenuBar>();
-  auto& view = bar->addMenu("View");
+  auto& root = tree.createElement<ui::Panel>();
+  auto& bar = root.createElement<ui::MenuBar>();
+  auto& view = bar.addMenu("View");
   auto& grid = view.addItem("Grid", ui::MenuItemType::Checkable);
   grid.setShortcut(ui::Shortcut{'g', {.ctrl = true}});
   view.addSeparator();
@@ -26,24 +28,20 @@ int main() {
   zoom.addItem("100%", ui::MenuItemType::Radio).setChecked(true);
   zoom.addItem("200%", ui::MenuItemType::Radio);
 
-  auto label = std::make_unique<ui::Label>("Grid off");
+  auto& label = root.createElement<ui::Label>("Grid off");
   auto connection = grid.invoked.subscribe<ui::MenuInvoked>(
-    [target = label.get()](const ui::MenuInvoked& event) {
-      target->setText(event.item.checked() ? "Grid on" : "Grid off");
+    [&label](const ui::MenuInvoked& event) {
+      label.setText(event.item.checked() ? "Grid on" : "Grid off");
     });
 
-  root->add(std::move(bar));
-  root->add(std::move(label));
   tree.resize({640, 480});
-  tree.setRoot(std::move(root));
   tree.dispatchEvent(ui::Input{ui::Action::KeyDown, {}, 'g', false, {.ctrl = true}});
   return grid.checked() ? 0 : 1;
 }
 ```
 
-The example simulates Ctrl+G in a standalone [Context](Context.md). For a
-visible window, use the [desktop recipe](../../cookbook/Desktop.md) and
-install the root on the window's UI context. Keep the connection alive
+For a visible window, create the panel on the [window host](../application/WindowUiHost.md)
+as in the [desktop recipe](../../cookbook/Desktop.md). Keep the connection alive
 through the event loop and the label alive while the listener can run.
 
 ## Menu items

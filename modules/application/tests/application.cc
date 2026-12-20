@@ -71,14 +71,15 @@ TEST_CASE("Window host forwards menu modifiers without lock keys") {
   application::Application app;
   auto created = app.createWindow();
   REQUIRE(created.has_value());
-  auto bar = std::make_unique<ui::MenuBar>();
-  auto& item = bar->addMenu("File").addItem("Open");
+  auto& root = (*created)->createElement<ui::Panel>();
+  auto& bar = root.createElement<ui::MenuBar>();
+  auto& item = bar.addMenu("File").addItem("Open");
   item.setShortcut(ui::Shortcut{'o', {.ctrl = true, .shift = true}});
   int count = 0;
   auto connection = item.invoked.subscribe<ui::MenuInvoked>([&](auto&) {
     ++count;
   });
-  (*created)->ui().setRoot(std::move(bar));
+  REQUIRE(bar.parent() == &root);
   SDL_Event event{};
   event.type = SDL_EVENT_KEY_DOWN;
   event.key.windowID = static_cast<SDL_WindowID>((*created)->id().value);
@@ -89,4 +90,76 @@ TEST_CASE("Window host forwards menu modifiers without lock keys") {
   REQUIRE(SDL_PushEvent(&event));
   REQUIRE(app.run().has_value());
   CHECK(count == 1);
+}
+
+TEST_CASE("Native child creation reports unsupported drivers and rejects foreign parents") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto parent = app.createWindow();
+  REQUIRE(parent);
+  application::Application other;
+  CHECK_FALSE(other.createChildWindow(**parent, ui::OverlayKind::Popup));
+  auto modal = app.createChildWindow(**parent, ui::OverlayKind::Modal);
+  if (modal) {
+    auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>((*modal)->id().value));
+    REQUIRE(window);
+    CHECK((SDL_GetWindowFlags(window) & SDL_WINDOW_MODAL) != 0);
+  } else {
+    CHECK_FALSE(modal.error().empty());
+  }
+  auto popup = app.createChildWindow(**parent, ui::OverlayKind::Popup);
+  if (popup) {
+    auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>((*popup)->id().value));
+    REQUIRE(window);
+    CHECK((SDL_GetWindowFlags(window) & SDL_WINDOW_POPUP_MENU) != 0);
+  } else {
+    CHECK_FALSE(popup.error().empty());
+  }
+  (*parent)->requestClose();
+  REQUIRE(app.run());
+}
+
+TEST_CASE("Native popup and modal rendering on a desktop driver", "[.desktop]") {
+  application::Application app;
+  auto parent = app.createWindow();
+  REQUIRE(parent);
+  for (auto kind : {ui::OverlayKind::Modal, ui::OverlayKind::Popup}) {
+    auto child = app.createChildWindow(**parent, kind, {.width = 120, .height = 80});
+    if (!child) {
+      FAIL(child.error());
+    }
+    auto* native = SDL_GetWindowFromID(static_cast<SDL_WindowID>((*child)->id().value));
+    REQUIRE(native);
+    REQUIRE(SDL_GetWindowParent(native)
+      == SDL_GetWindowFromID(static_cast<SDL_WindowID>((*parent)->id().value)));
+    CHECK((SDL_GetWindowFlags(native)
+            & (kind == ui::OverlayKind::Modal ? SDL_WINDOW_MODAL : SDL_WINDOW_POPUP_MENU))
+      != 0);
+    (*child)->createElement<ui::Label>("Child");
+    CHECK((*child)->renderIfNeeded().has_value());
+    (*child)->requestClose();
+  }
+  (*parent)->requestClose();
+  REQUIRE(app.run());
+}
+
+TEST_CASE("Host forwards fractional wheel input to the element under the pointer") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window = app.createWindow({.width = 200, .height = 100});
+  REQUIRE(window);
+  auto& root = (*window)->createElement<ui::Panel>();
+  root.setScrollable(true);
+  root.createElement<ui::Label>("Tall").setCss("height: 500px");
+  SDL_Event event{};
+  event.type = SDL_EVENT_MOUSE_WHEEL;
+  event.wheel.windowID = static_cast<SDL_WindowID>((*window)->id().value);
+  event.wheel.mouse_x = 20;
+  event.wheel.mouse_y = 20;
+  event.wheel.y = -0.5f;
+  REQUIRE(SDL_PushEvent(&event));
+  event.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run());
+  CHECK(root.scrollOffset().y == 18);
 }

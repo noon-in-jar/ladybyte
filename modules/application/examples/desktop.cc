@@ -1,4 +1,5 @@
 #include <ladybyte/application.h>
+#include <ladybyte/ui/menu/menu_bar.h>
 
 #include <iostream>
 
@@ -10,25 +11,28 @@ int main() {
     std::cerr << window.error() << '\n';
     return 1;
   }
-  auto root = std::make_unique<ui::Panel>();
-  auto toolbar = std::make_unique<ui::Toolbar>();
-  auto panel = std::make_unique<ui::Panel>();
-  panel->setPadding({20, 20, 20, 20});
-  panel->setBox({.expand = true});
-  auto label = std::make_unique<ui::Label>("Hello, Ladybyte!");
+  auto& root = (*window)->createElement<ui::Panel>();
+  auto& bar = root.createElement<ui::MenuBar>();
+  auto& toolbar = root.createElement<ui::Toolbar>();
+  auto& panel = root.createElement<ui::Panel>();
+  panel.setCss("padding: 20px; overflow: auto");
+  panel.setBox({.expand = true});
+  auto& label = panel.createElement<ui::Label>("Hello, Ladybyte!");
+
+  auto& show = bar.addMenu("View").addItem("Show toolbar", ui::MenuItemType::Checkable);
+  show.setChecked(true);
+  show.setShortcut(ui::Shortcut{'t', {.ctrl = true}});
+  auto toggle = show.invoked.subscribe<ui::MenuInvoked>([&toolbar](const ui::MenuInvoked& event) {
+    toolbar.setVisible(event.item.checked());
+  });
+
   std::vector<core::EventConnection> connections;
   for (auto name : {"File", "Edit", "View"}) {
-    auto button = std::make_unique<ui::Button>(name);
-    connections.push_back(
-      button->clicked.subscribe<ui::Clicked>([name, target = label.get()](const auto&) {
-        target->setText(std::string(name) + " — Hello, Ladybyte!  سلام");
-      }));
-    toolbar->add(std::move(button));
+    auto& button = toolbar.createElement<ui::Button>(name);
+    connections.push_back(button.clicked.subscribe<ui::Clicked>([name, &label](const auto&) {
+      label.setText(std::string(name) + " — Hello, Ladybyte!  سلام");
+    }));
   }
-  panel->add(std::move(label));
-  root->add(std::move(toolbar));
-  root->add(std::move(panel));
-  (*window)->ui().setRoot(std::move(root));
   if (auto result = app.run(); !result) {
     std::cerr << result.error() << '\n';
     return 1;

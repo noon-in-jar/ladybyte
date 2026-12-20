@@ -13,7 +13,9 @@ ctest --test-dir build --output-on-failure
 ```
 
 The [example](../modules/application/examples/desktop.cc) builds a vertical
-panel with a horizontal toolbar and an expanding content panel. Select File,
+panel with a menu bar, a horizontal toolbar and an expanding content panel.
+Choose **View → Show toolbar** or press **Ctrl+T** to toggle the toolbar.
+Select the toolbar button File,
 Edit or View to change the greeting. Drag off a pressed button and release to
 cancel. Space and Enter activate a focused button.
 
@@ -34,7 +36,7 @@ outlive individual windows. Avoid capturing borrowed window or widget pointers
 in timers. Use `scheduleAfter` on the main thread. There is no worker queue.
 
 [ui::Context](../modules/ui/include/ladybyte/ui.h) owns the root directly.
-A panel owns children through unique pointers. Parent links, focus, hover and
+The window host forwards `createElement<T>()` to this context. Creating a second root throws `std::logic_error`. Each panel owns the children it creates and returns typed references that remain valid until destruction. Parent links, focus, hover and
 primary pointer capture are borrowed. Hiding, disabling or detaching a subtree
 clears those references to its elements. Removal returns ownership and
 disconnects the subtree from its context. Input delivery is synchronous.
@@ -54,19 +56,21 @@ Include `<ladybyte/ui/menu/menu_bar.h>` and add a bar to a vertical panel.
 The bar owns its menus and items. Keep the event connection alive.
 
 ```cpp
-auto bar = std::make_unique<ui::MenuBar>();
-auto& view = bar->addMenu("View");
+// After checking that app.createWindow() succeeded.
+auto& root = (*window)->createElement<ui::Panel>();
+auto& bar = root.createElement<ui::MenuBar>();
+auto& label = root.createElement<ui::Label>("Grid off");
+auto& view = bar.addMenu("View");
 auto& grid = view.addItem("Grid", ui::MenuItemType::Checkable);
 grid.setShortcut(ui::Shortcut{'g', {.ctrl = true}});
 auto connection = grid.invoked.subscribe<ui::MenuInvoked>(
-  [target = label.get()](const ui::MenuInvoked& event) {
-    target->setText(event.item.checked() ? "Grid on" : "Grid off");
+  [&label](const ui::MenuInvoked& event) {
+    label.setText(event.item.checked() ? "Grid on" : "Grid off");
   });
 view.addSeparator();
 auto& zoom = view.addSubmenu("Zoom");
 zoom.addItem("100%", ui::MenuItemType::Radio).setChecked(true);
 zoom.addItem("200%", ui::MenuItemType::Radio);
-root->add(std::move(bar));
 ```
 
 Click a title to open it, hover to switch menus or expand submenus, and click
@@ -92,13 +96,13 @@ Configure `Panel` with orientation and spacing. Child `Box` limits default
 to zero minimum and positive infinity maximum. Margins lie outside bounds.
 Measure computes desired sizes, then arrange assigns remaining main-axis
 space to expanding children and applies cross-axis alignment. The root
-fills the viewport. Overflow is clipped. There is no scrolling or flex
-shrink. State colors come from `Theme`. Text, font, padding, visibility
+fills the viewport. Overflow clips by default. Enable [scrolling](manual/ui/Element.md) on any element.
+See [UI styles](manual/ui/Styles.md) and [overlays](manual/ui/Overlay.md). State colors come from `Theme`. Text, font, padding, visibility
 and box changes invalidate layout. Hover, focus and background changes
 only invalidate paint.
 
 To host without a window, build `modules/ui` alone. It uses the header-only
-graphics recording target `ladybyte::drawing`, core and text. Call `resize`
+graphics recording target `ladybyte::drawing`, core, text and CSS. Call `resize`
 with logical dimensions, then `paint` with a fresh
 [Canvas](../modules/graphics/include/ladybyte/graphics/canvas.h) borrowing
 a display list. Painting runs pending layout first. Commands own their
@@ -127,5 +131,5 @@ size and display scale. Playback applies display scale once.
 A GPU executor can consume the same lists for an independent game viewport
 or a world-space texture. Bitmap or SDF/MSDF atlases would rasterize the
 resolved glyphs after shaping. Scene2D, Scene3D, engine composition and GPU
-resources remain separate from UI. CSS parsing, docking, accessibility,
+resources remain separate from UI. Docking, accessibility,
 advanced editing, grapheme carets and IME integration are deferred.

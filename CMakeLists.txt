@@ -23,6 +23,7 @@ endif()
 
 # --- Modules ---
 add_subdirectory(modules/core)
+add_subdirectory(modules/css)
 add_subdirectory(modules/platform)
 add_subdirectory(modules/text)
 add_subdirectory(modules/graphics)
@@ -35,6 +36,7 @@ add_library(ladybyte::ladybyte ALIAS ladybyte)
 
 target_link_libraries(ladybyte INTERFACE
     ladybyte::core
+    ladybyte::css
     ladybyte::platform
     ladybyte::graphics
     ladybyte::application

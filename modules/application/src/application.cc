@@ -50,7 +50,11 @@ namespace ladybyte::application {
       syncSize();
     } else if (auto* mouse = dynamic_cast<const MouseEvent*>(&e)) {
       math::Vec2 p{mouse->x * toLogical_.x, mouse->y * toLogical_.y};
-      if (dynamic_cast<const MouseMoveEvent*>(mouse)) {
+      if (auto* wheel = dynamic_cast<const MouseWheelEvent*>(mouse)) {
+        constexpr float step = 36;
+        ui_.dispatchEvent(
+          ui::Input{Action::Wheel, p, 0, false, {}, {wheel->deltaX * step, -wheel->deltaY * step}});
+      } else if (dynamic_cast<const MouseMoveEvent*>(mouse)) {
         ui_.dispatchEvent(ui::Input{Action::Move, p});
       } else if (auto* button = dynamic_cast<const MouseButtonEvent*>(mouse);
         button && button->button == SDL_BUTTON_LEFT) {
@@ -102,6 +106,16 @@ namespace ladybyte::application {
     if (!id) {
       return std::unexpected(id.error().message);
     }
+    // Some video drivers create an ordinary child even when modality was requested.
+    if (descriptor.modal || descriptor.role == WindowRole::Popup) {
+      auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>(id->value));
+      auto required = descriptor.modal ? SDL_WINDOW_MODAL : SDL_WINDOW_POPUP_MENU;
+      if (!window || !(SDL_GetWindowFlags(window) & required)) {
+        (void)context.destroyWindow(*id);
+        return std::unexpected(
+          descriptor.modal ? "Native modality unavailable" : "Native popup unavailable");
+      }
+    }
     try {
       hosts_.push_back(std::make_unique<WindowUiHost>(*context.getWindow(*id)));
     } catch (...) {
@@ -109,6 +123,24 @@ namespace ladybyte::application {
       throw;
     }
     return hosts_.back().get();
+  }
+
+  core::Result<WindowUiHost*, std::string> Application::createChildWindow(WindowUiHost& parent,
+    ui::OverlayKind kind,
+    WindowDescriptor descriptor) {
+    if (!std::ranges::any_of(hosts_, [&](const auto& host) {
+          return host.get() == &parent;
+        })) {
+      return std::unexpected("Parent window belongs to another application");
+    }
+    descriptor.parent = parent.id();
+    descriptor.modal = kind == ui::OverlayKind::Modal;
+    descriptor.role = descriptor.modal ? WindowRole::Normal : WindowRole::Popup;
+    if (!descriptor.modal) {
+      descriptor.resizeable = false;
+      descriptor.decorated = false;
+    }
+    return createWindow(descriptor);
   }
 
   void Application::scheduleAfter(std::chrono::milliseconds delay, std::function<void()> callback) {
@@ -138,6 +170,16 @@ namespace ladybyte::application {
       while (!timers_.empty() && timers_.begin()->first <= now) {
         auto timer = timers_.extract(timers_.begin());
         timer.mapped()();
+      }
+      bool closing = false;
+      for (auto& host : hosts_) {
+        if (host->closeRequested_) {
+          context.getWindow(host->id())->requestClose();
+          closing = true;
+        }
+      }
+      if (closing) {
+        continue;
       }
       for (auto& host : hosts_) {
         if (!context.getWindow(host->id())->isVisible()) {

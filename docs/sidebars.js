@@ -8,6 +8,7 @@ module.exports = {
     'manual/index',
     category('application', 'Application'),
     category('core', 'Core'),
+    category('css', 'CSS'),
     category('platform', 'Platform'),
     category('graphics', 'Graphics'),
     category('text', 'Text'),

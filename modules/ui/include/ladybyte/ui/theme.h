@@ -1,0 +1,47 @@
+#pragma once
+#include <ladybyte/graphics/canvas.h>
+#include <ladybyte/ui/export.h>
+#include <ladybyte/ui/layout.h>
+
+#include <optional>
+
+namespace ladybyte::ui {
+  using graphics::Color;
+  /// Base style selector.
+  enum class Type {
+    Panel,
+    Toolbar,
+    Label,
+    Button,
+    Element,
+    MenuBar
+  };
+
+  /// Transient visual state for theme lookup.
+  struct State {
+      bool hovered{}, pressed{}, focused{}, disabled{}, checked{};
+  };
+
+  /// Resolved colors, border geometry, padding and font.
+  struct Style {
+      Color background{0, 0, 0, 0}, foreground{32, 39, 52}, border{175, 182, 196};
+      float borderWidth{}, radius{};
+      Insets padding{};
+      text::FontDescriptor font{};
+      bool scrollable{};
+      std::optional<float> width{}, height{};
+      std::optional<Insets> margin{};
+  };
+
+  /// Base styles and interaction colors for one tree.
+  struct LB_UI_API Theme {
+      Style panel{{250, 251, 253}};
+      Style toolbar{{230, 233, 239}, {32, 39, 52}, {175, 182, 196}, 0, 0, {8, 6, 8, 6}};
+      Style label{};
+      Style button{{255, 255, 255}, {32, 39, 52}, {175, 182, 196}, 1, 5, {12, 6, 12, 6}};
+      Color hover{223, 234, 255}, pressed{178, 204, 249}, focus{46, 97, 192},
+        disabled{137, 143, 154};
+      /// Return a copy of the base style adjusted for state.
+      Style resolve(Type, State) const;
+  };
+}  // namespace ladybyte::ui

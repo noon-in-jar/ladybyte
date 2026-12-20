@@ -18,6 +18,6 @@ tree.setTheme(theme);
 
 ## Behavior and constraints
 
-Style holds foreground, background, border color and width, radius, padding and font. Disabled changes foreground. Active buttons prefer pressed over hover and use the focus border when focused. Checked has no special treatment. Element padding and background can override theme values.
+Style holds foreground, background, border color and width, radius, padding and font. Disabled changes foreground. Active buttons prefer pressed over hover and use the focus border when focused. Checked has no special treatment. See [UI styles](Styles.md) for CSS precedence and overrides.
 
 [API Reference · ui::Theme](api:ui::Theme)

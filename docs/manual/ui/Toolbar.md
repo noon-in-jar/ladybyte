@@ -6,10 +6,11 @@ Use a [MenuBar](MenuBar.md) for drop-down commands and keyboard shortcuts.
 ## Example
 
 ```cpp
-auto bar = std::make_unique<ui::Toolbar>();
-bar->setPadding({10, 6, 10, 6});
-bar->add(std::make_unique<ui::Button>("File"));
-bar->add(std::make_unique<ui::Label>("Ready"));
+ui::Panel root;
+auto& bar = root.createElement<ui::Toolbar>();
+bar.setPadding({10, 6, 10, 6});
+bar.createElement<ui::Button>("File");
+bar.createElement<ui::Label>("Ready");
 ```
 
 ## Behavior and constraints

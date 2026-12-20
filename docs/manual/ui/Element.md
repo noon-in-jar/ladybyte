@@ -1,24 +1,63 @@
 # Element
 
-Abstract node for measurement, arrangement, painting and input. A [Panel](Panel.md) owns children. Use the borrowed parent only while attached.
+Every widget derives from [Element](api:ui::Element). Use it directly for
+a box with text, or use a [Panel](Panel.md) to own children. Include
+`<ladybyte/ui/element.h>` for this class or `<ladybyte/ui.h>` for the
+common widgets and context.
 
-## Example
+## Text and events
 
 ```cpp
-ui::Label label("Name");
-ui::Element& node = label;
-node.setPadding({4, 2, 4, 2});
-node.setBackground({235, 240, 250});
-node.setEnabled(false);
-node.setVisible(true);
-text::TextLayoutEngine engine;
-node.measure({}, engine);
-node.arrange({0, 0, 120, 40});
-auto bounds = node.bounds();
+ui::Context tree;
+tree.resize({360, 240});
+auto& panel = tree.createElement<ui::Panel>();
+panel.setText("Downloads");
+auto& status = panel.createElement<ui::Element>();
+status.setText("Ready");
+status.setCss("padding: 8px; background: #e6e9ef");
+auto input = status.events.subscribe<ui::Input>([&](const ui::Input& event) {
+  if (event.action == ui::Action::Down) status.setText("Selected");
+});
 ```
 
-## Behavior and constraints
+The root and detached nodes have a null `parent()`. Each attached child
+borrows its owning panel. All elements accept UTF-8 text, including
+panels, toolbars and buttons. A panel places its text above its children.
+Text, font and [CSS](Styles.md) updates invalidate layout.
 
-Measurement stores desired size. Arrangement sets final bounds. Override measureContent in a custom element. The base is noninteractive and does not consume events. Hide or disable to clear input targets. Invalidate layout for geometry changes and paint for visual changes.
+Keep the connection alive. [Input](Input.md) is published synchronously
+before default handling on each target. Observers do not consume input.
+Override `onEvent` and return true to stop bubbling. Buttons consume their
+own activation events. Hiding or disabling a subtree clears its input
+targets. Defer removal and root replacement until dispatch returns.
 
-[API Reference · ui::Element](api:ui::Element)
+## Scrolling
+
+```cpp
+panel.setScrollable(true);
+for (int i = 0; i < 30; ++i) panel.createElement<ui::Label>("File");
+tree.layout();
+panel.scrollTo({0, 60});
+tree.layout();
+auto offset = panel.scrollOffset();
+auto limit = panel.scrollLimit();
+```
+
+Scrolling is opt-in. The element measures its content without wrapping
+to the viewport, clips it, and clamps offsets to the overflow on both
+axes. Explicit newlines still break text. Positive offsets move the
+viewport right and down. Call `scrollTo` after layout establishes the
+range. It returns true when the offset changes. Layout updates child
+bounds for hit testing and clamps offsets again after resize.
+
+Wheel input targets the element under the pointer. When it cannot move
+farther, an ancestor can scroll. There are no draggable scrollbars or
+touch gestures. For a vertically scrolling list, constrain its height
+and give its children a width if they need wrapping.
+
+## Custom elements
+
+Measurement caches the desired size. Arrangement assigns final bounds.
+For custom drawing, call the base measurement and painting methods to
+retain text layout and styling. Invalidate layout for geometry changes
+and paint for visual changes.

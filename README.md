@@ -22,6 +22,7 @@ target_link_libraries(my_app PRIVATE ladybyte::ladybyte)
 You can also link individual modules.
 
 - [Core](modules/core/README.md) provides `ladybyte::core`.
+- [CSS](modules/css/README.md) provides `ladybyte::css` for standalone CSS and limited SCSS parsing.
 - [Platform](modules/platform/README.md) provides `ladybyte::platform`.
 - [Graphics](modules/graphics/README.md) provides `ladybyte::graphics` for SDL3 window surfaces.
 - [Text](docs/ui.md) provides `ladybyte::text` for UTF-8 layout.

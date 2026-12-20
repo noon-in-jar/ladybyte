@@ -233,3 +233,168 @@ TEST_CASE("A root menu bar leaves space below its titles for commands") {
   }
   CHECK(calls == 1);
 }
+
+TEST_CASE("Parents create typed elements and preserve the existing tree on a second root") {
+  ui::Context tree;
+  tree.resize({400, 200});
+  auto& root = tree.createElement<ui::Panel>();
+  auto& row = root.createElement<ui::Panel>(ui::Orientation::Horizontal, 8);
+  auto& button = row.createElement<ui::Button>("Save");
+  REQUIRE(root.parent() == nullptr);
+  REQUIRE(row.parent() == &root);
+  REQUIRE(button.parent() == &row);
+  REQUIRE_THROWS_AS(tree.createElement<ui::Label>("Replacement"), std::logic_error);
+  tree.layout();
+  CHECK_FALSE(tree.needsLayout());
+  auto& label = row.createElement<ui::Label>("Ready");
+  CHECK(tree.needsLayout());
+  tree.layout();
+  CHECK(label.bounds().x == button.bounds().width + 8);
+
+  auto detached = root.remove(row);
+  REQUIRE(detached.get() == &row);
+  CHECK(row.parent() == nullptr);
+  CHECK(button.parent() == &row);
+  tree.setRoot(nullptr);
+  auto& toolbar = tree.createElement<ui::Toolbar>();
+  toolbar.add(std::move(detached));
+  CHECK(row.parent() == &toolbar);
+  tree.layout();
+  CHECK(button.bounds().width > 0);
+}
+
+TEST_CASE("Shared element text, CSS precedence and typed input work across the tree") {
+  using namespace ui;
+  Context tree;
+  tree.resize({400, 300});
+  auto& root = tree.createElement<Panel>();
+  root.setText("Heading");
+  auto& label = root.createElement<Label>("Ready");
+  auto& button = root.createElement<Button>("Save");
+  auto& bar = root.createElement<MenuBar>();
+  auto& generic = root.createElement<Element>();
+  generic.setText("Plain element");
+  tree.setStyleSheet(
+    "label { color: #abc; font-weight: bold; } * { color: #111; padding: 2px 4px; }");
+  CHECK(label.style().foreground.red == 170);
+  CHECK(label.style().font.bold);
+  CHECK(button.style().foreground.red == 17);
+  CHECK(button.style().radius == 5);
+  CHECK(bar.style().padding.left == 8);
+  CHECK_THROWS_AS(bar.setCss("padding:0"), std::invalid_argument);
+  label.setCss("color:#10203040; width:140px; height:40px; margin:1px 2px 3px 4px; font-size:16px");
+  CHECK(label.style().foreground.alpha == 64);
+  CHECK(label.style().font.size == 16);
+  CHECK_THROWS_AS(label.setCss("color:white; padding:-1px"), std::invalid_argument);
+  CHECK_THROWS_AS(tree.setStyleSheet("bogus { color:white }"), std::invalid_argument);
+  CHECK(label.style().foreground.alpha == 64);
+  CHECK(button.style().foreground.red == 17);
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  tree.paint(canvas);
+  CHECK(label.bounds().y > 3);
+  CHECK(label.bounds().x == 8);
+  CHECK(label.bounds().width == 140);
+  CHECK(label.bounds().height == 40);
+  CHECK(generic.desired().height > 4);
+  std::vector<std::string> seen;
+  auto child = label.events.subscribe<Input>([&](const Input& e) {
+    if (e.action == Action::Down) {
+      seen.push_back("child");
+    }
+  });
+  auto parent = root.events.subscribe<Input>([&](const Input& e) {
+    if (e.action == Action::Down) {
+      seen.push_back("parent");
+    }
+  });
+  tree.dispatchEvent(Input{Action::Down, {10, label.bounds().y + 1}});
+  CHECK(seen == std::vector<std::string>{"child", "parent"});
+  label.setCss("");
+  CHECK(label.style().foreground.red == 170);
+}
+
+TEST_CASE("Wheel scrolling moves hit targets and clamps offsets after resize") {
+  using namespace ui;
+  Context tree;
+  tree.resize({120, 50});
+  auto& root = tree.createElement<Panel>();
+  root.setCss("overflow:auto");
+  auto& first = root.createElement<Button>("First");
+  auto& second = root.createElement<Button>("Second");
+  first.setCss("height:50px");
+  second.setCss("height:50px");
+  int clicks = 0;
+  auto connection = second.clicked.subscribe<Clicked>([&](auto&) {
+    ++clicks;
+  });
+  Input wheel{Action::Wheel, {12, 12}, 0, false, {}, {0, 70}};
+  REQUIRE(tree.dispatchEvent(wheel));
+  CHECK(root.scrollOffset().y == 50);
+  CHECK_FALSE(tree.dispatchEvent(wheel));
+  CHECK(second.bounds().y == 0);
+  tree.dispatchEvent(Input{Action::Down, {12, 12}});
+  tree.dispatchEvent(Input{Action::Up, {12, 12}});
+  CHECK(clicks == 1);
+  tree.resize({300, 300});
+  tree.layout();
+  CHECK(root.scrollOffset().y == 0);
+  tree.setRoot(nullptr);
+  auto& line = tree.createElement<Label>("A deliberately long line");
+  line.setScrollable(true);
+  tree.resize({30, 50});
+  tree.layout();
+  REQUIRE(line.scrollTo({500, 0}));
+  CHECK(line.scrollOffset().x == line.scrollLimit().x);
+}
+
+TEST_CASE("Overlays block click through and defer destruction while a listener runs") {
+  using namespace ui;
+  Context tree;
+  tree.resize({320, 200});
+  auto& root = tree.createElement<Panel>();
+  auto& command = root.createElement<MenuBar>().addMenu("File").addItem("Open");
+  command.setShortcut(Shortcut{'o'});
+  auto& behind = root.createElement<Button>("Behind");
+  behind.setBox({.expand = true});
+  int count = 0;
+  auto action = command.invoked.subscribe<MenuInvoked>([&](auto&) {
+    ++count;
+  });
+  auto click = behind.clicked.subscribe<Clicked>([&](auto&) {
+    ++count;
+  });
+  auto outside = [&] {
+    tree.dispatchEvent(Input{Action::Down, {10, 100}});
+    tree.dispatchEvent(Input{Action::Up, {10, 100}});
+  };
+  tree.openOverlay(OverlayKind::Popup, {100, 40, 120, 80});
+  outside();
+  CHECK_FALSE(tree.overlay());
+  CHECK(count == 0);
+  auto& modal = tree.openOverlay(OverlayKind::Modal, {100, 40, 120, 80});
+  auto& close = modal.createElement<Button>("Close");
+  auto dismiss = close.clicked.subscribe<Clicked>([&](auto&) {
+    tree.closeOverlay();
+    CHECK(tree.overlay() == &modal);
+  });
+  outside();
+  REQUIRE(tree.overlay());
+  CHECK(tree.dispatchEvent(Input{Action::KeyDown, {}, 'o'}));
+  CHECK(count == 0);
+  tree.dispatchEvent(Input{Action::Down, {110, 50}});
+  tree.dispatchEvent(Input{Action::Up, {110, 50}});
+  CHECK_FALSE(tree.overlay());
+  CHECK(tree.dispatchEvent(Input{Action::KeyDown, {}, 'o'}));
+  CHECK(count == 1);
+  outside();
+  CHECK(count == 2);
+  tree.openOverlay(OverlayKind::Modal, {300, 180, 120, 80});
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  tree.paint(canvas);
+  CHECK(tree.overlay()->bounds().x == 200);
+  CHECK(tree.dispatchEvent(Input{Action::KeyDown, {}, 27}));
+  CHECK_FALSE(tree.overlay());
+  CHECK_THROWS_AS(tree.openOverlay(OverlayKind::Popup, {0, 0, 0, 0}), std::invalid_argument);
+}

@@ -10,7 +10,7 @@ namespace ladybyte::ui {
 
     public:
       MenuBar()
-        : Element(Type::Toolbar) {
+        : Element(Type::MenuBar) {
       }
 
       Menu& addMenu(std::string);

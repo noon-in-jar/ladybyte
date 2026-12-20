@@ -8,11 +8,14 @@
 #include <chrono>
 #include <functional>
 #include <map>
+#include <utility>
 
 /// Main-thread desktop hosting and scheduling.
 namespace ladybyte::application {
   /// Owns a UI context for one externally owned window.
   class LB_APPLICATION_API WindowUiHost {
+      friend class Application;
+
     public:
       /// Borrow the live window for input and software presentation.
       explicit WindowUiHost(platform::Window&);
@@ -20,6 +23,18 @@ namespace ladybyte::application {
       /// Return the platform lookup key.
       platform::WindowId id() const {
         return id_;
+      }
+
+      /// Construct the window's single UI root and borrow it from the context.
+      /// @throws std::logic_error if a root exists or input dispatch is active.
+      template <std::derived_from<ui::Element> T, typename... Args>
+      T& createElement(Args&&... args) {
+        return ui_.createElement<T>(std::forward<Args>(args)...);
+      }
+
+      /// Ask the owning application to close this window after callbacks return.
+      void requestClose() {
+        closeRequested_ = true;
       }
 
       /// Borrow the tree until host destruction.
@@ -36,6 +51,7 @@ namespace ladybyte::application {
       platform::WindowId id_;
       graphics::Surface surface_;
       ui::Context ui_;
+      bool closeRequested_{};
       float scale_ = 1;
       math::Vec2 toLogical_{1, 1};
       core::EventConnection connection_;
@@ -54,6 +70,10 @@ namespace ladybyte::application {
       /// @return Borrowed host until closure or application destruction, or an error string.
       [[nodiscard]] core::Result<WindowUiHost*, std::string> createWindow(
         const platform::WindowDescriptor& descriptor = {});
+      /// Create an OS popup or modal child of a live host in this application.
+      [[nodiscard]] core::Result<WindowUiHost*, std::string> createChildWindow(WindowUiHost& parent,
+        ui::OverlayKind kind,
+        platform::WindowDescriptor descriptor = {});
       /// Poll and paint until quit or no windows remain. Returns wait or render errors.
       [[nodiscard]] core::Result<void, std::string> run();
 

@@ -1,0 +1,59 @@
+cmake_minimum_required(VERSION 4.0)
+
+project(LadybyteCss
+    VERSION 0.1.0
+    DESCRIPTION "Ladybyte CSS"
+    LANGUAGES C CXX
+)
+
+include(GenerateExportHeader)
+
+if(PROJECT_IS_TOP_LEVEL)
+    include(CTest)
+    if(BUILD_TESTING)
+        include(../../cmake/Catch2Dependency.cmake)
+    endif()
+endif()
+
+add_library(ladybyte-css src/lexer.cc src/parser.cc src/scss.cc)
+add_library(ladybyte::css ALIAS ladybyte-css)
+
+target_sources(ladybyte-css PUBLIC
+    FILE_SET HEADERS
+    BASE_DIRS include
+    FILES
+    include/ladybyte/css.h
+    include/ladybyte/css/ast.h
+    include/ladybyte/css/lexer.h
+    include/ladybyte/css/parser.h
+    include/ladybyte/css/scss.h
+    include/ladybyte/css/source_location.h
+)
+
+set_target_properties(ladybyte-css PROPERTIES
+    POSITION_INDEPENDENT_CODE ON
+    EXPORT_NAME css
+    OUTPUT_NAME lb_css
+)
+
+generate_export_header(ladybyte-css
+    EXPORT_MACRO_NAME LB_CSS_API
+    STATIC_DEFINE LB_CSS_STATIC
+    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/include/ladybyte/css/export.h"
+)
+
+if(NOT BUILD_SHARED_LIBS)
+    target_compile_definitions(ladybyte-css PUBLIC LB_CSS_STATIC)
+endif()
+
+target_compile_features(ladybyte-css PUBLIC cxx_std_23)
+target_include_directories(ladybyte-css PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+
+if(BUILD_TESTING)
+    add_executable(ladybyte-css-tests tests/css.cc)
+    target_link_libraries(ladybyte-css-tests PRIVATE ladybyte::css Catch2::Catch2WithMain)
+    catch_discover_tests(ladybyte-css-tests TEST_PREFIX "css.")
+endif()

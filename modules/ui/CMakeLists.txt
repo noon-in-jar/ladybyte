@@ -19,8 +19,19 @@ if(NOT TARGET ladybyte::text)
     add_subdirectory(../text "${CMAKE_CURRENT_BINARY_DIR}/text")
 endif()
 
+if(NOT TARGET ladybyte::css)
+    add_subdirectory(../css "${CMAKE_CURRENT_BINARY_DIR}/css")
+endif()
+
 include(../graphics/Drawing.cmake)
-add_library(ladybyte-ui src/ui.cc
+add_library(ladybyte-ui
+    src/theme.cc
+    src/element.cc
+    src/panel.cc
+    src/button.cc
+    src/context.cc
+    src/style.cc
+    src/overlay.cc
     src/menu/menu_bar.cpp
     src/menu/menu.cpp
     src/menu/menu_item.cpp
@@ -34,6 +45,17 @@ target_sources(ladybyte-ui PUBLIC
     BASE_DIRS include
     FILES
     include/ladybyte/ui.h
+    include/ladybyte/ui/layout.h
+    include/ladybyte/ui/theme.h
+    include/ladybyte/ui/input.h
+    include/ladybyte/ui/element.h
+    include/ladybyte/ui/panel.h
+    include/ladybyte/ui/toolbar.h
+    include/ladybyte/ui/label.h
+    include/ladybyte/ui/button.h
+    include/ladybyte/ui/context.h
+    include/ladybyte/ui/style.h
+    include/ladybyte/ui/overlay.h
     include/ladybyte/ui/menu/menu_bar.h
     include/ladybyte/ui/menu/menu.h
     include/ladybyte/ui/menu/menu_item.h
@@ -64,7 +86,7 @@ target_include_directories(ladybyte-ui PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing)
+target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
     add_executable(ladybyte-ui-tests tests/ui.cc)

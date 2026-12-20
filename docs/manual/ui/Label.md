@@ -12,6 +12,6 @@ label.setFont({"Sans", 16, true, false});
 
 ## Behavior and constraints
 
-Text and font changes invalidate layout. Without an override the theme supplies the font. Text starts at the left content edge and is vertically centered. A label does not accept input.
+Text and font changes invalidate layout. Without an override the theme supplies the font. Text starts at the left content edge and is vertically centered. Labels receive [input events](Input.md) and support [scrolling](Element.md).
 
 [API Reference · ui::Label](api:ui::Label)

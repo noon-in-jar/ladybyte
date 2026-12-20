@@ -1,0 +1,107 @@
+#include <ladybyte/css.h>
+
+#include <catch2/catch_test_macros.hpp>
+using namespace ladybyte::css;
+
+TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {
+  auto tokens = lex("/*a*/\r\n.é #123 -1.5e+2px 50% \\31 foo");
+  REQUIRE(tokens);
+  REQUIRE(tokens->size() == 13);
+  CHECK((*tokens)[2].range.begin == SourceLocation{7, 2, 1});
+  CHECK((*tokens)[3].kind == TokenKind::Identifier);
+  CHECK((*tokens)[4].range.begin.column == 4);
+  CHECK((*tokens)[5].kind == TokenKind::Hash);
+  CHECK((*tokens)[7].kind == TokenKind::Dimension);
+  CHECK((*tokens)[9].kind == TokenKind::Percentage);
+  CHECK((*tokens)[11].text == "\\31 foo");
+  CHECK(tokens->back().kind == TokenKind::End);
+}
+
+TEST_CASE("CSS tree owns ordered rules and balanced declarations") {
+  auto tree = parse(std::string(R"css(@import "base.css";
+ @media (width > 20em) {
+  .a, [data-x=";"] {
+    --palette: { one: red; two: blue };
+    background: url(data:image/png;base64,abc);
+    color: var(--color, rgb(1,2,3)) ! /*x*/ IMPORTANT;
+    &:hover { content: "a;}"; }
+  }
+ })css"));
+  REQUIRE(tree);
+  REQUIRE(tree->rules.size() == 2);
+  CHECK_FALSE(tree->rules.front().hasBlock);
+  auto& media = tree->rules.back();
+  CHECK(media.kind == NodeKind::AtRule);
+  CHECK(media.name == "media");
+  CHECK(media.value == "(width > 20em)");
+  REQUIRE(media.children.size() == 1);
+  auto& rule = media.children.front();
+  CHECK(rule.name == R"(.a, [data-x=";"])");
+  REQUIRE(rule.children.size() == 4);
+  CHECK(rule.children[0].value == "{ one: red; two: blue }");
+  CHECK(rule.children[1].value == "url(data:image/png;base64,abc)");
+  CHECK(rule.children[2].important);
+  CHECK(rule.children[2].value == "var(--color, rgb(1,2,3))");
+  CHECK(rule.children[3].name == "&:hover");
+  CHECK(rule.children[3].range.begin.line == 7);
+}
+
+TEST_CASE("CSS diagnoses malformed structure and limits recursion") {
+  REQUIRE(parse(""));
+  for (auto input : {"/*", "a{color:'x}", "a{color: f(]}", "a{color}", "a{", "}", "{}", "x:1;"}) {
+    CHECK_FALSE(parse(input));
+  }
+  auto bad = parse("a {\r\n  broken; }");
+  REQUIRE_FALSE(bad);
+  CHECK(bad.error().range.begin == SourceLocation{7, 2, 3});
+  std::string deep;
+  for (int i = 0; i < 129; ++i) {
+    deep += "a{";
+  }
+  CHECK_FALSE(parse(deep + std::string(129, '}')));
+}
+
+TEST_CASE("SCSS expands variables and nested selectors into CSS in source order") {
+  auto tree = parseScss(R"scss($ink: red; // global
+.a, .b {
+ color: $ink;
+ &:hover { $ink: blue; color: $ink; }
+ :is(i, b) { content: "$ink &"; }
+ color: $ink;
+})scss");
+  REQUIRE(tree);
+  REQUIRE(tree->rules.size() == 4);
+  CHECK(tree->rules[0].name == ".a, .b");
+  CHECK(tree->rules[1].name == ".a:hover, .b:hover");
+  CHECK(tree->rules[1].children.at(0).value == "blue");
+  CHECK(tree->rules[1].range.begin.line == 4);
+  CHECK(tree->rules[2].name == ".a :is(i, b), .b :is(i, b)");
+  CHECK(tree->rules[2].children.at(0).value == "\"$ink &\"");
+  CHECK(tree->rules[3].children.at(0).value == "red");
+}
+
+TEST_CASE("SCSS reports unsupported constructs and missing variables") {
+  for (auto input : {"a{x:$missing}",
+         "$a: ;",
+         "$",
+         "$a:",
+         "$a:$",
+         "@mixin x {}",
+         "&:hover{x:y}",
+         "a{#{$x}:0}",
+         "a{@media print{x:y}}"}) {
+    CHECK_FALSE(parseScss(input));
+  }
+}
+
+TEST_CASE("SCSS keeps CSS punctuation and variable references inside quoted strings literal") {
+  auto tree = parseScss(R"css($size: 4px; $gap: var(--gap, $size);
+ @media print { a[href$=".pdf"] { gap: $gap; content: "// $size"; } })css");
+  REQUIRE(tree);
+  auto& rule = tree->rules.at(0).children.at(0);
+  CHECK(rule.name == R"(a[href$=".pdf"])");
+  CHECK(rule.children.at(0).value == "var(--gap, 4px)");
+  CHECK(rule.children.at(1).value == "\"// $size\"");
+  CHECK_FALSE(parseScss("$x: f(; a{x:$x}"));
+  CHECK_FALSE(parseScss(".a,.b { & + & {color:red} }"));
+}
