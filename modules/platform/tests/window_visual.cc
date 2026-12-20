@@ -149,4 +149,46 @@ namespace ladybyte::platform {
     CHECK_FALSE(context.getWindow(*child));
     CHECK_FALSE(SDL_GetWindowFromID(static_cast<SDL_WindowID>(child->value)));
   }
+
+  TEST_CASE_METHOD(DesktopFixture, "Desktop decoration transitions") {
+    auto& context = *manager.getContext();
+    auto id = context.createWindow({});
+    REQUIRE(id);
+    auto* window = context.getWindow(*id);
+    REQUIRE(window);
+    REQUIRE(window->getDecoration() == WindowDecoration::Native);
+    int changes = 0;
+    auto listener = context.getEventDispatcher().subscribe<WindowDecorationChangedEvent>(
+      [&](const auto& event) {
+        CHECK(event.windowId == *id);
+        CHECK(event.decoration == WindowDecoration::Frameless);
+        ++changes;
+      });
+    REQUIRE(window->setDecoration(WindowDecoration::Frameless));
+    REQUIRE(window->setDecoration(WindowDecoration::Frameless));
+    CHECK(window->getTitleBarHeight() == 0);
+    REQUIRE(window->setHitTestCallback([](Point p) {
+      return p.y < 24 ? WindowHitTest::Caption : WindowHitTest::Client;
+    }));
+    context.pollEvents();
+    CHECK(changes == 1);
+    listener.disconnect();
+    REQUIRE(context.getWindow(*id));
+    REQUIRE(window->setHitTestCallback({}));
+    REQUIRE(window->setDecoration(WindowDecoration::Native));
+    CHECK(window->getDecoration() == WindowDecoration::Native);
+    if (window->supports(WindowDecorationCapability::ExtendedClientArea)) {
+      REQUIRE(window->setDecoration(WindowDecoration::Extended));
+      CHECK(window->getDecoration() == WindowDecoration::Extended);
+      REQUIRE(window->setDecoration(WindowDecoration::Native));
+    } else {
+      CHECK_FALSE(window->setDecoration(WindowDecoration::Extended));
+      CHECK(window->getDecoration() == WindowDecoration::Native);
+    }
+    if (window->supports(WindowDecorationCapability::NativeButtonVisibility)) {
+      REQUIRE(window->setButtonState(WindowButton::Close, WindowButtonState::Hidden));
+      CHECK(window->getButtonState(WindowButton::Close) == WindowButtonState::Hidden);
+      REQUIRE(window->setButtonState(WindowButton::Close, WindowButtonState::Enabled));
+    }
+  }
 }  // namespace ladybyte::platform

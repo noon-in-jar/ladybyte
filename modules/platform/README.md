@@ -30,6 +30,70 @@ creation returns `WindowCreationFailed` with the SDL error message.
 `isVisible()` reports whether SDL marks the window as hidden. It does not
 test whether another window obscures it.
 
+### Desktop decorations
+
+Use these APIs on the main thread. The existing `WindowDescriptor::decorated`
+selects Native or Frameless at creation. Check `supports()` on the live window
+and inspect each operation's result. A capability describes a family of requests.
+Individual controls can be absent, and a compositor can decline a request.
+Unsupported queries and setters return `ErrorCode::UnsupportedOperation`.
+Popups, dummy video, mobile and web drivers expose no decoration capabilities.
+
+```cpp
+using namespace ladybyte::platform;
+
+auto configure(Window& window) -> ladybyte::core::Result<void, Error> {
+    auto result = window.setDecoration(WindowDecoration::Frameless);
+    if (!result) return result;
+    return window.setHitTestCallback([](Point p) {
+        if (p.y < 6) return WindowHitTest::ResizeTop;
+        if (p.y < 32) return WindowHitTest::Caption;
+        return WindowHitTest::Client;
+    });
+}
+```
+
+The window owns the callable until replacement, clearing with `{}`, or
+destruction. Keep captured references alive. SDL may call it synchronously
+outside polling. Only classify the point. Do not mutate or destroy the window
+or throw from it. SDL accepts client, drag and eight resize regions. Exceptions
+and the reserved button/menu values fall back to client input.
+`NativeButtonHitTesting` is false. Handle custom buttons as ordinary client
+controls. See [SDL hit testing](https://wiki.libsdl.org/SDL3/SDL_SetWindowHitTest).
+
+| Capability | Windows | macOS | Linux |
+| --- | --- | --- | --- |
+| Native, Frameless, SDL hit testing | Yes | Yes | X11 and Wayland |
+| Extended client area | No | Full-size content view | No |
+| Style | DWM caption, text and border RGB when available | Title visibility and transparent title bar | No |
+| Standard controls | Read state and bounds | Read bounds, hide, disable or enable | No |
+| Explicit system move and resize | Posted window commands | No | No |
+| System menu request | SDL | No | Wayland |
+
+Title and button bounds use window units relative to the upper-left client
+corner. Native title bars can have negative Y. Frameless title bounds are
+empty. Linux uses the top frame inset including any border when reported,
+otherwise the native geometry is unavailable. Style queries return the last
+accepted configuration. A style with unsupported fields is rejected as a unit.
+Custom height, icon visibility, forced appearance and native button positioning
+are unavailable. AppKit's green button maps to Maximize. No backend has an
+independent Fullscreen control. Hiding a button never changes close handling,
+resizability or keyboard shortcuts.
+
+For Wayland, return caption or resize regions from the callback so SDL can
+use the original input serial. SDL's public window API does not expose the
+seat and serial for separate move/resize calls. Request the system menu
+during user input. Acceptance does not guarantee the compositor displays it.
+See [xdg-shell](https://wayland.app/protocols/xdg-shell),
+[AppKit standard buttons](https://developer.apple.com/documentation/appkit/nswindow/standardwindowbutton(_:))
+and [DWM attributes](https://learn.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute).
+
+`pollEvents()` delivers queued decoration, title and button changes after
+draining SDL, before deferred closure. These events have native type zero.
+Frame inset changes compare available SDL measurements between polls.
+A system theme broadcast also produces a targeted `WindowThemeChangedEvent`
+for each window. Existing close request semantics are unchanged.
+
 ## Using events
 
 Link your application to `ladybyte::platform` or `ladybyte::ladybyte` and

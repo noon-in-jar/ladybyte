@@ -1,10 +1,14 @@
 #pragma once
 
+#include <ladybyte/platform/events.h>
 #include <ladybyte/platform/window.h>
 
 #include <SDL3/SDL_video.h>
 
+#include <array>
 #include <memory>
+#include <variant>
+#include <vector>
 
 namespace ladybyte::platform::sdl3 {
   class Window final : public platform::Window {
@@ -17,6 +21,22 @@ namespace ladybyte::platform::sdl3 {
       std::optional<WindowId> getParent() const noexcept override;
       core::Result<void, Error> show() override;
       core::Result<void, Error> hide() override;
+
+      bool supports(WindowDecorationCapability capability) const noexcept override;
+      core::Result<void, Error> setDecoration(WindowDecoration decoration) override;
+      core::Result<WindowDecoration, Error> getDecoration() const override;
+      core::Result<void, Error> setButtonState(WindowButton button,
+        WindowButtonState state) override;
+      core::Result<WindowButtonState, Error> getButtonState(WindowButton button) const override;
+      core::Result<WindowBounds, Error> getButtonBounds(WindowButton button) const override;
+      core::Result<void, Error> setTitleBarStyle(const TitleBarStyle& style) override;
+      core::Result<TitleBarStyle, Error> getTitleBarStyle() const override;
+      core::Result<WindowBounds, Error> getTitleBarBounds() const override;
+      core::Result<int, Error> getTitleBarHeight() const override;
+      core::Result<void, Error> setHitTestCallback(HitTestCallback callback) override;
+      core::Result<void, Error> beginSystemMove() override;
+      core::Result<void, Error> beginSystemResize(ResizeEdge edge) override;
+      core::Result<void, Error> showSystemMenu(Point position) override;
 
       void requestClose() noexcept override {
         closeRequested_ = true;
@@ -46,6 +66,18 @@ namespace ladybyte::platform::sdl3 {
       }
 
     private:
+      friend class Context;
+      using Change = std::variant<WindowDecorationChangedEvent,
+        WindowTitleBarChangedEvent,
+        WindowButtonStateChangedEvent,
+        WindowFrameInsetsChangedEvent>;
+      void enqueue(Change change);
+      std::vector<Change> changes_;
+      std::optional<std::array<int, 4>> insets_;
+      void updateInsets();
+      HitTestCallback hitTest_;
+      TitleBarStyle style_;
+      // Destroy the SDL window before releasing callback storage.
       Handle handle_;
       std::optional<WindowId> parent_;
       bool closeRequested_ = false;

@@ -11,6 +11,7 @@ namespace ladybyte::platform {
     WindowNotFound,
     WindowCreationFailed,
     WindowOperationFailed,
+    UnsupportedOperation,
   };
 
   struct Error {

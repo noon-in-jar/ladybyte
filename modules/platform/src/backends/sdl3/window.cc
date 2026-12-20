@@ -20,6 +20,7 @@ namespace ladybyte::platform::sdl3 {
   Window::Window(Handle handle, std::optional<WindowId> parent)
     : handle_(std::move(handle)),
       parent_(parent) {
+    updateInsets();
   }
 
   WindowId Window::getId() const noexcept {
@@ -51,7 +52,14 @@ namespace ladybyte::platform::sdl3 {
       return std::unexpected(
         Error{ErrorCode::WindowOperationFailed, "Window title contains a null character."});
     }
-    return windowResult(SDL_SetWindowTitle(handle_.get(), std::string(title).c_str()));
+    if (title == SDL_GetWindowTitle(nativeHandle())) {
+      return {};
+    }
+    auto result = windowResult(SDL_SetWindowTitle(handle_.get(), std::string(title).c_str()));
+    if (result) {
+      enqueue(WindowTitleBarChangedEvent{});
+    }
+    return result;
   }
 
   core::Result<void, Error> Window::setSize(int width, int height) {

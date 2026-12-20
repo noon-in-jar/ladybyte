@@ -284,4 +284,68 @@ namespace ladybyte::platform {
     CHECK(context.getWindow(*sibling));
     CHECK(SDL_HasEvent(SDL_EVENT_USER));
   }
+
+  TEST_CASE_METHOD(VideoFixture, "Unavailable decorations return errors without changing the window") {
+    ContextManager manager;
+    REQUIRE(manager.initialize());
+    auto& context = *manager.getContext();
+    auto id = context.createWindow({});
+    REQUIRE(id);
+    auto* window = context.getWindow(*id);
+    REQUIRE(window);
+    CHECK_FALSE(window->supports(WindowDecorationCapability::NativeDecoration));
+    auto unavailable = [](auto result) {
+      REQUIRE_FALSE(result);
+      CHECK(result.error().code == ErrorCode::UnsupportedOperation);
+    };
+    unavailable(window->getDecoration());
+    unavailable(window->setDecoration(WindowDecoration::Frameless));
+    unavailable(window->setButtonState(WindowButton::Close, WindowButtonState::Hidden));
+    unavailable(window->getButtonBounds(WindowButton::Close));
+    unavailable(window->getButtonState(WindowButton::Close));
+    unavailable(window->getTitleBarStyle());
+    unavailable(window->setTitleBarStyle({}));
+    unavailable(window->getTitleBarBounds());
+    unavailable(window->getTitleBarHeight());
+    unavailable(window->beginSystemMove());
+    unavailable(window->beginSystemResize(ResizeEdge::TopLeft));
+    unavailable(window->showSystemMenu({0, 0}));
+    unavailable(window->setHitTestCallback([](Point) { return WindowHitTest::Caption; }));
+    int changes = 0;
+    auto listener = window->getEventDispatcher().subscribe<WindowDecorationChangedEvent>(
+      [&](const auto&) { ++changes; });
+    context.pollEvents();
+    CHECK(changes == 0);
+    CHECK(context.getWindow(*id) == window);
+  }
+
+  TEST_CASE_METHOD(VideoFixture, "Window theme and title changes are routed during polling") {
+    ContextManager manager;
+    REQUIRE(manager.initialize());
+    auto& context = *manager.getContext();
+    auto id = context.createWindow({});
+    REQUIRE(id);
+    auto* window = context.getWindow(*id);
+    int titles = 0, themes = 0;
+    auto title = window->getEventDispatcher().subscribe<WindowTitleBarChangedEvent>(
+      [&](const auto& event) {
+        CHECK(event.windowId == *id);
+        ++titles;
+      });
+    auto theme = context.getEventDispatcher().subscribe<WindowThemeChangedEvent>(
+      [&](const auto& event) {
+        CHECK(event.windowId == *id);
+        ++themes;
+      });
+    REQUIRE(window->setTitle("New title"));
+    REQUIRE(window->setTitle("New title"));
+    CHECK(titles == 0);
+    SDL_Event event{};
+    event.type = SDL_EVENT_SYSTEM_THEME_CHANGED;
+    REQUIRE(SDL_PushEvent(&event));
+    context.pollEvents();
+    context.pollEvents();
+    CHECK(titles == 1);
+    CHECK(themes == 1);
+  }
 }  // namespace ladybyte::platform

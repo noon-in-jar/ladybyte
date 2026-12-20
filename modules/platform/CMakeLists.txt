@@ -65,6 +65,7 @@ target_sources(ladybyte-platform
     src/backends/sdl3/context.h
     src/backends/sdl3/events.cc
     src/backends/sdl3/window.cc
+    src/backends/sdl3/decoration.cc
     src/backends/sdl3/window.h
 
     PUBLIC
@@ -80,8 +81,19 @@ target_sources(ladybyte-platform
     include/ladybyte/platform/window_rule.h
     include/ladybyte/platform/window_id.h
     include/ladybyte/platform/window.h
+    include/ladybyte/platform/window_decoration.h
     include/ladybyte/platform/window_descriptor.h
 )
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    enable_language(OBJCXX)
+    target_sources(ladybyte-platform PRIVATE src/backends/sdl3/cocoa.mm)
+    set_target_properties(ladybyte-platform PROPERTIES OBJCXX_STANDARD 23)
+    target_link_libraries(ladybyte-platform PRIVATE "-framework AppKit")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    target_sources(ladybyte-platform PRIVATE src/backends/sdl3/win32.cc)
+    target_link_libraries(ladybyte-platform PRIVATE dwmapi user32)
+endif()
 
 # --- Export Config ---
 

@@ -12,6 +12,7 @@
 #include <ladybyte/platform/error.h>
 #include <ladybyte/platform/events.h>
 #include <ladybyte/platform/window.h>
+#include <ladybyte/platform/window_decoration.h>
 #include <ladybyte/platform/window_descriptor.h>
 #include <ladybyte/platform/window_id.h>
 #include <ladybyte/platform/window_rule.h>

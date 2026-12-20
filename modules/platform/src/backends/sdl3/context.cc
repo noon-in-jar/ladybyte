@@ -159,6 +159,18 @@ namespace ladybyte::platform::sdl3 {
       translateEvent(event, active);
     }
     for (const auto& context : active) {
+      // Snapshot before dispatch so listeners can safely change decoration again.
+      std::vector<Window::Change> pending;
+      for (auto& [id, window] : context->windows_) {
+        window.updateInsets();
+        for (auto& change : window.changes_) {
+          pending.push_back(std::move(change));
+        }
+        window.changes_.clear();
+      }
+      for (const auto& change : pending) {
+        std::visit([&](const auto& event) { context->deliverEvent(event); }, change);
+      }
       context->closeRequestedWindows();
     }
   }
@@ -196,6 +208,13 @@ namespace ladybyte::platform::sdl3 {
     getEventDispatcher().publish(event);
     for (const auto id : recipients) {
       getWindow(id)->getEventDispatcher().publish(event);
+      if (event.nativeType == SDL_EVENT_SYSTEM_THEME_CHANGED) {
+        WindowThemeChangedEvent theme;
+        theme.timestampNs = event.timestampNs;
+        theme.nativeType = event.nativeType;
+        theme.windowId = id;
+        deliverEvent(theme);
+      }
     }
   }
 

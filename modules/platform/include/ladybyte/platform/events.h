@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ladybyte/core/events/event.h>
+#include <ladybyte/platform/window_decoration.h>
 #include <ladybyte/platform/window_id.h>
 
 #include <array>
@@ -105,6 +106,21 @@ namespace ladybyte::platform {
   struct WindowFocusLostEvent final : WindowEvent {};
 
   struct WindowCloseRequestedEvent final : WindowEvent {};
+
+  struct WindowDecorationChangedEvent final : WindowEvent {
+      WindowDecoration decoration{};
+  };
+
+  struct WindowTitleBarChangedEvent final : WindowEvent {};
+
+  struct WindowButtonStateChangedEvent final : WindowEvent {
+      WindowButton button{};
+      WindowButtonState state{};
+  };
+
+  struct WindowFrameInsetsChangedEvent final : WindowEvent {};
+
+  struct WindowThemeChangedEvent final : WindowEvent {};
 
   struct WindowHitTestEvent final : WindowEvent {};
 
