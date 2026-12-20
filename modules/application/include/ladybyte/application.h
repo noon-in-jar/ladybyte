@@ -19,6 +19,8 @@ namespace ladybyte::application {
     public:
       /// Borrow the live window for input and software presentation.
       explicit WindowUiHost(platform::Window&);
+      /// End any text input session started by this host.
+      ~WindowUiHost();
 
       /// Return the platform lookup key.
       platform::WindowId id() const {
@@ -51,7 +53,7 @@ namespace ladybyte::application {
       platform::WindowId id_;
       graphics::Surface surface_;
       ui::Context ui_;
-      bool closeRequested_{};
+      bool closeRequested_{}, typing_{};
       float scale_ = 1;
       math::Vec2 toLogical_{1, 1};
       core::EventConnection connection_;

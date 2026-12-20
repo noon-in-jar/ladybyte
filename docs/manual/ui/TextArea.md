@@ -1,0 +1,26 @@
+# TextArea
+
+[TextArea](api:ui::TextArea) extends [TextInput](TextInput.md) with
+multiline navigation, editing and scrolling. Set a finite width for wrapping
+and a finite height for vertical scrolling.
+
+```cpp
+auto& notes = panel.createElement<ui::TextArea>();
+notes.setWrap(true);
+notes.setAcceptTab(true);
+notes.setCss("width:300px;height:120px;padding:6px");
+```
+
+The declarative builder accepts `TextArea().wrap(true).bindValue(notes)`.
+In LBX, use a shared string state.
+
+```cpp
+<TextArea bind:value={notes} placeholder="Notes" wrap acceptTab />
+```
+
+Wrapping defaults off. Tab navigates unless acceptTab is set. Shift+Tab
+retains backwards traversal. Enter inserts a line break unless acceptEnter
+is false. Ctrl+Enter submits. Home and End use the visual line and the
+command modifier moves to document boundaries. Selection can span lines.
+Undo keeps up to 100 complete edits. Full-buffer layout and snapshot
+history are intended for form fields and modest documents.

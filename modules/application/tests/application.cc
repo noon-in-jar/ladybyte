@@ -183,3 +183,31 @@ TEST_CASE("A clean window processes reactive work before the redraw check") {
   CHECK(host.renderIfNeeded().value());
   CHECK(label.get()->text() == "2");
 }
+
+TEST_CASE("Desktop host starts text input for an editable focus and routes SDL commits") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto created = app.createWindow();
+  REQUIRE(created);
+  auto& host = **created;
+  auto& input = host.createElement<ui::TextInput>();
+  REQUIRE(input.requestFocus());
+  REQUIRE(host.renderIfNeeded().value());
+  auto id = static_cast<SDL_WindowID>(host.id().value);
+  auto* window = SDL_GetWindowFromID(id);
+  REQUIRE(window);
+  CHECK(SDL_TextInputActive(window));
+  SDL_Event event{};
+  event.type = SDL_EVENT_TEXT_INPUT;
+  event.text.windowID = id;
+  event.text.text = "سلام";
+  REQUIRE(SDL_PushEvent(&event));
+  event = {};
+  event.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run());
+  CHECK(input.value() == "سلام");
+  input.setReadOnly(true);
+  REQUIRE(host.renderIfNeeded().value());
+  CHECK_FALSE(SDL_TextInputActive(window));
+}

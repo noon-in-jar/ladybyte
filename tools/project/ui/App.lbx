@@ -1,0 +1,11 @@
+#include "application.h"
+#include "components/Badge.lbxh"
+
+@style "app://styles/main.css";
+
+namespace @NAMESPACE@ {
+  void mountApplication(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui::declarative;
+    setContent(context, <Panel class="workspace"><Badge /></Panel>);
+  }
+}

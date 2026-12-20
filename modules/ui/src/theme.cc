@@ -9,6 +9,9 @@ namespace ladybyte::ui {
       : (type == Type::Toolbar || type == Type::MenuBar) ? toolbar
       : control                                          ? button
                                                          : label;
+    if (type == Type::TextInput || type == Type::TextArea) {
+      style = button;
+    }
     if (state.disabled) {
       style.foreground = disabled;
     } else if (control) {
@@ -17,9 +20,10 @@ namespace ladybyte::ui {
       } else if (state.hovered) {
         style.background = hover;
       }
-      if (state.focused) {
-        style.border = focus;
-      }
+    }
+    if (state.focusVisible) {
+      style.borderWidth = 2;
+      style.border = focus;
     }
     return style;
   }

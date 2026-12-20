@@ -86,3 +86,14 @@ are outside this subset. Supported top-level directives are `@media`,
 Unknown directives and undefined variables produce diagnostics. Other
 unsupported expressions may remain literal text. Successful parsing does
 not guarantee Sass compatibility.
+
+## URLs and imports
+
+`css::parseUrl(declaration, value)` decodes a CSS URL function or quoted
+import string, including escaped characters and hexadecimal escapes. It
+returns the raw reference or a diagnostic. Top-level imports must come
+before other rules. Use the [asset adapter](../ui/ExternalStyles.md) to
+resolve virtual URIs, load imports and attach rules. Relative URLs in
+custom properties use the consuming declaration's base as described in
+[CSS Variables](https://www.w3.org/TR/css-variables-1/). See also the
+[CSS import rule](https://www.w3.org/TR/css-cascade-5/#at-import).

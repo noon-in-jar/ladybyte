@@ -1,0 +1,30 @@
+[project]
+name = "@NAME@"
+id = "com.example.@NAME@"
+version = "0.1.0"
+type = "@TYPE@"
+description = "A Ladybyte @TYPE@"
+
+[paths]
+source = "src"
+ui = "ui"
+resources = "resources"
+build = "build"
+
+[application]
+target = "@NAME@"
+entry = "src/main.cpp"
+
+[lbx]
+entry = "ui/App.lbx"
+include_paths = ["ui", "src"]
+
+[resources]
+config = "resources.toml"
+
+[styles]
+global = ["app://styles/main.css"]
+
+[development]
+loose_resources = true
+hot_reload = true

@@ -9,6 +9,78 @@
 namespace ladybyte::ui {
   using namespace detail;
 
+  bool Element::focusable() const {
+    return focusable_.value_or(type_ != Type::Panel && type_ != Type::Toolbar
+      && type_ != Type::Label && type_ != Type::ProgressBar && type_ != Type::Separator
+      && interactive());
+  }
+
+  void Element::setFocusable(std::optional<bool> value) {
+    focusable_ = value;
+    if (context_) {
+      context_->focus_.refresh();
+    }
+  }
+
+  void Element::setAutoFocus(bool value) {
+    if (autoFocus_ == value) {
+      return;
+    }
+    pendingAuto_ = autoFocus_ = value;
+    if (context_) {
+      context_->focus_.refresh();
+    }
+  }
+
+  bool Element::capturePointer() {
+    if (!context_ || context_->hover_ != this || (context_->capture_ && !hasPointerCapture())) {
+      return false;
+    }
+    context_->capture_ = this;
+    invalidatePaint();
+    return true;
+  }
+
+  bool Element::hasPointerCapture() const {
+    return context_ && context_->capture_ == this;
+  }
+
+  void Element::releasePointer() {
+    if (hasPointerCapture()) {
+      context_->capture_ = nullptr;
+      invalidatePaint();
+    }
+  }
+
+  bool Element::requestFocus() {
+    return context_ && context_->focus_.requestFocus(*this);
+  }
+
+  void Element::clearFocus() {
+    if (isFocused()) {
+      context_->focus_.clearFocus();
+    }
+  }
+
+  bool Element::isFocused() const {
+    return context_ && context_->focus_.focused() == this;
+  }
+
+  bool Element::focusVisible() const {
+    return isFocused() && context_->focus_.reason() != FocusReason::Pointer;
+  }
+
+  bool Element::focusWithin() const {
+    if (context_) {
+      for (auto* p = context_->focus_.focused(); p; p = p->parent()) {
+        if (p == this) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   State Element::state() const {
     bool disabled = false;
     for (auto* p = this; p; p = p->parent_) {
@@ -16,29 +88,22 @@ namespace ladybyte::ui {
     }
     return {context_ && context_->hover_ == this,
       context_ && context_->capture_ == this,
-      context_ && context_->focus_ == this,
-      disabled, checked()};
+      isFocused(),
+      disabled,
+      checked(),
+      focusVisible(),
+      focusWithin()};
   }
 
   Style Element::style() const {
-    auto s = context_ ? context_->theme_.resolve(type_, state()) : Theme{}.resolve(type_, state());
+    const auto interaction = state();
+    auto s =
+      context_ ? context_->theme_.resolve(type_, interaction) : Theme{}.resolve(type_, interaction);
     if (context_) {
-      auto it = context_->styles_.find(type_);
-      if (it != context_->styles_.end()) {
-        it->second.apply(s);
-      }
-      for (const auto& [name, rule] : context_->classes_) {
-        if (std::ranges::contains(classes_, name)) {
-          rule.apply(s);
-        }
-      }
-      for (const auto& [name, rule] : context_->ids_) {
-        if (id_ == name) {
-          rule.apply(s);
-        }
-      }
+      context_->cascade(*this, s);
+    } else {
+      css_.apply(s);
     }
-    css_.apply(s);
     if (font_) {
       s.font = *font_;
     }
@@ -65,7 +130,16 @@ namespace ladybyte::ui {
   }
 
   void Element::attach(Context* c) {
-    context_ = c;
+    if (context_ != c) {
+      image_.reset();
+      imageRevision_ = 0;
+      scoped_.clear();
+      context_ = c;
+      if (c && scope_) {
+        setStyleScope(*scope_);
+      }
+    }
+    pendingAuto_ = autoFocus_;
   }
 
   void Element::invalidateLayout() {
@@ -105,6 +179,9 @@ namespace ladybyte::ui {
     if (!value && context_) {
       context_->forget(this);
     }
+    if (context_) {
+      context_->focus_.refresh();
+    }
     invalidateLayout();
   }
 
@@ -112,6 +189,9 @@ namespace ladybyte::ui {
     enabled_ = value;
     if (!value && context_) {
       context_->forget(this);
+    }
+    if (context_) {
+      context_->focus_.refresh();
     }
     invalidatePaint();
   }
@@ -160,6 +240,10 @@ namespace ladybyte::ui {
     if (s.background.alpha) {
       canvas.drawRoundedRect(bounds_, s.radius, {s.background});
     }
+    if (s.backgroundImage && !bounds_.empty()) {
+      auto size = s.backgroundImage->size();
+      canvas.drawImage(s.backgroundImage, {0, 0, size.width, size.height}, bounds_);
+    }
     if (s.borderWidth > 0) {
       auto [x, y, w, h] = bounds_;
       auto b = s.borderWidth;
@@ -203,8 +287,42 @@ namespace ladybyte::ui {
     return true;
   }
 
+  bool Element::scrollIntoView() {
+    bool changed = false;
+    auto r = bounds();
+    auto delta = [](float x, float w, float start, float size) {
+      return x < start || w > size ? x - start : std::max(0.f, x + w - start - size);
+    };
+    if (dynamic_cast<Portal*>(this)) return false;
+    for (auto* p = parent(); p; p = p->parent()) {
+      if (dynamic_cast<Portal*>(p) && !p->scrolling_) break;
+      if (type_ == Type::ScrollBar && p == parent()) {
+        continue;
+      }
+      if (!p->scrolling_) {
+        continue;
+      }
+      auto v = p->content();
+      auto before = p->scrollOffset();
+      changed |= p->scrollTo(
+        before + Vec2{delta(r.x, r.width, v.x, v.width), delta(r.y, r.height, v.y, v.height)});
+      r.x += before.x - p->scroll_.x;
+      r.y += before.y - p->scroll_.y;
+      if (dynamic_cast<Portal*>(p)) break;
+    }
+    return changed;
+  }
+
   bool Element::deliver(const Input& e) {
-    events.publish(e);
+    if (e.action == Action::Down) {
+      events.publish(PointerDown{e});
+    } else if (e.action == Action::Move) {
+      events.publish(PointerMove{e});
+    } else if (e.action == Action::Up) {
+      events.publish(PointerUp{e});
+    } else {
+      events.publish(e);
+    }
     if (e.action == Action::Wheel && scrolling_ && scrollTo(scroll_ + e.delta)) {
       return true;
     }

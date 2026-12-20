@@ -1,6 +1,8 @@
 #include <ladybyte/application.h>
 
+#include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
@@ -15,7 +17,22 @@ namespace ladybyte::application {
       connection_(window.getEventDispatcher().subscribe<PlatformEvent>([this](const auto& e) {
         onEvent(e);
       })) {
+    ui_.writeClipboard = [](const std::string& value) {
+      return SDL_SetClipboardText(value.c_str());
+    };
+    ui_.readClipboard = [] {
+      std::unique_ptr<char, decltype(&SDL_free)> value(SDL_GetClipboardText(), SDL_free);
+      return value ? std::string(value.get()) : std::string{};
+    };
     syncSize();
+  }
+
+  WindowUiHost::~WindowUiHost() {
+    if (typing_) {
+      if (auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value))) {
+        SDL_StopTextInput(window);
+      }
+    }
   }
 
   void WindowUiHost::syncSize() {
@@ -62,6 +79,14 @@ namespace ladybyte::application {
           ui::Input{dynamic_cast<const MouseButtonPressEvent*>(button) ? Action::Down : Action::Up,
             p});
       }
+    } else if (auto* committed = dynamic_cast<const TextInputEvent*>(&e)) {
+      ui::Input input{Action::Text};
+      input.text = committed->text;
+      ui_.dispatchEvent(input);
+    } else if (auto* editing = dynamic_cast<const TextEditingEvent*>(&e)) {
+      ui::Input input{Action::Composition};
+      input.text = editing->text;
+      ui_.dispatchEvent(input);
     } else if (auto* key = dynamic_cast<const KeyEvent*>(&e)) {
       ui_.dispatchEvent(
         ui::Input{dynamic_cast<const KeyPressEvent*>(key) ? Action::KeyDown : Action::KeyUp,
@@ -77,6 +102,25 @@ namespace ladybyte::application {
 
   core::Result<bool, std::string> WindowUiHost::renderIfNeeded() {
     ui_.update();
+    auto* field = dynamic_cast<ui::TextInput*>(ui_.focusManager().focused());
+    bool wantsText = field && field->editable();
+    if (wantsText || typing_) {
+      auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value));
+      if (!window) {
+        return std::unexpected(SDL_GetError());
+      }
+      if (wantsText && !SDL_TextInputActive(window)) {
+        if (!SDL_StartTextInput(window)) {
+          return std::unexpected(SDL_GetError());
+        }
+        typing_ = true;
+      } else if (!wantsText && typing_) {
+        if (!SDL_StopTextInput(window)) {
+          return std::unexpected(SDL_GetError());
+        }
+        typing_ = false;
+      }
+    }
     if (!ui_.needsRedraw()) {
       return false;
     }
@@ -118,7 +162,11 @@ namespace ladybyte::application {
       }
     }
     try {
-      hosts_.push_back(std::make_unique<WindowUiHost>(*context.getWindow(*id)));
+      auto host = std::make_unique<WindowUiHost>(*context.getWindow(*id));
+      host->ui().schedule = [this](auto delay, auto callback) {
+        scheduleAfter(delay, std::move(callback));
+      };
+      hosts_.push_back(std::move(host));
     } catch (...) {
       (void)context.destroyWindow(*id);
       throw;

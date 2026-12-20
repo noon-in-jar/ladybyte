@@ -27,7 +27,9 @@ namespace ladybyte::lbx {
     expression,
     text,
     comment,
-    directive
+    directive,
+    style,
+    scopedStyle
   };
 
   /// Owned syntax tree. Element values are qualified names. Attribute children hold the value.
@@ -36,6 +38,8 @@ namespace ladybyte::lbx {
       Range range;
       std::string value;
       std::vector<Node> children;
+      /// Runtime dependencies of a top-level markup expression.
+      std::vector<std::string> globals, scoped;
   };
 
   /// Syntax error thrown by parse. The caller supplies the input filename.

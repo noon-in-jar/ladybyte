@@ -69,7 +69,7 @@ expression = "{" C++ "}"
 See [form controls](../ui/Controls.md) for the eight additional controls,
 typed change events and numeric, selection and checked bindings.
 
-`Panel` and `Toolbar` accept descriptions and vectors of descriptions.
+`Panel`, [`FocusScope`](../ui/FocusManager.md) and `Toolbar` accept descriptions and vectors of descriptions.
 Literal text inside them becomes a label. `Label` and `Button` take text
 children or a text attribute. Multiple text pieces concatenate as strings.
 Use explicit conversion for numbers. The empty fragment gives an empty
@@ -233,3 +233,7 @@ each input, and native compilation tracks transitive header changes.
 
 The [compiler API](api:lbx) exposes [syntax nodes](api:lbx::Node),
 [diagnostics](api:lbx::Diagnostic), parsing, generation and dependency discovery.
+
+## Runtime styles
+
+See [external styles](../ui/ExternalStyles.md) for file-level and block-local `@style` declarations, scope boundaries and registration order.

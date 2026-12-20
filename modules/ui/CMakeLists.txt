@@ -25,12 +25,16 @@ endif()
 
 include(../graphics/Drawing.cmake)
 add_library(ladybyte-ui
+    src/text_input.cc
+    src/scroll_bar.cc
+    src/tooltip.cc
     src/theme.cc
     src/element.cc
     src/panel.cc
     src/button.cc
     src/controls.cc
     src/combo_box.cc
+    src/focus_manager.cc
     src/context.cc
     src/style.cc
     src/overlay.cc
@@ -52,12 +56,19 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/declarative.h
     include/ladybyte/ui/declarative/state.h
     include/ladybyte/ui/layout.h
+    include/ladybyte/ui/text_input.h
+    include/ladybyte/ui/scroll_bar.h
+    include/ladybyte/ui/popup.h
+    include/ladybyte/ui/dialog.h
+    include/ladybyte/ui/tooltip.h
     include/ladybyte/ui/theme.h
     include/ladybyte/ui/input.h
     include/ladybyte/ui/element.h
     include/ladybyte/ui/panel.h
     include/ladybyte/ui/toolbar.h
     include/ladybyte/ui/label.h
+    include/ladybyte/ui/canvas.h
+    include/ladybyte/ui/image.h
     include/ladybyte/ui/button.h
     include/ladybyte/ui/check_box.h
     include/ladybyte/ui/radio_button.h
@@ -69,6 +80,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/separator.h
     include/ladybyte/ui/combo_box.h
 
+    include/ladybyte/ui/focus_manager.h
     include/ladybyte/ui/context.h
     include/ladybyte/ui/style.h
     include/ladybyte/ui/overlay.h
@@ -105,7 +117,7 @@ target_include_directories(ladybyte-ui PUBLIC
 target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
-    add_executable(ladybyte-ui-tests tests/ui.cc tests/declarative.cc tests/controls.cc)
+    add_executable(ladybyte-ui-tests tests/ui.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

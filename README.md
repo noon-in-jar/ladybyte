@@ -9,6 +9,10 @@ simplicity, and long-term maintainability.
 All contributions are expected to follow the
 [Development Principles](DEVELOPMENT.md).
 
+## Project tools
+
+Use `tools/ladybyte new MyApplication` with Python 3.11+ to generate a CMake project. See the [project manual](docs/manual/application/Projects.md) and [styled LBX recipe](docs/cookbook/Projects.md).
+
 ## Linking Ladybyte
 
 With Ladybyte checked out in `external/ladybyte`, link all modules through
@@ -22,6 +26,7 @@ target_link_libraries(my_app PRIVATE ladybyte::ladybyte)
 You can also link individual modules.
 
 - [Core](modules/core/README.md) provides `ladybyte::core`.
+- [Resources](docs/manual/resources/Resources.md) provides `ladybyte::resources`, `ladybyte::assets` and `lbpack`.
 - [CSS](modules/css/README.md) provides `ladybyte::css` for standalone CSS and limited SCSS parsing.
 - [Platform](modules/platform/README.md) provides `ladybyte::platform`.
 - [Graphics](modules/graphics/README.md) provides `ladybyte::graphics` for SDL3 window surfaces.
@@ -29,6 +34,10 @@ You can also link individual modules.
 - [UI](docs/ui.md) provides `ladybyte::ui` for window-independent widgets.
 - [LBX](modules/lbx/README.md) provides the optional C++23 markup compiler `lbxc`.
 - [Application](docs/ui.md) provides `ladybyte::application` for event-driven windows.
+
+The resource runtime uses libzstd. Native builds also need toml++ for `lbpack`
+(disable with `-DLADYBYTE_BUILD_LBPACK=OFF`). Asset adapters use FreeType and
+HarfBuzz. Pango font file registration requires 1.56 or newer.
 
 The aggregate build needs pkg-config and development packages for PangoCairo
 (Pango 1.50 or newer), Cairo and HarfBuzz. See the [desktop example](modules/application/examples/desktop.cc).

@@ -153,3 +153,59 @@ namespace ladybyte::graphics {
     CHECK_FALSE(CairoRenderer{}.render(list, surface).has_value());
   }
 }  // namespace ladybyte::graphics
+
+namespace ladybyte::graphics {
+  TEST_CASE_METHOD(WindowFixture, "Cairo plays retained paths and gradients in logical units") {
+    Surface surface(*manager.getContext()->getWindow(id));
+    DisplayList list;
+    Canvas recorder(list);
+    Paint brush{{0, 0, 0}};
+    brush.gradient = LinearGradient{{0, 0}, {10, 0}, {{0, {255, 0, 0}}, {1, {0, 0, 255}}}};
+    Path path;
+    path.moveTo({0, 0});
+    path.lineTo({15, 0});
+    path.curveTo({15, 3}, {15, 6}, {15, 10});
+    path.lineTo({0, 10});
+    path.close();
+    recorder.drawPath(path, brush);
+    path.segments.clear();
+    brush.gradient = RadialGradient{{22, 6}, 2, {{0, {}}, {1, {0, 255, 0}}}};
+    recorder.drawCircle({22, 6}, 5, brush);
+    Paint stroke{{0, 0, 0}, 2};
+    stroke.dashes = {4, 4};
+    recorder.drawLine({0, 16}, {30, 16}, stroke);
+    REQUIRE(CairoRenderer{}.render(list, surface, 2).has_value());
+    checkPixel(25, 8, {0, 0, 255});
+    checkPixel(50, 12, {0, 255, 0});
+    checkPixel(3, 32, {0, 0, 0});
+    checkPixel(12, 32, {255, 255, 255});
+  }
+}  // namespace ladybyte::graphics
+
+namespace ladybyte::graphics {
+  TEST_CASE_METHOD(WindowFixture, "PNG decoding rejects missing and truncated inputs and plays a crop") {
+    CHECK_FALSE(loadPng("missing-ladybyte-test-image.png"));
+    // A two-pixel RGB scanline, red then green.
+    constexpr unsigned char png[] = {
+      137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+      0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0, 123, 64, 232,
+      221, 0, 0, 0, 15, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 192,
+      240, 159, 1, 0, 7, 255, 1, 255, 1, 127, 137, 167, 0, 0, 0, 0,
+      73, 69, 78, 68, 174, 66, 96, 130,
+    };
+    auto bytes = std::as_bytes(std::span(png));
+    CHECK_FALSE(decodePng(bytes.first(12)));
+    CHECK_FALSE(decodePng(bytes, 0));
+    auto image = decodePng(bytes, 2);
+    REQUIRE(image);
+    CHECK((*image)->density() == 2);
+    Surface surface(*manager.getContext()->getWindow(id));
+    DisplayList list;
+    Canvas recorder(list);
+    recorder.drawImage(*image, {1, 0, 1, 1}, {0, 0, 10, 10});
+    REQUIRE(CairoRenderer{}.render(list, surface, 2).has_value());
+    checkPixel(0, 0, {0, 255, 0});
+    checkPixel(19, 19, {0, 255, 0});
+    checkPixel(20, 20, {255, 255, 255});
+  }
+}  // namespace ladybyte::graphics

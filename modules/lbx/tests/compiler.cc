@@ -81,3 +81,25 @@ TEST_CASE("Attribute conflicts, boundaries and multiple errors are diagnosed") {
   CHECK(out.find("A()") != std::string::npos);
   CHECK(out.find("B()") != std::string::npos);
 }
+
+TEST_CASE("Runtime styles are distinct from includes and obey lexical scope") {
+  auto source = R"(#include "a.h"
+@style "app://main.css";
+@style scoped "app://file.css";
+auto view(){ @style scoped "app://local.css"; return <Label/>; }
+auto other(){ return <Panel/>; })";
+  auto tree = parse(source);
+  CHECK(dumpTokens(source, tree).contains("scopedStyle"));
+  auto code = generate(tree);
+  CHECK(code.contains("#include \"a.h\""));
+  CHECK(code.contains("withStyles(Label()"));
+  CHECK(code.contains("withStyles(Panel()"));
+  CHECK(code.find("local.css") == code.rfind("local.css"));
+  CHECK(code.find("local.css") != code.npos);
+  for (auto invalid : {"@style \"app://a.css\"",
+         "@style scoped 123;",
+         "@style \"bad\";",
+         "void f(){@style \"app://x\";}"}) {
+    CHECK_THROWS_AS(parse(invalid), Diagnostic);
+  }
+}

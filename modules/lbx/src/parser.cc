@@ -98,7 +98,7 @@ namespace ladybyte::lbx {
           auto attr = node(Kind::attribute, start, name(false));
           if (attr.value.find(':') != std::string::npos && !attr.value.starts_with("on:")
             && attr.value != "bind:text" && attr.value != "bind:enabled"
-            && attr.value != "bind:visible" && attr.value != "bind:value"
+            && attr.value != "bind:visible" && attr.value != "bind:value" && attr.value != "bind:open"
             && attr.value != "bind:checked" && attr.value != "bind:selectedIndex") {
             error(start, "unsupported attribute prefix " + attr.value);
           }
@@ -236,6 +236,8 @@ namespace ladybyte::lbx {
               result.children.push_back(node(Kind::cpp, region, slice(region)));
             }
           };
+          std::vector<std::string> globals, scoped;
+          std::vector<int> scopes;
           int depth = 0;
           bool operand = expression, significant = false;
           while (!done()) {
@@ -243,6 +245,50 @@ namespace ladybyte::lbx {
               continue;
             }
             auto token = pos;
+            if (at("@style")) {
+              flush();
+              advance(6);
+              if (expression || !branches.empty() || !blanks()) {
+                error(token, "expected unconditional @style declaration before markup");
+              }
+              bool local = take("scoped");
+              if (local && !blanks()) {
+                error(token, "expected whitespace after scoped");
+              }
+              if (depth && !local) {
+                error(token, "local @style requires scoped");
+              }
+              if (!take("\"")) {
+                error(token, "expected quoted stylesheet URI");
+              }
+              auto begin = pos;
+              while (!done() && peek() != '"' && peek() != '\n' && peek() != '\r') {
+                advance();
+              }
+              auto uri = slice(begin);
+              auto sep = uri.find("://");
+              if (!take("\"") || sep == 0 || sep == uri.npos || sep + 3 == uri.size()
+                || !initial(uri[0]) || uri[0] == '_'
+                || uri.substr(0, sep).find_first_not_of(
+                     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
+                  != uri.npos
+                || uri.contains('\\')) {
+                error(token, "expected absolute stylesheet resource URI");
+              }
+              blanks();
+              if (!take(";")) {
+                error(token, "expected ';' after stylesheet URI");
+              }
+              result.children.push_back(node(local ? Kind::scopedStyle : Kind::style, token, uri));
+              if (local) {
+                scoped.push_back(uri);
+                scopes.push_back(depth);
+              } else {
+                globals.push_back(uri);
+              }
+              region = pos;
+              continue;
+            }
             if (peek() == '#') {
               flush();
               advance();
@@ -291,7 +337,10 @@ namespace ladybyte::lbx {
                 if (!initial(peek(1)) && !at("<>") && !at("<::")) {
                   error(token, "invalid or ambiguous markup boundary, expected <Name or <>");
                 }
-                result.children.push_back(markup());
+                auto root = markup();
+                root.globals = globals;
+                root.scoped = scoped;
+                result.children.push_back(std::move(root));
               } catch (const Diagnostic& d) {
                 if (errors && !expression) {
                   errors->push_back(d);
@@ -351,6 +400,10 @@ namespace ladybyte::lbx {
               ++depth;
             }
             if (peek() == '}') {
+              while (!scopes.empty() && scopes.back() == depth) {
+                scopes.pop_back();
+                scoped.pop_back();
+              }
               --depth;
             }
             operand = std::string_view("=({,?:").find(peek()) != std::string_view::npos;

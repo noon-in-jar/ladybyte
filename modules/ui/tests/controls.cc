@@ -282,3 +282,211 @@ TEST_CASE("ComboBox limits its popup to the available side and scrolls to the hi
   panel.remove(combo);
   paint(context);
 }
+
+TEST_CASE("TextInput validates graphemes, retains failed cuts and masks copied text") {
+  Context context;
+  context.resize({90, 32});
+  auto& input = context.createElement<TextInput>();
+  input.setCss("padding: 2px; placeholder-color: #123456");
+  CHECK(input.style().placeholder.red == 18);
+  input.setMaxLength(2);
+  input.setValidator([](std::string_view value) { return !value.contains('!'); });
+  REQUIRE(input.requestFocus());
+  int edits = 0, submits = 0;
+  auto change = input.events.subscribe<TextChanged>([&](auto&) { ++edits; });
+  auto submit = input.events.subscribe<Submitted>([&](auto&) { ++submits; });
+  auto type = [&](std::string value) {
+    Input event{Action::Text};
+    event.text = std::move(value);
+    context.dispatchEvent(event);
+  };
+  auto key = [&](unsigned code, bool ctrl = false) {
+    context.dispatchEvent(Input{Action::KeyDown, {}, code, false, {.ctrl = ctrl}});
+  };
+  type("!");
+  type("👩‍💻");
+  type("\ne\xcc\x81");
+  type("z");
+  CHECK(input.value() == "👩‍💻e\xcc\x81");
+  CHECK(edits == 2);
+  key(8);
+  CHECK(input.value() == "👩‍💻");
+  key('z', true);
+  CHECK(input.value() == "👩‍💻e\xcc\x81");
+  key('a', true);
+  std::string copied;
+  context.writeClipboard = [&](auto text) {
+    copied = text;
+    return false;
+  };
+  key('x', true);
+  CHECK(copied == input.value());
+  REQUIRE_FALSE(input.value().empty());
+  input.setPassword(true);
+  copied.clear();
+  key('c', true);
+  CHECK(copied.empty());
+  paint(context);
+  input.setReadOnly(true);
+  type("a");
+  CHECK(input.value() == "👩‍💻e\xcc\x81");
+  key(13);
+  CHECK(submits == 1);
+  input.setEnabled(false);
+  CHECK_FALSE(input.isFocused());
+}
+
+TEST_CASE("TextArea scrolls to the caret, handles Tab and cancels pending blink on removal") {
+  Context context;
+  context.resize({70, 38});
+  std::function<void()> pending;
+  context.schedule = [&](auto delay, auto callback) {
+    CHECK(delay == std::chrono::milliseconds(500));
+    pending = std::move(callback);
+  };
+  auto& input = context.createElement<TextArea>();
+  input.setAcceptTab(true);
+  REQUIRE(input.requestFocus());
+  input.setValue("first\nsecond\nthird\nfourth");
+  context.dispatchEvent(Input{Action::KeyDown, {}, 13});
+  context.dispatchEvent(Input{Action::KeyDown, {}, 9});
+  REQUIRE(input.value().ends_with("\n\t"));
+  paint(context);
+  CHECK(input.scrollOffset().y > 0);
+  REQUIRE(pending);
+  std::exchange(pending, {})();
+  CHECK(context.needsRedraw());
+  context.setRoot({});
+  REQUIRE(pending);
+  std::exchange(pending, {})();
+  CHECK_FALSE(pending);
+}
+
+TEST_CASE("Scroll bars share panel extents and honor capture, track and keyboard") {
+  Context context;
+  context.resize({100, 100});
+  auto& root = context.createElement<Panel>();
+  root.setScrollable(true);
+  auto& body = root.createElement<Element>();
+  body.setCss("height:400px");
+  auto& bar = root.createElement<ScrollBar>();
+  context.layout();
+  CHECK(body.bounds().width == 88);
+  CHECK(bar.thumb().height == 25);
+  context.dispatchEvent(Input{Action::Down, {95, 10}});
+  context.dispatchEvent(Input{Action::Move, {190, 85}});
+  context.dispatchEvent(Input{Action::Up, {190, 85}});
+  CHECK(root.scrollOffset().y == 300);
+  CHECK(bar.thumb().y == 75);
+  click(context, {95, 5});
+  CHECK(root.scrollOffset().y == 200);
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x4000004a});
+  CHECK(root.scrollOffset().y == 0);
+  bar.setOverlay(true);
+  context.layout();
+  CHECK(body.bounds().width == 100);
+  body.setCss("height:10px");
+  context.layout();
+  CHECK(bar.thumb().empty());
+  CHECK_FALSE(bar.interactive());
+}
+
+TEST_CASE("Nested scrolling hands off at the limit and reveals a descendant") {
+  Context context;
+  context.resize({100, 100});
+  auto& root = context.createElement<Panel>();
+  root.setScrollable(true);
+  auto& inner = root.createElement<Panel>();
+  inner.setScrollable(true);
+  inner.setCss("height:80px; width:80px");
+  inner.createElement<Element>().setCss("height:160px");
+  auto& target = inner.createElement<Button>("End");
+  target.setCss("height:40px");
+  root.createElement<Element>().setCss("height:200px");
+  context.layout();
+  REQUIRE(target.scrollIntoView());
+  CHECK(inner.scrollOffset().y == 120);
+  context.layout();
+  CHECK(target.bounds().y == 40);
+  context.dispatchEvent(Input{Action::Wheel, {5, 5}, 0, false, {}, {0, 20}});
+  CHECK(root.scrollOffset().y == 20);
+  CHECK(inner.scrollOffset().y == 120);
+}
+
+TEST_CASE("Nested modal dialogs block background actions and restore focus on result") {
+  Context context;
+  context.resize({320, 240});
+  auto& root = context.createElement<Panel>();
+  auto& behind = root.createElement<Button>("Behind");
+  int clicks = 0;
+  auto connection = behind.clicked.subscribe<Clicked>([&](auto&) { ++clicks; });
+  REQUIRE(behind.requestFocus());
+  auto& first = root.createElement<Dialog>();
+  first.setModal(true);
+  auto& accept = first.createElement<Button>("Confirm");
+  auto& second = first.createElement<Dialog>();
+  second.setModal(true);
+  auto& choice = second.createElement<Button>("Continue");
+  first.setOpen(true);
+  REQUIRE(accept.isFocused());
+  second.setOpen(true);
+  REQUIRE(choice.isFocused());
+  CHECK_FALSE(behind.requestFocus());
+  context.dispatchEvent(Input{Action::KeyDown, {}, 9});
+  CHECK(choice.isFocused());
+  click(context, {5, 5});
+  CHECK(clicks == 0);
+  CHECK(second.isOpen());
+  second.finish(42);
+  CHECK(second.result() == 42);
+  CHECK(accept.isFocused());
+  context.dispatchEvent(Input{Action::KeyDown, {}, 27});
+  CHECK_FALSE(first.isOpen());
+  CHECK(behind.isFocused());
+  click(context, {5, 5});
+  CHECK(clicks == 1);
+}
+
+TEST_CASE("Tooltip delays, pointer dismissal and detach use cancellable UI callbacks") {
+  using namespace std::chrono_literals;
+  Context context;
+  context.resize({200, 150});
+  std::vector<std::function<void()>> timers;
+  context.schedule = [&](auto delay, auto fn) {
+    CHECK((delay == 500ms || delay == 50ms));
+    timers.push_back(std::move(fn));
+  };
+  auto& root = context.createElement<Panel>();
+  auto& hint = root.createElement<Tooltip>();
+  hint.setHideDelay(50ms);
+  auto& button = hint.createElement<Button>("Save");
+  auto& body = hint.createElement<TooltipContent>();
+  body.createElement<Label>("Ctrl + S");
+  context.layout();
+  context.dispatchEvent(Input{Action::Move, center(button)});
+  REQUIRE(timers.size() == 1);
+  CHECK_FALSE(body.showing());
+  timers.back()();
+  CHECK(body.showing());
+  context.dispatchEvent(Input{Action::Move, {190, 140}});
+  REQUIRE(timers.size() == 2);
+  CHECK(body.showing());
+  timers.back()();
+  CHECK_FALSE(body.showing());
+  REQUIRE(button.requestFocus());
+  REQUIRE(timers.size() == 3);
+  timers.back()();
+  CHECK(body.showing());
+  click(context, center(button));
+  CHECK_FALSE(body.showing());
+  context.dispatchEvent(Input{Action::Move, {190, 140}});
+  context.dispatchEvent(Input{Action::Move, center(button)});
+  button.setEnabled(false);
+  timers.back()();
+  CHECK_FALSE(body.showing());
+  button.setEnabled(true);
+  context.dispatchEvent(Input{Action::Move, center(button)});
+  root.remove(hint);
+  timers.back()();
+  CHECK_FALSE(context.focusManager().focused());
+}

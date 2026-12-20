@@ -61,3 +61,91 @@ namespace sample {
     </Panel>;
   }
 }
+
+namespace sample {
+inline auto FocusView(ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button> ref,int& gains){
+ using namespace ladybyte::ui::declarative;
+ return <FocusScope trap restoreFocus>
+ <Panel>
+ <Button ref={ref} focusable tabIndex={0} autoFocus on:FocusGained={[&gains](const FocusGained&){++gains;}} on:FocusLost={[](const FocusLost&) {}}>Confirm</Button>
+ <Button>Cancel</Button>
+ </Panel>
+ </FocusScope>;
+}
+}
+
+namespace sample {
+  inline auto Drawing(ladybyte::ui::declarative::ElementRef<ladybyte::ui::Canvas> ref,
+                      int& moves) {
+    using namespace ladybyte::ui::declarative;
+    return <Canvas ref={ref} css="padding: 4px"
+      onMeasure={[](ladybyte::ui::Size) { return ladybyte::ui::Size{24, 16}; }}
+      onPaint={[](ladybyte::graphics::Canvas& canvas, ladybyte::ui::Size size) {
+        canvas.drawCircle({size.width / 2, size.height / 2}, 5, {{255, 0, 0}});
+      }}
+      on:PointerMove={[&moves](const PointerMove&) { ++moves; }}/>;
+  }
+}
+
+namespace sample {
+  inline auto Thumbnail(ladybyte::graphics::ImageResource image) {
+    using namespace ladybyte::ui::declarative;
+    return <Image source={image} fit={ImageFit::Cover} opacity={0.5f}
+                  alignment={ladybyte::ui::Vec2{1, 0}} />;
+  }
+}
+
+namespace sample {
+  inline auto EditorFields(ladybyte::ui::declarative::State<std::string> value,
+                           ladybyte::ui::declarative::ElementRef<ladybyte::ui::TextInput> field,
+                           ladybyte::ui::declarative::ElementRef<ladybyte::ui::TextArea> area) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel>
+      <TextInput ref={field} bind:value={value} placeholder="Username" maxLength={12} />
+      <TextArea ref={area} bind:value={value} wrap acceptTab />
+    </Panel>;
+  }
+}
+
+namespace sample {
+  inline auto Options(ladybyte::ui::declarative::State<bool> open,
+                      ladybyte::ui::declarative::ElementRef<ladybyte::ui::Popup> popup,
+                      int& opened, int& closed) {
+    using namespace ladybyte::ui::declarative;
+    ElementRef<ladybyte::ui::Button> anchor;
+    return <Panel>
+      <Button ref={anchor}>Options</Button>
+      <Popup ref={popup} anchor={anchor} placement={Placement::Bottom}
+        bind:open={open} dismissOnOutsideClick dismissOnEscape
+        onOpen={[&opened](const ladybyte::ui::Opened&) { ++opened; }}
+        onClose={[&closed](const ladybyte::ui::Closed&) { ++closed; }}>
+        <Label>Choose</Label>
+      </Popup>
+    </Panel>;
+  }
+}
+
+namespace sample {
+  inline auto MessageBox(ladybyte::ui::declarative::State<bool> open, std::string message) {
+    using namespace ladybyte::ui::declarative;
+    ElementRef<ladybyte::ui::Dialog> dialog;
+    return <Dialog ref={dialog} bind:open={open} modal>
+      <Label text={message} />
+      <Button onClick={[dialog] { dialog.get()->finish(1); }}>OK</Button>
+    </Dialog>;
+  }
+}
+
+namespace sample {
+  inline auto SaveHint() {
+    using namespace ladybyte::ui::declarative;
+    using namespace std::chrono_literals;
+    return <Tooltip delay={500ms}>
+      <Button>Save</Button>
+      <TooltipContent>
+        <Label>Save document</Label>
+        <Label>Ctrl + S</Label>
+      </TooltipContent>
+    </Tooltip>;
+  }
+}

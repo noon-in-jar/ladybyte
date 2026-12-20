@@ -11,6 +11,16 @@
 
 /// Optional main-thread descriptions, components and retained tree updates.
 namespace ladybyte::ui::declarative {
+  using ui::FocusGained;
+  using ui::FocusIn;
+  using ui::ImageFit;
+  using ui::Placement;
+  using ui::PointerDown;
+  using ui::PointerMove;
+  using ui::PointerUp;
+  using ui::FocusLost;
+  using ui::FocusOut;
+
   namespace detail {
     struct Mounted;
 
@@ -45,7 +55,11 @@ namespace ladybyte::ui::declarative {
 
         bool same(const Property& other) const override {
           auto* p = dynamic_cast<const Value*>(&other);
-          return p && p->value == value;
+          if constexpr (std::equality_comparable<V>) {
+            return p && p->value == value;
+          }
+          // Reinstall callbacks on reconciliation to refresh their captures.
+          return false;
         }
 
         void apply(ui::Element& element, bool reset) const override {
@@ -100,6 +114,14 @@ namespace ladybyte::ui::declarative {
   /// Move-only description of one node. No widgets are constructed until mounted.
   class Description {
     public:
+      /// Carry dependencies to the retained widget without loading during render.
+      void styles(const std::vector<std::string>& globals, const std::vector<std::string>& scoped) {
+        globals_.insert(globals_.end(), globals.begin(), globals.end());
+        if (!scoped_) {
+          scoped_ = scoped;
+        }
+      }
+
       Description(Description&&) = default;
       Description& operator=(Description&&) = default;
 
@@ -117,11 +139,27 @@ namespace ladybyte::ui::declarative {
       std::vector<detail::Connect> handlers_;
       std::shared_ptr<ui::Element*> reference_;
       std::vector<Description> children_;
-      std::vector<std::string> classes_;
+      std::vector<std::string> classes_, globals_;
+      std::optional<std::vector<std::string>> scoped_;
       friend struct detail::Mounted;
       template <std::derived_from<ui::Element>>
       friend class Builder;
   };
+
+  /// Annotate a single description or each root of a fragment.
+  template <class T>
+  T withStyles(T value,
+    const std::vector<std::string>& globals,
+    const std::vector<std::string>& scoped) {
+    if constexpr (std::same_as<T, std::vector<Description>>) {
+      for (auto& item : value) {
+        item.styles(globals, scoped);
+      }
+    } else {
+      value.styles(globals, scoped);
+    }
+    return value;
+  }
 
   /// Typed builder for an element with a default constructor.
   template <std::derived_from<ui::Element> T>
@@ -160,7 +198,7 @@ namespace ladybyte::ui::declarative {
       }
 
       /// Compare owned values and call the setter with fallback on removal.
-      template <auto Setter, std::equality_comparable V>
+      template <auto Setter, class V>
       Builder&& property(V value, V fallback) && {
         auto p =
           std::make_unique<detail::Value<T, Setter, V>>(std::move(value), std::move(fallback));
@@ -292,6 +330,97 @@ namespace ladybyte::ui::declarative {
           &ui::RangeControl::setRange)>(limits, ui::Range{});
       }
 
+      /// Synchronize user edits and reactive UTF-8 assignments in both directions.
+      Builder&& bindValue(State<std::string> value) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        std::move(*this).template on<ui::TextChanged>([value](const ui::TextChanged& e) {
+          value.set(e.value);
+        });
+        return std::move(*this).template bind<&ui::TextInput::setValue>(
+          [value] { return value.get(); }, std::string{});
+      }
+
+      /// Listen for submission by Enter.
+      template <class F>
+      Builder&& onSubmit(F callback) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        return std::move(*this).template on<ui::Submitted>(std::move(callback));
+      }
+
+      /// Assign committed text silently.
+      Builder&& value(std::string input) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        return std::move(*this).template property<&ui::TextInput::setValue>(std::move(input),
+          std::string{});
+      }
+
+      /// Set the empty field hint.
+      Builder&& placeholder(std::string input) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        return std::move(*this).template property<&ui::TextInput::setPlaceholder>(std::move(input),
+          std::string{});
+      }
+
+      /// Prevent editing while allowing selection.
+      Builder&& readOnly(bool input) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        return std::move(*this).template property<&ui::TextInput::setReadOnly>(std::move(input),
+          false);
+      }
+
+      /// Limit user input by grapheme count.
+      Builder&& maxLength(std::size_t input) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        return std::move(*this).template property<&ui::TextInput::setMaxLength>(std::move(input),
+          std::size_t{});
+      }
+
+      /// Mask graphemes and disable copying.
+      Builder&& password(bool input) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        return std::move(*this).template property<&ui::TextInput::setPassword>(std::move(input),
+          false);
+      }
+
+      /// Check the proposed value before committing.
+      Builder&& validator(ui::TextInput::Validator input) &&
+        requires std::derived_from<T, ui::TextInput>
+      {
+        return std::move(*this).template property<&ui::TextInput::setValidator>(std::move(input),
+          ui::TextInput::Validator{});
+      }
+
+      /// Enable line wrapping.
+      Builder&& wrap(bool input) &&
+        requires std::derived_from<T, ui::TextArea>
+      {
+        return std::move(*this).template property<&ui::TextArea::setWrap>(std::move(input),
+          false);
+      }
+
+      /// Insert Tab instead of navigating.
+      Builder&& acceptTab(bool input) &&
+        requires std::derived_from<T, ui::TextArea>
+      {
+        return std::move(*this).template property<&ui::TextArea::setAcceptTab>(std::move(input),
+          false);
+      }
+
+      /// Insert a newline on Enter.
+      Builder&& acceptEnter(bool input) &&
+        requires std::derived_from<T, ui::TextArea>
+      {
+        return std::move(*this).template property<&ui::TextArea::setAcceptEnter>(std::move(input),
+          true);
+      }
+
       /// Set a numeric value silently.
       Builder&& value(double number) &&
         requires std::derived_from<T, ui::RangeControl>
@@ -336,6 +465,127 @@ namespace ladybyte::ui::declarative {
           -1);
       }
 
+      /// Set the tooltip show delay.
+      Builder&& delay(std::chrono::milliseconds duration) &&
+        requires std::same_as<T, ui::Tooltip>
+      {
+        return std::move(*this).template property<&T::setDelay>(duration,
+          std::chrono::milliseconds{500});
+      }
+
+      /// Set the tooltip hide delay.
+      Builder&& hideDelay(std::chrono::milliseconds duration) &&
+        requires std::same_as<T, ui::Tooltip>
+      {
+        return std::move(*this).template property<&T::setHideDelay>(duration,
+          std::chrono::milliseconds{});
+      }
+
+      /// Block background input while the dialog is open.
+      Builder&& modal(bool value) &&
+        requires std::same_as<T, ui::Dialog>
+      {
+        return std::move(*this).template property<&T::setModal>(value, false);
+      }
+
+      /// Observe opening.
+      template <class F>
+      Builder&& onOpen(F callback) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template on<ui::Opened>(std::move(callback));
+      }
+
+      /// Observe closing.
+      template <class F>
+      Builder&& onClose(F callback) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template on<ui::Closed>(std::move(callback));
+      }
+
+      /// Bind visibility and propagate dismissal to shared state.
+      Builder&& bindOpen(State<bool> value) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        std::move(*this).onOpen([value](const ui::Opened&) { value.set(true); });
+        std::move(*this).onClose([value](const ui::Closed&) { value.set(false); });
+        return std::move(*this).template bind<&ui::Popup::setOpen>(
+          [value] { return value.get(); }, false);
+      }
+
+      /// Set visibility.
+      Builder&& open(bool value) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template property<&ui::Popup::setOpen>(value, false);
+      }
+
+      /// Close on an outside press.
+      Builder&& dismissOnOutsideClick(bool value) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template property<&ui::Popup::setDismissOnOutsideClick>(value, true);
+      }
+
+      /// Close on Escape.
+      Builder&& dismissOnEscape(bool value) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template property<&ui::Popup::setDismissOnEscape>(value, true);
+      }
+
+      /// Request initial focus.
+      Builder&& focusOnOpen(bool value) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template property<&ui::Popup::setFocusOnOpen>(value, false);
+      }
+
+      /// Resolve a mounted anchor without retaining its element.
+      template <class U>
+      Builder&& anchor(ElementRef<U> ref) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        ui::Portal::Anchor read = [ref] { return ref.get(); };
+        return std::move(*this).template property<&ui::Portal::setAnchor>(std::move(read),
+          ui::Portal::Anchor{});
+      }
+
+      /// Place at a fixed context rectangle.
+      Builder&& anchorRect(Rect value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setAnchorRect>(value, Rect{});
+      }
+
+      /// Set the preferred side of an anchor.
+      Builder&& placement(Placement value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setPlacement>(value,
+          Placement::Absolute);
+      }
+
+      /// Enable scrolling in this element.
+      Builder&& scrollable(bool value) && {
+        return std::move(*this).template property<&ui::Element::setScrollable>(value, false);
+      }
+
+      /// Choose the scrollbar axis.
+      Builder&& orientation(Orientation axis) &&
+        requires std::same_as<T, ui::ScrollBar>
+      {
+        return std::move(*this).template property<&T::setOrientation>(axis, Orientation::Vertical);
+      }
+
+      /// Draw the scrollbar over content.
+      Builder&& overlay(bool value) &&
+        requires std::same_as<T, ui::ScrollBar>
+      {
+        return std::move(*this).template property<&T::setOverlay>(value, false);
+      }
+
       /// Choose horizontal or vertical rule placement.
       Builder&& orientation(Orientation axis) &&
         requires std::same_as<T, ui::Separator>
@@ -348,6 +598,70 @@ namespace ladybyte::ui::declarative {
       template <class F>
       Builder&& onChange(F callback) && {
         return std::move(*this).template on<typename T::ChangeEvent>(std::move(callback));
+      }
+
+      /// Retain a decoded image.
+      Builder&& source(graphics::ImageResource value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&T::setSource>(std::move(value),
+          graphics::ImageResource{});
+      }
+
+      /// Choose source pixels.
+      Builder&& sourceRect(std::optional<core::Rect<int>> value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&T::setSourceRect>(std::move(value),
+          std::optional<core::Rect<int>>{});
+      }
+
+      /// Choose image sizing.
+      Builder&& fit(ImageFit value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&T::setFit>(std::move(value),
+          ImageFit::Contain);
+      }
+
+      /// Position the image.
+      Builder&& alignment(Vec2 value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&T::setAlignment>(std::move(value),
+          Vec2{0.5f, 0.5f});
+      }
+
+      /// Adjust image opacity.
+      Builder&& opacity(float value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&T::setOpacity>(std::move(value),
+          float{1});
+      }
+
+      /// Select image sampling.
+      Builder&& filter(graphics::Filter value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&T::setFilter>(std::move(value),
+          graphics::Filter::Bilinear);
+      }
+
+      /// Install a local custom drawing callback.
+      Builder&& onPaint(ui::Canvas::Painter paint) &&
+        requires std::same_as<T, ui::Canvas>
+      {
+        return std::move(*this).template property<&T::setPainter>(std::move(paint),
+          ui::Canvas::Painter{});
+      }
+
+      /// Supply intrinsic content sizing.
+      Builder&& onMeasure(ui::Canvas::Measure measure) &&
+        requires std::same_as<T, ui::Canvas>
+      {
+        return std::move(*this).template property<&T::setMeasure>(std::move(measure),
+          ui::Canvas::Measure{});
       }
 
       /// Replace text on change.
@@ -394,6 +708,59 @@ namespace ladybyte::ui::declarative {
       /// Set enabled state, defaulting to enabled on removal.
       Builder&& enabled(bool value) && {
         return std::move(*this).template property<&ui::Element::setEnabled>(value, true);
+      }
+
+      /// Override the widget focus default.
+      Builder&& focusable(std::optional<bool> value) && {
+        return std::move(*this).template property<&ui::Element::setFocusable>(value,
+          std::optional<bool>{});
+      }
+
+      /// Set keyboard traversal priority.
+      Builder&& tabIndex(int value) && {
+        return std::move(*this).template property<&ui::Element::setTabIndex>(
+          std::optional<int>{value},
+          std::optional<int>{});
+      }
+
+      /// Request initial focus.
+      Builder&& autoFocus(bool value) && {
+        return std::move(*this).template property<&ui::Element::setAutoFocus>(value, false);
+      }
+
+      /// Keep focus within this scope.
+      Builder&& trap(bool value) &&
+        requires std::derived_from<T, ui::FocusScope>
+      {
+        return std::move(*this).template property<&ui::FocusScope::setTrap>(value, false);
+      }
+
+      /// Keep navigation within this scope.
+      Builder&& contain(bool value) &&
+        requires std::derived_from<T, ui::FocusScope>
+      {
+        return std::move(*this).template property<&ui::FocusScope::setContain>(value, false);
+      }
+
+      /// Cycle traversal at this boundary.
+      Builder&& wrap(bool value) &&
+        requires std::derived_from<T, ui::FocusScope>
+      {
+        return std::move(*this).template property<&ui::FocusScope::setWrap>(value, true);
+      }
+
+      /// Restore previous focus on exit.
+      Builder&& restoreFocus(bool value) &&
+        requires std::derived_from<T, ui::FocusScope>
+      {
+        return std::move(*this).template property<&ui::FocusScope::setRestoreFocus>(value, false);
+      }
+
+      /// Enable scope policies.
+      Builder&& active(bool value) &&
+        requires std::derived_from<T, ui::FocusScope>
+      {
+        return std::move(*this).template property<&ui::FocusScope::setActive>(value, true);
       }
 
       /// Publish the mounted element through a typed reference.
@@ -491,6 +858,36 @@ namespace ladybyte::ui::declarative {
     return Builder<T>(std::forward<Children>(children)...);
   }
 
+  /// Describe a focus boundary with arbitrary panel children.
+  inline auto FocusScope(auto&&... children) {
+    return Element<ui::FocusScope>(std::forward<decltype(children)>(children)...);
+  }
+
+  /// Present logical children in the context overlay layer.
+  inline auto Portal(auto&&... children) {
+    return Element<ui::Portal>(std::forward<decltype(children)>(children)...);
+  }
+
+  /// Describe a dismissible nonmodal popup.
+  inline auto Popup(auto&&... children) {
+    return Element<ui::Popup>(std::forward<decltype(children)>(children)...);
+  }
+
+  /// Describe an in-context dialog.
+  inline auto Dialog(auto&&... children) {
+    return Element<ui::Dialog>(std::forward<decltype(children)>(children)...);
+  }
+
+  /// Group an owner with its floating hint.
+  inline auto Tooltip(auto&&... children) {
+    return Element<ui::Tooltip>(std::forward<decltype(children)>(children)...);
+  }
+
+  /// Describe arbitrary noninteractive floating hint content.
+  inline auto TooltipContent(auto&&... children) {
+    return Element<ui::TooltipContent>(std::forward<decltype(children)>(children)...);
+  }
+
   /// Describe a vertical panel.
   inline auto Panel(auto&&... children) {
     return Element<ui::Panel>(std::forward<decltype(children)>(children)...);
@@ -509,6 +906,11 @@ namespace ladybyte::ui::declarative {
   /// Describe a label with managed text.
   inline auto Label(std::string_view text) {
     return Label().text(text);
+  }
+
+  /// Wrap a single control with a text-only hint.
+  inline auto WithTooltip(Description owner, std::string_view text) {
+    return Tooltip(std::move(owner), TooltipContent(Label(text)));
   }
 
   /// Describe a button without installing a text property.
@@ -549,6 +951,31 @@ namespace ladybyte::ui::declarative {
   /// Describe a Switch with a managed caption.
   inline auto Switch(std::string_view text) {
     return Switch().text(text);
+  }
+
+  /// Describe a single-line text field.
+  inline auto TextInput() {
+    return Element<ui::TextInput>();
+  }
+
+  /// Describe a multiline editor.
+  inline auto TextArea() {
+    return Element<ui::TextArea>();
+  }
+
+  /// Describe a fixed track for the enclosing scrollable panel.
+  inline auto ScrollBar() {
+    return Element<ui::ScrollBar>();
+  }
+
+  /// Describe a shared raster image.
+  inline auto Image() {
+    return Element<ui::Image>();
+  }
+
+  /// Describe a custom drawing leaf.
+  inline auto Canvas() {
+    return Element<ui::Canvas>();
   }
 
   /// Describe a native Slider.
@@ -726,6 +1153,9 @@ namespace ladybyte::ui::declarative {
             }
           }
           for (auto& property : next.properties_) {
+            if (property->id() == typeid(PropertyId<&ui::Popup::setOpen>)) {
+              continue;
+            }
             property->evaluate(branch);
             auto old =
               std::ranges::find(previous.properties_, property->id(), &detail::Property::id);
@@ -751,6 +1181,9 @@ namespace ladybyte::ui::declarative {
             detail::Evaluation evaluation(dependency, branch);
             return render();
           }();
+          if (!next.scoped_) {
+            next.scoped_ = previous.scoped_.value_or(std::vector<std::string>{});
+          }
           patch(output, std::move(next), context, parent, branch);
         }
 
@@ -809,8 +1242,8 @@ namespace ladybyte::ui::declarative {
               continue;
             }
             auto& element = old->actual();
+            auto detached = panel.remove(element);
             old.reset();
-            panel.remove(element);
           }
           children = std::move(ordered);
           for (std::size_t i = 0; i < descriptions.size(); ++i) {
@@ -824,11 +1257,18 @@ namespace ladybyte::ui::declarative {
           Context& context,
           ui::Panel* parent,
           Branch& pending) {
+          for (auto& uri : next.globals_) {
+            context.attachStyleSheet(uri);
+          }
           if (!slot || !slot->matches(next)) {
-            if (slot && parent) {
-              auto& old = slot->actual();
-              slot.reset();
-              parent->remove(old);
+            if (slot) {
+              if (parent) {
+                auto detached = parent->remove(slot->actual());
+                slot.reset();
+              } else {
+                context.setRoot(nullptr);
+                slot.reset();
+              }
             }
             slot = std::make_unique<Mounted>(next.type_, pending);
             if (next.instantiate_) {
@@ -851,6 +1291,13 @@ namespace ladybyte::ui::declarative {
             return;
           }
           slot->branch.dirty = false;
+          if (next.scoped_ != slot->previous.scoped_) {
+            if (next.scoped_) {
+              slot->widget->setStyleScope(*next.scoped_);
+            } else {
+              slot->widget->clearStyleScope();
+            }
+          }
           slot->configure(next);
           if (!slot->children.empty() || !next.children_.empty()) {
             slot->reconcileChildren(context, std::move(next.children_));
@@ -858,6 +1305,12 @@ namespace ladybyte::ui::declarative {
           slot->detachReference();
           if (next.reference_) {
             *next.reference_ = slot->widget;
+          }
+          for (auto& property : next.properties_) {
+            if (property->id() == typeid(PropertyId<&ui::Popup::setOpen>)) {
+              property->evaluate(slot->branch);
+              property->apply(*slot->widget, false);
+            }
           }
           slot->previous = std::move(next);
         }
@@ -890,8 +1343,8 @@ namespace ladybyte::ui::declarative {
           bool refresh = std::exchange(updates.dirty, false);
           if (clear) {
             clear = false;
-            root.reset();
             context.setRoot(nullptr);
+            root.reset();
           }
           if (pending) {
             auto next = std::move(*pending);

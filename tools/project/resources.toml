@@ -1,0 +1,68 @@
+[resources]
+root = "resources"
+output = "build/resources"
+deterministic = true
+
+[defaults]
+mount = "app://"
+compression = "zstd"
+compression_level = 3
+mount_policy = "on_demand"
+load_policy = "on_demand"
+unpack_policy = "memory"
+cache_policy = "weak"
+
+[[package]]
+name = "styles"
+include = ["styles/**"]
+mount_policy = "startup"
+
+[[package]]
+name = "fonts"
+optional = true
+include = ["fonts/**"]
+cache_policy = "persistent"
+unpack_policy = "extract_on_demand"
+
+[[package]]
+name = "images"
+optional = true
+include = ["images/**"]
+
+[[package]]
+name = "icons"
+optional = true
+mount = "builtin://"
+include = ["icons/**"]
+embed = true
+
+[[package]]
+name = "shaders"
+optional = true
+include = ["shaders/**"]
+
+[[package]]
+name = "audio"
+optional = true
+include = ["audio/**"]
+mount_policy = "manual"
+load_policy = "stream"
+unpack_policy = "stream"
+compression = "none"
+
+[[package]]
+name = "locales"
+optional = true
+include = ["locales/**"]
+
+[[rule]]
+pattern = "**/*.png"
+compression = "none"
+
+[[rule]]
+pattern = "**/*.jpg"
+compression = "none"
+
+[[rule]]
+pattern = "**/*.ogg"
+compression = "none"

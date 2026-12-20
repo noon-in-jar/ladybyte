@@ -32,6 +32,7 @@ namespace ladybyte::lbx {
         std::string out;
         std::string file;
         std::size_t line = 1;
+        bool inScope = false;
 
         void write(std::string_view code) {
           out += code;
@@ -67,12 +68,32 @@ namespace ladybyte::lbx {
               break;
             case Kind::element:
             case Kind::fragment:
-              element(n, menuChild);
+              if (n.globals.empty() && n.scoped.empty()) {
+                element(n, menuChild);
+              } else {
+                write(api);
+                write("withStyles(");
+                auto previous = inScope;
+                inScope = !n.scoped.empty();
+                element(n, menuChild);
+                inScope = previous;
+                for (auto list : {&n.globals, &n.scoped}) {
+                  write(", {");
+                  for (auto& uri : *list) {
+                    write(quote(uri));
+                    write(",");
+                  }
+                  write("}");
+                }
+                write(")");
+              }
               break;
             case Kind::string:
             case Kind::text:
               write(quote(n.value));
               break;
+            case Kind::style:
+            case Kind::scopedStyle:
             case Kind::comment:
               break;
             case Kind::attribute:
@@ -91,9 +112,19 @@ namespace ladybyte::lbx {
           bool menu = base == "Menu" || base == "MenuItem";
           bool leaf = base == "Button" || base == "Label" || base == "CheckBox"
             || base == "RadioButton" || base == "Switch";
-          bool builtin = fragment || menu || leaf || base == "Panel" || base == "Toolbar"
-            || base == "MenuBar" || base == "Separator" || base == "Slider" || base == "SpinBox"
-            || base == "ComboBox" || base == "ProgressBar";
+          bool builtin = fragment || menu || leaf || base == "Panel" || base == "FocusScope"
+            || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
+            || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar"
+            || base == "Separator" || base == "TextInput" || base == "TextArea"
+            || base == "ScrollBar" || base == "Image" || base == "Canvas" || base == "Slider"
+            || base == "SpinBox" || base == "ComboBox" || base == "ProgressBar";
+          // A nested factory can return an unstyled description. Mark its root
+          // so selectors in the caller cannot reach the factory's internals.
+          bool boundary = inScope && !builtin;
+          if (boundary) {
+            write(api);
+            write("withStyles(");
+          }
           std::vector<const Node*> props, methods, children;
           const Node* title = nullptr;
           for (auto& item : n.children) {
@@ -170,8 +201,8 @@ namespace ladybyte::lbx {
           } else {
             for (auto child : children) {
               separator();
-              bool label =
-                child->kind == Kind::text && (fragment || base == "Panel" || base == "Toolbar");
+              bool label = child->kind == Kind::text
+                && (fragment || base == "Panel" || base == "FocusScope" || base == "Toolbar");
               if (label) {
                 write(api);
                 write("Label(");
@@ -201,6 +232,9 @@ namespace ladybyte::lbx {
             if (method == "bind:checked") {
               method = "bindChecked";
             }
+            if (method == "bind:open") {
+              method = "bindOpen";
+            }
             if (method == "bind:value") {
               method = "bindValue";
             }
@@ -221,6 +255,9 @@ namespace ladybyte::lbx {
           if (!methods.empty()) {
             write(")");
           }
+          if (boundary) {
+            write(", {}, {})");
+          }
         }
     };
 
@@ -234,7 +271,7 @@ namespace ladybyte::lbx {
       "expression",
       "text",
       "comment",
-      "directive"};
+      "directive", "style", "scopedStyle"};
 
     std::string describe(Location p, std::string_view type, std::string_view value) {
       return std::to_string(p.line) + ":" + std::to_string(p.column) + " " + std::string(type) + " "

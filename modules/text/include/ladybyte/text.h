@@ -1,10 +1,12 @@
 #pragma once
 #include <ladybyte/core/geometry.h>
 #include <ladybyte/core/math/types.h>
+#include <ladybyte/text/editor.h>
 #include <ladybyte/text/export.h>
 
 #include <cstdint>
 #include <memory>
+#include <filesystem>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -37,15 +39,28 @@ namespace ladybyte::text {
   };
 
   /// Logical dimensions and owned visual runs in drawing order.
-  struct TextLayout {
+  struct LB_TEXT_API TextLayout {
       core::Size<float> size{};
       std::vector<GlyphRun> runs;
+      /// Strong caret in layout coordinates at a UTF-8 boundary.
+      core::Rect<float> cursor(std::size_t offset) const;
+      /// Closest insertion point in UTF-8 bytes.
+      std::size_t hitTest(math::Vec2 point) const;
+      /// Move to the adjacent strong caret in visual order.
+      std::size_t visual(std::size_t offset, bool right) const;
+      /// Visual rectangles for a logical byte range, including disjoint bidi runs.
+      std::vector<core::Rect<float>> selection(std::size_t start, std::size_t end) const;
+      /// Opaque shared layout retained for position queries.
+      struct Positions;
+      std::shared_ptr<const Positions> positions{};
   };
 
   /// Pango layout service with a shared font map.
   class LB_TEXT_API TextLayoutEngine {
     public:
       TextLayoutEngine();
+      /// Register a retained native font on the layout thread. Requires Pango 1.56.
+      void registerFont(std::shared_ptr<const std::filesystem::path> file);
       /// Shape text and resolve fallback fonts.
       /// @param utf8 Borrowed UTF-8 without embedded NULs.
       /// @param font Requested face with positive finite size.

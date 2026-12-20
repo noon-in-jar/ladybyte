@@ -1,8 +1,15 @@
 #pragma once
 #include <ladybyte/ui/overlay.h>
 
+#include <chrono>
+#include <functional>
 #include <map>
 #include <stdexcept>
+
+namespace ladybyte::css {
+  struct Stylesheet;
+  struct Node;
+}  // namespace ladybyte::css
 
 namespace ladybyte::ui {
   /// Optional main-thread source of retained tree updates.
@@ -19,9 +26,29 @@ namespace ladybyte::ui {
   class LB_UI_API Context {
       friend class Element;
       friend class Panel;
+      friend class FocusManager;
+      friend class FocusScope;
 
     public:
       Context() = default;
+
+      /// Optional host callbacks. Schedule must defer work on the UI thread.
+      std::function<void(std::chrono::milliseconds, std::function<void()>)> schedule;
+      /// Read UTF-8 from the host clipboard. Empty indicates no pasteable text.
+      std::function<std::string()> readClipboard;
+      /// Return true only if the host accepted the copied text.
+      std::function<bool(const std::string&)> writeClipboard;
+
+      /// Borrow the manager for this context's lifetime.
+      FocusManager& focusManager() {
+        return focus_;
+      }
+
+      /// Inspect this context's keyboard focus.
+      const FocusManager& focusManager() const {
+        return focus_;
+      }
+
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
 
@@ -41,7 +68,7 @@ namespace ladybyte::ui {
 
       /// Create one in-window popup or modal panel in logical coordinates.
       Overlay& openOverlay(OverlayKind, Rect);
-      /// During input dispatch destruction is deferred until delivery finishes.
+      /// Close after input delivery, or at the next layout/update for standalone focus callbacks.
       void closeOverlay();
 
       Overlay* overlay() const {
@@ -66,6 +93,46 @@ namespace ladybyte::ui {
       void setTheme(Theme);
       /// Replace type and universal CSS rules atomically. Invalid CSS throws std::invalid_argument.
       void setStyleSheet(std::string_view source);
+      /// Set in-memory rules with a virtual base for background images.
+      void setStyleSheetFrom(std::string_view source, std::string baseUri);
+      /// Apply resolved CSS with a synchronous background image lookup.
+      using ImageLookup = std::function<graphics::ImageResource(const std::string&)>;
+      void applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images);
+
+      /// A retained parse tree and UI-thread consumers for winning declarations.
+      struct StyleSource {
+          std::shared_ptr<const css::Stylesheet> sheet;
+
+          std::function<std::string(const std::string&, bool, bool)> font;
+      };
+
+      using StyleLoader = std::function<StyleSource(const std::string&)>;
+      using StyleIdentity = std::function<std::string(std::string)>;
+      using ImageResolver =
+        std::function<graphics::ImageResource(const css::Node&, const std::string&)>;
+      /// Install before attaching resources. Captures must outlive the context.
+      void setStyleLoader(StyleLoader loader, ImageResolver images, StyleIdentity identity);
+
+      /// Attach once in context order, until detached or the context dies.
+      void attachStyleSheet(std::string uri);
+      /// Release the global attachment with this canonical URI.
+      void detachStyleSheet(const std::string& uri);
+      /// Validate the replacement list before releasing existing globals.
+      void replaceStyleSheets(std::vector<std::string> uris);
+
+      /// Inspect global attachments in registration order.
+      const auto& styleSheets() const {
+        return globals_;
+      }
+
+      /// Refresh live attachments atomically and invalidate layout and paint.
+      void reloadStyleSheets();
+
+      /// Register on this context's layout engine.
+      void registerFont(std::shared_ptr<const std::filesystem::path> file) {
+        text_.registerFont(std::move(file));
+        layoutDirty_ = paintDirty_ = true;
+      }
       /// Set the logical viewport size.
       void resize(Size);
       /// Measure and arrange a dirty tree.
@@ -94,21 +161,33 @@ namespace ladybyte::ui {
     private:
       friend class MenuBar;
       friend class ComboBox;
+      bool routeInput(const Input&);
       bool shortcut(Element*, const Input&);
       void forget(Element*);
       void change(Element*&, Element*, Action, Action);
       void checkMutation() const;
-      void layoutOverlay();
+      void layoutOverlays();
+      // Borrowed from the logical tree, rebuilt during layout before input or paint.
+      std::vector<Portal*> layers_;
       std::unique_ptr<Overlay> overlay_;
       bool closing_{};
       Theme theme_;
-      std::map<Type, detail::CssStyle> styles_;
-      using NamedRules = std::vector<std::pair<std::string, detail::CssStyle>>;
-      NamedRules classes_, ids_;
+      std::shared_ptr<detail::Sheet> local_;
+      std::vector<std::string> globals_;
+      std::vector<std::shared_ptr<detail::Sheet>> attached_;
+      std::map<std::string, std::weak_ptr<detail::Sheet>> sheets_;
+      StyleLoader loader_;
+      ImageResolver images_;
+      StyleIdentity identity_;
+      size_t revision_ = 1;
+      std::shared_ptr<detail::Sheet> acquire(const std::string&);
+      bool focusAffectsLayout(const Element*) const;
+      void cascade(const Element&, Style&) const;
       text::TextLayoutEngine text_;
       Size size_{};
       bool layoutDirty_ = true, paintDirty_ = true, dispatching_{};
-      Element *hover_{}, *focus_{}, *capture_{};
+      FocusManager focus_{*this};
+      Element *hover_{}, *capture_{};
       std::unique_ptr<Element> root_;
       bool updating_{};
       std::unique_ptr<UpdateDriver> driver_;

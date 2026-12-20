@@ -18,6 +18,6 @@ For a wheel event, `position` is the pointer location and `delta` is the request
 
 ## Behavior and constraints
 
-Install a root to receive input. Down focuses and captures. Move tracks hover while capture keeps delivery. Up releases capture. Enter/Leave and Focus/Blur notify changes. Cancel clears hover, focus and capture. Delivery bubbles until consumed. [MenuBar](MenuBar.md) shortcuts get first chance at key down. Other key events target focus and carry no composition text.
+Install a root to receive input. Down captures the pointer and requests [focus](FocusManager.md) for the nearest focusable ancestor or the hit widget itself. Move tracks hover while capture keeps delivery. Up releases capture. Enter/Leave and Focus/Blur notify changes. Cancel clears hover, focus and capture. Delivery bubbles until consumed. [MenuBar](MenuBar.md) shortcuts get first chance at key down. Other key events target focus and carry no composition text.
 
 [API Reference · ui::Input](api:ui::Input)

@@ -25,7 +25,7 @@ endif()
 include(Drawing.cmake)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET pangocairo)
-add_library(ladybyte-graphics src/backends/sdl3/surface.cc src/backends/cairo/renderer.cc)
+add_library(ladybyte-graphics src/backends/sdl3/surface.cc src/backends/cairo/renderer.cc src/backends/cairo/png.cc)
 target_include_directories(ladybyte-graphics PRIVATE ../text/src)
 add_library(ladybyte::graphics ALIAS ladybyte-graphics)
 
@@ -35,6 +35,8 @@ target_sources(ladybyte-graphics PUBLIC
     FILES
     include/ladybyte/graphics.h
     include/ladybyte/graphics/canvas.h
+    include/ladybyte/graphics/image.h
+    include/ladybyte/graphics/png.h
     include/ladybyte/graphics/renderer.h
     include/ladybyte/graphics/surface.h
 )

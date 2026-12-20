@@ -122,3 +122,9 @@ outputs. Removing the binding drops its subscriptions. The ordinary
 setter still controls layout and paint invalidation.
 
 See the [desktop and game recipes](../../cookbook/Declarative.md).
+
+## Keyboard focus
+
+See [focus management](FocusManager.md) for the shared builder properties,
+typed events, references and scope policies. The [LBX recipe](../../cookbook/Focus.md)
+mounts a nested scope and restores focus on removal.

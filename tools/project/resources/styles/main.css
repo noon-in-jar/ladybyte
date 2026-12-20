@@ -1,0 +1,5 @@
+@import "./themes/light.css";
+.workspace {
+  padding: 24px;
+  background-image: url(app://images/background.png);
+}

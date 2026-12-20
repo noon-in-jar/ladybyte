@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Ladybyte source checkout project commands. Requires Python 3.11+."""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tomllib
+import zlib
+
+TOOLS = Path(__file__).resolve().parent
+NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9-]*")
+
+
+def png(rgb):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(bytes([0, *rgb]))) + chunk(b"IEND", b""))
+
+
+def generate(root, kind):
+    if not NAME.fullmatch(root.name):
+        raise ValueError("Expected a CMake project identifier")
+    template = TOOLS / "project"
+    files = {".gitignore": b"/build/\n", "resources/images/background.png": png((241, 245, 253)),
+             "resources/icons/mark.png": png((206, 232, 247)),
+             "README.md": b"Run ladybyte build from this directory. For direct CMake set LADYBYTE_SOURCE_DIR to the engine checkout.\n"}
+    if kind == "application":
+        files["README.md"] += b"Use ladybyte run to launch. Configure Release for distribution.\n"
+    for src in template.rglob("*"):
+        if not src.is_file():
+            continue
+        name = src.relative_to(template).as_posix()
+        if kind == "library" and name == "src/main.cpp":
+            continue
+        text = src.read_text().replace("@TYPE@", kind).replace("@NAME@", root.name)
+        text = text.replace("@NAMESPACE@", "project_" + root.name.replace("-", "_"))
+        if kind == "library":
+            text = text.replace('entry = "src/main.cpp"\n', '').replace("@CREATE@", "add_library")
+        files[name] = text.replace("@CREATE@", "add_executable").encode()
+    for name in files:
+        dest = root / name
+        if dest.exists() or dest.is_symlink() or any(p.is_symlink() for p in dest.parents if p != root):
+            raise FileExistsError(f"Refusing to overwrite or follow links: {dest}")
+    for name, data in files.items():
+        dest = root / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with dest.open("xb") as out:
+            out.write(data)
+    for name in ("tests", "build", "ui/views", "resources/styles/views", "resources/fonts",
+                 "resources/shaders", "resources/audio", "resources/locales"):
+        (root / name).mkdir(parents=True, exist_ok=True)
+
+
+class ProjectManifest:
+    """Validated build inputs. Native paths are absolute and anchored at the manifest."""
+    def __init__(self, path):
+        self.root = path.resolve().parent
+        data = tomllib.loads(path.read_text())
+        schema = {"project": "name id version type description", "paths": "source ui resources build generated",
+                  "application": "target entry", "lbx": "entry include_paths", "resources": "config",
+                  "styles": "global", "development": "loose_resources hot_reload"}
+        for section, table in data.items():
+            if section not in schema or not isinstance(table, dict):
+                raise ValueError(f"Invalid table [{section}]")
+            for key, value in table.items():
+                expected = bool if section == "development" else list if key in ("global", "include_paths") else str
+                if key not in schema[section].split() or not isinstance(value, expected):
+                    raise ValueError(f"Invalid setting {section}.{key}")
+                for item in value if expected is list else [value]:
+                    if expected != bool and (not isinstance(item, str) or not item or any(c in item for c in ";\n\r\0")):
+                        raise ValueError(f"Invalid value for {section}.{key}")
+        self.project = data["project"]
+        self.name = self.project["name"]
+        self.kind = self.project.get("type", "application")
+        if self.kind not in ("application", "library"):
+            raise ValueError(f"Unsupported project type {self.kind}")
+        app = data.get("application", {})
+        self.target = app.get("target", self.name)
+        if not NAME.fullmatch(self.target):
+            raise ValueError("Invalid application.target")
+        paths = data.get("paths", {})
+
+        def absolute(name):
+            return str((self.root / name).resolve())
+
+        self.source = absolute(paths.get("source", "src"))
+        self.ui = absolute(paths.get("ui", "ui"))
+        self.build = absolute(paths.get("build", "build"))
+        self.generated = paths.get("generated", "generated")
+        if (Path(self.build) == self.root or Path(self.generated).is_absolute()
+                or ".." in Path(self.generated).parts or "$" in self.generated):
+            raise ValueError("Use an out-of-source build and a generated subdirectory")
+        lbx = data.get("lbx", {})
+        self.includes = [absolute(d) for d in lbx.get("include_paths", [self.ui, self.source])]
+        self.lbx = absolute(lbx["entry"]) if "entry" in lbx else ""
+        self.entry = absolute(app.get("entry", self.source + "/main.cpp")) if self.kind == "application" else ""
+        if self.kind == "library" and "entry" in app:
+            raise ValueError("Library cannot have application.entry")
+        self.config = absolute(data.get("resources", {}).get("config", "resources.toml"))
+        for file in (self.entry, self.lbx, self.config):
+            if file and not Path(file).is_file():
+                raise ValueError(f"Missing file {file}")
+        if self.lbx and not self.lbx.endswith(".lbx"):
+            raise ValueError("lbx.entry must be a .lbx translation unit")
+        resource = tomllib.loads(Path(self.config).read_text()).get("resources", {})
+        base = Path(self.config).parent
+        roots = [str((base / r).resolve()) for r in resource.get("roots", [resource.get("root", "resources")])]
+        if not roots:
+            raise ValueError("resources.roots cannot be empty")
+        self.resources = absolute(paths.get("resources", roots[0]))
+        if self.resources not in roots:
+            raise ValueError("paths.resources conflicts with resource configuration")
+        self.styles = data.get("styles", {}).get("global", [])
+        for uri in self.styles:
+            if "$" in uri or not re.fullmatch(r'[A-Za-z][A-Za-z0-9+.-]*://[^"\\]+', uri):
+                raise ValueError(f"Invalid global stylesheet URI {uri}")
+        dev = data.get("development", {})
+        self.loose = dev.get("loose_resources", False)
+        self.reload = dev.get("hot_reload", False)
+        if self.reload and not self.loose:
+            raise ValueError("hot_reload requires loose_resources")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices="new init configure build run check clean manifest".split())
+    parser.add_argument("name", nargs="?")
+    parser.add_argument("--template", choices=["application", "library"], default="application")
+    parser.add_argument("--manifest", type=Path, default=Path("ladybyte.toml"))
+    parser.add_argument("--config", choices=["Debug", "Release"], default="Debug")
+    args = parser.parse_args()
+    cmd = args.command
+    if args.name and cmd != "new":
+        parser.error("only new takes a project directory")
+    if cmd == "new":
+        if not args.name:
+            parser.error("new requires a directory")
+        root = Path(args.name).absolute()
+        if root.exists():
+            raise FileExistsError(root)
+        generate(root, args.template)
+        return
+    if cmd == "init":
+        generate(Path.cwd(), args.template)
+        return
+    project = ProjectManifest(args.manifest)
+    if cmd == "manifest":
+        print(json.dumps(vars(project), default=str))
+        return
+    if cmd == "run" and project.kind != "application":
+        parser.error("run requires an application")
+    build = project.build
+    if cmd != "clean":
+        source = os.environ.get("LADYBYTE_SOURCE_DIR", TOOLS.parent)
+        subprocess.run(["cmake", "-S", project.root, "-B", build, "-G", "Ninja",
+                        f"-DLADYBYTE_SOURCE_DIR={source}", f"-DCMAKE_BUILD_TYPE={args.config}"], check=True)
+    if cmd == "configure":
+        return
+    target = {"clean": "clean", "check": project.target + "-check"}.get(cmd, project.target)
+    subprocess.run(["cmake", "--build", build, "--target", target], check=True)
+    if cmd == "run":
+        subprocess.run([Path(build) / (target + (".exe" if os.name == "nt" else ""))], check=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, KeyError, ValueError, TypeError, IndexError, subprocess.CalledProcessError) as error:
+        sys.exit(f"ladybyte: {error}")
