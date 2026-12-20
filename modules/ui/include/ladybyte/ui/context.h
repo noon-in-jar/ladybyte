@@ -5,6 +5,16 @@
 #include <stdexcept>
 
 namespace ladybyte::ui {
+  /// Optional main-thread source of retained tree updates.
+  struct UpdateDriver {
+      virtual ~UpdateDriver() = default;
+
+    private:
+      friend class Context;
+      /// Apply pending changes outside synchronous event delivery.
+      virtual void update() = 0;
+  };
+
   /// Owns the root and layout engine. Input targets are borrowed.
   class LB_UI_API Context {
       friend class Element;
@@ -38,8 +48,20 @@ namespace ladybyte::ui {
         return overlay_.get();
       }
 
-      /// Replace or clear the owned root outside dispatch.
+      /// Replace or clear the owned root outside dispatch, releasing any
+      /// driver unless called by the driver itself.
       void setRoot(std::unique_ptr<Element>);
+
+      /// Borrow the current update source, if any.
+      UpdateDriver* driver() const {
+        return driver_.get();
+      }
+
+      /// Install an update source on an empty context. It exclusively manages
+      /// root children until external root replacement or context destruction.
+      void setDriver(std::unique_ptr<UpdateDriver>);
+      /// Process pending work. Nested calls and calls during dispatch defer work.
+      void update();
       /// Replace tree styles and invalidate layout.
       void setTheme(Theme);
       /// Replace type and universal CSS rules atomically. Invalid CSS throws std::invalid_argument.
@@ -80,10 +102,14 @@ namespace ladybyte::ui {
       bool closing_{};
       Theme theme_;
       std::map<Type, detail::CssStyle> styles_;
+      using NamedRules = std::vector<std::pair<std::string, detail::CssStyle>>;
+      NamedRules classes_, ids_;
       text::TextLayoutEngine text_;
       Size size_{};
       bool layoutDirty_ = true, paintDirty_ = true, dispatching_{};
       Element *hover_{}, *focus_{}, *capture_{};
       std::unique_ptr<Element> root_;
+      bool updating_{};
+      std::unique_ptr<UpdateDriver> driver_;
   };
 }  // namespace ladybyte::ui

@@ -26,6 +26,7 @@ namespace ladybyte::ui {
   /// Inclusive minimum and maximum logical sizes.
   struct Constraints {
       Size min{}, max{unbounded, unbounded};
+      bool operator==(const Constraints&) const = default;
   };
 
   /// Parent layout options. Margins lie outside assigned bounds.
@@ -34,5 +35,6 @@ namespace ladybyte::ui {
       Insets margin{};
       bool expand{};
       Align align = Align::Stretch;
+      bool operator==(const Box&) const = default;
   };
 }  // namespace ladybyte::ui

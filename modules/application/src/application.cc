@@ -76,6 +76,7 @@ namespace ladybyte::application {
   }
 
   core::Result<bool, std::string> WindowUiHost::renderIfNeeded() {
+    ui_.update();
     if (!ui_.needsRedraw()) {
       return false;
     }

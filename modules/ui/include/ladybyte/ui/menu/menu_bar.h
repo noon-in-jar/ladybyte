@@ -14,6 +14,13 @@ namespace ladybyte::ui {
       }
 
       Menu& addMenu(std::string);
+      /// Close popups and destroy all menus outside input dispatch.
+      void clearMenus();
+
+      /// Borrow a menu by insertion order.
+      Menu& menuAt(std::size_t index) {
+        return *menus_.at(index);
+      }
 
       bool interactive() const override {
         return true;

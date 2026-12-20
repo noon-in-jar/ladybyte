@@ -1,4 +1,5 @@
 #include <ladybyte/application.h>
+#include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/menu/menu_bar.h>
 
 #include <SDL3/SDL.h>
@@ -162,4 +163,23 @@ TEST_CASE("Host forwards fractional wheel input to the element under the pointer
   REQUIRE(SDL_PushEvent(&event));
   REQUIRE(app.run());
   CHECK(root.scrollOffset().y == 18);
+}
+
+TEST_CASE("A clean window processes reactive work before the redraw check") {
+  using namespace ui::declarative;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto created = app.createWindow();
+  REQUIRE(created);
+  auto& host = **created;
+  State<int> value(1);
+  ElementRef<ui::Label> label;
+  setContent(host.ui(), Label().ref(label).bindText(value, [](int n) {
+    return std::to_string(n);
+  }));
+  REQUIRE(host.renderIfNeeded().value());
+  CHECK_FALSE(host.renderIfNeeded().value());
+  value.set(2);
+  CHECK(host.renderIfNeeded().value());
+  CHECK(label.get()->text() == "2");
 }

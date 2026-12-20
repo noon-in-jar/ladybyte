@@ -6,6 +6,24 @@
 #include "event_connection_state.h"
 
 namespace ladybyte::core {
+  namespace {
+    thread_local unsigned publicationDepth{};
+
+    struct Publication {
+        Publication() {
+          ++publicationDepth;
+        }
+
+        ~Publication() {
+          --publicationDepth;
+        }
+    };
+  }  // namespace
+
+  bool EventDispatcher::dispatching() {
+    return publicationDepth != 0;
+  }
+
   EventDispatcher::~EventDispatcher() = default;
 
   EventConnection EventDispatcher::addListener(std::function<void(const Event&)> callback) {
@@ -18,6 +36,7 @@ namespace ladybyte::core {
 
   void EventDispatcher::publishEvent(const Event& event) {
     removeDisconnected();
+    Publication publication;
     // Keep this delivery stable if listeners subscribe or publish recursively.
     const auto snapshot = listeners_;
     for (const auto& state : snapshot) {

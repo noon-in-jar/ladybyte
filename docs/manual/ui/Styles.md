@@ -26,7 +26,7 @@ light background. Toolbars add their own fill and padding. Buttons have
 padding, a border, rounded corners and state colors.
 
 The order from lowest to highest priority is theme, universal selector,
-type selector, inline declarations, then explicit font, padding, background
+type selector, class, ID, inline declarations, then explicit font, padding, background
 and scrolling setters. Later rules of equal priority win. Inline colors
 can override state colors. The [MenuBar](MenuBar.md) uses its toolbar
 theme independently and rejects inline CSS.
@@ -37,9 +37,12 @@ throw `std::invalid_argument` and preserve the previous layer.
 
 ## Supported syntax
 
-Use one lowercase selector per rule. Choose `*`, `element`, `label`,
+Use one selector per rule. Choose `*`, `element`, `label`,
 `button`, `panel` or `toolbar`. Types match exactly. In-window overlays
-use panel styles. No selector lists, classes, IDs, pseudo-classes,
+use panel styles. A single class (`.active`) or ID (`#title`) matches
+case-sensitive names of ASCII letters, digits, underscores and hyphens.
+Use `setClasses({"active"})` and `setId("title")` on the element.
+No selector lists, compound selectors, pseudo-classes,
 nested rules, at-rules, inheritance, SCSS or `!important` are evaluated.
 
 | Properties | Values |

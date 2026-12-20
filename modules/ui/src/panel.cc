@@ -1,6 +1,8 @@
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/panel.h>
 
+#include <algorithm>
+
 #include "layout.h"
 
 namespace ladybyte::ui {
@@ -35,7 +37,23 @@ namespace ladybyte::ui {
     }
   }
 
+  void Panel::checkOwnership() const {
+    // Managed branches have borrowed records that must be removed together.
+    // Overlays have a separate root and remain independently editable.
+    if (!context_ || !context_->driver_ || context_->updating_) {
+      return;
+    }
+    const Element* root = this;
+    while (root->parent_) {
+      root = root->parent_;
+    }
+    if (root == context_->root_.get()) {
+      throw std::logic_error("Change managed children through the update driver");
+    }
+  }
+
   void Panel::checkChild(const Element* child) const {
+    checkOwnership();
     if (!child || child->parent_ || child->context_) {
       throw std::invalid_argument("Expected detached child");
     }
@@ -63,6 +81,7 @@ namespace ladybyte::ui {
     if (it == children_.end()) {
       return {};
     }
+    checkOwnership();
     if (context_) {
       context_->checkMutation();
       context_->forget(&child);
@@ -73,6 +92,30 @@ namespace ladybyte::ui {
     child.attach(nullptr);
     invalidateLayout();
     return result;
+  }
+
+  void Panel::moveChild(Element& child, std::size_t index) {
+    checkOwnership();
+    if (context_) {
+      context_->checkMutation();
+    }
+    if (child.parent_ != this || index >= children_.size()) {
+      throw std::invalid_argument("Invalid child or index");
+    }
+    auto target = children_.begin() + index;
+    if (target->get() == &child) {
+      return;
+    }
+    auto current = std::ranges::find(children_, &child, &std::unique_ptr<Element>::get);
+    if (current == children_.end()) {
+      throw std::invalid_argument("Unknown child");
+    }
+    if (current < target) {
+      std::rotate(current, current + 1, target + 1);
+    } else {
+      std::rotate(target, current, current + 1);
+    }
+    invalidateLayout();
   }
 
   Size Panel::measureContent(Size max, text::TextLayoutEngine& text) {

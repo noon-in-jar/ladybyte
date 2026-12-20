@@ -55,9 +55,11 @@ for section in ("manual", "cookbook"):
             url = symbols[key]
             backlinks.setdefault(url.split("#")[0], {})[title] = route
             body = body.replace(f"(api:{key})", f"(pathname:///api/{url})")
-        if "<!-- desktop -->" in body:
-            source = Path("../modules/application/examples/desktop.cc").read_text()
-            body = body.replace("<!-- desktop -->", "```cpp\n" + source + "\n```")
+        for example in ("desktop", "declarative"):
+            marker = f"<!-- {example} -->"
+            if marker in body:
+                source = Path(f"../modules/application/examples/{example}.cc").read_text()
+                body = body.replace(marker, "```cpp\n" + source + "\n```")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(body, encoding="utf8")
 

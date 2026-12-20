@@ -14,6 +14,8 @@ namespace ladybyte::core {
   /// Single-threaded, ordered delivery. Keep alive until publication completes.
   class LB_CORE_API EventDispatcher {
     public:
+      /// Whether any dispatcher is delivering callbacks on this thread.
+      static bool dispatching();
       EventDispatcher() = default;
       virtual ~EventDispatcher();
 

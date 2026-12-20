@@ -22,6 +22,10 @@ namespace ladybyte::ui {
       core::EventDispatcher events;
       /// Replace inline declarations. Unsupported CSS throws std::invalid_argument.
       void setCss(std::string_view declarations);
+      /// Replace the stylesheet identifier.
+      void setId(std::string);
+      /// Replace the stylesheet class list.
+      void setClasses(std::vector<std::string>);
       void setScrollable(bool);
       /// Scroll within the last arranged content. Returns true if the offset changed.
       bool scrollTo(Vec2);
@@ -118,6 +122,8 @@ namespace ladybyte::ui {
 
     private:
       bool deliver(const Input&);
+      std::string id_;
+      std::vector<std::string> classes_;
       detail::CssStyle css_;
       std::optional<bool> scrollable_;
       std::string text_;

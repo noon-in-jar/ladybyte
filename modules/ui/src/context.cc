@@ -24,8 +24,35 @@ namespace ladybyte::ui {
     }
   }
 
+  void Context::setDriver(std::unique_ptr<UpdateDriver> driver) {
+    if (driver_ || root_ || updating_) {
+      throw std::logic_error("UI root already managed");
+    }
+    driver_ = std::move(driver);
+  }
+
+  void Context::update() {
+    if (!driver_ || updating_ || dispatching_ || core::EventDispatcher::dispatching()) {
+      return;
+    }
+    updating_ = true;
+    try {
+      driver_->update();
+    } catch (...) {
+      updating_ = false;
+      throw;
+    }
+    updating_ = false;
+  }
+
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
+    if (driver_ && core::EventDispatcher::dispatching()) {
+      throw std::logic_error("Defer managed root replacement until dispatch returns");
+    }
+    if (!updating_) {
+      driver_.reset();
+    }
     closeOverlay();
     focus_ = hover_ = capture_ = nullptr;
     root_ = std::move(root);

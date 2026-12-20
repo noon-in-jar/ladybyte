@@ -185,6 +185,7 @@ namespace ladybyte::ui {
       {"toolbar", Type::Toolbar},
       {"label", Type::Label},
       {"button", Type::Button}};
+    NamedRules classes, ids;
     decltype(styles_) next;
     // Apply universal selectors before type selectors regardless of source order.
     for (bool universal : {true, false}) {
@@ -193,6 +194,16 @@ namespace ladybyte::ui {
           throw std::invalid_argument("Expected CSS style rule");
         }
         if ((rule.name == "*") != universal) {
+          continue;
+        }
+        if ((rule.name.starts_with('.') || rule.name.starts_with('#')) && rule.name.size() > 1
+          && rule.name.find_first_not_of(
+               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",
+               1)
+            == std::string::npos) {
+          auto& rules = rule.name.front() == '.' ? classes : ids;
+          applyDeclarations(rules.emplace_back(rule.name.substr(1), detail::CssStyle{}).second,
+            rule);
           continue;
         }
         bool matched = false;
@@ -207,6 +218,8 @@ namespace ladybyte::ui {
         }
       }
     }
+    classes_ = std::move(classes);
+    ids_ = std::move(ids);
     styles_ = std::move(next);
     layoutDirty_ = paintDirty_ = true;
   }

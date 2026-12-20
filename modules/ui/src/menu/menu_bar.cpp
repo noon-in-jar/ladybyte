@@ -1,9 +1,22 @@
+#include <ladybyte/ui/context.h>
 #include <ladybyte/ui/menu/menu_bar.h>
 #include <ladybyte/ui/menu/menu_popup.h>
 
 #include <algorithm>
 
 namespace ladybyte::ui {
+  void MenuBar::clearMenus() {
+    if (context_) {
+      context_->checkMutation();
+    }
+    if (core::EventDispatcher::dispatching()) {
+      throw std::logic_error("Defer menu removal");
+    }
+    controller_.close();
+    menus_.clear();
+    invalidateLayout();
+  }
+
   Menu& MenuBar::addMenu(std::string title) {
     menus_.push_back(std::unique_ptr<Menu>(new Menu(*this, std::move(title))));
     invalidateLayout();

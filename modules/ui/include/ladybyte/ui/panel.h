@@ -33,6 +33,8 @@ namespace ladybyte::ui {
       Element& add(std::unique_ptr<Element>&&);
       /// Transfer a direct child out of the panel or return null. Defer until dispatch ends.
       std::unique_ptr<Element> remove(Element&);
+      /// Move an attached child to a final zero-based index without detaching it.
+      void moveChild(Element&, std::size_t index);
       void arrange(Rect) override;
       void paint(graphics::Canvas&) const override;
 
@@ -42,6 +44,7 @@ namespace ladybyte::ui {
       void attach(Context*) override;
 
     private:
+      void checkOwnership() const;
       void checkChild(const Element*) const;
       Orientation orientation_;
       float spacing_;

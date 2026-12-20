@@ -45,6 +45,8 @@ target_sources(ladybyte-ui PUBLIC
     BASE_DIRS include
     FILES
     include/ladybyte/ui.h
+    include/ladybyte/ui/declarative.h
+    include/ladybyte/ui/declarative/state.h
     include/ladybyte/ui/layout.h
     include/ladybyte/ui/theme.h
     include/ladybyte/ui/input.h
@@ -89,7 +91,7 @@ target_include_directories(ladybyte-ui PUBLIC
 target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
-    add_executable(ladybyte-ui-tests tests/ui.cc)
+    add_executable(ladybyte-ui-tests tests/ui.cc tests/declarative.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

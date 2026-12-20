@@ -17,6 +17,11 @@ namespace ladybyte::ui {
       Menu& addSubmenu(std::string);
       void addSeparator();
 
+      /// Borrow an item by insertion order, including separators.
+      MenuItem& itemAt(std::size_t index) {
+        return *items_.at(index);
+      }
+
       /// Borrow the parent entry for a submenu, null for a top-level menu.
       MenuItem* entry() const {
         return entry_;

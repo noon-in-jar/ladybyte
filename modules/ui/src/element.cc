@@ -1,6 +1,7 @@
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/element.h>
 
+#include <algorithm>
 #include <cmath>
 
 #include "layout.h"
@@ -26,6 +27,16 @@ namespace ladybyte::ui {
       if (it != context_->styles_.end()) {
         it->second.apply(s);
       }
+      for (const auto& [name, rule] : context_->classes_) {
+        if (std::ranges::contains(classes_, name)) {
+          rule.apply(s);
+        }
+      }
+      for (const auto& [name, rule] : context_->ids_) {
+        if (id_ == name) {
+          rule.apply(s);
+        }
+      }
     }
     css_.apply(s);
     if (font_) {
@@ -41,6 +52,16 @@ namespace ladybyte::ui {
       s.background = *background_;
     }
     return s;
+  }
+
+  void Element::setId(std::string id) {
+    id_ = std::move(id);
+    invalidateLayout();
+  }
+
+  void Element::setClasses(std::vector<std::string> classes) {
+    classes_ = std::move(classes);
+    invalidateLayout();
   }
 
   void Element::attach(Context* c) {

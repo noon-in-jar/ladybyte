@@ -57,6 +57,8 @@ target_include_directories(ladybyte-application PUBLIC
 target_link_libraries(ladybyte-application PUBLIC ladybyte::graphics ladybyte::ui PRIVATE SDL3::SDL3)
 
 if(PROJECT_IS_TOP_LEVEL OR CMAKE_SOURCE_DIR STREQUAL Ladybyte_SOURCE_DIR)
+    add_executable(ladybyte-declarative examples/declarative.cc)
+    target_link_libraries(ladybyte-declarative PRIVATE ladybyte::application)
     add_executable(ladybyte-desktop examples/desktop.cc)
     target_link_libraries(ladybyte-desktop PRIVATE ladybyte::application)
 endif()

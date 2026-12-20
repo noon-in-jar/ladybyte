@@ -6,5 +6,6 @@ namespace ladybyte::core {
   template <typename T>
   struct Insets {
       T left{}, top{}, right{}, bottom{};
+      constexpr bool operator==(const Insets&) const = default;
   };
 }  // namespace ladybyte::core

@@ -2,6 +2,8 @@
 
 Owns a root element, text engine and borrowed focus, hover and capture targets. A [WindowUiHost](../application/WindowUiHost.md) supplies one or you can drive it directly.
 
+For reactive trees, see [declarative UI](Declarative.md).
+
 ## Example
 
 ```cpp
