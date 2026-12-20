@@ -7,6 +7,7 @@ project(ladybyte-core
 )
 
 include(GenerateExportHeader)
+include(cmake/GLMDependency.cmake)
 
 add_library(ladybyte-core
     src/events/event.cc
@@ -33,6 +34,7 @@ if(NOT BUILD_SHARED_LIBS)
     target_compile_definitions(ladybyte-core PUBLIC LB_CORE_STATIC)
 endif()
 
+target_link_libraries(ladybyte-core PUBLIC glm::glm)
 target_compile_features(ladybyte-core PUBLIC cxx_std_23)
 target_include_directories(ladybyte-core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

@@ -49,7 +49,7 @@ namespace ladybyte::application {
       || dynamic_cast<const WindowShownEvent*>(&e)) {
       syncSize();
     } else if (auto* mouse = dynamic_cast<const MouseEvent*>(&e)) {
-      core::Vec2 p{mouse->x * toLogical_.x, mouse->y * toLogical_.y};
+      math::Vec2 p{mouse->x * toLogical_.x, mouse->y * toLogical_.y};
       if (dynamic_cast<const MouseMoveEvent*>(mouse)) {
         ui_.dispatchEvent(ui::Input{Action::Move, p});
       } else if (auto* button = dynamic_cast<const MouseButtonEvent*>(mouse);

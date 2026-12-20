@@ -59,3 +59,27 @@ int main() {
   queued. Destroying a bus discards pending events.
 - Use each dispatcher, its connections and its queue on one thread. Keep the
   dispatcher alive until delivery returns. No platform event loop is required.
+
+## Geometry
+
+Include `<ladybyte/core/geometry.h>` for `core::Rect<T>`, `core::Size<T>`,
+`core::Insets<T>` and the transforms below. UI layout and canvas commands
+use `float`. Graphics surfaces use `int` for pixel coordinates and dimensions.
+
+`Size<T>` compares both dimensions exactly. `Rect<T>::empty()` returns true
+unless both dimensions are positive.
+
+`Rect<T>::contains` includes the top and left edges and excludes the bottom
+and right edges. Use a matching vector from `<ladybyte/core/math/types.h>`,
+such as `math::Vec2` for `float` or `math::IVec2` for `int`.
+
+### Transforms
+
+`core::Transform2D` and `core::Transform3D` are the float aliases of
+`core::Transform2DT<T>` and `core::Transform3DT<T>`. Both default to identity.
+Set `rotation` in radians for 2D and supply a unit quaternion for 3D.
+
+`matrix()` applies local scale, then rotation, then translation to column
+vectors. `transform_point()` includes the translation and `transform_vector()`
+ignores it. `inverse_matrix()` throws `std::domain_error` if any scale
+component is zero. Negative scale is allowed.
