@@ -39,3 +39,8 @@ target_link_libraries(ladybyte INTERFACE
     ladybyte::graphics
     ladybyte::application
 )
+
+option(LADYBYTE_BUILD_DOCS "Enable the documentation target" OFF)
+if(LADYBYTE_BUILD_DOCS)
+    add_subdirectory(docs)
+endif()

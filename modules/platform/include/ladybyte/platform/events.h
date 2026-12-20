@@ -12,12 +12,14 @@
 
 namespace ladybyte::platform {
   // A zero window ID means that SDL supplied no target.
+  /// Base notification with nanosecond timestamp, target ID and native SDL type.
   struct PlatformEvent : core::Event {
       std::uint64_t timestampNs = 0;
       WindowId windowId{};
       std::uint32_t nativeType = 0;
   };
 
+  /// Broadcast request. The application decides whether to exit.
   struct QuitEvent final : PlatformEvent {};
 
   struct TerminatingEvent final : PlatformEvent {};
@@ -42,6 +44,7 @@ namespace ladybyte::platform {
 
   struct ScreenKeyboardHiddenEvent final : PlatformEvent {};
 
+  /// Display ID and native detail fields supplied by SDL.
   struct DisplayEvent : PlatformEvent {
       std::uint32_t displayId{};
       std::int32_t data1{}, data2{};
@@ -65,6 +68,7 @@ namespace ladybyte::platform {
 
   struct DisplayUsableBoundsChangedEvent final : DisplayEvent {};
 
+  /// Base for window changes. Interpret detail fields according to the concrete event.
   struct WindowEvent : PlatformEvent {
       std::int32_t data1{}, data2{};
   };
@@ -81,10 +85,12 @@ namespace ladybyte::platform {
       std::int32_t x{}, y{};
   };
 
+  /// Logical window dimensions after resize.
   struct WindowResizedEvent final : WindowEvent {
       std::int32_t width{}, height{};
   };
 
+  /// Drawable pixel extent, which can differ from logical size.
   struct WindowPixelSizeChangedEvent final : WindowEvent {
       std::int32_t width{}, height{};
   };
@@ -105,8 +111,10 @@ namespace ladybyte::platform {
 
   struct WindowFocusLostEvent final : WindowEvent {};
 
+  /// Native close notification delivered before deferred removal.
   struct WindowCloseRequestedEvent final : WindowEvent {};
 
+  /// Reports the newly applied frame mode on a subsequent event pass.
   struct WindowDecorationChangedEvent final : WindowEvent {
       WindowDecoration decoration{};
   };
@@ -140,10 +148,12 @@ namespace ladybyte::platform {
 
   struct WindowLeaveFullscreenEvent final : WindowEvent {};
 
+  /// Removal notification. The old ID may no longer resolve.
   struct WindowDestroyedEvent final : WindowEvent {};
 
   struct WindowHdrStateChangedEvent final : WindowEvent {};
 
+  /// Physical scan code and layout key code. The optional code point is not committed text.
   struct KeyEvent : PlatformEvent {
       std::uint32_t keyboardId{}, keyCode{}, scanCode{};
       std::uint16_t modifiers{}, raw{};
@@ -156,21 +166,25 @@ namespace ladybyte::platform {
 
   struct KeyReleaseEvent final : KeyEvent {};
 
+  /// Owned committed UTF-8 received while text input is active.
   struct TextInputEvent : PlatformEvent {
       std::string text;
   };
 
+  /// In-progress composition with the native selection range.
   struct TextEditingEvent : PlatformEvent {
       std::string text;
       std::int32_t start{}, length{};
   };
 
+  /// Owned input method candidates and native selection index.
   struct TextEditingCandidatesEvent : PlatformEvent {
       std::vector<std::string> candidates;
       std::int32_t selectedCandidate{};
       bool horizontal{};
   };
 
+  /// Pointer ID and window-relative coordinates.
   struct MouseEvent : PlatformEvent {
       std::uint32_t mouseId{};
       float x{}, y{};
@@ -189,6 +203,7 @@ namespace ladybyte::platform {
 
   struct MouseButtonReleaseEvent final : MouseButtonEvent {};
 
+  /// Fractional deltas in native direction. Negate both to undo a flipped direction.
   struct MouseWheelEvent : MouseEvent {
       // Fractional SDL scroll amounts, preserving the user's scroll direction.
       float deltaX{}, deltaY{};
@@ -196,6 +211,7 @@ namespace ladybyte::platform {
       std::optional<std::int32_t> ticksX, ticksY;
   };
 
+  /// Touch and finger IDs with normalized coordinates, motion and pressure.
   struct FingerEvent : PlatformEvent {
       std::uint64_t touchId{}, fingerId{};
       float x{}, y{}, deltaX{}, deltaY{}, pressure{};
@@ -209,6 +225,7 @@ namespace ladybyte::platform {
 
   struct FingerCanceledEvent final : FingerEvent {};
 
+  /// Native pinch gesture scale, available with SDL 3.4 headers.
   struct PinchEvent : PlatformEvent {
       float scale{};
   };
@@ -219,6 +236,7 @@ namespace ladybyte::platform {
 
   struct PinchEndEvent final : PinchEvent {};
 
+  /// Stylus ID with optional native state and device type.
   struct PenEvent : PlatformEvent {
       std::uint32_t penId{};
       std::optional<std::uint32_t> state;
@@ -259,6 +277,7 @@ namespace ladybyte::platform {
       float value{};
   };
 
+  /// Drop location with copied source and payload strings.
   struct DropEvent : PlatformEvent {
       float x{}, y{};
       std::string source, data;
@@ -274,6 +293,7 @@ namespace ladybyte::platform {
 
   struct DropCompleteEvent final : DropEvent {};
 
+  /// Clipboard notification retaining copies of the advertised MIME types.
   struct ClipboardUpdateEvent : PlatformEvent {
       bool owner{};
       std::vector<std::string> mimeTypes;
@@ -287,6 +307,7 @@ namespace ladybyte::platform {
 
   struct RenderDeviceLostEvent final : RenderEvent {};
 
+  /// Native device ID. Delivery can require additional SDL subsystem initialization.
   struct DeviceEvent : PlatformEvent {
       std::uint32_t deviceId{};
   };
@@ -408,11 +429,13 @@ namespace ladybyte::platform {
       std::uint64_t sensorTimestampNs{};
   };
 
+  /// Sender-defined code and two borrowed pointers. The sender controls their lifetimes.
   struct UserEvent final : PlatformEvent {
       std::int32_t code{};
       void* data1{};
       void* data2{};
   };
 
+  /// Notification for an unrecognized native type.
   struct UnknownEvent final : PlatformEvent {};
 }  // namespace ladybyte::platform

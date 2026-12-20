@@ -9,19 +9,25 @@
 #include <functional>
 #include <map>
 
+/// Main-thread desktop hosting and scheduling.
 namespace ladybyte::application {
+  /// Owns a UI context for one externally owned window.
   class LB_APPLICATION_API WindowUiHost {
     public:
+      /// Borrow the live window for input and software presentation.
       explicit WindowUiHost(platform::Window&);
 
+      /// Return the platform lookup key.
       platform::WindowId id() const {
         return id_;
       }
 
+      /// Borrow the tree until host destruction.
       ui::Context& ui() {
         return ui_;
       }
 
+      /// @return True after presentation, false for a clean frame, or an error string.
       [[nodiscard]] core::Result<bool, std::string> renderIfNeeded();
 
     private:
@@ -35,15 +41,20 @@ namespace ladybyte::application {
       core::EventConnection connection_;
   };
 
+  /// Owns the platform manager, timers and window hosts.
   class LB_APPLICATION_API Application {
       using Clock = std::chrono::steady_clock;
 
     public:
-      // Main-thread one-shot callbacks run before the next due frame.
+      /// Queue a one-shot callback on the main thread.
+      /// @param delay Time relative to the steady clock now.
+      /// @param callback Owned callable. Empty callbacks are ignored.
       void scheduleAfter(std::chrono::milliseconds delay, std::function<void()> callback);
-      // The returned host expires when its window is closed during polling.
+      /// @param descriptor Creation options copied or consumed during the call.
+      /// @return Borrowed host until closure or application destruction, or an error string.
       [[nodiscard]] core::Result<WindowUiHost*, std::string> createWindow(
         const platform::WindowDescriptor& descriptor = {});
+      /// Poll and paint until quit or no windows remain. Returns wait or render errors.
       [[nodiscard]] core::Result<void, std::string> run();
 
     private:

@@ -9,20 +9,25 @@
 #include <string_view>
 #include <vector>
 
+/// Main-thread UTF-8 shaping and positioned glyph storage.
 namespace ladybyte::text {
+  /// Requested family, logical size and independent bold and italic flags.
   struct FontDescriptor {
       std::string family = "Sans";
       float size = 14;
       bool bold{}, italic{};
   };
+  /// Opaque process-local resolved face retained by glyph runs.
   struct FontFace;
 
+  /// Font-specific glyph and positioning with an absolute UTF-8 byte cluster.
   struct PositionedGlyph {
       std::uint32_t id;
       math::Vec2 offset{}, advance{};
       std::uint32_t cluster;  // Absolute UTF-8 byte offset, in visual glyph order.
   };
 
+  /// Visual run retaining the exact resolved face and baseline origin.
   struct GlyphRun {
       std::shared_ptr<const FontFace> font;
       float fontSize;
@@ -31,14 +36,23 @@ namespace ladybyte::text {
       bool rightToLeft;
   };
 
+  /// Logical dimensions and owned visual runs in drawing order.
   struct TextLayout {
       core::Size<float> size{};
       std::vector<GlyphRun> runs;
   };
 
+  /// Pango layout service with a shared font map.
   class LB_TEXT_API TextLayoutEngine {
     public:
       TextLayoutEngine();
+      /// Shape text and resolve fallback fonts.
+      /// @param utf8 Borrowed UTF-8 without embedded NULs.
+      /// @param font Requested face with positive finite size.
+      /// @param maxWidth Logical wrapping width. Negative means unconstrained.
+      /// @return Owned layout and retained font handles.
+      /// @throws std::invalid_argument for invalid text or size.
+      /// @throws std::runtime_error if a font cannot be resolved.
       TextLayout
       layout(std::string_view utf8, const FontDescriptor& font = {}, float maxWidth = -1) const;
 

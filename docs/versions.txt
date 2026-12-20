@@ -1,0 +1,1 @@
+# One published Git tag per line. Only include releases containing the docs target.

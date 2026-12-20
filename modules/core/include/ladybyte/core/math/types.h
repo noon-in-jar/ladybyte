@@ -3,6 +3,7 @@
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
 
+/// GLM vector, matrix and quaternion aliases. Unsuffixed aliases default to float.
 namespace ladybyte::math {
   template<typename T>
   using Vec2T = glm::vec<2, T>;

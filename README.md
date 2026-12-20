@@ -46,3 +46,15 @@ ctest --test-dir build-tests --output-on-failure
 Module tests link privately to `Catch2::Catch2WithMain` and register cases
 with `catch_discover_tests`. The platform and graphics tests use SDL3's dummy
 video driver and can run without a display.
+
+## Documentation
+
+The [documentation guide](docs/README.md) covers the Reference Manual, Cookbook,
+generated C++ API Reference, local preview and GitHub Pages deployment.
+
+```sh
+npm ci --prefix docs
+cmake -S docs -B build-docs
+cmake --build build-docs --target docs
+npm run preview --prefix docs
+```

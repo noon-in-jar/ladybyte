@@ -6,14 +6,18 @@
 #include <ladybyte/core/math/types.h>
 
 namespace ladybyte::core {
+  /// Axis-aligned rectangle with exclusive right and bottom edges.
+  /// @tparam T Coordinate scalar.
   template <typename T>
   struct Rect {
       T x{}, y{}, width{}, height{};
 
+      /// True unless both extents are positive.
       constexpr bool empty() const {
         return !(width > 0 && height > 0);
       }
 
+      /// Test point p including the top and left edges.
       constexpr bool contains(math::Vec2T<T> p) const {
         return containsAxis(x, width, p.x) && containsAxis(y, height, p.y);
       }

@@ -7,6 +7,7 @@
 namespace ladybyte::core {
   class EventDispatcher;
 
+  /// Move-only subscription. Destruction disconnects without owning the dispatcher.
   class LB_CORE_API EventConnection final {
     public:
       EventConnection() = default;
@@ -19,7 +20,9 @@ namespace ladybyte::core {
       EventConnection(EventConnection&& other) noexcept;
       EventConnection& operator=(EventConnection&& other) noexcept;
 
+      /// Stop future calls. Safe to repeat on the dispatcher thread.
       void disconnect() noexcept;
+      /// True while the subscription and dispatcher remain active.
       [[nodiscard]] bool isConnected() const noexcept;
 
     private:

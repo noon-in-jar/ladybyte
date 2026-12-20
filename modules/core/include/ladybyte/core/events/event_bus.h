@@ -11,21 +11,25 @@
 #include <utility>
 
 namespace ladybyte::core {
+  /// Dispatcher with a single-threaded FIFO queue of owned events.
   class LB_CORE_API EventBus final : public EventDispatcher {
     public:
-      // Transfer ownership when the concrete event type is known only at runtime.
+      /// Take ownership of a polymorphic event. Ignore null.
       void post(std::unique_ptr<Event> event);
 
+      /// Copy a concrete event. Throws std::invalid_argument on slicing.
       template <std::derived_from<Event> T>
       void post(const T& event) {
         enqueue(event);
       }
 
+      /// Move a concrete event. Throws std::invalid_argument on slicing.
       template <std::derived_from<Event> T>
       void post(T&& event) {
         enqueue(std::move(event));
       }
 
+      /// Drain the initial batch. Nested dispatch is ignored. Exceptions leave later events queued.
       void dispatch();
 
     private:

@@ -1,0 +1,121 @@
+html:root {
+  --lb-sans: system-ui, sans-serif;
+  --lb-mono: ui-monospace, Consolas, monospace;
+  --lb-bg: #ffffff;
+  --lb-text: #232938;
+  --lb-muted: #f5f6fa;
+  --lb-line: #dce0e9;
+  --lb-accent: #a62248;
+  --lb-keyword: #673caa;
+  --lb-string: #116651;
+  --lb-comment: #58667b;
+}
+html:root[data-theme="dark"] {
+  --lb-bg: #171922;
+  --lb-text: #e7eaf2;
+  --lb-muted: #222632;
+  --lb-line: #383e4f;
+  --lb-accent: #ff91ac;
+  --lb-keyword: #cfb3ff;
+  --lb-string: #72dfbd;
+  --lb-comment: #abb6ca;
+}
+html:root[data-theme] {
+  --ifm-color-primary: var(--lb-accent);
+  --ifm-link-color: var(--lb-accent);
+  --ifm-link-hover-color: var(--lb-accent);
+  --ifm-font-family-base: var(--lb-sans);
+  --ifm-font-family-monospace: var(--lb-mono);
+  --ifm-background-color: var(--lb-bg);
+  --ifm-navbar-background-color: var(--lb-bg);
+  --ifm-font-color-base: var(--lb-text);
+  --ifm-navbar-height: 60px;
+  --ifm-navbar-shadow: 0 1px var(--lb-line);
+  --ifm-table-border-color: var(--lb-line);
+  --ifm-table-stripe-background: var(--lb-muted);
+  --ifm-code-background: var(--lb-muted);
+  --ifm-footer-background-color: var(--lb-muted);
+  --ifm-footer-padding-vertical: 8px;
+  --primary-color: var(--lb-accent);
+  --link-color: var(--lb-accent);
+  --page-background-color: var(--lb-bg);
+  --page-foreground-color: var(--lb-text);
+  --separator-color: var(--lb-line);
+  --font-family: var(--lb-sans);
+  --font-family-monospace: var(--lb-mono);
+  --page-font-size: 16px;
+  --code-font-size: 14px;
+  --code-background: var(--lb-muted);
+  --fragment-background: var(--lb-muted);
+  --fragment-foreground: var(--lb-text);
+  --fragment-keyword: var(--lb-keyword);
+  --fragment-keywordtype: var(--lb-keyword);
+  --fragment-keywordflow: var(--lb-keyword);
+  --fragment-stringliteral: var(--lb-string);
+  --fragment-comment: var(--lb-comment);
+}
+#titlearea { display: none; }
+.lb-nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 8px 16px;
+  min-height: 60px;
+  box-sizing: border-box;
+  background: var(--lb-bg);
+  border-bottom: 1px solid var(--lb-line);
+  font: 500 16px/1.5 var(--lb-sans);
+}
+.lb-nav a { color: var(--lb-text); }
+.lb-nav a:hover, .lb-nav [aria-current] { color: var(--lb-accent); }
+.lb-nav .lb-search { margin-left: auto; }
+.lb-search, .lb-nav button, .lb-results button, .lb-results input {
+  font: 500 15px/1.5 var(--lb-sans);
+  color: var(--lb-text);
+  background: var(--lb-muted);
+  border: 1px solid var(--lb-line);
+  border-radius: 7px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.lb-search:hover, .lb-nav button:hover { border-color: var(--lb-accent); }
+dialog.lb-results {
+  width: min(90vw, 36rem);
+  margin: 10vh auto auto;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--lb-line);
+  background: var(--lb-bg);
+  color: var(--lb-text);
+}
+.lb-results::backdrop { background: #11182788; }
+.lb-results form { display: flex; gap: 8px; margin-bottom: 12px; }
+.lb-results input { min-width: 0; flex: 1; cursor: text; }
+.lb-results div { max-height: 58vh; overflow: auto; }
+.lb-results a { display: block; padding: 6px; overflow-wrap: anywhere; color: var(--lb-accent); }
+.lb-results a:hover { background: var(--lb-muted); }
+.footer, #nav-path li.footer { font: 14px/24px var(--lb-sans); color: var(--lb-comment); }
+#doc-content .contents { max-width: 72rem; margin-inline: auto; padding: 0 24px; }
+.markdown h1, #doc-content .title { font: 700 2rem/1.25 var(--lb-sans); }
+.markdown pre, div.fragment { background: var(--lb-muted); border: 1px solid var(--lb-line); border-radius: 8px; }
+.markdown pre code { color: var(--lb-text); font-size: 14px; }
+.token.keyword { color: var(--lb-keyword) !important; }
+.token.string { color: var(--lb-string) !important; }
+.token.comment { color: var(--lb-comment) !important; }
+@media (max-width: 720px) {
+  .lb-nav { gap: 6px 12px; font-size: 14px; }
+  #doc-content .contents { padding: 0 12px; }
+}
+#top .lb-nav { width: 100%; }
+#top .lb-nav a:not([aria-current]):not(:hover) { color: var(--lb-text); }
+#doc-content .title { overflow-wrap: anywhere; }
+html:root[data-theme] {
+  --side-nav-background: var(--lb-bg);
+  --header-background: var(--lb-bg);
+}
+.navbar a[href$="/api/"] svg { display: none; }
+@media (max-width: 720px) {
+  #doc-content .memname { white-space: normal; overflow-wrap: anywhere; }
+  #doc-content .memtitle { max-width: 100%; overflow-wrap: anywhere; }
+}

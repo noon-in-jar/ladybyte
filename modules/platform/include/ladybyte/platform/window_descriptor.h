@@ -8,6 +8,7 @@
 #include "window_rule.h"
 
 namespace ladybyte::platform {
+  /// Creation settings. Modal windows and popups require a live parent. Popups cannot be modal.
   struct WindowDescriptor {
       std::string title = "Ladybyte";
 

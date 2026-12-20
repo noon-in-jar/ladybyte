@@ -1,0 +1,22 @@
+# Reference Manual
+
+Choose [Application](./application/Application.md) for a desktop UI or
+[ContextManager](./platform/ContextManager.md) for your own event loop.
+The [Cookbook](../cookbook/index.md) walks through complete tasks.
+
+```mermaid
+flowchart LR
+  Application --> Platform
+  Platform --> Events
+  Application --> UI
+  UI --> Text
+  UI --> Canvas
+  Canvas --> DisplayList --> CairoRenderer --> Surface
+  Surface --> Window
+```
+
+Link the C++23 target `ladybyte::ladybyte` or the individual module targets.
+Examples assume `using namespace ladybyte;` and the matching umbrella header,
+such as `<ladybyte/platform.h>`. Use the main thread for window, UI, text and
+drawing operations. Look up exact signatures and event payloads in the
+[API Reference](api:platform).

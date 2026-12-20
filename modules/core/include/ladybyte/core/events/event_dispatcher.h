@@ -11,7 +11,7 @@
 #include <vector>
 
 namespace ladybyte::core {
-  // Synchronous delivery on the caller's thread, in subscription order.
+  /// Single-threaded, ordered delivery. Keep alive until publication completes.
   class LB_CORE_API EventDispatcher {
     public:
       EventDispatcher() = default;
@@ -22,7 +22,9 @@ namespace ladybyte::core {
       EventDispatcher(EventDispatcher&&) = delete;
       EventDispatcher& operator=(EventDispatcher&&) = delete;
 
-      // The listener must outlive its subscription.
+      /// @tparam T Event filter, including derived types.
+      /// @param listener Borrowed until disconnection.
+      /// @return Keep this connection alive to continue delivery.
       template <std::derived_from<Event> T = Event>
       [[nodiscard]] EventConnection subscribe(EventListener& listener) {
         return subscribe<T>([&listener](const T& event) {
@@ -30,6 +32,9 @@ namespace ladybyte::core {
         });
       }
 
+      /// @tparam T Event filter, including derived types.
+      /// @param listener Owned callback. Captured references must remain valid.
+      /// @return Keep this connection alive to continue delivery.
       template <std::derived_from<Event> T = Event>
       [[nodiscard]] EventConnection subscribe(
         std::type_identity_t<std::function<void(const T&)>> listener) {
@@ -44,6 +49,7 @@ namespace ladybyte::core {
         });
       }
 
+      /// Borrow event until all matching calls complete. Listener exceptions propagate.
       template <std::derived_from<Event> T = Event>
       void publish(const T& event) {
         publishEvent(event);
@@ -51,6 +57,7 @@ namespace ladybyte::core {
 
     private:
       EventConnection addListener(std::function<void(const Event&)> callback);
+      /// Borrow event until all matching calls complete. Listener exceptions propagate.
       void publishEvent(const Event& event);
       void removeDisconnected();
 
