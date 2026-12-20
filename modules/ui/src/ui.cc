@@ -1,4 +1,5 @@
 #include <ladybyte/ui.h>
+#include <ladybyte/ui/menu/menu_bar.h>
 
 #include <algorithm>
 #include <stdexcept>
@@ -361,6 +362,9 @@ namespace ladybyte::ui {
     for (auto slot : {&hover_, &focus_, &capture_}) {
       for (auto* p = *slot; p; p = p->parent_) {
         if (p == subtree) {
+          if (auto* bar = dynamic_cast<MenuBar*>(*slot)) {
+            bar->onEvent(Input{Action::Cancel});
+          }
           *slot = nullptr;
           break;
         }
@@ -406,6 +410,10 @@ namespace ladybyte::ui {
     layout();
     if (root_ && root_->visible_) {
       root_->paint(canvas);
+      // Popups extend beyond the bar and its ancestors' clipping rectangles.
+      if (auto* bar = dynamic_cast<MenuBar*>(focus_)) {
+        bar->paintPopups(canvas);
+      }
     }
     paintDirty_ = false;
   }
@@ -422,6 +430,23 @@ namespace ladybyte::ui {
     if (slot) {
       slot->onEvent(Input{enter});
     }
+  }
+
+  bool Context::shortcut(Element* node, const Input& e) {
+    if (!node || !node->visible_ || !node->enabled_) {
+      return false;
+    }
+    if (auto* bar = dynamic_cast<MenuBar*>(node)) {
+      return bar->shortcut(e);
+    }
+    if (auto* panel = dynamic_cast<Panel*>(node)) {
+      for (auto& child : panel->children_) {
+        if (shortcut(child.get(), e)) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   bool Context::dispatchEvent(const Input& e) {
@@ -447,9 +472,16 @@ namespace ladybyte::ui {
       }
       return false;
     }
+    if (e.action == Action::KeyDown && shortcut(root_.get(), e)) {
+      return true;
+    }
     Element* target = focus_;
     if (e.action == Action::Move || e.action == Action::Down || e.action == Action::Up) {
-      change(hover_, root_ ? root_->hit(e.position) : nullptr, Action::Leave, Action::Enter);
+      auto* bar = dynamic_cast<MenuBar*>(focus_);
+      auto* hit = bar && bar->containsPopup(e.position) ? bar
+        : root_                                         ? root_->hit(e.position)
+                                                        : nullptr;
+      change(hover_, hit, Action::Leave, Action::Enter);
       if (e.action == Action::Down) {
         change(focus_, hover_, Action::Blur, Action::Focus);
         capture_ = focus_;

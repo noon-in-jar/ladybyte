@@ -1,6 +1,7 @@
 # Toolbar
 
 Horizontal [Panel](Panel.md) with six units between children and a distinct toolbar theme. Add controls in display order.
+Use a [MenuBar](MenuBar.md) for drop-down commands and keyboard shortcuts.
 
 ## Example
 

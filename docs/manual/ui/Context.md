@@ -17,6 +17,8 @@ if (tree.needsRedraw()) tree.paint(canvas);
 
 ## Behavior and constraints
 
+[MenuBar](MenuBar.md) shortcuts work across the tree. Open menus receive pointer hits above the underlying widgets.
+
 Paint and dispatch run pending layout first. Resize in logical units. Use invalidatePaint to request another frame. Replacing the root transfers ownership and clears input targets. Recursive dispatch, removal and root replacement during input throw std::logic_error.
 
 [API Reference · ui::Context](api:ui::Context)

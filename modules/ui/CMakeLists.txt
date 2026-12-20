@@ -20,7 +20,13 @@ if(NOT TARGET ladybyte::text)
 endif()
 
 include(../graphics/Drawing.cmake)
-add_library(ladybyte-ui src/ui.cc)
+add_library(ladybyte-ui src/ui.cc
+    src/menu/menu_bar.cpp
+    src/menu/menu.cpp
+    src/menu/menu_item.cpp
+    src/menu/menu_popup.cpp
+    src/menu/menu_controller.cpp
+)
 add_library(ladybyte::ui ALIAS ladybyte-ui)
 
 target_sources(ladybyte-ui PUBLIC
@@ -28,6 +34,13 @@ target_sources(ladybyte-ui PUBLIC
     BASE_DIRS include
     FILES
     include/ladybyte/ui.h
+    include/ladybyte/ui/menu/menu_bar.h
+    include/ladybyte/ui/menu/menu.h
+    include/ladybyte/ui/menu/menu_item.h
+    include/ladybyte/ui/menu/menu_popup.h
+    include/ladybyte/ui/menu/menu_controller.h
+    include/ladybyte/ui/menu/menu_events.h
+    include/ladybyte/ui/menu/menu_item_type.h
 )
 
 set_target_properties(ladybyte-ui PROPERTIES

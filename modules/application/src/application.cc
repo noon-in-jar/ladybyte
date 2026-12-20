@@ -63,7 +63,11 @@ namespace ladybyte::application {
         ui::Input{dynamic_cast<const KeyPressEvent*>(key) ? Action::KeyDown : Action::KeyUp,
           {},
           key->keyCode,
-          key->repeat});
+          key->repeat,
+          {.ctrl = bool(key->modifiers & SDL_KMOD_CTRL),
+            .shift = bool(key->modifiers & SDL_KMOD_SHIFT),
+            .alt = bool(key->modifiers & SDL_KMOD_ALT),
+            .meta = bool(key->modifiers & SDL_KMOD_GUI)}});
     }
   }
 

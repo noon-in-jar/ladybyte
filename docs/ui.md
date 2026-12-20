@@ -48,6 +48,44 @@ bubbles through parents until consumed. A future game host can call
 `dispatchEvent` before gameplay and skip consumed input. Key values are
 layout key codes. Text entry and composition require separate events.
 
+## Menu bars
+
+Include `<ladybyte/ui/menu/menu_bar.h>` and add a bar to a vertical panel.
+The bar owns its menus and items. Keep the event connection alive.
+
+```cpp
+auto bar = std::make_unique<ui::MenuBar>();
+auto& view = bar->addMenu("View");
+auto& grid = view.addItem("Grid", ui::MenuItemType::Checkable);
+grid.setShortcut(ui::Shortcut{'g', {.ctrl = true}});
+auto connection = grid.invoked.subscribe<ui::MenuInvoked>(
+  [target = label.get()](const ui::MenuInvoked& event) {
+    target->setText(event.item.checked() ? "Grid on" : "Grid off");
+  });
+view.addSeparator();
+auto& zoom = view.addSubmenu("Zoom");
+zoom.addItem("100%", ui::MenuItemType::Radio).setChecked(true);
+zoom.addItem("200%", ui::MenuItemType::Radio);
+root->add(std::move(bar));
+```
+
+Click a title to open it, hover to switch menus or expand submenus, and click
+a command to invoke it. Escape, focus loss and outside clicks dismiss the menu.
+Popups draw above the tree. Keep menus short enough to fit the viewport.
+
+Clicks and shortcuts publish the same synchronous `MenuInvoked` event after
+updating checked state. Radio items in each menu form one group. Use
+`submenu.entry()->setEnabled(false)` to disable a whole submenu.
+Only normal, checkable and radio items accept shortcuts. Use
+`setShortcut(std::nullopt)` to clear one. The optional third field of
+`Shortcut` overrides the entire displayed key combination.
+
+On key down, the first enabled match in depth-first tree order takes
+precedence over focused input. Hidden and disabled ancestors exclude their
+descendants. Repeats are consumed without another invocation. Match the
+layout key and Ctrl, Shift, Alt and Meta flags exactly. The window host
+combines left and right modifiers and ignores lock keys.
+
 ## Layout and drawing
 
 Configure `Panel` with orientation and spacing. Child `Box` limits default

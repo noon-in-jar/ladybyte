@@ -1,0 +1,111 @@
+#include <ladybyte/ui/menu/menu_bar.h>
+#include <ladybyte/ui/menu/menu_popup.h>
+
+#include <algorithm>
+
+namespace ladybyte::ui {
+  Menu& MenuBar::addMenu(std::string title) {
+    menus_.push_back(std::unique_ptr<Menu>(new Menu(*this, std::move(title))));
+    invalidateLayout();
+    return *menus_.back();
+  }
+
+  Size MenuBar::measureContent(Size, text::TextLayoutEngine& engine) {
+    Size size{};
+    auto font = style().font;
+    for (auto& menu : menus_) {
+      menu->title_ = engine.layout(menu->label_, font);
+      menu->tab_.width = menu->title_.size.width + 20;
+      size.width += menu->tab_.width;
+      size.height = std::max(size.height, menu->title_.size.height);
+      MenuPopup::measure(*menu, engine, font);
+    }
+    return size;
+  }
+
+  void MenuBar::arrange(Rect r) {
+    // A root element receives the full viewport even when its content is shorter.
+    auto padding = style().padding;
+    float height = 0;
+    for (auto& menu : menus_) {
+      height = std::max(height, menu->title_.size.height);
+    }
+    r.height = std::min(r.height, height + padding.top + padding.bottom);
+    Element::arrange(r);
+    float x = content().x;
+    for (auto& menu : menus_) {
+      menu->tab_ = {x, r.y, menu->tab_.width, r.height};
+      x += menu->tab_.width;
+      MenuPopup::arrange(*menu, context_ ? context_->size_ : Size{r.width, r.height});
+    }
+  }
+
+  void MenuBar::paint(graphics::Canvas& c) const {
+    Element::paint(c);
+    c.save();
+    c.clipRect(bounds_);
+    auto theme = context_ ? context_->theme_ : Theme{};
+    for (auto& menu : menus_) {
+      auto r = menu->tab_;
+      if (!controller_.open_.empty() && controller_.open_.front() == menu.get()) {
+        c.drawRect(r, {theme.pressed});
+      } else if (controller_.tab_ == menu.get()) {
+        c.drawRect(r, {theme.hover});
+      }
+      c.drawText(menu->title_,
+        {r.x + 10, r.y + (r.height - menu->title_.size.height) / 2},
+        style().foreground);
+    }
+    c.restore();
+  }
+
+  void MenuBar::paintPopups(graphics::Canvas& c) const {
+    for (auto* menu : controller_.open_) {
+      MenuPopup::paint(*menu, c, context_->theme_, controller_.hover_);
+    }
+  }
+
+  bool MenuBar::containsPopup(Vec2 p) const {
+    return std::ranges::any_of(controller_.open_, [p](auto* m) {
+      return m->popup_.contains(p);
+    });
+  }
+
+  bool MenuBar::shortcut(const Input& e) {
+    for (auto& menu : menus_) {
+      if (auto* item = controller_.shortcut(*menu, e)) {
+        if (!e.repeat) {
+          controller_.invoke(*item);
+        }
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool MenuBar::onEvent(const Input& e) {
+    switch (e.action) {
+      case Action::Down:
+      case Action::Up:
+      case Action::Move:
+        return controller_.pointer(*this, e);
+      case Action::Leave:
+        controller_.hover_ = nullptr;
+        controller_.tab_ = nullptr;
+        invalidatePaint();
+        return false;
+      case Action::KeyDown:
+        if (e.key != 27 || controller_.open_.empty()) {
+          return false;
+        }
+        [[fallthrough]];
+      case Action::Cancel:
+      case Action::Blur:
+        controller_.close();
+        invalidatePaint();
+        return true;
+      default:
+        return false;
+    }
+  }
+}  // namespace ladybyte::ui

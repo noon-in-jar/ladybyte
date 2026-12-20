@@ -13,8 +13,8 @@ namespace ladybyte::ui {
   using Insets = core::Insets<float>;
   using Rect = core::Rect<float>;
   using Size = core::Size<float>;
-  using math::Vec2;
   using graphics::Color;
+  using math::Vec2;
   /// Main axis of a panel.
   enum class Orientation {
     Horizontal,
@@ -88,19 +88,30 @@ namespace ladybyte::ui {
     KeyUp
   };
 
+  struct Modifiers {
+      bool ctrl{}, shift{}, alt{}, meta{};
+      bool operator==(const Modifiers&) const = default;
+  };
+
   /// Logical pointer position or layout key and repeat flag.
   struct Input : core::Event {
-      explicit Input(Action action, Vec2 position = {}, std::uint32_t key = 0, bool repeat = false)
+      explicit Input(Action action,
+        Vec2 position = {},
+        std::uint32_t key = 0,
+        bool repeat = false,
+        Modifiers modifiers = {})
         : action(action),
           position(position),
           key(key),
-          repeat(repeat) {
+          repeat(repeat),
+          modifiers(modifiers) {
       }
 
       Action action;
       Vec2 position;
       std::uint32_t key;
       bool repeat;
+      Modifiers modifiers;
   };
 
   /// Synchronous button activation.
@@ -192,6 +203,8 @@ namespace ladybyte::ui {
 
   /// Owns and arranges children along one axis.
   class LB_UI_API Panel : public Element {
+      friend class Context;
+
     public:
       /// Choose stacking direction and spacing between visible children.
       explicit Panel(Orientation orientation = Orientation::Vertical, float spacing = 0);
@@ -310,6 +323,8 @@ namespace ladybyte::ui {
       }
 
     private:
+      friend class MenuBar;
+      bool shortcut(Element*, const Input&);
       void forget(Element*);
       void change(Element*&, Element*, Action, Action);
       void checkMutation() const;

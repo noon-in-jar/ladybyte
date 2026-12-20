@@ -1,4 +1,5 @@
 #include <ladybyte/application.h>
+#include <ladybyte/ui/menu/menu_bar.h>
 
 #include <SDL3/SDL.h>
 
@@ -63,4 +64,29 @@ TEST_CASE("Idle loop wakes for a scheduled callback and closes the last window")
   });
   REQUIRE(app.run().has_value());
   CHECK(fired);
+}
+
+TEST_CASE("Window host forwards menu modifiers without lock keys") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto created = app.createWindow();
+  REQUIRE(created.has_value());
+  auto bar = std::make_unique<ui::MenuBar>();
+  auto& item = bar->addMenu("File").addItem("Open");
+  item.setShortcut(ui::Shortcut{'o', {.ctrl = true, .shift = true}});
+  int count = 0;
+  auto connection = item.invoked.subscribe<ui::MenuInvoked>([&](auto&) {
+    ++count;
+  });
+  (*created)->ui().setRoot(std::move(bar));
+  SDL_Event event{};
+  event.type = SDL_EVENT_KEY_DOWN;
+  event.key.windowID = static_cast<SDL_WindowID>((*created)->id().value);
+  event.key.key = SDLK_O;
+  event.key.mod = SDL_KMOD_RCTRL | SDL_KMOD_LSHIFT | SDL_KMOD_CAPS;
+  REQUIRE(SDL_PushEvent(&event));
+  event.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run().has_value());
+  CHECK(count == 1);
 }

@@ -1,4 +1,5 @@
 #include <ladybyte/ui.h>
+#include <ladybyte/ui/menu/menu_bar.h>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
@@ -113,4 +114,122 @@ TEST_CASE("Rejecting a cycle leaves the owning pointer intact") {
   CHECK_THROWS_AS(nested->add(std::move(root)), std::invalid_argument);
   REQUIRE(root);
   CHECK(nested->parent() == root.get());
+}
+
+TEST_CASE("Popup clicks and shortcuts publish the same post-toggle menu event") {
+  using namespace ui;
+  Context tree;
+  auto root = std::make_unique<Panel>();
+  auto bar = std::make_unique<MenuBar>();
+  auto& view = bar->addMenu("View");
+  auto& grid = view.addItem("Grid", MenuItemType::Checkable);
+  grid.setShortcut(Shortcut{'g', {.ctrl = true}});
+  std::vector<bool> states;
+  auto connection = grid.invoked.subscribe<MenuInvoked>([&](const MenuInvoked& event) {
+    CHECK(&event.item == &grid);
+    states.push_back(event.item.checked());
+  });
+  auto& top = root->add(std::move(bar));
+  auto& body = root->add(std::make_unique<Button>("Behind"));
+  body.setBox({.expand = true});
+  tree.resize({480, 300});
+  tree.setRoot(std::move(root));
+  tree.layout();
+  auto click = [&](float y) {
+    CHECK(tree.dispatchEvent(Input{Action::Down, {16, y}}));
+    CHECK(tree.dispatchEvent(Input{Action::Up, {16, y}}));
+  };
+  float row = top.bounds().height + 8;
+  click(8);
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  tree.paint(canvas);
+  click(row);
+  CHECK(states == std::vector<bool>{true});
+  CHECK(tree.needsRedraw());
+  click(row);
+  REQUIRE(body.state().focused);
+  CHECK_FALSE(tree.dispatchEvent(Input{Action::KeyDown, {}, 'g'}));
+  CHECK_FALSE(
+    tree.dispatchEvent(Input{Action::KeyDown, {}, 'g', false, {.ctrl = true, .shift = true}}));
+  Input key{Action::KeyDown, {}, 'g', false, {.ctrl = true}};
+  REQUIRE(tree.dispatchEvent(key));
+  CHECK(tree.dispatchEvent(Input{Action::KeyDown, {}, 'g', true, {.ctrl = true}}));
+  CHECK(states == std::vector<bool>{true, false});
+  click(8);
+  REQUIRE(tree.dispatchEvent(Input{Action::KeyDown, {}, 27}));
+  click(row);
+  CHECK(body.state().focused);
+  grid.setEnabled(false);
+  CHECK_FALSE(tree.dispatchEvent(key));
+  click(8);
+  click(row);
+  CHECK(states.size() == 2);
+}
+
+TEST_CASE("Nested menus respect disabled ancestors, cancellation and radio groups") {
+  using namespace ui;
+  Context tree;
+  auto root = std::make_unique<Panel>();
+  auto bar = std::make_unique<MenuBar>();
+  auto& file = bar->addMenu("File");
+  auto& mode = file.addSubmenu("Mode");
+  file.addSeparator();
+  auto& a = mode.addItem("A", MenuItemType::Radio);
+  auto& b = mode.addItem("B", MenuItemType::Radio);
+  b.setShortcut(Shortcut{'b'});
+  CHECK_THROWS_AS(mode.entry()->setShortcut(Shortcut{'m'}), std::invalid_argument);
+  CHECK_THROWS_AS(file.addItem("Open").setChecked(true), std::logic_error);
+  auto& top = root->add(std::move(bar));
+  auto* panel = root.get();
+  tree.resize({500, 300});
+  tree.setRoot(std::move(root));
+  Input key{Action::KeyDown, {}, 'b'};
+  CHECK(tree.dispatchEvent(key));
+  CHECK(b.checked());
+  float y = top.bounds().height + 8;
+  for (auto action : {Action::Down, Action::Up}) {
+    tree.dispatchEvent(Input{action, {16, 8}});
+  }
+  REQUIRE(tree.dispatchEvent(Input{Action::Move, {16, y}}));
+  for (auto action : {Action::Down, Action::Up}) {
+    tree.dispatchEvent(Input{action, {170, y}});
+  }
+  CHECK(a.checked());
+  CHECK_FALSE(b.checked());
+  mode.entry()->setEnabled(false);
+  CHECK_FALSE(tree.dispatchEvent(key));
+  mode.entry()->setEnabled(true);
+  panel->setVisible(false);
+  CHECK_FALSE(tree.dispatchEvent(key));
+  panel->setVisible(true);
+  panel->setEnabled(false);
+  CHECK_FALSE(tree.dispatchEvent(key));
+  panel->setEnabled(true);
+  tree.dispatchEvent(Input{Action::Down, {16, 8}});
+  tree.dispatchEvent(Input{Action::Cancel});
+  CHECK_FALSE(tree.dispatchEvent(Input{Action::Down, {16, y}}));
+  auto detached = panel->remove(top);
+  CHECK_FALSE(tree.dispatchEvent(key));
+}
+
+TEST_CASE("A root menu bar leaves space below its titles for commands") {
+  using namespace ui;
+  Context tree;
+  auto bar = std::make_unique<MenuBar>();
+  auto& open = bar->addMenu("File").addItem("Open");
+  int calls = 0;
+  auto connection = open.invoked.subscribe<MenuInvoked>([&](const auto&) {
+    ++calls;
+  });
+  auto* top = bar.get();
+  tree.resize({400, 300});
+  tree.setRoot(std::move(bar));
+  tree.layout();
+  REQUIRE(top->bounds().height < 100);
+  for (float y : {8.f, top->bounds().height + 8}) {
+    tree.dispatchEvent(Input{Action::Down, {16, y}});
+    tree.dispatchEvent(Input{Action::Up, {16, y}});
+  }
+  CHECK(calls == 1);
 }
