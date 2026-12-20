@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/core/geometry.h>
+#include <ladybyte/core/math/types.h>
 #include <ladybyte/text/export.h>
 
 #include <cstdint>
@@ -18,20 +19,20 @@ namespace ladybyte::text {
 
   struct PositionedGlyph {
       std::uint32_t id;
-      core::Vec2 offset, advance;
+      math::Vec2 offset{}, advance{};
       std::uint32_t cluster;  // Absolute UTF-8 byte offset, in visual glyph order.
   };
 
   struct GlyphRun {
       std::shared_ptr<const FontFace> font;
       float fontSize;
-      core::Vec2 origin;  // Baseline relative to layout top left.
+      math::Vec2 origin{};  // Baseline relative to layout top left.
       std::vector<PositionedGlyph> glyphs;
       bool rightToLeft;
   };
 
   struct TextLayout {
-      core::Size size{};
+      core::Size<float> size{};
       std::vector<GlyphRun> runs;
   };
 

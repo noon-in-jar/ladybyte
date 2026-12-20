@@ -384,7 +384,7 @@ namespace ladybyte::ui {
   }
 
   void Context::resize(Size size) {
-    if (size.width == size_.width && size.height == size_.height) {
+    if (size == size_) {
       return;
     }
     size_ = size;

@@ -1,5 +1,7 @@
 #pragma once
 #include <ladybyte/core/events/event_dispatcher.h>
+#include <ladybyte/core/geometry.h>
+#include <ladybyte/core/math/types.h>
 #include <ladybyte/graphics/canvas.h>
 #include <ladybyte/ui/export.h>
 
@@ -7,10 +9,10 @@
 #include <optional>
 
 namespace ladybyte::ui {
-  using core::Insets;
-  using core::Rect;
-  using core::Size;
-  using core::Vec2;
+  using Insets = core::Insets<float>;
+  using Rect = core::Rect<float>;
+  using Size = core::Size<float>;
+  using math::Vec2;
   using graphics::Color;
   enum class Orientation {
     Horizontal,

@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <limits>
+#include <numbers>
 
 namespace ladybyte::graphics {
   namespace {
@@ -106,6 +107,18 @@ namespace ladybyte::graphics {
 }  // namespace ladybyte::graphics
 
 namespace ladybyte::graphics {
+  TEST_CASE_METHOD(WindowFixture, "Cairo applies scale, rotation and translation in order") {
+    Surface surface(*manager.getContext()->getWindow(id));
+    DisplayList list;
+    Canvas canvas(list);
+    canvas.transform({{20, 10}, std::numbers::pi_v<float> / 2, {2, 3}});
+    canvas.drawRect({0, 0, 5, 2}, {{255, 0, 0}});
+    REQUIRE(CairoRenderer{}.render(list, surface, 1).has_value());
+    checkPixel(15, 18, {255, 0, 0});
+    checkPixel(12, 18, {255, 255, 255});
+    checkPixel(15, 21, {255, 255, 255});
+  }
+
   TEST_CASE_METHOD(WindowFixture, "Cairo replays retained text and scaled clipped shapes") {
     Surface surface(*manager.getContext()->getWindow(id));
     DisplayList list;

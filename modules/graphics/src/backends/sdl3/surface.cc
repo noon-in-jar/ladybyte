@@ -62,8 +62,7 @@ namespace ladybyte::graphics {
 
   core::Result<void, Error> Surface::fillRect(Rect rect, Color color) {
     constexpr int limit = std::numeric_limits<int>::max();
-    if (rect.width <= 0 || rect.height <= 0 || rect.x > limit - rect.width
-      || rect.y > limit - rect.height) {
+    if (rect.empty() || rect.x > limit - rect.width || rect.y > limit - rect.height) {
       return std::unexpected(Error{ErrorCode::InvalidRectangle,
         "Rectangle dimensions must be positive and edges must fit in an int."});
     }
@@ -89,7 +88,7 @@ namespace ladybyte::graphics {
       return std::unexpected(target.error());
     }
     auto* surface = target->surface;
-    if (size.width != surface->w || size.height != surface->h) {
+    if (size != Size{surface->w, surface->h}) {
       return std::unexpected(
         Error{ErrorCode::SurfaceUnavailable, "Surface resized during drawing"});
     }

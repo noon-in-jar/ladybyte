@@ -28,9 +28,9 @@ namespace ladybyte::graphics {
           cairo_translate(cr, t.offset.x, t.offset.y);
         }
 
-        void operator()(Transform t) const {
-          auto m = t.matrix;
-          cairo_matrix_t matrix{m.xx, m.yx, m.xy, m.yy, m.x0, m.y0};
+        void operator()(const Transform& t) const {
+          const auto& m = t.matrix;
+          cairo_matrix_t matrix{m[0][0], m[0][1], m[1][0], m[1][1], m[2][0], m[2][1]};
           cairo_transform(cr, &matrix);
         }
 

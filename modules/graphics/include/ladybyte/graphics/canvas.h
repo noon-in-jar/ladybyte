@@ -1,4 +1,6 @@
 #pragma once
+#include <ladybyte/core/geometry.h>
+#include <ladybyte/core/math/types.h>
 #include <ladybyte/text.h>
 
 #include <span>
@@ -25,26 +27,26 @@ namespace ladybyte::graphics {
   struct Restore {};
 
   struct Translate {
-      core::Vec2 offset;
+      math::Vec2 offset{};
   };
 
   struct Transform {
-      core::Transform2D matrix;
+      math::Mat3 matrix{1};
   };
 
   struct ClipRect {
-      core::Rect rect;
+      core::Rect<float> rect;
   };
 
   struct DrawRect {
-      core::Rect rect;
+      core::Rect<float> rect;
       Paint paint;
       float radius = 0;
   };
 
   struct DrawGlyphRun {
       text::GlyphRun run;
-      core::Vec2 position;
+      math::Vec2 position{};
       Color color;
   };
 
@@ -84,27 +86,27 @@ namespace ladybyte::graphics {
         record(Restore{});
       }
 
-      void translate(core::Vec2 offset) {
+      void translate(math::Vec2 offset) {
         record(Translate{offset});
       }
 
-      void transform(core::Transform2D matrix) {
-        record(Transform{matrix});
+      void transform(core::Transform2D transform) {
+        record(Transform{transform.matrix()});
       }
 
-      void clipRect(core::Rect rect) {
+      void clipRect(core::Rect<float> rect) {
         record(ClipRect{rect});
       }
 
-      void drawRect(core::Rect rect, Paint paint) {
+      void drawRect(core::Rect<float> rect, Paint paint) {
         record(DrawRect{rect, paint});
       }
 
-      void drawRoundedRect(core::Rect rect, float radius, Paint paint) {
+      void drawRoundedRect(core::Rect<float> rect, float radius, Paint paint) {
         record(DrawRect{rect, paint, radius});
       }
 
-      void drawText(const text::TextLayout& layout, core::Vec2 position, Color color) {
+      void drawText(const text::TextLayout& layout, math::Vec2 position, Color color) {
         for (auto& run : layout.runs) {
           record(DrawGlyphRun{run, position, color});
         }

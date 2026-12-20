@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/application/export.h>
+#include <ladybyte/core/math/types.h>
 #include <ladybyte/graphics.h>
 #include <ladybyte/platform.h>
 #include <ladybyte/ui.h>
@@ -30,7 +31,7 @@ namespace ladybyte::application {
       graphics::Surface surface_;
       ui::Context ui_;
       float scale_ = 1;
-      core::Vec2 toLogical_{1, 1};
+      math::Vec2 toLogical_{1, 1};
       core::EventConnection connection_;
   };
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ladybyte/core/geometry.h>
 #include <ladybyte/core/result.h>
 #include <ladybyte/graphics/canvas.h>
 #include <ladybyte/graphics/export.h>
@@ -10,13 +11,8 @@
 
 namespace ladybyte::graphics {
 
-  struct Size {
-      int width{}, height{};
-  };
-
-  struct Rect {
-      int x{}, y{}, width{}, height{};
-  };
+  using Size = core::Size<int>;
+  using Rect = core::Rect<int>;
 
   enum class ErrorCode {
     WindowNotFound,
