@@ -3,7 +3,7 @@ OUTPUT_DIRECTORY = static
 HTML_OUTPUT = api
 GENERATE_TAGFILE = "@CMAKE_CURRENT_BINARY_DIR@/ladybyte.tag"
 INPUT = ../modules/core/include ../modules/platform/include ../modules/application/include \
-        ../modules/css/include ../modules/text/include ../modules/graphics/include ../modules/ui/include
+        ../modules/css/include ../modules/text/include ../modules/graphics/include ../modules/ui/include ../modules/lbx/include
 RECURSIVE = YES
 INPUT += ../modules/application/src/application.cc ../modules/core/src/events \
          ../modules/platform/src/context_manager.cc ../modules/ui/src/element.cc ../modules/ui/src/panel.cc ../modules/ui/src/context.cc ../modules/text/src/text.cc

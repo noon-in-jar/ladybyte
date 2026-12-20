@@ -194,6 +194,162 @@ namespace ladybyte::ui::declarative {
       }
 
     public:
+      /// Bind text to a shared string or numeric value.
+      template <class V>
+      Builder&& bindText(State<V> source) && {
+        return std::move(*this).bindText(std::move(source), [](const V& value) {
+          if constexpr (std::constructible_from<std::string, const V&>) {
+            return std::string(value);
+          } else {
+            return std::to_string(value);
+          }
+        });
+      }
+
+      /// Bind text to a copyable formatter which reads reactive state.
+      template <std::invocable F>
+      Builder&& bindText(F read) && {
+        return std::move(*this).template bind<&ui::Element::setText>(
+          [read = std::move(read)] {
+            return std::string(read());
+          },
+          std::string{});
+      }
+
+      /// Bind visibility to shared state without rebuilding children.
+      Builder&& bindVisible(State<bool> source) && {
+        return std::move(*this).template bind<&ui::Element::setVisible>(
+          [source] {
+            return source.get();
+          },
+          true);
+      }
+
+      /// Bind enabled state to shared state without rebuilding children.
+      Builder&& bindEnabled(State<bool> source) && {
+        return std::move(*this).template bind<&ui::Element::setEnabled>(
+          [source] {
+            return source.get();
+          },
+          true);
+      }
+
+      /// Append whitespace-separated stylesheet classes.
+      Builder&& classes(std::string_view names) && {
+        constexpr std::string_view whitespace = " \t\n\r\f";
+        auto i = names.find_first_not_of(whitespace);
+        while (i != names.npos) {
+          auto end = names.find_first_of(whitespace, i);
+          classes_.emplace_back(names.substr(i, end - i));
+          i = names.find_first_not_of(whitespace, end);
+        }
+        return std::move(*this);
+      }
+
+      /// Subscribe to clicks with either an event callback or a nullary action.
+      template <class F>
+      Builder&& onClick(F callback) && {
+        if constexpr (std::invocable<F&, const ui::Clicked&>) {
+          return std::move(*this).template on<ui::Clicked>(std::move(callback));
+        } else {
+          return std::move(*this).template on<ui::Clicked>(
+            [callback = std::move(callback)](const ui::Clicked&) mutable {
+              callback();
+            });
+        }
+      }
+
+      /// Set the checked state silently.
+      Builder&& checked(bool value) &&
+        requires std::derived_from<T, ui::Toggle>
+      {
+        return std::move(*this).template property<&ui::Toggle::setChecked>(value, false);
+      }
+
+      /// Bind the checked state to a shared boolean.
+      Builder&& bindChecked(State<bool> value) &&
+        requires std::derived_from<T, ui::Toggle>
+      {
+        return std::move(*this).template bind<&ui::Toggle::setChecked>(
+          [value] {
+            return value.get();
+          },
+          false);
+      }
+
+      /// Select a sibling-local radio group before setting its checked state.
+      Builder&& group(std::string name) &&
+        requires std::same_as<T, ui::RadioButton>
+      {
+        return configureFirst<&T::setGroup>(std::move(name), std::string{});
+      }
+
+      /// Set numeric bounds before applying a value.
+      Builder&& range(ui::Range limits) &&
+        requires std::derived_from<T, ui::RangeControl>
+      {
+        return configureFirst<static_cast<void (ui::RangeControl::*)(ui::Range)>(
+          &ui::RangeControl::setRange)>(limits, ui::Range{});
+      }
+
+      /// Set a numeric value silently.
+      Builder&& value(double number) &&
+        requires std::derived_from<T, ui::RangeControl>
+      {
+        return std::move(*this).template property<&ui::RangeControl::setValue>(number, 0.);
+      }
+
+      /// Refresh a numeric control when the shared number changes.
+      template <class V>
+      Builder&& bindValue(State<V> number) &&
+        requires std::derived_from<T, ui::RangeControl>
+      {
+        return std::move(*this).template bind<&ui::RangeControl::setValue>(
+          [number] {
+            return double(number.get());
+          },
+          0.);
+      }
+
+      /// Install owned choices before selecting an index.
+      Builder&& items(std::vector<std::string> labels) &&
+        requires std::same_as<T, ui::ComboBox>
+      {
+        return configureFirst<&T::setItems>(std::move(labels), std::vector<std::string>{});
+      }
+
+      /// Select an item or clear selection with -1.
+      Builder&& selectedIndex(int index) &&
+        requires std::same_as<T, ui::ComboBox>
+      {
+        return std::move(*this).template property<&T::setSelectedIndex>(index, -1);
+      }
+
+      /// Bind the selected index. The model must provide a valid index or -1.
+      Builder&& bindSelectedIndex(State<int> index) &&
+        requires std::same_as<T, ui::ComboBox>
+      {
+        return std::move(*this).template bind<&T::setSelectedIndex>(
+          [index] {
+            return index.get();
+          },
+          -1);
+      }
+
+      /// Choose horizontal or vertical rule placement.
+      Builder&& orientation(Orientation axis) &&
+        requires std::same_as<T, ui::Separator>
+      {
+        return std::move(*this).template property<&T::setOrientation>(axis,
+          Orientation::Horizontal);
+      }
+
+      /// Subscribe to this control's typed user-change event.
+      template <class F>
+      Builder&& onChange(F callback) && {
+        return std::move(*this).template on<typename T::ChangeEvent>(std::move(callback));
+      }
+
       /// Replace text on change.
       Builder&& text(std::string_view value) && {
         return std::move(*this).template property<&ui::Element::setText>(std::string(value),
@@ -266,6 +422,14 @@ namespace ladybyte::ui::declarative {
       }
 
     private:
+      // Establish constraints before dependent values, regardless of call order.
+      template <auto Setter, class V>
+      Builder&& configureFirst(V value, V fallback) {
+        std::move(*this).template property<Setter>(std::move(value), std::move(fallback));
+        std::rotate(properties_.begin(), properties_.end() - 1, properties_.end());
+        return std::move(*this);
+      }
+
       void append(std::vector<Description> group) {
         for (auto& child : group) {
           append(std::move(child));
@@ -277,23 +441,46 @@ namespace ladybyte::ui::declarative {
       }
   };
 
-  /// Evaluate the child factory only if selected.
-  inline std::vector<Description> If(bool condition, auto&& make) {
-    std::vector<Description> result;
-    if (condition) {
-      result.emplace_back(make());
+  namespace detail {
+    inline void collect(std::vector<Description>& out, Description child) {
+      out.push_back(std::move(child));
     }
+
+    inline void collect(std::vector<Description>& out, std::vector<Description> children) {
+      for (auto& child : children) {
+        out.push_back(std::move(child));
+      }
+    }
+  }  // namespace detail
+
+  /// Flatten descriptions into an ordered sibling group without creating a widget.
+  inline std::vector<Description> Fragment(auto&&... children) {
+    std::vector<Description> result;
+    (detail::collect(result, std::forward<decltype(children)>(children)), ...);
     return result;
   }
 
-  /// Materialize one child per item in iteration order.
+  /// Evaluate the child factory only if selected.
+  inline std::vector<Description> If(bool condition, auto&& make) {
+    if (condition) {
+      return Fragment(make());
+    }
+    return {};
+  }
+
+  /// Evaluate exactly one factory. Either can return a fragment.
+  inline std::vector<Description> IfElse(bool condition, auto&& yes, auto&& no) {
+    return condition ? Fragment(yes()) : Fragment(no());
+  }
+
+  /// Materialize children in iteration order.
   inline std::vector<Description> ForEach(auto&& items, auto&& make) {
     std::vector<Description> result;
     if constexpr (std::ranges::sized_range<decltype(items)>) {
       result.reserve(std::ranges::size(items));
     }
     for (auto&& item : items) {
-      result.emplace_back(make(item));
+      detail::collect(result, make(item));
     }
     return result;
   }
@@ -324,9 +511,69 @@ namespace ladybyte::ui::declarative {
     return Label().text(text);
   }
 
+  /// Describe a button without installing a text property.
+  inline auto Button() {
+    return Element<ui::Button>();
+  }
+
   /// Describe a button with managed text.
   inline auto Button(std::string_view text) {
     return Element<ui::Button>().text(text);
+  }
+
+  /// Describe a native CheckBox.
+  inline auto CheckBox() {
+    return Element<ui::CheckBox>();
+  }
+
+  /// Describe a CheckBox with a managed caption.
+  inline auto CheckBox(std::string_view text) {
+    return CheckBox().text(text);
+  }
+
+  /// Describe a native RadioButton.
+  inline auto RadioButton() {
+    return Element<ui::RadioButton>();
+  }
+
+  /// Describe a RadioButton with a managed caption.
+  inline auto RadioButton(std::string_view text) {
+    return RadioButton().text(text);
+  }
+
+  /// Describe a native Switch.
+  inline auto Switch() {
+    return Element<ui::Switch>();
+  }
+
+  /// Describe a Switch with a managed caption.
+  inline auto Switch(std::string_view text) {
+    return Switch().text(text);
+  }
+
+  /// Describe a native Slider.
+  inline auto Slider() {
+    return Element<ui::Slider>();
+  }
+
+  /// Describe a native SpinBox.
+  inline auto SpinBox() {
+    return Element<ui::SpinBox>();
+  }
+
+  /// Describe a native ComboBox.
+  inline auto ComboBox() {
+    return Element<ui::ComboBox>();
+  }
+
+  /// Describe a native ProgressBar.
+  inline auto ProgressBar() {
+    return Element<ui::ProgressBar>();
+  }
+
+  /// Describe a layout separator. The zero-argument overload is a menu item.
+  inline auto Separator(Orientation axis) {
+    return Element<ui::Separator>().orientation(axis);
   }
 
   namespace detail {

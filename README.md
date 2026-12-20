@@ -27,6 +27,7 @@ You can also link individual modules.
 - [Graphics](modules/graphics/README.md) provides `ladybyte::graphics` for SDL3 window surfaces.
 - [Text](docs/ui.md) provides `ladybyte::text` for UTF-8 layout.
 - [UI](docs/ui.md) provides `ladybyte::ui` for window-independent widgets.
+- [LBX](modules/lbx/README.md) provides the optional C++23 markup compiler `lbxc`.
 - [Application](docs/ui.md) provides `ladybyte::application` for event-driven windows.
 
 The aggregate build needs pkg-config and development packages for PangoCairo

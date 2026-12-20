@@ -89,6 +89,8 @@ namespace ladybyte::ui {
           style.radius = length(value);
         } else if (key == "border-width") {
           style.borderWidth = length(value);
+        } else if (key == "gap") {
+          style.gap = length(value);
         } else if (key == "padding") {
           style.padding = edges(value);
         } else if (key == "margin") {
@@ -131,6 +133,9 @@ namespace ladybyte::ui {
     }
     if (borderWidth) {
       s.borderWidth = *borderWidth;
+    }
+    if (gap) {
+      s.gap = *gap;
     }
     if (padding) {
       s.padding = *padding;
@@ -184,7 +189,15 @@ namespace ladybyte::ui {
       {"panel", Type::Panel},
       {"toolbar", Type::Toolbar},
       {"label", Type::Label},
-      {"button", Type::Button}};
+      {"button", Type::Button},
+      {"checkbox", Type::CheckBox},
+      {"radiobutton", Type::RadioButton},
+      {"switch", Type::Switch},
+      {"slider", Type::Slider},
+      {"spinbox", Type::SpinBox},
+      {"combobox", Type::ComboBox},
+      {"progressbar", Type::ProgressBar},
+      {"separator", Type::Separator}};
     NamedRules classes, ids;
     decltype(styles_) next;
     // Apply universal selectors before type selectors regardless of source order.

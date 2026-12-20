@@ -93,6 +93,7 @@ namespace ladybyte::ui {
 
     private:
       friend class MenuBar;
+      friend class ComboBox;
       bool shortcut(Element*, const Input&);
       void forget(Element*);
       void change(Element*&, Element*, Action, Action);

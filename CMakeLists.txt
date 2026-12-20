@@ -30,6 +30,14 @@ add_subdirectory(modules/graphics)
 add_subdirectory(modules/ui)
 add_subdirectory(modules/application)
 
+option(LADYBYTE_BUILD_LBX "Build the optional Ladybyte XML compiler" OFF)
+if(LADYBYTE_BUILD_LBX)
+    add_subdirectory(modules/lbx)
+    if(PROJECT_IS_TOP_LEVEL)
+        add_subdirectory(examples/lbx_desktop)
+    endif()
+endif()
+
 # --- Aggregate target ---
 add_library(ladybyte INTERFACE)
 add_library(ladybyte::ladybyte ALIAS ladybyte)

@@ -18,6 +18,8 @@ void show(ui::Context& context) {
 
 ## Building descriptions
 
+See [form controls](Controls.md) for numeric values, choices, bindings and change events.
+
 A [Description](api:ui::declarative::Description) is a move-only recipe.
 Factories return a typed [Builder](api:ui::declarative::Builder). Chain
 its setters on temporaries or move a named builder into the next call.

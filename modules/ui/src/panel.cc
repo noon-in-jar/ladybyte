@@ -120,6 +120,7 @@ namespace ladybyte::ui {
 
   Size Panel::measureContent(Size max, text::TextLayoutEngine& text) {
     Axes axes{orientation_};
+    const float spacing = style().gap.value_or(spacing_);
     auto heading = Element::measureContent(max, text);
     Size total{};
     bool first = true;
@@ -129,7 +130,7 @@ namespace ladybyte::ui {
       }
       auto margin = child->style().margin.value_or(child->box_.margin);
       auto size = axes(outer(child->measure({{}, inset(max, margin)}, text), margin));
-      total.width += size.width + (first ? 0 : spacing_);
+      total.width += size.width + (first ? 0 : spacing);
       total.height = std::max(total.height, size.height);
       first = false;
     }
@@ -140,6 +141,7 @@ namespace ladybyte::ui {
   void Panel::arrange(Rect r) {
     Element::arrange(r);
     Axes axes{orientation_};
+    const float spacing = style().gap.value_or(spacing_);
     auto [x, y, w, h] = content();
     x -= scroll_.x;
     y += layout_.size.height - scroll_.y;
@@ -152,7 +154,7 @@ namespace ladybyte::ui {
       }
       remaining -= axes(outer(child->desired_, child->arrangedBox_.margin)).width;
       if (count++) {
-        remaining -= spacing_;
+        remaining -= spacing;
       }
       if (child->arrangedBox_.expand) {
         ++expand;
@@ -184,7 +186,7 @@ namespace ladybyte::ui {
       auto pos = axes({cursor, margin.top + offset});
       auto physical = axes(size);
       child->arrange({x + pos.width, y + pos.height, physical.width, physical.height});
-      cursor += size.width + margin.right + spacing_;
+      cursor += size.width + margin.right + spacing;
     }
   }
 

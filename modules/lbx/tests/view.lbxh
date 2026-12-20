@@ -1,0 +1,63 @@
+#pragma once
+#include <nested/item.lbxh>
+#include <array>
+namespace sample {
+  struct View {
+    ladybyte::ui::declarative::ElementRef<ladybyte::ui::Label> label;
+    std::array<ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button>, 2> buttons;
+    ladybyte::ui::declarative::State<int> count{0};
+    ladybyte::ui::declarative::State<bool> reverse{false};
+    int renders{};
+    ladybyte::ui::declarative::Description render();
+  };
+  inline auto Badge() {
+    using namespace ladybyte::ui::declarative;
+    return <Label>Badge</Label>;
+  }
+}
+
+namespace sample {
+  struct Changed final : ladybyte::core::Event {};
+
+  struct GroupProps {
+    std::string classes;
+    bool visible = false;
+  };
+
+  inline auto Group(GroupProps props, auto... children) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel class={props.classes} visible={props.visible}>
+      {Fragment(std::move(children)...)}
+    </Panel>;
+  }
+
+  inline auto Meter(ladybyte::ui::declarative::ElementRef<ladybyte::ui::Label> ref,
+                    ladybyte::ui::declarative::State<int> value) {
+    using namespace ladybyte::ui::declarative;
+    return <sample::Group class="a b" visible>
+      <Label class="first second" ref={ref} bind:text={value}
+        on:sample::Changed={[value](const Changed&) { value.set(42); }} />
+      <Button text="Reset" enabled />
+    </sample::Group>;
+  }
+}
+
+namespace sample {
+  inline auto Controls(ladybyte::ui::declarative::State<double> volume,
+                       ladybyte::ui::declarative::ElementRef<ladybyte::ui::Slider> slider,
+                       ladybyte::ui::declarative::ElementRef<ladybyte::ui::ProgressBar> progress) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel>
+      <CheckBox checked>Audio</CheckBox>
+      <RadioButton group="channel" checked>Left</RadioButton>
+      <RadioButton group="channel">Right</RadioButton>
+      <Switch text="Monitor" />
+      <Slider ref={slider} value={25} onChange={[volume](const auto& e) { volume.set(e.value); }} />
+      <SpinBox range={ladybyte::ui::Range{0, 100, 5}} bind:value={volume} />
+      <ComboBox selectedIndex={1} items={std::vector<std::string>{"Mic", "Line"}} />
+      <ProgressBar ref={progress} bind:value={volume} />
+      <Separator />
+      <MenuBar><Menu title="File"><Separator /></Menu></MenuBar>
+    </Panel>;
+  }
+}

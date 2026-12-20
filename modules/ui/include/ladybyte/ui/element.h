@@ -66,6 +66,12 @@ namespace ladybyte::ui {
 
       /// Read current interaction flags.
       State state() const;
+
+      /// Checked state supplied by binary controls.
+      virtual bool checked() const {
+        return false;
+      }
+
       /// Resolve the theme with local overrides.
       Style style() const;
       /// Set layout limits and placement. Invalid limits throw std::invalid_argument.
@@ -104,6 +110,7 @@ namespace ladybyte::ui {
         : type_(type) {
       }
 
+      void paintFrame(graphics::Canvas&) const;
       virtual Size measureContent(Size max, text::TextLayoutEngine&);
       text::TextLayout layout_;
       Rect content() const;

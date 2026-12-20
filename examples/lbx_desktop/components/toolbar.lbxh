@@ -1,0 +1,25 @@
+#pragma once
+#include "../editor.lbxh"
+
+namespace editor {
+  struct ActionsProps {
+    Editor& editor;
+  };
+
+  inline auto Actions(ActionsProps props) {
+    using namespace ladybyte::ui::declarative;
+    auto& editor = props.editor;
+    return <Toolbar>
+      <Button class="primary" onClick={[&editor] {
+        auto items = editor.documents.get();
+        std::ranges::reverse(items);
+        editor.documents.set(std::move(items));
+      }}>Reverse order</Button>
+      <Button onClick={[status = editor.status] {
+        if (auto* label = status.get()) {
+          label->setText("Saved");
+        }
+      }}>Save</Button>
+    </Toolbar>;
+  }
+}

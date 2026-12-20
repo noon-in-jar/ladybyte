@@ -1,0 +1,18 @@
+#pragma once
+#include "../editor.lbxh"
+
+namespace editor {
+  struct EditorMenuProps { Editor& editor; };
+
+  inline auto EditorMenu(EditorMenuProps props) {
+    auto& editor = props.editor;
+    using namespace ladybyte::ui::declarative;
+    return <MenuBar>
+      <Menu title="View">
+        <MenuItem label="Toggle inspector" onInvoked={[&editor](const auto&) {
+          editor.showInspector.set(!editor.showInspector.get());
+        }} />
+      </Menu>
+    </MenuBar>;
+  }
+}

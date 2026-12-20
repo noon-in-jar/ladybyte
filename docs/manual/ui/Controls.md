@@ -1,0 +1,102 @@
+# Form controls and indicators
+
+Include `<ladybyte/ui.h>` and link `ladybyte::ui`. Each control is an
+[Element](Element.md) and follows the same main-thread ownership, layout,
+CSS and input rules as [Button](Button.md). Create it through a panel or
+context and borrow it only while attached. Control setters are silent.
+User changes publish typed events synchronously through `events`. Retain
+each connection and defer removal until dispatch finishes.
+
+```cpp
+ui::Context context;
+auto& panel = context.createElement<ui::Panel>();
+auto& slider = panel.createElement<ui::Slider>();
+auto& progress = panel.createElement<ui::ProgressBar>();
+slider.setRange(0, 100, 5);
+auto connection = slider.events.subscribe<ui::ValueChanged>(
+  [&progress](const auto& event) { progress.setValue(event.value); });
+```
+
+## Choosing a value
+
+- [CheckBox](api:ui::CheckBox) and [Switch](api:ui::Switch) accept an
+  optional caption and initial boolean. Release over the control, or
+  press Space or Enter while focused. Read `checked()` and call
+  `setChecked(bool)`. [CheckedChanged](api:ui::CheckedChanged) contains
+  `checked`.
+- [RadioButton](api:ui::RadioButton) uses the same API. A checked radio
+  stays selected when activated again. Direct siblings with equal group
+  names are exclusive, including the default empty name. Set the group
+  with `setGroup` before checking. Choosing one silently clears its peers.
+  Only the newly selected button emits the change. A group can start empty.
+- [ComboBox](api:ui::ComboBox) owns its labels. Set them with
+  `setItems({"Mic", "Line"})`. The initial `selectedIndex()` is -1.
+  `setSelectedIndex(-1)` clears selection. An invalid index throws
+  `std::out_of_range`. Replacing the list preserves a valid index.
+  [SelectionChanged](api:ui::SelectionChanged) carries the chosen `index`.
+  Click or press Enter or Space to open. Use Up, Down, Home, End or
+  the wheel to highlight a choice, then click or press Enter to commit.
+  Escape or focus loss cancels. With the list closed, navigation keys
+  select directly. The popup shows up to eight rows above or below the
+  control and needs room for at least one full row. It is painted within
+  the context and owns no additional platform window.
+
+## Numbers and indicators
+
+[Slider](api:ui::Slider), [SpinBox](api:ui::SpinBox) and
+[ProgressBar](api:ui::ProgressBar) use [Range](api:ui::Range).
+The defaults are 0 to 100 with step 1. Set bounds with
+`setRange(minimum, maximum, step)`. Bounds must increase, the span
+must be finite and the step must be positive and finite. `setValue`
+clamps finite inputs. Invalid ranges and nonfinite inputs throw
+`std::invalid_argument`. Read the current number with `value()`.
+
+Slider tracks a captured pointer continuously. SpinBox has minus and
+plus buttons. For both, arrow keys step and Home and End select the
+limits. [ValueChanged](api:ui::ValueChanged) carries the new `value`.
+In a focused SpinBox type a decimal using digits, an optional leading
+minus and a period. Backspace removes the last character. Enter commits
+a valid draft. Escape, pointer down or focus loss discards it. Entry uses
+logical key codes and has no clipboard, IME or cursor editing support.
+
+ProgressBar displays the filled fraction. [Separator](api:ui::Separator)
+draws a one-unit rule. Its default orientation is horizontal. Pass
+`ui::Orientation::Vertical` to separate toolbar children. Both controls
+are passive and take no pointer focus.
+
+## Declarative UI and LBX
+
+[Declarative builders](Declarative.md) expose the same names. Set properties
+with `.checked(true)`, `.group("channel")`, `.range({0, 100, 5})`,
+`.value(50)`, `.items({"Mic", "Line"})` and `.selectedIndex(0)`.
+Use `.onChange(callback)` for the control's typed event. Bindings flow
+from State to the control. Update State from the callback for two-way
+interaction. The mounted tree owns the event connection.
+
+```cpp
+#include <ladybyte/ui/declarative.h>
+
+inline auto AudioControls() {
+  using namespace ladybyte::ui::declarative;
+  State<double> volume{50};
+  auto changed = [volume](const auto& e) { volume.set(e.value); };
+  return <Panel>
+    <CheckBox checked>Audio</CheckBox>
+    <RadioButton group="channel" checked>Left</RadioButton>
+    <RadioButton group="channel">Right</RadioButton>
+    <Switch>Monitor</Switch>
+    <ComboBox items={std::vector<std::string>{"Mic", "Line"}} selectedIndex={0} />
+    <Separator />
+    <Slider bind:value={volume} onChange={changed} />
+    <SpinBox bind:value={volume} onChange={changed} />
+    <ProgressBar bind:value={volume} />
+  </Panel>;
+}
+```
+
+Use `bind:checked` with boolean State and `bind:selectedIndex` with integer
+State. In C++ use `bindChecked`, `bindSelectedIndex` or `bindValue`.
+The C++ factory `Separator(ui::Orientation::Horizontal)` describes a rule.
+The existing zero-argument `Separator()` describes a menu separator.
+[LBX](../lbx/Language.md) selects the menu form for a direct child of
+`Menu` and the layout form elsewhere.

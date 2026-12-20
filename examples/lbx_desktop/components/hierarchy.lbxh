@@ -1,0 +1,20 @@
+#ifndef EDITOR_HIERARCHY_LBXH
+#define EDITOR_HIERARCHY_LBXH
+#include "../editor.lbxh"
+
+namespace editor {
+  struct HierarchyProps { Editor& editor; };
+
+  inline auto Hierarchy(HierarchyProps props) {
+    using namespace ladybyte::ui::declarative;
+    auto& editor = props.editor;
+    return <Panel class="hierarchy">
+      {ForEach(editor.documents.get(), [&editor](const Document& item) {
+        return <Button key={item.id} onClick={[&editor, name = item.name](const auto&) {
+          editor.selected.set(name);
+        }}>{item.name}</Button>;
+      })}
+    </Panel>;
+  }
+}
+#endif

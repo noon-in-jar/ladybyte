@@ -398,3 +398,23 @@ TEST_CASE("Overlays block click through and defer destruction while a listener r
   CHECK_FALSE(tree.overlay());
   CHECK_THROWS_AS(tree.openOverlay(OverlayKind::Popup, {0, 0, 0, 0}), std::invalid_argument);
 }
+
+TEST_CASE("Panel gap overrides constructor spacing until removed") {
+  ui::Context context;
+  auto& panel = context.createElement<ui::Panel>(ui::Orientation::Vertical, 3);
+  auto& first = panel.createElement<ui::Label>("First");
+  auto& next = panel.createElement<ui::Label>("Next");
+  context.resize({200, 200});
+  auto gap = [&] {
+    context.layout();
+    return next.bounds().y - first.bounds().y - first.bounds().height;
+  };
+  CHECK(gap() == 3);
+  panel.setCss("gap: 8px");
+  CHECK(gap() == 8);
+  panel.setCss("gap: 0");
+  CHECK(gap() == 0);
+  panel.setCss("");
+  CHECK(gap() == 3);
+  CHECK_THROWS_AS(panel.setCss("gap: -1px"), std::invalid_argument);
+}

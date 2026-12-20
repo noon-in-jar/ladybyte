@@ -17,7 +17,7 @@ namespace ladybyte::ui {
     return {context_ && context_->hover_ == this,
       context_ && context_->capture_ == this,
       context_ && context_->focus_ == this,
-      disabled};
+      disabled, checked()};
   }
 
   Style Element::style() const {
@@ -155,7 +155,7 @@ namespace ladybyte::ui {
     return {x + p.left, y + p.top, size.width, size.height};
   }
 
-  void Element::paint(graphics::Canvas& canvas) const {
+  void Element::paintFrame(graphics::Canvas& canvas) const {
     auto s = style();
     if (s.background.alpha) {
       canvas.drawRoundedRect(bounds_, s.radius, {s.background});
@@ -167,6 +167,11 @@ namespace ladybyte::ui {
         s.radius,
         {s.border, b, graphics::PaintStyle::Stroke});
     }
+  }
+
+  void Element::paint(graphics::Canvas& canvas) const {
+    paintFrame(canvas);
+    auto s = style();
     if (!text_.empty()) {
       auto r = content();
       float dx = type_ == Type::Button ? inner(r.width, layout_.size.width) / 2 : 0;

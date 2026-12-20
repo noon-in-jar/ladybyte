@@ -38,7 +38,8 @@ throw `std::invalid_argument` and preserve the previous layer.
 ## Supported syntax
 
 Use one selector per rule. Choose `*`, `element`, `label`,
-`button`, `panel` or `toolbar`. Types match exactly. In-window overlays
+`button`, `panel`, `toolbar`, `checkbox`, `radiobutton`, `switch`, `slider`,
+`spinbox`, `combobox`, `progressbar` or `separator`. Types match exactly. In-window overlays
 use panel styles. A single class (`.active`) or ID (`#title`) matches
 case-sensitive names of ASCII letters, digits, underscores and hyphens.
 Use `setClasses({"active"})` and `setId("title")` on the element.
@@ -49,6 +50,7 @@ nested rules, at-rules, inheritance, SCSS or `!important` are evaluated.
 | --- | --- |
 | color, background, background-color, border-color | #RGB, #RGBA, #RRGGBB, #RRGGBBAA, black, white, transparent |
 | width, height, border-width, border-radius | Nonnegative px lengths or zero |
+| gap | A single nonnegative length overriding panel spacing |
 | padding, margin | One to four nonnegative lengths in CSS top, right, bottom, left order |
 | font-size | Positive px length |
 | font-weight | normal or bold |

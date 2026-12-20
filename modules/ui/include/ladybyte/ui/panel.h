@@ -8,6 +8,7 @@ namespace ladybyte::ui {
   /// Owns and arranges children along one axis.
   class LB_UI_API Panel : public Element {
       friend class Context;
+      friend class RadioButton;
 
     public:
       /// Choose stacking direction and spacing between visible children.

@@ -4,6 +4,7 @@ Choose [Application](./application/Application.md) for a desktop UI or
 [ContextManager](./platform/ContextManager.md) for your own event loop.
 The [Cookbook](../cookbook/index.md) walks through complete tasks.
 See [declarative UI](./ui/Declarative.md) for reactive components.
+See [Ladybyte XML](./lbx/Language.md) for embedded markup and CMake integration.
 See [CSS stylesheets](./css/Stylesheet.md) for standalone parsing.
 
 ```mermaid

@@ -1,0 +1,329 @@
+#include <ladybyte/ui/panel.h>
+#include <ladybyte/ui/radio_button.h>
+#include <ladybyte/ui/separator.h>
+#include <ladybyte/ui/slider.h>
+#include <ladybyte/ui/spin_box.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <format>
+#include <numbers>
+#include <stdexcept>
+
+#include "control_keys.h"
+#include "layout.h"
+
+namespace ladybyte::ui {
+  Toggle::Toggle(Type type, std::string text, bool checked)
+    : Element(type),
+      checked_(checked) {
+    setText(std::move(text));
+  }
+
+  void Toggle::setChecked(bool checked) {
+    if (checked) {
+      excludePeers();
+    }
+    if (checked_ != checked) {
+      checked_ = checked;
+      invalidatePaint();
+    }
+  }
+
+  void RadioButton::attach(Context* c) {
+    Element::attach(c);
+    if (checked()) {
+      excludePeers();
+    }
+  }
+
+  void RadioButton::setGroup(std::string group) {
+    group_ = std::move(group);
+    if (checked()) {
+      excludePeers();
+    }
+  }
+
+  void RadioButton::excludePeers() {
+    if (auto* panel = dynamic_cast<Panel*>(parent_)) {
+      for (auto& child : panel->children_) {
+        auto* peer = dynamic_cast<RadioButton*>(child.get());
+        if (peer && peer != this && peer->group_ == group_) {
+          peer->setChecked(false);
+        }
+      }
+    }
+  }
+
+  bool Toggle::onEvent(const Input& e) {
+    if (e.action == Action::KeyDown && e.key != 13 && e.key != 32) {
+      return false;
+    }
+    if ((e.action == Action::Up && state().hovered) || (e.action == Action::KeyDown && !e.repeat)) {
+      bool next = type_ == Type::RadioButton || !checked_;
+      if (next != checked_) {
+        setChecked(next);
+        events.publish(CheckedChanged(next));
+      }
+    }
+    return e.action == Action::Down || e.action == Action::Up || e.action == Action::KeyDown;
+  }
+
+  Size Toggle::measureContent(Size max, text::TextLayoutEngine& engine) {
+    float width = type_ == Type::Switch ? 34 : 18;
+    if (!text().empty()) {
+      width += 8;
+    }
+    auto size = Element::measureContent({detail::inner(max.width, width), max.height}, engine);
+    return {width + size.width, std::max(18.f, size.height)};
+  }
+
+  void Toggle::paint(graphics::Canvas& c) const {
+    paintFrame(c);
+    auto s = style();
+    auto r = content();
+    auto x = r.x, y = r.y + (r.height - 18) / 2;
+    c.save();
+    c.clipRect(r);
+    bool radio = type_ == Type::RadioButton;
+    bool toggle = type_ == Type::Switch;
+    if (toggle) {
+      c.drawRoundedRect({x, y, 34, 18}, 9, {checked_ ? s.foreground : s.border});
+      c.drawRoundedRect({x + (checked_ ? 18 : 2), y + 2, 14, 14}, 7, {s.background});
+    } else {
+      c.drawRoundedRect({x + 1, y + 1, 16, 16},
+        radio ? 8 : 3,
+        {s.foreground, 2, graphics::PaintStyle::Stroke});
+      if (checked_) {
+        if (radio) {
+          c.drawRoundedRect({x + 4, y + 4, 10, 10}, 5, {s.foreground});
+        } else {
+          c.save();
+          c.transform({.position = {x + 8, y + 12}, .rotation = -std::numbers::pi_v<float> / 4});
+          c.drawRoundedRect({-1, -6, 2, 7}, 1, {s.foreground});
+          c.drawRoundedRect({-1, -1, 10, 2}, 1, {s.foreground});
+          c.restore();
+        }
+      }
+    }
+    if (!text().empty()) {
+      c.drawText(layout_,
+        {x + (toggle ? 42 : 26), r.y + (r.height - layout_.size.height) / 2},
+        s.foreground);
+    }
+    c.restore();
+  }
+
+  void RangeControl::setRange(Range range) {
+    if (!(range.minimum < range.maximum) || !std::isfinite(range.maximum - range.minimum)
+      || !(range.step > 0) || !std::isfinite(range.step)) {
+      throw std::invalid_argument("Invalid numeric range");
+    }
+    range_ = range;
+    setValue(value_);
+    invalidatePaint();
+  }
+
+  void RangeControl::setValue(double v) {
+    if (!std::isfinite(v)) {
+      throw std::invalid_argument("Expected a finite value");
+    }
+    v = std::clamp(v, range_.minimum, range_.maximum);
+    if (value_ == v) {
+      return;
+    }
+    value_ = v;
+    if (type_ == Type::SpinBox) {
+      invalidateLayout();
+    } else {
+      invalidatePaint();
+    }
+  }
+
+  float RangeControl::fraction() const {
+    return static_cast<float>((value_ - range_.minimum) / (range_.maximum - range_.minimum));
+  }
+
+  void RangeControl::change(double next) {
+    double previous = value_;
+    setValue(std::clamp(next, range_.minimum, range_.maximum));
+    if (previous != value_) {
+      events.publish(ValueChanged(value_));
+    }
+  }
+
+  bool RangeControl::adjust(const Input& e) {
+    if (e.action != Action::KeyDown) {
+      return false;
+    }
+    switch (e.key) {
+      case detail::home:
+        change(range_.minimum);
+        break;
+      case detail::end:
+        change(range_.maximum);
+        break;
+      case detail::left:
+      case detail::down:
+        change(value_ - range_.step);
+        break;
+      case detail::right:
+      case detail::up:
+        change(value_ + range_.step);
+        break;
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  void RangeControl::paintTrack(graphics::Canvas& c, bool thumb) const {
+    paintFrame(c);
+    auto r = content();
+    auto s = style();
+    float radius = thumb ? std::min({8.f, r.width / 2, r.height / 2}) : 0;
+    float h = std::min(thumb ? 4.f : 10.f, r.height);
+    auto width = r.width - 2 * radius;
+    float x = r.x + radius, y = r.y + (r.height - h) / 2;
+    c.drawRoundedRect({x, y, width, h}, h / 2, {s.border});
+    float fill = width * fraction();
+    if (fill > 0) {
+      c.drawRoundedRect({x, y, fill, h}, h / 2, {s.foreground});
+    }
+    if (thumb) {
+      c.drawRoundedRect({x + fill - radius, r.y + r.height / 2 - radius, 2 * radius, 2 * radius},
+        radius,
+        {s.foreground});
+    }
+  }
+
+  bool Slider::onEvent(const Input& e) {
+    if (e.action == Action::Down || e.action == Action::Up
+      || (e.action == Action::Move && state().pressed)) {
+      auto r = content();
+      float radius = std::min({8.f, r.width / 2, r.height / 2});
+      if (r.width > 2 * radius) {
+        double t = std::clamp((e.position.x - r.x - radius) / (r.width - 2 * radius), 0.f, 1.f);
+        change(std::lerp(range().minimum, range().maximum, t));
+      }
+      return true;
+    }
+    return adjust(e);
+  }
+
+  Size SpinBox::measureContent(Size, text::TextLayoutEngine& engine) {
+    layout_ =
+      engine.layout(draft_.empty() ? std::format("{:.12g}", value()) : draft_, style().font);
+    return {std::max(100.f, layout_.size.width + 52), std::max(20.f, layout_.size.height)};
+  }
+
+  int SpinBox::direction(Vec2 point) const {
+    auto r = content();
+    auto edge = std::min(24.f, r.width / 2);
+    if (point.x < r.x + edge) {
+      return -1;
+    }
+    if (point.x >= r.x + r.width - edge) {
+      return 1;
+    }
+    return 0;
+  }
+
+  void SpinBox::cancelEdit() {
+    if (!draft_.empty()) {
+      draft_.clear();
+      invalidateLayout();
+    }
+  }
+
+  bool SpinBox::onEvent(const Input& e) {
+    if (e.action == Action::Down) {
+      cancelEdit();
+      pressed_ = direction(e.position);
+      return true;
+    }
+    if (e.action == Action::Up) {
+      int step = std::exchange(pressed_, 0);
+      if (step && state().hovered && step == direction(e.position)) {
+        change(value() + step * range().step);
+      }
+      return true;
+    }
+    if (e.action == Action::Cancel || e.action == Action::Blur) {
+      pressed_ = 0;
+      cancelEdit();
+      return false;
+    }
+    if (e.action != Action::KeyDown || e.modifiers.ctrl || e.modifiers.alt || e.modifiers.meta) {
+      return false;
+    }
+    if ((e.key >= '0' && e.key <= '9') || (e.key == '-' && draft_.empty())
+      || (e.key == '.' && !draft_.contains('.'))) {
+      draft_ += static_cast<char>(e.key);
+      invalidateLayout();
+      return true;
+    }
+    if (!draft_.empty()) {
+      if (e.key == 8) {
+        draft_.pop_back();
+        invalidateLayout();
+        return true;
+      }
+      if (e.key == 13 || e.key == 27) {
+        double number{};
+        auto end = draft_.data() + draft_.size();
+        auto parsed = std::from_chars(draft_.data(), end, number, std::chars_format::fixed);
+        bool commit = e.key == 13 && parsed.ec == std::errc{} && parsed.ptr == end;
+        cancelEdit();
+        if (commit) {
+          change(number);
+        }
+        return true;
+      }
+    }
+    if (!adjust(e)) {
+      return false;
+    }
+    cancelEdit();
+    return true;
+  }
+
+  void SpinBox::paint(graphics::Canvas& c) const {
+    paintFrame(c);
+    auto s = style();
+    auto r = content();
+    float edge = std::min(24.f, r.width / 2), y = r.y + r.height / 2;
+    c.save();
+    c.clipRect(r);
+    for (int sign : {-1, 1}) {
+      float x = sign < 0 ? r.x + edge / 2 : r.x + r.width - edge / 2;
+      c.drawRect({x - 5, y - 1, 10, 2}, {s.foreground});
+      if (sign > 0) {
+        c.drawRect({x - 1, y - 5, 2, 10}, {s.foreground});
+      }
+    }
+    c.clipRect({r.x + edge, r.y, r.width - 2 * edge, r.height});
+    c.drawText(layout_,
+      {r.x + (r.width - layout_.size.width) / 2, y - layout_.size.height / 2},
+      s.foreground);
+    c.restore();
+  }
+
+  Size Separator::measureContent(Size, text::TextLayoutEngine&) {
+    return orientation_ == Orientation::Horizontal ? Size{16, 1} : Size{1, 16};
+  }
+
+  void Separator::paint(graphics::Canvas& c) const {
+    paintFrame(c);
+    auto r = content();
+    if (orientation_ == Orientation::Horizontal) {
+      r.y += detail::inner(r.height, 1) / 2;
+      r.height = std::min(1.f, r.height);
+    } else {
+      r.x += detail::inner(r.width, 1) / 2;
+      r.width = std::min(1.f, r.width);
+    }
+    c.drawRect(r, {style().foreground});
+  }
+}  // namespace ladybyte::ui

@@ -14,7 +14,15 @@ namespace ladybyte::ui {
     Label,
     Button,
     Element,
-    MenuBar
+    MenuBar,
+    CheckBox,
+    RadioButton,
+    Switch,
+    Slider,
+    SpinBox,
+    ComboBox,
+    ProgressBar,
+    Separator
   };
 
   /// Transient visual state for theme lookup.
@@ -31,6 +39,7 @@ namespace ladybyte::ui {
       bool scrollable{};
       std::optional<float> width{}, height{};
       std::optional<Insets> margin{};
+      std::optional<float> gap{};
   };
 
   /// Base styles and interaction colors for one tree.

@@ -1,5 +1,7 @@
+#include <ladybyte/ui/combo_box.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/menu/menu_bar.h>
+#include <ladybyte/ui/spin_box.h>
 
 #include <algorithm>
 
@@ -16,6 +18,12 @@ namespace ladybyte::ui {
         if (p == subtree) {
           if (auto* bar = dynamic_cast<MenuBar*>(*slot)) {
             bar->onEvent(Input{Action::Cancel});
+          }
+          if (auto* combo = dynamic_cast<ComboBox*>(*slot)) {
+            combo->onEvent(Input{Action::Cancel});
+          }
+          if (auto* spin = dynamic_cast<SpinBox*>(*slot)) {
+            spin->onEvent(Input{Action::Cancel});
           }
           *slot = nullptr;
           break;
@@ -103,6 +111,8 @@ namespace ladybyte::ui {
     // Popups extend beyond the bar and its ancestors' clipping rectangles.
     if (auto* bar = dynamic_cast<MenuBar*>(focus_)) {
       bar->paintPopups(canvas);
+    } else if (auto* combo = dynamic_cast<ComboBox*>(focus_)) {
+      combo->paintPopup(canvas);
     }
     paintDirty_ = false;
   }
@@ -156,6 +166,7 @@ namespace ladybyte::ui {
     } reset{*this};
 
     layout();
+    auto* combo = dynamic_cast<ComboBox*>(focus_);
     if (e.action == Action::Cancel || e.action == Action::Leave) {
       change(hover_, nullptr, Action::Leave, Action::Enter);
       if (e.action == Action::Cancel) {
@@ -165,7 +176,13 @@ namespace ladybyte::ui {
       return false;
     }
     bool modal = overlay_ && overlay_->visible_ && overlay_->kind() == OverlayKind::Modal;
+    if (combo && combo->isOpen() && e.action == Action::KeyDown && e.key == 27) {
+      return combo->deliver(e);
+    }
     if (e.action == Action::KeyDown && overlay_ && e.key == 27) {
+      if (auto* spin = dynamic_cast<SpinBox*>(focus_); spin && spin->deliver(e)) {
+        return true;
+      }
       if (auto* bar = dynamic_cast<MenuBar*>(focus_); bar && bar->deliver(e)) {
         return true;
       }
@@ -183,6 +200,8 @@ namespace ladybyte::ui {
       Element* hit = nullptr;
       if (bar && bar->containsPopup(e.position)) {
         hit = bar;
+      } else if (combo && combo->isOpen() && combo->popup_.contains(e.position)) {
+        hit = combo;
       } else if (overlay_ && overlay_->visible_) {
         hit = overlay_->hit(e.position);
         if (!modal && !overlay_->bounds().contains(e.position) && e.action == Action::Down) {
