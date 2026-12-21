@@ -112,12 +112,16 @@ namespace ladybyte::lbx {
           bool menu = base == "Menu" || base == "MenuItem";
           bool leaf = base == "Button" || base == "Label" || base == "CheckBox"
             || base == "RadioButton" || base == "Switch";
+          // A qualified custom component (e.g. sample::ColorPicker) still takes props.
+          bool selection = (base == "Select" || base == "ColorPicker" || base == "DatePicker")
+            && (name == base || name.starts_with("ladybyte::ui::declarative::")
+              || name.starts_with(api));
           bool builtin = fragment || menu || leaf || base == "Panel" || base == "FocusScope"
             || base == "Portal" || base == "Popup" || base == "Dialog" || base == "Tooltip"
             || base == "TooltipContent" || base == "Toolbar" || base == "MenuBar"
             || base == "Separator" || base == "TextInput" || base == "TextArea"
             || base == "ScrollBar" || base == "Image" || base == "Canvas" || base == "Slider"
-            || base == "SpinBox" || base == "ComboBox" || base == "ProgressBar";
+            || base == "SpinBox" || base == "ComboBox" || selection || base == "ProgressBar";
           // A nested factory can return an unstyled description. Mark its root
           // so selectors in the caller cannot reach the factory's internals.
           bool boundary = inScope && !builtin;

@@ -29,7 +29,8 @@ auto connection = slider.events.subscribe<ui::ValueChanged>(
   names are exclusive, including the default empty name. Set the group
   with `setGroup` before checking. Choosing one silently clears its peers.
   Only the newly selected button emits the change. A group can start empty.
-- [ComboBox](api:ui::ComboBox) owns its labels. Set them with
+- [ComboBox](api:ui::ComboBox) and [Select](api:ui::Select) are single-choice
+  dropdowns. Both own their labels and expose the same API. Set them with
   `setItems({"Mic", "Line"})`. The initial `selectedIndex()` is -1.
   `setSelectedIndex(-1)` clears selection. An invalid index throws
   `std::out_of_range`. Replacing the list preserves a valid index.
@@ -40,6 +41,43 @@ auto connection = slider.events.subscribe<ui::ValueChanged>(
   select directly. The popup shows up to eight rows above or below the
   control and needs room for at least one full row. It is painted within
   the context and owns no additional platform window.
+
+## Palette and calendar
+
+[ColorPicker](api:ui::ColorPicker) and [DatePicker](api:ui::DatePicker)
+accept an optional initial value. Read `value()` and call `setValue(value)`
+to update the field silently. Use `isOpen()` to query the popup.
+
+```cpp
+auto& ink = panel.createElement<ui::ColorPicker>(ui::Color{255, 0, 0});
+auto& start = panel.createElement<ui::DatePicker>(std::chrono::year{2024}/2/29);
+ui::Color brush = ink.value();
+auto change = ink.events.subscribe<ui::ColorChanged>([&brush](const auto& event) {
+  brush = event.value;
+});
+```
+
+All four selection controls take Tab and pointer focus by default. Click
+a picker or press Enter or Space to open it. Focus stays on the field.
+Arrow keys move the highlight. Click a swatch or day, or press Enter or
+Space to commit. Only a changed value emits an event. Escape, clicking
+the field again or moving focus away discards the preview.
+
+- ColorPicker defaults to opaque black. It displays any `ui::Color`
+  (8-bit RGBA) and offers 16 fixed opaque colors in a four-by-four grid.
+  If the current color is absent, highlighting starts at black. Home and
+  End jump to the first and last swatches. [ColorChanged](api:ui::ColorChanged)
+  carries the new color in `value`.
+- DatePicker uses `std::chrono::year_month_day` and defaults to 1970-01-01.
+  Invalid dates and years outside 1–9999 throw `std::invalid_argument`.
+  The calendar starts on Monday. Left and Right move by day, Up and Down
+  by week, Home and End to the first and last day of the month. Page Up,
+  Page Down and the header arrows change months, clamping to the last
+  valid day. [DateChanged](api:ui::DateChanged) carries the date in `value`.
+
+Popups match the field width. Allow at least 72 units of width for the
+palette and 126 for the calendar. They need at least 72 and 144 units
+respectively above or below the field to open.
 
 ## Numbers and indicators
 
@@ -86,6 +124,9 @@ inline auto AudioControls() {
     <RadioButton group="channel">Right</RadioButton>
     <Switch>Monitor</Switch>
     <ComboBox items={std::vector<std::string>{"Mic", "Line"}} selectedIndex={0} />
+    <Select items={std::vector<std::string>{"Mono", "Stereo"}} selectedIndex={1} />
+    <ColorPicker value={ladybyte::ui::Color{255, 0, 0}} />
+    <DatePicker value={std::chrono::year{2024}/2/29} />
     <Separator />
     <Slider bind:value={volume} onChange={changed} />
     <SpinBox bind:value={volume} onChange={changed} />
@@ -93,6 +134,11 @@ inline auto AudioControls() {
   </Panel>;
 }
 ```
+
+Both dropdowns support `bind:selectedIndex`. For the pickers use
+`bind:value` with `State<ui::Color>` or `State<std::chrono::year_month_day>`.
+The built-in LBX tags are unqualified. A qualified custom component such
+as `sample::ColorPicker` continues to receive its own props.
 
 Use `bind:checked` with boolean State and `bind:selectedIndex` with integer
 State. In C++ use `bindChecked`, `bindSelectedIndex` or `bindValue`.

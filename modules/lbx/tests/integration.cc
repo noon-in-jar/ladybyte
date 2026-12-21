@@ -227,3 +227,56 @@ TEST_CASE("LBX popover restores focus after picking a color") {
   REQUIRE(c.focusManager().focused());
   CHECK(c.focusManager().focused()->text() == "Color");
 }
+
+TEST_CASE("LBX selection widgets mount with typed values, bindings and focus") {
+  using namespace ladybyte;
+  using namespace ui::declarative;
+  ui::Context context;
+  ElementRef<ui::Select> select;
+  ElementRef<ui::ColorPicker> color;
+  ElementRef<ui::DatePicker> date;
+  State<ui::Color> model{ui::Color{1, 2, 3}};
+  setContent(context, choices::Choices(select, color, date, model));
+  context.resize({300, 450});
+  context.layout();
+  REQUIRE(select.get());
+  REQUIRE(color.get());
+  REQUIRE(date.get());
+  CHECK(select.get()->selectedIndex() == 1);
+  CHECK(date.get()->value() == std::chrono::year{2024} / 2 / 29);
+  CHECK(date.get()->isFocused());
+  model.set({255, 0, 0});
+  context.update();
+  CHECK(color.get()->value() == model.get());
+  REQUIRE(color.get()->requestFocus());
+  for (unsigned key : {13, 0x4000004a, 13}) {
+    context.dispatchEvent(ui::Input{ui::Action::KeyDown, {}, key});
+  }
+  CHECK(model.get() == ui::Color{});
+}
+
+TEST_CASE("LBX navigation reconciles route factories and updates active link styles") {
+  using namespace ladybyte::ui;
+  Context context;
+  context.setStyleSheet(".active-route { color: #112233 }");
+  auto n = sample::screens();
+  declarative::ElementRef<Button> link;
+  int completed = 0;
+  declarative::setContent(context, sample::navigationView(n, link, completed));
+  REQUIRE(link.get());
+  REQUIRE(link.get()->requestFocus());
+  REQUIRE(context.dispatchEvent(Input{Action::KeyDown, {}, 13}));
+  context.update();
+  REQUIRE(n->current());
+  CHECK(n->current()->route.path.at("id") == "42");
+  CHECK(link.get()->style().foreground.red == 17);
+  REQUIRE(context.focusManager().focused());
+  CHECK(context.focusManager().focused()->text() == "42");
+  auto* page = context.focusManager().focused();
+  declarative::setContent(context, sample::navigationView(n, link, completed));
+  CHECK(context.focusManager().focused() == page);
+  REQUIRE(n->push("/"));
+  context.update();
+  CHECK(link.get()->style().foreground.red != 17);
+  CHECK(completed == 2);
+}

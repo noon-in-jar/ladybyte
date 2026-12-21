@@ -3,6 +3,9 @@
 #include <ladybyte/ui/canvas.h>
 #include <ladybyte/ui/check_box.h>
 #include <ladybyte/ui/combo_box.h>
+#include <ladybyte/ui/date_picker.h>
+#include <ladybyte/ui/color_picker.h>
+#include <ladybyte/ui/select.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/dialog.h>
 #include <ladybyte/ui/element.h>

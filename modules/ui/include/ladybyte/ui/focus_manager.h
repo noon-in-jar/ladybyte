@@ -1,6 +1,8 @@
 #pragma once
 #include <ladybyte/ui/panel.h>
 
+#include <chrono>
+
 namespace ladybyte::ui {
   /// Origin of a transition, including automatic entry and restoration.
   enum class FocusReason {
@@ -87,18 +89,27 @@ namespace ladybyte::ui {
       void setActive(bool);
       /// Enter at the last eligible descendant, autoFocus target or first tab stop.
       bool enter();
+      /// Try the remembered identifier, then normal focus entry.
+      bool enter(std::string_view id);
+      /// Capture offsets of named scroll containers in this subtree.
+      std::map<std::string, Vec2> scrollPositions();
+      /// Apply saved offsets on the next arrangement, clamped to current extents.
+      void restoreScroll(const std::map<std::string, Vec2>&);
+
+      /// Enable printable ASCII prefix selection within this group.
+      void setTypeAhead(bool enabled) {
+        searchEnabled_ = enabled;
+      }
+
+      std::chrono::milliseconds searchTimeout{750};
+      bool onEvent(const Input&) override;
 
     private:
+      std::string prefix_;
+      std::chrono::steady_clock::time_point lastKey_{};
+      bool searchEnabled_{};
       bool trap_{}, contain_{}, wrap_{true}, restore_{}, active_{true}, entered_{};
       Element *last_{}, *previous_{};
-  };
-
-  /// Spatial search direction in logical screen coordinates.
-  enum class FocusDirection {
-    Left,
-    Right,
-    Up,
-    Down
   };
 
   /// Main-thread keyboard focus for one Context. All element pointers are borrowed.
@@ -140,8 +151,18 @@ namespace ladybyte::ui {
         return traverse(true);
       }
 
+      /// Resolve an eligible tab stop inside the active traversal boundary.
+      bool focusById(std::string_view id);
       /// Choose the nearest tab stop in the indicated half-plane.
       bool move(FocusDirection);
+      /// Optional lower-is-better cost, after directional filtering.
+      std::function<float(Rect, Rect, FocusDirection)> spatialCost;
+      /// Stop at an unavailable explicit target instead of falling back.
+      bool stopAtMissingNeighbor{};
+      /// Extra space requested around a revealed target, in logical units.
+      float scrollMargin{};
+      /// Optional override for unconsumed key presses, replacing default mappings.
+      std::function<std::optional<FocusDirection>(const Input&)> keyMapping;
 
       /// Enable unconsumed arrow keys for spatial navigation (off by default).
       void setDirectionalNavigation(bool value) {
@@ -155,10 +176,11 @@ namespace ladybyte::ui {
 
       bool navigate(const Input&);
       bool traverse(bool);
+      Element* neighbor(FocusDirection, const std::vector<Element*>&) const;
       FocusScope* boundary() const;
       std::vector<Element*> candidates(Element*) const;
       Element* initial(FocusScope&) const;
-      std::vector<Element*> nodes() const;
+      std::vector<Element*> nodes(Element* root = nullptr) const;
       void refresh();
       void reconcile();
       void forget(Element&);

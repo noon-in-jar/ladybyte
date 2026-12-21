@@ -37,6 +37,7 @@ if(LADYBYTE_BUILD_LBX)
     add_subdirectory(modules/lbx)
     if(PROJECT_IS_TOP_LEVEL)
         add_subdirectory(examples/lbx_desktop)
+        add_subdirectory(examples/navigation)
     endif()
 endif()
 

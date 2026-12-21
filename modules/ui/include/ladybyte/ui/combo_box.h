@@ -13,7 +13,7 @@ namespace ladybyte::ui {
   };
 
   /// Single selection from owned labels. The focused element owns its popup.
-  class LB_UI_API ComboBox final : public Element {
+  class LB_UI_API ComboBox : public Element {
       detail::ControlPopup floating_;
 
       Portal* controlPopup() override {
@@ -24,13 +24,20 @@ namespace ladybyte::ui {
       using ChangeEvent = SelectionChanged;
 
       explicit ComboBox(std::vector<std::string> items = {})
-        : Element(Type::ComboBox) {
+        : ComboBox(Type::ComboBox, std::move(items)) {
+      }
+
+    private:
+      friend class Select;
+      ComboBox(Type type, std::vector<std::string> items)
+        : Element(type) {
         floating_.draw = [this](graphics::Canvas& c) {
           paintPopup(c);
         };
         setItems(std::move(items));
       }
 
+    public:
       const std::vector<std::string>& items() const {
         return items_;
       }

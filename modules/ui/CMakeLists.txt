@@ -34,7 +34,10 @@ add_library(ladybyte-ui
     src/button.cc
     src/controls.cc
     src/combo_box.cc
+    src/picker.cc
     src/focus_manager.cc
+    src/navigation.cc
+    src/router.cc
     src/context.cc
     src/style.cc
     src/overlay.cc
@@ -79,8 +82,13 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/spin_box.h
     include/ladybyte/ui/separator.h
     include/ladybyte/ui/combo_box.h
+    include/ladybyte/ui/date_picker.h
+    include/ladybyte/ui/color_picker.h
+    include/ladybyte/ui/picker.h
+    include/ladybyte/ui/select.h
 
     include/ladybyte/ui/focus_manager.h
+    include/ladybyte/ui/navigation.h
     include/ladybyte/ui/context.h
     include/ladybyte/ui/style.h
     include/ladybyte/ui/overlay.h
@@ -117,7 +125,7 @@ target_include_directories(ladybyte-ui PUBLIC
 target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
-    add_executable(ladybyte-ui-tests tests/ui.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
+    add_executable(ladybyte-ui-tests tests/ui.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

@@ -5,6 +5,7 @@ Choose [Application](./application/Application.md) for a desktop UI or
 The [Cookbook](../cookbook/index.md) walks through complete tasks.
 See [overlays](./ui/Overlay.md) for portals, popups, dialogs and tooltips.
 See [declarative UI](./ui/Declarative.md) for reactive components.
+See [UI navigation](./ui/Navigation.md) for scoped pages, history and focus.
 See [Ladybyte XML](./lbx/Language.md) for embedded markup and CMake integration.
 See [CSS stylesheets](./css/Stylesheet.md) for standalone parsing.
 See [Resources](./resources/Resources.md) for virtual paths, archives and typed loaders.

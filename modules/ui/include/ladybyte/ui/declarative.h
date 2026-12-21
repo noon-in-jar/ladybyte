@@ -140,6 +140,7 @@ namespace ladybyte::ui::declarative {
       std::vector<detail::Connect> handlers_;
       std::shared_ptr<ui::Element*> reference_;
       std::vector<Description> children_;
+      std::function<void(ui::Element&)> afterChildren_;
       std::vector<std::string> classes_, globals_;
       std::optional<std::vector<std::string>> scoped_;
       friend struct detail::Mounted;
@@ -185,6 +186,58 @@ namespace ladybyte::ui::declarative {
             throw std::invalid_argument("Duplicate sibling key");
           }
         }
+      }
+
+      /// Run synchronously after child reconciliation. Defer structural changes.
+      template <class F>
+      Builder&& afterChildren(F callback) && {
+        afterChildren_ = [callback = std::move(callback)](ui::Element& element) {
+          callback(static_cast<T&>(element));
+        };
+        return std::move(*this);
+      }
+
+      /// Override automatic traversal by target ID.
+      Builder&& focusLeft(std::string id) && {
+        return std::move(*this)
+          .template property<&ui::Element::setFocusNeighbor<FocusDirection::Left>>(std::move(id),
+            std::string{});
+      }
+
+      /// Override automatic traversal by target ID.
+      Builder&& focusRight(std::string id) && {
+        return std::move(*this)
+          .template property<&ui::Element::setFocusNeighbor<FocusDirection::Right>>(std::move(id),
+            std::string{});
+      }
+
+      /// Override automatic traversal by target ID.
+      Builder&& focusUp(std::string id) && {
+        return std::move(*this)
+          .template property<&ui::Element::setFocusNeighbor<FocusDirection::Up>>(std::move(id),
+            std::string{});
+      }
+
+      /// Override automatic traversal by target ID.
+      Builder&& focusDown(std::string id) && {
+        return std::move(*this)
+          .template property<&ui::Element::setFocusNeighbor<FocusDirection::Down>>(std::move(id),
+            std::string{});
+      }
+
+      /// Override automatic traversal by target ID.
+      Builder&& focusNext(std::string id) && {
+        return std::move(*this)
+          .template property<&ui::Element::setFocusNeighbor<FocusDirection::Next>>(std::move(id),
+            std::string{});
+      }
+
+      /// Override automatic traversal by target ID.
+      Builder&& focusPrevious(std::string id) && {
+        return std::move(*this)
+          .template property<&ui::Element::setFocusNeighbor<FocusDirection::Previous>>(
+            std::move(id),
+            std::string{});
       }
 
       /// Match this node by sibling-local identity.
@@ -422,6 +475,21 @@ namespace ladybyte::ui::declarative {
           true);
       }
 
+      /// Set a palette color or calendar date silently.
+      template <class V>
+        requires (std::same_as<T, ui::ColorPicker> || std::same_as<T, ui::DatePicker>)
+      Builder&& value(V input) && {
+        return std::move(*this).template property<&T::setValue>(input, T::defaultValue);
+      }
+
+      /// Follow the model's color or date.
+      template <class V>
+        requires (std::same_as<T, ui::ColorPicker> || std::same_as<T, ui::DatePicker>)
+      Builder&& bindValue(State<V> input) && {
+        return std::move(*this).template bind<&T::setValue>(
+          [input] { return input.get(); }, T::defaultValue);
+      }
+
       /// Set a numeric value silently.
       Builder&& value(double number) &&
         requires std::derived_from<T, ui::RangeControl>
@@ -443,21 +511,21 @@ namespace ladybyte::ui::declarative {
 
       /// Install owned choices before selecting an index.
       Builder&& items(std::vector<std::string> labels) &&
-        requires std::same_as<T, ui::ComboBox>
+        requires std::derived_from<T, ui::ComboBox>
       {
         return configureFirst<&T::setItems>(std::move(labels), std::vector<std::string>{});
       }
 
       /// Select an item or clear selection with -1.
       Builder&& selectedIndex(int index) &&
-        requires std::same_as<T, ui::ComboBox>
+        requires std::derived_from<T, ui::ComboBox>
       {
         return std::move(*this).template property<&T::setSelectedIndex>(index, -1);
       }
 
       /// Bind the selected index. The model must provide a valid index or -1.
       Builder&& bindSelectedIndex(State<int> index) &&
-        requires std::same_as<T, ui::ComboBox>
+        requires std::derived_from<T, ui::ComboBox>
       {
         return std::move(*this).template bind<&T::setSelectedIndex>(
           [index] {
@@ -888,6 +956,13 @@ namespace ladybyte::ui::declarative {
           std::derived_from<T, ui::Popup>);
       }
 
+      /// Search eligible descendants by keyboard prefix.
+      Builder&& typeAhead(bool value) &&
+        requires std::derived_from<T, ui::FocusScope>
+      {
+        return std::move(*this).template property<&ui::FocusScope::setTypeAhead>(value, false);
+      }
+
       /// Enable scope policies.
       Builder&& active(bool value) &&
         requires std::derived_from<T, ui::FocusScope>
@@ -1118,6 +1193,21 @@ namespace ladybyte::ui::declarative {
   /// Describe a native SpinBox.
   inline auto SpinBox() {
     return Element<ui::SpinBox>();
+  }
+
+  /// Describe a native Select.
+  inline auto Select() {
+    return Element<ui::Select>();
+  }
+
+  /// Describe a native ColorPicker.
+  inline auto ColorPicker() {
+    return Element<ui::ColorPicker>();
+  }
+
+  /// Describe a native DatePicker.
+  inline auto DatePicker() {
+    return Element<ui::DatePicker>();
   }
 
   /// Describe a native ComboBox.
@@ -1443,6 +1533,10 @@ namespace ladybyte::ui::declarative {
               property->evaluate(slot->branch);
               property->apply(*slot->widget, false);
             }
+          }
+          if (next.afterChildren_) {
+            next.afterChildren_(*slot->widget);
+            next.afterChildren_ = {};
           }
           slot->previous = std::move(next);
         }

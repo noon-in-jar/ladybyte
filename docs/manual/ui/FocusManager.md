@@ -41,7 +41,8 @@ cancel.setFocusable(false);
 cancel.setFocusable(std::nullopt);  // Restore the control default.
 ```
 
-- Buttons, toggles, sliders, spin boxes, combo boxes and menu bars accept
+- Buttons, toggles, sliders, spin boxes, combo boxes, selects, color and date
+  pickers and menu bars accept
   focus by default. Labels, panels, toolbars, progress bars and separators
   require opt-in. A generic interactive Element accepts pointer and explicit
   focus, with a default index of -1 until explicitly made focusable.

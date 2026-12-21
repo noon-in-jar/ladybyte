@@ -238,6 +238,10 @@ namespace ladybyte::ui {
     auto view = content();
     limit_ = scrolling_ ? Vec2{inner(extent_.width, view.width), inner(extent_.height, view.height)}
                         : Vec2{};
+    if (pendingScroll_) {
+      scroll_ = *pendingScroll_;
+      pendingScroll_.reset();
+    }
     scroll_.x = std::min(scroll_.x, limit_.x);
     scroll_.y = std::min(scroll_.y, limit_.y);
   }
@@ -302,6 +306,13 @@ namespace ladybyte::ui {
   }
 
   bool Element::scrollIntoView() {
+    return scrollIntoView(0);
+  }
+
+  bool Element::scrollIntoView(float margin) {
+    if (!std::isfinite(margin) || margin < 0) {
+      throw std::invalid_argument("Invalid scroll margin");
+    }
     bool changed = false;
     auto r = bounds();
     auto delta = [](float x, float w, float start, float size) {
@@ -318,8 +329,10 @@ namespace ladybyte::ui {
       }
       auto v = p->content();
       auto before = p->scrollOffset();
-      changed |= p->scrollTo(
-        before + Vec2{delta(r.x, r.width, v.x, v.width), delta(r.y, r.height, v.y, v.height)});
+      float dx = std::min(margin, std::max(0.f, (v.width - r.width) / 2));
+      float dy = std::min(margin, std::max(0.f, (v.height - r.height) / 2));
+      changed |= p->scrollTo(before + Vec2{delta(r.x - dx, r.width + 2 * dx, v.x, v.width),
+        delta(r.y - dy, r.height + 2 * dy, v.y, v.height)});
       r.x += before.x - p->scroll_.x;
       r.y += before.y - p->scroll_.y;
       if (dynamic_cast<Portal*>(p)) break;

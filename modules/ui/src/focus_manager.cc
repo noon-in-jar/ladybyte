@@ -39,6 +39,83 @@ namespace ladybyte::ui {
     }
   }
 
+  std::map<std::string, Vec2> FocusScope::scrollPositions() {
+    std::map<std::string, Vec2> offsets;
+    if (context_) {
+      for (auto* e : context_->focus_.nodes(this)) {
+        if (e->scrolling_ && !e->id().empty()) {
+          offsets[e->id()] = e->scrollOffset();
+        }
+      }
+    }
+    return offsets;
+  }
+
+  void FocusScope::restoreScroll(const std::map<std::string, Vec2>& offsets) {
+    if (!context_ || offsets.empty()) {
+      return;
+    }
+    for (auto* e : context_->focus_.nodes(this)) {
+      auto it = offsets.find(e->id());
+      if (it == offsets.end()) {
+        continue;
+      }
+      auto value = it->second;
+      if (std::isfinite(value.x) && std::isfinite(value.y) && value.x >= 0 && value.y >= 0) {
+        e->pendingScroll_ = value;
+        e->invalidateLayout();
+      }
+    }
+  }
+
+  bool FocusScope::onEvent(const Input& e) {
+    if (!searchEnabled_ || !active_ || !context_ || e.action != Action::KeyDown || e.modifiers.alt
+      || e.modifiers.ctrl || e.modifiers.meta || e.key < 33 || e.key > 126) {
+      return false;
+    }
+    auto fold = [](char c) {
+      return c >= 'A' && c <= 'Z' ? char(c + 'a' - 'A') : c;
+    };
+    auto now = std::chrono::steady_clock::now();
+    if (now - lastKey_ > searchTimeout) {
+      prefix_.clear();
+    }
+    lastKey_ = now;
+    char c = fold(static_cast<char>(e.key));
+    if (prefix_.size() != 1 || prefix_.front() != c) {
+      prefix_ += c;
+    }
+    auto& manager = context_->focus_;
+    auto list = manager.candidates(this);
+    auto current = std::ranges::find(list, manager.focused());
+    if (current != list.end()) {
+      std::rotate(list.begin(), current + 1, list.end());
+    }
+    for (auto* item : list) {
+      auto& label = item->text();
+      if (label.size() >= prefix_.size()
+        && std::equal(prefix_.begin(), prefix_.end(), label.begin(), [&](char a, char b) {
+             return a == fold(b);
+           })) {
+        return manager.requestFocus(*item, FocusReason::Keyboard);
+      }
+    }
+    prefix_.clear();
+    return false;
+  }
+
+  bool FocusScope::enter(std::string_view id) {
+    if (context_ && active_ && !id.empty()) {
+      auto& manager = context_->focus_;
+      for (auto* element : manager.candidates(this)) {
+        if (element->id() == id) {
+          return manager.requestFocus(*element, FocusReason::Restore);
+        }
+      }
+    }
+    return enter();
+  }
+
   bool FocusScope::enter() {
     if (!context_ || !active_) {
       return false;
@@ -48,7 +125,7 @@ namespace ladybyte::ui {
     return target && manager.requestFocus(*target, FocusReason::Restore);
   }
 
-  std::vector<Element*> FocusManager::nodes() const {
+  std::vector<Element*> FocusManager::nodes(Element* root) const {
     std::vector<Element*> result;
     auto visit = [&](auto& self, Element* node) -> void {
       if (!node) {
@@ -64,6 +141,10 @@ namespace ladybyte::ui {
         }
       }
     };
+    if (root) {
+      visit(visit, root);
+      return result;
+    }
     visit(visit, context_.root_.get());
     visit(visit, context_.overlay_.get());
     return result;
@@ -284,9 +365,9 @@ namespace ladybyte::ui {
   }
 
   std::vector<Element*> FocusManager::candidates(Element* root) const {
-    auto list = nodes();
+    auto list = nodes(root);
     std::erase_if(list, [&](Element* e) {
-      return (root && !inside(e, root)) || e->tabIndex() < 0 || !canFocus(*e);
+      return e->tabIndex() < 0 || !canFocus(*e);
     });
     std::stable_sort(list.begin(), list.end(), [](Element* a, Element* b) {
       int x = a->tabIndex(), y = b->tabIndex();
@@ -299,8 +380,8 @@ namespace ladybyte::ui {
     if (scope.last_ && canFocus(*scope.last_)) {
       return scope.last_;
     }
-    for (auto* e : nodes()) {
-      if (e->autoFocus() && inside(e, &scope) && canFocus(*e)) {
+    for (auto* e : nodes(&scope)) {
+      if (e->autoFocus() && canFocus(*e)) {
         return e;
       }
     }
@@ -308,11 +389,47 @@ namespace ladybyte::ui {
     return list.empty() ? nullptr : list.front();
   }
 
+  bool FocusManager::focusById(std::string_view id) {
+    if (id.empty()) {
+      return false;
+    }
+    for (auto* target : candidates(boundary())) {
+      if (target->id() == id) {
+        return requestFocus(*target, FocusReason::Keyboard);
+      }
+    }
+    return false;
+  }
+
+  Element* FocusManager::neighbor(FocusDirection direction,
+    const std::vector<Element*>& list) const {
+    if (!current_ || !current_->neighbors_) {
+      return nullptr;
+    }
+    auto& id = current_->neighbors_->at(static_cast<size_t>(direction));
+    if (id.empty()) {
+      return nullptr;
+    }
+    auto* region = current_->parent();
+    while (region && !dynamic_cast<FocusScope*>(region)) {
+      region = region->parent();
+    }
+    for (auto* element : list) {
+      if (element->id() == id && (!region || inside(element, region))) {
+        return element;
+      }
+    }
+    return stopAtMissingNeighbor ? current_ : nullptr;
+  }
+
   bool FocusManager::traverse(bool reverse) {
     auto* scope = boundary();
     auto list = candidates(scope);
     if (list.empty()) {
       return false;
+    }
+    if (auto* target = neighbor(reverse ? FocusDirection::Previous : FocusDirection::Next, list)) {
+      return target != current_ && requestFocus(*target, FocusReason::Keyboard);
     }
     if (reverse) {
       std::ranges::reverse(list);
@@ -330,6 +447,15 @@ namespace ladybyte::ui {
   }
 
   bool FocusManager::move(FocusDirection direction) {
+    using enum FocusDirection;
+    if (direction == Next || direction == Previous) {
+      return traverse(direction == Previous);
+    }
+    if (direction == First || direction == Last) {
+      auto list = candidates(boundary());
+      return !list.empty()
+        && requestFocus(*(direction == First ? list.front() : list.back()), FocusReason::Keyboard);
+    }
     if (!current_) {
       return focusNext();
     }
@@ -337,10 +463,37 @@ namespace ladybyte::ui {
     auto center = [](Rect r) {
       return Vec2{r.x + r.width / 2, r.y + r.height / 2};
     };
-    auto origin = center(current_->bounds());
+    auto* scope = boundary();
+    auto list = candidates(scope);
+    if (auto* target = neighbor(direction, list)) {
+      return target != current_ && requestFocus(*target, FocusReason::Keyboard);
+    }
+    // A scroll viewport can reveal an off-screen child. Ordinary panels clip it.
+    std::erase_if(list, [](Element* element) {
+      auto r = element->bounds();
+      if (r.width <= 0 || r.height <= 0) {
+        return true;
+      }
+      for (auto* p = element->parent(); p; p = p->parent()) {
+        if (p->scrolling_) {
+          break;
+        }
+        auto clip = p->content();
+        if (r.x >= clip.x + clip.width || r.x + r.width <= clip.x || r.y >= clip.y + clip.height
+          || r.y + r.height <= clip.y) {
+          return true;
+        }
+        if (dynamic_cast<Portal*>(p)) {
+          break;
+        }
+      }
+      return false;
+    });
+    auto bounds = current_->bounds();
+    auto origin = center(bounds);
     Element* best = nullptr;
     float distance = std::numeric_limits<float>::max();
-    for (auto* e : candidates(boundary())) {
+    for (auto* e : list) {
       auto point = center(e->bounds());
       float x = point.x - origin.x, y = point.y - origin.y;
       if ((direction == FocusDirection::Left && x >= 0)
@@ -349,16 +502,28 @@ namespace ladybyte::ui {
         || (direction == FocusDirection::Down && y <= 0)) {
         continue;
       }
-      float d = x * x + y * y;
+      auto rect = e->bounds();
+      bool horizontal = direction == Left || direction == Right;
+      float cross = std::abs(horizontal ? y : x);
+      float span = horizontal ? bounds.height + rect.height : bounds.width + rect.width;
+      float gap = std::max(0.f, cross - span / 2);
+      float d = spatialCost ? spatialCost(bounds, rect, direction) : x * x + y * y + 4 * gap * gap;
       if (d < distance) {
         distance = d;
         best = e;
       }
     }
-    return best && requestFocus(*best, FocusReason::Keyboard);
+    if (!best && scope && scope->wrap_ && !list.empty()) {
+      best = direction == Left || direction == Up ? list.back() : list.front();
+    }
+    return best && best != current_ && requestFocus(*best, FocusReason::Keyboard);
   }
 
   bool FocusManager::navigate(const Input& e) {
+    if (e.action == Action::KeyDown && keyMapping) {
+      auto direction = keyMapping(e);
+      return direction && move(*direction);
+    }
     if (e.action != Action::KeyDown || e.modifiers.alt || e.modifiers.ctrl || e.modifiers.meta) {
       return false;
     }
@@ -386,6 +551,6 @@ namespace ladybyte::ui {
     if (!std::exchange(reveal_, false) || !current_) {
       return;
     }
-    current_->scrollIntoView();
+    current_->scrollIntoView(std::isfinite(scrollMargin) ? std::max(0.f, scrollMargin) : 0.f);
   }
 }  // namespace ladybyte::ui

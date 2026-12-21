@@ -3,6 +3,18 @@
 #include <ladybyte/ui/layout.h>
 
 namespace ladybyte::ui {
+  /// Sequential and physical focus traversal in logical screen coordinates.
+  enum class FocusDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+    Next,
+    Previous,
+    First,
+    Last
+  };
+
   /// Pointer, focus, cancellation and keyboard notifications.
   enum class Action {
     Move,

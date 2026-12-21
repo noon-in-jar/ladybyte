@@ -1,0 +1,30 @@
+#include <ladybyte/application.h>
+#include <components.lbxh>
+using namespace navigation;
+using namespace ladybyte;
+void show(application::WindowUiHost& host) {
+  auto n=std::make_shared<ui::NavigationController>();
+  std::weak_ptr weak=n;
+  n->add("main",{[weak,&host](auto&){
+    return <FocusScope contain wrap>
+      <Button id="play" focusDown="load" onClick={[weak]{weak.lock()->push("Play");}}>Play</Button>
+      <NavigationLink controller={weak.lock()} to="Load Game" id="load">Load Game</NavigationLink>
+      <NavigationLink controller={weak.lock()} to="settings">Settings</NavigationLink>
+      <Button focusDown="play" onClick={[&host]{host.requestClose();}}>Exit</Button>
+    </FocusScope>;
+  },{},{},ui::NavigationRetention::KeepAlive});
+  n->add("settings",{[weak](auto&){
+    return <FocusScope contain wrap>
+      <NavigationLink controller={weak.lock()} to="Graphics">Graphics</NavigationLink>
+      <NavigationLink controller={weak.lock()} to="Audio">Audio</NavigationLink>
+      <NavigationLink controller={weak.lock()} to="Controls">Controls</NavigationLink>
+      <Button onClick={[weak]{weak.lock()->pop();}}>Back</Button>
+    </FocusScope>;
+  }});
+  for(auto id:{"Play","Load Game","Graphics","Audio","Controls"})
+    n->add(id,{[weak,id](auto&){
+      return <Panel><Label>{id}</Label><Button onClick={[weak]{weak.lock()->pop();}}>Back</Button></Panel>;
+    }});
+  n->push("main");
+  setContent(host.ui(),<NavigationStack controller={n}/>);
+}

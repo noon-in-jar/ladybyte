@@ -298,6 +298,9 @@ namespace ladybyte::ui {
           {"slider", Type::Slider},
           {"spinbox", Type::SpinBox},
           {"combobox", Type::ComboBox},
+          {"select", Type::Select},
+          {"colorpicker", Type::ColorPicker},
+          {"datepicker", Type::DatePicker},
           {"progressbar", Type::ProgressBar},
           {"separator", Type::Separator}};
         for (auto& node : source.sheet->rules) {

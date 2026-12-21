@@ -225,3 +225,38 @@ TEST_CASE("Window host shares text with the platform clipboard") {
   REQUIRE(platform::clipboard::writeData("application/x-ladybyte", {1}));
   CHECK(context.readClipboard().empty());
 }
+
+TEST_CASE("Gamepad navigation maps button presses and repeats held axes after a delay") {
+  application::GamepadNavigation pad;
+  auto now = application::GamepadNavigation::Clock::time_point{};
+  ui::Context context;
+  context.resize({200, 200});
+  auto& group = context.createElement<ui::FocusScope>();
+  group.setContain(true);
+  auto& a = group.createElement<ui::Button>("a");
+  auto& b = group.createElement<ui::Button>("b");
+  context.focusManager().setDirectionalNavigation(true);
+  REQUIRE(a.requestFocus());
+  platform::GamepadAxisMotionEvent axis;
+  axis.axis = SDL_GAMEPAD_AXIS_LEFTY;
+  axis.value = 300;
+  CHECK_FALSE(pad.input(context, axis, now));
+  axis.value = 30000;
+  CHECK(pad.input(context, axis, now));
+  CHECK(b.isFocused());
+  CHECK_FALSE(pad.tick(context, now));
+  CHECK(pad.tick(context, now + pad.delay));
+  CHECK(a.isFocused());
+  axis.value = 0;
+  pad.input(context, axis, now);
+  CHECK_FALSE(pad.tick(context, now + pad.delay * 2));
+  platform::GamepadButtonDownEvent press;
+  press.button = SDL_GAMEPAD_BUTTON_DPAD_DOWN;
+  CHECK(pad.input(context, press, now));
+  CHECK(b.isFocused());
+  int clicks = 0;
+  auto listener = b.clicked.subscribe<ui::Clicked>([&](auto&) { ++clicks; });
+  press.button = SDL_GAMEPAD_BUTTON_SOUTH;
+  CHECK(pad.input(context, press, now));
+  CHECK(clicks == 1);
+}

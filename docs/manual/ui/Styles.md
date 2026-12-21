@@ -38,7 +38,8 @@ throw `std::invalid_argument` and preserve the previous layer.
 
 Use one selector per rule. Choose `*`, `element`, `label`,
 `button`, `panel`, `toolbar`, `checkbox`, `radiobutton`, `switch`, `slider`,
-`spinbox`, `combobox`, `progressbar` or `separator`. Types match exactly. In-window overlays
+`spinbox`, `combobox`, `select`, `colorpicker`, `datepicker`,
+`progressbar` or `separator`. Types match exactly. In-window overlays
 use panel styles. A single class (`.active`) or ID (`#title`) matches
 case-sensitive names of ASCII letters, digits, underscores and hyphens.
 Use `setClasses({"active"})` and `setId("title")` on the element.

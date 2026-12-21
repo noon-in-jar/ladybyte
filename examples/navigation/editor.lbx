@@ -1,0 +1,58 @@
+#include <ladybyte/application.h>
+#include <components.lbxh>
+
+using namespace navigation;
+using namespace ladybyte;
+
+struct Editor {
+  Controller tabs = std::make_shared<ui::NavigationController>();
+  Controller detail = std::make_shared<ui::NavigationController>();
+  State<bool> open{true}, dirty{false}, confirm{false};
+  State<std::string> pending{""};
+
+  Editor() {
+    for (auto id : {"Scene", "Material"}) {
+      State<std::string> text{id};
+      tabs->add(id, {[text, changed = dirty](auto&) {
+        return <TextInput bind:value={text} onChange={[changed](auto&){changed.set(true);}}/>;
+      }});
+    }
+    tabs->guard = [flag = dirty, dialog = confirm, next = pending](auto, auto& entry) {
+      if (!flag.get()) return ui::NavigationDecision{};
+      next.set(entry.destination);
+      dialog.set(true);
+      return ui::NavigationDecision{"Unsaved document"};
+    };
+    tabs->replaceByDefault = true;
+    tabs->navigate("Scene");
+    detail->add("/assets/:id", {[](auto& entry) {
+      return <Label>{entry.route.path.at("id")}</Label>;
+    }});
+  }
+
+  Description render() {
+    std::vector<Tab> documents{{"Scene", "Scene"}, {"Material", "Material"}};
+    return <Panel>
+      <TabView controller={tabs} tabs={documents}/>
+      <Dialog modal bind:open={confirm}>
+        <Label>Keep unsaved edits in memory and switch tabs?</Label>
+        <Button onClick={[this]{
+          dirty.set(false);
+          confirm.set(false);
+          tabs->replace(pending.get());
+        }}>Switch</Button>
+        <Button onClick={[this]{confirm.set(false);}}>Stay</Button>
+      </Dialog>
+      <NavigationSplitView>
+        <TreeNavigation>
+          <AccordionNavigation open={open} title="Assets">
+            <NavigationLink controller={detail} to="/assets/Stone">Stone</NavigationLink>
+            <NavigationLink controller={detail} to="/assets/Water">Water</NavigationLink>
+          </AccordionNavigation>
+        </TreeNavigation>
+        <NavigationStack controller={detail} empty="Inspector — choose an asset"/>
+      </NavigationSplitView>
+    </Panel>;
+  }
+};
+void show(application::WindowUiHost& host) { mount<Editor>(host.ui()); }

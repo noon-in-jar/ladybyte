@@ -27,7 +27,10 @@ namespace ladybyte::ui {
     Image,
     TextInput,
     TextArea,
-    ScrollBar
+    ScrollBar,
+    Select,
+    ColorPicker,
+    DatePicker
   };
 
   /// Transient visual state for theme lookup.

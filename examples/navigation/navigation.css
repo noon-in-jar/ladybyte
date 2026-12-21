@@ -1,0 +1,9 @@
+.sidebar { background: #e6edf8; padding: 8px; }
+.rail { background: #e6edf8; padding: 8px; }
+.tree { background: #e6edf8; padding: 8px; }
+.navigation-link { padding: 8px; }
+.active-route { background: #254981; color: white; }
+.current-step { background: #254981; color: white; }
+.completed { color: #176345; }
+.error { color: #a42626; }
+button:focus-visible { border-color: #ef9932; border-width: 2px; }

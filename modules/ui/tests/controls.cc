@@ -290,11 +290,17 @@ TEST_CASE("TextInput validates graphemes, retains failed cuts and masks copied t
   input.setCss("padding: 2px; placeholder-color: #123456");
   CHECK(input.style().placeholder.red == 18);
   input.setMaxLength(2);
-  input.setValidator([](std::string_view value) { return !value.contains('!'); });
+  input.setValidator([](std::string_view value) {
+    return !value.contains('!');
+  });
   REQUIRE(input.requestFocus());
   int edits = 0, submits = 0;
-  auto change = input.events.subscribe<TextChanged>([&](auto&) { ++edits; });
-  auto submit = input.events.subscribe<Submitted>([&](auto&) { ++submits; });
+  auto change = input.events.subscribe<TextChanged>([&](auto&) {
+    ++edits;
+  });
+  auto submit = input.events.subscribe<Submitted>([&](auto&) {
+    ++submits;
+  });
   auto type = [&](std::string value) {
     Input event{Action::Text};
     event.text = std::move(value);
@@ -419,7 +425,9 @@ TEST_CASE("Nested modal dialogs block background actions and restore focus on re
   auto& root = context.createElement<Panel>();
   auto& behind = root.createElement<Button>("Behind");
   int clicks = 0;
-  auto connection = behind.clicked.subscribe<Clicked>([&](auto&) { ++clicks; });
+  auto connection = behind.clicked.subscribe<Clicked>([&](auto&) {
+    ++clicks;
+  });
   REQUIRE(behind.requestFocus());
   auto& first = root.createElement<Dialog>();
   first.setModal(true);
@@ -828,4 +836,135 @@ TEST_CASE("Popup event subscriptions and retained exits expire with their contex
   }
   CHECK(observed.expired());
   connection.disconnect();
+}
+
+TEST_CASE("Dropdowns retain focus through selection and cancel previews on Tab") {
+  Context context;
+  auto& panel = context.createElement<Panel>();
+  auto& combo = panel.createElement<ComboBox>();
+  auto& select = panel.createElement<Select>();
+  context.resize({260, 360});
+  for (ComboBox* field : std::array<ComboBox*,2>{&combo, &select}) {
+    field->setItems({"One","Two"});
+    field->setSelectedIndex(0);
+    context.layout();
+    click(context, center(*field));
+    REQUIRE(field->isFocused());
+    REQUIRE(field->isOpen());
+    context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+    context.dispatchEvent(Input{Action::KeyDown, {}, 9});
+    CHECK_FALSE(field->isOpen());
+    CHECK_FALSE(field->isFocused());
+    CHECK(field->selectedIndex() == 0);
+    REQUIRE(field->requestFocus());
+    context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+    CHECK(field->selectedIndex() == 1);
+  }
+}
+
+TEST_CASE("Palette previews cancel on blur, commit once and keep keyboard focus") {
+  Context context;
+  auto& picker = context.createElement<ColorPicker>();
+  context.resize({224,360});
+  int changes = 0;
+  auto connection = picker.events.subscribe<ColorChanged>([&](const auto& event) {
+    CHECK(event.value == picker.value());
+    ++changes;
+  });
+  picker.setValue({1,2,3});
+  context.layout();
+  click(context,center(picker));
+  REQUIRE(picker.isOpen());
+  REQUIRE(picker.isFocused());
+  paint(context);
+  picker.clearFocus();
+  CHECK_FALSE(picker.isOpen());
+  CHECK(picker.value() == Color{1,2,3});
+  REQUIRE(picker.requestFocus());
+  auto key = [&](unsigned code){ context.dispatchEvent(Input{Action::KeyDown,{},code}); };
+  key(32);
+  key(0x40000051);
+  key(13);
+  CHECK(picker.value() == Color{255,0,0});
+  CHECK(picker.isFocused());
+  key(13);
+  key(13);
+  CHECK(changes == 1);
+  click(context,center(picker));
+  click(context,{196,picker.bounds().height+14});
+  CHECK(picker.value() == Color{255,255,255});
+  CHECK(changes == 2);
+  picker.setEnabled(false);
+  CHECK_FALSE(picker.requestFocus());
+}
+
+TEST_CASE("Calendar clamps month navigation and only commits valid dates") {
+  using namespace std::chrono;
+  Context context;
+  auto& picker = context.createElement<DatePicker>(2024y/January/31);
+  context.resize({280,400});
+  int changes = 0;
+  auto connection = picker.events.subscribe<DateChanged>([&](const auto& event) {
+    CHECK(event.value == picker.value());
+    ++changes;
+  });
+  CHECK_THROWS_AS(picker.setValue(2023y/February/29),std::invalid_argument);
+  CHECK_THROWS_AS(picker.setValue(0y/January/1),std::invalid_argument);
+  context.layout();
+  REQUIRE(picker.requestFocus());
+  auto key = [&](unsigned code){ context.dispatchEvent(Input{Action::KeyDown,{},code}); };
+  key(13);
+  key(0x4000004e);
+  paint(context);
+  CHECK(picker.value() == 2024y/January/31);
+  key(13);
+  CHECK(picker.value() == 2024y/February/29);
+  key(32);
+  key(0x4000004f);
+  key(27);
+  CHECK_FALSE(picker.isOpen());
+  CHECK(picker.value() == 2024y/February/29);
+  click(context,center(picker));
+  REQUIRE(picker.isFocused());
+  float top = picker.bounds().height;
+  click(context,{260,top+14});
+  REQUIRE(picker.isOpen());
+  click(context,{20,top+70});
+  CHECK(picker.isOpen());
+  click(context,{180,top+70});
+  CHECK(picker.value() == 2024y/March/1);
+  CHECK_FALSE(picker.isOpen());
+  CHECK(changes == 2);
+  picker.setValue(9999y/December/31);
+  key(13);
+  key(0x4000004f);
+  key(13);
+  CHECK(picker.value() == 9999y/December/31);
+  CHECK(changes == 2);
+  key(13);
+  key(9);
+  picker.setVisible(false);
+  CHECK_FALSE(picker.isOpen());
+  CHECK_FALSE(picker.isFocused());
+}
+
+TEST_CASE("Picker popups respect available room and cancel when the viewport shrinks") {
+  Context context;
+  auto& date = context.createElement<DatePicker>();
+  context.setStyleSheet("datepicker { height: 40px }");
+  context.resize({220, 130});
+  context.layout();
+  CHECK(date.bounds().height == 40);
+  click(context, center(date));
+  CHECK(date.isFocused());
+  CHECK_FALSE(date.isOpen());
+  context.resize({220, 300});
+  context.layout();
+  context.dispatchEvent(Input{Action::KeyDown, {}, 13});
+  REQUIRE(date.isOpen());
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+  context.resize({220, 130});
+  context.layout();
+  CHECK_FALSE(date.isOpen());
+  CHECK(date.value() == DatePicker::defaultValue);
 }

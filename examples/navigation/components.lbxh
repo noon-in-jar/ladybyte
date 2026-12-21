@@ -1,0 +1,172 @@
+#pragma once
+#include <ladybyte/ui/navigation.h>
+namespace navigation {
+  using namespace ladybyte::ui::declarative;
+  using Controller = std::shared_ptr<ladybyte::ui::NavigationController>;
+
+  inline auto Sidebar(auto... items) {
+    return <FocusScope class="sidebar" contain wrap scrollable>{Fragment(std::move(items)...)}</FocusScope>;
+  }
+  inline auto NavigationBar(auto... items) {
+    return <Toolbar class="navigation-bar" scrollable>{Fragment(std::move(items)...)}</Toolbar>;
+  }
+  inline auto NavigationRail(auto... items) {
+    return <FocusScope class="rail" contain wrap>{Fragment(std::move(items)...)}</FocusScope>;
+  }
+  inline auto BottomNavigation(auto... items) {
+    return <Toolbar class="bottom-navigation">{Fragment(std::move(items)...)}</Toolbar>;
+  }
+  inline auto NavigationSplitView(auto master, auto detail) {
+    return <Toolbar class="split" expand>{std::move(master)}{std::move(detail)}</Toolbar>;
+  }
+  struct NavigationStackProps { Controller controller; std::string empty; };
+  inline auto NavigationStack(NavigationStackProps p) {
+    return <NavigationScope controller={p.controller}>
+      <NavigationOutlet controller={p.controller} empty={p.empty}/>
+    </NavigationScope>;
+  }
+  struct BreadcrumbProps {
+    Controller controller;
+    std::map<std::string,std::string> labels;
+    std::string separator = "/";
+  };
+  inline auto Breadcrumb(BreadcrumbProps p) {
+    std::vector<Description> items;
+    auto* entry = p.controller->current();
+    if (entry && entry->destination.starts_with('/')) {
+      auto path = entry->destination.substr(0, entry->destination.find('?'));
+      size_t end = 0;
+      do {
+        auto to = path.substr(0, end ? end : 1);
+        if (!items.empty()) items.push_back(Label(p.separator));
+        auto label = p.labels.contains(to) ? p.labels.at(to) : to.substr(to.rfind('/') + 1);
+        if (to == "/") {
+          if (label.empty()) label = "Home";
+        }
+        items.push_back(NavigationLink({p.controller,to},label));
+        if (end == path.npos || path == "/") break;
+        end = path.find('/', end + 1);
+      } while (true);
+    }
+    return <Toolbar scrollable class="breadcrumb">{std::move(items)}</Toolbar>;
+  }
+  struct AccordionNavigationProps { State<bool> open; std::string title; };
+  inline auto AccordionNavigation(AccordionNavigationProps p, auto... items) {
+    return <Panel class={p.open.get() ? "expanded" : "collapsed"}>
+      <Button onClick={[open=p.open]{open.set(!open.get());}}>{p.title}</Button>
+      <Panel visible={p.open.get()}>{Fragment(std::move(items)...)}</Panel>
+    </Panel>;
+  }
+  inline auto TreeNavigation(auto... branches) {
+    return <FocusScope class="tree" typeAhead contain wrap scrollable>{Fragment(std::move(branches)...)}</FocusScope>;
+  }
+  struct TabBarProps { bool vertical{}; };
+  inline Description TabBar(TabBarProps p, auto... items) {
+    if (p.vertical) return <FocusScope contain wrap>{Fragment(std::move(items)...)}</FocusScope>;
+    return <Toolbar class="tabs" scrollable>{Fragment(std::move(items)...)}</Toolbar>;
+  }
+  struct StepperProps { std::vector<std::string> steps; size_t current; };
+  inline auto Stepper(StepperProps p) {
+    std::vector<Description> items;
+    for (size_t i=0;i<p.steps.size();++i)
+      items.push_back(Label(p.steps[i]).addClass(i==p.current?"current-step":i<p.current?"completed":"pending"));
+    return <Toolbar class="stepper">{std::move(items)}</Toolbar>;
+  }
+  struct PaginationProps { State<int> page; int count; int radius=2; };
+  inline auto Pagination(PaginationProps p) {
+    int page=p.page.get();
+    std::vector<Description> items;
+    auto append=[&](std::string label,int target){
+      items.push_back(Button(label).enabled(target>=1 && target<=p.count && target!=page)
+        .onClick([value=p.page,target]{value.set(target);}));
+    };
+    append("First",1);
+    append("Previous",page-1);
+    for(int i=std::max(1,page-p.radius);i<=std::min(p.count,page+p.radius);++i)
+      append(std::to_string(i),i);
+    append("Next",page+1);
+    append("Last",p.count);
+    return <Toolbar class="pagination">{std::move(items)}</Toolbar>;
+  }
+
+  struct Tab {
+    std::string id, label;
+    bool disabled{}, closable{};
+  };
+  struct TabViewProps {
+    Controller controller;
+    std::vector<Tab> tabs;
+    bool vertical{}, automatic{};
+    std::function<void(std::string)> close;
+  };
+  inline auto TabView(TabViewProps p) {
+    std::vector<Description> headers;
+    for (auto& tab : p.tabs) {
+      auto id = tab.id;
+      auto link = NavigationLink({.controller=p.controller, .to=id, .replace=true,
+        .disabled=tab.disabled},tab.label);
+      if (p.automatic) {
+        std::move(link).on<FocusGained>([weak=std::weak_ptr(p.controller),id](auto& event){
+          if (auto c=weak.lock();c && event.reason==ladybyte::ui::FocusReason::Keyboard
+              && (!c->current() || c->current()->destination!=id))
+            c->open({id},{.restoreFocus=false},true);
+        });
+      }
+      headers.push_back(std::move(link).key("tab-"+id));
+      if (tab.closable && p.close)
+        headers.push_back(Button("Close").enabled(!tab.disabled).key("close-"+id)
+          .onClick([close=p.close,id]{close(id);}));
+    }
+    return <NavigationScope controller={p.controller}>
+      <TabBar vertical={p.vertical}>{std::move(headers)}</TabBar>
+      <NavigationOutlet controller={p.controller} empty="No document"/>
+    </NavigationScope>;
+  }
+
+  struct NavigationDrawerProps {
+    State<bool> open;
+    ladybyte::ui::Rect bounds;
+    bool persistent{}, modal{true};
+  };
+  inline Description NavigationDrawer(NavigationDrawerProps p, auto... items) {
+    if (p.persistent) return <Panel class="drawer" visible={p.open.get()}>
+      {Fragment(std::move(items)...)}
+    </Panel>;
+    return <Dialog class="drawer" bind:open={p.open} modal={p.modal}
+      dismissOnOutsideClick placement={Placement::Absolute} anchorRect={p.bounds}
+      matchWidth matchHeight>{Fragment(std::move(items)...)}</Dialog>;
+  }
+
+  struct WizardProps {
+    Controller controller;
+    std::vector<std::string> steps;
+    bool valid{true};
+    std::function<void()> cancel,finish;
+  };
+  inline auto Wizard(WizardProps p) {
+    auto n=p.controller;
+    if (!n || !n->current()) throw std::invalid_argument("Wizard requires a starting step");
+    auto it=std::ranges::find(p.steps,n->current()->destination);
+    if(it==p.steps.end()) throw std::invalid_argument("Unknown wizard step");
+    size_t index=it-p.steps.begin();
+    bool last=index+1==p.steps.size();
+    return <NavigationScope controller={n}>
+      <Stepper steps={p.steps} current={index}/>
+      <NavigationOutlet controller={n}/>
+      <Toolbar>
+        <Button enabled={n->canGoBack()} onClick={[n]{n->pop();}}>Previous</Button>
+        <Button enabled={p.valid && (!last || bool(p.finish))}
+          onClick={[p,last,index]{if(last)p.finish();else p.controller->push(p.steps.at(index+1));}}>
+          {last?"Finish":"Next"}
+        </Button>
+        <Button enabled={bool(p.cancel)} onClick={p.cancel}>Cancel</Button>
+      </Toolbar>
+    </NavigationScope>;
+  }
+
+  inline auto destinationCommand(Controller owner, std::string label, std::string id) {
+    return MenuItem(label).onInvoked([weak=std::weak_ptr(owner),id](auto&){
+      if(auto n=weak.lock()) n->navigate(id);
+    });
+  }
+}

@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <ladybyte/ui/input.h>
 #include <ladybyte/ui/style.h>
 
@@ -21,6 +22,7 @@ namespace ladybyte::ui {
   class LB_UI_API Element {
       friend class Context;
       friend class FocusManager;
+      friend class FocusScope;
       friend class Panel;
       friend class Portal;
       friend class ScrollBar;
@@ -81,6 +83,25 @@ namespace ladybyte::ui {
       /// Resume matching the nearest ancestor scope.
       void clearStyleScope();
       const auto& styleScope() const { return scope_; }
+
+      /// Stable declarative identifier within a navigation region.
+      const std::string& id() const {
+        return id_;
+      }
+
+      /// Set a neighbor by ID. Empty targets restore automatic traversal.
+      template <FocusDirection Direction>
+        requires(Direction >= FocusDirection::Left && Direction <= FocusDirection::Previous)
+      void setFocusNeighbor(std::string target) {
+        if (!neighbors_ && target.empty()) {
+          return;
+        }
+        if (!neighbors_) {
+          neighbors_ = std::make_unique<std::array<std::string, 6>>();
+        }
+        neighbors_->at(static_cast<size_t>(Direction)) = std::move(target);
+      }
+
       /// Replace the stylesheet identifier.
       void setId(std::string);
       /// Replace the stylesheet class list.
@@ -90,6 +111,8 @@ namespace ladybyte::ui {
       bool scrollTo(Vec2);
       /// Reveal this element inside all scrolling ancestors after layout.
       bool scrollIntoView();
+      /// Request a nonnegative logical margin around this element in each viewport.
+      bool scrollIntoView(float margin);
 
       Vec2 scrollOffset() const {
         return scroll_;
@@ -193,6 +216,7 @@ namespace ladybyte::ui {
       Element* parent_{};
       Box box_, arrangedBox_;
       Vec2 scroll_{}, limit_{};
+      std::optional<Vec2> pendingScroll_;
       Size extent_{};
       bool scrolling_{};
       Rect bounds_{};
@@ -204,6 +228,7 @@ namespace ladybyte::ui {
       std::optional<int> tabIndex_;
       bool autoFocus_{}, pendingAuto_{};
       bool deliver(const Input&);
+      std::unique_ptr<std::array<std::string, 6>> neighbors_;
       std::string id_;
       std::vector<std::string> classes_;
       detail::CssStyle css_;
