@@ -2,6 +2,7 @@
 #include <ladybyte/application/export.h>
 #include <ladybyte/core/events/event_dispatcher.h>
 #include <ladybyte/core/math/types.h>
+#include <ladybyte/event_loop.h>
 #include <ladybyte/graphics.h>
 #include <ladybyte/platform.h>
 #include <ladybyte/ui.h>
@@ -66,6 +67,10 @@ namespace ladybyte::application {
         closeRequested_ = true;
       }
 
+      std::weak_ptr<void> lifetime() const {
+        return lifetime_;
+      }
+
       /// Borrow the tree until host destruction.
       ui::Context& ui() {
         return ui_;
@@ -77,6 +82,7 @@ namespace ladybyte::application {
     private:
       void onEvent(const platform::PlatformEvent&);
       void syncSize();
+      std::shared_ptr<void> lifetime_{std::make_shared<int>()};
       platform::WindowId id_;
       graphics::Surface surface_;
       ui::Context ui_;
@@ -140,6 +146,10 @@ namespace ladybyte::application {
 
       /// Release resources outside run and lifecycle notifications. Safe to repeat.
       [[nodiscard]] core::Result<void, std::string> shutdown();
+
+      EventLoop& eventLoop() noexcept {
+        return loop_;
+      }
 
       /// Queue a one-shot callback on the main thread.
       /// @param delay Time relative to the steady clock now.
@@ -208,7 +218,7 @@ namespace ladybyte::application {
       bool quitRequested_{};
       platform::WindowId gamepadTarget_{};
       platform::ContextManager manager_;
-      std::multimap<Clock::time_point, std::function<void()>> timers_;
+      EventLoop loop_;
       std::vector<std::unique_ptr<WindowUiHost>> hosts_;
   };
 }  // namespace ladybyte::application

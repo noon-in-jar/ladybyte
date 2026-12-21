@@ -28,12 +28,10 @@ owns a platform context manager and a host per window. A host returned by
 For an existing platform window, construct a `WindowUiHost` directly, poll
 through the platform context and call `renderIfNeeded` while the window lives.
 
-The loop polls the existing dispatchers, removes closed windows, executes
-due one-shot timers and paints dirty visible windows. It then
-[waits without dequeuing](https://wiki.libsdl.org/SDL3/SDL_WaitEvent)
-until input or the next deadline. Timers belong to the application and can
-outlive individual windows. Avoid capturing borrowed window or widget pointers
-in timers. Use `scheduleAfter` on the main thread. There is no worker queue.
+The [application event loop](manual/application/Application.md#event-loop)
+polls platform events, dispatches scheduled tasks, processes close requests and
+paints dirty visible windows. Workers can post callbacks to the main thread.
+Use a window or element lifetime guard for work that borrows UI objects.
 
 [ui::Context](../modules/ui/include/ladybyte/ui.h) owns the root directly.
 The window host forwards `createElement<T>()` to this context. Creating a second root throws `std::logic_error`. Each panel owns the children it creates and returns typed references that remain valid until destruction. Parent links, focus, hover and

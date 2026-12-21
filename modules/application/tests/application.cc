@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <stdexcept>
+#include <thread>
 using namespace ladybyte;
 
 TEST_CASE("Host repaints on demand and routes window events") {
@@ -487,4 +488,140 @@ TEST_CASE("Close listeners can open windows and exceptions preserve the requeste
   }
   REQUIRE(app.run());
   CHECK(app.windowIds().empty());
+}
+
+TEST_CASE("Event loop rejects invalid work and resumes pending tasks across runs") {
+  using namespace std::chrono_literals;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto& loop = app.eventLoop();
+  CHECK_FALSE(loop.post({}));
+  CHECK_FALSE(loop.scheduleEvery(0ms, [] {}));
+  CHECK_FALSE(loop.scheduleEvery(-1ms, [] {}));
+  CHECK_FALSE(loop.cancel(0));
+  auto far = loop.scheduleAfter(application::EventLoop::Duration::max(), [] { FAIL("Overflow"); });
+  CHECK(loop.cancel(far));
+  CHECK_FALSE(loop.cancel(far));
+  auto skipped = loop.post([] { FAIL("Cancelled"); });
+  REQUIRE(loop.cancel(skipped));
+  std::string order;
+  loop.scheduleAfter(-1ms, [&] {
+    order += 'A';
+    throw std::runtime_error("task");
+  });
+  loop.post([&] {
+    order += 'B';
+    app.requestQuit();
+  });
+  REQUIRE(app.createWindow());
+  REQUIRE_THROWS_AS(app.run(), std::runtime_error);
+  CHECK(order == "A");
+  REQUIRE(app.run());
+  CHECK(order == "AB");
+  REQUIRE(app.shutdown());
+  CHECK_FALSE(loop.post([] {}));
+  REQUIRE(app.createWindow());
+  REQUIRE(loop.post([&] { app.requestQuit(); }));
+  REQUIRE(app.run());
+}
+
+TEST_CASE("Repeating tasks cancel themselves and preserve mutable state") {
+  using namespace std::chrono_literals;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  REQUIRE(app.createWindow());
+  auto& loop = app.eventLoop();
+  int calls = 0;
+  application::EventLoop::TaskId id{};
+  auto start = std::chrono::steady_clock::now();
+  id = loop.scheduleEvery(5ms, [&, count = 0]() mutable {
+    calls = ++count;
+    if (calls == 3) {
+      CHECK(loop.cancel(id));
+      loop.scheduleAfter(15ms, [&] { app.requestQuit(); });
+    }
+  });
+  loop.scheduleAfter(2s, [] { FAIL("Repeat stalled"); });
+  REQUIRE(app.run());
+  CHECK(std::chrono::steady_clock::now() - start >= 30ms);
+  CHECK(calls == 3);
+  CHECK_FALSE(loop.cancel(id));
+}
+
+TEST_CASE("Worker submissions wake SDL and run on the UI thread") {
+  using namespace std::chrono_literals;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  REQUIRE(app.createWindow());
+  auto& loop = app.eventLoop();
+  auto uiThread = std::this_thread::get_id();
+  int calls = 0;
+  auto skipped = loop.scheduleAfter(1s, [] { FAIL("Worker cancellation failed"); });
+  loop.scheduleAfter(2s, [] { FAIL("Lost submission"); });
+  std::vector<std::jthread> workers;
+  for (int i = 0; i < 4; ++i) {
+    workers.emplace_back([&, i] {
+      std::this_thread::sleep_for(30ms);
+      if (!i) {
+        loop.cancel(skipped);
+      }
+      for (int j = 0; j < 50; ++j) {
+        loop.post([&] {
+          CHECK(std::this_thread::get_id() == uiThread);
+          if (++calls == 200) {
+            app.requestQuit();
+          }
+        });
+      }
+    });
+  }
+  REQUIRE(app.run());
+  CHECK(calls == 200);
+  CHECK_FALSE(loop.cancel(skipped));
+}
+
+TEST_CASE("Window and element guards expire before deferred work runs") {
+  using namespace std::chrono_literals;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto first = app.createWindow();
+  REQUIRE(first);
+  REQUIRE(app.createWindow());
+  auto& loop = app.eventLoop();
+  auto element = std::make_unique<ui::Panel>();
+  auto owner = element->lifetime();
+  REQUIRE(loop.post([] { FAIL("Destroyed element"); }, owner));
+  element.reset();
+  CHECK_FALSE(loop.post([] {}, owner));
+  auto guard = (*first)->lifetime();
+  loop.post([&] {
+    (*first)->requestClose();
+    (*first)->ui().schedule({}, [] { FAIL("Destroyed host"); });
+    loop.post([] { FAIL("Expired window"); }, guard);
+    loop.post([&] { app.requestQuit(); });
+  });
+  REQUIRE(app.run());
+  CHECK(guard.expired());
+}
+
+TEST_CASE("Shutdown discards concurrent work and rejects submissions until reinitialization") {
+  application::Application app;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  REQUIRE(app.initialize());
+  auto& loop = app.eventLoop();
+  auto token = std::make_shared<int>();
+  auto connection = app.lifecycle.subscribe<application::Shutdown>([&](auto&) {
+    CHECK_FALSE(loop.post([] {}));
+  });
+  std::jthread worker([&] {
+    for (int i = 0; i < 500; ++i) {
+      loop.post([token] { FAIL("Stale callback"); });
+    }
+  });
+  REQUIRE(app.shutdown());
+  worker.join();
+  CHECK(token.use_count() == 1);
+  REQUIRE(app.createWindow());
+  loop.post([&] { app.requestQuit(); });
+  REQUIRE(app.run());
 }

@@ -36,6 +36,9 @@ You can also link individual modules.
 - [LBX](modules/lbx/README.md) provides the optional C++23 markup compiler `lbxc`.
 - [Application](docs/ui.md) provides `ladybyte::application` for event-driven windows.
 
+The application module requires libuv 1.x development files. CMake looks for
+a libuv package providing `uv` or `uv_a`, then falls back to pkg-config (`libuv`).
+
 The resource runtime uses libzstd. Native builds also need toml++ for `lbpack`
 (disable with `-DLADYBYTE_BUILD_LBPACK=OFF`). Asset adapters use FreeType and
 HarfBuzz. Pango font file registration requires 1.56 or newer.

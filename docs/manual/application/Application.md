@@ -78,7 +78,58 @@ priority override or an independent quit event can still end the run with live h
 
 ## Event loop
 
-The loop polls, executes due one-shot callbacks, processes close requests and paints dirty visible windows before waiting for input or a deadline. Empty callbacks are ignored. Timers can outlive a window, so avoid capturing its host. Check the string error on failure.
+Borrow the single `application::EventLoop` from `app.eventLoop()`. Its lifetime
+ends with the application. Join producers before destroying the application.
+Only task submission and cancellation are thread-safe. To quit from a worker,
+use `app.eventLoop().post([&app] { app.requestQuit(); })`.
+
+Given a live `WindowUiHost& host` and an element named `label` in that window,
+schedule work on the UI thread as follows.
+
+```cpp
+using namespace std::chrono_literals;
+auto& loop = app.eventLoop();
+loop.post([&label] { label.setText("Ready"); }, label.lifetime());
+auto refresh = loop.scheduleEvery(1s, [&host] {
+  host.ui().invalidatePaint();
+}, host.lifetime());
+loop.scheduleAfter(5s, [&loop, refresh] { loop.cancel(refresh); });
+```
+
+- `post` queues work without calling it inline. Nonpositive one-shot delays
+  behave like `post`. Delays use the steady clock. Repeats wait one positive
+  interval before the first call and after each completion. Missed ticks do not accumulate.
+- Each submission returns a loop-local task ID. Zero means rejection, including
+  empty callbacks, expired guards and invalid intervals. `app.scheduleAfter`
+  keeps its void signature and discards the ID.
+- `cancel(id)` returns true when it removes pending work or stops an active
+  repeat. It cannot interrupt a claimed invocation. Cancellation may release
+  captures on the cancelling thread. Keep thread-affine resources on the UI thread.
+- Obtain guards on the main thread. Pass the weak token directly and never retain
+  a strong reference to it. The loop checks it immediately before invocation.
+  Destroy guarded objects on the main thread. Expired tasks can retain captures
+  until their deadline, cancellation or shutdown. The host's `ui().schedule`
+  supplies its window guard automatically. Unguarded application tasks can
+  outlive any window. Supply an element guard when borrowing a shorter-lived widget.
+- Work can queue before first initialization. Dispatch requires a running application
+  with a live window. Tasks posted by callbacks wait for another iteration.
+  Exceptions propagate from `run()` and end the throwing task. Shutdown rejects
+  submissions until successful reinitialization, discards pending callbacks,
+  closes both libuv handles and drains close processing before releasing SDL.
+
+### Native integration
+
+SDL owns main-thread input and waiting. Each iteration polls SDL, pumps
+[libuv without blocking](https://docs.libuv.org/en/v1.x/loop.html), invokes due
+tasks outside the queue lock, processes closing windows and paints. Keep callbacks
+short because they share the UI thread. One [timer](https://docs.libuv.org/en/v1.x/timer.html)
+tracks the earliest deadline. A synchronized queue preserves submissions when
+[async notifications](https://docs.libuv.org/en/v1.x/async.html) coalesce.
+Workers also [push an SDL event](https://wiki.libsdl.org/SDL3/SDL_PushEvent)
+during native waits. Waits are capped at 100 ms so filtered wake events cannot
+strand work. This causes periodic idle wakeups. Native modal loops and long
+callbacks can delay delivery. Local validation covered Linux SDL dummy and
+Wayland. Windows and macOS still need native validation.
 
 See [native child windows and overlays](../ui/Overlay.md) for popups and modals.
 

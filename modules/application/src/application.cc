@@ -8,7 +8,6 @@
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
-#include <climits>
 #include <optional>
 
 namespace ladybyte::application {
@@ -220,6 +219,10 @@ namespace ladybyte::application {
     if (!result) {
       return std::unexpected(result.error().message);
     }
+    if (auto error = loop_.initialize(); !error.empty()) {
+      manager_.shutdown();
+      return std::unexpected(std::move(error));
+    }
     windowEvents_ = manager_.getContext()->getEventDispatcher().subscribe<WindowEvent>(
       [this](const WindowEvent& event) {
         if (auto* close = dynamic_cast<const WindowCloseRequestedEvent*>(&event)) {
@@ -250,7 +253,7 @@ namespace ladybyte::application {
 
   void Application::releaseResources() noexcept {
     phase_ = Phase::ShuttingDown;
-    timers_.clear();
+    loop_.shutdown();
     setGamepadTarget({});
     windowEvents_.disconnect();
     active_ = {};
@@ -294,8 +297,8 @@ namespace ladybyte::application {
     }
     try {
       auto host = std::make_unique<WindowUiHost>(*context.getWindow(*id));
-      host->ui().schedule = [this](auto delay, auto callback) {
-        scheduleAfter(delay, std::move(callback));
+      host->ui().schedule = [this, owner = host->lifetime()](auto delay, auto callback) {
+        loop_.scheduleAfter(delay, std::move(callback), owner);
       };
       hosts_.push_back(std::move(host));
     } catch (...) {
@@ -378,9 +381,7 @@ namespace ladybyte::application {
   }
 
   void Application::scheduleAfter(std::chrono::milliseconds delay, std::function<void()> callback) {
-    if (callback && phase_ != Phase::ShuttingDown) {
-      timers_.emplace(Clock::now() + delay, std::move(callback));
-    }
+    loop_.scheduleAfter(delay, std::move(callback));
   }
 
   core::Result<void, std::string> Application::run() {
@@ -449,9 +450,8 @@ namespace ladybyte::application {
       } else {
         gamepad.reset();
       }
-      while (!quitRequested_ && !timers_.empty() && timers_.begin()->first <= now) {
-        auto timer = timers_.extract(timers_.begin());
-        timer.mapped()();
+      if (auto error = loop_.dispatch(quitRequested_); !error.empty()) {
+        return std::unexpected(std::move(error));
       }
       if (quitRequested_) {
         break;
@@ -506,21 +506,7 @@ namespace ladybyte::application {
         continue;
       }
       // Peek without consuming the next event. Context owns queue dispatch.
-      auto deadline = gamepad.deadline();
-      if (!timers_.empty()) {
-        deadline = std::min(deadline, timers_.begin()->first);
-      }
-      if (deadline == Clock::time_point::max()) {
-        if (!SDL_WaitEvent(nullptr)) {
-          return std::unexpected(SDL_GetError());
-        }
-      } else {
-        auto delay = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
-        if (delay.count() > 0) {
-          SDL_WaitEventTimeout(nullptr,
-            static_cast<int>(std::min<long long>(delay.count(), INT_MAX)));
-        }
-      }
+      loop_.wait(std::chrono::ceil<std::chrono::milliseconds>(gamepad.deadline() - Clock::now()));
     }
     return {};
   }

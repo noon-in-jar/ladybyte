@@ -3,6 +3,7 @@
 #include <ladybyte/ui/input.h>
 #include <ladybyte/ui/style.h>
 
+#include <memory>
 #include <optional>
 #include <map>
 
@@ -129,6 +130,14 @@ namespace ladybyte::ui {
       }
 
       void setFont(text::FontDescriptor);
+      /// Main-thread lifetime guard for deferred work. Do not retain a strong reference.
+      std::weak_ptr<void> lifetime() {
+        if (!lifetime_) {
+          lifetime_ = std::make_shared<int>();
+        }
+        return lifetime_;
+      }
+
       virtual ~Element() = default;
       Element(const Element&) = delete;
       Element& operator=(const Element&) = delete;
@@ -224,6 +233,7 @@ namespace ladybyte::ui {
       bool visible_ = true, enabled_ = true;
 
     private:
+      std::shared_ptr<void> lifetime_;
       std::optional<bool> focusable_;
       std::optional<int> tabIndex_;
       bool autoFocus_{}, pendingAuto_{};

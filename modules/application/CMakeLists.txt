@@ -23,7 +23,18 @@ if(NOT TARGET ladybyte::ui)
     add_subdirectory(../ui "${CMAKE_CURRENT_BINARY_DIR}/ui")
 endif()
 
-add_library(ladybyte-application src/application.cc)
+find_package(libuv CONFIG QUIET)
+if(TARGET uv)
+    set(ladybyte_uv uv)
+elseif(TARGET uv_a)
+    set(ladybyte_uv uv_a)
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(LIBUV REQUIRED IMPORTED_TARGET libuv)
+    set(ladybyte_uv PkgConfig::LIBUV)
+endif()
+
+add_library(ladybyte-application src/application.cc src/event_loop.cc)
 add_library(ladybyte::application ALIAS ladybyte-application)
 
 target_sources(ladybyte-application PUBLIC
@@ -31,6 +42,7 @@ target_sources(ladybyte-application PUBLIC
     BASE_DIRS include
     FILES
     include/ladybyte/application.h
+    include/ladybyte/event_loop.h
 )
 
 set_target_properties(ladybyte-application PROPERTIES
@@ -54,7 +66,7 @@ target_include_directories(ladybyte-application PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-application PUBLIC ladybyte::graphics ladybyte::ui PRIVATE SDL3::SDL3)
+target_link_libraries(ladybyte-application PUBLIC ladybyte::graphics ladybyte::ui PRIVATE SDL3::SDL3 ${ladybyte_uv})
 
 if(PROJECT_IS_TOP_LEVEL OR CMAKE_SOURCE_DIR STREQUAL Ladybyte_SOURCE_DIR)
     add_executable(ladybyte-declarative examples/declarative.cc)
