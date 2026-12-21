@@ -26,6 +26,7 @@ target_link_libraries(my_app PRIVATE ladybyte::ladybyte)
 You can also link individual modules.
 
 - [Core](modules/core/README.md) provides `ladybyte::core`.
+- [Internationalization](docs/manual/localization/Internationalization.md) and [localization](docs/manual/localization/Localization.md) provide optional ICU and gettext support. See the [multilingual example](docs/cookbook/Localization.md).
 - [Resources](docs/manual/resources/Resources.md) provides `ladybyte::resources`, `ladybyte::assets` and `lbpack`.
 - [CSS](modules/css/README.md) provides `ladybyte::css` for standalone CSS and limited SCSS parsing.
 - [Platform](modules/platform/README.md) provides `ladybyte::platform`.

@@ -1,0 +1,5 @@
+[resources]
+root="data"
+[[package]]
+name="application"
+include=["**/*.mo"]

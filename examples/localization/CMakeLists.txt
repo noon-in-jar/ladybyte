@@ -1,0 +1,8 @@
+add_executable(ladybyte-localization src/main.cpp)
+target_link_libraries(ladybyte-localization PRIVATE ladybyte::l10n)
+if(BUILD_TESTING AND TARGET lbxc AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(ladybyte-localization-ui test.cc)
+    target_link_libraries(ladybyte-localization-ui PRIVATE ladybyte::ui ladybyte::l10n Catch2::Catch2WithMain)
+    ladybyte_add_lbx_sources(ladybyte-localization-ui ui/settings.lbxh)
+    catch_discover_tests(ladybyte-localization-ui)
+endif()

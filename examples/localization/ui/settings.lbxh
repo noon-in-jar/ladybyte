@@ -1,0 +1,17 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+#include <ladybyte/ui/declarative/localization.h>
+
+namespace sample {
+  struct Settings {
+    std::shared_ptr<ladybyte::ui::declarative::Localization> language;
+    ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button> button;
+
+    auto render() {
+      using namespace ladybyte::ui::declarative;
+      return <Button ref={button} bind:text={[l = language] {
+        return l->get().tr("Settings");
+      }} />;
+    }
+  };
+}

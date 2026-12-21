@@ -5,6 +5,7 @@
 - [Build a reactive desktop and game HUD](./Declarative.md)
 - [Build an editor with LBX](./LbxDesktop.md)
 - [Package and load application assets](./Resources.md)
+- [Switch languages and calendars](./Localization.md)
 - [Navigate nested focus scopes with LBX](./Focus.md)
 - [Combine pages, tabs, menus and wizards](./Navigation.md)
 - [Build menus, dialogs and a color picker with overlays](./Overlays.md)

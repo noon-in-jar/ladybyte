@@ -16,3 +16,4 @@ Thumbs.db
 /docs/.docusaurus/
 /docs/.generated/
 /docs/static/api/
+/tools/__pycache__/

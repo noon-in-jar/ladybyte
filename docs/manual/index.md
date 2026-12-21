@@ -28,3 +28,5 @@ drawing operations. Look up exact signatures and event payloads in the
 [API Reference](api:platform).
 
 See [Ladybyte projects](./application/Projects.md) and [external styles](./ui/ExternalStyles.md) for project generation and runtime styling.
+
+See [Internationalization](./localization/Internationalization.md) and [Localization](./localization/Localization.md) for ICU formatting, translation catalogs and host tooling.

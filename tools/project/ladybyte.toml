@@ -28,3 +28,17 @@ global = ["app://styles/main.css"]
 [development]
 loose_resources = true
 hot_reload = true
+
+[localization]
+enabled = false
+source = "locales"
+default-domain = "application"
+default-locale = "en-US"
+
+[localization.extraction]
+sources = ["src/**/*.cpp", "src/**/*.cc", "src/**/*.h", "include/**/*.h"]
+lbx = ["ui/**/*.lbx", "ui/**/*.lbxh"]
+
+[localization.validation]
+missing-translations = "warning"
+fuzzy-translations = "exclude"

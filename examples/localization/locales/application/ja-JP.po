@@ -1,0 +1,20 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Ladybyte example 1\n"
+"PO-Revision-Date: 2026-01-01 00:00+0000\n"
+"Last-Translator: Example\n"
+"Language-Team: Example\n"
+"Language: ja_JP\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "Settings"
+msgstr "設定"
+
+msgctxt "action"
+msgid "Save"
+msgstr "保存"
+
+msgid "{count, plural, one {# file} other {# files}}"
+msgstr "{count, plural, other {# 件のファイル}}"

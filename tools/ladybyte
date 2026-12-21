@@ -53,7 +53,7 @@ def generate(root, kind):
         with dest.open("xb") as out:
             out.write(data)
     for name in ("tests", "build", "ui/views", "resources/styles/views", "resources/fonts",
-                 "resources/shaders", "resources/audio", "resources/locales"):
+                 "resources/shaders", "resources/audio", "resources/locales", "locales/application"):
         (root / name).mkdir(parents=True, exist_ok=True)
 
 
@@ -65,11 +65,22 @@ class ProjectManifest:
         schema = {"project": "name id version type description", "paths": "source ui resources build generated",
                   "application": "target entry", "lbx": "entry include_paths", "resources": "config",
                   "styles": "global", "development": "loose_resources hot_reload"}
+        schema["localization"] = "enabled source default-domain default-locale"
+        schema["localization.extraction"] = "sources lbx"
+        settings = data.get("localization", {})
+        schema["localization.validation"] = "missing-translations fuzzy-translations"
+        for section in ("extraction", "validation"):
+            if isinstance(settings, dict) and section in settings:
+                data["localization." + section] = settings.pop(section)
         for section, table in data.items():
             if section not in schema or not isinstance(table, dict):
                 raise ValueError(f"Invalid table [{section}]")
             for key, value in table.items():
-                expected = bool if section == "development" else list if key in ("global", "include_paths") else str
+                expected = str
+                if section == "development" or key == "enabled":
+                    expected = bool
+                elif section == "localization.extraction" or key in ("global", "include_paths"):
+                    expected = list
                 if key not in schema[section].split() or not isinstance(value, expected):
                     raise ValueError(f"Invalid setting {section}.{key}")
                 for item in value if expected is list else [value]:
@@ -89,6 +100,12 @@ class ProjectManifest:
         def absolute(name):
             return str((self.root / name).resolve())
 
+        self.default_locale = settings.get("default-locale", "en-US")
+        self.localized = settings.get("enabled", False)
+        self.locales = absolute(settings.get("source", "locales"))
+        self.domain = settings.get("default-domain", "application")
+        if not re.fullmatch("[a-zA-Z0-9_-]+", self.domain):
+            raise ValueError("Invalid default domain")
         self.source = absolute(paths.get("source", "src"))
         self.ui = absolute(paths.get("ui", "ui"))
         self.build = absolute(paths.get("build", "build"))
@@ -128,6 +145,9 @@ class ProjectManifest:
 
 
 def main():
+    if sys.argv[1:2] == ["l10n"]:
+        import localization
+        return localization.main(sys.argv[2:])
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices="new init configure build run check clean manifest".split())
     parser.add_argument("name", nargs="?")
@@ -158,7 +178,9 @@ def main():
     build = project.build
     if cmd != "clean":
         source = os.environ.get("LADYBYTE_SOURCE_DIR", TOOLS.parent)
+        options = ["-DLADYBYTE_BUILD_L10N=ON", "-DLADYBYTE_BUILD_L10N_TOOLS=ON"] if project.localized else []
         subprocess.run(["cmake", "-S", project.root, "-B", build, "-G", "Ninja",
+                        *options,
                         f"-DLADYBYTE_SOURCE_DIR={source}", f"-DCMAKE_BUILD_TYPE={args.config}"], check=True)
     if cmd == "configure":
         return
@@ -172,4 +194,7 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, KeyError, ValueError, TypeError, IndexError, subprocess.CalledProcessError) as error:
+        if sys.argv[1:2] == ["l10n"] and "--json" in sys.argv:
+            print(json.dumps({"error": str(error)}))
+            sys.exit(1)
         sys.exit(f"ladybyte: {error}")
