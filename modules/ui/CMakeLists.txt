@@ -25,10 +25,19 @@ endif()
 
 include(../graphics/Drawing.cmake)
 add_library(ladybyte-ui
+    src/text_input.cc
+    src/scroll_bar.cc
+    src/tooltip.cc
     src/theme.cc
     src/element.cc
     src/panel.cc
     src/button.cc
+    src/controls.cc
+    src/combo_box.cc
+    src/picker.cc
+    src/focus_manager.cc
+    src/navigation.cc
+    src/router.cc
     src/context.cc
     src/style.cc
     src/overlay.cc
@@ -39,6 +48,8 @@ add_library(ladybyte-ui
     src/menu/menu_controller.cpp
 )
 add_library(ladybyte::ui ALIAS ladybyte-ui)
+# Declarative builders are header-only and use the same UI runtime.
+add_library(ladybyte::ui_declarative ALIAS ladybyte-ui)
 
 target_sources(ladybyte-ui PUBLIC
     FILE_SET HEADERS
@@ -48,13 +59,36 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/declarative.h
     include/ladybyte/ui/declarative/state.h
     include/ladybyte/ui/layout.h
+    include/ladybyte/ui/text_input.h
+    include/ladybyte/ui/scroll_bar.h
+    include/ladybyte/ui/popup.h
+    include/ladybyte/ui/dialog.h
+    include/ladybyte/ui/tooltip.h
     include/ladybyte/ui/theme.h
     include/ladybyte/ui/input.h
     include/ladybyte/ui/element.h
     include/ladybyte/ui/panel.h
     include/ladybyte/ui/toolbar.h
     include/ladybyte/ui/label.h
+    include/ladybyte/ui/canvas.h
+    include/ladybyte/ui/image.h
     include/ladybyte/ui/button.h
+    include/ladybyte/ui/check_box.h
+    include/ladybyte/ui/radio_button.h
+    include/ladybyte/ui/switch.h
+    include/ladybyte/ui/range.h
+    include/ladybyte/ui/slider.h
+    include/ladybyte/ui/progress_bar.h
+    include/ladybyte/ui/spin_box.h
+    include/ladybyte/ui/separator.h
+    include/ladybyte/ui/combo_box.h
+    include/ladybyte/ui/date_picker.h
+    include/ladybyte/ui/color_picker.h
+    include/ladybyte/ui/picker.h
+    include/ladybyte/ui/select.h
+
+    include/ladybyte/ui/focus_manager.h
+    include/ladybyte/ui/navigation.h
     include/ladybyte/ui/context.h
     include/ladybyte/ui/style.h
     include/ladybyte/ui/overlay.h
@@ -91,7 +125,7 @@ target_include_directories(ladybyte-ui PUBLIC
 target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
-    add_executable(ladybyte-ui-tests tests/ui.cc tests/declarative.cc)
+    add_executable(ladybyte-ui-tests tests/ui.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

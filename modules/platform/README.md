@@ -14,6 +14,42 @@ Each initialized manager holds one [SDL video subsystem reference](https://wiki.
 Shutdown and destruction release that reference. The manager leaves process-wide
 `SDL_Quit()` to the application after all SDL users have finished.
 
+## Clipboard
+
+Use `ladybyte::platform::clipboard` from `<ladybyte/platform.h>` on the main
+thread while a context is initialized. All windows share the system clipboard.
+Each write replaces the existing contents with one representation.
+
+```cpp
+namespace clip = ladybyte::platform::clipboard;
+
+bool copyPng(clip::Bytes png) {
+    return clip::writeData("image/png", std::move(png)).has_value();
+}
+
+void paste() {
+    if (auto png = clip::readData("image/png")) {
+        // Decode the owned bytes in *png before rendering.
+    }
+}
+```
+
+- `writeText("Hello")` and `readText()` exchange UTF-8. Embedded NULs are
+  rejected. Writing empty text clears the clipboard. The application window
+  host uses these functions for text input copy, cut and paste.
+- `writeData("application/x-example", {0, 255})` and
+  `readData("application/x-example")` exchange nonempty byte vectors.
+  Supply the same MIME type on both sides. Images use encoded bytes such as
+  PNG. Ladybyte performs no validation or transcoding of the payload.
+- Writes return `core::Result<void, Error>`. Reads return a result containing
+  an owned `std::string` or `clipboard::Bytes`. Missing or empty content,
+  invalid arguments and backend failures return `ClipboardOperationFailed`.
+
+[SDL may request bytes later](https://wiki.libsdl.org/SDL3/SDL_SetClipboardData).
+The backend retains its own offer. Keep processing events while serving other
+applications. Available formats and persistence after exit depend on the
+video driver and clipboard manager. See `ClipboardUpdateEvent` for changes.
+
 ## Windows
 
 Create and use windows on the main thread. A successful `createWindow()`

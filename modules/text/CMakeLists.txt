@@ -21,7 +21,7 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET pangocairo>=1.50 harfbuzz)
-add_library(ladybyte-text src/text.cc)
+add_library(ladybyte-text src/text.cc src/editor.cc)
 add_library(ladybyte::text ALIAS ladybyte-text)
 
 target_sources(ladybyte-text PUBLIC
@@ -29,6 +29,7 @@ target_sources(ladybyte-text PUBLIC
     BASE_DIRS include
     FILES
     include/ladybyte/text.h
+    include/ladybyte/text/editor.h
 )
 
 set_target_properties(ladybyte-text PROPERTIES

@@ -23,12 +23,23 @@ endif()
 
 # --- Modules ---
 add_subdirectory(modules/core)
+add_subdirectory(modules/resources)
 add_subdirectory(modules/css)
 add_subdirectory(modules/platform)
 add_subdirectory(modules/text)
 add_subdirectory(modules/graphics)
 add_subdirectory(modules/ui)
 add_subdirectory(modules/application)
+add_subdirectory(modules/assets)
+
+option(LADYBYTE_BUILD_LBX "Build the optional Ladybyte XML compiler" OFF)
+if(LADYBYTE_BUILD_LBX)
+    add_subdirectory(modules/lbx)
+    if(PROJECT_IS_TOP_LEVEL)
+        add_subdirectory(examples/lbx_desktop)
+        add_subdirectory(examples/navigation)
+    endif()
+endif()
 
 # --- Aggregate target ---
 add_library(ladybyte INTERFACE)
@@ -36,6 +47,8 @@ add_library(ladybyte::ladybyte ALIAS ladybyte)
 
 target_link_libraries(ladybyte INTERFACE
     ladybyte::core
+    ladybyte::resources
+    ladybyte::assets
     ladybyte::css
     ladybyte::platform
     ladybyte::graphics
@@ -45,4 +58,22 @@ target_link_libraries(ladybyte INTERFACE
 option(LADYBYTE_BUILD_DOCS "Enable the documentation target" OFF)
 if(LADYBYTE_BUILD_DOCS)
     add_subdirectory(docs)
+endif()
+
+include(cmake/LadybyteProject.cmake)
+
+# A separate consumer build exercises the public CMake interface and installer.
+option(LADYBYTE_TEST_PROJECTS "Build and run generated projects in CTest" OFF)
+if(BUILD_TESTING AND LADYBYTE_TEST_PROJECTS AND NOT CMAKE_CROSSCOMPILING)
+    find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+    set(project_test_args)
+    if(glm_SOURCE_DIR)
+        list(APPEND project_test_args --glm "${glm_SOURCE_DIR}")
+    endif()
+    if(LADYBYTE_TEST_FONT)
+        list(APPEND project_test_args --font "${LADYBYTE_TEST_FONT}")
+    endif()
+    add_test(NAME project.integration COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_project.py" ${project_test_args})
+    set_tests_properties(project.integration PROPERTIES RUN_SERIAL TRUE)
 endif()

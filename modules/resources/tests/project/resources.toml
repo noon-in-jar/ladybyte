@@ -1,0 +1,46 @@
+[resources]
+root = "data"
+
+[defaults]
+compression = "zstd"
+cache_policy = "lru"
+cache_budget = "1 MiB"
+
+[[package]]
+name = "styles"
+include = ["styles/**/*"]
+output = "sheets.lbp"
+
+[[package]]
+name = "builtin"
+mount = "builtin://"
+embed = true
+include = ["icons/**"]
+strip_prefix = "icons/"
+mount_policy = "startup"
+
+[[package]]
+name = "audio"
+include = ["audio/**"]
+mount_policy = "manual"
+dependencies = ["styles"]
+load_policy = "stream"
+
+[[rule]]
+package = "audio"
+pattern = "**/*.ogg"
+compression = "none"
+unpack_policy = "memory_mapped"
+
+[[rule]]
+pattern = "**/*.ogg"
+compression = "zstd"
+
+[[group]]
+name = "one"
+packages = ["audio"]
+preload = ["app://styles/main.css"]
+
+[[group]]
+name = "two"
+packages = ["styles"]

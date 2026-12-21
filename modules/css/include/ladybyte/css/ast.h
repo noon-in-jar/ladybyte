@@ -19,6 +19,8 @@ namespace ladybyte::css {
       std::string name, value;
       bool important{}, hasBlock{};
       std::vector<Node> children;
+      /// Virtual origin retained when composing imported declarations.
+      std::string sourceUri;
   };
 
   struct Stylesheet {

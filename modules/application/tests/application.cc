@@ -183,3 +183,80 @@ TEST_CASE("A clean window processes reactive work before the redraw check") {
   CHECK(host.renderIfNeeded().value());
   CHECK(label.get()->text() == "2");
 }
+
+TEST_CASE("Desktop host starts text input for an editable focus and routes SDL commits") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto created = app.createWindow();
+  REQUIRE(created);
+  auto& host = **created;
+  auto& input = host.createElement<ui::TextInput>();
+  REQUIRE(input.requestFocus());
+  REQUIRE(host.renderIfNeeded().value());
+  auto id = static_cast<SDL_WindowID>(host.id().value);
+  auto* window = SDL_GetWindowFromID(id);
+  REQUIRE(window);
+  CHECK(SDL_TextInputActive(window));
+  SDL_Event event{};
+  event.type = SDL_EVENT_TEXT_INPUT;
+  event.text.windowID = id;
+  event.text.text = "سلام";
+  REQUIRE(SDL_PushEvent(&event));
+  event = {};
+  event.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run());
+  CHECK(input.value() == "سلام");
+  input.setReadOnly(true);
+  REQUIRE(host.renderIfNeeded().value());
+  CHECK_FALSE(SDL_TextInputActive(window));
+}
+
+TEST_CASE("Window host shares text with the platform clipboard") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window = app.createWindow();
+  REQUIRE(window);
+  auto& context = (*window)->ui();
+  REQUIRE(context.writeClipboard("from UI"));
+  CHECK(platform::clipboard::readText().value() == "from UI");
+  REQUIRE(platform::clipboard::writeText("from platform"));
+  CHECK(context.readClipboard() == "from platform");
+  REQUIRE(platform::clipboard::writeData("application/x-ladybyte", {1}));
+  CHECK(context.readClipboard().empty());
+}
+
+TEST_CASE("Gamepad navigation maps button presses and repeats held axes after a delay") {
+  application::GamepadNavigation pad;
+  auto now = application::GamepadNavigation::Clock::time_point{};
+  ui::Context context;
+  context.resize({200, 200});
+  auto& group = context.createElement<ui::FocusScope>();
+  group.setContain(true);
+  auto& a = group.createElement<ui::Button>("a");
+  auto& b = group.createElement<ui::Button>("b");
+  context.focusManager().setDirectionalNavigation(true);
+  REQUIRE(a.requestFocus());
+  platform::GamepadAxisMotionEvent axis;
+  axis.axis = SDL_GAMEPAD_AXIS_LEFTY;
+  axis.value = 300;
+  CHECK_FALSE(pad.input(context, axis, now));
+  axis.value = 30000;
+  CHECK(pad.input(context, axis, now));
+  CHECK(b.isFocused());
+  CHECK_FALSE(pad.tick(context, now));
+  CHECK(pad.tick(context, now + pad.delay));
+  CHECK(a.isFocused());
+  axis.value = 0;
+  pad.input(context, axis, now);
+  CHECK_FALSE(pad.tick(context, now + pad.delay * 2));
+  platform::GamepadButtonDownEvent press;
+  press.button = SDL_GAMEPAD_BUTTON_DPAD_DOWN;
+  CHECK(pad.input(context, press, now));
+  CHECK(b.isFocused());
+  int clicks = 0;
+  auto listener = b.clicked.subscribe<ui::Clicked>([&](auto&) { ++clicks; });
+  press.button = SDL_GAMEPAD_BUTTON_SOUTH;
+  CHECK(pad.input(context, press, now));
+  CHECK(clicks == 1);
+}

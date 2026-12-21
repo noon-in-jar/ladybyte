@@ -1,5 +1,6 @@
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/panel.h>
+#include <ladybyte/ui/scroll_bar.h>
 
 #include <algorithm>
 
@@ -70,6 +71,9 @@ namespace ladybyte::ui {
     auto& added = *children_.back();
     added.parent_ = this;
     added.attach(context_);
+    if (context_ && (added.autoFocus() || dynamic_cast<Panel*>(&added) || context_->focus_.trap_)) {
+      context_->focus_.refresh();
+    }
     invalidateLayout();
     return added;
   }
@@ -84,7 +88,12 @@ namespace ladybyte::ui {
     checkOwnership();
     if (context_) {
       context_->checkMutation();
+      context_->dismissChildren(child, DismissReason::Detached);
+      context_->focus_.forget(child);
       context_->forget(&child);
+      it = std::ranges::find_if(children_, [&](auto& p) {
+        return p.get() == &child;
+      });
     }
     auto result = std::move(*it);
     children_.erase(it);
@@ -115,21 +124,28 @@ namespace ladybyte::ui {
     } else {
       std::rotate(target, current, current + 1);
     }
+    if (context_ && context_->focus_.trap_) {
+      context_->focus_.refresh();
+    }
     invalidateLayout();
   }
 
   Size Panel::measureContent(Size max, text::TextLayoutEngine& text) {
     Axes axes{orientation_};
+    const float spacing = style().gap.value_or(spacing_);
     auto heading = Element::measureContent(max, text);
     Size total{};
     bool first = true;
     for (auto& child : children_) {
-      if (!child->visible_) {
+      if (!child->visible_ || dynamic_cast<Portal*>(child.get())) {
         continue;
       }
       auto margin = child->style().margin.value_or(child->box_.margin);
       auto size = axes(outer(child->measure({{}, inset(max, margin)}, text), margin));
-      total.width += size.width + (first ? 0 : spacing_);
+      if (dynamic_cast<ScrollBar*>(child.get())) {
+        continue;
+      }
+      total.width += size.width + (first ? 0 : spacing);
       total.height = std::max(total.height, size.height);
       first = false;
     }
@@ -137,9 +153,43 @@ namespace ladybyte::ui {
     return {std::max(body.width, heading.width), body.height + heading.height};
   }
 
+  Rect Panel::content() const {
+    auto view = Element::content();
+    view.width = inner(view.width, gutters_.width);
+    view.height = inner(view.height, gutters_.height);
+    return view;
+  }
+
   void Panel::arrange(Rect r) {
+    bounds_ = r;
+    gutters_ = {};
+    ScrollBar *vertical = nullptr, *horizontal = nullptr;
+    for (auto& child : children_) {
+      if (auto* bar = dynamic_cast<ScrollBar*>(child.get()); bar && bar->visible_) {
+        bar->arrange({});
+        (bar->orientation() == Orientation::Vertical ? vertical : horizontal) = bar;
+      }
+    }
+    auto full = Element::content();
+    float width = 0, height = 0;
+    // Reserving one gutter can make the other axis overflow.
+    if (scrolling_) {
+      for (int pass = 0; pass < 2; ++pass) {
+        if (vertical && extent_.height > content().height) {
+          width = std::min(full.width, vertical->desired().width);
+          if (!vertical->overlay()) gutters_.width = width;
+        }
+        if (horizontal && extent_.width > content().width) {
+          height = std::min(full.height, horizontal->desired().height);
+          if (!horizontal->overlay()) gutters_.height = height;
+        }
+      }
+    }
+    if (width > 0) vertical->arrange({full.x + full.width - width, full.y, width, full.height - height});
+    if (height > 0) horizontal->arrange({full.x, full.y + full.height - height, full.width - width, height});
     Element::arrange(r);
     Axes axes{orientation_};
+    const float spacing = style().gap.value_or(spacing_);
     auto [x, y, w, h] = content();
     x -= scroll_.x;
     y += layout_.size.height - scroll_.y;
@@ -147,12 +197,12 @@ namespace ladybyte::ui {
     float remaining = available.width;
     int expand = 0, count = 0;
     for (auto& child : children_) {
-      if (!child->visible_) {
+      if (!child->visible_ || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
         continue;
       }
       remaining -= axes(outer(child->desired_, child->arrangedBox_.margin)).width;
       if (count++) {
-        remaining -= spacing_;
+        remaining -= spacing;
       }
       if (child->arrangedBox_.expand) {
         ++expand;
@@ -160,7 +210,7 @@ namespace ladybyte::ui {
     }
     float cursor = 0;
     for (auto& child : children_) {
-      if (!child->visible_) {
+      if (!child->visible_ || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
         continue;
       }
       auto box = child->arrangedBox_;
@@ -184,7 +234,7 @@ namespace ladybyte::ui {
       auto pos = axes({cursor, margin.top + offset});
       auto physical = axes(size);
       child->arrange({x + pos.width, y + pos.height, physical.width, physical.height});
-      cursor += size.width + margin.right + spacing_;
+      cursor += size.width + margin.right + spacing;
     }
   }
 
@@ -193,18 +243,29 @@ namespace ladybyte::ui {
     c.save();
     c.clipRect(content());
     for (auto& child : children_) {
-      if (child->visible_) {
+      if (child->visible_ && !dynamic_cast<Portal*>(child.get()) && !dynamic_cast<ScrollBar*>(child.get())) {
         child->paint(c);
       }
     }
     c.restore();
+    for (auto& child : children_) {
+      if (child->visible_ && dynamic_cast<ScrollBar*>(child.get())) child->paint(c);
+    }
   }
 
   Element* Panel::hit(Vec2 p) {
+    if (visible_ && enabled_) {
+      for (auto& child : children_) {
+        if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) {
+          if (auto* target = bar->hit(p)) return target;
+        }
+      }
+    }
     if (!visible_ || !enabled_ || !content().contains(p)) {
       return Element::hit(p);
     }
     for (auto it = children_.rbegin(); it != children_.rend(); ++it) {
+      if (dynamic_cast<Portal*>(it->get())) continue;
       if (auto* target = (*it)->hit(p)) {
         return target;
       }

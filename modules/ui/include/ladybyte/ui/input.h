@@ -3,6 +3,18 @@
 #include <ladybyte/ui/layout.h>
 
 namespace ladybyte::ui {
+  /// Sequential and physical focus traversal in logical screen coordinates.
+  enum class FocusDirection {
+    Left,
+    Right,
+    Up,
+    Down,
+    Next,
+    Previous,
+    First,
+    Last
+  };
+
   /// Pointer, focus, cancellation and keyboard notifications.
   enum class Action {
     Move,
@@ -15,7 +27,9 @@ namespace ladybyte::ui {
     Cancel,
     KeyDown,
     KeyUp,
-    Wheel
+    Wheel,
+    Text,
+    Composition
   };
 
   struct Modifiers {
@@ -45,7 +59,21 @@ namespace ladybyte::ui {
       bool repeat;
       Modifiers modifiers;
       Vec2 delta;
+      /// Committed or preedit UTF-8 for Text and Composition actions.
+      std::string text;
   };
+
+  /// Typed projection of a routed input notification.
+  template <Action Kind>
+  struct PointerEvent final : Input {
+      explicit PointerEvent(const Input& input)
+        : Input(input) {
+      }
+  };
+
+  using PointerDown = PointerEvent<Action::Down>;
+  using PointerMove = PointerEvent<Action::Move>;
+  using PointerUp = PointerEvent<Action::Up>;
 
   /// Synchronous button activation.
   struct Clicked final : core::Event {};

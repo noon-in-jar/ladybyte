@@ -1,14 +1,124 @@
 #include <ladybyte/text.h>
 
+#include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstring>
 #include <stdexcept>
 
 #include "font_face.h"
 
 namespace ladybyte::text {
+  struct TextLayout::Positions {
+      std::shared_ptr<PangoLayout> layout;
+      PangoRectangle origin;
+
+      int checked(std::size_t offset) const {
+        auto* text = pango_layout_get_text(layout.get());
+        if (offset > std::strlen(text) || (text[offset] & 0xc0) == 0x80) {
+          throw std::invalid_argument("Invalid UTF-8 offset");
+        }
+        return static_cast<int>(offset);
+      }
+
+      std::size_t resolve(int index, int trailing) const {
+        auto* text = pango_layout_get_text(layout.get());
+        if (index < 0) {
+          return 0;
+        }
+        if (index == G_MAXINT) {
+          return std::strlen(text);
+        }
+        return g_utf8_offset_to_pointer(text + index, trailing) - text;
+      }
+  };
+
+  core::Rect<float> TextLayout::cursor(std::size_t offset) const {
+    if (!positions) {
+      return {};
+    }
+    PangoRectangle strong;
+    pango_layout_get_cursor_pos(positions->layout.get(),
+      positions->checked(offset),
+      &strong,
+      nullptr);
+    constexpr float scale = PANGO_SCALE;
+    return {(strong.x - positions->origin.x) / scale,
+      (strong.y - positions->origin.y) / scale,
+      1,
+      strong.height / scale};
+  }
+
+  std::size_t TextLayout::hitTest(math::Vec2 point) const {
+    if (!positions) {
+      return 0;
+    }
+    auto units = [](float v, int origin) {
+      if (!std::isfinite(v)) {
+        throw std::invalid_argument("Invalid hit point");
+      }
+      return static_cast<int>(
+        std::clamp(double(v) * PANGO_SCALE + origin, double(INT_MIN), double(INT_MAX)));
+    };
+    int index, trailing;
+    pango_layout_xy_to_index(positions->layout.get(),
+      units(point.x, positions->origin.x),
+      units(point.y, positions->origin.y),
+      &index,
+      &trailing);
+    return positions->resolve(index, trailing);
+  }
+
+  std::size_t TextLayout::visual(std::size_t offset, bool right) const {
+    if (!positions) {
+      return 0;
+    }
+    int index, trailing;
+    pango_layout_move_cursor_visually(positions->layout.get(),
+      true,
+      positions->checked(offset),
+      0,
+      right ? 1 : -1,
+      &index,
+      &trailing);
+    if (index < 0 || index == G_MAXINT) {
+      return offset;
+    }
+    return positions->resolve(index, trailing);
+  }
+
+  std::vector<core::Rect<float>> TextLayout::selection(std::size_t a, std::size_t b) const {
+    std::vector<core::Rect<float>> result;
+    if (!positions || a == b) {
+      return result;
+    }
+    int start = positions->checked(std::min(a, b)), end = positions->checked(std::max(a, b));
+    constexpr float scale = PANGO_SCALE;
+    std::unique_ptr<PangoLayoutIter, decltype(&pango_layout_iter_free)> iter(
+      pango_layout_get_iter(positions->layout.get()),
+      pango_layout_iter_free);
+    do {
+      auto* line = pango_layout_iter_get_line_readonly(iter.get());
+      int* ranges;
+      int count;
+      pango_layout_line_get_x_ranges(line, start, end, &ranges, &count);
+      std::unique_ptr<int, decltype(&g_free)> owner(ranges, g_free);
+      PangoRectangle box;
+      pango_layout_iter_get_line_extents(iter.get(), nullptr, &box);
+      for (int i = 0; i < 2 * count; i += 2) {
+        result.push_back({(ranges[i] - positions->origin.x) / scale,
+          (box.y - positions->origin.y) / scale,
+          (ranges[i + 1] - ranges[i]) / scale,
+          box.height / scale});
+      }
+    } while (pango_layout_iter_next_line(iter.get()));
+    return result;
+  }
+
   struct TextLayoutEngine::Fonts {
       PangoFontMap* map = pango_cairo_font_map_new();
+
+      std::vector<std::shared_ptr<const std::filesystem::path>> files;
 
       ~Fonts() {
         if (map) {
@@ -22,6 +132,28 @@ namespace ladybyte::text {
     if (!fonts_->map) {
       throw std::runtime_error("No PangoCairo font map");
     }
+  }
+
+  void TextLayoutEngine::registerFont(std::shared_ptr<const std::filesystem::path> file) {
+#if PANGO_VERSION_CHECK(1, 56, 0)
+    if (!file) {
+      throw std::invalid_argument("Missing font file");
+    }
+    for (auto& registered : fonts_->files) {
+      if (*registered == *file) {
+        return;
+      }
+    }
+    GError* error = nullptr;
+    if (!pango_font_map_add_font_file(fonts_->map, file->string().c_str(), &error)) {
+      std::string message = error ? error->message : "Font registration failed";
+      g_clear_error(&error);
+      throw std::runtime_error(message);
+    }
+    fonts_->files.push_back(std::move(file));
+#else
+    throw std::runtime_error("Font registration requires Pango 1.56");
+#endif
   }
 
   TextLayout TextLayoutEngine::layout(std::string_view utf8,
@@ -94,6 +226,9 @@ namespace ladybyte::text {
       }
       result.runs.push_back(std::move(output));
     } while (pango_layout_iter_next_run(iter));
+    result.positions =
+      std::make_shared<TextLayout::Positions>(std::shared_ptr<PangoLayout>(std::move(layoutOwner)),
+        logical);
     return result;
   }
 }  // namespace ladybyte::text

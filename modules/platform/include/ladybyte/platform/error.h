@@ -12,6 +12,7 @@ namespace ladybyte::platform {
     WindowCreationFailed,
     WindowOperationFailed,
     UnsupportedOperation,
+    ClipboardOperationFailed,
   };
 
   struct Error {

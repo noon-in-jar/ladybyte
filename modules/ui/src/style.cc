@@ -1,8 +1,10 @@
 #include <ladybyte/css.h>
 #include <ladybyte/ui/context.h>
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <ranges>
 #include <sstream>
 
 namespace ladybyte::ui {
@@ -72,15 +74,23 @@ namespace ladybyte::ui {
       return result;
     }
 
-    void applyDeclarations(detail::CssStyle& style, const css::Node& rule) {
+    void applyDeclarations(detail::CssStyle& style,
+      const css::Node& rule,
+      const Context::ImageLookup& images = {}) {
       for (const auto& declaration : rule.children) {
         if (declaration.kind != css::NodeKind::Declaration || declaration.important) {
           throw std::invalid_argument("Expected simple CSS declarations without priority");
         }
         const auto& key = declaration.name;
         const auto& value = declaration.value;
-        if (key == "color") {
+        if (key == "background-image" && images) {
+          style.backgroundImage = images(value);
+        } else if (key == "font-family") {
+          style.family = value;
+        } else if (key == "color") {
           style.foreground = color(value);
+        } else if (key == "placeholder-color") {
+          style.placeholder = color(value);
         } else if (key == "background-color" || key == "background") {
           style.background = color(value);
         } else if (key == "border-color") {
@@ -89,6 +99,8 @@ namespace ladybyte::ui {
           style.radius = length(value);
         } else if (key == "border-width") {
           style.borderWidth = length(value);
+        } else if (key == "gap") {
+          style.gap = length(value);
         } else if (key == "padding") {
           style.padding = edges(value);
         } else if (key == "margin") {
@@ -117,6 +129,9 @@ namespace ladybyte::ui {
   }  // namespace
 
   void detail::CssStyle::apply(Style& s) const {
+    if (placeholder) {
+      s.placeholder = *placeholder;
+    }
     if (foreground) {
       s.foreground = *foreground;
     }
@@ -132,8 +147,17 @@ namespace ladybyte::ui {
     if (borderWidth) {
       s.borderWidth = *borderWidth;
     }
+    if (gap) {
+      s.gap = *gap;
+    }
     if (padding) {
       s.padding = *padding;
+    }
+    if (family) {
+      s.font.family = *family;
+    }
+    if (backgroundImage) {
+      s.backgroundImage = backgroundImage;
     }
     if (fontSize) {
       s.font.size = *fontSize;
@@ -159,6 +183,10 @@ namespace ladybyte::ui {
   }
 
   void Element::setCss(std::string_view declarations) {
+    setCssFrom(declarations, {});
+  }
+
+  void Element::setCssFrom(std::string_view declarations, std::string baseUri) {
     if (type_ == Type::MenuBar) {
       throw std::invalid_argument("MenuBar does not accept CSS");
     }
@@ -170,57 +198,425 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Expected inline declarations");
     }
     detail::CssStyle next;
-    applyDeclarations(next, parsed->rules.front());
+    auto& rule = parsed->rules.front();
+    decltype(variables_) vars;
+    decltype(inlineImage_) image;
+    std::erase_if(rule.children, [&](auto& d) {
+      if (d.kind != css::NodeKind::Declaration || d.important) {
+        return false;
+      }
+      if (d.name.starts_with("--")) {
+        vars[d.name] = d.value;
+      } else if (d.name == "background-image") {
+        if (!d.value.starts_with("var(")) {
+          auto url = css::parseUrl(d, d.value);
+          if (!url) {
+            throw std::invalid_argument(url.error().message);
+          }
+          if (!url->contains("://") && !baseUri.contains("://")) {
+            throw std::invalid_argument("Relative background-image requires a base URI");
+          }
+        }
+        image = std::make_shared<css::Node>(d);
+        image->sourceUri = baseUri;
+      } else {
+        return false;
+      }
+      return true;
+    });
+    applyDeclarations(next, rule);
+    variables_ = std::move(vars);
+    inlineImage_ = std::move(image);
     css_ = next;
     invalidateLayout();
   }
 
   void Context::setStyleSheet(std::string_view source) {
+    setStyleSheetFrom(source, {});
+  }
+
+  void Context::setStyleSheetFrom(std::string_view source, std::string baseUri) {
     auto parsed = css::parse(source);
     if (!parsed) {
       throw std::invalid_argument(parsed.error().message);
     }
-    static constexpr std::pair<std::string_view, Type> types[] = {{"element", Type::Element},
-      {"panel", Type::Panel},
-      {"toolbar", Type::Toolbar},
-      {"label", Type::Label},
-      {"button", Type::Button}};
-    NamedRules classes, ids;
-    decltype(styles_) next;
-    // Apply universal selectors before type selectors regardless of source order.
-    for (bool universal : {true, false}) {
-      for (auto& rule : parsed->rules) {
-        if (rule.kind != css::NodeKind::StyleRule) {
-          throw std::invalid_argument("Expected CSS style rule");
-        }
-        if ((rule.name == "*") != universal) {
+    for (auto& rule : parsed->rules) {
+      for (auto& d : rule.children) {
+        if (d.name != "background-image") {
           continue;
         }
-        if ((rule.name.starts_with('.') || rule.name.starts_with('#')) && rule.name.size() > 1
-          && rule.name.find_first_not_of(
-               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",
-               1)
-            == std::string::npos) {
-          auto& rules = rule.name.front() == '.' ? classes : ids;
-          applyDeclarations(rules.emplace_back(rule.name.substr(1), detail::CssStyle{}).second,
-            rule);
-          continue;
+        if (!images_) {
+          throw std::invalid_argument("Bind a resource loader for background-image");
         }
-        bool matched = false;
-        for (auto [name, type] : types) {
-          if (universal || name == rule.name) {
-            applyDeclarations(next[type], rule);
-            matched = true;
+        d.sourceUri = baseUri;
+        if (!d.value.starts_with("var(")) {
+          auto url = css::parseUrl(d, d.value);
+          if (!url) {
+            throw std::invalid_argument(url.error().message);
           }
-        }
-        if (!matched) {
-          throw std::invalid_argument("Unsupported selector: " + rule.name);
+          if (!url->contains("://") && !baseUri.contains("://")) {
+            throw std::invalid_argument("Relative background-image requires a base URI");
+          }
         }
       }
     }
-    classes_ = std::move(classes);
-    ids_ = std::move(ids);
-    styles_ = std::move(next);
+    applyStyleSheet(*parsed, {});
+  }
+
+  struct detail::Sheet {
+      struct Rule {
+          std::string selector, pseudo;
+          std::optional<Type> type;
+          int rank{};
+          CssStyle style;
+          std::map<std::string, std::string> variables;
+          std::optional<css::Node> image;
+      };
+
+      Context::StyleSource source;
+      std::vector<Rule> rules;
+
+      explicit Sheet(Context::StyleSource input, const Context::ImageLookup& images = {})
+        : source(std::move(input)) {
+        if (!source.sheet) {
+          throw std::invalid_argument("Missing stylesheet");
+        }
+
+        static constexpr std::pair<std::string_view, Type> types[] = {{"element", Type::Element},
+          {"panel", Type::Panel},
+          {"toolbar", Type::Toolbar},
+          {"label", Type::Label},
+          {"canvas", Type::Canvas},
+          {"image", Type::Image},
+          {"textinput", Type::TextInput},
+          {"textarea", Type::TextArea},
+          {"scrollbar", Type::ScrollBar},
+          {"button", Type::Button},
+          {"checkbox", Type::CheckBox},
+          {"radiobutton", Type::RadioButton},
+          {"switch", Type::Switch},
+          {"slider", Type::Slider},
+          {"spinbox", Type::SpinBox},
+          {"combobox", Type::ComboBox},
+          {"select", Type::Select},
+          {"colorpicker", Type::ColorPicker},
+          {"datepicker", Type::DatePicker},
+          {"progressbar", Type::ProgressBar},
+          {"separator", Type::Separator}};
+        for (auto& node : source.sheet->rules) {
+          if (node.kind != css::NodeKind::StyleRule) {
+            throw std::invalid_argument("Expected CSS style rule");
+          }
+          Rule rule;
+          auto colon = node.name.find(':');
+          rule.selector = node.name.substr(0, colon);
+          if (colon != std::string::npos) {
+            rule.pseudo = node.name.substr(colon);
+            if (rule.pseudo != ":root" && rule.pseudo != ":focus" && rule.pseudo != ":focus-visible"
+              && rule.pseudo != ":focus-within") {
+              throw std::invalid_argument("Unsupported selector: " + node.name);
+            }
+            rule.rank = 10;
+          }
+          auto& key = rule.selector;
+          if (key.starts_with('.') || key.starts_with('#')) {
+            if (key.size() == 1
+              || key.find_first_not_of(
+                   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",
+                   1)
+                != key.npos) {
+              throw std::invalid_argument("Invalid selector: " + key);
+            }
+            rule.rank += key.front() == '#' ? 100 : 10;
+          } else if (!key.empty() && key != "*") {
+            for (auto [name, type] : types) {
+              if (name == key) {
+                rule.type = type;
+              }
+            }
+            if (!rule.type) {
+              throw std::invalid_argument("Unsupported selector: " + key);
+            }
+            ++rule.rank;
+          }
+          css::Node plain{};
+          for (auto& d : node.children) {
+            if (!d.important && d.kind == css::NodeKind::Declaration && d.name.starts_with("--")) {
+              rule.variables[d.name] = d.value;
+            } else if (!d.important && d.name == "background-image" && !images
+              && d.kind == css::NodeKind::Declaration) {
+              rule.image = d;
+            } else {
+              plain.children.push_back(d);
+            }
+          }
+          applyDeclarations(rule.style, plain, images);
+          rules.push_back(std::move(rule));
+        }
+      }
+  };
+
+  void Context::applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images) {
+    local_ = std::make_shared<detail::Sheet>(StyleSource{std::make_shared<css::Stylesheet>(sheet)},
+      images);
     layoutDirty_ = paintDirty_ = true;
+  }
+
+  void Context::setStyleLoader(StyleLoader loader, ImageResolver images, StyleIdentity identity) {
+    identity_ = std::move(identity);
+    ++revision_;
+    images_ = std::move(images);
+    loader_ = std::move(loader);
+  }
+
+  std::shared_ptr<detail::Sheet> Context::acquire(const std::string& uri) {
+    if (!loader_) {
+      throw std::logic_error("Install a stylesheet loader before attaching " + uri);
+    }
+    auto& weak = sheets_[uri];
+    if (auto existing = weak.lock()) {
+      return existing;
+    }
+    auto sheet = std::make_shared<detail::Sheet>(loader_(uri));
+    weak = sheet;
+    return sheet;
+  }
+
+  void Context::replaceStyleSheets(std::vector<std::string> uris) {
+    decltype(attached_) next;
+    std::vector<std::string> unique;
+    for (auto& uri : uris) {
+      if (identity_) {
+        uri = identity_(uri);
+      }
+      if (std::ranges::contains(unique, uri)) {
+        continue;
+      }
+      unique.push_back(uri);
+      next.push_back(acquire(uri));
+    }
+    attached_ = std::move(next);
+    globals_ = std::move(unique);
+    layoutDirty_ = paintDirty_ = true;
+  }
+
+  void Context::attachStyleSheet(std::string uri) {
+    if (identity_) {
+      uri = identity_(uri);
+    }
+    if (std::ranges::contains(globals_, uri)) {
+      return;
+    }
+    attached_.push_back(acquire(uri));
+    globals_.push_back(std::move(uri));
+    layoutDirty_ = paintDirty_ = true;
+  }
+
+  void Context::detachStyleSheet(const std::string& uri) {
+    auto next = globals_;
+    std::erase(next, identity_ ? identity_(uri) : uri);
+    replaceStyleSheets(std::move(next));
+  }
+
+  void Context::reloadStyleSheets() {
+    std::vector<std::pair<std::shared_ptr<detail::Sheet>, detail::Sheet>> updates;
+    for (auto& [uri, weak] : sheets_) {
+      if (auto live = weak.lock()) {
+        auto next = loader_(uri);
+        if (next.sheet != live->source.sheet) {
+          updates.emplace_back(live, std::move(next));
+        } else {
+          live->source.font = std::move(next.font);
+        }
+      }
+    }
+    ++revision_;
+    for (auto& [live, next] : updates) {
+      *live = std::move(next);
+    }
+    layoutDirty_ = paintDirty_ = true;
+  }
+
+  void Element::setStyleScope(std::vector<std::string> uris) {
+    decltype(scoped_) next;
+    if (context_) {
+      for (auto& uri : uris) {
+        if (context_->identity_) {
+          uri = context_->identity_(uri);
+        }
+        next.push_back(context_->acquire(uri));
+      }
+    }
+    scope_ = std::move(uris);
+    scoped_ = std::move(next);
+    invalidateLayout();
+  }
+
+  void Element::clearStyleScope() {
+    scope_.reset();
+    scoped_.clear();
+    invalidateLayout();
+  }
+
+  void Context::cascade(const Element& target, Style& style) const {
+    if (target.type_ == Type::MenuBar) {
+      return;
+    }
+    using Sheet = detail::Sheet;
+
+    std::vector<const Element*> ancestors;
+    for (auto e = &target; e; e = e->parent_) {
+      ancestors.push_back(e);
+    }
+    const Element* scope = nullptr;
+    std::map<std::string, std::string> vars;
+    const css::Node* image = nullptr;
+
+    std::vector<const Sheet::Rule*> matches;
+    auto inherit = [&](const detail::CssStyle& s) {
+      if (s.foreground) {
+        style.foreground = *s.foreground;
+      }
+      if (s.family) {
+        style.font.family = *s.family;
+      }
+      if (s.fontSize) {
+        style.font.size = *s.fontSize;
+      }
+      if (s.bold) {
+        style.font.bold = *s.bold;
+      }
+      if (s.italic) {
+        style.font.italic = *s.italic;
+      }
+    };
+    for (auto e : ancestors | std::views::reverse) {
+      if (e->scope_) {
+        scope = e;
+      }
+      matches.clear();
+      auto state = e->state();
+      auto collect = [&](const auto& sheet) {
+        for (auto& rule : sheet->rules) {
+          auto& key = rule.selector;
+          auto& pseudo = rule.pseudo;
+          if ((rule.type && *rule.type != e->type_)
+            || (key.starts_with('#') && e->id_ != key.substr(1))
+            || (key.starts_with('.') && !std::ranges::contains(e->classes_, key.substr(1)))
+            || (pseudo == ":root" && e->parent_) || (pseudo == ":focus" && !state.focused)
+            || (pseudo == ":focus-visible" && !state.focusVisible)
+            || (pseudo == ":focus-within" && !state.focusWithin)) {
+            continue;
+          }
+          matches.push_back(&rule);
+        }
+      };
+      if (local_) {
+        collect(local_);
+      }
+      for (auto& sheet : attached_) {
+        collect(sheet);
+      }
+      if (scope) {
+        for (auto& sheet : scope->scoped_) {
+          collect(sheet);
+        }
+      }
+      std::ranges::stable_sort(matches, {}, [](auto m) {
+        return m->rank;
+      });
+      for (auto rule : matches) {
+        for (auto& [name, value] : rule->variables) {
+          vars[name] = value;
+        }
+        if (e == &target) {
+          rule->style.apply(style);
+          if (rule->image) {
+            image = &*rule->image;
+          }
+        } else {
+          // Only explicitly specified text properties inherit, never theme defaults.
+          inherit(rule->style);
+        }
+      }
+      for (auto& [name, value] : e->variables_) {
+        vars[name] = value;
+      }
+      if (e != &target) {
+        inherit(e->css_);
+      }
+    }
+    target.css_.apply(style);
+    if (target.inlineImage_) {
+      image = target.inlineImage_.get();
+    }
+    if (image) {
+      auto value = image->value;
+      for (size_t depth = 0; value.starts_with("var(") && value.ends_with(')'); ++depth) {
+        auto name = value.substr(4, value.size() - 5);
+        if (depth >= vars.size() || !vars.contains(name)) {
+          value.clear();
+          break;
+        }
+        value = vars.at(name);
+      }
+      if (!images_) {
+        throw std::logic_error("Bind a resource loader for background-image");
+      }
+      if (target.imageRevision_ != revision_ || target.imageBase_ != image->sourceUri
+        || target.imageValue_ != value) {
+        target.image_ = value.empty() ? graphics::ImageResource{} : images_(*image, value);
+        target.imageRevision_ = revision_;
+        target.imageBase_ = image->sourceUri;
+        target.imageValue_ = value;
+      }
+      style.backgroundImage = target.image_;
+    } else {
+      target.image_.reset();
+      target.imageRevision_ = 0;
+    }
+    if (target.font_) {
+      return;
+    }
+    auto font = [&](const auto& sheet) {
+      if (sheet->source.font) {
+        style.font.family =
+          sheet->source.font(style.font.family, style.font.bold, style.font.italic);
+      }
+    };
+    for (auto& sheet : attached_) {
+      font(sheet);
+    }
+    if (scope) {
+      for (auto& sheet : scope->scoped_) {
+        font(sheet);
+      }
+    }
+  }
+
+  bool Context::focusAffectsLayout(const Element* e) const {
+    if (!e) {
+      return false;
+    }
+    auto affects = [](auto& sheet) {
+      for (auto& rule : sheet->rules) {
+        auto& s = rule.style;
+        if (rule.pseudo.starts_with(":focus")
+          && (s.padding || s.margin || s.width || s.height || s.gap || s.scrollable || s.fontSize
+            || s.bold || s.italic || s.family)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    if ((local_ && affects(local_)) || std::ranges::any_of(attached_, affects)) {
+      return true;
+    }
+    for (; e; e = e->parent_) {
+      if (std::ranges::any_of(e->scoped_, affects)) {
+        return true;
+      }
+    }
+    return false;
   }
 }  // namespace ladybyte::ui

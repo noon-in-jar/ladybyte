@@ -12,6 +12,31 @@
 
 /// Main-thread desktop hosting and scheduling.
 namespace ladybyte::application {
+  /// Optional adapter for already opened gamepads. One adapter targets one UI context.
+  class LB_APPLICATION_API GamepadNavigation {
+    public:
+      using Clock = std::chrono::steady_clock;
+      GamepadNavigation();
+      /// Map platform button numbers to UI logical keys.
+      std::map<std::uint8_t, std::uint32_t> buttons;
+      int deadZone{16000};
+      std::chrono::milliseconds delay{350}, interval{110};
+      /// Feed delivered platform events and tick held directions on the UI thread.
+      bool input(ui::Context&, const platform::PlatformEvent&, Clock::time_point);
+      bool tick(ui::Context&, Clock::time_point);
+
+      Clock::time_point deadline() const {
+        return next_;
+      }
+
+      void reset();
+
+    private:
+      std::uint32_t device_{}, held_{};
+      int x_{}, y_{};
+      Clock::time_point next_{Clock::time_point::max()};
+  };
+
   /// Owns a UI context for one externally owned window.
   class LB_APPLICATION_API WindowUiHost {
       friend class Application;
@@ -19,6 +44,8 @@ namespace ladybyte::application {
     public:
       /// Borrow the live window for input and software presentation.
       explicit WindowUiHost(platform::Window&);
+      /// End any text input session started by this host.
+      ~WindowUiHost();
 
       /// Return the platform lookup key.
       platform::WindowId id() const {
@@ -51,7 +78,7 @@ namespace ladybyte::application {
       platform::WindowId id_;
       graphics::Surface surface_;
       ui::Context ui_;
-      bool closeRequested_{};
+      bool closeRequested_{}, typing_{};
       float scale_ = 1;
       math::Vec2 toLogical_{1, 1};
       core::EventConnection connection_;
@@ -74,10 +101,20 @@ namespace ladybyte::application {
       [[nodiscard]] core::Result<WindowUiHost*, std::string> createChildWindow(WindowUiHost& parent,
         ui::OverlayKind kind,
         platform::WindowDescriptor descriptor = {});
+
+      /// Set the single target of broadcast gamepad input. Zero disables routing.
+      void setGamepadTarget(platform::WindowId id) {
+        gamepadTarget_ = id;
+        gamepad.reset();
+      }
+
+      GamepadNavigation gamepad;
+
       /// Poll and paint until quit or no windows remain. Returns wait or render errors.
       [[nodiscard]] core::Result<void, std::string> run();
 
     private:
+      platform::WindowId gamepadTarget_{};
       platform::ContextManager manager_;
       std::multimap<Clock::time_point, std::function<void()>> timers_;
       std::vector<std::unique_ptr<WindowUiHost>> hosts_;

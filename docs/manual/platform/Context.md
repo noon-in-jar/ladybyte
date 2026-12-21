@@ -2,6 +2,12 @@
 
 Owns [windows](Window.md) and routes [platform events](PlatformEvent.md). Obtain a reference from [ContextManager](ContextManager.md).
 
+With a live context, use `ladybyte::platform::clipboard` on the main thread.
+`writeText` and `readText` exchange UTF-8. Use `writeData("image/png", bytes)`
+and `readData("image/png")` for encoded PNGs or supply a custom MIME type.
+Each write replaces the clipboard. Reads return owned copies and fail when
+the requested data is unavailable.
+
 ## Example
 
 ```cpp

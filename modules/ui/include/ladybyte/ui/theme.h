@@ -14,12 +14,30 @@ namespace ladybyte::ui {
     Label,
     Button,
     Element,
-    MenuBar
+    MenuBar,
+    CheckBox,
+    RadioButton,
+    Switch,
+    Slider,
+    SpinBox,
+    ComboBox,
+    ProgressBar,
+    Separator,
+    Canvas,
+    Image,
+    TextInput,
+    TextArea,
+    ScrollBar,
+    Select,
+    ColorPicker,
+    DatePicker
   };
 
   /// Transient visual state for theme lookup.
   struct State {
       bool hovered{}, pressed{}, focused{}, disabled{}, checked{};
+      /// Computed indicator and inclusive subtree states.
+      bool focusVisible{}, focusWithin{};
   };
 
   /// Resolved colors, border geometry, padding and font.
@@ -31,6 +49,9 @@ namespace ladybyte::ui {
       bool scrollable{};
       std::optional<float> width{}, height{};
       std::optional<Insets> margin{};
+      std::optional<float> gap{};
+      Color placeholder{116, 121, 130};
+      graphics::ImageResource backgroundImage{};
   };
 
   /// Base styles and interaction colors for one tree.

@@ -18,6 +18,8 @@ void show(ui::Context& context) {
 
 ## Building descriptions
 
+See [form controls](Controls.md) for numeric values, choices, bindings and change events.
+
 A [Description](api:ui::declarative::Description) is a move-only recipe.
 Factories return a typed [Builder](api:ui::declarative::Builder). Chain
 its setters on temporaries or move a named builder into the next call.
@@ -120,3 +122,9 @@ outputs. Removing the binding drops its subscriptions. The ordinary
 setter still controls layout and paint invalidation.
 
 See the [desktop and game recipes](../../cookbook/Declarative.md).
+
+## Keyboard focus
+
+See [focus management](FocusManager.md) for the shared builder properties,
+typed events, references and scope policies. The [LBX recipe](../../cookbook/Focus.md)
+mounts a nested scope and restores focus on removal.

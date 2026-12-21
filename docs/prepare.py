@@ -60,6 +60,11 @@ for section in ("manual", "cookbook"):
             if marker in body:
                 source = Path(f"../modules/application/examples/{example}.cc").read_text()
                 body = body.replace(marker, "```cpp\n" + source + "\n```")
+        for name in re.findall(r"<!-- lbx ([A-Za-z_]+(?:/[A-Za-z_]+)?(?:[.][A-Za-z]+)+) -->", body):
+            path = Path("../examples/lbx_desktop") / name
+            language = {".css": "css", ".txt": "cmake"}.get(path.suffix, "cpp")
+            source = path.read_text(encoding="utf8")
+            body = body.replace(f"<!-- lbx {name} -->", f"```{language}\n{source}```")
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(body, encoding="utf8")
 

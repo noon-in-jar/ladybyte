@@ -25,11 +25,10 @@ Plain elements and labels have a transparent background. Panels have a
 light background. Toolbars add their own fill and padding. Buttons have
 padding, a border, rounded corners and state colors.
 
-The order from lowest to highest priority is theme, universal selector,
-type selector, class, ID, inline declarations, then explicit font, padding, background
-and scrolling setters. Later rules of equal priority win. Inline colors
-can override state colors. The [MenuBar](MenuBar.md) uses its toolbar
-theme independently and rejects inline CSS.
+Theme defaults precede author CSS. Selectors compare ID, class or
+pseudo-class, then type specificity. Later rules of equal specificity win.
+Inline declarations precede explicit widget setters. MenuBar retains its
+independent theme and rejects inline CSS.
 
 Each call replaces the previous sheet or inline declarations. Pass an
 empty string to clear that layer. Invalid or unsupported declarations
@@ -38,17 +37,21 @@ throw `std::invalid_argument` and preserve the previous layer.
 ## Supported syntax
 
 Use one selector per rule. Choose `*`, `element`, `label`,
-`button`, `panel` or `toolbar`. Types match exactly. In-window overlays
+`button`, `panel`, `toolbar`, `checkbox`, `radiobutton`, `switch`, `slider`,
+`spinbox`, `combobox`, `select`, `colorpicker`, `datepicker`,
+`progressbar` or `separator`. Types match exactly. In-window overlays
 use panel styles. A single class (`.active`) or ID (`#title`) matches
 case-sensitive names of ASCII letters, digits, underscores and hyphens.
 Use `setClasses({"active"})` and `setId("title")` on the element.
-No selector lists, compound selectors, pseudo-classes,
-nested rules, at-rules, inheritance, SCSS or `!important` are evaluated.
+Use [focus pseudo-classes](FocusManager.md) alone or after one selector.
+No selector lists, other compound selectors, other pseudo-classes,
+nested rules, inline at-rules, SCSS or `!important` are evaluated.
 
 | Properties | Values |
 | --- | --- |
 | color, background, background-color, border-color | #RGB, #RGBA, #RRGGBB, #RRGGBBAA, black, white, transparent |
 | width, height, border-width, border-radius | Nonnegative px lengths or zero |
+| gap | A single nonnegative length overriding panel spacing |
 | padding, margin | One to four nonnegative lengths in CSS top, right, bottom, left order |
 | font-size | Positive px length |
 | font-weight | normal or bold |
@@ -63,3 +66,9 @@ the panel's orientation, spacing and alignment. Overflow clips by
 default. Both auto and scroll enable [scrolling](Element.md).
 
 [API Reference · ui::Style](api:ui::Style)
+
+## Resource stylesheets
+
+See [external styles](ExternalStyles.md) for imports, attachment order,
+scoping, inherited text properties, PNG backgrounds, custom properties,
+font faces and development reload.

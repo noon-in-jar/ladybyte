@@ -1,23 +1,43 @@
 #include <ladybyte/ui/context.h>
-#include <ladybyte/ui/menu/menu_bar.h>
+#include <ladybyte/ui/popup.h>
+#include <ladybyte/ui/tooltip.h>
 
 #include <algorithm>
 
 namespace ladybyte::ui {
+  namespace {
+    // Keep borrowed nodes alive during layout, drawing and cancellation callbacks.
+    struct PresentationGuard {
+        bool& flag;
+        bool previous;
+
+        explicit PresentationGuard(bool& value)
+          : flag(value),
+            previous(std::exchange(value, true)) {
+        }
+
+        ~PresentationGuard() {
+          flag = previous;
+        }
+    };
+  }  // namespace
+
   void Context::checkMutation() const {
-    if (dispatching_) {
+    if (dispatching_ || presenting_ || focus_.busy_ || core::EventDispatcher::dispatching()) {
       throw std::logic_error("Defer removal until input dispatch returns");
     }
   }
 
   void Context::forget(Element* subtree) {
-    for (auto slot : {&hover_, &focus_, &capture_}) {
+    PresentationGuard guard(presenting_);
+    for (auto slot : {&hover_, &capture_}) {
       for (auto* p = *slot; p; p = p->parent_) {
         if (p == subtree) {
-          if (auto* bar = dynamic_cast<MenuBar*>(*slot)) {
-            bar->onEvent(Input{Action::Cancel});
+          auto* lost = std::exchange(*slot, nullptr);
+          if (lost != capture_) {
+            lost->onEvent(Input{Action::Cancel});
           }
-          *slot = nullptr;
+          Tooltip::update(lost, true, false, true);
           break;
         }
       }
@@ -32,7 +52,14 @@ namespace ladybyte::ui {
   }
 
   void Context::update() {
-    if (!driver_ || updating_ || dispatching_ || core::EventDispatcher::dispatching()) {
+    if (updating_ || dispatching_ || presenting_ || focus_.busy_
+      || core::EventDispatcher::dispatching()) {
+      return;
+    }
+    if (closing_) {
+      closeOverlay();
+    }
+    if (!driver_) {
       return;
     }
     updating_ = true;
@@ -43,21 +70,24 @@ namespace ladybyte::ui {
       throw;
     }
     updating_ = false;
+    focus_.run();
   }
 
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
-    if (driver_ && core::EventDispatcher::dispatching()) {
-      throw std::logic_error("Defer managed root replacement until dispatch returns");
-    }
     if (!updating_) {
       driver_.reset();
     }
     closeOverlay();
-    focus_ = hover_ = capture_ = nullptr;
+    if (root_) {
+      dismissChildren(*root_, DismissReason::Detached);
+      focus_.forget(*root_);
+    }
+    hover_ = capture_ = nullptr;
     root_ = std::move(root);
     if (root_) {
       root_->attach(this);
+      focus_.refresh();
     }
     layoutDirty_ = paintDirty_ = true;
   }
@@ -76,35 +106,64 @@ namespace ladybyte::ui {
   }
 
   void Context::layout() {
+    if (presenting_) {
+      return;
+    }
+    if (closing_ && !focus_.busy_ && !dispatching_) {
+      closeOverlay();
+    }
+    if (!layoutDirty_) {
+      focus_.reveal();
+    }
     if (!layoutDirty_) {
       return;
     }
-    if (root_ && root_->visible_) {
-      root_->measure({size_, size_}, text_);
-      root_->arrange({0, 0, size_.width, size_.height});
+
+    PresentationGuard guard(presenting_);
+    // Focus reveal and dismissal callbacks can invalidate geometry. Bound
+    // conflicting listeners instead of recursively exhausting the stack.
+    for (int pass = 0; pass < 32; ++pass) {
+      if (root_ && root_->visible_ && !dynamic_cast<Portal*>(root_.get())) {
+        root_->measure({size_, size_}, text_);
+        root_->arrange({0, 0, size_.width, size_.height});
+      }
+      layoutDirty_ = false;
+      try {
+        layoutOverlays();
+      } catch (...) {
+        layoutDirty_ = true;
+        throw;
+      }
+      focus_.reveal();
+      if (!layoutDirty_) {
+        return;
+      }
     }
-    if (overlay_) {
-      layoutOverlay();
-    }
-    layoutDirty_ = false;
+    throw std::logic_error("Overlay layout did not converge");
   }
 
   void Context::paint(graphics::Canvas& canvas) {
+    if (presenting_) {
+      throw std::logic_error("Recursive overlay presentation");
+    }
     layout();
-    if (root_ && root_->visible_) {
+    PresentationGuard guard(presenting_);
+    if (root_ && root_->visible_ && !dynamic_cast<Portal*>(root_.get())) {
       root_->paint(canvas);
     }
-    if (overlay_ && overlay_->visible_) {
-      if (overlay_->kind() == OverlayKind::Modal) {
+    for (auto* layer : layers_) {
+      if (layer->modal()) {
         canvas.drawRect({0, 0, size_.width, size_.height}, {{0, 0, 0, 90}});
       }
-      overlay_->paint(canvas);
+      if (layer->presentation_) {
+        canvas.save();
+        layer->presentation_(*layer, canvas);
+        canvas.restore();
+      } else {
+        layer->paint(canvas);
+      }
     }
-    // Popups extend beyond the bar and its ancestors' clipping rectangles.
-    if (auto* bar = dynamic_cast<MenuBar*>(focus_)) {
-      bar->paintPopups(canvas);
-    }
-    paintDirty_ = false;
+    paintDirty_ = layoutDirty_ || closing_;
   }
 
   void Context::change(Element*& slot, Element* target, Action leave, Action enter) {
@@ -112,6 +171,10 @@ namespace ladybyte::ui {
       return;
     }
     auto* previous = std::exchange(slot, target);
+    if (&slot == &hover_) {
+      Tooltip::update(previous, true, false);
+      Tooltip::update(target, true, true);
+    }
     invalidatePaint();
     if (previous) {
       previous->deliver(Input{leave});
@@ -125,8 +188,11 @@ namespace ladybyte::ui {
     if (!node || !node->visible_ || !node->enabled_) {
       return false;
     }
-    if (auto* bar = dynamic_cast<MenuBar*>(node)) {
-      return bar->shortcut(e);
+    if (auto* portal = dynamic_cast<Portal*>(node); portal && !portal->acceptsInput()) {
+      return false;
+    }
+    if (node->shortcut(e)) {
+      return true;
     }
     if (auto* panel = dynamic_cast<Panel*>(node)) {
       for (auto& child : panel->children_) {
@@ -139,63 +205,142 @@ namespace ladybyte::ui {
   }
 
   bool Context::dispatchEvent(const Input& e) {
-    if (dispatching_) {
+    if (dispatching_ || presenting_ || focus_.busy_) {
       throw std::logic_error("Recursive UI input");
     }
+    if (closing_) {
+      closeOverlay();
+    }
     dispatching_ = true;
+    bool handled;
+    try {
+      handled = routeInput(e);
+    } catch (...) {
+      dispatching_ = false;
+      throw;
+    }
+    dispatching_ = false;
+    if (closing_) {
+      closeOverlay();
+    }
+    return handled;
+  }
 
-    struct Reset {
-        Context& ctx;
-
-        ~Reset() {
-          ctx.dispatching_ = false;
-          if (ctx.closing_) {
-            ctx.closeOverlay();
-          }
-        }
-    } reset{*this};
-
+  bool Context::routeInput(const Input& e, bool forwarded) {
     layout();
     if (e.action == Action::Cancel || e.action == Action::Leave) {
       change(hover_, nullptr, Action::Leave, Action::Enter);
       if (e.action == Action::Cancel) {
         change(capture_, nullptr, Action::Cancel, Action::Down);
-        change(focus_, nullptr, Action::Blur, Action::Focus);
+        focus_.clearFocus(FocusReason::Invalidated);
       }
       return false;
     }
-    bool modal = overlay_ && overlay_->visible_ && overlay_->kind() == OverlayKind::Modal;
-    if (e.action == Action::KeyDown && overlay_ && e.key == 27) {
-      if (auto* bar = dynamic_cast<MenuBar*>(focus_); bar && bar->deliver(e)) {
-        return true;
+    Portal* blocking = nullptr;
+    for (auto* layer : layers_) {
+      if (layer->modal() && layer->acceptsInput()) {
+        blocking = layer;
       }
-      closeOverlay();
-      return true;
     }
-    if (e.action == Action::KeyDown
-      && (shortcut(overlay_.get(), e) || (!modal && shortcut(root_.get(), e)))) {
-      return true;
+    bool modal = blocking != nullptr;
+    if (capture_) {
+      bool allowed = !blocking;
+      for (auto* p = capture_; p; p = p->parent()) {
+        auto* layer = dynamic_cast<Portal*>(p);
+        if (!layer) {
+          continue;
+        }
+        allowed = layer->acceptsPointer();
+        if (allowed && blocking) {
+          auto* ancestor = p;
+          while (ancestor && ancestor != blocking) {
+            ancestor = ancestor->parent();
+          }
+          allowed = ancestor != nullptr;
+        }
+        break;
+      }
+      if (!allowed) {
+        change(capture_, nullptr, Action::Cancel, Action::Down);
+      }
     }
-    Element* target = focus_;
-    if (e.action == Action::Wheel || e.action == Action::Move || e.action == Action::Down
-      || e.action == Action::Up) {
-      auto* bar = dynamic_cast<MenuBar*>(focus_);
-      Element* hit = nullptr;
-      if (bar && bar->containsPopup(e.position)) {
-        hit = bar;
-      } else if (overlay_ && overlay_->visible_) {
-        hit = overlay_->hit(e.position);
-        if (!modal && !overlay_->bounds().contains(e.position) && e.action == Action::Down) {
+    if (e.action == Action::KeyDown && e.key == 27) {
+      for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
+        auto* layer = *it;
+        if (!layer->acceptsInput()) {
+          continue;
+        }
+        if (layer == overlay_.get()) {
+          if (auto* focused = focus_.focused(); focused && focused->deliver(e)) {
+            return true;
+          }
           closeOverlay();
           return true;
         }
-      } else if (root_) {
+        if (auto* popup = dynamic_cast<Popup*>(layer)) {
+          if (popup->escape_) {
+            popup->dismiss(DismissReason::Escape);
+            return true;
+          }
+          break;
+        }
+        if (layer == blocking) {
+          break;
+        }
+      }
+    }
+    if (e.action == Action::KeyDown
+      && (modal ? shortcut(blocking, e) : shortcut(overlay_.get(), e) || shortcut(root_.get(), e))) {
+      return true;
+    }
+    Element* target = focus_.focused();
+    if (e.action == Action::Wheel || e.action == Action::Move || e.action == Action::Down
+      || e.action == Action::Up) {
+      Element* hit = nullptr;
+      for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
+        auto* layer = *it;
+        if (!layer->acceptsPointer()) {
+          continue;
+        }
+        hit = static_cast<Element*>(layer)->hit(e.position);
+        if (hit) {
+          break;
+        }
+        if (e.action == Action::Down) {
+          if (auto* popup = dynamic_cast<Popup*>(layer); popup && popup->outside_) {
+            bool forward = popup->forward_ && !popup->modal();
+            popup->dismiss(DismissReason::OutsidePress);
+            if (forward && !forwarded && !popup->isOpen() && !closing_) {
+              return routeInput(e, true);
+            }
+            return true;
+          }
+          if (layer == overlay_.get() && !modal) {
+            closeOverlay();
+            return true;
+          }
+        }
+        if (layer == blocking || layer == overlay_.get()) {
+          break;
+        }
+      }
+      if (!hit && !modal && !overlay_ && root_ && !dynamic_cast<Portal*>(root_.get())) {
         hit = root_->hit(e.position);
       }
       change(hover_, hit, Action::Leave, Action::Enter);
       if (e.action == Action::Down) {
-        change(focus_, hover_, Action::Blur, Action::Focus);
-        capture_ = focus_;
+        Tooltip::update(hover_, true, false, true);
+        Tooltip::update(focus_.focused(), false, false, true);
+        capture_ = hover_;
+        auto* candidate = hover_;
+        while (candidate && !candidate->focusable()) {
+          candidate = candidate->parent_;
+        }
+        if (candidate) {
+          focus_.requestFocus(*candidate, FocusReason::Pointer);
+        } else if (!focus_.trap_) {
+          focus_.clearFocus(FocusReason::Pointer);
+        }
         invalidatePaint();
       }
       target = capture_ && e.action != Action::Wheel ? capture_ : hover_;
@@ -210,7 +355,8 @@ namespace ladybyte::ui {
       if (p->deliver(e) || closing_) {
         return true;
       }
+      if (p == blocking) break;
     }
-    return modal;
+    return focus_.navigate(e) || modal;
   }
 }  // namespace ladybyte::ui

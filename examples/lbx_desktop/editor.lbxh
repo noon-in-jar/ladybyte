@@ -1,0 +1,14 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+#include "document.h"
+
+namespace editor {
+  struct Editor {
+    ladybyte::ui::declarative::State<std::vector<Document>> documents{initialDocuments()};
+    ladybyte::ui::declarative::State<std::string> selected{"Scene"};
+    ladybyte::ui::declarative::State<bool> showInspector{true};
+    ladybyte::ui::declarative::ElementRef<ladybyte::ui::Label> status;
+
+    ladybyte::ui::declarative::Description render();
+  };
+}

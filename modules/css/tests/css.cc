@@ -105,3 +105,23 @@ TEST_CASE("SCSS keeps CSS punctuation and variable references inside quoted stri
   CHECK_FALSE(parseScss("$x: f(; a{x:$x}"));
   CHECK_FALSE(parseScss(".a,.b { & + & {color:red} }"));
 }
+
+TEST_CASE("Resource URL values and import placement") {
+  for (auto value : {"url(editor://icons/a.png)",
+         "url('editor://icons/a.png')",
+         "url( \"editor://icons/a.png\" )"}) {
+    auto tree = parse(std::string("button{background-image:") + value + ";}");
+    REQUIRE(tree);
+    auto& d = tree->rules.front().children.front();
+    CHECK(parseUrl(d, d.value) == "editor://icons/a.png");
+  }
+  CHECK_FALSE(parse("label{} @import 'late.css';"));
+  CHECK_FALSE(parse("label{@import 'nested.css';}"));
+}
+
+TEST_CASE("CSS escapes decode before virtual path validation") {
+  Node node{};
+  CHECK(parseUrl(node, R"(url(app://images/\61 .png))") == "app://images/a.png");
+  CHECK(parseUrl(node, R"(url('app://images/a\ b.png'))") == "app://images/a b.png");
+  CHECK_FALSE(parse("@import url(theme.css) screen;"));
+}

@@ -1,6 +1,9 @@
 #include <ladybyte/application.h>
+#include <ladybyte/platform/clipboard.h>
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
@@ -9,13 +12,91 @@
 namespace ladybyte::application {
   using namespace platform;
 
+  GamepadNavigation::GamepadNavigation()
+    : buttons{{SDL_GAMEPAD_BUTTON_SOUTH, SDLK_RETURN},
+        {SDL_GAMEPAD_BUTTON_EAST, SDLK_ESCAPE},
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, SDLK_UP},
+        {SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDLK_DOWN},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDLK_LEFT},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDLK_RIGHT}} {
+  }
+
+  void GamepadNavigation::reset() {
+    held_ = device_ = 0;
+    x_ = y_ = 0;
+    next_ = Clock::time_point::max();
+  }
+
+  bool GamepadNavigation::input(ui::Context& context,
+    const PlatformEvent& event,
+    Clock::time_point now) {
+    if (auto* removed = dynamic_cast<const GamepadRemovedEvent*>(&event)) {
+      if (device_ == removed->deviceId) {
+        reset();
+      }
+      return false;
+    }
+    if (auto* button = dynamic_cast<const GamepadButtonDownEvent*>(&event)) {
+      auto it = buttons.find(button->button);
+      if (it == buttons.end()) {
+        return false;
+      }
+      reset();
+      return context.dispatchEvent(ui::Input{ui::Action::KeyDown, {}, it->second});
+    }
+    auto* axis = dynamic_cast<const GamepadAxisMotionEvent*>(&event);
+    if (!axis || (axis->axis != SDL_GAMEPAD_AXIS_LEFTX && axis->axis != SDL_GAMEPAD_AXIS_LEFTY)) {
+      return false;
+    }
+    if (device_ != axis->deviceId) {
+      reset();
+      device_ = axis->deviceId;
+    }
+    (axis->axis == SDL_GAMEPAD_AXIS_LEFTX ? x_ : y_) = axis->value;
+    if (std::max(std::abs(x_), std::abs(y_)) <= std::max(0, deadZone)) {
+      held_ = 0;
+      next_ = Clock::time_point::max();
+      return false;
+    }
+    auto key = std::abs(x_) > std::abs(y_) ? (x_ < 0 ? SDLK_LEFT : SDLK_RIGHT)
+                                           : (y_ < 0 ? SDLK_UP : SDLK_DOWN);
+    if (key == held_) {
+      return false;
+    }
+    held_ = key;
+    next_ = now + delay;
+    return context.dispatchEvent(ui::Input{ui::Action::KeyDown, {}, held_});
+  }
+
+  bool GamepadNavigation::tick(ui::Context& context, Clock::time_point now) {
+    if (!held_ || now < next_) {
+      return false;
+    }
+    next_ = now + std::max(interval, std::chrono::milliseconds{1});
+    return context.dispatchEvent(ui::Input{ui::Action::KeyDown, {}, held_, true});
+  }
+
   WindowUiHost::WindowUiHost(Window& window)
     : id_(window.getId()),
       surface_(window),
       connection_(window.getEventDispatcher().subscribe<PlatformEvent>([this](const auto& e) {
         onEvent(e);
       })) {
+    ui_.writeClipboard = [](const std::string& value) {
+      return clipboard::writeText(value).has_value();
+    };
+    ui_.readClipboard = [] {
+      return clipboard::readText().value_or(std::string{});
+    };
     syncSize();
+  }
+
+  WindowUiHost::~WindowUiHost() {
+    if (typing_) {
+      if (auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value))) {
+        SDL_StopTextInput(window);
+      }
+    }
   }
 
   void WindowUiHost::syncSize() {
@@ -62,6 +143,14 @@ namespace ladybyte::application {
           ui::Input{dynamic_cast<const MouseButtonPressEvent*>(button) ? Action::Down : Action::Up,
             p});
       }
+    } else if (auto* committed = dynamic_cast<const TextInputEvent*>(&e)) {
+      ui::Input input{Action::Text};
+      input.text = committed->text;
+      ui_.dispatchEvent(input);
+    } else if (auto* editing = dynamic_cast<const TextEditingEvent*>(&e)) {
+      ui::Input input{Action::Composition};
+      input.text = editing->text;
+      ui_.dispatchEvent(input);
     } else if (auto* key = dynamic_cast<const KeyEvent*>(&e)) {
       ui_.dispatchEvent(
         ui::Input{dynamic_cast<const KeyPressEvent*>(key) ? Action::KeyDown : Action::KeyUp,
@@ -77,6 +166,25 @@ namespace ladybyte::application {
 
   core::Result<bool, std::string> WindowUiHost::renderIfNeeded() {
     ui_.update();
+    auto* field = dynamic_cast<ui::TextInput*>(ui_.focusManager().focused());
+    bool wantsText = field && field->editable();
+    if (wantsText || typing_) {
+      auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value));
+      if (!window) {
+        return std::unexpected(SDL_GetError());
+      }
+      if (wantsText && !SDL_TextInputActive(window)) {
+        if (!SDL_StartTextInput(window)) {
+          return std::unexpected(SDL_GetError());
+        }
+        typing_ = true;
+      } else if (!wantsText && typing_) {
+        if (!SDL_StopTextInput(window)) {
+          return std::unexpected(SDL_GetError());
+        }
+        typing_ = false;
+      }
+    }
     if (!ui_.needsRedraw()) {
       return false;
     }
@@ -118,7 +226,11 @@ namespace ladybyte::application {
       }
     }
     try {
-      hosts_.push_back(std::make_unique<WindowUiHost>(*context.getWindow(*id)));
+      auto host = std::make_unique<WindowUiHost>(*context.getWindow(*id));
+      host->ui().schedule = [this](auto delay, auto callback) {
+        scheduleAfter(delay, std::move(callback));
+      };
+      hosts_.push_back(std::move(host));
     } catch (...) {
       (void)context.destroyWindow(*id);
       throw;
@@ -159,6 +271,21 @@ namespace ladybyte::application {
     auto connection = context.getEventDispatcher().subscribe<QuitEvent>([&](const auto&) {
       quit = true;
     });
+    auto target = [&]() -> WindowUiHost* {
+      if (gamepadTarget_.value) {
+        for (auto& host : hosts_) {
+          if (host->id() == gamepadTarget_) {
+            return host.get();
+          }
+        }
+      }
+      return nullptr;
+    };
+    auto pad = context.getEventDispatcher().subscribe<DeviceEvent>([&](const auto& event) {
+      if (auto* host = target()) {
+        gamepad.input(host->ui(), event, Clock::now());
+      }
+    });
     while (!quit) {
       context.pollEvents();
       std::erase_if(hosts_, [&](auto& host) {
@@ -168,6 +295,11 @@ namespace ladybyte::application {
         break;
       }
       auto now = Clock::now();
+      if (auto* host = target()) {
+        gamepad.tick(host->ui(), now);
+      } else {
+        gamepad.reset();
+      }
       while (!timers_.empty() && timers_.begin()->first <= now) {
         auto timer = timers_.extract(timers_.begin());
         timer.mapped()();
@@ -192,13 +324,16 @@ namespace ladybyte::application {
         }
       }
       // Peek without consuming the next event. Context owns queue dispatch.
-      if (timers_.empty()) {
+      auto deadline = gamepad.deadline();
+      if (!timers_.empty()) {
+        deadline = std::min(deadline, timers_.begin()->first);
+      }
+      if (deadline == Clock::time_point::max()) {
         if (!SDL_WaitEvent(nullptr)) {
           return std::unexpected(SDL_GetError());
         }
       } else {
-        auto delay =
-          std::chrono::ceil<std::chrono::milliseconds>(timers_.begin()->first - Clock::now());
+        auto delay = std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now());
         if (delay.count() > 0) {
           SDL_WaitEventTimeout(nullptr,
             static_cast<int>(std::min<long long>(delay.count(), INT_MAX)));

@@ -6,12 +6,7 @@
 
 namespace ladybyte::ui {
   void MenuBar::clearMenus() {
-    if (context_) {
-      context_->checkMutation();
-    }
-    if (core::EventDispatcher::dispatching()) {
-      throw std::logic_error("Defer menu removal");
-    }
+    checkMutation();
     controller_.close();
     menus_.clear();
     invalidateLayout();
@@ -49,7 +44,7 @@ namespace ladybyte::ui {
     for (auto& menu : menus_) {
       menu->tab_ = {x, r.y, menu->tab_.width, r.height};
       x += menu->tab_.width;
-      MenuPopup::arrange(*menu, context_ ? context_->size_ : Size{r.width, r.height});
+      MenuPopup::arrange(*menu, context_ ? context_->viewport() : Size{r.width, r.height});
     }
   }
 
@@ -57,7 +52,7 @@ namespace ladybyte::ui {
     Element::paint(c);
     c.save();
     c.clipRect(bounds_);
-    auto theme = context_ ? context_->theme_ : Theme{};
+    auto theme = context_ ? context_->theme() : Theme{};
     for (auto& menu : menus_) {
       auto r = menu->tab_;
       if (!controller_.open_.empty() && controller_.open_.front() == menu.get()) {
@@ -74,7 +69,7 @@ namespace ladybyte::ui {
 
   void MenuBar::paintPopups(graphics::Canvas& c) const {
     for (auto* menu : controller_.open_) {
-      MenuPopup::paint(*menu, c, context_->theme_, controller_.hover_);
+      MenuPopup::paint(*menu, c, context_->theme(), controller_.hover_);
     }
   }
 

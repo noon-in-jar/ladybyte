@@ -1,0 +1,279 @@
+#include <ladybyte/assets.h>
+#include <ladybyte/ui/context.h>
+#include <ladybyte/ui/label.h>
+#include <ladybyte/ui/panel.h>
+
+#include <catch2/catch_test_macros.hpp>
+using namespace ladybyte;
+using namespace ladybyte::resources;
+
+TEST_CASE("Resource CSS imports and image references resolve from the containing sheet") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  manager.vfs.mount("app://", std::make_shared<MemoryMount>());
+  auto write = [&](std::string key, std::string_view text) {
+    manager.vfs.write(key, std::as_bytes(std::span(text)));
+  };
+  write("app://main.css", "@import \"styles/label.css\";");
+  write("app://styles/label.css", "label {background-image: url('../test.png'); font-size: 23px;}");
+  constexpr unsigned char png[] = {
+    137,
+    80,
+    78,
+    71,
+    13,
+    10,
+    26,
+    10,
+    0,
+    0,
+    0,
+    13,
+    73,
+    72,
+    68,
+    82,
+    0,
+    0,
+    0,
+    2,
+    0,
+    0,
+    0,
+    1,
+    8,
+    2,
+    0,
+    0,
+    0,
+    123,
+    64,
+    232,
+    221,
+    0,
+    0,
+    0,
+    15,
+    73,
+    68,
+    65,
+    84,
+    120,
+    156,
+    99,
+    248,
+    207,
+    192,
+    192,
+    240,
+    159,
+    1,
+    0,
+    7,
+    255,
+    1,
+    255,
+    1,
+    127,
+    137,
+    167,
+    0,
+    0,
+    0,
+    0,
+    73,
+    69,
+    78,
+    68,
+    174,
+    66,
+    96,
+    130,
+  };
+  manager.vfs.write("app://test.png", std::as_bytes(std::span(png)));
+  ui::Context context;
+  auto& label = context.createElement<ui::Label>();
+  assets::applyStyleSheet(context, manager, "app://main.css");
+  auto style = label.style();
+  REQUIRE(style.backgroundImage);
+  CHECK(style.backgroundImage->size().width == 2);
+  label.setCssFrom("background-image:url(../test.png)", "app://styles/inline.css");
+  CHECK(label.style().backgroundImage == style.backgroundImage);
+  CHECK(style.font.size == 23);
+  auto original = manager.load<assets::Stylesheet>("app://main.css");
+  std::array contexts{&context};
+  write("app://test.png", "corrupt");
+  REQUIRE(assets::pollStyles(manager, contexts));
+  CHECK_FALSE(label.style().backgroundImage);
+  CHECK(style.backgroundImage->size().width == 2);
+  manager.vfs.write("app://test.png", std::as_bytes(std::span(png)));
+  REQUIRE(assets::pollStyles(manager, contexts));
+  REQUIRE(label.style().backgroundImage);
+  CHECK(label.style().backgroundImage != style.backgroundImage);
+  CHECK(manager.load<assets::Stylesheet>(original->uri) == original);
+  style = label.style();
+  context.detachStyleSheet("app://main.css");
+  label.setCss("");
+  context.setStyleSheetFrom("label { background-image: url(../test.png); }",
+    "app://styles/inline.css");
+  CHECK(label.style().backgroundImage == style.backgroundImage);
+  write("app://styles/label.css", "@import '../main.css';");
+  manager.invalidate("app://styles/label.css");
+  CHECK_THROWS(assets::applyStyleSheet(context, manager, "app://main.css"));
+}
+#ifdef TEST_FONT
+TEST_CASE("Retained OpenType bytes support glyph queries after unmount") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  std::filesystem::path file(TEST_FONT);
+  auto mount = manager.vfs.mount("app://", std::make_shared<DirectoryMount>(file.parent_path()));
+  auto face = manager.load<assets::Font>("app://" + file.filename().string());
+  manager.vfs.unmount(mount);
+  CHECK(!face->family.empty());
+  CHECK(face->glyph('A') != 0);
+}
+#endif
+
+
+TEST_CASE("Repeated imports retain source order and shared parses, scopes release independently") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  manager.vfs.mount("editor://", std::make_shared<MemoryMount>());
+  auto write = [&](std::string key, std::string_view value) {
+    manager.vfs.write("editor://" + key, std::as_bytes(std::span(value)));
+  };
+  write("main.css", "@import './a.css'; @import url(editor://b.css); @import 'a.css';");
+  write("a.css", "@import 'sub/text.css';");
+  write("sub/text.css", "label {font-size: 19px;}");
+  write("b.css", "label {font-size: 22px;}");
+  write("scope.css",
+    "label {padding: 17px;} .unused {background-image:url(unknown://missing.png);}");
+  auto sheet = manager.load<assets::Stylesheet>("editor://main.css");
+  REQUIRE(sheet->imports.size() == 3);
+  CHECK(sheet->imports.front() == sheet->imports.back());
+  CHECK(sheet->styles.rules.front().children.front().sourceUri == "editor://sub/text.css");
+  ui::Context context;
+  assets::bindStyles(context, manager);
+  context.attachStyleSheet("editor://main.css");
+  context.attachStyleSheet("editor://main.css");
+  context.attachStyleSheet("EDITOR://./main.css");
+  CHECK(context.styleSheets().size() == 1);
+  auto& root = context.createElement<ui::Panel>();
+  auto& child = root.createElement<ui::Panel>();
+  auto& label = child.createElement<ui::Label>();
+  auto& second = root.createElement<ui::Label>();
+  root.setStyleScope({"editor://scope.css"});
+  child.setStyleScope({});
+  CHECK(label.style().padding.left != 17);
+  CHECK(second.style().padding.left == 17);
+  auto& floating = root.createElement<ui::Portal>();
+  floating.setDestination("tips");
+  auto& tip = floating.createElement<ui::Label>();
+  CHECK(tip.style().padding.left == 17);
+  context.registerDestination("tips", {.order = 10});
+  CHECK(tip.style().font.size == 19);
+  CHECK(tip.style().padding.left == 17);
+  CHECK(label.style().font.size == 19);
+  child.clearStyleScope();
+  CHECK(label.style().padding.left == 17);
+  second.setStyleScope({"editor://scope.css"});
+  std::weak_ptr<const assets::Stylesheet> weak =
+    manager.load<assets::Stylesheet>("editor://scope.css");
+  root.clearStyleScope();
+  CHECK_FALSE(weak.expired());
+  second.clearStyleScope();
+  CHECK(weak.expired());
+  label.setText("retained");
+  label.setFocusable(true);
+  REQUIRE(label.requestFocus());
+  std::array contexts{&context};
+  write("sub/text.css", "label{font-size: 33px;}");
+  REQUIRE(assets::pollStyles(manager, contexts));
+  CHECK(label.style().font.size == 33);
+  write("sub/text.css", "label{");
+  CHECK_THROWS(assets::pollStyles(manager, contexts));
+  CHECK(label.style().font.size == 33);
+  CHECK(label.text() == "retained");
+  CHECK(label.isFocused());
+  context.detachStyleSheet("editor://main.css");
+  CHECK(label.style().font.size != 33);
+}
+
+TEST_CASE("Lazy custom URLs use the consuming sheet and refresh without re-parsing") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  manager.vfs.mount("app://", std::make_shared<MemoryMount>());
+  auto write = [&](std::string key, std::string_view value) {
+    manager.vfs.write("app://" + key, std::as_bytes(std::span(value)));
+  };
+  write("main.css", "@import 'sub/child.css'; :root{--logo:url(../image.png);}");
+  write("sub/child.css", "label{background-image:var(--logo);}");
+  write("image.png", "bad png");
+  auto sheet = manager.load<assets::Stylesheet>("app://main.css");
+  ui::Context context;
+  assets::bindStyles(context, manager);
+  context.attachStyleSheet(sheet->uri);
+  auto& root = context.createElement<ui::Panel>();
+  auto& label = root.createElement<ui::Label>();
+  auto state = [&] {
+    return manager.state("app://image.png", typeid(graphics::ImageData));
+  };
+  CHECK(state() == ResourceState::Unloaded);
+  CHECK_FALSE(label.style().backgroundImage);
+  CHECK(state() == ResourceState::Failed);
+  write("image.png", "new bytes");
+  std::array contexts{&context};
+  REQUIRE(assets::pollStyles(manager, contexts));
+  CHECK(manager.load<assets::Stylesheet>(sheet->uri) == sheet);
+  CHECK(state() == ResourceState::Unloaded);
+}
+
+TEST_CASE("Invalid imports report the dependency chain and reject conditions and escapes") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  manager.vfs.mount("app://", std::make_shared<MemoryMount>());
+  auto write = [&](std::string key, std::string_view value) {
+    manager.vfs.write("app://" + key, std::as_bytes(std::span(value)));
+  };
+  write("a", "@import './b';");
+  write("b", "@import url('c');");
+  write("c", "@import 'app://a';");
+  try {
+    manager.load<assets::Stylesheet>("app://a");
+    FAIL("Expected cycle");
+  } catch (const ResourceError& e) {
+    std::string message = e.what();
+    CHECK(message.contains("app://a:1:1"));
+    CHECK(message.contains("app://b:1:1"));
+    CHECK(message.contains("app://c:1:1"));
+  }
+  for (auto css :
+    {"@import 'x' screen;", "@import '../x';", "@import 'unknown://x';", "@import 'missing';"}) {
+    write("bad", css);
+    CHECK_THROWS(manager.load<assets::Stylesheet>("app://bad"));
+  }
+}
+
+TEST_CASE("Inline CSS requires a relative base and respects manual policies") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  Bundle bundle;
+  auto& package = bundle.catalog.packages["private"];
+  package.file = "private.lbp";
+  package.policy = "manual";
+  package.entries["private.png"] = {};
+  auto& blocked = bundle.catalog.packages["blocked"];
+  blocked.file = "blocked.lbp";
+  blocked.entries["blocked.png"].load = "manual";
+  manager.initialize(std::move(bundle), std::filesystem::current_path());
+  ui::Context context;
+  assets::bindStyles(context, manager);
+  auto& label = context.createElement<ui::Label>();
+  CHECK_THROWS(label.setCss("background-image:url(../image.png)"));
+  label.setCssFrom("background-image:url(../private.png)", "app://styles/inline.css");
+  CHECK_FALSE(label.style().backgroundImage);
+  CHECK_FALSE(manager.mounted("private"));
+  label.setCss("background-image:url(app://blocked.png)");
+  CHECK_FALSE(label.style().backgroundImage);
+  CHECK_FALSE(manager.mounted("blocked"));
+}

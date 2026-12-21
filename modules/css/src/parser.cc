@@ -1,3 +1,4 @@
+#include <charconv>
 #include <utility>
 
 #include "syntax.h"
@@ -173,6 +174,12 @@ namespace ladybyte::css {
             if (!node) {
               return std::unexpected(node.error());
             }
+            if (node->kind == NodeKind::AtRule && node->name == "import"
+              && (depth || node->hasBlock
+                || (!nodes.empty()
+                  && (nodes.back().kind != NodeKind::AtRule || nodes.back().name != "import")))) {
+              return std::unexpected(Diagnostic{node->range, "@import must precede style rules"});
+            }
             nodes.push_back(std::move(*node));
           }
         }
@@ -184,7 +191,19 @@ namespace ladybyte::css {
     if (!tokens) {
       return std::unexpected(tokens.error());
     }
-    return detail::parseTokens(*tokens);
+    auto parsed = detail::parseTokens(*tokens);
+    if (parsed) {
+      for (auto& rule : parsed->rules) {
+        if (rule.kind != NodeKind::AtRule || rule.name != "import") {
+          break;
+        }
+        auto url = parseUrl(rule, rule.value);
+        if (!url) {
+          return std::unexpected(url.error());
+        }
+      }
+    }
+    return parsed;
   }
 
   std::expected<Stylesheet, Diagnostic> detail::parseTokens(const std::vector<Token>& tokens) {
@@ -194,5 +213,107 @@ namespace ladybyte::css {
       return std::unexpected(rules.error());
     }
     return Stylesheet{{{}, tokens.back().range.end}, std::move(*rules)};
+  }
+
+  std::expected<std::string, Diagnostic> parseUrl(const Node& d, std::string_view value) {
+    auto error = [&](std::string message) {
+      return std::unexpected(Diagnostic{d.range, std::move(message)});
+    };
+    auto trim = [&] {
+      auto start = value.find_first_not_of(" \t\r\n\f");
+      value = start == value.npos
+        ? std::string_view{}
+        : value.substr(start, value.find_last_not_of(" \t\r\n\f") - start + 1);
+    };
+    trim();
+    bool function = value.starts_with("url(");
+    if (function) {
+      value.remove_prefix(4);
+      trim();
+    } else if (d.kind != NodeKind::AtRule || d.name != "import") {
+      return error("Expected url()");
+    }
+    bool quoted = value.starts_with('"') || value.starts_with('\'');
+    if (!quoted && !function) {
+      return error("Expected quoted import or url()");
+    }
+    char end = quoted ? value.front() : ')';
+    if (quoted) {
+      value.remove_prefix(1);
+    }
+    std::string result;
+    while (!value.empty() && value.front() != end) {
+      char c = value.front();
+      if (!quoted && std::string_view(" \t\r\n\f").contains(c)) {
+        break;
+      }
+      value.remove_prefix(1);
+      if (c == '\\') {
+        if (value.empty()) {
+          return error("Incomplete URL escape");
+        }
+        unsigned scalar{};
+        auto [endHex, status] = std::from_chars(value.data(),
+          value.data() + std::min<size_t>(6, value.size()),
+          scalar,
+          16);
+        if (status == std::errc{}) {
+          value.remove_prefix(endHex - value.data());
+          if (value.starts_with("\r\n")) {
+            value.remove_prefix(2);
+          } else if (!value.empty() && std::string_view(" \t\r\n\f").contains(value.front())) {
+            value.remove_prefix(1);
+          }
+          if (!scalar || scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff)) {
+            scalar = 0xfffd;
+          }
+          if (scalar < 128) {
+            result += char(scalar);
+          } else {
+            int trailing = scalar < 2048 ? 1 : scalar < 65536 ? 2 : 3;
+            result += char((trailing == 1      ? 0xc0
+                               : trailing == 2 ? 0xe0
+                                               : 0xf0)
+              | (scalar >> (6 * trailing)));
+            while (trailing) {
+              result += char(0x80 | ((scalar >> (6 * --trailing)) & 63));
+            }
+          }
+          continue;
+        }
+        c = value.front();
+        value.remove_prefix(1);
+        if (quoted && (c == '\n' || c == '\r' || c == '\f')) {
+          if (c == '\r' && value.starts_with('\n')) {
+            value.remove_prefix(1);
+          }
+          continue;
+        }
+      } else if (!quoted && (c == '(' || c == '"' || c == '\'')) {
+        return error("Invalid URL character");
+      }
+      result += c;
+    }
+    if (quoted) {
+      if (value.empty()) {
+        return error("Unterminated URL string");
+      }
+      value.remove_prefix(1);
+    }
+    trim();
+    if (function) {
+      if (!value.starts_with(')')) {
+        return error("Expected closing URL parenthesis");
+      }
+      value.remove_prefix(1);
+      trim();
+    }
+    if (!value.empty()) {
+      return error("Unsupported URL suffix or import condition");
+    }
+    if (result.empty()) {
+      return error("Empty URL");
+    }
+    return result;
   }
 }  // namespace ladybyte::css

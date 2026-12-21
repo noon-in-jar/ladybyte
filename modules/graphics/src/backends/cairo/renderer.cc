@@ -40,7 +40,7 @@ namespace ladybyte::graphics {
           cairo_clip(cr);
         }
 
-        void operator()(DrawRect d) {
+        void operator()(const DrawRect& d) {
           auto [x, y, w, h] = d.rect;
           if (w <= 0 || h <= 0) {
             return;
@@ -56,15 +56,129 @@ namespace ladybyte::graphics {
             cairo_arc(cr, x + r, y + r, r, 2 * q, 3 * q);
             cairo_close_path(cr);
           }
-          color(d.paint.color);
-          if (d.paint.style == PaintStyle::Fill) {
+          finish(d.paint);
+        }
+
+        void operator()(const DrawPath& d) {
+          for (const auto& segment : d.path.segments) {
+            auto [verb, p, a, b] = segment;
+            switch (verb) {
+              case Path::Verb::Move:
+                cairo_move_to(cr, p.x, p.y);
+                break;
+              case Path::Verb::Line:
+                cairo_line_to(cr, p.x, p.y);
+                break;
+              case Path::Verb::Cubic:
+                cairo_curve_to(cr, a.x, a.y, b.x, b.y, p.x, p.y);
+                break;
+              case Path::Verb::Close:
+                cairo_close_path(cr);
+                break;
+            }
+          }
+          finish(d.paint);
+        }
+
+        void operator()(const DrawEllipse& d) {
+          auto [x, y, w, h] = d.rect;
+          if (w <= 0 || h <= 0) {
+            return;
+          }
+          cairo_save(cr);
+          cairo_translate(cr, x + w / 2, y + h / 2);
+          cairo_scale(cr, w / 2, h / 2);
+          cairo_arc(cr, 0, 0, 1, 0, 2 * std::numbers::pi);
+          cairo_close_path(cr);
+          // Restore user space before stroking so width stays uniform.
+          cairo_restore(cr);
+          finish(d.paint);
+        }
+
+        void gradient(cairo_pattern_t* pattern, const std::vector<Stop>& stops, float opacity) {
+          for (auto [offset, c] : stops) {
+            cairo_pattern_add_color_stop_rgba(pattern,
+              offset,
+              c.red / 255.,
+              c.green / 255.,
+              c.blue / 255.,
+              opacity * c.alpha / 255.);
+          }
+          cairo_set_source(cr, pattern);
+          cairo_pattern_destroy(pattern);
+        }
+
+        void finish(const Paint& p) {
+          cairo_save(cr);
+          cairo_set_operator(cr,
+            p.composite == Composite::Add        ? CAIRO_OPERATOR_ADD
+              : p.composite == Composite::Source ? CAIRO_OPERATOR_SOURCE
+                                                 : CAIRO_OPERATOR_OVER);
+          auto opacity = std::clamp(p.opacity, 0.f, 1.f);
+          if (auto* g = std::get_if<LinearGradient>(&p.gradient)) {
+            gradient(cairo_pattern_create_linear(g->start.x, g->start.y, g->end.x, g->end.y),
+              g->stops,
+              opacity);
+          } else if (auto* radial = std::get_if<RadialGradient>(&p.gradient)) {
+            auto x = radial->center.x, y = radial->center.y;
+            gradient(cairo_pattern_create_radial(x, y, 0, x, y, radial->radius),
+              radial->stops,
+              opacity);
+          } else {
+            auto c = p.color;
+            cairo_set_source_rgba(cr,
+              c.red / 255.,
+              c.green / 255.,
+              c.blue / 255.,
+              opacity * c.alpha / 255.);
+          }
+          if (p.style == PaintStyle::Fill) {
             cairo_fill(cr);
-          } else if (d.paint.strokeWidth > 0) {
-            cairo_set_line_width(cr, d.paint.strokeWidth);
+          } else if (p.strokeWidth > 0) {
+            cairo_set_line_width(cr, p.strokeWidth);
+            cairo_set_line_cap(cr,
+              p.cap == Cap::Round      ? CAIRO_LINE_CAP_ROUND
+                : p.cap == Cap::Square ? CAIRO_LINE_CAP_SQUARE
+                                       : CAIRO_LINE_CAP_BUTT);
+            cairo_set_line_join(cr,
+              p.join == Join::Round     ? CAIRO_LINE_JOIN_ROUND
+                : p.join == Join::Bevel ? CAIRO_LINE_JOIN_BEVEL
+                                        : CAIRO_LINE_JOIN_MITER);
+            cairo_set_dash(cr, p.dashes.data(), static_cast<int>(p.dashes.size()), p.dashOffset);
             cairo_stroke(cr);
           } else {
             cairo_new_path(cr);
           }
+          cairo_restore(cr);
+        }
+
+        void operator()(const DrawImage& d) {
+          auto [x, y, w, h] = d.source;
+          auto dest = d.destination;
+          auto width = d.image->size().width;
+          auto stride = cairo_format_stride_for_width(CAIRO_FORMAT_ARGB32, width);
+          if (stride < 0) {
+            throw std::invalid_argument("Image too wide");
+          }
+          // Cairo's source-only wrapper takes a mutable pointer. The retained list owns
+          // the bytes until after restore releases the pattern. Never draw into it.
+          auto* first = d.image->pixels().data() + static_cast<std::size_t>(y) * width + x;
+          auto* bytes = reinterpret_cast<unsigned char*>(const_cast<std::uint32_t*>(first));
+          auto* surface =
+            cairo_image_surface_create_for_data(bytes, CAIRO_FORMAT_ARGB32, w, h, stride);
+          cairo_save(cr);
+          cairo_translate(cr, dest.x, dest.y);
+          cairo_scale(cr, dest.width / w, dest.height / h);
+          cairo_rectangle(cr, 0, 0, w, h);
+          cairo_clip(cr);
+          cairo_set_source_surface(cr, surface, 0, 0);
+          cairo_surface_destroy(surface);
+          auto* pattern = cairo_get_source(cr);
+          cairo_pattern_set_extend(pattern, CAIRO_EXTEND_PAD);
+          cairo_pattern_set_filter(pattern,
+            d.filter == Filter::Nearest ? CAIRO_FILTER_NEAREST : CAIRO_FILTER_BILINEAR);
+          cairo_paint_with_alpha(cr, d.opacity);
+          cairo_restore(cr);
         }
 
         void operator()(const DrawGlyphRun& d) {

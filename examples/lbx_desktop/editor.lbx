@@ -1,0 +1,20 @@
+#include "editor.lbxh"
+#include "components/menu_bar.lbxh"
+#include "components/toolbar.lbxh"
+#include "components/hierarchy.lbxh"
+#include "components/inspector.lbxh"
+
+namespace editor {
+  ladybyte::ui::declarative::Description Editor::render() {
+    using namespace ladybyte::ui::declarative;
+    return <Panel id="workspace">
+      <EditorMenu editor={*this} />
+      <Actions editor={*this} />
+      <editor::Hierarchy editor={*this} />
+      {If(showInspector.get(), [this] {
+        return <Inspector selection={selected} />;
+      })}
+      <Label ref={status}>Ready</Label>
+    </Panel>;
+  }
+}

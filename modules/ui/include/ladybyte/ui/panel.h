@@ -8,6 +8,9 @@ namespace ladybyte::ui {
   /// Owns and arranges children along one axis.
   class LB_UI_API Panel : public Element {
       friend class Context;
+      friend class FocusManager;
+      friend class RadioButton;
+      friend class Tooltip;
 
     public:
       /// Choose stacking direction and spacing between visible children.
@@ -41,11 +44,13 @@ namespace ladybyte::ui {
     protected:
       Size measureContent(Size, text::TextLayoutEngine&) override;
       Element* hit(Vec2) override;
+      Rect content() const override;
       void attach(Context*) override;
 
     private:
       void checkOwnership() const;
       void checkChild(const Element*) const;
+      Size gutters_{};
       Orientation orientation_;
       float spacing_;
       std::vector<std::unique_ptr<Element>> children_;

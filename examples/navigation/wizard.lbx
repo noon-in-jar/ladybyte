@@ -1,0 +1,29 @@
+#include <ladybyte/application.h>
+#include <components.lbxh>
+using namespace navigation;
+using namespace ladybyte;
+struct Setup {
+  Controller n=std::make_shared<ui::NavigationController>();
+  State<bool> extra{false};
+  State<std::string> name{""};
+  Setup(){
+    n->add("Start",{[this](auto&){return <Panel>
+      <TextInput bind:value={name}/><CheckBox bind:checked={extra}>Advanced</CheckBox>
+    </Panel>;}});
+    for(auto id:{"Options","Review","Finished"})n->add(id,{[id](auto&){return <Label>{id}</Label>;}});
+    n->guard=[value=name](auto,auto& entry){
+      return ui::NavigationDecision{entry.destination!="Start"&&value.get().empty()?"Enter a name":""};
+    };
+    n->reset("Start");
+  }
+  Description render(){
+    auto cancel=[this]{name.set("");extra.set(false);n->reset("Start");};
+    if(n->current()->destination=="Finished")
+      return <Panel><Label>Finished</Label><Button onClick={cancel}>Restart</Button></Panel>;
+    std::vector<std::string> steps{"Start","Review"};
+    if(extra.get())steps.insert(steps.begin()+1,"Options");
+    return <Wizard controller={n} steps={steps} valid={!name.get().empty()}
+      cancel={cancel} finish={[this]{n->reset("Finished");}}/>;
+  }
+};
+void show(application::WindowUiHost& host){mount<Setup>(host.ui());}

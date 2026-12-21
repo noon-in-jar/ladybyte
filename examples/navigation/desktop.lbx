@@ -1,0 +1,39 @@
+#include <ladybyte/application.h>
+#include <components.lbxh>
+using namespace navigation;
+using namespace ladybyte;
+struct Desktop {
+  Controller n=std::make_shared<ui::NavigationController>();
+  State<bool> locked{false};
+  Desktop(){
+    n->add("/",{[](auto&){return <Label>Workspace</Label>;}});
+    n->add("/settings",{[](auto&){return <Label>Preferences</Label>;}});
+    n->add("/settings/display",{[](auto&){return <Label>Display settings</Label>;},
+      [lock=locked](auto,auto&){return ui::NavigationDecision{lock.get()?"Settings locked":""};}});
+    n->push("/");
+  }
+  Description render(){
+    auto labels=std::map<std::string,std::string>{{"/settings","Settings"},{"/settings/display","Display"}};
+    return <NavigationScope controller={n} id="desktop">
+      <MenuBar><Menu title="Go">
+        {destinationCommand(n,"Home","/")}
+        {destinationCommand(n,"Settings","/settings")}
+      </Menu></MenuBar>
+      <NavigationBar>
+        <Button enabled={n->canGoBack()} onClick={[this]{n->back();}}>Back</Button>
+        <Button enabled={n->canGoForward()} onClick={[this]{n->forward();}}>Forward</Button>
+        <CheckBox bind:checked={locked}>Lock display</CheckBox>
+      </NavigationBar>
+      <Breadcrumb controller={n} labels={labels}/>
+      <NavigationSplitView>
+        <Sidebar>
+          <NavigationLink controller={n} to="/">Home</NavigationLink>
+          <NavigationLink controller={n} to="/settings" prefix>Settings</NavigationLink>
+          <NavigationLink controller={n} to="/settings/display">Display</NavigationLink>
+        </Sidebar>
+        <NavigationOutlet controller={n}/>
+      </NavigationSplitView>
+    </NavigationScope>;
+  }
+};
+void show(application::WindowUiHost& host){mount<Desktop>(host.ui());}

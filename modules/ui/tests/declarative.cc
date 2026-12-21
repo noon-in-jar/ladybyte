@@ -395,3 +395,90 @@ TEST_CASE("Nested dispatch defers pending content through exceptional delivery")
   context.update();
   CHECK(Probe::live == 1);
 }
+
+TEST_CASE("Declarative removal delivers focus loss while references are live") {
+  ui::Context context;
+  ElementRef<ui::Button> ref;
+  int losses = 0;
+  setContent(context,
+    Panel(Button("child").ref(ref).autoFocus(true).on<ui::FocusLost>([&](const auto& e) {
+      CHECK(e.previous == ref.get());
+      ++losses;
+    })));
+  REQUIRE(ref.get()->isFocused());
+  setContent(context, Panel());
+  CHECK(losses == 1);
+  CHECK_FALSE(ref.get());
+}
+
+TEST_CASE("A portal escapes clipping but keeps logical ownership, identity and focus") {
+  ui::Context context;
+  context.resize({180, 120});
+  ElementRef<ui::Panel> owner;
+  ElementRef<ui::Portal> floating;
+  ElementRef<ui::Label> button;
+  int presses = 0;
+  setContent(context, Panel(Panel(Portal(Label("Run").focusable(true).ref(button).css("height:30px"))
+    .ref(floating).anchorRect({160, 100, 10, 10}).placement(Placement::Bottom)
+    .css("width:80px;height:30px")).ref(owner).css("height:20px")
+    .on<PointerDown>([&](auto&) { ++presses; })));
+  context.layout();
+  REQUIRE(floating.get());
+  CHECK(floating.get()->parent() == owner.get());
+  CHECK(floating.get()->localToGlobal({}) == ui::Vec2{100, 70});
+  auto* original = button.get();
+  context.dispatchEvent(ui::Input{ui::Action::Down, {110, 75}});
+  CHECK(presses == 1);
+  CHECK(original->isFocused());
+  context.dispatchEvent(ui::Input{ui::Action::Up, {110, 75}});
+  context.resize({300, 240});
+  context.layout();
+  CHECK(button.get() == original);
+  CHECK(floating.get()->localToGlobal({}) == ui::Vec2{160, 110});
+  owner.get()->setVisible(false);
+  context.dispatchEvent(ui::Input{ui::Action::Down, {165, 115}});
+  CHECK(presses == 1);
+  CHECK_FALSE(original->isFocused());
+  unmount(context);
+  CHECK_FALSE(button.get());
+}
+
+TEST_CASE("Keyed popups retain content and refresh placement until unmounted") {
+  ui::Context c;
+  c.resize({200, 200});
+  ElementRef<ui::Popup> ref;
+  State<bool> open{true};
+  auto view = [&](float gap) {
+    return Popup(Element<Probe>())
+      .key("options")
+      .ref(ref)
+      .bindOpen(open)
+      .destination("options")
+      .offset({0, gap})
+      .alignment(PlacementAlignment::Start)
+      .anchorRect({20, 30, 40, 10})
+      .matchWidth(true)
+      .css("height:30px");
+  };
+  setContent(c, Panel(view(2), Label("peer").key("peer")));
+  c.layout();
+  auto* first = ref.get();
+  REQUIRE(first);
+  CHECK(first->bounds().x == 20);
+  CHECK(first->bounds().y == 42);
+  CHECK(first->bounds().width == 40);
+  CHECK(first->bounds().height == 30);
+  open.set(false);
+  c.update();
+  CHECK_FALSE(first->isOpen());
+  CHECK(Probe::live == 1);
+  open.set(true);
+  setContent(c, Panel(Label("peer").key("peer"), view(7)));
+  c.layout();
+  CHECK(ref.get() == first);
+  CHECK(first->bounds().y == 47);
+  unmount(c);
+  c.layout();
+  CHECK_FALSE(ref.get());
+  CHECK(Probe::live == 0);
+}

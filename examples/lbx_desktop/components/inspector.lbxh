@@ -1,0 +1,17 @@
+#pragma once
+#include "../editor.lbxh"
+
+namespace editor {
+  struct InspectorProps {
+    ladybyte::ui::declarative::State<std::string> selection;
+    std::string title = "Inspector";
+  };
+
+  inline auto Inspector(InspectorProps props) {
+    using namespace ladybyte::ui::declarative;
+    return <Panel css="padding: 8px">
+      <Label class="heading">{props.title}</Label>
+      <Label bind:text={props.selection} />
+    </Panel>;
+  }
+}

@@ -3,6 +3,11 @@
 Choose a separate native child window or a panel drawn inside the current
 window. Both use [OverlayKind](api:ui::OverlayKind). Use the main thread.
 
+For multiple retained layers, use [Portal](Portal.md), [Popup](Popup.md),
+[Dialog](Dialog.md) or [Tooltip and TooltipContent](Tooltip.md). These
+share the same presentation order as the context-owned Overlay. The
+context-owned form fixes its size from the supplied rectangle.
+
 ## In-window overlay
 
 ```cpp
@@ -22,7 +27,7 @@ Use the host's `ui()` for an existing window. The rectangle uses logical
 coordinates and positive dimensions. Layout fits it inside the viewport.
 Opening a second overlay before closing the first throws `std::logic_error`.
 
-Opening clears the background's focus and capture. A popup dismisses on
+Opening clears background capture and saves focus for restoration on dismissal. A modal traps [focus](FocusManager.md). A popup clears focus on opening and allows traversal across both trees. A popup dismisses on
 outside press without activating the underlying control. A modal dims the
 background, blocks its shortcuts and pointer input, and stays open on
 outside press. Escape dismisses either kind after any open menu closes.

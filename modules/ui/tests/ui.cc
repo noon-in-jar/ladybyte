@@ -398,3 +398,89 @@ TEST_CASE("Overlays block click through and defer destruction while a listener r
   CHECK_FALSE(tree.overlay());
   CHECK_THROWS_AS(tree.openOverlay(OverlayKind::Popup, {0, 0, 0, 0}), std::invalid_argument);
 }
+
+TEST_CASE("Panel gap overrides constructor spacing until removed") {
+  ui::Context context;
+  auto& panel = context.createElement<ui::Panel>(ui::Orientation::Vertical, 3);
+  auto& first = panel.createElement<ui::Label>("First");
+  auto& next = panel.createElement<ui::Label>("Next");
+  context.resize({200, 200});
+  auto gap = [&] {
+    context.layout();
+    return next.bounds().y - first.bounds().y - first.bounds().height;
+  };
+  CHECK(gap() == 3);
+  panel.setCss("gap: 8px");
+  CHECK(gap() == 8);
+  panel.setCss("gap: 0");
+  CHECK(gap() == 0);
+  panel.setCss("");
+  CHECK(gap() == 3);
+  CHECK_THROWS_AS(panel.setCss("gap: -1px"), std::invalid_argument);
+}
+
+TEST_CASE("Image fits a pixel crop using resource density and content alignment") {
+  ui::Image image;
+  CHECK(image.intrinsicSize() == ui::Size{});
+  image.setSource(std::make_shared<const graphics::ImageData>(
+    core::Size<int>{12, 4}, std::vector<std::uint32_t>(48), 2));
+  image.setSourceRect(core::Rect<int>{4, 0, 8, 4});
+  CHECK(image.intrinsicSize() == ui::Size{4, 2});
+  image.arrange({1, 2, 20, 20});
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  auto destination = [&](ui::ImageFit fit) {
+    list.clear();
+    image.setFit(fit);
+    image.paint(canvas);
+    REQUIRE(list.commands().size() == 4);
+    return std::get<graphics::DrawImage>(list.commands()[2]).destination;
+  };
+  CHECK(destination(ui::ImageFit::Natural).x == 9);
+  CHECK(destination(ui::ImageFit::Contain).y == 7);
+  CHECK(destination(ui::ImageFit::Stretch).height == 20);
+  CHECK(destination(ui::ImageFit::Cover).x == -9);
+  image.setSourceRect(core::Rect<int>{5, 0, 8, 4});
+  CHECK(image.intrinsicSize() == ui::Size{});
+}
+
+TEST_CASE("Editor navigates graphemes and preserves selections across undo and IME") {
+  text::Editor editor;
+  std::string first = "e\xcc\x81";
+  std::string emoji = "👩‍💻";
+  editor.reset(first + emoji);
+  CHECK(editor.adjacent(false) == first.size());
+  editor.select(1, first.size());
+  CHECK(editor.selected() == first);
+  editor.compose("文");
+  CHECK(editor.value() == first + emoji);
+  CHECK_FALSE(editor.replace("ab", 2));
+  CHECK_FALSE(editor.replace("x", 2, [](auto) { return false; }));
+  CHECK(editor.replace(editor.preedit(), 2));
+  CHECK(editor.preedit().empty());
+  CHECK(editor.value() == "文" + emoji);
+  REQUIRE(editor.undo());
+  CHECK(editor.selected() == first);
+  REQUIRE(editor.redo());
+  CHECK(editor.caret() == std::string("文").size());
+  CHECK_THROWS_AS(editor.replace("\xff"), std::invalid_argument);
+  editor.reset("one two");
+  CHECK(editor.adjacent(false, true) == 4);
+  editor.select(0, 0);
+  CHECK(editor.adjacent(true, true) == 3);
+  CHECK_FALSE(editor.undo());
+}
+
+TEST_CASE("Text position queries use retained visual lines and RTL origin") {
+  auto layout = text::TextLayoutEngine{}.layout("سلام", {}, 320);
+  auto start = layout.cursor(0);
+  CHECK(start.x > 0);
+  CHECK(layout.hitTest({start.x, 1}) == 0);
+  CHECK(layout.visual(0, false) > 0);
+  CHECK_THROWS_AS(layout.cursor(1), std::invalid_argument);
+  auto lines = text::TextLayoutEngine{}.layout("first\nsecond");
+  CHECK(lines.cursor(6).y > 0);
+  CHECK(lines.hitTest({0, lines.cursor(6).y + 1}) == 6);
+  CHECK(lines.selection(9, 2).size() >= 2);
+  CHECK(lines.selection(2, 2).empty());
+}
