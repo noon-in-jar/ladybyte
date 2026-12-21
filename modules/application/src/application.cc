@@ -1,6 +1,6 @@
 #include <ladybyte/application.h>
 
-#include <SDL3/SDL_clipboard.h>
+#include <ladybyte/platform/clipboard.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_video.h>
@@ -18,11 +18,10 @@ namespace ladybyte::application {
         onEvent(e);
       })) {
     ui_.writeClipboard = [](const std::string& value) {
-      return SDL_SetClipboardText(value.c_str());
+      return clipboard::writeText(value).has_value();
     };
     ui_.readClipboard = [] {
-      std::unique_ptr<char, decltype(&SDL_free)> value(SDL_GetClipboardText(), SDL_free);
-      return value ? std::string(value.get()) : std::string{};
+      return clipboard::readText().value_or(std::string{});
     };
     syncSize();
   }

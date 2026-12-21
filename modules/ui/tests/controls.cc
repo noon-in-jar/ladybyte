@@ -490,3 +490,342 @@ TEST_CASE("Tooltip delays, pointer dismissal and detach use cancellable UI callb
   timers.back()();
   CHECK_FALSE(context.focusManager().focused());
 }
+
+TEST_CASE("Destination order, priority and raises share paint and hit order") {
+  struct Layer : Portal {
+      int id;
+      std::vector<int>& log;
+
+      Layer(int id, std::vector<int>& log)
+        : id(id),
+          log(log) {
+        setCss("width:60px;height:60px");
+      }
+
+      void paint(graphics::Canvas&) const override {
+        log.push_back(id);
+      }
+
+      bool onEvent(const Input& e) override {
+        if (e.action == Action::Down) {
+          log.push_back(-id);
+        }
+        return true;
+      }
+  };
+
+  Context context;
+  context.resize({200, 200});
+  auto& root = context.createElement<Panel>();
+  std::vector<int> log;
+  auto& a = root.createElement<Layer>(1, log);
+  auto& b = root.createElement<Layer>(2, log);
+  auto check = [&](std::vector<int> expected) {
+    log.clear();
+    graphics::DisplayList list;
+    graphics::Canvas canvas(list);
+    context.paint(canvas);
+    click(context, {10, 10});
+    CHECK(log == expected);
+  };
+  check({1, 2, -2});
+  a.setPriority(10);
+  check({2, 1, -1});
+  b.setDestination("alerts");
+  context.registerDestination("alerts", {.order = 1});
+  CHECK(context.destinations().contains("alerts"));
+  check({1, 2, -2});
+  context.registerDestination("alerts", {.order = 1, .passThrough = true});
+  check({1, 2, -1});
+  CHECK(context.removeDestination("alerts"));
+  CHECK_FALSE(context.removeDestination(""));
+  check({2, 1, -1});
+  b.bringToFront();
+  check({1, 2, -2});
+  auto& child = b.createElement<Layer>(3, log);
+  child.setPriority(-100);
+  check({1, 2, 3, -3});
+  child.setInteractive(false);
+  check({1, 2, 3, -2});
+}
+
+TEST_CASE("Portal placements use logical edges, fallbacks and padded constraints") {
+  Context c;
+  c.resize({200, 150});
+  auto& p = c.createElement<Portal>();
+  p.setCss("width:60px;height:30px");
+  p.setAnchorRect({80, 60, 30, 20});
+  p.setViewportPadding(5);
+  p.setOffset({2, 6});
+  p.setAlignment(PlacementAlignment::End);
+  p.setPlacement(Placement::Bottom);
+  c.layout();
+  CHECK(p.bounds().x == 52);
+  CHECK(p.bounds().y == 86);
+  CHECK(p.bounds().width == 60);
+  CHECK(p.bounds().height == 30);
+  p.setPlacement(Placement::Left);
+  p.setAlignment(PlacementAlignment::Center);
+  c.layout();
+  CHECK(p.bounds().x == 14);
+  CHECK(p.bounds().y == 57);
+  CHECK(p.bounds().width == 60);
+  CHECK(p.bounds().height == 30);
+  p.setAnchorRect({10, 124, 30, 12});
+  p.setPlacement(Placement::Bottom);
+  p.setFallbacks({Placement::Left, Placement::Right, Placement::Top});
+  c.layout();
+  CHECK(p.bounds().x == 46);
+  CHECK(p.bounds().y == 115);
+  CHECK(p.bounds().width == 60);
+  CHECK(p.bounds().height == 30);
+  p.setFlip(false);
+  p.setFitAvailable(true);
+  p.setMatchWidth(true);
+  c.layout();
+  CHECK(p.bounds().x == 12);
+  CHECK(p.bounds().y == 142);
+  CHECK(p.bounds().width == 30);
+  CHECK(p.bounds().height == 3);
+  c.resize({100, 200});
+  p.setMatchHeight(true);
+  c.layout();
+  CHECK(p.bounds().x == 12);
+  CHECK(p.bounds().y == 142);
+  CHECK(p.bounds().width == 30);
+  CHECK(p.bounds().height == 12);
+  CHECK_THROWS_AS(p.setViewportPadding(-1), std::invalid_argument);
+}
+
+TEST_CASE("Anchors track scrolling, resizing, hiding and destruction") {
+  Context c;
+  c.resize({200, 160});
+  auto& root = c.createElement<Panel>();
+  root.setScrollable(true);
+  auto& spacer = root.createElement<Panel>();
+  spacer.setCss("height:50px");
+  auto* anchor = &root.createElement<Button>("Pick");
+  anchor->setCss("height:24px");
+  root.createElement<Panel>().setCss("height:250px");
+  auto& popup = root.createElement<Popup>();
+  popup.setAnchor([anchor] {
+    return anchor;
+  });
+  popup.setCss("width:80px;height:30px");
+  int removed = 0;
+  auto closed = popup.events.subscribe<Closed>([&](const Closed& e) {
+    CHECK(e.reason == DismissReason::AnchorRemoved);
+    ++removed;
+  });
+  popup.setOpen(true);
+  c.layout();
+  CHECK(popup.bounds().y == 74);
+  REQUIRE(root.scrollTo({0, 20}));
+  c.layout();
+  CHECK(popup.bounds().y == 54);
+  anchor->setCss("height:40px");
+  c.layout();
+  CHECK(popup.bounds().y == 70);
+  anchor->setVisible(false);
+  c.layout();
+  CHECK_FALSE(popup.isOpen());
+  anchor->setVisible(true);
+  popup.setOpen(true);
+  root.remove(*anchor);
+  c.layout();
+  CHECK(removed == 2);
+}
+
+TEST_CASE("Nested dismissal consumes one level and retained exits have no input") {
+  Context c;
+  c.resize({300, 200});
+  auto& root = c.createElement<Panel>();
+  auto& behind = root.createElement<Button>("Behind");
+  auto& parent = root.createElement<Popup>();
+  parent.setAnchorRect({100, 40, 0, 0});
+  parent.setCss("width:100px;height:80px");
+  auto& first = parent.createElement<Button>("First");
+  auto& child = parent.createElement<Popup>();
+  child.setAnchorRect({120, 90, 0, 0});
+  child.setCss("width:80px;height:30px");
+  auto& last = child.createElement<Button>("Last");
+  parent.setFocusOnOpen(true);
+  child.setFocusOnOpen(true);
+  child.setDeferExit(true);
+  int clicks = 0;
+  auto connection = behind.clicked.subscribe<Clicked>([&](auto&) {
+    ++clicks;
+  });
+  std::vector<DismissReason> reasons;
+  auto closed = child.events.subscribe<Closed>([&](const Closed& e) {
+    reasons.push_back(e.reason);
+    CHECK_THROWS_AS(parent.remove(child), std::logic_error);
+  });
+  REQUIRE(behind.requestFocus());
+  parent.setOpen(true);
+  child.setOpen(true);
+  REQUIRE(last.isFocused());
+  click(c, {10, 10});
+  CHECK(child.exiting());
+  CHECK(first.isFocused());
+  CHECK(parent.isOpen());
+  CHECK(clicks == 0);
+  child.setOpen(true);
+  CHECK_FALSE(child.exiting());
+  c.dispatchEvent(Input{Action::KeyDown, {}, 27});
+  CHECK(parent.isOpen());
+  child.finishExit();
+  child.setOpen(true);
+  parent.setOpen(false);
+  CHECK_FALSE(child.isOpen());
+  CHECK_FALSE(child.exiting());
+  CHECK(behind.isFocused());
+  CHECK(reasons
+    == std::vector{DismissReason::OutsidePress,
+      DismissReason::Escape,
+      DismissReason::ParentClosed});
+  parent.setForwardOutsidePress(true);
+  parent.setOpen(true);
+  click(c, {10, 10});
+  CHECK(clicks == 1);
+}
+
+TEST_CASE("Raised nonmodal portals cannot bypass a modal or its focused descendants") {
+  Context c;
+  c.resize({300, 200});
+  auto& root = c.createElement<Panel>();
+  auto& dialog = root.createElement<Dialog>();
+  dialog.setModal(true);
+  auto& accept = dialog.createElement<Button>("Accept");
+  auto& floating = root.createElement<Portal>();
+  floating.setPriority(999);
+  auto& background = floating.createElement<Button>("Background");
+  int presses = 0;
+  auto sub = background.events.subscribe<PointerDown>([&](auto&) {
+    ++presses;
+  });
+  dialog.setOpen(true);
+  floating.bringToFront();
+  click(c, {10, 10});
+  CHECK(presses == 0);
+  CHECK(accept.isFocused());
+  CHECK_FALSE(background.requestFocus());
+  auto& other = root.createElement<Dialog>();
+  other.setModal(true);
+  auto& cancel = other.createElement<Button>("Cancel");
+  other.setOpen(true);
+  CHECK(cancel.isFocused());
+  dialog.bringToFront();
+  CHECK(accept.isFocused());
+  c.dispatchEvent(Input{Action::KeyDown, {}, 27});
+  CHECK_FALSE(dialog.isOpen());
+  CHECK(cancel.isFocused());
+}
+
+TEST_CASE("A closing presentation paints without receiving releases or new presses") {
+  Context c;
+  c.resize({180, 120});
+  auto& root = c.createElement<Panel>();
+  auto& behind = root.createElement<Button>("Behind");
+  auto& popup = root.createElement<Popup>();
+  popup.setDeferExit(true);
+  auto& button = popup.createElement<Button>("Inside");
+  int frames = 0, releases = 0;
+  popup.setPresentation([&](const Portal& layer, graphics::Canvas& canvas) {
+    ++frames;
+    canvas.translate({1, 1});
+    layer.paint(canvas);
+  });
+  auto down = button.events.subscribe<PointerDown>([&](auto&) {
+    popup.setOpen(false);
+  });
+  auto up = button.events.subscribe<PointerUp>([&](auto&) {
+    ++releases;
+  });
+  popup.setOpen(true);
+  click(c, {8, 8});
+  CHECK(releases == 0);
+  REQUIRE(popup.exiting());
+  paint(c);
+  CHECK(frames == 1);
+  click(c, {8, 8});
+  CHECK(behind.isFocused());
+  popup.finishExit();
+  paint(c);
+  CHECK(frames == 1);
+  down.disconnect();
+  popup.setOpen(true);
+  c.dispatchEvent(Input{Action::Down, {8, 8}});
+  REQUIRE(button.hasPointerCapture());
+  c.registerDestination("", {.interactive = false});
+  c.dispatchEvent(Input{Action::Up, {8, 8}});
+  CHECK_FALSE(button.hasPointerCapture());
+  CHECK_FALSE(button.isFocused());
+  CHECK(releases == 0);
+}
+
+TEST_CASE("A combo inside a dialog dismisses before the modal on Escape and outside press") {
+  Context c;
+  c.resize({300, 240});
+  auto& dialog = c.createElement<Dialog>();
+  dialog.setModal(true);
+  auto& combo = dialog.createElement<ComboBox>(std::vector<std::string>{"A", "B"});
+  dialog.setOpen(true);
+  c.layout();
+  click(c, center(combo));
+  REQUIRE(combo.isOpen());
+  c.dispatchEvent(Input{Action::KeyDown, {}, 27});
+  CHECK_FALSE(combo.isOpen());
+  CHECK(dialog.isOpen());
+  click(c, center(combo));
+  REQUIRE(combo.isOpen());
+  click(c, {1, 1});
+  CHECK_FALSE(combo.isOpen());
+  CHECK(dialog.isOpen());
+  CHECK(combo.isFocused());
+}
+
+TEST_CASE("A portal can anchor to a later floating sibling without stale geometry") {
+  Context c;
+  c.resize({320, 200});
+  auto& root = c.createElement<Panel>();
+  auto& follower = root.createElement<Popup>();
+  auto& owner = root.createElement<Portal>();
+  owner.setAnchorRect({80, 40, 0, 0});
+  auto& target = owner.createElement<Button>("Actions");
+  follower.setAnchor([&] {
+    return &target;
+  });
+  follower.setCss("width:40px;height:20px");
+  follower.setOpen(true);
+  c.layout();
+  CHECK(follower.bounds().x == 80);
+  CHECK(follower.bounds().y == target.bounds().y + target.bounds().height);
+  owner.setAnchorRect({100, 70, 0, 0});
+  c.layout();
+  CHECK(follower.bounds().x == 100);
+  owner.setAnchor([&] {
+    return &follower;
+  });
+  c.layout();
+  CHECK_FALSE(follower.isOpen());
+}
+
+TEST_CASE("Popup event subscriptions and retained exits expire with their context") {
+  std::weak_ptr<int> observed;
+  core::EventConnection connection;
+  {
+    Context c;
+    auto& p = c.createElement<Popup>();
+    auto token = std::make_shared<int>(42);
+    observed = token;
+    connection = p.events.subscribe<Opened>([token](auto&) {
+    });
+    p.setOpen(true);
+    p.setDeferExit(true);
+    p.setOpen(false);
+    REQUIRE(p.exiting());
+  }
+  CHECK(observed.expired());
+  connection.disconnect();
+}

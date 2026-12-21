@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/popup.h>
 
 namespace ladybyte::ui {
   /// Index chosen by the user.
@@ -13,13 +14,20 @@ namespace ladybyte::ui {
 
   /// Single selection from owned labels. The focused element owns its popup.
   class LB_UI_API ComboBox final : public Element {
-      friend class Context;
+      detail::ControlPopup floating_;
+
+      Portal* controlPopup() override {
+        return &floating_;
+      }
 
     public:
       using ChangeEvent = SelectionChanged;
 
       explicit ComboBox(std::vector<std::string> items = {})
         : Element(Type::ComboBox) {
+        floating_.draw = [this](graphics::Canvas& c) {
+          paintPopup(c);
+        };
         setItems(std::move(items));
       }
 
@@ -38,7 +46,7 @@ namespace ladybyte::ui {
       void setSelectedIndex(int);
 
       bool isOpen() const {
-        return open_;
+        return floating_.isOpen();
       }
 
       bool onEvent(const Input&) override;
@@ -55,8 +63,7 @@ namespace ladybyte::ui {
       std::vector<std::string> items_;
       std::vector<text::TextLayout> labels_;
       int selected_ = -1, highlight_ = 0, first_ = 0, rows_ = 0;
-      bool open_ = false;
-      Rect popup_{};
+
       float rowHeight_ = 0;
   };
 }  // namespace ladybyte::ui

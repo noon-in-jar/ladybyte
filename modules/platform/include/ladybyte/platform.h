@@ -7,6 +7,7 @@
 // IWYU pragma: begin_exports
 
 #include <ladybyte/platform/backend.h>
+#include <ladybyte/platform/clipboard.h>
 #include <ladybyte/platform/context.h>
 #include <ladybyte/platform/context_manager.h>
 #include <ladybyte/platform/error.h>

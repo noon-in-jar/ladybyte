@@ -14,6 +14,7 @@ namespace ladybyte::ui {
     struct Sheet;
   }  // namespace detail
   class Context;
+  class Portal;
   class Panel;
 
   /// Noncopyable tree node owned by a parent or context.
@@ -21,6 +22,7 @@ namespace ladybyte::ui {
       friend class Context;
       friend class FocusManager;
       friend class Panel;
+      friend class Portal;
       friend class ScrollBar;
 
     public:
@@ -140,7 +142,7 @@ namespace ladybyte::ui {
       /// Override fill color and invalidate painting.
       void setBackground(Color);
       /// Change layout participation. Hiding clears subtree input targets.
-      void setVisible(bool);
+      virtual void setVisible(bool);
       /// Change input eligibility. Disabling clears subtree input targets.
       void setEnabled(bool);
       /// Request measurement, arrangement and repaint.
@@ -169,11 +171,22 @@ namespace ladybyte::ui {
         : type_(type) {
       }
 
+      /// Protect borrowed control data during synchronous dispatch.
+      void checkMutation() const;
       void paintFrame(graphics::Canvas&) const;
       virtual Size measureContent(Size max, text::TextLayoutEngine&);
       text::TextLayout layout_;
       virtual Rect content() const;
       virtual Element* hit(Vec2);
+
+      /// Optional private presentation child of a leaf control.
+      virtual Portal* controlPopup() {
+        return nullptr;
+      }
+
+      virtual bool shortcut(const Input&) {
+        return false;
+      }
       virtual void attach(Context*);
       Type type_;
       Context* context_{};

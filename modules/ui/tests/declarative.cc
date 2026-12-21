@@ -442,3 +442,43 @@ TEST_CASE("A portal escapes clipping but keeps logical ownership, identity and f
   unmount(context);
   CHECK_FALSE(button.get());
 }
+
+TEST_CASE("Keyed popups retain content and refresh placement until unmounted") {
+  ui::Context c;
+  c.resize({200, 200});
+  ElementRef<ui::Popup> ref;
+  State<bool> open{true};
+  auto view = [&](float gap) {
+    return Popup(Element<Probe>())
+      .key("options")
+      .ref(ref)
+      .bindOpen(open)
+      .destination("options")
+      .offset({0, gap})
+      .alignment(PlacementAlignment::Start)
+      .anchorRect({20, 30, 40, 10})
+      .matchWidth(true)
+      .css("height:30px");
+  };
+  setContent(c, Panel(view(2), Label("peer").key("peer")));
+  c.layout();
+  auto* first = ref.get();
+  REQUIRE(first);
+  CHECK(first->bounds().x == 20);
+  CHECK(first->bounds().y == 42);
+  CHECK(first->bounds().width == 40);
+  CHECK(first->bounds().height == 30);
+  open.set(false);
+  c.update();
+  CHECK_FALSE(first->isOpen());
+  CHECK(Probe::live == 1);
+  open.set(true);
+  setContent(c, Panel(Label("peer").key("peer"), view(7)));
+  c.layout();
+  CHECK(ref.get() == first);
+  CHECK(first->bounds().y == 47);
+  unmount(c);
+  c.layout();
+  CHECK_FALSE(ref.get());
+  CHECK(Probe::live == 0);
+}

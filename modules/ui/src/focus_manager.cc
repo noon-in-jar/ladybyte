@@ -55,6 +55,9 @@ namespace ladybyte::ui {
         return;
       }
       result.push_back(node);
+      if (auto* popup = node->controlPopup()) {
+        result.push_back(popup);
+      }
       if (auto* panel = dynamic_cast<Panel*>(node)) {
         for (auto& child : panel->children_) {
           self(self, child.get());
@@ -71,7 +74,8 @@ namespace ladybyte::ui {
       return false;
     }
     for (auto* p = &e; p; p = p->parent()) {
-      if (!p->visible_ || !p->enabled_ || p == removing_ || dynamic_cast<const TooltipContent*>(p)) {
+      auto* portal = dynamic_cast<const Portal*>(p);
+      if (!p->visible_ || !p->enabled_ || p == removing_ || (portal && !portal->acceptsInput())) {
         return false;
       }
     }
@@ -132,6 +136,7 @@ namespace ladybyte::ui {
     auto all = nodes();
     auto* oldTrap = trap_;
     trap_ = nullptr;
+    Portal* modal = nullptr;
     Element* automatic = nullptr;
     Element* restore = nullptr;
     for (auto* node : all) {
@@ -141,10 +146,15 @@ namespace ladybyte::ui {
       }
       bool available = true;
       for (auto* p = node; p; p = p->parent()) {
-        if (!p->visible_ || !p->enabled_ || p == removing_) {
+        auto* portal = dynamic_cast<Portal*>(p);
+        if (!p->visible_ || !p->enabled_ || p == removing_ || (portal && !portal->acceptsInput())) {
           available = false;
           break;
         }
+      }
+      auto* layer = dynamic_cast<Portal*>(s);
+      if (available && layer && layer->modal() && (!modal || !context_.below(*layer, *modal))) {
+        modal = layer;
       }
       if (s->active_ && available) {
         if (s->trap_) {
@@ -157,6 +167,9 @@ namespace ladybyte::ui {
         s->entered_ = false;
         s->previous_ = nullptr;
       }
+    }
+    if (modal && !inside(trap_, modal)) {
+      trap_ = modal;
     }
     if (trap_ && trap_ != oldTrap && !trap_->entered_) {
       trap_->previous_ = current_;

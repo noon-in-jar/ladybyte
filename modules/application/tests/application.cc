@@ -211,3 +211,17 @@ TEST_CASE("Desktop host starts text input for an editable focus and routes SDL c
   REQUIRE(host.renderIfNeeded().value());
   CHECK_FALSE(SDL_TextInputActive(window));
 }
+
+TEST_CASE("Window host shares text with the platform clipboard") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window = app.createWindow();
+  REQUIRE(window);
+  auto& context = (*window)->ui();
+  REQUIRE(context.writeClipboard("from UI"));
+  CHECK(platform::clipboard::readText().value() == "from UI");
+  REQUIRE(platform::clipboard::writeText("from platform"));
+  CHECK(context.readClipboard() == "from platform");
+  REQUIRE(platform::clipboard::writeData("application/x-ladybyte", {1}));
+  CHECK(context.readClipboard().empty());
+}

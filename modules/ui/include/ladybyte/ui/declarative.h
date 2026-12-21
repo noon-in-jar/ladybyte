@@ -13,13 +13,14 @@
 namespace ladybyte::ui::declarative {
   using ui::FocusGained;
   using ui::FocusIn;
+  using ui::FocusLost;
+  using ui::FocusOut;
   using ui::ImageFit;
   using ui::Placement;
+  using ui::PlacementAlignment;
   using ui::PointerDown;
   using ui::PointerMove;
   using ui::PointerUp;
-  using ui::FocusLost;
-  using ui::FocusOut;
 
   namespace detail {
     struct Mounted;
@@ -525,7 +526,8 @@ namespace ladybyte::ui::declarative {
       Builder&& dismissOnOutsideClick(bool value) &&
         requires std::derived_from<T, ui::Popup>
       {
-        return std::move(*this).template property<&ui::Popup::setDismissOnOutsideClick>(value, true);
+        return std::move(*this).template property<&ui::Popup::setDismissOnOutsideClick>(value,
+          !std::same_as<T, ui::Dialog>);
       }
 
       /// Close on Escape.
@@ -539,7 +541,133 @@ namespace ladybyte::ui::declarative {
       Builder&& focusOnOpen(bool value) &&
         requires std::derived_from<T, ui::Popup>
       {
-        return std::move(*this).template property<&ui::Popup::setFocusOnOpen>(value, false);
+        return std::move(*this).template property<&ui::Popup::setFocusOnOpen>(value,
+          std::same_as<T, ui::Dialog>);
+      }
+
+      /// Install a presentation hook for an external transition driver.
+      Builder&& presentation(ui::Portal::Presentation value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setPresentation>(std::move(value),
+          ui::Portal::Presentation{});
+      }
+
+      /// Choose a named context destination.
+      Builder&& destination(std::string value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setDestination>(std::move(value),
+          std::string{});
+      }
+
+      /// Set stacking priority.
+      Builder&& priority(int value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setPriority>(std::move(value), 0);
+      }
+
+      /// Align across the edge.
+      Builder&& alignment(PlacementAlignment value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setAlignment>(std::move(value),
+          PlacementAlignment::Start);
+      }
+
+      /// Offset across and outward from an edge.
+      Builder&& offset(Vec2 value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setOffset>(std::move(value), Vec2{});
+      }
+
+      /// Inset the available viewport.
+      Builder&& viewportPadding(float value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setViewportPadding>(std::move(value),
+          0.f);
+      }
+
+      /// Try alternative placements in order.
+      Builder&& fallbacks(std::vector<Placement> value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setFallbacks>(std::move(value),
+          std::vector<Placement>{});
+      }
+
+      /// Try alternatives on overflow.
+      Builder&& flip(bool value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setFlip>(std::move(value), true);
+      }
+
+      /// Keep the origin within available bounds.
+      Builder&& shift(bool value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setShift>(std::move(value), true);
+      }
+
+      /// Match anchor width.
+      Builder&& matchWidth(bool value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setMatchWidth>(std::move(value),
+          false);
+      }
+
+      /// Match anchor height.
+      Builder&& matchHeight(bool value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setMatchHeight>(std::move(value),
+          false);
+      }
+
+      /// Constrain size to the chosen side.
+      Builder&& fitAvailable(bool value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setFitAvailable>(std::move(value),
+          false);
+      }
+
+      /// Let pointer input reach lower layers.
+      Builder&& passThrough(bool value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setPassThrough>(std::move(value),
+          std::same_as<T, ui::TooltipContent>);
+      }
+
+      /// Allow input and focus.
+      Builder&& interactive(bool value) &&
+        requires std::derived_from<T, ui::Portal>
+      {
+        return std::move(*this).template property<&ui::Portal::setInteractive>(std::move(value),
+          !std::same_as<T, ui::TooltipContent>);
+      }
+
+      /// Retest outside presses after closing.
+      Builder&& forwardOutsidePress(bool value) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template property<&ui::Popup::setForwardOutsidePress>(
+          std::move(value),
+          false);
+      }
+
+      /// Retain the closing presentation until finishExit.
+      Builder&& deferExit(bool value) &&
+        requires std::derived_from<T, ui::Popup>
+      {
+        return std::move(*this).template property<&ui::Popup::setDeferExit>(std::move(value),
+          false);
       }
 
       /// Resolve a mounted anchor without retaining its element.
@@ -564,7 +692,10 @@ namespace ladybyte::ui::declarative {
         requires std::derived_from<T, ui::Portal>
       {
         return std::move(*this).template property<&ui::Portal::setPlacement>(value,
-          Placement::Absolute);
+          std::same_as<T, ui::Dialog>             ? Placement::Center
+            : std::derived_from<T, ui::Popup>     ? Placement::Bottom
+            : std::same_as<T, ui::TooltipContent> ? Placement::Top
+                                                  : Placement::Absolute);
       }
 
       /// Enable scrolling in this element.
@@ -753,7 +884,8 @@ namespace ladybyte::ui::declarative {
       Builder&& restoreFocus(bool value) &&
         requires std::derived_from<T, ui::FocusScope>
       {
-        return std::move(*this).template property<&ui::FocusScope::setRestoreFocus>(value, false);
+        return std::move(*this).template property<&ui::FocusScope::setRestoreFocus>(value,
+          std::derived_from<T, ui::Popup>);
       }
 
       /// Enable scope policies.

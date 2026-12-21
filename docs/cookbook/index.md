@@ -6,6 +6,7 @@
 - [Build an editor with LBX](./LbxDesktop.md)
 - [Package and load application assets](./Resources.md)
 - [Navigate nested focus scopes with LBX](./Focus.md)
+- [Build menus, dialogs and a color picker with overlays](./Overlays.md)
 - [Draw a frame after polling events](./Frame.md)
 
 For configuration choices, see the [Reference Manual](../manual/index.md).

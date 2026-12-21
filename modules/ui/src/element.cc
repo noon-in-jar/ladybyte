@@ -129,6 +129,14 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
+  void Element::checkMutation() const {
+    if (context_) {
+      context_->checkMutation();
+    } else if (core::EventDispatcher::dispatching()) {
+      throw std::logic_error("Defer removal until dispatch returns");
+    }
+  }
+
   void Element::attach(Context* c) {
     if (context_ != c) {
       image_.reset();
@@ -138,6 +146,11 @@ namespace ladybyte::ui {
       if (c && scope_) {
         setStyleScope(*scope_);
       }
+    }
+    if (auto* popup = controlPopup()) {
+      Element* child = popup;
+      child->parent_ = this;
+      child->attach(c);
     }
     pendingAuto_ = autoFocus_;
   }
@@ -178,6 +191,7 @@ namespace ladybyte::ui {
     visible_ = value;
     if (!value && context_) {
       context_->forget(this);
+      context_->dismissChildren(*this, DismissReason::ParentClosed);
     }
     if (context_) {
       context_->focus_.refresh();
@@ -193,7 +207,7 @@ namespace ladybyte::ui {
     if (context_) {
       context_->focus_.refresh();
     }
-    invalidatePaint();
+    invalidateLayout();
   }
 
   Size Element::measure(Constraints c, text::TextLayoutEngine& text) {

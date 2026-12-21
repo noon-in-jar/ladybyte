@@ -107,6 +107,7 @@ namespace ladybyte::ui {
       friend class Element;
       friend class Panel;
       friend class FocusScope;
+      friend class Portal;
 
     public:
       FocusManager(const FocusManager&) = delete;

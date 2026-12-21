@@ -10,6 +10,7 @@ namespace ladybyte::ui {
       TooltipContent() {
         setVisible(false);
         setPassThrough(true);
+        setInteractive(false);
         setPlacement(Placement::Top);
         setAnchor([this] {
           return parent();

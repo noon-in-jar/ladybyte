@@ -166,6 +166,13 @@ TEST_CASE("Repeated imports retain source order and shared parses, scopes releas
   child.setStyleScope({});
   CHECK(label.style().padding.left != 17);
   CHECK(second.style().padding.left == 17);
+  auto& floating = root.createElement<ui::Portal>();
+  floating.setDestination("tips");
+  auto& tip = floating.createElement<ui::Label>();
+  CHECK(tip.style().padding.left == 17);
+  context.registerDestination("tips", {.order = 10});
+  CHECK(tip.style().font.size == 19);
+  CHECK(tip.style().padding.left == 17);
   CHECK(label.style().font.size == 19);
   child.clearStyleScope();
   CHECK(label.style().padding.left == 17);

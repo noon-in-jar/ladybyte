@@ -2,6 +2,9 @@
 
 namespace ladybyte::ui {
   void MenuController::close() {
+    if (!open_.empty()) {
+      open_.front()->bar_.floating_.setOpen(false);
+    }
     open_.clear();
     tab_ = nullptr;
     hover_ = pressed_ = nullptr;
@@ -75,6 +78,7 @@ namespace ladybyte::ui {
         break;
       }
     }
+    bar.floating_.setOpen(!open_.empty());
     bar.invalidatePaint();
     if (e.action == Action::Down) {
       pressed_ = hover_;

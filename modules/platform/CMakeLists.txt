@@ -61,6 +61,7 @@ add_library(ladybyte::platform ALIAS ladybyte-platform)
 target_sources(ladybyte-platform
     PRIVATE
     src/context_manager.cc
+    src/backends/sdl3/clipboard.cc
     src/backends/sdl3/context.cc
     src/backends/sdl3/context.h
     src/backends/sdl3/events.cc
@@ -74,6 +75,7 @@ target_sources(ladybyte-platform
     FILES
     include/ladybyte/platform.h
     include/ladybyte/platform/backend.h
+    include/ladybyte/platform/clipboard.h
     include/ladybyte/platform/context.h
     include/ladybyte/platform/context_manager.h
     include/ladybyte/platform/error.h

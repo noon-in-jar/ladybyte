@@ -206,3 +206,24 @@ TEST_CASE("Popup bindings receive initial opening and outside and Escape dismiss
   CHECK(opened == 2);
   CHECK(closed == 2);
 }
+
+TEST_CASE("LBX popover restores focus after picking a color") {
+  using namespace ladybyte;
+  ui::Context c;
+  c.resize({240, 180});
+  ui::declarative::State<std::string> color{"#000000"};
+  ui::declarative::State<bool> open{false};
+  ui::declarative::setContent(c, sample::Palette(color, open));
+  c.dispatchEvent(ui::Input{ui::Action::Down, {10, 10}});
+  c.dispatchEvent(ui::Input{ui::Action::Up, {10, 10}});
+  c.update();
+  REQUIRE(open.get());
+  REQUIRE(c.focusManager().focused());
+  CHECK(c.focusManager().focused()->text() == "Coral");
+  c.dispatchEvent(ui::Input{ui::Action::KeyDown, {}, 13});
+  c.update();
+  CHECK(color.get() == "#ee8866");
+  CHECK_FALSE(open.get());
+  REQUIRE(c.focusManager().focused());
+  CHECK(c.focusManager().focused()->text() == "Color");
+}

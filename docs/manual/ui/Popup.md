@@ -26,3 +26,49 @@ receive Opened and Closed events. Set focusOnOpen to enter the scope on
 opening. A dismissed scope can restore the previous eligible focus.
 Apply ordinary panel styling and give the popup explicit CSS dimensions
 when intrinsic sizing is unsuitable.
+
+## Policies and lifetime
+
+Popup defaults to Bottom placement and inherits [Portal](Portal.md)
+options. Use `open` or `bind:open` in LBX, `.open(bool)` or
+`.bindOpen(state)` in C++. Both `setVisible` and `setOpen` change the
+logical state returned by `isOpen()`. With `focusOnOpen` enabled the
+popup enters the scope on opening. Use `trap` to restrict keyboard
+focus, `restoreFocus` to control restoration (on by default) and
+[Dialog](Dialog.md) for modal blocking.
+
+`dismissOnOutsideClick` and `dismissOnEscape` default to true. A press
+outside a nested popup normally dismisses only that popup. Enable
+`forwardOutsidePress` to hit-test again after nonmodal dismissal.
+The new target may receive the press. Forwarding stops after one retry
+and respects any newly opened modal. Keep this option off for destructive
+actions. A pointer pass-through popup skips outside dismissal.
+
+Call `dismiss(ui::DismissReason::Selection)` for a completed selection.
+Read `Closed::reason` for Programmatic, Selection, OutsidePress, Escape,
+AnchorRemoved, ParentClosed or Detached. Hiding an owner closes nested
+popups. Removal disconnects managed subscriptions and releases references.
+Request removal outside synchronous dispatch. Context destruction releases
+the tree without sending final callbacks to potentially expired clients.
+
+## Transition hooks
+
+```cpp
+popup.setDeferExit(true);
+popup.setPresentation([](const ui::Portal& layer, graphics::Canvas& canvas) {
+  canvas.translate({0, 4});
+  layer.paint(canvas);
+});
+popup.setOpen(false);
+// When your transition completes, while the popup is still mounted
+if (popup.exiting()) popup.finishExit();
+```
+
+Opening and closing are immediate by default. With `deferExit`, closing
+disables input and fires Closed while the last arranged content can
+still paint. Reopening cancels the exit. Cancel stale completion callbacks
+in your driver. Detachment, parent closure and anchor loss discard the
+presentation. The `presentation` callback runs inside saved canvas state.
+Use canvas transforms for translation and scale, or supply custom drawing
+for opacity. Call `invalidatePaint()` on frame changes. Hit testing uses
+untransformed bounds. Ladybyte supplies no overlay clock or group fade.

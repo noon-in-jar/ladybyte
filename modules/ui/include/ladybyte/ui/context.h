@@ -32,6 +32,16 @@ namespace ladybyte::ui {
     public:
       Context() = default;
 
+      /// Insert or replace a named destination. Empty name configures the default.
+      void registerDestination(std::string name, PortalDestination);
+      /// Erase a named destination. The default cannot be removed.
+      bool removeDestination(const std::string& name);
+
+      /// Configured destinations, including the empty default name.
+      const auto& destinations() const {
+        return destinations_;
+      }
+
       /// Optional host callbacks. Schedule must defer work on the UI thread.
       std::function<void(std::chrono::milliseconds, std::function<void()>)> schedule;
       /// Read UTF-8 from the host clipboard. Empty indicates no pasteable text.
@@ -89,6 +99,16 @@ namespace ladybyte::ui {
       void setDriver(std::unique_ptr<UpdateDriver>);
       /// Process pending work. Nested calls and calls during dispatch defer work.
       void update();
+
+      /// Logical bounds available for floating content.
+      Size viewport() const {
+        return size_;
+      }
+
+      /// Current theme for custom controls.
+      const Theme& theme() const {
+        return theme_;
+      }
       /// Replace tree styles and invalidate layout.
       void setTheme(Theme);
       /// Replace type and universal CSS rules atomically. Invalid CSS throws std::invalid_argument.
@@ -159,9 +179,13 @@ namespace ladybyte::ui {
       }
 
     private:
-      friend class MenuBar;
-      friend class ComboBox;
-      bool routeInput(const Input&);
+      friend class Portal;
+      std::map<std::string, PortalDestination> destinations_{{"", {}}};
+      size_t front_{};
+      const PortalDestination& destination(const Portal&) const;
+      bool below(const Portal&, const Portal&) const;
+      void dismissChildren(Element&, DismissReason);
+      bool routeInput(const Input&, bool forwarded = false);
       bool shortcut(Element*, const Input&);
       void forget(Element*);
       void change(Element*&, Element*, Action, Action);
@@ -170,7 +194,7 @@ namespace ladybyte::ui {
       // Borrowed from the logical tree, rebuilt during layout before input or paint.
       std::vector<Portal*> layers_;
       std::unique_ptr<Overlay> overlay_;
-      bool closing_{};
+      bool closing_{}, presenting_{};
       Theme theme_;
       std::shared_ptr<detail::Sheet> local_;
       std::vector<std::string> globals_;

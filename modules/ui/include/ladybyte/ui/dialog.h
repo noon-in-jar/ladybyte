@@ -27,7 +27,7 @@ namespace ladybyte::ui {
       void finish(int code) {
         if (isOpen()) {
           result_ = code;
-          setOpen(false);
+          dismiss(DismissReason::Selection);
         }
       }
 

@@ -116,6 +116,8 @@ namespace sample {
     return <Panel>
       <Button ref={anchor}>Options</Button>
       <Popup ref={popup} anchor={anchor} placement={Placement::Bottom}
+        alignment={PlacementAlignment::End} offset={ladybyte::ui::Vec2{0, 8}}
+        destination="popups" priority={3} matchWidth viewportPadding={4.f} fitAvailable
         bind:open={open} dismissOnOutsideClick dismissOnEscape
         onOpen={[&opened](const ladybyte::ui::Opened&) { ++opened; }}
         onClose={[&closed](const ladybyte::ui::Closed&) { ++closed; }}>
@@ -147,5 +149,53 @@ namespace sample {
         <Label>Ctrl + S</Label>
       </TooltipContent>
     </Tooltip>;
+  }
+}
+
+namespace sample {
+  using namespace ladybyte::ui::declarative;
+
+  struct PopoverProps {
+    std::string title;
+    State<bool> open;
+  };
+
+  inline auto Popover(PopoverProps props, auto... children) {
+    ElementRef<ladybyte::ui::Button> trigger;
+    auto open = props.open;
+    return <Panel>
+      <Button ref={trigger} text={props.title}
+        onClick={[open] { open.set(true); }} />
+      <Popup anchor={trigger} bind:open={open} destination="popups"
+        focusOnOpen matchWidth viewportPadding={4.f}
+        offset={ladybyte::ui::Vec2{0, 4}}>
+        {Fragment(std::move(children)...)}
+      </Popup>
+    </Panel>;
+  }
+
+  struct ColorPickerProps {
+    State<std::string> color;
+    State<bool> open;
+  };
+
+  inline auto ColorPicker(ColorPickerProps props) {
+    auto pick = [props](std::string value) {
+      props.color.set(std::move(value));
+      props.open.set(false);
+    };
+    return <sample::Popover title="Color" open={props.open}>
+      <Button css="background: #ee8866"
+        onClick={[pick] { pick("#ee8866"); }}>Coral</Button>
+      <Button css="background: #77bbdd"
+        onClick={[pick] { pick("#77bbdd"); }}>Sky</Button>
+    </sample::Popover>;
+  }
+
+  inline auto Palette(State<std::string> color, State<bool> open) {
+    return <Panel>
+      <sample::ColorPicker color={color} open={open} />
+      <Label bind:text={color} />
+    </Panel>;
   }
 }

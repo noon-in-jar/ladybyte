@@ -16,7 +16,7 @@ namespace ladybyte::ui {
     if (selected_ >= static_cast<int>(items_.size())) {
       selected_ = -1;
     }
-    open_ = false;
+    floating_.setOpen(false);
     first_ = 0;
     labels_.clear();
     invalidateLayout();
@@ -39,7 +39,7 @@ namespace ladybyte::ui {
   }
 
   void ComboBox::choose(int index) {
-    open_ = false;
+    floating_.dismiss(DismissReason::Selection);
     bool changed = index != selected_;
     setSelectedIndex(index);
     if (changed) {
@@ -72,17 +72,15 @@ namespace ladybyte::ui {
     if (!context_ || rowHeight_ <= 0) {
       return;
     }
-    auto view = context_->size_;
+    auto view = context_->viewport();
     float below = std::max(0.f, view.height - r.y - r.height);
     float above = std::max(0.f, r.y);
     int count = static_cast<int>(items_.size());
     int limit = std::min(8, count);
-    bool upwards = below < limit * rowHeight_ && above > below;
-    rows_ = static_cast<int>(std::min(float(limit), (upwards ? above : below) / rowHeight_));
-    float h = rows_ * rowHeight_;
-    popup_ = {r.x, upwards ? r.y - h : r.y + r.height, r.width, h};
+    rows_ = static_cast<int>(std::min(float(limit), std::max(above, below) / rowHeight_));
+    floating_.sizeRows(r, rows_ * rowHeight_);
     if (!rows_) {
-      open_ = false;
+      floating_.setOpen(false);
     } else {
       highlight_ = std::clamp(highlight_, 0, count - 1);
       first_ = std::min(count - rows_, std::clamp(first_, highlight_ - rows_ + 1, highlight_));
@@ -91,7 +89,7 @@ namespace ladybyte::ui {
 
   bool ComboBox::onEvent(const Input& e) {
     if (e.action == Action::Blur || e.action == Action::Cancel) {
-      open_ = false;
+      floating_.setOpen(false);
       invalidatePaint();
       return false;
     }
@@ -99,8 +97,8 @@ namespace ladybyte::ui {
       return false;
     }
     if (e.action == Action::KeyDown) {
-      if (e.key == 27 && open_) {
-        open_ = false;
+      if (e.key == 27 && isOpen()) {
+        floating_.setOpen(false);
         invalidatePaint();
         return true;
       }
@@ -108,15 +106,15 @@ namespace ladybyte::ui {
         if (e.repeat) {
           return true;
         }
-        if (open_) {
+        if (isOpen()) {
           choose(highlight_);
         } else if (rows_) {
-          open_ = true;
+          floating_.setOpen(true);
           highlight(std::max(selected_, 0));
         }
         return true;
       }
-      int index = open_ ? highlight_ : selected_;
+      int index = isOpen() ? highlight_ : selected_;
       int last = static_cast<int>(items_.size()) - 1;
       if (e.key == detail::home) {
         index = 0;
@@ -129,20 +127,21 @@ namespace ladybyte::ui {
       } else {
         return false;
       }
-      if (open_) {
+      if (isOpen()) {
         highlight(index);
       } else {
         choose(index);
       }
       return true;
     }
-    if (open_ && e.action == Action::Wheel && e.delta.y != 0) {
+    if (isOpen() && e.action == Action::Wheel && e.delta.y != 0) {
       int last = static_cast<int>(items_.size()) - 1;
       highlight(std::clamp(highlight_ + (e.delta.y > 0 ? 1 : -1), 0, last));
       return true;
     }
-    if (open_ && popup_.contains(e.position)) {
-      int row = std::min(rows_ - 1, int((e.position.y - popup_.y) / rowHeight_));
+    auto popup = floating_.bounds();
+    if (isOpen() && popup.contains(e.position)) {
+      int row = std::min(rows_ - 1, int((e.position.y - popup.y) / rowHeight_));
       if (e.action == Action::Move) {
         highlight(first_ + row);
       }
@@ -152,7 +151,7 @@ namespace ladybyte::ui {
       return true;
     }
     if (e.action == Action::Up && state().hovered && bounds_.contains(e.position)) {
-      open_ = !open_ && rows_ > 0;
+      floating_.setOpen(!isOpen() && rows_ > 0);
       highlight(std::max(selected_, 0));
       return true;
     }
@@ -167,7 +166,7 @@ namespace ladybyte::ui {
     c.clipRect(r);
     float x = r.x + r.width - 6, y = r.y + r.height / 2;
     for (int i = 0; i < 5; ++i) {
-      c.drawRect({x - 5 + i, y + (open_ ? 2 - i : i - 2), 10.f - 2 * i, 1}, {color});
+      c.drawRect({x - 5 + i, y + (isOpen() ? 2 - i : i - 2), 10.f - 2 * i, 1}, {color});
     }
     if (selected_ >= 0 && selected_ < static_cast<int>(labels_.size())) {
       auto& label = labels_[selected_];
@@ -178,22 +177,23 @@ namespace ladybyte::ui {
   }
 
   void ComboBox::paintPopup(graphics::Canvas& c) const {
-    if (!open_) {
+    if (!isOpen()) {
       return;
     }
-    auto& theme = context_->theme_;
+    auto& theme = context_->theme();
     auto s = style();
     c.save();
-    c.clipRect(popup_);
-    c.drawRect(popup_, {theme.button.background});
+    auto popup = floating_.bounds();
+    c.clipRect(popup);
+    c.drawRect(popup, {theme.button.background});
     for (int i = 0; i < rows_; ++i) {
       int index = first_ + i;
       auto& label = labels_[index];
-      float y = popup_.y + i * rowHeight_;
+      float y = popup.y + i * rowHeight_;
       if (index == highlight_) {
-        c.drawRect({popup_.x, y, popup_.width, rowHeight_}, {theme.pressed});
+        c.drawRect({popup.x, y, popup.width, rowHeight_}, {theme.pressed});
       }
-      c.drawText(label, {popup_.x + 8, y + (rowHeight_ - label.size.height) / 2}, s.foreground);
+      c.drawText(label, {popup.x + 8, y + (rowHeight_ - label.size.height) / 2}, s.foreground);
     }
     c.restore();
   }

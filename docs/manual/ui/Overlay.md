@@ -3,6 +3,11 @@
 Choose a separate native child window or a panel drawn inside the current
 window. Both use [OverlayKind](api:ui::OverlayKind). Use the main thread.
 
+For multiple retained layers, use [Portal](Portal.md), [Popup](Popup.md),
+[Dialog](Dialog.md) or [Tooltip and TooltipContent](Tooltip.md). These
+share the same presentation order as the context-owned Overlay. The
+context-owned form fixes its size from the supplied rectangle.
+
 ## In-window overlay
 
 ```cpp

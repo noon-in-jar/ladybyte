@@ -88,6 +88,7 @@ namespace ladybyte::ui {
     checkOwnership();
     if (context_) {
       context_->checkMutation();
+      context_->dismissChildren(child, DismissReason::Detached);
       context_->focus_.forget(child);
       context_->forget(&child);
       it = std::ranges::find_if(children_, [&](auto& p) {
