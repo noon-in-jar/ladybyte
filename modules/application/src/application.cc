@@ -202,13 +202,61 @@ namespace ladybyte::application {
     return true;
   }
 
+  Application::~Application() {
+    releaseResources();
+  }
+
+  core::Result<void, std::string> Application::initialize() {
+    if (phase_ == Phase::ShuttingDown) {
+      return std::unexpected("Application is shutting down");
+    }
+    if (isInitialized()) {
+      return {};
+    }
+    PhaseGuard guard(phase_, Phase::Initializing);
+    auto result = manager_.initialize();
+    if (!result) {
+      return std::unexpected(result.error().message);
+    }
+    lifecycle.publish(Initialized{});
+    return {};
+  }
+
+  void Application::requestQuit() {
+    if (quitRequested_ || phase_ == Phase::ShuttingDown) {
+      return;
+    }
+    PhaseGuard guard(phase_, Phase::RequestingQuit);
+    quitRequested_ = true;
+    lifecycle.publish(QuitRequested{});
+  }
+
+  void Application::releaseResources() noexcept {
+    phase_ = Phase::ShuttingDown;
+    timers_.clear();
+    setGamepadTarget({});
+    hosts_.clear();
+    manager_.shutdown();
+    quitRequested_ = false;
+  }
+
+  core::Result<void, std::string> Application::shutdown() {
+    if (phase_ != Phase::Idle) {
+      return std::unexpected("Cannot shut down during run or lifecycle dispatch");
+    }
+    PhaseGuard guard(phase_, Phase::ShuttingDown);
+    bool initialized = isInitialized();
+    releaseResources();
+    if (initialized) {
+      lifecycle.publish(Shutdown{});
+    }
+    return {};
+  }
+
   core::Result<WindowUiHost*, std::string> Application::createWindow(
     const WindowDescriptor& descriptor) {
-    if (!manager_.isInitialized()) {
-      auto init = manager_.initialize();
-      if (!init) {
-        return std::unexpected(init.error().message);
-      }
+    if (auto init = initialize(); !init) {
+      return std::unexpected(init.error());
     }
     auto& context = *manager_.getContext();
     auto id = context.createWindow(descriptor);
@@ -257,19 +305,37 @@ namespace ladybyte::application {
   }
 
   void Application::scheduleAfter(std::chrono::milliseconds delay, std::function<void()> callback) {
-    if (callback) {
+    if (callback && phase_ != Phase::ShuttingDown) {
       timers_.emplace(Clock::now() + delay, std::move(callback));
     }
   }
 
   core::Result<void, std::string> Application::run() {
-    if (hosts_.empty()) {
+    if (phase_ != Phase::Idle) {
+      return std::unexpected("Cannot run during another run or lifecycle dispatch");
+    }
+    PhaseGuard guard(phase_, Phase::Running);
+    try {
+      auto result = runLoop();
+      quitRequested_ = false;
+      return result;
+    } catch (...) {
+      quitRequested_ = false;
+      throw;
+    }
+  }
+
+  core::Result<void, std::string> Application::runLoop() {
+    if (!isInitialized() || quitRequested_) {
+      return {};
+    }
+    lifecycle.publish(Startup{});
+    if (hosts_.empty() || quitRequested_) {
       return {};
     }
     auto& context = *manager_.getContext();
-    bool quit = false;
     auto connection = context.getEventDispatcher().subscribe<QuitEvent>([&](const auto&) {
-      quit = true;
+      requestQuit();
     });
     auto target = [&]() -> WindowUiHost* {
       if (gamepadTarget_.value) {
@@ -286,12 +352,12 @@ namespace ladybyte::application {
         gamepad.input(host->ui(), event, Clock::now());
       }
     });
-    while (!quit) {
+    while (!quitRequested_) {
       context.pollEvents();
       std::erase_if(hosts_, [&](auto& host) {
         return !context.getWindow(host->id());
       });
-      if (quit || hosts_.empty()) {
+      if (quitRequested_ || hosts_.empty()) {
         break;
       }
       auto now = Clock::now();
@@ -300,9 +366,12 @@ namespace ladybyte::application {
       } else {
         gamepad.reset();
       }
-      while (!timers_.empty() && timers_.begin()->first <= now) {
+      while (!quitRequested_ && !timers_.empty() && timers_.begin()->first <= now) {
         auto timer = timers_.extract(timers_.begin());
         timer.mapped()();
+      }
+      if (quitRequested_) {
+        break;
       }
       bool closing = false;
       for (auto& host : hosts_) {
@@ -322,6 +391,9 @@ namespace ladybyte::application {
         if (!result) {
           return std::unexpected(result.error());
         }
+      }
+      if (quitRequested_) {
+        break;
       }
       // Peek without consuming the next event. Context owns queue dispatch.
       auto deadline = gamepad.deadline();

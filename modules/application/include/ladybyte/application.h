@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/application/export.h>
+#include <ladybyte/core/events/event_dispatcher.h>
 #include <ladybyte/core/math/types.h>
 #include <ladybyte/graphics.h>
 #include <ladybyte/platform.h>
@@ -84,17 +85,44 @@ namespace ladybyte::application {
       core::EventConnection connection_;
   };
 
+  struct Initialized final : core::Event {};
+  struct Startup final : core::Event {};
+  struct QuitRequested final : core::Event {};
+  struct Shutdown final : core::Event {};
+
   /// Owns the platform manager, timers and window hosts.
   class LB_APPLICATION_API Application {
       using Clock = std::chrono::steady_clock;
 
     public:
+      ~Application();
+
+      /// Synchronous main-thread notifications. Keep the subscription handle alive.
+      core::EventDispatcher lifecycle;
+
+      /// Acquire video once. Window creation also calls this when needed.
+      [[nodiscard]] core::Result<void, std::string> initialize();
+
+      bool isInitialized() const noexcept {
+        return manager_.isInitialized();
+      }
+
+      /// Stop the current or next run on the main thread, preserving live hosts.
+      void requestQuit();
+
+      bool quitRequested() const noexcept {
+        return quitRequested_;
+      }
+
+      /// Release resources outside run and lifecycle notifications. Safe to repeat.
+      [[nodiscard]] core::Result<void, std::string> shutdown();
+
       /// Queue a one-shot callback on the main thread.
       /// @param delay Time relative to the steady clock now.
       /// @param callback Owned callable. Empty callbacks are ignored.
       void scheduleAfter(std::chrono::milliseconds delay, std::function<void()> callback);
       /// @param descriptor Creation options copied or consumed during the call.
-      /// @return Borrowed host until closure or application destruction, or an error string.
+      /// @return Borrowed host until closure, shutdown or destruction, or an error string.
       [[nodiscard]] core::Result<WindowUiHost*, std::string> createWindow(
         const platform::WindowDescriptor& descriptor = {});
       /// Create an OS popup or modal child of a live host in this application.
@@ -114,6 +142,21 @@ namespace ladybyte::application {
       [[nodiscard]] core::Result<void, std::string> run();
 
     private:
+      enum class Phase { Idle, Initializing, Running, RequestingQuit, ShuttingDown };
+      struct PhaseGuard {
+        Phase& current;
+        Phase previous;
+
+        PhaseGuard(Phase& phase, Phase next) : current(phase), previous(std::exchange(phase, next)) {}
+        ~PhaseGuard() {
+          current = previous;
+        }
+      };
+
+      void releaseResources() noexcept;
+      core::Result<void, std::string> runLoop();
+      Phase phase_{Phase::Idle};
+      bool quitRequested_{};
       platform::WindowId gamepadTarget_{};
       platform::ContextManager manager_;
       std::multimap<Clock::time_point, std::function<void()>> timers_;

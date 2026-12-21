@@ -5,6 +5,7 @@
 #include <SDL3/SDL.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <stdexcept>
 using namespace ladybyte;
 
 TEST_CASE("Host repaints on demand and routes window events") {
@@ -259,4 +260,118 @@ TEST_CASE("Gamepad navigation maps button presses and repeats held axes after a 
   press.button = SDL_GAMEPAD_BUTTON_SOUTH;
   CHECK(pad.input(context, press, now));
   CHECK(clicks == 1);
+}
+
+TEST_CASE("Application lifecycle preserves hosts until explicit shutdown") {
+  using namespace application;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  Application app;
+  std::string order;
+  SDL_WindowID id{};
+  auto pending = std::make_shared<int>();
+  auto initialized = app.lifecycle.subscribe<Initialized>([&](auto&) {
+    CHECK(app.isInitialized());
+    CHECK_FALSE(app.shutdown());
+    order += 'I';
+  });
+  auto startup = app.lifecycle.subscribe<Startup>([&](auto&) {
+    order += 'S';
+    CHECK_FALSE(app.run());
+    auto host = app.createWindow();
+    REQUIRE(host);
+    id = static_cast<SDL_WindowID>((*host)->id().value);
+  });
+  auto quit = app.lifecycle.subscribe<QuitRequested>([&](auto&) {
+    order += 'Q';
+    CHECK(app.quitRequested());
+    app.requestQuit();
+  });
+  auto shutdown = app.lifecycle.subscribe<Shutdown>([&](auto&) {
+    order += 'D';
+    CHECK_FALSE(app.isInitialized());
+    CHECK_FALSE(SDL_GetWindowFromID(id));
+    CHECK(pending.use_count() == 1);
+    CHECK_FALSE(app.createWindow());
+  });
+
+  REQUIRE(app.initialize());
+  REQUIRE(app.initialize());
+  app.scheduleAfter({}, [&] {
+    CHECK_FALSE(app.shutdown());
+    app.requestQuit();
+    app.requestQuit();
+  });
+  app.scheduleAfter({}, [pending] { FAIL("Timer ran after quit"); });
+  REQUIRE(app.run());
+  CHECK(order == "ISQ");
+  CHECK_FALSE(app.quitRequested());
+  CHECK(SDL_GetWindowFromID(id));
+  REQUIRE(app.shutdown());
+  REQUIRE(app.shutdown());
+  CHECK(order == "ISQD");
+  REQUIRE(app.initialize());
+  CHECK(order == "ISQDI");
+}
+
+TEST_CASE("Quit before startup is consumed once and SDL quit uses the same event") {
+  using namespace application;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  Application app;
+  REQUIRE(app.run());
+  CHECK_FALSE(app.isInitialized());
+  int starts = 0, quits = 0;
+  auto startup = app.lifecycle.subscribe<Startup>([&](auto&) { ++starts; });
+  auto quit = app.lifecycle.subscribe<QuitRequested>([&](auto&) { ++quits; });
+  app.requestQuit();
+  REQUIRE(app.createWindow());
+  REQUIRE(app.run());
+  CHECK(starts == 0);
+  SDL_Event event{};
+  event.type = SDL_EVENT_QUIT;
+  REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run());
+  CHECK(starts == 1);
+  CHECK(quits == 2);
+}
+
+TEST_CASE("Application recovers from initialization and callback failures") {
+  using namespace application;
+  Application app;
+  int count = 0;
+  auto initialized = app.lifecycle.subscribe<Initialized>([&](auto&) { ++count; });
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "missing-driver", SDL_HINT_OVERRIDE));
+  auto result = app.initialize();
+  REQUIRE_FALSE(result);
+  CHECK_FALSE(result.error().empty());
+  CHECK_FALSE(app.isInitialized());
+  CHECK(count == 0);
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  REQUIRE(app.initialize());
+  CHECK(count == 1);
+  auto startup = app.lifecycle.subscribe<Startup>([&](auto&) {
+    app.requestQuit();
+    throw std::runtime_error("startup failed");
+  });
+  CHECK_THROWS_AS(app.run(), std::runtime_error);
+  CHECK_FALSE(app.quitRequested());
+  REQUIRE(app.shutdown());
+}
+
+TEST_CASE("Application destruction cancels timers and releases windows silently") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  auto pending = std::make_shared<int>();
+  SDL_WindowID id{};
+  core::EventConnection connection;
+  {
+    application::Application app;
+    connection = app.lifecycle.subscribe<application::Shutdown>([](auto&) {
+      FAIL("Destruction must not invoke application callbacks");
+    });
+    auto host = app.createWindow();
+    REQUIRE(host);
+    id = static_cast<SDL_WindowID>((*host)->id().value);
+    app.scheduleAfter({}, [pending] { FAIL("Unexpected timer"); });
+  }
+  CHECK(pending.use_count() == 1);
+  CHECK_FALSE(SDL_GetWindowFromID(id));
 }
