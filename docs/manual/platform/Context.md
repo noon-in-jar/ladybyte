@@ -22,6 +22,9 @@ if (auto* window = context.getWindow(*id)) {
 
 ## Behavior and constraints
 
-Polling one context drains the shared SDL queue for participating contexts. Recursive polling returns immediately. Closure follows delivery. Use processWindowCloseRequests separately before consuming SDL events yourself. For explicit removal check `context.destroyWindow(*id)`. Destruction is deferred during callbacks. Parent destruction also invalidates all descendants.
+Polling one context drains the shared SDL queue for participating contexts. Recursive polling returns immediately. Closure follows delivery. A context or window listener can call `cancel()` on a
+`WindowCloseRequestedEvent` during dispatch to suppress automatic removal for that
+native request. This also applies to the close-only pump. Explicit `requestClose()`
+and `destroyWindow()` calls remain independent. Use processWindowCloseRequests separately before consuming SDL events yourself. For explicit removal check `context.destroyWindow(*id)`. Destruction is deferred during callbacks. Parent destruction also invalidates all descendants.
 
 [API Reference · platform::Context](api:platform::Context)

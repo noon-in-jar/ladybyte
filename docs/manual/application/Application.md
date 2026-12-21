@@ -34,9 +34,51 @@ Keep each [event connection](../core/EventConnection.md) alive to receive synchr
 
 Call `run()` and `shutdown()` outside callbacks. Both return errors during a run or lifecycle notification. Use `requestQuit()` inside callbacks and wait for the loop to return before releasing resources. During shutdown, window creation and initialization fail and timer and quit requests are ignored. Listener exceptions propagate and stop delivery. Completed initialization or cleanup stays in effect.
 
+## Managing windows
+
+Use `windowCount()` for the live count and `windowIds()` for a creation-order snapshot.
+Keep IDs in timers and look them up with `getWindow(id)` when the callback runs.
+Zero, foreign and closed IDs return null. Borrowed host pointers expire on closure or
+shutdown. Discard IDs on shutdown.
+
+`activeWindow()` returns the host that most recently received keyboard focus, or
+null before focus arrives and after that window loses focus, hides, minimizes or
+closes. Focus depends on events delivered by the desktop and can lag until polling.
+Gamepad targeting remains independent.
+
+`app.requestClose(id)` returns false for an unknown ID. A true result queues a
+request for the loop. The host's `requestClose()` and native close button use the
+same path. Duplicate pending requests coalesce. Hosts stay live during callbacks.
+
+Keep a `WindowClosing` subscription to protect unsaved work. For example, given
+a live editor host and an application-owned document flag, use the following guard.
+
+```cpp
+auto editorId = editor.id();
+auto guard = app.lifecycle.subscribe<application::WindowClosing>(
+  [&](const auto& event) {
+    if (event.windowId == editorId && unsaved) {
+      event.cancel();
+    }
+  });
+```
+
+Cancellation consumes that attempt. After saving or confirming discard, clear
+`unsaved` and call `app.requestClose(editorId)` again. For asynchronous prompts,
+cancel synchronously and retry from a later callback. Parent closure checks the
+parent and descendants in creation order. A veto stops that cascade before any
+removal. A throwing listener propagates out of `run()` and leaves the affected
+tree alive.
+
+Quit and shutdown are separate. Check unsaved documents before explicit shutdown,
+which skips close guards. During the loop Ladybyte asks SDL to disable
+[automatic quit on last-window close](https://wiki.libsdl.org/SDL3/SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE)
+and restores the previous setting afterward. This hint is process-wide. A higher
+priority override or an independent quit event can still end the run with live hosts.
+
 ## Event loop
 
-The loop polls, removes closed hosts, executes due one-shot callbacks and paints dirty visible windows before waiting for input or a deadline. Empty callbacks are ignored. Timers can outlive a window, so avoid capturing its host. Check the string error on failure.
+The loop polls, executes due one-shot callbacks, processes close requests and paints dirty visible windows before waiting for input or a deadline. Empty callbacks are ignored. Timers can outlive a window, so avoid capturing its host. Check the string error on failure.
 
 See [native child windows and overlays](../ui/Overlay.md) for popups and modals.
 

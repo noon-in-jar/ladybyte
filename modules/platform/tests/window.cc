@@ -214,6 +214,25 @@ namespace ladybyte::platform {
     }
   }  // namespace
 
+  TEST_CASE_METHOD(VideoFixture, "Cancelling a native close only vetoes that request") {
+    ContextManager manager;
+    REQUIRE(manager.initialize());
+    auto& context = *manager.getContext();
+    auto id = context.createWindow({});
+    REQUIRE(id);
+    auto guard =
+      context.getEventDispatcher().subscribe<WindowCloseRequestedEvent>([](const auto& event) {
+        event.cancel();
+      });
+    pushClose(*id);
+    context.processWindowCloseRequests();
+    REQUIRE(context.getWindow(*id));
+    guard.disconnect();
+    pushClose(*id);
+    context.pollEvents();
+    CHECK_FALSE(context.getWindow(*id));
+  }
+
   TEST_CASE_METHOD(VideoFixture, "Closing a parent releases all descendants exactly once") {
     ContextManager manager;
     REQUIRE(manager.initialize().has_value());

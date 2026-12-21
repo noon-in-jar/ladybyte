@@ -3,11 +3,13 @@
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_gamepad.h>
+#include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_keyboard.h>
 #include <SDL3/SDL_video.h>
 
 #include <algorithm>
 #include <climits>
+#include <optional>
 
 namespace ladybyte::application {
   using namespace platform;
@@ -218,6 +220,21 @@ namespace ladybyte::application {
     if (!result) {
       return std::unexpected(result.error().message);
     }
+    windowEvents_ = manager_.getContext()->getEventDispatcher().subscribe<WindowEvent>(
+      [this](const WindowEvent& event) {
+        if (auto* close = dynamic_cast<const WindowCloseRequestedEvent*>(&event)) {
+          if (requestClose(event.windowId)) {
+            close->cancel();  // Defer native removal until the application checks all descendants.
+          }
+        } else if (dynamic_cast<const WindowFocusGainedEvent*>(&event)) {
+          active_ = event.windowId;
+        } else if (active_ == event.windowId
+          && (dynamic_cast<const WindowFocusLostEvent*>(&event)
+            || dynamic_cast<const WindowHiddenEvent*>(&event)
+            || dynamic_cast<const WindowMinimizedEvent*>(&event))) {
+          active_ = {};
+        }
+      });
     lifecycle.publish(Initialized{});
     return {};
   }
@@ -235,6 +252,8 @@ namespace ladybyte::application {
     phase_ = Phase::ShuttingDown;
     timers_.clear();
     setGamepadTarget({});
+    windowEvents_.disconnect();
+    active_ = {};
     hosts_.clear();
     manager_.shutdown();
     quitRequested_ = false;
@@ -289,9 +308,7 @@ namespace ladybyte::application {
   core::Result<WindowUiHost*, std::string> Application::createChildWindow(WindowUiHost& parent,
     ui::OverlayKind kind,
     WindowDescriptor descriptor) {
-    if (!std::ranges::any_of(hosts_, [&](const auto& host) {
-          return host.get() == &parent;
-        })) {
+    if (getWindow(parent.id()) != &parent) {
       return std::unexpected("Parent window belongs to another application");
     }
     descriptor.parent = parent.id();
@@ -302,6 +319,62 @@ namespace ladybyte::application {
       descriptor.decorated = false;
     }
     return createWindow(descriptor);
+  }
+
+  WindowUiHost* Application::getWindow(WindowId id) noexcept {
+    for (const auto& host : hosts_) {
+      if (host->id() == id) {
+        return host.get();
+      }
+    }
+    return nullptr;
+  }
+
+  const WindowUiHost* Application::getWindow(WindowId id) const noexcept {
+    for (const auto& host : hosts_) {
+      if (host->id() == id) {
+        return host.get();
+      }
+    }
+    return nullptr;
+  }
+
+  std::vector<WindowId> Application::windowIds() const {
+    std::vector<WindowId> ids;
+    ids.reserve(hosts_.size());
+    for (const auto& host : hosts_) {
+      ids.push_back(host->id());
+    }
+    return ids;
+  }
+
+  bool Application::requestClose(WindowId id) noexcept {
+    auto* host = getWindow(id);
+    if (host) {
+      host->requestClose();
+    }
+    return host != nullptr;
+  }
+
+  bool Application::approveClose(WindowId id) {
+    // Parents precede children. Indexing also covers children added by a listener.
+    auto& context = *manager_.getContext();
+    for (std::size_t i = 0; i < hosts_.size(); ++i) {
+      auto candidate = hosts_[i]->id();
+      auto* window = context.getWindow(candidate);
+      while (window && window->getId() != id && window->getParent()) {
+        window = context.getWindow(*window->getParent());
+      }
+      if (window && window->getId() == id) {
+        WindowClosing event(candidate);
+        lifecycle.publish(event);
+        hosts_[i]->closeRequested_ = false;
+        if (event.cancelled() || quitRequested_) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
 
   void Application::scheduleAfter(std::chrono::milliseconds delay, std::function<void()> callback) {
@@ -337,31 +410,41 @@ namespace ladybyte::application {
     auto connection = context.getEventDispatcher().subscribe<QuitEvent>([&](const auto&) {
       requestQuit();
     });
-    auto target = [&]() -> WindowUiHost* {
-      if (gamepadTarget_.value) {
-        for (auto& host : hosts_) {
-          if (host->id() == gamepadTarget_) {
-            return host.get();
+
+    // A native last-window close must not also quit a vetoed run.
+    struct QuitHint {
+        std::optional<std::string> previous;
+        bool restore{};
+
+        QuitHint() {
+          if (auto* value = SDL_GetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE)) {
+            previous = value;
+          }
+          restore = SDL_GetHintBoolean(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, true)
+            && SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+        }
+
+        ~QuitHint() {
+          if (restore && previous) {
+            SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, previous->c_str());
+          } else if (restore) {
+            SDL_ResetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE);
           }
         }
-      }
-      return nullptr;
-    };
+    } hint;
+
     auto pad = context.getEventDispatcher().subscribe<DeviceEvent>([&](const auto& event) {
-      if (auto* host = target()) {
+      if (auto* host = getWindow(gamepadTarget_)) {
         gamepad.input(host->ui(), event, Clock::now());
       }
     });
     while (!quitRequested_) {
       context.pollEvents();
-      std::erase_if(hosts_, [&](auto& host) {
-        return !context.getWindow(host->id());
-      });
       if (quitRequested_ || hosts_.empty()) {
         break;
       }
       auto now = Clock::now();
-      if (auto* host = target()) {
+      if (auto* host = getWindow(gamepadTarget_)) {
         gamepad.tick(host->ui(), now);
       } else {
         gamepad.reset();
@@ -373,17 +456,39 @@ namespace ladybyte::application {
       if (quitRequested_) {
         break;
       }
-      bool closing = false;
-      for (auto& host : hosts_) {
+      // Listeners may create hosts or close entire subtrees. Retain only IDs across calls.
+      std::vector<WindowId> pending;
+      for (const auto& host : hosts_) {
         if (host->closeRequested_) {
-          context.getWindow(host->id())->requestClose();
-          closing = true;
+          pending.push_back(host->id());
         }
       }
-      if (closing) {
-        continue;
+      for (auto id : pending) {
+        if (quitRequested_) {
+          break;
+        }
+        auto* host = getWindow(id);
+        if (!host || !std::exchange(host->closeRequested_, false) || !approveClose(id)) {
+          continue;
+        }
+        if (auto result = context.destroyWindow(id); !result) {
+          return std::unexpected(result.error().message);
+        }
+        std::erase_if(hosts_, [&](const auto& item) {
+          return !context.getWindow(item->id());
+        });
+        if (!activeWindow()) {
+          active_ = {};
+        }
+        if (!getWindow(gamepadTarget_)) {
+          setGamepadTarget({});
+        }
       }
-      for (auto& host : hosts_) {
+      if (quitRequested_ || hosts_.empty()) {
+        break;
+      }
+      for (std::size_t i = 0; i < hosts_.size(); ++i) {
+        auto* host = hosts_[i].get();
         if (!context.getWindow(host->id())->isVisible()) {
           continue;
         }
@@ -394,6 +499,11 @@ namespace ladybyte::application {
       }
       if (quitRequested_) {
         break;
+      }
+      if (std::ranges::any_of(hosts_, [](const auto& host) {
+            return host->closeRequested_;
+          })) {
+        continue;
       }
       // Peek without consuming the next event. Context owns queue dispatch.
       auto deadline = gamepad.deadline();

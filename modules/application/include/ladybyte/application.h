@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <utility>
+#include <vector>
 
 /// Main-thread desktop hosting and scheduling.
 namespace ladybyte::application {
@@ -86,8 +87,31 @@ namespace ladybyte::application {
   };
 
   struct Initialized final : core::Event {};
+
   struct Startup final : core::Event {};
+
   struct QuitRequested final : core::Event {};
+
+  /// Synchronous veto before removing a window or its parent.
+  struct WindowClosing final : core::Event {
+      explicit WindowClosing(platform::WindowId id)
+        : windowId(id) {
+      }
+
+      platform::WindowId windowId;
+
+      void cancel() const noexcept {
+        cancelled_ = true;
+      }
+
+      bool cancelled() const noexcept {
+        return cancelled_;
+      }
+
+    private:
+      mutable bool cancelled_{};
+  };
+
   struct Shutdown final : core::Event {};
 
   /// Owns the platform manager, timers and window hosts.
@@ -130,6 +154,28 @@ namespace ladybyte::application {
         ui::OverlayKind kind,
         platform::WindowDescriptor descriptor = {});
 
+      /// Borrow a live host or return null for an unknown ID.
+      [[nodiscard]] WindowUiHost* getWindow(platform::WindowId id) noexcept;
+      [[nodiscard]] const WindowUiHost* getWindow(platform::WindowId id) const noexcept;
+      /// Snapshot in creation order. Look up each ID again before use.
+      [[nodiscard]] std::vector<platform::WindowId> windowIds() const;
+
+      [[nodiscard]] std::size_t windowCount() const noexcept {
+        return hosts_.size();
+      }
+
+      /// Keyboard focus as of the latest delivered window events.
+      [[nodiscard]] WindowUiHost* activeWindow() noexcept {
+        return getWindow(active_);
+      }
+
+      [[nodiscard]] const WindowUiHost* activeWindow() const noexcept {
+        return getWindow(active_);
+      }
+
+      /// Queue a cancellable close. False means the ID was unknown.
+      bool requestClose(platform::WindowId id) noexcept;
+
       /// Set the single target of broadcast gamepad input. Zero disables routing.
       void setGamepadTarget(platform::WindowId id) {
         gamepadTarget_ = id;
@@ -153,6 +199,9 @@ namespace ladybyte::application {
         }
       };
 
+      bool approveClose(platform::WindowId id);
+      core::EventConnection windowEvents_;
+      platform::WindowId active_{};
       void releaseResources() noexcept;
       core::Result<void, std::string> runLoop();
       Phase phase_{Phase::Idle};

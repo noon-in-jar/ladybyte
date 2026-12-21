@@ -43,7 +43,6 @@ namespace ladybyte::platform::sdl3 {
       }
 
       void collectNativeClose(std::uint64_t timestamp) noexcept {
-        requestClose();
         closeTimestamp_ = timestamp;
       }
 
@@ -52,7 +51,7 @@ namespace ladybyte::platform::sdl3 {
       }
 
       bool closeRequested() const noexcept {
-        return closeRequested_;
+        return closeRequested_ || closeTimestamp_.has_value();
       }
 
       core::Result<void, Error> startTextInput() override;

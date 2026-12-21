@@ -112,7 +112,19 @@ namespace ladybyte::platform {
   struct WindowFocusLostEvent final : WindowEvent {};
 
   /// Native close notification delivered before deferred removal.
-  struct WindowCloseRequestedEvent final : WindowEvent {};
+  struct WindowCloseRequestedEvent final : WindowEvent {
+      /// Suppress automatic removal for this native request during synchronous dispatch.
+      void cancel() const noexcept {
+        cancelled_ = true;
+      }
+
+      bool cancelled() const noexcept {
+        return cancelled_;
+      }
+
+    private:
+      mutable bool cancelled_{};
+  };
 
   /// Reports the newly applied frame mode on a subsequent event pass.
   struct WindowDecorationChangedEvent final : WindowEvent {

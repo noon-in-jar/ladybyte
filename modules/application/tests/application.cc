@@ -375,3 +375,116 @@ TEST_CASE("Application destruction cancels timers and releases windows silently"
   CHECK(pending.use_count() == 1);
   CHECK_FALSE(SDL_GetWindowFromID(id));
 }
+
+TEST_CASE("Application tracks focused hosts and snapshots across deferred closure") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  CHECK(app.windowIds().empty());
+  CHECK_FALSE(app.requestClose({}));
+  CHECK_FALSE(app.activeWindow());
+  auto first = app.createWindow();
+  auto second = app.createWindow();
+  REQUIRE(first);
+  REQUIRE(second);
+  auto a = (*first)->id();
+  auto b = (*second)->id();
+  auto snapshot = app.windowIds();
+  CHECK(snapshot == std::vector<platform::WindowId>{a, b});
+  const auto& view = app;
+  CHECK(view.getWindow(a) == *first);
+  auto push = [](platform::WindowId id, SDL_EventType type) {
+    SDL_Event event{};
+    event.type = type;
+    event.window.windowID = static_cast<SDL_WindowID>(id.value);
+    REQUIRE(SDL_PushEvent(&event));
+  };
+  push(a, SDL_EVENT_WINDOW_FOCUS_GAINED);
+  push(b, SDL_EVENT_WINDOW_FOCUS_GAINED);
+  push(a, SDL_EVENT_WINDOW_FOCUS_LOST);
+  app.scheduleAfter({}, [&] {
+    CHECK(view.activeWindow() == *second);
+    REQUIRE(app.requestClose(b));
+    CHECK(app.windowCount() == 2);
+    app.scheduleAfter({}, [&] {
+      app.requestQuit();
+    });
+  });
+  REQUIRE(app.run());
+  CHECK_FALSE(app.getWindow(b));
+  CHECK_FALSE(app.requestClose(b));
+  CHECK_FALSE(app.activeWindow());
+  CHECK(snapshot.size() == 2);
+  CHECK(app.windowCount() == 1);
+  push(a, SDL_EVENT_WINDOW_FOCUS_GAINED);
+  push(a, SDL_EVENT_WINDOW_HIDDEN);
+  app.scheduleAfter({}, [&] {
+    CHECK_FALSE(app.activeWindow());
+    app.requestClose(a);
+  });
+  REQUIRE(app.run());
+  CHECK(app.windowIds().empty());
+}
+
+TEST_CASE("An unsaved document can veto a close and retry after saving") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto parent = app.createWindow();
+  REQUIRE(parent);
+  auto id = (*parent)->id();
+  auto document = id;
+  SECTION("native last window request") {
+    SDL_Event event{};
+    event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+    event.window.windowID = static_cast<SDL_WindowID>(id.value);
+    REQUIRE(SDL_PushEvent(&event));
+  }
+  SECTION("duplicate host and application requests") {
+    (*parent)->requestClose();
+    REQUIRE(app.requestClose(id));
+  }
+  SECTION("parent with unsaved child") {
+    auto child = app.createWindow({.parent = id});
+    REQUIRE(child);
+    document = (*child)->id();
+    REQUIRE(app.requestClose(id));
+  }
+  int attempts = 0;
+  auto guard = app.lifecycle.subscribe<application::WindowClosing>([&](const auto& event) {
+    if (event.windowId == document && ++attempts == 1) {
+      event.cancel();
+      app.scheduleAfter({}, [&] {
+        CHECK(attempts == 1);
+        CHECK(app.getWindow(document));
+        REQUIRE(app.requestClose(id));
+      });
+    }
+  });
+  app.scheduleAfter(std::chrono::seconds(1), [&] {
+    app.requestQuit();
+  });
+  REQUIRE(app.run());
+  CHECK(attempts == 2);
+  CHECK(app.windowCount() == 0);
+}
+
+TEST_CASE("Close listeners can open windows and exceptions preserve the requested host") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto first = app.createWindow();
+  REQUIRE(first);
+  auto id = (*first)->id();
+  auto guard = app.lifecycle.subscribe<application::WindowClosing>([&](const auto&) {
+    REQUIRE(app.createWindow());
+    throw std::runtime_error("save failed");
+  });
+  REQUIRE(app.requestClose(id));
+  CHECK_THROWS_AS(app.run(), std::runtime_error);
+  CHECK(app.getWindow(id) == *first);
+  CHECK(app.windowCount() == 2);
+  guard.disconnect();
+  for (auto live : app.windowIds()) {
+    REQUIRE(app.requestClose(live));
+  }
+  REQUIRE(app.run());
+  CHECK(app.windowIds().empty());
+}

@@ -192,11 +192,12 @@ namespace ladybyte::platform::sdl3 {
   void Context::deliverEvent(const PlatformEvent& event) {
     if (event.windowId.value != 0) {
       auto* window = getWindow(event.windowId);
-      if (event.nativeType == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-        window->requestClose();
-      }
       getEventDispatcher().publish(event);
       window->getEventDispatcher().publish(event);
+      if (auto* close = dynamic_cast<const WindowCloseRequestedEvent*>(&event);
+        close && !close->cancelled()) {
+        window->requestClose();
+      }
       return;
     }
 
@@ -246,11 +247,13 @@ namespace ladybyte::platform::sdl3 {
       }
       // The close-only filter cannot invoke application code inside SDL's queue lock.
       if (auto timestamp = window->second.closeTimestamp()) {
+        window->second.closeTimestamp_.reset();
         WindowCloseRequestedEvent event;
         event.timestampNs = *timestamp;
         event.nativeType = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
         event.windowId = window->first;
         deliverEvent(event);
+        continue;
       }
       eraseWindow(window);
     }
