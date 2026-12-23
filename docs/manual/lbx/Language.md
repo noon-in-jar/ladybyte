@@ -197,7 +197,9 @@ and missing conditional headers are left to native compilation.
 
 ## Build and include rules
 
-Enable `LADYBYTE_BUILD_LBX` before adding Ladybyte. For an installed
+Clone [LBX](https://github.com/noon-in-jar/lbx) beside Ladybyte as `../lbx`
+or set `LADYBYTE_LBX_SOURCE_DIR` to its checkout. Enable
+`LADYBYTE_BUILD_LBX` before adding Ladybyte. For an installed
 standalone compiler use `find_package(LadybyteLbx CONFIG REQUIRED)`.
 Link the target to `ladybyte::ui` and any other runtime libraries separately.
 
@@ -231,8 +233,8 @@ relative paths and permitted include cycles retain native semantics.
 Compile source files separately. The build tool tracks the compiler and
 each input, and native compilation tracks transitive header changes.
 
-The [compiler API](api:lbx) exposes [syntax nodes](api:lbx::Node),
-[diagnostics](api:lbx::Diagnostic), parsing, generation and dependency discovery.
+The [compiler API](https://github.com/noon-in-jar/lbx/blob/main/include/ladybyte/lbx/compiler.h)
+exposes syntax nodes, diagnostics, parsing, generation and dependency discovery.
 
 ## Runtime styles
 

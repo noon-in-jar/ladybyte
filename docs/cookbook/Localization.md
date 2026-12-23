@@ -7,6 +7,9 @@ libgettextpo headers and the standard Ladybyte build dependencies.
 Enable the fa_IR.UTF-8 system locale for the Persian gettext demo.
 Use a shell without a LANGUAGE override.
 
+Clone [LBX](https://github.com/noon-in-jar/lbx) beside Ladybyte as `../lbx`
+or set `LADYBYTE_LBX_SOURCE_DIR` in CMake to its checkout.
+
 ```sh
 cmake -S . -B build -G Ninja -DLADYBYTE_BUILD_LBX=ON \
   -DLADYBYTE_BUILD_L10N=ON -DLADYBYTE_BUILD_L10N_TOOLS=ON

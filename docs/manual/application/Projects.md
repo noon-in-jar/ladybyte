@@ -5,6 +5,9 @@ CMake 4, Ninja and the [engine build prerequisites](../index.md).
 The framework currently provides a source-tree aggregate target.
 The separately installable LBX compiler alone cannot build a UI application.
 
+Clone [LBX](https://github.com/noon-in-jar/lbx) beside Ladybyte as `../lbx`
+or set `LADYBYTE_LBX_SOURCE_DIR` in CMake to its checkout.
+
 ## Commands
 
 Put the checkout's `tools` directory on PATH. The CLI uses the checkout

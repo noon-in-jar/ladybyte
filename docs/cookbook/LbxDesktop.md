@@ -6,6 +6,9 @@ a document to change the selection, reverse the list, then toggle the
 inspector in the View menu. Save changes the status label only. This
 example performs no disk writes.
 
+Clone [LBX](https://github.com/noon-in-jar/lbx) beside Ladybyte as `../lbx`
+or set `LADYBYTE_LBX_SOURCE_DIR` in CMake to its checkout.
+
 ```sh
 cmake -S . -B build -DLADYBYTE_BUILD_LBX=ON
 cmake --build build --target ladybyte-lbx-desktop
