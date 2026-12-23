@@ -6,9 +6,26 @@
 #include <cstring>
 #include <stdexcept>
 
+#ifdef __APPLE__
+#include <cstdlib>
+#endif
+
 #include "font_face.h"
 
 namespace ladybyte::text {
+#ifdef __APPLE__
+  namespace {
+    PangoFontMap* createFontMap() {
+      // CoreText font maps do not implement pango_font_map_add_font_file().
+      // Select Fontconfig before creating the map so packaged fonts can be added.
+      if (!std::getenv("PANGOCAIRO_BACKEND")) {
+        setenv("PANGOCAIRO_BACKEND", "fc", 0);
+      }
+      return pango_cairo_font_map_new();
+    }
+  }  // namespace
+#endif
+
   struct TextLayout::Positions {
       std::shared_ptr<PangoLayout> layout;
       PangoRectangle origin;
@@ -116,7 +133,11 @@ namespace ladybyte::text {
   }
 
   struct TextLayoutEngine::Fonts {
+#ifdef __APPLE__
+      PangoFontMap* map = createFontMap();
+#else
       PangoFontMap* map = pango_cairo_font_map_new();
+#endif
 
       std::vector<std::shared_ptr<const std::filesystem::path>> files;
 
@@ -160,10 +181,11 @@ namespace ladybyte::text {
     const FontDescriptor& font,
     float maxWidth) const {
     constexpr float scale = PANGO_SCALE;
+    constexpr double maxLogicalSize = double(INT_MAX) / scale;
     if (utf8.size() > INT_MAX
       || (!utf8.empty() && !g_utf8_validate(utf8.data(), utf8.size(), nullptr))
-      || !(font.size > 0 && font.size < INT_MAX / scale) || !std::isfinite(maxWidth)
-      || maxWidth >= INT_MAX / scale) {
+      || !(font.size > 0 && double(font.size) < maxLogicalSize) || !std::isfinite(maxWidth)
+      || double(maxWidth) >= maxLogicalSize) {
       throw std::invalid_argument("Invalid UTF-8 or layout dimensions");
     }
     std::unique_ptr<PangoContext, decltype(&g_object_unref)> contextOwner(

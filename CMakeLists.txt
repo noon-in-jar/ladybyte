@@ -2,6 +2,13 @@ cmake_minimum_required(VERSION 4.0)
 
 project(Ladybyte LANGUAGES C CXX)
 
+# Apple platform and localization backends use Objective-C++ sources. Enable
+# the language at the framework root so its compiler rules are visible to
+# targets in every module directory.
+if(APPLE)
+    enable_language(OBJCXX)
+endif()
+
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

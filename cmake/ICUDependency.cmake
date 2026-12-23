@@ -1,4 +1,21 @@
 if(NOT (WIN32 AND MSVC AND MSVC_CXX_ARCHITECTURE_ID STREQUAL "x64"))
+    # Homebrew's ICU formula is keg-only, so FindICU may see version metadata
+    # through pkg-config while missing the component libraries. Point its
+    # normal search at the active formula when no explicit root was supplied.
+    if(APPLE AND NOT ICU_ROOT AND "$ENV{ICU_ROOT}" STREQUAL "")
+        find_program(ladybyte_brew brew)
+        if(ladybyte_brew)
+            execute_process(
+                COMMAND "${ladybyte_brew}" --prefix icu4c
+                RESULT_VARIABLE ladybyte_brew_icu_result
+                OUTPUT_VARIABLE ladybyte_brew_icu_prefix
+                OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET)
+            if(ladybyte_brew_icu_result EQUAL 0 AND EXISTS "${ladybyte_brew_icu_prefix}/include/unicode/utypes.h")
+                set(ICU_ROOT "${ladybyte_brew_icu_prefix}")
+            endif()
+        endif()
+    endif()
     find_package(ICU 73 REQUIRED COMPONENTS uc i18n data)
     return()
 endif()

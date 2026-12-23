@@ -140,7 +140,7 @@ namespace ladybyte::resources {
     int parent(const fs::path& root, const fs::path& key, bool create) {
       Descriptor dir(::open(root.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
       check(dir.fd >= 0, "Cannot open root");
-      for (auto& part : key.parent_path()) {
+      for (const auto& part : key.parent_path()) {
         if (create && mkdirat(dir.fd, part.c_str(), 0700) < 0 && errno != EEXIST) {
           throw ResourceError("Cannot create directory");
         }
@@ -302,7 +302,7 @@ namespace ladybyte::resources {
     check(fs::canonical(root_) == root_, "Root changed");
     auto path = root_;
     fs::path relative(keyOf(key));
-    for (auto& part : relative) {
+    for (const auto& part : relative) {
       path /= part;
       check(!fs::is_symlink(path), "Symlink in resource path");
 #ifdef _WIN32

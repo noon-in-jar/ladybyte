@@ -104,9 +104,12 @@ network fallback. [Resource path rules](../resources/Resources.md) apply.
 Use PNG backgrounds and a single OpenType or TrueType source per face.
 Weight 400 or 700 and normal or italic select faces. The adapter uses the
 first declared family, with native fallback. Pango registration requires
-1.56 or newer, an extraction root and an extract_on_* policy. Font decoding
-uses retained memory. Other URL-valued properties, SVG and generated content
-are unsupported. The parser performs no resource I/O.
+1.56 or newer, an extraction root and an extract_on_* policy. On macOS, the
+text engine selects Pango's Fontconfig backend by default so registered files
+are available; set `PANGOCAIRO_BACKEND` before constructing a UI context to
+choose another backend. Fontconfig must be included in the Pango build.
+Font decoding uses retained memory. Other URL-valued properties, SVG and
+generated content are unsupported. The parser performs no resource I/O.
 
 When a matching style is requested, the manager activates eligible packages
 and shares decoded resources. Failures report diagnostics and leave an
