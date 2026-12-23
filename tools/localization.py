@@ -40,7 +40,7 @@ def extract(config, domain, default, pot, tmp):
         if '"' in name or "\n" in name:
             raise ValueError(f"Unsupported source path {path}")
         if path.suffix in (".lbx", ".lbxh"):
-            inputs.append(run("lbxc", "./" + name, "--defer-conditional"))
+            inputs.append(run("lbxc", "./" + name, "--profile", "ladybyte", "--defer-conditional"))
         else:
             inputs.append(f'#line 1 "{name}"\n'.encode() + path.read_bytes())
     if not inputs:
