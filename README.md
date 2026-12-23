@@ -33,7 +33,7 @@ You can also link individual modules.
 - [Graphics](modules/graphics/README.md) provides `ladybyte::graphics` for SDL3 window surfaces.
 - [Text](docs/ui.md) provides `ladybyte::text` for UTF-8 layout.
 - [UI](docs/ui.md) provides `ladybyte::ui` for window-independent widgets.
-- [LBX](https://github.com/noon-in-jar/lbx) provides the optional C++23 markup compiler `lbxc`. Clone it beside Ladybyte as `../lbx` for generated projects and `LADYBYTE_BUILD_LBX=ON` builds, or pass `-DLADYBYTE_LBX_SOURCE_DIR=/path/to/lbx` to CMake.
+- [LBX](https://github.com/noon-in-jar/lbx) provides the optional C++23 markup compiler `lbxc`. Ladybyte uses `lbx_add_sources` with `PROFILE ladybyte`. Clone it beside Ladybyte as `../lbx` for generated projects and `LADYBYTE_BUILD_LBX=ON` builds, or pass `-DLADYBYTE_LBX_SOURCE_DIR=/path/to/lbx` to CMake.
 - [Application](docs/ui.md) provides `ladybyte::application` for event-driven windows.
 
 CMake uses installed packages when available and fetches missing Zstandard

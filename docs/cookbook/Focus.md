@@ -10,7 +10,7 @@ directory added by your project after Ladybyte.
 
 ```cmake
 add_executable(focus-demo)
-ladybyte_add_lbx_sources(focus-demo focus.lbx)
+lbx_add_sources(focus-demo PROFILE ladybyte focus.lbx)
 target_link_libraries(focus-demo PRIVATE ladybyte::application ladybyte::ui_declarative)
 ```
 

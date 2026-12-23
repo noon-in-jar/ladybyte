@@ -44,7 +44,7 @@ add_subdirectory(modules/ui)
 add_subdirectory(modules/application)
 add_subdirectory(modules/assets)
 
-option(LADYBYTE_BUILD_LBX "Build the optional Ladybyte XML compiler" OFF)
+option(LADYBYTE_BUILD_LBX "Build the optional LBX compiler" OFF)
 if(LADYBYTE_BUILD_LBX)
     set(LADYBYTE_LBX_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../lbx" CACHE PATH "LBX source checkout")
     if(NOT EXISTS "${LADYBYTE_LBX_SOURCE_DIR}/CMakeLists.txt")

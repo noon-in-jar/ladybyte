@@ -1,5 +1,5 @@
 add_executable(ladybyte-lbx-desktop main.cc document.cc)
-ladybyte_add_lbx_sources(ladybyte-lbx-desktop
+lbx_add_sources(ladybyte-lbx-desktop PROFILE ladybyte
     editor.lbx editor.lbxh components/menu_bar.lbxh components/toolbar.lbxh
     components/inspector.lbxh components/hierarchy.lbxh)
 target_link_libraries(ladybyte-lbx-desktop PRIVATE ladybyte::application ladybyte::ui_declarative)

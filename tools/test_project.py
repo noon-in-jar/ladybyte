@@ -69,6 +69,7 @@ endif()
         args.append(f"-DFETCHCONTENT_SOURCE_DIR_GLM={options.glm}")
     run(*args)
     run("cmake", "--build", build)
+    assert any((build / "gen").rglob("views/App.lbx.cc"))
     run(*cli, "check", cwd=project)
     binary = "Sample.exe" if os.name == "nt" else "Sample"
     assert "loose" in run(build / binary, "--smoke", cwd=root)

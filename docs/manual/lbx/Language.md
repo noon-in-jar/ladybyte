@@ -1,6 +1,10 @@
 # Ladybyte XML
 
-LBX adds markup expressions to C++23. Use `.lbx` translation units and
+LBX adds markup expressions to C++23. This guide uses the `ladybyte` profile
+for widget setters, bindings, events and runtime styles. The compiler and
+`lbx_add_sources` default to the standalone `core` profile.
+
+Use `.lbx` translation units and
 `.lbxh` headers alongside ordinary `.cc` and `.h` files. Include
 `<ladybyte/ui/declarative.h>` and bring the [declarative factories](../ui/Declarative.md)
 into scope. A generated application links the same libraries as a hand-written
@@ -177,11 +181,11 @@ unsupported. Keep markup outside macro arguments that depend on commas or
 line directives. The scanner is lexical and does not resolve C++ types.
 
 ```sh
-lbxc editor.lbx --check -I include
-lbxc editor.lbx --dump-tokens
-lbxc editor.lbx --dump-ast
-lbxc editor.lbx -o out/editor.cc --depfile out/editor.d
-lbxc components/actions.lbxh -o out/components/actions.lbxh
+lbxc --profile ladybyte editor.lbx --check -I include
+lbxc --profile ladybyte editor.lbx --dump-tokens
+lbxc --profile ladybyte editor.lbx --dump-ast
+lbxc --profile ladybyte editor.lbx -o out/editor.cc --depfile out/editor.d
+lbxc --profile ladybyte components/actions.lbxh -o out/components/actions.lbxh
 lbxc --help
 lbxc --version
 ```
@@ -200,12 +204,12 @@ and missing conditional headers are left to native compilation.
 Clone [LBX](https://github.com/noon-in-jar/lbx) beside Ladybyte as `../lbx`
 or set `LADYBYTE_LBX_SOURCE_DIR` to its checkout. Enable
 `LADYBYTE_BUILD_LBX` before adding Ladybyte. For an installed
-standalone compiler use `find_package(LadybyteLbx CONFIG REQUIRED)`.
+standalone compiler use `find_package(LBX 0.1 CONFIG REQUIRED)`.
 Link the target to `ladybyte::ui` and any other runtime libraries separately.
 
 ```cmake
 add_executable(editor main.cc document.cc)
-ladybyte_add_lbx_sources(editor editor.lbx editor.lbxh include/actions.lbxh
+lbx_add_sources(editor PROFILE ladybyte editor.lbx editor.lbxh include/actions.lbxh
     INCLUDE_DIRECTORIES include)
 target_link_libraries(editor PRIVATE ladybyte::application ladybyte::ui_declarative)
 ```
@@ -219,7 +223,7 @@ An `INTERFACE` library can provide just the headers. Consumers
 link the library and include its generated headers. Install the file set
 when exporting a component library. Use distinct include namespaces
 for libraries with coinciding relative paths. For cross builds, point
-`LADYBYTE_HOST_LBXC` at a host executable or put it on the host search path.
+`LBX_HOST_COMPILER` at a host executable or put it on the host search path.
 
 Quoted includes search beside their includer first. The helper mirrors
 listed local `.cc` and `.h` files and sibling `.h` files in participating
@@ -233,8 +237,9 @@ relative paths and permitted include cycles retain native semantics.
 Compile source files separately. The build tool tracks the compiler and
 each input, and native compilation tracks transitive header changes.
 
-The [compiler API](https://github.com/noon-in-jar/lbx/blob/main/include/ladybyte/lbx/compiler.h)
-exposes syntax nodes, diagnostics, parsing, generation and dependency discovery.
+The [compiler API](https://github.com/noon-in-jar/lbx/blob/main/include/lbx/compiler.h)
+is available through `lbx::compiler`. Pass `lbx::Profile::ladybyte` to
+parsing, syntax checking and dependency discovery for Ladybyte UI sources.
 
 ## Runtime styles
 

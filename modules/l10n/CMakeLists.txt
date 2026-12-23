@@ -78,9 +78,9 @@ if(WIN32 OR APPLE OR ANDROID)
     endif()
 endif()
 
-if(BUILD_TESTING AND TARGET lbpo AND TARGET lbxc AND TARGET lbpack)
+if(BUILD_TESTING AND TARGET lbpo AND TARGET lbx::lbxc AND TARGET lbpack)
     find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
     add_test(NAME localization.cli COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/../../tools/test_localization.py"
-        "$<TARGET_FILE_DIR:lbpo>" "$<TARGET_FILE_DIR:lbxc>" "$<TARGET_FILE_DIR:lbpack>")
+        "$<TARGET_FILE_DIR:lbpo>" "$<TARGET_FILE_DIR:lbx::lbxc>" "$<TARGET_FILE_DIR:lbpack>")
 endif()
