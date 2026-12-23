@@ -38,7 +38,12 @@ def exercise(root, options):
     library = project / "Widgets"
     run(*cli, "new", library, "--template", "library")
     with (project / "CMakeLists.txt").open("a") as out:
-        out.write("\nadd_subdirectory(Widgets)\n")
+        out.write("""
+add_subdirectory(Widgets)
+if(NOT BUILD_TESTING OR TARGET Catch2::Catch2 OR TARGET ladybyte-resource-tests)
+    message(FATAL_ERROR "Ladybyte must leave consumer tests enabled and its own tests disabled")
+endif()
+""")
     css = project / "resources/styles/main.css"
     (project / "resources/shaders/unused").write_bytes(b"unused")
     with css.open("a") as out:
@@ -59,7 +64,7 @@ def exercise(root, options):
     main.write_text(main.read_text().replace('    std::cout', checks + '    std::cout'))
     build = project / "build"
     args = ["cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug",
-            f"-DLADYBYTE_SOURCE_DIR={engine}"]
+            "-DBUILD_TESTING=ON", f"-DLADYBYTE_SOURCE_DIR={engine}"]
     if options.glm:
         args.append(f"-DFETCHCONTENT_SOURCE_DIR_GLM={options.glm}")
     run(*args)

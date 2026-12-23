@@ -1,5 +1,15 @@
 add_executable(ladybyte-localization src/main.cpp)
 target_link_libraries(ladybyte-localization PRIVATE ladybyte::l10n)
+if(WIN32 AND MSVC AND TARGET lbpo)
+    ladybyte_add_windows_catalog(ladybyte-localization application locales/application/fa-IR.po)
+    ladybyte_copy_runtime_dlls(ladybyte-localization)
+    if(BUILD_TESTING)
+        add_test(NAME localization.windows COMMAND ladybyte-localization
+            "${CMAKE_CURRENT_BINARY_DIR}/locales/ladybyte-localization")
+        set_tests_properties(localization.windows PROPERTIES
+            PASS_REGULAR_EXPRESSION "Settings[\r\n]+تنظیمات[\r\n]+ذخیره[\r\n]+۳ فایل")
+    endif()
+endif()
 if(BUILD_TESTING AND TARGET lbxc AND NOT CMAKE_CROSSCOMPILING)
     add_executable(ladybyte-localization-ui test.cc)
     target_link_libraries(ladybyte-localization-ui PRIVATE ladybyte::ui ladybyte::l10n Catch2::Catch2WithMain)

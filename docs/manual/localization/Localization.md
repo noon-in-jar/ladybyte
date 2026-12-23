@@ -5,6 +5,33 @@ Enable `LADYBYTE_BUILD_L10N`, link `ladybyte::l10n` and include
 [internationalization](./Internationalization.md). See the
 [working recipe](../../cookbook/Localization.md) for build commands.
 
+## Windows builds
+
+With MSVC, enable `LADYBYTE_BUILD_L10N` and `LADYBYTE_BUILD_L10N_TOOLS`
+and install Python 3.11 or newer. Ladybyte looks for the host gettext tools
+and libgettextpo on the system and in the Gvsbuild SDK. Set
+`-DMSGFMT=<path-to-msgfmt.exe>` to override the validator.
+
+Localized manifest projects build the default domain automatically.
+For a standalone CMake target, call the helper once per UTF-8 PO file
+after adding Ladybyte and defining the target. The filename supplies the
+locale tag.
+
+```cmake
+target_link_libraries(editor PRIVATE ladybyte::l10n)
+if(WIN32)
+    ladybyte_add_windows_catalog(editor application locales/application/fa-IR.po)
+endif()
+```
+
+The helper builds `locales/editor/fa-IR/application.dll` under the current
+binary directory and installs it under `bin/locales/editor/fa-IR`.
+Pass the absolute path to the `locales/editor` directory as `root` in
+`translator.load("application", ladybyte::i18n::Locale("fa-IR"), root)`.
+The DLL contains a Windows string table. Only build-time validation uses
+a temporary MO file. Existing applications that package MO files must
+switch to deploying the DLL and calling `load` on Windows.
+
 ## Translation contexts
 
 Give each window, service or plugin its own Translator or share one.
@@ -75,7 +102,6 @@ other domain and locale pairs.
   LoadStringW. The compiler detects collisions in the generated 16-bit
   IDs. A full key prefix guards against an unregistered ID hitting a slot.
 
-The native paths have not been built or run on their platforms here.
 Native generation rejects translated indexed plurals. Use ICU plural
 patterns for native catalogs or preserve indexed rules in gettext.
 Native resource files store the untranslated pattern syntax intact.

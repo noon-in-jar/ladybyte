@@ -17,6 +17,7 @@
 #include <unicode/plurrule.h>
 #include <unicode/reldatefmt.h>
 #include <unicode/smpdtfmt.h>
+#include <unicode/stringpiece.h>
 #include <unicode/translit.h>
 #include <unicode/uchar.h>
 #include <unicode/ulocdata.h>
@@ -25,8 +26,17 @@ namespace ladybyte::i18n {
   namespace {
     using String = icu::UnicodeString;
 
+    // MSVC Debug strings have a different layout from the release ICU DLL's
+    // std::string. Pass the buffer and length across that boundary instead.
+    icu::StringPiece piece(const std::string& s) {
+      if (s.size() > INT32_MAX) {
+        throw std::length_error("String exceeds ICU's length limit");
+      }
+      return {s.data(), static_cast<int32_t>(s.size())};
+    }
+
     String u(const std::string& s) {
-      return String::fromUTF8(s);
+      return String::fromUTF8(piece(s));
     }
 
     std::string utf(const String& s) {
@@ -52,7 +62,7 @@ namespace ladybyte::i18n {
 
     icu::Locale native(const Locale& l) {
       UErrorCode e{};
-      auto result = icu::Locale::forLanguageTag(l.tag(), e);
+      auto result = icu::Locale::forLanguageTag(piece(l.tag()), e);
       check(e);
       return result;
     }
@@ -165,7 +175,7 @@ namespace ladybyte::i18n {
   Locale Locale::with(std::string key, std::string value) const {
     auto l = native(*this);
     UErrorCode e{};
-    l.setUnicodeKeywordValue(key, value, e);
+    l.setUnicodeKeywordValue(piece(key), piece(value), e);
     check(e);
     return Locale(languageTag(l));
   }
@@ -475,7 +485,7 @@ namespace ladybyte::i18n {
 
   std::string Locale::measurement(double value, std::string unit) const {
     UErrorCode e{};
-    auto measure = icu::MeasureUnit::forIdentifier(unit, e);
+    auto measure = icu::MeasureUnit::forIdentifier(piece(unit), e);
     check(e);
     auto result = icu::number::NumberFormatter::withLocale(native(*this))
                     .unit(measure)

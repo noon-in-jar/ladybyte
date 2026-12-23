@@ -1,7 +1,7 @@
 # Display lists and desktop UI
 
 Build from the repository root with CMake 4, a C++23 compiler, SDL3,
-pkg-config, Cairo, PangoCairo (Pango 1.50+) and HarfBuzz development files.
+Cairo, GLib/GObject, PangoCairo (Pango 1.50+) and HarfBuzz development files.
 Install fonts covering the text you intend to display. The example uses
 Latin and Persian text.
 

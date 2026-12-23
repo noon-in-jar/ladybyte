@@ -89,7 +89,6 @@ package settings. Empty optional packages emit no new archive.
 ```cmake
 cmake_minimum_required(VERSION 4.0)
 project(Studio LANGUAGES C CXX)
-set(BUILD_TESTING OFF CACHE BOOL "")
 set(LADYBYTE_BUILD_LBX ON CACHE BOOL "")
 add_subdirectory(external/ladybyte ladybyte EXCLUDE_FROM_ALL)
 add_executable(Studio src/application.cpp)

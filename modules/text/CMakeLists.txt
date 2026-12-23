@@ -19,8 +19,7 @@ if(NOT TARGET ladybyte::core)
     add_subdirectory(../core "${CMAKE_CURRENT_BINARY_DIR}/core")
 endif()
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(PANGO REQUIRED IMPORTED_TARGET pangocairo>=1.50 harfbuzz)
+include(../../cmake/PangoDependency.cmake)
 add_library(ladybyte-text src/text.cc src/editor.cc)
 add_library(ladybyte::text ALIAS ladybyte-text)
 
@@ -53,4 +52,4 @@ target_include_directories(ladybyte-text PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-text PUBLIC ladybyte::core PRIVATE PkgConfig::PANGO)
+target_link_libraries(ladybyte-text PUBLIC ladybyte::core PRIVATE ladybyte-pangocairo)

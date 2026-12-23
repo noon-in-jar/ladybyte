@@ -1,6 +1,10 @@
 #pragma once
 #include <pango/pangocairo.h>
 
+#if !PANGO_VERSION_CHECK(1, 50, 0)
+#error "Ladybyte requires Pango 1.50 or newer"
+#endif
+
 namespace ladybyte::text {
   // Keep the exact fallback font (including face index and variations) alive.
   struct FontFace {

@@ -1,6 +1,6 @@
 # Build a desktop window and wire a toolbar
 
-Install CMake 4, a C++23 compiler, pkg-config, SDL3, Cairo, PangoCairo
+Install CMake 4, a C++23 compiler, SDL3, Cairo, GLib/GObject, PangoCairo
 (Pango 1.50+), HarfBuzz and fonts covering Latin and Persian. From the repository root run
 
 ```sh

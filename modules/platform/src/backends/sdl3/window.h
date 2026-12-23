@@ -11,6 +11,8 @@
 #include <vector>
 
 namespace ladybyte::platform::sdl3 {
+  class Context;
+
   class Window final : public platform::Window {
     public:
       using Handle = std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)>;

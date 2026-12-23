@@ -6,6 +6,12 @@ The C++23 module uses ICU4C 73 or newer with uc, i18n and data. Supply the
 target's ICU installation to CMake when cross-compiling. ICU uses its own
 installed data. Ladybyte does not initialize ICU from an LBP.
 
+On Windows x64 with MSVC, if CMake cannot find a complete installation,
+it fetches the checksum-pinned Unicode ICU4C 78.1 binary SDK. For offline
+builds, set `FETCHCONTENT_SOURCE_DIR_LADYBYTE_ICU` to the extracted SDK root.
+Add its `bin64` directory to the runtime `PATH` for applications and tests.
+CMake prints this directory when using the fallback.
+
 ## Locale
 
 Include `<ladybyte/i18n.h>`. Values own their strings. Input and output

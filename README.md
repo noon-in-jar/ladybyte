@@ -36,19 +36,38 @@ You can also link individual modules.
 - [LBX](modules/lbx/README.md) provides the optional C++23 markup compiler `lbxc`.
 - [Application](docs/ui.md) provides `ladybyte::application` for event-driven windows.
 
-The application module requires libuv 1.x development files. CMake looks for
-a libuv package providing `uv` or `uv_a`, then falls back to pkg-config (`libuv`).
+CMake uses installed packages when available and fetches missing Zstandard
+(v1.5.7), toml++ (v3.4.0), libuv (v1.51.0) and FreeType (2.13.3) sources
+with Git. Only native builds with `lbpack` enabled need toml++
+(`-DLADYBYTE_BUILD_LBPACK=OFF` disables the tool).
 
-The resource runtime uses libzstd. Native builds also need toml++ for `lbpack`
-(disable with `-DLADYBYTE_BUILD_LBPACK=OFF`). Asset adapters use FreeType and
-HarfBuzz. Pango font file registration requires 1.56 or newer.
+The aggregate build uses PangoCairo (Pango 1.50+), Cairo, GLib/GObject
+and HarfBuzz. CMake checks pkg-config and installed SDKs. Set
+`-DCMAKE_PREFIX_PATH=<sdk-prefix>` for a nonstandard installation.
+Pango font file registration requires 1.56+.
 
-The aggregate build needs pkg-config and development packages for PangoCairo
-(Pango 1.50 or newer), Cairo and HarfBuzz. See the [desktop example](modules/application/examples/desktop.cc).
+On Windows x64 with MSVC, if the PangoCairo header is missing, CMake
+fetches the checksum-pinned [Gvsbuild 2026.12.0 SDK](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0)
+(about 306 MB). For offline use, set
+`-DFETCHCONTENT_SOURCE_DIR_LADYBYTE_GVSBUILD=<extracted-sdk>`.
+For native MSVC builds, call `ladybyte_copy_runtime_dlls(my_app)` after
+adding Ladybyte and defining the executable. After linking, this copies
+the required Gvsbuild and fetched ICU DLLs beside the executable.
+Alternatively, add the SDK's `bin` directory to the application's runtime
+`PATH`. For example, from PowerShell with a default
+`build` directory run `$env:PATH = "$PWD\build\_deps\ladybyte_gvsbuild-src\bin;$env:PATH"`.
+Other targets need the development files installed locally.
+
+With internationalization or localization enabled, Windows x64 MSVC
+builds also fetch ICU4C 78.1 if ICU 73+ is missing or incomplete.
+If using `PATH`, add the printed ICU `bin64` directory as well.
+See the [desktop example](modules/application/examples/desktop.cc).
 
 ## Testing
 
-CTest enables tests by default. With `BUILD_TESTING=ON`, CMake looks for
+When included via `add_subdirectory` or FetchContent, Ladybyte skips its
+tests and leaves the parent project's `BUILD_TESTING` setting unchanged.
+Standalone builds enable tests by default. With `BUILD_TESTING=ON`, CMake looks for
 Catch2 3 and fetches v3.8.1 from GitHub if missing. Set `BUILD_TESTING=OFF`
 to skip Catch2 and all tests.
 

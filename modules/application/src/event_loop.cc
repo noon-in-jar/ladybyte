@@ -1,3 +1,7 @@
+#if defined(_WIN32) && !defined(NOMINMAX)
+  #define NOMINMAX
+#endif
+
 #include <ladybyte/event_loop.h>
 
 #include <SDL3/SDL_events.h>

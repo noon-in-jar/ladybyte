@@ -7,7 +7,7 @@ int main(int argc, char** argv) {
   i18n::Locale fa("fa-IR"), en("en-US");
   l10n::Translator t(en);
   if (argc > 1) {
-    t.bind("application", fa, argv[1]);
+    t.load("application", fa, argv[1]);
   }
   std::cout << t.tr("Settings") << '\n';
   t.setLocale(fa);

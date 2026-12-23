@@ -148,7 +148,9 @@ def main(argv):
     parser.add_argument("command", choices="extract init update validate status compile".split())
     parser.add_argument("--project", type=Path, default=Path.cwd())
     parser.add_argument("--domain")
-    parser.add_argument("--locale")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--locale")
+    selection.add_argument("--po-file", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--missing", choices=["warning", "error"])
     parser.add_argument("--fuzzy", choices=["exclude", "error"])
@@ -174,6 +176,8 @@ def main(argv):
     folder = Path(config.get("source", "locales")) / domain
     pot = folder / "messages.pot"
     cmd = args.command
+    if args.po_file and cmd != "compile":
+        parser.error("--po-file requires compile")
     if args.locale:
         locale_parts(args.locale)
     if cmd == "init":
@@ -192,7 +196,12 @@ def main(argv):
         tmp = Path(work)
         if cmd == "extract":
             return extract(config, domain, domain == default, pot, tmp)
-        files = [folder / (args.locale + ".po")] if args.locale else sorted(folder.glob("*.po"))
+        if args.po_file:
+            files = [args.po_file]
+        elif args.locale:
+            files = [folder / (args.locale + ".po")]
+        else:
+            files = sorted(folder.glob("*.po"))
         if not files:
             raise ValueError(f"No PO catalogs under {folder}")
         out = args.output or Path("build/localization") / args.target
@@ -206,7 +215,7 @@ def main(argv):
             po.read_text(encoding="utf-8")
             mo = tmp / "messages.mo"
             flags = ["--no-hash"] if args.target == "portable" else []
-            run("msgfmt", "--check", *flags, "-o", mo, po)
+            run(os.getenv("LADYBYTE_MSGFMT", "msgfmt"), "--check", *flags, "-o", mo, po)
             rows, report = inspect(po, missing, fuzzy)
             reports.append(report)
             if cmd != "compile":

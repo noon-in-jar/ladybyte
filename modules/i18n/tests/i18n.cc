@@ -9,6 +9,12 @@ namespace {
   const Calendar greg("gregory", en);
 }  // namespace
 
+TEST_CASE("ICU preserves locale tags and explicit UTF-8 lengths") {
+  CHECK(en.tag() == "en-US");
+  CHECK(en.with("ca", "gregory").tag() == "en-US-u-ca-gregory");
+  CHECK(normalizeNfc(std::string("a\0b", 3)) == std::string("a\0b", 3));
+}
+
 TEST_CASE("ICU civil dates") {
   Calendar fa(CalendarSystem::Persian, en);
   CHECK(fa.convert({2024, 3, 20}, greg) == Date{1403, 1, 1});
