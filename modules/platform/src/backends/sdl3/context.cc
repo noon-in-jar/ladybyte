@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <expected>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -72,11 +73,19 @@ namespace ladybyte::platform::sdl3 {
       return std::unexpected(Error{ErrorCode::WindowCreationFailed, SDL_GetError()});
     }
 
+    // Cocoa can send a visibility callback from addChildWindow before SDL has
+    // installed its native window data. Attach modal dialogs after creation.
+    const char* driver = SDL_GetCurrentVideoDriver();
+    const bool deferModal =
+      descriptor.modal && !utility && driver && std::string_view(driver) == "cocoa";
+
     const bool configured =
       SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, descriptor.title.c_str())
       && SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, descriptor.width)
       && SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, descriptor.height)
-      && SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, !descriptor.visible)
+      && SDL_SetBooleanProperty(props,
+        SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN,
+        deferModal || !descriptor.visible)
       && SDL_SetBooleanProperty(props,
         SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN,
         descriptor.resizeable)
@@ -88,8 +97,10 @@ namespace ladybyte::platform::sdl3 {
         descriptor.highPixelDensity)
       && SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_UTILITY_BOOLEAN, utility)
       && SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_MENU_BOOLEAN, popup)
-      && SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_MODAL_BOOLEAN, descriptor.modal)
-      && (!parent
+      && SDL_SetBooleanProperty(props,
+        SDL_PROP_WINDOW_CREATE_MODAL_BOOLEAN,
+        descriptor.modal && !deferModal)
+      && (!parent || deferModal
         || SDL_SetPointerProperty(props,
           SDL_PROP_WINDOW_CREATE_PARENT_POINTER,
           parent->nativeHandle()));
@@ -99,6 +110,15 @@ namespace ladybyte::platform::sdl3 {
     SDL_DestroyProperties(props);
     if (!handle) {
       return std::unexpected(Error{ErrorCode::WindowCreationFailed, SDL_GetError()});
+    }
+
+    if (deferModal) {
+      if (!SDL_SetWindowParent(handle.get(), parent->nativeHandle())
+        || (!descriptor.visible && !SDL_HideWindow(handle.get()))
+        || !SDL_SetWindowModal(handle.get(), true)
+        || (descriptor.visible && !SDL_ShowWindow(handle.get()))) {
+        return std::unexpected(Error{ErrorCode::WindowCreationFailed, SDL_GetError()});
+      }
     }
 
     const WindowId id{SDL_GetWindowID(handle.get())};

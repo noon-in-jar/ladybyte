@@ -52,6 +52,36 @@ namespace ladybyte::platform {
     }
   }  // namespace
 
+  TEST_CASE_METHOD(DesktopFixture, "Open and reopen a modal child", "[visual][modal]") {
+    auto& context = *manager.getContext();
+    auto parent = context.createWindow(WindowDescriptor{});
+    REQUIRE(parent.has_value());
+    auto* owner = SDL_GetWindowFromID(static_cast<SDL_WindowID>(parent->value));
+    REQUIRE(owner);
+    SDL_PumpEvents();
+
+    WindowDescriptor dialog;
+    dialog.parent = *parent;
+    dialog.modal = true;
+    dialog.resizeable = false;
+    dialog.width = 420;
+    dialog.height = 400;
+    for (bool visible : {true, false}) {
+      dialog.visible = visible;
+      auto child = context.createWindow(dialog);
+      if (!child) {
+        FAIL(child.error().message);
+      }
+      auto* native = SDL_GetWindowFromID(static_cast<SDL_WindowID>(child->value));
+      REQUIRE(native);
+      CHECK(SDL_GetWindowParent(native) == owner);
+      CHECK((SDL_GetWindowFlags(native) & SDL_WINDOW_MODAL) != 0);
+      CHECK(((SDL_GetWindowFlags(native) & SDL_WINDOW_HIDDEN) == 0) == visible);
+      REQUIRE(context.destroyWindow(*child).has_value());
+      REQUIRE(context.getWindow(*parent));
+    }
+  }
+
   TEST_CASE_METHOD(DesktopFixture, "Window changes from small blue to wide green", "[visual]") {
     auto& context = *manager.getContext();
     WindowDescriptor descriptor;
