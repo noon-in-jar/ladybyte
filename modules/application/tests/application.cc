@@ -625,3 +625,33 @@ TEST_CASE("Shutdown discards concurrent work and rejects submissions until reini
   loop.post([&] { app.requestQuit(); });
   REQUIRE(app.run());
 }
+
+TEST_CASE("Host consumes transition frame requests and goes idle after completion") {
+  using namespace std::chrono_literals;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto created = app.createWindow();
+  REQUIRE(created);
+  auto& host = **created;
+  auto& tree = host.ui();
+  using Time = ui::Context::AnimationClock::time_point;
+  // Advance beyond real host timestamps to control presentation without waiting.
+  auto start = ui::Context::AnimationClock::now() + 24h;
+  tree.advanceAnimations(start);
+  auto& panel = tree.createElement<ui::Panel>();
+  tree.setStyleSheet("panel{transition-duration:1s;transition-timing-function:linear}");
+  panel.setBackground({0, 0, 0});
+  REQUIRE(host.renderIfNeeded().value());
+  panel.setBackground({200, 0, 0});
+  REQUIRE(host.renderIfNeeded().value());
+  CHECK_FALSE(host.renderIfNeeded().value());
+  CHECK(tree.animationDeadline() == start + 16ms);
+  tree.advanceAnimations(start + 500ms);
+  CHECK(host.renderIfNeeded().value());
+  CHECK(panel.style().background.red == 100);
+  tree.advanceAnimations(start + 1s);
+  CHECK(host.renderIfNeeded().value());
+  CHECK(panel.style().background.red == 200);
+  CHECK(tree.animationDeadline() == Time::max());
+  CHECK_FALSE(host.renderIfNeeded().value());
+}

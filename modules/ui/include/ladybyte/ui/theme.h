@@ -1,8 +1,10 @@
 #pragma once
+#include <ladybyte/animation.h>
 #include <ladybyte/graphics/canvas.h>
 #include <ladybyte/ui/export.h>
 #include <ladybyte/ui/layout.h>
 
+#include <array>
 #include <optional>
 
 namespace ladybyte::ui {
@@ -40,6 +42,38 @@ namespace ladybyte::ui {
       bool focusVisible{}, focusWithin{};
   };
 
+  /// One transition configuration shared by the selected properties.
+  struct Transition {
+      std::string property = "all";
+      animation::Seconds duration{}, delay{};
+      animation::Easing timing = animation::Easing::ease();
+  };
+
+  enum class BorderStyle {
+    None,
+    Hidden,
+    Solid,
+    Dashed,
+    Dotted
+  };
+
+  namespace detail {
+    struct Line {
+        std::optional<float> width;
+        std::optional<BorderStyle> style;
+        std::optional<Color> color;
+        bool currentColor{};
+    };
+
+    struct Frame {
+        // Clockwise from top for sides and top left for corners.
+        std::array<Line, 4> sides{};
+        std::array<std::optional<float>, 4> corners{};
+        Line outline{};
+        std::optional<float> offset;
+    };
+  }  // namespace detail
+
   /// Resolved colors, border geometry, padding and font.
   struct Style {
       Color background{0, 0, 0, 0}, foreground{32, 39, 52}, border{175, 182, 196};
@@ -52,6 +86,8 @@ namespace ladybyte::ui {
       std::optional<float> gap{};
       Color placeholder{116, 121, 130};
       graphics::ImageResource backgroundImage{};
+      Transition transition{};
+      detail::Frame frame{};
   };
 
   /// Base styles and interaction colors for one tree.

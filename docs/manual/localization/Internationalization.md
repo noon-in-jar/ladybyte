@@ -23,7 +23,8 @@ recent number and message formatter keyed by canonical locale and precision
 or pattern. Other formatters and mutable calendars are local to the call.
 Keep the ICU default time zone stable while using cached message date formats.
 
-`Locale("fa-IR-u-ca-persian-nu-latn")` parses a BCP 47 tag. Read `tag()`,
+Construct a [Locale](api:i18n::Locale) from a BCP 47 tag with
+`Locale("fa-IR-u-ca-persian-nu-latn")`. Read `tag()`,
 `language()`, `region()`, `variant()`, `script()` and `rtl()`. Use
 `displayName(in)` for a language picker. `system()` snapshots the ICU default,
 which can differ from a platform application's preferred languages.

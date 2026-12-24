@@ -178,7 +178,7 @@ TEST_CASE("Typed focus events serialize requests and protect borrowed endpoints"
   CHECK(c.focusManager().focused());
 }
 
-TEST_CASE("Pointer and keyboard focus resolve dynamic CSS without layout for colors") {
+TEST_CASE("Pointer and keyboard focus invalidate layout for CSS border geometry") {
   Context c;
   c.resize({200, 100});
   c.setStyleSheet("button:focus {color: #010203} #save:focus-visible {border-width: 4px} "
@@ -195,7 +195,7 @@ TEST_CASE("Pointer and keyboard focus resolve dynamic CSS without layout for col
   CHECK(c.focusManager().focusNext());
   CHECK(a.state().focusVisible);
   CHECK(a.style().borderWidth == 4);
-  CHECK_FALSE(c.needsLayout());
+  CHECK(c.needsLayout());
   c.setStyleSheet(":focus {padding: 20px}");
   c.layout();
   a.clearFocus();

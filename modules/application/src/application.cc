@@ -166,6 +166,7 @@ namespace ladybyte::application {
   }
 
   core::Result<bool, std::string> WindowUiHost::renderIfNeeded() {
+    ui_.advanceAnimations(std::chrono::steady_clock::now());
     ui_.update();
     auto* field = dynamic_cast<ui::TextInput*>(ui_.focusManager().focused());
     bool wantsText = field && field->editable();
@@ -440,6 +441,9 @@ namespace ladybyte::application {
       }
     });
     while (!quitRequested_) {
+      for (auto& host : hosts_) {
+        host->ui().advanceAnimations(Clock::now());
+      }
       context.pollEvents();
       if (quitRequested_ || hosts_.empty()) {
         break;
@@ -506,7 +510,13 @@ namespace ladybyte::application {
         continue;
       }
       // Peek without consuming the next event. Context owns queue dispatch.
-      loop_.wait(std::chrono::ceil<std::chrono::milliseconds>(gamepad.deadline() - Clock::now()));
+      auto deadline = gamepad.deadline();
+      for (auto& host : hosts_) {
+        if (context.getWindow(host->id())->isVisible()) {
+          deadline = std::min(deadline, host->ui().animationDeadline());
+        }
+      }
+      loop_.wait(std::chrono::ceil<std::chrono::milliseconds>(deadline - Clock::now()));
     }
     return {};
   }

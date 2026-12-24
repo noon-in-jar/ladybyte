@@ -4,6 +4,119 @@
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
 
+TEST_CASE("CSS border components cascade, reset and reject invalid input atomically", "[border]") {
+  ui::Element box;
+  box.setCss("border: 1px solid red");
+  auto expected = box.style();
+  CHECK(expected.borderWidth == 1);
+  CHECK(expected.border == graphics::Color{255, 0, 0});
+  for (auto css : {"border-width:1px; border-style:solid; border-color:red",
+         "border:red solid 1px",
+         "border:solid 1px red"}) {
+    box.setCss(css);
+    CHECK(box.style().border == expected.border);
+    CHECK(box.style().borderWidth == expected.borderWidth);
+  }
+  box.setCss("border: 7px dashed blue; border:solid; color:red");
+  CHECK(box.style().borderWidth == 3);
+  CHECK(box.style().border == expected.border);
+  box.setCss("border: 2px solid red; border: 4px blue");
+  CHECK(box.style().borderWidth == 0);
+  box.setCss("border: none; border-top-style:solid; border-top-width:5px");
+  CHECK(box.style().borderWidth == 5);
+  for (auto css : {"border: red blue",
+         "border:1px 2px",
+         "border-style:solid none dashed dotted solid",
+         "border-top:solid dashed",
+         "border-left-width:-1px",
+         "border-top-left-radius:1px 2px",
+         "border:double",
+         "border-image:none",
+         "outline-style:hidden",
+         "outline-offset:1px 2px"}) {
+    CHECK_THROWS_AS(box.setCss(css), std::invalid_argument);
+    CHECK(box.style().borderWidth == 5);
+  }
+}
+
+TEST_CASE("CSS sides size the content clip and record individual paints", "[border]") {
+  ui::Panel panel;
+  panel.setCss("background:transparent; padding:2px; border-width:1px 2px 3px 4px;"
+               "border-color:red blue; border-style:solid dashed dotted hidden; border-left:5px "
+               "solid red; border-left-style:none");
+  panel.arrange({0, 0, 40, 30});
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  panel.paint(canvas);
+  std::vector<graphics::Paint> paints;
+  graphics::ClipRect clip{};
+  for (auto& command : list.commands()) {
+    if (auto p = std::get_if<graphics::DrawPath>(&command)) {
+      paints.push_back(p->paint);
+    }
+    if (auto c = std::get_if<graphics::ClipRect>(&command)) {
+      clip = *c;
+    }
+  }
+  REQUIRE(paints.size() == 3);
+  CHECK(paints[0].color == graphics::Color{255, 0, 0});
+  CHECK(paints[1].color == graphics::Color{0, 0, 255});
+  CHECK(paints[1].dashes == std::vector<double>{6, 6});
+  CHECK(paints[2].cap == graphics::Cap::Round);
+  CHECK(paints[2].strokeWidth == 3);
+  CHECK(clip.rect.x == 2);
+  CHECK(clip.rect.y == 3);
+  CHECK(clip.rect.width == 34);
+  CHECK(clip.rect.height == 22);
+}
+
+TEST_CASE("CSS corners normalize together and suppressed borders emit no paint", "[border]") {
+  ui::Element box;
+  box.arrange({0, 0, 40, 20});
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  box.setCss(
+    "background:red; border-radius:40px 20px 0; border-bottom-left-radius:0; border-style:hidden");
+  box.paint(canvas);
+  REQUIRE(list.commands().size() == 1);
+  auto& path = std::get<graphics::DrawPath>(list.commands()[0]).path;
+  REQUIRE(path.segments.size() > 3);
+  CHECK(path.segments[1].end.x == 20);
+  CHECK(path.segments[2].end.x == 30);
+  for (auto css : {"border:0 solid red", "border:5px hidden", "border:none"}) {
+    list.clear();
+    box.setCss(css);
+    box.paint(canvas);
+    CHECK(list.empty());
+  }
+  box.setCss("border-width:2px; border-color:red; border-radius:4px");
+  box.paint(canvas);
+  REQUIRE(list.commands().size() == 1);
+  auto& rect = std::get<graphics::DrawRect>(list.commands()[0]);
+  CHECK(rect.rect.x == 1);
+  CHECK(rect.radius == 4);
+  CHECK(rect.paint.strokeWidth == 2);
+}
+
+TEST_CASE("Focus outlines respect offset without invalidating layout", "[border]") {
+  ui::Context ctx;
+  ctx.resize({100, 50});
+  ctx.setStyleSheet("button {border:none; background:transparent} button:focus-visible {outline: "
+                    "blue dashed 2px; outline-offset:3px}");
+  auto& box = ctx.createElement<ui::Button>("");
+  ctx.layout();
+  REQUIRE(ctx.focusManager().focusNext());
+  CHECK_FALSE(ctx.needsLayout());
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  box.paint(canvas);
+  REQUIRE(list.commands().size() == 1);
+  auto& outline = std::get<graphics::DrawRect>(list.commands()[0]);
+  CHECK(outline.rect.x == box.bounds().x - 4);
+  CHECK(outline.paint.color == graphics::Color{0, 0, 255});
+  CHECK_FALSE(outline.paint.dashes.empty());
+}
+
 TEST_CASE("Layout preserves visual runs, clusters and UTF-8 line breaking") {
   text::TextLayoutEngine engine;
   auto layout = engine.layout("ABC سلام");

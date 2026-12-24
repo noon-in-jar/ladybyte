@@ -1,5 +1,6 @@
 #include <ladybyte/graphics.h>
 #include <ladybyte/platform.h>
+#include <ladybyte/ui.h>
 
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
@@ -64,6 +65,38 @@ namespace ladybyte::graphics {
     checkPixel(8, 9, blue);
     checkPixel(0, 10, blue);
     REQUIRE(surface.present().has_value());
+  }
+
+  TEST_CASE_METHOD(WindowFixture,
+    "CSS borders render inside the box and outline outside",
+    "[border]") {
+    Surface surface(*manager.getContext()->getWindow(id));
+    REQUIRE(surface.clear({255, 255, 255}).has_value());
+    ui::Element box;
+    box.setCss("background:black; border:4px solid red; border-left:6px solid blue;"
+               "border-bottom-style:hidden; border-top-left-radius:16px; outline:2px solid green; "
+               "outline-offset:2px");
+    box.arrange({10, 10, 40, 28});
+    DisplayList list;
+    Canvas canvas(list);
+    box.paint(canvas);
+    REQUIRE(CairoRenderer{}.render(list, surface, 1).has_value());
+    checkPixel(30, 11, {255, 0, 0});
+    checkPixel(12, 24, {0, 0, 255});
+    checkPixel(30, 36, {0, 0, 0});
+    checkPixel(30, 7, {0, 128, 0});
+    checkPixel(30, 9, {255, 255, 255});
+    checkPixel(10, 10, {255, 255, 255});
+
+    list.clear();
+    REQUIRE(surface.clear({255, 255, 255}).has_value());
+    box.setCss("border-top:4px dashed red; border-bottom:4px dotted blue");
+    box.paint(canvas);
+    REQUIRE(CairoRenderer{}.render(list, surface, 1).has_value());
+    checkPixel(14, 11, {255, 0, 0});
+    checkPixel(26, 11, {255, 255, 255});
+    checkPixel(42, 36, {0, 0, 255});
+    checkPixel(38, 36, {255, 255, 255});
   }
 
   TEST_CASE_METHOD(WindowFixture, "Surface reacquires pixels after resize") {

@@ -43,6 +43,15 @@ namespace ladybyte::ui {
       if (value == "transparent") {
         return {0, 0, 0, 0};
       }
+      if (value == "red") {
+        return {255, 0, 0};
+      }
+      if (value == "blue") {
+        return {0, 0, 255};
+      }
+      if (value == "green") {
+        return {0, 128, 0};
+      }
       if (value == "black") {
         return {0, 0, 0};
       }
@@ -74,6 +83,184 @@ namespace ladybyte::ui {
       return result;
     }
 
+    using detail::Line;
+
+    std::optional<BorderStyle> lineStyle(std::string_view word) {
+      if (word == "none") {
+        return BorderStyle::None;
+      }
+      if (word == "hidden") {
+        return BorderStyle::Hidden;
+      }
+      if (word == "solid") {
+        return BorderStyle::Solid;
+      }
+      if (word == "dashed") {
+        return BorderStyle::Dashed;
+      }
+      if (word == "dotted") {
+        return BorderStyle::Dotted;
+      }
+      return {};
+    }
+
+    float lineWidth(std::string_view word) {
+      if (word == "thin") {
+        return 1;
+      }
+      if (word == "medium") {
+        return 3;
+      }
+      if (word == "thick") {
+        return 5;
+      }
+      return length(word);
+    }
+
+    void mergeLine(Line& dest, const Line& src) {
+      if (src.width) {
+        dest.width = src.width;
+      }
+      if (src.style) {
+        dest.style = src.style;
+      }
+      if (src.color || src.currentColor) {
+        dest.color = src.color;
+        dest.currentColor = src.currentColor;
+      }
+    }
+
+    Line parseLine(std::string_view property, std::span<const std::string> words) {
+      Line line;
+      for (const auto& word : words) {
+        auto style = lineStyle(word);
+        bool width = word == "thin" || word == "medium" || word == "thick" || word == "0"
+          || word.ends_with("px");
+        if ((property.empty() || property == "style") && style && !line.style) {
+          line.style = *style;
+        } else if ((property.empty() || property == "width") && width && !line.width) {
+          line.width = lineWidth(word);
+        } else if ((property.empty() || property == "color") && !line.color && !line.currentColor) {
+          if (word == "currentcolor") {
+            line.currentColor = true;
+          } else {
+            line.color = color(word);
+          }
+        } else {
+          throw std::invalid_argument("Invalid or repeated line component");
+        }
+      }
+      if (property.empty()) {
+        if (!line.width) {
+          line.width = 3.f;
+        }
+        if (!line.style) {
+          line.style = BorderStyle::None;
+        }
+        if (!line.color) {
+          line.currentColor = true;
+        }
+      }
+      return line;
+    }
+
+    void frameDeclaration(detail::Frame& frame, std::string_view key, const std::string& value) {
+      std::istringstream input(value);
+      std::vector<std::string> words;
+      for (std::string word; input >> word;) {
+        for (char& c : word) {
+          if (c >= 'A' && c <= 'Z') {
+            c += 'a' - 'A';
+          }
+        }
+        words.push_back(word);
+      }
+      if (words.empty() || words.size() > 4) {
+        throw std::invalid_argument("Invalid frame value count");
+      }
+      if (key == "outline-offset") {
+        std::string_view v = words.front();
+        if (words.size() != 1 || v.starts_with("--")) {
+          throw std::invalid_argument("Invalid outline offset");
+        }
+        frame.offset = v.starts_with('-') ? -length(v.substr(1)) : length(v);
+        return;
+      }
+      if (key == "outline" || key == "outline-width" || key == "outline-style"
+        || key == "outline-color") {
+        auto line = parseLine(key == "outline" ? std::string_view{} : key.substr(8), words);
+        if (line.style == BorderStyle::Hidden) {
+          throw std::invalid_argument("Invalid outline style");
+        }
+        mergeLine(frame.outline, line);
+        return;
+      }
+      if (key == "border") {
+        frame.sides.fill(parseLine({}, words));
+        return;
+      }
+      if (!key.starts_with("border-")) {
+        throw std::invalid_argument("Unknown frame property");
+      }
+      key.remove_prefix(7);
+      constexpr std::string_view corners[] = {"top-left-radius",
+        "top-right-radius",
+        "bottom-right-radius",
+        "bottom-left-radius"};
+      constexpr std::string_view sides[] = {"top", "right", "bottom", "left"};
+      for (size_t i = 0; i < 4; ++i) {
+        if (key == corners[i] && words.size() == 1) {
+          frame.corners[i] = length(words.front());
+          return;
+        }
+        if (key == sides[i]) {
+          frame.sides[i] = parseLine({}, words);
+          return;
+        }
+        if (key.starts_with(sides[i]) && key.substr(sides[i].size()).starts_with('-')) {
+          auto property = key.substr(sides[i].size() + 1);
+          if (property == "width" || property == "style" || property == "color") {
+            mergeLine(frame.sides[i], parseLine(property, words));
+            return;
+          }
+        }
+      }
+      if (key != "radius" && key != "width" && key != "style" && key != "color") {
+        throw std::invalid_argument("Unknown border property");
+      }
+      for (size_t i = 0; i < 4; ++i) {
+        auto index = i < words.size() ? i : i % 2;
+        if (words.size() == 1) {
+          index = 0;
+        }
+        if (key == "radius") {
+          frame.corners[i] = length(words[index]);
+        } else {
+          mergeLine(frame.sides[i], parseLine(key, {&words[index], 1}));
+        }
+      }
+    }
+
+    animation::Seconds timeValue(std::string_view value, bool duration) {
+      auto tokens = css::lex(value);
+      if (tokens && tokens->size() == 2 && tokens->front().kind == css::TokenKind::Dimension
+        && value.ends_with("s")) {
+        bool ms = value.ends_with("ms");
+        value.remove_suffix(ms ? 2 : 1);
+        if (value.starts_with('+')) {
+          value.remove_prefix(1);
+        }
+        double n{};
+        auto end = value.data() + value.size();
+        auto [p, ec] = std::from_chars(value.data(), end, n);
+        if (ec == std::errc{} && p == end && std::isfinite(n) && (!duration || n >= 0)) {
+          return animation::Seconds(ms ? n / 1000 : n);
+        }
+      }
+      throw std::invalid_argument(
+        duration ? "Expected nonnegative duration in s or ms" : "Expected delay in s or ms");
+    }
+
     void applyDeclarations(detail::CssStyle& style,
       const css::Node& rule,
       const Context::ImageLookup& images = {}) {
@@ -83,7 +270,42 @@ namespace ladybyte::ui {
         }
         const auto& key = declaration.name;
         const auto& value = declaration.value;
-        if (key == "background-image" && images) {
+        if (key == "transition-property") {
+          constexpr std::string_view properties[] = {"all",
+            "none",
+            "color",
+            "background",
+            "background-color",
+            "placeholder-color",
+            "border-color",
+            "border-width",
+            "border-radius",
+            "width",
+            "height",
+            "gap",
+            "padding",
+            "margin",
+            "font-size",
+            "font-weight",
+            "font-style",
+            "font-family",
+            "overflow",
+            "background-image"};
+          if (!std::ranges::contains(properties, value)) {
+            throw std::invalid_argument("Unknown transition property");
+          }
+          style.property = value == "background" ? "background-color" : value;
+        } else if (key == "transition-duration") {
+          style.duration = timeValue(value, true);
+        } else if (key == "transition-delay") {
+          style.delay = timeValue(value, false);
+        } else if (key == "transition-timing-function") {
+          auto curve = css::parseTimingFunction(declaration);
+          if (!curve) {
+            throw std::invalid_argument(curve.error().message);
+          }
+          style.timing = *curve;
+        } else if (key == "background-image" && images) {
           style.backgroundImage = images(value);
         } else if (key == "font-family") {
           style.family = value;
@@ -93,12 +315,8 @@ namespace ladybyte::ui {
           style.placeholder = color(value);
         } else if (key == "background-color" || key == "background") {
           style.background = color(value);
-        } else if (key == "border-color") {
-          style.border = color(value);
-        } else if (key == "border-radius") {
-          style.radius = length(value);
-        } else if (key == "border-width") {
-          style.borderWidth = length(value);
+        } else if (key.starts_with("border") || key.starts_with("outline")) {
+          frameDeclaration(style.frame, key, value);
         } else if (key == "gap") {
           style.gap = length(value);
         } else if (key == "padding") {
@@ -129,6 +347,18 @@ namespace ladybyte::ui {
   }  // namespace
 
   void detail::CssStyle::apply(Style& s) const {
+    if (property) {
+      s.transition.property = *property;
+    }
+    if (duration) {
+      s.transition.duration = *duration;
+    }
+    if (delay) {
+      s.transition.delay = *delay;
+    }
+    if (timing) {
+      s.transition.timing = *timing;
+    }
     if (placeholder) {
       s.placeholder = *placeholder;
     }
@@ -138,14 +368,15 @@ namespace ladybyte::ui {
     if (background) {
       s.background = *background;
     }
-    if (border) {
-      s.border = *border;
+    for (size_t i = 0; i < 4; ++i) {
+      mergeLine(s.frame.sides[i], frame.sides[i]);
+      if (frame.corners[i]) {
+        s.frame.corners[i] = frame.corners[i];
+      }
     }
-    if (radius) {
-      s.radius = *radius;
-    }
-    if (borderWidth) {
-      s.borderWidth = *borderWidth;
+    mergeLine(s.frame.outline, frame.outline);
+    if (frame.offset) {
+      s.frame.offset = frame.offset;
     }
     if (gap) {
       s.gap = *gap;
@@ -603,7 +834,10 @@ namespace ladybyte::ui {
         auto& s = rule.style;
         if (rule.pseudo.starts_with(":focus")
           && (s.padding || s.margin || s.width || s.height || s.gap || s.scrollable || s.fontSize
-            || s.bold || s.italic || s.family)) {
+            || s.bold || s.italic || s.family
+            || std::ranges::any_of(s.frame.sides, [](const Line& line) {
+                 return line.width || line.style;
+               }))) {
           return true;
         }
       }
