@@ -116,6 +116,9 @@ namespace ladybyte::ui {
     if (background_) {
       s.background = *background_;
     }
+    if (context_) {
+      animate(s);
+    }
     return s;
   }
 
@@ -139,6 +142,7 @@ namespace ladybyte::ui {
 
   void Element::attach(Context* c) {
     if (context_ != c) {
+      transitions_.reset();
       image_.reset();
       imageRevision_ = 0;
       scoped_.clear();

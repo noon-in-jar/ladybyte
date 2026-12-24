@@ -40,6 +40,7 @@ add_library(ladybyte-ui
     src/router.cc
     src/context.cc
     src/style.cc
+    src/transitions.cc
     src/overlay.cc
     src/menu/menu_bar.cpp
     src/menu/menu.cpp
@@ -122,10 +123,10 @@ target_include_directories(ladybyte-ui PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing PRIVATE ladybyte::css)
+target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing ladybyte::animation PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
-    add_executable(ladybyte-ui-tests tests/ui.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
+    add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

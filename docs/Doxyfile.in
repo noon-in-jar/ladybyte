@@ -2,7 +2,7 @@ PROJECT_NAME = Ladybyte
 OUTPUT_DIRECTORY = static
 HTML_OUTPUT = api
 GENERATE_TAGFILE = "@CMAKE_CURRENT_BINARY_DIR@/ladybyte.tag"
-INPUT = ../modules/core/include ../modules/platform/include ../modules/application/include \
+INPUT = ../modules/animation/include ../modules/core/include ../modules/platform/include ../modules/application/include \
         ../modules/css/include ../modules/text/include ../modules/graphics/include ../modules/ui/include
 RECURSIVE = YES
 INPUT += ../modules/resources/include ../modules/assets/include
@@ -15,7 +15,7 @@ EXTRACT_ALL = YES
 ENABLE_PREPROCESSING = YES
 MACRO_EXPANSION = YES
 EXPAND_ONLY_PREDEF = YES
-PREDEFINED = LB_I18N_API= LB_L10N_API= LB_RESOURCES_API= LB_APPLICATION_API= LB_CORE_API= LB_CSS_API= LB_GRAPHICS_API= LB_PLATFORM_API= LB_TEXT_API= LB_UI_API=
+PREDEFINED = LB_ANIMATION_API= LB_I18N_API= LB_L10N_API= LB_RESOURCES_API= LB_APPLICATION_API= LB_CORE_API= LB_CSS_API= LB_GRAPHICS_API= LB_PLATFORM_API= LB_TEXT_API= LB_UI_API=
 STRIP_FROM_PATH = ../modules/
 GENERATE_LATEX = NO
 GENERATE_TREEVIEW = YES

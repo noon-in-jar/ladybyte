@@ -67,6 +67,71 @@ default. Both auto and scroll enable [scrolling](Element.md).
 
 [API Reference · ui::Style](api:ui::Style)
 
+## Style transitions
+
+Use the same curve directly and through a stylesheet. This example samples a
+standalone tree at a controlled time. Application windows advance automatically.
+
+```cpp
+#include <ladybyte/animation.h>
+#include <ladybyte/ui.h>
+#include <cassert>
+
+int main() {
+  using namespace ladybyte;
+  using namespace std::chrono_literals;
+  auto curve = animation::Easing::easeInOut();
+  auto weight = curve(animation::progress(150ms, 300ms));
+  auto radius = animation::interpolate(0, 12, weight);
+
+  ui::Context tree;
+  tree.setStyleSheet(R"(
+    panel { border-radius: 0; transition-property: border-radius;
+            transition-duration: 300ms; transition-timing-function: ease-in-out; }
+  )");
+  auto& panel = tree.createElement<ui::Panel>();
+  auto start = ui::Context::AnimationClock::time_point{};
+  tree.advanceAnimations(start);
+  auto initial = panel.style();
+  assert(initial.radius == 0);
+  panel.setCss("border-radius: 12px");
+  auto first = panel.style();
+  assert(first.radius == 0);
+  tree.advanceAnimations(start + 150ms);
+  auto middle = panel.style();
+  assert(middle.radius == radius);
+}
+```
+
+Set one `transition-property` (default `all`, or `none`), a nonnegative
+`transition-duration` (default zero), a signed `transition-delay` (default
+zero) and a [transition-timing-function](../css/Stylesheet.md) (default
+`ease`). Use lowercase s or ms units. Lists and shorthand are deferred.
+
+The first resolved style with transitions enabled establishes a baseline.
+On subsequent resolutions, including explicit setter overrides, each changed
+property starts from its current sample. Changes between reads coalesce.
+An unchanged target keeps its original timing. Positive delay holds the
+start value. Negative delay starts partway through. Completion gives the
+exact target. Setting duration to zero, selecting none or excluding a property
+snaps to the target on resolution. Detaching drops local transition state.
+
+- Color, background (background-color), placeholder-color and border-color
+  use straight RGBA channel interpolation, rounded and saturated to bytes.
+  Border-radius and border-width also request paint only.
+- Width, height, padding, margin, gap and font-size request layout and paint.
+  Lengths stay nonnegative and font size stays positive. Optional lengths
+  interpolate only when both values are specified.
+- Other changes, including font family, weight, style, images and overflow,
+  apply immediately. Navigation hooks remain synchronous.
+
+For custom hosts, call `advanceAnimations` on the UI thread before style
+resolution, paint when dirty, then include `animationDeadline()` in the
+next wait. Times use steady_clock, initially at its epoch. Earlier timestamps
+are ignored. A due request is consumed and renewed by the next style sample.
+Active frames target 16 ms intervals. Idle trees return time_point::max().
+Only visible windows contribute deadlines to Application.
+
 ## Resource stylesheets
 
 See [external styles](ExternalStyles.md) for imports, attachment order,

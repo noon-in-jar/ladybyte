@@ -74,6 +74,26 @@ namespace ladybyte::ui {
       return result;
     }
 
+    animation::Seconds timeValue(std::string_view value, bool duration) {
+      auto tokens = css::lex(value);
+      if (tokens && tokens->size() == 2 && tokens->front().kind == css::TokenKind::Dimension
+        && value.ends_with("s")) {
+        bool ms = value.ends_with("ms");
+        value.remove_suffix(ms ? 2 : 1);
+        if (value.starts_with('+')) {
+          value.remove_prefix(1);
+        }
+        double n{};
+        auto end = value.data() + value.size();
+        auto [p, ec] = std::from_chars(value.data(), end, n);
+        if (ec == std::errc{} && p == end && std::isfinite(n) && (!duration || n >= 0)) {
+          return animation::Seconds(ms ? n / 1000 : n);
+        }
+      }
+      throw std::invalid_argument(
+        duration ? "Expected nonnegative duration in s or ms" : "Expected delay in s or ms");
+    }
+
     void applyDeclarations(detail::CssStyle& style,
       const css::Node& rule,
       const Context::ImageLookup& images = {}) {
@@ -83,7 +103,42 @@ namespace ladybyte::ui {
         }
         const auto& key = declaration.name;
         const auto& value = declaration.value;
-        if (key == "background-image" && images) {
+        if (key == "transition-property") {
+          constexpr std::string_view properties[] = {"all",
+            "none",
+            "color",
+            "background",
+            "background-color",
+            "placeholder-color",
+            "border-color",
+            "border-width",
+            "border-radius",
+            "width",
+            "height",
+            "gap",
+            "padding",
+            "margin",
+            "font-size",
+            "font-weight",
+            "font-style",
+            "font-family",
+            "overflow",
+            "background-image"};
+          if (!std::ranges::contains(properties, value)) {
+            throw std::invalid_argument("Unknown transition property");
+          }
+          style.property = value == "background" ? "background-color" : value;
+        } else if (key == "transition-duration") {
+          style.duration = timeValue(value, true);
+        } else if (key == "transition-delay") {
+          style.delay = timeValue(value, false);
+        } else if (key == "transition-timing-function") {
+          auto curve = css::parseTimingFunction(declaration);
+          if (!curve) {
+            throw std::invalid_argument(curve.error().message);
+          }
+          style.timing = *curve;
+        } else if (key == "background-image" && images) {
           style.backgroundImage = images(value);
         } else if (key == "font-family") {
           style.family = value;
@@ -129,6 +184,18 @@ namespace ladybyte::ui {
   }  // namespace
 
   void detail::CssStyle::apply(Style& s) const {
+    if (property) {
+      s.transition.property = *property;
+    }
+    if (duration) {
+      s.transition.duration = *duration;
+    }
+    if (delay) {
+      s.transition.delay = *delay;
+    }
+    if (timing) {
+      s.transition.timing = *timing;
+    }
     if (placeholder) {
       s.placeholder = *placeholder;
     }

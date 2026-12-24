@@ -125,3 +125,45 @@ TEST_CASE("CSS escapes decode before virtual path validation") {
   CHECK(parseUrl(node, R"(url('app://images/a\ b.png'))") == "app://images/a b.png");
   CHECK_FALSE(parse("@import url(theme.css) screen;"));
 }
+
+TEST_CASE("Timing functions consume owned CSS declaration values") {
+  auto timing = [](std::string value) {
+    auto sheet = ladybyte::css::parse("a{transition-timing-function:" + value + "}");
+    REQUIRE(sheet);
+    return ladybyte::css::parseTimingFunction(sheet->rules.front().children.front());
+  };
+  for (auto name : {"linear",
+         "ease",
+         "ease-in",
+         "ease-out",
+         "ease-in-out",
+         "step-start",
+         "step-end",
+         "steps(1)",
+         "steps(2,end)",
+         "steps(2,jump-end)",
+         "steps(2,jump-none)",
+         "steps(2,jump-both)"}) {
+    CHECK(timing(name));
+  }
+  CHECK(timing("steps(+2, START)").value()(0) == .5);
+  CHECK(timing("steps(2, jump-start)").value()(0) == .5);
+  CHECK(timing("cubic-bezier(0, -2, 1, 3)").value()(.9) > 1);
+  for (auto bad : {"linear()",
+         "ease extra",
+         "steps (2)",
+         "steps(1.0)",
+         "steps(1,jump-none)",
+         "steps(0)",
+         "steps(1,other)",
+         "steps(2,)",
+         "steps(2 end)",
+         "cubic-bezier(0,0,1)",
+         "cubic-bezier(0,0,2,1)",
+         "cubic-bezier(0px,0,1,1)"}) {
+    auto result = timing(bad);
+    REQUIRE_FALSE(result);
+    CHECK_FALSE(result.error().message.empty());
+    CHECK(result.error().range.begin.offset == 2);
+  }
+}

@@ -66,6 +66,8 @@ namespace {
       && std::ranges::equal(current->read(UINT64_MAX), value)) {
       return;
     }
+    // Windows requires readers to close before replacing the file.
+    current.reset();
     out.write(key, value);
   }
 
@@ -461,6 +463,8 @@ namespace {
       bool unchanged =
         previous && current && std::ranges::equal(previous->read(), bytes(signature()));
       if (!unchanged) {
+        current.reset();
+        previous.reset();
         archive = pack(inputs);
         save(out, p.file, archive);
         save(out, stamp, bytes(signature()));

@@ -242,6 +242,8 @@ namespace ladybyte::ui {
       std::string id_;
       std::vector<std::string> classes_;
       detail::CssStyle css_;
+      mutable std::shared_ptr<detail::Transitions> transitions_;
+      void animate(Style&) const;
       std::map<std::string,std::string> variables_;
       std::shared_ptr<css::Node> inlineImage_;
       mutable graphics::ImageResource image_;

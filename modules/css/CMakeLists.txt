@@ -15,9 +15,14 @@ if(PROJECT_IS_TOP_LEVEL)
     endif()
 endif()
 
-add_library(ladybyte-css src/lexer.cc src/parser.cc src/scss.cc)
+if(NOT TARGET ladybyte::animation)
+    add_subdirectory(../animation "${CMAKE_CURRENT_BINARY_DIR}/animation")
+endif()
+
+add_library(ladybyte-css src/timing.cc src/lexer.cc src/parser.cc src/scss.cc)
 add_library(ladybyte::css ALIAS ladybyte-css)
 
+target_link_libraries(ladybyte-css PUBLIC ladybyte::animation)
 target_sources(ladybyte-css PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include

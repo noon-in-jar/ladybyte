@@ -42,6 +42,27 @@ The parser checks structural syntax, including balanced delimiters and
 quoted strings. It keeps selectors and values as text, without checking
 property grammars or browser validity. Nesting is limited to 128 rule blocks.
 
+## Timing values
+
+Call `css::parseTimingFunction(declaration)` to interpret a single declaration
+value as an owned `animation::Easing`. The conversion returns a diagnostic
+with the declaration range on failure. Structural parsing alone accepts
+unknown values. UI [styles](../ui/Styles.md) use this conversion.
+
+The supported subset of [CSS Easing Functions](https://www.w3.org/TR/css-easing-2/)
+accepts ASCII case-insensitive keywords `linear`, `ease`, `ease-in`,
+`ease-out`, `ease-in-out`, `step-start` and `step-end`. Functions take
+literal comma-separated arguments.
+
+- `cubic-bezier(x1, y1, x2, y2)` requires finite numbers and both x values
+  in [0, 1]. Both y values can extend beyond that interval.
+- `steps(n[, position])` takes a positive integer fitting an int. Positions
+  are `jump-start` (`start`), `jump-end` (`end`, default), `jump-both`
+  and `jump-none` (requires at least two steps). The step keywords select
+  one step at the corresponding end.
+
+Piecewise `linear()`, escaped function names, expressions and lists are deferred.
+
 ## Tokens and source positions
 
 [lex](api:css::lex) returns [tokens](api:css::Token) including whitespace,

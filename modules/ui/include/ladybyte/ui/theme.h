@@ -1,4 +1,5 @@
 #pragma once
+#include <ladybyte/animation.h>
 #include <ladybyte/graphics/canvas.h>
 #include <ladybyte/ui/export.h>
 #include <ladybyte/ui/layout.h>
@@ -40,6 +41,13 @@ namespace ladybyte::ui {
       bool focusVisible{}, focusWithin{};
   };
 
+  /// One transition configuration shared by the selected properties.
+  struct Transition {
+      std::string property = "all";
+      animation::Seconds duration{}, delay{};
+      animation::Easing timing = animation::Easing::ease();
+  };
+
   /// Resolved colors, border geometry, padding and font.
   struct Style {
       Color background{0, 0, 0, 0}, foreground{32, 39, 52}, border{175, 182, 196};
@@ -52,6 +60,7 @@ namespace ladybyte::ui {
       std::optional<float> gap{};
       Color placeholder{116, 121, 130};
       graphics::ImageResource backgroundImage{};
+      Transition transition{};
   };
 
   /// Base styles and interaction colors for one tree.

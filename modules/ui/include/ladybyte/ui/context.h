@@ -31,6 +31,11 @@ namespace ladybyte::ui {
 
     public:
       Context() = default;
+      using AnimationClock = std::chrono::steady_clock;
+      /// Supply nondecreasing frame times on the UI thread, before resolving styles.
+      void advanceAnimations(AnimationClock::time_point);
+      /// Earliest requested frame, or time_point::max() when idle.
+      AnimationClock::time_point animationDeadline() const;
 
       /// Insert or replace a named destination. Empty name configures the default.
       void registerDestination(std::string name, PortalDestination);
@@ -109,6 +114,7 @@ namespace ladybyte::ui {
       const Theme& theme() const {
         return theme_;
       }
+
       /// Replace tree styles and invalidate layout.
       void setTheme(Theme);
       /// Replace type and universal CSS rules atomically. Invalid CSS throws std::invalid_argument.
@@ -153,6 +159,7 @@ namespace ladybyte::ui {
         text_.registerFont(std::move(file));
         layoutDirty_ = paintDirty_ = true;
       }
+
       /// Set the logical viewport size.
       void resize(Size);
       /// Measure and arrange a dirty tree.
@@ -203,6 +210,8 @@ namespace ladybyte::ui {
       StyleLoader loader_;
       ImageResolver images_;
       StyleIdentity identity_;
+      AnimationClock::time_point frameTime_{};
+      std::vector<std::weak_ptr<detail::Transitions>> animations_;
       size_t revision_ = 1;
       std::shared_ptr<detail::Sheet> acquire(const std::string&);
       bool focusAffectsLayout(const Element*) const;
