@@ -9,6 +9,227 @@
 namespace ladybyte::ui {
   using namespace detail;
 
+  namespace {
+    using Radii = std::array<float, 4>;
+
+    struct Edge {
+        float width;
+        BorderStyle style;
+        Color color;
+        bool operator==(const Edge&) const = default;
+    };
+
+    Edge resolveLine(const Line& line,
+      float width,
+      BorderStyle fallback,
+      Color color,
+      Color foreground) {
+      auto style = line.style.value_or(fallback);
+      bool visible = style != BorderStyle::None && style != BorderStyle::Hidden;
+      return {visible ? line.width.value_or(width) : 0.f,
+        style,
+        line.currentColor ? foreground : line.color.value_or(color)};
+    }
+
+    // Collapse uniform values onto the original fields so existing transitions still apply.
+    void resolveFrame(Style& s) {
+      auto& frame = s.frame;
+      std::array<Edge, 4> edges;
+      for (size_t i = 0; i < 4; i++) {
+        auto& line = frame.sides[i];
+        bool explicitStyle = line.style.has_value();
+        edges[i] = resolveLine(line,
+          explicitStyle && !s.borderWidth ? 3.f : s.borderWidth,
+          BorderStyle::Solid,
+          explicitStyle ? s.foreground : s.border,
+          s.foreground);
+      }
+      s.borderWidth = edges[0].width;
+      s.border = edges[0].color;
+      auto radius = s.radius;
+      s.radius = frame.corners[0].value_or(radius);
+      for (size_t i = 0; i < 4; i++) {
+        auto& line = frame.sides[i];
+        if (line.width && !line.style) {
+          line.style = BorderStyle::Solid;
+        }
+        if (edges[i].width == s.borderWidth) {
+          line.width.reset();
+        } else {
+          line.width = edges[i].width;
+        }
+        if (edges[i].color == s.border) {
+          line.color.reset();
+        } else {
+          line.color = edges[i].color;
+        }
+        auto& corner = frame.corners[i];
+        if (corner.value_or(radius) == s.radius) {
+          corner.reset();
+        } else {
+          corner = corner.value_or(radius);
+        }
+      }
+    }
+
+    Edge edge(const Style& s, size_t i) {
+      auto& line = s.frame.sides[i];
+      return resolveLine(line,
+        std::max(0.f, s.borderWidth),
+        BorderStyle::Solid,
+        s.border,
+        s.foreground);
+    }
+
+    Insets contentInsets(const Style& s) {
+      auto p = s.padding;
+      // Native theme strokes remain decorative, including the default focus indicator.
+      if (std::ranges::none_of(s.frame.sides, [](const Line& line) { return line.style.has_value(); })) {
+        return p;
+      }
+      return {p.left + edge(s, 3).width,
+        p.top + edge(s, 0).width,
+        p.right + edge(s, 1).width,
+        p.bottom + edge(s, 2).width};
+    }
+
+    Radii normalized(Rect rect, Radii radii) {
+      float scale = 1;
+      for (size_t i = 0; i < 4; i++) {
+        float sum = radii[i] + radii[(i + 1) % 4];
+        if (sum > 0) {
+          scale = std::min(scale, (i % 2 ? rect.height : rect.width) / sum);
+        }
+      }
+      for (auto& radius : radii) {
+        radius *= scale;
+      }
+      return radii;
+    }
+
+    graphics::Paint stroke(Edge e) {
+      graphics::Paint paint{e.color, e.width, graphics::PaintStyle::Stroke};
+      if (e.style == BorderStyle::Dashed) {
+        paint.dashes = {3. * e.width, 3. * e.width};
+      }
+      if (e.style == BorderStyle::Dotted) {
+        paint.cap = graphics::Cap::Round;
+        paint.dashes = {0., 2. * e.width};
+      }
+      return paint;
+    }
+
+    // Split each corner at 45 degrees. Both adjacent sides share the same endpoints.
+    struct Contour {
+        Rect rect;
+        Radii radii;
+
+        void side(graphics::Path& path, size_t i, bool start, bool reverse = false) const {
+          constexpr Vec2 inward[] = {{0, 1}, {-1, 0}, {0, -1}, {1, 0}};
+          auto [x, y, w, h] = rect;
+          Vec2 corners[] = {{x, y}, {x + w, y}, {x + w, y + h}, {x, y + h}};
+          auto a = reverse ? (i + 1) % 4 : i;
+          auto b = reverse ? i : (i + 1) % 4;
+          auto normal = inward[i];
+          auto along = inward[(i + (reverse ? 1 : 3)) % 4];
+          constexpr float diagonal = .70710678f, handle = .26521649f;
+          auto r = radii[a], t = radii[b];
+          auto from = corners[a] + (along + normal) * (r * (1 - diagonal));
+          auto first = corners[a] + along * r;
+          auto last = corners[b] - along * t;
+          auto to = corners[b] + (normal - along) * (t * (1 - diagonal));
+          if (start) {
+            path.moveTo(from);
+          } else {
+            path.lineTo(from);
+          }
+          if (r > 0) {
+            path.curveTo(from + (along - normal) * (r * handle * diagonal),
+              first - along * (r * handle),
+              first);
+          }
+          path.lineTo(last);
+          if (t > 0) {
+            path.curveTo(last + along * (t * handle),
+              to - (along + normal) * (t * handle * diagonal),
+              to);
+          }
+        }
+    };
+
+    void shape(graphics::Canvas& canvas, Contour contour, graphics::Paint paint) {
+      if (contour.rect.empty()) {
+        return;
+      }
+      auto r = normalized(contour.rect, contour.radii);
+      if (r[0] == r[1] && r[0] == r[2] && r[0] == r[3]) {
+        canvas.drawRoundedRect(contour.rect, r[0], paint);
+        return;
+      }
+      contour.radii = r;
+      graphics::Path path;
+      for (size_t i = 0; i < 4; i++) {
+        contour.side(path, i, i == 0);
+      }
+      path.close();
+      canvas.drawPath(std::move(path), paint);
+    }
+
+    Rect expand(Rect r, float d) {
+      return {r.x - d, r.y - d, r.width + 2 * d, r.height + 2 * d};
+    }
+
+    void paintEdges(graphics::Canvas& canvas, Contour outer, const Style& s) {
+      std::array<Edge, 4> edges;
+      for (size_t i = 0; i < 4; i++) {
+        edges[i] = edge(s, i);
+      }
+      auto [x, y, w, h] = outer.rect;
+      auto e = edges[0];
+      if (e == edges[1] && e == edges[2] && e == edges[3] && e.width < std::min(w, h)) {
+        if (e.width > 0) {
+          shape(canvas, {expand(outer.rect, -e.width / 2), outer.radii}, stroke(e));
+        }
+        return;
+      }
+      auto insetContour = [&](float fraction) {
+        float top = edges[0].width, right = edges[1].width, bottom = edges[2].width,
+              left = edges[3].width;
+        float sx = fraction * w / std::max(w, left + right),
+              sy = fraction * h / std::max(h, top + bottom);
+        Rect rect{x + left * sx,
+          y + top * sy,
+          std::max(0.f, w - (left + right) * sx),
+          std::max(0.f, h - (top + bottom) * sy)};
+        auto radii = outer.radii;
+        for (size_t i = 0; i < 4; i++) {
+          radii[i] = inner(radii[i], fraction * std::max(edges[i].width, edges[(i + 3) % 4].width));
+        }
+        return Contour{rect, normalized(rect, radii)};
+      };
+      auto inside = insetContour(1), middle = insetContour(.5f);
+      canvas.save();
+      canvas.clipRect(outer.rect);
+      for (size_t i = 0; i < 4; i++) {
+        auto line = edges[i];
+        if (line.width <= 0) {
+          continue;
+        }
+        graphics::Path path;
+        if (line.style == BorderStyle::Solid) {
+          outer.side(path, i, true);
+          inside.side(path, i, false, true);
+          path.close();
+          canvas.drawPath(std::move(path), {line.color});
+        } else {
+          middle.side(path, i, true);
+          canvas.drawPath(std::move(path), stroke(line));
+        }
+      }
+      canvas.restore();
+    }
+  }  // namespace
+
   bool Element::focusable() const {
     return focusable_.value_or(type_ != Type::Panel && type_ != Type::Toolbar
       && type_ != Type::Label && type_ != Type::ProgressBar && type_ != Type::Separator
@@ -116,6 +337,7 @@ namespace ladybyte::ui {
     if (background_) {
       s.background = *background_;
     }
+    resolveFrame(s);
     if (context_) {
       animate(s);
     }
@@ -228,12 +450,13 @@ namespace ladybyte::ui {
       arrangedBox_.margin = *s.margin;
     }
     scrolling_ = s.scrollable;
-    auto max = inset(constrain(c.max, limits), s.padding);
+    auto insets = contentInsets(s);
+    auto max = inset(constrain(c.max, limits), insets);
     if (scrolling_) {
       max = {unbounded, unbounded};
     }
     extent_ = measureContent(max, text);
-    desired_ = constrain(constrain(outer(extent_, s.padding), limits), c);
+    desired_ = constrain(constrain(outer(extent_, insets), limits), c);
     return desired_;
   }
 
@@ -251,7 +474,7 @@ namespace ladybyte::ui {
   }
 
   Rect Element::content() const {
-    auto p = style().padding;
+    auto p = contentInsets(style());
     auto [x, y, w, h] = bounds_;
     auto size = inset({w, h}, p);
     return {x + p.left, y + p.top, size.width, size.height};
@@ -259,19 +482,31 @@ namespace ladybyte::ui {
 
   void Element::paintFrame(graphics::Canvas& canvas) const {
     auto s = style();
-    if (s.background.alpha) {
-      canvas.drawRoundedRect(bounds_, s.radius, {s.background});
+    if (bounds_.empty()) {
+      return;
     }
-    if (s.backgroundImage && !bounds_.empty()) {
+    Radii radii;
+    for (size_t i = 0; i < 4; i++) {
+      radii[i] = std::max(0.f, s.frame.corners[i].value_or(s.radius));
+    }
+    Contour outer{bounds_, normalized(bounds_, radii)};
+    if (s.background.alpha) {
+      shape(canvas, outer, {s.background});
+    }
+    if (s.backgroundImage) {
       auto size = s.backgroundImage->size();
       canvas.drawImage(s.backgroundImage, {0, 0, size.width, size.height}, bounds_);
     }
-    if (s.borderWidth > 0) {
-      auto [x, y, w, h] = bounds_;
-      auto b = s.borderWidth;
-      canvas.drawRoundedRect({x + b / 2, y + b / 2, w - b, h - b},
-        s.radius,
-        {s.border, b, graphics::PaintStyle::Stroke});
+    paintEdges(canvas, outer, s);
+    auto outline = resolveLine(s.frame.outline, 3, BorderStyle::None, s.foreground, s.foreground);
+    if (outline.width > 0) {
+      float d = s.frame.offset.value_or(0) + outline.width / 2;
+      for (auto& r : outer.radii) {
+        if (r > 0) {
+          r = std::max(0.f, r + d);
+        }
+      }
+      shape(canvas, {expand(bounds_, d), outer.radii}, stroke(outline));
     }
   }
 

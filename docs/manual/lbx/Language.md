@@ -28,7 +28,8 @@ struct Counter {
 ```
 
 Mount with `ladybyte::ui::declarative::mount<Counter>(context)`. The existing
-driver retains the component and tracks reads made during render.
+driver retains the component and tracks reads of [State](api:ui::declarative::State)
+during render.
 
 ## Syntax and boundaries
 

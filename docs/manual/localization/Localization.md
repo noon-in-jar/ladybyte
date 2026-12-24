@@ -34,7 +34,8 @@ switch to deploying the DLL and calling `load` on Windows.
 
 ## Translation contexts
 
-Give each window, service or plugin its own Translator or share one.
+Give each window, service or plugin its own [Translator](api:l10n::Translator)
+or share one.
 Its constructor takes a language and optional ordered fallback locales.
 `tr(id)`, `trc(context,id)`, `trn(id,plural,count)` and
 `trnc(context,id,plural,count)` use the application domain. Use
