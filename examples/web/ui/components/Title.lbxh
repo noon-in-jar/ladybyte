@@ -1,0 +1,12 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+namespace demo {
+  struct TitleProps { std::string caption; };
+
+  inline auto Title(TitleProps props) {
+    using namespace ladybyte::ui::declarative;
+    @style scoped "app://title.css";
+    return <Label class="title">{props.caption}</Label>;
+  }
+}

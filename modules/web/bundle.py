@@ -1,0 +1,288 @@
+"""Package public Ladybyte resources for the DOM backend."""
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import sys
+import tomllib
+
+TAGS = dict(panel="div", toolbar="div", label="span", button="button",
+            image="img", slider="input", progressbar="progress")
+IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8", ".jpeg": b"\xff\xd8",
+          ".webp": b"RIFF", ".gif": b"GIF8"}
+FONTS = {".woff": b"wOFF", ".woff2": b"wOF2", ".ttf": b"\0\1\0\0", ".otf": b"OTTO"}
+
+
+def resolve(base, value):
+    if "://" not in value:
+        if ":" in value or value.startswith("/"):
+            raise ValueError(f"Forbidden URL {value}")
+        value = base.rsplit("/", 1)[0] + "/" + value
+    scheme, _, path = value.partition("://")
+    if scheme not in ("app", "builtin") or any(
+            not re.fullmatch(r"[a-zA-Z0-9_~-][a-zA-Z0-9_.~-]*", part)
+            for part in path.split("/")):
+        raise ValueError(f"Unsafe resource {value}")
+    return value
+
+
+def tokens(css):
+    """Scan CSS strings, comments, names and delimiters without splitting escapes."""
+    i = 0
+    while i < len(css):
+        start = i
+        c = css[i]
+        if css.startswith("/*", i):
+            i = css.index("*/", i + 2) + 2
+            yield "comment", css[start:i]
+        elif c in "\"'":
+            i += 1
+            while i < len(css) and css[i] != c:
+                if css[i] in "\r\n\f":
+                    raise ValueError("Newline in CSS string")
+                i += 2 if css[i] == "\\" else 1
+            if i >= len(css):
+                raise ValueError("Unterminated CSS string")
+            i += 1
+            yield "string", css[start:i]
+        elif c.isalnum() or c in "_-\\" or ord(c) >= 128:
+            while i < len(css):
+                ch = css[i]
+                if ch == "\\":
+                    escape = re.match(r"\\(?:[a-fA-F0-9]{1,6}\s?|[^\r\n\f])", css[i:])
+                    if not escape:
+                        raise ValueError("Malformed CSS escape")
+                    i += len(escape[0])
+                elif ch.isalnum() or ch in "_-" or ord(ch) >= 128:
+                    i += 1
+                else:
+                    break
+            yield "name", css[start:i]
+        else:
+            i += 1
+            yield "space" if c.isspace() else c, c
+
+
+class GlobalOnly(Exception):
+    """CSS rules that cannot be isolated with @scope."""
+
+
+def identifier(value):
+    def decode(match):
+        if match[1]:
+            code = int(match[1], 16)
+            return chr(code) if 0 < code <= 0x10ffff else "\ufffd"
+        return match[2]
+    return re.sub(r"\\(?:([0-9a-fA-F]{1,6})\s?|(.))", decode, value).lower()
+
+
+def selector(parts, scoped):
+    result = []
+    previous = ""
+    bracket = 0
+    attribute = 0
+    first = scoped
+    for kind, raw in parts:
+        # An implicit descendant selector inside @scope excludes the scope root.
+        # Mention it explicitly without adding specificity or changing type position.
+        if first and kind not in ("comment", "space", "name", "*"):
+            result.append(":where(:scope, *)")
+            first = False
+        if kind in ("[", "("):
+            bracket += 1
+        if kind in ("]", ")"):
+            bracket -= 1
+        if kind == "[":
+            attribute += 1
+        if kind == "]":
+            attribute -= 1
+        name = identifier(raw)
+        if not attribute and kind == "name" and name in TAGS and previous in (
+                "", "space", ",", ">", "+", "~", "("):
+            # A real type selector carries the original specificity.
+            raw = TAGS[name] + ':where([data-lb="' + name + '" i])'
+        result.append(raw)
+        if first and kind in ("name", "*"):
+            result.append(":where(:scope, *)")
+            first = False
+        if not bracket and kind == ",":
+            first = scoped
+        if kind != "comment":
+            previous = kind
+    return "".join(result)
+
+
+def translate(css, uri, assets, load, scoped=False):
+    context = []
+    parts = list(tokens(css))
+    out, pending, stack = [], [], []
+    i = 0
+    while i < len(parts):
+        kind, raw = parts[i]
+        i += 1
+        if kind == "name" and i < len(parts) and parts[i][0] == "(":
+            if "\\" in raw or raw.lower() in ("image-set", "-webkit-image-set", "src", "image", "paint"):
+                raise ValueError(f"Unsupported CSS function {raw}")
+            if raw.lower() == "url":
+                i += 1
+                path = []
+                while i < len(parts) and parts[i][0] != ")":
+                    path.append(parts[i][1])
+                    i += 1
+                if i == len(parts):
+                    raise ValueError("Unterminated url()")
+                i += 1
+                ref = "".join(path).strip()
+                if ref.startswith(("'", '"')) and ref[-1] == ref[0]:
+                    ref = ref[1:-1]
+                target = resolve(uri, ref)
+                if pending and "".join(v for _, v in pending).strip().lower() == "@import":
+                    pending.append(("string", '"' + target + '"'))
+                else:
+                    if target not in assets:
+                        raise ValueError(f"Missing image/font {target}")
+                    pending.append(("url", 'url("' + assets[target] + '")'))
+                continue
+        if kind in ("(", "["):
+            stack.append(kind)
+        elif kind in (")", "]"):
+            if not stack or stack.pop() != {")": "(", "]": "["}[kind]:
+                raise ValueError("Mismatched CSS delimiter")
+        elif kind in ("{", "}", ";") and (not stack or stack[-1] == "{"):
+            content = [(k, v) for k, v in pending if k not in ("comment", "space")]
+            text = "".join(v for _, v in pending)
+            if content and content[0][0] == "@":
+                rule = content[1][1].lower() if len(content) > 1 else ""
+                if scoped and rule in ("keyframes", "font-face", "property"):
+                    raise GlobalOnly()
+                if rule == "import":
+                    if stack or kind != ";" or len(content) != 3 or content[2][0] != "string":
+                        raise ValueError("Use a top-level unconditional @import")
+                    out.append(load(resolve(uri, content[2][1][1:-1])))
+                    pending.clear()
+                    continue
+                if rule not in ("media", "supports", "layer", "font-face", "keyframes", "container", "property"):
+                    raise ValueError(f"Unsupported CSS rule @{rule}")
+            elif kind == "{":
+                if not content:
+                    raise ValueError("Missing CSS selector")
+                if "keyframes" not in context:
+                    text = selector(pending, scoped and "style" not in context)
+            if kind == "{":
+                context.append(rule if content[0][0] == "@" else "style")
+                stack.append(kind)
+            if kind == "}" and (not stack or stack.pop() != "{"):
+                raise ValueError("Unexpected }")
+            if kind == "}":
+                context.pop()
+            out.extend((text, raw))
+            pending.clear()
+            continue
+        pending.append((kind, raw))
+    if stack or any(k not in ("space", "comment") for k, _ in pending):
+        raise ValueError("Incomplete CSS rule")
+    return "".join(out)
+
+
+def package(config, root, site, *styles):
+    spec = tomllib.loads(Path(config).read_text(encoding="utf-8-sig"))
+    root, site = Path(root).resolve(), Path(site)
+    defaults = spec.get("defaults", {})
+    sheets, assets, images, files = {}, {}, {}, {}
+    if not spec.get("package"):
+        raise ValueError("Declare public resources in [[package]]")
+
+    def select(pattern):
+        if Path(pattern).anchor or ".." in Path(pattern).parts or "\\" in pattern:
+            raise ValueError("Package patterns must be relative")
+        # LBPack's terminal ** includes files at every depth.
+        if pattern == "**" or pattern.endswith("/**"):
+            pattern += "/*"
+        return root.glob(pattern)
+
+    for group in spec["package"]:
+        mount = group.get("mount", defaults.get("mount", "app://"))
+        if not mount.startswith(("app://", "builtin://")):
+            continue
+        if group.get("mount_policy", defaults.get("mount_policy")) == "manual":
+            continue
+        if not mount.endswith("/"):
+            mount += "/"
+        if "roots" in group or "root" in group or len(spec["resources"].get("roots", [])) > 1:
+            raise ValueError("Web packages must use the single project resource root")
+        prefix = group.get("prefix", "").rstrip("/")
+        strip = group.get("strip_prefix", "").rstrip("/")
+        paths = set()
+        for pattern in group.get("include", ["**"]):
+            paths.update(select(pattern))
+        for pattern in group.get("exclude", []):
+            paths.difference_update(select(pattern))
+        for path in sorted(paths):
+            if not path.is_file():
+                continue
+            if path.resolve() != path:
+                raise ValueError(f"Web assets cannot follow resource links: {path.name}")
+            ext = path.suffix.lower()
+            if ext not in IMAGES and ext not in FONTS and ext != ".css":
+                continue
+            relative = path.relative_to(root).as_posix()
+            if strip:
+                if not relative.startswith(strip + "/"):
+                    raise ValueError("strip_prefix mismatch: " + relative)
+                relative = relative[len(strip) + 1:]
+            uri = resolve("", mount + (prefix + "/" if prefix else "") + relative)
+            if uri in sheets or uri in assets:
+                raise ValueError(f"Duplicate mount {uri}")
+            if ext == ".css":
+                sheets[uri] = path.read_text(encoding="utf-8-sig")
+                continue
+            data = path.read_bytes()
+            if (not data.startswith((IMAGES | FONTS)[ext])
+                    or (ext == ".webp" and data[8:12] != b"WEBP")):
+                raise ValueError(f"Invalid asset format {uri}")
+            name = "assets/" + hashlib.sha256(data).hexdigest() + ext
+            files[name] = data
+            assets[uri] = name
+            if ext in IMAGES:
+                images[uri] = name
+
+    css, local, active = {}, {}, set()
+
+    def load(uri):
+        if uri not in sheets or uri in active:
+            raise ValueError(f"Missing or circular stylesheet {uri}")
+        if uri not in css:
+            active.add(uri)
+            try:
+                css[uri] = translate(sheets[uri], uri, assets, load)
+                try:
+                    local[uri] = translate(sheets[uri], uri, assets, local.__getitem__, True)
+                except (GlobalOnly, KeyError):
+                    # An import of a global-only sheet is also global-only.
+                    pass
+            except ValueError as e:
+                raise ValueError(f"{uri}: {e}") from e
+            active.remove(uri)
+        return css[uri]
+
+    for uri in (*styles, *sheets):
+        load(uri)
+    directory = site / "assets"
+    directory.mkdir(exist_ok=True, parents=True)
+    for name, data in files.items():
+        (site / name).write_bytes(data)
+    for old in directory.iterdir():
+        if re.fullmatch(r"[0-9a-f]{64}\.[a-z0-9]+", old.name) and "assets/" + old.name not in files:
+            old.unlink()
+    for filename in ("index.html", "dom.js"):
+        shutil.copyfile(Path(__file__).with_name(filename), site / filename)
+    manifest = {"css": css, "scoped": local, "images": images, "assets": assets, "global": styles}
+    (site / "resources.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf8")
+
+
+if __name__ == "__main__":
+    try:
+        package(*sys.argv[1:])
+    except (ValueError, OSError, KeyError) as error:
+        sys.exit(f"Ladybyte web resources: {error}")

@@ -1,0 +1,20 @@
+#pragma once
+#include "components/Title.lbxh"
+#include <array>
+
+template<class T>
+T increment(T value) {
+  return value + T{1};
+}
+
+struct Counter {
+  ladybyte::ui::declarative::State<int> count{0};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Panel class="counter">
+      <Label id="count" bind:text={count} />
+      <Button id="increment" onClick={[value = count] { value.set(increment(value.get())); }}>Add one</Button>
+    </Panel>;
+  }
+};

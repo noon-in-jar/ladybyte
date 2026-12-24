@@ -1,0 +1,181 @@
+// Node 22+, no browser automation packages. Run against a local build only.
+import {spawn} from "node:child_process";
+import {createServer} from "node:http";
+import {readFile, mkdtemp, rm} from "node:fs/promises";
+import {join} from "node:path";
+import {tmpdir} from "node:os";
+import {once} from "node:events";
+import {setTimeout as delay} from "node:timers/promises";
+import assert from "node:assert/strict";
+
+const [browser, site] = process.argv.slice(2);
+const types = {html:"text/html", js:"text/javascript", wasm:"application/wasm", json:"application/json",
+               png:"image/png", woff2:"font/woff2", ttf:"font/ttf"};
+const requests = [];
+const server = createServer(async (req, res) => {
+  if (req.url === "/favicon.ico") return res.writeHead(204).end();
+  const name = req.url === "/" ? "index.html" : req.url.slice(1);
+  try {
+    if (!/^(assets\/)?[a-zA-Z0-9_-]+\.[a-z0-9]+$/.test(name)) throw Error();
+    const data = await readFile(join(site, name));
+    requests.push(name);
+    res.writeHead(200, {"Content-Type":types[name.split(".").pop()] || "application/octet-stream"});
+    res.end(data);
+  } catch (e) { console.log(name,e.message); res.writeHead(404).end(); }
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const profile = await mkdtemp(join(tmpdir(), "ladybyte-web-"));
+const child = spawn(browser, ["--headless=new", "--disable-gpu", "--no-first-run",
+  "--disable-background-networking", "--no-default-browser-check", "--remote-debugging-port=0",
+  "--user-data-dir=" + profile, "about:blank"], {windowsHide:true, stdio:"ignore"});
+let socket;
+try {
+  let port;
+  for (let i=0; i<100 && !port; ++i) {
+    await delay(100);
+    port = await readFile(join(profile, "DevToolsActivePort"), "utf8").then(s => s.split("\n")[0].trim(), () => "");
+  }
+  assert(port, "Browser did not start");
+  const targets = await (await fetch("http://127.0.0.1:" + port + "/json/list")).json();
+  socket = new WebSocket(targets.find(t => t.type === "page").webSocketDebuggerUrl);
+  await once(socket, "open");
+  let serial = 0;
+  function call(method, params = {}) {
+    const id = ++serial;
+    return new Promise((resolve,reject) => {
+      const timeout = setTimeout(() => reject(Error(method + " timed out")), 15000);
+      function receive(e) {
+        const msg = JSON.parse(e.data);
+        if (msg.id !== id) return;
+        clearTimeout(timeout);
+        socket.removeEventListener("message", receive);
+        if (msg.error) reject(Error(msg.error.message));
+        else resolve(msg.result);
+      }
+      socket.addEventListener("message", receive);
+      socket.send(JSON.stringify({id,method,params}));
+    });
+  }
+  async function evaluate(expression) {
+    const {result,exceptionDetails} = await call("Runtime.evaluate",
+      {expression, awaitPromise:true, returnByValue:true});
+    if (exceptionDetails) throw Error(exceptionDetails.exception?.description || exceptionDetails.text);
+    return result.value;
+  }
+  const resize = width => call("Emulation.setDeviceMetricsOverride",
+    {width,height:800,deviceScaleFactor:1,mobile:false});
+  socket.addEventListener("message", e => {
+    const msg = JSON.parse(e.data);
+    if(msg.method === "Runtime.exceptionThrown") console.error(msg.params.exceptionDetails.exception?.description);
+    if(msg.method === "Log.entryAdded") console.log(msg.params.entry.text);
+  });
+  await call("Runtime.enable");
+  await call("Log.enable");
+  await resize(960);
+  await call("Page.navigate", {url:"http://127.0.0.1:" + server.address().port});
+  for (let i=0; i<100; ++i) {
+    await delay(100);
+    if (await evaluate("!!window.ladybyte")) break;
+  }
+  console.log(requests, await evaluate("navigator.userAgent"), await evaluate("document.body.innerText"));
+  await evaluate("window.ladybyte.then(m => { window.mod=m; })");
+  assert(requests.includes("app.wasm"));
+  assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.title')).fontSize"), "24px");
+  assert.equal(await evaluate("getComputedStyle(example).borderTopWidth"), "2px");
+  assert.equal(await evaluate("getComputedStyle(example).flexDirection"), "column");
+  const columns = "getComputedStyle(document.querySelector('.items')).gridTemplateColumns.split(' ').length";
+  assert.equal(await evaluate(columns), 3);
+  await resize(390);
+  assert.equal(await evaluate(columns), 1);
+  await evaluate(`
+    window.dispatchFromDom = mod._lb_event;
+    mod._lb_event = (id, type, value) => {
+      if (!type) window.buttonId = id;
+      else window.sliderId = id;
+      dispatchFromDom(id, type, value);
+    };
+    increment.click(); increment.click();
+  `);
+  assert.equal(await evaluate("count.textContent"), "2");
+  await evaluate("window.stale=buttonId; window.row=row1; row.focus(); theme.click()");
+  assert.equal(await evaluate("row===row1 && document.activeElement===row && row.parentNode.lastChild===row"), true);
+  assert.equal(await evaluate("count.textContent"), "2");
+  assert.equal(await evaluate("getComputedStyle(example).getPropertyValue('--accent').trim()"), "#ffc765");
+  await evaluate("level.value=71; level.dispatchEvent(new Event('input'))");
+  assert.equal(await evaluate("document.querySelector('progress').value"), 71);
+  await evaluate("for (let v of [NaN,Infinity,-1,42.5,101]) dispatchFromDom(sliderId,1,v); mod._lb_flush()");
+  assert.equal(await evaluate("document.querySelector('progress').value"), 71);
+  assert.equal(await evaluate("window.old=increment; mod._lb_clear(); old.onclick===null && !old.isConnected"),true);
+  await evaluate("for(let i=0;i<20;i++){mod._restart();mod._lb_clear()} mod._restart(); old.click(); dispatchFromDom(stale,0,0); mod._lb_flush()");
+  assert.equal(await evaluate("count.textContent"),"0");
+  await evaluate("increment.focus()");
+  for (const type of ["keyDown", "keyUp"])
+    await call("Input.dispatchKeyEvent", {type, key:"Enter", code:"Enter", windowsVirtualKeyCode:13, text:type==="keyDown"?"\r":""});
+  assert.equal(await evaluate("count.textContent"), "1");
+  assert.equal(await evaluate(`(async () => {
+    const host = document.createElement("section");
+    const status = document.createElement("p");
+    document.body.append(host, status);
+    const second = await mountLadybyte(host, status);
+    host.querySelector("#increment").click();
+    host.querySelector("#increment").click();
+    await Promise.resolve();
+    const isolated = host.querySelector("#count").textContent === "2" &&
+      document.querySelector("main #count").textContent === "1";
+    second._lb_clear();
+    host.remove();
+    status.remove();
+    return isolated;
+  })()`), true);
+  assert.equal(await evaluate("getComputedStyle(example).transitionDuration"), "0.2s");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.title')).animationName"), "enter");
+  await call("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+  assert.equal(await evaluate("getComputedStyle(example).transitionDuration"), "0s");
+  await evaluate("level.value=23; level.dispatchEvent(new Event('change'))");
+  assert.equal(await evaluate("document.querySelector('progress').value"), 23);
+  if (process.argv[4] === "probe") {
+    if (process.argv[5] === "font") {
+      assert.equal(await evaluate("document.fonts.load('24px Fixture').then(f=>f.length)"),1);
+      assert(requests.some(r=>r.endsWith(".ttf")));
+    }
+    await evaluate("mod._exercise(0)");
+    assert.equal(await evaluate("mod._instances()"),1);
+    assert.equal(await evaluate("safe.textContent"),"<img src=x onerror=alert(1)> ?");
+    assert.equal(await evaluate("safe.children.length"),0);
+    assert.equal(await evaluate("document.querySelector('img').decode().then(()=>true)"),true);
+    assert.equal(await evaluate("getComputedStyle(safe).borderTopWidth"),"3px");
+    assert.equal(await evaluate("getComputedStyle(document.querySelectorAll('.private')[1]).borderTopWidth"),"0px");
+    await evaluate("probe.style.height='40px';probe.style.overflow='auto';probe.scrollTop=15;window.original=kind; window.same=batch;");
+    assert.equal(await evaluate("probe.scrollTop"),15);
+    await evaluate("batch.click()");
+    assert.equal(await evaluate("probe.scrollTop"),15);
+    assert.equal(await evaluate("mod._renders()"),2);
+    assert.equal(await evaluate("conditional.textContent"),"2");
+    assert.equal(await evaluate("kind!==original && kind.tagName==='BUTTON' && same===batch"),true);
+    await evaluate("toggle.click()");
+    assert.equal(await evaluate("blocked.disabled && conditional.hidden && mod._instances()===0"),true);
+    await evaluate("blocked.dispatchEvent(new Event('click')); toggle.click()");
+    assert.equal(await evaluate("conditional.textContent"),"2");
+    assert.equal(await evaluate("mod._instances()"),1);
+    for (const [mode, reason] of [[1,"Duplicate sibling key"],[2,"Unknown image"],[3,"stylesheet"]]) {
+      await evaluate("mod._exercise(" + mode + ")");
+      assert.equal(await evaluate("mod._instances()"),0);
+      assert((await evaluate("document.querySelector('[role=alert]').textContent")).includes(reason));
+      assert.equal(await evaluate("document.querySelector('main').children.length"),0);
+      await evaluate("mod._restart()");
+      assert.equal(await evaluate("count.textContent"),"0");
+    }
+  }
+  console.log("Browser assertions passed",requests);
+  await call("Browser.close");
+} finally {
+  socket?.close();
+  server.close();
+  if (child.exitCode === null) {
+    await Promise.race([once(child,"exit"),delay(500)]);
+    if (child.exitCode === null) child.kill();
+  }
+  await rm(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+}

@@ -7,6 +7,7 @@ See [overlays](./ui/Overlay.md) for portals, popups, dialogs and tooltips.
 See [declarative UI](./ui/Declarative.md) for reactive components.
 See [UI navigation](./ui/Navigation.md) for scoped pages, history and focus.
 See [Ladybyte XML](./lbx/Language.md) for embedded markup and CMake integration.
+See [browser applications](./application/Web.md) for the LBX and WebAssembly target.
 See [CSS stylesheets](./css/Stylesheet.md) for standalone parsing.
 See [Resources](./resources/Resources.md) for virtual paths, archives and typed loaders.
 

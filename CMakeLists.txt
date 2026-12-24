@@ -2,6 +2,16 @@ cmake_minimum_required(VERSION 4.0)
 
 project(Ladybyte LANGUAGES C CXX)
 
+option(LADYBYTE_WEB "Build the DOM backend with Emscripten" OFF)
+if(LADYBYTE_WEB)
+    if(NOT EMSCRIPTEN)
+        message(FATAL_ERROR "LADYBYTE_WEB requires the Emscripten CMake toolchain (use emcmake cmake)")
+    endif()
+    include(cmake/LadybyteProject.cmake)
+    add_subdirectory(modules/web)
+    return()
+endif()
+
 # Apple platform and localization backends use Objective-C++ sources. Enable
 # the language at the framework root so its compiler rules are visible to
 # targets in every module directory.

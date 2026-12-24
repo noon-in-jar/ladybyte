@@ -1,0 +1,97 @@
+import json
+import runpy
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import bundle
+
+
+class Bundle(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.resources = self.root / "public"
+        self.resources.mkdir()
+        self.config = self.root / "resources.toml"
+        self.config.write_text("""
+[resources]
+root = "public"
+[[package]]
+name = "app"
+exclude = ["hidden/**", "private/**"]
+[[package]]
+name = "hidden"
+mount = "cache://"
+include = ["hidden/**"]
+""")
+
+    def build(self, source, name="main.css"):
+        (self.resources / name).write_text(source)
+        site = self.root / "site"
+        bundle.package(self.config, self.resources, site, "app://" + name)
+        return json.loads((site / "resources.json").read_text())
+
+    def test_selectors(self):
+        result = self.build(r"""
+/* Panel {} */
+@media screen {
+  P\61 nel:is(button, .label) > Label[data-name="Panel"] {
+    content: "url(invalid) }"; --kind: Panel;
+    & > Slider { width: 40%; }
+  }
+}
+@keyframes test { from {opacity:0} to {opacity:1} }""")
+        css = result["css"]["app://main.css"]
+        for token in ('div:where([data-lb="panel" i])', ':is(button:where(', 'input:where(',
+                      '[data-name="Panel"]', '"url(invalid) }"', '--kind: Panel'):
+            self.assertIn(token, css)
+        self.assertNotIn("app://main.css", result["scoped"])
+
+    def test_relative_import_and_exclusions(self):
+        for folder in ("hidden", "private", "styles"):
+            (self.resources / folder).mkdir()
+            (self.resources / folder / "extra.css").write_text("Label { color: red }")
+        data = self.build('@import url("extra.css");', "styles/main.css")
+        self.assertEqual(len(data["css"]), 2)
+        self.assertEqual(data["css"]["app://styles/extra.css"], data["css"]["app://styles/main.css"])
+
+    def test_invalid_styles(self):
+        for css in ('@import "main.css";', '@import "no.css";', 'button {', 'X {color: blue]}',
+                    'x{background: image-set("https://example.org")}', 'x {background:u\\72l(x)}',
+                    'x{background:url(missing.png)}', '/*', '@namespace url(a);'):
+            with self.subTest(css=css), self.assertRaises(ValueError):
+                self.build(css)
+
+    def test_unsafe_uris(self):
+        for uri in ("data:x", "user://x", "cache://x", "app://a/../x", "../x", "/tmp/file",
+                    "https://example.org", "foo?x", "foo#x", "%2e%2e/x", "a\\b", "C:/file"):
+            with self.subTest(uri=uri), self.assertRaises(ValueError):
+                bundle.resolve("app://main.css", uri)
+
+    def test_background_and_order(self):
+        (self.resources / "icons").mkdir()
+        cli = Path(__file__).resolve().parents[3] / "tools/ladybyte"
+        (self.resources / "icons/a.png").write_bytes(runpy.run_path(str(cli))["png"]((4, 5, 6)))
+        css = '@import "more.css"; Panel{background:url(icons/a.png)}'
+        (self.resources / "more.css").write_text("Panel { padding: 2px }")
+        data = self.build(css)
+        result = data["css"]["app://main.css"]
+        self.assertIn(data["images"]["app://icons/a.png"], result)
+        self.assertLess(result.index("padding"), result.index("background"))
+        self.assertEqual(data, self.build(css))
+        (self.resources / "icons/a.png").unlink()
+        self.build("")
+        self.assertFalse(list((self.root / "site/assets").iterdir()))
+
+    def test_wrong_content(self):
+        (self.resources / "invalid.png").write_text("unexpected content")
+        with self.assertRaisesRegex(ValueError, "Invalid asset format"):
+            self.build("")
+
+
+if __name__ == "__main__":
+    unittest.main()

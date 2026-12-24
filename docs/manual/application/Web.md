@@ -1,0 +1,144 @@
+# Browser applications
+
+The opt-in web target runs C++23 in WebAssembly and maps [LBX](../lbx/Language.md)
+to HTML controls. The Counter project in `examples/web` shares its component
+headers, translation unit, and C++ entry point with the desktop build.
+
+## Build the example
+
+Use CMake 4+, Ninja, Python 3.11+, a native C++23 compiler, LBX 0.1.0
+(tested at `aef3184`) and [emsdk](https://emscripten.org/docs/getting_started/downloads.html).
+These Windows PowerShell commands start at the Ladybyte checkout with LBX
+and emsdk alongside it. Use a fresh shell for native builds.
+
+```powershell
+cmake -S ../lbx -B build/web-host -DBUILD_TESTING=OFF
+cmake --build build/web-host --config Release --target lbxc
+$env:LBX_HOST_COMPILER = (Resolve-Path build/web-host/Release/lbxc.exe).Path
+../emsdk/emsdk.bat install 4.0.23
+../emsdk/emsdk.bat activate 4.0.23
+$env:EMSDK = (Resolve-Path ../emsdk).Path
+$env:EM_CONFIG = "$env:EMSDK/.emscripten"
+$env:PATH = "$env:EMSDK/upstream/emscripten;$env:PATH"
+python tools/ladybyte build --web --manifest examples/web/ladybyte.toml
+python tools/ladybyte run --web --manifest examples/web/ladybyte.toml
+```
+
+Open [the local app](http://127.0.0.1:8000/) and stop the server with Ctrl+C.
+Use `--config Release` on both commands for an optimized build.
+The CLI puts each bundle under `examples/web/build/web/<config>/site`.
+
+For a POSIX host with the SDK installed, activate it with
+`source ../emsdk/emsdk_env.sh` and set `LBX_HOST_COMPILER` to the native
+executable (usually `build/web-host/lbxc` with Ninja). Set
+`LADYBYTE_LBX_SOURCE_DIR` if LBX lives elsewhere. Direct CMake equivalent
+in an activated SDK shell:
+
+```sh
+emcmake cmake -S examples/web -B build/browser -G Ninja -DLADYBYTE_WEB=ON -DLBX_HOST_COMPILER="$LBX_HOST_COMPILER" -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build build/browser --target Counter
+python -m http.server 8000 --bind 127.0.0.1 --directory build/browser/site
+```
+
+For Windows desktop, configure the [native prerequisites](./Projects.md)
+and put the GVSbuild runtime bin directory on PATH. Use a separate build tree.
+
+```powershell
+cmake -S examples/web -B build/web-native
+cmake --build build/web-native --config Debug --target Counter
+build/web-native/Counter.exe --smoke
+```
+
+## Adapt an application
+
+Use the example CMakeLists and manifest as a starting point. Add portable
+sources to the executable before calling `ladybyte_configure_project`.
+Set `application.entry` to the C++ entry point and `lbx.entry` to the LBX
+translation unit. Put component headers under `paths.ui` and list local
+include directories in `lbx.include_paths`. Include
+`<ladybyte/ui/declarative.h>` from shared components. The host compiler
+generates C++ for both targets. Use `__EMSCRIPTEN__` to isolate application
+startup and any native-only includes. Existing desktop templates contain
+native startup code and require adaptation.
+
+In web main, call `ladybyte::ui::declarative::mount<MyComponent>()` or
+`setContent(description)` and return. A component owns its captured state
+until removal. Capture [State](api:ui::declarative::State) by value or use a retained component's
+`this` pointer. Avoid references to render locals. Event writes coalesce
+in a microtask. Call `update()` after writes outside bridge events.
+Call `unmount()` outside rendering and callbacks. One module owns one root.
+The default page exposes the module promise as `window.ladybyte`. For
+another root, call `mountLadybyte(emptyContainer, statusParagraph)` and
+keep the returned module separate. Global CSS shares the document.
+
+| LBX | Browser behavior |
+| --- | --- |
+| Panel, Toolbar | Flex column and row, toolbar role, zero default gap |
+| Label, Button | Span and non-submit button with plain text and native keyboard activation |
+| Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
+| ProgressBar | Determinate progress normalized to the supplied range |
+| Image | Web source is an exported image URI. Supply alt text or an empty string for decoration. Native source expects a decoded resource. |
+| Component, custom factory, fragment, If, IfElse, ForEach | Transparent composition, mount-time constructor arguments, keyed sibling moves |
+| Shared properties | id, class, css, box limits, margins, align, expand, visible, enabled, text and corresponding bindings on applicable controls |
+
+The web builder adds `accessibleName`, `alt` and `onInput`. A slider with
+only onChange receives continuous changes. With both handlers, input is
+continuous and change commits. Range events carry `ui::ValueChanged::value`.
+Give buttons meaningful text and name range and progress controls. A key
+is independent of id. Integer 1 and string "1" are the same native key.
+Unknown setters and native-only widgets fail C++ compilation. Use a
+supported component in place of ElementRef, Canvas or imperative OS UI.
+
+## CSS and resources
+
+Use lowercase widget types in [shared styles](../ui/Styles.md).
+Browser sheets can use Grid, Flexbox, custom properties, media queries,
+transitions and animations. The example uses a root class for theme changes
+and a reduced-motion query. Web layout uses border-box and browser defaults
+for controls. Native theme metrics and native drawing are separate.
+
+Set manifest global sheets in order. LBX `@style` registers a global sheet
+on first use for the mount. `@style scoped` applies through the nearest
+boundary, including the root and excluding nested component scopes.
+Inherited properties and custom variables still cascade. Define keyframes,
+registered properties and font faces globally. Inline CSS is for simple
+declarations. Move complex syntax, strings and URLs to a sheet.
+
+Use a single resource root and explicit public packages with app or builtin
+mounts. Include and exclude patterns, prefix and strip_prefix select files.
+All selected CSS, PNG, GIF, JPEG, WebP, TTF, OTF, WOFF and WOFF2 files are
+public even if no widget currently references them. Keep secrets outside
+public packages. Manual mounts and other schemes are skipped. Multiple roots,
+package root overrides and mount collisions require restructuring.
+Use unconditional imports and relative file names or absolute virtual URIs.
+Use an absolute virtual URI for a parent directory. Traversal, remote URLs,
+query strings, fragments, percent escapes, SVG, image-set and escaped URL
+functions are unsupported. File names use ASCII letters, digits, dot,
+underscore, tilde and hyphen, without a leading dot. Resource signatures
+are checked before export. Only package trusted authored CSS and assets.
+The browser validates declarations. The packager checks structural syntax,
+references and supported at-rules.
+
+## Deployment and verification
+
+Serve the entire site directory over HTTP(S), including `app.wasm` with
+MIME type `application/wasm`. Keep the shell CSP and same-origin assets.
+Do not open index.html via file URLs. No server-side JavaScript, filesystem,
+native event loop, worker, shared memory or Asyncify is needed.
+Use a recent browser with CSS @scope, inert, Wasm exceptions and streaming
+instantiation. Edge 159 on Windows was tested. Firefox, Safari and other
+hosts require separate validation. Inspect Network, Elements and the
+console for startup failures. Debug builds retain compiler debug info and
+LBX line directives. Inspect generated files below `generated/lbx`.
+
+```powershell
+python tools/ladybyte check --web --manifest examples/web/ladybyte.toml
+node modules/web/tests/browser.mjs "$env:LADYBYTE_TEST_BROWSER" examples/web/build/web/Debug/site
+python modules/web/tests/integration.py --browser "$env:LADYBYTE_TEST_BROWSER" --font "$env:EMSDK/upstream/emscripten/test/freetype/LiberationSansBold.ttf"
+```
+
+Set `LADYBYTE_TEST_BROWSER` to a Chromium executable before configuring to
+include browser tests in CTest. Node 22+ is required only for browser tests.
+The isolated CLI test accepts an optional local test TTF and never installs
+it. Without a browser it runs compiler and build checks only.
+See the [backend decision](./WebArchitecture.md) for implementation details.

@@ -1,0 +1,5 @@
+panel { gap: 12px; }
+#example { padding: 24px; }
+.light { color: #142635; background-color: #f3f6fa; }
+.dark { color: #f3f6fa; background-color: #142635; }
+button { padding: 10px; }

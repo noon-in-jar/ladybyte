@@ -154,6 +154,7 @@ def main():
     parser.add_argument("--template", choices=["application", "library"], default="application")
     parser.add_argument("--manifest", type=Path, default=Path("ladybyte.toml"))
     parser.add_argument("--config", choices=["Debug", "Release"], default="Debug")
+    parser.add_argument("--web", action="store_true", help="Build with the active Emscripten SDK")
     args = parser.parse_args()
     cmd = args.command
     if args.name and cmd != "new":
@@ -176,9 +177,20 @@ def main():
     if cmd == "run" and project.kind != "application":
         parser.error("run requires an application")
     build = project.build
+    if args.web:
+        build = Path(build) / "web" / args.config
     if cmd != "clean":
         source = os.environ.get("LADYBYTE_SOURCE_DIR", TOOLS.parent)
         options = ["-DLADYBYTE_BUILD_L10N=ON", "-DLADYBYTE_BUILD_L10N_TOOLS=ON"] if project.localized else []
+        if args.web:
+            if "EMSDK" not in os.environ:
+                parser.error("Activate Emscripten with emsdk_env before using --web")
+            sdk = Path(os.environ["EMSDK"]) / "upstream/emscripten"
+            options += ["-DLADYBYTE_WEB=ON", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                        f"-DCMAKE_TOOLCHAIN_FILE={sdk}/cmake/Modules/Platform/Emscripten.cmake"]
+            for name in ("LBX_HOST_COMPILER", "LADYBYTE_LBX_SOURCE_DIR", "LADYBYTE_TEST_BROWSER"):
+                if name in os.environ:
+                    options.append(f"-D{name}={os.environ[name]}")
         subprocess.run(["cmake", "-S", project.root, "-B", build, "-G", "Ninja",
                         *options,
                         f"-DLADYBYTE_SOURCE_DIR={source}", f"-DCMAKE_BUILD_TYPE={args.config}"], check=True)
@@ -186,7 +198,13 @@ def main():
         return
     target = {"clean": "clean", "check": project.target + "-check"}.get(cmd, project.target)
     subprocess.run(["cmake", "--build", build, "--target", target], check=True)
+    if args.web and cmd == "check":
+        subprocess.run(["ctest", "--test-dir", build, "--output-on-failure"], check=True)
     if cmd == "run":
+        if args.web:
+            subprocess.run([sys.executable, "-m", "http.server", "8000", "--bind", "127.0.0.1",
+                            "--directory", build / "site"], check=True)
+            return
         subprocess.run([Path(build) / (target + (".exe" if os.name == "nt" else ""))], check=True)
 
 
