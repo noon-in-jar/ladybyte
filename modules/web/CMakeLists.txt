@@ -36,13 +36,28 @@ if(NOT status EQUAL 0 OR NOT version MATCHES "^lbxc 0[.]1[.]")
     message(FATAL_ERROR "Set LBX_HOST_COMPILER to a runnable native lbxc 0.1.x")
 endif()
 
-add_library(ladybyte-web STATIC runtime.cc)
+add_library(ladybyte-web STATIC runtime.cc imperative.cc)
 add_library(ladybyte::web ALIAS ladybyte-web)
-# Expose only the portable state header from native UI.
-configure_file(../ui/include/ladybyte/ui/declarative/state.h
-    include/ladybyte/ui/declarative/state.h COPYONLY)
-target_include_directories(ladybyte-web PUBLIC include "${CMAKE_CURRENT_BINARY_DIR}/include")
+# The portable UI consumer target resolves to the selected backend.
+add_library(ladybyte::ui ALIAS ladybyte-web)
+# Build the existing portable Core event implementation for wasm32; never
+# import a host library. Core's GLM dependency is header-only and already
+# belongs to Ladybyte. Do not enable Core's independent test targets here.
+if(NOT TARGET ladybyte::core)
+    function(_ladybyte_web_core)
+        set(BUILD_TESTING OFF)
+        set(BUILD_SHARED_LIBS OFF)
+        add_subdirectory(../core "${CMAKE_CURRENT_BINARY_DIR}/core")
+        target_compile_options(ladybyte-core PRIVATE -fwasm-exceptions)
+    endfunction()
+    _ladybyte_web_core()
+endif()
+# Keep the Web builder first for now, but resolve contract and State directly
+# from their one authoritative source (also staged in the installed SDK).
+target_include_directories(ladybyte-web PUBLIC include "../ui/include")
+target_link_libraries(ladybyte-web PUBLIC ladybyte::core)
 target_compile_features(ladybyte-web PUBLIC cxx_std_23)
+target_compile_definitions(ladybyte-web PUBLIC LB_UI_WEB)
 target_compile_options(ladybyte-web PUBLIC -fwasm-exceptions)
 target_link_options(ladybyte-web PUBLIC -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1
     -sENVIRONMENT=web -sMODULARIZE=1 -sEXPORT_NAME=Ladybyte -sDYNAMIC_EXECUTION=0

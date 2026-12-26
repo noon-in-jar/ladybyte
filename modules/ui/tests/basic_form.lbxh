@@ -1,0 +1,43 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+#include <array>
+
+struct BasicForm {
+  ladybyte::ui::declarative::State<int> count{0};
+  ladybyte::ui::declarative::State<int> mode{1};
+  ladybyte::ui::declarative::State<bool> reverse{false};
+  ladybyte::ui::declarative::State<bool> includeFirst{true};
+  ladybyte::ui::declarative::State<bool> enabled{true};
+  ladybyte::ui::declarative::State<bool> visible{true};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    const auto multiplier = mode.get();
+    auto ids = std::array{1, 2};
+    if (reverse.get()) std::ranges::reverse(ids);
+    auto rows = ForEach(ids, [this, multiplier](int item) {
+      return If(item != 1 || includeFirst.get(), [this, multiplier, item] {
+        auto button = <Button key={item} id={"basic_row" + std::to_string(item)}>
+          {std::to_string(item)}
+        </Button>;
+        if (multiplier == 1) {
+          std::move(button).onClick([state = count, item](const ladybyte::ui::Clicked&) {
+            state.set(state.get() + item);
+          });
+        } else if (multiplier == 2) {
+          std::move(button).onClick([state = count, item] {
+            state.set(state.get() + 2 * item);
+          });
+        }
+        return button;
+      });
+    });
+    return <Panel id="basic_root" css="gap:8px">
+      <Label id="basic_count" bind:text={count}/>
+      <Panel id="basic_rows" bind:enabled={enabled} bind:visible={visible}
+        class={reverse.get() ? "reversed" : "forward"} css={reverse.get() ? "gap:12px" : ""}>
+        {std::move(rows)}
+      </Panel>
+    </Panel>;
+  }
+};

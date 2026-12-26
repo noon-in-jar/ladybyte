@@ -1,9 +1,10 @@
 # Declarative UI
 
 Include `<ladybyte/ui/declarative.h>` and link `ladybyte::ui`. The optional
-header uses the existing [Context](Context.md), [Panel](Panel.md), native
-events, layout and drawing. Work on the UI thread. A component needs no
-window or renderer.
+header describes a retained widget tree. Native uses the existing
+[Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web
+uses the supported DOM-backed widgets and the same reactive State API.
+Work on the UI thread. A component needs no window or renderer.
 
 ```cpp
 #include <ladybyte/ui/declarative.h>
@@ -16,9 +17,16 @@ void show(ui::Context& context) {
 }
 ```
 
+The native mount entry point above takes a context. For Web, use
+`setContent(description)` or `mount<Component>()` without a context.
+See [Web](../application/Web.md) for the subset of shared props and
+widgets. The ownership, references and focus sections below describe
+native behavior unless otherwise stated.
+
 ## Building descriptions
 
-See [form controls](Controls.md) for numeric values, choices, bindings and change events.
+See the [form control index](Controls.md) for every native control and its
+Web availability. Pages include imperative usage, declarative C++ and LBX.
 
 A [Description](api:ui::declarative::Description) is a move-only recipe.
 Factories return a typed [Builder](api:ui::declarative::Builder). Chain

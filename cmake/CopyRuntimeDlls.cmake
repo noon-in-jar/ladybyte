@@ -5,7 +5,7 @@ set(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND "${dumpbin}")
 file(GET_RUNTIME_DEPENDENCIES EXECUTABLES "${exe}"
     DIRECTORIES ${dirs}
     PRE_EXCLUDE_REGEXES "^(api|ext)-ms-"
-    POST_EXCLUDE_REGEXES "[/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]"
+    POST_EXCLUDE_REGEXES "[/\\\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\\\]" "[/\\\\][Ss][Yy][Ss][Ww][Oo][Ww]64[/\\\\]"
     RESOLVED_DEPENDENCIES_VAR dlls)
 
 # Only stage SDK files. On rebuild Windows may resolve the previous copy first.

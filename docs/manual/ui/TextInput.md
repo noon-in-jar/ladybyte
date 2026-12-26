@@ -30,6 +30,12 @@ validators inspect the proposed user edit. Programmatic assignments
 bypass these checks. Password display masks each grapheme and prevents
 clipboard export. The underlying text and undo history remain in memory.
 
+Native and Web support the same string binding, value, placeholder,
+read-only, validator and maximum length APIs. Native editing behavior
+below uses Ladybyte's text engine; Web uses the browser's input control,
+including its own selection and undo behavior. See
+[browser applications](../application/Web.md) for platform differences.
+
 Use Shift to extend selection, Ctrl or Meta for word movement and
 A/C/X/V/Z/Y shortcuts, and Enter to submit. Read-only fields permit
 selection and copy. Disabled fields cannot receive focus. The editor

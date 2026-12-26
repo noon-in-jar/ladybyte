@@ -1,0 +1,33 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+struct TextForm {
+  ladybyte::ui::declarative::State<std::string> username{std::string{}};
+  ladybyte::ui::declarative::State<std::string> notes{std::string{"Line"}};
+  ladybyte::ui::declarative::State<int> edits{0};
+  ladybyte::ui::declarative::State<int> submissions{0};
+  ladybyte::ui::declarative::State<bool> readOnly{false};
+  ladybyte::ui::declarative::State<bool> enabled{true};
+  ladybyte::ui::declarative::State<bool> includeField{true};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Panel id="form">
+      {If(includeField.get(), [this] {
+        return <TextInput id="username" placeholder="Username" bind:value={username}
+          maxLength={3} validator={[](std::string_view candidate) { return !candidate.contains('!'); }}
+          onChange={[this](const ladybyte::ui::TextChanged&) { edits.set(edits.get() + 1); }}
+          onSubmit={[this](const ladybyte::ui::Submitted&) { submissions.set(submissions.get() + 1); }}
+          readOnly={readOnly.get()} enabled={enabled.get()} />;
+      })}
+      <Label id="value" bind:text={username}/>
+      <Label id="edits" bind:text={edits}/>
+      <Label id="submissions" bind:text={submissions}/>
+      <TextArea id="notes" placeholder="Notes" bind:value={notes} wrap={true} acceptTab={true}
+        onSubmit={[this](const ladybyte::ui::Submitted&) { submissions.set(submissions.get() + 1); }}/>
+      <Label id="notes_value" bind:text={notes}/>
+      <TextInput id="password" placeholder="Password" password={true}/>
+      <TextInput id="static_value" value="Fixed"/>
+    </Panel>;
+  }
+};

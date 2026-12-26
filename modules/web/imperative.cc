@@ -1,0 +1,564 @@
+#include <ladybyte/ui.h>
+#include "bridge.h"
+
+#include <cmath>
+#include <unordered_map>
+
+namespace ladybyte::ui {
+  namespace {
+    using web_detail::apply;
+    Context* activeContext{};
+    std::unordered_map<int, Element*> liveWidgets;
+
+    std::string classString(const std::vector<std::string>& values) {
+      std::string result;
+      for (const auto& value : values) {
+        if (!result.empty()) result += ' ';
+        result += value;
+      }
+      return result;
+    }
+
+    void resetRoot() noexcept {
+      try { apply(0, "reset"); } catch (...) {}
+    }
+  }
+
+  Element::~Element() { detach(); }
+
+  void Element::setId(std::string value) {
+    if (handle_) apply(handle_, "id", value);
+    id_ = std::move(value);
+  }
+
+  void Element::setText(std::string value) {
+    if (handle_) apply(handle_, "text", value);
+    text_ = std::move(value);
+  }
+
+  void Element::setClasses(std::vector<std::string> value) {
+    if (handle_) apply(handle_, "classes", classString(value));
+    classes_ = std::move(value);
+  }
+
+  void Element::setBox(Box value) {
+    validateBox(value);
+    box_ = value;
+    if (handle_) configure();
+  }
+
+  void Element::setCss(std::string_view value) {
+    // Validate before storing, including detached widgets.
+    apply(0, "validateCss", std::string(value));
+    css_ = value;
+    if (handle_) configure();
+  }
+
+  void Element::setVisible(bool value) {
+    if (handle_) apply(handle_, "visible", {}, value);
+    visible_ = value;
+  }
+
+  void Element::setEnabled(bool value) {
+    if (handle_) apply(handle_, "enabled", {}, value);
+    enabled_ = value;
+  }
+
+  void Element::configure() {
+    apply(handle_, "css", css_);
+    apply(handle_, "expand", {}, box_.expand);
+    apply(handle_, "align", {}, int(box_.align));
+    apply(handle_, "minWidth", {}, box_.limits.min.width);
+    apply(handle_, "minHeight", {}, box_.limits.min.height);
+    apply(handle_, "maxWidth", {}, box_.limits.max.width);
+    apply(handle_, "maxHeight", {}, box_.limits.max.height);
+    apply(handle_, "marginTop", {}, box_.margin.top);
+    apply(handle_, "marginRight", {}, box_.margin.right);
+    apply(handle_, "marginBottom", {}, box_.margin.bottom);
+    apply(handle_, "marginLeft", {}, box_.margin.left);
+    configureLayout();
+  }
+
+  void Element::configureLayout() {}
+
+  void Element::attach(Context* context) {
+    if (!context) throw std::invalid_argument("Expected owning Context");
+    mountDom(context);
+  }
+
+  bool Element::effectivelyEnabled() const {
+    for (auto* p = this; p; p = p->parent_) if (!p->enabled_) return false;
+    return true;
+  }
+
+  void Element::mountDom(Context* context) {
+    if (context_ || handle_) throw std::invalid_argument("Expected detached widget");
+    const int id = web_detail::createWidget(type_);
+    handle_ = id;
+    context_ = context;
+    try {
+      liveWidgets.emplace(id, this);
+      apply(id, "id", id_);
+      apply(id, "text", text_);
+      apply(id, "classes", classString(classes_));
+      apply(id, "visible", {}, visible_);
+      apply(id, "enabled", {}, enabled_);
+      configure();
+    } catch (...) {
+      // Only remove this node; a Panel may also have detached children.
+      Element::detach();
+      throw;
+    }
+  }
+
+  void Element::placeDom(Panel* parent, std::size_t index) {
+    if (!handle_ || (parent && !parent->handle_))
+      throw std::logic_error("Expected mounted DOM widgets");
+    apply(handle_, "place", std::to_string(parent ? parent->handle_ : 0), index);
+    const bool changed = parent_ != parent;
+    parent_ = parent;
+    if (changed) parentChanged();
+  }
+
+  void Element::detach() noexcept {
+    if (handle_) {
+      liveWidgets.erase(handle_);
+      web_detail::removeWidget(handle_);
+      handle_ = 0;
+    }
+    context_ = nullptr;
+  }
+
+  Toggle::Toggle(Type type, std::string text, bool checked)
+    : Element(type), detail::ToggleModel(checked) { setText(std::move(text)); }
+
+  void Toggle::configureLayout() { apply(handle_, "checked", {}, checked()); }
+
+  void Toggle::checkedChanged() {
+    if (handle_) configureLayout();
+  }
+
+  void Toggle::receiveActivation() {
+    if (effectivelyEnabled() && activate(type_ == Type::RadioButton))
+      events.publish(CheckedChanged(checked()));
+  }
+
+  bool web_detail_dispatch_toggle(Element& element) {
+    auto* toggle = dynamic_cast<Toggle*>(&element);
+    if (!toggle) return false;
+    toggle->receiveActivation();
+    return true;
+  }
+
+  void RadioButton::parentChanged() { if (checked()) excludePeers(); }
+  void RadioButton::groupChanged() { if (checked()) excludePeers(); }
+  void RadioButton::excludePeers() {
+    auto* panel = dynamic_cast<Panel*>(parent_);
+    if (!panel) return;
+    if (!panel->children_.empty()) {
+      // Imperative panels also own detached children.
+      for (auto& child : panel->children_)
+        excludePeer(*this, dynamic_cast<RadioButton*>(child.get()));
+    } else {
+      // Declarative children are owned by the reconciler and share the same
+      // logical parent link, including transparent components.
+      for (auto [id, element] : liveWidgets) {
+        if (element->parent() == panel)
+          excludePeer(*this, dynamic_cast<RadioButton*>(element));
+      }
+    }
+  }
+
+  ComboBox::ComboBox(Type type, std::vector<std::string> items) : Element(type) {
+    setItems(std::move(items));
+  }
+
+  bool ComboBox::isOpen() const { return handle_ && web_detail::selectOpen(handle_); }
+
+  void ComboBox::itemsChanging(const std::vector<std::string>& next, int selected) {
+    if (!handle_) return;
+    apply(handle_, "optionsBegin");
+    for (auto& label : next) apply(handle_, "option", label);
+    apply(handle_, "optionsCommit", {}, selected);
+    projectedHandle_ = handle_;
+  }
+
+  void ComboBox::selectionChanging(int index) {
+    if (handle_) apply(handle_, "selectedIndex", {}, index);
+  }
+
+  void ComboBox::configureLayout() {
+    // Don't recreate options on CSS/box changes: preserve focus and popup.
+    if (projectedHandle_ != handle_) itemsChanging(items(), selectedIndex());
+  }
+
+  void ComboBox::receiveSelection(double value) {
+    if (!effectivelyEnabled() || !std::isfinite(value) || std::trunc(value) != value
+      || value < 0 || value >= static_cast<double>(items().size())) {
+      selectionChanging(selectedIndex());
+      return;
+    }
+    if (acceptUserIndex(static_cast<int>(value))) events.publish(SelectionChanged(selectedIndex()));
+  }
+
+  bool web_detail_dispatch_selection(Element& element, double value) {
+    auto* choice = dynamic_cast<ComboBox*>(&element);
+    if (!choice) return false;
+    choice->receiveSelection(value);
+    return true;
+  }
+
+  void Image::uriChanging(const std::string& value) {
+    if (!handle_) return;
+    if (!value.empty() && !web_detail::hasImage(value))
+      throw std::invalid_argument("Unknown image " + value);
+    apply(handle_, "source", value);
+  }
+
+  void Image::altChanging(const std::string& value) {
+    if (handle_) apply(handle_, "alt", value);
+  }
+
+  void Image::fitChanging(ImageFit value) {
+    if (handle_) apply(handle_, "imageFit", {}, int(value));
+  }
+
+  void Image::configureLayout() {
+    fitChanging(fit());
+    altChanging(alt());
+    // The bridge deduplicates equal source URIs, including style updates.
+    uriChanging(sourceUri());
+  }
+
+  void RangeControl::configureLayout() {
+    const auto [minimum, maximum, step] = range();
+    if (type_ == Type::Slider || type_ == Type::SpinBox) {
+      apply(handle_, "min", {}, minimum);
+      apply(handle_, "max", {}, maximum);
+      apply(handle_, "step", {}, step);
+      apply(handle_, "value", {}, value());
+    } else {
+      apply(handle_, "max", {}, maximum - minimum);
+      apply(handle_, "value", {}, value() - minimum);
+    }
+  }
+
+  void RangeControl::rangeChanged(bool) {
+    if (handle_) configureLayout();
+  }
+
+  void RangeControl::valueChanged() {
+    if (!handle_) return;
+    apply(handle_, "value", {}, type_ == Type::ProgressBar ? value() - range().minimum : value());
+  }
+
+  void Slider::receiveValue(int event, double candidate) {
+    const auto [minimum, maximum, step] = range();
+    if (event < 1 || event > 3 || !effectivelyEnabled() || !std::isfinite(candidate)
+      || candidate < minimum || candidate > maximum) return;
+    const auto steps = (candidate - minimum) / step;
+    if (!std::isfinite(steps) || std::abs(steps - std::round(steps)) > 1e-7) return;
+    if (acceptUserValue(candidate)) events.publish(ValueChanged{value()});
+    // Retain the existing browser-specific input/commit callback policy
+    // without duplicating the shared imperative value model.
+    if (declarativeEvent_) declarativeEvent_(event, ValueChanged{candidate});
+  }
+
+  bool web_detail_dispatch_range(Element& element, int event, double value) {
+    auto* slider = dynamic_cast<Slider*>(&element);
+    if (!slider) return false;
+    slider->receiveValue(event, value);
+    return true;
+  }
+
+  void SpinBox::receiveValue(int event, double candidate) {
+    if (!effectivelyEnabled() || !std::isfinite(candidate)) return;
+    if (event == 8 || event == 9) {
+      if (candidate != -1 && candidate != 1) return;
+      if (event == 8) candidate = value() + candidate * range().step;
+      else candidate = candidate < 0 ? range().minimum : range().maximum;
+    } else if (event != 7) return;
+    // Native SpinBox accepts any finite decimal, clamps to its range and
+    // steps relative to the current value rather than snapping to a grid.
+    const bool changed = acceptUserValue(std::clamp(candidate, range().minimum, range().maximum));
+    apply(handle_, "spinRestore");
+    if (changed) events.publish(ValueChanged{value()});
+  }
+
+  bool web_detail_dispatch_spin(Element& element, int event, double value) {
+    auto* spin = dynamic_cast<SpinBox*>(&element);
+    if (!spin) return false;
+    spin->receiveValue(event, value);
+    return true;
+  }
+
+  void Separator::setOrientation(Orientation axis) {
+    if (axis == orientation_) return;
+    orientation_ = axis;
+    if (handle_) configureLayout();
+  }
+
+  void Separator::configureLayout() {
+    apply(handle_, "separatorAxis", {}, int(orientation_));
+  }
+
+  std::string TextInput::normalize(std::string value) const {
+    normalizeSingleLine(value);
+    if (multiline_) {
+      // HTML textareas expose LF even when source input uses CRLF or CR.
+      std::string normalized;
+      normalized.reserve(value.size());
+      for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '\r') {
+          normalized += '\n';
+          if (i + 1 < value.size() && value[i + 1] == '\n') ++i;
+        } else normalized += value[i];
+      }
+      value = std::move(normalized);
+    }
+    return value;
+  }
+
+  void TextInput::setValue(std::string value) {
+    value = normalize(std::move(value));
+    if (value == value_) return;
+    web_detail::countGraphemes(value); // Reject invalid UTF-8 before mutating.
+    if (handle_) apply(handle_, "textValue", value);
+    value_ = std::move(value);
+    selection_.reset();
+  }
+
+  void TextInput::select(std::size_t anchor, std::size_t caret) {
+    anchor = std::min(anchor, value_.size());
+    caret = std::min(caret, value_.size());
+    selection_ = std::pair{anchor, caret};
+    if (handle_) apply(handle_, "selection", std::to_string(anchor), caret);
+  }
+
+  void TextInput::setPlaceholder(std::string value) {
+    if (handle_) apply(handle_, "placeholder", value);
+    placeholder_ = std::move(value);
+  }
+
+  bool TextInput::editable() const { return !readOnly_ && effectivelyEnabled(); }
+
+  void TextInput::setReadOnly(bool value) {
+    if (handle_) {
+      apply(handle_, "readOnly", {}, value);
+      if (value && !readOnly_) apply(handle_, "cancelComposition", value_);
+    }
+    readOnly_ = value;
+  }
+
+  void TextInput::setPassword(bool value) {
+    if (multiline_ && value)
+      throw std::invalid_argument("Password masking is not supported for Web TextArea");
+    if (handle_) apply(handle_, "password", {}, value);
+    password_ = value;
+  }
+
+  void TextInput::updateTextOptions() {
+    if (!handle_) return;
+    apply(handle_, "wrap", {}, wrap_);
+    apply(handle_, "acceptTab", {}, tab_);
+    apply(handle_, "acceptEnter", {}, enter_);
+  }
+
+  void TextInput::configureLayout() {
+    apply(handle_, "placeholder", placeholder_);
+    apply(handle_, "readOnly", {}, readOnly_);
+    apply(handle_, "password", {}, password_);
+    updateTextOptions();
+    // textValue is applied only when different, so ordinary style/box updates
+    // do not reset selection or composition.
+    apply(handle_, "syncTextValue", value_);
+    if (selection_) apply(handle_, "selection", std::to_string(selection_->first), selection_->second);
+    selection_.reset();
+  }
+
+  void TextInput::receiveEdit() {
+    std::string candidate;
+    std::size_t count{};
+    try {
+      candidate = normalize(web_detail::readDomText(handle_));
+      count = web_detail::countGraphemes(candidate);
+    } catch (const std::invalid_argument&) {
+      apply(handle_, "restoreTextValue", value_);
+      return;
+    }
+    if (!editable() || (limitLength_ && count > limitLength_) || (validate_ && !validate_(candidate))) {
+      apply(handle_, "restoreTextValue", value_);
+      return;
+    }
+    if (candidate == value_) return;
+    value_ = std::move(candidate);
+    events.publish(TextChanged{value_});
+  }
+
+  void TextInput::receiveSubmit() { events.publish(Submitted{value_}); }
+
+  void TextArea::setWrap(bool value) { wrap_ = value; updateTextOptions(); }
+  void TextArea::setAcceptTab(bool value) { tab_ = value; updateTextOptions(); }
+  void TextArea::setAcceptEnter(bool value) { enter_ = value; updateTextOptions(); }
+
+  bool web_detail_dispatch_text(Element& element, int event) {
+    auto* input = dynamic_cast<TextInput*>(&element);
+    if (!input) return false;
+    if (event == 4) input->receiveEdit();
+    else if (event == 5) input->receiveSubmit();
+    return true;
+  }
+
+  Panel::Panel(Orientation orientation, float spacing)
+    : Element(Type::Panel), orientation_(orientation), spacing_(spacing) {
+    if (!std::isfinite(spacing) || spacing < 0)
+      throw std::invalid_argument("Invalid panel spacing");
+  }
+
+  void Panel::configureLayout() {
+    apply(handle_, "orientation", {}, int(orientation_));
+    apply(handle_, "spacing", {}, spacing_);
+  }
+
+  void Panel::checkChild(const Element* child) const {
+    if (!child || child->parent_ || child->context_)
+      throw std::invalid_argument("Expected detached child");
+    for (const Element* p = this; p; p = p->parent_)
+      if (p == child) throw std::invalid_argument("Tree cycle");
+  }
+
+  Element& Panel::add(std::unique_ptr<Element>&& child) {
+    checkChild(child.get());
+    children_.push_back(std::move(child));
+    auto& added = *children_.back();
+    added.parent_ = this;
+    if (context_) {
+      try {
+        added.attach(context_);
+        added.placeDom(this, children_.size() - 1);
+      } catch (...) {
+        added.detach();
+        added.parent_ = nullptr;
+        children_.pop_back();
+        throw;
+      }
+    }
+    added.parentChanged();
+    return added;
+  }
+
+  std::unique_ptr<Element> Panel::remove(Element& child) {
+    auto it = std::ranges::find(children_, &child, &std::unique_ptr<Element>::get);
+    if (it == children_.end()) return {};
+    if (context_) context_->checkMutation();
+    child.detach();
+    child.parent_ = nullptr;
+    auto result = std::move(*it);
+    children_.erase(it);
+    return result;
+  }
+
+  void Panel::moveChild(Element& child, std::size_t index) {
+    if (context_) context_->checkMutation();
+    if (!reorder(child, index)) return;
+    if (context_) placeChildren();
+  }
+
+  void Panel::placeChildren() {
+    for (std::size_t i = 0; i < children_.size(); ++i)
+      children_[i]->placeDom(this, i);
+  }
+
+  void Panel::attach(Context* context) {
+    Element::attach(context);
+    try {
+      for (auto& child : children_) child->attach(context);
+      placeChildren();
+    } catch (...) {
+      detach();
+      throw;
+    }
+  }
+
+  void Panel::detach() noexcept {
+    for (auto& child : children_) child->detach();
+    Element::detach();
+  }
+
+  Context::~Context() {
+    root_.reset();
+    if (activeContext == this) {
+      activeContext = nullptr;
+      resetRoot();
+    }
+  }
+
+  void Context::checkMutation() const {
+    if (core::EventDispatcher::dispatching())
+      throw std::logic_error("Defer removal until input dispatch returns");
+  }
+
+  void Context::setRoot(std::unique_ptr<Element> root) {
+    checkMutation();
+    if (root && (root->parent_ || root->context_))
+      throw std::invalid_argument("Expected detached root");
+    if (root && ((activeContext && activeContext != this) || web_detail::hasDeclarativeRoot()))
+      throw std::logic_error("The Web module already has a UI root");
+    if (!root) {
+      root_.reset();
+      if (activeContext == this) {
+        activeContext = nullptr;
+        apply(0, "reset");
+      }
+      return;
+    }
+    const bool starting = !root_;
+    try {
+      if (starting) {
+        apply(0, "reset");
+        apply(0, "start");
+      }
+      root->attach(this);
+      root->placeDom(nullptr, 0);
+    } catch (...) {
+      root->detach();
+      if (starting) resetRoot();
+      throw;
+    }
+    root_ = std::move(root);
+    activeContext = this;
+  }
+
+  namespace web_detail {
+    bool hasImperativeRoot() { return activeContext != nullptr; }
+    void clearImperativeRoot() {
+      if (activeContext) activeContext->setRoot({});
+    }
+    int mountDeclarativeWidget(Element& widget) {
+      widget.mountDom(nullptr);
+      return widget.handle_;
+    }
+    void placeDeclarativeWidget(Element& widget, Panel* parent, std::size_t index) {
+      // The declarative reconciler owns these retained widgets. Placement and
+      // logical ancestry use the same mounted-element operation as Panel.
+      if (widget.context_ || (parent && parent->context_))
+        throw std::logic_error("Expected declaratively managed widgets");
+      widget.placeDom(parent, index);
+    }
+    void observeSlider(Slider& slider, std::function<void(int, const ValueChanged&)> callback) {
+      slider.declarativeEvent_ = std::move(callback);
+    }
+    void dispatchWidgetEvent(int id, int event, double value) {
+      auto it = liveWidgets.find(id);
+      if (it == liveWidgets.end()) return;
+      if (event >= 1 && event <= 3) web_detail_dispatch_range(*it->second, event, value);
+      else if (event == 4 || event == 5) web_detail_dispatch_text(*it->second, event);
+      else if (event == 6) web_detail_dispatch_selection(*it->second, value);
+      else if (event >= 7 && event <= 9) web_detail_dispatch_spin(*it->second, event, value);
+      else if (event == 0) {
+        if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
+        else web_detail_dispatch_toggle(*it->second);
+      }
+    }
+  }
+}

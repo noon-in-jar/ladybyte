@@ -1,4 +1,7 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/range.h>
 
 namespace ladybyte::ui {
@@ -24,3 +27,4 @@ namespace ladybyte::ui {
       int pressed_{};
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

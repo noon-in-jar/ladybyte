@@ -1,26 +1,21 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/toggle_model.h>
 
 namespace ladybyte::ui {
-  /// User activation changed a toggle. Programmatic setters are silent.
-  struct CheckedChanged final : core::Event {
-      explicit CheckedChanged(bool checked)
-        : checked(checked) {
-      }
-
-      bool checked;
-  };
-
   /// Shared activation and caption layout for binary controls.
-  class LB_UI_API Toggle : public Element {
+  class LB_UI_API Toggle : public Element, public detail::ToggleModel {
     public:
       using ChangeEvent = CheckedChanged;
 
       bool checked() const override {
-        return checked_;
+        return detail::ToggleModel::checked();
       }
 
-      void setChecked(bool);
+      using detail::ToggleModel::setChecked;
       void paint(graphics::Canvas&) const override;
       bool onEvent(const Input&) override;
 
@@ -28,11 +23,8 @@ namespace ladybyte::ui {
       Toggle(Type, std::string, bool);
       Size measureContent(Size, text::TextLayoutEngine&) override;
 
-      virtual void excludePeers() {
-      }
-
     private:
-      bool checked_{};
+      void checkedChanged() override { invalidatePaint(); }
   };
 
   /// Independent binary choice.
@@ -43,3 +35,4 @@ namespace ladybyte::ui {
       }
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

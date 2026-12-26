@@ -13,6 +13,19 @@ foreach(module core resources animation css platform text drawing graphics ui ap
             DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" OPTIONAL)
     endif()
 endforeach()
+# Bundle the exact Windows headers, import libraries, DLLs and notices
+# used to build Ladybyte. No build-tree paths leak into the installed SDK.
+if(WIN32 AND MSVC AND LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT)
+    set(windows_deps "${sdk}/deps/windows")
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/include"
+        "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/lib" DESTINATION "${windows_deps}"
+        PATTERN "*.pc" EXCLUDE PATTERN "cmake" EXCLUDE)
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/bin/" DESTINATION "${windows_deps}/bin"
+        FILES_MATCHING PATTERN "*.dll" PATTERN "msgfmt.exe")
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/share/doc/" DESTINATION "${windows_deps}/share/doc" OPTIONAL)
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/etc/fonts/" DESTINATION "${windows_deps}/etc/fonts" OPTIONAL)
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/share/fontconfig/" DESTINATION "${windows_deps}/share/fontconfig" OPTIONAL)
+endif()
 # Header-only GLM has no install rules when populated as a subproject.
 if(glm_SOURCE_DIR)
     install(DIRECTORY "${glm_SOURCE_DIR}/glm" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
@@ -32,15 +45,49 @@ write_basic_package_version_file(LadybyteConfigVersion.cmake COMPATIBILITY SameM
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfigVersion.cmake"
     cmake/LadybyteProject.cmake cmake/CopyRuntimeDlls.cmake cmake/PangoDependency.cmake
-    cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/LibuvDependency.cmake
+    cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/WindowsDependencies.cmake cmake/LibuvDependency.cmake
     cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
     DESTINATION "${sdk}")
+install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" PATTERN __pycache__ EXCLUDE)
 install(DIRECTORY modules/web DESTINATION "${sdk}/modules"
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
+install(DIRECTORY modules/core DESTINATION "${sdk}/modules"
+    PATTERN tests EXCLUDE)
+install(FILES modules/ui/include/ladybyte/ui.h
+    DESTINATION "${sdk}/modules/ui/include/ladybyte")
+install(FILES modules/ui/include/ladybyte/ui/contract.h
+    modules/ui/include/ladybyte/ui/selection_model.h
+    modules/ui/include/ladybyte/ui/combo_box.h
+    modules/ui/include/ladybyte/ui/select.h
+    modules/ui/include/ladybyte/ui/toggle_model.h
+    modules/ui/include/ladybyte/ui/check_box.h
+    modules/ui/include/ladybyte/ui/radio_button.h
+    modules/ui/include/ladybyte/ui/switch.h
+    modules/ui/include/ladybyte/ui/image.h
+    modules/ui/include/ladybyte/ui/image_model.h
+    modules/ui/include/ladybyte/ui/imperative_contract.h
+    modules/ui/include/ladybyte/ui/range_model.h
+    modules/ui/include/ladybyte/ui/range.h
+    modules/ui/include/ladybyte/ui/spin_box.h
+    modules/ui/include/ladybyte/ui/separator.h
+    modules/ui/include/ladybyte/ui/slider.h
+    modules/ui/include/ladybyte/ui/progress_bar.h
+    modules/ui/include/ladybyte/ui/toolbar.h
+    modules/ui/include/ladybyte/ui/text_control_model.h
+    modules/ui/include/ladybyte/ui/text_input.h
+    modules/ui/include/ladybyte/ui/element.h
+    modules/ui/include/ladybyte/ui/context.h
+    modules/ui/include/ladybyte/ui/panel.h
+    modules/ui/include/ladybyte/ui/label.h
+    modules/ui/include/ladybyte/ui/button.h
+    modules/ui/include/ladybyte/ui/layout_types.h
+    modules/ui/include/ladybyte/ui/widget_types.h
+    modules/ui/include/ladybyte/ui/widget_events.h
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui")
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative")
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
-install(FILES tools/catalog.po tools/ladybyte tools/localization.py DESTINATION "${sdk}/tools")
+install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/localization.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")
 configure_file(tools/launcher.in ladybyte @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/ladybyte" DESTINATION "${CMAKE_INSTALL_BINDIR}")

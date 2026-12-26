@@ -44,6 +44,28 @@ For a visible window, create the panel on the [window host](../application/Windo
 as in the [desktop recipe](../../cookbook/Desktop.md). Keep the connection alive
 through the event loop and the label alive while the listener can run.
 
+## Declarative C++ and LBX
+
+The native builder accepts menu descriptions instead of child widgets.
+For example, `MenuBar(Menu("File", MenuItem("Save").onInvoked(save)))`.
+Within an LBX component:
+
+```cpp
+inline auto FileMenu(std::function<void(const ladybyte::ui::MenuInvoked&)> save) {
+  return <MenuBar>
+    <Menu title="File">
+      <MenuItem label="Save" onInvoked={save} />
+      <Separator />
+      <MenuItem label="Close" />
+    </Menu>
+  </MenuBar>;
+}
+```
+
+Use the imperative menu API for submenus and shortcuts. Matching menu
+titles, item labels and types retain state; changing the structure
+rebuilds the menu. MenuBar and its menu descriptions are native-only.
+
 ## Menu items
 
 Each [Menu](api:ui::Menu) returns borrowed references to its entries.
@@ -93,3 +115,16 @@ navigation is unavailable.
 Activation closes the popup and updates selection before listeners run
 synchronously on the UI thread. Defer tree removal and root replacement
 until input dispatch returns.
+
+### Large popup menus
+
+Native menu entries retain their original identity, callbacks and checked state.
+The popup is clipped to the available viewport and can be scrolled with the
+wheel. A prefix index handles variable row heights (including separators);
+only visible rows receive retained text layouts. Off-screen rows are not
+arranged individually or painted. Closed submenus are measured on demand.
+Exact initial sizing measures the labels once for each changed list or font.
+
+ComboBox/Select and MenuBar reuse the same internal row viewport and recycling
+mechanism. This is a foundation for future virtualized lists, trees and tables,
+not a new public list widget or a replacement for the browser's native picker.

@@ -1,4 +1,7 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/panel.h>
 
 namespace ladybyte::ui {
@@ -6,8 +9,9 @@ namespace ladybyte::ui {
   class Toolbar final : public Panel {
     public:
       Toolbar()
-        : Panel(Orientation::Horizontal, 6) {
+        : Panel(Orientation::Horizontal, toolbarSpacing) {
         type_ = Type::Toolbar;
       }
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

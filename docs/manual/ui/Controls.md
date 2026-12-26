@@ -17,6 +17,44 @@ auto connection = slider.events.subscribe<ui::ValueChanged>(
   [&progress](const auto& event) { progress.setValue(event.value); });
 ```
 
+## Widget reference and platform availability
+
+Each widget page includes an imperative example and declarative syntax.
+Native means the native UI renderer; availability does not imply
+all target operating systems have been validated.
+
+| Widget | Native | Web |
+| --- | --- | --- |
+| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes |
+| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes |
+| [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet |
+| [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes |
+| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes |
+| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes |
+
+## Layout, display and auxiliary widgets
+
+| Widget | Native | Web |
+| --- | --- | --- |
+| [Panel](Panel.md), [Toolbar](Toolbar.md) | Yes | Yes |
+| [Label](Label.md), [Button](Button.md) | Yes | Yes |
+| [Element](Element.md) | Yes | Imperative base only; no generic declarative factory |
+| [Image](Image.md) | Yes | Yes; shared URI, alt and fit |
+| [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet |
+| [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet |
+| [FocusScope](FocusManager.md), [Overlay](Overlay.md), [Portal](Portal.md) | Yes | Not yet |
+| [Popup](Popup.md), [Dialog](Dialog.md), [Tooltip and TooltipContent](Tooltip.md) | Yes | Not yet |
+
+The native [navigation component library](NavigationComponents.md) is a
+separate example built from these widgets. See [Declarative UI](Declarative.md)
+for builder syntax and [Web](../application/Web.md) for browser-specific
+properties and the portable API subset.
+
+All LBX snippets assume `#include <ladybyte/ui/declarative.h>` and
+`using namespace ladybyte::ui::declarative;` in an LBX source file.
+Imperative snippets assume `#include <ladybyte/ui.h>` and
+`using namespace ladybyte;`, with `panel` an existing `ui::Panel`.
+
 ## Choosing a value
 
 - [CheckBox](api:ui::CheckBox) and [Switch](api:ui::Switch) accept an
@@ -38,9 +76,10 @@ auto connection = slider.events.subscribe<ui::ValueChanged>(
   Click or press Enter or Space to open. Use Up, Down, Home, End or
   the wheel to highlight a choice, then click or press Enter to commit.
   Escape or focus loss cancels. With the list closed, navigation keys
-  select directly. The popup shows up to eight rows above or below the
+  select directly. The native popup shows up to eight rows above or below the
   control and needs room for at least one full row. It is painted within
-  the context and owns no additional platform window.
+  the context and owns no additional platform window. Web uses the browser's
+  real select popup. Neither backend pushes surrounding UI when it opens.
 
 ## Palette and calendar
 
@@ -92,24 +131,31 @@ clamps finite inputs. Invalid ranges and nonfinite inputs throw
 Slider tracks a captured pointer continuously. SpinBox has minus and
 plus buttons. For both, arrow keys step and Home and End select the
 limits. [ValueChanged](api:ui::ValueChanged) carries the new `value`.
-In a focused SpinBox type a decimal using digits, an optional leading
+In a focused native SpinBox type a decimal using digits, an optional leading
 minus and a period. Backspace removes the last character. Enter commits
 a valid draft. Escape, pointer down or focus loss discards it. Entry uses
 logical key codes and has no clipboard, IME or cursor editing support.
+Web uses a browser-editable decimal draft, with the same committed value
+and silent setter semantics. See [SpinBox](SpinBox.md).
 
-ProgressBar displays the filled fraction. [Separator](api:ui::Separator)
+ProgressBar displays the filled fraction, including an empty determinate
+track at its minimum on Web. [Separator](api:ui::Separator)
 draws a one-unit rule. Its default orientation is horizontal. Pass
 `ui::Orientation::Vertical` to separate toolbar children. Both controls
 are passive and take no pointer focus.
 
 ## Declarative UI and LBX
 
-[Declarative builders](Declarative.md) expose the same names. Set properties
+Native [declarative builders](Declarative.md) expose the same names.
+The full example below is native-only because it includes widgets not yet
+implemented by Web. Individual widget pages show portable examples where available. Set properties
 with `.checked(true)`, `.group("channel")`, `.range({0, 100, 5})`,
 `.value(50)`, `.items({"Mic", "Line"})` and `.selectedIndex(0)`.
 Use `.onChange(callback)` for the control's typed event. Bindings flow
 from State to the control. Update State from the callback for two-way
-interaction. The mounted tree owns the event connection.
+interaction. The mounted tree owns the event connection. String bindings on
+[TextInput](TextInput.md) and [TextArea](TextArea.md) are two-way; numeric,
+checked, selection, color and date bindings are one-way.
 
 ```cpp
 #include <ladybyte/ui/declarative.h>

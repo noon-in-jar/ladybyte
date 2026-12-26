@@ -3,45 +3,13 @@
 #include <ladybyte/graphics/canvas.h>
 #include <ladybyte/ui/export.h>
 #include <ladybyte/ui/layout.h>
+#include <ladybyte/ui/widget_types.h>
 
 #include <array>
 #include <optional>
 
 namespace ladybyte::ui {
   using graphics::Color;
-  /// Base style selector.
-  enum class Type {
-    Panel,
-    Toolbar,
-    Label,
-    Button,
-    Element,
-    MenuBar,
-    CheckBox,
-    RadioButton,
-    Switch,
-    Slider,
-    SpinBox,
-    ComboBox,
-    ProgressBar,
-    Separator,
-    Canvas,
-    Image,
-    TextInput,
-    TextArea,
-    ScrollBar,
-    Select,
-    ColorPicker,
-    DatePicker
-  };
-
-  /// Transient visual state for theme lookup.
-  struct State {
-      bool hovered{}, pressed{}, focused{}, disabled{}, checked{};
-      /// Computed indicator and inclusive subtree states.
-      bool focusVisible{}, focusWithin{};
-  };
-
   /// One transition configuration shared by the selected properties.
   struct Transition {
       std::string property = "all";

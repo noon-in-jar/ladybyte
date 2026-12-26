@@ -12,6 +12,25 @@ cli = Path(__file__).with_name("ladybyte").resolve()
 api = runpy.run_path(str(cli))
 
 
+class Startup(unittest.TestCase):
+    @patch("shutil.which", return_value=None)
+    def test_unsupported_python(self, which):
+        with patch.object(sys, "version_info", (3, 9, 0)), patch.dict(sys.modules, tomllib=None):
+            with self.assertRaisesRegex(SystemExit, r"requires Python 3\.11\+"):
+                runpy.run_path(str(cli))
+        self.assertEqual([call.args[0] for call in which.call_args_list],
+                         ["python3.11", "python3.12", "python3.13", "python3.14"])
+
+    def test_versioned_python_fallback(self):
+        with (patch.object(sys, "version_info", (3, 9, 0)),
+              patch.object(sys, "argv", [str(cli), "create", "my app"]),
+              patch("shutil.which", side_effect=[None, sys.executable]),
+              patch("os.execv", side_effect=SystemExit) as execute,
+              self.assertRaises(SystemExit)):
+            runpy.run_path(str(cli), run_name="__main__")
+        execute.assert_called_once_with(sys.executable, [sys.executable, str(cli), "create", "my app"])
+
+
 class Management(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

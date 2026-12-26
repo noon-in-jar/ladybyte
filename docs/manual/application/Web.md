@@ -28,7 +28,11 @@ The starter uses the same LBX component and state on both targets.
 The installed package compiles its Web source payload with Emscripten.
 Use a native 0.1.x lbxc and its LBXFunctions.cmake in the same SDK,
 or set LBX_HOST_COMPILER and include the LBX prefix in CMAKE_PREFIX_PATH.
-Web excludes native libraries. Requests for native i18n or l10n fail.
+Web excludes native libraries. The portable Core event implementation is
+compiled for wasm32 alongside the Web adapter; it shares the widget types,
+layout values and typed event payloads in `<ladybyte/ui/contract.h>` with
+the native UI module. This is a common foundation, not yet full widget
+or imperative API parity. Requests for native i18n or l10n fail.
 With EMSDK and CMAKE_PREFIX_PATH set, the direct equivalents are
 `cmake --preset web` and `cmake --build --preset web`.
 
@@ -117,21 +121,125 @@ keep the returned module separate. Global CSS shares the document.
 
 | LBX | Browser behavior |
 | --- | --- |
-| Panel, Toolbar | Flex column and row, toolbar role, zero default gap |
+| Panel, Toolbar | Flex column and row, toolbar role; default gap 0 for Panel and 6 logical units for Toolbar |
 | Label, Button | Span and non-submit button with plain text and native keyboard activation |
+| CheckBox, RadioButton, Switch | Keyboard-activatable buttons with corresponding ARIA roles, checked state and sibling-local radio groups |
+| ComboBox, Select | Native HTML single-choice pickers; shared items, selected index and committed SelectionChanged |
+| TextInput, TextArea | Native browser input/textarea, committed UTF-8 string value, placeholder, bind:value, onChange and onSubmit |
 | Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
-| ProgressBar | Determinate progress normalized to the supplied range |
-| Image | Web source is an exported image URI. Supply alt text or an empty string for decoration. Native source expects a decoded resource. |
+| ProgressBar | Determinate progress normalized to the supplied range; explicit zero is empty |
+| SpinBox | Shared numeric range and committed decimal input, minus/plus buttons, ValueChanged |
+| Separator | Passive horizontal or vertical rule with accessible separator role |
+| Image | Shared public resource URI, alternative text and ImageFit; native also accepts a decoded resource |
 | Component, custom factory, fragment, If, IfElse, ForEach | Transparent composition, mount-time constructor arguments, keyed sibling moves |
 | Shared properties | id, class, css, box limits, margins, align, expand, visible, enabled, text and corresponding bindings on applicable controls |
 
-The web builder adds `accessibleName`, `alt` and `onInput`. A slider with
+The web builder adds `accessibleName` and `onInput`. A slider with
 only onChange receives continuous changes. With both handlers, input is
 continuous and change commits. Range events carry `ui::ValueChanged::value`.
+Imperative and declarative range controls share the C++ numeric model:
+finite increasing bounds, positive finite step, silent programmatic
+clamping, and one-way numeric `bind:value` (write state explicitly in
+`onChange` if desired). Both native and Web publish typed user changes
+on mutation. Web uses an HTML range input for Slider and a normalized
+HTML progress element for ProgressBar (value minus minimum), with the
+value attribute set even at zero. SpinBox uses an HTML text field with
+spinbutton semantics and button steppers; Separator uses a passive rule. The Web
+range input snaps its visual/user value to HTML step constraints; native
+pointer motion can be continuous and native keyboard steps use the same
+configured increment. Programmatic C++ values remain clamped rather
+than quantized.
+Checkboxes, radio buttons and switches share native checked state and
+the typed CheckedChanged event. `bind:checked` reads boolean State;
+write back in onChange for two-way behavior. Setters, group changes and
+radio peer exclusion are silent. Radio groups are local to direct
+logical siblings, even when separate panels use the same group name.
+Browser Tab/Enter/Space activation is supported; custom native focus
+scopes and spatial radio navigation are not yet Web features. Use
+`[aria-checked=true]` in browser-specific styles for the checked state.
+
+ComboBox and Select use the same item list and selection model as native.
+`bind:selectedIndex` reads `State<int>`; write the selected index in
+`onChange` to update application state. -1 clears selection. Changing the
+list preserves the index if it remains valid. Programmatic changes are
+silent. Opening the HTML picker overlays other content and doesn't
+change the surrounding layout. Picker appearance and keyboard preview
+behavior follow the browser. The open-state query is best effort;
+see [ComboBox](../ui/ComboBox.md).
+
 Give buttons meaningful text and name range and progress controls. A key
 is independent of id. Integer 1 and string "1" are the same native key.
+Text controls use the same imperative text control model and typed event
+dispatcher for imperative C++ and the LBX adapter. `bind:value` with
+`State<std::string>` is two-way: committed user edits update the state;
+programmatic state assignments update the input silently. Browser editing
+uses native HTML controls, including IME, and counts graphemes with
+`Intl.Segmenter` (not HTML's UTF-16 maxlength). Read-only and enabled
+flags, validation, limit, placeholder and submission are supported.
+TextArea supports wrapping, optional Tab insertion and newline on Enter;
+Control/Meta-Enter submits, as does Enter when newline insertion is disabled.
+The Web bridge rejects invalid UTF-8, embedded NULs and text exceeding 16 MiB;
+textarea line endings follow browser LF normalization. Password masking/copy
+protection is supported for single-line TextInput; Web TextArea cannot be
+a password control and rejects password masking. Native and browser
+Unicode segmentation and editing presentation may differ by implementation.
+
 Unknown setters and native-only widgets fail C++ compilation. Use a
 supported component in place of ElementRef, Canvas or imperative OS UI.
+
+## Shared imperative UI
+
+The Web LBX renderer retains the same Panel, Toolbar, Label, Button,
+Image, text, range, toggle and dropdown widgets as the imperative API. Common properties and
+DOM placement use one widget implementation and one event registry.
+Button callbacks subscribe to the widget's typed Clicked event;
+reconciliation updates callback captures without replacing keyed widgets.
+The declarative reconciler owns its retained nodes, whereas imperative
+Panel owns children inserted through its creation API. Do not mix the
+two ownership modes in one root. [Image](../ui/Image.md) shares URI,
+alt text and fit between both modes and renderers; native additionally
+accepts decoded pixel resources. Browser assets must be included in
+the public bundle.
+
+The portable basic widget subset is also available without LBX, using
+`<ladybyte/ui.h>` and the existing `ladybyte::ui` CMake target on both
+backends. A view can accept its host's context and use the same C++ code:
+
+```cpp
+#include <ladybyte/ui.h>
+
+ladybyte::core::EventConnection createCounter(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui;
+    auto& panel = context.createElement<Panel>(Orientation::Horizontal, 12);
+    auto& label = panel.createElement<Label>("0");
+    auto& button = panel.createElement<Button>("Add one");
+    auto* labelPtr = &label;
+    auto count = 0;
+    return button.clicked.subscribe<Clicked>(
+        [labelPtr, count](const Clicked&) mutable {
+            labelPtr->setText(std::to_string(++count));
+        });
+}
+```
+
+The native host passes its window's Context. A Web host retains a
+`ui::Context` and the returned connection for the Wasm module's UI lifetime.
+Context owns one root; panels own children. Borrowed objects remain valid
+until destroyed, not after replacement; lifetime guards and typed click
+connections work on both targets. Remove or replace nodes after synchronous
+event dispatch returns. A Web module can mount one imperative or declarative
+root at a time; it rejects a second active Context. Host startup differs,
+but the view code above is shared.
+
+The current imperative subset is Element, Panel, Toolbar, Label, Button,
+TextInput, TextArea, Slider, SpinBox, Separator and ProgressBar, with
+ID/text/classes, CSS declarations, box constraints, visibility, enabled
+state, panel orientation/nonnegative spacing, child insertion/removal/reorder,
+and Button::clicked, plus the text and numeric range properties and events described above. DOM modifications are synchronous. Native drawing,
+raw routed input, focus/scroll APIs, overlays and additional controls are
+not yet exposed by this common Web imperative implementation. Native-specific
+headers and methods remain available in native builds; no claim of complete
+UI parity is made. Declarative Web reconciliation uses actual imperative Toolbar, Slider, SpinBox, Separator, ProgressBar, TextInput and TextArea instances. Other controls still use the existing renderer until their separate migration.
 
 ## CSS and resources
 

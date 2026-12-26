@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 import shutil
 import subprocess
+import struct
 import sys
 import tempfile
 import zipfile
@@ -17,6 +18,20 @@ def run(*args, cwd=None, fail=False):
     return result.stdout
 
 
+def assert_pe_architecture(path, arch):
+    # The COFF machine field is architecture-specific, not the host Python
+    # pointer size (an x64 host legitimately produces and runs x86 binaries).
+    machine = {"x86": 0x014C, "x64": 0x8664}[arch]
+    with path.open("rb") as stream:
+        assert stream.read(2) == b"MZ", path
+        stream.seek(0x3C)
+        header = struct.unpack("<I", stream.read(4))[0]
+        stream.seek(header)
+        assert stream.read(4) == b"PE\0\0", path
+        actual = struct.unpack("<H", stream.read(2))[0]
+    assert actual == machine, (path, hex(actual), arch)
+
+
 def consumer(root, prefix, component="", fail=False):
     root.mkdir()
     target = component or "ladybyte"
@@ -26,8 +41,17 @@ project(MyApp LANGUAGES CXX)
 find_package(Ladybyte CONFIG REQUIRED{components})
 add_executable(MyApp main.cpp)
 target_link_libraries(MyApp PRIVATE ladybyte::{target})
+ladybyte_copy_runtime_dlls(MyApp)
 """)
-    (root / "main.cpp").write_text("""#include <ladybyte/core/events/event_bus.h>
+    if not component:
+        (root / "main.cpp").write_text("""#include <ladybyte/text.h>
+int main() {
+    ladybyte::text::TextLayoutEngine engine;
+    return engine.layout("Ladybyte").size.width > 0 ? 0 : 1;
+}
+""")
+    else:
+        (root / "main.cpp").write_text("""#include <ladybyte/core/events/event_bus.h>
 int main() {
     ladybyte::core::EventBus bus;
     bus.dispatch();
@@ -43,6 +67,14 @@ int main() {
 def exercise(root, args):
     stage = root / "stage"
     run("cmake", "--install", args.build, "--prefix", stage, "--config", "Release")
+    if args.windows_arch:
+        assert_pe_architecture(stage / "bin/lbxc.exe", args.windows_arch)
+        deps = list((stage / "lib/cmake/Ladybyte/deps/windows/bin").glob("*.dll"))
+        assert deps, "Windows SDK contains no dependency DLLs"
+        for dll in deps:
+            assert_pe_architecture(dll, args.windows_arch)
+    if "SDL3_BINARY_DIR:STATIC=" in (args.build / "CMakeCache.txt").read_text():
+        assert any(stage.rglob("SDL3Config.cmake")), "SDK is missing the fetched SDL3 package"
     consumer(root / "plain", stage)
     prefix = stage.rename(root / "moved sdk")
     consumer(root / "moved", prefix)
@@ -107,6 +139,12 @@ def exercise(root, args):
         archive.extractall(root / "unpacked")
     app = root / "unpacked/bin" / binary
     app.chmod(0o755)
+    if args.windows_arch:
+        assert_pe_architecture(app, args.windows_arch)
+        dlls = list(app.parent.glob("*.dll"))
+        assert dlls, "Packaged Windows application contains no dependency DLLs"
+        for dll in dlls:
+            assert_pe_architecture(dll, args.windows_arch)
     assert "packaged" in run(app, "--smoke", cwd=root)
     if args.web:
         run(cli, "check", "--web", cwd=project)
@@ -127,6 +165,7 @@ if __name__ == "__main__":
     parser.add_argument("build", type=Path)
     parser.add_argument("--web", action="store_true")
     parser.add_argument("--l10n", action="store_true")
+    parser.add_argument("--windows-arch", choices=("x86", "x64"))
     with tempfile.TemporaryDirectory(prefix="Ladybyte test ") as work:
         for key in ("LADYBYTE_SOURCE_DIR", "Ladybyte_DIR", "LADYBYTE_LBX_SOURCE_DIR", "LBX_HOST_COMPILER"):
             os.environ.pop(key, None)

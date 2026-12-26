@@ -3,54 +3,54 @@ if(TARGET ladybyte-pangocairo)
 endif()
 
 add_library(ladybyte-pangocairo INTERFACE)
-find_package(PkgConfig QUIET)
-if(PkgConfig_FOUND)
-    pkg_check_modules(PANGO QUIET IMPORTED_TARGET pangocairo>=1.50 harfbuzz)
-    if(TARGET PkgConfig::PANGO)
-        target_link_libraries(ladybyte-pangocairo INTERFACE PkgConfig::PANGO)
-        return()
-    endif()
-endif()
-
 block()
-    # Gvsbuild packages the Meson-built stack as an MSVC SDK. Keep its search
-    # prefix local so unrelated dependencies cannot pick up libraries from it.
-    if(WIN32 AND MSVC AND MSVC_CXX_ARCHITECTURE_ID STREQUAL "x64")
-        find_path(PANGO_INCLUDE_DIR pango/pangocairo.h PATH_SUFFIXES pango-1.0 NO_CACHE)
-        if(NOT PANGO_INCLUDE_DIR)
-            include(FetchContent)
-            FetchContent_Declare(ladybyte_gvsbuild
-                URL https://github.com/wingtk/gvsbuild/releases/download/2026.12.0/GTK4_Gvsbuild_2026.12.0_x64.zip
-                URL_HASH SHA256=f79c14dd320d1afd62baf2652d62ee96a589a418b43ed4f3772c70fc9df92610)
-            FetchContent_MakeAvailable(ladybyte_gvsbuild)
-            list(PREPEND CMAKE_PREFIX_PATH "${ladybyte_gvsbuild_SOURCE_DIR}")
-            message(STATUS "Ladybyte Pango runtime directory: ${ladybyte_gvsbuild_SOURCE_DIR}/bin")
+    set(root "")
+    if(WIN32 AND MSVC AND CMAKE_HOST_WIN32 AND NOT CMAKE_CROSSCOMPILING)
+        include("${CMAKE_CURRENT_LIST_DIR}/WindowsDependencies.cmake")
+        ladybyte_windows_dependency_root(root)
+        set(search PATHS "${root}" "${root}/include" NO_DEFAULT_PATH)
+        set(search_lib PATHS "${root}/lib" NO_DEFAULT_PATH)
+    else()
+        find_package(PkgConfig QUIET)
+        if(PkgConfig_FOUND)
+            pkg_check_modules(PANGO QUIET IMPORTED_TARGET pangocairo>=1.50 harfbuzz)
+            if(TARGET PkgConfig::PANGO)
+                target_link_libraries(ladybyte-pangocairo INTERFACE PkgConfig::PANGO)
+                return()
+            endif()
         endif()
+        set(search "")
+        set(search_lib "")
     endif()
 
-    find_path(PANGO_INCLUDE_DIR pango/pangocairo.h PATH_SUFFIXES pango-1.0 NO_CACHE REQUIRED)
-    find_path(CAIRO_INCLUDE_DIR cairo.h PATH_SUFFIXES cairo NO_CACHE REQUIRED)
-    find_path(GLIB_INCLUDE_DIR glib.h PATH_SUFFIXES glib-2.0 NO_CACHE REQUIRED)
-    find_path(GLIB_CONFIG_INCLUDE_DIR glibconfig.h
-        PATH_SUFFIXES lib/glib-2.0/include lib64/glib-2.0/include
-                      lib/${CMAKE_LIBRARY_ARCHITECTURE}/glib-2.0/include NO_CACHE REQUIRED)
-    find_path(HARFBUZZ_INCLUDE_DIR hb.h PATH_SUFFIXES harfbuzz NO_CACHE REQUIRED)
-    find_library(PANGOCAIRO_LIBRARY NAMES pangocairo-1.0 pangocairo NO_CACHE REQUIRED)
-    find_library(PANGO_LIBRARY NAMES pango-1.0 pango NO_CACHE REQUIRED)
-    find_library(CAIRO_LIBRARY NAMES cairo cairo-2 NO_CACHE REQUIRED)
-    find_library(GOBJECT_LIBRARY NAMES gobject-2.0 gobject NO_CACHE REQUIRED)
-    find_library(GLIB_LIBRARY NAMES glib-2.0 glib NO_CACHE REQUIRED)
-    find_library(HARFBUZZ_LIBRARY NAMES harfbuzz NO_CACHE REQUIRED)
-    if(WIN32)
-        get_filename_component(sdk_bin "${PANGO_INCLUDE_DIR}/../../bin" ABSOLUTE)
-        if(IS_DIRECTORY "${sdk_bin}")
-            set_property(TARGET ladybyte-pangocairo PROPERTY LADYBYTE_RUNTIME_DIR "${sdk_bin}")
-        endif()
+    find_path(lb_pango_include pango/pangocairo.h PATH_SUFFIXES pango-1.0 ${search} NO_CACHE REQUIRED)
+    find_path(lb_cairo_include cairo.h PATH_SUFFIXES cairo ${search} NO_CACHE REQUIRED)
+    find_path(lb_glib_include glib.h PATH_SUFFIXES glib-2.0 ${search} NO_CACHE REQUIRED)
+    find_path(lb_glib_config glibconfig.h PATH_SUFFIXES lib/glib-2.0/include lib64/glib-2.0/include
+        lib/${CMAKE_LIBRARY_ARCHITECTURE}/glib-2.0/include ${search} NO_CACHE REQUIRED)
+    find_path(lb_hb_include hb.h PATH_SUFFIXES harfbuzz ${search} NO_CACHE REQUIRED)
+    find_library(lb_pangocairo NAMES pangocairo-1.0 pangocairo ${search_lib} NO_CACHE REQUIRED)
+    find_library(lb_pango NAMES pango-1.0 pango ${search_lib} NO_CACHE REQUIRED)
+    find_library(lb_cairo NAMES cairo cairo-2 ${search_lib} NO_CACHE REQUIRED)
+    find_library(lb_gobject NAMES gobject-2.0 gobject ${search_lib} NO_CACHE REQUIRED)
+    find_library(lb_glib NAMES glib-2.0 glib ${search_lib} NO_CACHE REQUIRED)
+    find_library(lb_hb NAMES harfbuzz ${search_lib} NO_CACHE REQUIRED)
+
+    set(includes "${lb_pango_include}" "${lb_cairo_include}" "${lb_glib_include}"
+        "${lb_glib_config}" "${lb_hb_include}")
+    set(libraries "${lb_pangocairo}" "${lb_pango}" "${lb_cairo}" "${lb_gobject}" "${lb_glib}" "${lb_hb}")
+    if(root)
+        ladybyte_windows_verify_link(LADYBYTE_PANGO_LINKS
+            [=[#include <pango/pangocairo.h>
+#include <hb.h>
+#if !PANGO_VERSION_CHECK(1, 56, 0)
+#error Pango 1.56 or newer is required for application font support
+#endif
+int main() { auto* map = pango_cairo_font_map_new(); auto* b = hb_buffer_create(); hb_buffer_destroy(b); g_object_unref(map); return 0; }]=]
+            "${includes}" "${libraries}")
+        set_property(TARGET ladybyte-pangocairo PROPERTY LADYBYTE_RUNTIME_DIR "${root}/bin")
+        set_property(TARGET ladybyte-pangocairo PROPERTY LADYBYTE_WINDOWS_DEPS_ROOT "${root}")
     endif()
-    target_include_directories(ladybyte-pangocairo SYSTEM INTERFACE
-        "${PANGO_INCLUDE_DIR}" "${CAIRO_INCLUDE_DIR}" "${GLIB_INCLUDE_DIR}"
-        "${GLIB_CONFIG_INCLUDE_DIR}" "${HARFBUZZ_INCLUDE_DIR}")
-    target_link_libraries(ladybyte-pangocairo INTERFACE
-        "${PANGOCAIRO_LIBRARY}" "${PANGO_LIBRARY}" "${CAIRO_LIBRARY}"
-        "${GOBJECT_LIBRARY}" "${GLIB_LIBRARY}" "${HARFBUZZ_LIBRARY}")
+    target_include_directories(ladybyte-pangocairo SYSTEM INTERFACE ${includes})
+    target_link_libraries(ladybyte-pangocairo INTERFACE ${libraries})
 endblock()

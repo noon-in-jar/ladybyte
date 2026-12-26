@@ -1,19 +1,16 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/detail/row_text.h>
+#include <ladybyte/ui/detail/virtual_rows.h>
+#include <ladybyte/ui/selection_model.h>
 #include <ladybyte/ui/popup.h>
 
 namespace ladybyte::ui {
-  /// Index chosen by the user.
-  struct SelectionChanged final : core::Event {
-      explicit SelectionChanged(int index)
-        : index(index) {
-      }
-
-      int index;
-  };
-
   /// Single selection from owned labels. The focused element owns its popup.
-  class LB_UI_API ComboBox : public Element {
+  class LB_UI_API ComboBox : public Element, public detail::SelectionModel {
       detail::ControlPopup floating_;
 
       Portal* controlPopup() override {
@@ -38,20 +35,6 @@ namespace ladybyte::ui {
       }
 
     public:
-      const std::vector<std::string>& items() const {
-        return items_;
-      }
-
-      /// Keep the selected index if available, otherwise clear it.
-      void setItems(std::vector<std::string>);
-
-      int selectedIndex() const {
-        return selected_;
-      }
-
-      /// Select silently. -1 clears. Other invalid indices throw out_of_range.
-      void setSelectedIndex(int);
-
       bool isOpen() const {
         return floating_.isOpen();
       }
@@ -67,10 +50,17 @@ namespace ladybyte::ui {
       void highlight(int);
       void choose(int);
       void paintPopup(graphics::Canvas&) const;
-      std::vector<std::string> items_;
-      std::vector<text::TextLayout> labels_;
-      int selected_ = -1, highlight_ = 0, first_ = 0, rows_ = 0;
+      void itemsChanging(const std::vector<std::string>&, int) override;
+      void selectionChanging(int) override;
+      detail::RowText text_;
+      Size measured_{};
+      detail::RowViewport viewport_;
+      mutable detail::RecycledRows<text::TextLayout> labels_;
+      mutable std::optional<text::TextLayout> selected_;
+      mutable int selectedLayout_ = -1;
+      int highlight_ = 0, rows_ = 0;
 
       float rowHeight_ = 0;
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

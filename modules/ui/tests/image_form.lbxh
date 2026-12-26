@@ -1,0 +1,20 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+inline auto Artwork(std::string uri, ladybyte::ui::ImageFit fit, std::string alt,
+  std::string style = "width:64px;height:48px") {
+  using namespace ladybyte::ui::declarative;
+  return <Image id="artwork" key="art" source={uri} fit={fit} alt={alt} css={style}/>;
+}
+
+struct ImageForm {
+  ladybyte::ui::declarative::State<std::string> uri{"app://images/cover.png"};
+  ladybyte::ui::declarative::State<bool> cover{false};
+  ladybyte::ui::declarative::State<std::string> alt{"Cover"};
+  ladybyte::ui::declarative::State<bool> wide{false};
+
+  auto render() {
+    return Artwork(uri.get(), cover.get() ? ladybyte::ui::ImageFit::Cover : ladybyte::ui::ImageFit::Contain,
+      alt.get(), wide.get() ? "width:80px;height:48px" : "width:64px;height:48px");
+  }
+};

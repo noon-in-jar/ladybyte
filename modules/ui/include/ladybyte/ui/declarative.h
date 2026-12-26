@@ -8,6 +8,7 @@
 #include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 
 /// Optional main-thread descriptions, components and retained tree updates.
 namespace ladybyte::ui::declarative {
@@ -94,6 +95,11 @@ namespace ladybyte::ui::declarative {
           }
         }
     };
+
+    using ImageSource = std::variant<graphics::ImageResource, std::string>;
+    inline void setImageSource(ui::Image& image, ImageSource value) {
+      std::visit([&](auto&& source) { image.setSource(std::move(source)); }, std::move(value));
+    }
 
     using Connect = std::function<core::EventConnection(ui::Element&)>;
   }  // namespace detail
@@ -355,14 +361,14 @@ namespace ladybyte::ui::declarative {
       Builder&& checked(bool value) &&
         requires std::derived_from<T, ui::Toggle>
       {
-        return std::move(*this).template property<&ui::Toggle::setChecked>(value, false);
+        return std::move(*this).template property<&ui::detail::ToggleModel::setChecked>(value, false);
       }
 
       /// Bind the checked state to a shared boolean.
       Builder&& bindChecked(State<bool> value) &&
         requires std::derived_from<T, ui::Toggle>
       {
-        return std::move(*this).template bind<&ui::Toggle::setChecked>(
+        return std::move(*this).template bind<&ui::detail::ToggleModel::setChecked>(
           [value] {
             return value.get();
           },
@@ -373,26 +379,25 @@ namespace ladybyte::ui::declarative {
       Builder&& group(std::string name) &&
         requires std::same_as<T, ui::RadioButton>
       {
-        return configureFirst<&T::setGroup>(std::move(name), std::string{});
+        return configureFirst<&ui::detail::RadioGroupModel::setGroup>(std::move(name), std::string{});
       }
 
       /// Set numeric bounds before applying a value.
       Builder&& range(ui::Range limits) &&
         requires std::derived_from<T, ui::RangeControl>
       {
-        return configureFirst<static_cast<void (ui::RangeControl::*)(ui::Range)>(
-          &ui::RangeControl::setRange)>(limits, ui::Range{});
+        return configureFirst<static_cast<void (ui::detail::RangeModel::*)(ui::Range)>(
+          &ui::detail::RangeModel::setRange)>(limits, ui::Range{});
       }
 
       /// Synchronize user edits and reactive UTF-8 assignments in both directions.
       Builder&& bindValue(State<std::string> value) &&
         requires std::derived_from<T, ui::TextInput>
       {
-        std::move(*this).template on<ui::TextChanged>([value](const ui::TextChanged& e) {
-          value.set(e.value);
-        });
+        auto [read, write] = detail::textValueBinding(std::move(value));
+        std::move(*this).template on<ui::TextChanged>(std::move(write));
         return std::move(*this).template bind<&ui::TextInput::setValue>(
-          [value] { return value.get(); }, std::string{});
+          std::move(read), std::string{});
       }
 
       /// Listen for submission by Enter.
@@ -513,21 +518,21 @@ namespace ladybyte::ui::declarative {
       Builder&& items(std::vector<std::string> labels) &&
         requires std::derived_from<T, ui::ComboBox>
       {
-        return configureFirst<&T::setItems>(std::move(labels), std::vector<std::string>{});
+        return configureFirst<&ui::detail::SelectionModel::setItems>(std::move(labels), std::vector<std::string>{});
       }
 
       /// Select an item or clear selection with -1.
       Builder&& selectedIndex(int index) &&
         requires std::derived_from<T, ui::ComboBox>
       {
-        return std::move(*this).template property<&T::setSelectedIndex>(index, -1);
+        return std::move(*this).template property<&ui::detail::SelectionModel::setSelectedIndex>(index, -1);
       }
 
       /// Bind the selected index. The model must provide a valid index or -1.
       Builder&& bindSelectedIndex(State<int> index) &&
         requires std::derived_from<T, ui::ComboBox>
       {
-        return std::move(*this).template bind<&T::setSelectedIndex>(
+        return std::move(*this).template bind<&ui::detail::SelectionModel::setSelectedIndex>(
           [index] {
             return index.get();
           },
@@ -803,8 +808,30 @@ namespace ladybyte::ui::declarative {
       Builder&& source(graphics::ImageResource value) &&
         requires std::same_as<T, ui::Image>
       {
-        return std::move(*this).template property<&T::setSource>(std::move(value),
-          graphics::ImageResource{});
+        return std::move(*this).template property<&detail::setImageSource>(
+          detail::ImageSource{std::move(value)}, detail::ImageSource{});
+      }
+
+      /// Resolve a public bundle URI through the context's image loader.
+      template <std::convertible_to<std::string_view> S>
+      Builder&& source(S&& value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        if constexpr (std::is_pointer_v<std::remove_reference_t<S>>) {
+          if (!value) throw std::invalid_argument("Null image URI");
+        }
+        std::string uri(std::string_view(std::forward<S>(value)));
+        ui::detail::validateImageUri(uri);
+        return std::move(*this).template property<&detail::setImageSource>(
+          detail::ImageSource{std::move(uri)}, detail::ImageSource{});
+      }
+
+      /// Semantic alternative text (metadata on the native renderer).
+      Builder&& alt(std::string value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&ui::detail::ImageModel::setAlt>(
+          std::move(value), std::string{});
       }
 
       /// Choose source pixels.
@@ -819,7 +846,7 @@ namespace ladybyte::ui::declarative {
       Builder&& fit(ImageFit value) &&
         requires std::same_as<T, ui::Image>
       {
-        return std::move(*this).template property<&T::setFit>(std::move(value),
+        return std::move(*this).template property<&ui::detail::ImageModel::setFit>(std::move(value),
           ImageFit::Contain);
       }
 

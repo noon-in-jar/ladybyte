@@ -1,0 +1,105 @@
+#include "toggle_form.h"
+#include <catch2/catch_test_macros.hpp>
+
+TEST_CASE("Shared LBX toggles commit typed changes and radio selection") {
+  using namespace ladybyte::ui;
+  Context context;
+  ToggleForm form;
+  declarative::mount<ToggleForm>(context, form);
+  context.resize({450, 450});
+  context.layout();
+  REQUIRE(context.focusManager().focusNext());
+  auto* check = dynamic_cast<CheckBox*>(context.focusManager().focused());
+  REQUIRE(check);
+  CHECK(check->id() == "toggle_check");
+  CHECK_FALSE(check->checked());
+  auto activate = [&] {
+    context.dispatchEvent(Input{Action::KeyDown, {}, 32});
+    context.update();
+  };
+  activate();
+  CHECK(form.check.get());
+  CHECK(form.changes.get() == 1);
+  form.check.set(false);
+  context.update();
+  CHECK_FALSE(check->checked());
+  CHECK(form.changes.get() == 1);
+  REQUIRE(context.focusManager().focusNext());
+  auto* power = dynamic_cast<Switch*>(context.focusManager().focused());
+  REQUIRE(power);
+  CHECK(power->checked());
+  activate();
+  CHECK_FALSE(form.power.get());
+  CHECK(form.changes.get() == 2);
+  REQUIRE(context.focusManager().focusNext());
+  auto* first = dynamic_cast<RadioButton*>(context.focusManager().focused());
+  REQUIRE(first);
+  CHECK(first->id() == "toggle_radio1");
+  CHECK(first->checked());
+  REQUIRE(context.focusManager().focusNext());
+  auto* second = dynamic_cast<RadioButton*>(context.focusManager().focused());
+  REQUIRE(second);
+  CHECK_FALSE(second->checked());
+  activate();
+  CHECK(form.selected.get() == 2);
+  CHECK_FALSE(first->checked());
+  CHECK(second->checked());
+  CHECK(form.radioChanges.get() == 1);
+  activate();
+  CHECK(form.radioChanges.get() == 1);
+  form.reverse.set(true);
+  context.update();
+  CHECK(context.focusManager().focused() == second);
+  CHECK(second->checked());
+  REQUIRE(context.focusManager().focusNext());
+  REQUIRE(context.focusManager().focusNext());
+  auto* other = dynamic_cast<RadioButton*>(context.focusManager().focused());
+  REQUIRE(other);
+  CHECK(other->id() == "other_radio");
+  CHECK(other->checked());
+  auto life = first->lifetime();
+  form.includeFirst.set(false);
+  context.update();
+  CHECK(life.expired());
+  CHECK(second->checked());
+}
+
+TEST_CASE("Imperative radio groups are sibling local when detached or mounted") {
+  using namespace ladybyte::ui;
+  auto detached = std::make_unique<Panel>();
+  auto& a = detached->createElement<RadioButton>("A", true);
+  auto& b = detached->createElement<RadioButton>("B", true);
+  CHECK_FALSE(a.checked());
+  CHECK(b.checked());
+  a.setGroup("x");
+  b.setGroup("x");
+  a.setChecked(true);
+  CHECK_FALSE(b.checked());
+  int changes = 0;
+  auto ca = a.events.subscribe<CheckedChanged>([&](const auto&) { ++changes; });
+  auto cb = b.events.subscribe<CheckedChanged>([&](const auto&) { ++changes; });
+  b.setChecked(true);
+  CHECK_FALSE(a.checked());
+  CHECK(changes == 0);
+  Context context;
+  auto& root = context.createElement<Panel>();
+  auto& independent = root.createElement<RadioButton>("Other", true);
+  independent.setGroup("x");
+  auto& group = static_cast<Panel&>(root.add(std::move(detached)));
+  CHECK(independent.checked());
+  CHECK(b.checked());
+  group.moveChild(b, 0);
+  CHECK(b.checked());
+  a.setGroup("else");
+  a.setChecked(true);
+  CHECK(b.checked());
+  a.setGroup("x");
+  CHECK_FALSE(b.checked());
+  CHECK(a.checked());
+  CHECK(changes == 0);
+  auto moved = group.remove(a);
+  root.add(std::move(moved));
+  CHECK(a.checked());
+  CHECK_FALSE(independent.checked());
+  CHECK(changes == 0);
+}

@@ -1,4 +1,7 @@
 #pragma once
+#include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/text_control_model.h>
+#include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/declarative/state.h>
 
 #include <cmath>
@@ -11,64 +14,13 @@
 #include <typeindex>
 
 namespace ladybyte::ui {
-  struct Clicked {};
-
-  struct ValueChanged {
-      double value;
-  };
-
-  struct Range {
-      double minimum = 0, maximum = 100, step = 1;
-      bool operator==(const Range&) const = default;
-  };
-
-  struct Size {
-      float width{}, height{};
-      bool operator==(const Size&) const = default;
-  };
-
-  struct Insets {
-      float left{}, top{}, right{}, bottom{};
-      bool operator==(const Insets&) const = default;
-  };
-
-  constexpr float unbounded = std::numeric_limits<float>::infinity();
-
-  struct Constraints {
-      Size min{}, max{unbounded, unbounded};
-      bool operator==(const Constraints&) const = default;
-  };
-  enum class Align {
-    Start,
-    Center,
-    End,
-    Stretch
-  };
-
-  struct Box {
-      Constraints limits;
-      Insets margin{};
-      bool expand{};
-      Align align = Align::Stretch;
-      bool operator==(const Box&) const = default;
-  };
-
+  class Separator;
   namespace declarative {
-    enum class Kind {
-      panel,
-      toolbar,
-      label,
-      button,
-      image,
-      slider,
-      progress,
-      component
-    };
-
+    using ui::ImageFit;
     struct Description {
         using Render = std::function<Description()>;
         using Sheets = std::vector<std::string>;
-        Kind kind;
+        std::optional<Type> kind;
         std::type_index type;
         std::source_location location;
         std::optional<std::string> identity;
@@ -76,16 +28,30 @@ namespace ladybyte::ui {
         std::vector<Description> children;
         Sheets globals;
         std::optional<Sheets> scoped;
-        std::string publicId, accessible, classesValue, declarations, uri, alternative;
+        std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
         Box layout;
         Range bounds;
+        Orientation separatorAxis = Orientation::Horizontal;
+        ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
-        std::function<bool()> readVisible, readEnabled;
+        std::function<bool()> readVisible, readEnabled, readChecked;
+        std::function<int()> readSelection;
+        std::vector<std::string> choices;
         std::function<double()> readValue;
-        std::function<void()> click;
+        std::function<std::string()> readStringValue;
+        std::string placeholderText;
+        bool textReadOnly{}, textPassword{}, textWrap{}, textAcceptTab{}, textAcceptEnter{true};
+        std::size_t textLimit{};
+        ui::detail::TextControlModel::Validator textValidator;
+        std::vector<std::function<void(const TextChanged&)>> textChanges;
+        std::vector<std::function<void(const Submitted&)>> submissions;
+        std::function<void(const Clicked&)> click;
         std::function<void(const ValueChanged&)> change, input;
+        std::vector<std::function<void(const ValueChanged&)>> spinChanges;
+        std::vector<std::function<void(const CheckedChanged&)>> checkedChanges;
+        std::vector<std::function<void(const SelectionChanged&)>> selectionChanges;
 
-        Description(Kind kind, std::type_index type)
+        Description(std::optional<Type> kind, std::type_index type)
           : kind(kind),
             type(type) {
         }
@@ -98,10 +64,13 @@ namespace ladybyte::ui {
         }
     };
 
-    template <Kind K>
+    template <Type K>
     struct Builder : Description {
-        static constexpr bool numeric = K == Kind::slider || K == Kind::progress;
-        static constexpr bool textual = K == Kind::label || K == Kind::button;
+        static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar || K == Type::SpinBox;
+        static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
+        static constexpr bool choice = K == Type::ComboBox || K == Type::Select;
+        static constexpr bool textual = K == Type::Label || K == Type::Button || toggle;
+        static constexpr bool editor = K == Type::TextInput || K == Type::TextArea;
 
         Builder()
           : Description(K, typeid(Builder)) {
@@ -226,6 +195,46 @@ namespace ladybyte::ui {
           });
         }
 
+        Builder&& checked(bool value) && requires toggle {
+          readChecked = [value] { return value; };
+          return std::move(*this);
+        }
+
+        Builder&& bindChecked(State<bool> value) && requires toggle {
+          readChecked = [value] { return value.get(); };
+          return std::move(*this);
+        }
+
+        Builder&& group(std::string value) && requires(K == Type::RadioButton) {
+          radioGroup = std::move(value);
+          return std::move(*this);
+        }
+
+        Builder&& onChange(auto callback) && requires toggle {
+          checkedChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
+        Builder&& items(std::vector<std::string> labels) && requires choice {
+          choices = std::move(labels);
+          return std::move(*this);
+        }
+
+        Builder&& selectedIndex(int index) && requires choice {
+          readSelection = [index] { return index; };
+          return std::move(*this);
+        }
+
+        Builder&& bindSelectedIndex(State<int> index) && requires choice {
+          readSelection = [index] { return index.get(); };
+          return std::move(*this);
+        }
+
+        Builder&& onChange(auto callback) && requires choice {
+          selectionChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
         Builder&& range(Range value) &&
           requires numeric
         {
@@ -252,42 +261,134 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& value(std::string value) && requires editor {
+          if (readStringValue) throw std::invalid_argument("Duplicate text value binding");
+          readStringValue = [value = std::move(value)] { return value; };
+          return std::move(*this);
+        }
+
+        Builder&& bindValue(State<std::string> value) && requires editor {
+          if (readStringValue) throw std::invalid_argument("Duplicate text value binding");
+          auto [read, write] = detail::textValueBinding(std::move(value));
+          readStringValue = std::move(read);
+          textChanges.emplace_back(std::move(write));
+          return std::move(*this);
+        }
+
+        Builder&& placeholder(std::string value) && requires editor {
+          placeholderText = std::move(value);
+          return std::move(*this);
+        }
+
+        Builder&& readOnly(bool value) && requires editor {
+          textReadOnly = value;
+          return std::move(*this);
+        }
+
+        Builder&& password(bool value) && requires editor {
+          textPassword = value;
+          return std::move(*this);
+        }
+
+        Builder&& maxLength(std::size_t value) && requires editor {
+          textLimit = value;
+          return std::move(*this);
+        }
+
+        Builder&& validator(ui::detail::TextControlModel::Validator value) && requires editor {
+          textValidator = std::move(value);
+          return std::move(*this);
+        }
+
+        Builder&& wrap(bool value) && requires(K == Type::TextArea) {
+          textWrap = value;
+          return std::move(*this);
+        }
+
+        Builder&& acceptTab(bool value) && requires(K == Type::TextArea) {
+          textAcceptTab = value;
+          return std::move(*this);
+        }
+
+        Builder&& acceptEnter(bool value) && requires(K == Type::TextArea) {
+          textAcceptEnter = value;
+          return std::move(*this);
+        }
+
+        Builder&& onChange(auto callback) && requires editor {
+          textChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
+        Builder&& onSubmit(auto callback) && requires editor {
+          submissions.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
         Builder&& source(std::string value) &&
-          requires(K == Kind::image)
+          requires(K == Type::Image)
         {
+          ui::detail::validateImageUri(value);
           uri = std::move(value);
           return std::move(*this);
         }
 
+        template <std::convertible_to<std::string_view> S>
+        Builder&& source(S&& value) &&
+          requires(K == Type::Image)
+        {
+          if constexpr (std::is_pointer_v<std::remove_reference_t<S>>) {
+            if (!value) throw std::invalid_argument("Null image URI");
+          }
+          return std::move(*this).source(std::string(std::string_view(std::forward<S>(value))));
+        }
+
+        Builder&& fit(ImageFit value) &&
+          requires(K == Type::Image)
+        {
+          imageFit = value;
+          return std::move(*this);
+        }
+
         Builder&& alt(std::string value) &&
-          requires(K == Kind::image)
+          requires(K == Type::Image)
         {
           alternative = std::move(value);
           return std::move(*this);
         }
 
         Builder&& onClick(auto callback) &&
-          requires(K == Kind::button)
+          requires(K == Type::Button)
         {
           if constexpr (std::invocable<decltype(callback)&, const Clicked&>) {
-            click = [fn = std::move(callback)]() mutable {
-              fn(Clicked{});
-            };
-          } else {
             click = std::move(callback);
+          } else {
+            auto action = std::function<void()>(std::move(callback));
+            click = {};
+            if (action) click = [fn = std::move(action)](const Clicked&) { fn(); };
           }
           return std::move(*this);
         }
 
         Builder&& onChange(auto callback) &&
-          requires(K == Kind::slider)
+          requires(K == Type::Slider)
         {
           change = std::move(callback);
           return std::move(*this);
         }
 
+        Builder&& onChange(auto callback) && requires(K == Type::SpinBox) {
+          spinChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
+        Builder&& orientation(Orientation axis) && requires(K == Type::Separator) {
+          separatorAxis = axis;
+          return std::move(*this);
+        }
+
         Builder&& onInput(auto callback) &&
-          requires(K == Kind::slider)
+          requires(K == Type::Slider)
         {
           input = std::move(callback);
           return std::move(*this);
@@ -297,8 +398,13 @@ namespace ladybyte::ui {
         Builder&& on(auto callback) && {
           if constexpr (std::same_as<Event, Clicked>) {
             return std::move(*this).onClick(std::move(callback));
+          } else if constexpr (std::same_as<Event, Submitted> && editor) {
+            return std::move(*this).onSubmit(std::move(callback));
           } else {
-            static_assert(std::same_as<Event, ValueChanged>, "Use Clicked or ValueChanged on web");
+            static_assert(std::same_as<Event, ValueChanged> || (std::same_as<Event, TextChanged> && editor)
+              || (std::same_as<Event, CheckedChanged> && toggle)
+              || (std::same_as<Event, SelectionChanged> && choice),
+              "Unsupported portable Web event");
             return std::move(*this).onChange(std::move(callback));
           }
         }
@@ -307,7 +413,7 @@ namespace ladybyte::ui {
     template <class C>
     struct Component : Description {
         explicit Component(auto... args)
-          : Description(Kind::component, typeid(C)) {
+          : Description(std::nullopt, typeid(C)) {
           instantiate = [... args = std::move(args)] {
             return [instance = std::make_shared<C>(args...)]() -> Description {
               return instance->render();
@@ -388,35 +494,65 @@ namespace ladybyte::ui {
     }
 
     inline auto Panel(auto&&... children) {
-      Builder<Kind::panel> result;
+      Builder<Type::Panel> result;
       result.children = Fragment(std::forward<decltype(children)>(children)...);
       return result;
     }
 
     inline auto Toolbar(auto&&... children) {
-      Builder<Kind::toolbar> result;
+      Builder<Type::Toolbar> result;
       result.children = Fragment(std::forward<decltype(children)>(children)...);
       return result;
     }
 
     inline auto Label(std::string_view text = {}) {
-      return Builder<Kind::label>().text(text);
+      return Builder<Type::Label>().text(text);
     }
 
     inline auto Button(std::string_view text = {}) {
-      return Builder<Kind::button>().text(text);
+      return Builder<Type::Button>().text(text);
     }
 
+    inline auto CheckBox(std::string_view text = {}) {
+      return Builder<Type::CheckBox>().text(text);
+    }
+
+    inline auto RadioButton(std::string_view text = {}) {
+      return Builder<Type::RadioButton>().text(text);
+    }
+
+    inline auto Switch(std::string_view text = {}) {
+      return Builder<Type::Switch>().text(text);
+    }
+
+    inline auto ComboBox() { return Builder<Type::ComboBox>(); }
+    inline auto Select() { return Builder<Type::Select>(); }
+
+    inline auto TextInput() { return Builder<Type::TextInput>(); }
+
+    inline auto TextArea() { return Builder<Type::TextArea>(); }
+
     inline auto Slider() {
-      return Builder<Kind::slider>();
+      return Builder<Type::Slider>();
+    }
+
+    inline auto SpinBox() { return Builder<Type::SpinBox>(); }
+
+    // The LBX Ladybyte profile already emits this typed factory for layout
+    // separators (the native no-argument Separator() denotes a menu entry).
+    template<class T> requires std::same_as<T, ui::Separator>
+    auto Element() { return Builder<Type::Separator>(); }
+
+    inline auto Separator(Orientation axis) {
+      return Builder<Type::Separator>().orientation(axis);
     }
 
     inline auto ProgressBar() {
-      return Builder<Kind::progress>();
+      return Builder<Type::ProgressBar>();
     }
 
     inline auto Image() {
-      return Builder<Kind::image>();
+      return Builder<Type::Image>();
     }
 
     void setContent(Description root);

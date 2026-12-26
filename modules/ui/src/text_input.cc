@@ -7,18 +7,8 @@
 #include "control_keys.h"
 
 namespace ladybyte::ui {
-  namespace {
-    void singleLine(std::string& value) {
-      std::erase_if(value, [](char c) {
-        return c == '\r' || c == '\n';
-      });
-    }
-  }  // namespace
-
   void TextInput::setValue(std::string value) {
-    if (!multiline_) {
-      singleLine(value);
-    }
+    normalizeSingleLine(value);
     if (value != editor_.value()) {
       editor_.reset(std::move(value));
       refresh();
@@ -69,9 +59,7 @@ namespace ladybyte::ui {
     if (!editable()) {
       return;
     }
-    if (!multiline_) {
-      singleLine(text);
-    }
+    normalizeSingleLine(text);
     editor_.compose({});
     notify(editor_.replace(text, limitLength_, validate_));
   }

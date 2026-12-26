@@ -21,13 +21,14 @@ namespace ladybyte::ui {
   Size MenuBar::measureContent(Size, text::TextLayoutEngine& engine) {
     auto size = Element::measureContent({unbounded, unbounded}, engine);
     auto font = style().font;
+    engine_ = engine;
     for (auto& menu : menus_) {
       menu->title_ = engine.layout(menu->label_, font);
       menu->tab_.width = menu->title_.size.width + 20;
       size.width += menu->tab_.width;
       size.height = std::max(size.height, menu->title_.size.height);
-      MenuPopup::measure(*menu, engine, font);
     }
+    for (auto* menu : controller_.open_) MenuPopup::measure(*menu, engine, font);
     return size;
   }
 
@@ -40,12 +41,19 @@ namespace ladybyte::ui {
     }
     r.height = std::min(r.height, height + padding.top + padding.bottom);
     Element::arrange(r);
+    viewport_ = context_ ? context_->viewport() : Size{r.width, r.height};
     float x = content().x + layout_.size.width - scrollOffset().x;
     for (auto& menu : menus_) {
       menu->tab_ = {x, r.y, menu->tab_.width, r.height};
       x += menu->tab_.width;
-      MenuPopup::arrange(*menu, context_ ? context_->viewport() : Size{r.width, r.height});
     }
+    for (auto* menu : controller_.open_) MenuPopup::arrange(*menu, viewport_);
+  }
+
+  void MenuBar::preparePopup(Menu& menu) {
+    if (!engine_) return;
+    MenuPopup::measure(menu, *engine_, style().font);
+    MenuPopup::arrange(menu, viewport_);
   }
 
   void MenuBar::paint(graphics::Canvas& c) const {
@@ -96,6 +104,7 @@ namespace ladybyte::ui {
       case Action::Down:
       case Action::Up:
       case Action::Move:
+      case Action::Wheel:
         return controller_.pointer(*this, e);
       case Action::Leave:
         controller_.hover_ = nullptr;

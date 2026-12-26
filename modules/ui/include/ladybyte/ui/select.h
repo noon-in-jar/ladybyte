@@ -1,4 +1,7 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/combo_box.h>
 
 namespace ladybyte::ui {
@@ -10,3 +13,4 @@ namespace ladybyte::ui {
       }
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

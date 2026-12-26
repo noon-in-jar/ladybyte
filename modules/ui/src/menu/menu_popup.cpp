@@ -33,82 +33,103 @@ namespace ladybyte::ui {
 
   void
   MenuPopup::measure(Menu& menu, text::TextLayoutEngine& engine, const text::FontDescriptor& font) {
-    auto& box = menu.popup_;
-    box = {0, 0, 120, 0};
-    for (auto& ptr : menu.items_) {
-      auto& item = *ptr;
-      item.row_.height = 9;
-      if (item.type_ != MenuItemType::Separator) {
-        item.title_ = engine.layout(item.label_, font);
-        item.hint_ = engine.layout(item.submenu_ ? "›"
-            : item.shortcut_                     ? shortcutLabel(*item.shortcut_)
-                                                 : "",
-          font);
-        item.row_.height = std::max(item.title_.size.height, item.hint_.size.height) + 10;
-        box.width = std::max(box.width, item.title_.size.width + item.hint_.size.width + 56);
-        if (item.submenu_) {
-          measure(*item.submenu_, engine, font);
+    if (!menu.text_.matches(engine, font)) {
+      float width = 120;
+      std::vector<double> heights;
+      heights.reserve(menu.items_.size());
+      for (const auto& ptr : menu.items_) {
+        auto& item = *ptr;
+        if (item.type_ == MenuItemType::Separator) {
+          heights.push_back(9);
+          continue;
         }
+        auto title = engine.layout(item.label_, font);
+        auto hint = engine.layout(item.submenu_ ? "›"
+          : item.shortcut_ ? shortcutLabel(*item.shortcut_) : "", font);
+        heights.push_back(std::max(title.size.height, hint.size.height) + 10);
+        width = std::max(width, title.size.width + hint.size.width + 56);
       }
-      box.height += item.row_.height;
+      menu.viewport_.variable(heights);
+      menu.popupWidth_ = width;
+      menu.text_.reset(engine, font);
+      menu.rows_.clear();
     }
+    // Closed descendants are measured only when they become visible.
+  }
+
+  Rect MenuPopup::row(const Menu& menu, std::size_t index) {
+    return {menu.popup_.x,
+      menu.popup_.y + float(menu.viewport_.start(index) - menu.viewport_.offset()),
+      menu.popup_.width, float(menu.viewport_.height(index))};
   }
 
   void MenuPopup::arrange(Menu& menu, Size viewport) {
     auto& box = menu.popup_;
-    auto anchor = menu.entry_ ? menu.entry_->row_ : menu.tab_;
+    auto anchor = menu.entry_ ? row(menu.entry_->parent_, menu.entry_->index_) : menu.tab_;
+    box.width = std::min(menu.popupWidth_, std::max(0.f, viewport.width));
+    box.height = float(std::min(menu.viewport_.total(), double(std::max(0.f, viewport.height))));
     box.x = anchor.x;
     box.y = anchor.y + anchor.height;
     if (menu.entry_) {
       box.x = anchor.x + anchor.width;
-      if (box.x + box.width > viewport.width) {
-        box.x = anchor.x - box.width;
-      }
+      if (box.x + box.width > viewport.width) box.x = anchor.x - box.width;
       box.y = anchor.y;
+    } else {
+      auto below = std::max(0.f, viewport.height - anchor.y - anchor.height);
+      auto above = std::max(0.f, anchor.y);
+      box.height = std::min(box.height, std::max(above, below));
+      if (box.height > below) box.y = anchor.y - box.height;
     }
     box.x = std::clamp(box.x, 0.f, std::max(0.f, viewport.width - box.width));
     box.y = std::clamp(box.y, 0.f, std::max(0.f, viewport.height - box.height));
-    float y = box.y;
-    for (auto& item : menu.items_) {
-      item->row_ = {box.x, y, box.width, item->row_.height};
-      y += item->row_.height;
-      if (item->submenu_) {
-        arrange(*item->submenu_, viewport);
-      }
-    }
+    menu.viewport_.viewport(box.height);
+  }
+
+  MenuItem* MenuPopup::hit(Menu& menu, Vec2 point) {
+    if (!menu.popup_.contains(point)) return nullptr;
+    auto index = menu.viewport_.at(menu.viewport_.offset() + point.y - menu.popup_.y);
+    return index < menu.items_.size() ? menu.items_[index].get() : nullptr;
+  }
+
+  void MenuPopup::scroll(Menu& menu, double delta) {
+    menu.viewport_.scrollTo(menu.viewport_.offset() + delta);
   }
 
   void MenuPopup::paint(const Menu& menu,
     graphics::Canvas& c,
     const Theme& theme,
     const MenuItem* hover) {
-    if (menu.items_.empty()) {
-      return;
-    }
+    if (menu.items_.empty() || !menu.text_) return;
+    c.save();
+    c.clipRect(menu.popup_);
     c.drawRect(menu.popup_, {theme.panel.background});
-    for (auto& ptr : menu.items_) {
-      auto& item = *ptr;
-      auto [x, y, w, h] = item.row_;
+    auto range = menu.viewport_.visible();
+    menu.rows_.retain(range);
+    for (auto index = range.first; index < range.end; ++index) {
+      auto& item = *menu.items_[index];
+      auto bounds = row(menu, index);
+      auto [x, y, w, h] = bounds;
       if (item.type_ == MenuItemType::Separator) {
         c.drawRect({x + 6, y + h / 2, w - 12, 1}, {theme.button.border});
         continue;
       }
-      if (hover == &item && item.enabled_) {
-        c.drawRect(item.row_, {theme.hover});
-      }
+      const auto& layout = menu.rows_.get(index, [&](auto) {
+        return Menu::RowLayouts{menu.text_.shape(item.label_),
+          menu.text_.shape(item.submenu_ ? "›" : item.shortcut_ ? shortcutLabel(*item.shortcut_) : "")};
+      });
+      if (hover == &item && item.enabled_) c.drawRect(bounds, {theme.hover});
       auto color = item.enabled_ ? theme.toolbar.foreground : theme.disabled;
       if (item.checked_) {
         c.drawRoundedRect({x + 8, y + h / 2 - 4, 8, 8},
-          item.type_ == MenuItemType::Radio ? 4.f : 0.f,
-          {color});
+          item.type_ == MenuItemType::Radio ? 4.f : 0.f, {color});
       }
-      c.drawText(item.title_, {x + 24, y + (h - item.title_.size.height) / 2}, color);
+      c.drawText(layout.title, {x + 24, y + (h - layout.title.size.height) / 2}, color);
       if (item.shortcut_ || item.submenu_) {
-        c.drawText(item.hint_,
-          {x + w - 10 - item.hint_.size.width, y + (h - item.hint_.size.height) / 2},
-          color);
+        c.drawText(layout.hint,
+          {x + w - 10 - layout.hint.size.width, y + (h - layout.hint.size.height) / 2}, color);
       }
     }
     c.drawRect(menu.popup_, {theme.button.border, 1, graphics::PaintStyle::Stroke});
+    c.restore();
   }
 }  // namespace ladybyte::ui

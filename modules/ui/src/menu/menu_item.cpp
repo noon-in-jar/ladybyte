@@ -43,6 +43,7 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Expected an actionable item and nonzero key");
     }
     shortcut_ = std::move(shortcut);
+    parent_.text_.invalidate();
     parent_.bar_.invalidateLayout();
   }
 }  // namespace ladybyte::ui

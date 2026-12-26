@@ -1,5 +1,7 @@
 # Dialog
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 A [Dialog](api:ui::Dialog) inherits all [Popup](Popup.md) options. It
 starts closed, centered and nonmodal. Focus entry and Escape are enabled.
 Outside dismissal is off. No native window is created.

@@ -71,21 +71,64 @@ and HarfBuzz. CMake checks pkg-config and installed SDKs. Set
 `-DCMAKE_PREFIX_PATH=<sdk-prefix>` for a nonstandard installation.
 Pango font file registration requires 1.56+.
 
-On Windows x64 with MSVC, if the PangoCairo header is missing, CMake
-fetches the checksum-pinned [Gvsbuild 2026.12.0 SDK](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0)
-(about 306 MB). For offline use, set
-`-DFETCHCONTENT_SOURCE_DIR_LADYBYTE_GVSBUILD=<extracted-sdk>`.
-For native MSVC builds, call `ladybyte_copy_runtime_dlls(my_app)` after
-adding Ladybyte and defining the executable. After linking, this copies
-the required Gvsbuild and fetched ICU DLLs beside the executable.
-Alternatively, add the SDK's `bin` directory to the application's runtime
-`PATH`. For example, from PowerShell with a default
-`build` directory run `$env:PATH = "$PWD\build\_deps\ladybyte_gvsbuild-src\bin;$env:PATH"`.
-Other targets need the development files installed locally.
+On Windows, use the matching x86 or x64 MSVC developer shell and the
+Windows Ninja presets. See [the SDK installation guide](docs/manual/application/Projects.md#install-the-sdk).
+Ladybyte builds Pango and its complete supporting stack with the pinned
+[Gvsbuild 2026.12.0 source recipes](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0).
+Gvsbuild handles Meson, Cairo, GLib, HarfBuzz, fontconfig and FreeType;
+no x64-only archive or independent Pango-only Meson invocation is used.
+The same builder supplies ICU for optional internationalization/localization.
+Install Python 3.11+, Git, CMake 4, Ninja and Visual Studio C++ tools.
+The first dependency build downloads Gvsbuild into a local Python environment
+and sets up a private [MSYS2 archive](https://www.msys2.org/docs/installer/)
+under the build directory. No system MSYS2 installation is required.
 
-With internationalization or localization enabled, Windows x64 MSVC
-builds also fetch ICU4C 78.1 if ICU 73+ is missing or incomplete.
-If using `PATH`, add the printed ICU `bin64` directory as well.
+For one relocatable Windows SDK with automatic x86/x64 selection, run
+these commands from PowerShell on an x64 host with the sibling LBX checkout.
+
+```powershell
+cmake --preset windows-universal-release
+cmake --build --preset windows-universal-release
+cmake --install build/windows-universal-release
+```
+
+Set `CMAKE_PREFIX_PATH` to the installed root (`$HOME/SDKs/Ladybyte` by
+default). See the [Windows SDK guide](docs/manual/application/Projects.md#universal-windows-sdk)
+for Debug and prebuilt dependencies.
+
+To build both Windows SDK architectures for separate installation, run
+`./tools/build-windows.cmd Release` or `./tools/build-windows.cmd Debug`.
+The script selects the compiler for each preset, enables LBX (requires the
+sibling checkout), disables tests and leaves installation to the separate
+commands below. Release is the default.
+
+For individual architectures, use the matching Native Tools shell.
+
+```powershell
+# In the x86 Native Tools PowerShell/Command Prompt:
+cmake --preset windows-x86-release -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build --preset windows-x86-release
+cmake --install build/windows-x86-release --prefix "$HOME/SDKs/Ladybyte-x86"
+# In the x64 Native Tools shell:
+cmake --preset windows-x64-release -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build --preset windows-x64-release
+cmake --install build/windows-x64-release --prefix "$HOME/SDKs/Ladybyte-x64"
+```
+
+Debug presets use a separate debug dependency build. Automatic provisioning
+is for single-configuration Ninja builds. A matching existing stack can be
+supplied with `-DLADYBYTE_WINDOWS_DEPS_ROOT=C:/sdk/gtk` (legacy
+`LADYBYTE_PANGO_ROOT` is an alias); use `LADYBYTE_WINDOWS_DEPS_AUTO=OFF`
+to prohibit automatic builds. Set `LADYBYTE_WINDOWS_DEPS_BUILD_DIR=C:/lbdeps`
+for a short reusable build path or `LADYBYTE_GVSBUILD_MSYS_DIR` to use an
+existing MSYS2 installation. Configure with a matching MSVC target; CMake
+link-checks the architecture-specific dependency libraries.
+
+The Windows SDK includes the matching text/localization dependency headers,
+import libraries, DLLs and notices. Use `ladybyte_copy_runtime_dlls(my_app)`
+for ordinary CMake executables; generated applications already stage these
+DLLs during build/package. Do not mix x86 and x64 prefixes in CMAKE_PREFIX_PATH.
+
 See the [desktop example](modules/application/examples/desktop.cc).
 
 ## Testing

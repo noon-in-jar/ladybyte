@@ -1,4 +1,7 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/element.h>
 
 #include <concepts>
@@ -6,7 +9,8 @@
 
 namespace ladybyte::ui {
   /// Owns and arranges children along one axis.
-  class LB_UI_API Panel : public Element {
+  class LB_UI_API Panel : public Element, public detail::ChildOwner<Panel, Element> {
+      friend class detail::ChildOwner<Panel, Element>;
       friend class Context;
       friend class FocusManager;
       friend class RadioButton;
@@ -16,21 +20,7 @@ namespace ladybyte::ui {
       /// Choose stacking direction and spacing between visible children.
       explicit Panel(Orientation orientation = Orientation::Vertical, float spacing = 0);
 
-      /// Construct an owned child and borrow it until destruction.
-      template <std::derived_from<Element> T, typename... Args>
-      T& createElement(Args&&... args) {
-        auto child = std::make_unique<T>(std::forward<Args>(args)...);
-        auto& result = *child;
-        add(std::move(child));
-        return result;
-      }
-
-      /// Transfer a non-null detached child and borrow the inserted element.
-      template <std::derived_from<Element> T>
-      Element& add(std::unique_ptr<T>&& child) {
-        checkChild(child.get());
-        return add(std::unique_ptr<Element>(std::move(child)));
-      }
+      using detail::ChildOwner<Panel, Element>::add;
 
       /// Transfer a non-null detached child and borrow the inserted element.
       Element& add(std::unique_ptr<Element>&&);
@@ -56,3 +46,4 @@ namespace ladybyte::ui {
       std::vector<std::unique_ptr<Element>> children_;
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

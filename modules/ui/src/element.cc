@@ -395,10 +395,7 @@ namespace ladybyte::ui {
   }
 
   void Element::setBox(Box b) {
-    auto [lo, hi] = b.limits;
-    if (!(lo.width >= 0 && lo.height >= 0 && hi.width >= lo.width && hi.height >= lo.height)) {
-      throw std::invalid_argument("Invalid size limits");
-    }
+    validateBox(b);
     box_ = b;
     invalidateLayout();
   }

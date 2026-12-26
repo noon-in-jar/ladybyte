@@ -8,7 +8,8 @@ import sys
 import tomllib
 
 TAGS = dict(panel="div", toolbar="div", label="span", button="button",
-            image="img", slider="input", progressbar="progress")
+            checkbox="button", radiobutton="button", switch="button", combobox="select", select="select",
+            image="img", slider="input", progressbar="progress", spinbox="div", separator="div")
 IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8", ".jpeg": b"\xff\xd8",
           ".webp": b"RIFF", ".gif": b"GIF8"}
 FONTS = {".woff": b"wOFF", ".woff2": b"wOF2", ".ttf": b"\0\1\0\0", ".otf": b"OTTO"}
@@ -185,9 +186,9 @@ def translate(css, uri, assets, load, scoped=False):
     return "".join(out)
 
 
-def package(config, root, site, *styles):
+def public_assets(config, root):
     spec = tomllib.loads(Path(config).read_text(encoding="utf-8-sig"))
-    root, site = Path(root).resolve(), Path(site)
+    root = Path(root).resolve()
     defaults = spec.get("defaults", {})
     sheets, assets, images, files = {}, {}, {}, {}
     if not spec.get("package"):
@@ -247,6 +248,12 @@ def package(config, root, site, *styles):
             if ext in IMAGES:
                 images[uri] = name
 
+    return sheets, assets, images, files
+
+
+def package(config, root, site, *styles):
+    site = Path(site)
+    sheets, assets, images, files = public_assets(config, root)
     css, local, active = {}, {}, set()
 
     def load(uri):

@@ -6,6 +6,12 @@ if(LADYBYTE_WEB)
     if(NOT EMSCRIPTEN)
         message(FATAL_ERROR "Web requires the Emscripten toolchain")
     endif()
+    # The installed GLM headers are architecture-independent. Reuse them
+    # when the native SDK bundled GLM instead of fetching them again for Web.
+    if("@bundled_glm@" AND NOT TARGET glm::glm)
+        add_library(glm::glm INTERFACE IMPORTED)
+        set_property(TARGET glm::glm PROPERTY INTERFACE_INCLUDE_DIRECTORIES "@PACKAGE_CMAKE_INSTALL_INCLUDEDIR@")
+    endif()
     if(NOT TARGET ladybyte::web)
         add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/modules/web" "${CMAKE_CURRENT_BINARY_DIR}/ladybyte-web")
     endif()
@@ -16,6 +22,11 @@ endif()
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL @CMAKE_SIZEOF_VOID_P@ OR CMAKE_CROSSCOMPILING OR NOT CMAKE_SYSTEM_NAME STREQUAL "@CMAKE_SYSTEM_NAME@"
    OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL "@CMAKE_SYSTEM_PROCESSOR@")
     message(FATAL_ERROR "This native Ladybyte SDK targets @CMAKE_SYSTEM_NAME@ @CMAKE_SYSTEM_PROCESSOR@")
+endif()
+
+# The installed Windows dependency prefix moves together with Ladybyte.
+if(WIN32 AND MSVC AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/deps/windows")
+    set(LADYBYTE_WINDOWS_DEPS_BUNDLED_ROOT "${CMAKE_CURRENT_LIST_DIR}/deps/windows")
 endif()
 
 function(_ladybyte_dependency name link)

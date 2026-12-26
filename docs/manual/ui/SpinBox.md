@@ -1,0 +1,45 @@
+# SpinBox
+
+[SpinBox](api:ui::SpinBox) is a cross-platform numeric stepper with decrement and
+increment buttons. It uses the same range model as [Slider](Slider.md).
+Available in both native and Web UI, through the same C++ and LBX APIs.
+
+## Imperative C++
+
+```cpp
+auto& quantity = panel.createElement<ui::SpinBox>();
+quantity.setRange(1, 20, 1);
+quantity.setValue(2);
+auto connection = quantity.events.subscribe<ui::ValueChanged>(
+  [](const ui::ValueChanged& event) { /* use event.value */ });
+```
+
+## Declarative C++ and LBX
+
+`SpinBox().range({1, 20, 1}).bindValue(quantity).onChange(changed)`
+binds the numeric state. The callback must update it explicitly.
+
+```cpp
+inline auto QuantityField(State<double> quantity) {
+  return <SpinBox range={ladybyte::ui::Range{1, 20, 1}}
+    bind:value={quantity} css="width:120px"
+    onChange={[quantity](const ladybyte::ui::ValueChanged& event) {
+      quantity.set(event.value);
+    }} />;
+}
+```
+
+## Behavior and constraints
+
+Arrow Up/Down and the minus/plus controls step relative to the current
+value. Home/End select limits. A finite decimal commits on Enter and
+clamps to the range, including values that do not fall on a step grid.
+Escape and focus loss discard an uncommitted draft. Programmatic setters
+clamp silently; only a changed committed value emits ValueChanged.
+
+Native uses a custom-drawn stepper and a simple append/backspace draft.
+Web uses an accessible spinbutton text field with two HTML buttons and
+normal browser text editing (including selection and clipboard). When a
+Web draft is being edited, Left/Right and Home/End move the caret;
+otherwise they step or select limits. Browser text editing does not
+commit until Enter. Invalid decimal drafts are discarded.

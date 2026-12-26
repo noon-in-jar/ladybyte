@@ -279,16 +279,17 @@ TEST_CASE("Lazy providers and bounded codec errors") {
 
 TEST_CASE("Index checksum alone cannot authorize overflowing chunk offsets") {
   auto data = archive();
-  size_t start = 0;
+  std::uint64_t start = 0;
   for (int n = 0; n < 8; ++n) {
-    start |= size_t(data[12 + n]) << (8 * n);
+    start |= std::uint64_t(data[12 + n]) << (8 * n);
   }
   // The first key is data. Skip its path, path CRC, codec, length and chunk count.
-  auto offset = start + 2 + 4 + 4 + 1 + 8 + 4;
+  REQUIRE(start < data.size());
+  auto offset = static_cast<std::size_t>(start) + 2 + 4 + 4 + 1 + 8 + 4;
   for (int byte = 0; byte < 8; ++byte) {
     data[offset + byte] = std::byte{255};
   }
-  auto crc = checksum(View(data).subspan(start));
+  auto crc = checksum(View(data).subspan(static_cast<std::size_t>(start)));
   for (int n = 0; n < 4; ++n) {
     data[28 + n] = std::byte((crc >> (8 * n)) & 255);
   }

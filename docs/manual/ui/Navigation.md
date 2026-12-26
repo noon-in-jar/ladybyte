@@ -1,5 +1,7 @@
 # UI navigation
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 Include `<ladybyte/ui/navigation.h>` and link `ladybyte::ui`. A controller owns
 one local history, registry and set of prepared descriptions. The
 [declarative tree](Declarative.md) owns mounted widgets. Run both on the

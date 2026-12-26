@@ -1,0 +1,11 @@
+# Keep the package entry point relocatable. Web only needs native host tools.
+if(LADYBYTE_WEB)
+    set(_ladybyte_arch x64)
+elseif(WIN32 AND MSVC)
+    include("${CMAKE_CURRENT_LIST_DIR}/WindowsDependencies.cmake")
+    ladybyte_windows_architecture(_ladybyte_arch)
+else()
+    message(FATAL_ERROR "The universal Windows SDK requires an x86 or x64 MSVC target.")
+endif()
+include("${CMAKE_CURRENT_LIST_DIR}/../../../${_ladybyte_arch}/lib/cmake/Ladybyte/LadybyteConfig.cmake")
+unset(_ladybyte_arch)

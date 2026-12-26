@@ -108,22 +108,7 @@ namespace ladybyte::ui {
     if (context_) {
       context_->checkMutation();
     }
-    if (child.parent_ != this || index >= children_.size()) {
-      throw std::invalid_argument("Invalid child or index");
-    }
-    auto target = children_.begin() + index;
-    if (target->get() == &child) {
-      return;
-    }
-    auto current = std::ranges::find(children_, &child, &std::unique_ptr<Element>::get);
-    if (current == children_.end()) {
-      throw std::invalid_argument("Unknown child");
-    }
-    if (current < target) {
-      std::rotate(current, current + 1, target + 1);
-    } else {
-      std::rotate(target, current, current + 1);
-    }
+    if (!reorder(child, index)) return;
     if (context_ && context_->focus_.trap_) {
       context_->focus_.refresh();
     }

@@ -45,7 +45,6 @@ namespace ladybyte::ui {
       bool checked_{}, enabled_ = true;
       std::optional<Shortcut> shortcut_;
       std::unique_ptr<Menu> submenu_;
-      text::TextLayout title_, hint_;
-      Rect row_;
+      std::size_t index_{};
   };
 }  // namespace ladybyte::ui

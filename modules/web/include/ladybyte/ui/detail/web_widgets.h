@@ -1,0 +1,274 @@
+#pragma once
+#include <ladybyte/ui/imperative_contract.h>
+#include <ladybyte/ui/text_control_model.h>
+#include <ladybyte/ui/range_model.h>
+#include <ladybyte/ui/image_model.h>
+#include <ladybyte/ui/toggle_model.h>
+#include <ladybyte/ui/selection_model.h>
+
+#include <optional>
+
+namespace ladybyte::ui {
+  class Context;
+  class Element;
+  class Slider;
+  class Panel;
+  namespace web_detail {
+    int mountDeclarativeWidget(Element&);
+    void placeDeclarativeWidget(Element&, Panel*, std::size_t);
+    void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
+  }
+
+  /// DOM implementation of the common imperative element contract.
+  class Element : public detail::ElementModel<Element> {
+      friend class Context;
+      friend class Panel;
+      friend int web_detail::mountDeclarativeWidget(Element&);
+      friend void web_detail::placeDeclarativeWidget(Element&, Panel*, std::size_t);
+    public:
+      Element() : Element(Type::Element) {}
+      ~Element() override;
+      void setId(std::string) override;
+      void setText(std::string) override;
+      void setClasses(std::vector<std::string>) override;
+      void setBox(Box) override;
+      void setCss(std::string_view) override;
+      void setVisible(bool) override;
+      void setEnabled(bool) override;
+      virtual bool checked() const { return false; }
+
+    protected:
+      explicit Element(Type type) : detail::ElementModel<Element>(type) {}
+      virtual void attach(Context*);
+      void mountDom(Context*);
+      void placeDom(Panel*, std::size_t);
+      bool effectivelyEnabled() const;
+      virtual void detach() noexcept;
+      virtual void configureLayout();
+      virtual void parentChanged() {}
+      void configure();
+      Context* context_{};
+      int handle_{};
+
+    private:
+      std::string css_;
+  };
+
+  class Panel : public Element, public detail::ChildOwner<Panel, Element> {
+      friend class detail::ChildOwner<Panel, Element>;
+      friend class RadioButton;
+    public:
+      explicit Panel(Orientation orientation = Orientation::Vertical, float spacing = 0);
+      using detail::ChildOwner<Panel, Element>::add;
+      Element& add(std::unique_ptr<Element>&&);
+      std::unique_ptr<Element> remove(Element&);
+      void moveChild(Element&, std::size_t);
+
+    protected:
+      void attach(Context*) override;
+      void detach() noexcept override;
+      void configureLayout() override;
+
+    private:
+      void checkChild(const Element*) const;
+      void placeChildren();
+      Orientation orientation_;
+      float spacing_;
+      std::vector<std::unique_ptr<Element>> children_;
+  };
+
+  class Label : public Element {
+    public:
+      explicit Label(std::string text = {}) : Element(Type::Label) {
+        setText(std::move(text));
+      }
+  };
+
+  class Button final : public Label, public detail::ButtonEvents {
+    public:
+      explicit Button(std::string text) : Label(std::move(text)) {
+        type_ = Type::Button;
+      }
+  };
+
+  class Toolbar final : public Panel {
+    public:
+      Toolbar() : Panel(Orientation::Horizontal, toolbarSpacing) { type_ = Type::Toolbar; }
+  };
+
+  class Toggle : public Element, public detail::ToggleModel {
+    public:
+      using ChangeEvent = CheckedChanged;
+      bool checked() const override { return detail::ToggleModel::checked(); }
+      using detail::ToggleModel::setChecked;
+    protected:
+      Toggle(Type, std::string, bool);
+      void configureLayout() override;
+    private:
+      friend bool web_detail_dispatch_toggle(Element&);
+      void checkedChanged() override;
+      void receiveActivation();
+  };
+
+  class CheckBox final : public Toggle {
+    public:
+      explicit CheckBox(std::string text = {}, bool checked = false)
+        : Toggle(Type::CheckBox, std::move(text), checked) {}
+  };
+
+  class Switch final : public Toggle {
+    public:
+      explicit Switch(std::string text = {}, bool checked = false)
+        : Toggle(Type::Switch, std::move(text), checked) {}
+  };
+
+  class RadioButton final : public Toggle, public detail::RadioGroupModel {
+    public:
+      explicit RadioButton(std::string text = {}, bool checked = false)
+        : Toggle(Type::RadioButton, std::move(text), checked) {}
+    private:
+      void parentChanged() override;
+      void groupChanged() override;
+      void excludePeers() override;
+  };
+
+  /// Browser-backed single-choice dropdown, using the common selection model.
+  class ComboBox : public Element, public detail::SelectionModel {
+    public:
+      using ChangeEvent = SelectionChanged;
+      explicit ComboBox(std::vector<std::string> items = {})
+        : ComboBox(Type::ComboBox, std::move(items)) {}
+      bool isOpen() const;
+    protected:
+      ComboBox(Type, std::vector<std::string>);
+      void configureLayout() override;
+    private:
+      friend bool web_detail_dispatch_selection(Element&, double);
+      void receiveSelection(double);
+      void itemsChanging(const std::vector<std::string>&, int) override;
+      void selectionChanging(int) override;
+      int projectedHandle_{};
+  };
+
+  class Select final : public ComboBox {
+    public:
+      explicit Select(std::vector<std::string> items = {})
+        : ComboBox(Type::Select, std::move(items)) {}
+  };
+
+  /// An exported image resource rendered by the browser.
+  class Image final : public Element, public detail::ImageModel {
+    public:
+      Image() : Element(Type::Image) {}
+    protected:
+      void configureLayout() override;
+    private:
+      void uriChanging(const std::string&) override;
+      void altChanging(const std::string&) override;
+      void fitChanging(ImageFit) override;
+  };
+
+  class RangeControl : public Element, public detail::RangeModel {
+    protected:
+      explicit RangeControl(Type type) : Element(type) {}
+      void configureLayout() override;
+
+    private:
+      void rangeChanged(bool) override;
+      void valueChanged() override;
+  };
+
+  class Slider final : public RangeControl {
+    public:
+      using ChangeEvent = ValueChanged;
+      Slider() : RangeControl(Type::Slider) {}
+
+    private:
+      friend bool web_detail_dispatch_range(Element&, int, double);
+      friend void web_detail::observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
+      void receiveValue(int event, double value);
+      // The Web-only onInput/onChange distinction is an adapter concern.
+      std::function<void(int, const ValueChanged&)> declarativeEvent_;
+  };
+
+  class SpinBox final : public RangeControl {
+    public:
+      using ChangeEvent = ValueChanged;
+      SpinBox() : RangeControl(Type::SpinBox) {}
+
+    private:
+      friend bool web_detail_dispatch_spin(Element&, int, double);
+      void receiveValue(int event, double candidate);
+  };
+
+  class Separator final : public Element {
+    public:
+      explicit Separator(Orientation axis = Orientation::Horizontal)
+        : Element(Type::Separator), orientation_(axis) {}
+      Orientation orientation() const { return orientation_; }
+      void setOrientation(Orientation);
+
+    protected:
+      void configureLayout() override;
+
+    private:
+      Orientation orientation_;
+  };
+
+  class ProgressBar final : public RangeControl {
+    public:
+      ProgressBar() : RangeControl(Type::ProgressBar) {}
+  };
+
+  class TextInput : public Element, public detail::TextControlModel {
+    public:
+      TextInput() : TextInput(Type::TextInput) {}
+      void setValue(std::string) override;
+      const std::string& value() const override { return value_; }
+      void select(std::size_t anchor, std::size_t caret) override;
+      void setPlaceholder(std::string) override;
+      void setReadOnly(bool) override;
+      bool editable() const override;
+      void setPassword(bool) override;
+
+    protected:
+      explicit TextInput(Type type) : Element(type), detail::TextControlModel(type == Type::TextArea) {}
+      void configureLayout() override;
+      void updateTextOptions();
+
+    private:
+      void receiveEdit();
+      void receiveSubmit();
+      friend bool web_detail_dispatch_text(Element&, int);
+      std::string normalize(std::string) const;
+      std::string value_;
+      std::optional<std::pair<std::size_t,std::size_t>> selection_;
+  };
+
+  class TextArea final : public TextInput, public detail::TextAreaModel {
+    public:
+      TextArea() : TextInput(Type::TextArea) {}
+      void setWrap(bool value) override;
+      void setAcceptTab(bool value) override;
+      void setAcceptEnter(bool value) override;
+  };
+
+  /// Owns the imperative root mounted in this Wasm module's DOM container.
+  /// The module supports one active root, imperative or declarative, at a time.
+  class Context : public detail::RootOwner<Context, Element> {
+      friend class detail::RootOwner<Context, Element>;
+      friend class Panel;
+    public:
+      Context() = default;
+      ~Context();
+      Context(const Context&) = delete;
+      Context& operator=(const Context&) = delete;
+      void setRoot(std::unique_ptr<Element>);
+      /// DOM property mutations are synchronous; there is no deferred driver yet.
+      void update() {}
+
+    private:
+      void checkMutation() const;
+      std::unique_ptr<Element> root_;
+  };
+}  // namespace ladybyte::ui

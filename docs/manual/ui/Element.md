@@ -31,6 +31,24 @@ Override `onEvent` and return true to stop bubbling. Buttons consume their
 own activation events. Hiding or disabling a subtree clears its input
 targets. Defer removal and root replacement until dispatch returns.
 
+## Declarative C++ and LBX
+
+On native UI, `Element<ui::Element>().text("Ready").css("padding:8px")`
+describes a plain element. Prefer the standard [Label](Label.md) for
+portable text and [Panel](Panel.md) for portable children.
+
+```cpp
+inline auto StatusBox() {
+  using namespace ladybyte;
+  return <Panel css="padding:8px;background:#e6e9ef">
+    {Element<ui::Element>().text("Ready")}
+  </Panel>;
+}
+```
+
+The generic typed factory and custom drawing hooks are native-only;
+the Web backend provides its own supported portable widget subset.
+
 ## Scrolling
 
 ```cpp
@@ -51,8 +69,8 @@ range. It returns true when the offset changes. Layout updates child
 bounds for hit testing and clamps offsets again after resize.
 
 Wheel input targets the element under the pointer. When it cannot move
-farther, an ancestor can scroll. There are no draggable scrollbars or
-touch gestures. For a vertically scrolling list, constrain its height
+farther, an ancestor can scroll. Use the native [ScrollBar](ScrollBar.md) for draggable scrollbars.
+Touch scrolling is not implemented here. For a vertically scrolling list, constrain its height
 and give its children a width if they need wrapping.
 
 ## Custom elements

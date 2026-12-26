@@ -155,6 +155,10 @@ namespace ladybyte::text {
     }
   }
 
+  unsigned TextLayoutEngine::fontMapSerial() const {
+    return pango_font_map_get_serial(fonts_->map);
+  }
+
   void TextLayoutEngine::registerFont(std::shared_ptr<const std::filesystem::path> file) {
 #if PANGO_VERSION_CHECK(1, 56, 0)
     if (!file) {

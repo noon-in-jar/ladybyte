@@ -1,6 +1,7 @@
 #pragma once
 #include <ladybyte/core/events/event_dispatcher.h>
 #include <ladybyte/ui/layout.h>
+#include <ladybyte/ui/widget_events.h>
 
 namespace ladybyte::ui {
   /// Sequential and physical focus traversal in logical screen coordinates.
@@ -74,7 +75,4 @@ namespace ladybyte::ui {
   using PointerDown = PointerEvent<Action::Down>;
   using PointerMove = PointerEvent<Action::Move>;
   using PointerUp = PointerEvent<Action::Up>;
-
-  /// Synchronous button activation.
-  struct Clicked final : core::Event {};
 }  // namespace ladybyte::ui

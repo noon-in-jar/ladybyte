@@ -25,6 +25,7 @@ endif()
 
 include(../graphics/Drawing.cmake)
 add_library(ladybyte-ui
+    src/image.cc
     src/text_input.cc
     src/scroll_bar.cc
     src/tooltip.cc
@@ -59,6 +60,12 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui.h
     include/ladybyte/ui/declarative.h
     include/ladybyte/ui/declarative/state.h
+    include/ladybyte/ui/contract.h
+    include/ladybyte/ui/imperative_contract.h
+    include/ladybyte/ui/text_control_model.h
+    include/ladybyte/ui/layout_types.h
+    include/ladybyte/ui/widget_types.h
+    include/ladybyte/ui/widget_events.h
     include/ladybyte/ui/layout.h
     include/ladybyte/ui/text_input.h
     include/ladybyte/ui/scroll_bar.h
@@ -73,16 +80,22 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/label.h
     include/ladybyte/ui/canvas.h
     include/ladybyte/ui/image.h
+    include/ladybyte/ui/image_model.h
     include/ladybyte/ui/button.h
     include/ladybyte/ui/check_box.h
+    include/ladybyte/ui/toggle_model.h
     include/ladybyte/ui/radio_button.h
     include/ladybyte/ui/switch.h
+    include/ladybyte/ui/range_model.h
     include/ladybyte/ui/range.h
     include/ladybyte/ui/slider.h
     include/ladybyte/ui/progress_bar.h
     include/ladybyte/ui/spin_box.h
     include/ladybyte/ui/separator.h
     include/ladybyte/ui/combo_box.h
+    include/ladybyte/ui/selection_model.h
+    include/ladybyte/ui/detail/virtual_rows.h
+    include/ladybyte/ui/detail/row_text.h
     include/ladybyte/ui/date_picker.h
     include/ladybyte/ui/color_picker.h
     include/ladybyte/ui/picker.h
@@ -125,7 +138,62 @@ target_include_directories(ladybyte-ui PUBLIC
 target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing ladybyte::animation PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
-    add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
+    add_executable(ladybyte-ui-contract-test tests/contract.cc)
+    target_link_libraries(ladybyte-ui-contract-test PRIVATE ladybyte::ui)
+    add_test(NAME ui.contract COMMAND ladybyte-ui-contract-test)
+    add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc tests/imperative.cc tests/virtual_rows.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
+    # Optional host compiler: compile the exact LBX fixture used by Web.
+    set(LADYBYTE_TEST_LBXC "" CACHE FILEPATH "Native LBX compiler for shared UI regression tests")
+    if(LADYBYTE_TEST_LBXC)
+        set(text_form "${CMAKE_CURRENT_BINARY_DIR}/text-form/text_form.h")
+        add_custom_command(OUTPUT "${text_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/text-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/text_form.lbxh"
+                --profile ladybyte -o "${text_form}"
+            DEPENDS tests/text_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/text_form.cc "${text_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/text-form")
+        set(range_form "${CMAKE_CURRENT_BINARY_DIR}/range-form/range_form.h")
+        add_custom_command(OUTPUT "${range_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/range-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/range_form.lbxh"
+                --profile ladybyte -o "${range_form}"
+            DEPENDS tests/range_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/range_form.cc "${range_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/range-form")
+        set(basic_form "${CMAKE_CURRENT_BINARY_DIR}/basic-form/basic_form.h")
+        add_custom_command(OUTPUT "${basic_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/basic-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/basic_form.lbxh"
+                --profile ladybyte -o "${basic_form}"
+            DEPENDS tests/basic_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/basic_form.cc "${basic_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/basic-form")
+        set(image_form "${CMAKE_CURRENT_BINARY_DIR}/image-form/image_form.h")
+        add_custom_command(OUTPUT "${image_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/image-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/image_form.lbxh"
+                --profile ladybyte -o "${image_form}"
+            DEPENDS tests/image_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/image_form.cc "${image_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/image-form")
+        set(toggle_form "${CMAKE_CURRENT_BINARY_DIR}/toggle-form/toggle_form.h")
+        add_custom_command(OUTPUT "${toggle_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/toggle-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/toggle_form.lbxh"
+                --profile ladybyte -o "${toggle_form}"
+            DEPENDS tests/toggle_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/toggle_form.cc "${toggle_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/toggle-form")
+        set(selection_form "${CMAKE_CURRENT_BINARY_DIR}/selection-form/selection_form.h")
+        add_custom_command(OUTPUT "${selection_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/selection-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/selection_form.lbxh"
+                --profile ladybyte -o "${selection_form}"
+            DEPENDS tests/selection_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/selection_form.cc "${selection_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/selection-form")
+    endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

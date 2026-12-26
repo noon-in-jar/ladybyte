@@ -1,4 +1,7 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/overlay.h>
 
 #include <chrono>
@@ -23,7 +26,8 @@ namespace ladybyte::ui {
   };
 
   /// Owns the root and layout engine. Input targets are borrowed.
-  class LB_UI_API Context {
+  class LB_UI_API Context : public detail::RootOwner<Context, Element> {
+      friend class detail::RootOwner<Context, Element>;
       friend class Element;
       friend class Panel;
       friend class FocusManager;
@@ -66,20 +70,6 @@ namespace ladybyte::ui {
 
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
-
-      /// Construct the owned root and borrow it until replacement or destruction.
-      /// @throws std::logic_error if a root exists or input dispatch is active.
-      template <std::derived_from<Element> T, typename... Args>
-      T& createElement(Args&&... args) {
-        checkMutation();
-        if (root_) {
-          throw std::logic_error("UI root already exists");
-        }
-        auto root = std::make_unique<T>(std::forward<Args>(args)...);
-        auto& result = *root;
-        setRoot(std::move(root));
-        return result;
-      }
 
       /// Create one in-window popup or modal panel in logical coordinates.
       Overlay& openOverlay(OverlayKind, Rect);
@@ -124,6 +114,10 @@ namespace ladybyte::ui {
       /// Apply resolved CSS with a synchronous background image lookup.
       using ImageLookup = std::function<graphics::ImageResource(const std::string&)>;
       void applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images);
+      /// Install the resource lookup before mounting URI-backed images.
+      /// The capture must outlive the context. No filesystem/network fallback.
+      void setImageLoader(ImageLookup loader) { imageLoader_ = std::move(loader); }
+      graphics::ImageResource loadImage(const std::string& uri) const;
 
       /// A retained parse tree and UI-thread consumers for winning declarations.
       struct StyleSource {
@@ -209,6 +203,7 @@ namespace ladybyte::ui {
       std::map<std::string, std::weak_ptr<detail::Sheet>> sheets_;
       StyleLoader loader_;
       ImageResolver images_;
+      ImageLookup imageLoader_;
       StyleIdentity identity_;
       AnimationClock::time_point frameTime_{};
       std::vector<std::weak_ptr<detail::Transitions>> animations_;
@@ -226,3 +221,4 @@ namespace ladybyte::ui {
       std::unique_ptr<UpdateDriver> driver_;
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

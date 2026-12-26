@@ -1,5 +1,7 @@
 # Popup
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 [Popup](api:ui::Popup) is a [Portal](Portal.md) that starts closed.
 Its children remain mounted across close and reopen. It does not trap
 focus. By default an outside press or Escape closes the top popup.
