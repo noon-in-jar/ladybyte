@@ -83,6 +83,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/check_box.h
     include/ladybyte/ui/radio_button.h
     include/ladybyte/ui/switch.h
+    include/ladybyte/ui/range_model.h
     include/ladybyte/ui/range.h
     include/ladybyte/ui/slider.h
     include/ladybyte/ui/progress_bar.h
@@ -147,6 +148,14 @@ if(BUILD_TESTING)
             DEPENDS tests/text_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
         target_sources(ladybyte-ui-tests PRIVATE tests/text_form.cc "${text_form}")
         target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/text-form")
+        set(range_form "${CMAKE_CURRENT_BINARY_DIR}/range-form/range_form.h")
+        add_custom_command(OUTPUT "${range_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/range-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/range_form.lbxh"
+                --profile ladybyte -o "${range_form}"
+            DEPENDS tests/range_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/range_form.cc "${range_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/range-form")
     endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

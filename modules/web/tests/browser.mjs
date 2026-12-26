@@ -94,9 +94,11 @@ try {
   console.log(requests, await evaluate("navigator.userAgent"), await evaluate("document.body.innerText"));
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
-  if (!process.argv.includes("text"))
+  if (!process.argv.includes("text") && !process.argv.includes("range"))
     assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  if (process.argv.includes("text")) {
+  if (process.argv.includes("range")) {
+    await exerciseRange();
+  } else if (process.argv.includes("text")) {
     await exerciseText();
   } else if (process.argv.includes("imperative")) {
     await exerciseImperative();
@@ -106,6 +108,67 @@ try {
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
+  }
+  async function exerciseRange() {
+    assert.equal(await evaluate("getComputedStyle(range_toolbar).flexDirection"), "row");
+    assert.equal(await evaluate("getComputedStyle(range_toolbar).gap"), "6px");
+    assert.equal(await evaluate("range_toolbar.getAttribute('role')"), "toolbar");
+    assert.equal(await evaluate("range_level.valueAsNumber"), 35);
+    assert.equal(await evaluate("range_progress.max"), 100);
+    assert.equal(await evaluate("range_progress.value"), 25);
+    await evaluate(`
+      window.originalRange=range_level; window.originalProgress=range_progress;
+      window.dispatchFromDom=mod._lb_event;
+      mod._lb_event=(id,type,value)=>{ if(type===1) window.rangeId=id; dispatchFromDom(id,type,value); };
+      range_level.focus();
+    `);
+    for (const type of ["keyDown","keyUp"])
+      await call("Input.dispatchKeyEvent",{type,key:"ArrowRight",code:"ArrowRight",windowsVirtualKeyCode:39});
+    assert.equal(await evaluate("range_level.valueAsNumber"),40);
+    assert.equal(await evaluate("range_progress.value"),30);
+    assert.equal(await evaluate("range_edits.textContent"),"1");
+    await evaluate("mod._range_set(65)");
+    assert.equal(await evaluate("range_level.valueAsNumber"),65);
+    assert.equal(await evaluate("range_progress.value"),55);
+    assert.equal(await evaluate("range_edits.textContent"),"1");
+    await evaluate("mod._range_enabled(0); dispatchFromDom(rangeId,1,70)");
+    assert.equal(await evaluate("range_level.disabled && range_edits.textContent==='1'"),true);
+    await evaluate("mod._range_enabled(1); for (let v of [NaN,Infinity,-10,66,111]) dispatchFromDom(rangeId,1,v)");
+    assert.equal(await evaluate("range_edits.textContent"),"1");
+    await evaluate("range_level.value=70; range_level.dispatchEvent(new Event('input')); range_level.dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("range_edits.textContent"),"2");
+    assert.equal(await evaluate("range_progress.value"),60);
+    assert.equal(await evaluate("originalRange===range_level && originalProgress===range_progress"),true);
+    await evaluate("window.staleRange=rangeId; mod._range_include(0); mod._range_include(1); dispatchFromDom(staleRange,1,80)");
+    assert.equal(await evaluate("!originalRange.isConnected && originalRange.oninput===null"),true);
+    assert.equal(await evaluate("range_level.valueAsNumber"),70);
+    assert.equal(await evaluate("range_edits.textContent"),"2");
+    await evaluate("mod._range_imperative()");
+    assert.equal(await evaluate("getComputedStyle(imperative_toolbar).gap"),"6px");
+    assert.equal(await evaluate("mod._range_imperative_value()"),90);
+    assert.equal(await evaluate("mod._range_imperative_edits()"),0);
+    assert.equal(await evaluate("mod._range_imperative_validate()"),1);
+    assert.equal(await evaluate("imperative_slider.valueAsNumber"),20);
+    await evaluate("imperative_slider.focus()");
+    for (const type of ["keyDown","keyUp"])
+      await call("Input.dispatchKeyEvent",{type,key:"ArrowLeft",code:"ArrowLeft",windowsVirtualKeyCode:37});
+    assert.equal(await evaluate("mod._range_imperative_value()"),18);
+    assert.equal(await evaluate("mod._range_imperative_progress()"),18);
+    assert.equal(await evaluate("imperative_progress.value"),28);
+    assert.equal(await evaluate("mod._range_imperative_edits()"),1);
+    await evaluate("mod._lb_clear(); mod._range_input_commit()");
+    await evaluate("split_slider.value=10; split_slider.dispatchEvent(new Event('input'))");
+    assert.equal(await evaluate("split_inputs.textContent"),"1");
+    assert.equal(await evaluate("split_commits.textContent"),"0");
+    await evaluate("split_slider.dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("split_inputs.textContent"),"1");
+    assert.equal(await evaluate("split_commits.textContent"),"1");
+    await evaluate("split_slider.value=20; split_slider.dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("split_inputs.textContent"),"1");
+    assert.equal(await evaluate("split_commits.textContent"),"2");
+    await evaluate("mod._lb_clear()");
+    assert.equal(await evaluate("document.querySelector('main').children.length"),0);
+    assert.equal(await evaluate("!document.querySelector('[role=alert]')"),true);
   }
   async function exerciseText() {
     const field = "document.querySelector('#username')";

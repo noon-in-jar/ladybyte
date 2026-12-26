@@ -1,20 +1,25 @@
 #pragma once
 #include <ladybyte/ui/imperative_contract.h>
 #include <ladybyte/ui/text_control_model.h>
+#include <ladybyte/ui/range_model.h>
 
 #include <optional>
 
 namespace ladybyte::ui {
   class Context;
-  class TextInput;
-  namespace web_detail { int mountDeclarativeText(TextInput&); }
+  class Element;
+  class Slider;
+  namespace web_detail {
+    int mountDeclarativeWidget(Element&);
+    void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
+  }
   class Panel;
 
   /// DOM implementation of the common imperative element contract.
   class Element : public detail::ElementModel<Element> {
       friend class Context;
       friend class Panel;
-      friend int web_detail::mountDeclarativeText(TextInput&);
+      friend int web_detail::mountDeclarativeWidget(Element&);
     public:
       Element() : Element(Type::Element) {}
       ~Element() override;
@@ -75,6 +80,39 @@ namespace ladybyte::ui {
       explicit Button(std::string text) : Label(std::move(text)) {
         type_ = Type::Button;
       }
+  };
+
+  class Toolbar final : public Panel {
+    public:
+      Toolbar() : Panel(Orientation::Horizontal, toolbarSpacing) { type_ = Type::Toolbar; }
+  };
+
+  class RangeControl : public Element, public detail::RangeModel {
+    protected:
+      explicit RangeControl(Type type) : Element(type) {}
+      void configureLayout() override;
+
+    private:
+      void rangeChanged(bool) override;
+      void valueChanged() override;
+  };
+
+  class Slider final : public RangeControl {
+    public:
+      using ChangeEvent = ValueChanged;
+      Slider() : RangeControl(Type::Slider) {}
+
+    private:
+      friend bool web_detail_dispatch_range(Element&, int, double);
+      friend void web_detail::observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
+      void receiveValue(int event, double value);
+      // The Web-only onInput/onChange distinction is an adapter concern.
+      std::function<void(int, const ValueChanged&)> declarativeEvent_;
+  };
+
+  class ProgressBar final : public RangeControl {
+    public:
+      ProgressBar() : RangeControl(Type::ProgressBar) {}
   };
 
   class TextInput : public Element, public detail::TextControlModel {

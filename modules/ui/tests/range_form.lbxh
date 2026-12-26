@@ -1,0 +1,26 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+struct RangeForm {
+  ladybyte::ui::declarative::State<double> level{35.0};
+  ladybyte::ui::declarative::State<int> edits{0};
+  ladybyte::ui::declarative::State<bool> includeSlider{true};
+  ladybyte::ui::declarative::State<bool> enabled{true};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    const ladybyte::ui::Range bounds{10, 110, 5};
+    return <Toolbar id="range_toolbar">
+      {If(includeSlider.get(), [this, bounds] {
+        return <Slider id="range_level" range={bounds} bind:value={level} enabled={enabled.get()}
+          onChange={[this](const ladybyte::ui::ValueChanged& e) {
+            level.set(e.value);
+            edits.set(edits.get() + 1);
+          }}/>;
+      })}
+      <ProgressBar id="range_progress" range={bounds} bind:value={level}/>
+      <Label id="range_value" bind:text={level}/>
+      <Label id="range_edits" bind:text={edits}/>
+    </Toolbar>;
+  }
+};

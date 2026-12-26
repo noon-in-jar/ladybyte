@@ -115,41 +115,19 @@ namespace ladybyte::ui {
     c.restore();
   }
 
-  void RangeControl::setRange(Range range) {
-    if (!(range.minimum < range.maximum) || !std::isfinite(range.maximum - range.minimum)
-      || !(range.step > 0) || !std::isfinite(range.step)) {
-      throw std::invalid_argument("Invalid numeric range");
-    }
-    range_ = range;
-    setValue(value_);
+  void RangeControl::rangeChanged(bool changed) {
+    if (changed) valueChanged();
     invalidatePaint();
   }
 
-  void RangeControl::setValue(double v) {
-    if (!std::isfinite(v)) {
-      throw std::invalid_argument("Expected a finite value");
-    }
-    v = std::clamp(v, range_.minimum, range_.maximum);
-    if (value_ == v) {
-      return;
-    }
-    value_ = v;
-    if (type_ == Type::SpinBox) {
-      invalidateLayout();
-    } else {
-      invalidatePaint();
-    }
-  }
-
-  float RangeControl::fraction() const {
-    return static_cast<float>((value_ - range_.minimum) / (range_.maximum - range_.minimum));
+  void RangeControl::valueChanged() {
+    if (type_ == Type::SpinBox) invalidateLayout();
+    else invalidatePaint();
   }
 
   void RangeControl::change(double next) {
-    double previous = value_;
-    setValue(std::clamp(next, range_.minimum, range_.maximum));
-    if (previous != value_) {
-      events.publish(ValueChanged(value_));
+    if (acceptUserValue(std::clamp(next, range().minimum, range().maximum))) {
+      events.publish(ValueChanged(value()));
     }
   }
 
@@ -159,18 +137,18 @@ namespace ladybyte::ui {
     }
     switch (e.key) {
       case detail::home:
-        change(range_.minimum);
+        change(range().minimum);
         break;
       case detail::end:
-        change(range_.maximum);
+        change(range().maximum);
         break;
       case detail::left:
       case detail::down:
-        change(value_ - range_.step);
+        change(value() - range().step);
         break;
       case detail::right:
       case detail::up:
-        change(value_ + range_.step);
+        change(value() + range().step);
         break;
       default:
         return false;

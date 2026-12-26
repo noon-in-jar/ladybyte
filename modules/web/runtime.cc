@@ -1,5 +1,8 @@
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/text_input.h>
+#include <ladybyte/ui/toolbar.h>
+#include <ladybyte/ui/slider.h>
+#include <ladybyte/ui/progress_bar.h>
 #include "bridge.h"
 
 #include <emscripten.h>
@@ -117,9 +120,12 @@ namespace ladybyte::ui::declarative {
         Description spec;
         int id{};
         std::vector<std::unique_ptr<Node>> children;
-        std::unique_ptr<ui::TextInput> textControl;
+        std::unique_ptr<ui::Element> widget;
+        ui::TextInput* textControl{};
+        ui::RangeControl* rangeControl{};
         core::EventConnection textChanged, submitted;
         std::optional<std::string> lastStringValue;
+        std::optional<double> lastRangeValue;
 
         Node(Description value, detail::Branch* parent)
           : branch{parent},
@@ -129,18 +135,34 @@ namespace ladybyte::ui::declarative {
             spec.instantiate = {};
           } else {
             if (!spec.kind) throw std::invalid_argument("Missing widget type");
-            if (spec.kind == Type::TextInput || spec.kind == Type::TextArea) {
-              if (spec.kind == Type::TextArea) textControl = std::make_unique<ui::TextArea>();
-              else textControl = std::make_unique<ui::TextInput>();
-              // Declarative text controls are actual imperative widget
-              // instances in the same event registry, not a second editor.
-              id = web_detail::mountDeclarativeText(*textControl);
-              textChanged = textControl->events.subscribe<TextChanged>([this](const TextChanged& event) {
-                for (auto& callback : spec.textChanges) callback(event);
-              });
-              submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
-                for (auto& callback : spec.submissions) callback(event);
-              });
+            switch (*spec.kind) {
+              case Type::TextArea: widget = std::make_unique<ui::TextArea>(); break;
+              case Type::TextInput: widget = std::make_unique<ui::TextInput>(); break;
+              case Type::Toolbar: widget = std::make_unique<ui::Toolbar>(); break;
+              case Type::Slider: widget = std::make_unique<ui::Slider>(); break;
+              case Type::ProgressBar: widget = std::make_unique<ui::ProgressBar>(); break;
+              default: break;
+            }
+            if (widget) {
+              // Migrated declarative controls own actual imperative widget
+              // instances in the common DOM event registry.
+              id = web_detail::mountDeclarativeWidget(*widget);
+              textControl = dynamic_cast<ui::TextInput*>(widget.get());
+              rangeControl = dynamic_cast<ui::RangeControl*>(widget.get());
+              if (textControl) {
+                textChanged = textControl->events.subscribe<TextChanged>([this](const TextChanged& event) {
+                  for (auto& callback : spec.textChanges) callback(event);
+                });
+                submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
+                  for (auto& callback : spec.submissions) callback(event);
+                });
+              }
+              if (auto* slider = dynamic_cast<ui::Slider*>(widget.get())) {
+                web_detail::observeSlider(*slider, [this](int event, const ValueChanged& value) {
+                  auto& fn = event == 1 && spec.input ? spec.input : spec.change;
+                  if (fn && (event != 3 || spec.input)) fn(value);
+                });
+              }
             } else {
               id = web_detail::createWidget(*spec.kind);
               try {
@@ -154,7 +176,7 @@ namespace ladybyte::ui::declarative {
         }
 
         ~Node() {
-          if (id && !textControl) {
+          if (id && !widget) {
             web_detail::removeWidget(id);
             live.erase(id);
           }
@@ -210,39 +232,36 @@ namespace ladybyte::ui::declarative {
           auto& d = spec;
           const bool visible = !d.readVisible || d.readVisible();
           const bool enabled = !d.readEnabled || d.readEnabled();
-          if (textControl) {
-            textControl->setVisible(visible);
-            textControl->setEnabled(enabled);
-            if (d.readStringValue) {
-              auto value = d.readStringValue();
-              if (!lastStringValue || value != *lastStringValue) {
-                textControl->setValue(value);
-                lastStringValue = std::move(value);
-              }
-            }
+          if (widget) {
+            widget->setVisible(visible);
+            widget->setEnabled(enabled);
           } else {
             apply(id, "visible", {}, visible);
             apply(id, "enabled", {}, enabled);
           }
-          if (d.readText) apply(id, "text", d.readText());
-          if (d.kind == Type::Slider || d.kind == Type::ProgressBar) {
-            auto [min, max, step] = d.bounds;
-            double value = d.readValue ? d.readValue() : 0;
-            if (!(min < max && step > 0 && std::isfinite(max - min) && std::isfinite(step)
-                  && std::isfinite(value))) {
-              throw std::invalid_argument("Invalid range or value");
+          if (d.readText) {
+            if (widget) widget->setText(d.readText());
+            else apply(id, "text", d.readText());
+          }
+          if (textControl && d.readStringValue) {
+            auto value = d.readStringValue();
+            if (!lastStringValue || value != *lastStringValue) {
+              textControl->setValue(value);
+              lastStringValue = std::move(value);
             }
-            value = std::clamp(value, min, max);
-            if (d.kind == Type::Slider) {
-              apply(id, "min", {}, min);
-              apply(id, "step", {}, step);
-              apply(id, "max", {}, max);
-              if (d.readValue) {
-                apply(id, "value", {}, value);
+          }
+          if (rangeControl) {
+            // Apply bounds before an explicit value, like the native builder.
+            if (rangeControl->range() != d.bounds) rangeControl->setRange(d.bounds);
+            if (d.readValue) {
+              const auto value = d.readValue();
+              if (!lastRangeValue || value != *lastRangeValue) {
+                rangeControl->setValue(value);
+                lastRangeValue = value;
               }
-            } else {
-              apply(id, "max", {}, max - min);
-              apply(id, "value", {}, value - min);
+            } else if (lastRangeValue) {
+              rangeControl->setValue(0);
+              lastRangeValue.reset();
             }
           }
         }
@@ -261,23 +280,43 @@ namespace ladybyte::ui::declarative {
               apply(id, "finishScope");
             }
           }
-          apply(id, "id", d.publicId);
           apply(id, "name", d.accessible);
-          apply(id, "classes", d.classesValue);
-          if (!previous || previous->declarations != d.declarations
-            || previous->layout != d.layout) {
-            apply(id, "css", d.declarations);
-            auto& box = d.layout;
-            apply(id, "expand", {}, box.expand);
-            apply(id, "align", {}, int(box.align));
-            apply(id, "minWidth", {}, box.limits.min.width);
-            apply(id, "minHeight", {}, box.limits.min.height);
-            apply(id, "maxWidth", {}, box.limits.max.width);
-            apply(id, "maxHeight", {}, box.limits.max.height);
-            apply(id, "marginTop", {}, box.margin.top);
-            apply(id, "marginRight", {}, box.margin.right);
-            apply(id, "marginBottom", {}, box.margin.bottom);
-            apply(id, "marginLeft", {}, box.margin.left);
+          if (widget) {
+            widget->setId(d.publicId);
+            std::vector<std::string> classes;
+            constexpr std::string_view space = " \t\n\r\f";
+            auto rest = std::string_view(d.classesValue);
+            while (!rest.empty()) {
+              auto start = rest.find_first_not_of(space);
+              if (start == rest.npos) break;
+              rest.remove_prefix(start);
+              auto end = rest.find_first_of(space);
+              classes.emplace_back(rest.substr(0, end));
+              if (end == rest.npos) break;
+              rest.remove_prefix(end);
+            }
+            widget->setClasses(std::move(classes));
+            if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
+              widget->setCss(d.declarations);
+              widget->setBox(d.layout);
+            }
+          } else {
+            apply(id, "id", d.publicId);
+            apply(id, "classes", d.classesValue);
+            if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
+              apply(id, "css", d.declarations);
+              auto& box = d.layout;
+              apply(id, "expand", {}, box.expand);
+              apply(id, "align", {}, int(box.align));
+              apply(id, "minWidth", {}, box.limits.min.width);
+              apply(id, "minHeight", {}, box.limits.min.height);
+              apply(id, "maxWidth", {}, box.limits.max.width);
+              apply(id, "maxHeight", {}, box.limits.max.height);
+              apply(id, "marginTop", {}, box.margin.top);
+              apply(id, "marginRight", {}, box.margin.right);
+              apply(id, "marginBottom", {}, box.margin.bottom);
+              apply(id, "marginLeft", {}, box.margin.left);
+            }
           }
           if (textControl) {
             textControl->setPlaceholder(d.placeholderText);
@@ -285,7 +324,7 @@ namespace ladybyte::ui::declarative {
             textControl->setPassword(d.textPassword);
             textControl->setMaxLength(d.textLimit);
             textControl->setValidator(d.textValidator);
-            if (auto* area = dynamic_cast<ui::TextArea*>(textControl.get())) {
+            if (auto* area = dynamic_cast<ui::TextArea*>(textControl)) {
               area->setWrap(d.textWrap);
               area->setAcceptTab(d.textAcceptTab);
               area->setAcceptEnter(d.textAcceptEnter);
@@ -408,22 +447,12 @@ namespace ladybyte::ui::declarative {
         return;
       }
       guarded([&] {
-        if (web_detail::dispatchImperative(id, event) || !live.contains(id)) return;
+        if (web_detail::dispatchImperative(id, event, value) || !live.contains(id)) return;
         auto& d = live.at(id)->spec;
         if (event == 0 && d.click) {
           d.click();
         }
-        if ((event >= 1 && event <= 3) && d.kind == Type::Slider && std::isfinite(value)
-          && value >= d.bounds.minimum && value <= d.bounds.maximum) {
-          const auto steps = (value - d.bounds.minimum) / d.bounds.step;
-          if (!std::isfinite(steps) || std::abs(steps - std::round(steps)) > 1e-7) {
-            return;
-          }
-          auto& fn = event == 1 && d.input ? d.input : d.change;
-          if (fn && (event != 3 || d.input)) {
-            fn(ValueChanged{value});
-          }
-        }
+
       });
     }
   }

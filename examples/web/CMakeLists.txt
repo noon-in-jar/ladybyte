@@ -54,6 +54,24 @@ if(LADYBYTE_WEB)
                 OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${text_site}")
             add_test(NAME web.text COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
                 "${LADYBYTE_TEST_BROWSER}" "${text_site}" text)
+            set(range_site "${CMAKE_CURRENT_BINARY_DIR}/range-site")
+            file(MAKE_DIRECTORY "${range_site}")
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/index.html" "${range_site}/index.html" COPYONLY)
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/dom.js" "${range_site}/dom.js" COPYONLY)
+            file(GENERATE OUTPUT "${range_site}/resources.json" CONTENT "{\"global\":[],\"css\":{},\"scoped\":{},\"images\":{}}")
+            set(range_form "${CMAKE_CURRENT_BINARY_DIR}/range-form/range_form.h")
+            add_custom_command(OUTPUT "${range_form}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/range-form"
+                COMMAND "${LBX_HOST_COMPILER}" "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/range_form.lbxh"
+                    --profile ladybyte -o "${range_form}"
+                DEPENDS "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/range_form.lbxh" "${LBX_HOST_COMPILER}" VERBATIM)
+            add_executable(ladybyte-web-range-test "${tests}/range_main.cc" "${range_form}")
+            target_include_directories(ladybyte-web-range-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/range-form")
+            target_link_libraries(ladybyte-web-range-test PRIVATE ladybyte::ui)
+            set_target_properties(ladybyte-web-range-test PROPERTIES
+                OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${range_site}")
+            add_test(NAME web.range COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
+                "${LADYBYTE_TEST_BROWSER}" "${range_site}" range)
         endif()
     endif()
 endif()

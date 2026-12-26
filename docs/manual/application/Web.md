@@ -121,7 +121,7 @@ keep the returned module separate. Global CSS shares the document.
 
 | LBX | Browser behavior |
 | --- | --- |
-| Panel, Toolbar | Flex column and row, toolbar role, zero default gap |
+| Panel, Toolbar | Flex column and row, toolbar role; default gap 0 for Panel and 6 logical units for Toolbar |
 | Label, Button | Span and non-submit button with plain text and native keyboard activation |
 | TextInput, TextArea | Native browser input/textarea, committed UTF-8 string value, placeholder, bind:value, onChange and onSubmit |
 | Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
@@ -133,6 +133,16 @@ keep the returned module separate. Global CSS shares the document.
 The web builder adds `accessibleName`, `alt` and `onInput`. A slider with
 only onChange receives continuous changes. With both handlers, input is
 continuous and change commits. Range events carry `ui::ValueChanged::value`.
+Imperative and declarative range controls share the C++ numeric model:
+finite increasing bounds, positive finite step, silent programmatic
+clamping, and one-way numeric `bind:value` (write state explicitly in
+`onChange` if desired). Both native and Web publish typed user changes
+on mutation. Web uses an HTML range input for Slider and a normalized
+HTML progress element for ProgressBar (value minus minimum). The Web
+range input snaps its visual/user value to HTML step constraints; native
+pointer motion can be continuous and native keyboard steps use the same
+configured increment. Programmatic C++ values remain clamped rather
+than quantized.
 Give buttons meaningful text and name range and progress controls. A key
 is independent of id. Integer 1 and string "1" are the same native key.
 Text controls use the same imperative text control model and typed event
@@ -185,14 +195,15 @@ event dispatch returns. A Web module can mount one imperative or declarative
 root at a time; it rejects a second active Context. Host startup differs,
 but the view code above is shared.
 
-The current imperative subset is Element, Panel, Label, Button, TextInput and TextArea, with
+The current imperative subset is Element, Panel, Toolbar, Label, Button,
+TextInput, TextArea, Slider and ProgressBar, with
 ID/text/classes, CSS declarations, box constraints, visibility, enabled
 state, panel orientation/nonnegative spacing, child insertion/removal/reorder,
-and Button::clicked, plus the text control properties and events described above. DOM modifications are synchronous. Native drawing,
+and Button::clicked, plus the text and numeric range properties and events described above. DOM modifications are synchronous. Native drawing,
 raw routed input, focus/scroll APIs, overlays and additional controls are
 not yet exposed by this common Web imperative implementation. Native-specific
 headers and methods remain available in native builds; no claim of complete
-UI parity is made. Declarative Web reconciliation uses the same imperative text widget instances for text controls; other controls still use the existing renderer until their separate migration.
+UI parity is made. Declarative Web reconciliation uses actual imperative Toolbar, Slider, ProgressBar, TextInput and TextArea instances. Other controls still use the existing renderer until their separate migration.
 
 ## CSS and resources
 

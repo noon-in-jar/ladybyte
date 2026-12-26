@@ -120,6 +120,47 @@ namespace ladybyte::ui {
     context_ = nullptr;
   }
 
+  void RangeControl::configureLayout() {
+    const auto [minimum, maximum, step] = range();
+    if (type_ == Type::Slider) {
+      apply(handle_, "min", {}, minimum);
+      apply(handle_, "max", {}, maximum);
+      apply(handle_, "step", {}, step);
+      apply(handle_, "value", {}, value());
+    } else {
+      apply(handle_, "max", {}, maximum - minimum);
+      apply(handle_, "value", {}, value() - minimum);
+    }
+  }
+
+  void RangeControl::rangeChanged(bool) {
+    if (handle_) configureLayout();
+  }
+
+  void RangeControl::valueChanged() {
+    if (!handle_) return;
+    apply(handle_, "value", {}, type_ == Type::Slider ? value() : value() - range().minimum);
+  }
+
+  void Slider::receiveValue(int event, double candidate) {
+    const auto [minimum, maximum, step] = range();
+    if (event < 1 || event > 3 || !effectivelyEnabled() || !std::isfinite(candidate)
+      || candidate < minimum || candidate > maximum) return;
+    const auto steps = (candidate - minimum) / step;
+    if (!std::isfinite(steps) || std::abs(steps - std::round(steps)) > 1e-7) return;
+    if (acceptUserValue(candidate)) events.publish(ValueChanged{value()});
+    // Retain the existing browser-specific input/commit callback policy
+    // without duplicating the shared imperative value model.
+    if (declarativeEvent_) declarativeEvent_(event, ValueChanged{candidate});
+  }
+
+  bool web_detail_dispatch_range(Element& element, int event, double value) {
+    auto* slider = dynamic_cast<Slider*>(&element);
+    if (!slider) return false;
+    slider->receiveValue(event, value);
+    return true;
+  }
+
   std::string TextInput::normalize(std::string value) const {
     normalizeSingleLine(value);
     if (multiline_) {
@@ -351,13 +392,17 @@ namespace ladybyte::ui {
     void clearImperativeRoot() {
       if (activeContext) activeContext->setRoot({});
     }
-    int mountDeclarativeText(TextInput& widget) {
+    int mountDeclarativeWidget(Element& widget) {
       widget.mountDom(nullptr);
       return widget.handle_;
     }
-    bool dispatchImperative(int id, int event) {
+    void observeSlider(Slider& slider, std::function<void(int, const ValueChanged&)> callback) {
+      slider.declarativeEvent_ = std::move(callback);
+    }
+    bool dispatchImperative(int id, int event, double value) {
       auto it = liveWidgets.find(id);
       if (it == liveWidgets.end()) return false;
+      if (event >= 1 && event <= 3) return web_detail_dispatch_range(*it->second, event, value);
       if (event == 4 || event == 5) return web_detail_dispatch_text(*it->second, event);
       if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});

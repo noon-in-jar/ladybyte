@@ -380,8 +380,8 @@ namespace ladybyte::ui::declarative {
       Builder&& range(ui::Range limits) &&
         requires std::derived_from<T, ui::RangeControl>
       {
-        return configureFirst<static_cast<void (ui::RangeControl::*)(ui::Range)>(
-          &ui::RangeControl::setRange)>(limits, ui::Range{});
+        return configureFirst<static_cast<void (ui::detail::RangeModel::*)(ui::Range)>(
+          &ui::detail::RangeModel::setRange)>(limits, ui::Range{});
       }
 
       /// Synchronize user edits and reactive UTF-8 assignments in both directions.
