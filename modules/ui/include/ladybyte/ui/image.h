@@ -1,27 +1,26 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/image_model.h>
 
 #include <algorithm>
 
 namespace ladybyte::ui {
-  /// Use intrinsic units, distort to fill, fit entirely, or crop to fill.
-  enum class ImageFit {
-    Natural,
-    Stretch,
-    Contain,
-    Cover
-  };
-
-  /// Present a shared decoded raster. Empty resources and invalid crops leave the frame empty.
-  class Image final : public Element {
+  /// Present a decoded raster or a public resource URI.
+  class LB_UI_API Image final : public Element, public detail::ImageModel {
     public:
       /// Create an empty, noninteractive image.
       Image()
         : Element(Type::Image) {
       }
 
-      /// Retain the supplied resource. Pass null to clear.
+      using detail::ImageModel::setSource;
+      /// Retain a decoded resource. Pass null to clear the source.
       void setSource(graphics::ImageResource value) {
+        forgetUri();
+        pending_ = false;
         source_ = std::move(value);
         invalidateLayout();
       }
@@ -30,12 +29,6 @@ namespace ladybyte::ui {
       void setSourceRect(std::optional<core::Rect<int>> value) {
         crop_ = value;
         invalidateLayout();
-      }
-
-      /// Set the destination scaling policy.
-      void setFit(ImageFit value) {
-        fit_ = value;
-        invalidatePaint();
       }
 
       /// Fraction of unused space before the image on each axis.
@@ -63,6 +56,7 @@ namespace ladybyte::ui {
 
       /// Logical size of the selected source pixels.
       Size intrinsicSize() const {
+        resolvePending();
         if (!source_) {
           return {};
         }
@@ -82,12 +76,12 @@ namespace ladybyte::ui {
         if (view.empty() || w <= 0 || h <= 0) {
           return;
         }
-        if (fit_ == ImageFit::Stretch) {
+        if (fit() == ImageFit::Stretch) {
           w = view.width;
           h = view.height;
-        } else if (fit_ != ImageFit::Natural) {
+        } else if (fit() != ImageFit::Natural) {
           auto sx = view.width / w, sy = view.height / h;
-          auto scale = fit_ == ImageFit::Contain ? std::min(sx, sy) : std::max(sx, sy);
+          auto scale = fit() == ImageFit::Contain ? std::min(sx, sy) : std::max(sx, sy);
           w *= scale;
           h *= scale;
         }
@@ -102,21 +96,26 @@ namespace ladybyte::ui {
       }
 
     protected:
+      void attach(Context*) override;
       Size measureContent(Size, text::TextLayoutEngine&) override {
         return intrinsicSize();
       }
 
     private:
+      void uriChanging(const std::string&) override;
+      void fitChanging(ImageFit) override { invalidatePaint(); }
+      void resolvePending() const;
       core::Rect<int> pixels() const {
         auto size = source_->size();
         return crop_.value_or(core::Rect<int>{0, 0, size.width, size.height});
       }
 
-      graphics::ImageResource source_;
+      mutable graphics::ImageResource source_;
+      mutable bool pending_{};
       std::optional<core::Rect<int>> crop_;
-      ImageFit fit_ = ImageFit::Contain;
       Vec2 alignment_{.5f, .5f};
       float opacity_ = 1;
       graphics::Filter filter_ = graphics::Filter::Bilinear;
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

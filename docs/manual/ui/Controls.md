@@ -39,7 +39,7 @@ all target operating systems have been validated.
 | [Panel](Panel.md), [Toolbar](Toolbar.md) | Yes | Yes |
 | [Label](Label.md), [Button](Button.md) | Yes | Yes |
 | [Element](Element.md) | Yes | Imperative base only; no generic declarative factory |
-| [Image](Image.md) | Yes | Declarative only; different source type |
+| [Image](Image.md) | Yes | Yes; shared URI, alt and fit |
 | [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet |
 | [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet |
 | [FocusScope](FocusManager.md), [Overlay](Overlay.md), [Portal](Portal.md) | Yes | Not yet |

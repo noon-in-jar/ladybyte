@@ -211,6 +211,10 @@ namespace ladybyte::assets {
   }
 
   void bindStyles(ui::Context& context, ResourceManager& manager) {
+    context.setImageLoader([&manager](const std::string& uri) -> graphics::ImageResource {
+      automatic(manager, uri);
+      return manager.load<graphics::ImageData>(uri);
+    });
     context.setStyleLoader(
       [&manager, &context](const std::string& uri) {
         automatic(manager, uri);

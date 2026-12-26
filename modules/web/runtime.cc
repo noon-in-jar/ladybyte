@@ -37,6 +37,10 @@ namespace ladybyte::ui::web_detail {
       return Module.dom.interactive(id) ? 1 : 0;
     });
 
+    EM_JS(int, lb_has_image, (const char* uri), {
+      return Module.dom.hasImage(UTF8ToString(uri)) ? 1 : 0;
+    });
+
     EM_JS(int, lb_text_length, (int id), {
       const value = Module.dom.textValue(id);
       const n = lengthBytesUTF8(value);
@@ -87,6 +91,7 @@ namespace ladybyte::ui::web_detail {
     lb_dom_send(id, "remove", "", 0);
   }
   bool interactive(int id) { return lb_interactive(id); }
+  bool hasImage(const std::string& uri) { return lb_has_image(uri.c_str()); }
   std::string readDomText(int id) {
     const int size = lb_text_length(id);
     if (size < 0) throw std::invalid_argument("Web text exceeds 16 MiB");
@@ -107,14 +112,6 @@ namespace ladybyte::ui::declarative {
   namespace {
     using web_detail::apply;
     bool busy = false;
-
-    // Image still has a Web-only resource URI description. Project its common
-    // element properties through the same retained widget model without adding
-    // a public imperative image API or changing its resource contract.
-    class ImageProjection final : public ui::Element {
-      public:
-        ImageProjection() : ui::Element(Type::Image) {}
-    };
 
     struct Node {
         detail::Branch branch;
@@ -143,7 +140,7 @@ namespace ladybyte::ui::declarative {
               case Type::Panel: widget = std::make_unique<ui::Panel>(); break;
               case Type::Label: widget = std::make_unique<ui::Label>(); break;
               case Type::Button: widget = std::make_unique<ui::Button>(""); break;
-              case Type::Image: widget = std::make_unique<ImageProjection>(); break;
+              case Type::Image: widget = std::make_unique<ui::Image>(); break;
               case Type::TextArea: widget = std::make_unique<ui::TextArea>(); break;
               case Type::TextInput: widget = std::make_unique<ui::TextInput>(); break;
               case Type::Toolbar: widget = std::make_unique<ui::Toolbar>(); break;
@@ -303,11 +300,10 @@ namespace ladybyte::ui::declarative {
               lastStringValue.reset();
             }
           }
-          if (d.kind == Type::Image) {
-            apply(id, "alt", d.alternative);
-            if (!previous || previous->uri != d.uri) {
-              apply(id, "source", d.uri);
-            }
+          if (auto* image = dynamic_cast<ui::Image*>(widget.get())) {
+            image->setAlt(d.alternative);
+            image->setFit(d.imageFit);
+            if (!previous || previous->uri != d.uri) image->setSourceUri(d.uri);
           }
         }
 

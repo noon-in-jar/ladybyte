@@ -36,7 +36,7 @@ namespace ladybyte::assets {
       std::vector<std::string> images;
   };
 
-  /// Bind on the UI thread. The manager must outlive the context.
+  /// Bind styles and URI-backed Image resources on the UI thread. The manager must outlive the context.
   void bindStyles(ui::Context& context, resources::ResourceManager& manager);
   /// Poll once per UI thread tick. Reload all contexts sharing this manager together.
   bool pollStyles(resources::ResourceManager& manager, std::span<ui::Context*> contexts);

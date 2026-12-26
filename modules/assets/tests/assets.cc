@@ -1,5 +1,6 @@
 #include <ladybyte/assets.h>
 #include <ladybyte/ui/context.h>
+#include <ladybyte/ui/image.h>
 #include <ladybyte/ui/label.h>
 #include <ladybyte/ui/panel.h>
 
@@ -94,6 +95,17 @@ TEST_CASE("Resource CSS imports and image references resolve from the containing
   ui::Context context;
   auto& label = context.createElement<ui::Label>();
   assets::applyStyleSheet(context, manager, "app://main.css");
+  ui::Context imageContext;
+  assets::bindStyles(imageContext, manager);
+  auto& image = imageContext.createElement<ui::Image>();
+  image.setSource("app://test.png");
+  CHECK(image.intrinsicSize() == ui::Size{2,1});
+  CHECK(image.sourceUri() == "app://test.png");
+  CHECK_THROWS(image.setSource("app://missing.png"));
+  CHECK(image.sourceUri() == "app://test.png");
+  CHECK(image.intrinsicSize() == ui::Size{2,1});
+  image.setSource("");
+  CHECK(image.intrinsicSize() == ui::Size{});
   auto style = label.style();
   REQUIRE(style.backgroundImage);
   CHECK(style.backgroundImage->size().width == 2);

@@ -90,6 +90,27 @@ if(LADYBYTE_WEB)
                 OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${basic_site}")
             add_test(NAME web.basic COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
                 "${LADYBYTE_TEST_BROWSER}" "${basic_site}" basic)
+            set(image_site "${CMAKE_CURRENT_BINARY_DIR}/image-site")
+            add_custom_command(OUTPUT "${image_site}/resources.json" "${image_site}/index.html" "${image_site}/dom.js"
+                COMMAND "${Python3_EXECUTABLE}" -B "${tests}/image_assets.py" "${image_site}"
+                DEPENDS "${tests}/image_assets.py" "${LADYBYTE_SOURCE_DIR}/modules/web/bundle.py"
+                    "${LADYBYTE_SOURCE_DIR}/modules/web/index.html" "${LADYBYTE_SOURCE_DIR}/modules/web/dom.js"
+                    "${LADYBYTE_SOURCE_DIR}/tools/ladybyte" VERBATIM)
+            add_custom_target(ladybyte-web-image-site DEPENDS "${image_site}/resources.json" "${image_site}/index.html" "${image_site}/dom.js")
+            set(image_form "${CMAKE_CURRENT_BINARY_DIR}/image-form/image_form.h")
+            add_custom_command(OUTPUT "${image_form}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/image-form"
+                COMMAND "${LBX_HOST_COMPILER}" "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/image_form.lbxh"
+                    --profile ladybyte -o "${image_form}"
+                DEPENDS "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/image_form.lbxh" "${LBX_HOST_COMPILER}" VERBATIM)
+            add_executable(ladybyte-web-image-test "${tests}/image_main.cc" "${image_form}")
+            add_dependencies(ladybyte-web-image-test ladybyte-web-image-site)
+            target_include_directories(ladybyte-web-image-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/image-form")
+            target_link_libraries(ladybyte-web-image-test PRIVATE ladybyte::ui)
+            set_target_properties(ladybyte-web-image-test PROPERTIES
+                OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${image_site}")
+            add_test(NAME web.image COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
+                "${LADYBYTE_TEST_BROWSER}" "${image_site}" image)
         endif()
     endif()
 endif()

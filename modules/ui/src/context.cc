@@ -1,3 +1,4 @@
+#include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/popup.h>
 #include <ladybyte/ui/tooltip.h>
@@ -90,6 +91,15 @@ namespace ladybyte::ui {
       focus_.refresh();
     }
     layoutDirty_ = paintDirty_ = true;
+  }
+
+  graphics::ImageResource Context::loadImage(const std::string& uri) const {
+    detail::validateImageUri(uri);
+    if (uri.empty()) return {};
+    if (!imageLoader_) throw std::logic_error("Install an image loader before loading " + uri);
+    auto image = imageLoader_(uri);
+    if (!image) throw std::runtime_error("Unknown image " + uri);
+    return image;
   }
 
   void Context::setTheme(Theme theme) {

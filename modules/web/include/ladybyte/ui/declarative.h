@@ -1,6 +1,7 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
 #include <ladybyte/ui/text_control_model.h>
+#include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/declarative/state.h>
 
 #include <cmath>
@@ -14,6 +15,7 @@
 
 namespace ladybyte::ui {
   namespace declarative {
+    using ui::ImageFit;
     struct Description {
         using Render = std::function<Description()>;
         using Sheets = std::vector<std::string>;
@@ -28,6 +30,7 @@ namespace ladybyte::ui {
         std::string publicId, accessible, classesValue, declarations, uri, alternative;
         Box layout;
         Range bounds;
+        ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
         std::function<bool()> readVisible, readEnabled;
         std::function<double()> readValue;
@@ -276,7 +279,25 @@ namespace ladybyte::ui {
         Builder&& source(std::string value) &&
           requires(K == Type::Image)
         {
+          ui::detail::validateImageUri(value);
           uri = std::move(value);
+          return std::move(*this);
+        }
+
+        template <std::convertible_to<std::string_view> S>
+        Builder&& source(S&& value) &&
+          requires(K == Type::Image)
+        {
+          if constexpr (std::is_pointer_v<std::remove_reference_t<S>>) {
+            if (!value) throw std::invalid_argument("Null image URI");
+          }
+          return std::move(*this).source(std::string(std::string_view(std::forward<S>(value))));
+        }
+
+        Builder&& fit(ImageFit value) &&
+          requires(K == Type::Image)
+        {
+          imageFit = value;
           return std::move(*this);
         }
 

@@ -127,6 +127,28 @@ namespace ladybyte::ui {
     context_ = nullptr;
   }
 
+  void Image::uriChanging(const std::string& value) {
+    if (!handle_) return;
+    if (!value.empty() && !web_detail::hasImage(value))
+      throw std::invalid_argument("Unknown image " + value);
+    apply(handle_, "source", value);
+  }
+
+  void Image::altChanging(const std::string& value) {
+    if (handle_) apply(handle_, "alt", value);
+  }
+
+  void Image::fitChanging(ImageFit value) {
+    if (handle_) apply(handle_, "imageFit", {}, int(value));
+  }
+
+  void Image::configureLayout() {
+    fitChanging(fit());
+    altChanging(alt());
+    // The bridge deduplicates equal source URIs, including style updates.
+    uriChanging(sourceUri());
+  }
+
   void RangeControl::configureLayout() {
     const auto [minimum, maximum, step] = range();
     if (type_ == Type::Slider) {

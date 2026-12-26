@@ -192,8 +192,13 @@ function bridge(root, status, bundle) {
       case "alt": el.alt = text; break;
       case "source":
         if (!text) el.removeAttribute("src");
-        else if (Object.hasOwn(bundle.images, text)) el.src = bundle.images[text];
-        else throw Error("Unknown image " + text);
+        else if (Object.hasOwn(bundle.images, text)) {
+          const url = bundle.images[text];
+          if (el.getAttribute("src") !== url) el.src = url;
+        } else throw Error("Unknown image " + text);
+        break;
+      case "imageFit":
+        el.style.setProperty("--lb-image-fit", ["none","fill","contain","cover"][n]);
         break;
       case "min": case "max": case "step": case "value":
         if (String(el[op]) !== String(n)) el[op] = n;
@@ -260,7 +265,7 @@ function bridge(root, status, bundle) {
     const node = elements.get(id);
     return node?.isConnected && !node.disabled && !node.closest("[hidden],[inert]");
   }
-  return {apply, error, interactive, textValue, attach(module) { wasm = module; }};
+  return {apply, error, interactive, textValue, hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) { wasm = module; }};
 }
 
 async function mountLadybyte(root, status) {

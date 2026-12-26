@@ -94,9 +94,11 @@ try {
   console.log(requests, await evaluate("navigator.userAgent"), await evaluate("document.body.innerText"));
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
-  if (!process.argv.includes("text") && !process.argv.includes("range") && !process.argv.includes("basic"))
+  if (!process.argv.includes("text") && !process.argv.includes("range") && !process.argv.includes("basic") && !process.argv.includes("image"))
     assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  if (process.argv.includes("basic")) {
+  if (process.argv.includes("image")) {
+    await exerciseImage();
+  } else if (process.argv.includes("basic")) {
     await exerciseBasic();
   } else if (process.argv.includes("range")) {
     await exerciseRange();
@@ -110,6 +112,32 @@ try {
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
+  }
+  async function exerciseImage() {
+    assert.equal(await evaluate("artwork.tagName==='IMG' && artwork.alt==='Cover' && getComputedStyle(artwork).objectFit==='contain'"), true);
+    assert.equal(await evaluate("artwork.decode().then(()=>artwork.naturalWidth)"), 1);
+    await evaluate("window.initialArtwork=artwork; window.initialSrc=artwork.getAttribute('src'); mod._image_style()");
+    assert.equal(await evaluate("initialArtwork===artwork && initialSrc===artwork.getAttribute('src') && artwork.alt==='Album' && getComputedStyle(artwork).objectFit==='cover' && artwork.style.width==='80px'"), true);
+    await evaluate("mod._image_uri(2)");
+    assert.equal(await evaluate("initialArtwork===artwork && initialSrc!==artwork.getAttribute('src') && artwork.decode().then(()=>artwork.naturalWidth===1)"), true);
+    await evaluate("mod._image_uri(0)");
+    assert.equal(await evaluate("initialArtwork===artwork && !artwork.hasAttribute('src')"), true);
+    await evaluate("mod._image_uri(1)");
+    assert.equal(await evaluate("artwork.getAttribute('src')===initialSrc"), true);
+    await evaluate("mod._image_uri(3)");
+    assert.equal(await evaluate("!initialArtwork.isConnected && document.querySelector('[role=alert]').textContent.includes('Unknown image')"), true);
+    await evaluate("mod._image_restart(); mod._image_imperative()");
+    assert.equal(await evaluate("imperative_image.alt==='Imperative' && getComputedStyle(imperative_image).objectFit==='fill' && imperative_image.decode().then(()=>imperative_image.naturalWidth===1)"), true);
+    assert.equal(await evaluate("mod._image_invalid()"), 3);
+    assert.equal(await evaluate("imperative_image.getAttribute('src')===initialSrc && !document.querySelector('[role=alert]')"), true);
+    await evaluate("mod._image_imperative_clear()");
+    assert.equal(await evaluate("!imperative_image.hasAttribute('src')"), true);
+    await evaluate("mod._image_imperative_restore()");
+    assert.equal(await evaluate("getComputedStyle(imperative_image).objectFit==='none' && imperative_image.style.width==='40px' && imperative_image.decode().then(()=>imperative_image.naturalWidth===1)"), true);
+    await evaluate("mod._lb_clear()");
+    assert.equal(await evaluate("document.querySelector('main').children.length===0"), true);
+    assert(requests.filter(name => name.startsWith("assets/") && name.endsWith(".png")).length >= 2);
+    assert.equal(await evaluate("!document.querySelector('[role=alert]')"),true);
   }
   async function exerciseBasic() {
     assert.equal(await evaluate("basic_count.textContent"), "0");

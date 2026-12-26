@@ -25,6 +25,7 @@ endif()
 
 include(../graphics/Drawing.cmake)
 add_library(ladybyte-ui
+    src/image.cc
     src/text_input.cc
     src/scroll_bar.cc
     src/tooltip.cc
@@ -79,6 +80,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/label.h
     include/ladybyte/ui/canvas.h
     include/ladybyte/ui/image.h
+    include/ladybyte/ui/image_model.h
     include/ladybyte/ui/button.h
     include/ladybyte/ui/check_box.h
     include/ladybyte/ui/radio_button.h
@@ -164,6 +166,14 @@ if(BUILD_TESTING)
             DEPENDS tests/basic_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
         target_sources(ladybyte-ui-tests PRIVATE tests/basic_form.cc "${basic_form}")
         target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/basic-form")
+        set(image_form "${CMAKE_CURRENT_BINARY_DIR}/image-form/image_form.h")
+        add_custom_command(OUTPUT "${image_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/image-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/image_form.lbxh"
+                --profile ladybyte -o "${image_form}"
+            DEPENDS tests/image_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/image_form.cc "${image_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/image-form")
     endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

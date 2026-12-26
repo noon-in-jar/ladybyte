@@ -8,6 +8,7 @@
 #include <typeindex>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 
 /// Optional main-thread descriptions, components and retained tree updates.
 namespace ladybyte::ui::declarative {
@@ -94,6 +95,11 @@ namespace ladybyte::ui::declarative {
           }
         }
     };
+
+    using ImageSource = std::variant<graphics::ImageResource, std::string>;
+    inline void setImageSource(ui::Image& image, ImageSource value) {
+      std::visit([&](auto&& source) { image.setSource(std::move(source)); }, std::move(value));
+    }
 
     using Connect = std::function<core::EventConnection(ui::Element&)>;
   }  // namespace detail
@@ -802,8 +808,30 @@ namespace ladybyte::ui::declarative {
       Builder&& source(graphics::ImageResource value) &&
         requires std::same_as<T, ui::Image>
       {
-        return std::move(*this).template property<&T::setSource>(std::move(value),
-          graphics::ImageResource{});
+        return std::move(*this).template property<&detail::setImageSource>(
+          detail::ImageSource{std::move(value)}, detail::ImageSource{});
+      }
+
+      /// Resolve a public bundle URI through the context's image loader.
+      template <std::convertible_to<std::string_view> S>
+      Builder&& source(S&& value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        if constexpr (std::is_pointer_v<std::remove_reference_t<S>>) {
+          if (!value) throw std::invalid_argument("Null image URI");
+        }
+        std::string uri(std::string_view(std::forward<S>(value)));
+        ui::detail::validateImageUri(uri);
+        return std::move(*this).template property<&detail::setImageSource>(
+          detail::ImageSource{std::move(uri)}, detail::ImageSource{});
+      }
+
+      /// Semantic alternative text (metadata on the native renderer).
+      Builder&& alt(std::string value) &&
+        requires std::same_as<T, ui::Image>
+      {
+        return std::move(*this).template property<&ui::detail::ImageModel::setAlt>(
+          std::move(value), std::string{});
       }
 
       /// Choose source pixels.
@@ -818,7 +846,7 @@ namespace ladybyte::ui::declarative {
       Builder&& fit(ImageFit value) &&
         requires std::same_as<T, ui::Image>
       {
-        return std::move(*this).template property<&T::setFit>(std::move(value),
+        return std::move(*this).template property<&ui::detail::ImageModel::setFit>(std::move(value),
           ImageFit::Contain);
       }
 

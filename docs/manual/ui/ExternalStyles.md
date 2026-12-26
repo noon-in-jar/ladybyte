@@ -21,6 +21,9 @@ context.detachStyleSheet("editor://dark.css");
 panel.clearStyleScope();
 ```
 
+Binding also enables [URI-backed Image widgets](Image.md) using the same resource manager.
+
+
 Use `styleSheets()` and `styleScope()` to inspect attachments.
 `attachStyleSheet` ignores an already attached canonical URI. Scope replacement
 releases previous handles. An empty scope isolates the subtree. Clearing

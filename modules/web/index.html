@@ -10,6 +10,7 @@
   :where([data-lb=Panel],[data-lb=Toolbar]) { display:flex }
   :where([data-lb=Panel]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Toolbar]) { flex-direction:var(--lb-orientation,row); gap:var(--lb-spacing,0px) }
+  :where([data-lb=Image]) { object-fit:var(--lb-image-fit,contain); pointer-events:none }
   :where([data-expand]) { flex:1 }
 }
 [hidden] { display:none !important }

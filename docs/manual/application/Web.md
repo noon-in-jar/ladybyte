@@ -126,11 +126,11 @@ keep the returned module separate. Global CSS shares the document.
 | TextInput, TextArea | Native browser input/textarea, committed UTF-8 string value, placeholder, bind:value, onChange and onSubmit |
 | Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
 | ProgressBar | Determinate progress normalized to the supplied range |
-| Image | Web source is an exported image URI. Supply alt text or an empty string for decoration. Native source expects a decoded resource. |
+| Image | Shared public resource URI, alternative text and ImageFit; native also accepts a decoded resource |
 | Component, custom factory, fragment, If, IfElse, ForEach | Transparent composition, mount-time constructor arguments, keyed sibling moves |
 | Shared properties | id, class, css, box limits, margins, align, expand, visible, enabled, text and corresponding bindings on applicable controls |
 
-The web builder adds `accessibleName`, `alt` and `onInput`. A slider with
+The web builder adds `accessibleName` and `onInput`. A slider with
 only onChange receives continuous changes. With both handlers, input is
 continuous and change commits. Range events carry `ui::ValueChanged::value`.
 Imperative and declarative range controls share the C++ numeric model:
@@ -166,15 +166,16 @@ supported component in place of ElementRef, Canvas or imperative OS UI.
 ## Shared imperative UI
 
 The Web LBX renderer retains the same Panel, Toolbar, Label, Button,
-text and range widgets as the imperative API. Common properties and
+Image, text and range widgets as the imperative API. Common properties and
 DOM placement use one widget implementation and one event registry.
 Button callbacks subscribe to the widget's typed Clicked event;
 reconciliation updates callback captures without replacing keyed widgets.
 The declarative reconciler owns its retained nodes, whereas imperative
 Panel owns children inserted through its creation API. Do not mix the
-two ownership modes in one root. Image descriptions share element
-properties and placement, but their Web resource URI remains a
-declarative-only API.
+two ownership modes in one root. [Image](../ui/Image.md) shares URI,
+alt text and fit between both modes and renderers; native additionally
+accepts decoded pixel resources. Browser assets must be included in
+the public bundle.
 
 The portable basic widget subset is also available without LBX, using
 `<ladybyte/ui.h>` and the existing `ladybyte::ui` CMake target on both

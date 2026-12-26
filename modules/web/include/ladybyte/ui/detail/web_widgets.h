@@ -2,6 +2,7 @@
 #include <ladybyte/ui/imperative_contract.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/range_model.h>
+#include <ladybyte/ui/image_model.h>
 
 #include <optional>
 
@@ -88,6 +89,18 @@ namespace ladybyte::ui {
   class Toolbar final : public Panel {
     public:
       Toolbar() : Panel(Orientation::Horizontal, toolbarSpacing) { type_ = Type::Toolbar; }
+  };
+
+  /// An exported image resource rendered by the browser.
+  class Image final : public Element, public detail::ImageModel {
+    public:
+      Image() : Element(Type::Image) {}
+    protected:
+      void configureLayout() override;
+    private:
+      void uriChanging(const std::string&) override;
+      void altChanging(const std::string&) override;
+      void fitChanging(ImageFit) override;
   };
 
   class RangeControl : public Element, public detail::RangeModel {
