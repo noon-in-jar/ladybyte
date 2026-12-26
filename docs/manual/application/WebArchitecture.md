@@ -51,8 +51,12 @@ snapshot. Numeric widgets share the C++ range model: UIKit uses a
 normalized UISlider, a determinate UIProgressView, and a native numeric
 text field with step buttons. Slider input and commit dispatch follows
 the portable event policy; SpinBox edits commit finite decimals and
-relative steps. Separator uses a passive system-colored rule. UIKit CSS
-and device validation are still pending.
+relative steps. Separator uses a passive system-colored rule. ComboBox
+and Select share the portable selection state and event model; UIKit
+projects an anchored scene overlay with a fixed-height UITableView,
+reusing cells and converting only visible/selected labels to NSString.
+The full existing Web widget set now has a UIKit source projection.
+UIKit CSS, focus scope APIs and device validation are still pending.
 Each target compiles shared application sources for its own architecture;
 source-level contracts do not imply a shared binary ABI.
 

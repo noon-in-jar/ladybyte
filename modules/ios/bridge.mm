@@ -1,6 +1,7 @@
 #import "uikit_host.h"
 #import "uikit_editor.h"
 #import "uikit_numeric.h"
+#import "uikit_dropdown.h"
 #include "../ui/portable/bridge.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
@@ -20,6 +21,7 @@ namespace ladybyte::ui::portable_detail {
         UIControl* control = nil;
         LBUIKitEditor* editor = nil;
         LBUIKitNumber* numeric = nil;
+        LBUIKitDropdown* dropdown = nil;
         UILabel* switchLabel = nil;
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
@@ -68,10 +70,12 @@ namespace ladybyte::ui::portable_detail {
     UIView* accessibilityView(View& v) {
       if (v.editor) return v.editor.controlView;
       if (v.numeric) return v.numeric.controlView;
+      if (v.dropdown) return v.dropdown.view;
       return v.control ? v.control : v.content;
     }
 
     void detach(View& v) {
+      [v.dropdown close];
       if (v.rootConstraints) {
         [NSLayoutConstraint deactivateConstraints:v.rootConstraints];
         v.rootConstraints = nil;
@@ -86,6 +90,7 @@ namespace ladybyte::ui::portable_detail {
       for (auto& [id, v] : views) {
         [v->editor disconnect];
         [v->numeric disconnect];
+        [v->dropdown disconnect];
         detach(*v);
       }
       views.clear();
@@ -122,14 +127,15 @@ namespace ladybyte::ui::portable_detail {
         if (v->control) v->control.enabled = active;
         if (v->editor) [v->editor setEnabled:active && visible(*v)];
         if (v->numeric) [v->numeric setEnabled:active && visible(*v)];
+        if (v->dropdown) [v->dropdown setEnabled:active && visible(*v)];
       }
     }
 
     void updateAccessibility(View& v) {
-      const auto& fallback = v.editor ? v.placeholder : (v.type == Type::Switch || v.numeric ? v.text : v.alt);
+      const auto& fallback = v.editor ? v.placeholder : (v.type == Type::Switch || v.numeric || v.dropdown ? v.text : v.alt);
       const auto& name = v.accessible.empty() ? fallback : v.accessible;
       accessibilityView(v).accessibilityLabel = name.empty()
-        ? (v.type == Type::SpinBox ? @"Value" : nil) : stringValue(name);
+        ? (v.type == Type::SpinBox ? @"Value" : (v.dropdown ? @"Select" : nil)) : stringValue(name);
       if (v.type == Type::Image)
         v.content.isAccessibilityElement = !name.empty();
     }
@@ -227,7 +233,7 @@ namespace ladybyte::ui::portable_detail {
         add([content.widthAnchor constraintGreaterThanOrEqualToConstant:120], UILayoutPriorityDefaultLow);
       if (v.type == Type::TextArea)
         add([content.heightAnchor constraintGreaterThanOrEqualToConstant:96], UILayoutPriorityDefaultLow);
-      if (v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::SpinBox)
+      if (v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::SpinBox || v.dropdown)
         add([content.widthAnchor constraintGreaterThanOrEqualToConstant:100], UILayoutPriorityDefaultLow);
       if (v.type == Type::Separator) {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
@@ -388,6 +394,12 @@ namespace ladybyte::ui::portable_detail {
         declarative::update();
       }];
       v->content = v->numeric.view;
+    } else if (type == Type::ComboBox || type == Type::Select) {
+      v->dropdown = [[LBUIKitDropdown alloc] initWithHost:host action:^(int index) {
+        handleEvent(id, 6, index);
+        declarative::update();
+      }];
+      v->content = v->dropdown.view;
     } else if (type == Type::Separator) {
       v->content = [[UIView alloc] init];
       v->content.backgroundColor = UIColor.separatorColor;
@@ -421,6 +433,7 @@ namespace ladybyte::ui::portable_detail {
       if (found != views.end()) {
         [found->second->editor disconnect];
         [found->second->numeric disconnect];
+        [found->second->dropdown disconnect];
         detach(*found->second);
         views.erase(found);
       }
@@ -439,7 +452,12 @@ namespace ladybyte::ui::portable_detail {
     return path && [NSFileManager.defaultManager fileExistsAtPath:path];
   }
 
-  bool selectOpen(int) { throw std::logic_error("UIKit dropdowns are not implemented yet"); }
+  bool selectOpen(int id) {
+    mainThread();
+    auto& v = record(id);
+    if (!v.dropdown) throw std::logic_error("Expected a UIKit dropdown");
+    return v.dropdown.isOpen;
+  }
   std::string readText(int id) {
     mainThread();
     auto& v = record(id);
@@ -484,7 +502,7 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op == "text") {
       if (v.type == Type::Label) ((UILabel*)v.content).text = stringValue(data);
-      else if (v.numeric) { v.text = data; updateAccessibility(v); }
+      else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }
       else if (v.type == Type::Switch) {
         v.text = data;
         v.switchLabel.text = stringValue(data);
@@ -541,6 +559,8 @@ namespace ladybyte::ui::portable_detail {
       if (v.orientation != orientation) { v.orientation = orientation; layout(v); }
     } else if (v.numeric && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore"))
       [v.numeric apply:op number:number];
+    else if (v.dropdown && (op == "optionsBegin" || op == "option" || op == "optionsCommit" || op == "selectedIndex"))
+      [v.dropdown apply:op data:data number:number];
     else if (v.editor && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
         || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
         || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {

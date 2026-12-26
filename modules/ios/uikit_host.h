@@ -6,5 +6,7 @@ namespace ladybyte::ui::ios_detail {
   // mount or mutate UIKit widgets.
   void bindHost(UIView* view, NSDictionary* assets);
   void releaseHost() noexcept;
+  void layoutPopups();
+  void dismissPopups(UIView* host);
   void showError(const char* message);
 }

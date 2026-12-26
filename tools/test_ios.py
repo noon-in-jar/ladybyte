@@ -20,13 +20,14 @@ def exercise(cli, root):
     run("add", "--platform", "ios")
     # Compile a keyed, reactive LBX tree and the same imperative widgets.
     fixtures = Path(__file__).resolve().parents[1] / "modules/ui/tests"
-    for fixture in ("basic_form.lbxh", "toggle_form.lbxh", "text_form.lbxh", "range_form.lbxh"):
+    for fixture in ("basic_form.lbxh", "toggle_form.lbxh", "text_form.lbxh", "range_form.lbxh", "selection_form.lbxh"):
         shutil.copyfile(fixtures / fixture, root / "ui" / fixture)
     (root / "ui/App.lbx").write_text('''#include "application.h"
 #include "basic_form.lbxh"
 #include "toggle_form.lbxh"
 #include "text_form.lbxh"
 #include "range_form.lbxh"
+#include "selection_form.lbxh"
 #include <ladybyte/ui.h>
 #include <cstdlib>
 
@@ -57,12 +58,23 @@ namespace project_NativeProbe {
       progress.setValue(-10);
       panel.createElement<Separator>();
       panel.createElement<SpinBox>().setRange(-10,10,0.5);
+      panel.createElement<ComboBox>(std::vector<std::string>{"Mic", "Line"}).setSelectedIndex(0);
+      panel.createElement<Select>(std::vector<std::string>{"Mono", "Stereo"});
       panel.createElement<Image>().setSource("app://images/background.png");
+    } else if (std::getenv("LADYBYTE_TEST_DROPDOWN")) {
+      using namespace ladybyte::ui::declarative;
+      std::vector<std::string> choices;
+      for (int i = 0; i < 25000; ++i) choices.push_back("Item " + std::to_string(i));
+      setContent(context, <Panel>
+        <Component<SelectionForm> />
+        <ComboBox id="large_combo" items={std::move(choices)} selectedIndex={24999}/>
+        <Label id="large_below">Below large dropdown</Label>
+      </Panel>);
     } else {
       using namespace ladybyte::ui::declarative;
       setContent(context, <Panel><Toolbar><Button>Play</Button><CheckBox>Remember</CheckBox></Toolbar>
         <Component<BasicForm> /><Component<ToggleForm> /><Component<TextForm> />
-        <Component<RangeForm> />
+        <Component<RangeForm> /><Component<SelectionForm> />
         <Image source="app://images/background.png" alt="Cover" /></Panel>);
     }
   }
@@ -107,6 +119,7 @@ namespace project_NativeProbe {
     (root / "ui/toggle_form.lbxh").unlink()
     (root / "ui/text_form.lbxh").unlink()
     (root / "ui/range_form.lbxh").unlink()
+    (root / "ui/selection_form.lbxh").unlink()
     (root / "ui/components/Badge.lbxh").unlink()
     (root / "ui/imperative.cpp").write_text('''#include "application.h"
 #include <ladybyte/ui.h>
@@ -137,6 +150,8 @@ namespace project_NativeProbe {
     progress.setValue(-10);
     panel.createElement<Separator>();
     panel.createElement<SpinBox>().setRange(-10,10,0.5);
+    panel.createElement<ComboBox>(std::vector<std::string>{"Mic", "Line"}).setSelectedIndex(1);
+    panel.createElement<Select>(std::vector<std::string>{"Mono", "Stereo"});
     panel.createElement<Image>().setSource("builtin://icons/mark.png");
   }
 }

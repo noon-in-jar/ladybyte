@@ -6,6 +6,8 @@
 #include "toggle_form.h"
 #include "text_form.h"
 #include "range_form.h"
+#include "selection_form.h"
+#include "../../../ios/picker_projection.h"
 #include "../../../ios/numeric_projection.h"
 
 #include <algorithm>
@@ -25,6 +27,9 @@ namespace {
       bool visible = true, enabled = true;
       std::string editorText, committed;
       bool composing{};
+      ladybyte::ui::ios_detail::PickerProjection picker;
+      bool popup{};
+      int optionCommits{};
   };
   std::map<int,View> views;
   int serial = 0;
@@ -57,7 +62,8 @@ namespace ladybyte::ui::portable_detail {
         && type != Type::Button && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
-        && type != Type::Slider && type != Type::ProgressBar && type != Type::SpinBox && type != Type::Separator)
+        && type != Type::Slider && type != Type::ProgressBar && type != Type::SpinBox && type != Type::Separator
+        && type != Type::ComboBox && type != Type::Select)
       throw std::invalid_argument("Unsupported test UIKit widget");
     const int id = ++serial;
     views.emplace(id, View{type});
@@ -89,8 +95,19 @@ namespace ladybyte::ui::portable_detail {
       view.committed = view.editorText = data;
       if (op != "syncTextValue") view.composing = false;
       view.strings[name] = data;
-    } else if (op == "visible") view.visible = bool(number);
-    else if (op == "enabled") view.enabled = bool(number);
+    } else if (op == "optionsBegin") view.picker.begin();
+    else if (op == "option") view.picker.append(data);
+    else if (op == "optionsCommit") {
+      view.popup = false;
+      view.picker.commit(static_cast<int>(number));
+      ++view.optionCommits;
+    } else if (op == "selectedIndex") view.picker.select(static_cast<int>(number));
+    else if (op == "visible" || op == "enabled") {
+      if (op == "visible") view.visible = bool(number);
+      else view.enabled = bool(number);
+      for (auto& [handle, projected] : views)
+        if (!interactive(handle)) projected.popup = false;
+    }
     else { view.strings[name] = data; view.numbers[name] = number; }
   }
 
@@ -103,7 +120,7 @@ namespace ladybyte::ui::portable_detail {
     return true;
   }
   bool hasImage(const std::string& uri) { return uri == "app://images/cover.png"; }
-  bool selectOpen(int) { throw std::logic_error("Unsupported"); }
+  bool selectOpen(int id) { return views.at(id).popup; }
   std::string readText(int id) { return views.at(id).editorText; }
   // This projection only exercises ASCII validation. Real Unicode grapheme
   // segmentation is performed by UIKit or the browser, not this test double.
@@ -555,6 +572,142 @@ namespace {
     CHECK(input == 2 && commits == 1);
   }
 
+  void pickerProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    const PickerRect area{10, 20, 320, 600};
+    auto placement = pickerPlacement(area, {20, 100, 100, 44}, 20000, 44);
+    CHECK(placement && placement->x == 20 && placement->y == 144
+      && placement->width == 160 && placement->height == 8 * 44);
+    auto above = pickerPlacement(area, {290, 570, 40, 44}, 20000, 44);
+    CHECK(above && above->x == 170 && above->y == 570 - 8 * 44 && above->height == 8 * 44);
+    auto small = pickerPlacement({0, 0, 200, 200}, {20, 70, 180, 44}, 200, 44);
+    CHECK(small && small->height == 44 && small->y == 114);
+    CHECK(!pickerPlacement({0,0,200,100}, {20,30,100,44}, 10, 44));
+    CHECK(!pickerPlacement(area, {20,700,100,44}, 10, 44));
+    CHECK(!pickerPlacement(area, {20,100,100,44}, 0, 44));
+    CHECK(!pickerPlacement(area, {20,100,100,44}, 10, 0));
+    auto twice = pickerPlacement(area, {20,100,100,44}, 2, 44);
+    CHECK(twice && twice->height == 88);
+
+    PickerProjection projection;
+    projection.begin();
+    for (int i = 0; i < 25000; ++i) projection.append("Item " + std::to_string(i));
+    projection.commit(24999);
+    CHECK(projection.count() == 25000 && projection.label(24999) == "Item 24999");
+    CHECK(projection.initialHighlight() == 24999);
+    CHECK(projection.advance(24999, 1) == 24999 && projection.advance(0, -1) == 0);
+    projection.select(17);
+    projection.begin();
+    projection.append("音楽 🎵");
+    CHECK(projection.count() == 25000 && projection.selected() == 17);
+    projection.commit(-1);
+    CHECK(projection.count() == 1 && projection.label(0) == "音楽 🎵");
+    CHECK(projection.selected() == -1 && projection.initialHighlight() == 0);
+    CHECK(throws([&] { projection.select(1); }));
+    projection.begin();
+    projection.commit(-1);
+    CHECK(projection.count() == 0 && projection.initialHighlight() == -1);
+  }
+
+  void imperativeSelection() {
+    Context context;
+    auto& toolbar = context.createElement<Toolbar>();
+    auto& combo = toolbar.createElement<ComboBox>();
+    auto& below = toolbar.createElement<Label>("Unchanged");
+    combo.setId("combo");
+    below.setId("below");
+    combo.setItems({"Mic", "音楽 🎵", "<img src=x>"});
+    auto& other = toolbar.createElement<Select>();
+    other.setId("other");
+    other.setItems({"Mono", "Stereo"});
+    const auto cid = named("combo"), bid = named("below"), oid = named("other");
+    CHECK(!combo.isOpen() && combo.selectedIndex() == -1 && views.at(cid).picker.count() == 3);
+    int changes = 0;
+    auto connection = combo.events.subscribe<SelectionChanged>([&](const SelectionChanged& event) {
+      CHECK(!combo.isOpen() && combo.selectedIndex() == event.index);
+      ++changes;
+    });
+    combo.setSelectedIndex(1);
+    CHECK(changes == 0 && views.at(cid).picker.selected() == 1);
+    views.at(cid).popup = true;
+    CHECK(combo.isOpen() && views.at(bid).index == 1);
+    auto commits = views.at(cid).optionCommits;
+    combo.setBox(Box{});
+    CHECK(combo.isOpen() && views.at(cid).optionCommits == commits);
+    views.at(cid).popup = false; // Native overlay closes before selection event.
+    portable_detail::handleEvent(cid, 6, 2);
+    CHECK(combo.selectedIndex() == 2 && changes == 1 && views.at(oid).picker.selected() == -1);
+    portable_detail::handleEvent(cid, 6, 2);
+    portable_detail::handleEvent(cid, 6, 2.5);
+    portable_detail::handleEvent(cid, 6, 3);
+    CHECK(changes == 1);
+    views.at(cid).popup = true;
+    combo.setItems({"Replacement", "Next"});
+    CHECK(!combo.isOpen() && combo.selectedIndex() == -1 && changes == 1);
+    CHECK(views.at(bid).index == 1 && views.at(cid).picker.count() == 2);
+    CHECK(throws([&] { combo.setSelectedIndex(2); }));
+    CHECK(throws([&] { combo.setItems({std::string("Invalid\0label", 13)}); }));
+    CHECK(combo.items().size() == 2);
+    views.at(cid).popup = true;
+    toolbar.setEnabled(false);
+    CHECK(!combo.isOpen());
+    portable_detail::handleEvent(cid, 6, 0);
+    CHECK(changes == 1);
+    toolbar.setEnabled(true);
+    views.at(cid).popup = true;
+    combo.setVisible(false);
+    CHECK(!combo.isOpen());
+    combo.setVisible(true);
+    combo.setEnabled(false);
+    portable_detail::handleEvent(cid, 6, 0);
+    CHECK(changes == 1);
+    std::vector<std::string> many;
+    for (int i = 0; i < 25000; ++i) many.push_back("Row " + std::to_string(i));
+    other.setItems(std::move(many));
+    other.setSelectedIndex(24999);
+    CHECK(views.at(oid).picker.count() == 25000 && views.at(oid).picker.label(24999) == "Row 24999");
+    auto largeCommits = views.at(oid).optionCommits;
+    views.at(oid).popup = true;
+    other.setBox(Box{});
+    CHECK(other.isOpen() && views.at(oid).optionCommits == largeCommits);
+    toolbar.remove(combo);
+    CHECK(!views.contains(cid));
+    portable_detail::handleEvent(cid, 6, 0);
+    CHECK(changes == 1);
+  }
+
+  void declarativeSelection() {
+    Context context;
+    SelectionForm form;
+    declarative::mount<SelectionForm>(context, form);
+    const int combo = named("selection_combo"), other = named("selection_other"), below = named("selection_below");
+    CHECK(views.at(combo).picker.selected() == 1 && views.at(other).picker.selected() == -1);
+    const int belowIndex = views.at(below).index, count = views.at(combo).optionCommits;
+    views.at(combo).popup = true;
+    form.wide.set(true);
+    context.update();
+    CHECK(named("selection_combo") == combo && views.at(combo).popup && views.at(combo).optionCommits == count);
+    CHECK(views.at(below).index == belowIndex);
+    views.at(combo).popup = false;
+    portable_detail::handleEvent(combo, 6, 2);
+    context.update();
+    CHECK(form.selected.get() == 2 && form.changes.get() == 1 && views.at(combo).picker.selected() == 2);
+    form.reduced.set(true);
+    context.update();
+    CHECK(views.at(combo).picker.count() == 1 && views.at(combo).picker.selected() == -1);
+    CHECK(form.changes.get() == 1);
+    form.selected.set(0);
+    context.update();
+    CHECK(views.at(combo).picker.selected() == 0 && form.changes.get() == 1);
+    form.enabled.set(false);
+    context.update();
+    portable_detail::handleEvent(combo, 6, 0);
+    CHECK(form.changes.get() == 1);
+    portable_detail::handleEvent(other, 6, 1);
+    context.update();
+    CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
+  }
+
   void failuresAndImages() {
     Context context;
     using namespace ladybyte::ui::declarative;
@@ -563,8 +716,8 @@ namespace {
     CHECK(views.at(named("cover")).strings.at("alt") == "Cover");
     setContent(context, declarative::Image().source("app://missing.png"));
     CHECK(views.empty() && error.find("Unknown image") != std::string::npos);
-    setContent(context, declarative::ComboBox());
-    CHECK(views.empty() && error.find("Unsupported") != std::string::npos);
+    setContent(context, declarative::ComboBox().items({"Only"}).selectedIndex(1));
+    CHECK(views.empty() && error.find("Invalid combo box index") != std::string::npos);
     auto& button = context.createElement<ladybyte::ui::Button>("Still works");
     button.setId("recovered");
     auto connection = button.clicked.subscribe<Clicked>([](const auto&) { throw std::runtime_error("Failure"); });
@@ -584,9 +737,12 @@ int main() try {
   numericProjection();
   imperativeRanges();
   declarativeRanges();
+  pickerProjection();
+  imperativeSelection();
+  declarativeSelection();
   failuresAndImages();
   CHECK(views.empty());
-  std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls and error recovery passed\n";
+  std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls, dropdowns and error recovery passed\n";
 } catch (const std::exception& e) {
   std::cerr << e.what() << '\n';
   return 1;

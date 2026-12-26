@@ -27,6 +27,10 @@
     else NSLog(@"Ladybyte: %s", e.what());
   }
 }
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  ladybyte::ui::ios_detail::layoutPopups();
+}
 - (void)tearDown {
   // Tear down the retained C++ tree and callback registry before the views.
   _context.reset();
@@ -50,6 +54,10 @@
   self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
   self.window.rootViewController = [[LBController alloc] init];
   [self.window makeKeyAndVisible];
+}
+- (void)sceneWillResignActive:(UIScene*)scene {
+  (void)scene;
+  ladybyte::ui::ios_detail::dismissPopups(self.window.rootViewController.viewIfLoaded);
 }
 - (void)sceneDidDisconnect:(UIScene*)scene {
   (void)scene;
