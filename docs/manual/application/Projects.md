@@ -6,7 +6,7 @@ Build the SDK on the machine that runs CMake, Python and the host tools.
 Use CMake 4+, Ninja, a C++23 toolchain, Git and Python 3.11+ (python3 on
 POSIX, python on Windows). Install SDL3 3.2+, PangoCairo 1.50+, Cairo,
 GLib/GObject, HarfBuzz and pkg-config or an equivalent development SDK.
-Use the x64 MSVC developer shell on Windows, Xcode Command Line Tools on
+Use the matching x86 or x64 MSVC developer shell on Windows, Xcode Command Line Tools on
 macOS or GCC/Clang with matching standard library headers on Linux.
 Use a prefix writable by your account. The commands below start at the
 Ladybyte checkout with [LBX](https://github.com/noon-in-jar/lbx) 0.1.0
@@ -24,23 +24,36 @@ export CMAKE_PREFIX_PATH="$prefix${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 ladybyte --help
 ```
 
-Windows, in PowerShell launched from the **x64 Native Tools Command Prompt**
-for Visual Studio (run `powershell` there). Check that `(Get-Command cl).Source`
-ends in `\x64\cl.exe`. Ninja uses the shell's target architecture when
-creating a build tree. A tree configured for x86 retains its cached compiler
-even after switching shells. Use a new directory for x64.
-Install Meson for the automatic Pango source build or pass
-`-DLADYBYTE_PANGO_ROOT=C:/sdk/gtk` for a prebuilt x64 SDK.
+Windows, in the **Native Tools shell for the selected target** (x86 or x64).
+Install MSYS2 for Gvsbuild's host tools, along with Git, Python, Ninja, CMake
+and MSVC. Ladybyte uses Gvsbuild 2026.12.0's source recipes for a matching
+Pango/Cairo/GLib/HarfBuzz/FreeType stack, and ICU if requested. No vcpkg,
+manual Meson commands or x64-only GTK archive are needed. The first
+configure builds this stack and can take time; later configures reuse it.
+To use the x86 target, initialize the x86 developer shell; for x64, initialize
+the x64 shell. Never reuse a build directory configured for the other target.
 
 ```powershell
-$prefix = "$HOME\SDKs\Ladybyte"
-cmake -S . -B build/sdk-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix" -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
-cmake --build build/sdk-x64 --config Release
-cmake --install build/sdk-x64 --config Release
+# Set to x86 in the x86 Native Tools PowerShell, x64 in the x64 shell.
+$arch = "x86"
+$prefix = "$HOME\SDKs\Ladybyte-$arch"
+$preset = "windows-$arch-release"
+cmake --preset $preset -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build --preset $preset
+cmake --install "build/$preset" --prefix "$prefix"
 $env:PATH = "$prefix\bin;$env:PATH"
-$env:CMAKE_PREFIX_PATH = "$prefix;$env:CMAKE_PREFIX_PATH"
+$env:CMAKE_PREFIX_PATH = $prefix
 ladybyte --help
 ```
+
+Check the target compiler with `(Get-Command cl).Source`. The presets fail
+early if you use the wrong architecture. Use a short reusable dependency
+build directory via `-DLADYBYTE_WINDOWS_DEPS_BUILD_DIR=C:/lbdeps`, or supply
+a complete matching prefix via `-DLADYBYTE_WINDOWS_DEPS_ROOT=C:/sdk/gtk-x86`.
+Set `-DLADYBYTE_WINDOWS_DEPS_AUTO=OFF` for offline builds with an
+existing prefix. `LADYBYTE_GVSBUILD_MSYS_DIR` can point at a nonstandard
+MSYS2 installation. Native debug presets use a separate debug text stack;
+use a Release SDK for generated projects.
 
 These environment changes last for the shell session. Use
 `-DLADYBYTE_LBX_SOURCE_DIR=/path/to/lbx` for another checkout.
@@ -68,24 +81,29 @@ Use the default static Ladybyte libraries. Shared framework distribution
 is unverified. Keep OS, CPU, compiler ABI, CRT and dependency versions
 compatible. Use a matching Release configuration for plain MSVC consumers.
 Generated MSVC applications use the release CRT with a Release-only SDK.
-For a multi-configuration generator build and install each required
-configuration with matching `--config` arguments.
+For automatic Windows dependency builds use the single-configuration Ninja
+presets. A prebuilt dependency prefix must match the architecture and
+configuration. Build and install configurations to separate prefixes.
 
 Use installed SDL3 and GLM 1.0.3 CMake packages or the framework's
 FetchContent fallbacks. Installed native consumers require SDL3's CMake
 package. Header-only GLM fetched by Ladybyte is installed with its notice.
-The package rediscovers Threads, Pango and the C libraries. Missing
-FreeType, Zstandard and libuv can be fetched again (2.13.3, 1.5.7 and
-1.51.0). Preinstall their development packages for offline use. toml++ 3.4
-is needed only to build lbpack. MSVC x64 can fetch Gvsbuild for Pango and
-ICU4C 78.1 for localization. Put external runtime DLL directories on PATH
-for host tools. Keep dependency licenses with any redistribution.
+The package rediscovers Threads and the C libraries. Missing FreeType,
+Zstandard and libuv can be fetched again on non-Windows platforms; Zstandard
+and libuv continue to use matching installed packages or CMake source builds
+on Windows. Preinstall their development packages for offline use. toml++ 3.4
+is needed only to build lbpack. MSVC x86 and x64 SDKs carry the matching
+Gvsbuild headers, import libraries, DLLs and notices, including ICU if built.
+Generated applications stage these DLLs automatically. For plain CMake apps,
+call `ladybyte_copy_runtime_dlls(my_app)` after linking Ladybyte.
+Keep dependency licenses with any redistribution.
 
 For ICU formatting add `-DLADYBYTE_BUILD_I18N=ON` to the framework
 configure command. For translation add `-DLADYBYTE_BUILD_L10N=ON
 -DLADYBYTE_BUILD_L10N_TOOLS=ON`. This includes i18n and builds lbpo.
-Provide ICU 73+, gettext tools (including msgfmt) and libgettextpo
-development files. Use ICU_ROOT for a nonstandard installation.
+On Windows the matching Gvsbuild stack supplies ICU and gettext tools.
+On other platforms provide ICU 73+, gettext tools (including msgfmt) and
+libgettextpo development files. Use ICU_ROOT for a nonstandard installation.
 The Linux catalog backend uses Intl when available.
 
 ## Plain CMake

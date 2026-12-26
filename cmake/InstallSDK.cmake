@@ -13,6 +13,19 @@ foreach(module core resources animation css platform text drawing graphics ui ap
             DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" OPTIONAL)
     endif()
 endforeach()
+# Bundle the exact Windows headers, import libraries, DLLs and notices
+# used to build Ladybyte. No build-tree paths leak into the installed SDK.
+if(WIN32 AND MSVC AND LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT)
+    set(windows_deps "${sdk}/deps/windows")
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/include"
+        "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/lib" DESTINATION "${windows_deps}"
+        PATTERN "*.pc" EXCLUDE PATTERN "cmake" EXCLUDE)
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/bin/" DESTINATION "${windows_deps}/bin"
+        FILES_MATCHING PATTERN "*.dll" PATTERN "msgfmt.exe")
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/share/doc/" DESTINATION "${windows_deps}/share/doc" OPTIONAL)
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/etc/fonts/" DESTINATION "${windows_deps}/etc/fonts" OPTIONAL)
+    install(DIRECTORY "${LADYBYTE_WINDOWS_DEPS_RESOLVED_ROOT}/share/fontconfig/" DESTINATION "${windows_deps}/share/fontconfig" OPTIONAL)
+endif()
 # Header-only GLM has no install rules when populated as a subproject.
 if(glm_SOURCE_DIR)
     install(DIRECTORY "${glm_SOURCE_DIR}/glm" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
@@ -32,7 +45,7 @@ write_basic_package_version_file(LadybyteConfigVersion.cmake COMPATIBILITY SameM
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfigVersion.cmake"
     cmake/LadybyteProject.cmake cmake/CopyRuntimeDlls.cmake cmake/PangoDependency.cmake
-    cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/LibuvDependency.cmake
+    cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/WindowsDependencies.cmake cmake/LibuvDependency.cmake
     cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
     DESTINATION "${sdk}")
 install(DIRECTORY modules/web DESTINATION "${sdk}/modules"

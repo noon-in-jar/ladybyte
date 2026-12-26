@@ -24,6 +24,11 @@ if(NOT CMAKE_SIZEOF_VOID_P EQUAL @CMAKE_SIZEOF_VOID_P@ OR CMAKE_CROSSCOMPILING O
     message(FATAL_ERROR "This native Ladybyte SDK targets @CMAKE_SYSTEM_NAME@ @CMAKE_SYSTEM_PROCESSOR@")
 endif()
 
+# The installed Windows dependency prefix moves together with Ladybyte.
+if(WIN32 AND MSVC AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/deps/windows")
+    set(LADYBYTE_WINDOWS_DEPS_BUNDLED_ROOT "${CMAKE_CURRENT_LIST_DIR}/deps/windows")
+endif()
+
 function(_ladybyte_dependency name link)
     add_library(LadybyteDeps::${name} INTERFACE IMPORTED)
     set_property(TARGET LadybyteDeps::${name} PROPERTY INTERFACE_LINK_LIBRARIES "${link}")

@@ -71,39 +71,42 @@ and HarfBuzz. CMake checks pkg-config and installed SDKs. Set
 `-DCMAKE_PREFIX_PATH=<sdk-prefix>` for a nonstandard installation.
 Pango font file registration requires 1.56+.
 
-On Windows, use the [x64 Native Tools shell and a fresh Ninja build directory](docs/manual/application/Projects.md#install-the-sdk).
-The automatic SDK requires an x64 target. A 64-bit Windows host can still
-default to a 32-bit compiler.
+On Windows, use the matching x86 or x64 MSVC developer shell and the
+Windows Ninja presets. See [the SDK installation guide](docs/manual/application/Projects.md#install-the-sdk).
+Ladybyte builds Pango and its complete supporting stack with the pinned
+[Gvsbuild 2026.12.0 source recipes](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0).
+Gvsbuild handles Meson, Cairo, GLib, HarfBuzz, fontconfig and FreeType;
+no x64-only archive or independent Pango-only Meson invocation is used.
+The same builder supplies ICU for optional internationalization/localization.
+Install MSYS2 as a host build tool, Python 3.11+, Git, CMake 4, Ninja and
+Visual Studio C++ tools. A build-local Python environment is used for
+Gvsbuild; nothing is installed globally by Ladybyte.
 
-Pass these options to CMake for offline Pango builds. Explicit
-paths take precedence over pkg-config and system discovery.
+```powershell
+# In the x86 Native Tools PowerShell/Command Prompt:
+cmake --preset windows-x86-release -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build --preset windows-x86-release
+cmake --install build/windows-x86-release --prefix "$HOME/SDKs/Ladybyte-x86"
+# In the x64 Native Tools shell:
+cmake --preset windows-x64-release -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build --preset windows-x64-release
+cmake --install build/windows-x64-release --prefix "$HOME/SDKs/Ladybyte-x64"
+```
 
-- For prebuilts, use `-DLADYBYTE_PANGO_ROOT=C:/sdk/gtk`. The prefix must
-  contain the matching stack's headers, libraries and DLLs in `include`,
-  `lib` and `bin`. The existing `FETCHCONTENT_SOURCE_DIR_LADYBYTE_GVSBUILD`
-  override also works.
-- To compile local sources, add `-DLADYBYTE_PANGO_SOURCE_DIR=C:/src/pango-1.56.4`.
-  The SDK supplies the supporting libraries and pkg-config. You can omit
-  the SDK if Meson and CMake already find the dependencies locally.
-  Meson downloads are disabled. Reconfigure after editing Pango sources.
+Debug presets use a separate debug dependency build. Automatic provisioning
+is for single-configuration Ninja builds. A matching existing stack can be
+supplied with `-DLADYBYTE_WINDOWS_DEPS_ROOT=C:/sdk/gtk` (legacy
+`LADYBYTE_PANGO_ROOT` is an alias); use `LADYBYTE_WINDOWS_DEPS_AUTO=OFF`
+to prohibit automatic builds. Set `LADYBYTE_WINDOWS_DEPS_BUILD_DIR=C:/lbdeps`
+for a short reusable build path and `LADYBYTE_GVSBUILD_MSYS_DIR` if MSYS2
+is not in a standard location. Configure with a matching MSVC target; CMake
+link-checks the architecture-specific dependency libraries.
 
-When Pango is missing on native MSVC x64, FetchContent downloads the
-checksum-pinned [Gvsbuild 2026.12.0 SDK](https://github.com/wingtk/gvsbuild/releases/tag/2026.12.0)
-(about 306 MB) for dependencies and Pango 1.56.4 sources. Both fetched
-and local source builds run at configure time and require Meson, Ninja
-and Python on PATH. Use an x64 developer shell for MSVC.
+The Windows SDK includes the matching text/localization dependency headers,
+import libraries, DLLs and notices. Use `ladybyte_copy_runtime_dlls(my_app)`
+for ordinary CMake executables; generated applications already stage these
+DLLs during build/package. Do not mix x86 and x64 prefixes in CMAKE_PREFIX_PATH.
 
-For native MSVC builds, call `ladybyte_copy_runtime_dlls(my_app)` after
-adding Ladybyte and defining the executable. After linking, this copies
-the required Gvsbuild and fetched ICU DLLs beside the executable.
-Alternatively, add the SDK's `bin` directory to the application's runtime
-`PATH`. For source builds put the generated Pango install prefix's `bin`
-directory before the SDK so the loader finds the newly built DLLs first.
-Other targets need the development files installed locally.
-
-With internationalization or localization enabled, Windows x64 MSVC
-builds also fetch ICU4C 78.1 if ICU 73+ is missing or incomplete.
-If using `PATH`, add the printed ICU `bin64` directory as well.
 See the [desktop example](modules/application/examples/desktop.cc).
 
 ## Testing
