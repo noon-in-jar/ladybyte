@@ -23,12 +23,22 @@ def run(*args, fail=False, env=None):
 
 
 def exercise(project, options):
+    starter = project.with_name("starter")
+    run(sys.executable, cli, "create", starter, "--name", "Starter")
+    generated = starter / "ladybyte.toml"
+    run(sys.executable, cli, "add", "--platform", "web", "--manifest", generated)
+    run(sys.executable, cli, "check", "--platform", "web", "--manifest", generated)
+    generated_site = starter / "build/web/Debug/site"
+    assert (generated_site / "app.wasm").read_bytes().startswith(b"\0asm")
+    if options.browser:
+        print(run("node", tests / "browser.mjs", options.browser, generated_site, "starter"))
+
+    # Keep the richer example for conditional lowering and incremental probes.
     shutil.copytree(engine / "examples/web", project, ignore=shutil.ignore_patterns("build"))
     manifest = project / "ladybyte.toml"
     command = [sys.executable, cli, "build", "--web", "--manifest", manifest]
-    assert "EMSDK" in os.environ
     assert "Activate Emscripten" in run(*command, fail=True,
-        env={k: v for k, v in os.environ.items() if k != "EMSDK"})
+        env={**os.environ, "EMSDK": "", "EMSCRIPTEN_TOOLCHAIN_FILE": "", "PATH": ""})
     probe = project / "ui/Probe.lbxh"
     shutil.copyfile(tests / probe.name, probe)
     with (project / "ui/App.lbx").open("a") as out:

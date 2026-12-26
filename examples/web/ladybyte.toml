@@ -12,3 +12,6 @@ include_paths = ["ui", "src"]
 
 [styles]
 global = ["app://base.css"]
+
+[platforms]
+enabled = ["windows", "mac", "linux", "web"]

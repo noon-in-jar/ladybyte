@@ -4,7 +4,9 @@ add_library(ladybyte::i18n ALIAS ladybyte-i18n)
 set_target_properties(ladybyte-i18n PROPERTIES OUTPUT_NAME lb_i18n POSITION_INDEPENDENT_CODE ON)
 generate_export_header(ladybyte-i18n EXPORT_MACRO_NAME LB_I18N_API
     EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/include/ladybyte/i18n/export.h")
-target_include_directories(ladybyte-i18n PUBLIC include "${CMAKE_CURRENT_BINARY_DIR}/include")
+target_include_directories(ladybyte-i18n PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>")
 target_compile_features(ladybyte-i18n PUBLIC cxx_std_23)
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     add_executable(ladybyte-i18n-tests tests/i18n.cc)

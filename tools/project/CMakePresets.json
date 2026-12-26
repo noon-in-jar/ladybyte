@@ -1,7 +1,20 @@
 {
   "version": 6,
   "configurePresets": [
-    {"name": "dev", "generator": "Ninja", "binaryDir": "${sourceDir}/build",
-     "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}}
+    {"name":"dev","generator":"Ninja","binaryDir":"${sourceDir}/build/@HOST@/Debug",
+     "cacheVariables":{"CMAKE_BUILD_TYPE":"Debug"}},
+    {"name":"release","inherits":"dev","binaryDir":"${sourceDir}/build/@HOST@/Release",
+     "cacheVariables":{"CMAKE_BUILD_TYPE":"Release"}},
+    {"name":"web","inherits":"dev","binaryDir":"${sourceDir}/build/web/Debug",
+     "toolchainFile":"$env{EMSDK}/upstream/emscripten/cmake/Modules/Platform/Emscripten.cmake",
+     "cacheVariables":{"LADYBYTE_WEB":"ON"}},
+    {"name":"web-release","inherits":"web","binaryDir":"${sourceDir}/build/web/Release",
+     "cacheVariables":{"CMAKE_BUILD_TYPE":"Release"}}
+  ],
+  "buildPresets": [
+    {"name":"dev","configurePreset":"dev"},
+    {"name":"release","configurePreset":"release"},
+    {"name":"web","configurePreset":"web"},
+    {"name":"web-release","configurePreset":"web-release"}
   ]
 }

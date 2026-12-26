@@ -1,6 +1,6 @@
 if(NOT TARGET ladybyte::drawing)
     add_library(ladybyte-drawing INTERFACE)
     add_library(ladybyte::drawing ALIAS ladybyte-drawing)
-    target_include_directories(ladybyte-drawing INTERFACE "${CMAKE_CURRENT_LIST_DIR}/include")
+    target_include_directories(ladybyte-drawing INTERFACE "$<BUILD_INTERFACE:${CMAKE_CURRENT_LIST_DIR}/include>")
     target_link_libraries(ladybyte-drawing INTERFACE ladybyte::text)
 endif()

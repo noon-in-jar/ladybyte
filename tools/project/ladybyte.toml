@@ -1,7 +1,7 @@
 [project]
-name = "@NAME@"
-id = "com.example.@NAME@"
-version = "0.1.0"
+name = "@DISPLAY@"
+id = "@ID@"
+version = "@VERSION@"
 type = "@TYPE@"
 description = "A Ladybyte @TYPE@"
 
@@ -30,7 +30,6 @@ loose_resources = true
 hot_reload = true
 
 [localization]
-enabled = false
 source = "locales"
 default-domain = "application"
 default-locale = "en-US"
@@ -42,3 +41,9 @@ lbx = ["ui/**/*.lbx", "ui/**/*.lbxh"]
 [localization.validation]
 missing-translations = "warning"
 fuzzy-translations = "exclude"
+
+[platforms]
+enabled = ["@HOST@"]
+
+[features]
+enabled = []

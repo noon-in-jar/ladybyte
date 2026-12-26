@@ -82,90 +82,99 @@ try {
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
   assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  assert.equal(await evaluate("getComputedStyle(document.querySelector('.title')).fontSize"), "24px");
-  assert.equal(await evaluate("getComputedStyle(example).borderTopWidth"), "2px");
-  assert.equal(await evaluate("getComputedStyle(example).flexDirection"), "column");
-  const columns = "getComputedStyle(document.querySelector('.items')).gridTemplateColumns.split(' ').length";
-  assert.equal(await evaluate(columns), 3);
-  await resize(390);
-  assert.equal(await evaluate(columns), 1);
-  await evaluate(`
-    window.dispatchFromDom = mod._lb_event;
-    mod._lb_event = (id, type, value) => {
-      if (!type) window.buttonId = id;
-      else window.sliderId = id;
-      dispatchFromDom(id, type, value);
-    };
-    increment.click(); increment.click();
-  `);
-  assert.equal(await evaluate("count.textContent"), "2");
-  await evaluate("window.stale=buttonId; window.row=row1; row.focus(); theme.click()");
-  assert.equal(await evaluate("row===row1 && document.activeElement===row && row.parentNode.lastChild===row"), true);
-  assert.equal(await evaluate("count.textContent"), "2");
-  assert.equal(await evaluate("getComputedStyle(example).getPropertyValue('--accent').trim()"), "#ffc765");
-  await evaluate("level.value=71; level.dispatchEvent(new Event('input'))");
-  assert.equal(await evaluate("document.querySelector('progress').value"), 71);
-  await evaluate("for (let v of [NaN,Infinity,-1,42.5,101]) dispatchFromDom(sliderId,1,v); mod._lb_flush()");
-  assert.equal(await evaluate("document.querySelector('progress').value"), 71);
-  assert.equal(await evaluate("window.old=increment; mod._lb_clear(); old.onclick===null && !old.isConnected"),true);
-  await evaluate("for(let i=0;i<20;i++){mod._restart();mod._lb_clear()} mod._restart(); old.click(); dispatchFromDom(stale,0,0); mod._lb_flush()");
-  assert.equal(await evaluate("count.textContent"),"0");
-  await evaluate("increment.focus()");
-  for (const type of ["keyDown", "keyUp"])
-    await call("Input.dispatchKeyEvent", {type, key:"Enter", code:"Enter", windowsVirtualKeyCode:13, text:type==="keyDown"?"\r":""});
-  assert.equal(await evaluate("count.textContent"), "1");
-  assert.equal(await evaluate(`(async () => {
-    const host = document.createElement("section");
-    const status = document.createElement("p");
-    document.body.append(host, status);
-    const second = await mountLadybyte(host, status);
-    host.querySelector("#increment").click();
-    host.querySelector("#increment").click();
-    await Promise.resolve();
-    const isolated = host.querySelector("#count").textContent === "2" &&
-      document.querySelector("main #count").textContent === "1";
-    second._lb_clear();
-    host.remove();
-    status.remove();
-    return isolated;
-  })()`), true);
-  assert.equal(await evaluate("getComputedStyle(example).transitionDuration"), "0.2s");
-  assert.equal(await evaluate("getComputedStyle(document.querySelector('.title')).animationName"), "enter");
-  await call("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-motion",value:"reduce"}]});
-  assert.equal(await evaluate("getComputedStyle(example).transitionDuration"), "0s");
-  await evaluate("level.value=23; level.dispatchEvent(new Event('change'))");
-  assert.equal(await evaluate("document.querySelector('progress').value"), 23);
-  if (process.argv[4] === "probe") {
-    if (process.argv[5] === "font") {
-      assert.equal(await evaluate("document.fonts.load('24px Fixture').then(f=>f.length)"),1);
-      assert(requests.some(r=>r.endsWith(".ttf")));
-    }
-    await evaluate("mod._exercise(0)");
-    assert.equal(await evaluate("mod._instances()"),1);
-    assert.equal(await evaluate("safe.textContent"),"<img src=x onerror=alert(1)> ?");
-    assert.equal(await evaluate("safe.children.length"),0);
-    assert.equal(await evaluate("document.querySelector('img').decode().then(()=>true)"),true);
-    assert.equal(await evaluate("getComputedStyle(safe).borderTopWidth"),"3px");
-    assert.equal(await evaluate("getComputedStyle(document.querySelectorAll('.private')[1]).borderTopWidth"),"0px");
-    await evaluate("probe.style.height='40px';probe.style.overflow='auto';probe.scrollTop=15;window.original=kind; window.same=batch;");
-    assert.equal(await evaluate("probe.scrollTop"),15);
-    await evaluate("batch.click()");
-    assert.equal(await evaluate("probe.scrollTop"),15);
-    assert.equal(await evaluate("mod._renders()"),2);
-    assert.equal(await evaluate("conditional.textContent"),"2");
-    assert.equal(await evaluate("kind!==original && kind.tagName==='BUTTON' && same===batch"),true);
-    await evaluate("toggle.click()");
-    assert.equal(await evaluate("blocked.disabled && conditional.hidden && mod._instances()===0"),true);
-    await evaluate("blocked.dispatchEvent(new Event('click')); toggle.click()");
-    assert.equal(await evaluate("conditional.textContent"),"2");
-    assert.equal(await evaluate("mod._instances()"),1);
-    for (const [mode, reason] of [[1,"Duplicate sibling key"],[2,"Unknown image"],[3,"stylesheet"]]) {
-      await evaluate("mod._exercise(" + mode + ")");
-      assert.equal(await evaluate("mod._instances()"),0);
-      assert((await evaluate("document.querySelector('[role=alert]').textContent")).includes(reason));
-      assert.equal(await evaluate("document.querySelector('main').children.length"),0);
-      await evaluate("mod._restart()");
-      assert.equal(await evaluate("count.textContent"),"0");
+  if (process.argv.includes("starter")) {
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.workspace')).padding"), "24px");
+    await evaluate("document.querySelector('#increment').click()");
+    assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
+  } else {
+    await exerciseExample();
+  }
+  async function exerciseExample() {
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.title')).fontSize"), "24px");
+    assert.equal(await evaluate("getComputedStyle(example).borderTopWidth"), "2px");
+    assert.equal(await evaluate("getComputedStyle(example).flexDirection"), "column");
+    const columns = "getComputedStyle(document.querySelector('.items')).gridTemplateColumns.split(' ').length";
+    assert.equal(await evaluate(columns), 3);
+    await resize(390);
+    assert.equal(await evaluate(columns), 1);
+    await evaluate(`
+      window.dispatchFromDom = mod._lb_event;
+      mod._lb_event = (id, type, value) => {
+        if (!type) window.buttonId = id;
+        else window.sliderId = id;
+        dispatchFromDom(id, type, value);
+      };
+      increment.click(); increment.click();
+    `);
+    assert.equal(await evaluate("count.textContent"), "2");
+    await evaluate("window.stale=buttonId; window.row=row1; row.focus(); theme.click()");
+    assert.equal(await evaluate("row===row1 && document.activeElement===row && row.parentNode.lastChild===row"), true);
+    assert.equal(await evaluate("count.textContent"), "2");
+    assert.equal(await evaluate("getComputedStyle(example).getPropertyValue('--accent').trim()"), "#ffc765");
+    await evaluate("level.value=71; level.dispatchEvent(new Event('input'))");
+    assert.equal(await evaluate("document.querySelector('progress').value"), 71);
+    await evaluate("for (let v of [NaN,Infinity,-1,42.5,101]) dispatchFromDom(sliderId,1,v); mod._lb_flush()");
+    assert.equal(await evaluate("document.querySelector('progress').value"), 71);
+    assert.equal(await evaluate("window.old=increment; mod._lb_clear(); old.onclick===null && !old.isConnected"),true);
+    await evaluate("for(let i=0;i<20;i++){mod._restart();mod._lb_clear()} mod._restart(); old.click(); dispatchFromDom(stale,0,0); mod._lb_flush()");
+    assert.equal(await evaluate("count.textContent"),"0");
+    await evaluate("increment.focus()");
+    for (const type of ["keyDown", "keyUp"])
+      await call("Input.dispatchKeyEvent", {type, key:"Enter", code:"Enter", windowsVirtualKeyCode:13, text:type==="keyDown"?"\r":""});
+    assert.equal(await evaluate("count.textContent"), "1");
+    assert.equal(await evaluate(`(async () => {
+      const host = document.createElement("section");
+      const status = document.createElement("p");
+      document.body.append(host, status);
+      const second = await mountLadybyte(host, status);
+      host.querySelector("#increment").click();
+      host.querySelector("#increment").click();
+      await Promise.resolve();
+      const isolated = host.querySelector("#count").textContent === "2" &&
+        document.querySelector("main #count").textContent === "1";
+      second._lb_clear();
+      host.remove();
+      status.remove();
+      return isolated;
+    })()`), true);
+    assert.equal(await evaluate("getComputedStyle(example).transitionDuration"), "0.2s");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.title')).animationName"), "enter");
+    await call("Emulation.setEmulatedMedia", {features:[{name:"prefers-reduced-motion",value:"reduce"}]});
+    assert.equal(await evaluate("getComputedStyle(example).transitionDuration"), "0s");
+    await evaluate("level.value=23; level.dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("document.querySelector('progress').value"), 23);
+    if (process.argv[4] === "probe") {
+      if (process.argv[5] === "font") {
+        assert.equal(await evaluate("document.fonts.load('24px Fixture').then(f=>f.length)"),1);
+        assert(requests.some(r=>r.endsWith(".ttf")));
+      }
+      await evaluate("mod._exercise(0)");
+      assert.equal(await evaluate("mod._instances()"),1);
+      assert.equal(await evaluate("safe.textContent"),"<img src=x onerror=alert(1)> ?");
+      assert.equal(await evaluate("safe.children.length"),0);
+      assert.equal(await evaluate("document.querySelector('img').decode().then(()=>true)"),true);
+      assert.equal(await evaluate("getComputedStyle(safe).borderTopWidth"),"3px");
+      assert.equal(await evaluate("getComputedStyle(document.querySelectorAll('.private')[1]).borderTopWidth"),"0px");
+      await evaluate("probe.style.height='40px';probe.style.overflow='auto';probe.scrollTop=15;window.original=kind; window.same=batch;");
+      assert.equal(await evaluate("probe.scrollTop"),15);
+      await evaluate("batch.click()");
+      assert.equal(await evaluate("probe.scrollTop"),15);
+      assert.equal(await evaluate("mod._renders()"),2);
+      assert.equal(await evaluate("conditional.textContent"),"2");
+      assert.equal(await evaluate("kind!==original && kind.tagName==='BUTTON' && same===batch"),true);
+      await evaluate("toggle.click()");
+      assert.equal(await evaluate("blocked.disabled && conditional.hidden && mod._instances()===0"),true);
+      await evaluate("blocked.dispatchEvent(new Event('click')); toggle.click()");
+      assert.equal(await evaluate("conditional.textContent"),"2");
+      assert.equal(await evaluate("mod._instances()"),1);
+      for (const [mode, reason] of [[1,"Duplicate sibling key"],[2,"Unknown image"],[3,"stylesheet"]]) {
+        await evaluate("mod._exercise(" + mode + ")");
+        assert.equal(await evaluate("mod._instances()"),0);
+        assert((await evaluate("document.querySelector('[role=alert]').textContent")).includes(reason));
+        assert.equal(await evaluate("document.querySelector('main').children.length"),0);
+        await evaluate("mod._restart()");
+        assert.equal(await evaluate("count.textContent"),"0");
+      }
     }
   }
   console.log("Browser assertions passed",requests);

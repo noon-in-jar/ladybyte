@@ -1,3 +1,4 @@
+#ifndef __EMSCRIPTEN__
 #include "application.h"
 
 #include <ladybyte/assets.h>
@@ -13,3 +14,4 @@ namespace @NAMESPACE@ {
     mountApplication(context);
   }
 }
+#endif

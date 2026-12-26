@@ -120,7 +120,6 @@ target_include_directories(
     PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
     PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
@@ -153,7 +152,7 @@ target_link_libraries(
     PUBLIC
     ladybyte::core
     PRIVATE
-    SDL3::SDL3
+    $<BUILD_INTERFACE:SDL3::SDL3> $<INSTALL_INTERFACE:LadybyteDeps::sdl>
 )
 
 if(BUILD_TESTING)

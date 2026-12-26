@@ -4,6 +4,51 @@ The opt-in web target runs C++23 in WebAssembly and maps [LBX](../lbx/Language.m
 to HTML controls. The Counter project in `examples/web` shares its component
 headers, translation unit, and C++ entry point with the desktop build.
 
+## Generate a project
+
+[Install Ladybyte with native LBX](./Projects.md) on the host.
+The CLI checks `EMSCRIPTEN_TOOLCHAIN_FILE` first, then `EMSDK`. With
+both unset it looks beside `emcc` on PATH and tries `em-config EMSCRIPTEN_ROOT`
+for wrapper installations. For a custom layout, set `EMSCRIPTEN_TOOLCHAIN_FILE`
+to the absolute path of `cmake/Modules/Platform/Emscripten.cmake`.
+Invalid explicit settings fail so you can correct or unset them.
+
+```sh
+ladybyte create my-application --name MyApp
+cd my-application
+ladybyte add --platform web
+ladybyte check --platform web
+ladybyte run --web --port 8000
+ladybyte package --platform web --config Release
+```
+
+Stop the server before the last command. Extract
+`dist/web/Release/MyApp.zip` to an empty directory and serve it over HTTP.
+The starter uses the same LBX component and state on both targets.
+The installed package compiles its Web source payload with Emscripten.
+Use a native 0.1.x lbxc and its LBXFunctions.cmake in the same SDK,
+or set LBX_HOST_COMPILER and include the LBX prefix in CMAKE_PREFIX_PATH.
+Web excludes native libraries. Requests for native i18n or l10n fail.
+With EMSDK and CMAKE_PREFIX_PATH set, the direct equivalents are
+`cmake --preset web` and `cmake --build --preset web`.
+
+## Source builds with installed LBX
+
+For a source checkout without a sibling LBX directory, point
+`CMAKE_PREFIX_PATH` at a native LBX installation or a Ladybyte SDK built
+with LBX. Web builds use its host compiler and CMake functions only.
+From the Ladybyte checkout, in an activated Emscripten shell:
+
+```sh
+emcmake cmake -S examples/web -B build/web-example -G Ninja -DLADYBYTE_WEB=ON -DCMAKE_PREFIX_PATH="$HOME/SDKs/Ladybyte"
+cmake --build build/web-example --target Counter
+```
+
+If only a native compiler build is available, set `LBX_HOST_COMPILER` to
+the executable and `LADYBYTE_LBX_SOURCE_DIR` to its source checkout.
+Use separate build trees for the native SDK and Web. Enabling
+`LADYBYTE_BUILD_LBX` in an Emscripten tree cannot produce a host compiler.
+
 ## Build the example
 
 Use CMake 4+, Ninja, Python 3.11+, a native C++23 compiler, LBX 0.1.0
@@ -58,8 +103,7 @@ translation unit. Put component headers under `paths.ui` and list local
 include directories in `lbx.include_paths`. Include
 `<ladybyte/ui/declarative.h>` from shared components. The host compiler
 generates C++ for both targets. Use `__EMSCRIPTEN__` to isolate application
-startup and any native-only includes. Existing desktop templates contain
-native startup code and require adaptation.
+startup and any native-only includes. Older native-only projects need a separate Web entry branch.
 
 In web main, call `ladybyte::ui::declarative::mount<MyComponent>()` or
 `setContent(description)` and return. A component owns its captured state

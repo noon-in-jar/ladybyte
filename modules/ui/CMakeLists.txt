@@ -121,7 +121,6 @@ endif()
 target_compile_features(ladybyte-ui PUBLIC cxx_std_23)
 target_include_directories(ladybyte-ui PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
 )
 target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing ladybyte::animation PRIVATE ladybyte::css)
 
