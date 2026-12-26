@@ -43,6 +43,8 @@ int main() {
 def exercise(root, args):
     stage = root / "stage"
     run("cmake", "--install", args.build, "--prefix", stage, "--config", "Release")
+    if "SDL3_BINARY_DIR:STATIC=" in (args.build / "CMakeCache.txt").read_text():
+        assert any(stage.rglob("SDL3Config.cmake")), "SDK is missing the fetched SDL3 package"
     consumer(root / "plain", stage)
     prefix = stage.rename(root / "moved sdk")
     consumer(root / "moved", prefix)

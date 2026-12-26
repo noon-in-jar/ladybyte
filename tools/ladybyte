@@ -11,8 +11,23 @@ import shutil
 import sys
 import tempfile
 import zipfile
-import tomllib
 import zlib
+
+if sys.version_info < (3, 11):
+    # Check the actual version so a misnamed executable cannot restart us forever.
+    for name in ("python3.11", "python3.12", "python3.13", "python3.14"):
+        python = shutil.which(name)
+        if python:
+            try:
+                check = subprocess.run([python, "-c", "import sys; sys.exit(sys.version_info < (3, 11))"])
+                if check.returncode == 0:
+                    os.execv(python, [python, __file__, *sys.argv[1:]])
+            except OSError:
+                continue
+    sys.exit(f"Ladybyte requires Python 3.11+. Found Python {sys.version.split()[0]} "
+             f"at {sys.executable}. Update PATH to select a supported interpreter.")
+
+import tomllib
 
 TOOLS = Path(__file__).resolve().parent
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9-]*")
@@ -414,8 +429,6 @@ def configure(project, platform, config, build, manifest, toolchain):
             missing.append("Gradle")
         details = f" Missing prerequisites: {', '.join(missing)}" if missing else ""
         raise ValueError("Android lacks an SDLActivity/JNI host and APK asset adapter." + details)
-    if platform == "ios":
-        raise ValueError("iOS requires macOS and Xcode. Ladybyte lacks a UIKit lifecycle and bundle resource adapter")
     if platform not in (HOST, "web"):
         raise ValueError(f"Build {platform} on a matching host with its native SDK")
     options = []
@@ -479,6 +492,7 @@ def main():
             sub.add_argument("--platforms", "--platform", action="extend", nargs="+", help=", ".join(PLATFORMS))
             sub.add_argument("--features", action="extend", nargs="+", help=", ".join(FEATURES))
         elif cmd != "manifest":
+            sub.add_argument("--device", action="store_true", help="Build for an unsigned iOS device")
             group = sub.add_mutually_exclusive_group()
             group.add_argument("--platform", choices=PLATFORMS, default=HOST)
             group.add_argument("--web", action="store_true", help="Alias for --platform web")
@@ -506,6 +520,15 @@ def main():
     if platform not in project.platforms:
         parser.error(f"Enable {platform} with ladybyte add --platform {platform}")
     build = safe_path(project.root, Path(project.build) / platform / args.config)
+    if platform == "ios":
+        import ios
+        if args.device:
+            build = safe_path(project.root, build / "device")
+        for name in ("CMakeCache.txt", f"{project.target}.app/assets", f"{project.target}.app/LadybyteAssets.plist"):
+            safe_path(project.root, build / name)
+        return ios.build_app(project, cmd, args.config, args.device, build, SDK)
+    if args.device:
+        parser.error("--device requires --platform ios")
     cache = safe_path(project.root, build / "CMakeCache.txt")
     for folder in ("resources", "site", "site/assets", "locales", project.generated):
         safe_path(project.root, build / folder)

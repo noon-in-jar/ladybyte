@@ -35,6 +35,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/LibuvDependency.cmake
     cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
     DESTINATION "${sdk}")
+install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" PATTERN __pycache__ EXCLUDE)
 install(DIRECTORY modules/web DESTINATION "${sdk}/modules"
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
 install(DIRECTORY modules/core DESTINATION "${sdk}/modules"
@@ -73,7 +74,7 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative")
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
-install(FILES tools/catalog.po tools/ladybyte tools/localization.py DESTINATION "${sdk}/tools")
+install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/localization.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")
 configure_file(tools/launcher.in ladybyte @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/ladybyte" DESTINATION "${CMAKE_INSTALL_BINDIR}")

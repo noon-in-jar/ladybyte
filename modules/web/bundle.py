@@ -186,9 +186,9 @@ def translate(css, uri, assets, load, scoped=False):
     return "".join(out)
 
 
-def package(config, root, site, *styles):
+def public_assets(config, root):
     spec = tomllib.loads(Path(config).read_text(encoding="utf-8-sig"))
-    root, site = Path(root).resolve(), Path(site)
+    root = Path(root).resolve()
     defaults = spec.get("defaults", {})
     sheets, assets, images, files = {}, {}, {}, {}
     if not spec.get("package"):
@@ -248,6 +248,12 @@ def package(config, root, site, *styles):
             if ext in IMAGES:
                 images[uri] = name
 
+    return sheets, assets, images, files
+
+
+def package(config, root, site, *styles):
+    site = Path(site)
+    sheets, assets, images, files = public_assets(config, root)
     css, local, active = {}, {}, set()
 
     def load(uri):
