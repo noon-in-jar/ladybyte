@@ -43,7 +43,11 @@ Toolbar is a horizontal stack; checkbox and radio buttons project checked
 system symbols, and the switch projects a UISwitch. Both use the same
 C++ ToggleModel, radio sibling-group rule and typed CheckedChanged dispatch.
 The backend updates native presentation silently; it does not own application
-selection state. UIKit CSS and device validation are still pending.
+selection state. TextInput and TextArea use native UITextField/UITextView
+editors and the same portable C++ value, validator, grapheme length limit
+and event dispatch as Web. Marked text remains provisional; successful
+committed edits synchronize the projection, rejected edits restore its
+snapshot. UIKit CSS and device validation are still pending.
 Each target compiles shared application sources for its own architecture;
 source-level contracts do not imply a shared binary ABI.
 

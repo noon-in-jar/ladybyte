@@ -29,7 +29,7 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet | Not yet |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes | Not yet |
 | [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes | Not yet |
-| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes | Not yet |
+| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes | Yes |
 
 ## Layout, display and auxiliary widgets
 

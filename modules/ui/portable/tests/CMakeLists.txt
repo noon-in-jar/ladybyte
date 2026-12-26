@@ -14,7 +14,7 @@ generate_export_header(portable-events EXPORT_MACRO_NAME LB_CORE_API
 target_include_directories(portable-events PUBLIC "${modules}/core/include" "${CMAKE_CURRENT_BINARY_DIR}")
 find_program(LBX_HOST_COMPILER NAMES lbxc NO_CMAKE_FIND_ROOT_PATH REQUIRED)
 set(forms)
-foreach(name IN ITEMS basic_form toggle_form)
+foreach(name IN ITEMS basic_form toggle_form text_form)
     set(form "${CMAKE_CURRENT_BINARY_DIR}/${name}.h")
     add_custom_command(OUTPUT "${form}"
         COMMAND "${LBX_HOST_COMPILER}" "${modules}/ui/tests/${name}.lbxh" --profile ladybyte --defer-conditional -o "${form}"

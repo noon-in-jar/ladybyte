@@ -20,11 +20,12 @@ def exercise(cli, root):
     run("add", "--platform", "ios")
     # Compile a keyed, reactive LBX tree and the same imperative widgets.
     fixtures = Path(__file__).resolve().parents[1] / "modules/ui/tests"
-    for fixture in ("basic_form.lbxh", "toggle_form.lbxh"):
+    for fixture in ("basic_form.lbxh", "toggle_form.lbxh", "text_form.lbxh"):
         shutil.copyfile(fixtures / fixture, root / "ui" / fixture)
     (root / "ui/App.lbx").write_text('''#include "application.h"
 #include "basic_form.lbxh"
 #include "toggle_form.lbxh"
+#include "text_form.lbxh"
 #include <ladybyte/ui.h>
 #include <cstdlib>
 
@@ -40,11 +41,18 @@ namespace project_NativeProbe {
       bar.createElement<RadioButton>("Left", true);
       bar.createElement<RadioButton>("Right");
       bar.createElement<Switch>("Power", true);
+      auto& name = panel.createElement<TextInput>();
+      name.setPlaceholder("Username");
+      name.setMaxLength(30);
+      name.setValue("Ada");
+      auto& notes = panel.createElement<TextArea>();
+      notes.setWrap(true);
+      notes.setValue("Notes");
       panel.createElement<Image>().setSource("app://images/background.png");
     } else {
       using namespace ladybyte::ui::declarative;
       setContent(context, <Panel><Toolbar><Button>Play</Button><CheckBox>Remember</CheckBox></Toolbar>
-        <Component<BasicForm> /><Component<ToggleForm> />
+        <Component<BasicForm> /><Component<ToggleForm> /><Component<TextForm> />
         <Image source="app://images/background.png" alt="Cover" /></Panel>);
     }
   }
@@ -87,6 +95,7 @@ namespace project_NativeProbe {
     (root / "ui/App.lbx").unlink()
     (root / "ui/basic_form.lbxh").unlink()
     (root / "ui/toggle_form.lbxh").unlink()
+    (root / "ui/text_form.lbxh").unlink()
     (root / "ui/components/Badge.lbxh").unlink()
     (root / "ui/imperative.cpp").write_text('''#include "application.h"
 #include <ladybyte/ui.h>
@@ -102,6 +111,13 @@ namespace project_NativeProbe {
     left.setGroup("channel");
     right.setGroup("channel");
     bar.createElement<Switch>("Power", true);
+    auto& field = panel.createElement<TextInput>();
+    field.setPassword(true);
+    field.setPlaceholder("Password");
+    auto& notes = panel.createElement<TextArea>();
+    notes.setAcceptTab(true);
+    notes.setAcceptEnter(false);
+    notes.setValue("Notes");
     panel.createElement<Image>().setSource("builtin://icons/mark.png");
   }
 }

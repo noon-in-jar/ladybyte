@@ -352,7 +352,7 @@ namespace ladybyte::ui {
 
   void TextInput::setPassword(bool value) {
     if (multiline_ && value)
-      throw std::invalid_argument("Password masking is not supported for Web TextArea");
+      throw std::invalid_argument("Password masking is not supported for portable TextArea");
     if (handle_) apply(handle_, "password", {}, value);
     password_ = value;
   }
@@ -390,6 +390,9 @@ namespace ladybyte::ui {
       apply(handle_, "restoreTextValue", value_);
       return;
     }
+    // Update the projection's committed snapshot, including normalized
+    // input. On Web this is a no-op for an ordinary accepted edit.
+    apply(handle_, "syncTextValue", candidate);
     if (candidate == value_) return;
     value_ = std::move(candidate);
     events.publish(TextChanged{value_});

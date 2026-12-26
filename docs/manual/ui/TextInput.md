@@ -1,7 +1,8 @@
 # TextInput
 
-[TextInput](api:ui::TextInput) edits one line. The shared
-[Editor](api:text::Editor) stores committed UTF-8. Selection offsets
+[TextInput](api:ui::TextInput) edits one line. On SDL native, the
+[Editor](api:text::Editor) stores committed UTF-8; Web and UIKit use the
+shared portable text-control model with their platform editor. Selection offsets
 are byte indices snapped backwards to grapheme boundaries.
 [TextArea](TextArea.md) uses the same model.
 
@@ -22,21 +23,22 @@ With the declarative namespace in scope, use
   onChange={changed} onSubmit={submitted} css="placeholder-color:#667788" />
 ```
 
-Omit the binding for local editing. A string assignment is silent and
-resets history when different. A two-way `State<std::string>` binding
+Omit the binding for local editing. A string assignment is silent; SDL
+native resets its history when the value changes. A two-way `State<std::string>` binding
 receives committed edits. The typed events are `ui::TextChanged` and
 `ui::Submitted`, each carrying a value. Limits count graphemes and
 validators inspect the proposed user edit. Programmatic assignments
-bypass these checks. Password display masks each grapheme and prevents
-clipboard export. The underlying text and undo history remain in memory.
+bypass these checks. Password display masks text and restricts standard copy/cut actions.
+The underlying text and undo history remain in memory.
 
-Native and Web support the same string binding, value, placeholder,
+SDL native, Web and UIKit support the same string binding, value, placeholder,
 read-only, validator and maximum length APIs. Native editing behavior
 below uses Ladybyte's text engine; Web uses the browser's input control,
-including its own selection and undo behavior. See
+including its own selection and undo behavior. UIKit uses UITextField
+and the shared C++ validation model. See
 [browser applications](../application/Web.md) for platform differences.
 
-Use Shift to extend selection, Ctrl or Meta for word movement and
+On SDL native, use Shift to extend selection, Ctrl or Meta for word movement and
 A/C/X/V/Z/Y shortcuts, and Enter to submit. Read-only fields permit
 selection and copy. Disabled fields cannot receive focus. The editor
 scrolls a focused caret into view. The window host supplies clipboard
@@ -44,3 +46,22 @@ callbacks, committed text and IME preedit. Application windows schedule
 blinks every 500 ms. A standalone context needs host callbacks for
 clipboard and blinking. Native candidate placement and selection inside
 the preedit are not currently exposed.
+
+
+## UIKit
+
+On iOS the native UITextField manages keyboard input, secure entry,
+selection and undo. The C++ model owns the committed value, validates
+user edits after marked IME composition, and silently restores the
+previous value and selection on rejection. Return submits without
+changing the value. Read-only fields permit native selection while
+blocking edits; disabled or hidden fields resign first responder.
+The native selection range is ordered (backwards selection direction
+is not exposed). Placeholder text, identifiers and enabled ancestry
+are projected to the editor. UIKit uses its own secure-entry display
+and blocks standard copy/cut for password fields.
+
+CSS is not applied on UIKit. Actual Xcode builds, keyboard/IME behavior,
+hardware keyboard, secure entry, selection and VoiceOver need device
+or simulator verification. See [UITextFieldDelegate](https://developer.apple.com/documentation/uikit/uitextfielddelegate)
+and [marked text](https://developer.apple.com/documentation/uikit/uitextinput/markedtextrange).

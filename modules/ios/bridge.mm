@@ -1,4 +1,5 @@
 #import "uikit_host.h"
+#import "uikit_editor.h"
 #include "../ui/portable/bridge.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
@@ -16,6 +17,7 @@ namespace ladybyte::ui::portable_detail {
         UIView* container;
         UIView* content;
         UIControl* control = nil;
+        LBUIKitEditor* editor = nil;
         UILabel* switchLabel = nil;
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
@@ -24,7 +26,7 @@ namespace ladybyte::ui::portable_detail {
         bool enabled = true, visible = true, checked = false;
         Box box;
         Orientation orientation = Orientation::Vertical;
-        std::string source, alt, accessible, text;
+        std::string source, alt, accessible, text, placeholder;
     };
 
     // The existing application is a single-scene host. UIKit does not own
@@ -62,6 +64,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     UIView* accessibilityView(View& v) {
+      if (v.editor) return v.editor.controlView;
       return v.control ? v.control : v.content;
     }
 
@@ -77,7 +80,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void reset() {
-      for (auto& [id, v] : views) detach(*v);
+      for (auto& [id, v] : views) { [v->editor disconnect]; detach(*v); }
       views.clear();
       [errorView removeFromSuperview];
       errorView = nil;
@@ -110,11 +113,12 @@ namespace ladybyte::ui::portable_detail {
         const bool active = enabled(*v);
         v->container.userInteractionEnabled = active;
         if (v->control) v->control.enabled = active;
+        if (v->editor) [v->editor setEnabled:active && visible(*v)];
       }
     }
 
     void updateAccessibility(View& v) {
-      const auto& fallback = v.type == Type::Switch ? v.text : v.alt;
+      const auto& fallback = v.editor ? v.placeholder : (v.type == Type::Switch ? v.text : v.alt);
       const auto& name = v.accessible.empty() ? fallback : v.accessible;
       accessibilityView(v).accessibilityLabel = name.empty() ? nil : stringValue(name);
       if (v.type == Type::Image)
@@ -210,6 +214,10 @@ namespace ladybyte::ui::portable_detail {
         add([content.widthAnchor constraintEqualToConstant:0], 1);
         add([content.heightAnchor constraintEqualToConstant:0], 1);
       }
+      if (v.type == Type::TextInput || v.type == Type::TextArea)
+        add([content.widthAnchor constraintGreaterThanOrEqualToConstant:120], UILayoutPriorityDefaultLow);
+      if (v.type == Type::TextArea)
+        add([content.heightAnchor constraintGreaterThanOrEqualToConstant:96], UILayoutPriorityDefaultLow);
       sizes(content.widthAnchor, v.box.limits.min.width, v.box.limits.max.width);
       sizes(content.heightAnchor, v.box.limits.min.height, v.box.limits.max.height);
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
@@ -353,6 +361,12 @@ namespace ladybyte::ui::portable_detail {
       v->content = stack;
       v->control = control;
       v->switchLabel = caption;
+    } else if (type == Type::TextInput || type == Type::TextArea) {
+      v->editor = [[LBUIKitEditor alloc] initWithMultiline:type == Type::TextArea action:^(int event) {
+        handleEvent(id, event, 0);
+        declarative::update();
+      }];
+      v->content = v->editor.view;
     } else if (type == Type::Image) {
       UIImageView* image = [[UIImageView alloc] init];
       image.clipsToBounds = YES;
@@ -378,6 +392,7 @@ namespace ladybyte::ui::portable_detail {
       mainThread();
       auto found = views.find(id);
       if (found != views.end()) {
+        [found->second->editor disconnect];
         detach(*found->second);
         views.erase(found);
       }
@@ -397,7 +412,12 @@ namespace ladybyte::ui::portable_detail {
   }
 
   bool selectOpen(int) { throw std::logic_error("UIKit dropdowns are not implemented yet"); }
-  std::string readText(int) { throw std::logic_error("UIKit editors are not implemented yet"); }
+  std::string readText(int id) {
+    mainThread();
+    auto& v = record(id);
+    if (!v.editor) throw std::logic_error("Expected a UIKit editor");
+    return [v.editor readText];
+  }
 
   std::size_t countGraphemes(std::string_view value) {
     mainThread();
@@ -450,8 +470,13 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
       v.checked = number != 0;
       updateToggle(v);
-    } else if (op == "visible") { v.visible = number != 0; v.container.hidden = !v.visible; }
-    else if (op == "enabled") {
+    } else if (op == "visible") {
+      if (v.visible != (number != 0)) {
+        v.visible = number != 0;
+        v.container.hidden = !v.visible;
+        updateEnabled();
+      }
+    } else if (op == "enabled") {
       if (v.enabled != (number != 0)) { v.enabled = number != 0; updateEnabled(); }
     }
     else if (op == "source" && v.type == Type::Image) {
@@ -480,7 +505,15 @@ namespace ladybyte::ui::portable_detail {
         ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       for (auto& [childId, child] : views) if (child->parent == id) layout(*child);
     } else if (op == "spacing" && isPanel(v.type)) ((UIStackView*)v.content).spacing = dimension(number);
-    else {
+    else if (v.editor && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
+        || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
+        || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {
+      [v.editor apply:op data:data number:number];
+      if (op == "placeholder") {
+        v.placeholder = data;
+        updateAccessibility(v);
+      }
+    } else {
       const auto before = v.box;
       if (op == "expand") v.box.expand = number != 0;
       else if (op == "align") v.box.align = static_cast<Align>(static_cast<int>(number));
