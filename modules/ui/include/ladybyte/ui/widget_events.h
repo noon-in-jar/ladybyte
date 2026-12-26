@@ -1,0 +1,37 @@
+#pragma once
+#include <ladybyte/core/events/event.h>
+
+#include <string>
+#include <utility>
+
+namespace ladybyte::ui {
+  /// Synchronous button activation.
+  struct Clicked final : core::Event {};
+
+  /// New numeric value after user input.
+  struct ValueChanged final : core::Event {
+      explicit ValueChanged(double value)
+        : value(value) {
+      }
+
+      double value;
+  };
+
+  /// A committed user edit. Programmatic assignments are silent.
+  struct TextChanged final : core::Event {
+      explicit TextChanged(std::string text)
+        : value(std::move(text)) {
+      }
+
+      std::string value;
+  };
+
+  /// Enter requested submission instead of a line break.
+  struct Submitted final : core::Event {
+      explicit Submitted(std::string text)
+        : value(std::move(text)) {
+      }
+
+      std::string value;
+  };
+}  // namespace ladybyte::ui

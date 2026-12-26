@@ -33,6 +33,19 @@ namespace ladybyte::ui::declarative {
     });
 
     // clang-format on
+    int domKind(Type type) {
+      switch (type) {
+        case Type::Panel: return 0;
+        case Type::Toolbar: return 1;
+        case Type::Label: return 2;
+        case Type::Button: return 3;
+        case Type::Image: return 4;
+        case Type::Slider: return 5;
+        case Type::ProgressBar: return 6;
+        default: throw std::invalid_argument("Widget is not implemented by Web");
+      }
+    }
+
     struct Node;
     std::unordered_map<int, Node*> live;
     int serial = 0;
@@ -57,7 +70,10 @@ namespace ladybyte::ui::declarative {
               throw std::overflow_error("DOM handles exhausted");
             }
             id = ++serial;
-            apply(id, "create", {}, int(spec.kind));
+            if (!spec.kind) {
+              throw std::invalid_argument("Missing widget type");
+            }
+            apply(id, "create", {}, domKind(*spec.kind));
             live.emplace(id, this);
           }
         }
@@ -122,7 +138,7 @@ namespace ladybyte::ui::declarative {
           if (d.readText) {
             apply(id, "text", d.readText());
           }
-          if (d.kind == Kind::slider || d.kind == Kind::progress) {
+          if (d.kind == Type::Slider || d.kind == Type::ProgressBar) {
             auto [min, max, step] = d.bounds;
             double value = d.readValue ? d.readValue() : 0;
             if (!(min < max && step > 0 && std::isfinite(max - min) && std::isfinite(step)
@@ -130,7 +146,7 @@ namespace ladybyte::ui::declarative {
               throw std::invalid_argument("Invalid range or value");
             }
             value = std::clamp(value, min, max);
-            if (d.kind == Kind::slider) {
+            if (d.kind == Type::Slider) {
               apply(id, "min", {}, min);
               apply(id, "step", {}, step);
               apply(id, "max", {}, max);
@@ -176,7 +192,7 @@ namespace ladybyte::ui::declarative {
             apply(id, "marginBottom", {}, box.margin.bottom);
             apply(id, "marginLeft", {}, box.margin.left);
           }
-          if (d.kind == Kind::image) {
+          if (d.kind == Type::Image) {
             apply(id, "alt", d.alternative);
             if (!previous || previous->uri != d.uri) {
               apply(id, "source", d.uri);
@@ -285,7 +301,7 @@ namespace ladybyte::ui::declarative {
         if (event == 0 && d.click) {
           d.click();
         }
-        if ((event >= 1 && event <= 3) && d.kind == Kind::slider && std::isfinite(value)
+        if ((event >= 1 && event <= 3) && d.kind == Type::Slider && std::isfinite(value)
           && value >= d.bounds.minimum && value <= d.bounds.maximum) {
           const auto steps = (value - d.bounds.minimum) / d.bounds.step;
           if (!std::isfinite(steps) || std::abs(steps - std::round(steps)) > 1e-7) {

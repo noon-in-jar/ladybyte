@@ -59,6 +59,10 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui.h
     include/ladybyte/ui/declarative.h
     include/ladybyte/ui/declarative/state.h
+    include/ladybyte/ui/contract.h
+    include/ladybyte/ui/layout_types.h
+    include/ladybyte/ui/widget_types.h
+    include/ladybyte/ui/widget_events.h
     include/ladybyte/ui/layout.h
     include/ladybyte/ui/text_input.h
     include/ladybyte/ui/scroll_bar.h
@@ -125,6 +129,9 @@ target_include_directories(ladybyte-ui PUBLIC
 target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing ladybyte::animation PRIVATE ladybyte::css)
 
 if(BUILD_TESTING)
+    add_executable(ladybyte-ui-contract-test tests/contract.cc)
+    target_link_libraries(ladybyte-ui-contract-test PRIVATE ladybyte::ui)
+    add_test(NAME ui.contract COMMAND ladybyte-ui-contract-test)
     add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")

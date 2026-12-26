@@ -1,22 +1,9 @@
 #pragma once
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/widget_types.h>
+#include <ladybyte/ui/widget_events.h>
 
 namespace ladybyte::ui {
-  /// Inclusive finite numeric bounds and keyboard increment.
-  struct Range {
-      double minimum = 0, maximum = 100, step = 1;
-      bool operator==(const Range&) const = default;
-  };
-
-  /// New numeric value after user input.
-  struct ValueChanged final : core::Event {
-      explicit ValueChanged(double value)
-        : value(value) {
-      }
-
-      double value;
-  };
-
   /// A bounded value. Setters silently clamp to the current range.
   class LB_UI_API RangeControl : public Element {
     public:

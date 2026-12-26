@@ -28,7 +28,11 @@ The starter uses the same LBX component and state on both targets.
 The installed package compiles its Web source payload with Emscripten.
 Use a native 0.1.x lbxc and its LBXFunctions.cmake in the same SDK,
 or set LBX_HOST_COMPILER and include the LBX prefix in CMAKE_PREFIX_PATH.
-Web excludes native libraries. Requests for native i18n or l10n fail.
+Web excludes native libraries. The portable Core event implementation is
+compiled for wasm32 alongside the Web adapter; it shares the widget types,
+layout values and typed event payloads in `<ladybyte/ui/contract.h>` with
+the native UI module. This is a common foundation, not yet full widget
+or imperative API parity. Requests for native i18n or l10n fail.
 With EMSDK and CMAKE_PREFIX_PATH set, the direct equivalents are
 `cmake --preset web` and `cmake --build --preset web`.
 

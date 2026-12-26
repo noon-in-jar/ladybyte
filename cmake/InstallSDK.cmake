@@ -37,6 +37,13 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     DESTINATION "${sdk}")
 install(DIRECTORY modules/web DESTINATION "${sdk}/modules"
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
+install(DIRECTORY modules/core DESTINATION "${sdk}/modules"
+    PATTERN tests EXCLUDE)
+install(FILES modules/ui/include/ladybyte/ui/contract.h
+    modules/ui/include/ladybyte/ui/layout_types.h
+    modules/ui/include/ladybyte/ui/widget_types.h
+    modules/ui/include/ladybyte/ui/widget_events.h
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui")
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative")
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")

@@ -1,4 +1,5 @@
 #pragma once
+#include <ladybyte/ui/contract.h>
 #include <ladybyte/ui/declarative/state.h>
 
 #include <cmath>
@@ -11,64 +12,11 @@
 #include <typeindex>
 
 namespace ladybyte::ui {
-  struct Clicked {};
-
-  struct ValueChanged {
-      double value;
-  };
-
-  struct Range {
-      double minimum = 0, maximum = 100, step = 1;
-      bool operator==(const Range&) const = default;
-  };
-
-  struct Size {
-      float width{}, height{};
-      bool operator==(const Size&) const = default;
-  };
-
-  struct Insets {
-      float left{}, top{}, right{}, bottom{};
-      bool operator==(const Insets&) const = default;
-  };
-
-  constexpr float unbounded = std::numeric_limits<float>::infinity();
-
-  struct Constraints {
-      Size min{}, max{unbounded, unbounded};
-      bool operator==(const Constraints&) const = default;
-  };
-  enum class Align {
-    Start,
-    Center,
-    End,
-    Stretch
-  };
-
-  struct Box {
-      Constraints limits;
-      Insets margin{};
-      bool expand{};
-      Align align = Align::Stretch;
-      bool operator==(const Box&) const = default;
-  };
-
   namespace declarative {
-    enum class Kind {
-      panel,
-      toolbar,
-      label,
-      button,
-      image,
-      slider,
-      progress,
-      component
-    };
-
     struct Description {
         using Render = std::function<Description()>;
         using Sheets = std::vector<std::string>;
-        Kind kind;
+        std::optional<Type> kind;
         std::type_index type;
         std::source_location location;
         std::optional<std::string> identity;
@@ -85,7 +33,7 @@ namespace ladybyte::ui {
         std::function<void()> click;
         std::function<void(const ValueChanged&)> change, input;
 
-        Description(Kind kind, std::type_index type)
+        Description(std::optional<Type> kind, std::type_index type)
           : kind(kind),
             type(type) {
         }
@@ -98,10 +46,10 @@ namespace ladybyte::ui {
         }
     };
 
-    template <Kind K>
+    template <Type K>
     struct Builder : Description {
-        static constexpr bool numeric = K == Kind::slider || K == Kind::progress;
-        static constexpr bool textual = K == Kind::label || K == Kind::button;
+        static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar;
+        static constexpr bool textual = K == Type::Label || K == Type::Button;
 
         Builder()
           : Description(K, typeid(Builder)) {
@@ -253,21 +201,21 @@ namespace ladybyte::ui {
         }
 
         Builder&& source(std::string value) &&
-          requires(K == Kind::image)
+          requires(K == Type::Image)
         {
           uri = std::move(value);
           return std::move(*this);
         }
 
         Builder&& alt(std::string value) &&
-          requires(K == Kind::image)
+          requires(K == Type::Image)
         {
           alternative = std::move(value);
           return std::move(*this);
         }
 
         Builder&& onClick(auto callback) &&
-          requires(K == Kind::button)
+          requires(K == Type::Button)
         {
           if constexpr (std::invocable<decltype(callback)&, const Clicked&>) {
             click = [fn = std::move(callback)]() mutable {
@@ -280,14 +228,14 @@ namespace ladybyte::ui {
         }
 
         Builder&& onChange(auto callback) &&
-          requires(K == Kind::slider)
+          requires(K == Type::Slider)
         {
           change = std::move(callback);
           return std::move(*this);
         }
 
         Builder&& onInput(auto callback) &&
-          requires(K == Kind::slider)
+          requires(K == Type::Slider)
         {
           input = std::move(callback);
           return std::move(*this);
@@ -307,7 +255,7 @@ namespace ladybyte::ui {
     template <class C>
     struct Component : Description {
         explicit Component(auto... args)
-          : Description(Kind::component, typeid(C)) {
+          : Description(std::nullopt, typeid(C)) {
           instantiate = [... args = std::move(args)] {
             return [instance = std::make_shared<C>(args...)]() -> Description {
               return instance->render();
@@ -388,35 +336,35 @@ namespace ladybyte::ui {
     }
 
     inline auto Panel(auto&&... children) {
-      Builder<Kind::panel> result;
+      Builder<Type::Panel> result;
       result.children = Fragment(std::forward<decltype(children)>(children)...);
       return result;
     }
 
     inline auto Toolbar(auto&&... children) {
-      Builder<Kind::toolbar> result;
+      Builder<Type::Toolbar> result;
       result.children = Fragment(std::forward<decltype(children)>(children)...);
       return result;
     }
 
     inline auto Label(std::string_view text = {}) {
-      return Builder<Kind::label>().text(text);
+      return Builder<Type::Label>().text(text);
     }
 
     inline auto Button(std::string_view text = {}) {
-      return Builder<Kind::button>().text(text);
+      return Builder<Type::Button>().text(text);
     }
 
     inline auto Slider() {
-      return Builder<Kind::slider>();
+      return Builder<Type::Slider>();
     }
 
     inline auto ProgressBar() {
-      return Builder<Kind::progress>();
+      return Builder<Type::ProgressBar>();
     }
 
     inline auto Image() {
-      return Builder<Kind::image>();
+      return Builder<Type::Image>();
     }
 
     void setContent(Description root);

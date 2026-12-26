@@ -1,25 +1,8 @@
 #pragma once
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/widget_events.h>
 
 namespace ladybyte::ui {
-  /// A committed user edit. Programmatic assignments are silent.
-  struct TextChanged final : core::Event {
-      explicit TextChanged(std::string text)
-        : value(std::move(text)) {
-      }
-
-      std::string value;
-  };
-
-  /// Enter requested submission instead of a line break.
-  struct Submitted final : core::Event {
-      explicit Submitted(std::string text)
-        : value(std::move(text)) {
-      }
-
-      std::string value;
-  };
-
   /// Single-line editor and shared interaction implementation for TextArea.
   class LB_UI_API TextInput : public Element {
     public:
