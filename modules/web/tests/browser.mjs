@@ -94,9 +94,11 @@ try {
   console.log(requests, await evaluate("navigator.userAgent"), await evaluate("document.body.innerText"));
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
-  if (!process.argv.includes("text") && !process.argv.includes("range") && !process.argv.includes("basic") && !process.argv.includes("image") && !process.argv.includes("toggle"))
+  if (!process.argv.includes("text") && !process.argv.includes("range") && !process.argv.includes("basic") && !process.argv.includes("image") && !process.argv.includes("toggle") && !process.argv.includes("selection"))
     assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  if (process.argv.includes("toggle")) {
+  if (process.argv.includes("selection")) {
+    await exerciseSelection();
+  } else if (process.argv.includes("toggle")) {
     await exerciseToggle();
   } else if (process.argv.includes("image")) {
     await exerciseImage();
@@ -114,6 +116,42 @@ try {
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
+  }
+  async function exerciseSelection() {
+    assert.equal(await evaluate("selection_combo.tagName==='SELECT' && selection_combo.selectedIndex===1 && selection_other.selectedIndex===-1"),true);
+    assert.equal(await evaluate("selection_combo.options[1].textContent"),"音楽 🎵");
+    assert.equal(await evaluate("selection_combo.options[2].textContent"),"<img src=x>");
+    assert.equal(await evaluate("selection_combo.querySelectorAll('img').length"),0);
+    await evaluate("window.originalCombo=selection_combo; window.originalOption=selection_combo.options[0]; window.beforeBelow=JSON.stringify(selection_below.getBoundingClientRect()); selection_combo.focus()");
+    // Open the real browser picker with trusted mouse input, then dismiss it.
+    const rect = await evaluate("({x:selection_combo.getBoundingClientRect().x+10,y:selection_combo.getBoundingClientRect().y+10})");
+    for (const type of ["mousePressed","mouseReleased"])
+      await call("Input.dispatchMouseEvent",{type,...rect,button:"left",clickCount:1});
+    if (await evaluate("CSS.supports('selector(:open)')"))
+      assert.equal(await evaluate("selection_combo.matches(':open')"),true);
+    assert.equal(await evaluate("JSON.stringify(selection_below.getBoundingClientRect())===beforeBelow"),true);
+    for(const type of ["keyDown","keyUp"])
+      await call("Input.dispatchKeyEvent",{type,key:"Escape",code:"Escape",windowsVirtualKeyCode:27});
+    assert.equal(await evaluate("selection_combo.selectedIndex===1 && selection_changes.textContent==='0'"),true);
+    await evaluate("window.dispatchFromDom=mod._lb_event; mod._lb_event=(id,type,v)=>{if(type===6)window.selectId=id;dispatchFromDom(id,type,v)};selection_combo.selectedIndex=2;selection_combo.dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("selection_changes.textContent"),"1");
+    await evaluate("selection_combo.dispatchEvent(new Event('change')); mod._selection_set(0); mod._selection_widen()");
+    assert.equal(await evaluate("selection_combo.selectedIndex===0 && selection_changes.textContent==='1' && originalCombo===selection_combo && originalOption===selection_combo.options[0]"),true);
+    await evaluate("mod._selection_enable(0); dispatchFromDom(selectId,6,2)");
+    assert.equal(await evaluate("selection_combo.disabled && selection_changes.textContent==='1'"),true);
+    await evaluate("mod._selection_enable(1); mod._selection_set(1); mod._selection_reduce(1)");
+    assert.equal(await evaluate("selection_combo.options.length===1 && selection_combo.selectedIndex===-1 && selection_changes.textContent==='1'"),true);
+    await evaluate("selection_other.selectedIndex=0;selection_other.dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("selection_other.selectedIndex"),0);
+    await evaluate("mod._selection_imperative()");
+    assert.equal(await evaluate("imperative_combo.selectedIndex===1 && imperative_select.selectedIndex===-1"),true);
+    assert.equal(await evaluate("mod._selection_validate()"),3);
+    await evaluate("mod._selection_imperative_reduce()");
+    assert.equal(await evaluate("imperative_combo.options.length===1 && imperative_combo.selectedIndex===-1 && mod._selection_imperative_index()===-1 && mod._selection_imperative_changes()===0"),true);
+    await evaluate("imperative_combo.selectedIndex=0;imperative_combo.dispatchEvent(new Event('change'));imperative_combo.dispatchEvent(new Event('change'))");
+    assert.equal(await evaluate("mod._selection_imperative_changes()===1 && mod._selection_imperative_index()===0"),true);
+    await evaluate("mod._lb_clear()");
+    assert.equal(await evaluate("document.querySelector('main').children.length===0 && !document.querySelector('[role=alert]')"),true);
   }
   async function exerciseToggle() {
     assert.equal(await evaluate("toggle_check.role==='checkbox' && toggle_check.textContent==='Remember' && toggle_power.role==='switch' && toggle_radio1.role==='radio'"),true);

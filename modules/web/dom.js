@@ -5,12 +5,13 @@ function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select"];
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
   const editors = new WeakMap();
+  const pendingOptions = new WeakMap();
 
   function error(reason) {
     status.role = "alert";
@@ -43,6 +44,7 @@ function bridge(root, status, bundle) {
     node.dataset.lb = names[kind];
     if (kind === 1) node.role = "toolbar";
     const toggle = kind >= 10 && kind <= 12;
+    const choice = kind === 13 || kind === 14;
     if (kind === 3 || toggle) node.type = "button";
     if (toggle) {
       node.role = ["checkbox", "radio", "switch"][kind - 10];
@@ -53,7 +55,7 @@ function bridge(root, status, bundle) {
     let lastInput;
     function dispatch(event) {
       if (!wasm || !interactive(id)) return;
-      const value = kind === 5 ? node.valueAsNumber : 0;
+      const value = kind === 5 ? node.valueAsNumber : choice ? node.selectedIndex : 0;
       if (!Number.isFinite(value) || (kind === 5 && !node.validity.valid)) return;
       // Code 3 commits a preceding input, avoiding a second onChange
       // when the application only supplied the native change callback.
@@ -72,6 +74,7 @@ function bridge(root, status, bundle) {
         if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
       };
     }
+    if (choice) node.onchange = () => dispatch(6);
     if (kind === 5) {
       node.oninput = () => dispatch(1);
       node.onchange = () => dispatch(2);
@@ -166,6 +169,7 @@ function bridge(root, status, bundle) {
         el.onbeforeinput = el.oncompositionstart = el.oncompositionend = el.onkeydown = null;
         el.oncopy = el.oncut = null;
         editors.delete(el);
+        pendingOptions.delete(el);
         el.remove();
         elements.delete(id);
         break;
@@ -183,6 +187,9 @@ function bridge(root, status, bundle) {
         break;
       }
       case "text":
+        // Select labels are supplied by the common item-list model, not
+        // Element text; changing text must never delete the options.
+        if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select") break;
         // Text on a container is independent of its element children.
         if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar") {
           const first = el.firstChild;
@@ -198,6 +205,20 @@ function bridge(root, status, bundle) {
       case "id": if (text) el.id = text; else el.removeAttribute("id"); break;
       case "visible": el.hidden = !n; break;
       case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
+      case "optionsBegin": pendingOptions.set(el, document.createDocumentFragment()); break;
+      case "option": {
+        const option = document.createElement("option");
+        option.textContent = text;
+        pendingOptions.get(el).append(option);
+        break;
+      }
+      case "optionsCommit": {
+        el.replaceChildren(pendingOptions.get(el));
+        pendingOptions.delete(el);
+        el.selectedIndex = n;
+        break;
+      }
+      case "selectedIndex": if (el.selectedIndex !== n) el.selectedIndex = n; break;
       case "enabled":
         el.inert = !n;
         if ("disabled" in el) el.disabled = !n;
@@ -278,7 +299,12 @@ function bridge(root, status, bundle) {
     const node = elements.get(id);
     return node?.isConnected && !node.disabled && !node.closest("[hidden],[inert]");
   }
-  return {apply, error, interactive, textValue, hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) { wasm = module; }};
+  function selectOpen(id) {
+    // Native select popups expose :open in newer browsers only.
+    try { return elements.get(id)?.matches(":open") ?? false; }
+    catch (_) { return false; }
+  }
+  return {apply, error, interactive, textValue, selectOpen, hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) { wasm = module; }};
 }
 
 async function mountLadybyte(root, status) {

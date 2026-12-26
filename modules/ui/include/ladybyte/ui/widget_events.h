@@ -14,6 +14,12 @@ namespace ladybyte::ui {
       bool checked;
   };
 
+  /// Index chosen by the user.
+  struct SelectionChanged final : core::Event {
+      explicit SelectionChanged(int index) : index(index) {}
+      int index;
+  };
+
   /// New numeric value after user input.
   struct ValueChanged final : core::Event {
       explicit ValueChanged(double value)

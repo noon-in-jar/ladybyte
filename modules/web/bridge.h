@@ -18,6 +18,7 @@ namespace ladybyte::ui::web_detail {
   void placeDeclarativeWidget(Element&, Panel*, std::size_t);
   void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
   bool hasImage(const std::string&);
+  bool selectOpen(int id);
   std::string readDomText(int);
   std::size_t countGraphemes(std::string_view);
 }

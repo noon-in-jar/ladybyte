@@ -33,6 +33,8 @@ namespace ladybyte::ui {
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
         std::function<bool()> readVisible, readEnabled, readChecked;
+        std::function<int()> readSelection;
+        std::vector<std::string> choices;
         std::function<double()> readValue;
         std::function<std::string()> readStringValue;
         std::string placeholderText;
@@ -44,6 +46,7 @@ namespace ladybyte::ui {
         std::function<void(const Clicked&)> click;
         std::function<void(const ValueChanged&)> change, input;
         std::vector<std::function<void(const CheckedChanged&)>> checkedChanges;
+        std::vector<std::function<void(const SelectionChanged&)>> selectionChanges;
 
         Description(std::optional<Type> kind, std::type_index type)
           : kind(kind),
@@ -62,6 +65,7 @@ namespace ladybyte::ui {
     struct Builder : Description {
         static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar;
         static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
+        static constexpr bool choice = K == Type::ComboBox || K == Type::Select;
         static constexpr bool textual = K == Type::Label || K == Type::Button || toggle;
         static constexpr bool editor = K == Type::TextInput || K == Type::TextArea;
 
@@ -205,6 +209,26 @@ namespace ladybyte::ui {
 
         Builder&& onChange(auto callback) && requires toggle {
           checkedChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
+        Builder&& items(std::vector<std::string> labels) && requires choice {
+          choices = std::move(labels);
+          return std::move(*this);
+        }
+
+        Builder&& selectedIndex(int index) && requires choice {
+          readSelection = [index] { return index; };
+          return std::move(*this);
+        }
+
+        Builder&& bindSelectedIndex(State<int> index) && requires choice {
+          readSelection = [index] { return index.get(); };
+          return std::move(*this);
+        }
+
+        Builder&& onChange(auto callback) && requires choice {
+          selectionChanges.emplace_back(std::move(callback));
           return std::move(*this);
         }
 
@@ -365,7 +389,8 @@ namespace ladybyte::ui {
             return std::move(*this).onSubmit(std::move(callback));
           } else {
             static_assert(std::same_as<Event, ValueChanged> || (std::same_as<Event, TextChanged> && editor)
-              || (std::same_as<Event, CheckedChanged> && toggle),
+              || (std::same_as<Event, CheckedChanged> && toggle)
+              || (std::same_as<Event, SelectionChanged> && choice),
               "Unsupported portable Web event");
             return std::move(*this).onChange(std::move(callback));
           }
@@ -486,6 +511,9 @@ namespace ladybyte::ui {
     inline auto Switch(std::string_view text = {}) {
       return Builder<Type::Switch>().text(text);
     }
+
+    inline auto ComboBox() { return Builder<Type::ComboBox>(); }
+    inline auto Select() { return Builder<Type::Select>(); }
 
     inline auto TextInput() { return Builder<Type::TextInput>(); }
 

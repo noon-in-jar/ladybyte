@@ -129,6 +129,24 @@ if(LADYBYTE_WEB)
                 OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${toggle_site}")
             add_test(NAME web.toggle COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
                 "${LADYBYTE_TEST_BROWSER}" "${toggle_site}" toggle)
+            set(selection_site "${CMAKE_CURRENT_BINARY_DIR}/selection-site")
+            file(MAKE_DIRECTORY "${selection_site}")
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/index.html" "${selection_site}/index.html" COPYONLY)
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/dom.js" "${selection_site}/dom.js" COPYONLY)
+            file(GENERATE OUTPUT "${selection_site}/resources.json" CONTENT "{\"global\":[],\"css\":{},\"scoped\":{},\"images\":{}}")
+            set(selection_form "${CMAKE_CURRENT_BINARY_DIR}/selection-form/selection_form.h")
+            add_custom_command(OUTPUT "${selection_form}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/selection-form"
+                COMMAND "${LBX_HOST_COMPILER}" "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/selection_form.lbxh"
+                    --profile ladybyte -o "${selection_form}"
+                DEPENDS "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/selection_form.lbxh" "${LBX_HOST_COMPILER}" VERBATIM)
+            add_executable(ladybyte-web-selection-test "${tests}/selection_main.cc" "${selection_form}")
+            target_include_directories(ladybyte-web-selection-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/selection-form")
+            target_link_libraries(ladybyte-web-selection-test PRIVATE ladybyte::ui)
+            set_target_properties(ladybyte-web-selection-test PROPERTIES
+                OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${selection_site}")
+            add_test(NAME web.selection COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
+                "${LADYBYTE_TEST_BROWSER}" "${selection_site}" selection)
         endif()
     endif()
 endif()

@@ -1,8 +1,8 @@
 # ComboBox
 
-[ComboBox](api:ui::ComboBox) is a native single-choice dropdown over owned
+[ComboBox](api:ui::ComboBox) is a single-choice dropdown over owned
 string labels. It is not an editable text field. [Select](Select.md) has
-the same behavior with a separate CSS selector. Neither supports Web yet.
+the same behavior with a separate CSS selector. Both native and Web are supported.
 
 ## Imperative C++
 
@@ -32,8 +32,23 @@ inline auto AudioInput(State<int> index) {
 
 The selection initially equals -1 (none). Setting -1 clears it; any other
 invalid index throws `std::out_of_range`. Changing items preserves a valid
-index. Setters are silent. Open using pointer or Space/Enter; Up/Down,
+index. Setters are silent. On native, open using pointer or Space/Enter; Up/Down,
 Home/End or the wheel highlight an option, and Enter or click commits.
 Escape or focus loss cancels. The popup draws at most eight rows inside
 the current context and requires room for one full row. See
 [form controls](Controls.md) for the shared selection behavior.
+
+## Popup and platform behavior
+
+Opening the dropdown overlays neighboring UI: the option list is not a
+normal layout child, and controls below it keep their positions. The
+native renderer uses its existing context popup, which may open above
+instead of below when available space is limited. Web uses the browser's
+native HTML select picker. Browser popup appearance, preview/commit
+keyboard behavior and positioning are platform-controlled.
+`isOpen()` is exact for native popups and a best-effort query using the
+browser's `:open` selector on Web (false when unsupported).
+
+Item labels must be well-formed UTF-8 without embedded NULs. Web builds
+plain text options, not HTML markup. Programmatic changes preserve a
+still-valid index, otherwise clear it to -1; they never emit a change.

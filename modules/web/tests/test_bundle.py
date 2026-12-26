@@ -51,6 +51,12 @@ include = ["hidden/**"]
             self.assertIn(token, css)
         self.assertNotIn("app://main.css", result["scoped"])
 
+    def test_selection_type_selectors(self):
+        result = self.build("ComboBox, Select { color: red }")
+        css = result["css"]["app://main.css"]
+        for name in ("combobox", "select"):
+            self.assertIn('select:where([data-lb="' + name + '" i])', css)
+
     def test_toggle_type_selectors(self):
         result = self.build("CheckBox, RadioButton, Switch { color: red }")
         css = result["css"]["app://main.css"]

@@ -26,7 +26,7 @@ all target operating systems have been validated.
 | Widget | Native | Web |
 | --- | --- | --- |
 | [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes |
-| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Not yet |
+| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes |
 | [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes |
 | [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Not yet |
@@ -76,9 +76,10 @@ Imperative snippets assume `#include <ladybyte/ui.h>` and
   Click or press Enter or Space to open. Use Up, Down, Home, End or
   the wheel to highlight a choice, then click or press Enter to commit.
   Escape or focus loss cancels. With the list closed, navigation keys
-  select directly. The popup shows up to eight rows above or below the
+  select directly. The native popup shows up to eight rows above or below the
   control and needs room for at least one full row. It is painted within
-  the context and owns no additional platform window.
+  the context and owns no additional platform window. Web uses the browser's
+  real select popup. Neither backend pushes surrounding UI when it opens.
 
 ## Palette and calendar
 

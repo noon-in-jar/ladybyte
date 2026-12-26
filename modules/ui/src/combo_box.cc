@@ -8,25 +8,14 @@
 #include "layout.h"
 
 namespace ladybyte::ui {
-  void ComboBox::setItems(std::vector<std::string> items) {
-    if (items.size() > std::numeric_limits<int>::max()) {
-      throw std::length_error("Too many combo box items");
-    }
-    items_ = std::move(items);
-    if (selected_ >= static_cast<int>(items_.size())) {
-      selected_ = -1;
-    }
+  void ComboBox::itemsChanging(const std::vector<std::string>&, int) {
     floating_.setOpen(false);
     first_ = 0;
     labels_.clear();
     invalidateLayout();
   }
 
-  void ComboBox::setSelectedIndex(int index) {
-    if (index < -1 || index >= static_cast<int>(items_.size())) {
-      throw std::out_of_range("Invalid combo box index");
-    }
-    selected_ = index;
+  void ComboBox::selectionChanging(int index) {
     highlight(std::max(index, 0));
   }
 
@@ -40,9 +29,7 @@ namespace ladybyte::ui {
 
   void ComboBox::choose(int index) {
     floating_.dismiss(DismissReason::Selection);
-    bool changed = index != selected_;
-    setSelectedIndex(index);
-    if (changed) {
+    if (acceptUserIndex(index)) {
       events.publish(SelectionChanged(index));
     }
   }
@@ -51,7 +38,7 @@ namespace ladybyte::ui {
     auto font = style().font;
     labels_.clear();
     Size size{96, 18};
-    for (auto& item : items_) {
+    for (auto& item : items()) {
       auto& label = labels_.emplace_back(engine.layout(item, font));
       size.width = std::max(size.width, label.size.width + 24);
       size.height = std::max(size.height, label.size.height);
@@ -75,7 +62,7 @@ namespace ladybyte::ui {
     auto view = context_->viewport();
     float below = std::max(0.f, view.height - r.y - r.height);
     float above = std::max(0.f, r.y);
-    int count = static_cast<int>(items_.size());
+    int count = static_cast<int>(items().size());
     int limit = std::min(8, count);
     rows_ = static_cast<int>(std::min(float(limit), std::max(above, below) / rowHeight_));
     floating_.sizeRows(r, rows_ * rowHeight_);
@@ -93,7 +80,7 @@ namespace ladybyte::ui {
       invalidatePaint();
       return false;
     }
-    if (items_.empty()) {
+    if (items().empty()) {
       return false;
     }
     if (e.action == Action::KeyDown) {
@@ -110,12 +97,12 @@ namespace ladybyte::ui {
           choose(highlight_);
         } else if (rows_) {
           floating_.setOpen(true);
-          highlight(std::max(selected_, 0));
+          highlight(std::max(selectedIndex(), 0));
         }
         return true;
       }
-      int index = isOpen() ? highlight_ : selected_;
-      int last = static_cast<int>(items_.size()) - 1;
+      int index = isOpen() ? highlight_ : selectedIndex();
+      int last = static_cast<int>(items().size()) - 1;
       if (e.key == detail::home) {
         index = 0;
       } else if (e.key == detail::end) {
@@ -135,7 +122,7 @@ namespace ladybyte::ui {
       return true;
     }
     if (isOpen() && e.action == Action::Wheel && e.delta.y != 0) {
-      int last = static_cast<int>(items_.size()) - 1;
+      int last = static_cast<int>(items().size()) - 1;
       highlight(std::clamp(highlight_ + (e.delta.y > 0 ? 1 : -1), 0, last));
       return true;
     }
@@ -152,7 +139,7 @@ namespace ladybyte::ui {
     }
     if (e.action == Action::Up && state().hovered && bounds_.contains(e.position)) {
       floating_.setOpen(!isOpen() && rows_ > 0);
-      highlight(std::max(selected_, 0));
+      highlight(std::max(selectedIndex(), 0));
       return true;
     }
     return e.action == Action::Down;
@@ -168,8 +155,8 @@ namespace ladybyte::ui {
     for (int i = 0; i < 5; ++i) {
       c.drawRect({x - 5 + i, y + (isOpen() ? 2 - i : i - 2), 10.f - 2 * i, 1}, {color});
     }
-    if (selected_ >= 0 && selected_ < static_cast<int>(labels_.size())) {
-      auto& label = labels_[selected_];
+    if (selectedIndex() >= 0 && selectedIndex() < static_cast<int>(labels_.size())) {
+      auto& label = labels_[selectedIndex()];
       c.clipRect({r.x, r.y, detail::inner(r.width, 16), r.height});
       c.drawText(label, {r.x, y - label.size.height / 2}, color);
     }

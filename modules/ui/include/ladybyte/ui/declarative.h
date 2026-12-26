@@ -518,21 +518,21 @@ namespace ladybyte::ui::declarative {
       Builder&& items(std::vector<std::string> labels) &&
         requires std::derived_from<T, ui::ComboBox>
       {
-        return configureFirst<&T::setItems>(std::move(labels), std::vector<std::string>{});
+        return configureFirst<&ui::detail::SelectionModel::setItems>(std::move(labels), std::vector<std::string>{});
       }
 
       /// Select an item or clear selection with -1.
       Builder&& selectedIndex(int index) &&
         requires std::derived_from<T, ui::ComboBox>
       {
-        return std::move(*this).template property<&T::setSelectedIndex>(index, -1);
+        return std::move(*this).template property<&ui::detail::SelectionModel::setSelectedIndex>(index, -1);
       }
 
       /// Bind the selected index. The model must provide a valid index or -1.
       Builder&& bindSelectedIndex(State<int> index) &&
         requires std::derived_from<T, ui::ComboBox>
       {
-        return std::move(*this).template bind<&T::setSelectedIndex>(
+        return std::move(*this).template bind<&ui::detail::SelectionModel::setSelectedIndex>(
           [index] {
             return index.get();
           },

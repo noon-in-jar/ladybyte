@@ -93,6 +93,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/spin_box.h
     include/ladybyte/ui/separator.h
     include/ladybyte/ui/combo_box.h
+    include/ladybyte/ui/selection_model.h
     include/ladybyte/ui/date_picker.h
     include/ladybyte/ui/color_picker.h
     include/ladybyte/ui/picker.h
@@ -183,6 +184,14 @@ if(BUILD_TESTING)
             DEPENDS tests/toggle_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
         target_sources(ladybyte-ui-tests PRIVATE tests/toggle_form.cc "${toggle_form}")
         target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/toggle-form")
+        set(selection_form "${CMAKE_CURRENT_BINARY_DIR}/selection-form/selection_form.h")
+        add_custom_command(OUTPUT "${selection_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/selection-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/selection_form.lbxh"
+                --profile ladybyte -o "${selection_form}"
+            DEPENDS tests/selection_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/selection_form.cc "${selection_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/selection-form")
     endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

@@ -169,6 +169,45 @@ namespace ladybyte::ui {
     }
   }
 
+  ComboBox::ComboBox(Type type, std::vector<std::string> items) : Element(type) {
+    setItems(std::move(items));
+  }
+
+  bool ComboBox::isOpen() const { return handle_ && web_detail::selectOpen(handle_); }
+
+  void ComboBox::itemsChanging(const std::vector<std::string>& next, int selected) {
+    if (!handle_) return;
+    apply(handle_, "optionsBegin");
+    for (auto& label : next) apply(handle_, "option", label);
+    apply(handle_, "optionsCommit", {}, selected);
+    projectedHandle_ = handle_;
+  }
+
+  void ComboBox::selectionChanging(int index) {
+    if (handle_) apply(handle_, "selectedIndex", {}, index);
+  }
+
+  void ComboBox::configureLayout() {
+    // Don't recreate options on CSS/box changes: preserve focus and popup.
+    if (projectedHandle_ != handle_) itemsChanging(items(), selectedIndex());
+  }
+
+  void ComboBox::receiveSelection(double value) {
+    if (!effectivelyEnabled() || !std::isfinite(value) || std::trunc(value) != value
+      || value < 0 || value >= static_cast<double>(items().size())) {
+      selectionChanging(selectedIndex());
+      return;
+    }
+    if (acceptUserIndex(static_cast<int>(value))) events.publish(SelectionChanged(selectedIndex()));
+  }
+
+  bool web_detail_dispatch_selection(Element& element, double value) {
+    auto* choice = dynamic_cast<ComboBox*>(&element);
+    if (!choice) return false;
+    choice->receiveSelection(value);
+    return true;
+  }
+
   void Image::uriChanging(const std::string& value) {
     if (!handle_) return;
     if (!value.empty() && !web_detail::hasImage(value))
@@ -483,6 +522,7 @@ namespace ladybyte::ui {
       if (it == liveWidgets.end()) return;
       if (event >= 1 && event <= 3) web_detail_dispatch_range(*it->second, event, value);
       else if (event == 4 || event == 5) web_detail_dispatch_text(*it->second, event);
+      else if (event == 6) web_detail_dispatch_selection(*it->second, value);
       else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
         else web_detail_dispatch_toggle(*it->second);

@@ -4,6 +4,7 @@
 #include <ladybyte/ui/range_model.h>
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/toggle_model.h>
+#include <ladybyte/ui/selection_model.h>
 
 #include <optional>
 
@@ -129,6 +130,30 @@ namespace ladybyte::ui {
       void parentChanged() override;
       void groupChanged() override;
       void excludePeers() override;
+  };
+
+  /// Browser-backed single-choice dropdown, using the common selection model.
+  class ComboBox : public Element, public detail::SelectionModel {
+    public:
+      using ChangeEvent = SelectionChanged;
+      explicit ComboBox(std::vector<std::string> items = {})
+        : ComboBox(Type::ComboBox, std::move(items)) {}
+      bool isOpen() const;
+    protected:
+      ComboBox(Type, std::vector<std::string>);
+      void configureLayout() override;
+    private:
+      friend bool web_detail_dispatch_selection(Element&, double);
+      void receiveSelection(double);
+      void itemsChanging(const std::vector<std::string>&, int) override;
+      void selectionChanging(int) override;
+      int projectedHandle_{};
+  };
+
+  class Select final : public ComboBox {
+    public:
+      explicit Select(std::vector<std::string> items = {})
+        : ComboBox(Type::Select, std::move(items)) {}
   };
 
   /// An exported image resource rendered by the browser.

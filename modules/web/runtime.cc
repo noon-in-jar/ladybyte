@@ -37,6 +37,10 @@ namespace ladybyte::ui::web_detail {
       return Module.dom.interactive(id) ? 1 : 0;
     });
 
+    EM_JS(int, lb_select_open, (int id), {
+      return Module.dom.selectOpen(id) ? 1 : 0;
+    });
+
     EM_JS(int, lb_has_image, (const char* uri), {
       return Module.dom.hasImage(UTF8ToString(uri)) ? 1 : 0;
     });
@@ -78,6 +82,8 @@ namespace ladybyte::ui::web_detail {
         case Type::CheckBox: return 10;
         case Type::RadioButton: return 11;
         case Type::Switch: return 12;
+        case Type::ComboBox: return 13;
+        case Type::Select: return 14;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }
@@ -94,6 +100,7 @@ namespace ladybyte::ui::web_detail {
     lb_dom_send(id, "remove", "", 0);
   }
   bool interactive(int id) { return lb_interactive(id); }
+  bool selectOpen(int id) { return lb_select_open(id); }
   bool hasImage(const std::string& uri) { return lb_has_image(uri.c_str()); }
   std::string readDomText(int id) {
     const int size = lb_text_length(id);
@@ -128,10 +135,12 @@ namespace ladybyte::ui::declarative {
         ui::TextInput* textControl{};
         ui::RangeControl* rangeControl{};
         ui::Toggle* toggle{};
-        core::EventConnection clicked, textChanged, submitted, checkedChanged;
+        ui::ComboBox* choice{};
+        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
         std::optional<bool> lastChecked;
+        std::optional<int> lastSelection;
 
         Node(Description value, detail::Branch* parent)
           : branch{parent},
@@ -147,6 +156,8 @@ namespace ladybyte::ui::declarative {
               case Type::Button: widget = std::make_unique<ui::Button>(""); break;
               case Type::CheckBox: widget = std::make_unique<ui::CheckBox>(); break;
               case Type::RadioButton: widget = std::make_unique<ui::RadioButton>(); break;
+              case Type::ComboBox: widget = std::make_unique<ui::ComboBox>(); break;
+              case Type::Select: widget = std::make_unique<ui::Select>(); break;
               case Type::Switch: widget = std::make_unique<ui::Switch>(); break;
               case Type::Image: widget = std::make_unique<ui::Image>(); break;
               case Type::TextArea: widget = std::make_unique<ui::TextArea>(); break;
@@ -162,6 +173,12 @@ namespace ladybyte::ui::declarative {
             textControl = dynamic_cast<ui::TextInput*>(widget.get());
             rangeControl = dynamic_cast<ui::RangeControl*>(widget.get());
             toggle = dynamic_cast<ui::Toggle*>(widget.get());
+            choice = dynamic_cast<ui::ComboBox*>(widget.get());
+            if (choice) {
+              selectionChanged = choice->events.subscribe<SelectionChanged>([this](const SelectionChanged& e) {
+                for (auto& callback : spec.selectionChanges) callback(e);
+              });
+            }
             if (toggle) {
               checkedChanged = toggle->events.subscribe<CheckedChanged>([this](const CheckedChanged& e) {
                 for (auto& callback : spec.checkedChanges) callback(e);
@@ -252,6 +269,18 @@ namespace ladybyte::ui::declarative {
             } else if (lastChecked) {
               toggle->setChecked(false);
               lastChecked.reset();
+            }
+          }
+          if (choice) {
+            if (d.readSelection) {
+              const auto index = d.readSelection();
+              if (!lastSelection || index != *lastSelection) {
+                choice->setSelectedIndex(index);
+                lastSelection = index;
+              }
+            } else if (lastSelection) {
+              choice->setSelectedIndex(-1);
+              lastSelection.reset();
             }
           }
           if (textControl && d.readStringValue) {
@@ -349,6 +378,7 @@ namespace ladybyte::ui::declarative {
             // Match native configureFirst: group membership is selected before
             // evaluating checked bindings, even on a retained radio.
             if (id && changed) {
+              if (choice && choice->items() != spec.choices) choice->setItems(spec.choices);
               if (auto* radio = dynamic_cast<ui::RadioButton*>(widget.get())) {
                 if (!previous || previous->radioGroup != spec.radioGroup)
                   radio->setGroup(spec.radioGroup);

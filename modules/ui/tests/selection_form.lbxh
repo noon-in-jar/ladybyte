@@ -1,0 +1,27 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+struct SelectionForm {
+  ladybyte::ui::declarative::State<int> selected{1}, changes{0}, selectedOther{-1};
+  ladybyte::ui::declarative::State<bool> reduced{false}, enabled{true}, wide{false};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    auto choices = reduced.get() ? std::vector<std::string>{"Mic"}
+      : std::vector<std::string>{"Mic", "音楽 🎵", "<img src=x>"};
+    return <Panel id="selection_root" css="gap:8px">
+      <ComboBox id="selection_combo" items={choices} bind:selectedIndex={selected}
+        bind:enabled={enabled} css={wide.get() ? "width:240px" : "width:160px"}
+        onChange={[this](const ladybyte::ui::SelectionChanged& event) {
+          selected.set(event.index); changes.set(changes.get()+1);
+        }}/>
+      <Label id="selection_below">Below dropdown</Label>
+      <Select id="selection_other" items={std::vector<std::string>{"Mono", "Stereo"}}
+        bind:selectedIndex={selectedOther}
+        onChange={[this](const ladybyte::ui::SelectionChanged& event) {
+          selectedOther.set(event.index);
+        }}/>
+      <Label id="selection_changes" bind:text={changes}/>
+    </Panel>;
+  }
+};
