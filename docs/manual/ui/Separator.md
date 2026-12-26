@@ -1,7 +1,7 @@
 # Separator
 
 [Separator](api:ui::Separator) draws a passive one-unit rule. It is
-available on Native and Web. A horizontal rule separates rows in a vertical
+available on SDL native, Web and UIKit. A horizontal rule separates rows in a vertical
 panel; a vertical rule separates children of a toolbar.
 
 ## Imperative C++
@@ -34,3 +34,6 @@ In LBX a direct child of `Menu` produces the menu separator instead;
 a layout separator defaults to horizontal elsewhere. See [MenuBar](MenuBar.md).
 Separators have no value or input events and never take keyboard focus.
 Web exposes the separator role and its orientation; CSS colors the central rule.
+UIKit projects a passive one-point UIView using the system separator color.
+Its dimensions respect the shared Box constraints; CSS is not applied on
+UIKit and actual device layout remains unverified.

@@ -371,11 +371,12 @@ as Web, rather than a separate one-shot description renderer. The native
 desktop and Android implementations share the same public UI contracts.
 
 The UIKit adapter implements Element, Panel, Toolbar, Label, Button, Image,
-CheckBox, RadioButton, Switch, TextInput and TextArea,
+CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar,
+SpinBox and Separator,
 including programmatic child insertion/removal/reordering, panel direction
 and spacing, IDs, visibility, enabled ancestry, click events, image fitting,
 boolean bindings, sibling-local radio grouping, UTF-8 text bindings and
-validation, and public `app://`/`builtin://`
+validation, numeric ranges and events, and public `app://`/`builtin://`
 resources. Toggle programmatic setters are silent; a native button or switch
 action routes through the shared CheckedChanged event. UIKit uses
 point-based Auto Layout and the safe area; native accessibility labels and identifiers are projected.
@@ -404,6 +405,9 @@ namespace project_MyApp {
     auto& input = panel.createElement<TextInput>();
     input.setPlaceholder("Username");
     input.setMaxLength(30);
+    auto& progress = panel.createElement<ProgressBar>();
+    progress.setRange(0, 100);
+    progress.setValue(0);
   }
 }
 ```
@@ -423,6 +427,7 @@ namespace project_MyApp {
       <Toolbar><Button>Play</Button><CheckBox checked>Remember</CheckBox></Toolbar>
       <Switch checked>Power</Switch>
       <TextInput placeholder="Username" maxLength={30}/>
+      <ProgressBar value={0}/>
     </Panel>);
   }
 }
@@ -430,7 +435,7 @@ namespace project_MyApp {
 
 The shared stage uses one active imperative or declarative root; defer
 structural mutations until an event callback returns. Reactive updates flush
-after UIKit button, switch or editor actions or explicit `Context::update()`. Host
+after UIKit button, switch, editor or numeric actions or explicit `Context::update()`. Host
 startup, rendering and app resources remain backend-specific. CSS styling, advanced
 layout behavior, scrolling, additional UIKit controls, localization, signed
 device deployment and IPA packaging remain separate work.
@@ -448,14 +453,18 @@ python3 tools/test_ios_host.py
 ```
 
 Those tests exercise the common C++ logic, including toolbar and toggle
-state, radio exclusivity, text validation/bindings, retained handles, and
+state, radio exclusivity, text validation/bindings, numeric projection,
+range edits, retained handles, and
 event guards, with a test projection, not UIKit.
 An actual Xcode build and simulator or device test is still required for this
 UIKit slice. For the editor smoke test, verify Return submission, a rejected
 validator/length edit preserving the old value and selection, paste and
 multiline LF normalization, an IME commit emitting exactly once, secure
 copy/cut, read-only selection, disabled focus, wrapping/scrolling, hardware
-Tab and Ctrl/Command+Return, and VoiceOver labels.
+Tab and Ctrl/Command+Return, and VoiceOver labels. For numeric controls,
+check step snapping, a distinct final slider commit, zero/minimum and
+maximum progress fills, SpinBox decimal rejection, clamp/relative steps,
+and horizontal/vertical separator layout.
 
 ### Builds and packages
 

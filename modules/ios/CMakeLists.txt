@@ -16,7 +16,7 @@ generate_export_header(ios-events EXPORT_MACRO_NAME LB_CORE_API
 target_include_directories(ios-events PUBLIC "${modules}/core/include" "${CMAKE_CURRENT_BINARY_DIR}")
 
 string(REPLACE "-" "_" namespace "${app}")
-add_library(ladybyte-ios STATIC bridge.mm uikit_editor.mm
+add_library(ladybyte-ios STATIC bridge.mm uikit_editor.mm uikit_numeric.mm
     "${modules}/ui/portable/imperative.cc"
     "${modules}/ui/portable/declarative.cc")
 add_library(ladybyte::ui ALIAS ladybyte-ios)

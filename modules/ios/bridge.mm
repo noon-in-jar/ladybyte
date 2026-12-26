@@ -1,5 +1,6 @@
 #import "uikit_host.h"
 #import "uikit_editor.h"
+#import "uikit_numeric.h"
 #include "../ui/portable/bridge.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
@@ -18,6 +19,7 @@ namespace ladybyte::ui::portable_detail {
         UIView* content;
         UIControl* control = nil;
         LBUIKitEditor* editor = nil;
+        LBUIKitNumber* numeric = nil;
         UILabel* switchLabel = nil;
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
@@ -65,6 +67,7 @@ namespace ladybyte::ui::portable_detail {
 
     UIView* accessibilityView(View& v) {
       if (v.editor) return v.editor.controlView;
+      if (v.numeric) return v.numeric.controlView;
       return v.control ? v.control : v.content;
     }
 
@@ -80,7 +83,11 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void reset() {
-      for (auto& [id, v] : views) { [v->editor disconnect]; detach(*v); }
+      for (auto& [id, v] : views) {
+        [v->editor disconnect];
+        [v->numeric disconnect];
+        detach(*v);
+      }
       views.clear();
       [errorView removeFromSuperview];
       errorView = nil;
@@ -111,16 +118,18 @@ namespace ladybyte::ui::portable_detail {
     void updateEnabled() {
       for (auto& [id, v] : views) {
         const bool active = enabled(*v);
-        v->container.userInteractionEnabled = active;
+        v->container.userInteractionEnabled = active && v->type != Type::Separator && v->type != Type::ProgressBar;
         if (v->control) v->control.enabled = active;
         if (v->editor) [v->editor setEnabled:active && visible(*v)];
+        if (v->numeric) [v->numeric setEnabled:active && visible(*v)];
       }
     }
 
     void updateAccessibility(View& v) {
-      const auto& fallback = v.editor ? v.placeholder : (v.type == Type::Switch ? v.text : v.alt);
+      const auto& fallback = v.editor ? v.placeholder : (v.type == Type::Switch || v.numeric ? v.text : v.alt);
       const auto& name = v.accessible.empty() ? fallback : v.accessible;
-      accessibilityView(v).accessibilityLabel = name.empty() ? nil : stringValue(name);
+      accessibilityView(v).accessibilityLabel = name.empty()
+        ? (v.type == Type::SpinBox ? @"Value" : nil) : stringValue(name);
       if (v.type == Type::Image)
         v.content.isAccessibilityElement = !name.empty();
     }
@@ -218,6 +227,12 @@ namespace ladybyte::ui::portable_detail {
         add([content.widthAnchor constraintGreaterThanOrEqualToConstant:120], UILayoutPriorityDefaultLow);
       if (v.type == Type::TextArea)
         add([content.heightAnchor constraintGreaterThanOrEqualToConstant:96], UILayoutPriorityDefaultLow);
+      if (v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::SpinBox)
+        add([content.widthAnchor constraintGreaterThanOrEqualToConstant:100], UILayoutPriorityDefaultLow);
+      if (v.type == Type::Separator) {
+        auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
+        add([thickness constraintEqualToConstant:1], UILayoutPriorityDefaultHigh);
+      }
       sizes(content.widthAnchor, v.box.limits.min.width, v.box.limits.max.width);
       sizes(content.heightAnchor, v.box.limits.min.height, v.box.limits.max.height);
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
@@ -367,6 +382,18 @@ namespace ladybyte::ui::portable_detail {
         declarative::update();
       }];
       v->content = v->editor.view;
+    } else if (type == Type::Slider || type == Type::ProgressBar || type == Type::SpinBox) {
+      v->numeric = [[LBUIKitNumber alloc] initWithType:type action:^(int event, double value) {
+        handleEvent(id, event, value);
+        declarative::update();
+      }];
+      v->content = v->numeric.view;
+    } else if (type == Type::Separator) {
+      v->content = [[UIView alloc] init];
+      v->content.backgroundColor = UIColor.separatorColor;
+      v->content.userInteractionEnabled = NO;
+      v->content.isAccessibilityElement = NO;
+      v->orientation = Orientation::Horizontal;
     } else if (type == Type::Image) {
       UIImageView* image = [[UIImageView alloc] init];
       image.clipsToBounds = YES;
@@ -393,6 +420,7 @@ namespace ladybyte::ui::portable_detail {
       auto found = views.find(id);
       if (found != views.end()) {
         [found->second->editor disconnect];
+        [found->second->numeric disconnect];
         detach(*found->second);
         views.erase(found);
       }
@@ -456,6 +484,7 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op == "text") {
       if (v.type == Type::Label) ((UILabel*)v.content).text = stringValue(data);
+      else if (v.numeric) { v.text = data; updateAccessibility(v); }
       else if (v.type == Type::Switch) {
         v.text = data;
         v.switchLabel.text = stringValue(data);
@@ -505,6 +534,13 @@ namespace ladybyte::ui::portable_detail {
         ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       for (auto& [childId, child] : views) if (child->parent == id) layout(*child);
     } else if (op == "spacing" && isPanel(v.type)) ((UIStackView*)v.content).spacing = dimension(number);
+    else if (op == "separatorAxis" && v.type == Type::Separator) {
+      const auto orientation = static_cast<Orientation>(static_cast<int>(number));
+      if (orientation != Orientation::Horizontal && orientation != Orientation::Vertical)
+        throw std::invalid_argument("Invalid separator orientation");
+      if (v.orientation != orientation) { v.orientation = orientation; layout(v); }
+    } else if (v.numeric && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore"))
+      [v.numeric apply:op number:number];
     else if (v.editor && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
         || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
         || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {

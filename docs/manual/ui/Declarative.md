@@ -5,7 +5,8 @@ header describes a retained widget tree. Native uses the existing
 [Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web
 and UIKit share a portable retained widget implementation and the same
 reactive State API. UIKit implements Panel, Toolbar, Label, Button, Image,
-CheckBox, RadioButton, Switch, TextInput and TextArea. UIKit CSS and device
+CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar,
+SpinBox and Separator. UIKit CSS and device
 validation remain pending.
 Work on the UI thread. A component needs no window or renderer.
 

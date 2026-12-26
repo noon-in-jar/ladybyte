@@ -47,7 +47,12 @@ selection state. TextInput and TextArea use native UITextField/UITextView
 editors and the same portable C++ value, validator, grapheme length limit
 and event dispatch as Web. Marked text remains provisional; successful
 committed edits synchronize the projection, rejected edits restore its
-snapshot. UIKit CSS and device validation are still pending.
+snapshot. Numeric widgets share the C++ range model: UIKit uses a
+normalized UISlider, a determinate UIProgressView, and a native numeric
+text field with step buttons. Slider input and commit dispatch follows
+the portable event policy; SpinBox edits commit finite decimals and
+relative steps. Separator uses a passive system-colored rule. UIKit CSS
+and device validation are still pending.
 Each target compiles shared application sources for its own architecture;
 source-level contracts do not imply a shared binary ABI.
 

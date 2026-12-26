@@ -2,7 +2,7 @@
 
 [SpinBox](api:ui::SpinBox) is a cross-platform numeric stepper with decrement and
 increment buttons. It uses the same range model as [Slider](Slider.md).
-Available in both native and Web UI, through the same C++ and LBX APIs.
+Available in SDL native, Web and UIKit UI, through the same C++ and LBX APIs.
 
 ## Imperative C++
 
@@ -43,3 +43,13 @@ normal browser text editing (including selection and clipboard). When a
 Web draft is being edited, Left/Right and Home/End move the caret;
 otherwise they step or select limits. Browser text editing does not
 commit until Enter. Invalid decimal drafts are discarded.
+
+UIKit uses a UITextField and native minus/plus buttons. Its locale-independent
+decimal grammar and relative steps follow the shared model; Return commits,
+focus loss and Escape discard drafts, and programmatic setters are silent.
+The keyboard requests numbers and punctuation to permit minus and Return.
+Hardware Up/Down request steps, Home/End request bounds when no draft
+is present, and Left/Right keep native caret movement. Display uses the SDL precision (12 significant digits); the exact
+double is retained until a different valid draft is committed. A device
+language's decimal separator is not translated in this slice. UIKit CSS,
+hardware keys, keyboard behavior and accessibility need device verification.

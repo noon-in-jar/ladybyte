@@ -5,6 +5,8 @@
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
+#include "range_form.h"
+#include "../../../ios/numeric_projection.h"
 
 #include <algorithm>
 #include <iostream>
@@ -54,7 +56,8 @@ namespace ladybyte::ui::portable_detail {
     if (type != Type::Element && type != Type::Panel && type != Type::Label
         && type != Type::Button && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
-        && type != Type::TextInput && type != Type::TextArea)
+        && type != Type::TextInput && type != Type::TextArea
+        && type != Type::Slider && type != Type::ProgressBar && type != Type::SpinBox && type != Type::Separator)
       throw std::invalid_argument("Unsupported test UIKit widget");
     const int id = ++serial;
     views.emplace(id, View{type});
@@ -416,6 +419,142 @@ namespace {
     CHECK(form.submissions.get() == 1);
   }
 
+  void numericProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    const Range range{-10,90,5};
+    CHECK(fraction(range, -10) == 0 && fraction(range, 90) == 1 && fraction(range, 40) == 0.5);
+    CHECK(fraction(range, -100) == 0 && fraction(range, 200) == 1);
+    CHECK(sliderValue(range, 0) == -10 && sliderValue(range, 1) == 90);
+    CHECK(sliderValue(range, 0.274) == 15 && sliderValue(range, 0.276) == 20);
+    CHECK(sliderValue(Range{0,10,3}, 1) == 9);
+    CHECK(sliderValue(Range{0,0.3,0.1}, 1) == 0.3);
+    CHECK(sliderValue(Range{0,1,2}, 1) == 0);
+    CHECK(sliderValue(Range{-1e200,1e200,5e199}, 0.75) == 5e199);
+    CHECK(!sliderValue(Range{1,1,1}, 0.5) && !sliderValue(range, std::numeric_limits<double>::quiet_NaN()));
+    CHECK(!sliderValue(Range{0,1,std::numeric_limits<double>::denorm_min()}, 0.5));
+    SliderGesture drag;
+    const auto first = drag.event(range, -10, 0.25f, false);
+    CHECK(first && first->code == 1 && first->value == 15);
+    CHECK(!drag.event(range, 15, 0.26f, false));
+    const auto moved = drag.event(range, 15, 0.5f, false);
+    CHECK(moved && moved->code == 1 && moved->value == 40);
+    const auto commit = drag.event(range, 40, 0.5f, true);
+    CHECK(commit && commit->code == 3 && commit->value == 40);
+    CHECK(!drag.event(range, 40, 0.5f, true));
+    const auto discrete = drag.event(range, 40, 0.75f, true);
+    CHECK(discrete && discrete->code == 2 && discrete->value == 65);
+    const auto pending = drag.event(range, 65, 0.9f, false);
+    CHECK(pending && pending->code == 1);
+    drag.reset();
+    CHECK(!drag.event(range, pending->value, 0.9f, true));
+    CHECK(parseDecimal("3.3") == 3.3 && parseDecimal("-.5") == -0.5);
+    CHECK(parseDecimal("1.") == 1.0 && parseDecimal("-0.0") == 0.0);
+    for (auto invalid : {"", "-", ".", "-.", "3e2", "+2", " 1", "1 ", "2,5", "1..2", "nan", "inf"})
+      CHECK(!parseDecimal(invalid));
+    CHECK(!parseDecimal(std::string(400, '9')));
+    CHECK(!parseDecimal("0." + std::string(400, '0') + "1"));
+    CHECK(displayNumber(3.3) == "3.3");
+  }
+
+  void imperativeRanges() {
+    Context context;
+    auto& toolbar = context.createElement<Toolbar>();
+    auto& slider = toolbar.createElement<Slider>();
+    slider.setId("slider");
+    slider.setRange(-10,90,5);
+    auto& progress = toolbar.createElement<ProgressBar>();
+    progress.setId("progress");
+    progress.setRange(slider.range());
+    auto& spin = toolbar.createElement<SpinBox>();
+    spin.setId("spin");
+    spin.setRange(-10,10,0.5);
+    auto& sep = toolbar.createElement<Separator>(Orientation::Vertical);
+    sep.setId("separator");
+    const auto sid = named("slider"), pid = named("progress"), spid = named("spin"), sepId = named("separator");
+    CHECK(views.at(sid).numbers.at("min") == -10 && views.at(sid).numbers.at("max") == 90);
+    CHECK(views.at(pid).numbers.at("max") == 100);
+    progress.setValue(-10);
+    CHECK(views.at(pid).numbers.at("value") == 0);
+    CHECK(views.at(sepId).numbers.at("separatorAxis") == int(Orientation::Vertical));
+    sep.setOrientation(Orientation::Horizontal);
+    CHECK(views.at(sepId).numbers.at("separatorAxis") == int(Orientation::Horizontal));
+    int sliderEvents = 0, spinEvents = 0;
+    auto change = slider.events.subscribe<ValueChanged>([&](const auto& e) {
+      ++sliderEvents;
+      progress.setValue(e.value);
+    });
+    auto spinChange = spin.events.subscribe<ValueChanged>([&](const auto&) { ++spinEvents; });
+    slider.setValue(92);
+    CHECK(slider.value() == 90 && sliderEvents == 0);
+    CHECK(throws([&] { slider.setRange(2,2); }));
+    portable_detail::handleEvent(sid, 1, 25);
+    portable_detail::handleEvent(sid, 3, 25);
+    CHECK(slider.value() == 25 && sliderEvents == 1 && views.at(pid).numbers.at("value") == 35);
+    portable_detail::handleEvent(sid, 2, 28); // off-grid user input is rejected
+    CHECK(slider.value() == 25 && sliderEvents == 1);
+    spin.setValue(2.5);
+    CHECK(spinEvents == 0);
+    portable_detail::handleEvent(spid, 7, 3.3);
+    CHECK(spin.value() == 3.3 && spinEvents == 1);
+    portable_detail::handleEvent(spid, 8, 1);
+    CHECK(spin.value() == 3.8 && spinEvents == 2);
+    portable_detail::handleEvent(spid, 9, -1);
+    CHECK(spin.value() == -10 && spinEvents == 3);
+    portable_detail::handleEvent(spid, 8, -1);
+    CHECK(spinEvents == 3);
+    portable_detail::handleEvent(spid, 7, 100);
+    CHECK(spin.value() == 10 && spinEvents == 4);
+    toolbar.setEnabled(false);
+    portable_detail::handleEvent(spid, 8, -1);
+    portable_detail::handleEvent(sid, 2, 30);
+    CHECK(spinEvents == 4 && sliderEvents == 1);
+  }
+
+  void declarativeRanges() {
+    Context context;
+    RangeForm form;
+    declarative::mount<RangeForm>(context, form);
+    const int slider = named("range_level"), progress = named("range_progress"), spin = named("range_spin");
+    CHECK(views.at(slider).numbers.at("value") == 35 && views.at(progress).numbers.at("value") == 25);
+    CHECK(views.at(named("range_zero")).numbers.at("value") == 0);
+    CHECK(views.at(named("range_min")).numbers.at("value") == 0);
+    auto activate = [&](int id, int event, double value) {
+      portable_detail::handleEvent(id, event, value);
+      context.update();
+    };
+    activate(slider, 1, 40);
+    activate(slider, 3, 40);
+    CHECK(form.level.get() == 40 && form.edits.get() == 1 && views.at(progress).numbers.at("value") == 30);
+    form.level.set(65);
+    context.update();
+    CHECK(named("range_level") == slider && views.at(slider).numbers.at("value") == 65 && form.edits.get() == 1);
+    activate(spin, 7, 3.3);
+    activate(spin, 8, 1);
+    CHECK(form.quantity.get() == 3.8 && form.spinEdits.get() == 2);
+    form.spinEnabled.set(false);
+    form.enabled.set(false);
+    context.update();
+    activate(spin, 8, -1);
+    activate(slider, 2, 70);
+    CHECK(form.spinEdits.get() == 2 && form.edits.get() == 1);
+    form.includeSlider.set(false);
+    context.update();
+    CHECK(!views.contains(slider));
+    activate(slider, 2, 70);
+    CHECK(form.edits.get() == 1);
+    declarative::unmount(context);
+    using namespace ladybyte::ui::declarative;
+    int input = 0, commits = 0;
+    setContent(context, declarative::Slider().id("live").range({0, 100, 5})
+      .onInput([&](const ValueChanged&) { ++input; })
+      .onChange([&](const ValueChanged&) { ++commits; }));
+    const int live = named("live");
+    activate(live, 1, 20);
+    activate(live, 1, 25);
+    activate(live, 3, 25);
+    CHECK(input == 2 && commits == 1);
+  }
+
   void failuresAndImages() {
     Context context;
     using namespace ladybyte::ui::declarative;
@@ -424,7 +563,7 @@ namespace {
     CHECK(views.at(named("cover")).strings.at("alt") == "Cover");
     setContent(context, declarative::Image().source("app://missing.png"));
     CHECK(views.empty() && error.find("Unknown image") != std::string::npos);
-    setContent(context, declarative::Slider());
+    setContent(context, declarative::ComboBox());
     CHECK(views.empty() && error.find("Unsupported") != std::string::npos);
     auto& button = context.createElement<ladybyte::ui::Button>("Still works");
     button.setId("recovered");
@@ -442,9 +581,12 @@ int main() try {
   declarativeToggles();
   imperativeText();
   declarativeText();
+  numericProjection();
+  imperativeRanges();
+  declarativeRanges();
   failuresAndImages();
   CHECK(views.empty());
-  std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text and error recovery passed\n";
+  std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls and error recovery passed\n";
 } catch (const std::exception& e) {
   std::cerr << e.what() << '\n';
   return 1;

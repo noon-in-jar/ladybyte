@@ -20,12 +20,13 @@ def exercise(cli, root):
     run("add", "--platform", "ios")
     # Compile a keyed, reactive LBX tree and the same imperative widgets.
     fixtures = Path(__file__).resolve().parents[1] / "modules/ui/tests"
-    for fixture in ("basic_form.lbxh", "toggle_form.lbxh", "text_form.lbxh"):
+    for fixture in ("basic_form.lbxh", "toggle_form.lbxh", "text_form.lbxh", "range_form.lbxh"):
         shutil.copyfile(fixtures / fixture, root / "ui" / fixture)
     (root / "ui/App.lbx").write_text('''#include "application.h"
 #include "basic_form.lbxh"
 #include "toggle_form.lbxh"
 #include "text_form.lbxh"
+#include "range_form.lbxh"
 #include <ladybyte/ui.h>
 #include <cstdlib>
 
@@ -48,11 +49,20 @@ namespace project_NativeProbe {
       auto& notes = panel.createElement<TextArea>();
       notes.setWrap(true);
       notes.setValue("Notes");
+      auto& slider = panel.createElement<Slider>();
+      slider.setRange(-10,90,5);
+      slider.setValue(25);
+      auto& progress = panel.createElement<ProgressBar>();
+      progress.setRange(-10,90);
+      progress.setValue(-10);
+      panel.createElement<Separator>();
+      panel.createElement<SpinBox>().setRange(-10,10,0.5);
       panel.createElement<Image>().setSource("app://images/background.png");
     } else {
       using namespace ladybyte::ui::declarative;
       setContent(context, <Panel><Toolbar><Button>Play</Button><CheckBox>Remember</CheckBox></Toolbar>
         <Component<BasicForm> /><Component<ToggleForm> /><Component<TextForm> />
+        <Component<RangeForm> />
         <Image source="app://images/background.png" alt="Cover" /></Panel>);
     }
   }
@@ -96,6 +106,7 @@ namespace project_NativeProbe {
     (root / "ui/basic_form.lbxh").unlink()
     (root / "ui/toggle_form.lbxh").unlink()
     (root / "ui/text_form.lbxh").unlink()
+    (root / "ui/range_form.lbxh").unlink()
     (root / "ui/components/Badge.lbxh").unlink()
     (root / "ui/imperative.cpp").write_text('''#include "application.h"
 #include <ladybyte/ui.h>
@@ -118,6 +129,14 @@ namespace project_NativeProbe {
     notes.setAcceptTab(true);
     notes.setAcceptEnter(false);
     notes.setValue("Notes");
+    auto& slider = panel.createElement<Slider>();
+    slider.setRange(-10,90,5);
+    slider.setValue(25);
+    auto& progress = panel.createElement<ProgressBar>();
+    progress.setRange(-10,90);
+    progress.setValue(-10);
+    panel.createElement<Separator>();
+    panel.createElement<SpinBox>().setRange(-10,10,0.5);
     panel.createElement<Image>().setSource("builtin://icons/mark.png");
   }
 }
