@@ -1,5 +1,7 @@
 #pragma once
 #include <ladybyte/ui/menu/menu_item.h>
+#include <ladybyte/ui/detail/row_text.h>
+#include <ladybyte/ui/detail/virtual_rows.h>
 
 namespace ladybyte::ui {
   class MenuBar;
@@ -35,5 +37,13 @@ namespace ladybyte::ui {
       std::vector<std::unique_ptr<MenuItem>> items_;
       text::TextLayout title_;
       Rect tab_{}, popup_{};
+      detail::RowText text_;
+      detail::RowViewport viewport_;
+      float popupWidth_ = 120;
+      struct RowLayouts {
+          text::TextLayout title, hint;
+      };
+      mutable detail::RecycledRows<RowLayouts> rows_;
+
   };
 }  // namespace ladybyte::ui

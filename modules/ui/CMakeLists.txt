@@ -94,6 +94,8 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/separator.h
     include/ladybyte/ui/combo_box.h
     include/ladybyte/ui/selection_model.h
+    include/ladybyte/ui/detail/virtual_rows.h
+    include/ladybyte/ui/detail/row_text.h
     include/ladybyte/ui/date_picker.h
     include/ladybyte/ui/color_picker.h
     include/ladybyte/ui/picker.h
@@ -139,7 +141,7 @@ if(BUILD_TESTING)
     add_executable(ladybyte-ui-contract-test tests/contract.cc)
     target_link_libraries(ladybyte-ui-contract-test PRIVATE ladybyte::ui)
     add_test(NAME ui.contract COMMAND ladybyte-ui-contract-test)
-    add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc tests/imperative.cc)
+    add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc tests/imperative.cc tests/virtual_rows.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
     # Optional host compiler: compile the exact LBX fixture used by Web.
     set(LADYBYTE_TEST_LBXC "" CACHE FILEPATH "Native LBX compiler for shared UI regression tests")

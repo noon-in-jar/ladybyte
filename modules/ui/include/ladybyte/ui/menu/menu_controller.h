@@ -8,6 +8,7 @@ namespace ladybyte::ui {
 
     private:
       void close();
+      void truncate(std::size_t);
       bool pointer(MenuBar&, const Input&);
       MenuItem* shortcut(Menu&, const Input&) const;
       void invoke(MenuItem&);

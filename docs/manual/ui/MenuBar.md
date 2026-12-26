@@ -115,3 +115,16 @@ navigation is unavailable.
 Activation closes the popup and updates selection before listeners run
 synchronously on the UI thread. Defer tree removal and root replacement
 until input dispatch returns.
+
+### Large popup menus
+
+Native menu entries retain their original identity, callbacks and checked state.
+The popup is clipped to the available viewport and can be scrolled with the
+wheel. A prefix index handles variable row heights (including separators);
+only visible rows receive retained text layouts. Off-screen rows are not
+arranged individually or painted. Closed submenus are measured on demand.
+Exact initial sizing measures the labels once for each changed list or font.
+
+ComboBox/Select and MenuBar reuse the same internal row viewport and recycling
+mechanism. This is a foundation for future virtualized lists, trees and tables,
+not a new public list widget or a replacement for the browser's native picker.

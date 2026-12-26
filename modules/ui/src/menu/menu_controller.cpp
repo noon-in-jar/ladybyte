@@ -1,11 +1,20 @@
 #include <ladybyte/ui/menu/menu_bar.h>
+#include <ladybyte/ui/menu/menu_popup.h>
 
 namespace ladybyte::ui {
+  void MenuController::truncate(std::size_t count) {
+    while (open_.size() > count) {
+      open_.back()->rows_.clear();
+      open_.back()->viewport_.scrollTo(0);
+      open_.pop_back();
+    }
+  }
+
   void MenuController::close() {
     if (!open_.empty()) {
       open_.front()->bar_.floating_.setOpen(false);
     }
-    open_.clear();
+    truncate(0);
     tab_ = nullptr;
     hover_ = pressed_ = nullptr;
   }
@@ -46,24 +55,36 @@ namespace ladybyte::ui {
     // Deepest popup wins when a submenu flips over its parent.
     for (auto i = open_.size(); i > 0; --i) {
       auto& menu = *open_[i - 1];
-      if (!menu.popup_.contains(e.position)) {
-        continue;
+      if (!menu.popup_.contains(e.position)) continue;
+      if (e.action == Action::Wheel) {
+        if (e.delta.y == 0) return false;
+        truncate(i);
+        pressed_ = nullptr;
+        MenuPopup::scroll(menu, e.delta.y);
+        bar.invalidatePaint();
+        return true;
       }
-      for (auto& item : menu.items_) {
-        if (!item->row_.contains(e.position)) {
-          continue;
-        }
-        open_.resize(i);
-        if (item->enabled_) {
-          hover_ = item.get();
-          if (item->submenu_) {
-            open_.push_back(item->submenu_.get());
-          }
-        }
+      auto* item = MenuPopup::hit(menu, e.position);
+      if (!item || !item->enabled_) {
+        truncate(i);
         break;
+      }
+      hover_ = item;
+      if (item->submenu_) {
+        auto* child = item->submenu_.get();
+        if (open_.size() <= i || open_[i] != child) {
+          truncate(i);
+          bar.preparePopup(*child);
+          open_.push_back(child);
+        } else {
+          truncate(i + 1);
+        }
+      } else {
+        truncate(i);
       }
       break;
     }
+    if (e.action == Action::Wheel) return false;
     if (!bar.containsPopup(e.position) && bar.bounds().contains(e.position)) {
       for (auto& menu : bar.menus_) {
         if (!menu->tab_.contains(e.position)) {
@@ -71,9 +92,13 @@ namespace ladybyte::ui {
         }
         tab_ = menu.get();
         if (e.action == Action::Down && !open_.empty() && open_.front() == tab_) {
-          open_.clear();
+          truncate(0);
         } else if (e.action == Action::Down || !open_.empty()) {
-          open_ = {tab_};
+          if (open_.empty() || open_.front() != tab_) {
+            truncate(0);
+            bar.preparePopup(*tab_);
+            open_.push_back(tab_);
+          }
         }
         break;
       }

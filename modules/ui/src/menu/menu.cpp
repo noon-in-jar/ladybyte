@@ -14,6 +14,8 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Use addSubmenu");
     }
     items_.push_back(std::unique_ptr<MenuItem>(new MenuItem(*this, std::move(label), type)));
+    items_.back()->index_ = items_.size() - 1;
+    text_.invalidate();
     bar_.invalidateLayout();
     return *items_.back();
   }
@@ -23,6 +25,8 @@ namespace ladybyte::ui {
       std::unique_ptr<MenuItem>(new MenuItem(*this, std::move(label), MenuItemType::Submenu));
     item->submenu_.reset(new Menu(bar_, {}, item.get()));
     items_.push_back(std::move(item));
+    items_.back()->index_ = items_.size() - 1;
+    text_.invalidate();
     bar_.invalidateLayout();
     return *items_.back()->submenu_;
   }

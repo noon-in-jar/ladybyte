@@ -48,6 +48,9 @@ namespace ladybyte::ui {
       bool shortcut(const Input&) override;
       bool containsPopup(Vec2) const;
       void paintPopups(graphics::Canvas&) const;
+      void preparePopup(Menu&);
+      std::optional<text::TextLayoutEngine> engine_;
+      Size viewport_{};
       std::vector<std::unique_ptr<Menu>> menus_;
       MenuController controller_;
   };

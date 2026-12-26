@@ -18,6 +18,7 @@ namespace ladybyte::text {
       std::string family = "Sans";
       float size = 14;
       bool bold{}, italic{};
+      bool operator==(const FontDescriptor&) const = default;
   };
   /// Opaque process-local resolved face retained by glyph runs.
   struct FontFace;
@@ -59,6 +60,9 @@ namespace ladybyte::text {
   class LB_TEXT_API TextLayoutEngine {
     public:
       TextLayoutEngine();
+      /// Copies share the font map; its serial changes when available fonts change.
+      bool operator==(const TextLayoutEngine&) const = default;
+      unsigned fontMapSerial() const;
       /// Register a retained native font on the layout thread. Requires Pango 1.56.
       void registerFont(std::shared_ptr<const std::filesystem::path> file);
       /// Shape text and resolve fallback fonts.

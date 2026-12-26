@@ -52,3 +52,12 @@ browser's `:open` selector on Web (false when unsupported).
 Item labels must be well-formed UTF-8 without embedded NULs. Web builds
 plain text options, not HTML markup. Programmatic changes preserve a
 still-valid index, otherwise clear it to -1; they never emit a change.
+
+### Large lists on native platforms
+
+ComboBox and Select retain their logical item strings and selection, but recycle
+text layouts for the visible popup rows (up to eight), plus the selected label.
+The initial exact intrinsic size still measures every label; that size is cached
+until the items, font, or font map change. Scrolling and jumping do not rescan the
+list, and the popup remains an overlay. Web continues to use the browser's
+native HTML select picker.

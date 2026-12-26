@@ -41,3 +41,5 @@ The dropdown overlays other UI rather than pushing it down.
 Web uses a browser-managed HTML select picker, with a different
 Ladybyte CSS type selector from ComboBox. See [ComboBox](ComboBox.md)
 for popup placement and the limits of the Web open-state query.
+
+Native Select uses the same bounded visible-row recycling as [ComboBox](ComboBox.md#large-lists-on-native-platforms).

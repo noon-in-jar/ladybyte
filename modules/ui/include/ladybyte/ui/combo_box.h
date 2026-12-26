@@ -3,6 +3,8 @@
   #include <ladybyte/ui/detail/web_widgets.h>
 #else
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/detail/row_text.h>
+#include <ladybyte/ui/detail/virtual_rows.h>
 #include <ladybyte/ui/selection_model.h>
 #include <ladybyte/ui/popup.h>
 
@@ -50,8 +52,13 @@ namespace ladybyte::ui {
       void paintPopup(graphics::Canvas&) const;
       void itemsChanging(const std::vector<std::string>&, int) override;
       void selectionChanging(int) override;
-      std::vector<text::TextLayout> labels_;
-      int highlight_ = 0, first_ = 0, rows_ = 0;
+      detail::RowText text_;
+      Size measured_{};
+      detail::RowViewport viewport_;
+      mutable detail::RecycledRows<text::TextLayout> labels_;
+      mutable std::optional<text::TextLayout> selected_;
+      mutable int selectedLayout_ = -1;
+      int highlight_ = 0, rows_ = 0;
 
       float rowHeight_ = 0;
   };
