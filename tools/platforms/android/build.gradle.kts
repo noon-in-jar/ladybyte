@@ -1,12 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application") version "8.7.3"
+}
+
+val selectedNdk = file(providers.gradleProperty("ndkPath").get())
+val ndkProperties = Properties().apply {
+    selectedNdk.resolve("source.properties").inputStream().use { load(it) }
 }
 
 android {
     namespace = "@ID@"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
-    ndkPath = providers.gradleProperty("ndkPath").get()
+    ndkPath = selectedNdk.absolutePath
+    ndkVersion = ndkProperties.getProperty("Pkg.Revision")
     defaultConfig {
         applicationId = "@ID@"
         minSdk = 28
