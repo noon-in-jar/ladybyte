@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.22)
+project(@NAME@ LANGUAGES CXX)
+if(NOT ANDROID)
+    message(FATAL_ERROR "Use Gradle externalNativeBuild with the Android NDK")
+endif()
+message(FATAL_ERROR "Ladybyte needs an Android SDLActivity/JNI entry, target libraries and APK resource adapter for ${ANDROID_ABI} API ${CMAKE_SYSTEM_VERSION}")

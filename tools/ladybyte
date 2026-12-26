@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ladybyte source checkout project commands. Requires Python 3.11+."""
+"""Ladybyte project commands. Requires Python 3.11+."""
 import argparse
 import json
 import os
@@ -7,7 +7,10 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import shutil
 import sys
+import tempfile
+import zipfile
 import tomllib
 import zlib
 
@@ -23,48 +26,97 @@ def png(rgb):
             + chunk(b"IDAT", zlib.compress(bytes([0, *rgb]))) + chunk(b"IEND", b""))
 
 
-def generate(root, kind):
-    if not NAME.fullmatch(root.name):
+HOST = {"win32": "windows", "darwin": "mac", "linux": "linux"}[sys.platform]
+PLATFORMS = ("windows", "mac", "linux", "android", "ios", "web")
+FEATURES = ("i18n", "l10n")
+SDK = TOOLS.parent if (TOOLS.parent / "LadybyteConfig.cmake").exists() else None
+IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:[.][A-Za-z][A-Za-z0-9]*)+")
+
+
+def validate(items, choices):
+    seen = set()
+    for item in items:
+        if item not in choices or item in seen:
+            raise ValueError(f"Unknown, empty or duplicate value {item!r}. Choose from {', '.join(choices)}")
+        seen.add(item)
+    return items
+
+
+def safe_path(root, path):
+    path = path.absolute()
+    if not path.is_relative_to(root) or ".." in path.parts or path == root:
+        raise ValueError(f"Expected a project-local path: {path}")
+    for parent in (path, *path.parents):
+        if parent == root:
+            break
+        if parent.is_symlink() or (parent != path and parent.exists() and not parent.is_dir()):
+            raise ValueError(f"Unsafe path: {parent}")
+    return path
+
+
+def generate(root, kind, name, identifier, version):
+    display = root.name if name is None else name
+    name = display.replace(" ", "_")
+    if not display or display != display.strip() or name.lower() in {
+            "all", "clean", "install", "test", "package", "help", "edit_cache", "rebuild_cache",
+            "ladybyte", "lbxc", "lbpack", "lbpo"}:
+        raise ValueError("Invalid or reserved application name")
+    identifier = identifier if identifier is not None else "com.example." + ("app" if not name[0:1].isalpha() else "") + re.sub("[_-]", "", name).lower()
+    if not NAME.fullmatch(name) or not IDENTIFIER.fullmatch(identifier) or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
+        raise ValueError("Expected a target name, reverse-DNS ID and numeric x.y.z version")
+    if any(p.is_symlink() for p in (root, *root.parents)):
+        raise ValueError("Refusing to generate through a symlink")
+    target = name
+    if not NAME.fullmatch(root.name.replace(" ", "_")):
         raise ValueError("Expected a CMake project identifier")
     template = TOOLS / "project"
-    files = {".gitignore": b"/build/\n", "resources/images/background.png": png((241, 245, 253)),
+    files = {".gitignore": b"/build/\n/dist/\n/CMakeUserPresets.json\n", "resources/images/background.png": png((241, 245, 253)),
              "resources/icons/mark.png": png((206, 232, 247)),
-             "README.md": b"Run ladybyte build from this directory. For direct CMake set LADYBYTE_SOURCE_DIR to the engine checkout.\n"}
+             "README.md": b"Run ladybyte check and ladybyte build here. Outputs are under build/<platform>/<config>. For cmake --preset dev and cmake --build --preset dev set CMAKE_PREFIX_PATH to the SDK or LADYBYTE_SOURCE_DIR to a checkout.\n"}
     if kind == "application":
-        files["README.md"] += b"Use ladybyte run to launch. Configure Release for distribution.\n"
+        files["README.md"] += b"Use ladybyte run to launch. Use ladybyte add --platform web with Emscripten, then ladybyte run --platform web. Run ladybyte package --config Release for a ZIP under dist/.\n"
     for src in template.rglob("*"):
         if not src.is_file():
             continue
         name = src.relative_to(template).as_posix()
         if kind == "library" and name == "src/main.cpp":
             continue
-        text = src.read_text().replace("@TYPE@", kind).replace("@NAME@", root.name)
-        text = text.replace("@NAMESPACE@", "project_" + root.name.replace("-", "_"))
+        text = src.read_text().replace("@TYPE@", kind).replace("@NAME@", target)
+        text = text.replace("@DISPLAY@", display).replace("@ID@", identifier).replace("@VERSION@", version).replace("@HOST@", HOST)
+        text = text.replace("@NAMESPACE@", "project_" + target.replace("-", "_"))
         if kind == "library":
             text = text.replace('entry = "src/main.cpp"\n', '').replace("@CREATE@", "add_library")
         files[name] = text.replace("@CREATE@", "add_executable").encode()
+    folders = ("tests", "build", "ui/views", "resources/styles/views", "resources/fonts",
+               "resources/shaders", "resources/audio", "resources/locales", "locales/application")
+    for folder in folders:
+        dest = safe_path(root, root / folder)
+        if dest.exists() and not dest.is_dir():
+            raise FileExistsError(dest)
     for name in files:
-        dest = root / name
+        dest = safe_path(root, root / name)
         if dest.exists() or dest.is_symlink() or any(p.is_symlink() for p in dest.parents if p != root):
             raise FileExistsError(f"Refusing to overwrite or follow links: {dest}")
     for name, data in files.items():
-        dest = root / name
+        dest = safe_path(root, root / name)
         dest.parent.mkdir(parents=True, exist_ok=True)
         with dest.open("xb") as out:
             out.write(data)
-    for name in ("tests", "build", "ui/views", "resources/styles/views", "resources/fonts",
-                 "resources/shaders", "resources/audio", "resources/locales", "locales/application"):
+    for name in folders:
         (root / name).mkdir(parents=True, exist_ok=True)
 
 
 class ProjectManifest:
     """Validated build inputs. Native paths are absolute and anchored at the manifest."""
     def __init__(self, path):
+        if any(p.is_symlink() for p in (path, *path.absolute().parents)):
+            raise ValueError("Refusing linked manifest")
         self.root = path.resolve().parent
-        data = tomllib.loads(path.read_text())
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
         schema = {"project": "name id version type description", "paths": "source ui resources build generated",
                   "application": "target entry", "lbx": "entry include_paths", "resources": "config",
                   "styles": "global", "development": "loose_resources hot_reload"}
+        schema["platforms"] = schema["features"] = "enabled"
         schema["localization"] = "enabled source default-domain default-locale"
         schema["localization.extraction"] = "sources lbx"
         settings = data.get("localization", {})
@@ -77,9 +129,9 @@ class ProjectManifest:
                 raise ValueError(f"Invalid table [{section}]")
             for key, value in table.items():
                 expected = str
-                if section == "development" or key == "enabled":
+                if section == "development" or (section == "localization" and key == "enabled"):
                     expected = bool
-                elif section == "localization.extraction" or key in ("global", "include_paths"):
+                elif section in ("localization.extraction", "features", "platforms") or key in ("global", "include_paths"):
                     expected = list
                 if key not in schema[section].split() or not isinstance(value, expected):
                     raise ValueError(f"Invalid setting {section}.{key}")
@@ -88,6 +140,8 @@ class ProjectManifest:
                         raise ValueError(f"Invalid value for {section}.{key}")
         self.project = data["project"]
         self.name = self.project["name"]
+        if "id" in self.project and not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*(?:[.][a-zA-Z][a-zA-Z0-9_-]*)+", self.project["id"]):
+            raise ValueError("Invalid reverse-DNS project.id")
         self.kind = self.project.get("type", "application")
         if self.kind not in ("application", "library"):
             raise ValueError(f"Unsupported project type {self.kind}")
@@ -98,17 +152,32 @@ class ProjectManifest:
         paths = data.get("paths", {})
 
         def absolute(name):
-            return str((self.root / name).resolve())
+            if "$" in name:
+                raise ValueError(f"Unsupported path {name}")
+            path = self.root / name
+            return str(path if path == self.root else safe_path(self.root, path))
 
         self.default_locale = settings.get("default-locale", "en-US")
-        self.localized = settings.get("enabled", False)
-        self.locales = absolute(settings.get("source", "locales"))
+        for table in ("platforms", "features"):
+            if table in data and "enabled" not in data[table]:
+                raise ValueError(f"Missing {table}.enabled")
+        self.platforms = validate(data.get("platforms", {}).get("enabled", [HOST]), PLATFORMS)
+        legacy = settings.get("enabled", False)
+        self.features = validate(data.get("features", {}).get("enabled", list(FEATURES) if legacy else []), FEATURES)
+        self.localized = "l10n" in self.features
+        if self.localized and "i18n" not in self.features:
+            raise ValueError("l10n requires i18n")
+        if "enabled" in settings and legacy != self.localized:
+            raise ValueError("localization.enabled conflicts with features.enabled")
+        if not re.fullmatch("[a-zA-Z]+(-[a-zA-Z0-9]+)*", self.default_locale):
+            raise ValueError("Invalid default locale")
+        self.locales = str(safe_path(self.root, self.root / settings.get("source", "locales")))
         self.domain = settings.get("default-domain", "application")
         if not re.fullmatch("[a-zA-Z0-9_-]+", self.domain):
             raise ValueError("Invalid default domain")
         self.source = absolute(paths.get("source", "src"))
         self.ui = absolute(paths.get("ui", "ui"))
-        self.build = absolute(paths.get("build", "build"))
+        self.build = str(safe_path(self.root, self.root / paths.get("build", "build")))
         self.generated = paths.get("generated", "generated")
         if (Path(self.build) == self.root or Path(self.generated).is_absolute()
                 or ".." in Path(self.generated).parts or "$" in self.generated):
@@ -125,9 +194,14 @@ class ProjectManifest:
                 raise ValueError(f"Missing file {file}")
         if self.lbx and not self.lbx.endswith(".lbx"):
             raise ValueError("lbx.entry must be a .lbx translation unit")
-        resource = tomllib.loads(Path(self.config).read_text()).get("resources", {})
+        resource = tomllib.loads(Path(self.config).read_text(encoding="utf-8")).get("resources", {})
+        if not isinstance(resource, dict):
+            raise ValueError("Invalid [resources] configuration")
         base = Path(self.config).parent
-        roots = [str((base / r).resolve()) for r in resource.get("roots", [resource.get("root", "resources")])]
+        roots = resource.get("roots", [resource.get("root", "resources")])
+        if not isinstance(roots, list) or not all(isinstance(r, str) for r in roots):
+            raise ValueError("Expected resource directory names")
+        roots = [str((base / r).resolve()) for r in roots]
         if not roots:
             raise ValueError("resources.roots cannot be empty")
         self.resources = absolute(paths.get("resources", roots[0]))
@@ -144,55 +218,344 @@ class ProjectManifest:
             raise ValueError("hot_reload requires loose_resources")
 
 
+def replace_enabled(text, table, value):
+    """Edit one scalar or array only if tomllib confirms the exact semantic delta."""
+    expected = tomllib.loads(text)
+    encoded = json.dumps(value)
+    if table not in expected:
+        return text + f"\n[{table}]\nenabled = {encoded}\n"
+    expected[table]["enabled"] = value
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        key, sep, rest = line.partition("=")
+        offset += len(line)
+        if not sep or key.strip().strip("\"'") != "enabled":
+            continue
+        start = offset - len(rest.lstrip())
+        # Try complete TOML values, including multi-line arrays. Never
+        # accept an edit inside a comment, another table or a quoted string.
+        ends = [start + len(rest.split("#")[0].strip())]
+        if text[start:start+1] == "[":
+            ends = [i+1 for i in range(start, len(text)) if text[i] == "]"]
+        for end in ends:
+            # Values here are validated platform/feature names without '#'.
+            # Keep comments from multi-line lists inside the edited array.
+            replacement = encoded
+            if isinstance(value, list):
+                comments = [line[line.index("#"):] for line in text[start:end].splitlines() if "#" in line]
+                if comments:
+                    replacement = "[\n" + "\n".join(comments) + "\n" + encoded[1:]
+            candidate = text[:start] + replacement + text[end:]
+            try:
+                if tomllib.loads(candidate) == expected:
+                    return candidate
+            except tomllib.TOMLDecodeError:
+                pass
+    raise ValueError(f"Use an explicit [{table}] with an enabled assignment before editing")
+
+
+def manage(args, project):
+    path = args.manifest.absolute()
+    original = path.read_bytes()
+    text = original.decode()
+    data = tomllib.loads(text)
+    adding = args.command == "add"
+    files = {}
+    for table, choices in (("platforms", PLATFORMS), ("features", FEATURES)):
+        raw = getattr(args, table)
+        if not raw:
+            continue
+        items = validate([v.strip() for arg in raw for v in arg.split(",")], choices)
+        current = getattr(project, table)
+        updated = [v for v in current if adding or v not in items]
+        if adding:
+            updated.extend(v for v in items if v not in current)
+        if table == "features":
+            if "l10n" in updated and "i18n" not in updated:
+                if not adding:
+                    raise ValueError("Remove l10n together with i18n")
+                print("Enabling i18n because l10n requires it")
+                updated.insert(0, "i18n")
+            if "enabled" in data.get("localization", {}) and project.localized != ("l10n" in updated):
+                text = replace_enabled(text, "localization", "l10n" in updated)
+            if adding and "l10n" in items:
+                folder = safe_path(project.root, Path(project.locales) / project.domain)
+                po = safe_path(project.root, folder / (project.default_locale + ".po"))
+                if po.exists() and not po.is_file():
+                    raise FileExistsError(po)
+                if not po.exists() and not any(folder.glob("*.po")):
+                    files[po] = (TOOLS / "catalog.po").read_text().replace("@LOCALE@", project.default_locale)
+        else:
+            for platform in items:
+                folder = project.root / "platforms" / platform
+                if not adding:
+                    if folder.exists():
+                        print(f"Keeping inactive files in {folder}")
+                    continue
+                template = TOOLS / "platforms" / platform
+                for src in template.rglob("*"):
+                    if src.is_file():
+                        dest = safe_path(project.root, folder / src.relative_to(template))
+                        if dest.exists():
+                            if not dest.is_file():
+                                raise FileExistsError(dest)
+                            print(f"Keeping {dest}")
+                            continue
+                        identifier = project.project.get("id", "")
+                        if not IDENTIFIER.fullmatch(identifier):
+                            raise ValueError("Mobile scaffolds require a reverse-DNS project.id")
+                        files[dest] = src.read_text().replace("@ID@", identifier).replace("@NAME@", project.target)
+        if updated != current or table not in data:
+            text = replace_enabled(text, table, updated)
+    if text.encode() == original and not files:
+        print("Already configured")
+        return
+    tomllib.loads(text)
+    created = []
+    directories = []
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=project.root, delete=False) as out:
+            temp = Path(out.name)
+            out.write(text.encode())
+        shutil.copymode(path, temp)
+        ProjectManifest(temp)
+        for dest, content in files.items():
+            for parent in reversed(dest.parents):
+                if not parent.exists():
+                    parent.mkdir()
+                    directories.append(parent)
+            with dest.open("x", encoding="utf8") as out:
+                created.append(dest)
+                out.write(content)
+        if path.read_bytes() != original:
+            raise ValueError("Manifest changed during update")
+        temp.replace(path)
+    except BaseException:
+        for dest in reversed(created):
+            dest.unlink()
+        for directory in reversed(directories):
+            directory.rmdir()
+        raise
+    finally:
+        if temp:
+            temp.unlink(missing_ok=True)
+
+
+def package(project, platform, config, build, binary):
+    dest = safe_path(project.root, project.root / "dist" / platform / config)
+    dest.mkdir(parents=True, exist_ok=True)
+    archive = safe_path(project.root, dest / (project.target + ".zip"))
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
+        stage = Path(tmp) / "stage"
+        if platform == "web":
+            site = build / "site"
+            assets = json.loads((site / "resources.json").read_text())["assets"]
+            for name in ["index.html", "dom.js", "resources.json", "app.js", "app.wasm", *set(assets.values())]:
+                source = safe_path(site, site / name)
+                output = stage / name
+                output.parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(source, output)
+        else:
+            subprocess.run(["cmake", "--install", build, "--config", config, "--prefix", stage], check=True)
+            if not (stage / "bin" / binary).is_file():
+                raise ValueError("Application missing from install tree")
+        temp = Path(tmp) / "app.zip"
+        with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED) as out:
+            for file in sorted(stage.rglob("*")):
+                if file.is_symlink() or file.name == "loose.index" or file.suffix in (".index", ".cpp", ".lbx", ".toml"):
+                    raise ValueError(f"Unexpected private package file {file}")
+                if file.is_file():
+                    out.write(file, file.relative_to(stage))
+        temp.replace(archive)
+    print(archive)
+
+
+def emscripten_toolchain():
+    relative = Path("cmake/Modules/Platform/Emscripten.cmake")
+    explicit = os.getenv("EMSCRIPTEN_TOOLCHAIN_FILE")
+    sdk = os.getenv("EMSDK")
+    if explicit:
+        path = Path(explicit)
+    elif sdk:
+        path = Path(sdk) / "upstream/emscripten" / relative
+    else:
+        compiler = shutil.which("emcc")
+        if compiler:
+            path = Path(compiler).resolve().parent / relative
+            if path.is_file():
+                return path
+        # Distribution wrappers may live outside the Emscripten tree.
+        config = shutil.which("em-config")
+        if config:
+            result = subprocess.run([config, "EMSCRIPTEN_ROOT"], text=True, capture_output=True)
+            path = Path(result.stdout.strip()) / relative
+            if result.returncode == 0 and path.is_absolute() and path.is_file():
+                return path
+        raise ValueError("Activate Emscripten with emsdk_env, put emcc on PATH or set EMSCRIPTEN_TOOLCHAIN_FILE")
+    if not path.is_absolute() or not path.is_file():
+        raise ValueError(f"Invalid Emscripten toolchain: {path}. Check EMSCRIPTEN_TOOLCHAIN_FILE and EMSDK")
+    return path
+
+
+def configure(project, platform, config, build, manifest, toolchain):
+    if platform == "android":
+        sdk = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or "/missing")
+        ndk = Path(os.getenv("ANDROID_NDK_HOME", sdk / "ndk"))
+        missing = []
+        if not (sdk / "platforms/android-35/android.jar").is_file():
+            missing.append("ANDROID_HOME with API 35")
+        if not (ndk / "build/cmake/android.toolchain.cmake").is_file() and not any(
+                ndk.glob("*/build/cmake/android.toolchain.cmake")):
+            missing.append("Android NDK")
+        if not shutil.which("javac"):
+            missing.append("JDK 17")
+        if not shutil.which("gradle"):
+            missing.append("Gradle")
+        details = f" Missing prerequisites: {', '.join(missing)}" if missing else ""
+        raise ValueError("Android lacks an SDLActivity/JNI host and APK asset adapter." + details)
+    if platform == "ios":
+        raise ValueError("iOS requires macOS and Xcode. Ladybyte lacks a UIKit lifecycle and bundle resource adapter")
+    if platform not in (HOST, "web"):
+        raise ValueError(f"Build {platform} on a matching host with its native SDK")
+    options = []
+    if manifest.name != "ladybyte.toml":
+        options.append(f"-DLADYBYTE_MANIFEST:FILEPATH={manifest.absolute()}")
+    else:
+        options.append("-ULADYBYTE_MANIFEST")
+    source = os.getenv("LADYBYTE_SOURCE_DIR")
+    if os.getenv("CMAKE_TOOLCHAIN_FILE") and platform != "web":
+        raise ValueError("Native builds require the host toolchain. Unset CMAKE_TOOLCHAIN_FILE")
+    if source or not SDK:
+        options.append(f"-DLADYBYTE_SOURCE_DIR={source or TOOLS.parent}")
+    else:
+        options += ["-DLADYBYTE_SOURCE_DIR=", f"-DLadybyte_DIR={os.getenv('Ladybyte_DIR', SDK)}"]
+    if platform == "web":
+        if project.features or project.kind != "application":
+            raise ValueError("Web requires an application without native i18n/l10n")
+        options += ["-DLADYBYTE_WEB=ON", f"-DCMAKE_TOOLCHAIN_FILE={toolchain}"]
+    for name in ("LBX_HOST_COMPILER", "LADYBYTE_LBX_SOURCE_DIR", "LADYBYTE_TEST_BROWSER"):
+        if name in os.environ:
+            options.append(f"-D{name}={os.environ[name]}")
+    for feature in FEATURES if (source or not SDK) and platform != "web" else ():
+        value = "ON" if feature in project.features else "OFF"
+        options.append(f"-DLADYBYTE_BUILD_{feature.upper()}={value}")
+        if feature == "l10n" and project.localized:
+            options.append(f"-DLADYBYTE_BUILD_L10N_TOOLS={value}")
+    subprocess.run(["cmake", "-S", project.root, "-B", build, "-G", "Ninja",
+                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON", f"-DCMAKE_BUILD_TYPE={config}", *options], check=True)
+
+
 def main():
     if sys.argv[1:2] == ["l10n"]:
         import localization
         return localization.main(sys.argv[2:])
-    parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices="new init configure build run check clean manifest".split())
-    parser.add_argument("name", nargs="?")
-    parser.add_argument("--template", choices=["application", "library"], default="application")
-    parser.add_argument("--manifest", type=Path, default=Path("ladybyte.toml"))
-    parser.add_argument("--config", choices=["Debug", "Release"], default="Debug")
+    parser = argparse.ArgumentParser(prog="ladybyte", description="Create and build Ladybyte projects")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("l10n", help="Extract, validate and compile translations")
+    for cmd in ("create", "new", "init"):
+        sub = commands.add_parser(cmd, help="Initialize this folder" if cmd == "init" else "Create a new project directory")
+        if cmd != "init":
+            sub.add_argument("directory", type=Path)
+        sub.add_argument("--name", help="Application name and target identifier")
+        sub.add_argument("--id", help="Reverse-DNS application ID")
+        sub.add_argument("--version", default="0.1.0")
+        sub.add_argument("--template", choices=["application", "library"], default="application")
+    descriptions = {
+        "manifest": "Validate project files and print JSON",
+        "add": "Enable platforms or features using commas or spaces",
+        "remove": "Disable platforms or features and retain files",
+        "configure": "Generate Ninja rules and compile_commands.json",
+        "build": "Configure and build the selected target",
+        "check": "Build the check target and run registered tests",
+        "clean": "Clean the selected build with CMake",
+        "run": "Build and launch locally or serve the Web site on loopback",
+        "package": "Stage an application ZIP under dist (default Release)",
+    }
+    for cmd, description in descriptions.items():
+        sub = commands.add_parser(cmd, help=description, description=description)
+        sub.add_argument("--manifest", type=Path, default=Path("ladybyte.toml"))
+        if cmd in ("add", "remove"):
+            sub.add_argument("--platforms", "--platform", action="extend", nargs="+", help=", ".join(PLATFORMS))
+            sub.add_argument("--features", action="extend", nargs="+", help=", ".join(FEATURES))
+        elif cmd != "manifest":
+            group = sub.add_mutually_exclusive_group()
+            group.add_argument("--platform", choices=PLATFORMS, default=HOST)
+            group.add_argument("--web", action="store_true", help="Alias for --platform web")
+            sub.add_argument("--config", choices=["Debug", "Release"], default="Release" if cmd == "package" else "Debug")
+            if cmd == "run":
+                sub.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
     cmd = args.command
-    if args.name and cmd != "new":
-        parser.error("only new takes a project directory")
-    if cmd == "new":
-        if not args.name:
-            parser.error("new requires a directory")
-        root = Path(args.name).absolute()
-        if root.exists():
+    if cmd in ("new", "create", "init"):
+        root = Path.cwd() if cmd == "init" else args.directory.absolute()
+        if cmd != "init" and root.exists():
             raise FileExistsError(root)
-        generate(root, args.template)
-        return
-    if cmd == "init":
-        generate(Path.cwd(), args.template)
-        return
+        return generate(root, args.template, args.name, args.id, args.version)
     project = ProjectManifest(args.manifest)
     if cmd == "manifest":
         print(json.dumps(vars(project), default=str))
         return
-    if cmd == "run" and project.kind != "application":
-        parser.error("run requires an application")
-    build = project.build
-    if cmd != "clean":
-        source = os.environ.get("LADYBYTE_SOURCE_DIR", TOOLS.parent)
-        options = ["-DLADYBYTE_BUILD_L10N=ON", "-DLADYBYTE_BUILD_L10N_TOOLS=ON"] if project.localized else []
-        subprocess.run(["cmake", "-S", project.root, "-B", build, "-G", "Ninja",
-                        *options,
-                        f"-DLADYBYTE_SOURCE_DIR={source}", f"-DCMAKE_BUILD_TYPE={args.config}"], check=True)
+    if cmd in ("add", "remove"):
+        if not args.platforms and not args.features:
+            parser.error("Provide --platforms or --features")
+        return manage(args, project)
+    if cmd in ("run", "package") and project.kind != "application":
+        parser.error(f"{cmd} requires an application")
+    platform = "web" if args.web else args.platform
+    if platform not in project.platforms:
+        parser.error(f"Enable {platform} with ladybyte add --platform {platform}")
+    build = safe_path(project.root, Path(project.build) / platform / args.config)
+    cache = safe_path(project.root, build / "CMakeCache.txt")
+    for folder in ("resources", "site", "site/assets", "locales", project.generated):
+        safe_path(project.root, build / folder)
+    toolchain = os.getenv("CMAKE_TOOLCHAIN_FILE", "")
+    if platform == "web" and cmd != "clean":
+        toolchain = emscripten_toolchain()
+    if cache.exists():
+        entries = cache.read_text().splitlines()
+        if f"CMAKE_HOME_DIRECTORY:INTERNAL={project.root.as_posix()}" not in entries:
+            raise ValueError("Refusing to use an unrelated build")
+        if cmd != "clean":
+            configured = next((line.split("=", 1)[1] for line in entries if line.startswith("CMAKE_TOOLCHAIN_FILE:")), "")
+            if (bool(configured) != bool(toolchain) or
+                    (configured and Path(configured).resolve() != Path(toolchain).resolve())):
+                raise ValueError("Toolchain changed. Select a fresh paths.build directory")
+    if cmd == "clean":
+        if not cache.is_file():
+            return
+    else:
+        configure(project, platform, args.config, build, args.manifest, toolchain)
     if cmd == "configure":
+        print(build)
         return
     target = {"clean": "clean", "check": project.target + "-check"}.get(cmd, project.target)
-    subprocess.run(["cmake", "--build", build, "--target", target], check=True)
+    subprocess.run(["cmake", "--build", build, "--config", args.config, "--target", target], check=True)
+    binary = project.target + (".exe" if os.name == "nt" else "")
+    if cmd == "check" and (build / "CTestTestfile.cmake").exists():
+        subprocess.run(["ctest", "--test-dir", build, "-C", args.config, "--output-on-failure"], check=True)
+    if cmd == "package":
+        return package(project, platform, args.config, build, binary)
     if cmd == "run":
-        subprocess.run([Path(build) / (target + (".exe" if os.name == "nt" else ""))], check=True)
+        if platform == "web":
+            from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+            from functools import partial
+            SimpleHTTPRequestHandler.extensions_map[".wasm"] = "application/wasm"
+            handler = partial(SimpleHTTPRequestHandler, directory=build / "site")
+            with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
+                print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+                server.serve_forever()
+        else:
+            subprocess.run([build / binary], cwd=build, check=True)
+    elif cmd != "clean":
+        print(build / ("site" if platform == "web" else binary) if project.kind == "application" else build)
 
 
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        sys.exit(130)
     except (OSError, KeyError, ValueError, TypeError, IndexError, subprocess.CalledProcessError) as error:
         if sys.argv[1:2] == ["l10n"] and "--json" in sys.argv:
             print(json.dumps({"error": str(error)}))

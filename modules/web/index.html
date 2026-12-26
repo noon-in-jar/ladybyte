@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Ladybyte</title>
+<style>
+@layer ladybyte {
+  :where([data-lb]) { box-sizing:border-box }
+  :where([data-lb=Panel],[data-lb=Toolbar]) { display:flex }
+  :where([data-lb=Panel]) { flex-direction:column }
+  :where([data-expand]) { flex:1 }
+}
+[hidden] { display:none !important }
+</style>
+<main id="app"></main>
+<p role="status">Loading…</p>
+<script defer src="app.js"></script>
+<script defer src="dom.js"></script>
+</html>

@@ -1,0 +1,17 @@
+[project]
+name = "Counter"
+id = "org.ladybyte.counter"
+version = "0.1.0"
+
+[application]
+entry = "src/main.cc"
+
+[lbx]
+entry = "ui/App.lbx"
+include_paths = ["ui", "src"]
+
+[styles]
+global = ["app://base.css"]
+
+[platforms]
+enabled = ["windows", "mac", "linux", "web"]

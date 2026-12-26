@@ -50,6 +50,7 @@ endif()
 target_compile_features(ladybyte-text PUBLIC cxx_std_23)
 target_include_directories(ladybyte-text PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-text PUBLIC ladybyte::core PRIVATE ladybyte-pangocairo)
+target_link_libraries(ladybyte-text PUBLIC ladybyte::core
+    PRIVATE
+    $<BUILD_INTERFACE:ladybyte-pangocairo> $<INSTALL_INTERFACE:LadybyteDeps::pango>)

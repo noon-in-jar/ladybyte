@@ -1,0 +1,38 @@
+#include "Counter.lbxh"
+
+struct Example {
+  ladybyte::ui::declarative::State<bool> dark{false};
+  ladybyte::ui::declarative::State<double> level{40};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    auto items = std::array{1, 2, 3};
+    if (dark.get()) std::ranges::reverse(items);
+    auto slider = <Slider id="level" range={ladybyte::ui::Range{0, 100, 1}} bind:value={level}
+      onChange={[this](const ladybyte::ui::ValueChanged& e) { level.set(e.value); }} />;
+    auto progress = <ProgressBar bind:value={level} />;
+#ifdef __EMSCRIPTEN__
+    std::move(slider).accessibleName("Level");
+    std::move(progress).accessibleName("Current level");
+#endif
+    return <Panel id="example" class={dark.get() ? "dark" : "light"}>
+      <demo::Title caption={"Count & compare"} />
+      <Component<Counter> />
+      <Toolbar>
+        <Button id="theme" onClick={[this] { dark.set(!dark.get()); }}>Switch theme</Button>
+        <Label bind:visible={dark}>Night mode</Label>
+      </Toolbar>
+      {std::move(slider)}
+      {std::move(progress)}
+      <Panel class="items">
+        {ForEach(items, [](int item) {
+          return <Button key={item} id={"row" + std::to_string(item)}>{std::to_string(item)}</Button>;
+        })}
+      </Panel>
+    </Panel>;
+  }
+};
+
+ladybyte::ui::declarative::Description application() {
+  return ladybyte::ui::declarative::Component<Example>();
+}

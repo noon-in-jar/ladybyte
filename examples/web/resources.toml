@@ -1,0 +1,11 @@
+[resources]
+root = "resources"
+output = "build/resources"
+deterministic = true
+
+[defaults]
+mount = "app://"
+
+[[package]]
+name = "styles"
+include = ["**/*.css", "*.css"]

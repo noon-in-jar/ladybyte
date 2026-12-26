@@ -1,0 +1,8 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import runpy
+import sys
+
+tools = (Path(__file__).resolve().parent / "@sdk_relative@" / "tools").resolve()
+sys.path.insert(0, str(tools))
+runpy.run_path(str(tools / "ladybyte"), run_name="__main__")

@@ -4,6 +4,18 @@
 @style scoped "app://styles/components/badge.css";
 
 namespace @NAMESPACE@ {
+  struct Counter {
+    ladybyte::ui::declarative::State<int> count{0};
+
+    auto render() {
+      using namespace ladybyte::ui::declarative;
+      return <Panel>
+        <Label id="count" bind:text={count} />
+        <Button id="increment" onClick={[value = count] { value.set(value.get() + 1); }}>Add one</Button>
+      </Panel>;
+    }
+  };
+
   inline auto Badge() {
     using namespace ladybyte::ui::declarative;
     return <Label class="badge" text="Hello from Ladybyte" />;

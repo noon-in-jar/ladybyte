@@ -1,0 +1,49 @@
+include(CMakePackageConfigHelpers)
+set(sdk "${CMAKE_INSTALL_LIBDIR}/cmake/Ladybyte")
+set(notices "${CMAKE_INSTALL_DATADIR}/licenses/Ladybyte")
+install(FILES LICENSE DESTINATION "${notices}")
+install(TARGETS ladybyte EXPORT LadybyteTargets)
+foreach(module core resources animation css platform text drawing graphics ui application assets i18n l10n)
+    if(TARGET ladybyte-${module})
+        set_target_properties(ladybyte-${module} PROPERTIES EXPORT_NAME "${module}")
+        install(TARGETS ladybyte-${module} EXPORT LadybyteTargets
+            FILE_SET HEADERS DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+            INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+        install(DIRECTORY "modules/${module}/include/" "${CMAKE_CURRENT_BINARY_DIR}/modules/${module}/include/"
+            DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" OPTIONAL)
+    endif()
+endforeach()
+# Header-only GLM has no install rules when populated as a subproject.
+if(glm_SOURCE_DIR)
+    install(DIRECTORY "${glm_SOURCE_DIR}/glm" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        PATTERN "CMakeLists.txt" EXCLUDE)
+    install(FILES "${glm_SOURCE_DIR}/copying.txt" DESTINATION "${notices}/glm")
+    set(bundled_glm ON)
+endif()
+if(TARGET lbxc)
+    install(FILES "${LADYBYTE_LBX_SOURCE_DIR}/LICENSE" DESTINATION "${notices}/LBX")
+endif()
+install(EXPORT LadybyteTargets NAMESPACE ladybyte:: DESTINATION "${sdk}")
+configure_package_config_file(cmake/LadybyteConfig.cmake.in LadybyteConfig.cmake
+    INSTALL_DESTINATION "${sdk}" PATH_VARS CMAKE_INSTALL_INCLUDEDIR CMAKE_INSTALL_BINDIR)
+# Emscripten consumes only source files. Check native ABI in the config
+# after selecting the backend so a 64-bit host can target wasm32.
+write_basic_package_version_file(LadybyteConfigVersion.cmake COMPATIBILITY SameMinorVersion ARCH_INDEPENDENT)
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
+    "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfigVersion.cmake"
+    cmake/LadybyteProject.cmake cmake/CopyRuntimeDlls.cmake cmake/PangoDependency.cmake
+    cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/LibuvDependency.cmake
+    cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
+    DESTINATION "${sdk}")
+install(DIRECTORY modules/web DESTINATION "${sdk}/modules"
+    PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
+install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative")
+install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
+install(FILES tools/catalog.po tools/ladybyte tools/localization.py DESTINATION "${sdk}/tools")
+file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")
+configure_file(tools/launcher.in ladybyte @ONLY)
+install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/ladybyte" DESTINATION "${CMAKE_INSTALL_BINDIR}")
+if(WIN32)
+    install(FILES tools/ladybyte.cmd DESTINATION "${CMAKE_INSTALL_BINDIR}")
+endif()

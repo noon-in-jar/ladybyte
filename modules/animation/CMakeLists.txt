@@ -44,7 +44,6 @@ endif()
 target_compile_features(ladybyte-animation PUBLIC cxx_std_23)
 target_include_directories(ladybyte-animation PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
 )
 
 if(BUILD_TESTING)

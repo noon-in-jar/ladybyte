@@ -11,9 +11,34 @@ All contributions are expected to follow the
 
 ## Project tools
 
-Use `tools/ladybyte new MyApplication` with Python 3.11+ to generate a CMake project. See the [project manual](docs/manual/application/Projects.md) and [styled LBX recipe](docs/cookbook/Projects.md).
+Install the native CMake SDK with Python 3.11+, CMake 4, Ninja, a
+C++23 toolchain and the dependencies below. For generated applications
+clone [LBX](https://github.com/noon-in-jar/lbx) beside Ladybyte first.
+
+```sh
+cmake -S . -B build/sdk -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/SDKs/Ladybyte" -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build build/sdk --config Release
+cmake --install build/sdk --config Release
+export PATH="$HOME/SDKs/Ladybyte/bin:$PATH"
+ladybyte create my-application --name MyApp
+cd my-application
+ladybyte check
+ladybyte package --config Release
+```
+
+See the [project manual](docs/manual/application/Projects.md) for Windows
+PowerShell, Linux and macOS instructions, optional localization and target
+limitations. See the [styled LBX recipe](docs/cookbook/Projects.md) and
+[Web guide](docs/manual/application/Web.md) for the shared Counter.
 
 ## Linking Ladybyte
+
+Set CMAKE_PREFIX_PATH to the installed prefix in a CMake 4 project.
+
+```cmake
+find_package(Ladybyte CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE ladybyte::ladybyte)
+```
 
 With Ladybyte checked out in `external/ladybyte`, link all modules through
 a single CMake target.
@@ -64,6 +89,13 @@ If using `PATH`, add the printed ICU `bin64` directory as well.
 See the [desktop example](modules/application/examples/desktop.cc).
 
 ## Testing
+
+Run `python tools/test_management.py` for CLI editing tests. Run
+`python tools/test_sdk.py build/sdk` on a Release build with LBX to
+exercise installation, relocation, plain consumers and generated apps.
+Add `--l10n` with localization and host tools built, and `--web` with
+an activated Emscripten SDK.
+
 
 When included via `add_subdirectory` or FetchContent, Ladybyte skips its
 tests and leaves the parent project's `BUILD_TESTING` setting unchanged.

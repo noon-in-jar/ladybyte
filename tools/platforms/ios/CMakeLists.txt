@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 4.0)
+project(@NAME@ LANGUAGES CXX OBJCXX)
+set(CMAKE_XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "@ID@")
+set(CMAKE_XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE YES)
+if(NOT IOS)
+    message(FATAL_ERROR "Use the simulator or device preset with Xcode on macOS")
+endif()
+message(FATAL_ERROR "Ladybyte needs a UIKit lifecycle entry, target libraries and an iOS bundle resource adapter for ${CMAKE_OSX_SYSROOT}")

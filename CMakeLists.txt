@@ -1,6 +1,17 @@
 cmake_minimum_required(VERSION 4.0)
 
-project(Ladybyte LANGUAGES C CXX)
+project(Ladybyte VERSION 0.1.0 LANGUAGES C CXX)
+include(GNUInstallDirs)
+
+option(LADYBYTE_WEB "Build the DOM backend with Emscripten" OFF)
+if(LADYBYTE_WEB)
+    if(NOT EMSCRIPTEN)
+        message(FATAL_ERROR "LADYBYTE_WEB requires the Emscripten CMake toolchain (use emcmake cmake)")
+    endif()
+    include(cmake/LadybyteProject.cmake)
+    add_subdirectory(modules/web)
+    return()
+endif()
 
 # Apple platform and localization backends use Objective-C++ sources. Enable
 # the language at the framework root so its compiler rules are visible to
@@ -101,12 +112,16 @@ option(LADYBYTE_BUILD_L10N "Build translation support (includes i18n)" OFF)
 if(LADYBYTE_BUILD_I18N OR LADYBYTE_BUILD_L10N)
     include(cmake/ICUDependency.cmake)
     add_subdirectory(modules/i18n)
-    target_link_libraries(ladybyte INTERFACE ladybyte::i18n)
+    target_link_libraries(ladybyte INTERFACE $<BUILD_INTERFACE:ladybyte::i18n>)
 endif()
 if(LADYBYTE_BUILD_L10N)
     add_subdirectory(modules/l10n)
-    target_link_libraries(ladybyte INTERFACE ladybyte::l10n)
+    target_link_libraries(ladybyte INTERFACE $<BUILD_INTERFACE:ladybyte::l10n>)
 endif()
 if(LADYBYTE_BUILD_L10N AND PROJECT_IS_TOP_LEVEL)
     add_subdirectory(examples/localization)
+endif()
+
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
+    include(cmake/InstallSDK.cmake)
 endif()

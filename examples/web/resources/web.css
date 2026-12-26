@@ -1,0 +1,21 @@
+@import "layout.css";
+#example {
+  --accent: #2867a3;
+  max-width: 48rem;
+  margin: 4vh auto;
+  border: 2px solid var(--accent);
+  border-radius: 16px;
+  font: 16px system-ui;
+  transition: background-color 200ms;
+}
+#example.dark { --accent: #ffc765; }
+Button { cursor: pointer; border-radius: 6px; border: 1px solid var(--accent); }
+Toolbar { gap: 12px; align-items: center; }
+#count { font-size: 32px; }
+@keyframes enter { from { opacity: 0.6 } to { opacity: 1 } }
+@media (prefers-reduced-motion: no-preference) {
+  .title { animation: enter 250ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #example { transition: none; }
+}

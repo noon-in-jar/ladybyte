@@ -23,32 +23,7 @@ if(NOT TARGET ladybyte::ui)
     add_subdirectory(../ui "${CMAKE_CURRENT_BINARY_DIR}/ui")
 endif()
 
-find_package(libuv CONFIG QUIET)
-if(TARGET uv)
-    set(ladybyte_uv uv)
-elseif(TARGET uv_a)
-    set(ladybyte_uv uv_a)
-else()
-    find_package(PkgConfig QUIET)
-    if(PkgConfig_FOUND)
-        pkg_check_modules(LIBUV QUIET IMPORTED_TARGET libuv)
-    endif()
-    if(TARGET PkgConfig::LIBUV)
-        set(ladybyte_uv PkgConfig::LIBUV)
-    else()
-        include(FetchContent)
-        set(LIBUV_BUILD_TESTS OFF)
-        set(LIBUV_BUILD_BENCH OFF)
-        FetchContent_Declare(libuv
-            GIT_REPOSITORY https://github.com/libuv/libuv.git
-            GIT_TAG v1.51.0
-            GIT_SHALLOW TRUE
-            EXCLUDE_FROM_ALL)
-        FetchContent_MakeAvailable(libuv)
-        set(ladybyte_uv uv_a)
-    endif()
-endif()
-
+include(../../cmake/LibuvDependency.cmake)
 add_library(ladybyte-application src/application.cc src/event_loop.cc)
 add_library(ladybyte::application ALIAS ladybyte-application)
 
@@ -79,9 +54,11 @@ endif()
 target_compile_features(ladybyte-application PUBLIC cxx_std_23)
 target_include_directories(ladybyte-application PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-application PUBLIC ladybyte::graphics ladybyte::ui PRIVATE SDL3::SDL3 ${ladybyte_uv})
+target_link_libraries(ladybyte-application PUBLIC ladybyte::graphics ladybyte::ui
+    PRIVATE
+    $<BUILD_INTERFACE:SDL3::SDL3> $<INSTALL_INTERFACE:LadybyteDeps::sdl>
+    $<BUILD_INTERFACE:${ladybyte_uv}> $<INSTALL_INTERFACE:LadybyteDeps::uv>)
 
 if(PROJECT_IS_TOP_LEVEL OR CMAKE_SOURCE_DIR STREQUAL Ladybyte_SOURCE_DIR)
     add_executable(ladybyte-declarative examples/declarative.cc)

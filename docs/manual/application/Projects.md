@@ -1,45 +1,236 @@
 # Ladybyte projects
 
-Use the source checkout's `tools/ladybyte` with Python 3.11 or newer,
-CMake 4, Ninja and the [engine build prerequisites](../index.md).
-The framework currently provides a source-tree aggregate target.
-The separately installable LBX compiler alone cannot build a UI application.
+## Install the SDK
 
-Clone [LBX](https://github.com/noon-in-jar/lbx) beside Ladybyte as `../lbx`
-or set `LADYBYTE_LBX_SOURCE_DIR` in CMake to its checkout.
+Build the SDK on the machine that runs CMake, Python and the host tools.
+Use CMake 4+, Ninja, a C++23 toolchain, Git and Python 3.11+ (python3 on
+POSIX, python on Windows). Install SDL3 3.2+, PangoCairo 1.50+, Cairo,
+GLib/GObject, HarfBuzz and pkg-config or an equivalent development SDK.
+Use the x64 MSVC developer shell on Windows, Xcode Command Line Tools on
+macOS or GCC/Clang with matching standard library headers on Linux.
+Use a prefix writable by your account. The commands below start at the
+Ladybyte checkout with [LBX](https://github.com/noon-in-jar/lbx) 0.1.0
+(tested at `aef3184`) beside it. They include the host compiler.
 
-## Commands
-
-Put the checkout's `tools` directory on PATH. The CLI uses the checkout
-containing the script unless `LADYBYTE_SOURCE_DIR` names another checkout.
-Run these commands in a shell with a C++23 toolchain.
+Linux and macOS, in sh or bash:
 
 ```sh
-ladybyte new MyApplication --template application
-ladybyte new Widgets --template library
-cd MyApplication
+prefix="$HOME/SDKs/Ladybyte"
+cmake -S . -B build/sdk -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$prefix" -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build build/sdk --config Release
+cmake --install build/sdk --config Release
+export PATH="$prefix/bin:$PATH"
+export CMAKE_PREFIX_PATH="$prefix${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
+ladybyte --help
+```
+
+Windows, in Developer PowerShell:
+
+```powershell
+$prefix = "$HOME\SDKs\Ladybyte"
+cmake -S . -B build/sdk -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix" -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build build/sdk --config Release
+cmake --install build/sdk --config Release
+$env:PATH = "$prefix\bin;$env:PATH"
+$env:CMAKE_PREFIX_PATH = "$prefix;$env:CMAKE_PREFIX_PATH"
+ladybyte --help
+```
+
+These environment changes last for the shell session. Use
+`-DLADYBYTE_LBX_SOURCE_DIR=/path/to/lbx` for another checkout.
+The default build without `LADYBYTE_BUILD_LBX` installs the framework,
+CLI and lbpack. For LBX applications either enable LBX as above or run
+the following separately with the same prefix before building the app.
+
+```sh
+cmake -S ../lbx -B build/lbx -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build build/lbx --config Release
+cmake --install build/lbx --config Release --prefix "$prefix"
+```
+
+Use `cmake --install build/sdk --config Release --prefix "/path/to/stage"`
+to override the install prefix. Move the entire installation and update shell
+paths, then configure a fresh consumer tree. Keep GNUInstallDirs destinations
+relative. The default layout has commands in `bin`, headers in `include`,
+libraries under `lib`, CMake files, CLI modules, templates and the Web
+source payload under `lib/cmake/Ladybyte`, and notices under
+`share/licenses/Ladybyte`. The library directory may differ on your system.
+
+### Dependencies and ABI
+
+Use the default static Ladybyte libraries. Shared framework distribution
+is unverified. Keep OS, CPU, compiler ABI, CRT and dependency versions
+compatible. Use a matching Release configuration for plain MSVC consumers.
+Generated MSVC applications use the release CRT with a Release-only SDK.
+For a multi-configuration generator build and install each required
+configuration with matching `--config` arguments.
+
+Use installed SDL3 and GLM 1.0.3 CMake packages or the framework's
+FetchContent fallbacks. Installed native consumers require SDL3's CMake
+package. Header-only GLM fetched by Ladybyte is installed with its notice.
+The package rediscovers Threads, Pango and the C libraries. Missing
+FreeType, Zstandard and libuv can be fetched again (2.13.3, 1.5.7 and
+1.51.0). Preinstall their development packages for offline use. toml++ 3.4
+is needed only to build lbpack. MSVC x64 can fetch Gvsbuild for Pango and
+ICU4C 78.1 for localization. Put external runtime DLL directories on PATH
+for host tools. Keep dependency licenses with any redistribution.
+
+For ICU formatting add `-DLADYBYTE_BUILD_I18N=ON` to the framework
+configure command. For translation add `-DLADYBYTE_BUILD_L10N=ON
+-DLADYBYTE_BUILD_L10N_TOOLS=ON`. This includes i18n and builds lbpo.
+Provide ICU 73+, gettext tools (including msgfmt) and libgettextpo
+development files. Use ICU_ROOT for a nonstandard installation.
+The Linux catalog backend uses Intl when available.
+
+## Plain CMake
+
+No CLI, Python, LBX or manifest is required for this native consumer.
+
+```cmake
+cmake_minimum_required(VERSION 4.0)
+project(MyApp LANGUAGES CXX)
+find_package(Ladybyte CONFIG REQUIRED)
+add_executable(MyApp main.cpp)
+target_link_libraries(MyApp PRIVATE ladybyte::ladybyte)
+```
+
+```cpp
+#include <ladybyte/core/events/event_bus.h>
+
+int main() {
+    ladybyte::core::EventBus events;
+    events.dispatch();
+}
+```
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$prefix"
+cmake --build build --config Release
+```
+
+Alternatively use `-DLadybyte_DIR=/path/to/lib/cmake/Ladybyte`.
+The aggregate links the base modules. Individual targets in the
+`ladybyte::` namespace include core, resources, assets, animation, css,
+platform, text, drawing, graphics, ui, ui_declarative and application.
+For optional modules request e.g.
+`find_package(Ladybyte 0.1 CONFIG REQUIRED COMPONENTS l10n)` and
+link `ladybyte::l10n` explicitly. Likewise use `i18n` for formatting alone.
+
+## Generate and manage an application
+
+Run outside the framework tree. The installed command resolves its own
+package location. The project keeps the shared LBX Counter, C++ state,
+styles and resources together.
+
+```sh
+ladybyte create my-application --name MyApp
+cd my-application
+ladybyte add --platforms windows,mac,linux,android,ios,web
+ladybyte remove --platform web
+ladybyte add --features i18n l10n
+ladybyte remove --features i18n l10n
 ladybyte configure
 ladybyte check
 ladybyte build
 ladybyte run
 ladybyte clean
 ladybyte build --config Release
-cmake --install build --prefix dist
+ladybyte package --config Release
+ladybyte add --platform web
+ladybyte run --platform web
+ladybyte package --platform web --config Release
 ```
 
-`new` defaults to application. Use `ladybyte init` in an existing directory
-whose name is a valid target identifier. Generation rejects collisions.
-`check` builds the configured target, including LBX translation and package
-validation. CSS is validated at runtime. `clean` invokes CMake's clean target.
-Use `--manifest /path/to/ladybyte.toml` to select another project.
-The CLI defaults to Debug. The supplied `dev` preset assumes the default
-build folder. For direct CMake use set `LADYBYTE_SOURCE_DIR` in the
-environment or as a cache path.
+Activate [Emscripten](./Web.md) before the Web run. Stop the loopback
+server with Ctrl+C. `new` is an alias for `create`. Use `ladybyte init`
+in an existing directory, or `ladybyte new Widgets --template library`.
+Generation refuses file collisions. Libraries build and check natively.
+Run and package require applications.
+
+The directory, display name, CMake target and reverse-DNS ID are distinct.
+Spaces in a display name become underscores in the target. Hyphens become
+underscores in the prefixed C++ namespace. Use `--id org.example.myapp`
+and `--version 1.2.3` to override defaults. Use ASCII letters and digits
+in ID segments, beginning with a letter. Choose an ID you control.
+
+Management accepts comma-separated and space-separated lists, including
+`ladybyte add --platform linux mac`. Empty, unknown and duplicate values
+fail before writes. Repeated requests preserve existing files. Removing a
+target leaves its files, translations and build trees in place. Removing
+all targets is valid. Add a target before building again.
+
+### Target selection
+
+| Target | Host and behavior |
+| --- | --- |
+| windows, mac, linux | Matching host, installed native SDK and Ninja. Shared SDL startup. No foreign desktop compilation. |
+| web | Any desktop host with native lbxc and Emscripten. Recompile portable Web sources for Wasm. No native libraries or native localization. |
+| android | Scaffold only. Gradle project, manifest and NDK CMake entry under platforms/android. Missing SDLActivity/JNI lifecycle, ABI-specific engine libraries and APK asset access. |
+| ios | Scaffold only. Xcode simulator/device presets and bundle identifier under platforms/ios. Missing UIKit lifecycle, target libraries and bundle resource access. |
+
+Adding a target needs no target SDK. The Android scaffold uses Android SDK
+35 (ANDROID_HOME), an installed NDK, JDK 17 and Gradle with AGP 8.7.3.
+Gradle properties `-Pabi=arm64-v8a -PminApi=26` select its defaults.
+See [Android external native builds](https://developer.android.com/studio/projects/gradle-external-native-builds).
+The iOS presets require macOS, Xcode and the selected Apple SDK and disable
+code signing. See [CMake toolchains](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).
+Both mobile entries deliberately stop before linking. There is no APK,
+IPA, device launch, signing, notarization or deployment step.
+
+### Builds and packages
+
+Configure, check, build, run, clean and package accept `--manifest PATH`,
+`--platform TARGET` and `--config Debug|Release`. The default is the
+enabled native host and Debug, except package defaults to Release.
+`--web` is an alternative spelling for `--platform web`.
+Check builds the project's check target including translation and resource
+processing, then runs registered CTest tests when present. Native CSS
+validation occurs at runtime. Clean calls CMake clean for the selected
+tree only. A missing cache is a no-op.
+
+The CLI uses `build/<platform>/<config>`. Keep one toolchain per tree.
+Use another project-local `paths.build` for a different toolchain.
+Old flat build directories are left intact. With CMAKE_PREFIX_PATH set,
+use `cmake --preset dev` and `cmake --build --preset dev` or select
+`release`, `web` or `web-release` in VS Code CMake Tools. The native
+presets use the generating host's name and the default build root.
+On another host use the CLI or a local CMakeUserPresets.json. Generated
+headers and compile_commands.json are in the binary tree.
+
+Package replaces only `dist/<platform>/<config>/<target>.zip`.
+The native ZIP stages CMake's application install tree. For example,
+`cmake --install build/linux/Release --config Release --prefix dist/manual`
+installs a Linux app without archiving. Keep bin/resources beside the
+executable. The ZIP assumes compatible system runtime libraries.
+On MSVC the helper stages target runtime DLLs and resolved SDK DLLs.
+Check third-party runtime availability and notices before redistribution.
+Web packages include the static site with CSS in resources.json.
+
+For development use the checkout's `tools/ladybyte` or set
+`LADYBYTE_SOURCE_DIR` to the engine checkout. This explicitly selects
+add_subdirectory mode. Set `LADYBYTE_LBX_SOURCE_DIR` for a non-sibling
+LBX checkout. Existing source-only projects retain their CMake files.
+To migrate, compare with a fresh project and adopt its SDK discovery
+block and portable entry points before enabling Web.
 
 ## Manifest
 
-Paths resolve against the manifest. The following example shows every
-setting. `generated` is a subdirectory of the CMake binary directory.
+The enabled arrays are authoritative. A missing platforms table defaults
+to the native host. Missing features use the legacy localization.enabled
+boolean (false by default). Management updates that boolean when present.
+Use explicit table headers with an enabled assignment for automated edits.
+The CLI checks proposed edits with Python tomllib and publishes the manifest
+by atomic replacement. It preserves unrelated tables and comments. Run
+one writer at a time. Use project-local paths without symlinks.
+
+Enabling l10n adds i18n and seeds a default PO only if no catalog exists.
+Remove both together or remove l10n first. Disabling features keeps every
+translation. Use [localization tools](../localization/Localization.md) for
+catalog maintenance. The starter demonstrates catalog compilation, while
+translated UI strings require application translation calls. Features apply
+project-wide. Disable native features before building Web.
+
+Paths resolve against the manifest. This example enables two desktop targets and Web. `generated` is a subdirectory of the CMake binary directory.
 The source and UI directories hold editable files. Keep packages and
 translated files in the build tree. Empty categories and the suggested
 `tests`, `ui/views`, and `resources/styles/views` directories are optional.
@@ -51,6 +242,12 @@ id = "com.example.studio"
 type = "application"
 version = "0.1.0"
 description = "A Ladybyte application"
+
+[platforms]
+enabled = ["linux", "mac", "web"]
+
+[features]
+enabled = []
 
 [paths]
 source = "src"
@@ -78,8 +275,7 @@ loose_resources = true
 hot_reload = true
 ```
 
-`project.name` is required. The ID, version and description are descriptive
-strings. Type defaults to application. For a library use `type = "library"`
+`project.name` is required. Use a reverse-DNS ID when supplied. Type defaults to application. For a library use `type = "library"`
 and omit `application.entry`. Game and plugin types are reserved for future
 work. The target defaults to the project name. Omit `lbx.entry` for native
 projects. One LBX translation unit and all LBXH headers under the UI root

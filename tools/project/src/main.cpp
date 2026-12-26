@@ -1,3 +1,14 @@
+#ifdef __EMSCRIPTEN__
+#include <ladybyte/ui/declarative.h>
+
+namespace @NAMESPACE@ {
+  ladybyte::ui::declarative::Description content();
+}
+
+int main() {
+  ladybyte::ui::declarative::setContent(@NAMESPACE@::content());
+}
+#else
 #include <ladybyte/application.h>
 #include <ladybyte/assets.h>
 #include <ladybyte/project.h>
@@ -64,3 +75,4 @@ int main(int argc, char** argv) try {
   std::cerr << e.what() << '\n';
   return 1;
 }
+#endif

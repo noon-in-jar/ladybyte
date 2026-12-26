@@ -62,9 +62,11 @@ endif()
     if options.font:
         checks += '    if (manager.state("app://fonts/test.ttf", typeid(assets::Font)) != ResourceState::Ready) return 4;\n'
     main.write_text(main.read_text().replace('    std::cout', checks + '    std::cout'))
-    build = project / "build"
+    build = project / "build" / {"win32":"windows", "darwin":"mac", "linux":"linux"}[sys.platform] / "Debug"
     args = ["cmake", "-S", project, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Debug",
             "-DBUILD_TESTING=ON", f"-DLADYBYTE_SOURCE_DIR={engine}"]
+    if os.getenv("LADYBYTE_LBX_SOURCE_DIR"):
+        args.append("-DLADYBYTE_LBX_SOURCE_DIR=" + os.environ["LADYBYTE_LBX_SOURCE_DIR"])
     if options.glm:
         args.append(f"-DFETCHCONTENT_SOURCE_DIR_GLM={options.glm}")
     run(*args)

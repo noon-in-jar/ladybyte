@@ -1,0 +1,58 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+#include <emscripten.h>
+
+namespace probe {
+  using namespace ladybyte::ui::declarative;
+  inline int instances;
+  inline int renders;
+
+  struct Child {
+    Child() { ++instances; }
+    ~Child() { --instances; }
+    auto render() {
+      return <Label class="private">Nested</Label>;
+    }
+  };
+
+  struct Probe {
+    State<int> count{0};
+    State<bool> shown{true};
+
+    auto render() {
+      @style scoped "app://probe.css";
+      ++renders;
+      return <Panel id="probe">
+        <><Label class="private" id="safe">&lt;img src=x onerror=alert(1)&gt; ?</Label>
+          <Image source="builtin://dot.png" alt="Dot" /></>
+        <Button id="batch" onClick={[this] {
+          count.set(count.get()+1);
+          count.set(count.get()+1);
+        }}>Batch</Button>
+        <Button id="toggle" onClick={[this]{ shown.set(!shown.get()); }}>Toggle</Button>
+        <Button id="blocked" bind:enabled={shown} onClick={[this]{ count.set(100); }}>Action</Button>
+        <Label id="conditional" bind:visible={shown} bind:text={count} />
+        {IfElse(count.get() == 0, []{ return <Label id="kind">Before</Label>; },
+          []{ return <Button id="kind">After</Button>; })}
+        {If(shown.get(), []{ return <Component<Child> />; })}
+      </Panel>;
+    }
+  };
+}
+
+extern "C" {
+  EMSCRIPTEN_KEEPALIVE int instances() { return probe::instances; }
+  EMSCRIPTEN_KEEPALIVE int renders() { return probe::renders; }
+  EMSCRIPTEN_KEEPALIVE void exercise(int mode) {
+    using namespace ladybyte::ui::declarative;
+    if (mode == 1) {
+      setContent(<Panel><Label key={1}/><Button key="1"/></Panel>);
+    } else if (mode == 2) {
+      setContent(<Image source="https://invalid.example/bad.png"/>);
+    } else if (mode == 3) {
+      setContent(<Label css="background: url(https://invalid.example)">Unsafe</Label>);
+    } else {
+      mount<probe::Probe>();
+    }
+  }
+}

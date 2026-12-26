@@ -1,11 +1,19 @@
+#ifndef __EMSCRIPTEN__
 #include "application.h"
+#endif
 #include "components/Badge.lbxh"
 
 @style "app://styles/main.css";
 
 namespace @NAMESPACE@ {
-  void mountApplication(ladybyte::ui::Context& context) {
+  ladybyte::ui::declarative::Description content() {
     using namespace ladybyte::ui::declarative;
-    setContent(context, <Panel class="workspace"><Badge /></Panel>);
+    return <Panel class="workspace"><Badge /><Component<Counter> /></Panel>;
   }
+
+#ifndef __EMSCRIPTEN__
+  void mountApplication(ladybyte::ui::Context& context) {
+    ladybyte::ui::declarative::setContent(context, content());
+  }
+#endif
 }

@@ -59,9 +59,11 @@ endif()
 target_compile_features(ladybyte-graphics PUBLIC cxx_std_23)
 target_include_directories(ladybyte-graphics PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
-    $<INSTALL_INTERFACE:include>
 )
-target_link_libraries(ladybyte-graphics PUBLIC ladybyte::platform ladybyte::drawing PRIVATE ladybyte-pangocairo SDL3::SDL3)
+target_link_libraries(ladybyte-graphics PUBLIC ladybyte::platform ladybyte::drawing
+    PRIVATE
+    $<BUILD_INTERFACE:ladybyte-pangocairo> $<INSTALL_INTERFACE:LadybyteDeps::pango>
+    $<BUILD_INTERFACE:SDL3::SDL3> $<INSTALL_INTERFACE:LadybyteDeps::sdl>)
 
 if(BUILD_TESTING)
     add_subdirectory(tests)

@@ -1,0 +1,135 @@
+"""Install a built SDK into scratch space and exercise its public interfaces."""
+import argparse
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+
+def run(*args, cwd=None, fail=False):
+    result = subprocess.run(args, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if bool(result.returncode) != fail:
+        raise RuntimeError(f"{args}\n{result.stdout}")
+    return result.stdout
+
+
+def consumer(root, prefix, component="", fail=False):
+    root.mkdir()
+    target = component or "ladybyte"
+    components = " COMPONENTS " + component if component else ""
+    (root / "CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 4.0)
+project(MyApp LANGUAGES CXX)
+find_package(Ladybyte CONFIG REQUIRED{components})
+add_executable(MyApp main.cpp)
+target_link_libraries(MyApp PRIVATE ladybyte::{target})
+""")
+    (root / "main.cpp").write_text("""#include <ladybyte/core/events/event_bus.h>
+int main() {
+    ladybyte::core::EventBus bus;
+    bus.dispatch();
+}
+""")
+    run("cmake", "-S", root, "-B", root / "build", "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
+        f"-DCMAKE_PREFIX_PATH={prefix}", fail=fail)
+    if not fail:
+        run("cmake", "--build", root / "build", "--config", "Release")
+        run(root / "build" / ("MyApp.exe" if os.name == "nt" else "MyApp"))
+
+
+def exercise(root, args):
+    stage = root / "stage"
+    run("cmake", "--install", args.build, "--prefix", stage, "--config", "Release")
+    consumer(root / "plain", stage)
+    prefix = stage.rename(root / "moved sdk")
+    consumer(root / "moved", prefix)
+    consumer(root / "module", prefix, "core")
+    consumer(root / "unknown", prefix, "unknown", fail=True)
+    if args.l10n:
+        consumer(root / "localized", prefix, "l10n")
+    for path in prefix.rglob("LadybyteTargets*.cmake"):
+        for forbidden in (args.build.as_posix(), Path(__file__).resolve().parents[1].as_posix(), "_deps/"):
+            assert forbidden not in path.read_text(), path
+    assert (prefix / "include/ladybyte/core/export.h").exists()
+    assert (prefix / "share/licenses/Ladybyte/LICENSE").exists()
+    if args.web:
+        # Source Web builds can consume installed host tools without a
+        # sibling LBX checkout or lbxc on PATH.
+        engine = Path(__file__).resolve().parents[1]
+        toolchain = runpy.run_path(str(engine / "tools/ladybyte"))["emscripten_toolchain"]()
+        web = root / "source-web"
+        run("cmake", "-S", engine / "examples/web", "-B", web, "-G", "Ninja",
+            "-DLADYBYTE_WEB=ON", f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
+            f"-DLADYBYTE_LBX_SOURCE_DIR={root / 'missing'}", f"-DCMAKE_PREFIX_PATH={prefix}")
+        run("cmake", "--build", web, "--target", "Counter")
+        assert (web / "site/app.wasm").read_bytes().startswith(b"\0asm")
+    os.environ["PATH"] = str(prefix / "bin") + os.pathsep + os.environ["PATH"]
+    cli = shutil.which("ladybyte")
+    assert cli and Path(cli).parent == prefix / "bin"
+    project = root / "my-application"
+    run(cli, "--help")
+    run(cli, "create", project, "--name", "MyApp")
+    native = {"win32":"windows", "darwin":"mac", "linux":"linux"}[sys.platform]
+    debug = project / "build" / native / "Debug"
+    binary = "MyApp.exe" if os.name == "nt" else "MyApp"
+    run(cli, "add", "--platforms", "windows,mac,linux,android,ios,web", cwd=project)
+    run(cli, "remove", "--platform", "web", cwd=project)
+    run(cli, "build", "--web", fail=True, cwd=project)
+    run(cli, "add", "--platform", "web", cwd=project)
+    os.environ["CMAKE_PREFIX_PATH"] = str(prefix)
+    run("cmake", "--preset", "dev", cwd=project)
+    run("cmake", "--build", "--preset", "dev", cwd=project)
+    alternate = project / "custom.toml"
+    alternate.write_text((project / "ladybyte.toml").read_text().replace("hot_reload = true", "hot_reload = false"))
+    run(cli, "check", "--manifest", alternate, cwd=root)
+    generated = debug / "generated/MyApp/Debug/ladybyte/project.h"
+    assert "reload = 0" in generated.read_text()
+    run(cli, "check", cwd=project)
+    assert "reload = 1" in generated.read_text()
+    assert "loose" in run(debug / binary, "--smoke", cwd=root)
+    assert "App.lbx.cc" in (debug / "compile_commands.json").read_text()
+    if args.l10n:
+        run(cli, "add", "--features", "l10n", cwd=project)
+        run(cli, "build", "--web", cwd=project, fail=True)
+        run(cli, "check", cwd=project)
+        if native == "linux":
+            assert (debug / "locales/MyApp/en_US/LC_MESSAGES/application.mo").exists()
+        run(cli, "remove", "--features", "i18n,l10n", cwd=project)
+    run(cli, "package", "--config", "Release", cwd=project)
+    release = debug.parent / "Release"
+    assert "lb_l10n" not in (release / "build.ninja").read_text()
+    with zipfile.ZipFile(project / "dist" / native / "Release/MyApp.zip") as archive:
+        assert "bin/resources/styles.lbp" in archive.namelist()
+        assert not any(n.endswith((".index", ".toml", ".cpp")) for n in archive.namelist())
+        archive.extractall(root / "unpacked")
+    app = root / "unpacked/bin" / binary
+    app.chmod(0o755)
+    assert "packaged" in run(app, "--smoke", cwd=root)
+    if args.web:
+        run(cli, "check", "--web", cwd=project)
+        run(cli, "package", "--platform", "web", cwd=project)
+        with zipfile.ZipFile(project / "dist/web/Release/MyApp.zip") as archive:
+            assert archive.read("app.wasm").startswith(b"\0asm")
+            assert b"padding: 24px" in archive.read("resources.json")
+            assert {"app.js", "dom.js", "index.html"} <= set(archive.namelist())
+    run(cli, "clean", cwd=project)
+    assert not (debug / binary).exists()
+    assert (debug.parent / "Release" / binary).exists()
+    if args.web:
+        assert (project / "build/web/Debug/site/app.wasm").exists()
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("build", type=Path)
+    parser.add_argument("--web", action="store_true")
+    parser.add_argument("--l10n", action="store_true")
+    with tempfile.TemporaryDirectory(prefix="Ladybyte test ") as work:
+        for key in ("LADYBYTE_SOURCE_DIR", "Ladybyte_DIR", "LADYBYTE_LBX_SOURCE_DIR", "LBX_HOST_COMPILER"):
+            os.environ.pop(key, None)
+        os.environ.update(SDL_VIDEODRIVER="dummy", XDG_DATA_HOME=work)
+        exercise(Path(work).resolve(), parser.parse_args())
+    print("Installed SDK and generated project passed")

@@ -1,14 +1,11 @@
 # Build and distribute a styled LBX application
 
-Start in a Ladybyte checkout with the native build prerequisites, Python
-3.11 or newer and Ninja. Keep new apps outside the engine source tree.
+[Install the SDK with LBX](../manual/application/Projects.md) and put
+its bin directory on PATH. Work outside the engine source tree.
 
 ```sh
-export LADYBYTE_SOURCE_DIR="$PWD"
-export PATH="$PWD/tools:$PATH"
-cd ..
-ladybyte new Studio
-cd Studio
+ladybyte create studio --name Studio
+cd studio
 ladybyte check
 ladybyte run
 ```
@@ -30,7 +27,7 @@ with these rules.
 ```
 
 Change the first line of `resources/styles/main.css` to
-`@import "./themes/dark.css";`. Rebuild once to include the new file.
+`@import "themes/dark.css";`. Rebuild once to include the new file.
 To switch without editing CSS, leave the original light import in place
 and add this after `project_Studio::initializeStyles(context, manager)` in main.
 
@@ -85,8 +82,10 @@ native font maps may retain earlier registrations.
 
 ```sh
 ladybyte build --config Release
-cmake --install build --prefix dist
-dist/bin/Studio --smoke
+ladybyte package --config Release
+# Direct Linux staging and smoke test
+cmake --install build/linux/Release --config Release --prefix dist/manual
+dist/manual/bin/Studio --smoke
 ```
 
 Distribute the executable with its sibling resources directory and the
