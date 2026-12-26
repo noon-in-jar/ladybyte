@@ -24,13 +24,19 @@ export CMAKE_PREFIX_PATH="$prefix${CMAKE_PREFIX_PATH:+:$CMAKE_PREFIX_PATH}"
 ladybyte --help
 ```
 
-Windows, in Developer PowerShell:
+Windows, in PowerShell launched from the **x64 Native Tools Command Prompt**
+for Visual Studio (run `powershell` there). Check that `(Get-Command cl).Source`
+ends in `\x64\cl.exe`. Ninja uses the shell's target architecture when
+creating a build tree. A tree configured for x86 retains its cached compiler
+even after switching shells. Use a new directory for x64.
+Install Meson for the automatic Pango source build or pass
+`-DLADYBYTE_PANGO_ROOT=C:/sdk/gtk` for a prebuilt x64 SDK.
 
 ```powershell
 $prefix = "$HOME\SDKs\Ladybyte"
-cmake -S . -B build/sdk -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix" -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
-cmake --build build/sdk --config Release
-cmake --install build/sdk --config Release
+cmake -S . -B build/sdk-x64 -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_INSTALL_PREFIX=$prefix" -DLADYBYTE_BUILD_LBX=ON -DBUILD_TESTING=OFF
+cmake --build build/sdk-x64 --config Release
+cmake --install build/sdk-x64 --config Release
 $env:PATH = "$prefix\bin;$env:PATH"
 $env:CMAKE_PREFIX_PATH = "$prefix;$env:CMAKE_PREFIX_PATH"
 ladybyte --help
