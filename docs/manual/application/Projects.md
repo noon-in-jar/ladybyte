@@ -4,13 +4,19 @@
 
 Build the SDK on the machine that runs CMake, Python and the host tools.
 Use CMake 4+, Ninja, a C++23 toolchain, Git and Python 3.11+ (python3 on
-POSIX, python on Windows). Install SDL3 3.2+, PangoCairo 1.50+, Cairo,
+POSIX, python on Windows). The native SDK build fetches and installs SDL3
+when it cannot find an installed SDL3 3.2+ package. Install PangoCairo 1.50+, Cairo,
 GLib/GObject, HarfBuzz and pkg-config or an equivalent development SDK.
 Use the matching x86 or x64 MSVC developer shell on Windows, Xcode Command Line Tools on
 macOS or GCC/Clang with matching standard library headers on Linux.
 Use a prefix writable by your account. The commands below start at the
 Ladybyte checkout with [LBX](https://github.com/noon-in-jar/lbx) 0.1.0
 (tested at `aef3184`) beside it. They include the host compiler.
+
+If the launcher starts with Python older than 3.11 (for example, Apple's
+Python 3.9 on macOS), the CLI searches PATH for `python3.11`, `python3.12`,
+`python3.13` and `python3.14` in that order. It restarts with the first
+interpreter that meets the minimum version.
 
 Linux and macOS, in sh or bash:
 
@@ -242,16 +248,47 @@ all targets is valid. Add a target before building again.
 | windows, mac, linux | Matching host, installed native SDK and Ninja. Shared SDL startup. No foreign desktop compilation. |
 | web | Any desktop host with native lbxc and Emscripten. Recompile portable Web sources for Wasm. No native libraries or native localization. |
 | android | Scaffold only. Gradle project, manifest and NDK CMake entry under platforms/android. Missing SDLActivity/JNI lifecycle, ABI-specific engine libraries and APK asset access. |
-| ios | Scaffold only. Xcode simulator/device presets and bundle identifier under platforms/ios. Missing UIKit lifecycle, target libraries and bundle resource access. |
+| ios | Native UIKit starter applications on macOS with Xcode. Simulator by default, unsigned device builds with `--device`. |
 
 Adding a target needs no target SDK. The Android scaffold uses Android SDK
 35 (ANDROID_HOME), an installed NDK, JDK 17 and Gradle with AGP 8.7.3.
 Gradle properties `-Pabi=arm64-v8a -PminApi=26` select its defaults.
 See [Android external native builds](https://developer.android.com/studio/projects/gradle-external-native-builds).
-The iOS presets require macOS, Xcode and the selected Apple SDK and disable
-code signing. See [CMake toolchains](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).
-Both mobile entries deliberately stop before linking. There is no APK,
-IPA, device launch, signing, notarization or deployment step.
+
+### Native iOS starter applications
+
+Install the SDK with LBX enabled. Use macOS with full Xcode, an iOS SDK
+and an iOS Simulator runtime. Set `DEVELOPER_DIR` for a custom Xcode location.
+The CLI uses the selected Xcode or falls back to /Applications/Xcode.app
+when Command Line Tools are selected. The iOS CLI ignores host `LDFLAGS`
+and resets the corresponding executable, shared and module linker flags
+in its CMake cache on each configure. From a generated application run
+
+```sh
+ladybyte add --platform ios
+ladybyte build --platform ios
+# Boot one iPhone in Simulator before running.
+ladybyte run --platform ios
+ladybyte build --platform ios --device --config Release
+```
+
+Simulator bundles are under `build/ios/Debug` by default. Device bundles
+go under `build/ios/Release/device` for the Release command above.
+The CLI builds directly from the manifest, including for projects with
+older scaffold files. New Xcode presets under `platforms/ios` invoke the CLI
+on PATH. The CLI uses Ninja with an iOS 15.0 deployment target.
+See [Apple scene management](https://developer.apple.com/documentation/uikit/uiscenedelegate)
+and [CMake Apple toolchains](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).
+
+UIKit owns the window and calls the generated LBX `mountApplication`
+entry point. The backend uses vertical panels, labels, buttons and images.
+It mounts components once and refreshes text, visibility and enabled
+bindings after button actions. Public image URIs use the app bundle.
+The backend uses native styling. CSS, dynamic tree reconciliation,
+desktop C++ startup code, other widgets, localization, signed device
+deployment and IPA packaging are unsupported. The CLI's `check` builds
+the bundle. Run `python3 tools/test_ios.py "$HOME/SDKs/Ladybyte/bin/ladybyte"`
+with Python 3.11+ to verify both SDK targets and bundled resources.
 
 ### Builds and packages
 

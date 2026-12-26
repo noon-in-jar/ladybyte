@@ -73,6 +73,8 @@ def exercise(root, args):
         assert deps, "Windows SDK contains no dependency DLLs"
         for dll in deps:
             assert_pe_architecture(dll, args.windows_arch)
+    if "SDL3_BINARY_DIR:STATIC=" in (args.build / "CMakeCache.txt").read_text():
+        assert any(stage.rglob("SDL3Config.cmake")), "SDK is missing the fetched SDL3 package"
     consumer(root / "plain", stage)
     prefix = stage.rename(root / "moved sdk")
     consumer(root / "moved", prefix)
