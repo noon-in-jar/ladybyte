@@ -8,6 +8,7 @@ import sys
 import tomllib
 
 TAGS = dict(panel="div", toolbar="div", label="span", button="button",
+            checkbox="button", radiobutton="button", switch="button",
             image="img", slider="input", progressbar="progress")
 IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8", ".jpeg": b"\xff\xd8",
           ".webp": b"RIFF", ".gif": b"GIF8"}

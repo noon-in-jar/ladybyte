@@ -115,7 +115,9 @@ namespace ladybyte::ui {
     if (!handle_ || (parent && !parent->handle_))
       throw std::logic_error("Expected mounted DOM widgets");
     apply(handle_, "place", std::to_string(parent ? parent->handle_ : 0), index);
+    const bool changed = parent_ != parent;
     parent_ = parent;
+    if (changed) parentChanged();
   }
 
   void Element::detach() noexcept {
@@ -125,6 +127,46 @@ namespace ladybyte::ui {
       handle_ = 0;
     }
     context_ = nullptr;
+  }
+
+  Toggle::Toggle(Type type, std::string text, bool checked)
+    : Element(type), detail::ToggleModel(checked) { setText(std::move(text)); }
+
+  void Toggle::configureLayout() { apply(handle_, "checked", {}, checked()); }
+
+  void Toggle::checkedChanged() {
+    if (handle_) configureLayout();
+  }
+
+  void Toggle::receiveActivation() {
+    if (effectivelyEnabled() && activate(type_ == Type::RadioButton))
+      events.publish(CheckedChanged(checked()));
+  }
+
+  bool web_detail_dispatch_toggle(Element& element) {
+    auto* toggle = dynamic_cast<Toggle*>(&element);
+    if (!toggle) return false;
+    toggle->receiveActivation();
+    return true;
+  }
+
+  void RadioButton::parentChanged() { if (checked()) excludePeers(); }
+  void RadioButton::groupChanged() { if (checked()) excludePeers(); }
+  void RadioButton::excludePeers() {
+    auto* panel = dynamic_cast<Panel*>(parent_);
+    if (!panel) return;
+    if (!panel->children_.empty()) {
+      // Imperative panels also own detached children.
+      for (auto& child : panel->children_)
+        excludePeer(*this, dynamic_cast<RadioButton*>(child.get()));
+    } else {
+      // Declarative children are owned by the reconciler and share the same
+      // logical parent link, including transparent components.
+      for (auto [id, element] : liveWidgets) {
+        if (element->parent() == panel)
+          excludePeer(*this, dynamic_cast<RadioButton*>(element));
+      }
+    }
   }
 
   void Image::uriChanging(const std::string& value) {
@@ -331,6 +373,7 @@ namespace ladybyte::ui {
         throw;
       }
     }
+    added.parentChanged();
     return added;
   }
 
@@ -442,6 +485,7 @@ namespace ladybyte::ui {
       else if (event == 4 || event == 5) web_detail_dispatch_text(*it->second, event);
       else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
+        else web_detail_dispatch_toggle(*it->second);
       }
     }
   }

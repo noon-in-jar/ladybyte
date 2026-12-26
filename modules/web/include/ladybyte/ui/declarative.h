@@ -27,12 +27,12 @@ namespace ladybyte::ui {
         std::vector<Description> children;
         Sheets globals;
         std::optional<Sheets> scoped;
-        std::string publicId, accessible, classesValue, declarations, uri, alternative;
+        std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
         Box layout;
         Range bounds;
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
-        std::function<bool()> readVisible, readEnabled;
+        std::function<bool()> readVisible, readEnabled, readChecked;
         std::function<double()> readValue;
         std::function<std::string()> readStringValue;
         std::string placeholderText;
@@ -43,6 +43,7 @@ namespace ladybyte::ui {
         std::vector<std::function<void(const Submitted&)>> submissions;
         std::function<void(const Clicked&)> click;
         std::function<void(const ValueChanged&)> change, input;
+        std::vector<std::function<void(const CheckedChanged&)>> checkedChanges;
 
         Description(std::optional<Type> kind, std::type_index type)
           : kind(kind),
@@ -60,7 +61,8 @@ namespace ladybyte::ui {
     template <Type K>
     struct Builder : Description {
         static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar;
-        static constexpr bool textual = K == Type::Label || K == Type::Button;
+        static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
+        static constexpr bool textual = K == Type::Label || K == Type::Button || toggle;
         static constexpr bool editor = K == Type::TextInput || K == Type::TextArea;
 
         Builder()
@@ -184,6 +186,26 @@ namespace ladybyte::ui {
               return std::to_string(v);
             }
           });
+        }
+
+        Builder&& checked(bool value) && requires toggle {
+          readChecked = [value] { return value; };
+          return std::move(*this);
+        }
+
+        Builder&& bindChecked(State<bool> value) && requires toggle {
+          readChecked = [value] { return value.get(); };
+          return std::move(*this);
+        }
+
+        Builder&& group(std::string value) && requires(K == Type::RadioButton) {
+          radioGroup = std::move(value);
+          return std::move(*this);
+        }
+
+        Builder&& onChange(auto callback) && requires toggle {
+          checkedChanges.emplace_back(std::move(callback));
+          return std::move(*this);
         }
 
         Builder&& range(Range value) &&
@@ -342,7 +364,8 @@ namespace ladybyte::ui {
           } else if constexpr (std::same_as<Event, Submitted> && editor) {
             return std::move(*this).onSubmit(std::move(callback));
           } else {
-            static_assert(std::same_as<Event, ValueChanged> || (std::same_as<Event, TextChanged> && editor),
+            static_assert(std::same_as<Event, ValueChanged> || (std::same_as<Event, TextChanged> && editor)
+              || (std::same_as<Event, CheckedChanged> && toggle),
               "Unsupported portable Web event");
             return std::move(*this).onChange(std::move(callback));
           }
@@ -450,6 +473,18 @@ namespace ladybyte::ui {
 
     inline auto Button(std::string_view text = {}) {
       return Builder<Type::Button>().text(text);
+    }
+
+    inline auto CheckBox(std::string_view text = {}) {
+      return Builder<Type::CheckBox>().text(text);
+    }
+
+    inline auto RadioButton(std::string_view text = {}) {
+      return Builder<Type::RadioButton>().text(text);
+    }
+
+    inline auto Switch(std::string_view text = {}) {
+      return Builder<Type::Switch>().text(text);
     }
 
     inline auto TextInput() { return Builder<Type::TextInput>(); }

@@ -8,6 +8,12 @@ namespace ladybyte::ui {
   /// Synchronous button activation.
   struct Clicked final : core::Event {};
 
+  /// User activation changed a toggle. Programmatic setters are silent.
+  struct CheckedChanged final : core::Event {
+      explicit CheckedChanged(bool checked) : checked(checked) {}
+      bool checked;
+  };
+
   /// New numeric value after user input.
   struct ValueChanged final : core::Event {
       explicit ValueChanged(double value)

@@ -51,6 +51,12 @@ include = ["hidden/**"]
             self.assertIn(token, css)
         self.assertNotIn("app://main.css", result["scoped"])
 
+    def test_toggle_type_selectors(self):
+        result = self.build("CheckBox, RadioButton, Switch { color: red }")
+        css = result["css"]["app://main.css"]
+        for name in ("checkbox", "radiobutton", "switch"):
+            self.assertIn('button:where([data-lb="' + name + '" i])', css)
+
     def test_relative_import_and_exclusions(self):
         for folder in ("hidden", "private", "styles"):
             (self.resources / folder).mkdir()

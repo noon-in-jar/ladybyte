@@ -1,7 +1,7 @@
 # CheckBox
 
 [CheckBox](api:ui::CheckBox) is an independent binary choice with an
-optional caption. It is currently a native widget, not a Web widget.
+optional caption. Available in both native and Web UI.
 
 ## Imperative C++
 
@@ -34,3 +34,6 @@ toggle. Read `checked()`; `setChecked(bool)` is silent. The typed
 change event carries the new boolean. See [Switch](Switch.md) for
 an alternative presentation and [RadioButton](RadioButton.md) for
 exclusive selection.
+
+Web uses a keyboard-activatable button with checkbox role and aria-checked.
+The shared model owns the value; a programmatic update never emits CheckedChanged.

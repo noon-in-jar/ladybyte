@@ -1,7 +1,7 @@
 # RadioButton
 
 [RadioButton](api:ui::RadioButton) selects at most one item among direct
-siblings in the same group. Currently native-only.
+siblings in the same group. Available in native and Web UI.
 
 ## Imperative C++
 
@@ -37,3 +37,8 @@ not uncheck it. Selecting a different radio silently clears its peers;
 only the newly selected radio emits `CheckedChanged`. With
 `bind:checked`, update the application model for the entire group when
 a radio changes rather than expecting the peers to emit events.
+
+Web uses a keyboard-activatable button with radio role and aria-checked.
+The C++ model, not an HTML form name, enforces sibling-local grouping.
+Tab, Enter and Space work; full spatial radio-group navigation and
+Ladybyte FocusScope are not implemented on Web.

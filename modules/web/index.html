@@ -11,6 +11,26 @@
   :where([data-lb=Panel]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Toolbar]) { flex-direction:var(--lb-orientation,row); gap:var(--lb-spacing,0px) }
   :where([data-lb=Image]) { object-fit:var(--lb-image-fit,contain); pointer-events:none }
+  :where([data-lb=CheckBox],[data-lb=RadioButton],[data-lb=Switch]) {
+    display:inline-flex; align-items:center; gap:8px; padding:2px; border:0;
+    background:transparent; color:inherit; font:inherit; text-align:start;
+  }
+  :where([data-lb=CheckBox],[data-lb=RadioButton],[data-lb=Switch])::before {
+    content:""; display:inline-grid; place-items:center; flex:none;
+    width:16px; height:16px; border:1px solid currentColor; border-radius:3px;
+  }
+  :where([data-lb=CheckBox][aria-checked=true])::before { content:"✓" }
+  :where([data-lb=RadioButton])::before { border-radius:50% }
+  :where([data-lb=RadioButton][aria-checked=true])::before {
+    background:radial-gradient(circle,currentColor 0 42%,transparent 45%);
+  }
+  :where([data-lb=Switch])::before {
+    width:32px; border-radius:9px;
+    background:radial-gradient(circle at 8px 8px,currentColor 0 5px,transparent 6px);
+  }
+  :where([data-lb=Switch][aria-checked=true])::before {
+    background:radial-gradient(circle at 24px 8px,currentColor 0 5px,transparent 6px);
+  }
   :where([data-expand]) { flex:1 }
 }
 [hidden] { display:none !important }

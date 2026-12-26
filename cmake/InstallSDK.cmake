@@ -42,6 +42,10 @@ install(DIRECTORY modules/core DESTINATION "${sdk}/modules"
 install(FILES modules/ui/include/ladybyte/ui.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte")
 install(FILES modules/ui/include/ladybyte/ui/contract.h
+    modules/ui/include/ladybyte/ui/toggle_model.h
+    modules/ui/include/ladybyte/ui/check_box.h
+    modules/ui/include/ladybyte/ui/radio_button.h
+    modules/ui/include/ladybyte/ui/switch.h
     modules/ui/include/ladybyte/ui/image.h
     modules/ui/include/ladybyte/ui/image_model.h
     modules/ui/include/ladybyte/ui/imperative_contract.h

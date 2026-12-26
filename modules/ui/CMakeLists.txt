@@ -83,6 +83,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/image_model.h
     include/ladybyte/ui/button.h
     include/ladybyte/ui/check_box.h
+    include/ladybyte/ui/toggle_model.h
     include/ladybyte/ui/radio_button.h
     include/ladybyte/ui/switch.h
     include/ladybyte/ui/range_model.h
@@ -174,6 +175,14 @@ if(BUILD_TESTING)
             DEPENDS tests/image_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
         target_sources(ladybyte-ui-tests PRIVATE tests/image_form.cc "${image_form}")
         target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/image-form")
+        set(toggle_form "${CMAKE_CURRENT_BINARY_DIR}/toggle-form/toggle_form.h")
+        add_custom_command(OUTPUT "${toggle_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/toggle-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/toggle_form.lbxh"
+                --profile ladybyte -o "${toggle_form}"
+            DEPENDS tests/toggle_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/toggle_form.cc "${toggle_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/toggle-form")
     endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

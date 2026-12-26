@@ -5,8 +5,8 @@ function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button"];
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
@@ -42,7 +42,12 @@ function bridge(root, status, bundle) {
     elements.set(id, node);
     node.dataset.lb = names[kind];
     if (kind === 1) node.role = "toolbar";
-    if (kind === 3) node.type = "button";
+    const toggle = kind >= 10 && kind <= 12;
+    if (kind === 3 || toggle) node.type = "button";
+    if (toggle) {
+      node.role = ["checkbox", "radio", "switch"][kind - 10];
+      node.setAttribute("aria-checked", "false");
+    }
     if (kind === 5) node.type = "range";
     if (kind === 8) node.type = "text";
     let lastInput;
@@ -59,7 +64,14 @@ function bridge(root, status, bundle) {
         queueMicrotask(() => { scheduled = false; wasm._lb_flush(); });
       }
     }
-    if (kind === 3) node.onclick = () => dispatch(0);
+    if (kind === 3 || toggle) node.onclick = () => dispatch(0);
+    if (toggle) {
+      // Native toggles activate on a non-repeated Enter/Space press.
+      // Let the browser provide keyboard activation, without auto-repeat.
+      node.onkeydown = event => {
+        if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+      };
+    }
     if (kind === 5) {
       node.oninput = () => dispatch(1);
       node.onchange = () => dispatch(2);
@@ -185,6 +197,7 @@ function bridge(root, status, bundle) {
       case "name": if (text) el.setAttribute("aria-label", text); else el.removeAttribute("aria-label"); break;
       case "id": if (text) el.id = text; else el.removeAttribute("id"); break;
       case "visible": el.hidden = !n; break;
+      case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
       case "enabled":
         el.inert = !n;
         if ("disabled" in el) el.disabled = !n;

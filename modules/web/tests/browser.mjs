@@ -94,9 +94,11 @@ try {
   console.log(requests, await evaluate("navigator.userAgent"), await evaluate("document.body.innerText"));
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
-  if (!process.argv.includes("text") && !process.argv.includes("range") && !process.argv.includes("basic") && !process.argv.includes("image"))
+  if (!process.argv.includes("text") && !process.argv.includes("range") && !process.argv.includes("basic") && !process.argv.includes("image") && !process.argv.includes("toggle"))
     assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  if (process.argv.includes("image")) {
+  if (process.argv.includes("toggle")) {
+    await exerciseToggle();
+  } else if (process.argv.includes("image")) {
     await exerciseImage();
   } else if (process.argv.includes("basic")) {
     await exerciseBasic();
@@ -112,6 +114,67 @@ try {
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
+  }
+  async function exerciseToggle() {
+    assert.equal(await evaluate("toggle_check.role==='checkbox' && toggle_check.textContent==='Remember' && toggle_power.role==='switch' && toggle_radio1.role==='radio'"),true);
+    const checked = id => evaluate(id+".getAttribute('aria-checked')==='true'");
+    assert.equal(await checked("toggle_check"),false);
+    assert.equal(await checked("toggle_power"),true);
+    assert.equal(await checked("toggle_radio1"),true);
+    assert.equal(await checked("toggle_radio2"),false);
+    assert.equal(await checked("other_radio"),true);
+    await evaluate("toggle_check.focus()");
+    for (const type of ["keyDown","keyUp"])
+      await call("Input.dispatchKeyEvent",{type,key:" ",code:"Space",windowsVirtualKeyCode:32});
+    assert.equal(await checked("toggle_check"),true);
+    assert.equal(await evaluate("toggle_changes.textContent"),"1");
+    await call("Input.dispatchKeyEvent",{type:"keyDown",key:"Enter",code:"Enter",windowsVirtualKeyCode:13,text:"\r"});
+    await call("Input.dispatchKeyEvent",{type:"keyDown",key:"Enter",code:"Enter",windowsVirtualKeyCode:13,text:"\r",autoRepeat:true});
+    await call("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    assert.equal(await checked("toggle_check"),false);
+    assert.equal(await evaluate("toggle_changes.textContent"),"2");
+    await evaluate("mod._toggle_set(1); mod._toggle_set(0); mod._toggle_enable(0); toggle_check.click()");
+    assert.equal(await checked("toggle_check"),false);
+    assert.equal(await evaluate("toggle_check.disabled && toggle_changes.textContent==='2'"),true);
+    await evaluate("mod._toggle_enable(1); toggle_power.click()");
+    assert.equal(await checked("toggle_power"),false);
+    assert.equal(await evaluate("toggle_changes.textContent"),"3");
+    await evaluate(`
+      window.r1=toggle_radio1;window.r2=toggle_radio2;
+      window.dispatchFromDom=mod._lb_event;
+      mod._lb_event=(id,type,v)=>{if(type===0)window.radioId=id;dispatchFromDom(id,type,v)};
+      toggle_radio2.click();toggle_radio2.click();toggle_radio2.focus();
+    `);
+    assert.equal(await checked("toggle_radio1"),false);
+    assert.equal(await checked("toggle_radio2"),true);
+    assert.equal(await checked("other_radio"),true);
+    assert.equal(await evaluate("radio_changes.textContent"),"1");
+    await evaluate("mod._toggle_reverse(1)");
+    assert.equal(await evaluate("r2===toggle_radio2 && r1===toggle_radio1 && document.activeElement===r2 && toggle_group.firstElementChild===r2"),true);
+    await evaluate("mod._toggle_select(1); toggle_radio1.click()");
+    assert.equal(await checked("toggle_radio1"),true);
+    assert.equal(await checked("toggle_radio2"),false);
+    assert.equal(await evaluate("radio_changes.textContent"),"1");
+    await evaluate("window.staleRadio=radioId; mod._toggle_include(0); mod._toggle_include(1); dispatchFromDom(staleRadio,0,0)");
+    assert.equal(await evaluate("!r1.isConnected && r1.onclick===null && toggle_radio1!==r1 && radio_changes.textContent==='1'"),true);
+    assert.equal(await checked("toggle_radio1"),true);
+    await evaluate("mod._toggle_imperative()");
+    assert.equal(await checked("imperative_radio1"),false);
+    assert.equal(await checked("imperative_radio2"),true);
+    assert.equal(await checked("imperative_other"),true);
+    await evaluate("mod._toggle_move()");
+    assert.equal(await checked("imperative_radio2"),true);
+    await evaluate("mod._toggle_regroup()");
+    assert.equal(await checked("imperative_radio1"),true);
+    assert.equal(await checked("imperative_radio2"),false);
+    assert.equal(await evaluate("mod._toggle_imperative_changes()"),0);
+    await evaluate("imperative_radio2.click()");
+    assert.equal(await checked("imperative_radio1"),false);
+    assert.equal(await checked("imperative_radio2"),true);
+    assert.equal(await checked("imperative_other"),true);
+    assert.equal(await evaluate("mod._toggle_imperative_changes()"),1);
+    await evaluate("mod._lb_clear()");
+    assert.equal(await evaluate("document.querySelector('main').children.length===0 && !document.querySelector('[role=alert]')"),true);
   }
   async function exerciseImage() {
     assert.equal(await evaluate("artwork.tagName==='IMG' && artwork.alt==='Cover' && getComputedStyle(artwork).objectFit==='contain'"), true);

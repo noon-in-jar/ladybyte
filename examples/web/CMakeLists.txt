@@ -111,6 +111,24 @@ if(LADYBYTE_WEB)
                 OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${image_site}")
             add_test(NAME web.image COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
                 "${LADYBYTE_TEST_BROWSER}" "${image_site}" image)
+            set(toggle_site "${CMAKE_CURRENT_BINARY_DIR}/toggle-site")
+            file(MAKE_DIRECTORY "${toggle_site}")
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/index.html" "${toggle_site}/index.html" COPYONLY)
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/dom.js" "${toggle_site}/dom.js" COPYONLY)
+            file(GENERATE OUTPUT "${toggle_site}/resources.json" CONTENT "{\"global\":[],\"css\":{},\"scoped\":{},\"images\":{}}")
+            set(toggle_form "${CMAKE_CURRENT_BINARY_DIR}/toggle-form/toggle_form.h")
+            add_custom_command(OUTPUT "${toggle_form}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/toggle-form"
+                COMMAND "${LBX_HOST_COMPILER}" "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/toggle_form.lbxh"
+                    --profile ladybyte -o "${toggle_form}"
+                DEPENDS "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/toggle_form.lbxh" "${LBX_HOST_COMPILER}" VERBATIM)
+            add_executable(ladybyte-web-toggle-test "${tests}/toggle_main.cc" "${toggle_form}")
+            target_include_directories(ladybyte-web-toggle-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/toggle-form")
+            target_link_libraries(ladybyte-web-toggle-test PRIVATE ladybyte::ui)
+            set_target_properties(ladybyte-web-toggle-test PROPERTIES
+                OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${toggle_site}")
+            add_test(NAME web.toggle COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
+                "${LADYBYTE_TEST_BROWSER}" "${toggle_site}" toggle)
         endif()
     endif()
 endif()

@@ -1,0 +1,45 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+#include <array>
+
+struct ToggleForm {
+  ladybyte::ui::declarative::State<bool> check{false}, power{true}, enabled{true};
+  ladybyte::ui::declarative::State<int> selected{1}, changes{0}, radioChanges{0};
+  ladybyte::ui::declarative::State<bool> reverse{false}, includeFirst{true};
+  ladybyte::ui::declarative::State<bool> separate{false};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    const auto selection = selected.get();
+    auto ids = std::array{1,2};
+    if (reverse.get()) std::ranges::reverse(ids);
+    return <Panel id="toggle_root">
+      <CheckBox id="toggle_check" bind:checked={check} bind:enabled={enabled}
+        onChange={[this](const ladybyte::ui::CheckedChanged& e) {
+          check.set(e.checked); changes.set(changes.get()+1);
+        }}>Remember</CheckBox>
+      <Switch id="toggle_power" bind:checked={power}
+        onChange={[this](const ladybyte::ui::CheckedChanged& e) {
+          power.set(e.checked); changes.set(changes.get()+1);
+        }}>Power</Switch>
+      <Panel id="toggle_group">
+        {ForEach(ids, [this, selection](int id) {
+          return If(id != 1 || includeFirst.get(), [this, id, selection] {
+            return <RadioButton key={id} id={"toggle_radio"+std::to_string(id)}
+              group={id == 2 && separate.get() ? "separate" : "mode"}
+              checked={selection == id}
+              onChange={[this,id](const ladybyte::ui::CheckedChanged& e) {
+                if (e.checked) selected.set(id);
+                radioChanges.set(radioChanges.get()+1);
+              }}>{std::to_string(id)}</RadioButton>;
+          });
+        })}
+      </Panel>
+      <Panel id="other_group">
+        <RadioButton id="other_radio" group="mode" checked>Independent</RadioButton>
+      </Panel>
+      <Label id="toggle_changes" bind:text={changes}/>
+      <Label id="radio_changes" bind:text={radioChanges}/>
+    </Panel>;
+  }
+};

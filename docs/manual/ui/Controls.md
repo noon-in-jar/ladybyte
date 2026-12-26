@@ -25,7 +25,7 @@ all target operating systems have been validated.
 
 | Widget | Native | Web |
 | --- | --- | --- |
-| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Not yet |
+| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes |
 | [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Not yet |
 | [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes |

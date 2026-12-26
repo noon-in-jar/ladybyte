@@ -3,6 +3,7 @@
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/range_model.h>
 #include <ladybyte/ui/image_model.h>
+#include <ladybyte/ui/toggle_model.h>
 
 #include <optional>
 
@@ -33,6 +34,7 @@ namespace ladybyte::ui {
       void setCss(std::string_view) override;
       void setVisible(bool) override;
       void setEnabled(bool) override;
+      virtual bool checked() const { return false; }
 
     protected:
       explicit Element(Type type) : detail::ElementModel<Element>(type) {}
@@ -42,6 +44,7 @@ namespace ladybyte::ui {
       bool effectivelyEnabled() const;
       virtual void detach() noexcept;
       virtual void configureLayout();
+      virtual void parentChanged() {}
       void configure();
       Context* context_{};
       int handle_{};
@@ -52,6 +55,7 @@ namespace ladybyte::ui {
 
   class Panel : public Element, public detail::ChildOwner<Panel, Element> {
       friend class detail::ChildOwner<Panel, Element>;
+      friend class RadioButton;
     public:
       explicit Panel(Orientation orientation = Orientation::Vertical, float spacing = 0);
       using detail::ChildOwner<Panel, Element>::add;
@@ -89,6 +93,42 @@ namespace ladybyte::ui {
   class Toolbar final : public Panel {
     public:
       Toolbar() : Panel(Orientation::Horizontal, toolbarSpacing) { type_ = Type::Toolbar; }
+  };
+
+  class Toggle : public Element, public detail::ToggleModel {
+    public:
+      using ChangeEvent = CheckedChanged;
+      bool checked() const override { return detail::ToggleModel::checked(); }
+      using detail::ToggleModel::setChecked;
+    protected:
+      Toggle(Type, std::string, bool);
+      void configureLayout() override;
+    private:
+      friend bool web_detail_dispatch_toggle(Element&);
+      void checkedChanged() override;
+      void receiveActivation();
+  };
+
+  class CheckBox final : public Toggle {
+    public:
+      explicit CheckBox(std::string text = {}, bool checked = false)
+        : Toggle(Type::CheckBox, std::move(text), checked) {}
+  };
+
+  class Switch final : public Toggle {
+    public:
+      explicit Switch(std::string text = {}, bool checked = false)
+        : Toggle(Type::Switch, std::move(text), checked) {}
+  };
+
+  class RadioButton final : public Toggle, public detail::RadioGroupModel {
+    public:
+      explicit RadioButton(std::string text = {}, bool checked = false)
+        : Toggle(Type::RadioButton, std::move(text), checked) {}
+    private:
+      void parentChanged() override;
+      void groupChanged() override;
+      void excludePeers() override;
   };
 
   /// An exported image resource rendered by the browser.

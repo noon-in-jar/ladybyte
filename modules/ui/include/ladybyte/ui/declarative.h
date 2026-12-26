@@ -361,14 +361,14 @@ namespace ladybyte::ui::declarative {
       Builder&& checked(bool value) &&
         requires std::derived_from<T, ui::Toggle>
       {
-        return std::move(*this).template property<&ui::Toggle::setChecked>(value, false);
+        return std::move(*this).template property<&ui::detail::ToggleModel::setChecked>(value, false);
       }
 
       /// Bind the checked state to a shared boolean.
       Builder&& bindChecked(State<bool> value) &&
         requires std::derived_from<T, ui::Toggle>
       {
-        return std::move(*this).template bind<&ui::Toggle::setChecked>(
+        return std::move(*this).template bind<&ui::detail::ToggleModel::setChecked>(
           [value] {
             return value.get();
           },
@@ -379,7 +379,7 @@ namespace ladybyte::ui::declarative {
       Builder&& group(std::string name) &&
         requires std::same_as<T, ui::RadioButton>
       {
-        return configureFirst<&T::setGroup>(std::move(name), std::string{});
+        return configureFirst<&ui::detail::RadioGroupModel::setGroup>(std::move(name), std::string{});
       }
 
       /// Set numeric bounds before applying a value.

@@ -17,18 +17,8 @@
 namespace ladybyte::ui {
   Toggle::Toggle(Type type, std::string text, bool checked)
     : Element(type),
-      checked_(checked) {
+      detail::ToggleModel(checked) {
     setText(std::move(text));
-  }
-
-  void Toggle::setChecked(bool checked) {
-    if (checked) {
-      excludePeers();
-    }
-    if (checked_ != checked) {
-      checked_ = checked;
-      invalidatePaint();
-    }
   }
 
   void RadioButton::attach(Context* c) {
@@ -38,8 +28,7 @@ namespace ladybyte::ui {
     }
   }
 
-  void RadioButton::setGroup(std::string group) {
-    group_ = std::move(group);
+  void RadioButton::groupChanged() {
     if (checked()) {
       excludePeers();
     }
@@ -49,9 +38,7 @@ namespace ladybyte::ui {
     if (auto* panel = dynamic_cast<Panel*>(parent_)) {
       for (auto& child : panel->children_) {
         auto* peer = dynamic_cast<RadioButton*>(child.get());
-        if (peer && peer != this && peer->group_ == group_) {
-          peer->setChecked(false);
-        }
+        excludePeer(*this, peer);
       }
     }
   }
@@ -61,11 +48,8 @@ namespace ladybyte::ui {
       return false;
     }
     if ((e.action == Action::Up && state().hovered) || (e.action == Action::KeyDown && !e.repeat)) {
-      bool next = type_ == Type::RadioButton || !checked_;
-      if (next != checked_) {
-        setChecked(next);
-        events.publish(CheckedChanged(next));
-      }
+      if (activate(type_ == Type::RadioButton))
+        events.publish(CheckedChanged(checked()));
     }
     return e.action == Action::Down || e.action == Action::Up || e.action == Action::KeyDown;
   }
@@ -89,13 +73,13 @@ namespace ladybyte::ui {
     bool radio = type_ == Type::RadioButton;
     bool toggle = type_ == Type::Switch;
     if (toggle) {
-      c.drawRoundedRect({x, y, 34, 18}, 9, {checked_ ? s.foreground : s.border});
-      c.drawRoundedRect({x + (checked_ ? 18 : 2), y + 2, 14, 14}, 7, {s.background});
+      c.drawRoundedRect({x, y, 34, 18}, 9, {checked() ? s.foreground : s.border});
+      c.drawRoundedRect({x + (checked() ? 18 : 2), y + 2, 14, 14}, 7, {s.background});
     } else {
       c.drawRoundedRect({x + 1, y + 1, 16, 16},
         radio ? 8 : 3,
         {s.foreground, 2, graphics::PaintStyle::Stroke});
-      if (checked_) {
+      if (checked()) {
         if (radio) {
           c.drawRoundedRect({x + 4, y + 4, 10, 10}, 5, {s.foreground});
         } else {

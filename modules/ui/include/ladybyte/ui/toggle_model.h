@@ -1,0 +1,57 @@
+#pragma once
+#include <ladybyte/ui/contract.h>
+
+namespace ladybyte::ui::detail {
+  /// One model for independent toggles and exclusive radio activation.
+  class ToggleModel {
+    public:
+      virtual ~ToggleModel() = default;
+      bool checked() const { return checked_; }
+
+      /// Programmatic changes, including radio peer exclusion, are silent.
+      void setChecked(bool value) {
+        if (value) excludePeers();
+        if (checked_ != value) {
+          checked_ = value;
+          checkedChanged();
+        }
+      }
+
+    protected:
+      explicit ToggleModel(bool checked = false) : checked_(checked) {}
+      bool activate(bool radio) {
+        const bool next = radio || !checked_;
+        if (next == checked_) return false;
+        setChecked(next);
+        return true;
+      }
+
+      virtual void excludePeers() {}
+      virtual void checkedChanged() = 0;
+
+    private:
+      bool checked_{};
+  };
+
+  /// Group names are scoped to direct logical siblings by the renderer.
+  class RadioGroupModel {
+    public:
+      virtual ~RadioGroupModel() = default;
+      const std::string& group() const { return group_; }
+      void setGroup(std::string name) {
+        group_ = std::move(name);
+        groupChanged();
+      }
+
+    protected:
+      template<class Radio>
+      static void excludePeer(Radio& self, Radio* peer) {
+        if (peer && peer != &self && peer->group() == self.group())
+          peer->setChecked(false);
+      }
+
+    private:
+      virtual void groupChanged() = 0;
+      std::string group_;
+  };
+}

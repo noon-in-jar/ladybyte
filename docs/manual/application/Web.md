@@ -123,6 +123,7 @@ keep the returned module separate. Global CSS shares the document.
 | --- | --- |
 | Panel, Toolbar | Flex column and row, toolbar role; default gap 0 for Panel and 6 logical units for Toolbar |
 | Label, Button | Span and non-submit button with plain text and native keyboard activation |
+| CheckBox, RadioButton, Switch | Keyboard-activatable buttons with corresponding ARIA roles, checked state and sibling-local radio groups |
 | TextInput, TextArea | Native browser input/textarea, committed UTF-8 string value, placeholder, bind:value, onChange and onSubmit |
 | Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
 | ProgressBar | Determinate progress normalized to the supplied range |
@@ -143,6 +144,15 @@ range input snaps its visual/user value to HTML step constraints; native
 pointer motion can be continuous and native keyboard steps use the same
 configured increment. Programmatic C++ values remain clamped rather
 than quantized.
+Checkboxes, radio buttons and switches share native checked state and
+the typed CheckedChanged event. `bind:checked` reads boolean State;
+write back in onChange for two-way behavior. Setters, group changes and
+radio peer exclusion are silent. Radio groups are local to direct
+logical siblings, even when separate panels use the same group name.
+Browser Tab/Enter/Space activation is supported; custom native focus
+scopes and spatial radio navigation are not yet Web features. Use
+`[aria-checked=true]` in browser-specific styles for the checked state.
+
 Give buttons meaningful text and name range and progress controls. A key
 is independent of id. Integer 1 and string "1" are the same native key.
 Text controls use the same imperative text control model and typed event
@@ -166,7 +176,7 @@ supported component in place of ElementRef, Canvas or imperative OS UI.
 ## Shared imperative UI
 
 The Web LBX renderer retains the same Panel, Toolbar, Label, Button,
-Image, text and range widgets as the imperative API. Common properties and
+Image, text, range and toggle widgets as the imperative API. Common properties and
 DOM placement use one widget implementation and one event registry.
 Button callbacks subscribe to the widget's typed Clicked event;
 reconciliation updates callback captures without replacing keyed widgets.

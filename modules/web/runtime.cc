@@ -75,6 +75,9 @@ namespace ladybyte::ui::web_detail {
         case Type::Element: return 7;
         case Type::TextInput: return 8;
         case Type::TextArea: return 9;
+        case Type::CheckBox: return 10;
+        case Type::RadioButton: return 11;
+        case Type::Switch: return 12;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }
@@ -124,9 +127,11 @@ namespace ladybyte::ui::declarative {
         std::vector<std::unique_ptr<Node>> children;
         ui::TextInput* textControl{};
         ui::RangeControl* rangeControl{};
-        core::EventConnection clicked, textChanged, submitted;
+        ui::Toggle* toggle{};
+        core::EventConnection clicked, textChanged, submitted, checkedChanged;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
+        std::optional<bool> lastChecked;
 
         Node(Description value, detail::Branch* parent)
           : branch{parent},
@@ -140,6 +145,9 @@ namespace ladybyte::ui::declarative {
               case Type::Panel: widget = std::make_unique<ui::Panel>(); break;
               case Type::Label: widget = std::make_unique<ui::Label>(); break;
               case Type::Button: widget = std::make_unique<ui::Button>(""); break;
+              case Type::CheckBox: widget = std::make_unique<ui::CheckBox>(); break;
+              case Type::RadioButton: widget = std::make_unique<ui::RadioButton>(); break;
+              case Type::Switch: widget = std::make_unique<ui::Switch>(); break;
               case Type::Image: widget = std::make_unique<ui::Image>(); break;
               case Type::TextArea: widget = std::make_unique<ui::TextArea>(); break;
               case Type::TextInput: widget = std::make_unique<ui::TextInput>(); break;
@@ -153,6 +161,12 @@ namespace ladybyte::ui::declarative {
             id = web_detail::mountDeclarativeWidget(*widget);
             textControl = dynamic_cast<ui::TextInput*>(widget.get());
             rangeControl = dynamic_cast<ui::RangeControl*>(widget.get());
+            toggle = dynamic_cast<ui::Toggle*>(widget.get());
+            if (toggle) {
+              checkedChanged = toggle->events.subscribe<CheckedChanged>([this](const CheckedChanged& e) {
+                for (auto& callback : spec.checkedChanges) callback(e);
+              });
+            }
             if (auto* button = dynamic_cast<ui::Button*>(widget.get())) {
               clicked = button->clicked.subscribe<Clicked>([this](const Clicked& event) {
                 if (spec.click) spec.click(event);
@@ -228,6 +242,18 @@ namespace ladybyte::ui::declarative {
           widget->setVisible(visible);
           widget->setEnabled(enabled);
           if (d.readText) widget->setText(d.readText());
+          if (toggle) {
+            if (d.readChecked) {
+              const auto value = d.readChecked();
+              if (!lastChecked || value != *lastChecked) {
+                toggle->setChecked(value);
+                lastChecked = value;
+              }
+            } else if (lastChecked) {
+              toggle->setChecked(false);
+              lastChecked.reset();
+            }
+          }
           if (textControl && d.readStringValue) {
             auto value = d.readStringValue();
             if (!lastStringValue || value != *lastStringValue) {
@@ -320,6 +346,14 @@ namespace ladybyte::ui::declarative {
             child.styles({}, spec.scoped.value_or(Description::Sheets{}));
             reconcile(Fragment(std::move(child)));
           } else {
+            // Match native configureFirst: group membership is selected before
+            // evaluating checked bindings, even on a retained radio.
+            if (id && changed) {
+              if (auto* radio = dynamic_cast<ui::RadioButton*>(widget.get())) {
+                if (!previous || previous->radioGroup != spec.radioGroup)
+                  radio->setGroup(spec.radioGroup);
+              }
+            }
             if (id && evaluate) {
               detail::Evaluation tracking(token, branch);
               properties();
