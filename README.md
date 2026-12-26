@@ -78,9 +78,31 @@ Ladybyte builds Pango and its complete supporting stack with the pinned
 Gvsbuild handles Meson, Cairo, GLib, HarfBuzz, fontconfig and FreeType;
 no x64-only archive or independent Pango-only Meson invocation is used.
 The same builder supplies ICU for optional internationalization/localization.
-Install MSYS2 as a host build tool, Python 3.11+, Git, CMake 4, Ninja and
-Visual Studio C++ tools. A build-local Python environment is used for
-Gvsbuild; nothing is installed globally by Ladybyte.
+Install Python 3.11+, Git, CMake 4, Ninja and Visual Studio C++ tools.
+The first dependency build downloads Gvsbuild into a local Python environment
+and sets up a private [MSYS2 archive](https://www.msys2.org/docs/installer/)
+under the build directory. No system MSYS2 installation is required.
+
+For one relocatable Windows SDK with automatic x86/x64 selection, run
+these commands from PowerShell on an x64 host with the sibling LBX checkout.
+
+```powershell
+cmake --preset windows-universal-release
+cmake --build --preset windows-universal-release
+cmake --install build/windows-universal-release
+```
+
+Set `CMAKE_PREFIX_PATH` to the installed root (`$HOME/SDKs/Ladybyte` by
+default). See the [Windows SDK guide](docs/manual/application/Projects.md#universal-windows-sdk)
+for Debug and prebuilt dependencies.
+
+To build both Windows SDK architectures for separate installation, run
+`./tools/build-windows.cmd Release` or `./tools/build-windows.cmd Debug`.
+The script selects the compiler for each preset, enables LBX (requires the
+sibling checkout), disables tests and leaves installation to the separate
+commands below. Release is the default.
+
+For individual architectures, use the matching Native Tools shell.
 
 ```powershell
 # In the x86 Native Tools PowerShell/Command Prompt:
@@ -98,8 +120,8 @@ is for single-configuration Ninja builds. A matching existing stack can be
 supplied with `-DLADYBYTE_WINDOWS_DEPS_ROOT=C:/sdk/gtk` (legacy
 `LADYBYTE_PANGO_ROOT` is an alias); use `LADYBYTE_WINDOWS_DEPS_AUTO=OFF`
 to prohibit automatic builds. Set `LADYBYTE_WINDOWS_DEPS_BUILD_DIR=C:/lbdeps`
-for a short reusable build path and `LADYBYTE_GVSBUILD_MSYS_DIR` if MSYS2
-is not in a standard location. Configure with a matching MSVC target; CMake
+for a short reusable build path or `LADYBYTE_GVSBUILD_MSYS_DIR` to use an
+existing MSYS2 installation. Configure with a matching MSVC target; CMake
 link-checks the architecture-specific dependency libraries.
 
 The Windows SDK includes the matching text/localization dependency headers,

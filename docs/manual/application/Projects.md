@@ -25,12 +25,64 @@ ladybyte --help
 ```
 
 Windows, in the **Native Tools shell for the selected target** (x86 or x64).
-Install MSYS2 for Gvsbuild's host tools, along with Git, Python, Ninja, CMake
-and MSVC. Ladybyte uses Gvsbuild 2026.12.0's source recipes for a matching
+Install Git, Python, Ninja, CMake and MSVC. Ladybyte uses Gvsbuild
+2026.12.0's source recipes for a matching
 Pango/Cairo/GLib/HarfBuzz/FreeType stack, and ICU if requested. No vcpkg,
 manual Meson commands or x64-only GTK archive are needed. The first
 configure builds this stack and can take time; later configures reuse it.
-To use the x86 target, initialize the x86 developer shell; for x64, initialize
+
+The first source build needs network access. CMake verifies the SHA-256 of
+the MSYS2 x64 base archive and initializes it under
+`<build>/_deps/gvsbuild/msys2-20261216/msys64`. Its local pacman installs
+the host tools from the current MSYS2 repositories. Package versions can
+change independently of the pinned base. Universal builds reuse these tools
+for both targets. A complete prebuilt dependency prefix skips this setup.
+### Universal Windows SDK
+
+From ordinary PowerShell on an x64 host with Visual Studio C++ tools and the
+sibling LBX checkout, run
+
+```powershell
+cmake --preset windows-universal-release
+cmake --build --preset windows-universal-release
+cmake --install build/windows-universal-release
+$env:CMAKE_PREFIX_PATH = "$HOME/SDKs/Ladybyte"
+$env:PATH = "$HOME/SDKs/Ladybyte/bin;$env:PATH"
+```
+
+The build configures independent x86 and x64 Ninja trees under the universal
+build directory. It enables LBX and disables tests. Install into a clean prefix
+with `--prefix` to change the destination. The `windows-universal-debug` preset
+uses `build/windows-universal-debug` and defaults to `$HOME/SDKs/Ladybyte-debug`.
+
+The root package selects the matching `x86/` or `x64/` SDK from the consuming
+MSVC compiler. Each contains its own generated headers, libraries, tools and
+runtime dependencies. Use `find_package(Ladybyte CONFIG REQUIRED)` and link
+`ladybyte::ladybyte` as usual. The root `bin/ladybyte.cmd` uses the x64 host CLI.
+
+To use an existing MSYS2 installation add `-DLADYBYTE_GVSBUILD_MSYS_DIR=C:/msys64`
+to the configure command. To skip Gvsbuild for both targets, supply both
+matching dependency prefixes instead.
+
+```powershell
+cmake --preset windows-universal-release -DLADYBYTE_WINDOWS_DEPS_ROOT_X86=C:/gtk/x86 -DLADYBYTE_WINDOWS_DEPS_ROOT_X64=C:/gtk/x64
+```
+
+### Separate Windows SDKs
+
+To build both targets from ordinary PowerShell on an x64 host, run
+`./tools/build-windows.cmd Release` (the default) or
+`./tools/build-windows.cmd Debug`. The script uses the active Visual Studio
+installation or finds one with vswhere. It builds x86 first and then x64,
+stopping on failure. Both builds enable LBX and disable tests.
+Install each output to its own prefix, for example after a Release build:
+
+```powershell
+cmake --install build/windows-x86-release --prefix "$HOME/SDKs/Ladybyte-x86"
+cmake --install build/windows-x64-release --prefix "$HOME/SDKs/Ladybyte-x64"
+```
+
+For a single x86 target, initialize the x86 developer shell; for x64, initialize
 the x64 shell. Never reuse a build directory configured for the other target.
 
 ```powershell

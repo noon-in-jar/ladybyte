@@ -95,6 +95,27 @@
       }
     },
     {
+      "name": "windows-universal-release",
+      "displayName": "Windows universal SDK (x86 and x64 Release)",
+      "inherits": "windows-base",
+      "binaryDir": "${sourceDir}/build/windows-universal-release",
+      "installDir": "$env{USERPROFILE}/SDKs/Ladybyte",
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": null,
+        "LADYBYTE_ENABLE_CLANG_TIDY": null,
+        "LADYBYTE_WINDOWS_UNIVERSAL": "ON",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "windows-universal-debug",
+      "displayName": "Windows universal SDK (x86 and x64 Debug)",
+      "inherits": "windows-universal-release",
+      "binaryDir": "${sourceDir}/build/windows-universal-debug",
+      "installDir": "$env{USERPROFILE}/SDKs/Ladybyte-debug",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
       "name": "windows-x86-debug",
       "displayName": "Windows x86 Debug",
       "inherits": "windows-base",
@@ -175,6 +196,14 @@
     {
       "name": "relwithdebinfo-shared",
       "configurePreset": "relwithdebinfo-shared"
+    },
+    {
+      "name": "windows-universal-release",
+      "configurePreset": "windows-universal-release"
+    },
+    {
+      "name": "windows-universal-debug",
+      "configurePreset": "windows-universal-debug"
     },
     {
       "name": "windows-x86-debug",

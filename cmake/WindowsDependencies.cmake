@@ -25,6 +25,75 @@ function(ladybyte_windows_architecture output)
     set(${output} "${arch}" PARENT_SCOPE)
 endfunction()
 
+# Gvsbuild's CLI accepts enum names, while its internal version values are numeric.
+function(ladybyte_gvsbuild_vs_version output)
+    if(MSVC_VERSION GREATER_EQUAL 1950 OR "$ENV{VisualStudioVersion}" MATCHES "^18\\.")
+        set(${output} vs2026 PARENT_SCOPE)
+    else()
+        set(${output} vs2022 PARENT_SCOPE)
+    endif()
+endfunction()
+
+function(ladybyte_gvsbuild_paths output msys)
+    set(vs_path "${CMAKE_VS_INSTALLATION_PATH}")
+    if(NOT vs_path)
+        set(vs_path "$ENV{VSINSTALLDIR}")
+    endif()
+    set(paths "")
+    if(vs_path)
+        # VSINSTALLDIR ends in a backslash, which escapes the next CMake list separator.
+        string(REPLACE "\\" "/" vs_path "${vs_path}")
+        list(APPEND paths --vs-install-path "${vs_path}")
+    endif()
+    list(APPEND paths --msys-dir "${msys}")
+    set(${output} "${paths}" PARENT_SCOPE)
+endfunction()
+
+# Gvsbuild needs the same x64 host tools for both MSVC target architectures.
+function(ladybyte_windows_msys output)
+    if(LADYBYTE_GVSBUILD_MSYS_DIR)
+        if(NOT EXISTS "${LADYBYTE_GVSBUILD_MSYS_DIR}/usr/bin/bash.exe")
+            message(FATAL_ERROR "LADYBYTE_GVSBUILD_MSYS_DIR must contain usr/bin/bash.exe")
+        endif()
+        set(${output} "${LADYBYTE_GVSBUILD_MSYS_DIR}" PARENT_SCOPE)
+        return()
+    endif()
+
+    set(base "${LADYBYTE_WINDOWS_DEPS_BUILD_DIR}/msys2-20261216")
+    set(msys "${base}/msys64")
+    set(${output} "${msys}" PARENT_SCOPE)
+    file(MAKE_DIRECTORY "${base}")
+    file(LOCK "${base}/setup.lock" GUARD FUNCTION TIMEOUT 600)
+    if(NOT EXISTS "${base}/extracted")
+        set(archive "msys2-base-x86_64-20261216.tar.xz")
+        message(STATUS "Preparing private MSYS2 host tools in ${msys}")
+        file(DOWNLOAD "https://repo.msys2.org/distrib/x86_64/${archive}" "${base}/${archive}"
+            EXPECTED_HASH SHA256=4fc0648206189b7a97146dcd52ab305e26f64475910d7933f2e905d3d5c2b702
+            TLS_VERIFY ON SHOW_PROGRESS)
+        file(ARCHIVE_EXTRACT INPUT "${base}/${archive}" DESTINATION "${base}")
+        file(TOUCH "${base}/extracted")
+    endif()
+    # A core runtime update can end the first login shell before pacman
+    # installs the requested packages. Resume once in a new shell.
+    foreach(attempt RANGE 0 2)
+        set(missing "")
+        foreach(tool patch make md5sum diff bison flex)
+            if(NOT EXISTS "${msys}/usr/bin/${tool}.exe")
+                list(APPEND missing "${tool}")
+            endif()
+        endforeach()
+        if(NOT missing)
+            return()
+        elseif(attempt EQUAL 2)
+            message(FATAL_ERROR "Private MSYS2 setup failed in ${msys} (exit ${status}). Missing: ${missing}")
+        endif()
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E env MSYSTEM=MSYS
+            "${msys}/usr/bin/bash.exe" -lc
+            "pacman -Syu --needed --noconfirm patch make coreutils diffutils bison flex"
+            WORKING_DIRECTORY "${msys}" RESULT_VARIABLE status)
+    endforeach()
+endfunction()
+
 # The public Windows build uses Gvsbuild's source recipes, including Meson
 # and all of Pango's dependencies. Never unpack an x64 SDK into an x86 build
 # or run a second, independent Meson build against that SDK.
@@ -114,23 +183,17 @@ function(ladybyte_windows_dependency_root output)
         endif()
         # Align the dependency build's VS installation with the compiler
         # selected by CMake. Gvsbuild independently selects the x86/x64 target.
-        set(vs 17)
-        if(MSVC_VERSION GREATER_EQUAL 1950 OR "$ENV{VisualStudioVersion}" MATCHES "^18\\.")
-            set(vs 18)
-        endif()
+        ladybyte_gvsbuild_vs_version(vs)
         set(args --platform "${arch}" --configuration "${configuration}"
             --build-dir "${build}" --vs-ver "${vs}")
-        if(CMAKE_VS_INSTALLATION_PATH)
-            list(APPEND args --vs-install-path "${CMAKE_VS_INSTALLATION_PATH}")
-        elseif(NOT "$ENV{VSINSTALLDIR}" STREQUAL "")
-            list(APPEND args --vs-install-path "$ENV{VSINSTALLDIR}")
-        endif()
-        if(LADYBYTE_GVSBUILD_MSYS_DIR)
-            list(APPEND args --msys-dir "${LADYBYTE_GVSBUILD_MSYS_DIR}")
-        endif()
+        ladybyte_windows_msys(msys)
+        ladybyte_gvsbuild_paths(paths "${msys}")
         message(STATUS "Building Windows ${arch} ${configuration} dependencies from source in ${root}")
-        execute_process(COMMAND "${gvsbuild}" build ${args} ${projects}
-            COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND "${gvsbuild}" build ${args} ${paths} ${projects}
+            RESULT_VARIABLE status)
+        if(NOT status STREQUAL "0")
+            message(FATAL_ERROR "Gvsbuild failed for ${arch} ${configuration} (${status}). See ${build}/logs/gvsbuild-log.txt")
+        endif()
         if(NOT EXISTS "${root}/include/pango-1.0/pango/pangocairo.h")
             message(FATAL_ERROR "Gvsbuild finished without the expected Pango SDK: ${root}")
         endif()

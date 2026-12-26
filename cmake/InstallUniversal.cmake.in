@@ -1,0 +1,6 @@
+# Resolve the prefix at install time so --prefix works for both children.
+foreach(arch x86 x64)
+    execute_process(COMMAND "@CMAKE_COMMAND@" --install "@CMAKE_CURRENT_BINARY_DIR@/${arch}"
+        --config "@CMAKE_BUILD_TYPE@" --prefix "${CMAKE_INSTALL_PREFIX}/${arch}"
+        COMMAND_ERROR_IS_FATAL ANY)
+endforeach()

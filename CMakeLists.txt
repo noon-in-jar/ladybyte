@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 4.0)
 
+if(LADYBYTE_WINDOWS_UNIVERSAL)
+    project(LadybyteUniversal LANGUAGES NONE)
+    include(cmake/WindowsUniversal.cmake)
+    return()
+endif()
+
 project(Ladybyte VERSION 0.1.0 LANGUAGES C CXX)
 include(GNUInstallDirs)
 
