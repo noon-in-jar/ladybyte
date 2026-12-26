@@ -87,6 +87,10 @@ add_subdirectory(modules/css)
 # The installed native SDK requires an SDL3 package even when we fetch SDL.
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     set(SDL_INSTALL ON)
+    if(MSVC)
+        # Match the per-architecture package hint in LadybyteConfig.cmake.
+        set(SDL_INSTALL_CMAKEDIR_ROOT "${CMAKE_INSTALL_LIBDIR}/cmake/SDL3" CACHE STRING "SDL package directory" FORCE)
+    endif()
 endif()
 add_subdirectory(modules/platform)
 add_subdirectory(modules/text)
