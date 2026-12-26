@@ -3,7 +3,7 @@
 Include `<ladybyte/ui/declarative.h>` and link `ladybyte::ui`. The optional
 header describes a retained widget tree. Native uses the existing
 [Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web
-uses the supported DOM-backed widgets and the same reactive State API.
+and UIKit share a portable retained widget implementation and the same reactive State API. UIKit initially implements Panel, Label, Button and Image.
 Work on the UI thread. A component needs no window or renderer.
 
 ```cpp
@@ -17,11 +17,15 @@ void show(ui::Context& context) {
 }
 ```
 
-The native mount entry point above takes a context. For Web, use
-`setContent(description)` or `mount<Component>()` without a context.
-See [Web](../application/Web.md) for the subset of shared props and
-widgets. The ownership, references and focus sections below describe
-native behavior unless otherwise stated.
+The context-bound mount, `setContent(context, description)`,
+`mount<Component>(context, ...)` and `unmount(context)` are supported
+by native, Web and UIKit. Web also retains its context-free overloads.
+The portable implementation has one active root; destroying its owning
+Context unmounts it. See [Web](../application/Web.md) and
+[iOS applications](../application/Projects.md) for supported widgets;
+Toolbar in the example above is not available on UIKit yet. References,
+custom native setters, focus and native CSS sections below describe
+the SDL backend unless otherwise stated.
 
 ## Building descriptions
 

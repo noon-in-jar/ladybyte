@@ -6,7 +6,7 @@
 
 namespace ladybyte::ui {
   namespace {
-    using web_detail::apply;
+    using portable_detail::apply;
     Context* activeContext{};
     std::unordered_map<int, Element*> liveWidgets;
 
@@ -83,7 +83,7 @@ namespace ladybyte::ui {
 
   void Element::attach(Context* context) {
     if (!context) throw std::invalid_argument("Expected owning Context");
-    mountDom(context);
+    mountBackend(context);
   }
 
   bool Element::effectivelyEnabled() const {
@@ -91,9 +91,9 @@ namespace ladybyte::ui {
     return true;
   }
 
-  void Element::mountDom(Context* context) {
+  void Element::mountBackend(Context* context) {
     if (context_ || handle_) throw std::invalid_argument("Expected detached widget");
-    const int id = web_detail::createWidget(type_);
+    const int id = portable_detail::createWidget(type_);
     handle_ = id;
     context_ = context;
     try {
@@ -111,9 +111,9 @@ namespace ladybyte::ui {
     }
   }
 
-  void Element::placeDom(Panel* parent, std::size_t index) {
+  void Element::placeBackend(Panel* parent, std::size_t index) {
     if (!handle_ || (parent && !parent->handle_))
-      throw std::logic_error("Expected mounted DOM widgets");
+      throw std::logic_error("Expected mounted backend widgets");
     apply(handle_, "place", std::to_string(parent ? parent->handle_ : 0), index);
     const bool changed = parent_ != parent;
     parent_ = parent;
@@ -123,7 +123,7 @@ namespace ladybyte::ui {
   void Element::detach() noexcept {
     if (handle_) {
       liveWidgets.erase(handle_);
-      web_detail::removeWidget(handle_);
+      portable_detail::removeWidget(handle_);
       handle_ = 0;
     }
     context_ = nullptr;
@@ -143,7 +143,7 @@ namespace ladybyte::ui {
       events.publish(CheckedChanged(checked()));
   }
 
-  bool web_detail_dispatch_toggle(Element& element) {
+  bool portable_detail_dispatch_toggle(Element& element) {
     auto* toggle = dynamic_cast<Toggle*>(&element);
     if (!toggle) return false;
     toggle->receiveActivation();
@@ -173,7 +173,7 @@ namespace ladybyte::ui {
     setItems(std::move(items));
   }
 
-  bool ComboBox::isOpen() const { return handle_ && web_detail::selectOpen(handle_); }
+  bool ComboBox::isOpen() const { return handle_ && portable_detail::selectOpen(handle_); }
 
   void ComboBox::itemsChanging(const std::vector<std::string>& next, int selected) {
     if (!handle_) return;
@@ -201,7 +201,7 @@ namespace ladybyte::ui {
     if (acceptUserIndex(static_cast<int>(value))) events.publish(SelectionChanged(selectedIndex()));
   }
 
-  bool web_detail_dispatch_selection(Element& element, double value) {
+  bool portable_detail_dispatch_selection(Element& element, double value) {
     auto* choice = dynamic_cast<ComboBox*>(&element);
     if (!choice) return false;
     choice->receiveSelection(value);
@@ -210,7 +210,7 @@ namespace ladybyte::ui {
 
   void Image::uriChanging(const std::string& value) {
     if (!handle_) return;
-    if (!value.empty() && !web_detail::hasImage(value))
+    if (!value.empty() && !portable_detail::hasImage(value))
       throw std::invalid_argument("Unknown image " + value);
     apply(handle_, "source", value);
   }
@@ -264,7 +264,7 @@ namespace ladybyte::ui {
     if (declarativeEvent_) declarativeEvent_(event, ValueChanged{candidate});
   }
 
-  bool web_detail_dispatch_range(Element& element, int event, double value) {
+  bool portable_detail_dispatch_range(Element& element, int event, double value) {
     auto* slider = dynamic_cast<Slider*>(&element);
     if (!slider) return false;
     slider->receiveValue(event, value);
@@ -285,7 +285,7 @@ namespace ladybyte::ui {
     if (changed) events.publish(ValueChanged{value()});
   }
 
-  bool web_detail_dispatch_spin(Element& element, int event, double value) {
+  bool portable_detail_dispatch_spin(Element& element, int event, double value) {
     auto* spin = dynamic_cast<SpinBox*>(&element);
     if (!spin) return false;
     spin->receiveValue(event, value);
@@ -322,7 +322,7 @@ namespace ladybyte::ui {
   void TextInput::setValue(std::string value) {
     value = normalize(std::move(value));
     if (value == value_) return;
-    web_detail::countGraphemes(value); // Reject invalid UTF-8 before mutating.
+    portable_detail::countGraphemes(value); // Reject invalid UTF-8 before mutating.
     if (handle_) apply(handle_, "textValue", value);
     value_ = std::move(value);
     selection_.reset();
@@ -380,8 +380,8 @@ namespace ladybyte::ui {
     std::string candidate;
     std::size_t count{};
     try {
-      candidate = normalize(web_detail::readDomText(handle_));
-      count = web_detail::countGraphemes(candidate);
+      candidate = normalize(portable_detail::readText(handle_));
+      count = portable_detail::countGraphemes(candidate);
     } catch (const std::invalid_argument&) {
       apply(handle_, "restoreTextValue", value_);
       return;
@@ -401,7 +401,7 @@ namespace ladybyte::ui {
   void TextArea::setAcceptTab(bool value) { tab_ = value; updateTextOptions(); }
   void TextArea::setAcceptEnter(bool value) { enter_ = value; updateTextOptions(); }
 
-  bool web_detail_dispatch_text(Element& element, int event) {
+  bool portable_detail_dispatch_text(Element& element, int event) {
     auto* input = dynamic_cast<TextInput*>(&element);
     if (!input) return false;
     if (event == 4) input->receiveEdit();
@@ -435,7 +435,7 @@ namespace ladybyte::ui {
     if (context_) {
       try {
         added.attach(context_);
-        added.placeDom(this, children_.size() - 1);
+        added.placeBackend(this, children_.size() - 1);
       } catch (...) {
         added.detach();
         added.parent_ = nullptr;
@@ -466,7 +466,7 @@ namespace ladybyte::ui {
 
   void Panel::placeChildren() {
     for (std::size_t i = 0; i < children_.size(); ++i)
-      children_[i]->placeDom(this, i);
+      children_[i]->placeBackend(this, i);
   }
 
   void Panel::attach(Context* context) {
@@ -486,12 +486,15 @@ namespace ladybyte::ui {
   }
 
   Context::~Context() {
+    portable_detail::clearDeclarativeContext(this);
     root_.reset();
     if (activeContext == this) {
       activeContext = nullptr;
       resetRoot();
     }
   }
+
+  void Context::update() { portable_detail::updateContext(this); }
 
   void Context::checkMutation() const {
     if (core::EventDispatcher::dispatching())
@@ -502,9 +505,10 @@ namespace ladybyte::ui {
     checkMutation();
     if (root && (root->parent_ || root->context_))
       throw std::invalid_argument("Expected detached root");
-    if (root && ((activeContext && activeContext != this) || web_detail::hasDeclarativeRoot()))
-      throw std::logic_error("The Web module already has a UI root");
+    if (root && ((activeContext && activeContext != this) || portable_detail::hasDeclarativeRoot()))
+      throw std::logic_error("The portable backend already has a UI root");
     if (!root) {
+      portable_detail::clearDeclarativeContext(this);
       root_.reset();
       if (activeContext == this) {
         activeContext = nullptr;
@@ -519,7 +523,7 @@ namespace ladybyte::ui {
         apply(0, "start");
       }
       root->attach(this);
-      root->placeDom(nullptr, 0);
+      root->placeBackend(nullptr, 0);
     } catch (...) {
       root->detach();
       if (starting) resetRoot();
@@ -529,13 +533,13 @@ namespace ladybyte::ui {
     activeContext = this;
   }
 
-  namespace web_detail {
+  namespace portable_detail {
     bool hasImperativeRoot() { return activeContext != nullptr; }
     void clearImperativeRoot() {
       if (activeContext) activeContext->setRoot({});
     }
     int mountDeclarativeWidget(Element& widget) {
-      widget.mountDom(nullptr);
+      widget.mountBackend(nullptr);
       return widget.handle_;
     }
     void placeDeclarativeWidget(Element& widget, Panel* parent, std::size_t index) {
@@ -543,7 +547,7 @@ namespace ladybyte::ui {
       // logical ancestry use the same mounted-element operation as Panel.
       if (widget.context_ || (parent && parent->context_))
         throw std::logic_error("Expected declaratively managed widgets");
-      widget.placeDom(parent, index);
+      widget.placeBackend(parent, index);
     }
     void observeSlider(Slider& slider, std::function<void(int, const ValueChanged&)> callback) {
       slider.declarativeEvent_ = std::move(callback);
@@ -551,13 +555,13 @@ namespace ladybyte::ui {
     void dispatchWidgetEvent(int id, int event, double value) {
       auto it = liveWidgets.find(id);
       if (it == liveWidgets.end()) return;
-      if (event >= 1 && event <= 3) web_detail_dispatch_range(*it->second, event, value);
-      else if (event == 4 || event == 5) web_detail_dispatch_text(*it->second, event);
-      else if (event == 6) web_detail_dispatch_selection(*it->second, value);
-      else if (event >= 7 && event <= 9) web_detail_dispatch_spin(*it->second, event, value);
+      if (event >= 1 && event <= 3) portable_detail_dispatch_range(*it->second, event, value);
+      else if (event == 4 || event == 5) portable_detail_dispatch_text(*it->second, event);
+      else if (event == 6) portable_detail_dispatch_selection(*it->second, value);
+      else if (event >= 7 && event <= 9) portable_detail_dispatch_spin(*it->second, event, value);
       else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
-        else web_detail_dispatch_toggle(*it->second);
+        else portable_detail_dispatch_toggle(*it->second);
       }
     }
   }

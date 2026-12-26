@@ -240,7 +240,7 @@ and Button::clicked, plus the text and numeric range properties and events descr
 raw routed input, focus/scroll APIs, overlays and additional controls are
 not yet exposed by this common Web imperative implementation. Native-specific
 headers and methods remain available in native builds; no claim of complete
-UI parity is made. Declarative Web reconciliation uses actual imperative widgets for all sixteen supported concrete controls. Desktop and Android share the native SDL widget implementation; iOS still has its smaller UIKit adapter. See [Projects](./Projects.md) for platform build details.
+UI parity is made. Declarative Web reconciliation uses actual imperative widgets for all sixteen supported concrete controls. Desktop and Android share the native SDL widget implementation. Web and UIKit now share the retained portable implementation; the initial UIKit projection supports Element, Panel, Label, Button and Image. See [Projects](./Projects.md) for platform build details.
 
 ## CSS and resources
 

@@ -364,15 +364,80 @@ on PATH. The CLI uses Ninja with an iOS 15.0 deployment target.
 See [Apple scene management](https://developer.apple.com/documentation/uikit/uiscenedelegate)
 and [CMake Apple toolchains](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).
 
-UIKit owns the window and calls the generated LBX `mountApplication`
-entry point. The backend uses vertical panels, labels, buttons and images.
-It mounts components once and refreshes text, visibility and enabled
-bindings after button actions. Public image URIs use the app bundle.
-The backend uses native styling. CSS, dynamic tree reconciliation,
-desktop C++ startup code, other widgets, localization, signed device
-deployment and IPA packaging are unsupported. The CLI's `check` builds
-the bundle. Run `python3 tools/test_ios.py "$HOME/SDKs/Ladybyte/bin/ladybyte"`
-with Python 3.11+ to verify both SDK targets and bundled resources.
+UIKit owns one scene and calls the application's `mountApplication(Context&)`
+entry point on the UI thread. The adapter now uses the same portable
+imperative widgets, typed events, reactive state and keyed LBX reconciliation
+as Web, rather than a separate one-shot description renderer. The native
+desktop and Android implementations share the same public UI contracts.
+
+The first UIKit slice implements Element, Panel, Label, Button and Image,
+including programmatic child insertion/removal/reordering, panel direction
+and spacing, IDs, visibility, enabled ancestry, click events, image fitting
+and public `app://`/`builtin://` resources. UIKit uses point-based Auto Layout
+and the safe area; native accessibility labels and identifiers are projected.
+Stylesheet and class metadata remain accepted but CSS is **not applied**
+on UIKit yet. Other portable widget types fail explicitly at mount.
+
+Both entry styles use the same Context and its lifetime. For imperative
+code, place a C++ source in the manifest's UI directory and define
+`mountApplication` in the generated project namespace; if there is no LBX
+translation unit, remove the `lbx.entry` field rather than provide a second
+entry point. For example, for an application named MyApp:
+
+```cpp
+#include <ladybyte/ui.h>
+
+namespace project_MyApp {
+  void mountApplication(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui;
+    auto& panel = context.createElement<Panel>(Orientation::Vertical, 12);
+    panel.createElement<Label>("Hello from Ladybyte");
+    panel.createElement<Image>().setSource("app://images/background.png");
+    panel.createElement<Button>("Play");
+  }
+}
+```
+
+The same Context accepts LBX content in the generated `.lbx` entry:
+
+```cpp
+#include <ladybyte/ui/declarative.h>
+#include <ladybyte/ui.h>
+
+namespace project_MyApp {
+  void mountApplication(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui::declarative;
+    setContent(context, <Panel>
+      <Label>Hello from Ladybyte</Label>
+      <Image source="app://images/background.png" alt="Cover" />
+      <Button>Play</Button>
+    </Panel>);
+  }
+}
+```
+
+The shared stage uses one active imperative or declarative root; defer
+structural mutations until an event callback returns. Reactive updates flush
+after UIKit button actions or explicit `Context::update()`. Host startup,
+rendering and app resources remain backend-specific. CSS styling, advanced
+layout behavior, scrolling, additional UIKit controls, localization, signed
+device deployment and IPA packaging remain separate work.
+
+The CLI's `check` builds the bundle. Run `python3 tools/test_ios.py "$HOME/SDKs/Ladybyte/bin/ladybyte"`
+with Python 3.11+ on a Mac with Xcode to verify both SDK targets, the shared
+LBX and imperative entry points, and bundled resources. The portable lifecycle
+tests can run on Linux with CMake and a host lbxc:
+
+```sh
+cmake -S modules/ui/portable/tests -B build/portable-ui -DLBX_HOST_COMPILER=/path/to/lbxc
+cmake --build build/portable-ui
+ctest --test-dir build/portable-ui --output-on-failure
+python3 tools/test_ios_host.py
+```
+
+Those tests exercise the common C++ logic with a test projection, not UIKit.
+An actual Xcode build and simulator or device test is still required for this
+UIKit slice.
 
 ### Builds and packages
 

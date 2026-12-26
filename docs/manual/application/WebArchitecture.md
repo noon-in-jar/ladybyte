@@ -32,16 +32,19 @@ are unchanged.
 
 ## Runtime boundaries
 
-The native builder creates widgets through Context and holds Element pointers,
-native event connections, paint and layout state. Web builds expose only
-the original [State](api:ui::declarative::State) header from that dependency
-graph. The target-specific declarative header in `modules/web/include`
-owns description data and callable values. Both targets must compile shared
-sources separately. Their widget and event types are source-level subsets
-and do not share an ABI.
+The native SDL builder creates widgets through Context and holds Element
+pointers, native event connections, paint and layout state. Web and UIKit
+use shared portable widget classes and [State](api:ui::declarative::State)
+from `modules/ui/include/ladybyte/ui/detail`. Their retained imperative and
+declarative implementation lives in `modules/ui/portable`. The rendering
+bridge is separate: Web sends DOM operations from `modules/web/runtime.cc`;
+UIKit implements the supported projection in `modules/ios/bridge.mm`.
+Each target compiles shared application sources for its own architecture;
+source-level contracts do not imply a shared binary ABI.
 
-Each Wasm instance has its own root and handle table. In `modules/web/runtime.cc`
-a mounted record owns its component closure and children. The closure owns
+Each portable instance has one active root and a backend handle table.
+In `modules/ui/portable/declarative.cc` a mounted record owns its component
+closure and children. The closure owns
 the component instance until descendants have disconnected. A keyed match
 requires a sibling key and the same concrete builder or component type.
 Unkeyed matching uses the flattened sibling index and type. Keys normalize

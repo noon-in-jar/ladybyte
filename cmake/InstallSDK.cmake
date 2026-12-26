@@ -48,13 +48,14 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/WindowsDependencies.cmake cmake/LibuvDependency.cmake
     cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
     DESTINATION "${sdk}")
-install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" PATTERN __pycache__ EXCLUDE)
-install(DIRECTORY modules/web DESTINATION "${sdk}/modules"
+install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN __pycache__ EXCLUDE)
+install(DIRECTORY modules/web DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
-install(DIRECTORY modules/core DESTINATION "${sdk}/modules"
+install(DIRECTORY modules/ui/portable DESTINATION "${sdk}/modules/ui" COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
+install(DIRECTORY modules/core DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource
     PATTERN tests EXCLUDE)
 install(FILES modules/ui/include/ladybyte/ui.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte")
+    DESTINATION "${sdk}/modules/ui/include/ladybyte" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/selection_model.h
     modules/ui/include/ladybyte/ui/combo_box.h
@@ -83,9 +84,12 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/layout_types.h
     modules/ui/include/ladybyte/ui/widget_types.h
     modules/ui/include/ladybyte/ui/widget_events.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui")
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/include/ladybyte/ui/declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/include/ladybyte/ui/detail/portable_widgets.h
+    modules/ui/include/ladybyte/ui/detail/portable_declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative")
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative" COMPONENT LadybytePortableSource)
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
 install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/localization.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")

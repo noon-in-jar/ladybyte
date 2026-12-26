@@ -14,8 +14,8 @@ def build_app(project, command, config, device, build, sdk):
         raise ValueError("iOS requires macOS and Xcode")
     if command == "package" or (device and command == "run"):
         raise ValueError("Signed device deployment and IPA packaging are unavailable")
-    if project.kind != "application" or project.features or not project.lbx:
-        raise ValueError("iOS requires an LBX application without i18n or l10n")
+    if project.kind != "application" or project.features:
+        raise ValueError("iOS requires an application without i18n or l10n")
     identifier = project.project.get("id", "")
     version = project.project.get("version", "1.0.0")
     if "_" in identifier or not identifier or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
@@ -44,9 +44,16 @@ def build_app(project, command, config, device, build, sdk):
         if cache.exists():
             run("cmake", "--build", build, "--target", "clean")
         return
-    compiler = os.getenv("LBX_HOST_COMPILER") or (sdk.parents[2] / "bin/lbxc" if sdk else shutil.which("lbxc"))
-    if not compiler or not Path(compiler).is_file():
-        raise ValueError("Set LBX_HOST_COMPILER to the native lbxc executable")
+    ui = Path(project.ui)
+    has_headers = any(ui.rglob("*.lbxh"))
+    has_cpp = any(file.is_file() for ext in ("*.cpp", "*.cc", "*.cxx") for file in ui.rglob(ext))
+    if not project.lbx and not has_cpp:
+        raise ValueError("Provide mountApplication(Context&) in an LBX entry or a C++ source under the UI directory")
+    compiler = ""
+    if project.lbx or has_headers:
+        compiler = os.getenv("LBX_HOST_COMPILER") or (sdk.parents[2] / "bin/lbxc" if sdk else shutil.which("lbxc"))
+        if not compiler or not Path(compiler).is_file():
+            raise ValueError("Set LBX_HOST_COMPILER to the native lbxc executable")
     platform = "iphoneos" if device else "iphonesimulator"
     run("xcrun", "--sdk", platform, "--show-sdk-path")
     # Reinitialize only the three cache entries seeded by LDFLAGS on earlier runs.

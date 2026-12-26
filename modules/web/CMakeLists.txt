@@ -36,7 +36,7 @@ if(NOT status EQUAL 0 OR NOT version MATCHES "^lbxc 0[.]1[.]")
     message(FATAL_ERROR "Set LBX_HOST_COMPILER to a runnable native lbxc 0.1.x")
 endif()
 
-add_library(ladybyte-web STATIC runtime.cc imperative.cc)
+add_library(ladybyte-web STATIC runtime.cc ../ui/portable/imperative.cc ../ui/portable/declarative.cc)
 add_library(ladybyte::web ALIAS ladybyte-web)
 # The portable UI consumer target resolves to the selected backend.
 add_library(ladybyte::ui ALIAS ladybyte-web)
@@ -52,9 +52,8 @@ if(NOT TARGET ladybyte::core)
     endfunction()
     _ladybyte_web_core()
 endif()
-# Keep the Web builder first for now, but resolve contract and State directly
-# from their one authoritative source (also staged in the installed SDK).
-target_include_directories(ladybyte-web PUBLIC include "../ui/include")
+# Web and UIKit share the portable imperative widgets, descriptors and reconciliation.
+target_include_directories(ladybyte-web PUBLIC "../ui/include")
 target_link_libraries(ladybyte-web PUBLIC ladybyte::core)
 target_compile_features(ladybyte-web PUBLIC cxx_std_23)
 target_compile_definitions(ladybyte-web PUBLIC LB_UI_WEB)

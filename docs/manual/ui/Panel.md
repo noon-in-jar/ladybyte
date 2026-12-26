@@ -2,7 +2,7 @@
 
 A panel owns an ordered list of [elements](Element.md). It stacks children
 vertically by default. Pass an orientation and a gap in logical units to
-create a row.
+create a row. Imperative child attachment, removal and reordering are shared by SDL native, Web and the initial UIKit panel.
 
 ## Build a tree
 
@@ -26,7 +26,7 @@ For a window with a [MenuBar](MenuBar.md), see the
 
 Use `Panel(Label("Name"), Button("Save")).css("gap:8px")` with
 `ladybyte::ui::declarative` in scope. The same description works in
-native and Web projects:
+native and Web projects (Toolbar and CSS styling are not yet available on UIKit):
 
 ```cpp
 inline auto FormPanel() {

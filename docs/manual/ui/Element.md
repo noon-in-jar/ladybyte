@@ -47,7 +47,7 @@ inline auto StatusBox() {
 ```
 
 The generic typed factory and custom drawing hooks are native-only;
-the Web backend provides its own supported portable widget subset.
+Web and UIKit use the shared portable widget implementation. A generic Element is available imperatively there, but portable text should use Label; native custom drawing and the generic typed declarative factory remain SDL-specific.
 
 ## Scrolling
 

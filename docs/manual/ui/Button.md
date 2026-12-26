@@ -17,7 +17,7 @@ button.setEnabled(true);
 
 Use `Button("Save").onClick(save)` with a nullary callback or one that
 accepts `const ui::Clicked&`. A declarative tree owns the event
-connection. Native and Web support the same button description.
+connection. Native, Web and the initial UIKit backend support the same button description and typed click event. UIKit renders a native UIButton; CSS styling is not applied on iOS yet.
 
 ```cpp
 inline auto SaveButton(std::function<void()> save, State<bool> canSave) {
@@ -28,6 +28,6 @@ inline auto SaveButton(std::function<void()> save, State<bool> canSave) {
 
 ## Behavior and constraints
 
-Attach the button to a context for input. Release a captured pointer over the button to activate. Release outside to cancel. Focused Enter and Space activate on nonrepeat key down. Retain the connection and defer removal until dispatch finishes.
+Attach the button to a context for input. On the SDL native backend, release a captured pointer over the button to activate; release outside to cancel. Focused Enter and Space activate on nonrepeat key down there. Web uses browser input and UIKit uses its primary action callback. Retain the connection and defer removal until dispatch finishes.
 
 [API Reference · ui::Button](api:ui::Button)

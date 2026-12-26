@@ -6,6 +6,7 @@ namespace {
   using namespace ladybyte::ui;
   BasicForm form;
   Context imperative;
+  std::unique_ptr<Context> bound;
 }
 
 extern "C" {
@@ -39,6 +40,13 @@ extern "C" {
       declarative::Image().id("basic_image").alt("Cover")
         .source(invalid ? "app://missing.png" : "").css("width:64px")));
   }
+  EMSCRIPTEN_KEEPALIVE void basic_context_bound() {
+    declarative::unmount();
+    bound = std::make_unique<Context>();
+    form = BasicForm{};
+    declarative::setContent(*bound, declarative::Component<BasicForm>(form));
+  }
+  EMSCRIPTEN_KEEPALIVE void basic_context_release() { bound.reset(); }
   EMSCRIPTEN_KEEPALIVE void basic_imperative() {
     declarative::unmount();
     auto& p = imperative.createElement<Panel>();

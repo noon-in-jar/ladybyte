@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,6 +18,30 @@ def exercise(cli, root):
 
     run("init", "--name", "NativeProbe")
     run("add", "--platform", "ios")
+    # Compile a keyed, reactive LBX tree and the same imperative widgets.
+    fixtures = Path(__file__).resolve().parents[1] / "modules/ui/tests"
+    shutil.copyfile(fixtures / "basic_form.lbxh", root / "ui/basic_form.lbxh")
+    (root / "ui/App.lbx").write_text('''#include "application.h"
+#include "basic_form.lbxh"
+#include <ladybyte/ui.h>
+#include <cstdlib>
+
+namespace project_NativeProbe {
+  void mountApplication(ladybyte::ui::Context& context) {
+    if (std::getenv("LADYBYTE_TEST_IMPERATIVE")) {
+      using namespace ladybyte::ui;
+      auto& panel = context.createElement<Panel>(Orientation::Horizontal, 8);
+      panel.createElement<Label>("Ready");
+      panel.createElement<Button>("Play");
+      panel.createElement<Image>().setSource("app://images/background.png");
+    } else {
+      using namespace ladybyte::ui::declarative;
+      setContent(context, <Panel><Component<BasicForm> />
+        <Image source="app://images/background.png" alt="Cover" /></Panel>);
+    }
+  }
+}
+''', encoding="utf-8")
     run("configure", "--platform", "ios")
     cache = root / "build/ios/Debug/CMakeCache.txt"
     assert env["LDFLAGS"] not in cache.read_text()
@@ -47,6 +72,26 @@ def exercise(cli, root):
     assert "deployment" in run("run", "--platform", "ios", "--device", fail=True)
     run("clean", "--platform", "ios")
     assert not (simulator / "NativeProbe").exists()
+
+    # Build the same project with a pure imperative entry, without LBX.
+    manifest = root / "ladybyte.toml"
+    manifest.write_text(manifest.read_text().replace('entry = "ui/App.lbx"\n', ''), encoding="utf-8")
+    (root / "ui/App.lbx").unlink()
+    (root / "ui/basic_form.lbxh").unlink()
+    (root / "ui/components/Badge.lbxh").unlink()
+    (root / "ui/imperative.cpp").write_text('''#include "application.h"
+#include <ladybyte/ui.h>
+namespace project_NativeProbe {
+  void mountApplication(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui;
+    auto& panel = context.createElement<Panel>(Orientation::Vertical, 8);
+    panel.createElement<Button>("Pure C++");
+    panel.createElement<Image>().setSource("builtin://icons/mark.png");
+  }
+}
+''', encoding="utf-8")
+    run("check", "--platform", "ios")
+    assert (simulator / "NativeProbe").is_file()
 
 
 if __name__ == "__main__":

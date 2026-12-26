@@ -20,30 +20,30 @@ auto connection = slider.events.subscribe<ui::ValueChanged>(
 ## Widget reference and platform availability
 
 Each widget page includes an imperative example and declarative syntax.
-Native means the native UI renderer; availability does not imply
-all target operating systems have been validated.
+Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. UIKit means the iOS adapter. Availability does not imply all target operating systems have been validated; the initial UIKit subset still needs Xcode and device verification.
 
-| Widget | Native | Web |
-| --- | --- | --- |
-| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes |
-| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes |
-| [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet |
-| [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes |
-| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes |
-| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes |
+| Widget | Native | Web | UIKit (iOS) |
+| --- | --- | --- | --- |
+| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes | Not yet |
+| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes | Not yet |
+| [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet | Not yet |
+| [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes | Not yet |
+| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes | Not yet |
+| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes | Not yet |
 
 ## Layout, display and auxiliary widgets
 
-| Widget | Native | Web |
-| --- | --- | --- |
-| [Panel](Panel.md), [Toolbar](Toolbar.md) | Yes | Yes |
-| [Label](Label.md), [Button](Button.md) | Yes | Yes |
-| [Element](Element.md) | Yes | Imperative base only; no generic declarative factory |
-| [Image](Image.md) | Yes | Yes; shared URI, alt and fit |
-| [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet |
-| [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet |
-| [FocusScope](FocusManager.md), [Overlay](Overlay.md), [Portal](Portal.md) | Yes | Not yet |
-| [Popup](Popup.md), [Dialog](Dialog.md), [Tooltip and TooltipContent](Tooltip.md) | Yes | Not yet |
+| Widget | Native | Web | UIKit (iOS) |
+| --- | --- | --- | --- |
+| [Panel](Panel.md) | Yes | Yes | Yes |
+| [Toolbar](Toolbar.md) | Yes | Yes | Not yet |
+| [Label](Label.md), [Button](Button.md) | Yes | Yes | Yes |
+| [Element](Element.md) | Yes | Imperative base only; no generic declarative factory | Imperative base only |
+| [Image](Image.md) | Yes | Yes; shared URI, alt and fit | Yes |
+| [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet | Not yet |
+| [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet | Not yet |
+| [FocusScope](FocusManager.md), [Overlay](Overlay.md), [Portal](Portal.md) | Yes | Not yet | Not yet |
+| [Popup](Popup.md), [Dialog](Dialog.md), [Tooltip and TooltipContent](Tooltip.md) | Yes | Not yet | Not yet |
 
 The native [navigation component library](NavigationComponents.md) is a
 separate example built from these widgets. See [Declarative UI](Declarative.md)
