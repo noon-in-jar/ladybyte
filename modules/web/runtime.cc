@@ -84,6 +84,8 @@ namespace ladybyte::ui::web_detail {
         case Type::Switch: return 12;
         case Type::ComboBox: return 13;
         case Type::Select: return 14;
+        case Type::SpinBox: return 15;
+        case Type::Separator: return 16;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }
@@ -136,7 +138,7 @@ namespace ladybyte::ui::declarative {
         ui::RangeControl* rangeControl{};
         ui::Toggle* toggle{};
         ui::ComboBox* choice{};
-        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged;
+        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
         std::optional<bool> lastChecked;
@@ -164,6 +166,8 @@ namespace ladybyte::ui::declarative {
               case Type::TextInput: widget = std::make_unique<ui::TextInput>(); break;
               case Type::Toolbar: widget = std::make_unique<ui::Toolbar>(); break;
               case Type::Slider: widget = std::make_unique<ui::Slider>(); break;
+              case Type::SpinBox: widget = std::make_unique<ui::SpinBox>(); break;
+              case Type::Separator: widget = std::make_unique<ui::Separator>(); break;
               case Type::ProgressBar: widget = std::make_unique<ui::ProgressBar>(); break;
               default: throw std::invalid_argument("Widget is not implemented by Web");
             }
@@ -195,6 +199,11 @@ namespace ladybyte::ui::declarative {
               });
               submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
                 for (auto& callback : spec.submissions) callback(event);
+              });
+            }
+            if (auto* spin = dynamic_cast<ui::SpinBox*>(widget.get())) {
+              spinChanged = spin->events.subscribe<ValueChanged>([this](const ValueChanged& e) {
+                for (auto& callback : spec.spinChanges) callback(e);
               });
             }
             if (auto* slider = dynamic_cast<ui::Slider*>(widget.get())) {
@@ -354,6 +363,9 @@ namespace ladybyte::ui::declarative {
               textControl->setValue({});
               lastStringValue.reset();
             }
+          }
+          if (auto* separator = dynamic_cast<ui::Separator*>(widget.get())) {
+            separator->setOrientation(d.separatorAxis);
           }
           if (auto* image = dynamic_cast<ui::Image*>(widget.get())) {
             image->setAlt(d.alternative);

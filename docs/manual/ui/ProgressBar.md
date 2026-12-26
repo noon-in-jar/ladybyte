@@ -37,7 +37,9 @@ fixed fraction, use `<ProgressBar value={35.0} />` (in an LBX file).
 The default range is 0–100 with a step of 1. Values clamp to the finite
 bounds; range setters and value setters are silent. Fill represents
 `(value - minimum) / (maximum - minimum)`. Negative minima are valid.
-There is no indeterminate mode or user change event. The Web renderer
+There is no indeterminate mode or user change event. At the minimum
+(including the default value zero), the Web progress element has an
+explicit zero value and shows an empty, determinate track. The Web renderer
 uses an HTML progress element; its intrinsic appearance differs from
 native drawing. See [Slider](Slider.md) for user input and
 [Styles](Styles.md) for native CSS support.

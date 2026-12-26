@@ -127,7 +127,9 @@ keep the returned module separate. Global CSS shares the document.
 | ComboBox, Select | Native HTML single-choice pickers; shared items, selected index and committed SelectionChanged |
 | TextInput, TextArea | Native browser input/textarea, committed UTF-8 string value, placeholder, bind:value, onChange and onSubmit |
 | Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
-| ProgressBar | Determinate progress normalized to the supplied range |
+| ProgressBar | Determinate progress normalized to the supplied range; explicit zero is empty |
+| SpinBox | Shared numeric range and committed decimal input, minus/plus buttons, ValueChanged |
+| Separator | Passive horizontal or vertical rule with accessible separator role |
 | Image | Shared public resource URI, alternative text and ImageFit; native also accepts a decoded resource |
 | Component, custom factory, fragment, If, IfElse, ForEach | Transparent composition, mount-time constructor arguments, keyed sibling moves |
 | Shared properties | id, class, css, box limits, margins, align, expand, visible, enabled, text and corresponding bindings on applicable controls |
@@ -140,7 +142,9 @@ finite increasing bounds, positive finite step, silent programmatic
 clamping, and one-way numeric `bind:value` (write state explicitly in
 `onChange` if desired). Both native and Web publish typed user changes
 on mutation. Web uses an HTML range input for Slider and a normalized
-HTML progress element for ProgressBar (value minus minimum). The Web
+HTML progress element for ProgressBar (value minus minimum), with the
+value attribute set even at zero. SpinBox uses an HTML text field with
+spinbutton semantics and button steppers; Separator uses a passive rule. The Web
 range input snaps its visual/user value to HTML step constraints; native
 pointer motion can be continuous and native keyboard steps use the same
 configured increment. Programmatic C++ values remain clamped rather
@@ -228,14 +232,14 @@ root at a time; it rejects a second active Context. Host startup differs,
 but the view code above is shared.
 
 The current imperative subset is Element, Panel, Toolbar, Label, Button,
-TextInput, TextArea, Slider and ProgressBar, with
+TextInput, TextArea, Slider, SpinBox, Separator and ProgressBar, with
 ID/text/classes, CSS declarations, box constraints, visibility, enabled
 state, panel orientation/nonnegative spacing, child insertion/removal/reorder,
 and Button::clicked, plus the text and numeric range properties and events described above. DOM modifications are synchronous. Native drawing,
 raw routed input, focus/scroll APIs, overlays and additional controls are
 not yet exposed by this common Web imperative implementation. Native-specific
 headers and methods remain available in native builds; no claim of complete
-UI parity is made. Declarative Web reconciliation uses actual imperative Toolbar, Slider, ProgressBar, TextInput and TextArea instances. Other controls still use the existing renderer until their separate migration.
+UI parity is made. Declarative Web reconciliation uses actual imperative Toolbar, Slider, SpinBox, Separator, ProgressBar, TextInput and TextArea instances. Other controls still use the existing renderer until their separate migration.
 
 ## CSS and resources
 

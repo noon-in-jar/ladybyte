@@ -54,6 +54,8 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/imperative_contract.h
     modules/ui/include/ladybyte/ui/range_model.h
     modules/ui/include/ladybyte/ui/range.h
+    modules/ui/include/ladybyte/ui/spin_box.h
+    modules/ui/include/ladybyte/ui/separator.h
     modules/ui/include/ladybyte/ui/slider.h
     modules/ui/include/ladybyte/ui/progress_bar.h
     modules/ui/include/ladybyte/ui/toolbar.h

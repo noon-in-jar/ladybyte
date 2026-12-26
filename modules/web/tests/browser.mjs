@@ -300,6 +300,47 @@ try {
     assert.equal(await evaluate("range_level.valueAsNumber"), 35);
     assert.equal(await evaluate("range_progress.max"), 100);
     assert.equal(await evaluate("range_progress.value"), 25);
+    // The reflected .value alone is insufficient: a missing value attribute
+    // reads 0 yet renders indeterminate (position -1).
+    for (const id of ["range_zero", "range_min"]) {
+      assert.equal(await evaluate(`${id}.hasAttribute('value') && ${id}.position===0 && !${id}.matches(':indeterminate')`),true);
+    }
+    await evaluate("mod._range_set(10)");
+    assert.equal(await evaluate("range_progress.position"),0);
+    await evaluate("mod._range_set(35)");
+    assert.equal(await evaluate("range_progress.position"),0.25);
+    assert.equal(await evaluate("range_separator.getAttribute('aria-orientation')"),"vertical");
+    assert.equal(await evaluate("range_separator.getAttribute('role')"),"separator");
+    assert.equal(await evaluate("getComputedStyle(range_separator).pointerEvents"),"none");
+    await evaluate("window.spinInput=range_spin.querySelector('input'); spinInput.focus()");
+    assert.equal(await evaluate("spinInput.getAttribute('aria-valuenow')"),"2.5");
+    await evaluate("spinInput.value='3.3'; spinInput.dispatchEvent(new Event('input'))");
+    assert.equal(await evaluate("spin_edits.textContent"),"0");
+    for (const type of ["keyDown","keyUp"])
+      await call("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    assert.equal(await evaluate("Number(spin_value.textContent)"),3.3);
+    assert.equal(await evaluate("spin_edits.textContent"),"1");
+    for (const type of ["keyDown","keyUp"])
+      await call("Input.dispatchKeyEvent",{type,key:"ArrowUp",code:"ArrowUp",windowsVirtualKeyCode:38});
+    assert.equal(await evaluate("spinInput.value"),"3.8");
+    assert.equal(await evaluate("spin_edits.textContent"),"2");
+    await evaluate("spinInput.value='-'; spinInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))");
+    assert.equal(await evaluate("spinInput.value"),"3.8");
+    await evaluate("spinInput.value='4.1'; spinInput.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+    assert.equal(await evaluate("spinInput.value"),"3.8");
+    await evaluate("spinInput.value='7'; spinInput.blur()");
+    assert.equal(await evaluate("spinInput.value"),"3.8");
+    assert.equal(await evaluate("spin_edits.textContent"),"2");
+    await evaluate("mod._spin_set(100)");
+    assert.equal(await evaluate("spinInput.value"),"10");
+    assert.equal(await evaluate("spin_edits.textContent"),"2");
+    await evaluate("range_spin.querySelector('button').click()");
+    assert.equal(await evaluate("spinInput.value"),"9.5");
+    assert.equal(await evaluate("spin_edits.textContent"),"3");
+    await evaluate("mod._spin_enabled(0); range_spin.querySelectorAll('button')[1].click()");
+    assert.equal(await evaluate("spinInput.disabled && spin_edits.textContent==='3'"),true);
+    await evaluate("mod._spin_enabled(1)");
+    assert.equal(await evaluate("range_spin.querySelector('input')===spinInput"),true);
     await evaluate(`
       window.originalRange=range_level; window.originalProgress=range_progress;
       window.dispatchFromDom=mod._lb_event;
@@ -331,6 +372,16 @@ try {
     assert.equal(await evaluate("getComputedStyle(imperative_toolbar).gap"),"6px");
     assert.equal(await evaluate("mod._range_imperative_value()"),90);
     assert.equal(await evaluate("mod._range_imperative_edits()"),0);
+    assert.equal(await evaluate("imperative_progress.position"),0.1);
+    assert.equal(await evaluate("mod._spin_imperative_value()"),2.3);
+    await evaluate("imperative_spin.querySelectorAll('button')[1].click()");
+    assert.equal(await evaluate("mod._spin_imperative_value()"),2.8);
+    assert.equal(await evaluate("mod._spin_imperative_edits()"),1);
+    await evaluate("mod._spin_imperative_set(-100); mod._separator_horizontal()");
+    assert.equal(await evaluate("imperative_spin.querySelector('input').value"),"-10");
+    assert.equal(await evaluate("mod._spin_imperative_edits()"),1);
+    assert.equal(await evaluate("imperative_separator.getAttribute('aria-orientation')"),"horizontal");
+    assert.equal(await evaluate("imperative_separator.textContent"),"");
     assert.equal(await evaluate("mod._range_imperative_validate()"),1);
     assert.equal(await evaluate("imperative_slider.valueAsNumber"),20);
     await evaluate("imperative_slider.focus()");

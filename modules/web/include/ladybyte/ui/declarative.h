@@ -14,6 +14,7 @@
 #include <typeindex>
 
 namespace ladybyte::ui {
+  class Separator;
   namespace declarative {
     using ui::ImageFit;
     struct Description {
@@ -30,6 +31,7 @@ namespace ladybyte::ui {
         std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
         Box layout;
         Range bounds;
+        Orientation separatorAxis = Orientation::Horizontal;
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
         std::function<bool()> readVisible, readEnabled, readChecked;
@@ -45,6 +47,7 @@ namespace ladybyte::ui {
         std::vector<std::function<void(const Submitted&)>> submissions;
         std::function<void(const Clicked&)> click;
         std::function<void(const ValueChanged&)> change, input;
+        std::vector<std::function<void(const ValueChanged&)>> spinChanges;
         std::vector<std::function<void(const CheckedChanged&)>> checkedChanges;
         std::vector<std::function<void(const SelectionChanged&)>> selectionChanges;
 
@@ -63,7 +66,7 @@ namespace ladybyte::ui {
 
     template <Type K>
     struct Builder : Description {
-        static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar;
+        static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar || K == Type::SpinBox;
         static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
         static constexpr bool choice = K == Type::ComboBox || K == Type::Select;
         static constexpr bool textual = K == Type::Label || K == Type::Button || toggle;
@@ -374,6 +377,16 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& onChange(auto callback) && requires(K == Type::SpinBox) {
+          spinChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
+        Builder&& orientation(Orientation axis) && requires(K == Type::Separator) {
+          separatorAxis = axis;
+          return std::move(*this);
+        }
+
         Builder&& onInput(auto callback) &&
           requires(K == Type::Slider)
         {
@@ -521,6 +534,17 @@ namespace ladybyte::ui {
 
     inline auto Slider() {
       return Builder<Type::Slider>();
+    }
+
+    inline auto SpinBox() { return Builder<Type::SpinBox>(); }
+
+    // The LBX Ladybyte profile already emits this typed factory for layout
+    // separators (the native no-argument Separator() denotes a menu entry).
+    template<class T> requires std::same_as<T, ui::Separator>
+    auto Element() { return Builder<Type::Separator>(); }
+
+    inline auto Separator(Orientation axis) {
+      return Builder<Type::Separator>().orientation(axis);
     }
 
     inline auto ProgressBar() {

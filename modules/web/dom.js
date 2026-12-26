@@ -5,12 +5,13 @@ function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div"];
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
   const editors = new WeakMap();
+  const spinners = new WeakMap();
   const pendingOptions = new WeakMap();
 
   function error(reason) {
@@ -38,11 +39,77 @@ function bridge(root, status, bundle) {
     return styles.get(key).token;
   }
 
+  function notify(id, event, value) {
+    if (!wasm || !interactive(id)) return;
+    wasm._lb_event(id, event, value);
+    if (!scheduled) {
+      scheduled = true;
+      queueMicrotask(() => { scheduled = false; wasm._lb_flush(); });
+    }
+  }
+
+  function restoreSpin(spin) {
+    spin.input.value = String(spin.value ?? 0);
+  }
+
+  function createSpin(id, node) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.inputMode = "decimal";
+    input.setAttribute("role", "spinbutton");
+    input.setAttribute("aria-label", "Value");
+    const spin = {input, value:undefined, buttons:[]};
+    spinners.set(node, spin);
+    const button = (label, direction, symbol) => {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.tabIndex = -1;
+      el.setAttribute("aria-label", label);
+      el.textContent = symbol;
+      el.onpointerdown = event => event.preventDefault();
+      el.onclick = () => {
+        if (!interactive(id)) return;
+        input.focus({preventScroll:true});
+        notify(id, 8, direction);
+      };
+      spin.buttons.push(el);
+      return el;
+    };
+    node.append(button("Decrease value", -1, "−"), input, button("Increase value", 1, "+"));
+    input.onfocus = () => input.select();
+    input.onblur = () => restoreSpin(spin);
+    input.onkeydown = event => {
+      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      const draft = input.value !== String(spin.value);
+      const key = event.key;
+      if (key === "Enter") {
+        event.preventDefault();
+        // The native editor accepts decimal text, not exponent notation.
+        const number = Number(input.value);
+        if (/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(input.value) && Number.isFinite(number))
+          notify(id, 7, number);
+        else restoreSpin(spin);
+      } else if (key === "Escape") {
+        event.preventDefault();
+        restoreSpin(spin);
+      } else if (key === "ArrowUp" || key === "ArrowDown"
+        || (!draft && (key === "ArrowLeft" || key === "ArrowRight"))) {
+        event.preventDefault();
+        notify(id, 8, key === "ArrowUp" || key === "ArrowRight" ? 1 : -1);
+      } else if (!draft && (key === "Home" || key === "End")) {
+        event.preventDefault();
+        notify(id, 9, key === "Home" ? -1 : 1);
+      }
+    };
+  }
+
   function create(id, kind) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
     if (kind === 1) node.role = "toolbar";
+    if (kind === 15) createSpin(id, node);
+    if (kind === 16) node.role = "separator";
     const toggle = kind >= 10 && kind <= 12;
     const choice = kind === 13 || kind === 14;
     if (kind === 3 || toggle) node.type = "button";
@@ -59,12 +126,8 @@ function bridge(root, status, bundle) {
       if (!Number.isFinite(value) || (kind === 5 && !node.validity.valid)) return;
       // Code 3 commits a preceding input, avoiding a second onChange
       // when the application only supplied the native change callback.
-      wasm._lb_event(id, event === 2 && lastInput === value ? 3 : event, value);
+      notify(id, event === 2 && lastInput === value ? 3 : event, value);
       lastInput = event === 1 ? value : undefined;
-      if (!scheduled) {
-        scheduled = true;
-        queueMicrotask(() => { scheduled = false; wasm._lb_flush(); });
-      }
     }
     if (kind === 3 || toggle) node.onclick = () => dispatch(0);
     if (toggle) {
@@ -170,6 +233,12 @@ function bridge(root, status, bundle) {
         el.oncopy = el.oncut = null;
         editors.delete(el);
         pendingOptions.delete(el);
+        const spin = spinners.get(el);
+        if (spin) {
+          spin.input.onkeydown = spin.input.onfocus = spin.input.onblur = null;
+          for (const button of spin.buttons) button.onclick = button.onpointerdown = null;
+          spinners.delete(el);
+        }
         el.remove();
         elements.delete(id);
         break;
@@ -187,9 +256,10 @@ function bridge(root, status, bundle) {
         break;
       }
       case "text":
-        // Select labels are supplied by the common item-list model, not
-        // Element text; changing text must never delete the options.
-        if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select") break;
+        // Internal choice/stepper content comes from their own models, not
+        // Element text. The passive separator does not render text.
+        if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select"
+          || el.dataset.lb === "Separator" || spinners.has(el)) break;
         // Text on a container is independent of its element children.
         if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar") {
           const first = el.firstChild;
@@ -201,7 +271,13 @@ function bridge(root, status, bundle) {
         } else if (el.textContent !== text) el.textContent = text;
         break;
       case "classes": if (el.className !== text) el.className = text; break;
-      case "name": if (text) el.setAttribute("aria-label", text); else el.removeAttribute("aria-label"); break;
+      case "name": {
+        const spin = spinners.get(el);
+        if (spin) spin.input.setAttribute("aria-label", text || "Value");
+        else if (text) el.setAttribute("aria-label", text);
+        else el.removeAttribute("aria-label");
+        break;
+      }
       case "id": if (text) el.id = text; else el.removeAttribute("id"); break;
       case "visible": el.hidden = !n; break;
       case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
@@ -222,6 +298,12 @@ function bridge(root, status, bundle) {
       case "enabled":
         el.inert = !n;
         if ("disabled" in el) el.disabled = !n;
+        if (spinners.has(el)) {
+          const spin = spinners.get(el);
+          spin.input.disabled = !n;
+          for (const button of spin.buttons) button.disabled = !n;
+          if (!n) restoreSpin(spin);
+        }
         break;
       case "alt": el.alt = text; break;
       case "source":
@@ -234,8 +316,26 @@ function bridge(root, status, bundle) {
       case "imageFit":
         el.style.setProperty("--lb-image-fit", ["none","fill","contain","cover"][n]);
         break;
-      case "min": case "max": case "step": case "value":
-        if (String(el[op]) !== String(n)) el[op] = n;
+      case "min": case "max": case "step": case "value": {
+        const spin = spinners.get(el);
+        if (spin) {
+          if (op === "min" || op === "max") spin.input.setAttribute("aria-value" + op, n);
+          if (op === "value" && spin.value !== n) {
+            spin.value = n;
+            spin.input.setAttribute("aria-valuenow", n);
+            restoreSpin(spin);
+          }
+        } else if (String(el[op]) !== String(n)
+          || (op === "value" && el.tagName === "PROGRESS" && !el.hasAttribute("value"))) {
+          // A missing progress value reflects as 0 but means indeterminate.
+          // Always install the attribute for determinate progress, even at zero.
+          el[op] = n;
+        }
+        break;
+      }
+      case "spinRestore": restoreSpin(spinners.get(el)); break;
+      case "separatorAxis":
+        el.setAttribute("aria-orientation", n === 0 ? "horizontal" : "vertical");
         break;
       case "textValue":
       case "syncTextValue": {

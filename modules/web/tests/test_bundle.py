@@ -51,6 +51,12 @@ include = ["hidden/**"]
             self.assertIn(token, css)
         self.assertNotIn("app://main.css", result["scoped"])
 
+    def test_spin_and_separator_selectors(self):
+        result = self.build("SpinBox, Separator { color: red }")
+        css = result["css"]["app://main.css"]
+        for name in ("spinbox", "separator"):
+            self.assertIn('div:where([data-lb="' + name + '" i])', css)
+
     def test_selection_type_selectors(self):
         result = self.build("ComboBox, Select { color: red }")
         css = result["css"]["app://main.css"]

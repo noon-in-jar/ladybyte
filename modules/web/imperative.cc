@@ -232,7 +232,7 @@ namespace ladybyte::ui {
 
   void RangeControl::configureLayout() {
     const auto [minimum, maximum, step] = range();
-    if (type_ == Type::Slider) {
+    if (type_ == Type::Slider || type_ == Type::SpinBox) {
       apply(handle_, "min", {}, minimum);
       apply(handle_, "max", {}, maximum);
       apply(handle_, "step", {}, step);
@@ -249,7 +249,7 @@ namespace ladybyte::ui {
 
   void RangeControl::valueChanged() {
     if (!handle_) return;
-    apply(handle_, "value", {}, type_ == Type::Slider ? value() : value() - range().minimum);
+    apply(handle_, "value", {}, type_ == Type::ProgressBar ? value() - range().minimum : value());
   }
 
   void Slider::receiveValue(int event, double candidate) {
@@ -269,6 +269,37 @@ namespace ladybyte::ui {
     if (!slider) return false;
     slider->receiveValue(event, value);
     return true;
+  }
+
+  void SpinBox::receiveValue(int event, double candidate) {
+    if (!effectivelyEnabled() || !std::isfinite(candidate)) return;
+    if (event == 8 || event == 9) {
+      if (candidate != -1 && candidate != 1) return;
+      if (event == 8) candidate = value() + candidate * range().step;
+      else candidate = candidate < 0 ? range().minimum : range().maximum;
+    } else if (event != 7) return;
+    // Native SpinBox accepts any finite decimal, clamps to its range and
+    // steps relative to the current value rather than snapping to a grid.
+    const bool changed = acceptUserValue(std::clamp(candidate, range().minimum, range().maximum));
+    apply(handle_, "spinRestore");
+    if (changed) events.publish(ValueChanged{value()});
+  }
+
+  bool web_detail_dispatch_spin(Element& element, int event, double value) {
+    auto* spin = dynamic_cast<SpinBox*>(&element);
+    if (!spin) return false;
+    spin->receiveValue(event, value);
+    return true;
+  }
+
+  void Separator::setOrientation(Orientation axis) {
+    if (axis == orientation_) return;
+    orientation_ = axis;
+    if (handle_) configureLayout();
+  }
+
+  void Separator::configureLayout() {
+    apply(handle_, "separatorAxis", {}, int(orientation_));
   }
 
   std::string TextInput::normalize(std::string value) const {
@@ -523,6 +554,7 @@ namespace ladybyte::ui {
       if (event >= 1 && event <= 3) web_detail_dispatch_range(*it->second, event, value);
       else if (event == 4 || event == 5) web_detail_dispatch_text(*it->second, event);
       else if (event == 6) web_detail_dispatch_selection(*it->second, value);
+      else if (event >= 7 && event <= 9) web_detail_dispatch_spin(*it->second, event, value);
       else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
         else web_detail_dispatch_toggle(*it->second);

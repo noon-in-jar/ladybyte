@@ -29,7 +29,7 @@ all target operating systems have been validated.
 | [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes |
 | [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes |
-| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Not yet |
+| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes |
 | [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes |
 
 ## Layout, display and auxiliary widgets
@@ -131,12 +131,15 @@ clamps finite inputs. Invalid ranges and nonfinite inputs throw
 Slider tracks a captured pointer continuously. SpinBox has minus and
 plus buttons. For both, arrow keys step and Home and End select the
 limits. [ValueChanged](api:ui::ValueChanged) carries the new `value`.
-In a focused SpinBox type a decimal using digits, an optional leading
+In a focused native SpinBox type a decimal using digits, an optional leading
 minus and a period. Backspace removes the last character. Enter commits
 a valid draft. Escape, pointer down or focus loss discards it. Entry uses
 logical key codes and has no clipboard, IME or cursor editing support.
+Web uses a browser-editable decimal draft, with the same committed value
+and silent setter semantics. See [SpinBox](SpinBox.md).
 
-ProgressBar displays the filled fraction. [Separator](api:ui::Separator)
+ProgressBar displays the filled fraction, including an empty determinate
+track at its minimum on Web. [Separator](api:ui::Separator)
 draws a one-unit rule. Its default orientation is horizontal. Pass
 `ui::Orientation::Vertical` to separate toolbar children. Both controls
 are passive and take no pointer focus.

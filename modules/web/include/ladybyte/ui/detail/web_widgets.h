@@ -191,6 +191,30 @@ namespace ladybyte::ui {
       std::function<void(int, const ValueChanged&)> declarativeEvent_;
   };
 
+  class SpinBox final : public RangeControl {
+    public:
+      using ChangeEvent = ValueChanged;
+      SpinBox() : RangeControl(Type::SpinBox) {}
+
+    private:
+      friend bool web_detail_dispatch_spin(Element&, int, double);
+      void receiveValue(int event, double candidate);
+  };
+
+  class Separator final : public Element {
+    public:
+      explicit Separator(Orientation axis = Orientation::Horizontal)
+        : Element(Type::Separator), orientation_(axis) {}
+      Orientation orientation() const { return orientation_; }
+      void setOrientation(Orientation);
+
+    protected:
+      void configureLayout() override;
+
+    private:
+      Orientation orientation_;
+  };
+
   class ProgressBar final : public RangeControl {
     public:
       ProgressBar() : RangeControl(Type::ProgressBar) {}

@@ -59,3 +59,31 @@ TEST_CASE("Imperative toolbar owns slider and progress model with consistent ran
   CHECK(progress.value() == 18);
   CHECK(edits == 1);
 }
+
+TEST_CASE("Shared LBX SpinBox commits finite decimals and relative steps") {
+  using namespace ladybyte::ui;
+  Context context;
+  RangeForm form;
+  form.includeSlider.set(false);
+  declarative::setContent(context, declarative::Component<RangeForm>(form));
+  context.resize({800, 70});
+  context.layout();
+  REQUIRE(context.focusManager().focusNext());
+  auto* spin = dynamic_cast<SpinBox*>(context.focusManager().focused());
+  REQUIRE(spin);
+  CHECK(spin->id() == "range_spin");
+  CHECK(spin->value() == 2.5);
+  for (auto key : {std::uint32_t('3'), std::uint32_t('.'), std::uint32_t('3'), 13u})
+    context.dispatchEvent(Input{Action::KeyDown, {}, key});
+  context.update();
+  CHECK(form.quantity.get() == 3.3);
+  CHECK(form.spinEdits.get() == 1);
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000052}); // Up
+  context.update();
+  CHECK(form.quantity.get() == 3.8);
+  CHECK(form.spinEdits.get() == 2);
+  form.quantity.set(-100);
+  context.update();
+  CHECK(spin->value() == -10);
+  CHECK(form.spinEdits.get() == 2);
+}

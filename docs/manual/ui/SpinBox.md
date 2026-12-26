@@ -1,8 +1,8 @@
 # SpinBox
 
-[SpinBox](api:ui::SpinBox) is a native numeric stepper with decrement and
+[SpinBox](api:ui::SpinBox) is a cross-platform numeric stepper with decrement and
 increment buttons. It uses the same range model as [Slider](Slider.md).
-Not yet available on Web.
+Available in both native and Web UI, through the same C++ and LBX APIs.
 
 ## Imperative C++
 
@@ -31,8 +31,15 @@ inline auto QuantityField(State<double> quantity) {
 
 ## Behavior and constraints
 
-Arrow keys step; Home/End select limits. Type digits, an optional leading
-minus and a decimal point while focused. Enter commits a valid draft;
-Backspace removes the last character. Escape, pointer down or focus loss
-discards it. There is no clipboard, IME or cursor-based editing in the
-numeric draft. Programmatic setters clamp and do not emit ValueChanged.
+Arrow Up/Down and the minus/plus controls step relative to the current
+value. Home/End select limits. A finite decimal commits on Enter and
+clamps to the range, including values that do not fall on a step grid.
+Escape and focus loss discard an uncommitted draft. Programmatic setters
+clamp silently; only a changed committed value emits ValueChanged.
+
+Native uses a custom-drawn stepper and a simple append/backspace draft.
+Web uses an accessible spinbutton text field with two HTML buttons and
+normal browser text editing (including selection and clipboard). When a
+Web draft is being edited, Left/Right and Home/End move the caret;
+otherwise they step or select limits. Browser text editing does not
+commit until Enter. Invalid decimal drafts are discarded.
