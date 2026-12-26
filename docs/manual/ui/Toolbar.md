@@ -8,13 +8,27 @@ Use a [MenuBar](MenuBar.md) for drop-down commands and keyboard shortcuts.
 ```cpp
 ui::Panel root;
 auto& bar = root.createElement<ui::Toolbar>();
-bar.setPadding({10, 6, 10, 6});
+bar.setCss("padding:10px 6px");
 bar.createElement<ui::Button>("File");
 bar.createElement<ui::Label>("Ready");
 ```
 
+## Declarative C++ and LBX
+
+`Toolbar(Button("File"), Label("Ready")).css("padding:8px")`
+builds a horizontal row. Available on native and Web.
+
+```cpp
+inline auto FileToolbar(std::function<void()> open) {
+  return <Toolbar css="padding:8px;gap:6px">
+    <Button onClick={open}>File</Button>
+    <Label>Ready</Label>
+  </Toolbar>;
+}
+```
+
 ## Behavior and constraints
 
-Orientation and spacing are fixed by construction. Use a horizontal Panel for different spacing. See the [desktop recipe](../../cookbook/Desktop.md) for click wiring.
+Orientation and default spacing are set by construction. Override the gap with CSS, or use a horizontal imperative Panel. See the [desktop recipe](../../cookbook/Desktop.md) for click wiring.
 
 [API Reference · ui::Toolbar](api:ui::Toolbar)

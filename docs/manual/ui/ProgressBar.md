@@ -1,0 +1,43 @@
+# ProgressBar
+
+[ProgressBar](api:ui::ProgressBar) is a passive, determinate horizontal
+indicator. Include `<ladybyte/ui.h>` and link `ladybyte::ui`.
+Available in both native and Web UI.
+
+## Imperative C++
+
+```cpp
+auto& progress = panel.createElement<ui::ProgressBar>();
+progress.setRange(0, 100, 1);
+progress.setValue(35);
+progress.setCss("width:200px;height:12px");
+```
+
+## Declarative C++ and LBX
+
+With `ladybyte::ui::declarative` in scope, use
+`ProgressBar().range({0, 100, 1}).bindValue(percent)`, where
+`percent` is a `State<double>`. In an LBX component:
+
+```cpp
+inline auto DownloadProgress(State<double> percent) {
+  return <Panel css="gap:8px">
+    <Label bind:text={percent} />
+    <ProgressBar range={ladybyte::ui::Range{0, 100, 1}}
+      bind:value={percent} css="width:200px;height:12px" />
+  </Panel>;
+}
+```
+
+Update `percent.set(70)` on the UI thread when progress changes. For a
+fixed fraction, use `<ProgressBar value={35.0} />` (in an LBX file).
+
+## Behavior and constraints
+
+The default range is 0–100 with a step of 1. Values clamp to the finite
+bounds; range setters and value setters are silent. Fill represents
+`(value - minimum) / (maximum - minimum)`. Negative minima are valid.
+There is no indeterminate mode or user change event. The Web renderer
+uses an HTML progress element; its intrinsic appearance differs from
+native drawing. See [Slider](Slider.md) for user input and
+[Styles](Styles.md) for native CSS support.

@@ -1,5 +1,7 @@
 # Navigation components
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 The example library in `examples/navigation/components.lbxh` uses normal
 LBX functions in namespace `navigation`. Enable `LADYBYTE_BUILD_LBX` in a
 top-level build, link `ladybyte-navigation-components` and include

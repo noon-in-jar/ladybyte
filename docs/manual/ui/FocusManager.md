@@ -1,5 +1,7 @@
 # Keyboard focus
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 Each [Context](Context.md) owns one [FocusManager](api:ui::FocusManager).
 Focus selects a keyboard target inside that context. It does not activate
 a native window. Use the UI thread. Borrow elements only while attached.

@@ -28,6 +28,20 @@ Image().source(image).fit(ImageFit::Cover).opacity(0.8f)
   filter={ladybyte::graphics::Filter::Nearest} css="width:64px;height:64px" />
 ```
 
+On Web, `Image` is currently declarative-only and accepts an exported
+resource URI rather than decoded pixels. For example, in a Web LBX
+component:
+
+```cpp
+inline auto WebArtwork() {
+  return <Image source="app://images/cover.png" alt="Album cover"
+    css="width:64px;height:64px" />;
+}
+```
+
+Use an existing exported resource URI; see [browser applications](../application/Web.md).
+The native source and image-fit setters above are not yet a shared API.
+
 The default Contain preserves proportions, Cover crops excess, Stretch
 fills both axes independently and Natural keeps the intrinsic size.
 The source rectangle uses integer pixels. Its size divided by density

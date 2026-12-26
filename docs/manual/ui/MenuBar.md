@@ -44,6 +44,28 @@ For a visible window, create the panel on the [window host](../application/Windo
 as in the [desktop recipe](../../cookbook/Desktop.md). Keep the connection alive
 through the event loop and the label alive while the listener can run.
 
+## Declarative C++ and LBX
+
+The native builder accepts menu descriptions instead of child widgets.
+For example, `MenuBar(Menu("File", MenuItem("Save").onInvoked(save)))`.
+Within an LBX component:
+
+```cpp
+inline auto FileMenu(std::function<void(const ladybyte::ui::MenuInvoked&)> save) {
+  return <MenuBar>
+    <Menu title="File">
+      <MenuItem label="Save" onInvoked={save} />
+      <Separator />
+      <MenuItem label="Close" />
+    </Menu>
+  </MenuBar>;
+}
+```
+
+Use the imperative menu API for submenus and shortcuts. Matching menu
+titles, item labels and types retain state; changing the structure
+rebuilds the menu. MenuBar and its menu descriptions are native-only.
+
 ## Menu items
 
 Each [Menu](api:ui::Menu) returns borrowed references to its entries.

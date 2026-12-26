@@ -1,5 +1,7 @@
 # Tooltip
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 Wrap the owner in a [Tooltip](api:ui::Tooltip) panel. Hover or keyboard
 focus starts the show delay. Leaving both starts the hide delay. A press
 cancels the hint. Detachment cancels scheduled work.

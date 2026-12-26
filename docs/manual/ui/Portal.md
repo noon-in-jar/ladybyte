@@ -1,5 +1,7 @@
 # Portal
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 A [Portal](api:ui::Portal) is a focus scope owned by its logical panel.
 The context presents it in the in-window overlay layer. The logical
 parent owns the lifetime and remains the event and focus ancestor.

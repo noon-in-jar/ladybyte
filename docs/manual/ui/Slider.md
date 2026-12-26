@@ -1,0 +1,41 @@
+# Slider
+
+[Slider](api:ui::Slider) is a horizontal numeric input. Available in
+native and Web UI. It shares the range model with [ProgressBar](ProgressBar.md).
+
+## Imperative C++
+
+```cpp
+auto& slider = panel.createElement<ui::Slider>();
+slider.setRange(0, 100, 5);
+slider.setValue(40);
+auto connection = slider.events.subscribe<ui::ValueChanged>(
+  [](const ui::ValueChanged& event) { /* use event.value */ });
+```
+
+## Declarative C++ and LBX
+
+`Slider().range({0, 100, 5}).bindValue(volume).onChange(changed)`
+describes the same control. Numeric binding is one-way; write back to the
+state from the callback.
+
+```cpp
+inline auto VolumeSlider(State<double> volume) {
+  return <Slider range={ladybyte::ui::Range{0, 100, 5}}
+    bind:value={volume} css="width:200px"
+    onChange={[volume](const ladybyte::ui::ValueChanged& event) {
+      volume.set(event.value);
+    }} />;
+}
+```
+
+## Behavior and constraints
+
+Native pointer tracking is continuous; keyboard arrows step and Home/End
+select the bounds. Web uses HTML range input and snaps visual/user values
+to the step grid. Programmatic `setValue` clamps without quantizing or
+emitting events. Bounds must increase with finite span, and step must be
+finite and positive. Web additionally has `onInput` for continuous input
+when both `onInput` and `onChange` are supplied (change then commits).
+See [browser applications](../application/Web.md) for accessibility and
+browser event details.

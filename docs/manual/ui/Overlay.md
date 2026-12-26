@@ -1,5 +1,7 @@
 # Popups and modal windows
 
+The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+
 Choose a separate native child window or a panel drawn inside the current
 window. Both use [OverlayKind](api:ui::OverlayKind). Use the main thread.
 

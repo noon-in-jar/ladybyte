@@ -2,6 +2,7 @@
 
 [Canvas](api:ui::Canvas) is a focusable leaf. Its painter borrows a
 [graphics recorder](../graphics/Canvas.md) for one call on the UI thread.
+Canvas and its native drawing callbacks are not yet available on Web.
 Use logical units. The host applies display scaling at playback.
 
 ```cpp

@@ -10,6 +10,21 @@ label.setText("سلام");
 label.setFont({"Sans", 16, true, false});
 ```
 
+## Declarative C++ and LBX
+
+`Label("Ready").css("font-size:16px")` sets fixed text.
+`Label().bindText(status)` binds a `State<std::string>`.
+
+```cpp
+inline auto StatusLabel(State<std::string> status) {
+  return <Label bind:text={status} css="font-size:16px;color:#174693" />;
+}
+```
+
+The text, bound text, visibility and common CSS properties are available
+on both native and Web. Native font setters and input APIs are not
+portable.
+
 ## Behavior and constraints
 
 Text and font changes invalidate layout. Without an override the theme supplies the font. Text starts at the left content edge and is vertically centered. Labels receive [input events](Input.md) and support [scrolling](Element.md).

@@ -18,6 +18,11 @@ In LBX, use a shared string state.
 <TextArea bind:value={notes} placeholder="Notes" wrap acceptTab />
 ```
 
+Available in native and Web. Browser multiline text normalizes line
+endings to LF and does not support password masking. The following
+native editing details describe Ladybyte's own editor; browser selection,
+undo and line navigation follow its HTML textarea.
+
 Wrapping defaults off. Tab navigates unless acceptTab is set. Shift+Tab
 retains backwards traversal. Enter inserts a line break unless acceptEnter
 is false. Ctrl+Enter submits. Home and End use the visual line and the

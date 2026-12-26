@@ -1,0 +1,36 @@
+# CheckBox
+
+[CheckBox](api:ui::CheckBox) is an independent binary choice with an
+optional caption. It is currently a native widget, not a Web widget.
+
+## Imperative C++
+
+```cpp
+auto& check = panel.createElement<ui::CheckBox>("Remember me", false);
+check.setChecked(true);
+auto connection = check.events.subscribe<ui::CheckedChanged>(
+  [](const ui::CheckedChanged& event) { /* use event.checked */ });
+```
+
+## Declarative C++ and LBX
+
+`CheckBox("Remember me").bindChecked(remember).onChange(changed)`
+uses a boolean state. The binding is one-way; update the state in the
+change callback.
+
+```cpp
+inline auto RememberField(State<bool> remember) {
+  return <CheckBox bind:checked={remember}
+    onChange={[remember](const ladybyte::ui::CheckedChanged& event) {
+      remember.set(event.checked);
+    }}>Remember me</CheckBox>;
+}
+```
+
+## Behavior and constraints
+
+Click/release over the control or press Space/Enter while focused to
+toggle. Read `checked()`; `setChecked(bool)` is silent. The typed
+change event carries the new boolean. See [Switch](Switch.md) for
+an alternative presentation and [RadioButton](RadioButton.md) for
+exclusive selection.

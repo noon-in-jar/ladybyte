@@ -22,6 +22,29 @@ save.setEnabled(false);
 For a window with a [MenuBar](MenuBar.md), see the
 [desktop recipe](../../cookbook/Desktop.md).
 
+## Declarative C++ and LBX
+
+Use `Panel(Label("Name"), Button("Save")).css("gap:8px")` with
+`ladybyte::ui::declarative` in scope. The same description works in
+native and Web projects:
+
+```cpp
+inline auto FormPanel() {
+  return <Panel css="padding:12px;gap:8px">
+    <Label>Name</Label>
+    <Toolbar>
+      <Button>Save</Button>
+      <Button>Cancel</Button>
+    </Toolbar>
+  </Panel>;
+}
+```
+
+The declarative Panel stacks vertically by default. Toolbar is a
+horizontal row. Native `scrollable` and direct scrolling setters
+are not part of the current portable builder; on Web, browser CSS
+controls overflow.
+
 ## Move a subtree
 
 ```cpp

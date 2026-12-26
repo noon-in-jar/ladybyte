@@ -1,0 +1,39 @@
+# RadioButton
+
+[RadioButton](api:ui::RadioButton) selects at most one item among direct
+siblings in the same group. Currently native-only.
+
+## Imperative C++
+
+```cpp
+auto& left = panel.createElement<ui::RadioButton>("Left");
+auto& right = panel.createElement<ui::RadioButton>("Right");
+left.setGroup("channel");
+right.setGroup("channel");
+left.setChecked(true);
+auto connection = right.events.subscribe<ui::CheckedChanged>(
+  [](const ui::CheckedChanged& event) { /* event.checked is true */ });
+```
+
+## Declarative C++ and LBX
+
+Use `RadioButton("Left").group("channel").checked(true)`.
+Group members must share their immediate parent.
+
+```cpp
+inline auto ChannelOptions() {
+  return <Panel>
+    <RadioButton group="channel" checked>Left</RadioButton>
+    <RadioButton group="channel">Right</RadioButton>
+  </Panel>;
+}
+```
+
+## Behavior and constraints
+
+The default group name is empty; a group can initially have no selection.
+Set the group before checking a button. Activating a checked radio does
+not uncheck it. Selecting a different radio silently clears its peers;
+only the newly selected radio emits `CheckedChanged`. With
+`bind:checked`, update the application model for the entire group when
+a radio changes rather than expecting the peers to emit events.

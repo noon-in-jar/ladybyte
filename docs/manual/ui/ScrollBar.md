@@ -2,6 +2,7 @@
 
 [ScrollBar](api:ui::ScrollBar) reads the position and limits of its
 scrollable parent [Panel](Panel.md). It has no independent scroll state.
+Native-only; Web uses CSS overflow and browser scrollbars.
 
 ```cpp
 panel.setScrollable(true);
