@@ -111,6 +111,13 @@ namespace ladybyte::ui {
     }
   }
 
+  void Element::placeDom(Panel* parent, std::size_t index) {
+    if (!handle_ || (parent && !parent->handle_))
+      throw std::logic_error("Expected mounted DOM widgets");
+    apply(handle_, "place", std::to_string(parent ? parent->handle_ : 0), index);
+    parent_ = parent;
+  }
+
   void Element::detach() noexcept {
     if (handle_) {
       liveWidgets.erase(handle_);
@@ -294,7 +301,7 @@ namespace ladybyte::ui {
     if (context_) {
       try {
         added.attach(context_);
-        apply(added.handle_, "place", std::to_string(handle_), children_.size() - 1);
+        added.placeDom(this, children_.size() - 1);
       } catch (...) {
         added.detach();
         added.parent_ = nullptr;
@@ -324,7 +331,7 @@ namespace ladybyte::ui {
 
   void Panel::placeChildren() {
     for (std::size_t i = 0; i < children_.size(); ++i)
-      apply(children_[i]->handle_, "place", std::to_string(handle_), i);
+      children_[i]->placeDom(this, i);
   }
 
   void Panel::attach(Context* context) {
@@ -377,7 +384,7 @@ namespace ladybyte::ui {
         apply(0, "start");
       }
       root->attach(this);
-      apply(root->handle_, "place", "0", 0);
+      root->placeDom(nullptr, 0);
     } catch (...) {
       root->detach();
       if (starting) resetRoot();
@@ -396,18 +403,24 @@ namespace ladybyte::ui {
       widget.mountDom(nullptr);
       return widget.handle_;
     }
+    void placeDeclarativeWidget(Element& widget, Panel* parent, std::size_t index) {
+      // The declarative reconciler owns these retained widgets. Placement and
+      // logical ancestry use the same mounted-element operation as Panel.
+      if (widget.context_ || (parent && parent->context_))
+        throw std::logic_error("Expected declaratively managed widgets");
+      widget.placeDom(parent, index);
+    }
     void observeSlider(Slider& slider, std::function<void(int, const ValueChanged&)> callback) {
       slider.declarativeEvent_ = std::move(callback);
     }
-    bool dispatchImperative(int id, int event, double value) {
+    void dispatchWidgetEvent(int id, int event, double value) {
       auto it = liveWidgets.find(id);
-      if (it == liveWidgets.end()) return false;
-      if (event >= 1 && event <= 3) return web_detail_dispatch_range(*it->second, event, value);
-      if (event == 4 || event == 5) return web_detail_dispatch_text(*it->second, event);
-      if (event == 0) {
+      if (it == liveWidgets.end()) return;
+      if (event >= 1 && event <= 3) web_detail_dispatch_range(*it->second, event, value);
+      else if (event == 4 || event == 5) web_detail_dispatch_text(*it->second, event);
+      else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
       }
-      return true;
     }
   }
 }

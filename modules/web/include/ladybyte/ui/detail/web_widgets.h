@@ -9,17 +9,19 @@ namespace ladybyte::ui {
   class Context;
   class Element;
   class Slider;
+  class Panel;
   namespace web_detail {
     int mountDeclarativeWidget(Element&);
+    void placeDeclarativeWidget(Element&, Panel*, std::size_t);
     void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
   }
-  class Panel;
 
   /// DOM implementation of the common imperative element contract.
   class Element : public detail::ElementModel<Element> {
       friend class Context;
       friend class Panel;
       friend int web_detail::mountDeclarativeWidget(Element&);
+      friend void web_detail::placeDeclarativeWidget(Element&, Panel*, std::size_t);
     public:
       Element() : Element(Type::Element) {}
       ~Element() override;
@@ -35,6 +37,7 @@ namespace ladybyte::ui {
       explicit Element(Type type) : detail::ElementModel<Element>(type) {}
       virtual void attach(Context*);
       void mountDom(Context*);
+      void placeDom(Panel*, std::size_t);
       bool effectivelyEnabled() const;
       virtual void detach() noexcept;
       virtual void configureLayout();

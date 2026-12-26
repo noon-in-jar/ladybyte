@@ -38,7 +38,7 @@ namespace ladybyte::ui {
         ui::detail::TextControlModel::Validator textValidator;
         std::vector<std::function<void(const TextChanged&)>> textChanges;
         std::vector<std::function<void(const Submitted&)>> submissions;
-        std::function<void()> click;
+        std::function<void(const Clicked&)> click;
         std::function<void(const ValueChanged&)> change, input;
 
         Description(std::optional<Type> kind, std::type_index type)
@@ -291,11 +291,11 @@ namespace ladybyte::ui {
           requires(K == Type::Button)
         {
           if constexpr (std::invocable<decltype(callback)&, const Clicked&>) {
-            click = [fn = std::move(callback)]() mutable {
-              fn(Clicked{});
-            };
-          } else {
             click = std::move(callback);
+          } else {
+            auto action = std::function<void()>(std::move(callback));
+            click = {};
+            if (action) click = [fn = std::move(action)](const Clicked&) { fn(); };
           }
           return std::move(*this);
         }

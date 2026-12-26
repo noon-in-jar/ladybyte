@@ -1,8 +1,5 @@
 #include <ladybyte/ui/declarative.h>
-#include <ladybyte/ui/text_input.h>
-#include <ladybyte/ui/toolbar.h>
-#include <ladybyte/ui/slider.h>
-#include <ladybyte/ui/progress_bar.h>
+#include <ladybyte/ui.h>
 #include "bridge.h"
 
 #include <emscripten.h>
@@ -109,9 +106,15 @@ namespace ladybyte::ui::web_detail {
 namespace ladybyte::ui::declarative {
   namespace {
     using web_detail::apply;
-    struct Node;
-    std::unordered_map<int, Node*> live;
     bool busy = false;
+
+    // Image still has a Web-only resource URI description. Project its common
+    // element properties through the same retained widget model without adding
+    // a public imperative image API or changing its resource contract.
+    class ImageProjection final : public ui::Element {
+      public:
+        ImageProjection() : ui::Element(Type::Image) {}
+    };
 
     struct Node {
         detail::Branch branch;
@@ -119,11 +122,12 @@ namespace ladybyte::ui::declarative {
         Description::Render render;
         Description spec;
         int id{};
-        std::vector<std::unique_ptr<Node>> children;
+        // Destroy retained children before the widget they borrow as parent.
         std::unique_ptr<ui::Element> widget;
+        std::vector<std::unique_ptr<Node>> children;
         ui::TextInput* textControl{};
         ui::RangeControl* rangeControl{};
-        core::EventConnection textChanged, submitted;
+        core::EventConnection clicked, textChanged, submitted;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
 
@@ -136,54 +140,46 @@ namespace ladybyte::ui::declarative {
           } else {
             if (!spec.kind) throw std::invalid_argument("Missing widget type");
             switch (*spec.kind) {
+              case Type::Panel: widget = std::make_unique<ui::Panel>(); break;
+              case Type::Label: widget = std::make_unique<ui::Label>(); break;
+              case Type::Button: widget = std::make_unique<ui::Button>(""); break;
+              case Type::Image: widget = std::make_unique<ImageProjection>(); break;
               case Type::TextArea: widget = std::make_unique<ui::TextArea>(); break;
               case Type::TextInput: widget = std::make_unique<ui::TextInput>(); break;
               case Type::Toolbar: widget = std::make_unique<ui::Toolbar>(); break;
               case Type::Slider: widget = std::make_unique<ui::Slider>(); break;
               case Type::ProgressBar: widget = std::make_unique<ui::ProgressBar>(); break;
-              default: break;
+              default: throw std::invalid_argument("Widget is not implemented by Web");
             }
-            if (widget) {
-              // Migrated declarative controls own actual imperative widget
-              // instances in the common DOM event registry.
-              id = web_detail::mountDeclarativeWidget(*widget);
-              textControl = dynamic_cast<ui::TextInput*>(widget.get());
-              rangeControl = dynamic_cast<ui::RangeControl*>(widget.get());
-              if (textControl) {
-                textChanged = textControl->events.subscribe<TextChanged>([this](const TextChanged& event) {
-                  for (auto& callback : spec.textChanges) callback(event);
-                });
-                submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
-                  for (auto& callback : spec.submissions) callback(event);
-                });
-              }
-              if (auto* slider = dynamic_cast<ui::Slider*>(widget.get())) {
-                web_detail::observeSlider(*slider, [this](int event, const ValueChanged& value) {
-                  auto& fn = event == 1 && spec.input ? spec.input : spec.change;
-                  if (fn && (event != 3 || spec.input)) fn(value);
-                });
-              }
-            } else {
-              id = web_detail::createWidget(*spec.kind);
-              try {
-                live.emplace(id, this);
-              } catch (...) {
-                web_detail::removeWidget(id);
-                throw;
-              }
+            // All supported descriptions own actual retained widgets in
+            // the common element/event registry.
+            id = web_detail::mountDeclarativeWidget(*widget);
+            textControl = dynamic_cast<ui::TextInput*>(widget.get());
+            rangeControl = dynamic_cast<ui::RangeControl*>(widget.get());
+            if (auto* button = dynamic_cast<ui::Button*>(widget.get())) {
+              clicked = button->clicked.subscribe<Clicked>([this](const Clicked& event) {
+                if (spec.click) spec.click(event);
+              });
+            }
+            if (textControl) {
+              textChanged = textControl->events.subscribe<TextChanged>([this](const TextChanged& event) {
+                for (auto& callback : spec.textChanges) callback(event);
+              });
+              submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
+                for (auto& callback : spec.submissions) callback(event);
+              });
+            }
+            if (auto* slider = dynamic_cast<ui::Slider*>(widget.get())) {
+              web_detail::observeSlider(*slider, [this](int event, const ValueChanged& value) {
+                auto& fn = event == 1 && spec.input ? spec.input : spec.change;
+                if (fn && (event != 3 || spec.input)) fn(value);
+              });
             }
           }
         }
 
-        ~Node() {
-          if (id && !widget) {
-            web_detail::removeWidget(id);
-            live.erase(id);
-          }
-        }
-
-        int element() const {
-          return id ? id : children.at(0)->element();
+        ui::Element& element() const {
+          return widget ? *widget : children.at(0)->element();
         }
 
         void reconcile(std::vector<Description> values) {
@@ -232,17 +228,9 @@ namespace ladybyte::ui::declarative {
           auto& d = spec;
           const bool visible = !d.readVisible || d.readVisible();
           const bool enabled = !d.readEnabled || d.readEnabled();
-          if (widget) {
-            widget->setVisible(visible);
-            widget->setEnabled(enabled);
-          } else {
-            apply(id, "visible", {}, visible);
-            apply(id, "enabled", {}, enabled);
-          }
-          if (d.readText) {
-            if (widget) widget->setText(d.readText());
-            else apply(id, "text", d.readText());
-          }
+          widget->setVisible(visible);
+          widget->setEnabled(enabled);
+          if (d.readText) widget->setText(d.readText());
           if (textControl && d.readStringValue) {
             auto value = d.readStringValue();
             if (!lastStringValue || value != *lastStringValue) {
@@ -281,42 +269,23 @@ namespace ladybyte::ui::declarative {
             }
           }
           apply(id, "name", d.accessible);
-          if (widget) {
-            widget->setId(d.publicId);
-            std::vector<std::string> classes;
-            constexpr std::string_view space = " \t\n\r\f";
-            auto rest = std::string_view(d.classesValue);
-            while (!rest.empty()) {
-              auto start = rest.find_first_not_of(space);
-              if (start == rest.npos) break;
-              rest.remove_prefix(start);
-              auto end = rest.find_first_of(space);
-              classes.emplace_back(rest.substr(0, end));
-              if (end == rest.npos) break;
-              rest.remove_prefix(end);
-            }
-            widget->setClasses(std::move(classes));
-            if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
-              widget->setCss(d.declarations);
-              widget->setBox(d.layout);
-            }
-          } else {
-            apply(id, "id", d.publicId);
-            apply(id, "classes", d.classesValue);
-            if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
-              apply(id, "css", d.declarations);
-              auto& box = d.layout;
-              apply(id, "expand", {}, box.expand);
-              apply(id, "align", {}, int(box.align));
-              apply(id, "minWidth", {}, box.limits.min.width);
-              apply(id, "minHeight", {}, box.limits.min.height);
-              apply(id, "maxWidth", {}, box.limits.max.width);
-              apply(id, "maxHeight", {}, box.limits.max.height);
-              apply(id, "marginTop", {}, box.margin.top);
-              apply(id, "marginRight", {}, box.margin.right);
-              apply(id, "marginBottom", {}, box.margin.bottom);
-              apply(id, "marginLeft", {}, box.margin.left);
-            }
+          widget->setId(d.publicId);
+          std::vector<std::string> classes;
+          constexpr std::string_view space = " \t\n\r\f";
+          auto rest = std::string_view(d.classesValue);
+          while (!rest.empty()) {
+            auto start = rest.find_first_not_of(space);
+            if (start == rest.npos) break;
+            rest.remove_prefix(start);
+            auto end = rest.find_first_of(space);
+            classes.emplace_back(rest.substr(0, end));
+            if (end == rest.npos) break;
+            rest.remove_prefix(end);
+          }
+          widget->setClasses(std::move(classes));
+          if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
+            widget->setCss(d.declarations);
+            widget->setBox(d.layout);
           }
           if (textControl) {
             textControl->setPlaceholder(d.placeholderText);
@@ -368,9 +337,11 @@ namespace ladybyte::ui::declarative {
               }
             }
           }
-          if (id) {
+          if (id && !children.empty()) {
+            auto* panel = dynamic_cast<ui::Panel*>(widget.get());
+            if (!panel) throw std::logic_error("Only panels can contain child widgets");
             for (size_t i = 0; i < children.size(); ++i) {
-              apply(children[i]->element(), "place", std::to_string(id), i);
+              web_detail::placeDeclarativeWidget(children[i]->element(), panel, i);
             }
           }
         }
@@ -381,7 +352,7 @@ namespace ladybyte::ui::declarative {
     void flush() {
       if (root) {
         root->refresh();
-        apply(root->element(), "place", "0");
+        web_detail::placeDeclarativeWidget(root->element(), nullptr, 0);
       }
     }
 
@@ -447,12 +418,7 @@ namespace ladybyte::ui::declarative {
         return;
       }
       guarded([&] {
-        if (web_detail::dispatchImperative(id, event, value) || !live.contains(id)) return;
-        auto& d = live.at(id)->spec;
-        if (event == 0 && d.click) {
-          d.click();
-        }
-
+        web_detail::dispatchWidgetEvent(id, event, value);
       });
     }
   }

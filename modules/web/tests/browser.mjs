@@ -94,9 +94,11 @@ try {
   console.log(requests, await evaluate("navigator.userAgent"), await evaluate("document.body.innerText"));
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
-  if (!process.argv.includes("text") && !process.argv.includes("range"))
+  if (!process.argv.includes("text") && !process.argv.includes("range") && !process.argv.includes("basic"))
     assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  if (process.argv.includes("range")) {
+  if (process.argv.includes("basic")) {
+    await exerciseBasic();
+  } else if (process.argv.includes("range")) {
     await exerciseRange();
   } else if (process.argv.includes("text")) {
     await exerciseText();
@@ -108,6 +110,59 @@ try {
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
+  }
+  async function exerciseBasic() {
+    assert.equal(await evaluate("basic_count.textContent"), "0");
+    assert.equal(await evaluate("getComputedStyle(basic_root).flexDirection"), "column");
+    assert.equal(await evaluate("getComputedStyle(basic_root).gap"), "8px");
+    assert.equal(await evaluate("getComputedStyle(basic_rows).gap"), "0px");
+    assert.equal(await evaluate("mod._basic_imperative_rejected()"), 1);
+    await evaluate(`
+      window.oldFirst = basic_row1; window.oldRows = basic_rows; window.oldLabel = basic_count;
+      window.dispatchFromDom = mod._lb_event;
+      mod._lb_event = (id, type, value) => {
+        if (type === 0) window.basicButtonId = id;
+        dispatchFromDom(id, type, value);
+      };
+      basic_row1.focus();
+    `);
+    for (const type of ["keyDown", "keyUp"])
+      await call("Input.dispatchKeyEvent", {type, key:"Enter", code:"Enter", windowsVirtualKeyCode:13, text:type==="keyDown"?"\r":""});
+    assert.equal(await evaluate("basic_count.textContent"), "1");
+    await evaluate("mod._basic_mode(2); mod._basic_reverse(1)");
+    assert.equal(await evaluate("oldFirst===basic_row1 && oldRows===basic_rows && oldLabel===basic_count && document.activeElement===oldFirst && basic_rows.lastElementChild===oldFirst"), true);
+    assert.equal(await evaluate("basic_rows.className"), "reversed");
+    assert.equal(await evaluate("getComputedStyle(basic_rows).gap"), "12px");
+    await evaluate("basic_row1.click()");
+    assert.equal(await evaluate("basic_count.textContent"), "3");
+    await evaluate("mod._basic_mode(0); basic_row1.click()");
+    assert.equal(await evaluate("basic_count.textContent"), "3");
+    await evaluate("mod._basic_mode(1); mod._basic_enabled(0); dispatchFromDom(basicButtonId,0,0)");
+    assert.equal(await evaluate("basic_rows.inert && basic_count.textContent==='3'"), true);
+    await evaluate("mod._basic_enabled(1); mod._basic_visible(0); dispatchFromDom(basicButtonId,0,0)");
+    assert.equal(await evaluate("basic_rows.hidden && basic_count.textContent==='3'"), true);
+    await evaluate("mod._basic_visible(1); mod._basic_reverse(0); mod._basic_include(0)");
+    assert.equal(await evaluate("!oldFirst.isConnected && oldFirst.onclick===null && getComputedStyle(basic_rows).gap==='0px'"), true);
+    await evaluate("window.staleBasic = basicButtonId; mod._basic_include(1); dispatchFromDom(staleBasic,0,0); oldFirst.click()");
+    assert.equal(await evaluate("basic_count.textContent"), "3");
+    assert.equal(await evaluate("oldFirst!==basic_row1 && basic_rows.firstElementChild===basic_row1"), true);
+    await evaluate("basic_row1.click()");
+    assert.equal(await evaluate("basic_count.textContent"), "4");
+    await evaluate("window.lastButton=basic_row1; mod._basic_imperative(); dispatchFromDom(basicButtonId,0,0); lastButton.click()");
+    assert.equal(await evaluate("after_basic.textContent==='Ready' && lastButton.onclick===null"), true);
+    await evaluate("mod._basic_restart(); dispatchFromDom(staleBasic,0,0)");
+    assert.equal(await evaluate("basic_count.textContent"), "0");
+    await evaluate("mod._lb_clear()");
+    assert.equal(await evaluate("document.querySelector('main').children.length===0 && !document.querySelector('[role=alert]')"), true);
+    await evaluate("mod._basic_empty_handler(); empty_action.click()");
+    assert.equal(await evaluate("empty_label.textContent==='Ready' && !document.querySelector('[role=alert]')"), true);
+    await evaluate("mod._basic_image(0)");
+    assert.equal(await evaluate("basic_image.tagName==='IMG' && basic_image.alt==='Cover' && !basic_image.hasAttribute('src') && basic_image.style.width==='64px'"), true);
+    await evaluate("mod._basic_image(1)");
+    assert.equal(await evaluate("document.querySelector('main').children.length===0 && document.querySelector('[role=alert]').textContent.includes('Unknown image')"), true);
+    await evaluate("mod._basic_restart()");
+    assert.equal(await evaluate("basic_count.textContent==='0' && !document.querySelector('[role=alert]')"), true);
+    await evaluate("mod._lb_clear()");
   }
   async function exerciseRange() {
     assert.equal(await evaluate("getComputedStyle(range_toolbar).flexDirection"), "row");

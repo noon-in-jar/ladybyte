@@ -165,6 +165,17 @@ supported component in place of ElementRef, Canvas or imperative OS UI.
 
 ## Shared imperative UI
 
+The Web LBX renderer retains the same Panel, Toolbar, Label, Button,
+text and range widgets as the imperative API. Common properties and
+DOM placement use one widget implementation and one event registry.
+Button callbacks subscribe to the widget's typed Clicked event;
+reconciliation updates callback captures without replacing keyed widgets.
+The declarative reconciler owns its retained nodes, whereas imperative
+Panel owns children inserted through its creation API. Do not mix the
+two ownership modes in one root. Image descriptions share element
+properties and placement, but their Web resource URI remains a
+declarative-only API.
+
 The portable basic widget subset is also available without LBX, using
 `<ladybyte/ui.h>` and the existing `ladybyte::ui` CMake target on both
 backends. A view can accept its host's context and use the same C++ code:

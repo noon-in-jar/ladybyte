@@ -2,7 +2,7 @@
 #include <ladybyte/ui/contract.h>
 #include <functional>
 
-namespace ladybyte::ui { class Element; class Slider; }
+namespace ladybyte::ui { class Element; class Panel; class Slider; }
 
 namespace ladybyte::ui::web_detail {
   // Both imperative and declarative backend adapters use this one bridge and
@@ -13,8 +13,9 @@ namespace ladybyte::ui::web_detail {
   bool hasDeclarativeRoot();
   bool hasImperativeRoot();
   void clearImperativeRoot();
-  bool dispatchImperative(int id, int event, double value);
+  void dispatchWidgetEvent(int id, int event, double value);
   int mountDeclarativeWidget(Element&);
+  void placeDeclarativeWidget(Element&, Panel*, std::size_t);
   void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
   std::string readDomText(int);
   std::size_t countGraphemes(std::string_view);

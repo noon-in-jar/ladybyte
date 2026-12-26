@@ -72,6 +72,24 @@ if(LADYBYTE_WEB)
                 OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${range_site}")
             add_test(NAME web.range COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
                 "${LADYBYTE_TEST_BROWSER}" "${range_site}" range)
+            set(basic_site "${CMAKE_CURRENT_BINARY_DIR}/basic-site")
+            file(MAKE_DIRECTORY "${basic_site}")
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/index.html" "${basic_site}/index.html" COPYONLY)
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/dom.js" "${basic_site}/dom.js" COPYONLY)
+            file(GENERATE OUTPUT "${basic_site}/resources.json" CONTENT "{\"global\":[],\"css\":{},\"scoped\":{},\"images\":{}}")
+            set(basic_form "${CMAKE_CURRENT_BINARY_DIR}/basic-form/basic_form.h")
+            add_custom_command(OUTPUT "${basic_form}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/basic-form"
+                COMMAND "${LBX_HOST_COMPILER}" "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/basic_form.lbxh"
+                    --profile ladybyte -o "${basic_form}"
+                DEPENDS "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/basic_form.lbxh" "${LBX_HOST_COMPILER}" VERBATIM)
+            add_executable(ladybyte-web-basic-test "${tests}/basic_main.cc" "${basic_form}")
+            target_include_directories(ladybyte-web-basic-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/basic-form")
+            target_link_libraries(ladybyte-web-basic-test PRIVATE ladybyte::ui)
+            set_target_properties(ladybyte-web-basic-test PROPERTIES
+                OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${basic_site}")
+            add_test(NAME web.basic COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
+                "${LADYBYTE_TEST_BROWSER}" "${basic_site}" basic)
         endif()
     endif()
 endif()
