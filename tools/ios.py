@@ -1,4 +1,5 @@
 """Build UIKit applications with a native LBX compiler and an Apple target SDK."""
+import hashlib
 import os
 from pathlib import Path
 import plistlib
@@ -7,6 +8,33 @@ import runpy
 import shutil
 import subprocess
 import sys
+
+
+def package_resources(project, modules, bundle):
+    assets = runpy.run_path(str(modules / "web/bundle.py"))["public_assets"]
+    sheets, paths, _, files = assets(project.config, project.resources)
+    globals_ = list(project.styles)
+    for uri in globals_:
+        if uri not in sheets:
+            raise ValueError(f"Missing iOS global stylesheet {uri}")
+    # Package raw, validated UTF-8 CSS under canonical public URIs. The
+    # native parser resolves imports and evaluates declarations on-device.
+    for uri, text in sheets.items():
+        data = text.encode("utf-8")
+        name = "assets/" + hashlib.sha256(data).hexdigest() + ".css"
+        files[name] = data
+        paths[uri] = name
+    directory = bundle / "assets"
+    if directory.exists():
+        for old in directory.iterdir():
+            if re.fullmatch(r"[0-9a-f]{64}\.[a-z0-9]+", old.name) and "assets/" + old.name not in files:
+                old.unlink()
+    for name, data in files.items():
+        path = bundle / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    (bundle / "LadybyteAssets.plist").write_bytes(plistlib.dumps(paths))
+    (bundle / "LadybyteStyleSheets.plist").write_bytes(plistlib.dumps(globals_))
 
 
 def build_app(project, command, config, device, build, sdk):
@@ -68,22 +96,11 @@ def build_app(project, command, config, device, build, sdk):
         return
     run("cmake", "--build", build, "--target", project.target)
     bundle = build / (project.target + ".app")
-    assets = runpy.run_path(str(modules / "web/bundle.py"))["public_assets"]
-    _, paths, _, files = assets(project.config, project.resources)
-    directory = bundle / "assets"
-    if directory.exists():
-        for old in directory.iterdir():
-            if re.fullmatch(r"[0-9a-f]{64}\.[a-z0-9]+", old.name) and "assets/" + old.name not in files:
-                old.unlink()
-    for name, data in files.items():
-        path = bundle / name
-        path.parent.mkdir(exist_ok=True)
-        path.write_bytes(data)
-    (bundle / "LadybyteAssets.plist").write_bytes(plistlib.dumps(paths))
+    package_resources(project, source.parent, bundle)
     if not device:
         run("codesign", "--force", "--sign", "-", bundle)
     if command == "check":
-        run("plutil", "-lint", bundle / "Info.plist", bundle / "LadybyteAssets.plist")
+        run("plutil", "-lint", bundle / "Info.plist", bundle / "LadybyteAssets.plist", bundle / "LadybyteStyleSheets.plist")
         if not device:
             run("codesign", "--verify", bundle)
     print(bundle)

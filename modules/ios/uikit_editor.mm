@@ -167,6 +167,7 @@ namespace {
 }
 
 - (UIView*)view { return _view; }
+- (UILabel*)placeholderView { return _placeholder; }
 - (UIView*)controlView { return _field ? (UIView*)_field : _area; }
 - (id<UITextInput>)input { return _field ? (id<UITextInput>)_field : _area; }
 - (NSString*)text { return (_field ? _field.text : _area.text) ?: @""; }

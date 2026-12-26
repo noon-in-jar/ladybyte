@@ -1,6 +1,7 @@
 """Host-independent CLI regression checks; no Apple SDK is simulated."""
 from pathlib import Path
 import tempfile
+import plistlib
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -29,6 +30,36 @@ class IOSHost(unittest.TestCase):
             with patch.object(ios.sys, "platform", "darwin"):
                 with self.assertRaisesRegex(ValueError, "mountApplication"):
                     ios.build_app(project, "configure", "Debug", False, root / "build", None)
+
+    def test_stylesheets_are_packaged_with_bundled_uri_map(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            resources = root / "resources"
+            (resources / "styles").mkdir(parents=True)
+            (resources / "styles/main.css").write_text('@import "theme.css"; panel { gap: 8px; }')
+            (resources / "styles/theme.css").write_text(':root { color: red; }')
+            (resources / "styles/private.css").write_text("button { color: blue; }")
+            config = root / "resources.toml"
+            config.write_text("""[resources]
+root = "resources"
+[[package]]
+name = "styles"
+mount = "app://"
+include = ["styles/**"]
+exclude = ["styles/private.css"]
+""")
+            bundle = root / "Probe.app"
+            bundle.mkdir()
+            modules = Path(__file__).resolve().parents[1] / "modules"
+            project = SimpleNamespace(config=config, resources=resources, styles=["app://styles/main.css"])
+            ios.package_resources(project, modules, bundle)
+            paths = plistlib.loads((bundle / "LadybyteAssets.plist").read_bytes())
+            self.assertEqual(set(paths), {"app://styles/main.css", "app://styles/theme.css"})
+            self.assertEqual((bundle / paths["app://styles/theme.css"]).read_text(), ':root { color: red; }')
+            self.assertEqual(plistlib.loads((bundle / "LadybyteStyleSheets.plist").read_bytes()), project.styles)
+            project.styles = ["app://styles/private.css"]
+            with self.assertRaisesRegex(ValueError, "Missing iOS global stylesheet"):
+                ios.package_resources(project, modules, bundle)
 
     def test_cross_build_requires_apple_host(self):
         with patch.object(ios.sys, "platform", "linux"):

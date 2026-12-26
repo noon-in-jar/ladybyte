@@ -7,14 +7,9 @@ namespace ladybyte::ui::detail {
   struct Transitions;
 
   /// Only specified properties override theme defaults.
-  struct CssStyle {
-      std::optional<Color> foreground, background, placeholder;
-      Frame frame;
-      std::optional<float> fontSize, width, height, gap;
-      std::optional<Insets> padding, margin;
-      std::optional<bool> bold, italic, scrollable;
+  struct CssStyle : BasicCssStyle {
+      std::optional<bool> scrollable;
       graphics::ImageResource backgroundImage;
-      std::optional<std::string> family;
       std::optional<std::string> property;
       std::optional<animation::Seconds> duration, delay;
       std::optional<animation::Easing> timing;

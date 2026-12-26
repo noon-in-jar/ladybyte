@@ -4,43 +4,18 @@
 #include <ladybyte/ui/export.h>
 #include <ladybyte/ui/layout.h>
 #include <ladybyte/ui/widget_types.h>
+#include <ladybyte/ui/detail/css_values.h>
 
 #include <array>
 #include <optional>
 
 namespace ladybyte::ui {
-  using graphics::Color;
   /// One transition configuration shared by the selected properties.
   struct Transition {
       std::string property = "all";
       animation::Seconds duration{}, delay{};
       animation::Easing timing = animation::Easing::ease();
   };
-
-  enum class BorderStyle {
-    None,
-    Hidden,
-    Solid,
-    Dashed,
-    Dotted
-  };
-
-  namespace detail {
-    struct Line {
-        std::optional<float> width;
-        std::optional<BorderStyle> style;
-        std::optional<Color> color;
-        bool currentColor{};
-    };
-
-    struct Frame {
-        // Clockwise from top for sides and top left for corners.
-        std::array<Line, 4> sides{};
-        std::array<std::optional<float>, 4> corners{};
-        Line outline{};
-        std::optional<float> offset;
-    };
-  }  // namespace detail
 
   /// Resolved colors, border geometry, padding and font.
   struct Style {

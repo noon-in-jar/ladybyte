@@ -54,7 +54,7 @@ The default Contain preserves proportions, Cover crops excess, Stretch
 fills both axes independently, and Natural keeps intrinsic size
 (clipped if necessary). Web uses CSS object-fit semantics; explicit CSS
 may override it. Alternative text is metadata on native and becomes the
-HTML alt attribute on Web and the native accessibility label on UIKit. Supply meaningful alt text or an empty string for decoration. CSS image styling is not applied on UIKit yet. SDL-native accessibility announcement is not implemented.
+HTML alt attribute on Web and the native accessibility label on UIKit. Supply meaningful alt text or an empty string for decoration. UIKit supports basic surface CSS, but CSS background images remain unsupported. SDL-native accessibility announcement is not implemented.
 
 ## Native decoded images
 

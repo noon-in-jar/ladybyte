@@ -8,6 +8,7 @@
 #include "range_form.h"
 #include "selection_form.h"
 #include "../../../ios/picker_projection.h"
+#include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
 
 #include <algorithm>
@@ -708,6 +709,88 @@ namespace {
     CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
   }
 
+  void cssProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    using ladybyte::ui::Color;
+    std::map<std::string,std::string> files{
+
+      {"app://styles/base.css", R"(:root { color: #1b1717; font-size: 15px; }
+        panel { gap: 8px; padding: 4px; }
+        button { color: blue; }
+      )"},
+      {"app://styles/component.css", R"(.inner { color: green; font-weight: bold; }
+        button { width: 120px; }
+      )"},
+      {"app://styles/cycle.css", R"(@import "cycle.css";)"},
+      {"app://styles/unsafe.css", R"(@import "https://example.com/file.css";)"},
+      {"app://styles/invalid.css", "button { width: -2px; }"}
+    };
+    // Valid hex, including alpha and short forms, is parsed by the extracted
+    // native evaluator, not by a second UIKit-specific CSS grammar.
+    files["app://styles/main.css"] = R"(@import "base.css";
+      button { color: red; padding: 1px 2px 3px 4px; background: #EDEBDD; }
+      .hot { color: #810100; }
+      #choice { color: #630000; border: 1px solid currentColor; border-radius: 6px; }
+      @media (prefers-color-scheme: dark) { button { color: white; } }
+      button:hover { color: blue; }
+      .background { background-image: url(app://images/a.png); --theme: red; }
+    )";
+    // The existing browser packager uses app:// and builtin:// resource URIs.
+    std::vector<std::string> warnings;
+    StyleTree style([&](const std::string& uri) { return files.at(uri); },
+      [&](const std::string& warning) { warnings.push_back(warning); }, {"app://styles/main.css"});
+    style.add(1, Type::Panel);
+    style.add(2, Type::Button);
+    style.add(3, Type::Label);
+    style.place(2, 1);
+    style.place(3, 1);
+    CHECK(style.resolve(1).gap == 8);
+    CHECK(style.resolve(1).padding == (Insets{4,4,4,4}));
+    CHECK(style.resolve(3).foreground == (Color{27,23,23}));
+    CHECK(!style.resolve(3).padding && style.resolve(3).fontSize == 15);
+    CHECK(style.resolve(2).foreground == (Color{255,0,0}));
+    CHECK(style.resolve(2).background == (Color{237,235,221}));
+    CHECK(style.resolve(2).padding == (Insets{4,1,2,3}));
+    style.classes(2, "hot inner");
+    CHECK(style.resolve(2).foreground == (Color{129,1,0}));
+    style.identity(2, "choice");
+    auto resolved = style.resolve(2);
+    CHECK(resolved.foreground == (Color{99,0,0}));
+    auto border = uniformBorder(resolved);
+    CHECK(border.width == 1 && border.radius == 6 && border.color == resolved.foreground && !border.mixedSides);
+    style.inlineStyle(2, "color:#fff8; margin:4px 2px; width:150px; font-size:19px;");
+    resolved = style.resolve(2);
+    CHECK(resolved.foreground == (Color{255,255,255,136}));
+    CHECK(resolved.width == 150 && resolved.fontSize == 19 && resolved.margin == (Insets{2,4,2,4}));
+    CHECK(uniformBorder(resolved).color == resolved.foreground);
+    CHECK(throws([&] { style.inlineStyle(2, "width:-1px"); }));
+    CHECK(style.resolve(2) == resolved);
+    CHECK(throws([&] { style.validateInline("color:red;} button {color:blue"); }));
+    style.inlineStyle(2, "");
+    CHECK(style.resolve(2).foreground == (Color{99,0,0}) && !style.resolve(2).width);
+    style.boundary(1, true);
+    style.scoped(1, "app://styles/component.css");
+    CHECK(style.resolve(2).width == 120 && style.resolve(2).bold == true);
+    style.boundary(2, true);
+    CHECK(!style.resolve(2).width && !style.resolve(2).bold);
+    style.boundary(2, false);
+    CHECK(style.resolve(2).width == 120);
+    style.inlineStyle(2, "border:2px dashed red; border-radius:2px 4px; outline:1px solid blue");
+    border = uniformBorder(style.resolve(2));
+    CHECK(border.mixedSides && border.mixedCorners && border.outline);
+    style.inlineStyle(2, "border: none; border-radius:0");
+    CHECK(uniformBorder(style.resolve(2)).width == 0);
+    CHECK(!style.global("app://styles/main.css"));
+    CHECK(throws([&] { style.global("app://styles/cycle.css"); }));
+    CHECK(throws([&] { style.global("app://styles/unsafe.css"); }));
+    CHECK(throws([&] { style.global("app://styles/invalid.css"); }));
+    CHECK(warnings.size() >= 4); // Media, hover, image and custom property.
+    style.reset();
+    style.add(4, Type::Label);
+    CHECK(style.resolve(4).foreground == (Color{27,23,23}));
+    CHECK(!style.resolve(4).width);
+  }
+
   void failuresAndImages() {
     Context context;
     using namespace ladybyte::ui::declarative;
@@ -740,6 +823,7 @@ int main() try {
   pickerProjection();
   imperativeSelection();
   declarativeSelection();
+  cssProjection();
   failuresAndImages();
   CHECK(views.empty());
   std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls, dropdowns and error recovery passed\n";

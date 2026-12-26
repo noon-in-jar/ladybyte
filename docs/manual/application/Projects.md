@@ -381,8 +381,13 @@ popups, and public `app://`/`builtin://`
 resources. Toggle programmatic setters are silent; a native button or switch
 action routes through the shared CheckedChanged event. UIKit uses
 point-based Auto Layout and the safe area; native accessibility labels and identifiers are projected.
-Stylesheet and class metadata remain accepted but CSS is **not applied**
-on UIKit yet. Other portable widget types fail explicitly at mount.
+UIKit now evaluates a basic CSS subset through the shared native parser
+and value model: manifest global sheets, relative bundled `@import`,
+LBX scoped sheets, simple selectors, inline colors, sizing, padding,
+margin, gap, typography and uniform solid borders/radii. The CLI packages
+raw public stylesheet bytes and the manifest's global URI list. See
+[UIKit CSS](../ui/Styles.md#uikit-css-foundation) for unsupported properties
+and warnings. SDL-only widgets not in the portable set remain unavailable.
 
 Both entry styles use the same Context and its lifetime. For imperative
 code, place a C++ source in the manifest's UI directory and define
@@ -397,7 +402,8 @@ namespace project_MyApp {
   void mountApplication(ladybyte::ui::Context& context) {
     using namespace ladybyte::ui;
     auto& panel = context.createElement<Panel>(Orientation::Vertical, 12);
-    panel.createElement<Label>("Hello from Ladybyte");
+    panel.setCss("background:#EDEBDD; padding:12px; gap:8px");
+    panel.createElement<Label>("Hello from Ladybyte").setCss("color:#810100; font-weight:bold");
     panel.createElement<Image>().setSource("app://images/background.png");
     auto& toolbar = panel.createElement<Toolbar>();
     toolbar.createElement<Button>("Play");
@@ -424,8 +430,8 @@ The same Context accepts LBX content in the generated `.lbx` entry:
 namespace project_MyApp {
   void mountApplication(ladybyte::ui::Context& context) {
     using namespace ladybyte::ui::declarative;
-    setContent(context, <Panel>
-      <Label>Hello from Ladybyte</Label>
+    setContent(context, <Panel css="background:#EDEBDD; padding:12px; gap:8px">
+      <Label css="color:#810100;font-weight:bold">Hello from Ladybyte</Label>
       <Image source="app://images/background.png" alt="Cover" />
       <Toolbar><Button>Play</Button><CheckBox checked>Remember</CheckBox></Toolbar>
       <Switch checked>Power</Switch>
@@ -440,7 +446,7 @@ namespace project_MyApp {
 The shared stage uses one active imperative or declarative root; defer
 structural mutations until an event callback returns. Reactive updates flush
 after UIKit button, switch, editor, numeric or dropdown actions or explicit `Context::update()`. Host
-startup, rendering and app resources remain backend-specific. CSS styling, advanced
+startup, rendering and app resources remain backend-specific. Advanced CSS,
 layout behavior, scrolling, additional UIKit controls, localization, signed
 device deployment and IPA packaging remain separate work.
 
@@ -459,8 +465,8 @@ python3 tools/test_ios_host.py
 Those tests exercise the common C++ logic, including toolbar and toggle
 state, radio exclusivity, text validation/bindings, numeric projection,
 range edits, retained handles, selection state and 25,000-item picker
-geometry/projection, and
-event guards, with a test projection, not UIKit.
+geometry/projection, CSS cascade and value evaluation, and event guards,
+with a test projection, not UIKit.
 An actual Xcode build and simulator or device test is still required for this
 UIKit slice. For the editor smoke test, verify Return submission, a rejected
 validator/length edit preserving the old value and selection, paste and
@@ -473,7 +479,10 @@ and horizontal/vertical separator layout. For dropdowns, verify opening
 above/below within the safe area, stable surrounding layout, scrolling
 a 25,000-item list with cell reuse, selection/keyboard/focus behavior,
 closing on outside tap, item replacement or ancestor disable/hide,
-rotation, safe areas and scene deactivation. UIKit runtime has not been
+rotation, safe areas and scene deactivation. For CSS, check UIKit layout
+and colors/fonts, the border box including padding, clearing/reapplying
+inline rules without losing focus, scoped boundaries, and bundled imports.
+UIKit runtime has not been
 verified by the portable tests.
 
 ### Builds and packages

@@ -43,6 +43,6 @@ browser event details. UIKit sends input while dragging and commits on
 touch release, without a duplicate change callback when only onChange
 is supplied. Programmatic changes preserve the exact double value in
 C++; UIKit projects it to a float fraction. A non-aligned maximum may
-be reached programmatically but not as a stepped user value. UIKit CSS,
+be reached programmatically but not as a stepped user value. UIKit supports basic CSS;
 actual touch tracking, hardware keyboard and VoiceOver still need device
 validation. See [UISlider](https://developer.apple.com/documentation/uikit/uislider).

@@ -48,6 +48,16 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/WindowsDependencies.cmake cmake/LibuvDependency.cmake
     cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
     DESTINATION "${sdk}")
+foreach(module css animation)
+    install(DIRECTORY "modules/${module}" DESTINATION "${sdk}/modules"
+        COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
+endforeach()
+install(FILES modules/graphics/include/ladybyte/graphics/color.h
+    DESTINATION "${sdk}/modules/graphics/include/ladybyte/graphics" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/include/ladybyte/ui/detail/css_values.h
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/src/css_values.cc
+    DESTINATION "${sdk}/modules/ui/src" COMPONENT LadybytePortableSource)
 install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN __pycache__ EXCLUDE)
 install(DIRECTORY modules/web DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)

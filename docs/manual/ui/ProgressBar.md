@@ -42,6 +42,6 @@ There is no indeterminate mode or user change event. At the minimum
 explicit zero value and shows an empty, determinate track. The Web renderer
 uses an HTML progress element; UIKit projects a native UIProgressView
 using a normalized fraction, including an explicit determinate zero. Its
-appearance differs from native drawing; UIKit CSS and device verification
-remain pending. See [Slider](Slider.md) for user input and
+appearance differs from native drawing; UIKit supports basic CSS and
+device verification remains pending. See [Slider](Slider.md) for user input and
 [Styles](Styles.md) for native CSS support.

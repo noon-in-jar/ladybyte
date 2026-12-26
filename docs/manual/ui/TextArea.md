@@ -39,8 +39,8 @@ default minimum preferred area. The wrap option sets the native text
 container width. Return submits when acceptEnter is false; otherwise
 it inserts a newline. With a hardware keyboard, acceptTab requests
 insertion of Tab, and Ctrl/Command+Return requests submission.
-Read-only mode uses native selectable, noneditable text. UIKit does not
-apply CSS or provide the SDL focus manager, and does not expose
+Read-only mode uses native selectable, noneditable text. UIKit supports [basic CSS](Styles.md#uikit-css-foundation) but does not
+provide the SDL focus manager, and does not expose
 portable undo history or selection direction. Keyboard avoidance,
 hardware shortcuts, IME, no-wrap scrolling and accessibility must
 be tested on a real iOS device or simulator.

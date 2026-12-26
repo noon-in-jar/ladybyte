@@ -51,5 +51,5 @@ The keyboard requests numbers and punctuation to permit minus and Return.
 Hardware Up/Down request steps, Home/End request bounds when no draft
 is present, and Left/Right keep native caret movement. Display uses the SDL precision (12 significant digits); the exact
 double is retained until a different valid draft is committed. A device
-language's decimal separator is not translated in this slice. UIKit CSS,
-hardware keys, keyboard behavior and accessibility need device verification.
+language's decimal separator is not translated in this slice. UIKit supports
+basic CSS; hardware keys, keyboard behavior and accessibility need device verification.

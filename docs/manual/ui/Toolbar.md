@@ -29,6 +29,6 @@ inline auto FileToolbar(std::function<void()> open) {
 
 ## Behavior and constraints
 
-Orientation and default spacing are set by construction. Override the gap with CSS on SDL native and Web, or use a horizontal imperative Panel. UIKit projects the toolbar as a horizontal UIStackView with the shared six-point default spacing and a system background. Its children retain the same ownership, ordering and events; CSS is not applied on UIKit, and Xcode/device layout validation remains pending. See the [desktop recipe](../../cookbook/Desktop.md) for click wiring.
+Orientation and default spacing are set by construction. Override the gap with CSS on SDL native, Web and UIKit, or use a horizontal imperative Panel. UIKit projects the toolbar as a horizontal UIStackView with the shared six-point default spacing and a system background. Its children retain the same ownership, ordering and events; UIKit supports [basic CSS](Styles.md#uikit-css-foundation); Xcode/device layout validation remains pending. See the [desktop recipe](../../cookbook/Desktop.md) for click wiring.
 
 [API Reference · ui::Toolbar](api:ui::Toolbar)

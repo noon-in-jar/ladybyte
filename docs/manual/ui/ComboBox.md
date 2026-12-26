@@ -82,6 +82,6 @@ The picker width follows the anchor (at least a preferred 160 points,
 limited by the safe area); long labels truncate visually and retain their
 full accessibility label. Programmatic selection refreshes visible cells
 without rebuilding options, and replacement dismisses the old picker.
-UIKit CSS is not applied. The portable tests exercise a 25,000-item
+UIKit supports [basic CSS](Styles.md#uikit-css-foundation) on the closed control; popup rows use system typography. The portable tests exercise a 25,000-item
 projection and geometry, but actual native cell allocation, scrolling,
 focus and accessibility require simulator or device testing.

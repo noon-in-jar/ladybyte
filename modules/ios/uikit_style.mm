@@ -1,0 +1,125 @@
+#import "uikit_style.h"
+#import <QuartzCore/QuartzCore.h>
+
+namespace ladybyte::ui::ios_detail {
+  UIColor* uiColor(Color c) {
+    return [UIColor colorWithRed:c.red/255.0 green:c.green/255.0 blue:c.blue/255.0 alpha:c.alpha/255.0];
+  }
+
+  namespace {
+    UIFont* fontFor(UIFont* original, const BasicCssStyle& style, StyleTree& tree) {
+      if (!original) original = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+      if (!style.fontSize && !style.family && !style.bold && !style.italic) return original;
+      CGFloat size = style.fontSize.value_or(original.pointSize);
+      UIFont* result = [original fontWithSize:size];
+      if (style.family) {
+        auto name = *style.family;
+        if (name.size() >= 2 && (name.front() == '"' || name.front() == '\'') && name.front() == name.back())
+          name = name.substr(1, name.size() - 2);
+        if (name == "system" || name == "system-ui") result = [UIFont systemFontOfSize:size];
+        else {
+          NSString* family = [[NSString alloc] initWithBytes:name.data() length:name.size() encoding:NSUTF8StringEncoding];
+          UIFont* requested = family ? [UIFont fontWithName:family size:size] : nil;
+          if (requested) result = requested;
+          else tree.warn("UIKit CSS font not available: " + name);
+        }
+      }
+      UIFontDescriptorSymbolicTraits traits = result.fontDescriptor.symbolicTraits;
+      if (style.bold) {
+        if (*style.bold) traits |= UIFontDescriptorTraitBold;
+        else traits &= ~UIFontDescriptorTraitBold;
+      }
+      if (style.italic) {
+        if (*style.italic) traits |= UIFontDescriptorTraitItalic;
+        else traits &= ~UIFontDescriptorTraitItalic;
+      }
+      UIFontDescriptor* descriptor = [result.fontDescriptor fontDescriptorWithSymbolicTraits:traits];
+      return descriptor ? [UIFont fontWithDescriptor:descriptor size:size] : result;
+    }
+  }
+
+  StyleTarget::StyleTarget(UIView* target, bool isRoot, bool isPlaceholder)
+    : view(target), tint(target.tintColor), background(target.backgroundColor),
+      placeholder(isPlaceholder), root(isRoot) {
+    if ([view isKindOfClass:UILabel.class]) {
+      UILabel* label = (UILabel*)view;
+      font = label.font; textColor = label.textColor; dynamicType = label.adjustsFontForContentSizeCategory;
+    } else if ([view isKindOfClass:UITextField.class]) {
+      UITextField* field = (UITextField*)view;
+      font = field.font; textColor = field.textColor; dynamicType = field.adjustsFontForContentSizeCategory;
+      fieldBorder = field.borderStyle;
+    } else if ([view isKindOfClass:UITextView.class]) {
+      UITextView* area = (UITextView*)view;
+      font = area.font; textColor = area.textColor; dynamicType = area.adjustsFontForContentSizeCategory;
+    } else if ([view isKindOfClass:UIButton.class]) {
+      UIButton* control = (UIButton*)view;
+      button = [control.configuration copy];
+      font = control.titleLabel.font;
+    } else if ([view isKindOfClass:UISlider.class]) track = ((UISlider*)view).minimumTrackTintColor;
+    else if ([view isKindOfClass:UIProgressView.class]) track = ((UIProgressView*)view).progressTintColor;
+    else if ([view isKindOfClass:UISwitch.class]) track = ((UISwitch*)view).onTintColor;
+  }
+
+  void StyleTarget::apply(const BasicCssStyle& style, bool customFrame, bool suppressBackground, StyleTree& tree) {
+    const auto selectedColor = placeholder ? style.placeholder : style.foreground;
+    UIColor* foreground = selectedColor ? uiColor(*selectedColor) : nil;
+    const bool customFont = style.fontSize || style.family || style.bold || style.italic;
+    UIFont* nextFont = customFont && (font || button) ? fontFor(font, style, tree) : font;
+    view.tintColor = foreground ?: tint;
+    if (root) view.backgroundColor = suppressBackground ? UIColor.clearColor : background;
+    if ([view isKindOfClass:UILabel.class]) {
+      UILabel* label = (UILabel*)view;
+      label.font = nextFont;
+      label.textColor = foreground ?: textColor;
+      label.adjustsFontForContentSizeCategory = !customFont && dynamicType;
+    } else if ([view isKindOfClass:UITextField.class]) {
+      UITextField* field = (UITextField*)view;
+      field.font = nextFont;
+      field.textColor = foreground ?: textColor;
+      field.adjustsFontForContentSizeCategory = !customFont && dynamicType;
+      field.borderStyle = root && customFrame ? UITextBorderStyleNone : fieldBorder;
+      NSString* value = field.placeholder;
+      if (style.placeholder && value.length) {
+        field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:value
+          attributes:@{NSForegroundColorAttributeName: uiColor(*style.placeholder)}];
+        placeholderStyled = true;
+      } else if (placeholderStyled) {
+        field.placeholder = value;
+        placeholderStyled = false;
+      }
+    } else if ([view isKindOfClass:UITextView.class]) {
+      UITextView* area = (UITextView*)view;
+      area.font = nextFont;
+      area.textColor = foreground ?: textColor;
+      area.adjustsFontForContentSizeCategory = !customFont && dynamicType;
+    } else if ([view isKindOfClass:UIButton.class]) {
+      UIButton* control = (UIButton*)view;
+      if (button) {
+        // Preserve the latest label and image, which the widget owns.
+        UIButtonConfiguration* current = control.configuration;
+        current.baseForegroundColor = foreground ?: button.baseForegroundColor;
+        current.contentInsets = root && style.padding ? NSDirectionalEdgeInsetsZero : button.contentInsets;
+        current.baseBackgroundColor = root && suppressBackground ? UIColor.clearColor : button.baseBackgroundColor;
+        current.background = root && (customFrame || suppressBackground)
+          ? [UIBackgroundConfiguration clearConfiguration] : button.background;
+        if (customFont && nextFont) {
+          current.titleTextAttributesTransformer = ^NSDictionary<NSString*, id>*(NSDictionary<NSString*, id>* attributes) {
+            NSMutableDictionary<NSString*, id>* modified = [attributes mutableCopy];
+            modified[NSFontAttributeName] = nextFont;
+            return modified;
+          };
+        } else current.titleTextAttributesTransformer = button.titleTextAttributesTransformer;
+        control.configuration = current;
+      } else control.titleLabel.font = nextFont;
+    } else if ([view isKindOfClass:UISlider.class]) ((UISlider*)view).minimumTrackTintColor = foreground ?: track;
+    else if ([view isKindOfClass:UIProgressView.class]) ((UIProgressView*)view).progressTintColor = foreground ?: track;
+    else if ([view isKindOfClass:UISwitch.class]) ((UISwitch*)view).onTintColor = foreground ?: track;
+  }
+
+  void paintSurface(UIView* surface, const BasicCssStyle& style, const UniformBorder& border) {
+    surface.backgroundColor = style.background ? uiColor(*style.background) : UIColor.clearColor;
+    surface.layer.borderWidth = border.width;
+    surface.layer.borderColor = (border.color ? uiColor(*border.color) : UIColor.labelColor).CGColor;
+    surface.layer.cornerRadius = border.radius;
+  }
+}

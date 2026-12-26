@@ -56,7 +56,10 @@ and Select share the portable selection state and event model; UIKit
 projects an anchored scene overlay with a fixed-height UITableView,
 reusing cells and converting only visible/selected labels to NSString.
 The full existing Web widget set now has a UIKit source projection.
-UIKit CSS, focus scope APIs and device validation are still pending.
+UIKit now evaluates basic CSS using the native parser, shared declaration
+values and selector matching. Bundled global/scoped sheets are resolved
+without browser or SDL dependencies. Advanced CSS, focus scope APIs and
+actual device validation are still pending.
 Each target compiles shared application sources for its own architecture;
 source-level contracts do not imply a shared binary ABI.
 

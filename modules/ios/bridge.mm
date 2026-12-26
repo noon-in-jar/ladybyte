@@ -2,10 +2,12 @@
 #import "uikit_editor.h"
 #import "uikit_numeric.h"
 #import "uikit_dropdown.h"
+#import "uikit_style.h"
 #include "../ui/portable/bridge.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <map>
@@ -17,7 +19,12 @@ namespace ladybyte::ui::portable_detail {
   namespace {
     struct View {
         UIView* container;
+        UIView* surface;
         UIView* content;
+        ios_detail::BasicCssStyle style;
+        ios_detail::UniformBorder border;
+        std::vector<ios_detail::StyleTarget> appearance;
+        float spacing{};
         UIControl* control = nil;
         LBUIKitEditor* editor = nil;
         LBUIKitNumber* numeric = nil;
@@ -39,6 +46,7 @@ namespace ladybyte::ui::portable_detail {
     NSDictionary* assets;
     UILabel* errorView;
     std::map<int, std::unique_ptr<View>> views;
+    std::unique_ptr<ios_detail::StyleTree> styles;
     int serial = 0;
 
     void mainThread() {
@@ -94,6 +102,7 @@ namespace ladybyte::ui::portable_detail {
         detach(*v);
       }
       views.clear();
+      if (styles) styles->reset();
       [errorView removeFromSuperview];
       errorView = nil;
     }
@@ -181,8 +190,8 @@ namespace ladybyte::ui::portable_detail {
       if (v.constraints) [NSLayoutConstraint deactivateConstraints:v.constraints];
       NSMutableArray<NSLayoutConstraint*>* c = [NSMutableArray array];
       UIView* wrapper = v.container;
-      UIView* content = v.content;
-      const auto& m = v.box.margin;
+      UIView* content = v.surface;
+      const auto m = v.style.margin.value_or(v.box.margin);
       const bool vertical = !v.parent || record(v.parent).orientation == Orientation::Vertical;
       auto add = [&](NSLayoutConstraint* constraint, UILayoutPriority priority = UILayoutPriorityRequired) {
         constraint.priority = priority;
@@ -221,6 +230,14 @@ namespace ladybyte::ui::portable_detail {
             add([content.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], UILayoutPriorityDefaultHigh);
         }
       }
+      // CSS dimensions are border-box sizes; the additional surface
+      // separates margin from the padded widget content.
+      const auto padding = v.style.padding.value_or(Insets{});
+      const float border = v.border.width;
+      add([v.content.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border], preferred);
+      add([v.content.rightAnchor constraintEqualToAnchor:content.rightAnchor constant:-padding.right - border], preferred);
+      add([v.content.topAnchor constraintEqualToAnchor:content.topAnchor constant:padding.top + border], preferred);
+      add([v.content.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-padding.bottom - border], preferred);
       auto sizes = [&](NSLayoutDimension* dimension, float min, float max) {
         if (std::isfinite(min) && min > 0) add([dimension constraintGreaterThanOrEqualToConstant:min], preferred);
         if (std::isfinite(max)) add([dimension constraintLessThanOrEqualToConstant:max], preferred);
@@ -239,15 +256,56 @@ namespace ladybyte::ui::portable_detail {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
         add([thickness constraintEqualToConstant:1], UILayoutPriorityDefaultHigh);
       }
-      sizes(content.widthAnchor, v.box.limits.min.width, v.box.limits.max.width);
-      sizes(content.heightAnchor, v.box.limits.min.height, v.box.limits.max.height);
+      if (v.style.width) add([content.widthAnchor constraintEqualToConstant:*v.style.width], preferred);
+      else sizes(content.widthAnchor, v.box.limits.min.width, v.box.limits.max.width);
+      if (v.style.height) add([content.heightAnchor constraintEqualToConstant:*v.style.height], preferred);
+      else sizes(content.heightAnchor, v.box.limits.min.height, v.box.limits.max.height);
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
-      [content setContentHuggingPriority:v.box.expand ? UILayoutPriorityDefaultLow - 1 : UILayoutPriorityDefaultHigh
+      [v.content setContentHuggingPriority:v.box.expand ? UILayoutPriorityDefaultLow - 1 : UILayoutPriorityDefaultHigh
         forAxis:axis];
       v.constraints = c;
       [NSLayoutConstraint activateConstraints:c];
       if (v.rootConstraints)
         v.rootConstraints.lastObject.priority = v.box.expand ? UILayoutPriorityDefaultHigh : 1;
+    }
+
+    void applyAppearance(View& v) {
+      const auto& style = v.style;
+      const bool customFrame = !v.border.mixedSides && std::ranges::any_of(style.frame.sides, [](const auto& line) {
+        return line.width || line.style || line.color || line.currentColor;
+      });
+      const bool customRadius = !v.border.mixedCorners && std::ranges::any_of(style.frame.corners, [](const auto& radius) {
+        return radius.has_value();
+      });
+      ios_detail::paintSurface(v.surface, style, v.border);
+      for (auto& target : v.appearance)
+        target.apply(style, customFrame || customRadius, style.background.has_value(), *styles);
+      if (v.type == Type::Separator && style.foreground) v.content.backgroundColor = ios_detail::uiColor(*style.foreground);
+      if (isPanel(v.type)) ((UIStackView*)v.content).spacing = style.gap.value_or(v.spacing);
+    }
+
+    void refreshStyle(int handle, View& v) {
+      auto next = styles->resolve(handle);
+      if (next == v.style) return;
+      v.style = std::move(next);
+      v.border = ios_detail::uniformBorder(v.style);
+      if (v.border.mixedSides) styles->warn("UIKit CSS skips mixed-side or non-solid borders");
+      if (v.border.mixedCorners) styles->warn("UIKit CSS skips mixed corner radii");
+      if (v.border.outline) styles->warn("UIKit CSS skips outlines");
+      applyAppearance(v);
+      layout(v);
+    }
+
+    void refreshStyles(int subtree = 0) {
+      if (!styles) return;
+      for (auto& [handle, v] : views) {
+        if (subtree) {
+          int parent = handle;
+          while (parent && parent != subtree) parent = record(parent).parent;
+          if (!parent) continue;
+        }
+        refreshStyle(handle, *v);
+      }
     }
 
     void place(View& v, int parent, NSUInteger index) {
@@ -418,11 +476,27 @@ namespace ladybyte::ui::portable_detail {
     }
     v->container = [[UIView alloc] init];
     v->container.translatesAutoresizingMaskIntoConstraints = NO;
+    v->surface = [[UIView alloc] init];
+    v->surface.translatesAutoresizingMaskIntoConstraints = NO;
     v->content.translatesAutoresizingMaskIntoConstraints = NO;
-    [v->container addSubview:v->content];
+    [v->container addSubview:v->surface];
+    [v->surface addSubview:v->content];
+    v->appearance.emplace_back(v->content, true);
+    if (v->switchLabel) {
+      v->appearance.emplace_back(v->switchLabel);
+      v->appearance.emplace_back(v->control);
+    }
+    if (v->editor && v->editor.controlView != v->content) {
+      v->appearance.emplace_back(v->editor.controlView, true);
+      if (auto* placeholder = v->editor.placeholderView) v->appearance.emplace_back(placeholder, false, true);
+    }
+    if (type == Type::SpinBox)
+      for (UIView* child in ((UIStackView*)v->content).arrangedSubviews) v->appearance.emplace_back(child);
     auto& result = *v;
     views.emplace(id, std::move(v));
+    styles->add(id, type);
     layout(result);
+    refreshStyle(id, result);
     return id;
   }
 
@@ -436,6 +510,7 @@ namespace ladybyte::ui::portable_detail {
         [found->second->dropdown disconnect];
         detach(*found->second);
         views.erase(found);
+        if (styles) styles->remove(id);
       }
     } catch (...) {}
   }
@@ -478,10 +553,11 @@ namespace ladybyte::ui::portable_detail {
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     const std::string_view op(operation);
-    // CSS is accepted as metadata until UIKit styling is implemented. Do not
-    // fail a previously supported LBX starter merely for including its sheet.
-    if (op == "validateCss" || op == "css" || op == "classes" || op == "global"
-        || op == "scope" || op == "boundary" || op == "finishScope") return;
+    if (op == "validateCss") {
+      if (styles) styles->validateInline(data);
+      else { ios_detail::StyleTree validation({}, {}, {}); validation.validateInline(data); }
+      return;
+    }
     if (id == 0) {
       if (op == "reset") { reset(); return; }
       if (op == "start") {
@@ -495,10 +571,21 @@ namespace ladybyte::ui::portable_detail {
     if (op == "place") {
       if (!std::isfinite(number) || number < 0 || std::trunc(number) != number)
         throw std::invalid_argument("Invalid UIKit placement index");
-      place(v, std::stoi(data), static_cast<NSUInteger>(number));
+      const int parent = std::stoi(data);
+      place(v, parent, static_cast<NSUInteger>(number));
+      if (styles->place(id, parent)) refreshStyles(id);
       return;
     }
-    if (op == "id") accessibilityView(v).accessibilityIdentifier = stringValue(data);
+    if (op == "css") { if (styles->inlineStyle(id, data)) refreshStyles(id); }
+    else if (op == "classes") { if (styles->classes(id, data)) refreshStyles(id); }
+    else if (op == "boundary") { if (styles->boundary(id, number != 0)) refreshStyles(id); }
+    else if (op == "scope") { if (styles->scoped(id, data)) refreshStyles(id); }
+    else if (op == "finishScope") {}
+    else if (op == "global") { if (styles->global(data)) refreshStyles(); }
+    else if (op == "id") {
+      accessibilityView(v).accessibilityIdentifier = stringValue(data);
+      if (styles->identity(id, data)) refreshStyles(id);
+    }
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op == "text") {
       if (v.type == Type::Label) ((UILabel*)v.content).text = stringValue(data);
@@ -551,7 +638,10 @@ namespace ladybyte::ui::portable_detail {
       ((UIStackView*)v.content).axis = v.orientation == Orientation::Vertical
         ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       for (auto& [childId, child] : views) if (child->parent == id) layout(*child);
-    } else if (op == "spacing" && isPanel(v.type)) ((UIStackView*)v.content).spacing = dimension(number);
+    } else if (op == "spacing" && isPanel(v.type)) {
+      v.spacing = dimension(number);
+      ((UIStackView*)v.content).spacing = v.style.gap.value_or(v.spacing);
+    }
     else if (op == "separatorAxis" && v.type == Type::Separator) {
       const auto orientation = static_cast<Orientation>(static_cast<int>(number));
       if (orientation != Orientation::Horizontal && orientation != Orientation::Vertical)
@@ -568,6 +658,7 @@ namespace ladybyte::ui::portable_detail {
       if (op == "placeholder") {
         v.placeholder = data;
         updateAccessibility(v);
+        if (v.style.placeholder) applyAppearance(v);
       }
     } else {
       const auto before = v.box;
@@ -588,18 +679,35 @@ namespace ladybyte::ui::portable_detail {
 }
 
 namespace ladybyte::ui::ios_detail {
-  void bindHost(UIView* view, NSDictionary* paths) {
+  void bindHost(UIView* view, NSDictionary* paths, NSArray<NSString*>* globals) {
     portable_detail::mainThread();
     if (portable_detail::host && portable_detail::host != view)
       throw std::logic_error("The UIKit backend supports one active scene");
+    std::vector<std::string> uris;
+    for (NSString* uri in globals) {
+      NSData* bytes = [uri dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+      if (!bytes || !bytes.length) throw std::invalid_argument("Invalid global stylesheet URI");
+      uris.emplace_back(static_cast<const char*>(bytes.bytes), bytes.length);
+    }
+    auto next = std::make_unique<StyleTree>([paths](const std::string& uri) {
+      NSString* relative = paths[portable_detail::stringValue(uri)];
+      if (![relative hasSuffix:@".css"]) throw std::invalid_argument("Unknown stylesheet " + uri);
+      NSString* path = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:relative];
+      NSData* bytes = [NSData dataWithContentsOfFile:path];
+      if (!bytes) throw std::invalid_argument("Unable to read stylesheet " + uri);
+      if (!bytes.length) return std::string{};
+      return std::string(static_cast<const char*>(bytes.bytes), bytes.length);
+    }, [](const std::string& warning) { NSLog(@"Ladybyte: %@", portable_detail::stringValue(warning)); }, uris);
     portable_detail::host = view;
     portable_detail::assets = paths;
+    portable_detail::styles = std::move(next);
   }
 
   void releaseHost() noexcept {
     try {
       portable_detail::mainThread();
       portable_detail::reset();
+      portable_detail::styles.reset();
       portable_detail::assets = nil;
       portable_detail::host = nil;
     } catch (...) {}

@@ -22,7 +22,7 @@ inline auto StatusLabel(State<std::string> status) {
 ```
 
 The text, bound text, visibility and common CSS properties are available
-on the SDL native and Web backends. UIKit supports the same text, bound text and visibility properties with a native UILabel and system typography; CSS styling is not applied there yet. Native font setters and input APIs are not portable.
+on the SDL native and Web backends. UIKit supports the same text, bound text and visibility properties with a native UILabel and system typography; UIKit supports the [basic CSS subset](Styles.md#uikit-css-foundation). Native font setters and input APIs are not portable.
 
 ## Behavior and constraints
 

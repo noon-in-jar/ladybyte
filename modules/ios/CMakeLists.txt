@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.0)
-project(LadybyteIOS LANGUAGES CXX OBJCXX)
+project(LadybyteIOS LANGUAGES C CXX OBJCXX)
 if(NOT IOS)
     message(FATAL_ERROR "Use ladybyte build --platform ios on macOS")
 endif()
@@ -15,8 +15,16 @@ generate_export_header(ios-events EXPORT_MACRO_NAME LB_CORE_API
     EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/core/export.h")
 target_include_directories(ios-events PUBLIC "${modules}/core/include" "${CMAKE_CURRENT_BINARY_DIR}")
 
+# Cross-compile the existing dependency-free parser and animation values.
+# Never link the desktop SDK's binary libraries into the mobile target.
+function(ladybyte_ios_css)
+    set(BUILD_TESTING OFF)
+    set(BUILD_SHARED_LIBS OFF)
+    add_subdirectory("../css" "${CMAKE_CURRENT_BINARY_DIR}/css")
+endfunction()
+ladybyte_ios_css()
 string(REPLACE "-" "_" namespace "${app}")
-add_library(ladybyte-ios STATIC bridge.mm uikit_editor.mm uikit_numeric.mm uikit_dropdown.mm
+add_library(ladybyte-ios STATIC bridge.mm uikit_editor.mm uikit_numeric.mm uikit_dropdown.mm uikit_style.mm style_tree.cc "../ui/src/css_values.cc"
     "${modules}/ui/portable/imperative.cc"
     "${modules}/ui/portable/declarative.cc")
 add_library(ladybyte::ui ALIAS ladybyte-ios)
@@ -24,8 +32,9 @@ target_compile_features(ladybyte-ios PUBLIC cxx_std_23)
 set_target_properties(ladybyte-ios PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
 target_compile_options(ladybyte-ios PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 target_compile_definitions(ladybyte-ios PUBLIC LB_UI_IOS)
-target_include_directories(ladybyte-ios PUBLIC "${modules}/ui/include")
-target_link_libraries(ladybyte-ios PUBLIC ios-events "-framework UIKit" "-framework Foundation")
+target_include_directories(ladybyte-ios PUBLIC "${modules}/ui/include" PRIVATE "${modules}/graphics/include")
+target_link_libraries(ladybyte-ios PUBLIC ios-events "-framework UIKit" "-framework Foundation"
+    PRIVATE ladybyte::css "-framework QuartzCore")
 add_executable(${app} MACOSX_BUNDLE main.mm)
 set_target_properties(${app} PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"

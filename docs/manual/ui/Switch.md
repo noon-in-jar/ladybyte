@@ -37,4 +37,4 @@ Web uses a button with switch role and aria-checked, with a default
 sliding-thumb presentation and browser keyboard focus.
 
 UIKit uses a real UISwitch with an optional adjacent caption; the switch itself is the touch and accessibility control. UIKit valueChanged invokes the shared C++ activation; silent setChecked projects with [setOn:animated:](https://developer.apple.com/documentation/uikit/uiswitch/seton(_:animated:))
-without emitting a new event. Caption, ID and enabled ancestry are mapped to the native control. UIKit CSS, hardware keyboard traversal and device/VoiceOver verification remain pending.
+without emitting a new event. Caption, ID and enabled ancestry are mapped to the native control. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); hardware keyboard traversal and device/VoiceOver verification remain pending.

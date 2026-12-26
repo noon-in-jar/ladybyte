@@ -61,7 +61,7 @@ is not exposed). Placeholder text, identifiers and enabled ancestry
 are projected to the editor. UIKit uses its own secure-entry display
 and blocks standard copy/cut for password fields.
 
-CSS is not applied on UIKit. Actual Xcode builds, keyboard/IME behavior,
+UIKit supports [basic CSS](Styles.md#uikit-css-foundation), including editor placeholder color. Actual Xcode builds, keyboard/IME behavior,
 hardware keyboard, secure entry, selection and VoiceOver need device
 or simulator verification. See [UITextFieldDelegate](https://developer.apple.com/documentation/uikit/uitextfielddelegate)
 and [marked text](https://developer.apple.com/documentation/uikit/uitextinput/markedtextrange).

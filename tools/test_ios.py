@@ -28,6 +28,7 @@ def exercise(cli, root):
 #include "text_form.lbxh"
 #include "range_form.lbxh"
 #include "selection_form.lbxh"
+#include "components/Badge.lbxh"
 #include <ladybyte/ui.h>
 #include <cstdlib>
 
@@ -36,7 +37,8 @@ namespace project_NativeProbe {
     if (std::getenv("LADYBYTE_TEST_IMPERATIVE")) {
       using namespace ladybyte::ui;
       auto& panel = context.createElement<Panel>(Orientation::Horizontal, 8);
-      panel.createElement<Label>("Ready");
+      panel.setCss("background:#EDEBDD; padding:8px; gap:4px");
+      panel.createElement<Label>("Ready").setCss("font-weight:bold; color:#810100; border:1px solid currentColor; border-radius:4px");
       auto& bar = panel.createElement<Toolbar>();
       bar.createElement<Button>("Play");
       bar.createElement<CheckBox>("Remember", true);
@@ -72,7 +74,8 @@ namespace project_NativeProbe {
       </Panel>);
     } else {
       using namespace ladybyte::ui::declarative;
-      setContent(context, <Panel><Toolbar><Button>Play</Button><CheckBox>Remember</CheckBox></Toolbar>
+      setContent(context, <Panel css="background:#EDEBDD; padding:8px; gap:4px">
+        {Badge()}<Toolbar><Button css="color:#810100; border:1px solid currentColor; border-radius:4px">Play</Button><CheckBox>Remember</CheckBox></Toolbar>
         <Component<BasicForm> /><Component<ToggleForm> /><Component<TextForm> />
         <Component<RangeForm> /><Component<SelectionForm> />
         <Image source="app://images/background.png" alt="Cover" /></Panel>);
@@ -99,6 +102,9 @@ namespace project_NativeProbe {
     assets = plistlib.loads((simulator / "LadybyteAssets.plist").read_bytes())
     for uri in ("app://images/background.png", "builtin://icons/mark.png"):
         assert (simulator / assets[uri]).read_bytes() == (root / "resources" / uri.split("://")[1]).read_bytes()
+    for path in ("styles/main.css", "styles/themes/light.css", "styles/components/badge.css"):
+        assert (simulator / assets["app://" + path]).read_text() == (root / "resources" / path).read_text()
+    assert plistlib.loads((simulator / "LadybyteStyleSheets.plist").read_bytes()) == ["app://styles/main.css"]
     subprocess.run(["codesign", "--verify", simulator], check=True)
     run("build", "--platform", "ios", "--device")
     # otool can print either platform names or Mach-O platform numbers.
@@ -127,6 +133,7 @@ namespace project_NativeProbe {
   void mountApplication(ladybyte::ui::Context& context) {
     using namespace ladybyte::ui;
     auto& panel = context.createElement<Panel>(Orientation::Vertical, 8);
+    panel.setCss("background:#EDEBDD; padding:12px; gap:8px");
     auto& bar = panel.createElement<Toolbar>();
     bar.createElement<Button>("Pure C++");
     bar.createElement<CheckBox>("Remember");

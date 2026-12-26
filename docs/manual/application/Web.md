@@ -240,7 +240,7 @@ and Button::clicked, plus the text and numeric range properties and events descr
 raw routed input, focus/scroll APIs, overlays and additional controls are
 not yet exposed by this common Web imperative implementation. Native-specific
 headers and methods remain available in native builds; no claim of complete
-UI parity is made. Declarative Web reconciliation uses actual imperative widgets for all sixteen supported concrete controls. Desktop and Android share the native SDL widget implementation. Web and UIKit now share the retained portable implementation; the UIKit projection supports Element, Panel, Toolbar, Label, Button, Image, CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar, SpinBox, Separator, ComboBox and Select. This covers the Web widget set at the source API level; UIKit CSS, actual Xcode compilation and device validation remain pending. See [Projects](./Projects.md) for platform build details.
+UI parity is made. Declarative Web reconciliation uses actual imperative widgets for all sixteen supported concrete controls. Desktop and Android share the native SDL widget implementation. Web and UIKit now share the retained portable implementation; the UIKit projection supports Element, Panel, Toolbar, Label, Button, Image, CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar, SpinBox, Separator, ComboBox and Select. This covers the Web widget set at the source API level; UIKit supports a basic CSS subset; advanced CSS, actual Xcode compilation and device validation remain pending. See [Projects](./Projects.md) for platform build details.
 
 ## CSS and resources
 

@@ -16,7 +16,9 @@
   auto* paths = [NSDictionary dictionaryWithContentsOfFile:
       [NSBundle.mainBundle pathForResource:@"LadybyteAssets" ofType:@"plist"]];
   try {
-    ladybyte::ui::ios_detail::bindHost(self.view, paths);
+    auto* globals = [NSArray arrayWithContentsOfFile:
+      [NSBundle.mainBundle pathForResource:@"LadybyteStyleSheets" ofType:@"plist"]];
+    ladybyte::ui::ios_detail::bindHost(self.view, paths, globals);
     _ownsHost = true;
     _context = std::make_unique<ladybyte::ui::Context>();
     LB_PROJECT::mountApplication(*_context);
