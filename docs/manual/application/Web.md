@@ -123,6 +123,7 @@ keep the returned module separate. Global CSS shares the document.
 | --- | --- |
 | Panel, Toolbar | Flex column and row, toolbar role, zero default gap |
 | Label, Button | Span and non-submit button with plain text and native keyboard activation |
+| TextInput, TextArea | Native browser input/textarea, committed UTF-8 string value, placeholder, bind:value, onChange and onSubmit |
 | Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
 | ProgressBar | Determinate progress normalized to the supplied range |
 | Image | Web source is an exported image URI. Supply alt text or an empty string for decoration. Native source expects a decoded resource. |
@@ -134,6 +135,21 @@ only onChange receives continuous changes. With both handlers, input is
 continuous and change commits. Range events carry `ui::ValueChanged::value`.
 Give buttons meaningful text and name range and progress controls. A key
 is independent of id. Integer 1 and string "1" are the same native key.
+Text controls use the same imperative text control model and typed event
+dispatcher for imperative C++ and the LBX adapter. `bind:value` with
+`State<std::string>` is two-way: committed user edits update the state;
+programmatic state assignments update the input silently. Browser editing
+uses native HTML controls, including IME, and counts graphemes with
+`Intl.Segmenter` (not HTML's UTF-16 maxlength). Read-only and enabled
+flags, validation, limit, placeholder and submission are supported.
+TextArea supports wrapping, optional Tab insertion and newline on Enter;
+Control/Meta-Enter submits, as does Enter when newline insertion is disabled.
+The Web bridge rejects invalid UTF-8, embedded NULs and text exceeding 16 MiB;
+textarea line endings follow browser LF normalization. Password masking/copy
+protection is supported for single-line TextInput; Web TextArea cannot be
+a password control and rejects password masking. Native and browser
+Unicode segmentation and editing presentation may differ by implementation.
+
 Unknown setters and native-only widgets fail C++ compilation. Use a
 supported component in place of ElementRef, Canvas or imperative OS UI.
 
@@ -169,15 +185,14 @@ event dispatch returns. A Web module can mount one imperative or declarative
 root at a time; it rejects a second active Context. Host startup differs,
 but the view code above is shared.
 
-The current imperative subset is Element, Panel, Label and Button, with
+The current imperative subset is Element, Panel, Label, Button, TextInput and TextArea, with
 ID/text/classes, CSS declarations, box constraints, visibility, enabled
 state, panel orientation/nonnegative spacing, child insertion/removal/reorder,
-and Button::clicked. DOM modifications are synchronous. Native drawing,
+and Button::clicked, plus the text control properties and events described above. DOM modifications are synchronous. Native drawing,
 raw routed input, focus/scroll APIs, overlays and additional controls are
 not yet exposed by this common Web imperative implementation. Native-specific
 headers and methods remain available in native builds; no claim of complete
-UI parity is made. Declarative Web reconciliation continues to use its
-existing renderer until a separate migration to the shared imperative layer.
+UI parity is made. Declarative Web reconciliation uses the same imperative text widget instances for text controls; other controls still use the existing renderer until their separate migration.
 
 ## CSS and resources
 

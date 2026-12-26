@@ -1,24 +1,24 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/element.h>
-#include <ladybyte/ui/widget_events.h>
+#include <ladybyte/ui/text_control_model.h>
 
 namespace ladybyte::ui {
   /// Single-line editor and shared interaction implementation for TextArea.
-  class LB_UI_API TextInput : public Element {
+  class LB_UI_API TextInput : public Element, public detail::TextControlModel {
     public:
-      using ChangeEvent = TextChanged;
-      using Validator = std::function<bool(std::string_view)>;
-
       /// Create an empty editable field.
       TextInput()
         : TextInput(Type::TextInput) {
       }
 
       /// Assign committed UTF-8. Changing the value resets history.
-      void setValue(std::string);
+      void setValue(std::string) override;
 
       /// Current committed UTF-8, excluding composition.
-      const std::string& value() const {
+      const std::string& value() const override {
         return editor_.value();
       }
 
@@ -28,36 +28,26 @@ namespace ladybyte::ui {
       }
 
       /// Set selection in UTF-8 bytes.
-      void select(std::size_t anchor, std::size_t caret);
+      void select(std::size_t anchor, std::size_t caret) override;
 
       /// Hint shown while both value and composition are empty.
-      void setPlaceholder(std::string value) {
+      void setPlaceholder(std::string value) override {
         placeholder_ = std::move(value);
         invalidateLayout();
       }
 
       /// Preserve selection and copy while preventing user edits.
-      void setReadOnly(bool value);
+      void setReadOnly(bool value) override;
 
       /// Does this editor currently accept typed text?
-      bool editable() const {
+      bool editable() const override {
         return !readOnly_ && !state().disabled;
       }
 
       /// Display one bullet per grapheme and prevent copy and cut.
-      void setPassword(bool value) {
+      void setPassword(bool value) override {
         password_ = value;
         refresh();
-      }
-
-      /// Maximum graphemes accepted in user edits. Zero removes the limit.
-      void setMaxLength(std::size_t limit) {
-        limitLength_ = limit;
-      }
-
-      /// Validate the complete candidate before a user edit.
-      void setValidator(Validator validate) {
-        validate_ = std::move(validate);
       }
 
       void arrange(Rect) override;
@@ -67,12 +57,10 @@ namespace ladybyte::ui {
     protected:
       explicit TextInput(Type type)
         : Element(type),
-          multiline_(type == Type::TextArea),
-          enter_(multiline_) {
+          detail::TextControlModel(type == Type::TextArea) {
       }
 
       Size measureContent(Size, text::TextLayoutEngine&) override;
-      bool multiline_, enter_, tab_{}, wrap_{};
 
     private:
       void refresh();
@@ -83,36 +71,34 @@ namespace ladybyte::ui {
       std::size_t logicalOffset(std::size_t) const;
       std::size_t shownCaret() const;
       text::Editor editor_;
-      std::string placeholder_;
       text::TextLayout hint_;
-      Validator validate_;
-      std::size_t limitLength_{};
       std::vector<std::size_t> mask_;
-      bool readOnly_{}, password_{}, reveal_ = true, caretVisible_ = true;
+      bool reveal_ = true, caretVisible_ = true;
       std::shared_ptr<int> timer_;
   };
 
   /// Multiline editor with optional soft wrapping.
-  class TextArea final : public TextInput {
+  class TextArea final : public TextInput, public detail::TextAreaModel {
     public:
       TextArea()
         : TextInput(Type::TextArea) {
       }
 
       /// Wrap lines to the content width.
-      void setWrap(bool value) {
+      void setWrap(bool value) override {
         wrap_ = value;
         invalidateLayout();
       }
 
       /// Insert Tab instead of navigating to the next control.
-      void setAcceptTab(bool value) {
+      void setAcceptTab(bool value) override {
         tab_ = value;
       }
 
       /// Insert a newline instead of submitting.
-      void setAcceptEnter(bool value) {
+      void setAcceptEnter(bool value) override {
         enter_ = value;
       }
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

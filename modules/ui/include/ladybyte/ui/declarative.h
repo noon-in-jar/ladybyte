@@ -388,11 +388,10 @@ namespace ladybyte::ui::declarative {
       Builder&& bindValue(State<std::string> value) &&
         requires std::derived_from<T, ui::TextInput>
       {
-        std::move(*this).template on<ui::TextChanged>([value](const ui::TextChanged& e) {
-          value.set(e.value);
-        });
+        auto [read, write] = detail::textValueBinding(std::move(value));
+        std::move(*this).template on<ui::TextChanged>(std::move(write));
         return std::move(*this).template bind<&ui::TextInput::setValue>(
-          [value] { return value.get(); }, std::string{});
+          std::move(read), std::string{});
       }
 
       /// Listen for submission by Enter.

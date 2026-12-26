@@ -5,11 +5,12 @@ function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea"];
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
+  const editors = new WeakMap();
 
   function error(reason) {
     status.role = "alert";
@@ -43,6 +44,7 @@ function bridge(root, status, bundle) {
     if (kind === 1) node.role = "toolbar";
     if (kind === 3) node.type = "button";
     if (kind === 5) node.type = "range";
+    if (kind === 8) node.type = "text";
     let lastInput;
     function dispatch(event) {
       if (!wasm || !interactive(id)) return;
@@ -62,6 +64,63 @@ function bridge(root, status, bundle) {
       node.oninput = () => dispatch(1);
       node.onchange = () => dispatch(2);
     }
+    if (kind === 8 || kind === 9) {
+      const ed = {composing:false, snapshot:null, acceptEnter:kind===9, acceptTab:false};
+      editors.set(node, ed);
+      const remember = () => {
+        ed.snapshot = [node.selectionStart, node.selectionEnd, node.selectionDirection];
+      };
+      node.onbeforeinput = () => { if (!ed.composing) remember(); };
+      node.oncompositionstart = () => { remember(); ed.composing = true; };
+      node.oncompositionend = () => {
+        if (!ed.composing) return;
+        ed.composing = false;
+        dispatch(4);
+        ed.snapshot = null;
+      };
+      node.oninput = event => {
+        if (ed.composing || event.isComposing) return;
+        dispatch(4);
+        ed.snapshot = null;
+      };
+      node.onkeydown = event => {
+        if (ed.composing || event.isComposing || event.keyCode === 229) return;
+        if (event.key === "Enter" && (!ed.acceptEnter || event.ctrlKey || event.metaKey)) {
+          event.preventDefault();
+          dispatch(5);
+        }
+        if (event.key === "Tab" && ed.acceptTab && !event.shiftKey) {
+          event.preventDefault();
+          if (!node.readOnly && interactive(id)) {
+            remember();
+            node.setRangeText("\t", node.selectionStart, node.selectionEnd, "end");
+            dispatch(4);
+            ed.snapshot = null;
+          }
+        }
+      };
+      node.oncopy = node.oncut = event => {
+        if (node.type === "password") event.preventDefault();
+      };
+    }
+  }
+
+  function textValue(id) {
+    const node = elements.get(id);
+    if (!node || !editors.has(node)) throw Error("Unknown text editor");
+    return node.value;
+  }
+
+  function selectionIndex(value, byte) {
+    const encoder = new TextEncoder();
+    let bytes = 0, index = 0;
+    for (const {segment} of new Intl.Segmenter(undefined,{granularity:"grapheme"}).segment(value)) {
+      const next = bytes + encoder.encode(segment).length;
+      if (next > byte) break;
+      bytes = next;
+      index += segment.length;
+    }
+    return index;
   }
 
   function validateCss(text) {
@@ -92,6 +151,9 @@ function bridge(root, status, bundle) {
         break;
       case "remove":
         el.onclick = el.oninput = el.onchange = null;
+        el.onbeforeinput = el.oncompositionstart = el.oncompositionend = el.onkeydown = null;
+        el.oncopy = el.oncut = null;
+        editors.delete(el);
         el.remove();
         elements.delete(id);
         break;
@@ -136,6 +198,44 @@ function bridge(root, status, bundle) {
       case "min": case "max": case "step": case "value":
         if (String(el[op]) !== String(n)) el[op] = n;
         break;
+      case "textValue":
+      case "syncTextValue": {
+        const ed = editors.get(el);
+        if (op === "syncTextValue" && ed.composing) break;
+        if (el.value !== text) {
+          el.value = text;
+          el.setSelectionRange(el.value.length, el.value.length);
+          ed.composing = false;
+          ed.snapshot = null;
+        }
+        break;
+      }
+      case "cancelComposition":
+        editors.get(el).composing = false;
+        // Restore the last committed value and selection.
+      case "restoreTextValue": {
+        const ed = editors.get(el);
+        const snapshot = ed.snapshot ?? [el.selectionStart, el.selectionEnd, el.selectionDirection];
+        if (el.value !== text) el.value = text;
+        el.setSelectionRange(Math.min(snapshot[0], text.length), Math.min(snapshot[1], text.length), snapshot[2]);
+        ed.snapshot = null;
+        break;
+      }
+      case "placeholder": el.placeholder = text; break;
+      case "readOnly": el.readOnly = !!n; break;
+      case "password":
+        if (el.tagName === "INPUT" && el.type !== (n ? "password" : "text"))
+          el.type = n ? "password" : "text";
+        break;
+      case "wrap": if (el.tagName === "TEXTAREA") el.wrap = n ? "soft" : "off"; break;
+      case "acceptTab": editors.get(el).acceptTab = !!n; break;
+      case "acceptEnter": editors.get(el).acceptEnter = !!n; break;
+      case "selection": {
+        const anchor = selectionIndex(el.value, Number(text));
+        const caret = selectionIndex(el.value, n);
+        el.setSelectionRange(Math.min(anchor, caret), Math.max(anchor, caret), anchor > caret ? "backward" : "forward");
+        break;
+      }
       case "expand": el.toggleAttribute("data-expand", !!n); break;
       case "align": if (n !== 3) el.style.alignSelf = ["flex-start","center","flex-end"][n]; break;
       case "minWidth": case "minHeight": case "maxWidth": case "maxHeight":
@@ -160,7 +260,7 @@ function bridge(root, status, bundle) {
     const node = elements.get(id);
     return node?.isConnected && !node.disabled && !node.closest("[hidden],[inert]");
   }
-  return {apply, error, interactive, attach(module) { wasm = module; }};
+  return {apply, error, interactive, textValue, attach(module) { wasm = module; }};
 }
 
 async function mountLadybyte(root, status) {

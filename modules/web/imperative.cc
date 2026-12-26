@@ -82,7 +82,17 @@ namespace ladybyte::ui {
   void Element::configureLayout() {}
 
   void Element::attach(Context* context) {
-    if (context_ || !context) throw std::invalid_argument("Expected detached widget");
+    if (!context) throw std::invalid_argument("Expected owning Context");
+    mountDom(context);
+  }
+
+  bool Element::effectivelyEnabled() const {
+    for (auto* p = this; p; p = p->parent_) if (!p->enabled_) return false;
+    return true;
+  }
+
+  void Element::mountDom(Context* context) {
+    if (context_ || handle_) throw std::invalid_argument("Expected detached widget");
     const int id = web_detail::createWidget(type_);
     handle_ = id;
     context_ = context;
@@ -108,6 +118,113 @@ namespace ladybyte::ui {
       handle_ = 0;
     }
     context_ = nullptr;
+  }
+
+  std::string TextInput::normalize(std::string value) const {
+    normalizeSingleLine(value);
+    if (multiline_) {
+      // HTML textareas expose LF even when source input uses CRLF or CR.
+      std::string normalized;
+      normalized.reserve(value.size());
+      for (std::size_t i = 0; i < value.size(); ++i) {
+        if (value[i] == '\r') {
+          normalized += '\n';
+          if (i + 1 < value.size() && value[i + 1] == '\n') ++i;
+        } else normalized += value[i];
+      }
+      value = std::move(normalized);
+    }
+    return value;
+  }
+
+  void TextInput::setValue(std::string value) {
+    value = normalize(std::move(value));
+    if (value == value_) return;
+    web_detail::countGraphemes(value); // Reject invalid UTF-8 before mutating.
+    if (handle_) apply(handle_, "textValue", value);
+    value_ = std::move(value);
+    selection_.reset();
+  }
+
+  void TextInput::select(std::size_t anchor, std::size_t caret) {
+    anchor = std::min(anchor, value_.size());
+    caret = std::min(caret, value_.size());
+    selection_ = std::pair{anchor, caret};
+    if (handle_) apply(handle_, "selection", std::to_string(anchor), caret);
+  }
+
+  void TextInput::setPlaceholder(std::string value) {
+    if (handle_) apply(handle_, "placeholder", value);
+    placeholder_ = std::move(value);
+  }
+
+  bool TextInput::editable() const { return !readOnly_ && effectivelyEnabled(); }
+
+  void TextInput::setReadOnly(bool value) {
+    if (handle_) {
+      apply(handle_, "readOnly", {}, value);
+      if (value && !readOnly_) apply(handle_, "cancelComposition", value_);
+    }
+    readOnly_ = value;
+  }
+
+  void TextInput::setPassword(bool value) {
+    if (multiline_ && value)
+      throw std::invalid_argument("Password masking is not supported for Web TextArea");
+    if (handle_) apply(handle_, "password", {}, value);
+    password_ = value;
+  }
+
+  void TextInput::updateTextOptions() {
+    if (!handle_) return;
+    apply(handle_, "wrap", {}, wrap_);
+    apply(handle_, "acceptTab", {}, tab_);
+    apply(handle_, "acceptEnter", {}, enter_);
+  }
+
+  void TextInput::configureLayout() {
+    apply(handle_, "placeholder", placeholder_);
+    apply(handle_, "readOnly", {}, readOnly_);
+    apply(handle_, "password", {}, password_);
+    updateTextOptions();
+    // textValue is applied only when different, so ordinary style/box updates
+    // do not reset selection or composition.
+    apply(handle_, "syncTextValue", value_);
+    if (selection_) apply(handle_, "selection", std::to_string(selection_->first), selection_->second);
+    selection_.reset();
+  }
+
+  void TextInput::receiveEdit() {
+    std::string candidate;
+    std::size_t count{};
+    try {
+      candidate = normalize(web_detail::readDomText(handle_));
+      count = web_detail::countGraphemes(candidate);
+    } catch (const std::invalid_argument&) {
+      apply(handle_, "restoreTextValue", value_);
+      return;
+    }
+    if (!editable() || (limitLength_ && count > limitLength_) || (validate_ && !validate_(candidate))) {
+      apply(handle_, "restoreTextValue", value_);
+      return;
+    }
+    if (candidate == value_) return;
+    value_ = std::move(candidate);
+    events.publish(TextChanged{value_});
+  }
+
+  void TextInput::receiveSubmit() { events.publish(Submitted{value_}); }
+
+  void TextArea::setWrap(bool value) { wrap_ = value; updateTextOptions(); }
+  void TextArea::setAcceptTab(bool value) { tab_ = value; updateTextOptions(); }
+  void TextArea::setAcceptEnter(bool value) { enter_ = value; updateTextOptions(); }
+
+  bool web_detail_dispatch_text(Element& element, int event) {
+    auto* input = dynamic_cast<TextInput*>(&element);
+    if (!input) return false;
+    if (event == 4) input->receiveEdit();
+    else if (event == 5) input->receiveSubmit();
+    return true;
   }
 
   Panel::Panel(Orientation orientation, float spacing)
@@ -234,9 +351,14 @@ namespace ladybyte::ui {
     void clearImperativeRoot() {
       if (activeContext) activeContext->setRoot({});
     }
+    int mountDeclarativeText(TextInput& widget) {
+      widget.mountDom(nullptr);
+      return widget.handle_;
+    }
     bool dispatchImperative(int id, int event) {
       auto it = liveWidgets.find(id);
       if (it == liveWidgets.end()) return false;
+      if (event == 4 || event == 5) return web_detail_dispatch_text(*it->second, event);
       if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
       }

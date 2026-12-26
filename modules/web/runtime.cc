@@ -1,4 +1,5 @@
 #include <ladybyte/ui/declarative.h>
+#include <ladybyte/ui/text_input.h>
 #include "bridge.h"
 
 #include <emscripten.h>
@@ -9,7 +10,7 @@ namespace ladybyte::ui::web_detail {
   namespace {
     // Bridge v1. Strings are borrowed for one synchronous call.
     // clang-format off
-    EM_JS_DEPS(ladybyte_dom, "$UTF8ToString");
+    EM_JS_DEPS(ladybyte_dom, "$UTF8ToString,$lengthBytesUTF8,$stringToUTF8");
     EM_JS(int, lb_dom_send, (int id, const char* name, const char* data, double number), {
       try {
         Module.dom.apply(id, UTF8ToString(name), UTF8ToString(data), number);
@@ -36,6 +37,27 @@ namespace ladybyte::ui::web_detail {
       return Module.dom.interactive(id) ? 1 : 0;
     });
 
+    EM_JS(int, lb_text_length, (int id), {
+      const value = Module.dom.textValue(id);
+      const n = lengthBytesUTF8(value);
+      return n <= 16777216 ? n : -1;
+    });
+    EM_JS(int, lb_text_copy, (int id, char* output, int capacity), {
+      const value = Module.dom.textValue(id);
+      if (lengthBytesUTF8(value) !== capacity - 1) return 0;
+      stringToUTF8(value, output, capacity);
+      return 1;
+    });
+    EM_JS(int, lb_graphemes, (const char* data, int length), {
+      try {
+        const decoder = new TextDecoder("utf-8", {fatal:true,ignoreBOM:true});
+        const text = decoder.decode(HEAPU8.subarray(data, data + length));
+        let count = 0;
+        for (const item of new Intl.Segmenter(undefined, {granularity:"grapheme"}).segment(text)) ++count;
+        return count;
+      } catch (_) { return -1; }
+    });
+
     // clang-format on
     int domKind(Type type) {
       switch (type) {
@@ -47,6 +69,8 @@ namespace ladybyte::ui::web_detail {
         case Type::Slider: return 5;
         case Type::ProgressBar: return 6;
         case Type::Element: return 7;
+        case Type::TextInput: return 8;
+        case Type::TextArea: return 9;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }
@@ -63,6 +87,20 @@ namespace ladybyte::ui::web_detail {
     lb_dom_send(id, "remove", "", 0);
   }
   bool interactive(int id) { return lb_interactive(id); }
+  std::string readDomText(int id) {
+    const int size = lb_text_length(id);
+    if (size < 0) throw std::invalid_argument("Web text exceeds 16 MiB");
+    std::string value(size + 1, '\0');
+    if (!lb_text_copy(id, value.data(), size + 1)) throw std::invalid_argument("Invalid DOM text");
+    value.resize(size);
+    return value;
+  }
+  std::size_t countGraphemes(std::string_view value) {
+    if (value.size() > 16777216 || value.contains('\0')) throw std::invalid_argument("Invalid Web editor UTF-8");
+    const int count = lb_graphemes(value.data(), value.size());
+    if (count < 0) throw std::invalid_argument("Invalid Web editor UTF-8 or unavailable grapheme segmentation");
+    return static_cast<std::size_t>(count);
+  }
 }
 
 namespace ladybyte::ui::declarative {
@@ -79,6 +117,9 @@ namespace ladybyte::ui::declarative {
         Description spec;
         int id{};
         std::vector<std::unique_ptr<Node>> children;
+        std::unique_ptr<ui::TextInput> textControl;
+        core::EventConnection textChanged, submitted;
+        std::optional<std::string> lastStringValue;
 
         Node(Description value, detail::Branch* parent)
           : branch{parent},
@@ -88,18 +129,32 @@ namespace ladybyte::ui::declarative {
             spec.instantiate = {};
           } else {
             if (!spec.kind) throw std::invalid_argument("Missing widget type");
-            id = web_detail::createWidget(*spec.kind);
-            try {
-              live.emplace(id, this);
-            } catch (...) {
-              web_detail::removeWidget(id);
-              throw;
+            if (spec.kind == Type::TextInput || spec.kind == Type::TextArea) {
+              if (spec.kind == Type::TextArea) textControl = std::make_unique<ui::TextArea>();
+              else textControl = std::make_unique<ui::TextInput>();
+              // Declarative text controls are actual imperative widget
+              // instances in the same event registry, not a second editor.
+              id = web_detail::mountDeclarativeText(*textControl);
+              textChanged = textControl->events.subscribe<TextChanged>([this](const TextChanged& event) {
+                for (auto& callback : spec.textChanges) callback(event);
+              });
+              submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
+                for (auto& callback : spec.submissions) callback(event);
+              });
+            } else {
+              id = web_detail::createWidget(*spec.kind);
+              try {
+                live.emplace(id, this);
+              } catch (...) {
+                web_detail::removeWidget(id);
+                throw;
+              }
             }
           }
         }
 
         ~Node() {
-          if (id) {
+          if (id && !textControl) {
             web_detail::removeWidget(id);
             live.erase(id);
           }
@@ -153,11 +208,23 @@ namespace ladybyte::ui::declarative {
 
         void properties() {
           auto& d = spec;
-          apply(id, "visible", {}, !d.readVisible || d.readVisible());
-          apply(id, "enabled", {}, !d.readEnabled || d.readEnabled());
-          if (d.readText) {
-            apply(id, "text", d.readText());
+          const bool visible = !d.readVisible || d.readVisible();
+          const bool enabled = !d.readEnabled || d.readEnabled();
+          if (textControl) {
+            textControl->setVisible(visible);
+            textControl->setEnabled(enabled);
+            if (d.readStringValue) {
+              auto value = d.readStringValue();
+              if (!lastStringValue || value != *lastStringValue) {
+                textControl->setValue(value);
+                lastStringValue = std::move(value);
+              }
+            }
+          } else {
+            apply(id, "visible", {}, visible);
+            apply(id, "enabled", {}, enabled);
           }
+          if (d.readText) apply(id, "text", d.readText());
           if (d.kind == Type::Slider || d.kind == Type::ProgressBar) {
             auto [min, max, step] = d.bounds;
             double value = d.readValue ? d.readValue() : 0;
@@ -211,6 +278,22 @@ namespace ladybyte::ui::declarative {
             apply(id, "marginRight", {}, box.margin.right);
             apply(id, "marginBottom", {}, box.margin.bottom);
             apply(id, "marginLeft", {}, box.margin.left);
+          }
+          if (textControl) {
+            textControl->setPlaceholder(d.placeholderText);
+            textControl->setReadOnly(d.textReadOnly);
+            textControl->setPassword(d.textPassword);
+            textControl->setMaxLength(d.textLimit);
+            textControl->setValidator(d.textValidator);
+            if (auto* area = dynamic_cast<ui::TextArea*>(textControl.get())) {
+              area->setWrap(d.textWrap);
+              area->setAcceptTab(d.textAcceptTab);
+              area->setAcceptEnter(d.textAcceptEnter);
+            }
+            if (previous && previous->readStringValue && !d.readStringValue) {
+              textControl->setValue({});
+              lastStringValue.reset();
+            }
           }
           if (d.kind == Type::Image) {
             apply(id, "alt", d.alternative);

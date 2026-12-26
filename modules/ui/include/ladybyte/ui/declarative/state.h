@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <concepts>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -95,4 +96,14 @@ namespace ladybyte::ui::declarative {
         }
       }
   };
+  namespace detail {
+    // One two-way text binding policy: read the shared string and write back
+    // only committed user edits. Renderers apply the read value silently.
+    inline auto textValueBinding(State<std::string> value) {
+      return std::pair{
+        [value] { return std::string(value.get()); },
+        [value](const auto& event) { value.set(event.value); }
+      };
+    }
+  }  // namespace detail
 }  // namespace ladybyte::ui::declarative

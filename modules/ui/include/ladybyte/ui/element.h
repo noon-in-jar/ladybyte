@@ -77,8 +77,6 @@ namespace ladybyte::ui {
       bool focusVisible() const;
       /// Whether this element or a descendant has focus.
       bool focusWithin() const;
-      /// Receives routed input before the widget's default behavior.
-      core::EventDispatcher events;
       /// Replace inline declarations. Unsupported CSS throws std::invalid_argument.
       void setCss(std::string_view declarations) override;
       /// Set inline declarations with an explicit virtual document URI.

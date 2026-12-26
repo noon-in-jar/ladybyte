@@ -61,6 +61,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/declarative/state.h
     include/ladybyte/ui/contract.h
     include/ladybyte/ui/imperative_contract.h
+    include/ladybyte/ui/text_control_model.h
     include/ladybyte/ui/layout_types.h
     include/ladybyte/ui/widget_types.h
     include/ladybyte/ui/widget_events.h
@@ -135,5 +136,17 @@ if(BUILD_TESTING)
     add_test(NAME ui.contract COMMAND ladybyte-ui-contract-test)
     add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc tests/imperative.cc)
     target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
+    # Optional host compiler: compile the exact LBX fixture used by Web.
+    set(LADYBYTE_TEST_LBXC "" CACHE FILEPATH "Native LBX compiler for shared UI regression tests")
+    if(LADYBYTE_TEST_LBXC)
+        set(text_form "${CMAKE_CURRENT_BINARY_DIR}/text-form/text_form.h")
+        add_custom_command(OUTPUT "${text_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/text-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/text_form.lbxh"
+                --profile ladybyte -o "${text_form}"
+            DEPENDS tests/text_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/text_form.cc "${text_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/text-form")
+    endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

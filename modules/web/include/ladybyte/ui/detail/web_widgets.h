@@ -1,14 +1,20 @@
 #pragma once
 #include <ladybyte/ui/imperative_contract.h>
+#include <ladybyte/ui/text_control_model.h>
+
+#include <optional>
 
 namespace ladybyte::ui {
   class Context;
+  class TextInput;
+  namespace web_detail { int mountDeclarativeText(TextInput&); }
   class Panel;
 
   /// DOM implementation of the common imperative element contract.
   class Element : public detail::ElementModel<Element> {
       friend class Context;
       friend class Panel;
+      friend int web_detail::mountDeclarativeText(TextInput&);
     public:
       Element() : Element(Type::Element) {}
       ~Element() override;
@@ -23,6 +29,8 @@ namespace ladybyte::ui {
     protected:
       explicit Element(Type type) : detail::ElementModel<Element>(type) {}
       virtual void attach(Context*);
+      void mountDom(Context*);
+      bool effectivelyEnabled() const;
       virtual void detach() noexcept;
       virtual void configureLayout();
       void configure();
@@ -67,6 +75,39 @@ namespace ladybyte::ui {
       explicit Button(std::string text) : Label(std::move(text)) {
         type_ = Type::Button;
       }
+  };
+
+  class TextInput : public Element, public detail::TextControlModel {
+    public:
+      TextInput() : TextInput(Type::TextInput) {}
+      void setValue(std::string) override;
+      const std::string& value() const override { return value_; }
+      void select(std::size_t anchor, std::size_t caret) override;
+      void setPlaceholder(std::string) override;
+      void setReadOnly(bool) override;
+      bool editable() const override;
+      void setPassword(bool) override;
+
+    protected:
+      explicit TextInput(Type type) : Element(type), detail::TextControlModel(type == Type::TextArea) {}
+      void configureLayout() override;
+      void updateTextOptions();
+
+    private:
+      void receiveEdit();
+      void receiveSubmit();
+      friend bool web_detail_dispatch_text(Element&, int);
+      std::string normalize(std::string) const;
+      std::string value_;
+      std::optional<std::pair<std::size_t,std::size_t>> selection_;
+  };
+
+  class TextArea final : public TextInput, public detail::TextAreaModel {
+    public:
+      TextArea() : TextInput(Type::TextArea) {}
+      void setWrap(bool value) override;
+      void setAcceptTab(bool value) override;
+      void setAcceptEnter(bool value) override;
   };
 
   /// Owns the imperative root mounted in this Wasm module's DOM container.

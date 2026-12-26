@@ -94,8 +94,11 @@ try {
   console.log(requests, await evaluate("navigator.userAgent"), await evaluate("document.body.innerText"));
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
-  assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  if (process.argv.includes("imperative")) {
+  if (!process.argv.includes("text"))
+    assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
+  if (process.argv.includes("text")) {
+    await exerciseText();
+  } else if (process.argv.includes("imperative")) {
     await exerciseImperative();
   } else if (process.argv.includes("starter")) {
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.workspace')).padding"), "24px");
@@ -103,6 +106,67 @@ try {
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
+  }
+  async function exerciseText() {
+    const field = "document.querySelector('#username')";
+    assert.equal(await evaluate(field + ".placeholder"), "Username");
+    assert.equal(await evaluate("document.querySelector('#password').type"), "password");
+    await evaluate(`
+      window.field = document.querySelector('#username');
+      window.dispatchFromDom = mod._lb_event;
+      mod._lb_event = (id, type, value) => {
+        if (type === 4) window.editId = id;
+        dispatchFromDom(id, type, value);
+      };
+      field.focus();
+      field.dispatchEvent(new CompositionEvent('compositionstart'));
+      field.value='👩‍💻';
+      field.dispatchEvent(new InputEvent('input',{isComposing:true}));
+    `);
+    assert.equal(await evaluate("document.querySelector('#value').textContent"), "");
+    await evaluate("field.dispatchEvent(new CompositionEvent('compositionend')); field.dispatchEvent(new InputEvent('input'))");
+    assert.equal(await evaluate("document.querySelector('#value').textContent"), "👩‍💻");
+    assert.equal(await evaluate("edits.textContent"), "1");
+    await evaluate("field.value='👩‍💻e\u0301';field.dispatchEvent(new InputEvent('input'))");
+    await evaluate("field.value='👩‍💻e\u0301!';field.dispatchEvent(new InputEvent('input'))");
+    assert.equal(await evaluate("field.value"), "👩‍💻e\u0301");
+    await evaluate("field.value='👩‍💻e\u0301a';field.dispatchEvent(new InputEvent('input'))");
+    await evaluate("field.value='👩‍💻e\u0301az';field.dispatchEvent(new InputEvent('input'))");
+    assert.equal(await evaluate("field.value"), "👩‍💻e\u0301a");
+    assert.equal(await evaluate("edits.textContent"), "3");
+    await evaluate("field.setSelectionRange(1, 1); mod._lb_flush()");
+    assert.equal(await evaluate("field.selectionStart"), 1);
+    await evaluate("mod._text_reset()");
+    assert.equal(await evaluate("field.value"), "Reset");
+    assert.equal(await evaluate("edits.textContent"), "3");
+    await evaluate("mod._text_read_only(1); field.value='!'; field.dispatchEvent(new InputEvent('input'))");
+    assert.equal(await evaluate("field.readOnly && field.value==='Reset'"), true);
+    for (const type of ["keyDown","keyUp"])
+      await call("Input.dispatchKeyEvent",{type,key:"Enter",code:"Enter",windowsVirtualKeyCode:13});
+    assert.equal(await evaluate("submissions.textContent"), "1");
+    await evaluate("window.staleTextId=editId; static_value.value='FixedX'; static_value.dispatchEvent(new InputEvent('input')); mod._text_read_only(0); mod._text_enabled(0)");
+    assert.equal(await evaluate("static_value.value"), "FixedX");
+    assert.equal(await evaluate("field.disabled"), true);
+    await evaluate("mod._text_enabled(1); notes.focus(); notes.setSelectionRange(notes.value.length,notes.value.length)");
+    for (const key of ["Enter","Tab"]) {
+      const code=key==="Enter"?13:9;
+      for (const type of ["keyDown","keyUp"]) await call("Input.dispatchKeyEvent",{type,key,code:key,windowsVirtualKeyCode:code,text:type==="keyDown"&&key==="Enter"?"\r":""});
+    }
+    assert.equal(await evaluate("notes.value"), "Line\n\t");
+    assert.equal(await evaluate("notes_value.textContent"), "Line\n\t");
+    await evaluate("window.oldText=field; mod._text_include(0); mod._text_include(1)");
+    assert.equal(await evaluate("!oldText.isConnected && oldText.oninput===null"), true);
+    await evaluate("dispatchFromDom(staleTextId,4,0)");
+    assert.equal(await evaluate(field+".value"), "Reset");
+    await evaluate("mod._text_imperative(); imperativeInput.value='👩‍💻e\u0301';imperativeInput.dispatchEvent(new InputEvent('input'))");
+    assert.equal(await evaluate("imperativeValue.textContent"), "👩‍💻e\u0301");
+    await evaluate("imperativeInput.value='abc';imperativeInput.dispatchEvent(new InputEvent('input')); mod._text_select()");
+    assert.equal(await evaluate("imperativeInput.value"), "👩‍💻e\u0301");
+    assert.equal(await evaluate("imperativeInput.selectionStart"), 0);
+    assert.equal(await evaluate("imperativeInput.selectionEnd"), "👩‍💻e\u0301".length);
+    await evaluate("mod._lb_clear()");
+    assert.equal(await evaluate("document.querySelector('main').children.length"), 0);
+    assert.equal(await evaluate("!document.querySelector('[role=alert]')"), true);
   }
   async function exerciseImperative() {
     assert.equal(await evaluate("getComputedStyle(imperative).flexDirection"), "row");

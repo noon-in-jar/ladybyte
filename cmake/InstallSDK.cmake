@@ -43,6 +43,8 @@ install(FILES modules/ui/include/ladybyte/ui.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte")
 install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/imperative_contract.h
+    modules/ui/include/ladybyte/ui/text_control_model.h
+    modules/ui/include/ladybyte/ui/text_input.h
     modules/ui/include/ladybyte/ui/element.h
     modules/ui/include/ladybyte/ui/context.h
     modules/ui/include/ladybyte/ui/panel.h

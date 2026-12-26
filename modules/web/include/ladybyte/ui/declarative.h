@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/declarative/state.h>
 
 #include <cmath>
@@ -30,6 +31,13 @@ namespace ladybyte::ui {
         std::function<std::string()> readText;
         std::function<bool()> readVisible, readEnabled;
         std::function<double()> readValue;
+        std::function<std::string()> readStringValue;
+        std::string placeholderText;
+        bool textReadOnly{}, textPassword{}, textWrap{}, textAcceptTab{}, textAcceptEnter{true};
+        std::size_t textLimit{};
+        ui::detail::TextControlModel::Validator textValidator;
+        std::vector<std::function<void(const TextChanged&)>> textChanges;
+        std::vector<std::function<void(const Submitted&)>> submissions;
         std::function<void()> click;
         std::function<void(const ValueChanged&)> change, input;
 
@@ -50,6 +58,7 @@ namespace ladybyte::ui {
     struct Builder : Description {
         static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar;
         static constexpr bool textual = K == Type::Label || K == Type::Button;
+        static constexpr bool editor = K == Type::TextInput || K == Type::TextArea;
 
         Builder()
           : Description(K, typeid(Builder)) {
@@ -200,6 +209,70 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& value(std::string value) && requires editor {
+          if (readStringValue) throw std::invalid_argument("Duplicate text value binding");
+          readStringValue = [value = std::move(value)] { return value; };
+          return std::move(*this);
+        }
+
+        Builder&& bindValue(State<std::string> value) && requires editor {
+          if (readStringValue) throw std::invalid_argument("Duplicate text value binding");
+          auto [read, write] = detail::textValueBinding(std::move(value));
+          readStringValue = std::move(read);
+          textChanges.emplace_back(std::move(write));
+          return std::move(*this);
+        }
+
+        Builder&& placeholder(std::string value) && requires editor {
+          placeholderText = std::move(value);
+          return std::move(*this);
+        }
+
+        Builder&& readOnly(bool value) && requires editor {
+          textReadOnly = value;
+          return std::move(*this);
+        }
+
+        Builder&& password(bool value) && requires editor {
+          textPassword = value;
+          return std::move(*this);
+        }
+
+        Builder&& maxLength(std::size_t value) && requires editor {
+          textLimit = value;
+          return std::move(*this);
+        }
+
+        Builder&& validator(ui::detail::TextControlModel::Validator value) && requires editor {
+          textValidator = std::move(value);
+          return std::move(*this);
+        }
+
+        Builder&& wrap(bool value) && requires(K == Type::TextArea) {
+          textWrap = value;
+          return std::move(*this);
+        }
+
+        Builder&& acceptTab(bool value) && requires(K == Type::TextArea) {
+          textAcceptTab = value;
+          return std::move(*this);
+        }
+
+        Builder&& acceptEnter(bool value) && requires(K == Type::TextArea) {
+          textAcceptEnter = value;
+          return std::move(*this);
+        }
+
+        Builder&& onChange(auto callback) && requires editor {
+          textChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
+        Builder&& onSubmit(auto callback) && requires editor {
+          submissions.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
         Builder&& source(std::string value) &&
           requires(K == Type::Image)
         {
@@ -245,8 +318,11 @@ namespace ladybyte::ui {
         Builder&& on(auto callback) && {
           if constexpr (std::same_as<Event, Clicked>) {
             return std::move(*this).onClick(std::move(callback));
+          } else if constexpr (std::same_as<Event, Submitted> && editor) {
+            return std::move(*this).onSubmit(std::move(callback));
           } else {
-            static_assert(std::same_as<Event, ValueChanged>, "Use Clicked or ValueChanged on web");
+            static_assert(std::same_as<Event, ValueChanged> || (std::same_as<Event, TextChanged> && editor),
+              "Unsupported portable Web event");
             return std::move(*this).onChange(std::move(callback));
           }
         }
@@ -354,6 +430,10 @@ namespace ladybyte::ui {
     inline auto Button(std::string_view text = {}) {
       return Builder<Type::Button>().text(text);
     }
+
+    inline auto TextInput() { return Builder<Type::TextInput>(); }
+
+    inline auto TextArea() { return Builder<Type::TextArea>(); }
 
     inline auto Slider() {
       return Builder<Type::Slider>();

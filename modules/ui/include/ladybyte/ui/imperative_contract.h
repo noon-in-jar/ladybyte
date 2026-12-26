@@ -16,6 +16,8 @@ namespace ladybyte::ui::detail {
   class ElementModel {
     public:
       virtual ~ElementModel() = default;
+      /// Typed node events; keep subscriptions alive while observing the element.
+      core::EventDispatcher events;
       ElementModel(const ElementModel&) = delete;
       ElementModel& operator=(const ElementModel&) = delete;
 

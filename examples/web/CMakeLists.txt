@@ -36,6 +36,24 @@ if(LADYBYTE_WEB)
                 OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${imperative_site}")
             add_test(NAME web.imperative COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
                 "${LADYBYTE_TEST_BROWSER}" "${imperative_site}" imperative)
+            set(text_site "${CMAKE_CURRENT_BINARY_DIR}/text-site")
+            file(MAKE_DIRECTORY "${text_site}")
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/index.html" "${text_site}/index.html" COPYONLY)
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/dom.js" "${text_site}/dom.js" COPYONLY)
+            file(GENERATE OUTPUT "${text_site}/resources.json" CONTENT "{\"global\":[],\"css\":{},\"scoped\":{},\"images\":{}}")
+            set(text_form "${CMAKE_CURRENT_BINARY_DIR}/text-form/text_form.h")
+            add_custom_command(OUTPUT "${text_form}"
+                COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/text-form"
+                COMMAND "${LBX_HOST_COMPILER}" "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/text_form.lbxh"
+                    --profile ladybyte -o "${text_form}"
+                DEPENDS "${LADYBYTE_SOURCE_DIR}/modules/ui/tests/text_form.lbxh" "${LBX_HOST_COMPILER}" VERBATIM)
+            add_executable(ladybyte-web-text-test "${tests}/text_main.cc" "${text_form}")
+            target_include_directories(ladybyte-web-text-test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/text-form")
+            target_link_libraries(ladybyte-web-text-test PRIVATE ladybyte::ui)
+            set_target_properties(ladybyte-web-text-test PROPERTIES
+                OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${text_site}")
+            add_test(NAME web.text COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
+                "${LADYBYTE_TEST_BROWSER}" "${text_site}" text)
         endif()
     endif()
 endif()
