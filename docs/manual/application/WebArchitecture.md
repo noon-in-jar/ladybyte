@@ -39,6 +39,11 @@ from `modules/ui/include/ladybyte/ui/detail`. Their retained imperative and
 declarative implementation lives in `modules/ui/portable`. The rendering
 bridge is separate: Web sends DOM operations from `modules/web/runtime.cc`;
 UIKit implements the supported projection in `modules/ios/bridge.mm`.
+Toolbar is a horizontal stack; checkbox and radio buttons project checked
+system symbols, and the switch projects a UISwitch. Both use the same
+C++ ToggleModel, radio sibling-group rule and typed CheckedChanged dispatch.
+The backend updates native presentation silently; it does not own application
+selection state. UIKit CSS and device validation are still pending.
 Each target compiles shared application sources for its own architecture;
 source-level contracts do not imply a shared binary ABI.
 

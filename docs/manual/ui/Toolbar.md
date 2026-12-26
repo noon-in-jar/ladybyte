@@ -16,7 +16,7 @@ bar.createElement<ui::Label>("Ready");
 ## Declarative C++ and LBX
 
 `Toolbar(Button("File"), Label("Ready")).css("padding:8px")`
-builds a horizontal row. Available on native and Web.
+builds a horizontal row. Available on SDL native, Web and UIKit.
 
 ```cpp
 inline auto FileToolbar(std::function<void()> open) {
@@ -29,6 +29,6 @@ inline auto FileToolbar(std::function<void()> open) {
 
 ## Behavior and constraints
 
-Orientation and default spacing are set by construction. Override the gap with CSS, or use a horizontal imperative Panel. See the [desktop recipe](../../cookbook/Desktop.md) for click wiring.
+Orientation and default spacing are set by construction. Override the gap with CSS on SDL native and Web, or use a horizontal imperative Panel. UIKit projects the toolbar as a horizontal UIStackView with the shared six-point default spacing and a system background. Its children retain the same ownership, ordering and events; CSS is not applied on UIKit, and Xcode/device layout validation remains pending. See the [desktop recipe](../../cookbook/Desktop.md) for click wiring.
 
 [API Reference · ui::Toolbar](api:ui::Toolbar)

@@ -13,11 +13,15 @@ generate_export_header(portable-events EXPORT_MACRO_NAME LB_CORE_API
     EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/core/export.h")
 target_include_directories(portable-events PUBLIC "${modules}/core/include" "${CMAKE_CURRENT_BINARY_DIR}")
 find_program(LBX_HOST_COMPILER NAMES lbxc NO_CMAKE_FIND_ROOT_PATH REQUIRED)
-set(form "${CMAKE_CURRENT_BINARY_DIR}/basic_form.h")
-add_custom_command(OUTPUT "${form}"
-    COMMAND "${LBX_HOST_COMPILER}" "${modules}/ui/tests/basic_form.lbxh" --profile ladybyte --defer-conditional -o "${form}"
-    DEPENDS "${LBX_HOST_COMPILER}" "${modules}/ui/tests/basic_form.lbxh" VERBATIM)
-add_executable(portable-ui-tests portable.cc ../imperative.cc ../declarative.cc "${form}")
+set(forms)
+foreach(name IN ITEMS basic_form toggle_form)
+    set(form "${CMAKE_CURRENT_BINARY_DIR}/${name}.h")
+    add_custom_command(OUTPUT "${form}"
+        COMMAND "${LBX_HOST_COMPILER}" "${modules}/ui/tests/${name}.lbxh" --profile ladybyte --defer-conditional -o "${form}"
+        DEPENDS "${LBX_HOST_COMPILER}" "${modules}/ui/tests/${name}.lbxh" VERBATIM)
+    list(APPEND forms "${form}")
+endforeach()
+add_executable(portable-ui-tests portable.cc ../imperative.cc ../declarative.cc ${forms})
 target_compile_features(portable-ui-tests PRIVATE cxx_std_23)
 target_compile_definitions(portable-ui-tests PRIVATE LB_UI_IOS)
 target_include_directories(portable-ui-tests PRIVATE "${modules}/ui/include" "${CMAKE_CURRENT_BINARY_DIR}")

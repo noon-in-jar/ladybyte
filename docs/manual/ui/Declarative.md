@@ -3,7 +3,9 @@
 Include `<ladybyte/ui/declarative.h>` and link `ladybyte::ui`. The optional
 header describes a retained widget tree. Native uses the existing
 [Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web
-and UIKit share a portable retained widget implementation and the same reactive State API. UIKit initially implements Panel, Label, Button and Image.
+and UIKit share a portable retained widget implementation and the same
+reactive State API. UIKit implements Panel, Toolbar, Label, Button, Image,
+CheckBox, RadioButton and Switch. UIKit CSS and device validation remain pending.
 Work on the UI thread. A component needs no window or renderer.
 
 ```cpp
@@ -23,14 +25,14 @@ by native, Web and UIKit. Web also retains its context-free overloads.
 The portable implementation has one active root; destroying its owning
 Context unmounts it. See [Web](../application/Web.md) and
 [iOS applications](../application/Projects.md) for supported widgets;
-Toolbar in the example above is not available on UIKit yet. References,
+the example above uses shared widgets. References,
 custom native setters, focus and native CSS sections below describe
 the SDL backend unless otherwise stated.
 
 ## Building descriptions
 
 See the [form control index](Controls.md) for every native control and its
-Web availability. Pages include imperative usage, declarative C++ and LBX.
+Web and UIKit availability. Pages include imperative usage, declarative C++ and LBX.
 
 A [Description](api:ui::declarative::Description) is a move-only recipe.
 Factories return a typed [Builder](api:ui::declarative::Builder). Chain

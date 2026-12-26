@@ -370,11 +370,14 @@ imperative widgets, typed events, reactive state and keyed LBX reconciliation
 as Web, rather than a separate one-shot description renderer. The native
 desktop and Android implementations share the same public UI contracts.
 
-The first UIKit slice implements Element, Panel, Label, Button and Image,
+The UIKit adapter implements Element, Panel, Toolbar, Label, Button, Image,
+CheckBox, RadioButton and Switch,
 including programmatic child insertion/removal/reordering, panel direction
-and spacing, IDs, visibility, enabled ancestry, click events, image fitting
-and public `app://`/`builtin://` resources. UIKit uses point-based Auto Layout
-and the safe area; native accessibility labels and identifiers are projected.
+and spacing, IDs, visibility, enabled ancestry, click events, image fitting,
+boolean bindings, sibling-local radio grouping and public `app://`/`builtin://`
+resources. Toggle programmatic setters are silent; a native button or switch
+action routes through the shared CheckedChanged event. UIKit uses
+point-based Auto Layout and the safe area; native accessibility labels and identifiers are projected.
 Stylesheet and class metadata remain accepted but CSS is **not applied**
 on UIKit yet. Other portable widget types fail explicitly at mount.
 
@@ -393,7 +396,10 @@ namespace project_MyApp {
     auto& panel = context.createElement<Panel>(Orientation::Vertical, 12);
     panel.createElement<Label>("Hello from Ladybyte");
     panel.createElement<Image>().setSource("app://images/background.png");
-    panel.createElement<Button>("Play");
+    auto& toolbar = panel.createElement<Toolbar>();
+    toolbar.createElement<Button>("Play");
+    toolbar.createElement<CheckBox>("Remember", true);
+    panel.createElement<Switch>("Power", true);
   }
 }
 ```
@@ -410,7 +416,8 @@ namespace project_MyApp {
     setContent(context, <Panel>
       <Label>Hello from Ladybyte</Label>
       <Image source="app://images/background.png" alt="Cover" />
-      <Button>Play</Button>
+      <Toolbar><Button>Play</Button><CheckBox checked>Remember</CheckBox></Toolbar>
+      <Switch checked>Power</Switch>
     </Panel>);
   }
 }
@@ -418,8 +425,8 @@ namespace project_MyApp {
 
 The shared stage uses one active imperative or declarative root; defer
 structural mutations until an event callback returns. Reactive updates flush
-after UIKit button actions or explicit `Context::update()`. Host startup,
-rendering and app resources remain backend-specific. CSS styling, advanced
+after UIKit button or switch actions or explicit `Context::update()`. Host
+startup, rendering and app resources remain backend-specific. CSS styling, advanced
 layout behavior, scrolling, additional UIKit controls, localization, signed
 device deployment and IPA packaging remain separate work.
 
@@ -435,7 +442,9 @@ ctest --test-dir build/portable-ui --output-on-failure
 python3 tools/test_ios_host.py
 ```
 
-Those tests exercise the common C++ logic with a test projection, not UIKit.
+Those tests exercise the common C++ logic, including toolbar and toggle
+state, radio exclusivity, retained handles, and event guards, with a test
+projection, not UIKit.
 An actual Xcode build and simulator or device test is still required for this
 UIKit slice.
 

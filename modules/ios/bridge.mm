@@ -15,14 +15,16 @@ namespace ladybyte::ui::portable_detail {
     struct View {
         UIView* container;
         UIView* content;
+        UIControl* control = nil;
+        UILabel* switchLabel = nil;
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
         Type type;
         int parent{};
-        bool enabled = true, visible = true;
+        bool enabled = true, visible = true, checked = false;
         Box box;
         Orientation orientation = Orientation::Vertical;
-        std::string source, alt, accessible;
+        std::string source, alt, accessible, text;
     };
 
     // The existing application is a single-scene host. UIKit does not own
@@ -49,6 +51,18 @@ namespace ladybyte::ui::portable_detail {
       auto found = views.find(id);
       if (found == views.end()) throw std::logic_error("Unknown UIKit widget handle");
       return *found->second;
+    }
+
+    bool isPanel(Type type) {
+      return type == Type::Panel || type == Type::Toolbar;
+    }
+
+    bool isToggleButton(Type type) {
+      return type == Type::CheckBox || type == Type::RadioButton;
+    }
+
+    UIView* accessibilityView(View& v) {
+      return v.control ? v.control : v.content;
     }
 
     void detach(View& v) {
@@ -95,16 +109,51 @@ namespace ladybyte::ui::portable_detail {
       for (auto& [id, v] : views) {
         const bool active = enabled(*v);
         v->container.userInteractionEnabled = active;
-        if ([v->content isKindOfClass:UIControl.class])
-          [(UIControl*)v->content setEnabled:active];
+        if (v->control) v->control.enabled = active;
       }
     }
 
     void updateAccessibility(View& v) {
-      const auto& name = v.accessible.empty() ? v.alt : v.accessible;
-      v.content.accessibilityLabel = name.empty() ? nil : stringValue(name);
+      const auto& fallback = v.type == Type::Switch ? v.text : v.alt;
+      const auto& name = v.accessible.empty() ? fallback : v.accessible;
+      accessibilityView(v).accessibilityLabel = name.empty() ? nil : stringValue(name);
       if (v.type == Type::Image)
         v.content.isAccessibilityElement = !name.empty();
+    }
+
+    void updateToggle(View& v) {
+      if (v.type == Type::Switch) {
+        // UIKit's programmatic setter does not send valueChanged.
+        [(UISwitch*)v.control setOn:v.checked animated:NO];
+      } else {
+        UIButton* button = (UIButton*)v.control;
+        NSString* symbol = v.type == Type::CheckBox
+          ? (v.checked ? @"checkmark.square.fill" : @"square")
+          : (v.checked ? @"largecircle.fill.circle" : @"circle");
+        UIButtonConfiguration* configuration = button.configuration;
+        configuration.image = [UIImage systemImageNamed:symbol];
+        button.configuration = configuration;
+        auto traits = button.accessibilityTraits;
+        if (v.checked) traits |= UIAccessibilityTraitSelected;
+        else traits &= ~UIAccessibilityTraitSelected;
+        button.accessibilityTraits = traits;
+      }
+    }
+
+    void activateSwitch(int handle) {
+      auto found = views.find(handle);
+      if (found == views.end()) return;
+      auto& v = *found->second;
+      UISwitch* control = (UISwitch*)v.control;
+      // The C++ model owns the value. Only a genuine changed native
+      // value activates it; stale or blocked actions restore its projection.
+      if (enabled(v) && visible(v) && bool(control.on) != v.checked) {
+        handleEvent(handle, 0, 0);
+        declarative::update();
+      }
+      // A callback may replace the root, so do not retain a View reference.
+      found = views.find(handle);
+      if (found != views.end()) updateToggle(*found->second);
     }
 
     // One wrapper per widget lets a stack arrange margins independently of
@@ -177,7 +226,7 @@ namespace ladybyte::ui::portable_detail {
       if (!root) throw std::logic_error("UIKit scene is not connected");
       if (parent) {
         auto& p = record(parent);
-        if (p.type != Type::Panel) throw std::logic_error("Expected a UIKit panel parent");
+        if (!isPanel(p.type)) throw std::logic_error("Expected a UIKit panel parent");
         UIStackView* stack = (UIStackView*)p.content;
         if (v.parent == parent) {
           const NSUInteger current = [stack.arrangedSubviews indexOfObjectIdenticalTo:v.container];
@@ -254,11 +303,13 @@ namespace ladybyte::ui::portable_detail {
     const int id = ++serial;
     auto v = std::make_unique<View>();
     v->type = type;
-    if (type == Type::Panel) {
+    if (isPanel(type)) {
       UIStackView* stack = [[UIStackView alloc] init];
-      stack.axis = UILayoutConstraintAxisVertical;
+      v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
+      stack.axis = type == Type::Toolbar ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
       stack.alignment = UIStackViewAlignmentFill;
       stack.distribution = UIStackViewDistributionFill;
+      if (type == Type::Toolbar) stack.backgroundColor = UIColor.secondarySystemBackgroundColor;
       v->content = stack;
     } else if (type == Type::Label) {
       UILabel* label = [[UILabel alloc] init];
@@ -266,14 +317,42 @@ namespace ladybyte::ui::portable_detail {
       label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
       label.adjustsFontForContentSizeCategory = YES;
       v->content = label;
-    } else if (type == Type::Button) {
+    } else if (type == Type::Button || isToggleButton(type)) {
       UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
-      button.configuration = [UIButtonConfiguration filledButtonConfiguration];
+      UIButtonConfiguration* configuration = type == Type::Button
+        ? [UIButtonConfiguration filledButtonConfiguration]
+        : [UIButtonConfiguration plainButtonConfiguration];
+      if (isToggleButton(type)) {
+        configuration.imagePadding = 8;
+        button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+      }
+      button.configuration = configuration;
       [button addAction:[UIAction actionWithHandler:^(UIAction*) {
         handleEvent(id, 0, 0);
         declarative::update();
       }] forControlEvents:UIControlEventPrimaryActionTriggered];
       v->content = button;
+      v->control = button;
+    } else if (type == Type::Switch) {
+      UIStackView* stack = [[UIStackView alloc] init];
+      stack.axis = UILayoutConstraintAxisHorizontal;
+      stack.alignment = UIStackViewAlignmentCenter;
+      stack.spacing = 8;
+      UILabel* caption = [[UILabel alloc] init];
+      caption.numberOfLines = 0;
+      caption.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+      caption.adjustsFontForContentSizeCategory = YES;
+      caption.isAccessibilityElement = NO; // VoiceOver reads the switch's label.
+      caption.hidden = YES;
+      UISwitch* control = [[UISwitch alloc] init];
+      [control addAction:[UIAction actionWithHandler:^(UIAction*) {
+        activateSwitch(id);
+      }] forControlEvents:UIControlEventValueChanged];
+      [stack addArrangedSubview:caption];
+      [stack addArrangedSubview:control];
+      v->content = stack;
+      v->control = control;
+      v->switchLabel = caption;
     } else if (type == Type::Image) {
       UIImageView* image = [[UIImageView alloc] init];
       image.clipsToBounds = YES;
@@ -353,16 +432,24 @@ namespace ladybyte::ui::portable_detail {
       place(v, std::stoi(data), static_cast<NSUInteger>(number));
       return;
     }
-    if (op == "id") v.content.accessibilityIdentifier = stringValue(data);
+    if (op == "id") accessibilityView(v).accessibilityIdentifier = stringValue(data);
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op == "text") {
       if (v.type == Type::Label) ((UILabel*)v.content).text = stringValue(data);
-      else if (v.type == Type::Button) {
-        UIButton* button = (UIButton*)v.content;
+      else if (v.type == Type::Switch) {
+        v.text = data;
+        v.switchLabel.text = stringValue(data);
+        v.switchLabel.hidden = data.empty();
+        updateAccessibility(v);
+      } else if (v.type == Type::Button || isToggleButton(v.type)) {
+        UIButton* button = (UIButton*)v.control;
         UIButtonConfiguration* configuration = button.configuration;
         configuration.title = stringValue(data);
         button.configuration = configuration;
       }
+    } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
+      v.checked = number != 0;
+      updateToggle(v);
     } else if (op == "visible") { v.visible = number != 0; v.container.hidden = !v.visible; }
     else if (op == "enabled") {
       if (v.enabled != (number != 0)) { v.enabled = number != 0; updateEnabled(); }
@@ -385,14 +472,14 @@ namespace ladybyte::ui::portable_detail {
         default: throw std::invalid_argument("Invalid image fit");
       }
       v.content.contentMode = mode;
-    } else if (op == "orientation" && v.type == Type::Panel) {
+    } else if (op == "orientation" && isPanel(v.type)) {
       auto orientation = static_cast<Orientation>(static_cast<int>(number));
       if (orientation == v.orientation) return;
       v.orientation = orientation;
       ((UIStackView*)v.content).axis = v.orientation == Orientation::Vertical
         ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       for (auto& [childId, child] : views) if (child->parent == id) layout(*child);
-    } else if (op == "spacing" && v.type == Type::Panel) ((UIStackView*)v.content).spacing = dimension(number);
+    } else if (op == "spacing" && isPanel(v.type)) ((UIStackView*)v.content).spacing = dimension(number);
     else {
       const auto before = v.box;
       if (op == "expand") v.box.expand = number != 0;

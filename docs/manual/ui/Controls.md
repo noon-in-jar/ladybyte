@@ -20,11 +20,11 @@ auto connection = slider.events.subscribe<ui::ValueChanged>(
 ## Widget reference and platform availability
 
 Each widget page includes an imperative example and declarative syntax.
-Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. UIKit means the iOS adapter. Availability does not imply all target operating systems have been validated; the initial UIKit subset still needs Xcode and device verification.
+Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. UIKit means the iOS adapter. Availability does not imply all target operating systems have been validated; the UIKit subset still needs Xcode and device verification.
 
 | Widget | Native | Web | UIKit (iOS) |
 | --- | --- | --- | --- |
-| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes | Not yet |
+| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes | Yes |
 | [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes | Not yet |
 | [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet | Not yet |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes | Not yet |
@@ -36,7 +36,7 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | Widget | Native | Web | UIKit (iOS) |
 | --- | --- | --- | --- |
 | [Panel](Panel.md) | Yes | Yes | Yes |
-| [Toolbar](Toolbar.md) | Yes | Yes | Not yet |
+| [Toolbar](Toolbar.md) | Yes | Yes | Yes |
 | [Label](Label.md), [Button](Button.md) | Yes | Yes | Yes |
 | [Element](Element.md) | Yes | Imperative base only; no generic declarative factory | Imperative base only |
 | [Image](Image.md) | Yes | Yes; shared URI, alt and fit | Yes |
@@ -67,6 +67,8 @@ Imperative snippets assume `#include <ladybyte/ui.h>` and
   names are exclusive, including the default empty name. Set the group
   with `setGroup` before checking. Choosing one silently clears its peers.
   Only the newly selected button emits the change. A group can start empty.
+  UIKit uses native button and switch activation; hardware keyboard and
+  VoiceOver behavior still need device verification.
 - [ComboBox](api:ui::ComboBox) and [Select](api:ui::Select) are single-choice
   dropdowns. Both own their labels and expose the same API. Set them with
   `setItems({"Mic", "Line"})`. The initial `selectedIndex()` is -1.

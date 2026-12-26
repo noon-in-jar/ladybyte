@@ -1,7 +1,7 @@
 # RadioButton
 
 [RadioButton](api:ui::RadioButton) selects at most one item among direct
-siblings in the same group. Available in native and Web UI.
+siblings in the same group. Available in SDL native, Web and UIKit UI.
 
 ## Imperative C++
 
@@ -42,3 +42,5 @@ Web uses a keyboard-activatable button with radio role and aria-checked.
 The C++ model, not an HTML form name, enforces sibling-local grouping.
 Tab, Enter and Space work; full spatial radio-group navigation and
 Ladybyte FocusScope are not implemented on Web.
+
+UIKit projects a UIButton with circle/filled-circle system symbols and selected accessibility state. Group membership stays in C++, not in UIKit; only direct logical siblings are excluded, including children of a Toolbar. UIKit CSS, hardware keyboard traversal and device/VoiceOver verification remain pending.

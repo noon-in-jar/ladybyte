@@ -20,9 +20,11 @@ def exercise(cli, root):
     run("add", "--platform", "ios")
     # Compile a keyed, reactive LBX tree and the same imperative widgets.
     fixtures = Path(__file__).resolve().parents[1] / "modules/ui/tests"
-    shutil.copyfile(fixtures / "basic_form.lbxh", root / "ui/basic_form.lbxh")
+    for fixture in ("basic_form.lbxh", "toggle_form.lbxh"):
+        shutil.copyfile(fixtures / fixture, root / "ui" / fixture)
     (root / "ui/App.lbx").write_text('''#include "application.h"
 #include "basic_form.lbxh"
+#include "toggle_form.lbxh"
 #include <ladybyte/ui.h>
 #include <cstdlib>
 
@@ -32,11 +34,17 @@ namespace project_NativeProbe {
       using namespace ladybyte::ui;
       auto& panel = context.createElement<Panel>(Orientation::Horizontal, 8);
       panel.createElement<Label>("Ready");
-      panel.createElement<Button>("Play");
+      auto& bar = panel.createElement<Toolbar>();
+      bar.createElement<Button>("Play");
+      bar.createElement<CheckBox>("Remember", true);
+      bar.createElement<RadioButton>("Left", true);
+      bar.createElement<RadioButton>("Right");
+      bar.createElement<Switch>("Power", true);
       panel.createElement<Image>().setSource("app://images/background.png");
     } else {
       using namespace ladybyte::ui::declarative;
-      setContent(context, <Panel><Component<BasicForm> />
+      setContent(context, <Panel><Toolbar><Button>Play</Button><CheckBox>Remember</CheckBox></Toolbar>
+        <Component<BasicForm> /><Component<ToggleForm> />
         <Image source="app://images/background.png" alt="Cover" /></Panel>);
     }
   }
@@ -78,6 +86,7 @@ namespace project_NativeProbe {
     manifest.write_text(manifest.read_text().replace('entry = "ui/App.lbx"\n', ''), encoding="utf-8")
     (root / "ui/App.lbx").unlink()
     (root / "ui/basic_form.lbxh").unlink()
+    (root / "ui/toggle_form.lbxh").unlink()
     (root / "ui/components/Badge.lbxh").unlink()
     (root / "ui/imperative.cpp").write_text('''#include "application.h"
 #include <ladybyte/ui.h>
@@ -85,7 +94,14 @@ namespace project_NativeProbe {
   void mountApplication(ladybyte::ui::Context& context) {
     using namespace ladybyte::ui;
     auto& panel = context.createElement<Panel>(Orientation::Vertical, 8);
-    panel.createElement<Button>("Pure C++");
+    auto& bar = panel.createElement<Toolbar>();
+    bar.createElement<Button>("Pure C++");
+    bar.createElement<CheckBox>("Remember");
+    auto& left = bar.createElement<RadioButton>("Left", true);
+    auto& right = bar.createElement<RadioButton>("Right");
+    left.setGroup("channel");
+    right.setGroup("channel");
+    bar.createElement<Switch>("Power", true);
     panel.createElement<Image>().setSource("builtin://icons/mark.png");
   }
 }

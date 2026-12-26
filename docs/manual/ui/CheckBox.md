@@ -1,7 +1,7 @@
 # CheckBox
 
 [CheckBox](api:ui::CheckBox) is an independent binary choice with an
-optional caption. Available in both native and Web UI.
+optional caption. Available in SDL native, Web and UIKit UI.
 
 ## Imperative C++
 
@@ -37,3 +37,5 @@ exclusive selection.
 
 Web uses a keyboard-activatable button with checkbox role and aria-checked.
 The shared model owns the value; a programmatic update never emits CheckedChanged.
+
+UIKit projects a UIButton caption and square/checkmark system symbols, with the selected accessibility trait reflecting checked state. Touch activation uses the same model and event. UIKit CSS, hardware keyboard traversal and device/VoiceOver verification remain pending.
