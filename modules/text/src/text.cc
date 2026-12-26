@@ -12,8 +12,41 @@
 
 #include "font_face.h"
 
+#ifdef __ANDROID__
+#include <fontconfig/fontconfig.h>
+#include <pango/pangofc-fontmap.h>
+#endif
+
 namespace ladybyte::text {
-#ifdef __APPLE__
+#ifdef __ANDROID__
+  namespace {
+    PangoFontMap* createFontMap() {
+      // Android has system fonts but no desktop /etc/fonts configuration.
+      // Set up a private font map so host build paths and environment variables
+      // cannot determine the fonts of an APK.
+      std::unique_ptr<FcConfig, decltype(&FcConfigDestroy)> config(FcConfigCreate(), FcConfigDestroy);
+      constexpr auto xml = R"(<?xml version="1.0"?>
+<fontconfig>
+  <dir>/system/fonts</dir>
+  <dir>/product/fonts</dir>
+  <alias><family>sans-serif</family><prefer><family>Roboto</family><family>Noto Sans</family></prefer></alias>
+  <alias><family>serif</family><prefer><family>Noto Serif</family></prefer></alias>
+  <alias><family>monospace</family><prefer><family>Roboto Mono</family><family>Droid Sans Mono</family></prefer></alias>
+</fontconfig>)";
+      if (!config || !FcConfigParseAndLoadFromMemory(config.get(),
+            reinterpret_cast<const FcChar8*>(xml), FcTrue)
+          || !FcConfigBuildFonts(config.get())) {
+        throw std::runtime_error("Unable to initialize Android system fonts");
+      }
+      auto* map = pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT);
+      if (!map) {
+        throw std::runtime_error("Android requires PangoCairo's Fontconfig backend");
+      }
+      pango_fc_font_map_set_config(PANGO_FC_FONT_MAP(map), config.get());
+      return map;
+    }
+  }  // namespace
+#elif defined(__APPLE__)
   namespace {
     PangoFontMap* createFontMap() {
       // CoreText font maps do not implement pango_font_map_add_font_file().
@@ -133,7 +166,7 @@ namespace ladybyte::text {
   }
 
   struct TextLayoutEngine::Fonts {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
       PangoFontMap* map = createFontMap();
 #else
       PangoFontMap* map = pango_cairo_font_map_new();

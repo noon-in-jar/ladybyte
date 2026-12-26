@@ -10,7 +10,7 @@ if(NOT TARGET SDL3::SDL3)
     include(FetchContent)
 
     # Platform and graphics must share SDL's window registry across library boundaries.
-    if(BUILD_SHARED_LIBS OR LADYBYTE_PLATFORM_BUILD_SHARED)
+    if(ANDROID OR BUILD_SHARED_LIBS OR LADYBYTE_PLATFORM_BUILD_SHARED)
         set(SDL_SHARED ON CACHE BOOL "" FORCE)
         set(SDL_STATIC OFF CACHE BOOL "" FORCE)
     else()

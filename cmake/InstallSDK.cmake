@@ -94,3 +94,18 @@ install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/ladybyte" DESTINATION "${CMAKE_INS
 if(WIN32)
     install(FILES tools/ladybyte.cmd DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
+
+# Android cross-compiles the ordinary native modules from this source payload
+# with the NDK. Desktop archives cannot be reused for a different ABI.
+set(android_source "${sdk}/android-source")
+install(FILES CMakeLists.txt LICENSE DESTINATION "${android_source}" COMPONENT LadybyteAndroidSource)
+install(DIRECTORY cmake DESTINATION "${android_source}" COMPONENT LadybyteAndroidSource
+    PATTERN tests EXCLUDE)
+foreach(module core resources animation css platform text graphics ui application assets)
+    install(DIRECTORY "modules/${module}" DESTINATION "${android_source}/modules"
+        COMPONENT LadybyteAndroidSource PATTERN tests EXCLUDE PATTERN examples EXCLUDE)
+endforeach()
+install(FILES tools/ladybyte tools/localization.py tools/catalog.po
+    DESTINATION "${android_source}/tools" COMPONENT LadybyteAndroidSource)
+install(FILES tools/android.py tools/android_deps.py DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
+install(DIRECTORY tools/android_text DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)

@@ -1,0 +1,288 @@
+"""Build the shared native UI with the Android NDK, then package it with Gradle."""
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import tempfile
+import zipfile
+
+ABIS = ("armeabi-v7a", "arm64-v8a", "x86_64")
+ELF = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86_64": (2, 62)}
+LIBRARIES = ("libmain.so", "libSDL3.so", "libc++_shared.so")
+SDL_TAG = "release-3.2.0"
+MIN_API = 28
+
+
+def selected_abis(values):
+    result = values or list(ABIS)
+    if len(set(result)) != len(result) or any(x not in ABIS for x in result):
+        raise ValueError(f"Choose unique Android ABIs: {', '.join(ABIS)}")
+    return result
+
+
+def verify_elf(data, abi, name):
+    if (len(data) < 20 or data[:4] != b"\x7fELF" or data[5] != 1
+            or struct.unpack_from("<H", data, 16)[0] != 3
+            or (data[4], struct.unpack_from("<H", data, 18)[0]) != ELF[abi]):
+        raise ValueError(f"{name} is not an Android {abi} ELF library")
+
+
+def verify_load_alignment(data, abi, name):
+    verify_elf(data, abi, name)
+    # Android 15 devices with 16 KiB pages require aligned 64-bit load segments.
+    if ELF[abi][0] != 2:
+        return
+    if len(data) < 64:
+        raise ValueError(f"{name} has a truncated ELF header")
+    offset = struct.unpack_from("<Q", data, 32)[0]
+    size, count = struct.unpack_from("<HH", data, 54)
+    if size < 56 or not count or offset + size * count > len(data):
+        raise ValueError(f"{name} has an invalid ELF program header table")
+    loads = 0
+    for i in range(count):
+        pos = offset + size * i
+        if struct.unpack_from("<I", data, pos)[0] == 1:  # PT_LOAD
+            loads += 1
+            if struct.unpack_from("<Q", data, pos + 48)[0] < 16384:
+                raise ValueError(f"{name} has a load segment below 16 KiB alignment")
+    if not loads:
+        raise ValueError(f"{name} has no ELF load segments")
+
+
+def verify_apk(apk, abis):
+    with zipfile.ZipFile(apk) as archive:
+        paths = set(archive.namelist())
+        if "AndroidManifest.xml" not in paths or "assets/resources/resources.lbc" not in paths:
+            raise ValueError("APK is missing its manifest or resource catalog")
+        expected = {f"lib/{abi}/{name}" for abi in abis for name in LIBRARIES}
+        actual = {name for name in paths if name.startswith("lib/") and name.endswith(".so")}
+        if actual != expected:
+            raise ValueError(f"Unexpected APK native libraries: missing {expected - actual}, extra {actual - expected}")
+        for abi in abis:
+            for name in LIBRARIES:
+                entry = f"lib/{abi}/{name}"
+                verify_load_alignment(archive.read(entry), abi, entry)
+
+
+def checked_tool(name, override, sdk):
+    path = os.getenv(override)
+    if not path and sdk:
+        candidate = sdk.parents[2] / "bin" / (name + (".exe" if os.name == "nt" else ""))
+        if candidate.is_file():
+            path = str(candidate)
+    path = path or shutil.which(name)
+    if not path or not Path(path).is_file():
+        raise ValueError(f"Set {override} to the native {name} executable")
+    return Path(path).resolve()
+
+
+def toolchain():
+    sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
+    if not sdk or not (Path(sdk) / "platforms/android-35/android.jar").is_file():
+        raise ValueError("Set ANDROID_HOME to an Android SDK with API 35")
+    sdk = Path(sdk).resolve()
+    ndk = os.getenv("ANDROID_NDK_HOME")
+    if ndk:
+        ndk = Path(ndk).resolve()
+    else:
+        candidates = [p for p in (sdk / "ndk").glob("*")
+                      if (p / "build/cmake/android.toolchain.cmake").is_file()
+                      and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", p.name)]
+        ndk = max(candidates, key=lambda p: tuple(map(int, p.name.split("."))), default=None)
+    if not ndk or not (ndk / "build/cmake/android.toolchain.cmake").is_file():
+        raise ValueError("Install an Android NDK or set ANDROID_NDK_HOME")
+    props = ndk / "source.properties"
+    revision = re.search(r"^Pkg.Revision\s*=\s*(\d+)", props.read_text(), re.M) if props.is_file() else None
+    if not revision or int(revision.group(1)) < 30:
+        raise ValueError("Ladybyte Android requires NDK r30 or newer for its C++23 standard library")
+    return sdk, ndk
+
+
+def sdl_source(build):
+    explicit = os.getenv("LADYBYTE_ANDROID_SDL_SOURCE")
+    source = Path(explicit).resolve() if explicit else build / "SDL3"
+    if not source.exists() and not explicit:
+        source.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "--depth", "1", "--branch", SDL_TAG,
+                        "https://github.com/libsdl-org/SDL.git", source], check=True)
+    header = source / "include/SDL3/SDL_version.h"
+    java = source / "android-project/app/src/main/java/org/libsdl/app/SDLActivity.java"
+    if not header.is_file() or not java.is_file():
+        raise ValueError("Set LADYBYTE_ANDROID_SDL_SOURCE to the SDL 3.2.0 source checkout")
+    text = header.read_text()
+    for part, value in (("MAJOR", 3), ("MINOR", 2), ("MICRO", 0)):
+        if not re.search(rf"^#define SDL_{part}_VERSION\s+{value}\s*$", text, re.M):
+            raise ValueError("Android SDL Java and C++ sources must both be release-3.2.0")
+    return source
+
+
+def lbx_functions(compiler):
+    source = os.getenv("LADYBYTE_LBX_SOURCE_DIR")
+    candidates = [compiler.parent.parent / "lib/cmake/LBX/LBXFunctions.cmake",
+                  compiler.parent.parent / "lib64/cmake/LBX/LBXFunctions.cmake"]
+    if source:
+        candidates.insert(0, Path(source) / "cmake/LBXFunctions.cmake")
+    helper = next((p for p in candidates if p.is_file()), None)
+    if not helper:
+        raise ValueError("Install host LBX or set LADYBYTE_LBX_SOURCE_DIR (LBXFunctions.cmake missing)")
+    return helper.resolve()
+
+
+def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
+    abis = selected_abis(abis)
+    if project.kind != "application" or project.features:
+        raise ValueError("Android currently requires an application without native i18n/l10n")
+    identifier = project.project.get("id", "")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+", identifier):
+        raise ValueError("Android requires a reverse-DNS application ID")
+    version = project.project.get("version", "1.0.0")
+    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}(?:[-+][A-Za-z0-9.-]+)?", version):
+        raise ValueError("Android requires a numeric x.y.z version")
+    if command == "run" and config == "Release":
+        raise ValueError("Run Debug (automatically signed); sign release APKs separately")
+
+    def native_dir(abi):
+        return safe_path(project.root, build / abi)
+
+    for abi in abis:
+        cache = safe_path(project.root, native_dir(abi) / "CMakeCache.txt")
+        if cache.exists() and f"CMAKE_HOME_DIRECTORY:INTERNAL={project.root.as_posix()}" not in cache.read_text().splitlines():
+            raise ValueError("Refusing to use an unrelated Android build")
+    if command == "clean":
+        for abi in abis:
+            if (native_dir(abi) / "CMakeCache.txt").is_file():
+                subprocess.run(["cmake", "--build", native_dir(abi), "--target", "clean"], check=True)
+        safe_path(project.root, build / (project.target + ".apk")).unlink(missing_ok=True)
+        return
+
+    android_sdk, ndk = toolchain()
+    gradle = shutil.which("gradle")
+    if command != "configure":
+        if not gradle:
+            raise ValueError("Install Gradle 8.9 to package the Android application")
+        java_home = os.getenv("JAVA_HOME")
+        javac = Path(java_home) / "bin" / ("javac.exe" if os.name == "nt" else "javac") if java_home else None
+        if not shutil.which("javac") and not (javac and javac.is_file()):
+            raise ValueError("Install JDK 17+ and set JAVA_HOME or put javac on PATH")
+        if not (android_sdk / "build-tools/35.0.0" / "source.properties").is_file():
+            raise ValueError("Install Android SDK build-tools 35.0.0")
+    compiler = checked_tool("lbxc", "LBX_HOST_COMPILER", sdk)
+    packer = checked_tool("lbpack", "LADYBYTE_HOST_LBPACK", sdk)
+    helper = lbx_functions(compiler)
+    deps = os.getenv("LADYBYTE_ANDROID_DEPS_ROOT")
+    if deps:
+        deps = Path(deps).resolve()
+    else:
+        from android_deps import source_dependencies
+        base = safe_path(project.root, build.parent / "dependencies")
+        deps = source_dependencies(base, ndk, abis, MIN_API)
+    for abi in abis:
+        if not (deps / abi / "lib/pkgconfig/pangocairo.pc").is_file():
+            raise ValueError(f"Missing target text stack: {deps / abi}")
+    source = Path(os.getenv("LADYBYTE_SOURCE_DIR") or
+                  (sdk / "android-source" if sdk else Path(__file__).resolve().parent.parent)).resolve()
+    if not (source / "cmake/AndroidDependencies.cmake").is_file():
+        raise ValueError("Install the Ladybyte Android source SDK or set LADYBYTE_SOURCE_DIR")
+    if "LADYBYTE_ANDROID_SDL_SOURCE" not in os.environ:
+        safe_path(project.root, build.parent / "SDL3")
+    sdl = sdl_source(build.parent)
+    pkgconfig = shutil.which("pkg-config") or shutil.which("pkgconf")
+    if not pkgconfig:
+        raise ValueError("Install host pkg-config or pkgconf")
+    for abi in abis:
+        native = native_dir(abi)
+        subprocess.run(["cmake", "-S", project.root, "-B", native, "-G", "Ninja",
+                        f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
+                        f"-DANDROID_ABI={abi}", f"-DANDROID_PLATFORM=android-{MIN_API}",
+                        "-DANDROID_STL=c++_shared", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                        f"-DCMAKE_BUILD_TYPE={config}", f"-DLADYBYTE_SOURCE_DIR={source}",
+                        f"-DLADYBYTE_MANIFEST={manifest.resolve()}", f"-DLBX_HOST_COMPILER={compiler}",
+                        f"-DLADYBYTE_HOST_LBPACK={packer}", f"-DLADYBYTE_LBX_FUNCTIONS={helper}",
+                        f"-DLADYBYTE_ANDROID_DEPS_ROOT={deps}", f"-DLADYBYTE_ANDROID_SDL_SOURCE={sdl}",
+                        f"-DPKG_CONFIG_EXECUTABLE={pkgconfig}"],
+                       check=True)
+    if command == "configure":
+        print(build)
+        return
+    template = Path(__file__).resolve().parent / "platforms/android"
+    build.mkdir(parents=True, exist_ok=True)
+    # The packaging project is generated in the build tree. Never overwrite
+    # user source files or an existing Android Studio project.
+    with tempfile.TemporaryDirectory(prefix="package-", dir=build) as temp:
+        stage = Path(temp)
+        previous_resources = None
+        for abi in abis:
+            native = native_dir(abi)
+            subprocess.run(["cmake", "--build", native, "--target", project.target], check=True)
+            subprocess.run(["cmake", "--install", native, "--prefix", stage,
+                            "--component", "LadybyteAndroid"], check=True)
+            for name in LIBRARIES:
+                library = stage / "lib" / abi / name
+                if not library.is_file():
+                    raise ValueError(f"Missing native dependency: {library}")
+                verify_load_alignment(library.read_bytes(), abi, str(library))
+            # The three native objects embed the same catalog; external packages
+            # must be identical across the ABI builds as well.
+            resources = stage / "bin/resources"
+            current = {}
+            for file in resources.rglob("*"):
+                if file.is_file():
+                    with file.open("rb") as f:
+                        current[file.relative_to(resources)] = hashlib.file_digest(f, "sha256").hexdigest()
+            if previous_resources is not None and current != previous_resources:
+                raise ValueError("Resources changed during the multi-ABI build; rebuild the app")
+            previous_resources = current
+        notices = stage / "bin/licenses"
+        notices.mkdir(parents=True, exist_ok=True)
+        for label, directory in (("Ladybyte", source), ("SDL3", sdl)):
+            for name in ("LICENSE", "LICENSE.txt", "COPYING"):
+                file = directory / name
+                if file.is_file():
+                    shutil.copyfile(file, notices / (label + "-" + name))
+        # Include the upstream notices from automatically built source trees.
+        for directory in sorted((deps / "source/subprojects").glob("*")):
+            if not directory.is_dir() or directory.name == "packagecache":
+                continue
+            for file in directory.iterdir():
+                if file.is_file() and file.name.upper().startswith(("COPYING", "LICENSE", "NOTICE")):
+                    dest = notices / directory.name
+                    dest.mkdir(exist_ok=True)
+                    shutil.copyfile(file, dest / file.name)
+        external_notices = deps / abis[0] / "share/licenses"
+        if external_notices.is_dir():
+            shutil.copytree(external_notices, notices / "external")
+        for name in ("settings.gradle.kts", "build.gradle.kts", "src/main/AndroidManifest.xml"):
+            path = stage / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text((template / name).read_text().replace("@ID@", identifier)
+                            .replace("@NAME@", project.target).replace("@VERSION@", version), encoding="utf-8")
+        env = dict(os.environ, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
+        subprocess.run([gradle, "--project-dir", stage, f"-PsdlSource={sdl}",
+                        f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config], env=env, check=True)
+        paths = list((stage / "build/outputs/apk" / config.lower()).glob("*.apk"))
+        if len(paths) != 1:
+            raise ValueError("Expected one APK from Gradle")
+        verify_apk(paths[0], abis)
+        zipalign = android_sdk / "build-tools/35.0.0" / ("zipalign.exe" if os.name == "nt" else "zipalign")
+        if not zipalign.is_file():
+            raise ValueError("Install Android SDK build-tools 35.0.0")
+        subprocess.run([zipalign, "-c", "-P", "16", "4", paths[0]], check=True)
+        output = safe_path(project.root, build / (project.target + ".apk"))
+        shutil.copyfile(paths[0], output)
+    if command == "package":
+        dest = safe_path(project.root, project.root / "dist/android" / config / output.name)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(output, dest)
+        print(dest, "(unsigned)" if config == "Release" else "(debug signed)")
+    elif command == "run":
+        adb = android_sdk / "platform-tools" / ("adb.exe" if os.name == "nt" else "adb")
+        if not adb.is_file():
+            raise ValueError("Install Android SDK platform-tools and connect one device or emulator")
+        subprocess.run([adb, "install", "-r", output], check=True)
+        subprocess.run([adb, "shell", "am", "start", "-n", identifier + "/org.libsdl.app.SDLActivity"],
+                       check=True)
+    else:
+        print(output, "(unsigned)" if config == "Release" else "(debug signed)")

@@ -147,8 +147,9 @@ namespace ladybyte::resources {
           check(bundle.embedded.contains(name), "Missing embedded package: " + name);
           provider = std::make_shared<PackageMount>(bundle.embedded.at(name));
         } else {
-          DirectoryMount directory(base);
-          auto stream = directory.open(p.file);
+          auto supplied = bundle.external.find(name);
+          auto stream = supplied != bundle.external.end()
+            ? supplied->second : DirectoryMount(base).open(p.file);
           if (!stream && p.optional) {
             return;
           }

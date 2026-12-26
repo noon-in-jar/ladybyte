@@ -355,3 +355,22 @@ TEST_CASE("Soft limits release unreferenced decoded objects outside the cache lo
   manager.trim();
   CHECK(destroyed == 1);
 }
+
+TEST_CASE("Platform-supplied external archive uses the ordinary package manager") {
+  Temp temp;
+  MemoryMount source;
+  source.write("image", view("from APK"));
+  auto data = std::make_shared<Bytes>(pack({{"image", {source.open("image")}}}));
+  Bundle bundle;
+  Package package;
+  package.file = "assets.lbp";
+  package.policy = "startup";
+  package.entries.emplace("image", Policy{});
+  bundle.catalog.packages.emplace("assets", package);
+  bundle.external.emplace("assets", memory(data));
+
+  ResourceManager manager;
+  manager.initialize(std::move(bundle), temp.path);
+  CHECK(manager.vfs.readText("app://image") == "from APK");
+  CHECK_FALSE(fs::exists(temp.path / "assets.lbp"));
+}

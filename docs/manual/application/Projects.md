@@ -247,13 +247,97 @@ all targets is valid. Add a target before building again.
 | --- | --- |
 | windows, mac, linux | Matching host, installed native SDK and Ninja. Shared SDL startup. No foreign desktop compilation. |
 | web | Any desktop host with native lbxc and Emscripten. Recompile portable Web sources for Wasm. No native libraries or native localization. |
-| android | Scaffold only. Gradle project, manifest and NDK CMake entry under platforms/android. Missing SDLActivity/JNI lifecycle, ABI-specific engine libraries and APK asset access. |
+| android | Shared native SDL UI. The CLI cross-compiles with NDK r30+ and packages a Gradle APK. Android API 28+, ARMv7, ARMv8 and x86-64. Device behavior still needs validation. |
 | ios | Native UIKit starter applications on macOS with Xcode. Simulator by default, unsigned device builds with `--device`. |
 
-Adding a target needs no target SDK. The Android scaffold uses Android SDK
-35 (ANDROID_HOME), an installed NDK, JDK 17 and Gradle with AGP 8.7.3.
-Gradle properties `-Pabi=arm64-v8a -PminApi=26` select its defaults.
-See [Android external native builds](https://developer.android.com/studio/projects/gradle-external-native-builds).
+Adding a target does not require the target SDK until configure/build.
+
+### Native Android applications
+
+Android uses the same native Ladybyte widgets, context, events, focus, CSS,
+Cairo drawing and LBX translation as the desktop targets. SDLActivity runs
+the generated application's `SDL_main`; Java is only the SDL Android host.
+The application does not need a separate UIKit/DOM-style Android widget API.
+
+Install the Ladybyte host SDK with LBX and lbpack (or build both native host
+tools separately). Android uses a distinct cross-compiled SDK source payload
+installed alongside the desktop archives, not the desktop archives themselves.
+
+Install:
+
+- Android SDK API 35, build-tools 35.0.0, and platform-tools for device deployment.
+- NDK r30 (or newer), CMake 4.0+, Ninja, Python 3.11+, JDK 17+ and Gradle 8.9.
+- Meson, pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
+  build-time generators. Initialize the host compiler environment first.
+
+Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) and, if needed, `ANDROID_NDK_HOME`.
+The CLI uses `LBX_HOST_COMPILER` and `LADYBYTE_HOST_LBPACK` if explicitly
+provided; otherwise it finds the host SDK tools or searches PATH.
+Set `LADYBYTE_LBX_SOURCE_DIR` when using a source-tree lbxc without installed
+LBX CMake helpers. On a source checkout set `LADYBYTE_SOURCE_DIR` to its root.
+
+```sh
+ladybyte create AndroidProbe
+cd AndroidProbe
+ladybyte add --platform android
+ladybyte check --platform android
+ladybyte run --platform android
+ladybyte package --platform android --config Release
+```
+
+All three ABIs are built by default: `armeabi-v7a`, `arm64-v8a`, and
+`x86_64`. To develop or test one ABI, pass `--abi arm64-v8a`; repeat
+`--abi` to select more than one. NDK CMake trees and compile commands are
+separate under `build/android/<config>/<abi>`. Gradle packages the staged
+native targets and the Java sources of the same SDL 3.2.0 checkout. The
+default minimum is Android API 28 (Android 9), because the text stack uses
+Android's built-in iconv. The compile and target SDK remain API 35.
+
+The initial build compiles the target Pango/Cairo, GLib, HarfBuzz, Fontconfig,
+FreeType and their transitive libraries from pinned, checksummed Meson wraps
+under `build/android/dependencies`, with separate prefixes per ABI.
+It also builds SDL, libuv and Zstandard from source; host tools are not
+cross-compiled. The Meson recipe requires a development machine with native
+C/C++ build tools and gperf for code generators, even though its libraries use
+the NDK. Override with `LADYBYTE_ANDROID_DEPS_ROOT` only if you have already
+source-built all selected ABI prefixes, containing PIC static libraries and
+`<abi>/lib/pkgconfig/pangocairo.pc` (Pango 1.56+), pangoft2, harfbuzz,
+fontconfig and freetype2 metadata. Do not mix host libraries or API levels.
+`LADYBYTE_ANDROID_SDL_SOURCE` may point to a local SDL release-3.2.0 source
+checkout. `LADYBYTE_ANDROID_JOBS` controls parallel text dependency builds.
+
+Resources use the same `app://` and `builtin://` APIs. Non-embedded archives
+are packaged under APK assets/resources and mounted as seekable streams, with
+no full extraction required. The native font map reads Android system fonts
+and supports the existing packaged-font registration. Loose-resource hot
+reload is disabled for APK builds.
+
+The CLI stages packaging from the SDK templates in its own build directory;
+project platform scaffolds are preserved but custom Gradle or manifest edits
+are not yet consumed by the CLI. For applications generated before Android support,
+update their root CMakeLists.txt to create a shared library for Android and
+select the native source SDK, and update the SDL entry point to include
+SDL_main.h on Android and call `assets::applicationResourceDirectory(bundle)`
+as in the current [project template](https://github.com/noon-in-jar/ladybyte/tree/main/tools/project).
+An existing project that uses the old desktop-only bootstrap must migrate
+those files before building for Android.
+
+Debug APKs are signed by Gradle; `run` installs on one connected device or
+emulator. Release APKs are unsigned and must be signed separately. APKs are
+under `build/android/<config>` or `dist/android/<config>` after package.
+Native localization, signed release distribution, multi-window desktop
+behavior, mobile safe-area and lifecycle/input edge cases, and Android
+accessibility traversal need further work. Cross-compilation and APK checks
+are not substitutes for device tests. Review the licenses and redistribution
+requirements of the statically linked dependency stack before distribution.
+
+Run `python3 tools/test_android.py` for the host-side ABI and packaging
+regression checks. With an installed host SDK and all build prerequisites,
+`python3 tools/test_android_build.py /path/to/ladybyte` builds an APK
+containing the same imperative and LBX test forms used by desktop.
+
+See [SDL Android hosting](https://wiki.libsdl.org/SDL3/README-android) and
+[Android CMake toolchains](https://developer.android.com/ndk/guides/cmake).
 
 ### Native iOS starter applications
 

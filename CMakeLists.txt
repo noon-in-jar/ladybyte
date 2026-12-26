@@ -79,6 +79,14 @@ if(WIN32 AND MSVC AND CMAKE_HOST_WIN32 AND NOT CMAKE_CROSSCOMPILING)
     endif()
 endif()
 
+if(ANDROID)
+    include(cmake/AndroidDependencies.cmake)
+    ladybyte_android_dependencies()
+    if(LADYBYTE_BUILD_I18N OR LADYBYTE_BUILD_L10N OR LADYBYTE_BUILD_LBX)
+        message(FATAL_ERROR "Android currently builds the native UI without localization; use the installed host LBX compiler")
+    endif()
+endif()
+
 # --- Modules ---
 add_subdirectory(modules/core)
 add_subdirectory(modules/resources)
