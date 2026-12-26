@@ -44,16 +44,29 @@ try {
   function call(method, params = {}) {
     const id = ++serial;
     return new Promise((resolve,reject) => {
-      const timeout = setTimeout(() => reject(Error(method + " timed out")), 15000);
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(Error(method + " timed out"));
+      }, 15000);
+      function cleanup() {
+        clearTimeout(timeout);
+        socket.removeEventListener("message", receive);
+        socket.removeEventListener("close", closed);
+      }
+      function closed() {
+        cleanup();
+        if (method === "Browser.close") resolve();
+        else reject(Error(method + " disconnected"));
+      }
       function receive(e) {
         const msg = JSON.parse(e.data);
         if (msg.id !== id) return;
-        clearTimeout(timeout);
-        socket.removeEventListener("message", receive);
+        cleanup();
         if (msg.error) reject(Error(msg.error.message));
         else resolve(msg.result);
       }
       socket.addEventListener("message", receive);
+      socket.addEventListener("close", closed);
       socket.send(JSON.stringify({id,method,params}));
     });
   }
@@ -82,12 +95,53 @@ try {
   await evaluate("window.ladybyte.then(m => { window.mod=m; })");
   assert(requests.includes("app.wasm"));
   assert.equal(await evaluate("document.querySelector('#count')?.textContent"), "0");
-  if (process.argv.includes("starter")) {
+  if (process.argv.includes("imperative")) {
+    await exerciseImperative();
+  } else if (process.argv.includes("starter")) {
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.workspace')).padding"), "24px");
     await evaluate("document.querySelector('#increment').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
+  }
+  async function exerciseImperative() {
+    assert.equal(await evaluate("getComputedStyle(imperative).flexDirection"), "row");
+    assert.equal(await evaluate("getComputedStyle(imperative).gap"), "12px");
+    assert.equal(await evaluate("getComputedStyle(count).minWidth"), "32px");
+    assert.equal(await evaluate("mod._imperative_second_context_rejected()"), 1);
+    assert.equal(await evaluate("mod._imperative_declarative_rejected()"), 1);
+    await evaluate(`
+      window.original = increment; window.originalLabel = count;
+      window.dispatchFromDom = mod._lb_event;
+      mod._lb_event = (id, type, value) => {
+        if (!type) window.buttonId = id;
+        dispatchFromDom(id, type, value);
+      };
+      increment.focus();
+    `);
+    for (const type of ["keyDown", "keyUp"])
+      await call("Input.dispatchKeyEvent", {type, key:"Enter", code:"Enter", windowsVirtualKeyCode:13, text:type==="keyDown"?"\r":""});
+    assert.equal(await evaluate("count.textContent"), "1");
+    assert.equal(await evaluate("mod._imperative_guarded()"), 1);
+    assert.equal(await evaluate("count===originalLabel && original===increment"), true);
+    await evaluate("window.stale=buttonId; mod._imperative_enable(0); increment.click(); dispatchFromDom(stale,0,0)");
+    assert.equal(await evaluate("increment.disabled && count.textContent==='1'"), true);
+    await evaluate("mod._imperative_enable(1); mod._imperative_show(0); dispatchFromDom(stale,0,0)");
+    assert.equal(await evaluate("imperative.hidden && count.textContent==='1'"), true);
+    await evaluate("mod._imperative_show(1)");
+    assert.equal(await evaluate("mod._imperative_replace()"), 1);
+    assert.equal(await evaluate("!original.isConnected && original.onclick===null && count===originalLabel && imperative.firstElementChild===increment"), true);
+    await evaluate("original.click(); dispatchFromDom(stale,0,0); increment.click()");
+    assert.equal(await evaluate("count.textContent"), "2");
+    await evaluate("window.replaced=increment; window.staleReplacement=buttonId; mod._lb_clear()");
+    assert.equal(await evaluate("document.querySelector('main').children.length===0 && replaced.onclick===null"), true);
+    assert.equal(await evaluate("mod._imperative_context_destruction()"), 1);
+    assert.equal(await evaluate("document.querySelector('main').children.length"), 0);
+    await evaluate("mod._imperative_restart(); dispatchFromDom(staleReplacement,0,0); replaced.click()");
+    assert.equal(await evaluate("count.textContent"), "0");
+    await evaluate("increment.click()");
+    assert.equal(await evaluate("count.textContent"), "1");
+    assert.equal(await evaluate("!document.querySelector('[role=alert]')"), true);
   }
   async function exerciseExample() {
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.title')).fontSize"), "24px");

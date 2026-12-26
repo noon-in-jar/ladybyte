@@ -5,8 +5,8 @@ function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div"];
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
@@ -64,6 +64,17 @@ function bridge(root, status, bundle) {
     }
   }
 
+  function validateCss(text) {
+    if (/[^a-z0-9#.%:; ,()+/-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
+      throw Error("Use a stylesheet for complex CSS or assets");
+    for (const declaration of text.split(";")) {
+      if (!declaration.trim()) continue;
+      const colon = declaration.indexOf(":");
+      if (colon < 1 || !CSS.supports(declaration.slice(0,colon).trim(), declaration.slice(colon+1).trim()))
+        throw Error("Invalid inline CSS declaration: " + declaration);
+    }
+  }
+
   function apply(id, op, text, n) {
     const el = elements.get(id);
     switch (op) {
@@ -97,7 +108,17 @@ function bridge(root, status, bundle) {
         }
         break;
       }
-      case "text": if (el.textContent !== text) el.textContent = text; break;
+      case "text":
+        // Text on a container is independent of its element children.
+        if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar") {
+          const first = el.firstChild;
+          if (first?.nodeType === Node.TEXT_NODE) {
+            if (text) first.data = text; else first.remove();
+          } else if (text) {
+            el.insertBefore(document.createTextNode(text), first);
+          }
+        } else if (el.textContent !== text) el.textContent = text;
+        break;
       case "classes": if (el.className !== text) el.className = text; break;
       case "name": if (text) el.setAttribute("aria-label", text); else el.removeAttribute("aria-label"); break;
       case "id": if (text) el.id = text; else el.removeAttribute("id"); break;
@@ -121,15 +142,11 @@ function bridge(root, status, bundle) {
       case "marginTop": case "marginRight": case "marginBottom": case "marginLeft":
         if (Number.isFinite(n) && (n || op.startsWith("max"))) el.style[op] = n + "px";
         break;
+      case "orientation": el.style.setProperty("--lb-orientation", n === 0 ? "row" : "column"); break;
+      case "spacing": el.style.setProperty("--lb-spacing", n + "px"); break;
+      case "validateCss": validateCss(text); break;
       case "css":
-        if (/[^a-z0-9#.%:; ,()+/-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
-          throw Error("Use a stylesheet for complex CSS or assets");
-        for (const declaration of text.split(";")) {
-          if (!declaration.trim()) continue;
-          const colon = declaration.indexOf(":");
-          if (colon < 1 || !CSS.supports(declaration.slice(0,colon).trim(), declaration.slice(colon+1).trim()))
-            throw Error("Invalid inline CSS declaration: " + declaration);
-        }
+        validateCss(text);
         el.style.cssText = text;
         break;
       case "global": sheet([text], false); break;

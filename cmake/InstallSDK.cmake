@@ -39,7 +39,15 @@ install(DIRECTORY modules/web DESTINATION "${sdk}/modules"
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
 install(DIRECTORY modules/core DESTINATION "${sdk}/modules"
     PATTERN tests EXCLUDE)
+install(FILES modules/ui/include/ladybyte/ui.h
+    DESTINATION "${sdk}/modules/ui/include/ladybyte")
 install(FILES modules/ui/include/ladybyte/ui/contract.h
+    modules/ui/include/ladybyte/ui/imperative_contract.h
+    modules/ui/include/ladybyte/ui/element.h
+    modules/ui/include/ladybyte/ui/context.h
+    modules/ui/include/ladybyte/ui/panel.h
+    modules/ui/include/ladybyte/ui/label.h
+    modules/ui/include/ladybyte/ui/button.h
     modules/ui/include/ladybyte/ui/layout_types.h
     modules/ui/include/ladybyte/ui/widget_types.h
     modules/ui/include/ladybyte/ui/widget_events.h

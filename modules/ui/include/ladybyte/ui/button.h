@@ -1,9 +1,12 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/label.h>
 
 namespace ladybyte::ui {
   /// Interactive label activated by pointer release, Space or Enter.
-  class LB_UI_API Button final : public Label {
+  class LB_UI_API Button final : public Label, public detail::ButtonEvents {
     public:
       explicit Button(std::string text)
         : Label(std::move(text)) {
@@ -15,7 +18,6 @@ namespace ladybyte::ui {
       }
 
       bool onEvent(const Input&) override;
-      /// Publishes Clicked synchronously. Keep the connection alive.
-      core::EventDispatcher clicked;
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

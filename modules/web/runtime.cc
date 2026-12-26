@@ -1,10 +1,11 @@
 #include <ladybyte/ui/declarative.h>
+#include "bridge.h"
 
 #include <emscripten.h>
 #include <unordered_map>
 #include <unordered_set>
 
-namespace ladybyte::ui::declarative {
+namespace ladybyte::ui::web_detail {
   namespace {
     // Bridge v1. Strings are borrowed for one synchronous call.
     // clang-format off
@@ -21,12 +22,15 @@ namespace ladybyte::ui::declarative {
 
     // clang-format on
 
-    void apply(int id, const char* name, const std::string& data = {}, double number = 0) {
-      if (data.contains('\0') || !lb_dom_send(id, name, data.c_str(), number)) {
-        throw std::runtime_error(std::string("DOM operation failed: ") + name);
-      }
-    }
+  }
 
+  void apply(int id, const char* name, const std::string& data, double number) {
+    if (data.contains('\0') || !lb_dom_send(id, name, data.c_str(), number)) {
+      throw std::runtime_error(std::string("DOM operation failed: ") + name);
+    }
+  }
+
+  namespace {
     // clang-format off
     EM_JS(int, lb_interactive, (int id), {
       return Module.dom.interactive(id) ? 1 : 0;
@@ -42,13 +46,30 @@ namespace ladybyte::ui::declarative {
         case Type::Image: return 4;
         case Type::Slider: return 5;
         case Type::ProgressBar: return 6;
+        case Type::Element: return 7;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }
 
+    int serial = 0;
+  }
+  int createWidget(Type type) {
+    if (serial == INT_MAX) throw std::overflow_error("DOM handles exhausted");
+    const int id = ++serial;
+    apply(id, "create", {}, domKind(type));
+    return id;
+  }
+  void removeWidget(int id) noexcept {
+    lb_dom_send(id, "remove", "", 0);
+  }
+  bool interactive(int id) { return lb_interactive(id); }
+}
+
+namespace ladybyte::ui::declarative {
+  namespace {
+    using web_detail::apply;
     struct Node;
     std::unordered_map<int, Node*> live;
-    int serial = 0;
     bool busy = false;
 
     struct Node {
@@ -66,21 +87,20 @@ namespace ladybyte::ui::declarative {
             render = spec.instantiate();
             spec.instantiate = {};
           } else {
-            if (serial == INT_MAX) {
-              throw std::overflow_error("DOM handles exhausted");
+            if (!spec.kind) throw std::invalid_argument("Missing widget type");
+            id = web_detail::createWidget(*spec.kind);
+            try {
+              live.emplace(id, this);
+            } catch (...) {
+              web_detail::removeWidget(id);
+              throw;
             }
-            id = ++serial;
-            if (!spec.kind) {
-              throw std::invalid_argument("Missing widget type");
-            }
-            apply(id, "create", {}, domKind(*spec.kind));
-            live.emplace(id, this);
           }
         }
 
         ~Node() {
           if (id) {
-            lb_dom_send(id, "remove", "", 0);
+            web_detail::removeWidget(id);
             live.erase(id);
           }
         }
@@ -252,16 +272,19 @@ namespace ladybyte::ui::declarative {
         fn();
       } catch (const std::exception& e) {
         root.reset();
-        lb_dom_send(0, "error", e.what(), 0);
+        try { web_detail::clearImperativeRoot(); apply(0, "error", e.what()); } catch (...) {}
       } catch (...) {
         root.reset();
-        lb_dom_send(0, "error", "Unknown C++ failure", 0);
+        try { web_detail::clearImperativeRoot(); apply(0, "error", "Unknown C++ failure"); } catch (...) {}
       }
       busy = false;
     }
   }  // namespace
 
+  static bool hasRoot() { return bool(root); }
+
   void setContent(Description value) {
+    if (web_detail::hasImperativeRoot()) throw std::logic_error("The Web module already has an imperative root");
     guarded([&] {
       root.reset();
       apply(0, "reset");
@@ -273,6 +296,7 @@ namespace ladybyte::ui::declarative {
   }
 
   void unmount() {
+    if (web_detail::hasImperativeRoot()) throw std::logic_error("The Web module has an imperative root");
     guarded([] {
       root.reset();
       apply(0, "reset");
@@ -289,14 +313,19 @@ namespace ladybyte::ui::declarative {
     }
 
     EMSCRIPTEN_KEEPALIVE void lb_clear() {
+      if (web_detail::hasImperativeRoot()) {
+        guarded(web_detail::clearImperativeRoot);
+        return;
+      }
       unmount();
     }
 
     EMSCRIPTEN_KEEPALIVE void lb_event(int id, int event, double value) {
-      if (busy || !live.contains(id) || !lb_interactive(id)) {
+      if (busy || !web_detail::interactive(id)) {
         return;
       }
       guarded([&] {
+        if (web_detail::dispatchImperative(id, event) || !live.contains(id)) return;
         auto& d = live.at(id)->spec;
         if (event == 0 && d.click) {
           d.click();
@@ -316,3 +345,7 @@ namespace ladybyte::ui::declarative {
     }
   }
 }  // namespace ladybyte::ui::declarative
+
+namespace ladybyte::ui::web_detail {
+  bool hasDeclarativeRoot() { return declarative::hasRoot(); }
+}

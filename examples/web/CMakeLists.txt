@@ -24,6 +24,18 @@ if(LADYBYTE_WEB)
             find_program(NODE_FOR_TESTS node NO_CMAKE_FIND_ROOT_PATH REQUIRED)
             add_test(NAME web.browser COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
                 "${LADYBYTE_TEST_BROWSER}" "${CMAKE_CURRENT_BINARY_DIR}/site")
+            # Use the same imperative view fixture as the native UI suite.
+            set(imperative_site "${CMAKE_CURRENT_BINARY_DIR}/imperative-site")
+            file(MAKE_DIRECTORY "${imperative_site}")
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/index.html" "${imperative_site}/index.html" COPYONLY)
+            configure_file("${LADYBYTE_SOURCE_DIR}/modules/web/dom.js" "${imperative_site}/dom.js" COPYONLY)
+            file(GENERATE OUTPUT "${imperative_site}/resources.json" CONTENT "{\"global\":[],\"css\":{},\"scoped\":{},\"images\":{}}")
+            add_executable(ladybyte-web-imperative-test "${tests}/imperative_main.cc")
+            target_link_libraries(ladybyte-web-imperative-test PRIVATE ladybyte::ui)
+            set_target_properties(ladybyte-web-imperative-test PROPERTIES
+                OUTPUT_NAME app SUFFIX ".js" RUNTIME_OUTPUT_DIRECTORY "${imperative_site}")
+            add_test(NAME web.imperative COMMAND "${NODE_FOR_TESTS}" "${tests}/browser.mjs"
+                "${LADYBYTE_TEST_BROWSER}" "${imperative_site}" imperative)
         endif()
     endif()
 endif()

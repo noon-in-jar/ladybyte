@@ -1,4 +1,7 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <ladybyte/ui/button.h>
 #include <ladybyte/ui/canvas.h>
 #include <ladybyte/ui/check_box.h>
@@ -30,3 +33,5 @@
 
 /// Main-thread widget ownership, logical layout and input routing.
 namespace ladybyte::ui {}
+
+#endif  // LB_UI_WEB

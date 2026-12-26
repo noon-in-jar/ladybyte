@@ -137,6 +137,48 @@ is independent of id. Integer 1 and string "1" are the same native key.
 Unknown setters and native-only widgets fail C++ compilation. Use a
 supported component in place of ElementRef, Canvas or imperative OS UI.
 
+## Shared imperative UI
+
+The portable basic widget subset is also available without LBX, using
+`<ladybyte/ui.h>` and the existing `ladybyte::ui` CMake target on both
+backends. A view can accept its host's context and use the same C++ code:
+
+```cpp
+#include <ladybyte/ui.h>
+
+ladybyte::core::EventConnection createCounter(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui;
+    auto& panel = context.createElement<Panel>(Orientation::Horizontal, 12);
+    auto& label = panel.createElement<Label>("0");
+    auto& button = panel.createElement<Button>("Add one");
+    auto* labelPtr = &label;
+    auto count = 0;
+    return button.clicked.subscribe<Clicked>(
+        [labelPtr, count](const Clicked&) mutable {
+            labelPtr->setText(std::to_string(++count));
+        });
+}
+```
+
+The native host passes its window's Context. A Web host retains a
+`ui::Context` and the returned connection for the Wasm module's UI lifetime.
+Context owns one root; panels own children. Borrowed objects remain valid
+until destroyed, not after replacement; lifetime guards and typed click
+connections work on both targets. Remove or replace nodes after synchronous
+event dispatch returns. A Web module can mount one imperative or declarative
+root at a time; it rejects a second active Context. Host startup differs,
+but the view code above is shared.
+
+The current imperative subset is Element, Panel, Label and Button, with
+ID/text/classes, CSS declarations, box constraints, visibility, enabled
+state, panel orientation/nonnegative spacing, child insertion/removal/reorder,
+and Button::clicked. DOM modifications are synchronous. Native drawing,
+raw routed input, focus/scroll APIs, overlays and additional controls are
+not yet exposed by this common Web imperative implementation. Native-specific
+headers and methods remain available in native builds; no claim of complete
+UI parity is made. Declarative Web reconciliation continues to use its
+existing renderer until a separate migration to the shared imperative layer.
+
 ## CSS and resources
 
 Use lowercase widget types in [shared styles](../ui/Styles.md).

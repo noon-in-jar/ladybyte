@@ -1,6 +1,10 @@
 #pragma once
+#ifdef LB_UI_WEB
+  #include <ladybyte/ui/detail/web_widgets.h>
+#else
 #include <array>
 #include <ladybyte/ui/input.h>
+#include <ladybyte/ui/imperative_contract.h>
 #include <ladybyte/ui/style.h>
 
 #include <memory>
@@ -20,7 +24,7 @@ namespace ladybyte::ui {
   class Panel;
 
   /// Noncopyable tree node owned by a parent or context.
-  class LB_UI_API Element {
+  class LB_UI_API Element : public detail::ElementModel<Element> {
       friend class Context;
       friend class FocusManager;
       friend class FocusScope;
@@ -76,7 +80,7 @@ namespace ladybyte::ui {
       /// Receives routed input before the widget's default behavior.
       core::EventDispatcher events;
       /// Replace inline declarations. Unsupported CSS throws std::invalid_argument.
-      void setCss(std::string_view declarations);
+      void setCss(std::string_view declarations) override;
       /// Set inline declarations with an explicit virtual document URI.
       void setCssFrom(std::string_view declarations, std::string baseUri);
       /// Replace this subtree's sheets. An empty list creates an isolated boundary.
@@ -84,11 +88,6 @@ namespace ladybyte::ui {
       /// Resume matching the nearest ancestor scope.
       void clearStyleScope();
       const auto& styleScope() const { return scope_; }
-
-      /// Stable declarative identifier within a navigation region.
-      const std::string& id() const {
-        return id_;
-      }
 
       /// Set a neighbor by ID. Empty targets restore automatic traversal.
       template <FocusDirection Direction>
@@ -104,9 +103,9 @@ namespace ladybyte::ui {
       }
 
       /// Replace the stylesheet identifier.
-      void setId(std::string);
+      void setId(std::string) override;
       /// Replace the stylesheet class list.
-      void setClasses(std::vector<std::string>);
+      void setClasses(std::vector<std::string>) override;
       void setScrollable(bool);
       /// Scroll within the last arranged content. Returns true if the offset changed.
       bool scrollTo(Vec2);
@@ -123,29 +122,12 @@ namespace ladybyte::ui {
         return limit_;
       }
 
-      void setText(std::string);
-
-      const std::string& text() const {
-        return text_;
-      }
+      void setText(std::string) override;
 
       void setFont(text::FontDescriptor);
-      /// Main-thread lifetime guard for deferred work. Do not retain a strong reference.
-      std::weak_ptr<void> lifetime() {
-        if (!lifetime_) {
-          lifetime_ = std::make_shared<int>();
-        }
-        return lifetime_;
-      }
-
       virtual ~Element() = default;
       Element(const Element&) = delete;
       Element& operator=(const Element&) = delete;
-
-      /// Borrow the parent or null for a detached node or root.
-      Element* parent() const {
-        return parent_;
-      }
 
       /// Return the last arranged rectangle.
       Rect bounds() const {
@@ -168,15 +150,15 @@ namespace ladybyte::ui {
       /// Resolve the theme with local overrides.
       Style style() const;
       /// Set layout limits and placement. Invalid limits throw std::invalid_argument.
-      void setBox(Box);
+      void setBox(Box) override;
       /// Override inner spacing and invalidate layout.
       void setPadding(Insets);
       /// Override fill color and invalidate painting.
       void setBackground(Color);
       /// Change layout participation. Hiding clears subtree input targets.
-      virtual void setVisible(bool);
+      void setVisible(bool) override;
       /// Change input eligibility. Disabling clears subtree input targets.
-      void setEnabled(bool);
+      void setEnabled(bool) override;
       /// Request measurement, arrangement and repaint.
       void invalidateLayout();
       /// Request repaint without changing layout.
@@ -200,7 +182,7 @@ namespace ladybyte::ui {
 
     protected:
       explicit Element(Type type)
-        : type_(type) {
+        : detail::ElementModel<Element>(type) {
       }
 
       /// Protect borrowed control data during synchronous dispatch.
@@ -220,27 +202,21 @@ namespace ladybyte::ui {
         return false;
       }
       virtual void attach(Context*);
-      Type type_;
       Context* context_{};
-      Element* parent_{};
-      Box box_, arrangedBox_;
+      Box arrangedBox_;
       Vec2 scroll_{}, limit_{};
       std::optional<Vec2> pendingScroll_;
       Size extent_{};
       bool scrolling_{};
       Rect bounds_{};
       Size desired_{};
-      bool visible_ = true, enabled_ = true;
 
     private:
-      std::shared_ptr<void> lifetime_;
       std::optional<bool> focusable_;
       std::optional<int> tabIndex_;
       bool autoFocus_{}, pendingAuto_{};
       bool deliver(const Input&);
       std::unique_ptr<std::array<std::string, 6>> neighbors_;
-      std::string id_;
-      std::vector<std::string> classes_;
       detail::CssStyle css_;
       mutable std::shared_ptr<detail::Transitions> transitions_;
       void animate(Style&) const;
@@ -252,9 +228,9 @@ namespace ladybyte::ui {
       std::optional<std::vector<std::string>> scope_;
       std::vector<std::shared_ptr<detail::Sheet>> scoped_;
       std::optional<bool> scrollable_;
-      std::string text_;
       std::optional<text::FontDescriptor> font_;
       std::optional<Insets> padding_;
       std::optional<Color> background_;
   };
 }  // namespace ladybyte::ui
+#endif  // LB_UI_WEB

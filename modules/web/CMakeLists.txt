@@ -36,8 +36,10 @@ if(NOT status EQUAL 0 OR NOT version MATCHES "^lbxc 0[.]1[.]")
     message(FATAL_ERROR "Set LBX_HOST_COMPILER to a runnable native lbxc 0.1.x")
 endif()
 
-add_library(ladybyte-web STATIC runtime.cc)
+add_library(ladybyte-web STATIC runtime.cc imperative.cc)
 add_library(ladybyte::web ALIAS ladybyte-web)
+# The portable UI consumer target resolves to the selected backend.
+add_library(ladybyte::ui ALIAS ladybyte-web)
 # Build the existing portable Core event implementation for wasm32; never
 # import a host library. Core's GLM dependency is header-only and already
 # belongs to Ladybyte. Do not enable Core's independent test targets here.
@@ -55,6 +57,7 @@ endif()
 target_include_directories(ladybyte-web PUBLIC include "../ui/include")
 target_link_libraries(ladybyte-web PUBLIC ladybyte::core)
 target_compile_features(ladybyte-web PUBLIC cxx_std_23)
+target_compile_definitions(ladybyte-web PUBLIC LB_UI_WEB)
 target_compile_options(ladybyte-web PUBLIC -fwasm-exceptions)
 target_link_options(ladybyte-web PUBLIC -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1
     -sENVIRONMENT=web -sMODULARIZE=1 -sEXPORT_NAME=Ladybyte -sDYNAMIC_EXECUTION=0

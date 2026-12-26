@@ -1,0 +1,114 @@
+#pragma once
+#include <ladybyte/ui/contract.h>
+#include <ladybyte/core/events/event_dispatcher.h>
+
+#include <algorithm>
+#include <concepts>
+#include <memory>
+#include <stdexcept>
+#include <string_view>
+#include <vector>
+
+namespace ladybyte::ui::detail {
+  /// One portable element property contract. Renderers implement mutation and
+  /// layout, while identity, values and borrowed lifetime have one owner.
+  template <class E>
+  class ElementModel {
+    public:
+      virtual ~ElementModel() = default;
+      ElementModel(const ElementModel&) = delete;
+      ElementModel& operator=(const ElementModel&) = delete;
+
+      const std::string& id() const { return id_; }
+      const std::string& text() const { return text_; }
+      E* parent() const { return parent_; }
+      std::weak_ptr<void> lifetime() {
+        if (!lifetime_) lifetime_ = std::make_shared<int>();
+        return lifetime_;
+      }
+
+      virtual void setId(std::string) = 0;
+      virtual void setText(std::string) = 0;
+      virtual void setClasses(std::vector<std::string>) = 0;
+      virtual void setBox(Box) = 0;
+      virtual void setCss(std::string_view) = 0;
+      virtual void setVisible(bool) = 0;
+      virtual void setEnabled(bool) = 0;
+
+    protected:
+      explicit ElementModel(Type type) : type_(type) {}
+      static void validateBox(const Box& box) {
+        const auto [lo, hi] = box.limits;
+        if (!(lo.width >= 0 && lo.height >= 0 && hi.width >= lo.width && hi.height >= lo.height))
+          throw std::invalid_argument("Invalid size limits");
+      }
+      Type type_;
+      E* parent_{};
+      Box box_;
+      bool visible_ = true, enabled_ = true;
+      std::string id_, text_;
+      std::vector<std::string> classes_;
+
+    private:
+      std::shared_ptr<void> lifetime_;
+  };
+
+  /// A context owns its root; creation is shared and calls the renderer's
+  /// checked attachment operation only after constructing the detached node.
+  template <class C, class E>
+  class RootOwner {
+    public:
+      template <std::derived_from<E> T, class... Args>
+      T& createElement(Args&&... args) {
+        auto& self = static_cast<C&>(*this);
+        self.checkMutation();
+        if (self.root_) throw std::logic_error("UI root already exists");
+        auto root = std::make_unique<T>(std::forward<Args>(args)...);
+        auto& result = *root;
+        self.setRoot(std::move(root));
+        return result;
+      }
+  };
+
+  /// A panel owns direct children. Both renderers use the same factory and
+  /// final-index reorder algorithm; attachment, detachment and layout differ.
+  template <class P, class E>
+  class ChildOwner {
+    public:
+      template <std::derived_from<E> T, class... Args>
+      T& createElement(Args&&... args) {
+        auto child = std::make_unique<T>(std::forward<Args>(args)...);
+        auto& result = *child;
+        static_cast<P&>(*this).add(std::move(child));
+        return result;
+      }
+
+      template <std::derived_from<E> T>
+      E& add(std::unique_ptr<T>&& child) {
+        auto& self = static_cast<P&>(*this);
+        self.checkChild(child.get());
+        return self.add(std::unique_ptr<E>(std::move(child)));
+      }
+
+    protected:
+      bool reorder(E& child, std::size_t index) {
+        auto& self = static_cast<P&>(*this);
+        if (child.parent() != &self || index >= self.children_.size())
+          throw std::invalid_argument("Invalid child or index");
+        auto& children = self.children_;
+        auto target = children.begin() + index;
+        auto current = std::ranges::find(children, &child, &std::unique_ptr<E>::get);
+        if (current == children.end()) throw std::invalid_argument("Unknown child");
+        if (current == target) return false;
+        if (current < target) std::rotate(current, current + 1, target + 1);
+        else std::rotate(target, current, current + 1);
+        return true;
+      }
+  };
+
+  /// Shared event source, owned by a button for its entire lifetime.
+  class ButtonEvents {
+    public:
+      core::EventDispatcher clicked;
+  };
+}  // namespace ladybyte::ui::detail
