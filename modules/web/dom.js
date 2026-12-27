@@ -490,6 +490,15 @@ function bridge(root, status, bundle) {
       notify(id, event === 2 && lastInput === value ? 3 : event, value);
       lastInput = event === 1 ? value : undefined;
     }
+    if (kind===73) {
+      // The C++ model owns state. Browser-generated toggles (including
+      // fallback summary or find-in-page) cannot diverge from it.
+      node.dataset.lbDisclosureOpen="0";
+      node.ontoggle=()=>{
+        const projected=node.dataset.lbDisclosureOpen==="1";
+        if(node.open!==projected) node.open=projected;
+      };
+    }
     if (kind===74) node.onkeydown=event=>{
       if(event.repeat && (event.key===" " || event.key==="Enter")) event.preventDefault();
     };
@@ -973,6 +982,7 @@ function bridge(root, status, bundle) {
         if(!n && focus && el.contains(focus) && !summary?.contains(focus)) {
           if(summary?.tagName==="SUMMARY") summary.focus({preventScroll:true}); else focus.blur();
         }
+        el.dataset.lbDisclosureOpen=n?"1":"0";
         el.open=Boolean(n); queueOverlays();
         break;
       }
