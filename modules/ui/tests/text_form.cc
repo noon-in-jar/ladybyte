@@ -60,3 +60,30 @@ TEST_CASE("Shared LBX text form binds committed edits in both directions") {
   context.update();
   CHECK(staticInput->value() == "FixedX");
 }
+
+TEST_CASE("Typed LBX editors reuse native pickers and editor") {
+  using namespace ladybyte::ui;
+  Context context;
+  declarative::setContent(context, declarative::Component<TypedInputForm>());
+  context.resize({400,400});
+  context.layout();
+  REQUIRE(context.focusManager().focusNext());
+  auto* email = dynamic_cast<TextInput*>(context.focusManager().focused());
+  REQUIRE(email);
+  CHECK(email->inputKind() == InputKind::Email);
+  CHECK(email->required());
+  CHECK(email->checkValidity());
+  REQUIRE(context.focusManager().focusNext());
+  auto* date = dynamic_cast<TextInput*>(context.focusManager().focused());
+  REQUIRE(date);
+  CHECK(date->inputKind() == InputKind::Date);
+  CHECK(date->checkValidity());
+  REQUIRE(context.focusManager().focusNext());
+  auto* picker = dynamic_cast<DatePicker*>(context.focusManager().focused());
+  REQUIRE(picker);
+  CHECK(picker->value() == std::chrono::year{2025}/std::chrono::May/3);
+  REQUIRE(context.focusManager().focusNext());
+  auto* swatch = dynamic_cast<ColorPicker*>(context.focusManager().focused());
+  REQUIRE(swatch);
+  CHECK(swatch->value() == Color{12,34,56,255});
+}

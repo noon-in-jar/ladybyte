@@ -83,7 +83,8 @@ namespace ladybyte::ui::portable_detail {
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
         && type != Type::Slider && type != Type::ProgressBar && type != Type::Meter && type != Type::SpinBox && type != Type::Separator
-        && type != Type::ComboBox && type != Type::Select)
+        && type != Type::ComboBox && type != Type::Select
+        && type != Type::ColorPicker && type != Type::DatePicker)
       throw std::invalid_argument("Unsupported test UIKit widget");
 #endif
     const int id = ++serial;
@@ -942,6 +943,52 @@ namespace {
     CHECK(form.submissions.get() == 1);
   }
 
+  void typedEditorsAndPickers() {
+    {
+      Context context;
+      auto& root = context.createElement<Panel>();
+      auto& input = root.createElement<TextInput>();
+      input.setId("date-entry");
+      input.setRequired(true);
+      input.setInputKind(InputKind::Date);
+      CHECK(!input.checkValidity());
+      CHECK(throws([&]{input.setValue("2023-02-29");}));
+      input.setValue("2024-02-29");
+      CHECK(input.checkValidity());
+      CHECK(views.at(named("date-entry")).strings.at("inputKind") == "date");
+      auto& date = root.createElement<DatePicker>();
+      date.setId("calendar");
+      int changes = 0;
+      auto dateListener = date.events.subscribe<DateChanged>([&](const DateChanged&){++changes;});
+      auto handle = named("calendar");
+      CHECK(views.at(handle).numbers.at("pickerValue") == 19700101);
+      portable_detail::handleEvent(handle,12,20240229);
+      CHECK(date.value() == (std::chrono::year{2024}/2/29) && changes == 1);
+      portable_detail::handleEvent(handle,12,20230229);
+      CHECK(views.at(handle).numbers.at("pickerValue") == 20240229 && changes == 1);
+      date.setValue(std::chrono::year{2025}/5/3);
+      CHECK(changes == 1);
+      auto& color = root.createElement<ColorPicker>();
+      color.setId("swatch");
+      auto colorListener = color.events.subscribe<ColorChanged>([&](const ColorChanged&){++changes;});
+      auto rgb = Color{12,34,56,255};
+      auto code = detail::colorNumber(rgb);
+      portable_detail::handleEvent(named("swatch"),13,code);
+      CHECK(color.value() == rgb && changes == 2);
+      root.setEnabled(false);
+      portable_detail::handleEvent(named("swatch"),13,255);
+      CHECK(color.value() == rgb && changes == 2);
+    }
+    {
+      Context context;
+      declarative::mount<TypedInputForm>(context);
+      CHECK(views.at(named("email")).strings.at("inputKind") == "email");
+      CHECK(views.at(named("email")).numbers.at("required") == 1);
+      CHECK(views.at(named("calendar")).numbers.at("pickerValue") == 20250503);
+      CHECK(views.at(named("swatch")).numbers.at("pickerValue") == detail::colorNumber({12,34,56,255}));
+    }
+  }
+
   void numericProjection() {
     using namespace ladybyte::ui::ios_detail;
     const Range range{-10,90,5};
@@ -1711,6 +1758,7 @@ int main() try {
   numericProjection();
   imperativeText();
   declarativeText();
+  typedEditorsAndPickers();
   imperativeRanges();
   declarativeRanges();
   pickerProjection();

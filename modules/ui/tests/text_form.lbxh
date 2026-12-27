@@ -31,3 +31,17 @@ struct TextForm {
     </Panel>;
   }
 };
+
+struct TypedInputForm {
+  auto render() {
+    using ladybyte::ui::InputKind;
+    using ladybyte::ui::Color;
+    using namespace ladybyte::ui::declarative;
+    return <Panel id="typed-form">
+      <TextInput id="email" inputKind={InputKind::Email} required value="learner@example.org"/>
+      <TextInput id="date-entry" inputKind={InputKind::Date} value="2024-02-29"/>
+      <DatePicker id="calendar" value={std::chrono::year{2025}/std::chrono::May/3}/>
+      <ColorPicker id="swatch" value={Color{12,34,56,255}}/>
+    </Panel>;
+  }
+};

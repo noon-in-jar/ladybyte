@@ -1242,3 +1242,50 @@ TEST_CASE("Nested custom scrollbar sizes remain overlays without reserving root 
   click(context, {82,95});
   CHECK(nested.scrollOffset().y == 100);
 }
+
+TEST_CASE("Text input kinds validate ISO civil values and permit editing drafts") {
+  using namespace ladybyte::ui;
+  CHECK(validInputValue(InputKind::Date, "2024-02-29"));
+  CHECK_FALSE(validInputValue(InputKind::Date, "2023-02-29"));
+  CHECK_FALSE(validInputValue(InputKind::Date, "0000-01-01"));
+  CHECK(validInputValue(InputKind::Week, "2020-W53"));
+  CHECK_FALSE(validInputValue(InputKind::Week, "2021-W53"));
+  CHECK(validInputValue(InputKind::LocalDateTime, "2024-12-31T23:59"));
+  CHECK_FALSE(validInputValue(InputKind::Time, "24:00"));
+  CHECK_FALSE(validInputValue(InputKind::Month, "2024-13"));
+  CHECK(validInputValue(InputKind::Email, "name+tag@localhost"));
+  CHECK_FALSE(validInputValue(InputKind::Email, "name@host-.org"));
+  CHECK_FALSE(validInputValue(InputKind::Url, "relative/path"));
+  CHECK(validInputValue(InputKind::Telephone, "+49 (0) 1234"));
+  Context context;
+  auto& input = context.createElement<TextInput>();
+  input.setRequired(true);
+  CHECK_FALSE(input.checkValidity());
+  input.setInputKind(InputKind::Date);
+  CHECK_THROWS_AS(input.setValue("2023-02-29"),std::invalid_argument);
+  input.setValue("2024-02-29");
+  CHECK(input.checkValidity());
+  input.setValidator([](std::string_view) { return false; });
+  CHECK_FALSE(input.checkValidity());
+  input.setValidator({});
+  input.setMaxLength(3);
+  CHECK_FALSE(input.checkValidity());
+  input.setMaxLength(0);
+  CHECK(input.checkValidity());
+  CHECK_THROWS_AS(input.setPassword(true),std::invalid_argument);
+  input.setValue("");
+  context.resize({400, 200});
+  context.layout();
+  REQUIRE(context.focusManager().focusNext());
+  int submitted = 0;
+  auto connection = input.events.subscribe<Submitted>([&](const auto&) { ++submitted; });
+  Input text{Action::Text}; text.text = "2024-"; context.dispatchEvent(text);
+  CHECK(input.value() == "2024-");
+  CHECK_FALSE(input.checkValidity());
+  context.dispatchEvent(Input{Action::KeyDown,{},13});
+  CHECK(submitted == 0);
+  text.text = "02-29"; context.dispatchEvent(text);
+  CHECK(input.checkValidity());
+  context.dispatchEvent(Input{Action::KeyDown,{},13});
+  CHECK(submitted == 1);
+}

@@ -48,6 +48,52 @@ clipboard and blinking. Native candidate placement and selection inside
 the preedit are not currently exposed.
 
 
+## Typed fields and validation
+
+Use the existing editor rather than a new widget class for search, email, URL,
+telephone and ISO date/time-like values.
+
+```cpp
+auto& email = panel.createElement<ui::TextInput>();
+email.setInputKind(ui::InputKind::Email);
+email.setRequired(true);
+email.setValue("learner@example.org");
+bool valid = email.checkValidity();
+```
+
+```cpp
+<TextInput inputKind={ladybyte::ui::InputKind::Search} bind:value={query}/>
+<TextInput inputKind={ladybyte::ui::InputKind::Date} required value="2024-02-29"/>
+<TextInput inputKind={ladybyte::ui::InputKind::LocalDateTime} bind:value={appointment}/>
+```
+
+Supported kinds: `Text`, `Search`, `Email`, `Url`, `Telephone`,
+`Date`, `Time`, `Month`, `Week` and `LocalDateTime`.
+`validInputValue(kind, value, required)` performs renderer-independent
+syntax checking; a field's `checkValidity()` also checks its custom
+validator and grapheme limit. A required field must be nonempty.
+Email checks syntax, not deliverability; URL checks absolute URI syntax,
+not a network or safe-navigation check. Telephone accepts unrestricted text.
+
+Temporal kinds require years 0001–9999, Gregorian dates (`YYYY-MM-DD`),
+ISO week numbers (`YYYY-Www`), months (`YYYY-MM`), minute precision time
+(`HH:mm`) and local date/time (`YYYY-MM-DDTHH:mm`). Nonempty programmatic
+temporal values must match the syntax; invalid assignment throws without
+changing the prior value. Clear an incompatible value before switching kind.
+Password masking remains a plain text editor feature.
+
+SDL and AppKit retain incomplete ISO drafts; UIKit uses native keyboard
+hints and a search clear button. Web uses actual HTML input types;
+partial editing, picker presentation and selection capability depend
+on the browser. Selection is a no-op on HTML input types without a
+Selection API. Enter submission checks required and syntax constraints;
+`checkValidity()` checks all constraints for form validation.
+
+Use [DatePicker](DatePicker.md) and [ColorPicker](ColorPicker.md) for
+typed nonempty dates and RGBA colors. File input is not implemented here;
+a future chooser must grant explicitly selected file capabilities, not
+unrestricted local paths, including on Web and sandboxed mobile platforms.
+
 ## UIKit
 
 On iOS the native UITextField manages keyboard input, secure entry,

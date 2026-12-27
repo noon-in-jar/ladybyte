@@ -2,6 +2,7 @@
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/list.h>
 #include <array>
+#include <chrono>
 #include <ranges>
 #include <string>
 #include <vector>
@@ -21,6 +22,9 @@ namespace @NAMESPACE@ {
     probe::State<bool> show{true}, reverse{false}, checked{false}, power{false}, cssOn{false},
       horizontal{true}, disabled{false};
     probe::State<double> progress{0}, quantity{2.5};
+    probe::State<std::string> email{"learner@example.org"}, query{"Ladybyte"}, appointment{"2026-12-27T14:30"};
+    probe::State<u::Color> ink{{129,1,0}};
+    probe::State<std::chrono::year_month_day> chosenDay{std::chrono::year{2026}/12/27};
     probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"}, lastLink{"none"};
     static constexpr std::array titles{
       "Overview", "Layout and semantics", "Text input", "Toggles",
@@ -138,6 +142,13 @@ namespace @NAMESPACE@ {
         <Label>{"Submissions: " + std::to_string(submissions.get())}</Label>
         <TextInput bind:value={password} password placeholder="Sample password"/>
         <TextInput value="Read-only field" readOnly/>
+        <Label>Typed inputs, shared date and color pickers</Label>
+        <TextInput id="lab-search" inputKind={u::InputKind::Search} bind:value={query} placeholder="Search"/>
+        <TextInput id="lab-email" inputKind={u::InputKind::Email} required bind:value={email}/>
+        <Label>{u::validInputValue(u::InputKind::Email,email.get(),true) ? "Valid email" : "Check email"}</Label>
+        <TextInput id="lab-datetime" inputKind={u::InputKind::LocalDateTime} bind:value={appointment}/>
+        <DatePicker bind:value={chosenDay} onChange={[this](const u::DateChanged& event){chosenDay.set(event.value);}}/>
+        <ColorPicker bind:value={ink} onChange={[this](const u::ColorChanged& event){ink.set(event.value);}}/>
         <TextArea bind:value={notes} placeholder="Notes" wrap css="height:90px"/>
         <Button onClick={[this]{input.set("Hello");notes.set("Edit me");password.set("sample");}}>Reset text</Button>
       </Section>;
@@ -228,7 +239,7 @@ namespace @NAMESPACE@ {
           return Component<NativeLab>(context);
 #else
           return <Section class="lab-card"><Label>SDL-only controls</Label>
-            <Label>Canvas, ScrollBar, ColorPicker, DatePicker, MenuBar, FocusScope, Portal, Popup, Dialog, Tooltip, Overlay and NavigationController are not implemented on this backend yet.</Label>
+            <Label>Canvas, ScrollBar, MenuBar, FocusScope, Portal, Popup, Dialog, Tooltip, Overlay and NavigationController are not implemented on this backend yet.</Label>
             <Label>The other seven pages exercise the portable UI API.</Label>
           </Section>;
 #endif

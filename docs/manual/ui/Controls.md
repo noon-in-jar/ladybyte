@@ -26,7 +26,7 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | --- | --- | --- | --- | --- |
 | [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes | Yes | Yes |
 | [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes | Yes | Yes |
-| [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet | Not yet | Not yet |
+| [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Yes | Yes | Yes |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes | Yes | Yes |
 | [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes | Yes | Yes |
 | [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes | Yes | Yes |
@@ -92,7 +92,9 @@ Imperative snippets assume `#include <ladybyte/ui.h>` and
 
 [ColorPicker](api:ui::ColorPicker) and [DatePicker](api:ui::DatePicker)
 accept an optional initial value. Read `value()` and call `setValue(value)`
-to update the field silently. Use `isOpen()` to query the popup.
+to update the field silently. SDL's `isOpen()` queries its own popup.
+The Web, UIKit and AppKit adapters use platform pickers; open-state
+introspection is currently SDL-specific.
 
 ```cpp
 auto& ink = panel.createElement<ui::ColorPicker>(ui::Color{255, 0, 0});
@@ -103,25 +105,25 @@ auto change = ink.events.subscribe<ui::ColorChanged>([&brush](const auto& event)
 });
 ```
 
-All four selection controls take Tab and pointer focus by default. Click
+On SDL, all four selection controls take Tab and pointer focus by default. Click
 a picker or press Enter or Space to open it. Focus stays on the field.
 Arrow keys move the highlight. Click a swatch or day, or press Enter or
 Space to commit. Only a changed value emits an event. Escape, clicking
 the field again or moving focus away discards the preview.
 
 - ColorPicker defaults to opaque black. It displays any `ui::Color`
-  (8-bit RGBA) and offers 16 fixed opaque colors in a four-by-four grid.
+  (8-bit RGBA) and on SDL offers 16 fixed opaque colors in a four-by-four grid.
   If the current color is absent, highlighting starts at black. Home and
   End jump to the first and last swatches. [ColorChanged](api:ui::ColorChanged)
   carries the new color in `value`.
 - DatePicker uses `std::chrono::year_month_day` and defaults to 1970-01-01.
   Invalid dates and years outside 1–9999 throw `std::invalid_argument`.
-  The calendar starts on Monday. Left and Right move by day, Up and Down
+  The SDL calendar starts on Monday. Left and Right move by day, Up and Down
   by week, Home and End to the first and last day of the month. Page Up,
   Page Down and the header arrows change months, clamping to the last
   valid day. [DateChanged](api:ui::DateChanged) carries the date in `value`.
 
-Popups match the field width. Allow at least 72 units of width for the
+SDL popups match the field width. Allow at least 72 units of width for the
 palette and 126 for the calendar. They need at least 72 and 144 units
 respectively above or below the field to open.
 
@@ -156,8 +158,7 @@ are passive and take no pointer focus.
 ## Declarative UI and LBX
 
 Native [declarative builders](Declarative.md) expose the same names.
-The full example below is native-only because it includes widgets not yet
-implemented by Web. Individual widget pages show portable examples where available. Set properties
+The example below uses shared controls across the backends; individual widgets document platform-specific presentation. Set properties
 with `.checked(true)`, `.group("channel")`, `.range({0, 100, 5})`,
 `.value(50)`, `.items({"Mic", "Line"})` and `.selectedIndex(0)`.
 Use `.onChange(callback)` for the control's typed event. Bindings flow
