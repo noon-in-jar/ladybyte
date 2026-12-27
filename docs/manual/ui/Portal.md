@@ -1,8 +1,8 @@
 # Portal
 
-The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+Portal, Popup/Popover and Dialog are available on SDL, Web, UIKit and AppKit. This page first describes the shared logical ownership and then the advanced SDL focus and destination APIs.
 
-A [Portal](api:ui::Portal) is a focus scope owned by its logical panel.
+A [Portal](api:ui::Portal) is owned by its logical panel; on SDL it also derives from FocusScope.
 The context presents it in the in-window overlay layer. The logical
 parent owns the lifetime and remains the event and focus ancestor.
 The parent skips its space during measurement and arrangement.
@@ -83,3 +83,15 @@ Both default to normal input. A modal keeps its barrier regardless of
 its own destination policy. Use inherited [focus policies](FocusManager.md)
 for traversal and [Popup](Popup.md) for dismissal. See the
 [overlay recipes](../../cookbook/Overlays.md).
+
+
+## Portable projection
+
+The portable Portal uses its existing logical parent and retained children,
+while presentation uses the browser top layer or a native host-overlay view.
+The common placement, anchor, alignment, offset, viewport padding, flip,
+shift, match size and fit options are retained. The portable API does not
+implement named destinations, custom Canvas drawing, or SDL FocusScope
+navigation policies; those options are SDL-specific. Focus entry and
+restoration are handled by the platform adapter. Actual Apple SDK and
+device behavior still require platform testing.

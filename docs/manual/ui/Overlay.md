@@ -1,6 +1,6 @@
 # Popups and modal windows
 
-The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+Context-owned manual Overlay and separate child-window APIs on this page remain SDL-specific. For shared retained overlays across SDL, Web, UIKit and AppKit, use [Portal](Portal.md), [Popup/Popover](Popup.md), and [Dialog](Dialog.md).
 
 Choose a separate native child window or a panel drawn inside the current
 window. Both use [OverlayKind](api:ui::OverlayKind). Use the main thread.

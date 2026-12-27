@@ -1,6 +1,6 @@
 # Dialog
 
-The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+The shared Dialog API runs on SDL, Web, UIKit and AppKit. Focus and presentation capabilities differ by backend as described below.
 
 A [Dialog](api:ui::Dialog) inherits all [Popup](Popup.md) options. It
 starts closed, centered and nonmodal. Focus entry and Escape are enabled.

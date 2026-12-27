@@ -1,6 +1,6 @@
 # Popup
 
-The APIs on this page describe native UI; they are not yet implemented by the Web backend.
+The retained open/close API is shared by SDL, Web, UIKit and AppKit. SDL also supports the advanced focus-scope and Canvas presentation options described below.
 
 [Popup](api:ui::Popup) is a [Portal](Portal.md) that starts closed.
 Its children remain mounted across close and reopen. It does not trap
@@ -53,7 +53,7 @@ popups. Removal disconnects managed subscriptions and releases references.
 Request removal outside synchronous dispatch. Context destruction releases
 the tree without sending final callbacks to potentially expired clients.
 
-## Transition hooks
+## Transition hooks (SDL only)
 
 ```cpp
 popup.setDeferExit(true);
