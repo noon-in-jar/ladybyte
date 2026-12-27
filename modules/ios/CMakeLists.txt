@@ -34,7 +34,7 @@ target_compile_options(ladybyte-ios PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc
 target_compile_definitions(ladybyte-ios PUBLIC LB_UI_IOS)
 target_include_directories(ladybyte-ios PUBLIC "${modules}/ui/include" PRIVATE "${modules}/graphics/include")
 target_link_libraries(ladybyte-ios PUBLIC ios-events "-framework UIKit" "-framework Foundation"
-    PRIVATE ladybyte::css "-framework QuartzCore")
+    PRIVATE ladybyte::css "-framework QuartzCore" "-framework CoreGraphics")
 add_executable(${app} MACOSX_BUNDLE main.mm)
 set_target_properties(${app} PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
