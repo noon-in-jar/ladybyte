@@ -34,7 +34,7 @@ namespace ladybyte::application {
       std::mutex mutex;
     };
     ui::SelectedFile nativeFileGrant(const char* path) {
-      auto source=std::filesystem::u8path(path);
+      auto source=std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(path)));
       if (!std::filesystem::is_regular_file(source))
         throw std::runtime_error("The selected item is not a regular file");
       auto file=std::make_shared<NativeFile>(source);

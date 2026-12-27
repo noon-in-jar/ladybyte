@@ -36,6 +36,10 @@ try {
  expect(adapter.fileMetadata(grants[0]).name==="نمونه.txt"&&adapter.fileMetadata(grants[0]).size===4,"metadata");
  input.dispatchEvent(new Event("cancel"));expect(events.length===2,"cancellation event");
  adapter.apply(101,"fileClear","",0);expect(input.files.length===0&&events.length===2,"silent clear");
+ input.dispatchEvent(new Event("click",{bubbles:true}));
+ adapter.apply(101,"fileClear","",0);
+ input.files=dt.files;input.dispatchEvent(new Event("change",{bubbles:true}));
+ expect(events.length===2&&input.files.length===0,"clear invalidates outstanding picker result");
  const bytes=await adapter.fileRead(grants[0],1,2);
  expect(bytes.length===2&&bytes[0]===1&&bytes[1]===255,"retained bounded read after clear");
  adapter.apply(101,"remove","",0);

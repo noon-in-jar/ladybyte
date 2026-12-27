@@ -27,7 +27,7 @@ namespace ladybyte::ui::portable_detail {
     NSFileHandle* handle;
     bool securityScope;
     ~AppleFileGrant() {
-      if(handle)[handle closeAndReturnError:nil];
+      if(handle)[handle closeAndReturnError:nullptr];
       if(securityScope)[url stopAccessingSecurityScopedResource];
     }
   };
@@ -40,16 +40,16 @@ namespace ladybyte::ui::portable_detail {
         grant->url=url;
         grant->securityScope=[url startAccessingSecurityScopedResource];
         NSNumber* regular=nil; NSNumber* size=nil; UTType* type=nil;
-        if(![url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nil]||!regular.boolValue)
+        if(![url getResourceValue:&regular forKey:NSURLIsRegularFileKey error:nullptr]||!regular.boolValue)
           return std::unexpected("The selected item is not a regular file");
-        [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
-        [url getResourceValue:&type forKey:NSURLContentTypeKey error:nil];
+        [url getResourceValue:&size forKey:NSURLFileSizeKey error:nullptr];
+        [url getResourceValue:&type forKey:NSURLContentTypeKey error:nullptr];
         // Coordinate access to Files/iCloud document provider URLs. Keep the
         // open file descriptor and security scope alive, not an exposed path.
         NSFileCoordinator* coordinator=[[NSFileCoordinator alloc] initWithFilePresenter:nil];
         NSError* error=nil;
         [coordinator coordinateReadingItemAtURL:url options:0 error:&error byAccessor:^(NSURL* coordinated){
-          grant->handle=[NSFileHandle fileHandleForReadingFromURL:coordinated error:nil];
+          grant->handle=[NSFileHandle fileHandleForReadingFromURL:coordinated error:nullptr];
         }];
         if(error||!grant->handle)return std::unexpected("Unable to acquire the selected document");
         const char* name=url.lastPathComponent.UTF8String;

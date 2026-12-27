@@ -514,16 +514,18 @@ function bridge(root, status, bundle) {
     if (kind === 8) node.type = "text";
     if (kind === 78) {
       node.type="file";
-      node.onchange=()=>{
-        if (!interactive(id)) return;
-        pendingFileSelections.set(id, Array.from(node.files));
+      node.lbFileGeneration=0;
+      node.lbFileOpenGeneration=null;
+      node.onclick=()=>{ if(interactive(id))node.lbFileOpenGeneration=node.lbFileGeneration; };
+      const fileResult=files=>{
+        const stale=node.lbFileOpenGeneration!==null && node.lbFileOpenGeneration!==node.lbFileGeneration;
+        node.lbFileOpenGeneration=null;
+        if(stale||!interactive(id)){node.value="";return;}
+        pendingFileSelections.set(id,files);
         notify(id,19,0);
       };
-      node.oncancel=()=>{
-        if (!interactive(id)) return;
-        pendingFileSelections.set(id,null);
-        notify(id,19,0);
-      };
+      node.onchange=()=>fileResult(Array.from(node.files));
+      node.oncancel=()=>fileResult(null);
     }
     if (kind === 61) node.type = "color";
     if (kind === 62) {
@@ -990,10 +992,10 @@ function bridge(root, status, bundle) {
       }
       case "fileAccept": el.accept=text; break;
       case "fileMultiple": el.multiple=!!n; break;
-      case "fileClear": el.value=""; pendingFileSelections.delete(id); break;
+      case "fileClear": ++el.lbFileGeneration; el.value=""; pendingFileSelections.delete(id); break;
       case "fileChoose":
         if (interactive(id)) {
-          try { el.showPicker(); }
+          try { el.lbFileOpenGeneration=el.lbFileGeneration; el.showPicker(); }
           catch (_) { pendingFileSelections.set(id,"unavailable"); notify(id,19,0); }
         }
         break;
