@@ -426,7 +426,7 @@ namespace ladybyte::ui {
           insert("\n");
         } else {
           auto alive = lifetime();
-          if (checkValidity()) events.publish(Submitted{value()});
+          if (validInputValue(kind_, value(), required_)) events.publish(Submitted{value()});
           if (!alive.expired()) detail::submitContainingForm(*this);
         }
         return true;

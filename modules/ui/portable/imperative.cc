@@ -602,7 +602,7 @@ namespace ladybyte::ui {
   std::size_t TextInput::graphemeCount() const { return portable_detail::countGraphemes(value_); }
   void TextInput::receiveSubmit() {
     auto alive = lifetime();
-    if (checkValidity()) events.publish(Submitted{value_});
+    if (validInputValue(kind_, value_, required_)) events.publish(Submitted{value_});
     if (!alive.expired()) detail::submitContainingForm(*this);
   }
 
