@@ -92,8 +92,10 @@ occurrence. Conditional imports are rejected. The loader rejects an import that 
 the rule, face or image list beyond 100,000 entries. Inspect `Stylesheet::imports`
 for direct dependencies and `fonts` and `images` for static references.
 A URL stored in a variable resolves from the consuming declaration after
-substitution. The current variable consumer supports whole-value
-`var(--name)` chains for background images. No fallback expressions.
+substitution in the SDL resource adapter. Custom properties apply to supported
+ordinary declarations, including whole-value and nested `var()` fallbacks;
+see [custom properties and variables](Styles.md#custom-properties-and-variables).
+Neither variable expansion nor fallback changes the resource mount policy.
 Each declaration retains its own virtual URI, range and value. For
 memory-backed CSS mount a MemoryMount and write CSS at a virtual URI.
 Inline relative URLs need a base supplied to `setCssFrom`. For an in-memory

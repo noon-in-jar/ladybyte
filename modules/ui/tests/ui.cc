@@ -618,3 +618,53 @@ TEST_CASE("Semantic containers preserve native ownership, selector identity and 
   auto& span = div.createElement<ui::Span>();
   CHECK(span.orientation() == ui::Orientation::Horizontal);
 }
+
+TEST_CASE("Custom properties cascade and compute on each SDL element") {
+  using namespace ui;
+  Context c;
+  c.setStyleSheet(R"(:root { --accent: red; --alias: var(--accent); color: blue; --size: 4px; }
+    button { color: var(--alias); width: 10px; width: var(--size); border: var(--size) solid var(--accent); }
+    .hot { --accent: green; --size: 8px !important; }
+    #save { --size: 20px; }
+    .invalid { color: var(--bad, red); --bad: 3px; width: var(--missing); border-left-width: var(--bad-width); }
+  )");
+  auto& root = c.createElement<Panel>();
+  auto& child = root.createElement<Button>("Save");
+  child.setClasses({"hot"}); child.setId("save");
+  child.setCss("--size: 30px; padding: var(--unknown,var(--size));");
+  auto value=child.style();
+  CHECK(value.foreground == (graphics::Color{255,0,0}));
+  CHECK(value.border == (graphics::Color{0,128,0}));
+  CHECK(value.width == 8);
+  CHECK(value.borderWidth == 8);
+  CHECK(value.padding == (Insets{8,8,8,8}));
+  child.setClasses({"hot","invalid"});
+  value=child.style();
+  CHECK(value.foreground == (graphics::Color{0,0,255}));
+  CHECK_FALSE(value.width);
+  CHECK(value.frame.sides[3].width == 3); // Unset computes to medium.
+  CHECK(value.borderWidth == 8);
+  child.setCss("--size:12px !important; --a:var(--b); --b:var(--a); height:var(--a,18px)");
+  CHECK(child.style().height == 18);
+  CHECK(child.style().borderWidth == 12);
+  CHECK_THROWS_AS(child.setCss("width: -1px"), std::invalid_argument);
+  CHECK(child.style().height == 18);
+  Element detached;
+  detached.setCss("--one:4px; --two:var(--one); padding:var(--two) 2px; width:var(--missing, 7)px");
+  CHECK(detached.style().padding == (Insets{2,4,2,4}));
+  CHECK_FALSE(detached.style().width);
+}
+
+TEST_CASE("Focus custom properties invalidate layout for their consumers") {
+  using namespace ui;
+  Context c;
+  c.resize({300,200});
+  c.setStyleSheet("button { --space: 2px; padding: var(--space); } button:focus { --space: 12px; }");
+  auto& root=c.createElement<Panel>();
+  auto& button=root.createElement<Button>("Focus");
+  c.layout();
+  CHECK(button.style().padding.left == 2);
+  REQUIRE(button.requestFocus());
+  CHECK(c.needsLayout());
+  CHECK(button.style().padding.left == 12);
+}

@@ -325,7 +325,7 @@ namespace ladybyte::ui {
     if (context_) {
       context_->cascade(*this, s);
     } else {
-      css_.apply(s);
+      applyInlineCss(s);
     }
     if (font_) {
       s.font = *font_;

@@ -895,11 +895,50 @@ namespace {
     CHECK(throws([&] { style.global("app://styles/cycle.css"); }));
     CHECK(throws([&] { style.global("app://styles/unsafe.css"); }));
     CHECK(throws([&] { style.global("app://styles/invalid.css"); }));
-    CHECK(warnings.size() >= 4); // Media, hover, image and custom property.
+    CHECK(warnings.size() >= 3); // Media, hover and image; custom properties are supported.
     style.reset();
     style.add(4, Type::Label);
     CHECK(style.resolve(4).foreground == (Color{27,23,23}));
     CHECK(!style.resolve(4).width);
+  }
+
+  void cssCustomProperties() {
+    using namespace ladybyte::ui::ios_detail;
+    using namespace ladybyte::ui;
+    StyleTree style([](const std::string& uri) {
+      if (uri.ends_with("scope.css")) return std::string("* {--scoped: 13px;}");
+      return std::string(R"(:root { --accent: red; --alias: var(--accent); color: blue; --size: 4px; }
+        button { color: var(--alias); width: 10px; width: var(--size); border: var(--size) solid var(--accent); }
+        .hot { --accent: green; --size: 8px !important; }
+        #save { --size: 20px; }
+        .invalid { color: var(--bad, red); --bad: 3px; width: var(--missing); border-left-width: var(--bad-width); }
+      )");
+    }, {}, {"app://global.css"});
+    style.add(1,Type::Panel); style.add(2,Type::Button); style.add(3,Type::Label);
+    style.place(2,1); style.place(3,2);
+    style.classes(2,"hot"); style.identity(2,"save");
+    style.inlineStyle(2,"--size: 30px; padding: var(--unknown,var(--size));");
+    auto value = style.resolve(2);
+    CHECK(value.foreground == (Color{255,0,0})); // Alias already computed at root.
+    CHECK(value.width == 8 && value.padding == (Insets{8,8,8,8}));
+    CHECK(uniformBorder(value).width == 8 && uniformBorder(value).color == (Color{0,128,0}));
+    style.inlineStyle(3, "color: var(--accent); font-size: var(--size);");
+    CHECK(style.resolve(3).foreground == (Color{0,128,0}) && style.resolve(3).fontSize == 8);
+    style.classes(2,"hot invalid");
+    value=style.resolve(2);
+    CHECK(value.foreground == (Color{0,0,255})); // Invalid winner inherits root, not earlier red.
+    CHECK(!value.width && value.frame.sides[3].width == 3 && value.frame.sides[0].width == 8);
+    style.boundary(2,true); style.scoped(2,"app://scope.css");
+    style.inlineStyle(3,"width:var(--scoped); color:var(--accent)");
+    CHECK(style.resolve(3).width == 13);
+    style.boundary(3,true);
+    CHECK(style.resolve(3).width == 13); // Inheritance crosses a scope boundary.
+    style.inlineStyle(2,"--size:12px !important; --a:var(--b); --b:var(--a); height:var(--a,18px)");
+    CHECK(style.resolve(2).height == 18);
+    style.inlineStyle(3,"width:var(--size)");
+    CHECK(style.resolve(3).width == 12);
+    style.inlineStyle(2, "");
+    CHECK(style.resolve(3).width == 8);
   }
 
   void cssColorProjection() {
@@ -1164,6 +1203,7 @@ int main() try {
   failuresAndImages();
   cssProjection();
   cssColorProjection();
+  cssCustomProperties();
   appkitCore();
   appkitLayout();
   appkitSpinProjection();

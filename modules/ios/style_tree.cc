@@ -82,20 +82,31 @@ namespace ladybyte::ui::ios_detail {
   void StyleTree::warn(std::string message) {
     if (warnings_.insert(message).second && warning_) warning_(message);
   }
-  BasicCssStyle StyleTree::declarations(const css::Node& rule) {
-    BasicCssStyle result;
+  StyleTree::Declarations StyleTree::declarations(const css::Node& rule) {
+    Declarations result;
     for (const auto& declaration : rule.children) {
-      if (declaration.kind != css::NodeKind::Declaration || declaration.important
-          || declaration.name.starts_with("--") || declaration.value.starts_with("var(")
+      if (declaration.kind == css::NodeKind::Declaration && css::customPropertyName(declaration.name)) {
+        if (!css::validVarSyntax(declaration.value)) throw std::invalid_argument("Invalid custom property var()");
+        result.raw.push_back(declaration);
+        result.dynamic = true;
+      } else if (declaration.kind != css::NodeKind::Declaration || declaration.important
           || declaration.name == "border-image" || declaration.name.starts_with("border-image-")) {
         warn("Apple UI CSS skips " + declaration.name);
-      } else if (!detail::applyBasicDeclaration(result, declaration)) {
-        warn("Apple UI CSS skips " + declaration.name);
+      } else if (css::hasVar(declaration.value)) {
+        if (detail::supportsBasicDeclaration(declaration.name)) {
+          if (!css::validVarSyntax(declaration.value)) throw std::invalid_argument("Invalid var() syntax");
+          result.raw.push_back(declaration);
+          result.dynamic = true;
+        }
+        else warn("Apple UI CSS skips " + declaration.name);
+      } else {
+        if (detail::applyBasicDeclaration(result.simple, declaration)) result.raw.push_back(declaration);
+        else warn("Apple UI CSS skips " + declaration.name);
       }
     }
     return result;
   }
-  BasicCssStyle StyleTree::parseInline(std::string_view source) {
+  StyleTree::Declarations StyleTree::parseInline(std::string_view source) {
     auto parsed = css::parse("*{" + std::string(source) + "}");
     if (!parsed) throw std::invalid_argument(parsed.error().message);
     if (parsed->rules.size() != 1 || parsed->rules[0].kind != css::NodeKind::StyleRule
@@ -172,6 +183,7 @@ namespace ladybyte::ui::ios_detail {
       id = node.parent;
     }
     BasicCssStyle result;
+    css::CustomProperties properties;
     const Node* scope = nullptr;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;
@@ -186,13 +198,26 @@ namespace ladybyte::ui::ios_detail {
       collect(globals_);
       if (scope) collect(scope->scopes);
       std::ranges::stable_sort(matches, {}, [](const Rule* rule) { return rule->selector.rank; });
-      const bool target = node == ancestors.front();
-      for (const auto* rule : matches) {
-        if (target) result.merge(rule->style);
-        else result.inheritText(rule->style);
+      std::vector<const Declarations*> declarations;
+      for (const auto* rule : matches) declarations.push_back(&rule->declarations);
+      declarations.push_back(&node->local);
+      css::CustomPropertyCascade cascade;
+      for (auto group : declarations) if (group->dynamic)
+        for (const auto& d : group->raw) cascade.add(d);
+      properties = cascade.compute(properties);
+      BasicCssStyle parent = std::move(result), inherited;
+      inherited.inheritText(parent);
+      result = inherited;
+      for (auto group : declarations) {
+        if (!group->dynamic) { result.merge(group->simple); continue; }
+        for (const auto& d : group->raw) {
+          if (css::customPropertyName(d.name)) continue;
+          if (css::hasVar(d.value))
+            detail::applyComputedBasicDeclaration(result,inherited,parent,d,css::substituteVars(d.value,properties));
+          else detail::applyBasicDeclaration(result,d);
+        }
       }
-      if (target) result.merge(node->local);
-      else result.inheritText(node->local);
+
     }
     return result;
   }

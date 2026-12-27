@@ -1,5 +1,6 @@
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/css/ast.h>
+#include <ladybyte/css/lexer.h>
 #include <ladybyte/css/detail/number.h>
 
 #include <algorithm>
@@ -292,6 +293,113 @@ namespace ladybyte::ui {
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";
       else return false;
       return true;
+    }
+
+    bool supportsBasicDeclaration(std::string_view key) {
+      constexpr std::string_view properties[] = {"font-family", "color", "placeholder-color",
+        "background-color", "background", "gap", "padding", "margin", "width", "height",
+        "font-size", "font-weight", "font-style", "outline", "outline-width", "outline-color",
+        "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
+        "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
+        "border-bottom-left-radius"};
+      if (std::ranges::contains(properties,key)) return true;
+      constexpr std::string_view sides[] = {"border-top", "border-right", "border-bottom", "border-left"};
+      for (auto side : sides) if (key.starts_with(side)) {
+        auto suffix = key.substr(side.size());
+        return suffix.empty() || suffix == "-width" || suffix == "-style" || suffix == "-color";
+      }
+      return false;
+    }
+
+    void resetBasicDeclaration(BasicCssStyle& dest, const BasicCssStyle& base, std::string_view key) {
+      if (key == "font-family") dest.family = base.family;
+      else if (key == "color") dest.foreground = base.foreground;
+      else if (key == "placeholder-color") dest.placeholder = base.placeholder;
+      else if (key == "background" || key == "background-color") dest.background = base.background;
+      else if (key == "gap") dest.gap = base.gap;
+      else if (key == "padding") dest.padding = base.padding;
+      else if (key == "margin") dest.margin = base.margin;
+      else if (key == "width") dest.width = base.width;
+      else if (key == "height") dest.height = base.height;
+      else if (key == "font-size") dest.fontSize = base.fontSize;
+      else if (key == "font-weight") dest.bold = base.bold;
+      else if (key == "font-style") dest.italic = base.italic;
+      else {
+        auto resetLine = [](Line& line, const Line& from, std::string_view suffix) {
+          if (suffix.empty()) line = from;
+          else if (suffix == "-width") line.width = from.width;
+          else if (suffix == "-style") line.style = from.style;
+          else if (suffix == "-color") { line.color = from.color; line.currentColor = from.currentColor; }
+        };
+        if (key == "outline-offset") dest.frame.offset = base.frame.offset;
+        else if (key.starts_with("outline")) resetLine(dest.frame.outline,base.frame.outline,key.substr(7));
+        else if (key == "border-radius") dest.frame.corners = base.frame.corners;
+        else if (key.starts_with("border")) {
+          constexpr std::string_view corners[] = {"border-top-left-radius", "border-top-right-radius",
+            "border-bottom-right-radius", "border-bottom-left-radius"};
+          constexpr std::string_view sides[] = {"border-top", "border-right", "border-bottom", "border-left"};
+          for (size_t i=0; i<4; ++i) {
+            if (key == corners[i]) { dest.frame.corners[i] = base.frame.corners[i]; return; }
+            if (key.starts_with(sides[i])) { resetLine(dest.frame.sides[i],base.frame.sides[i],key.substr(sides[i].size())); return; }
+          }
+          for (size_t i=0; i<4; ++i) resetLine(dest.frame.sides[i],base.frame.sides[i],key.substr(6));
+        }
+      }
+    }
+
+    void applyComputedBasicDeclaration(BasicCssStyle& style, const BasicCssStyle& inheritedText,
+        const BasicCssStyle& parent, const css::Node& declaration, std::optional<std::string> value) {
+      BasicCssStyle initial;
+      initial.background = Color{0,0,0,0};
+      initial.padding = Insets{};
+      initial.margin = Insets{};
+      initial.gap = 0;
+      initial.bold = false;
+      initial.italic = false;
+      Line line{3.f,BorderStyle::None,{},true};
+      initial.frame.sides.fill(line);
+      initial.frame.corners.fill(0.f);
+      initial.frame.outline = line;
+      initial.frame.offset = 0;
+      auto unset = initial;
+      // Text inherited from an unstyled parent uses native defaults.
+      unset.foreground = inheritedText.foreground;
+      unset.family = inheritedText.family;
+      unset.fontSize = inheritedText.fontSize;
+      unset.bold = inheritedText.bold;
+      unset.italic = inheritedText.italic;
+      if (value) {
+        std::string word = *value;
+        for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (word == "initial") { resetBasicDeclaration(style, initial, declaration.name); return; }
+        if (word == "inherit") { resetBasicDeclaration(style, parent, declaration.name); return; }
+        if (word == "unset") { resetBasicDeclaration(style, unset, declaration.name); return; }
+        if (!value->empty()) try {
+          auto next = style;
+          auto computed = declaration;
+          computed.value = std::move(*value);
+          if (computed.name == "font-family") {
+            // Match the resource adapter's first-family projection after
+            // substitution, without splitting a comma inside a quoted name.
+            auto tokens = css::lex(computed.value);
+            if (!tokens) throw std::invalid_argument("Invalid font family");
+            for (const auto& token : *tokens) if (token.kind == css::TokenKind::Comma) {
+              computed.value.resize(token.range.begin.offset);
+              break;
+            }
+            auto start = computed.value.find_first_not_of(" \t\r\n\f");
+            if (start == std::string::npos) throw std::invalid_argument("Invalid font family");
+            computed.value = computed.value.substr(start,computed.value.find_last_not_of(" \t\r\n\f")-start+1);
+            if (computed.value.size() >= 2 && (computed.value.front() == '"' || computed.value.front() == '\'')
+              && computed.value.front() == computed.value.back())
+              computed.value = computed.value.substr(1,computed.value.size()-2);
+          }
+          if (applyBasicDeclaration(next, computed)) { style = std::move(next); return; }
+        } catch (const std::invalid_argument&) { }
+      }
+      // A winning invalid var() declaration computes to unset, not to a
+      // lower-specificity declaration. Preserve unrelated longhands.
+      resetBasicDeclaration(style, unset, declaration.name);
     }
 
     CssSelector parseSelector(std::string_view selector) {

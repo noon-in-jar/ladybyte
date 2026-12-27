@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/css/ast.h>
 
 #include <functional>
 #include <map>
@@ -46,9 +47,14 @@ namespace ladybyte::ui::ios_detail {
       BasicCssStyle resolve(int handle) const;
       void warn(std::string);
     private:
+      struct Declarations {
+          std::vector<css::Node> raw;
+          BasicCssStyle simple;
+          bool dynamic{};
+      };
       struct Rule {
           detail::CssSelector selector;
-          BasicCssStyle style;
+          Declarations declarations;
       };
       using Sheet = std::vector<Rule>;
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
@@ -57,12 +63,12 @@ namespace ladybyte::ui::ios_detail {
           int parent{};
           std::string id, declarations;
           std::vector<std::string> classes;
-          BasicCssStyle local;
+          Declarations local;
           bool boundary{};
           Sheets scopes;
       };
-      BasicCssStyle declarations(const css::Node&);
-      BasicCssStyle parseInline(std::string_view);
+      Declarations declarations(const css::Node&);
+      Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);
       bool append(Sheets&, const std::string&);
       Loader loader_;

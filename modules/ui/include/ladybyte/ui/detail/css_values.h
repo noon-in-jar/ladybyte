@@ -47,6 +47,11 @@ namespace ladybyte::ui {
     // Return false for a declaration outside this common value subset.
     // Malformed supported values throw, preserving transactional callers.
     bool applyBasicDeclaration(BasicCssStyle&, const css::Node&);
+    bool supportsBasicDeclaration(std::string_view);
+    // Restore just the longhands affected by an invalid computed declaration.
+    void resetBasicDeclaration(BasicCssStyle&, const BasicCssStyle& initial, std::string_view);
+    void applyComputedBasicDeclaration(BasicCssStyle&, const BasicCssStyle& inheritedText,
+      const BasicCssStyle& parent, const css::Node&, std::optional<std::string> value);
 
     struct CssSelector {
         std::string selector, pseudo;

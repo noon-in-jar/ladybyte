@@ -49,7 +49,7 @@ case-sensitive names of ASCII letters, digits, underscores and hyphens.
 Use `setClasses({"active"})` and `setId("title")` on the element.
 Use [focus pseudo-classes](FocusManager.md) alone or after one selector.
 No selector lists, other compound selectors, other pseudo-classes,
-nested rules, inline at-rules, SCSS or `!important` are evaluated.
+nested rules, inline at-rules, SCSS or `!important` on ordinary declarations are evaluated. Custom-property priority is supported.
 
 | Properties | Values |
 | --- | --- |
@@ -73,6 +73,59 @@ the panel's orientation, spacing and alignment. Overflow clips by
 default. Both auto and scroll enable [scrolling](Element.md).
 
 [API Reference · ui::Style](api:ui::Style)
+
+## Custom properties and variables
+
+Use `--name` to define a reusable CSS value and `var(--name)` to consume
+it in any property supported by the backend. Definitions work in global,
+scoped and inline stylesheets, and their case-sensitive names participate
+in the normal specificity and source-order cascade. An `!important` custom
+property wins over normal custom declarations on the same element; an inline
+important custom property takes precedence among equally important author
+values. Inherited values do not retain their priority.
+
+```css
+:root {
+  --accent: #810100;
+  --unit: 4px;
+  --frame: var(--unit) solid var(--accent);
+}
+button {
+  color: var(--accent, red);
+  border: var(--frame);
+  padding: var(--spacing, var(--unit)) 12px;
+}
+```
+
+Custom properties inherit through the actual element tree, including
+component scope boundaries. Their references are resolved where the property
+is defined, before inheritance; overriding `--accent` on a child does not
+recompute an inherited `--frame`. A missing/invalid variable uses its
+fallback, which may contain another `var()` or multiple component tokens.
+An empty defined value differs from an undefined one. `initial` resets a
+custom property to invalid, and `inherit`/`unset` use the parent's computed
+value. Dependency cycles invalidate each member, including references in
+unused fallback branches. Native evaluation bounds dependency depth and
+expanded values (128 levels, 1 MiB per value, 8 MiB per element evaluation).
+
+A variable's contents may be valid as a custom property but invalid for its
+consumer. For example `--ink: 5px; color: var(--ink, red)` does not use `red`:
+substitution succeeds but the color grammar rejects `5px`. A winning invalid
+ordinary declaration computes to unset rather than revealing an earlier
+cascade declaration. Inherited text uses the parent's authored value;
+noninherited basic properties reset to their supported initial values (e.g.
+transparent background, auto dimensions, zero spacing, medium border width).
+Native-only properties return to native defaults. Malformed `var()` syntax
+and malformed non-variable values still reject native stylesheet replacement
+atomically. SDL, UIKit and AppKit share variable resolution and the existing
+supported property grammars; Web uses browser CSS, including its broader
+property support. Native `@property` registration, cascade layers and typed
+custom-property animation are outside this slice. Browser inline styles
+retain their simple-value safety policy; use packaged stylesheets for complex
+values and assets.
+
+See [CSS Custom Properties](https://www.w3.org/TR/css-variables-1/) and
+[MDN reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/--*).
 
 ## Borders and outlines
 
@@ -214,7 +267,8 @@ the portable root is replaced. The separate imperative
 Supported on UIKit:
 - Universal/type/class/ID selectors and `:root`, native specificity and
   source order, nearest component scope boundary, inline overrides, and
-  inherited color/font family, size, weight and style.
+  inherited color/font family, size, weight and style, plus custom-property
+  inheritance and `var()` in these supported declarations.
 - Hex and supported named colors for foreground, background and editor
   placeholder text; installed UIKit font names/system font, explicit
   font size, normal/bold and normal/italic. Unknown font names fall
@@ -268,7 +322,7 @@ styles off to check restoration, and inspect the scene edges and safe area.
 This is not full SDL or browser CSS parity. Mixed-side borders, dashed
 and dotted strokes, mixed corner radii, outlines, focus pseudo-classes,
 compound selectors, selector lists, media queries, transition/animation,
-overflow/layout extensions, `!important`, custom properties/`var()`,
+overflow/layout extensions, `!important` on ordinary declarations,
 CSS background images, and bundled `@font-face` are not projected yet.
 Unsupported selectors/declarations are skipped with a deduplicated
 diagnostic in the UIKit log; malformed CSS and invalid values for

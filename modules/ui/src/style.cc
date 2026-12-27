@@ -31,81 +31,187 @@ namespace ladybyte::ui {
         duration ? "Expected nonnegative duration in s or ms" : "Expected delay in s or ms");
     }
 
-    void applyDeclarations(detail::CssStyle& style,
-      const css::Node& rule,
-      const Context::ImageLookup& images = {}) {
-      for (const auto& declaration : rule.children) {
-        if (declaration.kind != css::NodeKind::Declaration || declaration.important) {
-          throw std::invalid_argument("Expected simple CSS declarations without priority");
+    void applyDeclaration(detail::CssStyle& style, const css::Node& declaration) {
+      const auto& key = declaration.name;
+      const auto& value = declaration.value;
+      if (key == "transition-property") {
+        constexpr std::string_view properties[] = {"all",
+          "none",
+          "color",
+          "background",
+          "background-color",
+          "placeholder-color",
+          "border-color",
+          "border-width",
+          "border-radius",
+          "width",
+          "height",
+          "gap",
+          "padding",
+          "margin",
+          "font-size",
+          "font-weight",
+          "font-style",
+          "font-family",
+          "overflow",
+          "background-image"};
+        if (!std::ranges::contains(properties, value)) {
+          throw std::invalid_argument("Unknown transition property");
         }
-        const auto& key = declaration.name;
-        const auto& value = declaration.value;
-        if (key == "transition-property") {
-          constexpr std::string_view properties[] = {"all",
-            "none",
-            "color",
-            "background",
-            "background-color",
-            "placeholder-color",
-            "border-color",
-            "border-width",
-            "border-radius",
-            "width",
-            "height",
-            "gap",
-            "padding",
-            "margin",
-            "font-size",
-            "font-weight",
-            "font-style",
-            "font-family",
-            "overflow",
-            "background-image"};
-          if (!std::ranges::contains(properties, value)) {
-            throw std::invalid_argument("Unknown transition property");
-          }
-          style.property = value == "background" ? "background-color" : value;
-        } else if (key == "transition-duration") {
-          style.duration = timeValue(value, true);
-        } else if (key == "transition-delay") {
-          style.delay = timeValue(value, false);
-        } else if (key == "transition-timing-function") {
-          auto curve = css::parseTimingFunction(declaration);
-          if (!curve) {
-            throw std::invalid_argument(curve.error().message);
-          }
-          style.timing = *curve;
-        } else if (key == "background-image" && images) {
-          style.backgroundImage = images(value);
-        } else if (detail::applyBasicDeclaration(style, declaration)) {
-          // Shared value subset.
-        } else if (key == "overflow" || key == "overflow-x" || key == "overflow-y") {
-          if (value != "scroll" && value != "auto" && value != "hidden")
-            throw std::invalid_argument("Expected overflow: auto, scroll or hidden");
-          const bool enabled = value != "hidden";
-          if (key != "overflow-y") style.scrollX = enabled;
-          if (key != "overflow-x") style.scrollY = enabled;
-        } else if (key == "scrollbar-width") {
-          if (value == "auto") style.scrollbarWidth = ScrollbarWidth::Auto;
-          else if (value == "thin") style.scrollbarWidth = ScrollbarWidth::Thin;
-          else if (value == "none") style.scrollbarWidth = ScrollbarWidth::None;
-          else throw std::invalid_argument("Expected scrollbar-width: auto, thin or none");
-        } else if (key == "scrollbar-size") {
-          if (value == "auto") style.scrollbarSize = 0.f;
-          else {
-            auto pixels = std::string_view(value);
-            float size{};
-            if (!pixels.ends_with("px"))
-              throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
-            pixels.remove_suffix(2);
-            if (!css::detail::number(pixels, size) || !(size > 0) || !std::isfinite(size))
-              throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
-            style.scrollbarSize = size;
-          }
-        } else {
-          throw std::invalid_argument("Unsupported CSS declaration: " + key + ": " + value);
+        style.property = value == "background" ? "background-color" : value;
+      } else if (key == "transition-duration") {
+        style.duration = timeValue(value, true);
+      } else if (key == "transition-delay") {
+        style.delay = timeValue(value, false);
+      } else if (key == "transition-timing-function") {
+        auto curve = css::parseTimingFunction(declaration);
+        if (!curve) {
+          throw std::invalid_argument(curve.error().message);
+        }
+        style.timing = *curve;
+      } else if (detail::applyBasicDeclaration(style, declaration)) {
+        // Shared value subset.
+      } else if (key == "overflow" || key == "overflow-x" || key == "overflow-y") {
+        if (value != "scroll" && value != "auto" && value != "hidden")
+          throw std::invalid_argument("Expected overflow: auto, scroll or hidden");
+        const bool enabled = value != "hidden";
+        if (key != "overflow-y") style.scrollX = enabled;
+        if (key != "overflow-x") style.scrollY = enabled;
+      } else if (key == "scrollbar-width") {
+        if (value == "auto") style.scrollbarWidth = ScrollbarWidth::Auto;
+        else if (value == "thin") style.scrollbarWidth = ScrollbarWidth::Thin;
+        else if (value == "none") style.scrollbarWidth = ScrollbarWidth::None;
+        else throw std::invalid_argument("Expected scrollbar-width: auto, thin or none");
+      } else if (key == "scrollbar-size") {
+        if (value == "auto") style.scrollbarSize = 0.f;
+        else {
+          auto pixels = std::string_view(value);
+          float size{};
+          if (!pixels.ends_with("px"))
+            throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
+          pixels.remove_suffix(2);
+          if (!css::detail::number(pixels, size) || !(size > 0) || !std::isfinite(size))
+            throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
+          style.scrollbarSize = size;
+        }
+      } else {
+        throw std::invalid_argument("Unsupported CSS declaration: " + key + ": " + value);
+      }
+    }
+
+    bool supportsDeclaration(std::string_view key) {
+      return detail::supportsBasicDeclaration(key) || key == "background-image"
+        || key == "transition-property" || key == "transition-duration" || key == "transition-delay"
+        || key == "transition-timing-function" || key == "overflow" || key == "overflow-x"
+        || key == "overflow-y" || key == "scrollbar-width" || key == "scrollbar-size";
+    }
+
+    void resetDeclaration(detail::CssStyle& style, const detail::CssStyle& base, std::string_view key) {
+      if (detail::supportsBasicDeclaration(key)) detail::resetBasicDeclaration(style, base, key);
+      else if (key == "transition-property") style.property = base.property;
+      else if (key == "transition-duration") style.duration = base.duration;
+      else if (key == "transition-delay") style.delay = base.delay;
+      else if (key == "transition-timing-function") style.timing = base.timing;
+      else if (key == "overflow" || key == "overflow-x" || key == "overflow-y") {
+        if (key != "overflow-y") style.scrollX = base.scrollX;
+        if (key != "overflow-x") style.scrollY = base.scrollY;
+      } else if (key == "scrollbar-width") style.scrollbarWidth = base.scrollbarWidth;
+      else if (key == "scrollbar-size") style.scrollbarSize = base.scrollbarSize;
+    }
+
+    // Validate static values on assignment, before replacing the previous
+    // layer. Only real var() functions defer value validation to the cascade.
+    void validateRule(const css::Node& rule, detail::CssStyle& staticStyle, bool requireBase,
+        const Context::ImageLookup& lookup = {}) {
+      for (const auto& d : rule.children) {
+        if (d.kind == css::NodeKind::Declaration && css::customPropertyName(d.name)) {
+          if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid custom property var()");
+          continue;
+        }
+        if (d.kind != css::NodeKind::Declaration || d.important)
+          throw std::invalid_argument("Expected simple CSS declarations without priority");
+        if (css::hasVar(d.value)) {
+          if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid var() syntax");
+          if (!supportsDeclaration(d.name)) throw std::invalid_argument("Unsupported CSS declaration: " + d.name);
+        } else if (d.name == "background-image") {
+          if (d.value == "none") continue;
+          if (lookup) { (void)lookup(d.value); continue; }
+          auto url = css::parseUrl(d, d.value);
+          if (!url) throw std::invalid_argument(url.error().message);
+          if (requireBase && !url->contains("://") && !d.sourceUri.contains("://"))
+            throw std::invalid_argument("Relative background-image requires a base URI");
+        } else applyDeclaration(staticStyle,d);
+      }
+    }
+
+    bool dynamicRule(const css::Node& node) {
+      return std::ranges::any_of(node.children, [](const auto& d) {
+        return css::customPropertyName(d.name) || css::hasVar(d.value);
+      });
+    }
+    bool imageRule(const css::Node& node) {
+      return std::ranges::any_of(node.children, [](const auto& d) { return d.name == "background-image"; });
+    }
+
+    void mergeStyle(detail::CssStyle& dest, const detail::CssStyle& src) {
+      dest.merge(src);
+      if (src.scrollX) dest.scrollX = src.scrollX;
+      if (src.scrollY) dest.scrollY = src.scrollY;
+      if (src.scrollbarWidth) dest.scrollbarWidth = src.scrollbarWidth;
+      if (src.scrollbarSize) dest.scrollbarSize = src.scrollbarSize;
+      if (src.property) dest.property = src.property;
+      if (src.duration) dest.duration = src.duration;
+      if (src.delay) dest.delay = src.delay;
+      if (src.timing) dest.timing = src.timing;
+    }
+
+    struct Declaration {
+        const css::Node* node{};
+        const Context::ImageLookup* lookup{};
+        const detail::CssStyle* staticStyle{};
+    };
+    struct ImageValue { Declaration declaration; std::string value; bool deferred{}; };
+    struct Computed {
+        detail::CssStyle style;
+        css::CustomProperties variables;
+        std::optional<ImageValue> image;
+    };
+    Computed compute(const Computed& parent, const std::vector<Declaration>& declarations) {
+      Computed result;
+      css::CustomPropertyCascade cascade;
+      for (const auto& d : declarations) if (d.node) cascade.add(*d.node);
+      result.variables = cascade.compute(parent.variables);
+      detail::CssStyle inherited;
+      inherited.inheritText(parent.style);
+      result.style = inherited;
+      for (const auto& d : declarations) {
+        if (d.staticStyle) { mergeStyle(result.style,*d.staticStyle); continue; }
+        const auto& node = *d.node;
+        if (css::customPropertyName(node.name)) continue;
+        const bool deferred = css::hasVar(node.value);
+        auto value = deferred ? css::substituteVars(node.value,result.variables) : std::optional<std::string>(node.value);
+        if (node.name == "background-image") {
+          if (deferred && value == "inherit") result.image = parent.image;
+          else if (!value || value->empty() || *value == "none" || *value == "initial" || *value == "unset") result.image.reset();
+          else if (d.lookup && *d.lookup) result.image = ImageValue{d,std::move(*value),deferred};
+          else if (auto url = css::parseUrl(node,*value); url && (url->contains("://") || node.sourceUri.contains("://")))
+            result.image = ImageValue{d,std::move(*value),deferred};
+          else result.image.reset();
+        } else if (!deferred) applyDeclaration(result.style,node);
+        else if (detail::supportsBasicDeclaration(node.name))
+          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value));
+        else if (value == "inherit") resetDeclaration(result.style,parent.style,node.name);
+        else if (value == "initial" || value == "unset" || !value || value->empty())
+          resetDeclaration(result.style,inherited,node.name);
+        else {
+          auto next = result.style;
+          auto computed = node;
+          computed.value = std::move(*value);
+          try { applyDeclaration(next,computed); result.style = std::move(next); }
+          catch (const std::invalid_argument&) { resetDeclaration(result.style,inherited,node.name); }
         }
       }
+      return result;
     }
   }  // namespace
 
@@ -175,6 +281,16 @@ namespace ladybyte::ui {
     }
   }
 
+  struct detail::InlineCss {
+      css::Node declarations;
+      CssStyle staticStyle;
+      bool raw{};
+      void append(std::vector<Declaration>& result) const {
+        if (raw) for (const auto& d : declarations.children) result.push_back({&d});
+        else result.push_back({.staticStyle=&staticStyle});
+      }
+  };
+
   void Element::setCss(std::string_view declarations) {
     setCssFrom(declarations, {});
   }
@@ -190,38 +306,27 @@ namespace ladybyte::ui {
     if (parsed->rules.size() != 1) {
       throw std::invalid_argument("Expected inline declarations");
     }
-    detail::CssStyle next;
     auto& rule = parsed->rules.front();
-    decltype(variables_) vars;
-    decltype(inlineImage_) image;
-    std::erase_if(rule.children, [&](auto& d) {
-      if (d.kind != css::NodeKind::Declaration || d.important) {
-        return false;
-      }
-      if (d.name.starts_with("--")) {
-        vars[d.name] = d.value;
-      } else if (d.name == "background-image") {
-        if (!d.value.starts_with("var(")) {
-          auto url = css::parseUrl(d, d.value);
-          if (!url) {
-            throw std::invalid_argument(url.error().message);
-          }
-          if (!url->contains("://") && !baseUri.contains("://")) {
-            throw std::invalid_argument("Relative background-image requires a base URI");
-          }
-        }
-        image = std::make_shared<css::Node>(d);
-        image->sourceUri = baseUri;
-      } else {
-        return false;
-      }
-      return true;
-    });
-    applyDeclarations(next, rule);
-    variables_ = std::move(vars);
-    inlineImage_ = std::move(image);
-    css_ = next;
+    if (rule.kind != css::NodeKind::StyleRule || rule.name != "*")
+      throw std::invalid_argument("Expected inline declarations");
+    for (auto& d : rule.children) d.sourceUri = baseUri;
+    detail::CssStyle next;
+    validateRule(rule,next,true);
+    const bool raw = dynamicRule(rule) || imageRule(rule);
+    inlineCss_ = std::make_shared<detail::InlineCss>(detail::InlineCss{std::move(rule),std::move(next),raw});
     invalidateLayout();
+  }
+
+  void Element::applyInlineCss(Style& style) const {
+    std::vector<const Element*> ancestors;
+    for (auto e = this; e; e = e->parent_) ancestors.push_back(e);
+    Computed result;
+    for (auto e : ancestors | std::views::reverse) {
+      std::vector<Declaration> declarations;
+      if (e->inlineCss_) e->inlineCss_->append(declarations);
+      result = compute(result,declarations);
+    }
+    result.style.apply(style);
   }
 
   void Context::setStyleSheet(std::string_view source) {
@@ -238,11 +343,9 @@ namespace ladybyte::ui {
         if (d.name != "background-image") {
           continue;
         }
-        if (!images_) {
-          throw std::invalid_argument("Bind a resource loader for background-image");
-        }
         d.sourceUri = baseUri;
-        if (!d.value.starts_with("var(")) {
+        if (d.value != "none" && !css::hasVar(d.value)) {
+          if (!images_) throw std::invalid_argument("Bind a resource loader for background-image");
           auto url = css::parseUrl(d, d.value);
           if (!url) {
             throw std::invalid_argument(url.error().message);
@@ -259,45 +362,54 @@ namespace ladybyte::ui {
   struct detail::Sheet {
       struct Rule : CssSelector {
           CssStyle style;
-          std::map<std::string, std::string> variables;
-          std::optional<css::Node> image;
+          css::Node declarations;
+          bool dynamic{}, raw{};
       };
 
       Context::StyleSource source;
+      Context::ImageLookup lookup;
       std::vector<Rule> rules;
 
       explicit Sheet(Context::StyleSource input, const Context::ImageLookup& images = {})
-        : source(std::move(input)) {
+        : source(std::move(input)), lookup(images) {
         if (!source.sheet) {
           throw std::invalid_argument("Missing stylesheet");
         }
 
+        // Retain the legacy synchronous lookup results from validation;
+        // only genuinely deferred image values need a subsequent lookup.
+        auto cached = std::make_shared<std::map<std::string,graphics::ImageResource>>();
+        Context::ImageLookup validateImages;
+        if (images) validateImages = [&](const std::string& value) {
+          auto found = cached->find(value);
+          if (found != cached->end()) return found->second;
+          auto resource = images(value);
+          cached->emplace(value,resource);
+          return resource;
+        };
         for (auto& node : source.sheet->rules) {
           if (node.kind != css::NodeKind::StyleRule) {
             throw std::invalid_argument("Expected CSS style rule");
           }
           Rule rule;
           static_cast<CssSelector&>(rule) = parseSelector(node.name);
-          css::Node plain{};
-          for (auto& d : node.children) {
-            if (!d.important && d.kind == css::NodeKind::Declaration && d.name.starts_with("--")) {
-              rule.variables[d.name] = d.value;
-            } else if (!d.important && d.name == "background-image" && !images
-              && d.kind == css::NodeKind::Declaration) {
-              rule.image = d;
-            } else {
-              plain.children.push_back(d);
-            }
-          }
-          applyDeclarations(rule.style, plain, images);
+          rule.declarations = node;
+          validateRule(node,rule.style,false,validateImages);
+          rule.dynamic = dynamicRule(node);
+          rule.raw = rule.dynamic || imageRule(node);
           rules.push_back(std::move(rule));
         }
+        if (images) lookup = [images,cached](const std::string& value) {
+          auto found = cached->find(value);
+          return found != cached->end() ? found->second : images(value);
+        };
       }
   };
 
   void Context::applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images) {
     local_ = std::make_shared<detail::Sheet>(StyleSource{std::make_shared<css::Stylesheet>(sheet)},
       images);
+    ++revision_;
     layoutDirty_ = paintDirty_ = true;
   }
 
@@ -408,96 +520,47 @@ namespace ladybyte::ui {
       ancestors.push_back(e);
     }
     const Element* scope = nullptr;
-    std::map<std::string, std::string> vars;
-    const css::Node* image = nullptr;
-
-    std::vector<const Sheet::Rule*> matches;
-    auto inherit = [&](const detail::CssStyle& s) {
-      if (s.foreground) {
-        style.foreground = *s.foreground;
-      }
-      if (s.family) {
-        style.font.family = *s.family;
-      }
-      if (s.fontSize) {
-        style.font.size = *s.fontSize;
-      }
-      if (s.bold) {
-        style.font.bold = *s.bold;
-      }
-      if (s.italic) {
-        style.font.italic = *s.italic;
-      }
-    };
+    Computed computed;
+    struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; };
+    std::vector<Match> matches;
     for (auto e : ancestors | std::views::reverse) {
-      if (e->scope_) {
-        scope = e;
-      }
+      if (e->scope_) scope = e;
       matches.clear();
       auto state = e->state();
       auto collect = [&](const auto& sheet) {
         for (auto& rule : sheet->rules) {
           if (!rule.matches(e->type_, e->id_, e->classes_, e == root_.get(), state)) continue;
-          matches.push_back(&rule);
+          matches.push_back({&rule,&sheet->lookup});
         }
       };
-      if (local_) {
-        collect(local_);
+      if (local_) collect(local_);
+      for (auto& sheet : attached_) collect(sheet);
+      if (scope) for (auto& sheet : scope->scoped_) collect(sheet);
+      std::ranges::stable_sort(matches, {}, [](const Match& m) { return m.rule->rank; });
+      std::vector<Declaration> declarations;
+      for (auto match : matches) {
+        if (match.rule->raw) for (const auto& d : match.rule->declarations.children)
+          declarations.push_back({&d,match.lookup});
+        else declarations.push_back({.staticStyle=&match.rule->style});
       }
-      for (auto& sheet : attached_) {
-        collect(sheet);
-      }
-      if (scope) {
-        for (auto& sheet : scope->scoped_) {
-          collect(sheet);
-        }
-      }
-      std::ranges::stable_sort(matches, {}, [](auto m) {
-        return m->rank;
-      });
-      for (auto rule : matches) {
-        for (auto& [name, value] : rule->variables) {
-          vars[name] = value;
-        }
-        if (e == &target) {
-          rule->style.apply(style);
-          if (rule->image) {
-            image = &*rule->image;
-          }
-        } else {
-          // Only explicitly specified text properties inherit, never theme defaults.
-          inherit(rule->style);
-        }
-      }
-      for (auto& [name, value] : e->variables_) {
-        vars[name] = value;
-      }
-      if (e != &target) {
-        inherit(e->css_);
-      }
+      if (e->inlineCss_) e->inlineCss_->append(declarations);
+      computed = compute(computed,declarations);
     }
-    target.css_.apply(style);
-    if (target.inlineImage_) {
-      image = target.inlineImage_.get();
-    }
-    if (image) {
-      auto value = image->value;
-      for (size_t depth = 0; value.starts_with("var(") && value.ends_with(')'); ++depth) {
-        auto name = value.substr(4, value.size() - 5);
-        if (depth >= vars.size() || !vars.contains(name)) {
-          value.clear();
-          break;
-        }
-        value = vars.at(name);
-      }
-      if (!images_) {
-        throw std::logic_error("Bind a resource loader for background-image");
-      }
-      if (target.imageRevision_ != revision_ || target.imageBase_ != image->sourceUri
+    computed.style.apply(style);
+    if (computed.image) {
+      auto& image = *computed.image;
+      auto& declaration = *image.declaration.node;
+      auto& value = image.value;
+      auto lookup = image.declaration.lookup;
+      if ((!lookup || !*lookup) && !images_) {
+        if (!image.deferred) throw std::logic_error("Bind a resource loader for background-image");
+        target.image_.reset();
+        target.imageRevision_ = 0;
+      } else if (target.imageRevision_ != revision_ || target.imageBase_ != declaration.sourceUri
         || target.imageValue_ != value) {
-        target.image_ = value.empty() ? graphics::ImageResource{} : images_(*image, value);
+        target.image_ = lookup && *lookup ? (*lookup)(value) : images_(declaration,value);
         target.imageRevision_ = revision_;
-        target.imageBase_ = image->sourceUri;
+        target.imageBase_ = declaration.sourceUri;
         target.imageValue_ = value;
       }
       style.backgroundImage = target.image_;
@@ -532,7 +595,7 @@ namespace ladybyte::ui {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
         if (rule.pseudo.starts_with(":focus")
-          && (s.padding || s.margin || s.width || s.height || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
+          && (rule.dynamic || s.padding || s.margin || s.width || s.height || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;

@@ -108,6 +108,22 @@ Unknown directives and undefined variables produce diagnostics. Other
 unsupported expressions may remain literal text. Successful parsing does
 not guarantee Sass compatibility.
 
+## Compute custom properties
+
+The syntax tree preserves custom declarations and their `!important` flag.
+For native style engines, `css::CustomPropertyCascade` collects declarations
+in cascade order and computes a `css::CustomProperties` environment from an
+optional already-computed parent environment. `css::substituteVars` replaces
+`var()` function tokens using that environment, including nested fallbacks;
+it returns no value when substitution fails. An engaged empty string is a
+valid custom value. Cycles are detected among the definitions on one element,
+including dependencies in unused fallbacks. Strings and comments do not
+introduce variable references. Expansion is bounded to 128 levels, 1 MiB per
+value and 8 MiB of expansion per computation. This helper performs no I/O,
+matching or ordinary-property grammar validation. See the
+[UI manual](../ui/Styles.md#custom-properties-and-variables) for runtime
+cascade behavior and [CSS Variables Level 1](https://www.w3.org/TR/css-variables-1/).
+
 ## URLs and imports
 
 `css::parseUrl(declaration, value)` decodes a CSS URL function or quoted

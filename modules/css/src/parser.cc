@@ -2,6 +2,7 @@
 #include <utility>
 
 #include "syntax.h"
+#include <ladybyte/css/variables.h>
 
 namespace ladybyte::css {
   namespace {
@@ -97,7 +98,7 @@ namespace ladybyte::css {
           bool at = start.kind == K::AtKeyword;
           auto colon = skip(first + 1);
           bool property = start.kind == K::Identifier && tokens[colon].kind == K::Colon;
-          auto scanned = scan(depth && property && start.text.starts_with("--"));
+          auto scanned = scan(depth && property && customPropertyName(start.text).has_value());
           if (!scanned) {
             return std::unexpected(scanned.error());
           }

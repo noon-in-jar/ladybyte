@@ -119,7 +119,9 @@ namespace ladybyte::ui {
       void setStyleSheet(std::string_view source);
       /// Set in-memory rules with a virtual base for background images.
       void setStyleSheetFrom(std::string_view source, std::string baseUri);
-      /// Apply resolved CSS with a synchronous background image lookup.
+      /// Apply resolved CSS with a synchronous background image lookup. A deferred
+      /// var()-based image lookup may also run later during style resolution;
+      /// captures for those lookups must outlive the context.
       using ImageLookup = std::function<graphics::ImageResource(const std::string&)>;
       void applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images);
       /// Install the resource lookup before mounting URI-backed images.

@@ -203,12 +203,17 @@ function bridge(root, status, bundle) {
   }
 
   function validateCss(text) {
-    if (/[^a-z0-9#.%:; ,()+/-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
+    if (/[^a-z0-9_#.%:; ,()+/!-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
       throw Error("Use a stylesheet for complex CSS or assets");
     for (const declaration of text.split(";")) {
       if (!declaration.trim()) continue;
       const colon = declaration.indexOf(":");
-      if (colon < 1 || !CSS.supports(declaration.slice(0,colon).trim(), declaration.slice(colon+1).trim()))
+      const name = declaration.slice(0,colon).trim();
+      let value = declaration.slice(colon+1).trim();
+      // CSS.supports expects a value without priority. CSSOM applies the
+      // custom property's priority when assigning the original cssText.
+      if (name.startsWith("--")) value = value.replace(/!\s*important$/i, "").trim() || " ";
+      if (colon < 1 || value.includes("!") || !CSS.supports(name, value))
         throw Error("Invalid inline CSS declaration: " + declaration);
     }
   }
