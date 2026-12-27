@@ -51,6 +51,8 @@ namespace ladybyte::ui {
         std::string placeholderText;
         bool textReadOnly{}, textPassword{}, textWrap{}, textAcceptTab{}, textAcceptEnter{true};
         std::size_t textLimit{};
+        ui::InputKind textKind = ui::InputKind::Text;
+        bool textRequired{};
         ui::detail::TextControlModel::Validator textValidator;
         std::vector<std::function<void(const TextChanged&)>> textChanges;
         std::vector<std::function<void(const Submitted&)>> submissions;
@@ -332,6 +334,16 @@ namespace ladybyte::ui {
 
         Builder&& maxLength(std::size_t value) && requires editor {
           textLimit = value;
+          return std::move(*this);
+        }
+
+        Builder&& inputKind(ui::InputKind kind) && requires editor {
+          textKind = kind;
+          return std::move(*this);
+        }
+
+        Builder&& required(bool value = true) && requires editor {
+          textRequired = value;
           return std::move(*this);
         }
 

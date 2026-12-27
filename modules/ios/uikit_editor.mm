@@ -340,7 +340,25 @@ namespace {
     _placeholder.text = nsText(data);
     [self refreshPlaceholder];
   } else if (op == "readOnly") [self setReadOnly:number != 0];
-  else if (op == "password") {
+  else if (op == "inputKind") {
+    if (_field) {
+      UIKeyboardType keyboard = UIKeyboardTypeDefault;
+      if (data == "email") keyboard = UIKeyboardTypeEmailAddress;
+      else if (data == "url") keyboard = UIKeyboardTypeURL;
+      else if (data == "tel") keyboard = UIKeyboardTypePhonePad;
+      else if (data == "date" || data == "time" || data == "month" || data == "week"
+          || data == "datetime-local") keyboard = UIKeyboardTypeNumbersAndPunctuation;
+      UIReturnKeyType returnKey = data == "search" ? UIReturnKeySearch : UIReturnKeyDefault;
+      if (_field.keyboardType != keyboard || _field.returnKeyType != returnKey) {
+        _field.keyboardType = keyboard;
+        _field.returnKeyType = returnKey;
+        if (_field.isFirstResponder) [_field reloadInputViews];
+      }
+      _field.clearButtonMode = data == "search" ? UITextFieldViewModeWhileEditing : UITextFieldViewModeNever;
+    }
+  } else if (op == "required") {
+    // Required checking is owned by the shared committed-value model.
+  } else if (op == "password") {
     if (_area && number != 0) throw std::invalid_argument("Password masking is not supported for UIKit TextArea");
     if (_field && _field.secureTextEntry != (number != 0)) {
       const auto range = selection(self.input);

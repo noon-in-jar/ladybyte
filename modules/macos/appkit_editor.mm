@@ -481,6 +481,8 @@ namespace {
     _readOnly = number != 0;
     _field.editable = [self canEdit];
     _area.editable = [self canEdit];
+  } else if (op == "inputKind" || op == "required") {
+    // AppKit's native field retains editable ISO drafts; shared C++ validates submission.
   } else if (op == "password") {
     if (!_area && _password != (number != 0)) {
       _password = number != 0;

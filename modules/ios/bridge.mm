@@ -898,6 +898,7 @@ namespace ladybyte::ui::portable_detail {
       [v.dropdown apply:op data:data number:number];
     else if (v.editor && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
         || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
+        || op == "inputKind" || op == "required"
         || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {
       [v.editor apply:op data:data number:number];
       if (op == "placeholder") {

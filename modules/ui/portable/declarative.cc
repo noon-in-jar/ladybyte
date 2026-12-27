@@ -300,7 +300,12 @@ namespace ladybyte::ui::declarative {
           if (textControl) {
             textControl->setPlaceholder(d.placeholderText);
             textControl->setReadOnly(d.textReadOnly);
+            if (textControl->inputKind() != d.textKind) {
+              textControl->setPassword(false);
+              textControl->setInputKind(d.textKind);
+            }
             textControl->setPassword(d.textPassword);
+            textControl->setRequired(d.textRequired);
             textControl->setMaxLength(d.textLimit);
             textControl->setValidator(d.textValidator);
             if (auto* area = dynamic_cast<ui::TextArea*>(textControl)) {

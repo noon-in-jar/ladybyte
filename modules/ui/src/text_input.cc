@@ -11,6 +11,7 @@ namespace ladybyte::ui {
   void TextInput::setValue(std::string value) {
     normalizeSingleLine(value);
     if (value != editor_.value()) {
+      validateAssignedValue(value);
       editor_.reset(std::move(value));
       refresh();
     }
@@ -285,8 +286,9 @@ namespace ladybyte::ui {
         if (enter_ && !command) {
           insert("\n");
         } else {
-          events.publish(Submitted{value()});
-          detail::submitContainingForm(*this);
+          auto alive = lifetime();
+          if (checkValidity()) events.publish(Submitted{value()});
+          if (!alive.expired()) detail::submitContainingForm(*this);
         }
         return true;
       default:

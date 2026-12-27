@@ -147,6 +147,16 @@ function bridge(root, status, bundle) {
   const scopedSheets = [];
   let wasm;
   const editors = new WeakMap();
+  function setEditorSelection(node, start, end, direction) {
+    // HTML email/url and temporal controls do not expose the Selection API.
+    if (node.selectionStart !== null) node.setSelectionRange(start, end, direction);
+  }
+  function setEditorKind(node) {
+    if (node.tagName !== "INPUT") return;
+    const ed = editors.get(node);
+    const kind = ed.password ? "password" : ed.kind;
+    if (node.type !== kind) node.type = kind;
+  }
   const spinners = new WeakMap();
   const pendingOptions = new WeakMap();
   // :dir() uses the HTML first-strong algorithm, independent of author CSS.
@@ -379,7 +389,7 @@ function bridge(root, status, bundle) {
       node.onchange = () => dispatch(2);
     }
     if (kind === 8 || kind === 9) {
-      const ed = {composing:false, snapshot:null, acceptEnter:kind===9, acceptTab:false};
+      const ed = {composing:false, snapshot:null, acceptEnter:kind===9, acceptTab:false, kind:"text", password:false};
       editors.set(node, ed);
       const remember = () => {
         ed.snapshot = [node.selectionStart, node.selectionEnd, node.selectionDirection];
@@ -403,7 +413,7 @@ function bridge(root, status, bundle) {
         if (ed.composing || event.isComposing || event.keyCode === 229) return;
         if (event.key === "Enter" && (!ed.acceptEnter || event.ctrlKey || event.metaKey)) {
           event.preventDefault();
-          dispatch(5);
+          if (!node.validity.badInput) dispatch(5);
         }
         if (event.key === "Tab" && ed.acceptTab && !event.shiftKey) {
           event.preventDefault();
@@ -829,7 +839,7 @@ function bridge(root, status, bundle) {
         if (op === "syncTextValue" && ed.composing) break;
         if (el.value !== text) {
           el.value = text;
-          el.setSelectionRange(el.value.length, el.value.length);
+          setEditorSelection(el, el.value.length, el.value.length);
           ed.composing = false;
           ed.snapshot = null;
         }
@@ -843,16 +853,24 @@ function bridge(root, status, bundle) {
         const ed = editors.get(el);
         const snapshot = ed.snapshot ?? [el.selectionStart, el.selectionEnd, el.selectionDirection];
         if (el.value !== text) el.value = text;
-        el.setSelectionRange(Math.min(snapshot[0], text.length), Math.min(snapshot[1], text.length), snapshot[2]);
+        setEditorSelection(el, Math.min(snapshot[0], text.length), Math.min(snapshot[1], text.length), snapshot[2]);
         ed.snapshot = null;
         updateAutoText(el);
         break;
       }
       case "placeholder": el.placeholder = text; break;
       case "readOnly": el.readOnly = !!n; break;
+      case "inputKind":
+        if (!["text","search","email","url","tel","date","time","month","week","datetime-local"].includes(text))
+          throw Error("Unknown text input kind");
+        editors.get(el).kind = text;
+        setEditorKind(el);
+        updateAutoText(el);
+        break;
+      case "required": el.required = !!n; break;
       case "password":
-        if (el.tagName === "INPUT" && el.type !== (n ? "password" : "text"))
-          el.type = n ? "password" : "text";
+        editors.get(el).password = !!n;
+        setEditorKind(el);
         updateAutoText(el);
         break;
       case "wrap": if (el.tagName === "TEXTAREA") el.wrap = n ? "soft" : "off"; break;
@@ -861,7 +879,7 @@ function bridge(root, status, bundle) {
       case "selection": {
         const anchor = selectionIndex(el.value, Number(text));
         const caret = selectionIndex(el.value, n);
-        el.setSelectionRange(Math.min(anchor, caret), Math.max(anchor, caret), anchor > caret ? "backward" : "forward");
+        setEditorSelection(el, Math.min(anchor, caret), Math.max(anchor, caret), anchor > caret ? "backward" : "forward");
         break;
       }
       case "expand": el.toggleAttribute("data-expand", !!n); break;

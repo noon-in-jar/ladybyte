@@ -1,5 +1,7 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/input_kind.h>
+#include <stdexcept>
 
 #include <algorithm>
 #include <functional>
@@ -21,14 +23,51 @@ namespace ladybyte::ui::detail {
       virtual void setReadOnly(bool) = 0;
       virtual bool editable() const = 0;
       virtual void setPassword(bool) = 0;
+      /// Single-line semantic kind. Editors still permit incomplete drafts.
+      virtual void setInputKind(InputKind) = 0;
+      InputKind inputKind() const { return kind_; }
+      void setRequired(bool required) { required_ = required; requiredChanged(); }
+      bool required() const { return required_; }
+      /// Current value validation, independent of edit filtering and presentation.
+      bool checkValidity() const {
+        return validInputValue(kind_, value(), required_)
+          && (!limitLength_ || graphemeCount() <= limitLength_)
+          && (!validate_ || validate_(value()));
+      }
       void setMaxLength(std::size_t limit) { limitLength_ = limit; }
       void setValidator(Validator validate) { validate_ = std::move(validate); }
 
     protected:
       explicit TextControlModel(bool multiline) : multiline_(multiline), enter_(multiline) {}
+      virtual void requiredChanged() {}
+      virtual std::size_t graphemeCount() const = 0;
+      void validateKind(InputKind kind) const {
+        if (inputKindName(kind).empty() || (multiline_ && kind != InputKind::Text))
+          throw std::invalid_argument("Unsupported input kind for editor");
+        if (password_ && kind != InputKind::Text)
+          throw std::invalid_argument("Password requires a plain text editor");
+        if (isTemporalInput(kind) && !validInputValue(kind, value()))
+          throw std::invalid_argument("Use an ISO temporal value or clear the editor before changing kind");
+      }
+      void validatePassword(bool value) const {
+        if (value && kind_ != InputKind::Text)
+          throw std::invalid_argument("Password requires a plain text editor");
+      }
+      void validateAssignedValue(std::string_view value) const {
+        if (isTemporalInput(kind_) && !validInputValue(kind_, value))
+          throw std::invalid_argument("Expected a valid ISO temporal value");
+      }
+      InputKind kind_ = InputKind::Text;
+      bool required_{};
       void normalizeSingleLine(std::string& value) const {
         if (!multiline_) {
           std::erase_if(value, [](char c) { return c == '\r' || c == '\n'; });
+          if (kind_ == InputKind::Email || kind_ == InputKind::Url) {
+            constexpr std::string_view space = " \t\f";
+            const auto first = value.find_first_not_of(space);
+            if (first == std::string::npos) value.clear();
+            else value = value.substr(first, value.find_last_not_of(space) - first + 1);
+          }
         }
       }
       bool multiline_, enter_, tab_{}, wrap_{};

@@ -45,7 +45,18 @@ namespace ladybyte::ui {
       }
 
       /// Display one bullet per grapheme and prevent copy and cut.
+      void setInputKind(InputKind kind) override {
+        if (kind == kind_) return;
+        validateKind(kind);
+        kind_ = kind;
+        auto normalized = value();
+        normalizeSingleLine(normalized);
+        if (normalized != value()) setValue(std::move(normalized));
+        refresh();
+      }
+
       void setPassword(bool value) override {
+        validatePassword(value);
         password_ = value;
         refresh();
       }
@@ -61,6 +72,7 @@ namespace ladybyte::ui {
       }
 
       Size measureContent(Size, text::TextLayoutEngine&) override;
+      std::size_t graphemeCount() const override { return text::graphemes(value()).size() - 1; }
 
     private:
       void refresh();

@@ -426,6 +426,7 @@ namespace ladybyte::ui {
   void TextInput::setValue(std::string value) {
     value = normalize(std::move(value));
     if (value == value_) return;
+    validateAssignedValue(value);
     portable_detail::countGraphemes(value); // Reject invalid UTF-8 before mutating.
     if (handle_) apply(handle_, "textValue", value);
     value_ = std::move(value);
@@ -455,10 +456,30 @@ namespace ladybyte::ui {
   }
 
   void TextInput::setPassword(bool value) {
+    validatePassword(value);
     if (multiline_ && value)
       throw std::invalid_argument("Password masking is not supported for portable TextArea");
     if (handle_) apply(handle_, "password", {}, value);
     password_ = value;
+  }
+
+  void TextInput::setInputKind(InputKind kind) {
+    if (kind == kind_) return;
+    validateKind(kind);
+    kind_ = kind;
+    auto normalized = normalize(value_);
+    if (handle_) {
+      apply(handle_, "inputKind", std::string(inputKindName(kind)));
+      apply(handle_, "textValue", normalized);
+    }
+    if (normalized != value_) {
+      value_ = std::move(normalized);
+      selection_.reset();
+    }
+  }
+
+  void TextInput::requiredChanged() {
+    if (handle_) apply(handle_, "required", {}, required_);
   }
 
   void TextInput::updateTextOptions() {
@@ -471,7 +492,9 @@ namespace ladybyte::ui {
   void TextInput::configureLayout() {
     apply(handle_, "placeholder", placeholder_);
     apply(handle_, "readOnly", {}, readOnly_);
+    apply(handle_, "inputKind", std::string(inputKindName(kind_)));
     apply(handle_, "password", {}, password_);
+    requiredChanged();
     updateTextOptions();
     // textValue is applied only when different, so ordinary style/box updates
     // do not reset selection or composition.
@@ -502,7 +525,12 @@ namespace ladybyte::ui {
     events.publish(TextChanged{value_});
   }
 
-  void TextInput::receiveSubmit() { events.publish(Submitted{value_}); detail::submitContainingForm(*this); }
+  std::size_t TextInput::graphemeCount() const { return portable_detail::countGraphemes(value_); }
+  void TextInput::receiveSubmit() {
+    auto alive = lifetime();
+    if (checkValidity()) events.publish(Submitted{value_});
+    if (!alive.expired()) detail::submitContainingForm(*this);
+  }
 
   void TextArea::setWrap(bool value) { wrap_ = value; updateTextOptions(); }
   void TextArea::setAcceptTab(bool value) { tab_ = value; updateTextOptions(); }

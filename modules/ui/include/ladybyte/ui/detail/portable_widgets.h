@@ -259,11 +259,14 @@ namespace ladybyte::ui {
       void setReadOnly(bool) override;
       bool editable() const override;
       void setPassword(bool) override;
+      void setInputKind(InputKind) override;
 
     protected:
       explicit TextInput(Type type) : Element(type), detail::TextControlModel(type == Type::TextArea) {}
       void configureLayout() override;
       void updateTextOptions();
+      void requiredChanged() override;
+      std::size_t graphemeCount() const override;
 
     private:
       void receiveEdit();

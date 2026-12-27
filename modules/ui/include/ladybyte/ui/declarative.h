@@ -476,6 +476,16 @@ namespace ladybyte::ui::declarative {
           false);
       }
 
+      /// Select semantic input syntax and platform editor hints.
+      Builder&& inputKind(ui::InputKind kind) && requires std::derived_from<T, ui::TextInput> {
+        return std::move(*this).template configureFirst<&ui::TextInput::setInputKind>(kind, ui::InputKind::Text);
+      }
+
+      /// Require a nonempty value before submission.
+      Builder&& required(bool value = true) && requires std::derived_from<T, ui::TextInput> {
+        return std::move(*this).template property<&ui::TextInput::setRequired>(value, false);
+      }
+
       /// Check the proposed value before committing.
       Builder&& validator(ui::TextInput::Validator input) &&
         requires std::derived_from<T, ui::TextInput>
