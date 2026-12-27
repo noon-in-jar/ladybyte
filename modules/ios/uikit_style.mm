@@ -39,7 +39,7 @@ namespace ladybyte::ui::ios_detail {
   }
 
   StyleTarget::StyleTarget(UIView* target, bool isRoot, bool isPlaceholder)
-    : view(target), tint(target.tintColor), background(target.backgroundColor),
+    : view(target), background(target.backgroundColor),
       placeholder(isPlaceholder), root(isRoot) {
     if ([view isKindOfClass:UILabel.class]) {
       UILabel* label = (UILabel*)view;
@@ -54,6 +54,7 @@ namespace ladybyte::ui::ios_detail {
     } else if ([view isKindOfClass:UIButton.class]) {
       UIButton* control = (UIButton*)view;
       button = [control.configuration copy];
+      textColor = [control titleColorForState:UIControlStateNormal];
       font = control.titleLabel.font;
     } else if ([view isKindOfClass:UISlider.class]) track = ((UISlider*)view).minimumTrackTintColor;
     else if ([view isKindOfClass:UIProgressView.class]) track = ((UIProgressView*)view).progressTintColor;
@@ -65,7 +66,8 @@ namespace ladybyte::ui::ios_detail {
     UIColor* foreground = selectedColor ? uiColor(*selectedColor) : nil;
     const bool customFont = style.fontSize || style.family || style.bold || style.italic;
     UIFont* nextFont = customFont && (font || button) ? fontFor(font, style, tree) : font;
-    view.tintColor = foreground ?: tint;
+    // The UIKit tint is a control accent, not the inherited CSS text color.
+    // In particular a filled UIButton derives its background from tint.
     if (root) view.backgroundColor = suppressBackground ? UIColor.clearColor : background;
     if ([view isKindOfClass:UILabel.class]) {
       UILabel* label = (UILabel*)view;
@@ -99,9 +101,11 @@ namespace ladybyte::ui::ios_detail {
         UIButtonConfiguration* current = control.configuration;
         current.baseForegroundColor = foreground ?: button.baseForegroundColor;
         current.contentInsets = root && style.padding ? NSDirectionalEdgeInsetsZero : button.contentInsets;
-        current.baseBackgroundColor = root && suppressBackground ? UIColor.clearColor : button.baseBackgroundColor;
-        current.background = root && (customFrame || suppressBackground)
-          ? [UIBackgroundConfiguration clearConfiguration] : button.background;
+        const bool authoredSurface = root && (customFrame || suppressBackground);
+        // Clear both configuration layers when painting our own CSS surface.
+        // A nil background color means UIKit may resolve the control tint.
+        current.baseBackgroundColor = authoredSurface ? UIColor.clearColor : button.baseBackgroundColor;
+        current.background = authoredSurface ? [UIBackgroundConfiguration clearConfiguration] : button.background;
         if (customFont && nextFont) {
           current.titleTextAttributesTransformer = ^NSDictionary<NSString*, id>*(NSDictionary<NSString*, id>* attributes) {
             NSMutableDictionary<NSString*, id>* modified = [attributes mutableCopy];
@@ -110,14 +114,17 @@ namespace ladybyte::ui::ios_detail {
           };
         } else current.titleTextAttributesTransformer = button.titleTextAttributesTransformer;
         control.configuration = current;
-      } else control.titleLabel.font = nextFont;
+      } else {
+        control.titleLabel.font = nextFont;
+        [control setTitleColor:foreground ?: textColor forState:UIControlStateNormal];
+      }
     } else if ([view isKindOfClass:UISlider.class]) ((UISlider*)view).minimumTrackTintColor = foreground ?: track;
     else if ([view isKindOfClass:UIProgressView.class]) ((UIProgressView*)view).progressTintColor = foreground ?: track;
     else if ([view isKindOfClass:UISwitch.class]) ((UISwitch*)view).onTintColor = foreground ?: track;
   }
 
-  void paintSurface(UIView* surface, const BasicCssStyle& style, const UniformBorder& border) {
-    surface.backgroundColor = style.background ? uiColor(*style.background) : UIColor.clearColor;
+  void paintSurface(UIView* surface, const std::optional<Color>& background, const UniformBorder& border) {
+    surface.backgroundColor = background ? uiColor(*background) : UIColor.clearColor;
     surface.layer.borderWidth = border.width;
     surface.layer.borderColor = (border.color ? uiColor(*border.color) : UIColor.labelColor).CGColor;
     surface.layer.cornerRadius = border.radius;

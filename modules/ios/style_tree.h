@@ -17,6 +17,14 @@ namespace ladybyte::ui::ios_detail {
   };
   UniformBorder uniformBorder(const BasicCssStyle&);
 
+  // An authored root color belongs to the scene, not both the root surface
+  // and scene (which would blend translucent colors twice).
+  struct BackgroundPaint {
+      std::optional<Color> scene, surface;
+      bool suppressNative{};
+  };
+  BackgroundPaint backgroundPaint(const BasicCssStyle&, bool sceneRoot, bool visible);
+
   /// Renderer-independent projection of the native basic style cascade.
   /// The scene provides only bundled stylesheet bytes; no URL fetching.
   class StyleTree {

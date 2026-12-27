@@ -7,7 +7,6 @@ namespace ladybyte::ui::ios_detail {
   // removing or changing CSS never leaves stale styling.
   struct StyleTarget {
       UIView* view;
-      UIColor* tint;
       UIColor* background;
       UIColor* textColor = nil;
       UIColor* track = nil;
@@ -20,5 +19,5 @@ namespace ladybyte::ui::ios_detail {
       void apply(const BasicCssStyle&, bool customFrame, bool suppressBackground, StyleTree&);
   };
   UIColor* uiColor(Color);
-  void paintSurface(UIView*, const BasicCssStyle&, const UniformBorder&);
+  void paintSurface(UIView*, const std::optional<Color>& background, const UniformBorder&);
 }

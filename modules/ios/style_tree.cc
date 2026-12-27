@@ -5,6 +5,11 @@
 #include <sstream>
 
 namespace ladybyte::ui::ios_detail {
+  BackgroundPaint backgroundPaint(const BasicCssStyle& style, bool sceneRoot, bool visible) {
+    if (sceneRoot) return {visible ? style.background : std::nullopt, {}, style.background.has_value()};
+    return {{}, style.background, style.background.has_value()};
+  }
+
   UniformBorder uniformBorder(const BasicCssStyle& style) {
     UniformBorder result;
     struct Edge { float width{}; BorderStyle kind = BorderStyle::Solid; std::optional<Color> color; bool operator==(const Edge&) const = default; };

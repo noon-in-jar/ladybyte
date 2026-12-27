@@ -17,7 +17,7 @@ button.setEnabled(true);
 
 Use `Button("Save").onClick(save)` with a nullary callback or one that
 accepts `const ui::Clicked&`. A declarative tree owns the event
-connection. Native, Web and the initial UIKit backend support the same button description and typed click event. UIKit renders a native UIButton; UIKit supports the [basic CSS subset](Styles.md#uikit-css-foundation).
+connection. Native, Web and the initial UIKit backend support the same button description and typed click event. UIKit renders a native UIButton; UIKit supports the [basic CSS subset](Styles.md#uikit-css-foundation). Its default neutral fill and text colors are independent; `color` changes the foreground, while `background-color` (including `transparent`) changes the button surface.
 
 ```cpp
 inline auto SaveButton(std::function<void()> save, State<bool> canSave) {

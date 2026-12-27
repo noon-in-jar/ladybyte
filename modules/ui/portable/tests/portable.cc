@@ -791,6 +791,53 @@ namespace {
     CHECK(!style.resolve(4).width);
   }
 
+  void cssColorProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    using ladybyte::ui::Color;
+    StyleTree style([](const std::string&) {
+      return ":root { color: #000000; background-color: #EDEBDD80; }"
+        " .custom { background-color: #810100; color: white; }";
+    }, {}, {"app://styles/colors.css"});
+    style.add(1, Type::Panel);
+    style.add(2, Type::Button);
+    style.add(3, Type::Label);
+    style.place(2,1); style.place(3,1);
+    const auto root = style.resolve(1);
+    CHECK(root.foreground == (Color{0,0,0}));
+    CHECK(root.background == (Color{237,235,221,128}));
+    // The full scene is painted once, including translucent backgrounds.
+    auto paint = backgroundPaint(root, true, true);
+    CHECK(paint.scene == root.background && !paint.surface && paint.suppressNative);
+    CHECK(!backgroundPaint(root, true, false).scene);
+    const auto child = style.resolve(2);
+    CHECK(child.foreground == (Color{0,0,0}) && !child.background);
+    CHECK(!style.resolve(3).background);
+    paint = backgroundPaint(child, false, true);
+    CHECK(!paint.scene && !paint.surface && !paint.suppressNative);
+    // Neither inherited color nor a subsequent foreground override creates a fill.
+    style.inlineStyle(2,"color:red");
+    CHECK(style.resolve(2).foreground == (Color{255,0,0}) && !style.resolve(2).background);
+    style.classes(2,"custom");
+    style.inlineStyle(2, "");
+    auto custom = style.resolve(2);
+    CHECK(custom.foreground == (Color{255,255,255}));
+    paint = backgroundPaint(custom, false, true);
+    CHECK(!paint.scene && paint.surface == (Color{129,1,0}) && paint.suppressNative);
+    style.inlineStyle(2,"background:transparent; color:#000000");
+    paint = backgroundPaint(style.resolve(2), false, true);
+    CHECK(paint.surface == (Color{0,0,0,0}) && paint.suppressNative);
+    style.inlineStyle(2, ""); style.classes(2, "");
+    CHECK(!backgroundPaint(style.resolve(2),false,true).suppressNative);
+    // Root replacement/removal must distinguish absence from transparent CSS.
+    style.inlineStyle(1,"background-color:transparent");
+    CHECK(backgroundPaint(style.resolve(1),true,true).scene == (Color{0,0,0,0}));
+    style.inlineStyle(1, "");
+    CHECK(backgroundPaint(style.resolve(1),true,true).scene == root.background);
+    StyleTree plain({}, {}, {});
+    plain.add(1, Type::Panel);
+    CHECK(!backgroundPaint(plain.resolve(1), true, true).scene);
+  }
+
   void failuresAndImages() {
     Context context;
     using namespace ladybyte::ui::declarative;
@@ -824,6 +871,7 @@ int main() try {
   imperativeSelection();
   declarativeSelection();
   cssProjection();
+  cssColorProjection();
   failuresAndImages();
   CHECK(views.empty());
   std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls, dropdowns and error recovery passed\n";

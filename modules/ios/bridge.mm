@@ -43,6 +43,8 @@ namespace ladybyte::ui::portable_detail {
     // The existing application is a single-scene host. UIKit does not own
     // the C++ widget tree; it owns only the native projections of its handles.
     __weak UIView* host;
+    UIColor* hostBackground;
+    View* sceneRoot = nullptr; // Borrows the currently mounted root from views.
     NSDictionary* assets;
     UILabel* errorView;
     std::map<int, std::unique_ptr<View>> views;
@@ -82,7 +84,20 @@ namespace ladybyte::ui::portable_detail {
       return v.control ? v.control : v.content;
     }
 
+    void refreshHostBackground() {
+      // A root background covers the scene, including outside the safe area.
+      // An absent CSS background restores the original dynamic UIKit color.
+      if (UIView* view = host) {
+        auto color = sceneRoot ? ios_detail::backgroundPaint(sceneRoot->style, true, sceneRoot->visible).scene : std::nullopt;
+        view.backgroundColor = color ? ios_detail::uiColor(*color) : hostBackground;
+      }
+    }
+
     void detach(View& v) {
+      if (sceneRoot == &v) {
+        sceneRoot = nullptr;
+        refreshHostBackground();
+      }
       [v.dropdown close];
       if (v.rootConstraints) {
         [NSLayoutConstraint deactivateConstraints:v.rootConstraints];
@@ -102,6 +117,8 @@ namespace ladybyte::ui::portable_detail {
         detach(*v);
       }
       views.clear();
+      sceneRoot = nullptr;
+      refreshHostBackground();
       if (styles) styles->reset();
       [errorView removeFromSuperview];
       errorView = nil;
@@ -277,9 +294,12 @@ namespace ladybyte::ui::portable_detail {
       const bool customRadius = !v.border.mixedCorners && std::ranges::any_of(style.frame.corners, [](const auto& radius) {
         return radius.has_value();
       });
-      ios_detail::paintSurface(v.surface, style, v.border);
+      // Paint the root background only once on the host (important for alpha).
+      const auto paint = ios_detail::backgroundPaint(style, sceneRoot == &v, v.visible);
+      ios_detail::paintSurface(v.surface, paint.surface, v.border);
+      if (sceneRoot == &v) refreshHostBackground();
       for (auto& target : v.appearance)
-        target.apply(style, customFrame || customRadius, style.background.has_value(), *styles);
+        target.apply(style, customFrame || customRadius, paint.suppressNative, *styles);
       if (v.type == Type::Separator && style.foreground) v.content.backgroundColor = ios_detail::uiColor(*style.foreground);
       if (isPanel(v.type)) ((UIStackView*)v.content).spacing = style.gap.value_or(v.spacing);
     }
@@ -327,6 +347,7 @@ namespace ladybyte::ui::portable_detail {
         if (v.container.superview == root && v.parent == 0) return;
         detach(v);
         [root addSubview:v.container];
+        sceneRoot = &v;
         UILayoutGuide* area = root.safeAreaLayoutGuide;
         auto* bottom = [v.container.bottomAnchor constraintLessThanOrEqualToAnchor:area.bottomAnchor constant:-24];
         bottom.priority = UILayoutPriorityDefaultLow;
@@ -409,6 +430,12 @@ namespace ladybyte::ui::portable_detail {
       UIButtonConfiguration* configuration = type == Type::Button
         ? [UIButtonConfiguration filledButtonConfiguration]
         : [UIButtonConfiguration plainButtonConfiguration];
+      if (type == Type::Button) {
+        // Use independent semantic colors rather than deriving the fill
+        // from the title color. Both adapt to UIKit appearance changes.
+        configuration.baseBackgroundColor = UIColor.secondarySystemFillColor;
+        configuration.baseForegroundColor = UIColor.labelColor;
+      }
       if (isToggleButton(type)) {
         configuration.imagePadding = 8;
         button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -572,8 +599,12 @@ namespace ladybyte::ui::portable_detail {
       if (!std::isfinite(number) || number < 0 || std::trunc(number) != number)
         throw std::invalid_argument("Invalid UIKit placement index");
       const int parent = std::stoi(data);
+      const bool wasRoot = sceneRoot == &v;
       place(v, parent, static_cast<NSUInteger>(number));
       if (styles->place(id, parent)) refreshStyles(id);
+      // Root placement can change without changing the computed CSS (a
+      // newly created node is initially parentless). Sync the paint target.
+      if (wasRoot != (sceneRoot == &v)) applyAppearance(v);
       return;
     }
     if (op == "css") { if (styles->inlineStyle(id, data)) refreshStyles(id); }
@@ -608,6 +639,7 @@ namespace ladybyte::ui::portable_detail {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
         v.container.hidden = !v.visible;
+        if (sceneRoot == &v) refreshHostBackground();
         updateEnabled();
       }
     } else if (op == "enabled") {
@@ -698,6 +730,7 @@ namespace ladybyte::ui::ios_detail {
       if (!bytes.length) return std::string{};
       return std::string(static_cast<const char*>(bytes.bytes), bytes.length);
     }, [](const std::string& warning) { NSLog(@"Ladybyte: %@", portable_detail::stringValue(warning)); }, uris);
+    if (!portable_detail::host) portable_detail::hostBackground = view.backgroundColor;
     portable_detail::host = view;
     portable_detail::assets = paths;
     portable_detail::styles = std::move(next);
@@ -710,6 +743,7 @@ namespace ladybyte::ui::ios_detail {
       portable_detail::styles.reset();
       portable_detail::assets = nil;
       portable_detail::host = nil;
+      portable_detail::hostBackground = nil;
     } catch (...) {}
   }
 

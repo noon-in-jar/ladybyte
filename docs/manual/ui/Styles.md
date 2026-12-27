@@ -225,6 +225,16 @@ Supported on UIKit:
   frame CSS replaces the native button chrome. Editor styling does not
   replace its native text input model. Clearing CSS restores native
   defaults for unspecified values.
+- `color` sets text/foreground independently of `background` or
+  `background-color`; it no longer replaces UIKit's general control tint.
+  Buttons use independent dynamic system foreground and neutral fill defaults.
+  Explicit `background-color: transparent` removes that fill, while removing
+  the declaration restores the default. Slider, progress and switch track
+  colors still use their documented foreground projection.
+- The root's authored background paints the full scene (including outside
+  the safe area). Child backgrounds do not inherit. Removing/hiding the
+  root or clearing its background restores the host's default appearance;
+  translucent backgrounds are painted only once, not on both layers.
 
 For example, the same LBX can use:
 
@@ -234,6 +244,21 @@ For example, the same LBX can use:
   <Button css="background:#630000; color:white; border:1px solid currentColor; border-radius:6px; padding:8px">Play</Button>
 </Panel>
 ```
+
+For a visual iOS regression check, use a manifest global stylesheet with:
+
+```css
+:root { color: #000000; background-color: #EDEBDD; }
+#cotton { background-color: #EDEBDD; }
+#accent { color: white; background-color: #630000; }
+#transparent { background-color: transparent; }
+```
+
+A default button should retain its neutral system fill when only `color`
+is inherited; an explicit button fill must remain independent of text color.
+An `id="accent"` button should be maroon with white text, and an
+`id="transparent"` button should show the parent background. Toggle the
+styles off to check restoration, and inspect the scene edges and safe area.
 
 This is not full SDL or browser CSS parity. Mixed-side borders, dashed
 and dotted strokes, mixed corner radii, outlines, focus pseudo-classes,
