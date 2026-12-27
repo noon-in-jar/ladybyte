@@ -81,7 +81,23 @@ return <Panel css="height:180px;overflow-x:hidden;overflow-y:auto;scrollbar-widt
 ```
 
 This hides the track but keeps vertical scrolling. Omit `scrollbar-width`
-for automatic tracks, or use `thin` for narrower automatic tracks. Use
+for automatic tracks, or use `thin` for narrower automatic tracks.
+
+Use the document root selector for window-level scrolling, keeping the
+workspace's layout style separate:
+
+```css
+:root {
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: auto;
+}
+.workspace { padding: 16px; gap: 8px; }
+```
+
+The SDL root scrollbar sits at the safe client edge of the window, not
+inside the workspace padding. Nested panels remain independently opt-in,
+and their automatic tracks follow their own inner borders. Use
 `overflow:hidden` to disable CSS-managed scrolling; explicit imperative
 `setScrollable` settings take precedence. These CSS additions apply to
 the SDL renderer; Web has the corresponding browser CSS, while general

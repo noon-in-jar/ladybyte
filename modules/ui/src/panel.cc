@@ -186,6 +186,9 @@ namespace ladybyte::ui {
     if (autoVertical_) autoVertical_->arrange({});
     if (autoHorizontal_) autoHorizontal_->arrange({});
     const auto full = Element::content();
+    // Window tracks belong to the safe client viewport, not to the root's
+    // CSS padding/border. Nested overlay tracks sit at their own inner border.
+    const Rect overlayArea = context_ && context_->root_.get() == this ? r : paddingBox();
     const auto scrollbarWidth = style().scrollbarWidth;
     const float automaticThickness = scrollbarWidth == ScrollbarWidth::Thin ? 6.f : 12.f;
     float width = 0, height = 0;
@@ -196,21 +199,40 @@ namespace ladybyte::ui {
         if (scrollsVertically() && (vertical || !manualVertical)
           && extent_.height > content().height) {
           if (!vertical) vertical = automaticBar(Orientation::Vertical);
-          width = std::min(full.width,
-            vertical == autoVertical_.get() ? automaticThickness : vertical->desired().width);
+          const bool automatic = vertical == autoVertical_.get();
+          width = automatic ? std::min(overlayArea.width, automaticThickness)
+                            : std::min(full.width, vertical->desired().width);
           if (!vertical->overlay()) gutters_.width = width;
         }
         if (scrollsHorizontally() && (horizontal || !manualHorizontal)
           && extent_.width > content().width) {
           if (!horizontal) horizontal = automaticBar(Orientation::Horizontal);
-          height = std::min(full.height,
-            horizontal == autoHorizontal_.get() ? automaticThickness : horizontal->desired().height);
+          const bool automatic = horizontal == autoHorizontal_.get();
+          height = automatic ? std::min(overlayArea.height, automaticThickness)
+                             : std::min(full.height, horizontal->desired().height);
           if (!horizontal->overlay()) gutters_.height = height;
         }
       }
     }
-    if (width > 0) vertical->arrange({full.x + full.width - width, full.y, width, full.height - height});
-    if (height > 0) horizontal->arrange({full.x, full.y + full.height - height, full.width - width, height});
+    Rect vTrack{}, hTrack{};
+    if (width > 0) {
+      const auto area = vertical == autoVertical_.get() ? overlayArea : full;
+      vTrack = {area.x + area.width - width, area.y, width, area.height};
+    }
+    if (height > 0) {
+      const auto area = horizontal == autoHorizontal_.get() ? overlayArea : full;
+      hTrack = {area.x, area.y + area.height - height, area.width, height};
+    }
+    // Reserve the shared corner only if tracks actually intersect. Mixed
+    // automatic/manual tracks may be in different rectangles.
+    if (!vTrack.empty() && !hTrack.empty()
+      && vTrack.x < hTrack.x + hTrack.width && hTrack.x < vTrack.x + vTrack.width
+      && vTrack.y < hTrack.y + hTrack.height && hTrack.y < vTrack.y + vTrack.height) {
+      vTrack.height = std::max(0.f, hTrack.y - vTrack.y);
+      hTrack.width = std::max(0.f, vTrack.x - hTrack.x);
+    }
+    if (width > 0) vertical->arrange(vTrack);
+    if (height > 0) horizontal->arrange(hTrack);
     Element::arrange(r);
     Axes axes{orientation_};
     const float spacing = style().gap.value_or(spacing_);

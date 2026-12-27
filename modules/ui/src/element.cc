@@ -81,16 +81,18 @@ namespace ladybyte::ui {
         s.foreground);
     }
 
-    Insets contentInsets(const Style& s) {
-      auto p = s.padding;
+    Insets borderInsets(const Style& s) {
       // Native theme strokes remain decorative, including the default focus indicator.
       if (std::ranges::none_of(s.frame.sides, [](const Line& line) { return line.style.has_value(); })) {
-        return p;
+        return {};
       }
-      return {p.left + edge(s, 3).width,
-        p.top + edge(s, 0).width,
-        p.right + edge(s, 1).width,
-        p.bottom + edge(s, 2).width};
+      return {edge(s, 3).width, edge(s, 0).width, edge(s, 1).width, edge(s, 2).width};
+    }
+
+    Insets contentInsets(const Style& s) {
+      const auto p = s.padding;
+      const auto b = borderInsets(s);
+      return {p.left + b.left, p.top + b.top, p.right + b.right, p.bottom + b.bottom};
     }
 
     Radii normalized(Rect rect, Radii radii) {
@@ -471,6 +473,13 @@ namespace ladybyte::ui {
     }
     scroll_.x = std::min(scroll_.x, limit_.x);
     scroll_.y = std::min(scroll_.y, limit_.y);
+  }
+
+  Rect Element::paddingBox() const {
+    const auto p = borderInsets(style());
+    auto [x, y, w, h] = bounds_;
+    const auto size = inset({w, h}, p);
+    return {x + p.left, y + p.top, size.width, size.height};
   }
 
   Rect Element::content() const {

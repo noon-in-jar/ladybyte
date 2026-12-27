@@ -1099,3 +1099,56 @@ TEST_CASE("Overflow longhands cascade independently and later shorthand resets b
   context.layout();
   CHECK(root.scrollLimit() == (Vec2{0,0}));
 }
+
+TEST_CASE("Root automatic tracks attach to the window viewport rather than workspace padding") {
+  Context context;
+  context.resize({160,140});
+  context.setStyleSheet(":root {overflow:auto;} .workspace {padding:16px;border:2px solid red;}");
+  auto& root = context.createElement<Panel>();
+  root.setClasses({"workspace"});
+  auto& body = root.createElement<Element>();
+  body.setFocusable(false);
+  body.setCss("width:300px;height:400px");
+  context.layout();
+  CHECK(body.bounds().x == 18);
+  CHECK(root.scrollLimit() == (Vec2{176,296}));
+  // The retired padded-right track must not intercept this point.
+  click(context, {135,118});
+  CHECK(root.scrollOffset() == (Vec2{0,0}));
+  // Both axes reach their respective window edges even outside the content box.
+  click(context, {159,120});
+  CHECK(root.scrollOffset() == (Vec2{0,104}));
+  click(context, {140,139});
+  CHECK(root.scrollOffset() == (Vec2{124,104}));
+  context.resize({180,160});
+  context.layout();
+  REQUIRE(root.scrollTo({0,0}));
+  click(context, {179,140});
+  CHECK(root.scrollOffset().y == 124);
+  context.setStyleSheet(":root {overflow:auto;scrollbar-width:none;} .workspace {padding:16px;border:2px solid red;}");
+  context.layout();
+  click(context, {179,140});
+  CHECK(root.scrollOffset().y == 124);
+}
+
+TEST_CASE("Nested automatic scrollbar hugs its own inner border independent of padding") {
+  Context context;
+  context.resize({300,300});
+  auto& root = context.createElement<Panel>();
+  auto& panel = root.createElement<Panel>();
+  panel.setCss("width:100px;height:100px;padding:16px;border:2px solid red;overflow-y:auto;overflow-x:hidden");
+  auto& body = panel.createElement<Element>();
+  body.setFocusable(false);
+  body.setCss("height:400px");
+  context.layout();
+  CHECK(panel.bounds().width == 100);
+  CHECK(body.bounds().x == 18);
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+  // Inside the former padded track, then outside the nested border.
+  click(context, {80,70});
+  click(context, {99,95});
+  CHECK(panel.scrollOffset().y == 0);
+  click(context, {97,95});
+  CHECK(panel.scrollOffset().y == 64);
+  CHECK(root.scrollOffset() == (Vec2{0,0}));
+}

@@ -5,7 +5,9 @@ scrollable parent [Panel](Panel.md). It has no independent scroll state.
 SDL native-only; Web uses CSS overflow and browser scrollbars.
 
 SDL panels that opt into scrolling automatically show overlay tracks on
-overflowing axes, without adding child widgets. Use a manual ScrollBar
+overflowing axes, without adding child widgets. A root panel's track is
+anchored to the window's safe client edge, independently of content padding.
+A nested panel's automatic track is anchored inside its own border. Use a manual ScrollBar
 when you want a custom track or reserved gutter. A manual track takes
 precedence over the automatic one on its axis, even when manually hidden. Set
 `scrollbar-width:none` on the parent panel to suppress both kinds of

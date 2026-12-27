@@ -188,6 +188,8 @@ namespace ladybyte::ui {
       void paintFrame(graphics::Canvas&) const;
       virtual Size measureContent(Size max, text::TextLayoutEngine&);
       text::TextLayout layout_;
+      /// Inner border rectangle, including CSS padding.
+      Rect paddingBox() const;
       virtual Rect content() const;
       virtual Element* hit(Vec2);
 
