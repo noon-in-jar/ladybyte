@@ -232,3 +232,39 @@ TEST_CASE("Generated LBX form composition mounts with shared controls") {
   context.layout();
   ui::declarative::unmount(context);
 }
+
+TEST_CASE("Unified forms validate typed fields and submit option values and picker values") {
+  using namespace ui;
+  Context context;
+  auto& form = context.createElement<Form>();
+  auto& email = form.createElement<TextInput>();
+  email.setFormName("email");
+  email.setInputKind(InputKind::Email);
+  email.setRequired(true);
+  auto& choice = form.createElement<Select>();
+  choice.setFormName("language");
+  choice.setOptions(Choices{Optgroup({Option("German").value("de"), Option("Persian").value("fa").disabled()}).label("Languages"), Option("English").value("en")});
+  choice.setSelectedIndex(1);
+  auto& date = form.createElement<DatePicker>();
+  date.setFormName("day");
+  date.setValue(std::chrono::year{2028}/2/29);
+  auto& color = form.createElement<ColorPicker>();
+  color.setFormName("accent");
+  color.setValue(graphics::Color{0x81,1,0});
+  std::vector<std::pair<std::string,std::string>> fields;
+  unsigned submitted=0, invalid=0;
+  auto validConnection = form.events.subscribe<FormSubmitted>([&](const FormSubmitted& e){fields=e.fields; ++submitted;});
+  auto invalidConnection = form.events.subscribe<FormInvalid>([&](const FormInvalid&){++invalid;});
+  CHECK_FALSE(form.submit());
+  CHECK(invalid==1);
+  email.setValue("not an email");
+  CHECK_FALSE(form.submit());
+  CHECK(invalid==2);
+  email.setValue("student@example.com");
+  CHECK(form.submit());
+  CHECK(submitted==1);
+  CHECK((fields==std::vector<std::pair<std::string,std::string>>{{"email","student@example.com"},{"day","2028-02-29"},{"accent","#810100"}}));
+  choice.setSelectedIndex(0);
+  CHECK(form.submit());
+  CHECK((fields==std::vector<std::pair<std::string,std::string>>{{"email","student@example.com"},{"language","de"},{"day","2028-02-29"},{"accent","#810100"}}));
+}
