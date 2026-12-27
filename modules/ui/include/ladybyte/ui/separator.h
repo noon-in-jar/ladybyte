@@ -6,7 +6,7 @@
 
 namespace ladybyte::ui {
   /// A noninteractive rule. Use Vertical between toolbar items.
-  class LB_UI_API Separator final : public Element {
+  class LB_UI_API Separator : public Element {
     public:
       explicit Separator(Orientation orientation = Orientation::Horizontal)
         : Element(Type::Separator),

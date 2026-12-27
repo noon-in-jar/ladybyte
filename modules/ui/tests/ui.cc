@@ -597,3 +597,450 @@ TEST_CASE("Text position queries use retained visual lines and RTL origin") {
   CHECK(lines.selection(9, 2).size() >= 2);
   CHECK(lines.selection(2, 2).empty());
 }
+
+
+TEST_CASE("Semantic containers preserve native ownership, selector identity and root cascade") {
+  ui::Context context;
+  context.setStyleSheet("html {color:red;} :root {color:blue;} section {background-color:white;} div {background-color:black;}");
+  auto& page = context.createElement<ui::Main>();
+  auto& section = page.createElement<ui::Section>();
+  auto& div = section.createElement<ui::Div>();
+  auto& label = div.createElement<ui::Label>("Text");
+  auto& panel = section.createElement<ui::Panel>();
+  CHECK(page.style().foreground == graphics::Color{0,0,255});
+  CHECK(label.style().foreground == graphics::Color{0,0,255});
+  CHECK(section.style().background == graphics::Color{255,255,255});
+  CHECK(div.style().background == graphics::Color{0,0,0});
+  CHECK(panel.style().background == ui::Theme{}.panel.background);
+  CHECK_FALSE(section.focusable());
+  CHECK_FALSE(div.focusable());
+  CHECK(label.parent() == &div);
+  auto& span = div.createElement<ui::Span>();
+  CHECK(span.orientation() == ui::Orientation::Horizontal);
+}
+
+
+TEST_CASE("Document metadata is not a widget and has a separate stylesheet layer") {
+  using namespace ladybyte::ui::document;
+  ui::Context context;
+  std::optional<std::string> title;
+  context.onDocumentTitle = [&](const auto& value) { title = value; };
+  context.setStyleSheet("main {color:blue;}");
+  context.setHead(makeHead(Title("Native"), Meta("description", "Document metadata"),
+    Base("app://styles/"), Style("main {color:red;}")));
+  CHECK(title == "Native");
+  CHECK(context.head().resolve("theme.css") == "app://styles/theme.css");
+  auto& page = context.createElement<ui::Main>();
+  CHECK(page.style().foreground == graphics::Color{255,0,0});
+  CHECK_THROWS_AS(context.setHead(makeHead(Title("Late"))), std::logic_error);
+}
+
+TEST_CASE("Logical Window and Body preserve root semantics and native text blocks") {
+  ui::Context context;
+  auto& window = context.createElement<ui::Window>();
+  auto& body = window.createElement<ui::Body>();
+  auto& heading = body.createElement<ui::H1>("A heading");
+  auto& paragraph = body.createElement<ui::P>("Plain text");
+  auto& pre = body.createElement<ui::Pre>("  first\n  second");
+  auto& quote = body.createElement<ui::Blockquote>("Quote");
+  auto& br = body.createElement<ui::Br>();
+  auto& hr = body.createElement<ui::Hr>();
+  CHECK(body.parent() == &window);
+  CHECK(heading.style().font.bold);
+  CHECK(heading.style().font.size > paragraph.style().font.size);
+  CHECK(pre.style().font.family == "monospace");
+  CHECK(quote.style().padding.left == 16);
+  CHECK_FALSE(heading.focusable());
+  CHECK_FALSE(br.focusable());
+  CHECK_FALSE(hr.focusable());
+  CHECK_THROWS_AS(window.createElement<ui::Body>(), std::invalid_argument);
+  CHECK_THROWS_AS(body.createElement<ui::Window>(), std::invalid_argument);
+  CHECK_THROWS_AS(body.createElement<ui::Body>(), std::invalid_argument);
+  CHECK_THROWS_AS(window.createElement<ui::Label>(), std::invalid_argument);
+  context.setStyleSheet("Window{background-color:white;} :root{color:blue;} body{padding:8px;} h1{font-size:30px;}");
+  CHECK(window.style().background == graphics::Color{255,255,255});
+  CHECK(body.style().padding.left == 8);
+  CHECK(heading.style().font.size == 30);
+  CHECK(heading.style().foreground == graphics::Color{0,0,255});
+  context.resize({320,480});
+  context.layout();
+  CHECK(heading.bounds().height > 0);
+  CHECK(br.bounds().height > 0);
+  CHECK(hr.bounds().height > 0);
+}
+
+TEST_CASE("Custom properties cascade and compute on each SDL element") {
+  using namespace ui;
+  Context c;
+  c.setStyleSheet(R"(:root { --accent: red; --alias: var(--accent); color: blue; --size: 4px; }
+    button { color: var(--alias); width: 10px; width: var(--size); border: var(--size) solid var(--accent); }
+    .hot { --accent: green; --size: 8px !important; }
+    #save { --size: 20px; }
+    .invalid { color: var(--bad, red); --bad: 3px; width: var(--missing); border-left-width: var(--bad-width); }
+  )");
+  auto& root = c.createElement<Panel>();
+  auto& child = root.createElement<Button>("Save");
+  child.setClasses({"hot"}); child.setId("save");
+  child.setCss("--size: 30px; padding: var(--unknown,var(--size));");
+  auto value=child.style();
+  CHECK(value.foreground == (graphics::Color{255,0,0}));
+  CHECK(value.border == (graphics::Color{0,128,0}));
+  CHECK(value.width == 8);
+  CHECK(value.borderWidth == 8);
+  CHECK(value.padding == (Insets{8,8,8,8}));
+  child.setClasses({"hot","invalid"});
+  value=child.style();
+  CHECK(value.foreground == (graphics::Color{0,0,255}));
+  CHECK_FALSE(value.width);
+  CHECK(value.frame.sides[3].width == 3); // Unset computes to medium.
+  CHECK(value.borderWidth == 8);
+  child.setCss("--size:12px !important; --a:var(--b); --b:var(--a); height:var(--a,18px)");
+  CHECK(child.style().height == 18);
+  CHECK(child.style().borderWidth == 12);
+  CHECK_THROWS_AS(child.setCss("width: -1px"), std::invalid_argument);
+  CHECK(child.style().height == 18);
+  Element detached;
+  detached.setCss("--one:4px; --two:var(--one); padding:var(--two) 2px; width:var(--missing, 7)px");
+  CHECK(detached.style().padding == (Insets{2,4,2,4}));
+  CHECK_FALSE(detached.style().width);
+}
+
+TEST_CASE("Focus custom properties invalidate layout for their consumers") {
+  using namespace ui;
+  Context c;
+  c.resize({300,200});
+  c.setStyleSheet("button { --space: 2px; padding: var(--space); } button:focus { --space: 12px; }");
+  auto& root=c.createElement<Panel>();
+  auto& button=root.createElement<Button>("Focus");
+  c.layout();
+  CHECK(button.style().padding.left == 2);
+  REQUIRE(button.requestFocus());
+  CHECK(c.needsLayout());
+  CHECK(button.style().padding.left == 12);
+}
+
+TEST_CASE("Direction mirrors row geometry and logical alignment without reordering nodes") {
+  using namespace ui;
+  Context c;
+  c.resize({300, 180});
+  auto& root = c.createElement<Panel>();
+  auto& row = root.createElement<Panel>(Orientation::Horizontal, 10);
+  auto& first = row.createElement<Button>("1");
+  auto& second = row.createElement<Button>("2");
+  auto& third = row.createElement<Button>("3");
+  for (auto* child : {&first, &second, &third})
+    child->setCss("width:40px;height:20px;margin:0 6px 0 2px");
+  auto& tail = root.createElement<Label>("tail");
+  tail.setCss("width:40px;height:20px;margin:0 6px 0 2px");
+  tail.setBox({.align = Align::Start});
+  c.layout();
+  CHECK(first.bounds().x == 2);
+  CHECK(first.bounds().x < second.bounds().x);
+  CHECK(second.bounds().x < third.bounds().x);
+  CHECK(tail.bounds().x == 2);
+  const auto tailY = tail.bounds().y;
+  REQUIRE(first.requestFocus());
+  c.setDirection(Direction::RightToLeft);
+  CHECK(c.needsLayout());
+  c.layout();
+  CHECK(first.bounds().x == 254);
+  CHECK(first.bounds().x > second.bounds().x);
+  CHECK(second.bounds().x > third.bounds().x);
+  CHECK(tail.bounds().x == 254);
+  CHECK(tail.bounds().y == tailY);
+  CHECK(first.parent() == &row);
+  CHECK(first.isFocused());
+  CHECK(first.style().direction == Direction::RightToLeft);
+  row.setDirection(Direction::LeftToRight);
+  c.layout();
+  CHECK(first.bounds().x < second.bounds().x);
+  row.setCss("--dir: rtl; direction:var(--dir)");
+  c.layout();
+  CHECK(first.bounds().x > second.bounds().x);
+  CHECK(first.style().direction == Direction::RightToLeft);
+  first.setCss("direction: initial; width:40px;height:20px;margin:0 6px 0 2px");
+  CHECK(first.style().direction == Direction::LeftToRight);
+  first.setCss("direction: inherit; width:40px;height:20px;margin:0 6px 0 2px");
+  CHECK(first.style().direction == Direction::RightToLeft);
+  row.setCss("direction:var(--missing)");
+  CHECK(row.style().direction == Direction::RightToLeft);
+  CHECK_THROWS_AS(row.setCss("direction: sideways"), std::invalid_argument);
+  row.setDirection(std::nullopt);
+  row.setCss("");
+  c.setStyleSheet(":root {direction:ltr}");
+  c.layout();
+  CHECK(first.bounds().x < second.bounds().x);
+  CHECK(tail.bounds().x == 2);
+  c.setStyleSheet("");
+  c.layout();
+  CHECK(first.bounds().x > second.bounds().x);
+}
+
+TEST_CASE("Explicit text direction changes paragraph base without reversing text bytes") {
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font;
+  font.rightToLeft = false;
+  auto ltr = engine.layout("ABC سلام", font);
+  font.rightToLeft = true;
+  auto rtl = engine.layout("ABC سلام", font);
+  REQUIRE(ltr.runs.size() >= 2);
+  REQUIRE(rtl.runs.size() >= 2);
+  CHECK_FALSE(ltr.runs.front().rightToLeft);
+  CHECK(rtl.runs.front().rightToLeft);
+  CHECK(rtl.runs.back().glyphs.front().cluster == 0);
+}
+
+TEST_CASE("Text paragraphs independently detect direction and align in their content box") {
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font;
+  const std::string plain = "English\nשלום\nالعربية";
+  const auto second = plain.find('\n') + 1;
+  const auto third = plain.find('\n',second) + 1;
+  for (bool rtlLocale : {false,true}) {
+    font.fallbackRightToLeft = rtlLocale;
+    auto layout = engine.layout(plain,font).aligned(240);
+    REQUIRE(layout.runs.size() >= 3);
+    CHECK(layout.cursor(0).x < 2);
+    CHECK(layout.cursor(second).x > 210);
+    CHECK(layout.cursor(third).x > 210);
+    CHECK(layout.cursor(third).y > layout.cursor(second).y);
+    auto point = layout.cursor(third);
+    CHECK(layout.hitTest({point.x,point.y+point.height/2}) == third);
+    CHECK_FALSE(layout.selection(second,third-1).empty());
+    auto neutral=engine.layout("123",font).aligned(240);
+    CHECK((neutral.cursor(0).x > 100) == rtlLocale);
+  }
+  font.rightToLeft = false;
+  auto ltr=engine.layout(plain,font).aligned(240);
+  CHECK(ltr.cursor(second).x < 2);
+  font.rightToLeft = true;
+  auto rtl=engine.layout(plain,font).aligned(240);
+  CHECK(rtl.cursor(0).x > 210);
+}
+
+TEST_CASE("Layout locale does not force text base direction unless authored") {
+  using namespace ui;
+  Context c;
+  c.setDirection(Direction::RightToLeft);
+  auto& r=c.createElement<Panel>();
+  auto& label=r.createElement<Label>("English");
+  CHECK(label.style().direction == Direction::RightToLeft);
+  CHECK_FALSE(label.style().font.rightToLeft.has_value());
+  CHECK(label.style().font.fallbackRightToLeft);
+  r.setDirection(Direction::LeftToRight);
+  CHECK(label.style().font.rightToLeft == false);
+  label.setCss("direction:rtl");
+  CHECK(label.style().font.rightToLeft == true);
+  label.setCss("");
+  r.setDirection(std::nullopt);
+  CHECK_FALSE(label.style().font.rightToLeft.has_value());
+}
+
+TEST_CASE("Logical dimensions and edges map after final direction and preserve cascade order") {
+  using namespace ui;
+  Context c;
+  c.resize({300,200});
+  auto& root=c.createElement<Panel>();
+  auto& child=root.createElement<Panel>();
+  child.setClasses({"logical"});
+  c.setStyleSheet(".logical { padding:1px 2px 3px 4px; padding-inline: 8px 9px; "
+    "margin-block: 5px 6px; border-inline-start: 2px solid red; border-start-end-radius: 7px; "
+    "inline-size:60px; block-size:20px; min-inline-size:80px; max-block-size:15px; align-self:end }");
+  child.setCss("padding-left:12px; --edge:11px; margin-inline-start:var(--edge); direction:rtl;");
+  auto s=child.style();
+  CHECK(s.padding==(Insets{12,1,8,3}));
+  REQUIRE(s.margin);
+  CHECK(*s.margin==(Insets{0,5,11,6}));
+  CHECK(s.frame.sides[1].style==BorderStyle::Solid);
+  CHECK(s.frame.corners[0].value_or(s.radius)==7);
+  CHECK(s.width==60);
+  CHECK(s.height==20);
+  CHECK(s.minWidth==80);
+  CHECK(s.maxHeight==15);
+  CHECK(s.alignSelf==Align::End);
+  c.layout();
+  CHECK(child.bounds().width==80);
+  CHECK(child.bounds().height==15);
+  child.setCss("padding-inline: 10px 20px; padding-right:6px; direction:ltr");
+  CHECK(child.style().padding==(Insets{10,1,6,3}));
+  child.setCss("padding-inline:var(--missing);direction:rtl");
+  CHECK(child.style().padding==(Insets{0,1,0,3}));
+  child.setCss("--invalid: 8px nope; padding-inline:var(--invalid); direction:rtl");
+  CHECK(child.style().padding==(Insets{0,1,0,3}));
+  child.setCss("padding-inline-start:3px; inline-size:auto");
+  CHECK_FALSE(child.style().width);
+  c.setDirection(Direction::RightToLeft);
+  CHECK(child.style().padding==(Insets{9,1,3,3}));
+  c.setDirection(Direction::LeftToRight);
+  CHECK(child.style().padding==(Insets{3,1,9,3}));
+  CHECK_THROWS_AS(child.setCss("padding-inline: 1px 2px 3px"),std::invalid_argument);
+  CHECK(child.style().padding==(Insets{3,1,9,3}));
+  child.setId("target");
+  child.setCss("direction:rtl;align-self:auto");
+  c.setStyleSheet("#target {padding-right:12px;border-right-width:4px} "
+    ".logical {padding:2px; padding-inline-start:8px; border-inline-start:2px solid red; align-self:end}");
+  s=child.style();
+  CHECK(s.padding==(Insets{2,2,12,2}));
+  CHECK(s.frame.sides[1].width==4);
+  CHECK_FALSE(s.alignSelf);
+}
+
+TEST_CASE("Theme subclasses are opt-in, preserves CSS and restores the native theme", "[theme]") {
+  ui::Context context;
+  auto& root = context.createElement<ui::Panel>();
+  auto& button = root.createElement<ui::Button>("Save");
+  const auto original = button.style();
+  const auto light = ui::materialTokens("light");
+  const auto dark = ui::materialTokens("dark");
+  CHECK(!context.activeTheme());
+  context.setTheme(ui::MaterialTheme("light"));
+  CHECK(button.style().background == light.primary);
+  CHECK(button.style().foreground == light.onPrimary);
+  CHECK(root.style().background == light.surface);
+  CHECK(context.theme().resolve(ui::Type::Button, {.disabled = true}).background != light.primary);
+  button.setCss("background:red; border-radius:4px;");
+  context.setTheme(ui::MaterialTheme("dark"));
+  CHECK(root.style().background == dark.surface);
+  CHECK(button.style().background == graphics::Color{255, 0, 0});
+  CHECK(button.style().radius == 4);
+  context.resetTheme();
+  CHECK(button.style().background == graphics::Color{255, 0, 0});
+  button.setCss("");
+  CHECK(button.style().background == original.background);
+  CHECK(button.style().foreground == original.foreground);
+  CHECK(button.style().radius == original.radius);
+
+  ui::Theme custom;
+  custom.button.background = {11, 22, 33};
+  context.setTheme(custom);
+  CHECK(button.style().background == custom.button.background);
+  CHECK(!context.activeTheme());
+  context.setTheme(ui::MaterialTheme("system"));
+  CHECK(button.style().background == light.primary); // SDL's explicit fallback
+  CHECK_THROWS_AS(context.setTheme(ui::MaterialTheme("invalid")), std::invalid_argument);
+  CHECK(button.style().background == light.primary);
+}
+
+TEST_CASE("A custom theme subclass owns its variant and token mapping", "[theme]") {
+  struct Custom final : ui::Theme {
+    std::string_view variant() const override { return "mocha"; }
+    std::optional<ui::ThemeTokens> tokens(bool) const override {
+      auto t = ui::materialTokens("dark");
+      t.primary = {11,22,33};
+      return t;
+    }
+  };
+  ui::Context context;
+  auto& button = context.createElement<ui::Panel>().createElement<ui::Button>("Save");
+  context.setTheme(Custom{});
+  CHECK(context.activeTheme()->variant() == "mocha");
+  CHECK(button.style().background == graphics::Color{11,22,33});
+}
+
+
+TEST_CASE("Token themes style existing widgets without affecting native defaults", "[theme]") {
+  using ui::Type;
+  const auto native = ui::Theme{};
+  const auto tokens = ui::materialTokens("dark");
+  const auto theme = ui::Theme::fromTokens(tokens);
+  for (auto type : {Type::Panel, Type::Toolbar, Type::Label, Type::Button, Type::Element,
+      Type::MenuBar, Type::CheckBox, Type::RadioButton, Type::Switch, Type::Slider,
+      Type::SpinBox, Type::ComboBox, Type::ProgressBar, Type::Separator, Type::Canvas,
+      Type::Image, Type::TextInput, Type::TextArea, Type::ScrollBar, Type::Select,
+      Type::ColorPicker, Type::DatePicker, Type::Div, Type::Span, Type::Main, Type::Header,
+      Type::Address, Type::Article, Type::Aside, Type::Footer, Type::Hgroup, Type::Nav,
+      Type::Section, Type::Search, Type::Figure, Type::Figcaption}) {
+    CHECK_FALSE(native.resolve(type, {}).widgetTheme.has_value());
+    CHECK(theme.resolve(type, {}).widgetTheme.has_value());
+  }
+  for (auto type : {Type::TextInput, Type::TextArea, Type::ComboBox, Type::Select,
+      Type::SpinBox, Type::ColorPicker, Type::DatePicker}) {
+    const auto normal = theme.resolve(type, {});
+    const auto disabled = theme.resolve(type, {.disabled = true});
+    CHECK(normal.background == tokens.surface);
+    CHECK(normal.foreground == tokens.onSurface);
+    CHECK(normal.border == tokens.outline);
+    CHECK(normal.radius == tokens.radiusSmall);
+    CHECK(disabled.background != normal.background);
+    CHECK(disabled.foreground != normal.foreground);
+    CHECK(theme.resolve(type, {.focusVisible = true}).frame.outline.color == tokens.primary);
+  }
+  for (auto type : {Type::CheckBox, Type::RadioButton, Type::Switch}) {
+    auto unchecked = theme.resolve(type, {});
+    auto checked = theme.resolve(type, {.checked = true});
+    CHECK(checked.foreground == unchecked.foreground);
+    CHECK(checked.widgetTheme->indicator == tokens.primary);
+    CHECK(unchecked.widgetTheme->indicator == tokens.onSurfaceVariant);
+    CHECK(checked.widgetTheme->onIndicator == tokens.onPrimary);
+    CHECK(theme.resolve(type, {.disabled = true, .checked = true}).widgetTheme->indicator != tokens.primary);
+  }
+  CHECK(theme.resolve(Type::Slider, {}).foreground == tokens.primary);
+  CHECK(theme.resolve(Type::ProgressBar, {}).border == tokens.outlineVariant);
+  CHECK(theme.resolve(Type::Separator, {}).foreground == tokens.outlineVariant);
+  CHECK(theme.resolve(Type::ScrollBar, {}).foreground == tokens.outline);
+  CHECK(theme.resolve(Type::Button, {.hovered = true}).background != tokens.primary);
+  CHECK(theme.resolve(Type::Button, {.pressed = true}).background != tokens.primary);
+  CHECK(theme.resolve(Type::Button, {.focusVisible = true}).frame.outline.width == 2);
+  CHECK_FALSE(theme.resolve(Type::Button, {.disabled = true, .focusVisible = true}).frame.outline.width.has_value());
+
+  ui::Context context;
+  auto& root = context.createElement<ui::Panel>();
+  auto& check = root.createElement<ui::CheckBox>("Remember");
+  auto& input = root.createElement<ui::TextInput>();
+  context.setTheme(ui::MaterialTheme("dark"));
+  check.setChecked(true);
+  CHECK(check.style().widgetTheme->indicator == tokens.primary);
+  // Inspect the actual display-list paint, not only the resolved token roles.
+  check.arrange({0, 0, 160, 40});
+  graphics::DisplayList paints;
+  graphics::Canvas canvas(paints);
+  check.paint(canvas);
+  auto hasFill = [&](graphics::Color color) {
+    return std::ranges::any_of(paints.commands(), [&](const auto& command) {
+      if (auto* rect = std::get_if<graphics::DrawRect>(&command))
+        return rect->paint.style == graphics::PaintStyle::Fill && rect->paint.color == color;
+      return false;
+    });
+  };
+  CHECK(hasFill(tokens.primary));
+  CHECK(hasFill(tokens.onPrimary));
+  check.setCss("color: red; background: blue;");
+  CHECK(check.style().foreground == graphics::Color{255,0,0});
+  CHECK(check.style().background == graphics::Color{0,0,255});
+  root.setEnabled(false);
+  CHECK(check.style().widgetTheme->indicator != tokens.primary);
+  CHECK(input.style().background != tokens.surface);
+  context.resetTheme();
+  CHECK_FALSE(check.style().widgetTheme.has_value());
+  CHECK(check.style().foreground == graphics::Color{255,0,0});
+  ui::Context semantic;
+  auto& page = semantic.createElement<ui::Main>();
+  auto& section = page.createElement<ui::Section>();
+  semantic.setTheme(ui::MaterialTheme("dark"));
+  CHECK(page.style().background == tokens.surface);
+  CHECK(section.style().background.alpha == 0);
+  page.setCss("background:red;");
+  CHECK(page.style().background == graphics::Color{255,0,0});
+}
+
+TEST_CASE("Unified themes, document metadata and logical CSS compose") {
+  using namespace ui;
+  Context c;
+  c.setTheme(MaterialTheme("dark"));
+  c.setDirection(Direction::RightToLeft);
+  c.setHead(document::makeHead(document::Style("h1 { --space: 13px; padding-inline-start: var(--space); color: red; }")));
+  auto& window=c.createElement<Window>();
+  auto& body=window.createElement<Body>();
+  auto& heading=body.createElement<H1>("Heading");
+  auto& field=body.createElement<TextInput>();
+  CHECK(window.style().background == materialTokens("dark").surface);
+  CHECK(heading.style().font.bold);
+  CHECK(heading.style().font.size > field.style().font.size);
+  CHECK(heading.style().padding.right == 13);
+  CHECK(heading.style().foreground == graphics::Color{255,0,0});
+  field.setCss("min-block-size: 15px; max-block-size: 20px;");
+  c.resize({320,480});
+  c.layout();
+  CHECK(field.bounds().height <= 20);
+  CHECK_FALSE(heading.style().font.rightToLeft.has_value());
+}

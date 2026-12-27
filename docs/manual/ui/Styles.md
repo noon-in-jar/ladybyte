@@ -27,7 +27,9 @@ Plain elements and labels have a transparent background. Panels have a
 light background. Toolbars add their own fill and padding. Buttons have
 padding, a border, rounded corners and state colors.
 
-Theme defaults precede author CSS. Selectors compare ID, class or
+The optional Material theme is also a defaults layer, including widget-specific
+surfaces, outlines, indicators and interaction states; see [Theme](Theme.md)
+for selection, tokens and current renderer limits. Theme defaults precede author CSS. Selectors compare ID, class or
 pseudo-class, then type specificity. Later rules of equal specificity win.
 Inline declarations precede explicit widget setters. MenuBar retains its
 independent theme and rejects inline CSS.
@@ -38,6 +40,8 @@ throw `std::invalid_argument` and preserve the previous layer.
 
 ## Supported syntax
 
+`html` and `:root` match the native Context document root. The Web uses the actual HTML root. [Semantic element types](SemanticElements.md) also have their own distinct lowercase selectors.
+
 Use one selector per rule. Choose `*`, `element`, `label`,
 `button`, `panel`, `toolbar`, `checkbox`, `radiobutton`, `switch`, `slider`,
 `spinbox`, `combobox`, `select`, `colorpicker`, `datepicker`,
@@ -47,7 +51,7 @@ case-sensitive names of ASCII letters, digits, underscores and hyphens.
 Use `setClasses({"active"})` and `setId("title")` on the element.
 Use [focus pseudo-classes](FocusManager.md) alone or after one selector.
 No selector lists, other compound selectors, other pseudo-classes,
-nested rules, inline at-rules, SCSS or `!important` are evaluated.
+nested rules, inline at-rules, SCSS or `!important` on ordinary declarations are evaluated. Custom-property priority is supported.
 
 | Properties | Values |
 | --- | --- |
@@ -58,6 +62,7 @@ nested rules, inline at-rules, SCSS or `!important` are evaluated.
 | font-size | Positive px length |
 | font-weight | normal or bold |
 | font-style | normal or italic |
+| direction | ltr or rtl; inherited by descendants |
 | overflow | hidden, auto or scroll (auto/scroll enable both axes) |
 | overflow-x, overflow-y | hidden, auto or scroll; enable each axis independently |
 | scrollbar-width | auto, thin or none; controls automatic panel tracks without disabling scrolling |
@@ -71,6 +76,59 @@ the panel's orientation, spacing and alignment. Overflow clips by
 default. Both auto and scroll enable [scrolling](Element.md).
 
 [API Reference · ui::Style](api:ui::Style)
+
+## Custom properties and variables
+
+Use `--name` to define a reusable CSS value and `var(--name)` to consume
+it in any property supported by the backend. Definitions work in global,
+scoped and inline stylesheets, and their case-sensitive names participate
+in the normal specificity and source-order cascade. An `!important` custom
+property wins over normal custom declarations on the same element; an inline
+important custom property takes precedence among equally important author
+values. Inherited values do not retain their priority.
+
+```css
+:root {
+  --accent: #810100;
+  --unit: 4px;
+  --frame: var(--unit) solid var(--accent);
+}
+button {
+  color: var(--accent, red);
+  border: var(--frame);
+  padding: var(--spacing, var(--unit)) 12px;
+}
+```
+
+Custom properties inherit through the actual element tree, including
+component scope boundaries. Their references are resolved where the property
+is defined, before inheritance; overriding `--accent` on a child does not
+recompute an inherited `--frame`. A missing/invalid variable uses its
+fallback, which may contain another `var()` or multiple component tokens.
+An empty defined value differs from an undefined one. `initial` resets a
+custom property to invalid, and `inherit`/`unset` use the parent's computed
+value. Dependency cycles invalidate each member, including references in
+unused fallback branches. Native evaluation bounds dependency depth and
+expanded values (128 levels, 1 MiB per value, 8 MiB per element evaluation).
+
+A variable's contents may be valid as a custom property but invalid for its
+consumer. For example `--ink: 5px; color: var(--ink, red)` does not use `red`:
+substitution succeeds but the color grammar rejects `5px`. A winning invalid
+ordinary declaration computes to unset rather than revealing an earlier
+cascade declaration. Inherited text uses the parent's authored value;
+noninherited basic properties reset to their supported initial values (e.g.
+transparent background, auto dimensions, zero spacing, medium border width).
+Native-only properties return to native defaults. Malformed `var()` syntax
+and malformed non-variable values still reject native stylesheet replacement
+atomically. SDL, UIKit and AppKit share variable resolution and the existing
+supported property grammars; Web uses browser CSS, including its broader
+property support. Native `@property` registration, cascade layers and typed
+custom-property animation are outside this slice. Browser inline styles
+retain their simple-value safety policy; use packaged stylesheets for complex
+values and assets.
+
+See [CSS Custom Properties](https://www.w3.org/TR/css-variables-1/) and
+[MDN reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/--*).
 
 ## Borders and outlines
 
@@ -212,7 +270,8 @@ the portable root is replaced. The separate imperative
 Supported on UIKit:
 - Universal/type/class/ID selectors and `:root`, native specificity and
   source order, nearest component scope boundary, inline overrides, and
-  inherited color/font family, size, weight and style.
+  inherited color/font family, size, weight and style, plus custom-property
+  inheritance and `var()` in these supported declarations.
 - Hex and supported named colors for foreground, background and editor
   placeholder text; installed UIKit font names/system font, explicit
   font size, normal/bold and normal/italic. Unknown font names fall
@@ -266,7 +325,7 @@ styles off to check restoration, and inspect the scene edges and safe area.
 This is not full SDL or browser CSS parity. Mixed-side borders, dashed
 and dotted strokes, mixed corner radii, outlines, focus pseudo-classes,
 compound selectors, selector lists, media queries, transition/animation,
-overflow/layout extensions, `!important`, custom properties/`var()`,
+overflow/layout extensions, `!important` on ordinary declarations,
 CSS background images, and bundled `@font-face` are not projected yet.
 Unsupported selectors/declarations are skipped with a deduplicated
 diagnostic in the UIKit log; malformed CSS and invalid values for
@@ -300,3 +359,106 @@ ordinary controls let AppKit select their appearance. The current CSS subset
 cannot change the Liquid Glass material, add custom glass surfaces or perform
 responsive media-query layout. Unsupported CSS is diagnosed as in UIKit.
 See [macOS AppKit projects](../application/Projects.md#native-macos-appkit-applications-experimental).
+
+
+## Scoped inline LBX styles
+
+Place literal CSS in a built-in visual root returned by your component,
+not directly inside an opaque custom component invocation. Its Style child does not create
+a widget or take up layout space:
+
+```xml
+<Panel class="player">
+  <Style>
+    /* Shared scoped rules */
+    .player { padding: 16px; }
+    Button { border-radius: 8px; }
+  </Style>
+  <Label>Now playing</Label>
+  <Button>Play</Button>
+</Panel>
+```
+
+The root can match its own rules; nested Style and custom component
+boundaries prevent direct selector matches from leaking across
+components. Standard inherited text properties can still flow through
+the ancestry. Outside siblings are unaffected. Multiple blocks follow
+source order, after lexical scoped sheets; global and author stylesheet
+specificity and per-element declarations follow the existing cascade.
+
+Inline Style uses the supported flat, resource-free runtime CSS subset.
+Ordinary CSS comments and braces are literal (not C++ interpolation).
+Use packaged `@style scoped` styles for imports, URLs, fonts and other
+resource-dependent rules. Runtime at-rules and escaped resource names
+are rejected. Selector/property support remains backend-specific as
+documented above; Web uses actual CSS scope rules, while SDL and Apple's
+backends use their shared cascade. A Style inside Head remains document-wide.
+
+The shared C++ declarative equivalent is
+`withStyles(Panel(Button("Play")), {}, {inlineStyleSource("Button { border-radius: 8px; }")})`.
+Inline sheets are attached to a retained description, replaced with it
+on reconciliation, and removed when the scope is removed.
+## Logical sizing and edges
+
+Logical properties follow the element's computed `direction` rather than
+hard-coded left/right sides. Ladybyte currently uses the horizontal-tb writing
+mode: block-start is top, block-end is bottom, inline-start is left in LTR and
+right in RTL. Locale changes update layout without rebuilding widgets.
+
+```css
+:root { direction: rtl; }
+.player {
+  inline-size: 240px;
+  min-inline-size: 160px;
+  max-block-size: 80px;
+  padding-inline: 8px 16px;
+  padding-block: 4px;
+  margin-inline-start: 10px;
+  border-inline-start: 2px solid currentcolor;
+  border-start-end-radius: 6px;
+  align-self: start;
+}
+```
+
+The supported native/portable aliases are:
+
+- `inline-size`, `block-size`, `min-inline-size`, `max-inline-size`,
+  `min-block-size`, `max-block-size` (nonnegative pixels; `auto` for preferred
+  and minimum sizes; `none` for maximum sizes).
+- `padding-inline`, `padding-block`, `margin-inline`, `margin-block`,
+  their `-start` / `-end` longhands, and corresponding physical longhands.
+  One or two nonnegative pixel lengths in the logical shorthand specify
+  start then end; physical shorthand continues to accept one to four.
+- `border-inline`, `border-block`, their `-start` / `-end` sides and
+  `-width`, `-style`, `-color` subproperties. Axis width/style/color
+  shorthands take one or two values. Axis border shorthand sets the same
+  complete border on both sides.
+- `border-start-start-radius`, `border-start-end-radius`,
+  `border-end-start-radius`, `border-end-end-radius`.
+- `align-self: auto|start|center|end|stretch` on native panel children (also
+  accepts flex-start/flex-end). This overrides the imperative child cross-axis
+  alignment while remaining direction-aware; auto restores the imperative default. This is not a full flexbox or
+  grid implementation.
+
+Logical declarations use the final computed direction even when a declaration
+of `direction` follows them. Physical and logical aliases share the same
+cascade slots: higher specificity or later declaration order wins on each
+affected edge independently. Custom properties are substituted before the
+logical shorthand is computed; an invalid computed value resets its affected
+edges to the CSS initial/inherited value.
+
+Native sizing is border-box. CSS minimum/maximum sizes constrain CSS preferred
+sizes. Authored CSS padding/margins preserve unaffected theme/imperative sides.
+Apple adapters share the computation, but their existing native rendering
+limits (including nonuniform strokes and corner radii) still apply. The actual
+browser CSS engine implements these properties directly. Vertical writing
+modes, percentages, intrinsic-size keywords, negative margins, full computed
+alignment, logical inset/positioning, flexbox and grid are separate work.
+
+One existing backend distinction is worth noting: auto-direction text leaves
+(Labels/TextInputs/TextAreas) derive browser CSS direction from their own text
+when no direction was authored; native layout retains the inherited UI
+direction while its text shaping independently detects paragraph direction.
+Use an explicit `direction` on those controls if their logical edges must
+match exactly across the browser and native layout. Mixed-language text-node
+rendering itself continues to follow the direction rules above.

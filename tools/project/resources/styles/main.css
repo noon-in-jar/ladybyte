@@ -1,5 +1,3 @@
 @import "themes/light.css";
-.workspace {
-  padding: 24px;
-  background-image: url(app://images/background.png);
-}
+:root { overflow-x: hidden; overflow-y: auto; scrollbar-width: auto; background-color: #EDEBDD; }
+.workspace { padding: 24px; gap: 8px; }

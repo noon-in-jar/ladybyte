@@ -7,6 +7,10 @@
 #include "text_form.h"
 #include "range_form.h"
 #include "selection_form.h"
+#include "semantic_form.h"
+#include "document_elements.h"
+#include "document_head.h"
+#include "scoped_form.h"
 #include "../../../ios/picker_projection.h"
 #include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
@@ -38,6 +42,10 @@ namespace {
   std::map<int,View> views;
   int serial = 0;
   std::string error;
+  std::vector<std::pair<std::string,std::string>> documentOps;
+  std::string hostDirection;
+  std::optional<ThemeTokens> projectedTheme;
+  int themeProjections{};
 
   void assertView(bool result, const char* expression, int line) {
     if (!result) throw std::runtime_error(std::string(expression) + " at " + std::to_string(line));
@@ -65,7 +73,7 @@ namespace ladybyte::ui::portable_detail {
 #ifdef LB_UI_APPKIT
     if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
 #else
-    if (type != Type::Element && type != Type::Panel && type != Type::Label
+    if (!isSemanticContainer(type) && !isTextBlock(type) && !isRuleType(type) && type != Type::Element && type != Type::Panel && type != Type::Label
         && type != Type::Button && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
@@ -80,17 +88,25 @@ namespace ladybyte::ui::portable_detail {
 
   void removeWidget(int id) noexcept { views.erase(id); }
 
+  bool systemDark() { return false; }
+  void applyTheme(std::optional<ThemeTokens> tokens) {
+    projectedTheme = std::move(tokens);
+    ++themeProjections;
+  }
+
   void apply(int id, const char* name, const std::string& data, double number) {
     std::string_view op(name);
     if (!id) {
-      if (op == "reset") { views.clear(); error.clear(); }
+      if (op == "reset") { views.clear(); error.clear(); documentOps.clear(); hostDirection.clear(); projectedTheme = {}; }
+      else if (op.starts_with("head")) documentOps.emplace_back(op, data);
+      else if (op == "direction") hostDirection = data;
       else if (op == "error") { views.clear(); error = data; }
       return;
     }
     auto& view = views.at(id);
     if (op == "place") {
       const auto parent = std::stoi(data);
-      if (parent) CHECK(views.at(parent).type == Type::Panel || views.at(parent).type == Type::Toolbar);
+      if (parent) CHECK(isPanelType(views.at(parent).type));
       view.parent = parent;
       view.index = int(number);
     } else if (op == "checked") {
@@ -139,6 +155,117 @@ namespace ladybyte::ui::portable_detail {
 }
 
 namespace {
+  struct CustomProbeTheme : Theme {
+    std::string_view name() const override { return "Custom Probe"; }
+    std::string_view variant() const override { return "mocha"; }
+    std::optional<ThemeTokens> tokens(bool) const override {
+      auto result = materialTokens("dark");
+      result.primary = {11,22,33};
+      return result;
+    }
+  };
+
+  void themeSelection() {
+    CHECK(materialTokens("light").primary != materialTokens("dark").primary);
+    CHECK(materialTokens("system", true) == materialTokens("dark"));
+    CHECK(materialTokens("system") == materialTokens("light"));
+    Context context, other;
+    CHECK(!context.activeTheme());
+    const auto before = themeProjections;
+    context.setTheme(MaterialTheme("dark"));
+    CHECK(themeProjections == before);
+    auto& panel = context.createElement<Panel>();
+    auto& button = panel.createElement<Button>("Go");
+    button.setId("theme_button");
+    button.setCss("background:red;");
+    const auto id = named("theme_button");
+    const auto dark = materialTokens("dark");
+    CHECK(projectedTheme == dark);
+    other.setTheme(MaterialTheme("light"));
+    CHECK(projectedTheme == dark);
+    context.resetTheme();
+    CHECK(!projectedTheme);
+    CHECK(named("theme_button") == id);
+    CHECK(views.at(id).strings.at("css") == "background:red;");
+    int calls = 0;
+    auto connection = button.clicked.subscribe<Clicked>([&](const Clicked&) { ++calls; });
+    context.setTheme(CustomProbeTheme{});
+    CHECK(context.activeTheme()->variant() == "mocha");
+    CHECK(projectedTheme->primary == (Color{11,22,33}));
+    CHECK(calls == 0);
+    portable_detail::handleEvent(id, 0, 0);
+    CHECK(calls == 1);
+    CHECK(throws([&] { context.setTheme(MaterialTheme("invalid")); }));
+    CHECK(context.activeTheme()->variant() == "mocha");
+    context.setRoot({});
+    CHECK(!projectedTheme);
+    declarative::mount<BasicForm>(context, BasicForm{});
+    const auto first = named("basic_row1");
+    CHECK(projectedTheme->primary == (Color{11,22,33}));
+    context.setTheme(MaterialTheme("system"));
+    CHECK(named("basic_row1") == first && projectedTheme == materialTokens("light"));
+    declarative::unmount(context);
+    declarative::setContent(declarative::Label("Material"), std::make_shared<MaterialTheme>("dark"));
+    CHECK(projectedTheme == dark);
+    declarative::unmount();
+    CHECK(!projectedTheme);
+  }
+
+  void themeCascade() {
+    using namespace ios_detail;
+    StyleTree styles([](const std::string&) {
+      return "button { background:red; border-radius:3px; } #label { color:blue; }";
+    }, {}, {"app://theme-test.css"});
+    styles.add(1, Type::Panel);
+    styles.add(2, Type::Button);
+    styles.add(3, Type::Label);
+    styles.place(2, 1);
+    styles.place(3, 1);
+    styles.identity(3, "label");
+    const auto native = styles.resolve(2);
+    CHECK(!styles.resolve(1).background);
+    const auto light = materialTokens("light"), dark = materialTokens("dark");
+    styles.setThemeTokens(light);
+    CHECK(styles.resolve(1).background == light.surface);
+    CHECK(styles.resolve(2).background == (Color{255, 0, 0}));
+    CHECK(styles.resolve(2).foreground == light.onPrimary);
+    CHECK(uniformBorder(styles.resolve(2)).radius == 3);
+    CHECK(styles.resolve(3).foreground == (Color{0, 0, 255}));
+    styles.inlineStyle(2, "color:green; padding:1px;");
+    styles.setThemeTokens(dark);
+    CHECK(styles.resolve(1).background == dark.surface);
+    CHECK(styles.resolve(2).foreground == (Color{0, 128, 0}));
+    CHECK(styles.resolve(2).padding == (Insets{1, 1, 1, 1}));
+    styles.inlineStyle(2, "");
+    CHECK(styles.resolve(2).foreground == dark.onPrimary);
+    styles.add(4, Type::CheckBox);
+    styles.place(4, 1);
+    styles.add(5, Type::TextInput);
+    styles.place(5, 1);
+    auto checked = styles.resolve(4, {.checked = true});
+    auto unchecked = styles.resolve(4);
+    CHECK(checked.themeIndicator == dark.primary);
+    CHECK(unchecked.themeIndicator == dark.onSurfaceVariant);
+    CHECK(checked.foreground == unchecked.foreground);
+    CHECK(styles.resolve(4, {.disabled = true, .checked = true}).themeIndicator != dark.primary);
+    auto field = styles.resolve(5);
+    CHECK(field.background == dark.surface);
+    CHECK(field.placeholder == dark.onSurfaceVariant);
+    CHECK(field.themeMinimumHeight == dark.controlHeight);
+    CHECK(uniformBorder(field).color == dark.outline);
+    styles.inlineStyle(5, "color:red; border-color:blue; background-color:white;");
+    CHECK(styles.resolve(5).foreground == (Color{255, 0, 0}));
+    CHECK(uniformBorder(styles.resolve(5)).color == (Color{0, 0, 255}));
+    CHECK(styles.resolve(5).background == (Color{255, 255, 255}));
+    styles.setThemeTokens(std::nullopt);
+    CHECK(!styles.resolve(4).themeIndicator);
+    CHECK(styles.resolve(2) == native);
+    styles.setThemeTokens(light);
+    styles.reset();
+    styles.add(4, Type::Panel);
+    CHECK(!styles.resolve(4).background);
+  }
+
   void imperative() {
     std::weak_ptr<void> life;
     {
@@ -183,6 +310,215 @@ namespace {
       CHECK(!views.contains(bid) && life.expired());
     }
     CHECK(views.empty());
+  }
+
+  void documentMetadata() {
+    using namespace ladybyte::ui::document;
+    const auto head = makeDocumentHead();
+    CHECK(head.title() == "Ladybyte Metadata");
+    CHECK(head.meta().size() == 1 && head.meta().front().first == "description");
+    CHECK(head.resolve("other.css") == "app://styles/other.css");
+    CHECK(head.icon() == "app://images/icon.png");
+    CHECK(head.styles().size() == 2 && head.styles()[0].linked);
+    CHECK(throws([] { makeHead(Title("a"), Title("b")); }));
+    CHECK(throws([] { makeHead(Link("stylesheet", "https://example.com/x.css")); }));
+    CHECK(throws([] { makeHead(Base("app://../")); }));
+    CHECK(throws([] { makeHead(Meta("viewport", "width=200")); }));
+    CHECK(throws([] { makeHead(Style("main {background-image:url(https://example.com/x);}")); }));
+    CHECK(throws([] { makeHead(Meta().charset("UTF-16")); }));
+    {
+      Context context;
+      std::optional<std::string> title;
+      context.onDocumentTitle = [&](const auto& value) { title = value; };
+      context.setHead(head);
+      context.createElement<Panel>();
+      CHECK(title == head.title());
+      CHECK(documentOps.front().first == "headBegin");
+      CHECK(documentOps.back().first == "headCommit");
+      CHECK(std::ranges::count_if(documentOps, [](const auto& op) { return op.first == "headLink"; }) == 1);
+      CHECK(throws([&] { context.setHead(makeHead(Title("late"))); }));
+      CHECK(views.size() == 1);
+      context.setRoot({});
+      CHECK(documentOps.empty());
+      declarative::setContent(context, declarative::Main());
+      CHECK(documentOps.back().first == "headCommit");
+      CHECK(throws([&] { context.setHead(makeHead(Title("late"))); }));
+    }
+    CHECK(views.empty() && documentOps.empty());
+    ios_detail::StyleTree styles([](const std::string&) { return "main {color:blue;}"; },
+      {}, {});
+    styles.add(1, Type::Main);
+    styles.setDocumentStyles(head.styles());
+    CHECK(styles.resolve(1).foreground == (Color{255,0,0}));
+    // Failed replacement does not erase the previous document layer.
+    CHECK(throws([&] { styles.setDocumentStyles({{false,"not { broken"}}); }));
+    CHECK(styles.resolve(1).foreground == (Color{255,0,0}));
+    styles.reset();
+    styles.add(2, Type::Main);
+    CHECK(!styles.resolve(2).foreground);
+  }
+
+  void documentElements() {
+    {
+      Context context;
+      auto& window = context.createElement<ladybyte::ui::Window>();
+      auto& body = window.createElement<ladybyte::ui::Body>();
+      auto& h1 = body.createElement<ladybyte::ui::H1>("Greeting");
+      h1.setId("heading");
+      CHECK(views.at(named("heading")).type == Type::H1);
+      CHECK(throws([&] { window.createElement<ladybyte::ui::Body>(); }));
+      CHECK(throws([&] { window.createElement<ladybyte::ui::Panel>(); }));
+      CHECK(throws([&] { body.createElement<ladybyte::ui::Window>(); }));
+      CHECK(throws([&] { body.createElement<ladybyte::ui::Body>(); }));
+    }
+    CHECK(views.empty());
+    {
+      Context context;
+      DocumentElements form;
+      declarative::mount<DocumentElements>(context, form);
+      const int window = named("window_root"), body = named("document_body"), h1 = named("document_heading");
+      CHECK(views.at(window).type == Type::Window);
+      CHECK(views.at(body).type == Type::Body && views.at(body).parent == window);
+      CHECK(views.at(h1).type == Type::H1 && views.at(h1).parent == body);
+      CHECK(views.at(h1).strings.at("text") == "One");
+      CHECK(views.at(named("document_pre")).strings.at("text") == "  line\n  two");
+      CHECK(views.at(named("document_paragraph")).type == Type::P);
+      CHECK(views.at(named("document_break")).type == Type::Br);
+      CHECK(views.at(named("document_rule")).type == Type::Hr);
+      form.title.set("Two");
+      context.update();
+      CHECK(named("document_heading") == h1 && views.at(h1).strings.at("text") == "Two");
+    }
+    CHECK(views.empty());
+  }
+
+  void scopedInlineStyle() {
+    {
+      Context context;
+      ScopedForm form;
+      declarative::mount<ScopedForm>(context, form);
+      const auto root = named("scoped_player"), action = named("scoped_action");
+      const auto nested = named("scoped_inner"), custom = named("scoped_custom");
+      const auto conditional = named("scoped_conditional");
+      CHECK(views.at(root).strings.at("scopeInline").contains("border-radius: 8px"));
+      CHECK(views.at(root).numbers.at("boundary") == 1);
+      CHECK(views.at(action).numbers.at("boundary") == 0);
+      CHECK(views.at(nested).strings.at("scopeInline").contains("border-radius: 3px"));
+      CHECK(views.at(custom).numbers.at("boundary") == 1);
+      CHECK(views.at(named("scoped_peer")).numbers.at("boundary") == 0);
+      form.alternate.set(true); context.update();
+      CHECK(named("scoped_conditional") == conditional);
+      CHECK(views.at(conditional).strings.at("scopeInline").contains("padding: 23px"));
+      form.alternate.set(false); context.update();
+      CHECK(named("scoped_conditional") == conditional);
+      CHECK(views.at(conditional).numbers.at("boundary") == 0);
+    }
+    CHECK(views.empty());
+    using namespace ladybyte::ui::ios_detail;
+    StyleTree style({}, {}, {});
+    style.add(1, Type::Panel); style.add(2, Type::Button);
+    style.add(3, Type::Button); style.add(4, Type::Button);
+    style.place(2,1); style.place(3,1);
+    style.boundary(1, true); style.boundary(3, true);
+    style.scopedInline(1, "/* comment */ Button { width: 120px; }");
+    CHECK(style.resolve(2).width == 120);
+    CHECK(!style.resolve(3).width && !style.resolve(4).width);
+    CHECK(throws([&] { style.scopedInline(1, "Button { background: u/**/rl(x); }"); }));
+    CHECK(style.resolve(2).width == 120);
+    style.boundary(1, false);
+    CHECK(!style.resolve(2).width);
+  }
+
+  void semanticContainers() {
+    {
+      Context context;
+      auto& root = context.createElement<ladybyte::ui::Main>();
+      root.setId("semantic");
+      auto& section = root.createElement<ladybyte::ui::Section>();
+      section.setId("section");
+      auto& span = section.createElement<ladybyte::ui::Span>();
+      span.setId("span");
+      auto& label = span.createElement<ladybyte::ui::Label>("Hello");
+      label.setId("semantic_label");
+      CHECK(views.at(named("semantic")).type == Type::Main);
+      CHECK(views.at(named("section")).type == Type::Section);
+      CHECK(views.at(named("span")).numbers.at("orientation") == int(Orientation::Horizontal));
+      CHECK(views.at(named("semantic_label")).parent == named("span"));
+      auto& header = root.createElement<ladybyte::ui::Header>();
+      header.setId("header");
+      root.moveChild(header, 0);
+      CHECK(views.at(named("header")).index == 0);
+    }
+    CHECK(views.empty());
+    {
+      Context context;
+      using namespace ladybyte::ui::declarative;
+      setContent(context, declarative::Main(
+        declarative::Header(declarative::Label("Title")).id("heading"),
+        declarative::Section(declarative::Span(declarative::Label("Text")).id("inline")).id("body")
+      ).id("page"));
+      CHECK(views.at(named("heading")).type == Type::Header);
+      CHECK(views.at(named("heading")).parent == named("page"));
+      CHECK(views.at(named("inline")).parent == named("body"));
+      CHECK(views.at(named("inline")).numbers.at("orientation") == int(Orientation::Horizontal));
+    }
+    CHECK(views.empty());
+    {
+      Context context;
+      SemanticForm form;
+      declarative::mount<SemanticForm>(context, form);
+      const int root = named("semantic_lbx_root");
+      const int action = named("semantic_lbx_action");
+      const int sectionId = named("semantic_lbx_section");
+      const int spanId = named("semantic_lbx_span");
+      const auto& section = views.at(sectionId);
+      CHECK(section.type == Type::Section);
+      CHECK(views.at(action).parent == sectionId);
+      CHECK(views.at(spanId).parent == sectionId);
+      CHECK(section.parent == root);
+      CHECK(views.at(root).type == Type::Main);
+      CHECK(views.at(root).strings.at("scope") == "app://semantic.css");
+      CHECK(views.at(root).numbers.at("boundary") == 1);
+      CHECK(views.at(sectionId).numbers.at("boundary") == 0);
+      CHECK(views.at(spanId).numbers.at("boundary") == 0);
+      CHECK(views.at(sectionId).strings.at("classes") == "card");
+      CHECK(views.at(root).strings.at("css") == "gap:8px");
+      CHECK(std::ranges::any_of(views, [](const auto& pair) {
+        const auto& view = pair.second;
+        return view.type == Type::Label && view.strings.contains("text")
+          && view.strings.at("text") == "Inline";
+      }));
+      form.visible.set(false);
+      context.update();
+      CHECK(!views.at(sectionId).visible);
+      CHECK(!portable_detail::interactive(action));
+      form.visible.set(true);
+      context.update();
+      CHECK(named("semantic_lbx_action") == action);
+      CHECK(portable_detail::interactive(action));
+    }
+    CHECK(views.empty());
+    auto html = detail::parseSelector("html");
+    auto root = detail::parseSelector(":root");
+    auto section = detail::parseSelector("section");
+    CHECK(html.matches(Type::Main, "", {}, true));
+    CHECK(!html.matches(Type::Main, "", {}, false));
+    CHECK(html.rank < root.rank);
+    CHECK(section.matches(Type::Section, "", {}, false));
+    CHECK(!section.matches(Type::Panel, "", {}, false));
+    CHECK(!section.matches(Type::Div, "", {}, false));
+    ios_detail::StyleTree styles([](const std::string&) {
+      return "html {color:red;} :root {color:blue;} section {background-color:white;} div {background-color:black;}";
+    }, {}, {"app://main.css"});
+    styles.add(1, Type::Main);
+    styles.add(2, Type::Section);
+    styles.add(3, Type::Div);
+    styles.place(2, 1);
+    styles.place(3, 2);
+    CHECK(styles.resolve(1).foreground == (Color{0,0,255}));
+    CHECK(styles.resolve(2).foreground == (Color{0,0,255}));
+    CHECK(styles.resolve(2).background == (Color{255,255,255}));
+    CHECK(styles.resolve(3).background == (Color{0,0,0}));
   }
 
   void declarativeRoot() {
@@ -802,11 +1138,75 @@ namespace {
     CHECK(throws([&] { style.global("app://styles/cycle.css"); }));
     CHECK(throws([&] { style.global("app://styles/unsafe.css"); }));
     CHECK(throws([&] { style.global("app://styles/invalid.css"); }));
-    CHECK(warnings.size() >= 4); // Media, hover, image and custom property.
+    CHECK(warnings.size() >= 3); // Media, hover and image; custom properties are supported.
     style.reset();
     style.add(4, Type::Label);
     CHECK(style.resolve(4).foreground == (Color{27,23,23}));
     CHECK(!style.resolve(4).width);
+  }
+
+  void cssCustomProperties() {
+    using namespace ladybyte::ui::ios_detail;
+    using namespace ladybyte::ui;
+    StyleTree style([](const std::string& uri) {
+      if (uri.ends_with("scope.css")) return std::string("* {--scoped: 13px;}");
+      return std::string(R"(:root { --accent: red; --alias: var(--accent); color: blue; --size: 4px; }
+        button { color: var(--alias); width: 10px; width: var(--size); border: var(--size) solid var(--accent); }
+        .hot { --accent: green; --size: 8px !important; }
+        #save { --size: 20px; }
+        .invalid { color: var(--bad, red); --bad: 3px; width: var(--missing); border-left-width: var(--bad-width); }
+      )");
+    }, {}, {"app://global.css"});
+    style.add(1,Type::Panel); style.add(2,Type::Button); style.add(3,Type::Label);
+    style.place(2,1); style.place(3,2);
+    style.classes(2,"hot"); style.identity(2,"save");
+    style.inlineStyle(2,"--size: 30px; padding: var(--unknown,var(--size));");
+    auto value = style.resolve(2);
+    CHECK(value.foreground == (Color{255,0,0})); // Alias already computed at root.
+    CHECK(value.width == 8 && value.padding == (Insets{8,8,8,8}));
+    CHECK(uniformBorder(value).width == 8 && uniformBorder(value).color == (Color{0,128,0}));
+    style.inlineStyle(3, "color: var(--accent); font-size: var(--size);");
+    CHECK(style.resolve(3).foreground == (Color{0,128,0}) && style.resolve(3).fontSize == 8);
+    style.classes(2,"hot invalid");
+    value=style.resolve(2);
+    CHECK(value.foreground == (Color{0,0,255})); // Invalid winner inherits root, not earlier red.
+    CHECK(!value.width && value.frame.sides[3].width == 3 && value.frame.sides[0].width == 8);
+    style.boundary(2,true); style.scoped(2,"app://scope.css");
+    style.inlineStyle(3,"width:var(--scoped); color:var(--accent)");
+    CHECK(style.resolve(3).width == 13);
+    style.boundary(3,true);
+    CHECK(style.resolve(3).width == 13); // Inheritance crosses a scope boundary.
+    style.inlineStyle(2,"--size:12px !important; --a:var(--b); --b:var(--a); height:var(--a,18px)");
+    CHECK(style.resolve(2).height == 18);
+    style.inlineStyle(3,"width:var(--size)");
+    CHECK(style.resolve(3).width == 12);
+    style.inlineStyle(2, "");
+    CHECK(style.resolve(3).width == 8);
+  }
+
+  void cssLogicalProperties() {
+    using namespace ladybyte::ui::ios_detail;
+    using namespace ladybyte::ui;
+    StyleTree style([](const std::string&) { return
+      ".item { padding:1px 2px 3px 4px; padding-inline:8px 9px; "
+      "border-inline-start: 2px solid blue; border-end-end-radius:7px; "
+      "margin-block: 5px 6px; inline-size:60px; min-inline-size:80px; "
+      "block-size:20px; max-block-size:15px; align-self:end }";
+    }, {}, {"app://styles/logical.css"});
+    style.add(1,Type::Panel); style.add(2,Type::Panel); style.place(2,1); style.classes(2,"item");
+    style.direction(0,Direction::RightToLeft);
+    style.inlineStyle(2,"padding-left:12px;--m:11px;margin-inline-start:var(--m)");
+    auto s=style.resolve(2);
+    CHECK(s.resolvedPadding()==(Insets{12,1,8,3}));
+    CHECK(s.resolvedMargin()==(Insets{0,5,11,6}));
+    CHECK(s.frame.sides[1].color==(Color{0,0,255}));
+    CHECK(s.frame.corners[3]==7);
+    CHECK(s.resolvedConstraints().min.width==80);
+    CHECK(s.resolvedConstraints().max.height==15);
+    CHECK(s.alignSelf==Align::End);
+    style.inlineStyle(2,"padding-inline:var(--missing);direction:ltr;inline-size:auto");
+    CHECK(style.resolve(2).resolvedPadding()==(Insets{0,1,0,3}));
+    CHECK(!style.resolve(2).width);
   }
 
   void cssColorProjection() {
@@ -991,6 +1391,55 @@ namespace {
     CHECK(spinDirection(std::numeric_limits<double>::quiet_NaN()) == 0);
   }
 
+  void directionContract() {
+    Context context;
+    context.setDirection(Direction::RightToLeft);
+    auto& panel = context.createElement<Panel>(Orientation::Horizontal);
+    auto& first = panel.createElement<Button>("First");
+    first.setId("direction-first");
+    first.setDirection(Direction::LeftToRight);
+    const auto handle = named("direction-first");
+    CHECK(hostDirection == "rtl");
+    CHECK(views.at(handle).strings.at("direction") == "ltr");
+    context.setDirection(Direction::LeftToRight);
+    CHECK(hostDirection == "ltr" && named("direction-first") == handle);
+    first.setDirection(std::nullopt);
+    CHECK(views.at(handle).strings.at("direction").empty());
+    context.setRoot({});
+    CHECK(hostDirection.empty());
+
+    using namespace declarative;
+    context.setDirection(Direction::RightToLeft);
+    setContent(context, declarative::Button().id("direction-second").direction(Direction::LeftToRight));
+    const auto second = named("direction-second");
+    CHECK(hostDirection == "rtl");
+    CHECK(views.at(second).strings.at("direction") == "ltr");
+    context.setDirection(Direction::LeftToRight);
+    CHECK(hostDirection == "ltr" && named("direction-second") == second);
+    unmount(context);
+    CHECK(hostDirection.empty());
+
+    ios_detail::StyleTree styles({}, {}, {});
+    styles.add(1, Type::Panel);
+    styles.add(2, Type::Button);
+    styles.place(2, 1);
+    styles.direction(0, Direction::RightToLeft);
+    CHECK(styles.resolve(2).direction == Direction::RightToLeft);
+    CHECK(!styles.resolve(2).textDirection.has_value());
+    styles.direction(2, Direction::LeftToRight);
+    CHECK(styles.resolve(2).direction == Direction::LeftToRight);
+    CHECK(styles.resolve(2).textDirection == Direction::LeftToRight);
+    styles.inlineStyle(2, "direction: inherit");
+    CHECK(styles.resolve(2).direction == Direction::RightToLeft);
+    styles.inlineStyle(1, "--dir: ltr; direction: var(--dir)");
+    CHECK(styles.resolve(2).direction == Direction::LeftToRight);
+    styles.inlineStyle(2, "direction: rtl");
+    CHECK(styles.resolve(2).direction == Direction::RightToLeft);
+    styles.inlineStyle(2, "direction: var(--missing)");
+    CHECK(styles.resolve(2).direction == Direction::LeftToRight);
+    CHECK(throws([&] { styles.inlineStyle(2, "direction: sideways"); }));
+  }
+
   void appkitLayout() {
     using namespace ladybyte::ui::appkit_detail;
     // The screenshot failure: a toolbar of three buttons must stay compact
@@ -1001,6 +1450,8 @@ namespace {
     auto row=stackFrames(toolbar,{400,240},Orientation::Horizontal,8);
     CHECK(row.size()==3 && row[0].height==24 && row[1].height==24);
     CHECK(row[1].x==78 && row[2].x==156);
+    auto rtl = stackFrames(toolbar,{400,240},Orientation::Horizontal,8,Direction::RightToLeft);
+    CHECK(rtl[0].x==330 && rtl[1].x==252 && rtl[2].x==174);
     std::vector<StackItem> page(3);
     page[0].desired={226,24};
     page[1].desired={90,20};
@@ -1048,6 +1499,8 @@ namespace {
     inset.box.align=Align::End;
     auto aligned=stackFrames({inset},{320,40},Orientation::Vertical,0);
     CHECK(aligned[0].x==210 && aligned[0].y==4 && aligned[0].height==20);
+    aligned=stackFrames({inset},{320,40},Orientation::Vertical,0,Direction::RightToLeft);
+    CHECK(aligned[0].x==10 && aligned[0].y==4 && aligned[0].height==20);
     page[2].box.limits.max.height=240;
     frames=stackFrames(page,{800,600},Orientation::Vertical,8);
     CHECK(frames[2].height==240);
@@ -1055,7 +1508,13 @@ namespace {
 }
 
 int main() try {
+  themeSelection();
+  themeCascade();
   imperative();
+  semanticContainers();
+  documentElements();
+  scopedInlineStyle();
+  documentMetadata();
   declarativeRoot();
   imperativeToggles();
   declarativeToggles();
@@ -1070,8 +1529,11 @@ int main() try {
   failuresAndImages();
   cssProjection();
   cssColorProjection();
+  cssCustomProperties();
+  cssLogicalProperties();
   appkitCore();
   appkitLayout();
+  directionContract();
   appkitSpinProjection();
   viewportContract();
   CHECK(views.empty());

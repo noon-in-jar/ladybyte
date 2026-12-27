@@ -114,6 +114,16 @@ try {
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.workspace')).padding"), "24px");
     await evaluate("document.querySelector('#increment').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
+    assert.equal(await evaluate("document.title.endsWith('Feature Lab')"), true);
+    for (let i=0;i<4;i++) {
+      await evaluate("document.querySelector('#lab-next').click()");
+      await evaluate("Promise.resolve()");
+    }
+    assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Ranges");
+    await evaluate("document.querySelector('#lab-full').click()");
+    assert.equal(await evaluate("document.querySelector('#lab-progress').value"), 100);
+    await evaluate("document.querySelector('#lab-home').click()");
+    assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
   }
@@ -151,7 +161,7 @@ try {
     await evaluate("imperative_combo.selectedIndex=0;imperative_combo.dispatchEvent(new Event('change'));imperative_combo.dispatchEvent(new Event('change'))");
     assert.equal(await evaluate("mod._selection_imperative_changes()===1 && mod._selection_imperative_index()===0"),true);
     await evaluate("mod._lb_clear()");
-    assert.equal(await evaluate("document.querySelector('main').children.length===0 && !document.querySelector('[role=alert]')"),true);
+    assert.equal(await evaluate("document.getElementById('app').children.length===0 && !document.querySelector('[role=alert]')"),true);
   }
   async function exerciseToggle() {
     assert.equal(await evaluate("toggle_check.role==='checkbox' && toggle_check.textContent==='Remember' && toggle_power.role==='switch' && toggle_radio1.role==='radio'"),true);
@@ -212,7 +222,7 @@ try {
     assert.equal(await checked("imperative_other"),true);
     assert.equal(await evaluate("mod._toggle_imperative_changes()"),1);
     await evaluate("mod._lb_clear()");
-    assert.equal(await evaluate("document.querySelector('main').children.length===0 && !document.querySelector('[role=alert]')"),true);
+    assert.equal(await evaluate("document.getElementById('app').children.length===0 && !document.querySelector('[role=alert]')"),true);
   }
   async function exerciseImage() {
     assert.equal(await evaluate("artwork.tagName==='IMG' && artwork.alt==='Cover' && getComputedStyle(artwork).objectFit==='contain'"), true);
@@ -236,7 +246,7 @@ try {
     await evaluate("mod._image_imperative_restore()");
     assert.equal(await evaluate("getComputedStyle(imperative_image).objectFit==='none' && imperative_image.style.width==='40px' && imperative_image.decode().then(()=>imperative_image.naturalWidth===1)"), true);
     await evaluate("mod._lb_clear()");
-    assert.equal(await evaluate("document.querySelector('main').children.length===0"), true);
+    assert.equal(await evaluate("document.getElementById('app').children.length===0"), true);
     assert(requests.filter(name => name.startsWith("assets/") && name.endsWith(".png")).length >= 2);
     assert.equal(await evaluate("!document.querySelector('[role=alert]')"),true);
   }
@@ -282,20 +292,20 @@ try {
     await evaluate("mod._basic_restart(); dispatchFromDom(staleBasic,0,0)");
     assert.equal(await evaluate("basic_count.textContent"), "0");
     await evaluate("mod._lb_clear()");
-    assert.equal(await evaluate("document.querySelector('main').children.length===0 && !document.querySelector('[role=alert]')"), true);
+    assert.equal(await evaluate("document.getElementById('app').children.length===0 && !document.querySelector('[role=alert]')"), true);
     await evaluate("mod._basic_empty_handler(); empty_action.click()");
     assert.equal(await evaluate("empty_label.textContent==='Ready' && !document.querySelector('[role=alert]')"), true);
     await evaluate("mod._basic_image(0)");
     assert.equal(await evaluate("basic_image.tagName==='IMG' && basic_image.alt==='Cover' && !basic_image.hasAttribute('src') && basic_image.style.width==='64px'"), true);
     await evaluate("mod._basic_image(1)");
-    assert.equal(await evaluate("document.querySelector('main').children.length===0 && document.querySelector('[role=alert]').textContent.includes('Unknown image')"), true);
+    assert.equal(await evaluate("document.getElementById('app').children.length===0 && document.querySelector('[role=alert]').textContent.includes('Unknown image')"), true);
     await evaluate("mod._basic_restart()");
     assert.equal(await evaluate("basic_count.textContent==='0' && !document.querySelector('[role=alert]')"), true);
     // The UIKit host uses the same Context-bound retained lifecycle.
     await evaluate("mod._basic_context_bound(); window.boundButton=basic_row1; basic_row1.click()");
     assert.equal(await evaluate("basic_count.textContent==='1'"), true);
     await evaluate("mod._basic_context_release(); boundButton.click()");
-    assert.equal(await evaluate("!boundButton.isConnected && boundButton.onclick===null && document.querySelector('main').children.length===0"), true);
+    assert.equal(await evaluate("!boundButton.isConnected && boundButton.onclick===null && document.getElementById('app').children.length===0"), true);
     await evaluate("mod._basic_viewport(); window.viewportButton = viewport_button; viewportButton.focus()");
     assert.equal(await evaluate("viewport_width.textContent"), "960");
     assert.equal(await evaluate("viewport_orientation.textContent"), "Landscape");
@@ -425,7 +435,7 @@ try {
     assert.equal(await evaluate("split_inputs.textContent"),"1");
     assert.equal(await evaluate("split_commits.textContent"),"2");
     await evaluate("mod._lb_clear()");
-    assert.equal(await evaluate("document.querySelector('main').children.length"),0);
+    assert.equal(await evaluate("document.getElementById('app').children.length"),0);
     assert.equal(await evaluate("!document.querySelector('[role=alert]')"),true);
   }
   async function exerciseText() {
@@ -486,7 +496,7 @@ try {
     assert.equal(await evaluate("imperativeInput.selectionStart"), 0);
     assert.equal(await evaluate("imperativeInput.selectionEnd"), "👩‍💻e\u0301".length);
     await evaluate("mod._lb_clear()");
-    assert.equal(await evaluate("document.querySelector('main').children.length"), 0);
+    assert.equal(await evaluate("document.getElementById('app').children.length"), 0);
     assert.equal(await evaluate("!document.querySelector('[role=alert]')"), true);
   }
   async function exerciseImperative() {
@@ -519,9 +529,9 @@ try {
     await evaluate("original.click(); dispatchFromDom(stale,0,0); increment.click()");
     assert.equal(await evaluate("count.textContent"), "2");
     await evaluate("window.replaced=increment; window.staleReplacement=buttonId; mod._lb_clear()");
-    assert.equal(await evaluate("document.querySelector('main').children.length===0 && replaced.onclick===null"), true);
+    assert.equal(await evaluate("document.getElementById('app').children.length===0 && replaced.onclick===null"), true);
     assert.equal(await evaluate("mod._imperative_context_destruction()"), 1);
-    assert.equal(await evaluate("document.querySelector('main').children.length"), 0);
+    assert.equal(await evaluate("document.getElementById('app').children.length"), 0);
     await evaluate("mod._imperative_restart(); dispatchFromDom(staleReplacement,0,0); replaced.click()");
     assert.equal(await evaluate("count.textContent"), "0");
     await evaluate("increment.click()");
@@ -570,7 +580,7 @@ try {
       host.querySelector("#increment").click();
       await Promise.resolve();
       const isolated = host.querySelector("#count").textContent === "2" &&
-        document.querySelector("main #count").textContent === "1";
+        document.querySelector("#app #count").textContent === "1";
       second._lb_clear();
       host.remove();
       status.remove();
@@ -610,7 +620,7 @@ try {
         await evaluate("mod._exercise(" + mode + ")");
         assert.equal(await evaluate("mod._instances()"),0);
         assert((await evaluate("document.querySelector('[role=alert]').textContent")).includes(reason));
-        assert.equal(await evaluate("document.querySelector('main').children.length"),0);
+        assert.equal(await evaluate("document.getElementById('app').children.length"),0);
         await evaluate("mod._restart()");
         assert.equal(await evaluate("count.textContent"),"0");
       }

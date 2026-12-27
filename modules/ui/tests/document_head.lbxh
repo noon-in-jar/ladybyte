@@ -1,0 +1,15 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+inline auto makeDocumentHead() {
+  using namespace ladybyte::ui::declarative;
+  return <Head>
+    <Title>Ladybyte Metadata</Title>
+    <Meta charset="UTF-8"/>
+    <Meta name="description" content="Native and Web"/>
+    <Base href="app://styles/"/>
+    <Link rel="stylesheet" href="theme.css"/>
+    <Style>{R"(main { color: red; })"}</Style>
+    <Link rel="icon" href="app://images/icon.png"/>
+  </Head>;
+}

@@ -1,5 +1,6 @@
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/css/ast.h>
+#include <ladybyte/css/lexer.h>
 #include <ladybyte/css/detail/number.h>
 
 #include <algorithm>
@@ -252,39 +253,185 @@ namespace ladybyte::ui {
       if (src.offset) dest.offset = src.offset;
     }
 
+    namespace {
+      constexpr float Insets::* edgeFields[] = {&Insets::left,&Insets::top,&Insets::right,&Insets::bottom};
+      constexpr std::string_view edgeNames[] = {"left","top","right","bottom"};
+      void mergeEdges(std::optional<Insets>& dest, std::array<bool,4>& destSet,
+                      const std::optional<Insets>& source, const std::array<bool,4>& sourceSet) {
+        if (!source) return;
+        if (!dest) dest = Insets{};
+        for (size_t i=0;i<4;i++) if (sourceSet[i]) {
+          (*dest).*edgeFields[i] = (*source).*edgeFields[i];
+          destSet[i] = true;
+        }
+      }
+      Insets resolvedEdges(const std::optional<Insets>& value, const std::array<bool,4>& mask, Insets base) {
+        if (value) for (size_t i=0;i<4;i++) if (mask[i]) base.*edgeFields[i] = (*value).*edgeFields[i];
+        return base;
+      }
+    }
+    Insets BasicCssStyle::resolvedPadding(Insets base) const { return resolvedEdges(padding,paddingSet,base); }
+    Insets BasicCssStyle::resolvedMargin(Insets base) const { return resolvedEdges(margin,marginSet,base); }
+    Constraints BasicCssStyle::resolvedConstraints(Constraints base) const {
+      auto axis = [](float& min, float& max, std::optional<float> lo, std::optional<float> hi, std::optional<float> size) {
+        min = lo.value_or(min);
+        max = std::max(min,hi.value_or(max));
+        if (size) min = max = std::clamp(*size,min,max);
+      };
+      // A declared width/height historically overrides imperative size limits;
+      // explicit CSS min/max constrain it.
+      if (width) { base.min.width=0; base.max.width=unbounded; }
+      if (height) { base.min.height=0; base.max.height=unbounded; }
+      axis(base.min.width,base.max.width,minWidth,maxWidth,width);
+      if (!height && !minHeight && themeMinimumHeight)
+        base.min.height=std::min(maxHeight.value_or(base.max.height),std::max(base.min.height,*themeMinimumHeight));
+      axis(base.min.height,base.max.height,minHeight,maxHeight,height);
+      return base;
+    }
+
+    bool cssWideValue(std::string_view v) {
+      std::string word(v);
+      for (auto& c:word) if (c>='A' && c<='Z') c+='a'-'A';
+      return word=="inherit" || word=="initial" || word=="unset";
+    }
+    bool logicalDeclaration(std::string_view key) {
+      constexpr std::string_view sizes[] = {"inline-size","block-size","min-inline-size","max-inline-size",
+        "min-block-size","max-block-size"};
+      if (std::ranges::contains(sizes,key)) return true;
+      for (auto prefix : {"padding-","margin-","border-"}) if (key.starts_with(prefix)) {
+        auto rest=key.substr(std::string_view(prefix).size());
+        for (auto axis : {"inline","block"}) {
+          auto a=std::string_view(axis);
+          if (rest==a || rest==std::string(a)+"-start" || rest==std::string(a)+"-end") return true;
+          if (prefix==std::string_view("border-")) {
+            for (auto side : {"","-start","-end"}) for (auto part : {"-width","-style","-color"})
+              if (rest==std::string(a)+side+part) return true;
+          }
+        }
+        if (prefix==std::string_view("border-"))
+          for (auto corner : {"start-start-radius","start-end-radius","end-start-radius","end-end-radius"})
+            if (rest==corner) return true;
+      }
+      return false;
+    }
+
+    std::vector<css::Node> physicalDeclarations(const css::Node& node, Direction direction,
+                                                 std::optional<std::string> value) {
+      auto key=std::string_view(node.name);
+      auto make=[&](std::string name,std::string val) {
+        auto copy=node; copy.name=std::move(name);copy.value=std::move(val);return copy;
+      };
+      auto v=value.value_or("");
+      if (!logicalDeclaration(key)) return {make(node.name,v)};
+      const bool rtl=direction==Direction::RightToLeft;
+      const std::string start=rtl?"right":"left", end=rtl?"left":"right";
+      if (key.ends_with("-size")) {
+        auto axis=key.find("inline")!=std::string_view::npos?"width":"height";
+        auto prefix=key.starts_with("min-")?"min-":key.starts_with("max-")?"max-":"";
+        return {make(std::string(prefix)+axis,v)};
+      }
+      auto split=key.find('-')+1;
+      std::string prefix(key.substr(0,split));
+      auto rest=key.substr(split);
+      if (rest.ends_with("-radius")) {
+        bool top=rest.starts_with("start-");
+        bool inlineStart=rest.substr(top?6:4).starts_with("start-");
+        return {make("border-"+std::string(top?"top-":"bottom-")+(inlineStart?start:end)+"-radius",v)};
+      }
+      const bool inl=rest.starts_with("inline");
+      rest.remove_prefix(inl?6:5);
+      const std::string a=inl?start:"top", b=inl?end:"bottom";
+      if (rest.starts_with("-start")) return {make(prefix+a+std::string(rest.substr(6)),v)};
+      if (rest.starts_with("-end")) return {make(prefix+b+std::string(rest.substr(4)),v)};
+      // Border-inline/block shorthand sets one complete line for both edges.
+      // All other shorthands accept one or two values.
+      if ((prefix=="border-" && rest.empty()) || !value || v.empty() || cssWideValue(v))
+        return {make(prefix+a+std::string(rest),v),make(prefix+b+std::string(rest),v)};
+      std::istringstream input(v); std::string first, second, extra;
+      if (!(input>>first)) first="";
+      if (!(input>>second)) second=first;
+      if (input>>extra) throw std::invalid_argument("Expected one or two logical edge values");
+      return {make(prefix+a+std::string(rest),first),make(prefix+b+std::string(rest),second)};
+    }
+
     void BasicCssStyle::inheritText(const BasicCssStyle& src) {
       if (src.foreground) foreground = src.foreground;
       if (src.family) family = src.family;
       if (src.fontSize) fontSize = src.fontSize;
       if (src.bold) bold = src.bold;
       if (src.italic) italic = src.italic;
+      if (src.direction) direction = src.direction;
     }
 
     void BasicCssStyle::merge(const BasicCssStyle& src) {
       inheritText(src);
       if (src.background) background = src.background;
       if (src.placeholder) placeholder = src.placeholder;
-      if (src.width) width = src.width;
-      if (src.height) height = src.height;
+      if (src.widthSet || src.width) { width=src.width; widthSet=true; }
+      if (src.heightSet || src.height) { height=src.height; heightSet=true; }
       if (src.gap) gap = src.gap;
-      if (src.padding) padding = src.padding;
-      if (src.margin) margin = src.margin;
+      if (src.alignSelfSet || src.alignSelf) { alignSelf=src.alignSelf; alignSelfSet=true; }
+      if (src.minWidth) minWidth = src.minWidth;
+      if (src.maxWidth) maxWidth = src.maxWidth;
+      if (src.minHeight) minHeight = src.minHeight;
+      if (src.maxHeight) maxHeight = src.maxHeight;
+      mergeEdges(padding,paddingSet,src.padding,src.paddingSet);
+      mergeEdges(margin,marginSet,src.margin,src.marginSet);
       mergeFrame(frame, src.frame);
     }
 
     bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration) {
       const auto& key = declaration.name;
       const auto& value = declaration.value;
-      if (key == "font-family") style.family = value;
+      if (logicalDeclaration(key)) {
+        if (cssWideValue(value)) return true;
+        for (const auto& d : physicalDeclarations(declaration,style.direction.value_or(Direction::LeftToRight),value))
+          if (!applyBasicDeclaration(style,d)) throw std::invalid_argument("Unsupported logical declaration");
+      } else if (key == "direction") {
+        auto word = value;
+        for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (word == "ltr" || word == "rtl")
+          style.direction = word == "rtl" ? Direction::RightToLeft : Direction::LeftToRight;
+        else if (word != "inherit" && word != "initial" && word != "unset")
+          throw std::invalid_argument("Expected direction: ltr or rtl");
+        // CSS-wide values are resolved in the cascade using the parent.
+      } else if (key == "font-family") style.family = value;
       else if (key == "color") style.foreground = color(value);
       else if (key == "placeholder-color") style.placeholder = color(value);
       else if (key == "background-color" || key == "background") style.background = color(value);
       else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value);
       else if (key == "gap") style.gap = length(value);
-      else if (key == "padding") style.padding = edges(value);
-      else if (key == "margin") style.margin = edges(value);
-      else if (key == "width") style.width = length(value);
-      else if (key == "height") style.height = length(value);
+      else if (key == "align-self") {
+        auto word=value;
+        for(auto& c:word) if(c>='A' && c<='Z') c+='a'-'A';
+        if (word=="start" || word=="flex-start") style.alignSelf=Align::Start;
+        else if (word=="end" || word=="flex-end") style.alignSelf=Align::End;
+        else if (word=="center") style.alignSelf=Align::Center;
+        else if (word=="stretch") style.alignSelf=Align::Stretch;
+        else if (word=="auto") style.alignSelf.reset();
+        else return false;
+        style.alignSelfSet=true;
+      }
+      else if (key == "padding") { style.padding = edges(value); style.paddingSet.fill(true); }
+      else if (key == "margin") { style.margin = edges(value); style.marginSet.fill(true); }
+      else if (key.starts_with("padding-") || key.starts_with("margin-")) {
+        const bool pad=key.starts_with("padding-");
+        auto side=key.substr(pad?8:7);
+        auto it=std::ranges::find(edgeNames,side);
+        if (it==std::end(edgeNames)) return false;
+        size_t i=static_cast<size_t>(it-std::begin(edgeNames));
+        auto& target=pad?style.padding:style.margin;
+        auto& mask=pad?style.paddingSet:style.marginSet;
+        if (!target) target=Insets{};
+        (*target).*edgeFields[i]=length(value);
+        mask[i]=true;
+      }
+      else if (key == "width") { style.width=value=="auto"?std::nullopt:std::optional(length(value)); style.widthSet=true; }
+      else if (key == "height") { style.height=value=="auto"?std::nullopt:std::optional(length(value)); style.heightSet=true; }
+      else if (key == "min-width") style.minWidth = value=="auto"?0.f:length(value);
+      else if (key == "min-height") style.minHeight = value=="auto"?0.f:length(value);
+      else if (key == "max-width") style.maxWidth = value=="none"?unbounded:length(value);
+      else if (key == "max-height") style.maxHeight = value=="none"?unbounded:length(value);
       else if (key == "font-size") {
         style.fontSize = length(value);
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
@@ -292,6 +439,160 @@ namespace ladybyte::ui {
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";
       else return false;
       return true;
+    }
+
+    bool supportsBasicDeclaration(std::string_view key) {
+      constexpr std::string_view properties[] = {"direction", "align-self", "font-family", "color", "placeholder-color",
+        "background-color", "background", "gap", "padding", "margin", "width", "height",
+        "font-size", "font-weight", "font-style", "outline", "outline-width", "outline-color",
+        "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
+        "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
+        "border-bottom-left-radius"};
+      if (std::ranges::contains(properties,key) || logicalDeclaration(key)) return true;
+      for (auto side : edgeNames) if (key=="padding-"+std::string(side) || key=="margin-"+std::string(side)) return true;
+      if (key=="min-width" || key=="max-width" || key=="min-height" || key=="max-height") return true;
+      constexpr std::string_view sides[] = {"border-top", "border-right", "border-bottom", "border-left"};
+      for (auto side : sides) if (key.starts_with(side)) {
+        auto suffix = key.substr(side.size());
+        return suffix.empty() || suffix == "-width" || suffix == "-style" || suffix == "-color";
+      }
+      return false;
+    }
+
+    void resetBasicDeclaration(BasicCssStyle& dest, const BasicCssStyle& base, std::string_view key) {
+      if (key == "direction") dest.direction = base.direction;
+      else if (key == "font-family") dest.family = base.family;
+      else if (key == "color") dest.foreground = base.foreground;
+      else if (key == "placeholder-color") dest.placeholder = base.placeholder;
+      else if (key == "background" || key == "background-color") dest.background = base.background;
+      else if (key == "gap") dest.gap = base.gap;
+      else if (key == "align-self") {dest.alignSelf=base.alignSelf;dest.alignSelfSet=true;}
+      else if (key == "padding") {dest.padding=base.padding;dest.paddingSet=base.paddingSet;}
+      else if (key == "margin") {dest.margin=base.margin;dest.marginSet=base.marginSet;}
+      else if (key.starts_with("padding-") || key.starts_with("margin-")) {
+        const bool pad=key.starts_with("padding-"); auto side=key.substr(pad?8:7);
+        auto it=std::ranges::find(edgeNames,side);
+        if (it==std::end(edgeNames)) return;
+        auto i=static_cast<size_t>(it-std::begin(edgeNames));
+        auto& target=pad?dest.padding:dest.margin;
+        auto& mask=pad?dest.paddingSet:dest.marginSet;
+        const auto& from=pad?base.padding:base.margin;
+        if (!target) target=Insets{};
+        (*target).*edgeFields[i]=from.value_or(Insets{}).*edgeFields[i];
+        mask[i]=true;
+      }
+      else if (key == "width") { dest.width=base.width; dest.widthSet=true; }
+      else if (key == "height") { dest.height=base.height; dest.heightSet=true; }
+      else if (key == "min-width") dest.minWidth = base.minWidth;
+      else if (key == "min-height") dest.minHeight = base.minHeight;
+      else if (key == "max-width") dest.maxWidth = base.maxWidth;
+      else if (key == "max-height") dest.maxHeight = base.maxHeight;
+      else if (key == "font-size") dest.fontSize = base.fontSize;
+      else if (key == "font-weight") dest.bold = base.bold;
+      else if (key == "font-style") dest.italic = base.italic;
+      else {
+        auto resetLine = [](Line& line, const Line& from, std::string_view suffix) {
+          if (suffix.empty()) line = from;
+          else if (suffix == "-width") line.width = from.width;
+          else if (suffix == "-style") line.style = from.style;
+          else if (suffix == "-color") { line.color = from.color; line.currentColor = from.currentColor; }
+        };
+        if (key == "outline-offset") dest.frame.offset = base.frame.offset;
+        else if (key.starts_with("outline")) resetLine(dest.frame.outline,base.frame.outline,key.substr(7));
+        else if (key == "border-radius") dest.frame.corners = base.frame.corners;
+        else if (key.starts_with("border")) {
+          constexpr std::string_view corners[] = {"border-top-left-radius", "border-top-right-radius",
+            "border-bottom-right-radius", "border-bottom-left-radius"};
+          constexpr std::string_view sides[] = {"border-top", "border-right", "border-bottom", "border-left"};
+          for (size_t i=0; i<4; ++i) {
+            if (key == corners[i]) { dest.frame.corners[i] = base.frame.corners[i]; return; }
+            if (key.starts_with(sides[i])) { resetLine(dest.frame.sides[i],base.frame.sides[i],key.substr(sides[i].size())); return; }
+          }
+          for (size_t i=0; i<4; ++i) resetLine(dest.frame.sides[i],base.frame.sides[i],key.substr(6));
+        }
+      }
+    }
+
+    void applyComputedBasicDeclaration(BasicCssStyle& style, const BasicCssStyle& inheritedText,
+        const BasicCssStyle& parent, const css::Node& declaration, std::optional<std::string> value) {
+      BasicCssStyle initial;
+      initial.background = Color{0,0,0,0};
+      initial.padding = Insets{};
+      initial.margin = Insets{};
+      initial.paddingSet.fill(true);
+      initial.marginSet.fill(true);
+      initial.minWidth=initial.minHeight=0.f;
+      initial.maxWidth=initial.maxHeight=unbounded;
+      initial.gap = 0;
+      initial.bold = false;
+      initial.italic = false;
+      initial.direction = Direction::LeftToRight;
+      Line line{3.f,BorderStyle::None,{},true};
+      initial.frame.sides.fill(line);
+      initial.frame.corners.fill(0.f);
+      initial.frame.outline = line;
+      initial.frame.offset = 0;
+      auto unset = initial;
+      // Text inherited from an unstyled parent uses native defaults.
+      unset.foreground = inheritedText.foreground;
+      unset.family = inheritedText.family;
+      unset.fontSize = inheritedText.fontSize;
+      unset.bold = inheritedText.bold;
+      unset.italic = inheritedText.italic;
+      unset.direction = parent.direction;
+      if (value) {
+        std::string word = *value;
+        for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (word == "initial") { resetBasicDeclaration(style, initial, declaration.name); return; }
+        if (word == "inherit") { resetBasicDeclaration(style, parent, declaration.name); return; }
+        if (word == "unset") { resetBasicDeclaration(style, unset, declaration.name); return; }
+        if (!value->empty()) try {
+          auto next = style;
+          auto computed = declaration;
+          computed.value = std::move(*value);
+          if (computed.name == "font-family") {
+            // Match the resource adapter's first-family projection after
+            // substitution, without splitting a comma inside a quoted name.
+            auto tokens = css::lex(computed.value);
+            if (!tokens) throw std::invalid_argument("Invalid font family");
+            for (const auto& token : *tokens) if (token.kind == css::TokenKind::Comma) {
+              computed.value.resize(token.range.begin.offset);
+              break;
+            }
+            auto start = computed.value.find_first_not_of(" \t\r\n\f");
+            if (start == std::string::npos) throw std::invalid_argument("Invalid font family");
+            computed.value = computed.value.substr(start,computed.value.find_last_not_of(" \t\r\n\f")-start+1);
+            if (computed.value.size() >= 2 && (computed.value.front() == '"' || computed.value.front() == '\'')
+              && computed.value.front() == computed.value.back())
+              computed.value = computed.value.substr(1,computed.value.size()-2);
+          }
+          if (applyBasicDeclaration(next, computed)) { style = std::move(next); return; }
+        } catch (const std::invalid_argument&) { }
+      }
+      // A winning invalid var() declaration computes to unset, not to a
+      // lower-specificity declaration. Preserve unrelated longhands.
+      resetBasicDeclaration(style, unset, declaration.name);
+    }
+
+    void applyLogicalDeclaration(BasicCssStyle& style, const BasicCssStyle& inherited,
+        const BasicCssStyle& parent, const css::Node& node, std::optional<std::string> value,
+        Direction direction) {
+      // Validate the entire shorthand after var() substitution, so a malformed
+      // second edge does not leave the first edge partially applied.
+      std::vector<css::Node> mapped;
+      try {
+        mapped=physicalDeclarations(node,direction,value);
+        if (value && !cssWideValue(*value)) {
+          BasicCssStyle probe;
+          for (auto& d : mapped) if (!applyBasicDeclaration(probe,d))
+            throw std::invalid_argument("Unsupported logical declaration");
+        }
+      } catch (const std::invalid_argument&) {
+        value.reset();
+        mapped=physicalDeclarations(node,direction,{});
+      }
+      for (auto& d : mapped)
+        applyComputedBasicDeclaration(style,inherited,parent,d,value?std::optional(d.value):std::nullopt);
     }
 
     CssSelector parseSelector(std::string_view selector) {
@@ -315,7 +616,34 @@ namespace ladybyte::ui {
       {"colorpicker", Type::ColorPicker},
       {"datepicker", Type::DatePicker},
       {"progressbar", Type::ProgressBar},
-      {"separator", Type::Separator}};
+      {"separator", Type::Separator},
+      {"div", Type::Div},
+      {"span", Type::Span},
+      {"address", Type::Address},
+      {"article", Type::Article},
+      {"aside", Type::Aside},
+      {"footer", Type::Footer},
+      {"header", Type::Header},
+      {"hgroup", Type::Hgroup},
+      {"main", Type::Main},
+      {"nav", Type::Nav},
+      {"section", Type::Section},
+      {"search", Type::Search},
+      {"figure", Type::Figure},
+      {"figcaption", Type::Figcaption},
+      {"window", Type::Window},
+      {"body", Type::Body},
+      {"h1", Type::H1},
+      {"h2", Type::H2},
+      {"h3", Type::H3},
+      {"h4", Type::H4},
+      {"h5", Type::H5},
+      {"h6", Type::H6},
+      {"p", Type::P},
+      {"pre", Type::Pre},
+      {"blockquote", Type::Blockquote},
+      {"br", Type::Br},
+      {"hr", Type::Hr}};
       CssSelector rule;
       auto colon = selector.find(':');
       rule.selector = std::string(selector.substr(0, colon));
@@ -338,6 +666,15 @@ namespace ladybyte::ui {
         }
         rule.rank += key.front() == '#' ? 100 : 10;
       } else if (!key.empty() && key != "*") {
+        // HTML type selectors are ASCII case-insensitive; preserve the
+        // spelling of IDs and class tokens in the other branch.
+        for (auto& ch : key) if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
+        // The native Context is the logical document; its root is also the
+        // CSS html element. Do not make a synthetic second window/root.
+        if (key == "html") {
+          ++rule.rank;
+          return rule;
+        }
         for (auto [name, type] : types) {
           if (name == key) {
             rule.type = type;
@@ -353,7 +690,7 @@ namespace ladybyte::ui {
 
     bool CssSelector::matches(Type kind, std::string_view id, const std::vector<std::string>& classes,
       bool root, State state) const {
-      return !(type && *type != kind)
+      return (selector != "html" || root) && !(type && *type != kind)
         && (!selector.starts_with('#') || id == std::string_view(selector).substr(1))
         && (!selector.starts_with('.') || std::ranges::find(classes, std::string_view(selector).substr(1)) != classes.end())
         && (pseudo != ":root" || root) && (pseudo != ":focus" || state.focused)

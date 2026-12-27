@@ -70,7 +70,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     bool isPanel(Type type) {
-      return type == Type::Panel || type == Type::Toolbar;
+      return isPanelType(type);
     }
 
     bool isToggleButton(Type type) {
@@ -146,14 +146,17 @@ namespace ladybyte::ui::portable_detail {
       return true;
     }
 
+    void refreshStyle(int handle, View& v);
+
     void updateEnabled() {
       for (auto& [id, v] : views) {
         const bool active = enabled(*v);
-        v->container.userInteractionEnabled = active && v->type != Type::Separator && v->type != Type::ProgressBar;
+        v->container.userInteractionEnabled = active && !isRuleType(v->type) && v->type != Type::ProgressBar;
         if (v->control) v->control.enabled = active;
         if (v->editor) [v->editor setEnabled:active && visible(*v)];
         if (v->numeric) [v->numeric setEnabled:active && visible(*v)];
         if (v->dropdown) [v->dropdown setEnabled:active && visible(*v)];
+        if (styles) refreshStyle(id, *v);
       }
     }
 
@@ -176,7 +179,11 @@ namespace ladybyte::ui::portable_detail {
           ? (v.checked ? @"checkmark.square.fill" : @"square")
           : (v.checked ? @"largecircle.fill.circle" : @"circle");
         UIButtonConfiguration* configuration = button.configuration;
-        configuration.image = [UIImage systemImageNamed:symbol];
+        UIImage* image = [UIImage systemImageNamed:symbol];
+        if (v.style.themeIndicator)
+          image = [image imageWithTintColor:ios_detail::uiColor(*v.style.themeIndicator)
+            renderingMode:UIImageRenderingModeAlwaysOriginal];
+        configuration.image = image;
         button.configuration = configuration;
         auto traits = button.accessibilityTraits;
         if (v.checked) traits |= UIAccessibilityTraitSelected;
@@ -208,8 +215,11 @@ namespace ladybyte::ui::portable_detail {
       NSMutableArray<NSLayoutConstraint*>* c = [NSMutableArray array];
       UIView* wrapper = v.container;
       UIView* content = v.surface;
-      const auto m = v.style.margin.value_or(v.box.margin);
+      const auto m = v.style.resolvedMargin(v.box.margin);
+      const auto align=v.style.alignSelf.value_or(v.box.align);
       const bool vertical = !v.parent || record(v.parent).orientation == Orientation::Vertical;
+      const bool rtl = (v.parent ? styles->resolve(v.parent).direction : v.style.direction)
+        == Direction::RightToLeft;
       auto add = [&](NSLayoutConstraint* constraint, UILayoutPriority priority = UILayoutPriorityRequired) {
         constraint.priority = priority;
         [c addObject:constraint];
@@ -223,13 +233,13 @@ namespace ladybyte::ui::portable_detail {
         add([content.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], preferred);
         add([content.leftAnchor constraintGreaterThanOrEqualToAnchor:wrapper.leftAnchor constant:m.left], preferred);
         add([content.rightAnchor constraintLessThanOrEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
-        if (v.box.align == Align::Center)
+        if (align == Align::Center)
           add([content.centerXAnchor constraintEqualToAnchor:wrapper.centerXAnchor constant:(m.left-m.right)/2]);
-        else if (v.box.align == Align::End)
+        else if ((align == Align::End && !rtl) || (align == Align::Start && rtl))
           add([content.rightAnchor constraintEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
         else {
           add([content.leftAnchor constraintEqualToAnchor:wrapper.leftAnchor constant:m.left], preferred);
-          if (v.box.align == Align::Stretch)
+          if (align == Align::Stretch)
             add([content.rightAnchor constraintEqualToAnchor:wrapper.rightAnchor constant:-m.right], UILayoutPriorityDefaultHigh);
         }
       } else {
@@ -237,19 +247,19 @@ namespace ladybyte::ui::portable_detail {
         add([content.rightAnchor constraintEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
         add([content.topAnchor constraintGreaterThanOrEqualToAnchor:wrapper.topAnchor constant:m.top], preferred);
         add([content.bottomAnchor constraintLessThanOrEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], preferred);
-        if (v.box.align == Align::Center)
+        if (align == Align::Center)
           add([content.centerYAnchor constraintEqualToAnchor:wrapper.centerYAnchor constant:(m.top-m.bottom)/2]);
-        else if (v.box.align == Align::End)
+        else if (align == Align::End)
           add([content.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], preferred);
         else {
           add([content.topAnchor constraintEqualToAnchor:wrapper.topAnchor constant:m.top], preferred);
-          if (v.box.align == Align::Stretch)
+          if (align == Align::Stretch)
             add([content.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], UILayoutPriorityDefaultHigh);
         }
       }
       // CSS dimensions are border-box sizes; the additional surface
       // separates margin from the padded widget content.
-      const auto padding = v.style.padding.value_or(Insets{});
+      const auto padding = v.style.resolvedPadding();
       const float border = v.border.width;
       add([v.content.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border], preferred);
       add([v.content.rightAnchor constraintEqualToAnchor:content.rightAnchor constant:-padding.right - border], preferred);
@@ -269,14 +279,13 @@ namespace ladybyte::ui::portable_detail {
         add([content.heightAnchor constraintGreaterThanOrEqualToConstant:96], UILayoutPriorityDefaultLow);
       if (v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::SpinBox || v.dropdown)
         add([content.widthAnchor constraintGreaterThanOrEqualToConstant:100], UILayoutPriorityDefaultLow);
-      if (v.type == Type::Separator) {
+      if (isRuleType(v.type)) {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
         add([thickness constraintEqualToConstant:1], UILayoutPriorityDefaultHigh);
       }
-      if (v.style.width) add([content.widthAnchor constraintEqualToConstant:*v.style.width], preferred);
-      else sizes(content.widthAnchor, v.box.limits.min.width, v.box.limits.max.width);
-      if (v.style.height) add([content.heightAnchor constraintEqualToConstant:*v.style.height], preferred);
-      else sizes(content.heightAnchor, v.box.limits.min.height, v.box.limits.max.height);
+      const auto limits=v.style.resolvedConstraints(v.box.limits);
+      sizes(content.widthAnchor,limits.min.width,limits.max.width);
+      sizes(content.heightAnchor,limits.min.height,limits.max.height);
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       [v.content setContentHuggingPriority:v.box.expand ? UILayoutPriorityDefaultLow - 1 : UILayoutPriorityDefaultHigh
         forAxis:axis];
@@ -286,8 +295,31 @@ namespace ladybyte::ui::portable_detail {
         v.rootConstraints.lastObject.priority = v.box.expand ? UILayoutPriorityDefaultHigh : 1;
     }
 
+    void applyLabelDirection(View& v) {
+      auto* label = (UILabel*)v.content;
+      const auto direction = v.style.textDirection;
+      if (!direction) {
+        label.attributedText = nil;
+        label.text = stringValue(v.text);
+        label.textAlignment = NSTextAlignmentNatural;
+      } else {
+        const bool rtl = *direction == Direction::RightToLeft;
+        NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
+        paragraph.baseWritingDirection = rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+        paragraph.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+        label.textAlignment = paragraph.alignment;
+        label.attributedText = [[NSAttributedString alloc] initWithString:stringValue(v.text)
+          attributes:@{NSParagraphStyleAttributeName:paragraph,
+            NSFontAttributeName:label.font, NSForegroundColorAttributeName:label.textColor}];
+      }
+    }
+
     void applyAppearance(View& v) {
       const auto& style = v.style;
+      const auto semantic = style.direction == Direction::RightToLeft
+        ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+      v.container.semanticContentAttribute = v.surface.semanticContentAttribute =
+        v.content.semanticContentAttribute = semantic;
       const bool customFrame = !v.border.mixedSides && std::ranges::any_of(style.frame.sides, [](const auto& line) {
         return line.width || line.style || line.color || line.currentColor;
       });
@@ -300,13 +332,18 @@ namespace ladybyte::ui::portable_detail {
       if (sceneRoot == &v) refreshHostBackground();
       for (auto& target : v.appearance)
         target.apply(style, customFrame || customRadius, paint.suppressNative, *styles);
-      if (v.type == Type::Separator && style.foreground) v.content.backgroundColor = ios_detail::uiColor(*style.foreground);
+      if ((v.type == Type::Label || isTextBlock(v.type))) applyLabelDirection(v);
+      if (v.editor) [v.editor setTextDirection:style.textDirection ?
+        (*style.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
+      if (isRuleType(v.type))
+        v.content.backgroundColor = style.foreground ? ios_detail::uiColor(*style.foreground) : UIColor.separatorColor;
+      if (isToggleButton(v.type)) updateToggle(v);
       if (isPanel(v.type)) ((UIStackView*)v.content).spacing = style.gap.value_or(v.spacing);
     }
 
     void refreshStyle(int handle, View& v) {
-      auto next = styles->resolve(handle);
-      if (next == v.style) return;
+      auto next = styles->resolve(handle, {.disabled = !enabled(v), .checked = v.checked});
+      if (next == v.style) { layout(v); return; }
       v.style = std::move(next);
       v.border = ios_detail::uniformBorder(v.style);
       if (v.border.mixedSides) styles->warn("UIKit CSS skips mixed-side or non-solid borders");
@@ -419,10 +456,17 @@ namespace ladybyte::ui::portable_detail {
       stack.distribution = UIStackViewDistributionFill;
       if (type == Type::Toolbar) stack.backgroundColor = UIColor.secondarySystemBackgroundColor;
       v->content = stack;
-    } else if (type == Type::Label) {
+    } else if ((type == Type::Label || isTextBlock(type))) {
       UILabel* label = [[UILabel alloc] init];
       label.numberOfLines = 0;
       label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+      if (isHeading(type)) {
+        label.font = [UIFont boldSystemFontOfSize:label.font.pointSize * headingScale(type)];
+        label.accessibilityTraits |= UIAccessibilityTraitHeader;
+      }
+      if (type == Type::Pre)
+        label.font = [UIFont monospacedSystemFontOfSize:label.font.pointSize weight:UIFontWeightRegular];
+      if (type == Type::Br) label.isAccessibilityElement = NO;
       label.adjustsFontForContentSizeCategory = YES;
       v->content = label;
     } else if (type == Type::Button || isToggleButton(type)) {
@@ -485,7 +529,7 @@ namespace ladybyte::ui::portable_detail {
         declarative::update();
       }];
       v->content = v->dropdown.view;
-    } else if (type == Type::Separator) {
+    } else if (isRuleType(type)) {
       v->content = [[UIView alloc] init];
       v->content.backgroundColor = UIColor.separatorColor;
       v->content.userInteractionEnabled = NO;
@@ -577,15 +621,51 @@ namespace ladybyte::ui::portable_detail {
     return result;
   }
 
+  bool systemDark() {
+    mainThread();
+    return host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
+  }
+
+  void applyTheme(std::optional<ThemeTokens> tokens) {
+    mainThread();
+    if (!styles || !host) throw std::logic_error("Theme host not connected");
+    styles->setThemeTokens(std::move(tokens));
+    refreshStyles();
+  }
+
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     const std::string_view op(operation);
+    if (op == "direction") {
+      auto value = data.empty() ? std::optional<Direction>{} : std::optional(
+        data == "rtl" ? Direction::RightToLeft : Direction::LeftToRight);
+      if (styles->direction(id, value)) {
+        // Parent cross-axis alignment affects children even if they override
+        // the inherited direction, so refresh the whole tree.
+        refreshStyles();
+      }
+      return;
+    }
     if (op == "validateCss") {
       if (styles) styles->validateInline(data);
       else { ios_detail::StyleTree validation({}, {}, {}); validation.validateInline(data); }
       return;
     }
     if (id == 0) {
+      static std::vector<document::StyleSheet> pendingHead;
+      if (op == "headBegin") { pendingHead.clear(); return; }
+      if (op == "headStyle" || op == "headLink") {
+        pendingHead.push_back({op == "headLink", data}); return;
+      }
+      if (op == "headTitle" || op == "headMeta" || op == "headIcon") return;
+      if (op == "headCommit") {
+        if (!styles) throw std::logic_error("Document stylesheet host not connected");
+        styles->setDocumentStyles(pendingHead);
+        pendingHead.clear();
+        refreshStyles();
+        return;
+      }
+
       if (op == "reset") { reset(); return; }
       if (op == "start") {
         if (!host) throw std::logic_error("UIKit scene is not connected");
@@ -611,6 +691,7 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "classes") { if (styles->classes(id, data)) refreshStyles(id); }
     else if (op == "boundary") { if (styles->boundary(id, number != 0)) refreshStyles(id); }
     else if (op == "scope") { if (styles->scoped(id, data)) refreshStyles(id); }
+    else if (op == "scopeInline") { if (styles->scopedInline(id, data)) refreshStyles(id); }
     else if (op == "finishScope") {}
     else if (op == "global") { if (styles->global(data)) refreshStyles(); }
     else if (op == "id") {
@@ -619,7 +700,7 @@ namespace ladybyte::ui::portable_detail {
     }
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op == "text") {
-      if (v.type == Type::Label) ((UILabel*)v.content).text = stringValue(data);
+      if ((v.type == Type::Label || isTextBlock(v.type))) { v.text = data; applyLabelDirection(v); }
       else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }
       else if (v.type == Type::Switch) {
         v.text = data;
@@ -634,6 +715,7 @@ namespace ladybyte::ui::portable_detail {
       }
     } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
       v.checked = number != 0;
+      refreshStyle(id, v);
       updateToggle(v);
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
@@ -674,7 +756,7 @@ namespace ladybyte::ui::portable_detail {
       v.spacing = dimension(number);
       ((UIStackView*)v.content).spacing = v.style.gap.value_or(v.spacing);
     }
-    else if (op == "separatorAxis" && v.type == Type::Separator) {
+    else if (op == "separatorAxis" && isRuleType(v.type)) {
       const auto orientation = static_cast<Orientation>(static_cast<int>(number));
       if (orientation != Orientation::Horizontal && orientation != Orientation::Vertical)
         throw std::invalid_argument("Invalid separator orientation");

@@ -1,12 +1,9 @@
 #ifdef __EMSCRIPTEN__
-#include <ladybyte/ui/declarative.h>
-
-namespace @NAMESPACE@ {
-  ladybyte::ui::declarative::Description content();
-}
+#include "application.h"
 
 int main() {
-  ladybyte::ui::declarative::setContent(@NAMESPACE@::content());
+  static ladybyte::ui::Context context;
+  @NAMESPACE@::mountApplication(context);
 }
 #else
 #include <ladybyte/application.h>

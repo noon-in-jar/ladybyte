@@ -50,7 +50,19 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; }
+  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; documentStyles_.clear(); themeTokens_.reset(); }
+  bool StyleTree::direction(int handle, std::optional<Direction> value) {
+    if (!handle) {
+      auto next = value.value_or(Direction::LeftToRight);
+      if (direction_ == next) return false;
+      direction_ = next;
+    } else {
+      auto& current = nodes_.at(handle).direction;
+      if (current == value) return false;
+      current = value;
+    }
+    return true;
+  }
   void StyleTree::add(int handle, Type type) { nodes_.emplace(handle, Node{type}); }
   void StyleTree::remove(int handle) {
     nodes_.erase(handle);
@@ -82,20 +94,36 @@ namespace ladybyte::ui::ios_detail {
   void StyleTree::warn(std::string message) {
     if (warnings_.insert(message).second && warning_) warning_(message);
   }
-  BasicCssStyle StyleTree::declarations(const css::Node& rule) {
-    BasicCssStyle result;
+  StyleTree::Declarations StyleTree::declarations(const css::Node& rule) {
+    Declarations result;
     for (const auto& declaration : rule.children) {
-      if (declaration.kind != css::NodeKind::Declaration || declaration.important
-          || declaration.name.starts_with("--") || declaration.value.starts_with("var(")
+      if (declaration.kind == css::NodeKind::Declaration && css::customPropertyName(declaration.name)) {
+        if (!css::validVarSyntax(declaration.value)) throw std::invalid_argument("Invalid custom property var()");
+        result.raw.push_back(declaration);
+        result.dynamic = true;
+      } else if (declaration.kind != css::NodeKind::Declaration || declaration.important
           || declaration.name == "border-image" || declaration.name.starts_with("border-image-")) {
         warn("Apple UI CSS skips " + declaration.name);
-      } else if (!detail::applyBasicDeclaration(result, declaration)) {
-        warn("Apple UI CSS skips " + declaration.name);
+      } else if (css::hasVar(declaration.value)) {
+        if (detail::supportsBasicDeclaration(declaration.name)) {
+          if (!css::validVarSyntax(declaration.value)) throw std::invalid_argument("Invalid var() syntax");
+          result.raw.push_back(declaration);
+          result.dynamic = true;
+        }
+        else warn("Apple UI CSS skips " + declaration.name);
+      } else if (detail::cssWideValue(declaration.value) && detail::supportsBasicDeclaration(declaration.name)) {
+        result.raw.push_back(declaration); result.dynamic=true;
+      } else {
+        if (detail::applyBasicDeclaration(result.simple, declaration)) {
+          result.raw.push_back(declaration);
+          if (declaration.name == "direction" || detail::logicalDeclaration(declaration.name)) result.dynamic = true;
+        }
+        else warn("Apple UI CSS skips " + declaration.name);
       }
     }
     return result;
   }
-  BasicCssStyle StyleTree::parseInline(std::string_view source) {
+  StyleTree::Declarations StyleTree::parseInline(std::string_view source) {
     auto parsed = css::parse("*{" + std::string(source) + "}");
     if (!parsed) throw std::invalid_argument(parsed.error().message);
     if (parsed->rules.size() != 1 || parsed->rules[0].kind != css::NodeKind::StyleRule
@@ -148,6 +176,25 @@ namespace ladybyte::ui::ios_detail {
       return sheet;
     } catch (...) { loading_.erase(uri); throw; }
   }
+  void StyleTree::setDocumentStyles(const std::vector<document::StyleSheet>& sources) {
+    Sheets next;
+    for (const auto& source : sources) {
+      if (source.linked) {
+        next.emplace_back(source.value, acquire(source.value));
+        continue;
+      }
+      auto parsed = css::parse(source.value);
+      if (!parsed) throw std::invalid_argument(parsed.error().message);
+      auto sheet = std::make_shared<Sheet>();
+      for (const auto& rule : parsed->rules) {
+        if (rule.kind != css::NodeKind::StyleRule)
+          throw std::invalid_argument("Expected flat document style rule");
+        sheet->push_back({detail::parseSelector(rule.name), declarations(rule)});
+      }
+      next.emplace_back("", std::move(sheet));
+    }
+    documentStyles_ = std::move(next);
+  }
   bool StyleTree::append(Sheets& sheets, const std::string& uri) {
     if (std::ranges::any_of(sheets, [&](const auto& sheet) { return sheet.first == uri; })) return false;
     auto sheet = acquire(uri);
@@ -164,7 +211,21 @@ namespace ladybyte::ui::ios_detail {
   }
   bool StyleTree::scoped(int handle, const std::string& uri) { return append(nodes_.at(handle).scopes, uri); }
 
-  BasicCssStyle StyleTree::resolve(int handle) const {
+  bool StyleTree::scopedInline(int handle, const std::string& source) {
+    document::validateRuntimeStyle(source);
+    auto parsed = css::parse(source);
+    if (!parsed) throw std::invalid_argument(parsed.error().message);
+    auto sheet = std::make_shared<Sheet>();
+    for (const auto& rule : parsed->rules) {
+      if (rule.kind != css::NodeKind::StyleRule)
+        throw std::invalid_argument("Expected flat scoped style rule");
+      sheet->push_back({detail::parseSelector(rule.name), declarations(rule)});
+    }
+    nodes_.at(handle).scopes.emplace_back("", std::move(sheet));
+    return true;
+  }
+
+  BasicCssStyle StyleTree::resolve(int handle, State state) const {
     std::vector<const Node*> ancestors;
     for (int id = handle; id;) {
       const auto& node = nodes_.at(id);
@@ -172,6 +233,38 @@ namespace ladybyte::ui::ios_detail {
       id = node.parent;
     }
     BasicCssStyle result;
+    css::CustomProperties properties;
+    BasicCssStyle defaults;
+    // Theme is an independent lowest-priority layer. Inherited author text
+    // and authored target styles still override it, regardless of specificity.
+    if (themeTokens_) {
+      const auto& tokens = *themeTokens_;
+      const auto type = ancestors.front()->type;
+      const auto a = widgetTheme(tokens, type, state);
+      // The control's own drawing is native where possible. Its shared
+      // foreground, border, surface and sizing defaults remain CSS-overridable.
+      if (a.background.alpha) defaults.background = a.background;
+      if (!ancestors.front()->parent && isSemanticContainer(type)) defaults.background = tokens.surface;
+      defaults.foreground = a.foreground;
+      defaults.fontSize = a.fontSize;
+      if (isHeading(type)) defaults.bold = true;
+      if (type == Type::Pre) defaults.family = "monospace";
+      defaults.placeholder = a.placeholder;
+      if (a.padding != Insets{}) { defaults.padding = a.padding; defaults.paddingSet.fill(true); }
+      if (a.radius) defaults.frame.corners.fill(a.radius);
+      if (a.borderWidth) {
+        for (auto& side : defaults.frame.sides) {
+          side.width = a.borderWidth;
+          side.style = BorderStyle::Solid;
+          side.color = a.border;
+        }
+      }
+      defaults.themeIndicator = a.indicator;
+      defaults.themeOnIndicator = type == Type::Switch && !state.checked ? a.indicator : a.onIndicator;
+      defaults.themeTrack = a.inactiveTrack;
+      if (a.minimumHeight) defaults.themeMinimumHeight = a.minimumHeight;
+
+    }
     const Node* scope = nullptr;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;
@@ -184,16 +277,42 @@ namespace ladybyte::ui::ios_detail {
               matches.push_back(&rule);
       };
       collect(globals_);
+      collect(documentStyles_);
       if (scope) collect(scope->scopes);
       std::ranges::stable_sort(matches, {}, [](const Rule* rule) { return rule->selector.rank; });
-      const bool target = node == ancestors.front();
-      for (const auto* rule : matches) {
-        if (target) result.merge(rule->style);
-        else result.inheritText(rule->style);
+      std::vector<const Declarations*> declarations;
+      for (const auto* rule : matches) declarations.push_back(&rule->declarations);
+      declarations.push_back(&node->local);
+      css::CustomPropertyCascade cascade;
+      for (auto group : declarations) if (group->dynamic)
+        for (const auto& d : group->raw) cascade.add(d);
+      properties = cascade.compute(properties);
+      BasicCssStyle parent = std::move(result), inherited;
+      inherited.inheritText(parent);
+      result = node == ancestors.front() ? defaults : BasicCssStyle{};
+      result.inheritText(inherited);
+      if (node->direction) result.direction = node->direction;
+      auto computedDirection = result;
+      for (auto group : declarations) for (const auto& d : group->raw)
+        if (d.name=="direction") detail::applyComputedBasicDeclaration(computedDirection,inherited,parent,d,
+          css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value));
+      auto resolvedDirection=computedDirection.direction.value_or(direction_);
+      for (auto group : declarations) {
+        if (!group->dynamic) { result.merge(group->simple); continue; }
+        for (const auto& d : group->raw) {
+          if (css::customPropertyName(d.name)) continue;
+          if (detail::logicalDeclaration(d.name)) detail::applyLogicalDeclaration(result,inherited,parent,d,
+              css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),resolvedDirection);
+          else if (css::hasVar(d.value) || d.name == "direction" || detail::cssWideValue(d.value))
+            detail::applyComputedBasicDeclaration(result,inherited,parent,d,
+              css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value));
+          else detail::applyBasicDeclaration(result,d);
+        }
       }
-      if (target) result.merge(node->local);
-      else result.inheritText(node->local);
+
     }
+    result.textDirection = result.direction;
+    result.direction = result.direction.value_or(direction_);
     return result;
   }
 }

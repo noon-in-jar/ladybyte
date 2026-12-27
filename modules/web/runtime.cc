@@ -21,8 +21,65 @@ namespace ladybyte::ui::portable_detail {
       }
     });
 
+    EM_JS(int, lb_system_dark, (), {
+      return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
+    });
     // clang-format on
 
+    std::string themeVariables(const ThemeTokens& t) {
+      std::string variables;
+      auto add = [&](const char* name, std::string value) {
+        variables += "--lb-theme-";
+        variables += name;
+        variables += ':';
+        variables += value;
+        variables += ';';
+      };
+      auto color = [&](const char* name, graphics::Color c) {
+        add(name, "rgb(" + std::to_string(c.red) + "," + std::to_string(c.green)
+          + "," + std::to_string(c.blue) + ")");
+      };
+      color("primary", t.primary);
+      color("on-primary", t.onPrimary);
+      color("primary-container", t.primaryContainer);
+      color("on-primary-container", t.onPrimaryContainer);
+      color("secondary-container", t.secondaryContainer);
+      color("on-secondary-container", t.onSecondaryContainer);
+      color("surface", t.surface);
+      color("on-surface", t.onSurface);
+      color("surface-container", t.surfaceContainer);
+      color("on-surface-variant", t.onSurfaceVariant);
+      color("outline", t.outline);
+      color("outline-variant", t.outlineVariant);
+      color("error", t.error);
+      color("on-error", t.onError);
+      color("scrim", t.scrim);
+      auto size = [&](const char* name, float value) { add(name, std::to_string(value) + "px"); };
+      size("body-size", t.bodySize);
+      size("label-size", t.labelSize);
+      size("radius-small", t.radiusSmall);
+      size("radius-medium", t.radiusMedium);
+      size("radius-large", t.radiusLarge);
+      size("spacing", t.spacing);
+      size("control-height", t.controlHeight);
+      auto percent = [&](const char* name, float opacity) {
+        add(name, std::to_string(opacity * 100) + "%");
+      };
+      percent("hover-opacity", t.hoverOpacity);
+      percent("pressed-opacity", t.pressedOpacity);
+      percent("focus-opacity", t.focusOpacity);
+      percent("disabled-content-opacity", t.disabledContentOpacity);
+      percent("disabled-container-opacity", t.disabledContainerOpacity);
+      add("scheme", t.dark ? "dark" : "light");
+      return variables;
+    }
+  }
+
+  bool systemDark() { return lb_system_dark(); }
+  void applyTheme(std::optional<ThemeTokens> tokens) {
+    const auto variables = tokens ? themeVariables(*tokens) : std::string{};
+    if (!lb_dom_send(0, "theme", variables.c_str(), 0))
+      throw std::runtime_error("DOM theme operation failed");
   }
 
   void apply(int id, const char* name, const std::string& data, double number) {
@@ -86,6 +143,33 @@ namespace ladybyte::ui::portable_detail {
         case Type::Select: return 14;
         case Type::SpinBox: return 15;
         case Type::Separator: return 16;
+        case Type::Div: return 17;
+        case Type::Span: return 18;
+        case Type::Address: return 19;
+        case Type::Article: return 20;
+        case Type::Aside: return 21;
+        case Type::Footer: return 22;
+        case Type::Header: return 23;
+        case Type::Hgroup: return 24;
+        case Type::Main: return 25;
+        case Type::Nav: return 26;
+        case Type::Section: return 27;
+        case Type::Search: return 28;
+        case Type::Figure: return 29;
+        case Type::Figcaption: return 30;
+        case Type::Window: return 31;
+        case Type::Body: return 32;
+        case Type::H1: return 33;
+        case Type::H2: return 34;
+        case Type::H3: return 35;
+        case Type::H4: return 36;
+        case Type::H5: return 37;
+        case Type::H6: return 38;
+        case Type::P: return 39;
+        case Type::Pre: return 40;
+        case Type::Blockquote: return 41;
+        case Type::Br: return 42;
+        case Type::Hr: return 43;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }

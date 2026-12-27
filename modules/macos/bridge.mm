@@ -127,6 +127,7 @@ namespace ladybyte::ui::portable_detail {
         NSFont* defaultFont = nil;
         NSColor* defaultText = nil;
         NSColor* defaultTrack = nil;
+        NSColor* defaultTint = nil;
         BOOL defaultBordered = NO;
         NSBezelStyle defaultBezel{};
         BasicCssStyle style;
@@ -195,7 +196,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     bool panel(Type type) {
-      return type == Type::Panel || type == Type::Toolbar;
+      return isPanelType(type);
     }
 
     bool toggle(Type type) {
@@ -251,6 +252,8 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    void refreshStyles(int subtree = 0);
+
     void projectEnabled() {
       for (auto& [id, v] : views) {
         if (v->editor) {
@@ -263,6 +266,7 @@ namespace ladybyte::ui::portable_detail {
           v->control.enabled = effective(*v);
         }
       }
+      if (styles) refreshStyles();
     }
 
     void removeArranged(View& v) {
@@ -371,6 +375,10 @@ namespace ladybyte::ui::portable_detail {
 
     void applyAppearance(int id, View& v) {
       const auto& s = v.style;
+      const auto direction = s.direction == Direction::RightToLeft
+        ? NSUserInterfaceLayoutDirectionRightToLeft : NSUserInterfaceLayoutDirectionLeftToRight;
+      v.container.userInterfaceLayoutDirection = v.surface.userInterfaceLayoutDirection =
+        v.content.userInterfaceLayoutDirection = direction;
       auto paint = ios_detail::backgroundPaint(s, sceneRoot == id, v.visible);
       const bool customFrame =
         !v.border.mixedSides && std::ranges::any_of(s.frame.sides, [](const auto& line) {
@@ -404,6 +412,8 @@ namespace ladybyte::ui::portable_detail {
         [v.editor styleFont:styledFont(v.editor.defaultFont, s)
                       color:foreground
            placeholderColor:s.placeholder ? color(*s.placeholder) : nil];
+        [v.editor setTextDirection:s.textDirection ?
+          (*s.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
       } else if (v.spin) {
         [v.spin styleFont:styledFont(v.spin.defaultFont, s) color:foreground];
       } else if (v.dropdown) {
@@ -414,11 +424,17 @@ namespace ladybyte::ui::portable_detail {
       if (v.caption) {
         v.caption.font = styledFont(v.defaultFont, s);
         v.caption.textColor = foreground ?: v.defaultText;
+        v.caption.alignment = !s.textDirection ? NSTextAlignmentNatural
+          : *s.textDirection == Direction::RightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
+        v.caption.baseWritingDirection = !s.textDirection ? NSWritingDirectionNatural
+          : *s.textDirection == Direction::RightToLeft ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
       }
       if (v.type == Type::Button || v.type == Type::CheckBox || v.type == Type::RadioButton) {
         NSButton* button = (NSButton*)v.control;
         NSFont* font = styledFont(v.defaultFont, s);
         button.font = font;
+        if (v.type == Type::CheckBox || v.type == Type::RadioButton)
+          button.contentTintColor = s.themeIndicator ? color(*s.themeIndicator) : v.defaultTint;
         // Replacing a push-button bezel is opt-in. The check/radio glyphs
         // remain native even when their enclosing surface has a CSS color.
         if (v.type == Type::Button) {
@@ -449,6 +465,15 @@ namespace ladybyte::ui::portable_detail {
         }
       } else if (v.type == Type::Slider) {
         ((NSSlider*)v.control).trackFillColor = foreground ?: v.defaultTrack;
+      } else if (isRuleType(v.type)) {
+        NSBox* separator = (NSBox*)v.content;
+        if (foreground) {
+          separator.boxType = NSBoxCustom;
+          separator.borderType = NSNoBorder;
+          separator.fillColor = foreground;
+        } else {
+          separator.boxType = NSBoxSeparator;
+        }
       }
       // NSProgressIndicator controls its own native bar tint.
     }
@@ -460,17 +485,13 @@ namespace ladybyte::ui::portable_detail {
 
     Box projectedBox(const View& v) {
       auto box = v.box;
-      if (v.style.width) {
-        box.limits.min.width = box.limits.max.width = *v.style.width;
-      }
-      if (v.style.height) {
-        box.limits.min.height = box.limits.max.height = *v.style.height;
-      }
+      box.limits=v.style.resolvedConstraints(box.limits);
+      if (v.style.alignSelf) box.align=*v.style.alignSelf;
       return box;
     }
 
     Insets innerInsets(const View& v) {
-      auto edges = v.style.padding.value_or(Insets{});
+      auto edges = v.style.resolvedPadding();
       edges.left += v.border.width;
       edges.right += v.border.width;
       edges.top += v.border.width;
@@ -492,12 +513,12 @@ namespace ladybyte::ui::portable_detail {
         if (!child.visible) {
           continue;
         }
-        auto margin = child.style.margin.value_or(child.box.margin);
+        auto margin = child.style.resolvedMargin(child.box.margin);
         auto box = projectedBox(child);
         auto size = measure(child, std::max(0.f, width - margin.left - margin.right));
         // Horizontal native inputs, labels, and buttons keep normal height.
         bool stretch = v.orientation == Orientation::Vertical || panel(child.type)
-          || child.type == Type::Element || child.type == Type::Separator;
+          || child.type == Type::Element || isRuleType(child.type);
         items.push_back({size, margin, box, stretch});
         ids.push_back(id);
       }
@@ -534,7 +555,7 @@ namespace ladybyte::ui::portable_detail {
           : v.type == Type::Switch ? v.content.fittingSize
                                    : v.content.intrinsicContentSize;
         natural = {float(std::max<CGFloat>(0, n.width)), float(std::max<CGFloat>(0, n.height))};
-        if (v.type == Type::Label) {
+        if ((v.type == Type::Label || isTextBlock(v.type))) {
           v.caption.preferredMaxLayoutWidth = std::max(1.f, inner);
           auto fitting = v.caption.intrinsicContentSize;
           natural.width = std::min(float(std::max<CGFloat>(0, fitting.width)), inner);
@@ -549,7 +570,7 @@ namespace ladybyte::ui::portable_detail {
         if (v.type == Type::ProgressBar) {
           natural = {std::max(100.f, natural.width), std::max(16.f, natural.height)};
         }
-        if (v.type == Type::Separator) {
+        if (isRuleType(v.type)) {
           natural = v.orientation == Orientation::Horizontal ? Size{1, 1} : Size{1, 20};
         }
       }
@@ -575,7 +596,8 @@ namespace ladybyte::ui::portable_detail {
       }
       std::vector<int> ids;
       auto items = cells(v, size.width, ids);
-      auto frames = stackFrames(items, size, v.orientation, v.style.gap.value_or(v.spacing));
+      auto frames = stackFrames(items, size, v.orientation, v.style.gap.value_or(v.spacing),
+        v.style.direction.value_or(Direction::LeftToRight));
       for (std::size_t i = 0; i < frames.size(); ++i) {
         arrangeFrame(record(ids[i]), frames[i]);
       }
@@ -617,7 +639,7 @@ namespace ladybyte::ui::portable_detail {
       if (!root.visible) {
         return;
       }
-      const auto margin = root.style.margin.value_or(root.box.margin);
+      const auto margin = root.style.resolvedMargin(root.box.margin);
       const auto box = projectedBox(root);
       // A height change can cause the native vertical scroller to appear or
       // disappear, changing the width of the clip view. Re-measure wrapped
@@ -666,7 +688,7 @@ namespace ladybyte::ui::portable_detail {
       queueLayout();
     }
 
-    void refreshStyles(int subtree = 0) {
+    void refreshStyles(int subtree) {
       for (auto& [id, v] : views) {
         if (subtree) {
           int p = id;
@@ -677,7 +699,7 @@ namespace ladybyte::ui::portable_detail {
             continue;
           }
         }
-        auto next = styles->resolve(id);
+        auto next = styles->resolve(id, {.disabled = !effective(*v), .checked = v->checked});
         if (next == v->style) {
           continue;
         }
@@ -850,8 +872,13 @@ namespace ladybyte::ui::portable_detail {
     if (panel(type)) {
       v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
       v->content = [[LBMacFlippedView alloc] init];
-    } else if (type == Type::Label) {
+    } else if ((type == Type::Label || isTextBlock(type))) {
       v->caption = [NSTextField wrappingLabelWithString:@""];
+      if (isHeading(type))
+        v->caption.font = [NSFont boldSystemFontOfSize:v->caption.font.pointSize * headingScale(type)];
+      if (type == Type::Pre)
+        v->caption.font = [NSFont monospacedSystemFontOfSize:v->caption.font.pointSize weight:NSFontWeightRegular];
+      if (type == Type::Br) [v->caption setAccessibilityElement:NO];
       v->content = v->caption;
       v->defaultFont = v->caption.font;
       v->defaultText = v->caption.textColor;
@@ -867,6 +894,7 @@ namespace ladybyte::ui::portable_detail {
       v->defaultFont = button.font;
       v->defaultBordered = button.bordered;
       v->defaultBezel = button.bezelStyle;
+      v->defaultTint = button.contentTintColor;
     } else if (type == Type::Switch) {
       NSSwitch* control = [[NSSwitch alloc] init];
       v->control = control;
@@ -934,7 +962,7 @@ namespace ladybyte::ui::portable_detail {
       v->defaultFont = v->dropdown.view.font;
       v->defaultBordered = v->dropdown.view.bordered;
       v->content = v->dropdown.view;
-    } else if (type == Type::Separator) {
+    } else if (isRuleType(type)) {
       NSBox* separator = [[NSBox alloc] init];
       separator.boxType = NSBoxSeparator;
       v->content = separator;
@@ -1024,9 +1052,33 @@ namespace ladybyte::ui::portable_detail {
     return result;
   }
 
+  bool systemDark() {
+    mainThread();
+    NSString* appearance = [host.effectiveAppearance bestMatchFromAppearancesWithNames:
+      @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    return [appearance isEqualToString:NSAppearanceNameDarkAqua];
+  }
+
+  void applyTheme(std::optional<ThemeTokens> tokens) {
+    mainThread();
+    if (!styles || !host) throw std::logic_error("Theme host not connected");
+    styles->setThemeTokens(std::move(tokens));
+    refreshStyles();
+  }
+
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     std::string_view op(operation);
+    if (op == "direction") {
+      auto value = data.empty() ? std::optional<Direction>{} : std::optional(
+        data == "rtl" ? Direction::RightToLeft : Direction::LeftToRight);
+      if (styles->direction(id, value)) {
+        // Parent cross-axis alignment affects children even if they override
+        // the inherited direction, so refresh the whole tree.
+        refreshStyles();
+      }
+      return;
+    }
     if (op == "validateCss") {
       if (styles) {
         styles->validateInline(data);
@@ -1037,6 +1089,20 @@ namespace ladybyte::ui::portable_detail {
       return;
     }
     if (!id) {
+      static std::vector<document::StyleSheet> pendingHead;
+      if (op == "headBegin") { pendingHead.clear(); return; }
+      if (op == "headStyle" || op == "headLink") {
+        pendingHead.push_back({op == "headLink", data}); return;
+      }
+      if (op == "headTitle" || op == "headMeta" || op == "headIcon") return;
+      if (op == "headCommit") {
+        if (!styles) throw std::logic_error("Document stylesheet host not connected");
+        styles->setDocumentStyles(pendingHead);
+        pendingHead.clear();
+        refreshStyles();
+        return;
+      }
+
       if (op == "reset") {
         reset();
       } else if (op == "start") {
@@ -1074,6 +1140,8 @@ namespace ladybyte::ui::portable_detail {
       if (styles->scoped(id, data)) {
         refreshStyles(id);
       }
+    } else if (op == "scopeInline") {
+      if (styles->scopedInline(id, data)) refreshStyles(id);
     } else if (op == "global") {
       if (styles->global(data)) {
         refreshStyles();
@@ -1102,6 +1170,7 @@ namespace ladybyte::ui::portable_detail {
       layout(v);
     } else if (op == "checked" && toggle(v.type)) {
       v.checked = number != 0;
+      refreshStyles(id);
       projectToggle(v);
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
@@ -1158,7 +1227,7 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "spacing" && panel(v.type)) {
       v.spacing = static_cast<float>(number);
       layout(v);
-    } else if (op == "separatorAxis" && v.type == Type::Separator) {
+    } else if (op == "separatorAxis" && isRuleType(v.type)) {
       v.orientation = static_cast<Orientation>(static_cast<int>(number));
       layout(v);
     } else if (v.spin && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore")) {

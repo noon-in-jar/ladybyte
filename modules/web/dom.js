@@ -1,18 +1,162 @@
 "use strict";
 
 let instance = 0;
+let documentHeadOwner = null;
+let documentWindowOwner = null;
 function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
+  root.setAttribute("data-lb-theme-host", "");
   const elements = new Map([[0, root]]);
+  const directionRoot = root.id === "app" ? document.documentElement : root;
+  const originalDirection = directionRoot.getAttribute("dir");
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr"];
+  // The actual html/body belong to the browser. Logical document widgets
+  // are detached proxies; their attributes project onto the real elements.
+  // Body's visual descendants stay inside the safe-area host.
+  let documentWindow = null, documentBody = null;
+  const projected = new Map();
+  const bodyChildren = new Set();
+  function restoreAttributes(proxy) {
+    const record = projected.get(proxy);
+    if (!record) return;
+    for (const [name, value] of record.original) {
+      if (value === null) record.target.removeAttribute(name);
+      else record.target.setAttribute(name, value);
+    }
+    projected.delete(proxy);
+  }
+  function projectAttributes(proxy, target) {
+    if (!projected.has(proxy)) projected.set(proxy, {target, original:new Map()});
+    const record = projected.get(proxy);
+    for (const [name, value] of record.original) {
+      if (!proxy.hasAttribute(name)) {
+        if (value === null) target.removeAttribute(name);
+        else target.setAttribute(name, value);
+      }
+    }
+    for (const {name, value} of proxy.attributes) {
+      if (!record.original.has(name)) record.original.set(name, target.getAttribute(name));
+      if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+    }
+  }
+  function clearDocumentBody() {
+    if (!documentBody) return;
+    for (const node of bodyChildren)
+      if (node.parentNode === root) documentBody.append(node);
+    bodyChildren.clear();
+    restoreAttributes(documentBody);
+    documentBody = null;
+  }
+  function clearDocumentWindow() {
+    if (!documentWindow) return;
+    clearDocumentBody();
+    restoreAttributes(documentWindow);
+    documentWindow = null;
+    delete root.dataset.lbDocumentHost;
+    if (documentWindowOwner === prefix) documentWindowOwner = null;
+  }
+  function projectDocumentWindow(node) {
+    if (documentWindowOwner && documentWindowOwner !== prefix)
+      throw Error("The browser document already has a Window");
+    if (documentWindow !== node) {
+      clearDocumentWindow();
+      documentWindow = node;
+      root.dataset.lbDocumentHost = "";
+      documentWindowOwner = prefix;
+    }
+    projectAttributes(node, document.documentElement);
+    const body = node.firstElementChild;
+    if (body !== documentBody) {
+      clearDocumentBody();
+      documentBody = body;
+      if (body) {
+        for (const child of [...body.childNodes]) {
+          bodyChildren.add(child);
+          root.append(child);
+        }
+      }
+    }
+    if (body) projectAttributes(body, document.body);
+  }
+
+  let pendingHead = null;
+  let headNodes = [], previousTitle;
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
   const editors = new WeakMap();
   const spinners = new WeakMap();
   const pendingOptions = new WeakMap();
+  // :dir() uses the HTML first-strong algorithm, independent of author CSS.
+  // Opposite sentinel letters distinguish neutral-only text without mutating
+  // the actual label/editor, selection, clipboard or IME composition.
+  const directionProbe = document.createElement("bdi");
+  directionProbe.dir = "auto";
+  function updateAutoText(node) {
+    if (!node.hasAttribute("data-lb-auto-text")) return;
+    const value = node.type === "password" ? "" :
+      editors.has(node) ? node.value : node.textContent;
+    directionProbe.textContent = value + "A";
+    const ltr = directionProbe.matches(":dir(ltr)");
+    directionProbe.textContent = value + "א";
+    const rtl = directionProbe.matches(":dir(rtl)");
+    directionProbe.textContent = "";
+    // Neutral-only text inherits layout direction. Mixed text keeps browser
+    // plaintext bidi's independent paragraph direction.
+    const direction = ltr && rtl ? "" : rtl ? "rtl" : "ltr";
+    if (node.style.getPropertyValue("--lb-auto-text-direction") !== direction) {
+      if (direction) node.style.setProperty("--lb-auto-text-direction", direction);
+      else node.style.removeProperty("--lb-auto-text-direction");
+    }
+    const bidi = direction ? "" : "isolate";
+    if (node.style.getPropertyValue("--lb-auto-text-bidi") !== bidi) {
+      if (bidi) node.style.setProperty("--lb-auto-text-bidi", bidi);
+      else node.style.removeProperty("--lb-auto-text-bidi");
+    }
+  }
+
+  // Keep the author's CSS direction cascade. The companion inherited values
+  // disable plaintext direction detection for explicitly directed subtrees.
+  // CSSOM parses declarations, strings, custom vars, rules and priority; no
+  // regex interpretation of CSS or selectors is needed.
+  function annotateDirection(style) {
+    const value = style.getPropertyValue("direction");
+    if (!value) return;
+    const priority = style.getPropertyPriority("direction");
+    const word = value.trim().toLowerCase();
+    const inherits = word === "inherit" || word === "unset";
+    style.setProperty("--lb-explicit-text-direction", word === "initial" ? "ltr" : value, priority);
+    style.setProperty("--lb-explicit-text-bidi", inherits ? "inherit" : "isolate", priority);
+  }
+
+  function annotateDirectionRules(rules) {
+    for (const rule of rules) {
+      if (rule.style && rule.selectorText) annotateDirection(rule.style);
+      if (rule.cssRules) annotateDirectionRules(rule.cssRules);
+    }
+  }
+
+  const themeProperties = new Set();
+
+  function theme(variables) {
+    for (const key of themeProperties) root.style.removeProperty(key);
+    themeProperties.clear();
+    if (!variables) {
+      delete root.dataset.lbTheme;
+      return;
+    }
+    // Values are generated solely from the C++ ThemeTokens palette.
+    for (const declaration of variables.split(";")) {
+      if (!declaration) continue;
+      const colon = declaration.indexOf(":");
+      const key = declaration.slice(0, colon);
+      root.style.setProperty(key, declaration.slice(colon + 1));
+      themeProperties.add(key);
+    }
+    root.dataset.lbTheme = "custom";
+  }
 
   function error(reason) {
     status.role = "alert";
@@ -26,6 +170,7 @@ function bridge(root, status, bundle) {
       const token = prefix + "s" + styles.size;
       const style = document.createElement("style");
       const css = uris.map(uri => {
+        if (typeof uri === "object") return runtimeStyle(uri.inline, true);
         if (!Object.hasOwn(bundle.css, uri)) throw Error("Unknown stylesheet " + uri);
         if (scoped && !Object.hasOwn(bundle.scoped, uri))
           throw Error("Move keyframes, font faces and registered properties to a global sheet: " + uri);
@@ -33,7 +178,10 @@ function bridge(root, status, bundle) {
       }).join("\n");
       style.textContent = scoped ?
         '@scope ([data-scope~="' + token + '"]) to (:scope [data-boundary]) {' + css + '}' : css;
-      document.head.append(style);
+      const firstHeadSheet = headNodes.find(node => node.tagName === "STYLE");
+      if (!scoped && firstHeadSheet) document.head.insertBefore(style, firstHeadSheet);
+      else document.head.append(style);
+      annotateDirectionRules(style.sheet.cssRules);
       styles.set(key, {token, style});
     }
     return styles.get(key).token;
@@ -107,6 +255,7 @@ function bridge(root, status, bundle) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
+    if (kind >= 17 && kind <= 30) node.dataset.lbContainer = "";
     if (kind === 1) node.role = "toolbar";
     if (kind === 15) createSpin(id, node);
     if (kind === 16) node.role = "separator";
@@ -119,6 +268,10 @@ function bridge(root, status, bundle) {
     }
     if (kind === 5) node.type = "range";
     if (kind === 8) node.type = "text";
+    if (kind === 2 || kind === 8 || kind === 9 || (kind >= 33 && kind <= 41)) {
+      node.setAttribute("data-lb-auto-text", "");
+      node.dir = "auto";
+    }
     let lastInput;
     function dispatch(event) {
       if (!wasm || !interactive(id)) return;
@@ -151,12 +304,14 @@ function bridge(root, status, bundle) {
       node.onbeforeinput = () => { if (!ed.composing) remember(); };
       node.oncompositionstart = () => { remember(); ed.composing = true; };
       node.oncompositionend = () => {
+        updateAutoText(node);
         if (!ed.composing) return;
         ed.composing = false;
         dispatch(4);
         ed.snapshot = null;
       };
       node.oninput = event => {
+        updateAutoText(node);
         if (ed.composing || event.isComposing) return;
         dispatch(4);
         ed.snapshot = null;
@@ -172,6 +327,7 @@ function bridge(root, status, bundle) {
           if (!node.readOnly && interactive(id)) {
             remember();
             node.setRangeText("\t", node.selectionStart, node.selectionEnd, "end");
+            updateAutoText(node);
             dispatch(4);
             ed.snapshot = null;
           }
@@ -202,14 +358,94 @@ function bridge(root, status, bundle) {
   }
 
   function validateCss(text) {
-    if (/[^a-z0-9#.%:; ,()+/-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
+    if (/[^a-z0-9_#.%:; ,()+/!-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
       throw Error("Use a stylesheet for complex CSS or assets");
     for (const declaration of text.split(";")) {
       if (!declaration.trim()) continue;
       const colon = declaration.indexOf(":");
-      if (colon < 1 || !CSS.supports(declaration.slice(0,colon).trim(), declaration.slice(colon+1).trim()))
+      const name = declaration.slice(0,colon).trim();
+      let value = declaration.slice(colon+1).trim();
+      // CSS.supports expects a value without priority. CSSOM applies the
+      // custom property's priority when assigning the original cssText.
+      if (name.startsWith("--")) value = value.replace(/!\s*important$/i, "").trim() || " ";
+      if (colon < 1 || value.includes("!") || !CSS.supports(name, value))
         throw Error("Invalid inline CSS declaration: " + declaration);
     }
+  }
+
+  function clearHead() {
+    pendingHead = null;
+    if (documentHeadOwner !== prefix) return;
+    for (const node of headNodes) node.remove();
+    headNodes = [];
+    document.title = previousTitle;
+    documentHeadOwner = null;
+  }
+
+  function runtimeStyle(text, scoped = false) {
+    // The portable model forbids external resources and at-rules. Use
+    // browser CSS parsing; preserve the shared simple widget selectors.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(text);
+    if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
+    return [...sheet.cssRules].map(rule => {
+      if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
+      if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
+      let selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
+        const kind = names.findIndex(value => value.toLowerCase() === name.toLowerCase());
+        return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i])';
+      });
+      if (scoped) {
+        // Runtime scoped CSS uses the same simple selector subset as native.
+        // Match the root itself and Ladybyte elements only, never host chrome.
+        if (!/^(?:[a-z][a-z0-9_-]*|\*|[.#][a-z_-][a-z0-9_-]*)?(?::(?:root|focus|focus-visible|focus-within))?$/i.test(rule.selectorText))
+          throw Error("Expected a simple scoped CSS selector");
+        // Native :root is the actual document root, not every scope root.
+        selector += ":where(:scope, *):where([data-lb])";
+      }
+      return selector + " {" + rule.style.cssText + "}";
+    }).join("\n");
+  }
+
+  function commitHead() {
+    if (!pendingHead) throw Error("No pending document head");
+    if (documentHeadOwner && documentHeadOwner !== prefix)
+      throw Error("A different Ladybyte instance owns the document head");
+    const nodes = [];
+    let title;
+    for (const [op, text] of pendingHead) {
+      if (op === "headTitle") { title = text; continue; }
+      if (op === "headMeta") {
+        const split = text.indexOf("\n");
+        const meta = document.createElement("meta");
+        meta.name = text.slice(0, split);
+        meta.content = text.slice(split + 1);
+        nodes.push(meta);
+      } else if (op === "headIcon") {
+        if (!Object.hasOwn(bundle.images, text)) throw Error("Unknown document icon " + text);
+        const link = document.createElement("link");
+        link.rel = "icon";
+        link.href = bundle.images[text];
+        nodes.push(link);
+      } else {
+        const style = document.createElement("style");
+        if (op === "headLink") {
+          if (!Object.hasOwn(bundle.css, text)) throw Error("Unknown document stylesheet " + text);
+          style.textContent = bundle.css[text];
+          style.dataset.lbLink = text;
+        } else style.textContent = runtimeStyle(text);
+        nodes.push(style);
+      }
+    }
+    clearHead();
+    previousTitle = document.title;
+    documentHeadOwner = prefix;
+    headNodes = nodes;
+    for (const node of nodes) {
+      document.head.append(node);
+      if (node.tagName === "STYLE") annotateDirectionRules(node.sheet.cssRules);
+    }
+    if (title !== undefined) document.title = title;
   }
 
   function apply(id, op, text, n) {
@@ -217,17 +453,43 @@ function bridge(root, status, bundle) {
     switch (op) {
       case "create": return create(id, n);
       case "error": return error(status.role === "alert" ? status.textContent : text);
+      case "headBegin": pendingHead = []; break;
+      case "headTitle": case "headMeta": case "headIcon": case "headLink": case "headStyle":
+        if (!pendingHead) throw Error("No pending document head");
+        pendingHead.push([op, text]);
+        break;
+      case "headCommit": commitHead(); break;
+      case "direction": {
+        const target = id ? el : directionRoot;
+        if (id) {
+          if (text) target.setAttribute("data-lb-direction", text);
+          else target.removeAttribute("data-lb-direction");
+        }
+        if (text) target.setAttribute("dir", text);
+        else if (target.hasAttribute("data-lb-auto-text")) target.dir = "auto";
+        else target.removeAttribute("dir");
+        if (id) updateAutoText(target);
+        break;
+      }
       case "reset":
+        clearHead();
+        clearDocumentWindow();
+        if (originalDirection === null) directionRoot.removeAttribute("dir");
+        else directionRoot.setAttribute("dir", originalDirection);
+        theme("");
         for (const {style} of styles.values()) style.remove();
         styles.clear();
         status.role = "status";
         status.textContent = "";
         scopedSheets.length = 0;
         break;
+      case "theme": theme(text); break;
       case "start":
         for (const uri of bundle.global) sheet([uri], false);
         break;
       case "remove":
+        if (el === documentWindow) clearDocumentWindow();
+        if (el === documentBody) clearDocumentBody();
         el.onclick = el.oninput = el.onchange = null;
         el.onbeforeinput = el.oncompositionstart = el.oncompositionend = el.onkeydown = null;
         el.oncopy = el.oncut = null;
@@ -239,12 +501,31 @@ function bridge(root, status, bundle) {
           for (const button of spin.buttons) button.onclick = button.onpointerdown = null;
           spinners.delete(el);
         }
+        bodyChildren.delete(el);
         el.remove();
         elements.delete(id);
         break;
       case "place": {
-        const parent = elements.get(Number(text));
-        const before = parent.children[n] || null;
+        const logicalParent = elements.get(Number(text));
+        if (el.dataset.lb === "Window") {
+          if (logicalParent !== root) throw Error("Window must be the document root");
+          projectDocumentWindow(el);
+          break;
+        }
+        if (el.dataset.lb === "Body") {
+          if (logicalParent.dataset.lb !== "Window" || n !== 0 ||
+            (logicalParent.firstElementChild && logicalParent.firstElementChild !== el))
+            throw Error("Body must be the sole direct child of Window");
+        } else if (logicalParent.dataset.lb === "Window") {
+          throw Error("Window only accepts Body");
+        }
+        const parent = logicalParent === documentBody ? root : logicalParent;
+        const peers = logicalParent === documentBody
+          ? [...root.children].filter(child => bodyChildren.has(child))
+          : parent.children;
+        const before = peers[n] || null;
+        if (logicalParent === documentBody) bodyChildren.add(el);
+        else bodyChildren.delete(el);
         if (el === before) break;
         if (el.isConnected && parent.isConnected && parent.moveBefore) parent.moveBefore(el, before);
         else {
@@ -253,15 +534,16 @@ function bridge(root, status, bundle) {
           parent.insertBefore(el, before);
           if (restore) focus.focus({preventScroll:true});
         }
+        if (logicalParent === documentWindow) projectDocumentWindow(documentWindow);
         break;
       }
       case "text":
         // Internal choice/stepper content comes from their own models, not
         // Element text. The passive separator does not render text.
         if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select"
-          || el.dataset.lb === "Separator" || spinners.has(el)) break;
+          || ["Separator", "Hr", "Br", "Window", "Body"].includes(el.dataset.lb) || spinners.has(el)) break;
         // Text on a container is independent of its element children.
-        if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar") {
+        if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar" || el.hasAttribute("data-lb-container")) {
           const first = el.firstChild;
           if (first?.nodeType === Node.TEXT_NODE) {
             if (text) first.data = text; else first.remove();
@@ -269,6 +551,7 @@ function bridge(root, status, bundle) {
             el.insertBefore(document.createTextNode(text), first);
           }
         } else if (el.textContent !== text) el.textContent = text;
+        updateAutoText(el);
         break;
       case "classes": if (el.className !== text) el.className = text; break;
       case "name": {
@@ -347,6 +630,7 @@ function bridge(root, status, bundle) {
           ed.composing = false;
           ed.snapshot = null;
         }
+        updateAutoText(el);
         break;
       }
       case "cancelComposition":
@@ -358,6 +642,7 @@ function bridge(root, status, bundle) {
         if (el.value !== text) el.value = text;
         el.setSelectionRange(Math.min(snapshot[0], text.length), Math.min(snapshot[1], text.length), snapshot[2]);
         ed.snapshot = null;
+        updateAutoText(el);
         break;
       }
       case "placeholder": el.placeholder = text; break;
@@ -365,6 +650,7 @@ function bridge(root, status, bundle) {
       case "password":
         if (el.tagName === "INPUT" && el.type !== (n ? "password" : "text"))
           el.type = n ? "password" : "text";
+        updateAutoText(el);
         break;
       case "wrap": if (el.tagName === "TEXTAREA") el.wrap = n ? "soft" : "off"; break;
       case "acceptTab": editors.get(el).acceptTab = !!n; break;
@@ -387,13 +673,18 @@ function bridge(root, status, bundle) {
       case "css":
         validateCss(text);
         el.style.cssText = text;
+        annotateDirection(el.style);
+        updateAutoText(el);
         break;
       case "global": sheet([text], false); break;
       case "boundary": el.toggleAttribute("data-boundary", !!n); delete el.dataset.scope; break;
       case "scope": scopedSheets.push(text); break;
+      case "scopeInline": scopedSheets.push({inline:text}); break;
       case "finishScope": el.dataset.scope = sheet(scopedSheets.splice(0), true); break;
       default: throw Error("Unknown DOM operation");
     }
+    if (el === documentWindow) projectAttributes(el, document.documentElement);
+    if (el === documentBody) projectAttributes(el, document.body);
   }
   function interactive(id) {
     const node = elements.get(id);
@@ -448,4 +739,4 @@ async function mountLadybyte(root, status) {
     throw e;
   }
 }
-window.ladybyte = mountLadybyte(document.querySelector("main"), document.querySelector("[role=status]"));
+window.ladybyte = mountLadybyte(document.getElementById("app"), document.querySelector("[role=status]"));

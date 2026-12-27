@@ -100,6 +100,8 @@ namespace {
   NSString* _committed;
   NSRange _snapshot, _pendingSelection;
   BOOL _enabled, _readOnly, _acceptEnter, _projecting, _composing, _wrapConfigured, _wrap;
+  NSInteger _direction;
+  BOOL _directionPending;
 }
 
 - (instancetype)initWithMultiline:(BOOL)multiline action:(void (^)(int))action {
@@ -108,6 +110,7 @@ namespace {
   _committed = @"";
   _snapshot = _pendingSelection = NSMakeRange(NSNotFound, 0);
   _enabled = YES;
+  _direction = -1;
   _acceptEnter = multiline;
   if (multiline) {
     // Use TextKit 1 explicitly for the shared no-wrap option on iOS 15+.
@@ -162,6 +165,7 @@ namespace {
     }] forControlEvents:UIControlEventEditingChanged];
     _view = _field;
   }
+  _field.textAlignment = _area.textAlignment = _placeholder.textAlignment = NSTextAlignmentNatural;
   [self refreshPlaceholder];
   return self;
 }
@@ -182,6 +186,29 @@ namespace {
   return std::string(static_cast<const char*>(bytes.bytes), bytes.length);
 }
 
+- (void)setTextDirection:(NSInteger)direction {
+  if (_direction == direction) return;
+  _direction = direction;
+  _directionPending = YES;
+  [self updateTextDirection];
+}
+
+- (void)updateTextDirection {
+  if (!_directionPending || self.input.markedTextRange) return;
+  _directionPending = NO;
+  const auto alignment = _direction < 0 ? NSTextAlignmentNatural
+    : _direction == 1 ? NSTextAlignmentRight : NSTextAlignmentLeft;
+  const auto writing = _direction < 0 ? UITextWritingDirectionNatural
+    : _direction == 1 ? UITextWritingDirectionRightToLeft : UITextWritingDirectionLeftToRight;
+  BOOL wasProjecting = _projecting;
+  _projecting = YES;
+  _field.textAlignment = _area.textAlignment = _placeholder.textAlignment = alignment;
+  auto range = [self.input textRangeFromPosition:self.input.beginningOfDocument
+                                     toPosition:self.input.endOfDocument];
+  if (range) [self.input setBaseWritingDirection:writing forRange:range];
+  _projecting = wasProjecting;
+}
+
 - (void)write:(NSString*)value selection:(NSRange)range {
   _projecting = YES;
   if (self.input.markedTextRange) [self.input unmarkText];
@@ -189,6 +216,8 @@ namespace {
     if (_field) _field.text = value;
     else _area.text = value;
   }
+  if (_direction >= 0) _directionPending = YES;
+  [self updateTextDirection];
   selectRange(self.input, range, value.length);
   _pendingSelection = self.controlView.isFirstResponder ? NSMakeRange(NSNotFound, 0) : range;
   _composing = NO;
@@ -210,6 +239,7 @@ namespace {
   if (!_enabled || _readOnly) { [self restore]; return; }
   if (self.input.markedTextRange) { _composing = YES; return; }
   _composing = NO;
+  [self updateTextDirection];
   void (^action)(int) = _action;
   if (![self.text isEqualToString:_committed] && action) action(4);
   // Validation can restore the snapshot or replace the root synchronously.

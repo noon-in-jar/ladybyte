@@ -83,6 +83,13 @@ namespace ladybyte::application {
       connection_(window.getEventDispatcher().subscribe<PlatformEvent>([this](const auto& e) {
         onEvent(e);
       })) {
+    auto* nativeWindow = SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value));
+    const std::string defaultTitle = nativeWindow && SDL_GetWindowTitle(nativeWindow)
+      ? SDL_GetWindowTitle(nativeWindow) : "";
+    ui_.onDocumentTitle = [&window, defaultTitle](const std::optional<std::string>& title) {
+      if (!window.setTitle(title.value_or(defaultTitle)).has_value())
+        throw std::runtime_error("Unable to set document window title");
+    };
     ui_.writeClipboard = [](const std::string& value) {
       return clipboard::writeText(value).has_value();
     };

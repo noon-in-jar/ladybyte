@@ -169,9 +169,9 @@ namespace ladybyte::assets {
             for (auto& d : node.children) {
               at = &d;
               d.sourceUri = ctx.uri;
-              if (d.name == "background-image" && !d.value.starts_with("var(")) {
+              if (d.name == "background-image" && d.value != "none" && !css::hasVar(d.value)) {
                 sheet->images.push_back(reference(d, d.value));
-              } else if (d.name == "font-family") {
+              } else if (d.name == "font-family" && !css::hasVar(d.value)) {
                 d.value = unquote(d.value.substr(0, d.value.find(',')));
               }
             }

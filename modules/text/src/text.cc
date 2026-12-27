@@ -214,6 +214,79 @@ namespace ladybyte::text {
 #endif
   }
 
+  namespace {
+  TextLayout collectLayout(std::shared_ptr<PangoLayout> owner, float fontSize, bool preserveBox) {
+    constexpr float scale = PANGO_SCALE;
+    auto* layout = owner.get();
+    // Constrained RTL paragraphs can have a nonzero logical origin.
+    PangoRectangle logical;
+    pango_layout_get_extents(layout, nullptr, &logical);
+    if (preserveBox) {
+      // Pango stores line origins relative to the width supplied for alignment.
+      // Keep that origin for paint and editor hit/caret queries.
+      logical.width = std::max(pango_layout_get_width(layout), logical.x + logical.width);
+      logical.x = 0;
+    }
+    TextLayout result{{logical.width / scale, logical.height / scale}, {}};
+    std::unique_ptr<PangoLayoutIter, decltype(&pango_layout_iter_free)> iterOwner(
+      pango_layout_get_iter(layout),
+      pango_layout_iter_free);
+    auto* iter = iterOwner.get();
+    do {
+      auto* run = pango_layout_iter_get_run_readonly(iter);
+      if (!run) {
+        continue;
+      }
+      auto& analysis = run->item->analysis;
+      if (!analysis.font) {
+        throw std::runtime_error("No resolved font");
+      }
+      PangoRectangle bounds;
+      pango_layout_iter_get_run_extents(iter, nullptr, &bounds);
+      GlyphRun output{std::make_shared<FontFace>(analysis.font),
+        fontSize,
+        {(bounds.x - logical.x) / scale,
+          (pango_layout_iter_get_run_baseline(iter) - logical.y) / scale},
+        {},
+        bool(analysis.level & 1)};
+      for (int i = 0; i < run->glyphs->num_glyphs; ++i) {
+        auto& glyph = run->glyphs->glyphs[i];
+        auto g = glyph.geometry;
+        output.glyphs.push_back({glyph.glyph,
+          {g.x_offset / scale, g.y_offset / scale},
+          {g.width / scale, 0},
+          static_cast<std::uint32_t>(run->item->offset + run->glyphs->log_clusters[i])});
+      }
+      result.runs.push_back(std::move(output));
+    } while (pango_layout_iter_next_run(iter));
+    result.positions =
+      std::make_shared<TextLayout::Positions>(std::move(owner),
+        logical);
+    return result;
+  }
+  } // namespace
+
+  TextLayout TextLayout::aligned(float width) const {
+    if (!positions || !std::isfinite(width) || width < 0
+      || double(width) >= double(INT_MAX) / PANGO_SCALE) return *this;
+    auto* old = positions->layout.get();
+    // Never narrow below any already shaped line. This preserves existing
+    // clipping rather than inserting narrower breaks in arrange().
+    int longest = 0;
+    for (auto* line = pango_layout_get_lines_readonly(old); line; line = line->next) {
+      PangoRectangle logical;
+      pango_layout_line_get_extents(static_cast<PangoLayoutLine*>(line->data), nullptr, &logical);
+      longest = std::max(longest, logical.width);
+    }
+    const int alignedWidth = std::max(longest, static_cast<int>(width * PANGO_SCALE));
+    if (positions->origin.x == 0 && pango_layout_get_width(old) == alignedWidth
+      && size.width == alignedWidth / float(PANGO_SCALE)) return *this;
+    std::shared_ptr<PangoLayout> copy(pango_layout_copy(old), g_object_unref);
+    pango_layout_set_width(copy.get(), alignedWidth);
+    const auto* font = pango_layout_get_font_description(copy.get());
+    return collectLayout(std::move(copy), pango_font_description_get_size(font) / float(PANGO_SCALE), true);
+  }
+
   TextLayout TextLayoutEngine::layout(std::string_view utf8,
     const FontDescriptor& font,
     float maxWidth) const {
@@ -232,6 +305,10 @@ namespace ladybyte::text {
     std::unique_ptr<PangoLayout, decltype(&g_object_unref)> layoutOwner(pango_layout_new(context),
       g_object_unref);
     auto* layout = layoutOwner.get();
+    const bool rtl = font.rightToLeft.value_or(font.fallbackRightToLeft);
+    pango_context_set_base_dir(context, rtl ? PANGO_DIRECTION_RTL : PANGO_DIRECTION_LTR);
+    pango_layout_set_auto_dir(layout, !font.rightToLeft.has_value());
+    pango_layout_set_alignment(layout, rtl ? PANGO_ALIGN_RIGHT : PANGO_ALIGN_LEFT);
     std::unique_ptr<PangoFontDescription, decltype(&pango_font_description_free)> descOwner(
       pango_font_description_new(),
       pango_font_description_free);
@@ -250,44 +327,6 @@ namespace ladybyte::text {
       pango_layout_set_width(layout, static_cast<int>(maxWidth * scale));
       pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
     }
-    // Constrained RTL paragraphs can have a nonzero logical origin.
-    PangoRectangle logical;
-    pango_layout_get_extents(layout, nullptr, &logical);
-    TextLayout result{{logical.width / scale, logical.height / scale}, {}};
-    std::unique_ptr<PangoLayoutIter, decltype(&pango_layout_iter_free)> iterOwner(
-      pango_layout_get_iter(layout),
-      pango_layout_iter_free);
-    auto* iter = iterOwner.get();
-    do {
-      auto* run = pango_layout_iter_get_run_readonly(iter);
-      if (!run) {
-        continue;
-      }
-      auto& analysis = run->item->analysis;
-      if (!analysis.font) {
-        throw std::runtime_error("No resolved font");
-      }
-      PangoRectangle bounds;
-      pango_layout_iter_get_run_extents(iter, nullptr, &bounds);
-      GlyphRun output{std::make_shared<FontFace>(analysis.font),
-        font.size,
-        {(bounds.x - logical.x) / scale,
-          (pango_layout_iter_get_run_baseline(iter) - logical.y) / scale},
-        {},
-        bool(analysis.level & 1)};
-      for (int i = 0; i < run->glyphs->num_glyphs; ++i) {
-        auto& glyph = run->glyphs->glyphs[i];
-        auto g = glyph.geometry;
-        output.glyphs.push_back({glyph.glyph,
-          {g.x_offset / scale, g.y_offset / scale},
-          {g.width / scale, 0},
-          static_cast<std::uint32_t>(run->item->offset + run->glyphs->log_clusters[i])});
-      }
-      result.runs.push_back(std::move(output));
-    } while (pango_layout_iter_next_run(iter));
-    result.positions =
-      std::make_shared<TextLayout::Positions>(std::shared_ptr<PangoLayout>(std::move(layoutOwner)),
-        logical);
-    return result;
+    return collectLayout(std::shared_ptr<PangoLayout>(std::move(layoutOwner)), font.size, false);
   }
 }  // namespace ladybyte::text

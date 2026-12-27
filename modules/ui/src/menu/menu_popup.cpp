@@ -102,7 +102,7 @@ namespace ladybyte::ui {
     if (menu.items_.empty() || !menu.text_) return;
     c.save();
     c.clipRect(menu.popup_);
-    c.drawRect(menu.popup_, {theme.panel.background});
+    c.drawRect(menu.popup_, {theme.palette ? theme.palette->surfaceContainer : theme.panel.background});
     auto range = menu.viewport_.visible();
     menu.rows_.retain(range);
     for (auto index = range.first; index < range.end; ++index) {
@@ -110,7 +110,7 @@ namespace ladybyte::ui {
       auto bounds = row(menu, index);
       auto [x, y, w, h] = bounds;
       if (item.type_ == MenuItemType::Separator) {
-        c.drawRect({x + 6, y + h / 2, w - 12, 1}, {theme.button.border});
+        c.drawRect({x + 6, y + h / 2, w - 12, 1}, {theme.palette ? theme.palette->outlineVariant : theme.button.border});
         continue;
       }
       const auto& layout = menu.rows_.get(index, [&](auto) {
@@ -121,7 +121,7 @@ namespace ladybyte::ui {
       auto color = item.enabled_ ? theme.toolbar.foreground : theme.disabled;
       if (item.checked_) {
         c.drawRoundedRect({x + 8, y + h / 2 - 4, 8, 8},
-          item.type_ == MenuItemType::Radio ? 4.f : 0.f, {color});
+          item.type_ == MenuItemType::Radio ? 4.f : 0.f, {theme.palette && item.enabled_ ? theme.palette->primary : color});
       }
       c.drawText(layout.title, {x + 24, y + (h - layout.title.size.height) / 2}, color);
       if (item.shortcut_ || item.submenu_) {
@@ -129,7 +129,7 @@ namespace ladybyte::ui {
           {x + w - 10 - layout.hint.size.width, y + (h - layout.hint.size.height) / 2}, color);
       }
     }
-    c.drawRect(menu.popup_, {theme.button.border, 1, graphics::PaintStyle::Stroke});
+    c.drawRect(menu.popup_, {theme.palette ? theme.palette->outline : theme.button.border, 1, graphics::PaintStyle::Stroke});
     c.restore();
   }
 }  // namespace ladybyte::ui

@@ -47,6 +47,19 @@ namespace ladybyte::ui {
     if (handle_) configure();
   }
 
+  namespace {
+    std::string directionName(std::optional<Direction> value) {
+      if (!value) return {};
+      return *value == Direction::RightToLeft ? "rtl" : "ltr";
+    }
+  }
+
+  void Element::setDirection(std::optional<Direction> value) {
+    if (direction_ == value) return;
+    if (handle_) apply(handle_, "direction", directionName(value));
+    direction_ = value;
+  }
+
   void Element::setCss(std::string_view value) {
     // Validate before storing, including detached widgets.
     apply(0, "validateCss", std::string(value));
@@ -66,6 +79,7 @@ namespace ladybyte::ui {
 
   void Element::configure() {
     apply(handle_, "css", css_);
+    apply(handle_, "direction", directionName(direction_));
     apply(handle_, "expand", {}, box_.expand);
     apply(handle_, "align", {}, int(box_.align));
     apply(handle_, "minWidth", {}, box_.limits.min.width);
@@ -114,6 +128,8 @@ namespace ladybyte::ui {
   void Element::placeBackend(Panel* parent, std::size_t index) {
     if (!handle_ || (parent && !parent->handle_))
       throw std::logic_error("Expected mounted backend widgets");
+    if (parent ? !allowsChild(parent->type_, type_, index) : type_ == Type::Body)
+      throw std::invalid_argument("Window must be a root and Body its only direct child");
     apply(handle_, "place", std::to_string(parent ? parent->handle_ : 0), index);
     const bool changed = parent_ != parent;
     parent_ = parent;
@@ -434,6 +450,8 @@ namespace ladybyte::ui {
   void Panel::checkChild(const Element* child) const {
     if (!child || child->parent_ || child->context_)
       throw std::invalid_argument("Expected detached child");
+    if (!allowsChild(type_, child->type_, children_.size()))
+      throw std::invalid_argument("Window must be a root and Body its only direct child");
     for (const Element* p = this; p; p = p->parent_)
       if (p == child) throw std::invalid_argument("Tree cycle");
   }
@@ -527,13 +545,35 @@ namespace ladybyte::ui {
 
   void Context::update() { portable_detail::updateContext(this); }
 
+  void Context::setTheme(std::shared_ptr<const Theme> theme) {
+    if (activeContext == this || portable_detail::ownsDeclarativeRoot(this))
+      portable_detail::projectTheme(theme.get());
+    activeTheme_ = std::move(theme);
+  }
+
   void Context::checkMutation() const {
     if (core::EventDispatcher::dispatching())
       throw std::logic_error("Defer removal until input dispatch returns");
   }
 
+  void Context::setHead(document::Head head) {
+    checkMutation();
+    if (root_ || portable_detail::ownsDeclarativeRoot(this))
+      throw std::logic_error("Set document Head before mounting UI");
+    head_ = std::move(head);
+  }
+
+  void Context::setDirection(Direction value) {
+    if (direction_ == value) return;
+    if (activeContext == this || portable_detail::ownsDeclarativeRoot(this))
+      apply(0, "direction", directionName(value));
+    direction_ = value;
+  }
+
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
+    if (root && root->type_ == Type::Body)
+      throw std::invalid_argument("Body requires a Window parent");
     if (root && (root->parent_ || root->context_))
       throw std::invalid_argument("Expected detached root");
     if (root && ((activeContext && activeContext != this) || portable_detail::hasDeclarativeRoot()))
@@ -552,6 +592,9 @@ namespace ladybyte::ui {
       if (starting) {
         apply(0, "reset");
         apply(0, "start");
+        portable_detail::applyDocumentHead(this);
+        apply(0, "direction", directionName(direction_));
+        portable_detail::projectTheme(activeTheme_.get());
       }
       root->attach(this);
       root->placeBackend(nullptr, 0);
@@ -565,6 +608,24 @@ namespace ladybyte::ui {
   }
 
   namespace portable_detail {
+    void applyDocumentHead(Context* context) {
+      if (!context) return;
+      const auto& head = context->head_;
+      if (head.empty()) {
+        if (context->onDocumentTitle) context->onDocumentTitle(head.title());
+        return;
+      }
+      apply(0, "headBegin");
+      if (head.title()) apply(0, "headTitle", *head.title());
+      for (const auto& [name, content] : head.meta())
+        apply(0, "headMeta", name + "\n" + content);
+      if (head.icon()) apply(0, "headIcon", *head.icon());
+      for (const auto& sheet : head.styles())
+        apply(0, sheet.linked ? "headLink" : "headStyle", sheet.value);
+      apply(0, "headCommit");
+      if (context->onDocumentTitle) context->onDocumentTitle(head.title());
+    }
+
     bool hasImperativeRoot() { return activeContext != nullptr; }
     void clearImperativeRoot() {
       if (activeContext) activeContext->setRoot({});

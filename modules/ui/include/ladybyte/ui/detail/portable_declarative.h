@@ -1,5 +1,7 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/theme.h>
+#include <ladybyte/ui/semantic.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/declarative/state.h>
@@ -31,6 +33,7 @@ namespace ladybyte::ui {
         std::optional<Sheets> scoped;
         std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
         Box layout;
+        std::optional<Direction> presentationDirection;
         Range bounds;
         Orientation separatorAxis = Orientation::Horizontal;
         Orientation panelAxis = Orientation::Vertical;
@@ -71,12 +74,12 @@ namespace ladybyte::ui {
         static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar || K == Type::SpinBox;
         static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
         static constexpr bool choice = K == Type::ComboBox || K == Type::Select;
-        static constexpr bool textual = K == Type::Label || K == Type::Button || toggle;
+        static constexpr bool textual = K == Type::Label || K == Type::Button || toggle || isSemanticText(K);
         static constexpr bool editor = K == Type::TextInput || K == Type::TextArea;
 
         Builder()
           : Description(K, typeid(Builder)) {
-          if constexpr (K == Type::Toolbar) panelAxis = Orientation::Horizontal;
+          if constexpr (K == Type::Toolbar || K == Type::Span) panelAxis = Orientation::Horizontal;
         }
 
         Builder&& key(std::string value,
@@ -111,6 +114,11 @@ namespace ladybyte::ui {
             classesValue += ' ';
           }
           classesValue += value;
+          return std::move(*this);
+        }
+
+        Builder&& direction(std::optional<Direction> value) && {
+          presentationDirection = value;
           return std::move(*this);
         }
 
@@ -385,7 +393,7 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
-        Builder&& orientation(Orientation axis) && requires(K == Type::Panel || K == Type::Toolbar) {
+        Builder&& orientation(Orientation axis) && requires(isPanelType(K)) {
           panelAxis = axis;
           return std::move(*this);
         }
@@ -507,6 +515,96 @@ namespace ladybyte::ui {
       return result;
     }
 
+    inline auto semanticChild(auto&& child) {
+      if constexpr (std::convertible_to<decltype(child), std::string_view>)
+        return Builder<Type::Label>().text(std::string_view(child));
+      else
+        return std::forward<decltype(child)>(child);
+    }
+
+    template <Type K, class... Children> requires (isSemanticContainer(K))
+    auto semantic(Children&&... children) {
+      Builder<K> result;
+      result.children = Fragment(semanticChild(std::forward<Children>(children))...);
+      return result;
+    }
+
+    inline auto Div(auto&&... children) {
+      return semantic<Type::Div>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Span(auto&&... children) {
+      return semantic<Type::Span>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Address(auto&&... children) {
+      return semantic<Type::Address>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Article(auto&&... children) {
+      return semantic<Type::Article>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Aside(auto&&... children) {
+      return semantic<Type::Aside>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Footer(auto&&... children) {
+      return semantic<Type::Footer>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Header(auto&&... children) {
+      return semantic<Type::Header>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Hgroup(auto&&... children) {
+      return semantic<Type::Hgroup>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Main(auto&&... children) {
+      return semantic<Type::Main>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Nav(auto&&... children) {
+      return semantic<Type::Nav>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Section(auto&&... children) {
+      return semantic<Type::Section>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Search(auto&&... children) {
+      return semantic<Type::Search>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Figure(auto&&... children) {
+      return semantic<Type::Figure>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Figcaption(auto&&... children) {
+      return semantic<Type::Figcaption>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Window(auto&&... children) {
+      return semantic<Type::Window>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Body(auto&&... children) {
+      return semantic<Type::Body>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto H1(std::string_view text = {}) { return Builder<Type::H1>().text(text); }
+    inline auto H2(std::string_view text = {}) { return Builder<Type::H2>().text(text); }
+    inline auto H3(std::string_view text = {}) { return Builder<Type::H3>().text(text); }
+    inline auto H4(std::string_view text = {}) { return Builder<Type::H4>().text(text); }
+    inline auto H5(std::string_view text = {}) { return Builder<Type::H5>().text(text); }
+    inline auto H6(std::string_view text = {}) { return Builder<Type::H6>().text(text); }
+    inline auto P(std::string_view text = {}) { return Builder<Type::P>().text(text); }
+    inline auto Pre(std::string_view text = {}) { return Builder<Type::Pre>().text(text); }
+    inline auto Blockquote(std::string_view text = {}) { return Builder<Type::Blockquote>().text(text); }
+    inline auto Br() { return Builder<Type::Br>(); }
+    inline auto Hr() { return Builder<Type::Hr>(); }
+
     inline auto Toolbar(auto&&... children) {
       Builder<Type::Toolbar> result;
       result.children = Fragment(std::forward<decltype(children)>(children)...);
@@ -564,6 +662,7 @@ namespace ladybyte::ui {
     }
 
     void setContent(Description root);
+    void setContent(Description root, std::shared_ptr<const Theme> theme);
     /// Context-bound content shares desktop ownership syntax. The current
     /// portable backend supports only one active root.
     void setContent(ui::Context&, Description root);

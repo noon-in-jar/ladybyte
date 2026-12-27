@@ -1,0 +1,35 @@
+#pragma once
+#include <ladybyte/css/ast.h>
+#include <ladybyte/css/export.h>
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace ladybyte::css {
+  /// A null value is guaranteed-invalid; an engaged empty string is valid.
+  using CustomProperties = std::map<std::string, std::optional<std::string>, std::less<>>;
+
+  /// Decode a CSS custom-property identifier, preserving its case.
+  LB_CSS_API std::optional<std::string> customPropertyName(std::string_view);
+  /// Only actual var() function tokens count, never quoted text or comments.
+  LB_CSS_API bool hasVar(std::string_view);
+  /// Check var() argument syntax without evaluating names or fallbacks.
+  LB_CSS_API bool validVarSyntax(std::string_view);
+  /// Substitute using an already computed environment. Null means invalid at
+  /// computed-value time; an explicit (possibly empty) fallback is supported.
+  LB_CSS_API std::optional<std::string> substituteVars(std::string_view, const CustomProperties&);
+
+  /// Feed matching declarations in ascending specificity/source order, then
+  /// inline declarations. Important custom declarations win over non-important
+  /// ones on this element. Inherited values have already been computed.
+  class LB_CSS_API CustomPropertyCascade {
+    public:
+      bool add(const Node&);
+      CustomProperties compute(const CustomProperties& inherited = {}) const;
+    private:
+      struct Entry { std::string value; bool important{}; };
+      std::map<std::string, Entry, std::less<>> entries_;
+  };
+}

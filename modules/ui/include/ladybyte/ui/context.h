@@ -4,6 +4,7 @@
 #else
 #include <ladybyte/ui/overlay.h>
 #include <ladybyte/ui/viewport.h>
+#include <ladybyte/ui/document.h>
 
 #include <chrono>
 #include <functional>
@@ -41,6 +42,11 @@ namespace ladybyte::ui {
       void advanceAnimations(AnimationClock::time_point);
       /// Earliest requested frame, or time_point::max() when idle.
       AnimationClock::time_point animationDeadline() const;
+
+      /// Set nonvisual metadata before mounting the first root.
+      void setHead(document::Head);
+      const document::Head& head() const { return head_; }
+      std::function<void(const std::optional<std::string>&)> onDocumentTitle;
 
       /// Insert or replace a named destination. Empty name configures the default.
       void registerDestination(std::string name, PortalDestination);
@@ -83,6 +89,10 @@ namespace ladybyte::ui {
 
       /// Replace or clear the owned root outside dispatch, releasing any
       /// driver unless called by the driver itself.
+      /// Default inherited direction. Explicit widget direction and CSS may override it.
+      void setDirection(Direction);
+      Direction direction() const { return direction_; }
+
       void setRoot(std::unique_ptr<Element>);
 
       /// Borrow the current update source, if any.
@@ -115,11 +125,20 @@ namespace ladybyte::ui {
 
       /// Replace tree styles and invalidate layout.
       void setTheme(Theme);
+      /// Retain an application-defined Theme subclass. Null restores defaults.
+      void setTheme(std::shared_ptr<const Theme>);
+      template <class T> requires (std::derived_from<std::remove_cvref_t<T>, Theme>
+        && !std::same_as<std::remove_cvref_t<T>, Theme>)
+      void setTheme(T&& theme) { setTheme(std::make_shared<std::remove_cvref_t<T>>(std::forward<T>(theme))); }
+      void resetTheme() { setTheme(std::shared_ptr<const Theme>{}); }
+      const std::shared_ptr<const Theme>& activeTheme() const { return activeTheme_; }
       /// Replace type and universal CSS rules atomically. Invalid CSS throws std::invalid_argument.
       void setStyleSheet(std::string_view source);
       /// Set in-memory rules with a virtual base for background images.
       void setStyleSheetFrom(std::string_view source, std::string baseUri);
-      /// Apply resolved CSS with a synchronous background image lookup.
+      /// Apply resolved CSS with a synchronous background image lookup. A deferred
+      /// var()-based image lookup may also run later during style resolution;
+      /// captures for those lookups must outlive the context.
       using ImageLookup = std::function<graphics::ImageResource(const std::string&)>;
       void applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images);
       /// Install the resource lookup before mounting URI-backed images.
@@ -205,6 +224,9 @@ namespace ladybyte::ui {
       std::unique_ptr<Overlay> overlay_;
       bool closing_{}, presenting_{};
       Theme theme_;
+      document::Head head_;
+      std::vector<std::shared_ptr<detail::Sheet>> documentStyles_;
+      std::shared_ptr<const Theme> activeTheme_;
       std::shared_ptr<detail::Sheet> local_;
       std::vector<std::string> globals_;
       std::vector<std::shared_ptr<detail::Sheet>> attached_;
@@ -225,6 +247,7 @@ namespace ladybyte::ui {
       bool layoutDirty_ = true, paintDirty_ = true, dispatching_{};
       FocusManager focus_{*this};
       Element *hover_{}, *capture_{};
+      Direction direction_ = Direction::LeftToRight;
       std::unique_ptr<Element> root_;
       bool updating_{};
       std::unique_ptr<UpdateDriver> driver_;

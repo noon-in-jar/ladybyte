@@ -1,5 +1,27 @@
 # Ladybyte projects
 
+## Generated feature lab
+
+A new application created by `ladybyte create` is a testable feature gallery.
+Use Home, Back and Next to move between pages. It keeps shared reactive
+values when moving between common pages and exercises semantic containers,
+metadata, CSS and scoped resource styles, images, text editors, toggles,
+ranges and large choice lists. The SDL page additionally exercises native
+pickers, scrollbars, canvas, menu, focus, overlays and navigation. The
+other renderers explicitly identify those unsupported APIs instead of
+compiling unavailable widgets. Native-specific probe state is local to
+that page. Application generation is unchanged in its CLI/manifest/build
+workflow; library generation retains the small starter.
+
+Use the same generated project with `ladybyte run --platform mac --backend appkit`,
+`ladybyte run --platform mac --backend sdl`, or `ladybyte run --platform web`
+after enabling the corresponding target. The Web entry calls the same
+`mountApplication(Context&)` as native. Try narrow and wide window sizes,
+focus traversal, scrolling, changing a value and returning to a page.
+The gallery tracks the capabilities on this branch; features developed
+on independent branches (e.g. broader CSS or Material styling) are not
+claimed until integrated.
+
 ## Install the SDK
 
 Build the SDK on the machine that runs CMake, Python and the host tools.

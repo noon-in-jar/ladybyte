@@ -233,8 +233,8 @@ namespace ladybyte::ui {
   }  // namespace
 
   bool Element::focusable() const {
-    return focusable_.value_or(type_ != Type::Panel && type_ != Type::Toolbar
-      && type_ != Type::Label && type_ != Type::ProgressBar && type_ != Type::Separator
+    return focusable_.value_or(!isPanelType(type_)
+      && type_ != Type::Label && type_ != Type::ProgressBar && !isRuleType(type_) && !isTextBlock(type_)
       && interactive());
   }
 
@@ -322,14 +322,20 @@ namespace ladybyte::ui {
     const auto interaction = state();
     auto s =
       context_ ? context_->theme_.resolve(type_, interaction) : Theme{}.resolve(type_, interaction);
+    s.margin = s.margin.value_or(box_.margin);
+    if (context_ && context_->root_.get() == this && isSemanticContainer(type_) && context_->theme_.palette)
+      s.background = context_->theme_.palette->surface;
     if (context_) {
+      s.direction = context_->direction();
       context_->cascade(*this, s);
     } else {
-      css_.apply(s);
+      applyInlineCss(s);
     }
     if (font_) {
       s.font = *font_;
     }
+    s.font.rightToLeft = s.textDirection ? std::optional(*s.textDirection == Direction::RightToLeft) : std::nullopt;
+    s.font.fallbackRightToLeft = s.direction == Direction::RightToLeft;
     if (scrollable_) {
       s.scrollable = *scrollable_;
       s.scrollX = *scrollable_;
@@ -346,6 +352,12 @@ namespace ladybyte::ui {
       animate(s);
     }
     return s;
+  }
+
+  void Element::setDirection(std::optional<Direction> value) {
+    if (direction_ == value) return;
+    direction_ = value;
+    invalidateLayout();
   }
 
   void Element::setId(std::string id) {
@@ -441,12 +453,13 @@ namespace ladybyte::ui {
     auto s = style();
     arrangedBox_ = box_;
     auto& limits = arrangedBox_.limits;
-    if (s.width) {
-      limits.min.width = limits.max.width = *s.width;
-    }
-    if (s.height) {
-      limits.min.height = limits.max.height = *s.height;
-    }
+    BasicCssStyle sizing;
+    if (s.minimumHeight > 0) sizing.themeMinimumHeight=s.minimumHeight;
+    sizing.width=s.width; sizing.height=s.height;
+    sizing.minWidth=s.minWidth; sizing.maxWidth=s.maxWidth;
+    sizing.minHeight=s.minHeight; sizing.maxHeight=s.maxHeight;
+    limits=sizing.resolvedConstraints(limits);
+    if (s.alignSelf) arrangedBox_.align=*s.alignSelf;
     if (s.margin) {
       arrangedBox_.margin = *s.margin;
     }
@@ -465,6 +478,8 @@ namespace ladybyte::ui {
   void Element::arrange(Rect r) {
     bounds_ = r;
     auto view = content();
+    if ((type_ == Type::Label || type_ == Type::Element || isPanelType(type_)) && !text_.empty())
+      layout_ = layout_.aligned(view.width);
     limit_ = {scrollsHorizontally() ? inner(extent_.width, view.width) : 0.f,
       scrollsVertically() ? inner(extent_.height, view.height) : 0.f};
     if (pendingScroll_) {
@@ -529,7 +544,7 @@ namespace ladybyte::ui {
     if (!text_.empty()) {
       auto r = content();
       float dx = type_ == Type::Button ? inner(r.width, layout_.size.width) / 2 : 0;
-      float dy = type_ == Type::Panel || type_ == Type::Toolbar
+      float dy = isPanelType(type_)
         ? 0
         : inner(r.height, layout_.size.height) / 2;
       canvas.save();

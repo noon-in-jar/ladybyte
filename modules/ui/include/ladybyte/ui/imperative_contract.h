@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <concepts>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,9 @@ namespace ladybyte::ui::detail {
       virtual void setClasses(std::vector<std::string>) = 0;
       virtual void setBox(Box) = 0;
       virtual void setCss(std::string_view) = 0;
+      /// Set the presentation direction; nullopt inherits. Author CSS takes precedence.
+      virtual void setDirection(std::optional<Direction>) = 0;
+      std::optional<Direction> direction() const { return direction_; }
       virtual void setVisible(bool) = 0;
       virtual void setEnabled(bool) = 0;
 
@@ -47,6 +51,7 @@ namespace ladybyte::ui::detail {
       Type type_;
       E* parent_{};
       Box box_;
+      std::optional<Direction> direction_;
       bool visible_ = true, enabled_ = true;
       std::string id_, text_;
       std::vector<std::string> classes_;

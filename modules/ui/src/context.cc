@@ -6,6 +6,11 @@
 #include <algorithm>
 
 namespace ladybyte::ui {
+  void Context::setDirection(Direction value) {
+    if (direction_ == value) return;
+    direction_ = value;
+    layoutDirty_ = paintDirty_ = true;
+  }
   namespace {
     // Keep borrowed nodes alive during layout, drawing and cancellation callbacks.
     struct PresentationGuard {
@@ -76,6 +81,7 @@ namespace ladybyte::ui {
 
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
+    if (root && root->type_ == Type::Body) throw std::invalid_argument("Body requires a Window parent");
     if (!updating_) {
       driver_.reset();
     }
@@ -104,6 +110,19 @@ namespace ladybyte::ui {
 
   void Context::setTheme(Theme theme) {
     theme_ = std::move(theme);
+    activeTheme_.reset();
+    layoutDirty_ = paintDirty_ = true;
+  }
+
+  void Context::setTheme(std::shared_ptr<const Theme> theme) {
+    // SDL currently uses the light fallback for a host system preference.
+    Theme next;
+    if (theme) {
+      auto tokens = theme->tokens(false);
+      next = tokens ? Theme::fromTokens(*tokens) : *theme;
+    }
+    theme_ = std::move(next);
+    activeTheme_ = std::move(theme);
     layoutDirty_ = paintDirty_ = true;
   }
 

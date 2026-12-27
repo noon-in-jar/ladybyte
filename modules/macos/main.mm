@@ -53,6 +53,10 @@
     ladybyte::ui::appkit_detail::bindHost(host, paths, globals);
     _ownsHost = true;
     _context = std::make_unique<ladybyte::ui::Context>();
+    NSWindow* window = _window;
+    _context->onDocumentTitle = [window, name](const std::optional<std::string>& title) {
+      window.title = title ? ([NSString stringWithUTF8String:title->c_str()] ?: name) : name;
+    };
     [self syncViewport];
     LB_PROJECT::mountApplication(*_context);
     _context->update();

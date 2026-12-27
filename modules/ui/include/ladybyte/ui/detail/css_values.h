@@ -34,10 +34,25 @@ namespace ladybyte::ui {
     // own defaults and projections; dimensions and colors have one grammar.
     struct BasicCssStyle {
         std::optional<Color> foreground, background, placeholder;
+        // Backend token projection, not CSS declarations or inherited text.
+        std::optional<Color> themeIndicator, themeOnIndicator, themeTrack;
+        std::optional<float> themeMinimumHeight;
         Frame frame;
         std::optional<float> fontSize, width, height, gap;
+        std::optional<float> minWidth, maxWidth, minHeight, maxHeight;
+        bool widthSet{}, heightSet{};
         std::optional<Insets> padding, margin;
+        // Set flags keep longhands independent through the cascade.
+        std::array<bool,4> paddingSet{}, marginSet{};
+        Insets resolvedPadding(Insets fallback = {}) const;
+        Insets resolvedMargin(Insets fallback = {}) const;
+        Constraints resolvedConstraints(Constraints fallback = {}) const;
         std::optional<bool> bold, italic;
+        std::optional<Direction> direction;
+        std::optional<Align> alignSelf;
+        bool alignSelfSet{};
+        // Resolved only by the portable Apple projection, not a CSS declaration.
+        std::optional<Direction> textDirection;
         std::optional<std::string> family;
         void merge(const BasicCssStyle&);
         void inheritText(const BasicCssStyle&);
@@ -47,6 +62,18 @@ namespace ladybyte::ui {
     // Return false for a declaration outside this common value subset.
     // Malformed supported values throw, preserving transactional callers.
     bool applyBasicDeclaration(BasicCssStyle&, const css::Node&);
+    bool supportsBasicDeclaration(std::string_view);
+    bool logicalDeclaration(std::string_view);
+    // Expand against the final computed direction, not declaration order.
+    std::vector<css::Node> physicalDeclarations(const css::Node&, Direction,
+      std::optional<std::string> computedValue);
+    bool cssWideValue(std::string_view);
+    void applyLogicalDeclaration(BasicCssStyle&, const BasicCssStyle& inherited,
+      const BasicCssStyle& parent, const css::Node&, std::optional<std::string>, Direction);
+    // Restore just the longhands affected by an invalid computed declaration.
+    void resetBasicDeclaration(BasicCssStyle&, const BasicCssStyle& initial, std::string_view);
+    void applyComputedBasicDeclaration(BasicCssStyle&, const BasicCssStyle& inheritedText,
+      const BasicCssStyle& parent, const css::Node&, std::optional<std::string> value);
 
     struct CssSelector {
         std::string selector, pseudo;

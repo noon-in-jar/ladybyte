@@ -167,3 +167,55 @@ TEST_CASE("Timing functions consume owned CSS declaration values") {
     CHECK(result.error().range.begin.offset == 2);
   }
 }
+
+TEST_CASE("Custom properties compute before inheritance and follow declaration priority") {
+  auto parsed = parse(R"(* {
+    --Tone: blue; --tone: red !important; --tone: green;
+    --pair: var(--tone) var(--Tone); --empty: ; --alias: var(--Tone);
+    --escaped\2d name: 2px;
+  })");
+  REQUIRE(parsed);
+  CustomPropertyCascade root;
+  for (auto& d : parsed->rules[0].children) CHECK(root.add(d));
+  auto values = root.compute();
+  CHECK(substituteVars("VAR(--tone)", values) == "red");
+  CHECK(substituteVars("var(--Tone)", values) == "blue");
+  CHECK(substituteVars("var(--empty, fallback)", values) == "");
+  CHECK(substituteVars("var(--escaped-name)", values) == "2px");
+  CHECK(substituteVars("var(--missing, var(--Tone))", values) == "blue");
+  CHECK(substituteVars("var(--missing, 1, 2)", values) == "1, 2");
+  CHECK(substituteVars("var(--missing,)", values) == "");
+  CHECK(substituteVars("var(--missing)", values) == std::nullopt);
+  CHECK(substituteVars("'var(--tone)'", values) == "'var(--tone)'");
+  CHECK_FALSE(hasVar("'var(--tone)' /* var(--tone) */"));
+  CHECK(hasVar("calc(VaR(--tone) + 2px)"));
+  CHECK(substituteVars("var(--missing, 1)px", values) != "1px");
+  auto child = parse("* {--Tone: white; --tone: inherit; --unset: initial; --escaped-name: unset}");
+  REQUIRE(child);
+  CustomPropertyCascade local;
+  for (auto& d : child->rules[0].children) CHECK(local.add(d));
+  auto inherited = local.compute(values);
+  CHECK(substituteVars("var(--Tone)", inherited) == "white");
+  CHECK(substituteVars("var(--alias)", inherited) == "blue"); // Not re-evaluated in the child.
+  CHECK(substituteVars("var(--tone)", inherited) == "red");
+  CHECK(substituteVars("var(--unset, black)", inherited) == "black");
+  CHECK(substituteVars("var(--escaped-name)", inherited) == "2px");
+}
+
+TEST_CASE("Custom property dependency cycles include unused fallback references") {
+  auto parsed = parse(R"(* {
+    --valid: 4px; --self: var(--valid, var(--self));
+    --a: var(--b, blue); --b: var(--a, green);
+    --dependent: var(--a, red); --invalid: var(--absent);
+  })");
+  REQUIRE(parsed);
+  CustomPropertyCascade cascade;
+  for (auto& d : parsed->rules[0].children) CHECK(cascade.add(d));
+  auto values = cascade.compute();
+  for (auto name : {"--self","--a","--b","--invalid"}) CHECK_FALSE(values.at(name));
+  CHECK(values.at("--dependent") == "red");
+  CHECK(substituteVars("var(--self, var(--valid, 1px))", values) == "4px");
+  CHECK_FALSE(substituteVars("var(not-custom, red)", values));
+  CHECK_FALSE(validVarSyntax("var(--valid,var(not-custom))"));
+  CHECK_FALSE(substituteVars("var(--valid,var(not-custom))",values));
+}

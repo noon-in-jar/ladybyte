@@ -18,7 +18,8 @@ namespace ladybyte::ui {
         auto r = popup_.bounds();
         c.save();
         c.clipRect(r);
-        c.drawRect(r, {context_->theme().button.background});
+        const auto& theme = context_->theme();
+        c.drawRect(r, {theme.palette ? theme.palette->surfaceContainer : theme.button.background});
         drawGrid(c);
         c.restore();
       };

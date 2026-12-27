@@ -6,6 +6,8 @@
 #include <ladybyte/ui/toggle_model.h>
 #include <ladybyte/ui/selection_model.h>
 #include <ladybyte/ui/viewport.h>
+#include <ladybyte/ui/document.h>
+#include <ladybyte/ui/theme.h>
 
 #include <optional>
 
@@ -15,6 +17,7 @@ namespace ladybyte::ui {
   class Slider;
   class Panel;
   namespace portable_detail {
+    void applyDocumentHead(Context*);
     int mountDeclarativeWidget(Element&);
     void placeDeclarativeWidget(Element&, Panel*, std::size_t);
     void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
@@ -33,6 +36,7 @@ namespace ladybyte::ui {
       void setText(std::string) override;
       void setClasses(std::vector<std::string>) override;
       void setBox(Box) override;
+      void setDirection(std::optional<Direction>) override;
       void setCss(std::string_view) override;
       void setVisible(bool) override;
       void setEnabled(bool) override;
@@ -204,7 +208,7 @@ namespace ladybyte::ui {
       void receiveValue(int event, double candidate);
   };
 
-  class Separator final : public Element {
+  class Separator : public Element {
     public:
       explicit Separator(Orientation axis = Orientation::Horizontal)
         : Element(Type::Separator), orientation_(axis) {}
@@ -266,7 +270,19 @@ namespace ladybyte::ui {
       ~Context();
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
+      /// Default inherited direction. Explicit widget direction and CSS may override it.
+      void setDirection(Direction);
+      Direction direction() const { return direction_; }
+
       void setRoot(std::unique_ptr<Element>);
+      void setHead(document::Head);
+      const document::Head& head() const { return head_; }
+      std::function<void(const std::optional<std::string>&)> onDocumentTitle;
+      void setTheme(std::shared_ptr<const Theme>);
+      template <class T> requires std::derived_from<std::remove_cvref_t<T>, Theme>
+      void setTheme(T&& theme) { setTheme(std::make_shared<std::remove_cvref_t<T>>(std::forward<T>(theme))); }
+      void resetTheme() { setTheme(std::shared_ptr<const Theme>{}); }
+      const std::shared_ptr<const Theme>& activeTheme() const { return activeTheme_; }
       /// The portable adapters have one host viewport; all reads are reactive.
       ViewportMetrics viewportMetrics() const;
       Size viewport() const { return viewportMetrics().contentSize(); }
@@ -275,7 +291,11 @@ namespace ladybyte::ui {
       void update();
 
     private:
+      friend void portable_detail::applyDocumentHead(Context*);
       void checkMutation() const;
+      document::Head head_;
+      Direction direction_ = Direction::LeftToRight;
       std::unique_ptr<Element> root_;
+      std::shared_ptr<const Theme> activeTheme_;
   };
 }  // namespace ladybyte::ui

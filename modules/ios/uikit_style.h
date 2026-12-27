@@ -10,6 +10,8 @@ namespace ladybyte::ui::ios_detail {
       UIColor* background;
       UIColor* textColor = nil;
       UIColor* track = nil;
+      UIColor* inactiveTrack = nil;
+      UIColor* thumb = nil;
       UIFont* font = nil;
       UIButtonConfiguration* button = nil;
       UITextBorderStyle fieldBorder = UITextBorderStyleNone;

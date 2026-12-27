@@ -113,10 +113,12 @@ namespace ladybyte::ui {
 
   void TextInput::arrange(Rect bounds) {
     Element::arrange(bounds);
+    auto view = content();
+    layout_ = layout_.aligned(std::max(0.f, view.width - 1));
+    hint_ = hint_.aligned(view.width);
     if (!std::exchange(reveal_, false) || !isFocused()) {
       return;
     }
-    auto view = content();
     auto r = layout_.cursor(shownCaret());
     scroll_.x =
       std::clamp(std::min(r.x, std::max(scroll_.x, r.x + r.width - view.width)), 0.f, limit_.x);
@@ -140,7 +142,8 @@ namespace ladybyte::ui {
         r.y += r.height - 1;
         r.height = 1;
       }
-      canvas.drawRect(r, {composing ? s.foreground : Color{135, 181, 255, 140}});
+      canvas.drawRect(r, {composing ? s.foreground : s.widgetTheme
+        ? s.widgetTheme->selection : Color{135, 181, 255, 140}});
     }
     canvas.drawText(hint_, {}, s.placeholder);
     canvas.drawText(layout_, {}, s.foreground);

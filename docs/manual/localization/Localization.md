@@ -61,7 +61,22 @@ path and commit changes on the owner thread.
 `configure` batches language, optional formatting locale, zone and optional
 direction. `setLocale` changes the language and preserves overrides.
 `preferences().formatLocale()` defaults to the language. Read the zone and
-direction explicitly. Subscribe to `events` on the owner thread and keep
+direction via `preferences().rtl()`. To automatically update a UI Context
+when translation preferences change, include
+`<ladybyte/ui/declarative/localization.h>` and retain this connection:
+
+```cpp
+auto direction = ui::declarative::bindDirection(context, translator);
+```
+
+The binding applies the initial preference, listens for TextDirectionChanged
+and updates the same mounted tree. A manually selected language-specific
+`Preferences::rightToLeft` overrides locale detection. Declare the connection
+after both objects (or disconnect it before either is destroyed). Perform
+all updates on their owning UI thread. The UI direction API is also available
+without the optional localization module.
+
+Subscribe to `events` on the owner thread and keep
 the core EventConnection alive. `Changed` covers LocaleChanged and
 CatalogChanged, including CatalogLoaded and CatalogUnloaded. Separate
 events cover language, calendar, numbering system, time zone and direction.

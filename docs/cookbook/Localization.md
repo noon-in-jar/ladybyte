@@ -70,9 +70,18 @@ t->configure({fa, fa.with("nu", "latn").with("hc", "h23"), "Asia/Tehran", true})
 
 Read through `get()` inside the binding so LBX tracks the dependency.
 Run the normal UI update on the owner thread. The text setter handles
-measurement invalidation. The direction preference is available through
-`preferences().rtl()`. Explicitly arrange RTL controls where needed.
-There is no automatic layout mirroring.
+measurement invalidation. The direction preference is available through `preferences().rtl()`. Bind the
+Context once, retaining the returned connection for the lifetime of the
+mounted UI and translator:
+
+```cpp
+auto direction = ui::declarative::bindDirection(context, *t);
+```
+
+Now switching locale (or setting the explicit direction preference) updates
+horizontal layout and inherited direction without changing widget identity.
+Keep the connection alive and destroy it before the Context or Translator.
+See [reading direction](../manual/ui/Context.md#reading-direction) for limits.
 
 ## Change calendar in a date picker model
 

@@ -218,8 +218,8 @@ TEST_CASE("Lazy custom URLs use the consuming sheet and refresh without re-parsi
   auto write = [&](std::string key, std::string_view value) {
     manager.vfs.write("app://" + key, std::as_bytes(std::span(value)));
   };
-  write("main.css", "@import 'sub/child.css'; :root{--logo:url(../image.png);}");
-  write("sub/child.css", "label{background-image:var(--logo);}");
+  write("main.css", "@import 'sub/child.css'; :root{--logo:url(../image.png); --ink: red;}");
+  write("sub/child.css", "label{background-image:var(--missing,var(--logo)); color:var(--ink);}");
   write("image.png", "bad png");
   auto sheet = manager.load<assets::Stylesheet>("app://main.css");
   ui::Context context;
@@ -231,6 +231,7 @@ TEST_CASE("Lazy custom URLs use the consuming sheet and refresh without re-parsi
     return manager.state("app://image.png", typeid(graphics::ImageData));
   };
   CHECK(state() == ResourceState::Unloaded);
+  CHECK(label.style().foreground == (graphics::Color{255,0,0}));
   CHECK_FALSE(label.style().backgroundImage);
   CHECK(state() == ResourceState::Failed);
   write("image.png", "new bytes");

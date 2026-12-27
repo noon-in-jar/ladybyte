@@ -907,6 +907,12 @@ namespace ladybyte::ui::declarative {
           std::string{});
       }
 
+      /// Set a presentation direction; nullopt restores inheritance.
+      Builder&& direction(std::optional<Direction> value) && {
+        return std::move(*this).template property<&ui::Element::setDirection>(value,
+          std::optional<Direction>{});
+      }
+
       /// Set inline declarations.
       Builder&& css(std::string_view value) && {
         return std::move(*this).template property<&ui::Element::setCss>(std::string(value),
@@ -1137,6 +1143,109 @@ namespace ladybyte::ui::declarative {
   inline auto Panel(auto&&... children) {
     return Element<ui::Panel>(std::forward<decltype(children)>(children)...);
   }
+
+  // LBX text literals are accepted as label children until rich inline
+  // text flow is implemented. No raw HTML is interpreted by native widgets.
+  inline auto semanticChild(auto&& child) {
+    if constexpr (std::convertible_to<decltype(child), std::string_view>)
+      return Element<ui::Label>().text(std::string_view(child));
+    else
+      return std::forward<decltype(child)>(child);
+  }
+
+  inline auto Div(auto&&... children) {
+    return Element<ui::Div>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Span(auto&&... children) {
+    return Element<ui::Span>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Address(auto&&... children) {
+    return Element<ui::Address>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Article(auto&&... children) {
+    return Element<ui::Article>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Aside(auto&&... children) {
+    return Element<ui::Aside>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Footer(auto&&... children) {
+    return Element<ui::Footer>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Header(auto&&... children) {
+    return Element<ui::Header>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Hgroup(auto&&... children) {
+    return Element<ui::Hgroup>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Main(auto&&... children) {
+    return Element<ui::Main>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Nav(auto&&... children) {
+    return Element<ui::Nav>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Section(auto&&... children) {
+    return Element<ui::Section>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Search(auto&&... children) {
+    return Element<ui::Search>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Figure(auto&&... children) {
+    return Element<ui::Figure>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Figcaption(auto&&... children) {
+    return Element<ui::Figcaption>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Window(auto&&... children) {
+    return Element<ui::Window>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Body(auto&&... children) {
+    return Element<ui::Body>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto H1() { return Element<ui::H1>(); }
+  inline auto H1(std::string_view text) { return H1().text(text); }
+
+  inline auto H2() { return Element<ui::H2>(); }
+  inline auto H2(std::string_view text) { return H2().text(text); }
+
+  inline auto H3() { return Element<ui::H3>(); }
+  inline auto H3(std::string_view text) { return H3().text(text); }
+
+  inline auto H4() { return Element<ui::H4>(); }
+  inline auto H4(std::string_view text) { return H4().text(text); }
+
+  inline auto H5() { return Element<ui::H5>(); }
+  inline auto H5(std::string_view text) { return H5().text(text); }
+
+  inline auto H6() { return Element<ui::H6>(); }
+  inline auto H6(std::string_view text) { return H6().text(text); }
+
+  inline auto P() { return Element<ui::P>(); }
+  inline auto P(std::string_view text) { return P().text(text); }
+
+  inline auto Pre() { return Element<ui::Pre>(); }
+  inline auto Pre(std::string_view text) { return Pre().text(text); }
+
+  inline auto Blockquote() { return Element<ui::Blockquote>(); }
+  inline auto Blockquote(std::string_view text) { return Blockquote().text(text); }
+
+  inline auto Br() { return Element<ui::Br>(); }
+  inline auto Hr() { return Element<ui::Hr>(); }
 
   /// Describe a horizontal toolbar.
   inline auto Toolbar(auto&&... children) {

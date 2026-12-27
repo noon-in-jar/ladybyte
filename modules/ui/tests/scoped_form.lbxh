@@ -1,0 +1,34 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+struct ScopedChild {
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Button id="scoped_custom">Other component</Button>;
+  }
+};
+struct ScopedForm {
+  ladybyte::ui::declarative::State<bool> alternate{false};
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Panel id="scoped_root">
+      <Panel id="scoped_player" class="player" key="player">
+        <Style>Button { border-radius: 7px; }</Style>
+        <Style>
+          /* ordinary CSS */
+          .player { padding: 16px; }
+          Button { border-radius: 8px; }
+        </Style>
+        <Button id="scoped_action">Play</Button>
+        <Panel id="scoped_inner">
+          <Style>Button { border-radius: 3px; }</Style>
+          <Button id="scoped_internal">Inside</Button>
+        </Panel>
+        <Component<ScopedChild>/>
+        {alternate.get() ? <Button id="scoped_conditional" key="state"><Style>Button { padding: 23px; }</Style>Active</Button>
+          : <Button id="scoped_conditional" key="state">Idle</Button>}
+      </Panel>
+      <Button id="scoped_peer">Peer</Button>
+    </Panel>;
+  }
+};

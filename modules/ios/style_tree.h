@@ -1,10 +1,14 @@
 #pragma once
 #include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/ui/document.h>
+#include <ladybyte/css/ast.h>
+#include <ladybyte/ui/theme_tokens.h>
 
 #include <functional>
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
 
 namespace ladybyte::ui::ios_detail {
   using detail::BasicCssStyle;
@@ -33,6 +37,8 @@ namespace ladybyte::ui::ios_detail {
       using Warning = std::function<void(const std::string&)>;
       StyleTree(Loader, Warning, const std::vector<std::string>& manifest);
       void reset();
+      bool direction(int handle, std::optional<Direction>);
+      void setThemeTokens(std::optional<ThemeTokens> tokens) { themeTokens_ = std::move(tokens); }
       void add(int handle, Type);
       void remove(int handle);
       bool place(int handle, int parent);
@@ -42,34 +48,44 @@ namespace ladybyte::ui::ios_detail {
       bool inlineStyle(int handle, std::string_view);
       bool boundary(int handle, bool);
       bool scoped(int handle, const std::string&);
+      bool scopedInline(int handle, const std::string&);
       bool global(const std::string&);
-      BasicCssStyle resolve(int handle) const;
+      void setDocumentStyles(const std::vector<document::StyleSheet>&);
+      BasicCssStyle resolve(int handle, State state = {}) const;
       void warn(std::string);
     private:
+      struct Declarations {
+          std::vector<css::Node> raw;
+          BasicCssStyle simple;
+          bool dynamic{};
+      };
       struct Rule {
           detail::CssSelector selector;
-          BasicCssStyle style;
+          Declarations declarations;
       };
       using Sheet = std::vector<Rule>;
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {
           Type type;
+          std::optional<Direction> direction;
           int parent{};
           std::string id, declarations;
           std::vector<std::string> classes;
-          BasicCssStyle local;
+          Declarations local;
           bool boundary{};
           Sheets scopes;
       };
-      BasicCssStyle declarations(const css::Node&);
-      BasicCssStyle parseInline(std::string_view);
+      Declarations declarations(const css::Node&);
+      Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);
       bool append(Sheets&, const std::string&);
       Loader loader_;
       Warning warning_;
       std::set<std::string> warnings_, loading_;
       std::map<std::string, std::shared_ptr<const Sheet>> cache_;
-      Sheets manifest_, globals_;
+      Sheets manifest_, globals_, documentStyles_;
       std::map<int, Node> nodes_;
+      Direction direction_ = Direction::LeftToRight;
+      std::optional<ThemeTokens> themeTokens_;
   };
 }

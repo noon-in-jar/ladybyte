@@ -18,6 +18,7 @@ namespace ladybyte::css {
 namespace ladybyte::ui {
   namespace detail {
     struct Sheet;
+    struct InlineCss;
   }  // namespace detail
   class Context;
   class Portal;
@@ -78,6 +79,7 @@ namespace ladybyte::ui {
       /// Whether this element or a descendant has focus.
       bool focusWithin() const;
       /// Replace inline declarations. Unsupported CSS throws std::invalid_argument.
+      void setDirection(std::optional<Direction>) override;
       void setCss(std::string_view declarations) override;
       /// Set inline declarations with an explicit virtual document URI.
       void setCssFrom(std::string_view declarations, std::string baseUri);
@@ -222,11 +224,10 @@ namespace ladybyte::ui {
       bool autoFocus_{}, pendingAuto_{};
       bool deliver(const Input&);
       std::unique_ptr<std::array<std::string, 6>> neighbors_;
-      detail::CssStyle css_;
+      std::shared_ptr<const detail::InlineCss> inlineCss_;
+      void applyInlineCss(Style&) const;
       mutable std::shared_ptr<detail::Transitions> transitions_;
       void animate(Style&) const;
-      std::map<std::string,std::string> variables_;
-      std::shared_ptr<css::Node> inlineImage_;
       mutable graphics::ImageResource image_;
       mutable std::string imageBase_, imageValue_;
       mutable size_t imageRevision_{};

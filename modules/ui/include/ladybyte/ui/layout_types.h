@@ -15,6 +15,9 @@ namespace ladybyte::ui {
   /// Default toolbar spacing in logical units.
   inline constexpr float toolbarSpacing = 6;
 
+  /// Inline direction, independent of the vertical block axis.
+  enum class Direction { LeftToRight, RightToLeft };
+
   /// Placement along the cross axis.
   enum class Align {
     Start,

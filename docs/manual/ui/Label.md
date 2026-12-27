@@ -32,3 +32,12 @@ Text and font changes invalidate layout. Without an override the theme supplies 
 AppKit implements a native wrapping NSTextField label with shared reactive text, visibility and supported CSS typography. Apple runtime validation is pending.
 
 [API Reference · ui::Label](api:ui::Label)
+
+
+## Automatic writing direction
+
+By default text direction follows the first strong directional character in
+each paragraph, independent of the application's layout locale. An explicit
+widget direction or author CSS overrides automatic direction. See
+[reading direction](Context.md#reading-direction) for platform behavior,
+neutral text and limitations.

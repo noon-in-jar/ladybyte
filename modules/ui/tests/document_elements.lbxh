@@ -1,0 +1,17 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+struct DocumentElements {
+  ladybyte::ui::declarative::State<std::string> title{"One"};
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Window id="window_root"><Body id="document_body">
+      <H1 id="document_heading" bind:text={title}/>
+      <H2>Second</H2><H3>Third</H3><H4>Fourth</H4><H5>Fifth</H5><H6>Sixth</H6>
+      <P id="document_paragraph">Plain text</P>
+      <Pre id="document_pre" text={"  line\n  two"}/>
+      <Blockquote>Quotation</Blockquote>
+      <Br id="document_break"/><Hr id="document_rule"/>
+    </Body></Window>;
+  }
+};

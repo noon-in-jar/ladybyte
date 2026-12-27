@@ -39,6 +39,33 @@ namespace ladybyte::ui::declarative {
             if (!spec.kind) throw std::invalid_argument("Missing widget type");
             switch (*spec.kind) {
               case Type::Panel: widget = std::make_unique<ui::Panel>(); break;
+              case Type::Div: widget = std::make_unique<ui::Div>(); break;
+              case Type::Span: widget = std::make_unique<ui::Span>(); break;
+              case Type::Address: widget = std::make_unique<ui::Address>(); break;
+              case Type::Article: widget = std::make_unique<ui::Article>(); break;
+              case Type::Aside: widget = std::make_unique<ui::Aside>(); break;
+              case Type::Footer: widget = std::make_unique<ui::Footer>(); break;
+              case Type::Header: widget = std::make_unique<ui::Header>(); break;
+              case Type::Hgroup: widget = std::make_unique<ui::Hgroup>(); break;
+              case Type::Main: widget = std::make_unique<ui::Main>(); break;
+              case Type::Nav: widget = std::make_unique<ui::Nav>(); break;
+              case Type::Section: widget = std::make_unique<ui::Section>(); break;
+              case Type::Search: widget = std::make_unique<ui::Search>(); break;
+              case Type::Figure: widget = std::make_unique<ui::Figure>(); break;
+              case Type::Figcaption: widget = std::make_unique<ui::Figcaption>(); break;
+              case Type::Window: widget = std::make_unique<ui::Window>(); break;
+              case Type::Body: widget = std::make_unique<ui::Body>(); break;
+              case Type::H1: widget = std::make_unique<ui::H1>(); break;
+              case Type::H2: widget = std::make_unique<ui::H2>(); break;
+              case Type::H3: widget = std::make_unique<ui::H3>(); break;
+              case Type::H4: widget = std::make_unique<ui::H4>(); break;
+              case Type::H5: widget = std::make_unique<ui::H5>(); break;
+              case Type::H6: widget = std::make_unique<ui::H6>(); break;
+              case Type::P: widget = std::make_unique<ui::P>(); break;
+              case Type::Pre: widget = std::make_unique<ui::Pre>(); break;
+              case Type::Blockquote: widget = std::make_unique<ui::Blockquote>(); break;
+              case Type::Br: widget = std::make_unique<ui::Br>(); break;
+              case Type::Hr: widget = std::make_unique<ui::Hr>(); break;
               case Type::Label: widget = std::make_unique<ui::Label>(); break;
               case Type::Button: widget = std::make_unique<ui::Button>(""); break;
               case Type::CheckBox: widget = std::make_unique<ui::CheckBox>(); break;
@@ -209,7 +236,11 @@ namespace ladybyte::ui::declarative {
             }
             if (d.scoped && !d.scoped->empty()) {
               for (auto& uri : *d.scoped) {
-                apply(id, "scope", uri);
+                if (document::isInlineStyleSource(uri)) {
+                  auto css = document::inlineStyleText(uri);
+                  document::validateRuntimeStyle(css);
+                  apply(id, "scopeInline", std::string(css));
+                } else apply(id, "scope", uri);
               }
               apply(id, "finishScope");
             }
@@ -229,6 +260,7 @@ namespace ladybyte::ui::declarative {
             rest.remove_prefix(end);
           }
           widget->setClasses(std::move(classes));
+          widget->setDirection(d.presentationDirection);
           if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
             widget->setCss(d.declarations);
             widget->setBox(d.layout);
@@ -339,7 +371,8 @@ namespace ladybyte::ui::declarative {
 
   static bool hasRoot() { return bool(root); }
 
-  static void mountRoot(ui::Context* context, Description value) {
+
+  static void mountRoot(ui::Context* context, Description value, const Theme* theme) {
     if (portable_detail::hasImperativeRoot()) throw std::logic_error("The portable backend already has an imperative root");
     if (root && owner != context) throw std::logic_error("A different Context owns the UI root");
     guarded([&] {
@@ -347,14 +380,22 @@ namespace ladybyte::ui::declarative {
       owner = context;
       apply(0, "reset");
       apply(0, "start");
+      portable_detail::applyDocumentHead(context);
+      apply(0, "direction", context && context->direction() == Direction::RightToLeft ? "rtl" : "ltr");
+      portable_detail::projectTheme(theme);
       root = std::make_unique<Node>(std::move(value), nullptr);
       root->refresh(true);
       flush();
     });
   }
 
-  void setContent(Description value) { mountRoot(nullptr, std::move(value)); }
-  void setContent(ui::Context& context, Description value) { mountRoot(&context, std::move(value)); }
+  void setContent(Description value) { mountRoot(nullptr, std::move(value), {}); }
+  void setContent(Description value, std::shared_ptr<const Theme> theme) {
+    mountRoot(nullptr, std::move(value), theme.get());
+  }
+  void setContent(ui::Context& context, Description value) {
+    mountRoot(&context, std::move(value), context.activeTheme().get());
+  }
 
   void unmount() {
     if (portable_detail::hasImperativeRoot()) throw std::logic_error("The portable backend has an imperative root");
@@ -382,6 +423,8 @@ namespace ladybyte::ui::declarative {
     try { apply(0, "reset"); } catch (...) {}
   }
 
+  static bool ownsRoot(ui::Context* context) { return root && owner == context; }
+
   static void updateOwner(ui::Context* context) {
     if (owner == context) update();
   }
@@ -399,6 +442,7 @@ namespace ladybyte::ui::declarative {
 
 namespace ladybyte::ui::portable_detail {
   bool hasDeclarativeRoot() { return declarative::hasRoot(); }
+  bool ownsDeclarativeRoot(Context* context) { return declarative::ownsRoot(context); }
   void clearDeclarativeContext(Context* context) noexcept { declarative::clearContext(context); }
   void updateContext(Context* context) { declarative::updateOwner(context); }
   void clear() { declarative::clearRoot(); }

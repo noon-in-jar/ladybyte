@@ -94,6 +94,8 @@ namespace {
   NSColor* _placeholderColor;
   NSRange _snapshot, _pending;
   BOOL _enabled, _readOnly, _password, _acceptTab, _acceptEnter, _projecting, _composing;
+  NSInteger _direction;
+  BOOL _directionPending;
   void (^_action)(int);
   id _selectionObserver;
 }
@@ -103,6 +105,7 @@ namespace {
     return nil;
   }
   _action = [action copy];
+  _direction = -1;
   _committed = @"";
   _placeholder = @"";
   _enabled = YES;
@@ -231,6 +234,30 @@ namespace {
   }
 }
 
+- (void)setTextDirection:(NSInteger)direction {
+  if (_direction == direction) return;
+  _direction = direction;
+  _directionPending = YES;
+  [self updateTextDirection];
+}
+
+- (void)updateTextDirection {
+  NSTextView* editor = [self editingView];
+  if (!_directionPending || editor.hasMarkedText) return;
+  _directionPending = NO;
+  const auto alignment = _direction < 0 ? NSTextAlignmentNatural
+    : _direction == 1 ? NSTextAlignmentRight : NSTextAlignmentLeft;
+  const auto writing = _direction < 0 ? NSWritingDirectionNatural
+    : _direction == 1 ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+  BOOL wasProjecting = _projecting;
+  _projecting = YES;
+  _field.alignment = alignment;
+  _field.baseWritingDirection = writing;
+  editor.alignment = alignment;
+  if (editor) [editor setBaseWritingDirection:writing range:NSMakeRange(0,editor.string.length)];
+  _projecting = wasProjecting;
+}
+
 - (void)write:(NSString*)value selection:(NSRange)range {
   _projecting = YES;
   _composing = NO;
@@ -248,6 +275,8 @@ namespace {
     _area.string = value;
   }
   _committed = value;
+  if (_direction >= 0) _directionPending = YES;
+  [self updateTextDirection];
   [self selectRange:range];
   _snapshot = [self selection];
   _projecting = NO;
@@ -275,6 +304,8 @@ namespace {
   _field.delegate = self;
   [_view addSubview:_field];
   [self styleFont:_font color:_color placeholderColor:_placeholderColor];
+  _directionPending = YES;
+  [self updateTextDirection];
   if (focused && _enabled) {
     [_field.window makeFirstResponder:_field];
     [self selectRange:range];
@@ -332,6 +363,7 @@ namespace {
     return;
   }
   _composing = NO;
+  [self updateTextDirection];
   [_area setNeedsDisplay:YES];
   if (![self canEdit]) {
     [self write:_committed selection:_snapshot];
@@ -357,6 +389,8 @@ namespace {
 }
 
 - (void)controlTextDidBeginEditing:(NSNotification*)note {
+  _directionPending = YES;
+  [self updateTextDirection];
   if (_pending.location != NSNotFound) {
     auto range = _pending;
     _pending = NSMakeRange(NSNotFound, 0);

@@ -56,9 +56,20 @@ namespace ladybyte::ui::ios_detail {
       button = [control.configuration copy];
       textColor = [control titleColorForState:UIControlStateNormal];
       font = control.titleLabel.font;
-    } else if ([view isKindOfClass:UISlider.class]) track = ((UISlider*)view).minimumTrackTintColor;
-    else if ([view isKindOfClass:UIProgressView.class]) track = ((UIProgressView*)view).progressTintColor;
-    else if ([view isKindOfClass:UISwitch.class]) track = ((UISwitch*)view).onTintColor;
+    } else if ([view isKindOfClass:UISlider.class]) {
+      auto* slider = (UISlider*)view;
+      track = slider.minimumTrackTintColor;
+      inactiveTrack = slider.maximumTrackTintColor;
+      thumb = slider.thumbTintColor;
+    } else if ([view isKindOfClass:UIProgressView.class]) {
+      auto* progress = (UIProgressView*)view;
+      track = progress.progressTintColor;
+      inactiveTrack = progress.trackTintColor;
+    } else if ([view isKindOfClass:UISwitch.class]) {
+      auto* control = (UISwitch*)view;
+      track = control.onTintColor;
+      thumb = control.thumbTintColor;
+    }
   }
 
   void StyleTarget::apply(const BasicCssStyle& style, bool customFrame, bool suppressBackground, StyleTree& tree) {
@@ -100,7 +111,15 @@ namespace ladybyte::ui::ios_detail {
         // Preserve the latest label and image, which the widget owns.
         UIButtonConfiguration* current = control.configuration;
         current.baseForegroundColor = foreground ?: button.baseForegroundColor;
-        current.contentInsets = root && style.padding ? NSDirectionalEdgeInsetsZero : button.contentInsets;
+        auto insets = button.contentInsets;
+        if (root && style.padding) {
+          const bool rtl=style.direction==Direction::RightToLeft;
+          if (style.paddingSet[rtl?2:0]) insets.leading=0;
+          if (style.paddingSet[1]) insets.top=0;
+          if (style.paddingSet[rtl?0:2]) insets.trailing=0;
+          if (style.paddingSet[3]) insets.bottom=0;
+        }
+        current.contentInsets=insets;
         const bool authoredSurface = root && (customFrame || suppressBackground);
         // Clear both configuration layers when painting our own CSS surface.
         // A nil background color means UIKit may resolve the control tint.
@@ -118,9 +137,22 @@ namespace ladybyte::ui::ios_detail {
         control.titleLabel.font = nextFont;
         [control setTitleColor:foreground ?: textColor forState:UIControlStateNormal];
       }
-    } else if ([view isKindOfClass:UISlider.class]) ((UISlider*)view).minimumTrackTintColor = foreground ?: track;
-    else if ([view isKindOfClass:UIProgressView.class]) ((UIProgressView*)view).progressTintColor = foreground ?: track;
-    else if ([view isKindOfClass:UISwitch.class]) ((UISwitch*)view).onTintColor = foreground ?: track;
+    } else if ([view isKindOfClass:UISlider.class]) {
+      auto* slider = (UISlider*)view;
+      slider.minimumTrackTintColor = foreground ?: track;
+      slider.maximumTrackTintColor = style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
+      slider.thumbTintColor = style.themeIndicator ? foreground : thumb;
+    } else if ([view isKindOfClass:UIProgressView.class]) {
+      auto* progress = (UIProgressView*)view;
+      progress.progressTintColor = foreground ?: track;
+      progress.trackTintColor = style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
+    } else if ([view isKindOfClass:UISwitch.class]) {
+      auto* control = (UISwitch*)view;
+      // The theme indicator follows checked and disabled state; text keeps
+      // its independent authored foreground.
+      control.onTintColor = style.themeIndicator ? uiColor(*style.themeIndicator) : foreground ?: track;
+      control.thumbTintColor = style.themeOnIndicator ? uiColor(*style.themeOnIndicator) : thumb;
+    }
   }
 
   void paintSurface(UIView* surface, const std::optional<Color>& background, const UniformBorder& border) {

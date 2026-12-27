@@ -14,8 +14,19 @@ namespace ladybyte::ui::portable_detail {
   // Only the platform adapter implements native projection and input queries.
   bool interactive(int id);
   bool hasDeclarativeRoot();
+  bool ownsDeclarativeRoot(Context*);
+  void applyDocumentHead(Context*);
   void clearDeclarativeContext(Context*) noexcept;
   void updateContext(Context*);
+  bool ownsDeclarativeRoot(Context*);
+  // Every adapter accepts renderer-neutral tokens, not a catalog of themes.
+  bool systemDark();
+  void applyTheme(std::optional<ThemeTokens>);
+  inline void projectTheme(const ThemeDefinition* theme) {
+    auto tokens = theme ? theme->tokens(systemDark()) : std::nullopt;
+    if (tokens) validateThemeTokens(*tokens);
+    applyTheme(std::move(tokens));
+  }
   void clear();
   bool publishViewport(ViewportMetrics);
 #ifdef LB_UI_WEB
