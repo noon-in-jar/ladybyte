@@ -1,5 +1,7 @@
 # Semantic lists
 
+API reference: [SemanticContainer](api:ui::SemanticContainer) and [VirtualListWindow](api:ui::VirtualListWindow).
+
 `Ul`, `Ol`, `Li`, `ListMenu`, `Dl`, `Dt`, and `Dd` are shared
 semantic containers. They retain their type and children in native code.
 The Web backend projects them into real `ul`, `ol`, `li`, `menu`, `dl`,

@@ -1234,6 +1234,10 @@ TEST_CASE("Inline anchors validate targets, preserve logical ranges and activate
   click(point(fragments.back()));
   REQUIRE(activated.size() == n + 1);
   CHECK(activated.back() == "/long");
+  CHECK_FALSE(paragraph.focusVisible());
+  REQUIRE(c.focusManager().focusNext());
+  CHECK(paragraph.isFocused());
+  CHECK(paragraph.focusVisible()); // pointer-to-keyboard traversal reveals the next inline link
   auto rtl = layout.selection(links[1].start,links[1].end);
   std::erase_if(rtl, [](auto rect){ return rect.empty(); });
   REQUIRE_FALSE(rtl.empty());

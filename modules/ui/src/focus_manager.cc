@@ -423,7 +423,12 @@ namespace ladybyte::ui {
   }
 
   bool FocusManager::traverse(bool reverse) {
-    if (current_ && current_->moveInlineLink(reverse)) return true;
+    if (current_ && current_->moveInlineLink(reverse)) {
+      // Internal link traversal changes the focus reason even when the
+      // retained paragraph itself remains the focus owner.
+      transfer(current_, FocusReason::Keyboard);
+      return true;
+    }
     auto* scope = boundary();
     auto list = candidates(scope);
     if (list.empty()) {
