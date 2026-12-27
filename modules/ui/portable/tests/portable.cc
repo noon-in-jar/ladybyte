@@ -1512,6 +1512,58 @@ namespace {
     CHECK(runs.back().style.scale==30.f/14.f);
   }
 
+  void cssStructuralSelectors() {
+    using namespace ladybyte;
+    using namespace detail;
+    SelectorNode node{.type=Type::Button,.structure={3,4,2,1,true}};
+    SelectorLookup lookup=[](SelectorKey key){return *static_cast<const SelectorNode*>(key);};
+    auto match=[&](std::string_view selector){return parseSelector(selector).matchingTreeRank(&node,lookup);};
+    for(auto selector: {"Button:nth-child(odd)","Button:nth-child(2n+1)","Button:nth-child(+n - 2)",
+        "Button:nth-child(-n + 3)","Button:nth-child(3)","Button:nth-last-child(even)",
+        "Button:nth-of-type(2)","Button:nth-last-of-type(1)","Button:last-of-type","Button:empty",
+        "Button:nth-child(n/**/+1)","Button:nth-child(+/**/n)","Button:nth-child(2\\6e-1)","Button:nth-child(\\6f dd)","Button:nth-child(2N - 1)","Button:nth-child(n - 2147483648)"})
+      CHECK(match(selector));
+    for(auto selector: {"Button:first-child","Button:last-child","Button:only-child","Button:only-of-type",
+        "Button:first-of-type","Button:nth-child(0)","Button:nth-child(-1)","Button:nth-child(-n+2)",
+        "Button:nth-last-child(odd)","Button:nth-of-type(3)","Button:nth-child(3n+1)"})
+      CHECK(!match(selector));
+    for(auto selector: {"Button:nth-child()","Button:nth-child(n + -1)","Button:nth-child(2 n)",
+        "Button:nth-child(2/**/n)","Button:nth-child(1.0)","Button:nth-child(1e2)","Button:nth-child(+-1)",
+        "Button:nth-child(n 1)","Button:nth-child(2147483648)","Button:nth-child(odd of .x)",
+        "Button:first-child()","Button:empty(1)","Button:nth-child(2n+1","Button:nth-child (2n+1)","Button:nth-child(+/**/2)","Button:nth-child(\\32 n)","Button:nth-child(n\\2b 1)"})
+      CHECK(throws([&]{parseSelector(selector);}));
+    CHECK(match("Button:nth-child(3),#absent")==Specificity({0,1,1}));
+    node.structure.empty=false;CHECK(!match("Button:empty"));
+
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel > Button:nth-of-type(2) {color:red;} Panel > :nth-child(2) {padding:8px;}"
+        "Panel > Button:last-child {margin:9px;} Label:empty {background:blue;}"
+        "Panel.empty-parent:empty + Label {color:green;} p > strong + span:nth-child(2) {color:#123456;}";
+    },{},{"app://structural.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1,0);
+    style.add(3,Type::Label);style.place(3,1,1);
+    style.add(4,Type::Button);style.place(4,1,2);
+    CHECK(style.resolve(4).foreground==(Color{255,0,0}));
+    CHECK(style.resolve(3).resolvedPadding().left==8);
+    CHECK(style.resolve(4).resolvedMargin().left==9);
+    CHECK(style.resolve(3).background==(Color{0,0,255}));
+    style.authoredText(3,true);CHECK(!style.resolve(3).background);
+    style.place(4,1,0);CHECK(style.resolve(2).foreground==(Color{255,0,0}));
+    CHECK(style.resolve(2).resolvedPadding().left==8);
+    style.remove(4);CHECK(!style.resolve(2).foreground);
+    style.add(5,Type::Panel);style.classes(5,"empty-parent");style.place(5,1,0);
+    style.add(6,Type::Label);style.place(6,1,1);
+    CHECK(style.resolve(6).foreground==(Color{0,128,0}));
+    style.add(7,Type::Label);style.place(7,5,0);
+    CHECK(!style.resolve(6).foreground);
+    style.remove(7);CHECK(style.resolve(6).foreground==(Color{0,128,0}));
+    style.add(8,Type::P);style.place(8,1,3);
+    auto rich=core::RichText::join(core::RichText::mark(core::InlineTag::Strong,core::RichText::text("A")),
+      " text ",core::RichText::mark(core::InlineTag::Span,core::RichText::text("B")));
+    auto runs=rich.runs(true,style.richResolver(8,{14.f,false,false},rich));
+    CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
+  }
+
   void cssCustomProperties() {
     using namespace ladybyte::ui::ios_detail;
     using namespace ladybyte::ui;
@@ -2098,6 +2150,7 @@ int main() try {
   cssSelectorLists();
   cssTreeSelectorMatching();
   cssTreeStyleProjection();
+  cssStructuralSelectors();
   cssCustomProperties();
   cssLogicalProperties();
   appkitCore();

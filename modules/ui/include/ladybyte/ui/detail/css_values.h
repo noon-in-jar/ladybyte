@@ -7,6 +7,7 @@ namespace ladybyte::css { struct Node; }
 
 #include <array>
 #include <functional>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -82,11 +83,53 @@ namespace ladybyte::ui {
     // classes do not equal an ID, and a selector list uses only its best
     // matching arm (not a more-specific arm that did not match).
     using Specificity = std::array<unsigned,3>;
+    struct NthPattern {
+        std::int32_t a{}, b{};
+        bool matches(size_t index) const;
+    };
+    enum class StructuralKind { Empty, First, Last, Only, FirstOfType, LastOfType, OnlyOfType,
+      Nth, NthLast, NthOfType, NthLastOfType };
+    struct StructuralTest {
+        StructuralKind kind;
+        NthPattern pattern{};
+    };
+    // These are one-based positions among authored element siblings.
+    // Zero denotes an implementation-owned node outside the logical tree.
+    struct StructuralPosition {
+        size_t first{}, last{}, firstOfType{}, lastOfType{};
+        bool empty{};
+    };
+    template<class Range,class IsTarget,class SameType>
+    StructuralPosition siblingPosition(const Range& siblings,IsTarget target,SameType sameType) {
+      StructuralPosition pos;
+      bool found=false;
+      for(const auto& item:siblings) {
+        if(target(item)) {
+          found=true;++pos.first;++pos.firstOfType;++pos.last;++pos.lastOfType;
+        } else if(!found) {
+          ++pos.first;if(sameType(item))++pos.firstOfType;
+        } else {
+          ++pos.last;if(sameType(item))++pos.lastOfType;
+        }
+      }
+      return found?pos:StructuralPosition{};
+    }
+    // Values, placeholder text, generated picker/stepper chrome and
+    // picture sources are not authored text children.
+    constexpr bool structuralText(Type type) {
+      return type==Type::Element||type==Type::Panel||type==Type::Toolbar||
+        type==Type::Label||type==Type::Button||type==Type::CheckBox||
+        type==Type::RadioButton||type==Type::Switch||type==Type::Summary||
+        isSemanticText(type)||(isSemanticContainer(type)&&type!=Type::Window&&type!=Type::Body)||
+        type==Type::Portal||type==Type::Popup||type==Type::Dialog;
+    }
     struct CompoundSelector {
         std::string typeName;
         std::optional<Type> type;
         bool inlineType{};
         std::vector<std::string> ids, classes, pseudos;
+        std::vector<StructuralTest> structural;
+        bool matchesStructure(const StructuralPosition&) const;
         Specificity rank{};
         bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes) const;
         bool matches(Type, std::string_view id, const std::vector<std::string>& classes,
@@ -110,6 +153,7 @@ namespace ladybyte::ui {
         SelectorKey parent{}, previousSibling{};
         bool root{};
         State state{};
+        StructuralPosition structure;
     };
     using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {
@@ -129,6 +173,8 @@ namespace ladybyte::ui {
         }
         bool hasStatePseudo() const;
         bool hasCombinators() const;
+        bool hasStructuralTests() const;
+        bool requiresTree() const { return hasCombinators() || hasStructuralTests(); }
         bool hasSiblingCombinators() const;
     };
     CssSelector parseSelector(std::string_view);

@@ -117,6 +117,27 @@ try {
   for(const id of [84,83,82,80]) adapter.apply(id,"remove","",0);
   root.classList.remove("outside");
   }
+  {
+    make(80,0);make(81,3,80,0);make(82,10,80,1);make(83,3,80,2);
+    make(84,2,80,3);make(85,0,80,4);make(86,2,80,5);
+    const group=root.firstElementChild, [first,toggle,second,label,empty,next]=group.children;
+    adapter.apply(85,"classes","empty-parent",0);
+    adapter.apply(80,"boundary","",1);
+    adapter.apply(80,"scopeInline",":scope > Button:nth-of-type(2) {color:red;} :scope > :nth-child(2) {padding:8px;} Label:empty {background:blue;} Panel.empty-parent:empty + Label {color:green;} Button:nth-last-of-type(1) {margin:9px;}",0);
+    adapter.apply(80,"finishScope","",0);
+    expect(getComputedStyle(second).color==="rgb(255, 0, 0)" && getComputedStyle(first).color!=="rgb(255, 0, 0)","logical Button type vs CheckBox");
+    expect(getComputedStyle(toggle).paddingLeft==="8px","nth-child uses authored order");
+    expect(getComputedStyle(second).marginLeft==="9px","nth-last-of-type");
+    expect(getComputedStyle(label).backgroundColor==="rgb(0, 0, 255)","empty label");
+    adapter.apply(84,"text"," ",0);expect(getComputedStyle(label).backgroundColor!=="rgb(0, 0, 255)","whitespace is text");
+    adapter.apply(84,"text","",0);expect(getComputedStyle(label).backgroundColor==="rgb(0, 0, 255)","empty restored");
+    expect(getComputedStyle(next).color==="rgb(0, 128, 0)","empty sibling");
+    make(87,2,85,0);expect(getComputedStyle(next).color!=="rgb(0, 128, 0)","empty ancestor invalidation");
+    adapter.apply(87,"remove","",0);expect(getComputedStyle(next).color==="rgb(0, 128, 0)","emptiness restored");
+    adapter.apply(83,"place","80",0);expect(getComputedStyle(first).color==="rgb(255, 0, 0)","type order after move");
+    adapter.apply(83,"remove","",0);expect(getComputedStyle(first).color!=="rgb(255, 0, 0)","type order after removal");
+    for(const id of [86,85,84,82,81,80]) adapter.apply(id,"remove","",0);
+  }
   // Explicit Window projects onto the one existing document root.
   const realHtml = document.documentElement, realBody = document.body;
   realHtml.lang = "en";

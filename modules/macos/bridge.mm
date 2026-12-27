@@ -934,6 +934,12 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    int structuralRefreshRoot(int parent) {
+      if(!styles->requiresStructuralRefresh())return parent;
+      auto found=views.find(parent);
+      return found!=views.end()&&found->second->parent?found->second->parent:parent;
+    }
+
     void place(int id, int parent, std::size_t index) {
       auto& v = record(id);
       const int oldParent=v.parent;
@@ -981,8 +987,8 @@ namespace ladybyte::ui::portable_detail {
       }
       if(styles->place(id,parent,index)) {
         const bool siblings=styles->requiresSiblingRefresh();
-        if(siblings&&oldParent&&oldParent!=parent)refreshStyles(oldParent);
-        refreshStyles(siblings&&parent?parent:id);
+        if(siblings&&oldParent&&oldParent!=parent)refreshStyles(structuralRefreshRoot(oldParent));
+        refreshStyles(siblings&&parent?structuralRefreshRoot(parent):id);
       }
       // Placement also determines the system toolbar bezel; sync even when CSS is equal.
       applyAppearance(id, v);
@@ -1299,7 +1305,7 @@ namespace ladybyte::ui::portable_detail {
       views.erase(found);
       if(styles) {
         styles->remove(id);
-        if(parent&&styles->requiresSiblingRefresh())refreshStyles(parent);
+        if(parent&&styles->requiresSiblingRefresh())refreshStyles(structuralRefreshRoot(parent));
       }
     } catch (...) {
     }
@@ -1508,6 +1514,8 @@ namespace ladybyte::ui::portable_detail {
       if (!receiveRichText(v.richReceiver, op, data, v.rich)) throw std::invalid_argument("Unknown rich text operation");
       if (op == "richCommit") {
         v.text = v.rich->plain();
+        if(styles->authoredText(id,!v.rich->nodes().empty())&&styles->requiresStructuralRefresh())
+          refreshStyles(v.parent?v.parent:id);
         applyAppearance(id, v);
         accessibility(v);
         layout(v);
@@ -1515,6 +1523,8 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "text") {
       v.rich.reset();
       v.text = data;
+      if(styles->authoredText(id,!data.empty())&&styles->requiresStructuralRefresh())
+        refreshStyles(v.parent?v.parent:id);
       if (v.caption) {
         v.caption.stringValue = stringValue(data);
         if (v.type == Type::Switch) {

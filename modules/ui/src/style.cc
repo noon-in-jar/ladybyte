@@ -570,16 +570,28 @@ namespace ladybyte::ui {
       size_t globalSheets{};
   };
 
-  detail::SelectorNode Element::selectorNode(bool siblings) const {
+  detail::SelectorNode Element::selectorNode(bool siblings,bool structure) const {
     const Element* previous=nullptr;
-    if(siblings)if(auto* panel=dynamic_cast<const Panel*>(parent_)) {
-      // Only authored children take part; internal scrollbars/popups do not.
-      const auto& children=panel->children_;
-      auto found=std::ranges::find_if(children,[this](const auto& child){return child.get()==this;});
-      if(found!=children.begin()&&found!=children.end())previous=std::prev(found)->get();
+    detail::StructuralPosition position;
+    if(siblings||structure) {
+      if(auto* panel=dynamic_cast<const Panel*>(parent_)) {
+        const auto& children=panel->children_;
+        if(siblings) {
+          auto found=std::ranges::find_if(children,[this](const auto& child){return child.get()==this;});
+          if(found!=children.begin()&&found!=children.end())previous=std::prev(found)->get();
+        }
+        if(structure)position=detail::siblingPosition(children,
+          [this](const auto& child){return child.get()==this;},
+          [this](const auto& child){return child->widgetType()==type_;});
+      } else if(structure&&!parent_)position={1,1,1,1};
+      if(structure) {
+        const auto* panel=dynamic_cast<const Panel*>(this);
+        position.empty=(!panel||panel->children_.empty())&&(!detail::structuralText(type_)||text_.empty())
+          &&(!richText_||richText_->nodes().empty());
+      }
     }
     return {.type=type_,.id=id_,.classes=classes_,.parent=parent_,
-      .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state()};
+      .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position};
   }
 
   void Context::cascade(const Element& target, Style& style, detail::RichCascade* rich) const {
@@ -603,9 +615,9 @@ namespace ladybyte::ui {
       const bool root=e==root_.get();
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
         for(auto& rule:sheet->rules) {
-          auto rank=rule.hasCombinators()
-            ?rule.matchingTreeRank(e,[siblings=rule.hasSiblingCombinators()](detail::SelectorKey key) {
-                return static_cast<const Element*>(key)->selectorNode(siblings);
+          auto rank=rule.requiresTree()
+            ?rule.matchingTreeRank(e,[siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests()](detail::SelectorKey key) {
+                return static_cast<const Element*>(key)->selectorNode(siblings,structure);
               },boundary)
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
           if(rank)matches.push_back({&rule,&sheet->lookup,*rank});

@@ -1430,3 +1430,44 @@ TEST_CASE("Relationship selectors resolve ordered retained widgets, scope and ri
       }
   CHECK(found);
 }
+
+TEST_CASE("Structural selectors use authored order, logical types, and text emptiness") {
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& first=root.createElement<ui::Button>("First");
+  auto& label=root.createElement<ui::Label>("");
+  auto& second=root.createElement<ui::Button>("Second");
+  auto baseline=first.style().foreground;
+  context.setStyleSheet("Panel > Button:nth-of-type(2) {color:red;}"
+    "Panel > :nth-child(2) {padding:8px;} Button:last-child {margin:9px;}"
+    "Label:empty {background:blue;} Panel.empty-parent:empty + Label {color:green;}"
+    "p > strong + span:nth-child(2) {color:#123456;}");
+  CHECK(second.style().foreground==graphics::Color{255,0,0});
+  CHECK(label.style().padding.left==8);
+  REQUIRE(second.style().margin);CHECK(second.style().margin->left==9);
+  CHECK(label.style().background==graphics::Color{0,0,255});
+  label.setText(" ");CHECK(label.style().background!=graphics::Color{0,0,255});
+  label.setText("");CHECK(label.style().background==graphics::Color{0,0,255});
+  label.setVisible(false);CHECK(second.style().foreground==graphics::Color{255,0,0});
+  root.moveChild(second,0);CHECK(first.style().foreground==graphics::Color{255,0,0});
+  CHECK(first.style().padding.left==8);
+  auto removed=root.remove(second);CHECK(first.style().foreground==baseline);
+  auto& empty=root.createElement<ui::Panel>();empty.setClasses({"empty-parent"});
+  auto& next=root.createElement<ui::Label>("Next");
+  CHECK(next.style().foreground==graphics::Color{0,128,0});
+  auto& child=empty.createElement<ui::Label>("Child");
+  CHECK(next.style().foreground!=graphics::Color{0,128,0});
+  empty.remove(child);CHECK(next.style().foreground==graphics::Color{0,128,0});
+
+  using core::RichText;using core::InlineTag;
+  auto& paragraph=root.createElement<ui::P>();
+  paragraph.setRichText(RichText::join(RichText::mark(InlineTag::Strong,RichText::text("A")),
+    " text ",RichText::mark(InlineTag::Span,RichText::text("B"))));
+  context.resize({400,400});context.layout();
+  graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  bool found=false;
+  for(const auto& command:list.commands())
+    if(auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command))
+      found|=glyph->run.foreground==core::InlineColor{0x12,0x34,0x56,255};
+  CHECK(found);
+}

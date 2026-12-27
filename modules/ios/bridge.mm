@@ -595,6 +595,14 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    // A child's insertion or removal can change its parent's :empty
+    // state, and rules may address that parent's following siblings.
+    int structuralRefreshRoot(int parent) {
+      if(!styles->requiresStructuralRefresh())return parent;
+      auto found=views.find(parent);
+      return found!=views.end()&&found->second->parent?found->second->parent:parent;
+    }
+
     UIResponder* firstResponder(UIView* view) {
       if(view.isFirstResponder)return view;
       for(UIView* child in view.subviews)if(auto* responder=firstResponder(child))return responder;
@@ -958,7 +966,10 @@ namespace ladybyte::ui::portable_detail {
         auto parent = found->second->parent;
         detach(*found->second);
         views.erase(found);
-        if (styles) { styles->remove(id); if(parent&&styles->requiresSiblingRefresh())refreshStyles(parent); }
+        if(styles) {
+          styles->remove(id);
+          if(parent&&styles->requiresSiblingRefresh())refreshStyles(structuralRefreshRoot(parent));
+        }
         updateListNumbers(parent);
         updateTable(parent);
       }
@@ -1113,8 +1124,8 @@ namespace ladybyte::ui::portable_detail {
       place(v,parent,static_cast<NSUInteger>(number));
       if(styles->place(id,parent,static_cast<size_t>(number))) {
         const bool siblings=styles->requiresSiblingRefresh();
-        if(siblings&&oldParent&&oldParent!=parent)refreshStyles(oldParent);
-        refreshStyles(siblings&&parent?parent:id);
+        if(siblings&&oldParent&&oldParent!=parent)refreshStyles(structuralRefreshRoot(oldParent));
+        refreshStyles(siblings&&parent?structuralRefreshRoot(parent):id);
       }
       // Root placement can change without changing the computed CSS (a
       // newly created node is initially parentless). Sync the paint target.
@@ -1151,6 +1162,8 @@ namespace ladybyte::ui::portable_detail {
       if (!receiveRichText(v.richReceiver, op, data, v.rich)) throw std::invalid_argument("Unknown rich text operation");
       if (op == "richCommit") {
         v.text = v.rich->plain();
+        if(styles->authoredText(id,!v.rich->nodes().empty())&&styles->requiresStructuralRefresh())
+          refreshStyles(v.parent?v.parent:id);
         applyLabelDirection(v);
         updateAccessibility(v);
         layout(v);
@@ -1171,6 +1184,8 @@ namespace ladybyte::ui::portable_detail {
         configuration.title = stringValue(data);
         button.configuration = configuration;
       }
+      if(styles->authoredText(id,!data.empty())&&styles->requiresStructuralRefresh())
+        refreshStyles(v.parent?v.parent:id);
     } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
       v.checked = number != 0;
       refreshStyle(id, v);

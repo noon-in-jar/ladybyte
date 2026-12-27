@@ -98,6 +98,38 @@ function bridge(root, status, bundle) {
   let documentWindow = null, documentBody = null;
   const projected = new Map();
   const bodyChildren = new Set();
+  const authoredChildren=new Map(), authoredParent=new Map(), authoredText=new Set();
+  function updateEmpty(node) {
+    if(!node?.hasAttribute("data-lb"))return;
+    node.toggleAttribute("data-lb-empty",!authoredChildren.get(node)?.size&&!authoredText.has(node));
+    if(node===documentWindow)projectAttributes(node,document.documentElement);
+    if(node===documentBody)projectAttributes(node,document.body);
+  }
+  function trackPlacement(node,parent) {
+    const former=authoredParent.get(node);
+    if(former===parent)return;
+    if(former) {
+      authoredChildren.get(former)?.delete(node);
+      updateEmpty(former);
+    }
+    if(parent?.hasAttribute("data-lb")) {
+      authoredParent.set(node,parent);
+      if(!authoredChildren.has(parent))authoredChildren.set(parent,new Set());
+      authoredChildren.get(parent).add(node);
+      updateEmpty(parent);
+    } else authoredParent.delete(node);
+  }
+  function trackText(node,nonempty) {
+    if(nonempty)authoredText.add(node);else authoredText.delete(node);
+    updateEmpty(node);
+  }
+  function structuralText(kind) {
+    return ["Element","Panel","Toolbar","Label","Button","CheckBox","RadioButton","Switch","Summary",
+      "H1","H2","H3","H4","H5","H6","P","Pre","Blockquote","Legend","Output",
+      "Div","Span","Address","Article","Aside","Footer","Header","Hgroup","Main","Nav","Section","Search",
+      "Figure","Figcaption","Ul","Ol","Li","ListMenu","Dl","Dt","Dd","Form","Fieldset","Table","Caption",
+      "Colgroup","Col","Thead","Tbody","Tfoot","Tr","Th","Td","Details","Portal","Popup","Dialog"].includes(kind);
+  }
   function restoreAttributes(proxy) {
     const record = projected.get(proxy);
     if (!record) return;
@@ -706,6 +738,7 @@ function bridge(root, status, bundle) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
+    updateEmpty(node);
     if (kind === 79) setupCanvas(id,node);
     if(kind===80) {
       const source=document.createElement("source"),img=document.createElement("img");
@@ -939,6 +972,60 @@ function bridge(root, status, bundle) {
     documentHeadOwner = null;
   }
 
+  const authoredElement = ":where([data-lb], [data-lb-inline])";
+  const nonWidget = ":where(:not([data-lb], [data-lb-inline]))";
+  const structuralNames = new Set(["empty","first-child","last-child","only-child",
+    "first-of-type","last-of-type","only-of-type","nth-child","nth-last-child","nth-of-type","nth-last-of-type"]);
+  const anPlusB = /^(?:odd|even|[+-]?\d+|[+-]?(?:\d+)?n(?:\s*[+-]\s*\d+)?)$/i;
+  function structuralProjection(name, formula, knownType) {
+    if(name==="empty")return ":is([data-lb-empty], "+nonWidget+":empty, :where([data-lb-inline]):empty)";
+    const ofType=name.endsWith("of-type"), only=name.startsWith("only-");
+    const direction=name.includes("last")?"nth-last-child":"nth-child";
+    const pattern=formula||"1";
+    if(!ofType) {
+      const match=direction+"("+pattern+" of "+authoredElement+")";
+      return ":is("+authoredElement+":"+match+(only?":where(:nth-last-child(1 of "+authoredElement+"))":"")
+        +", "+nonWidget+":"+(only?"only-child":name+(formula?"("+formula+")":""))+")";
+    }
+    // Multiple widget types share the same HTML tag (e.g. Button and
+    // CheckBox). Filter by logical widget identity, with zero-weight
+    // filters so each translated pseudo-class still has specificity (0,1,0).
+    const widgetArms=(knownType?[knownType]:names.filter(Boolean)).map(type=>{
+      const filter=':where([data-lb="'+type+'" i])';
+      return filter+":"+direction+"("+pattern+" of "+filter+")"+(only?":where(:nth-last-child(1 of "+filter+"))":"");
+    });
+    const native=":"+name+(formula?"("+formula+")":"");
+    return ":is("+[...widgetArms,":where([data-lb-inline])"+native,nonWidget+native].join(", ")+")";
+  }
+
+  function projectStructural(compound, strict) {
+    const knownType=compound.match(/^[a-z][a-z0-9_-]*:where\(\[data-lb="([a-z0-9_-]+)" i\]/i)?.[1]
+      || (/^body(?=[:.#\[]|$)/i.test(compound)?"Body":null);
+    let output="", depth=0, quote="";
+    for(let i=0;i<compound.length;) {
+      const c=compound[i];
+      if(c==="\\") {output+=compound.slice(i,i+2);i+=2;continue;}
+      if(quote) {output+=c;if(c===quote)quote="";++i;continue;}
+      if(c==='"'||c==="'"){quote=c;output+=c;++i;continue;}
+      if(!depth&&c===":"&&compound[i+1]!==":") {
+        const part=compound.slice(i).match(/^:([a-z-]+)(?:\(([^()]*)\))?/i);
+        if(part&&structuralNames.has(part[1].toLowerCase())) {
+          const name=part[1].toLowerCase(), formula=part[2]?.trim();
+          const functional=name.startsWith("nth-");
+          if((functional&&formula&&anPlusB.test(formula))||(!functional&&part[2]===undefined)) {
+            output+=strict?"":structuralProjection(name,formula,knownType);
+            i+=part[0].length;continue;
+          }
+          if(strict)throw Error("Expected supported structural pseudo-class");
+        }
+      }
+      if(c==="("||c==="[")++depth;
+      else if(c===")"||c==="]")--depth;
+      output+=c;++i;
+    }
+    return output;
+  }
+
   function runtimeStyle(text, scoped = false) {
     // The portable model forbids external resources and at-rules. Use
     // browser CSS parsing; preserve the shared simple widget selectors.
@@ -995,7 +1082,7 @@ function bridge(root, status, bundle) {
         flush(arm.length);
         const projectedParts=parts.map(part=>{
           if(part.separator!==undefined)return part.separator;
-          if(scoped&&(!part.compound||!compound.test(part.compound)))
+          if(scoped&&(!part.compound||!compound.test(projectStructural(part.compound,true))))
             throw Error("Expected supported scoped CSS selector");
           let projected=part.compound.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i,(match,name)=>{
             const target=name.toLowerCase()==="menu"?"listmenu":name.toLowerCase()==="popover"?"popup":name.toLowerCase();
@@ -1004,6 +1091,7 @@ function bridge(root, status, bundle) {
           });
           // Restrict *every* compound to the inclusive component scope, not
           // only the subject. Neither condition changes CSS specificity.
+          projected=projectStructural(projected,false);
           if(scoped)projected+=":where(:scope, :scope *):where([data-lb], [data-lb-inline])";
           return projected;
         });
@@ -1103,6 +1191,7 @@ function bridge(root, status, bundle) {
         status.role = "status";
         status.textContent = "";
         scopedSheets.length = 0;
+        authoredChildren.clear();authoredParent.clear();authoredText.clear();
         break;
       case "canvasInvalidate": queueCanvas(id); break;
       case "canvasLayout": queueCanvas(id,true); break;
@@ -1138,6 +1227,7 @@ function bridge(root, status, bundle) {
           for (const button of spin.buttons) button.onclick = button.onpointerdown = null;
           spinners.delete(el);
         }
+        trackPlacement(el,null);authoredChildren.delete(el);authoredText.delete(el);
         bodyChildren.delete(el);
         const formerParent=el.parentElement;
         el.remove();
@@ -1188,7 +1278,7 @@ function bridge(root, status, bundle) {
           : [...parent.children];
         if (logicalParent === documentBody) bodyChildren.add(el);
         else bodyChildren.delete(el);
-        if (el.parentElement === parent && peers[n] === el) break;
+        if(el.parentElement===parent&&peers[n]===el){trackPlacement(el,logicalParent);break;}
         // Placement uses final sibling indices, including moves towards the end.
         const before = peers.filter(child => child !== el)[n] || null;
         const priorGroup=el.parentElement?.matches("colgroup") ? el.parentElement : null;
@@ -1200,6 +1290,7 @@ function bridge(root, status, bundle) {
           if (restore) focus.focus({preventScroll:true});
         }
         if (logicalParent === documentWindow) projectDocumentWindow(documentWindow);
+        trackPlacement(el,logicalParent);
         if (logicalParent.matches("colgroup") && logicalParent.children.length) logicalParent.removeAttribute("span");
         if (priorGroup && !priorGroup.children.length) {
           const declared=Number(priorGroup.dataset.lbColumnSpan||1);
@@ -1271,7 +1362,9 @@ function bridge(root, status, bundle) {
           // secondary-button navigation.
           anchor.onauxclick = anchor.oncontextmenu = anchor.ondragstart = event => event.preventDefault();
         }
+        const content=[...stack[0].childNodes].some(child=>child.nodeType!==Node.TEXT_NODE||child.data.length);
         el.replaceChildren(stack[0]);
+        trackText(el,content);
         if (focusedIndex >= 0 && links[focusedIndex]?.getAttribute("href") === focusedHref
           && interactive(id)) links[focusedIndex].focus({preventScroll:true});
         richPending.delete(el);
@@ -1305,6 +1398,7 @@ function bridge(root, status, bundle) {
         } else if (richMounted.has(el) || el.textContent !== text) el.textContent = text;
         richMounted.delete(el);
         richPending.delete(el);
+        trackText(el,structuralText(el.dataset.lb)&&text.length>0);
         updateAutoText(el);
         break;
       case "classes": if (el.className !== text) el.className = text; break;

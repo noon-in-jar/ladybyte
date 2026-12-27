@@ -92,7 +92,13 @@ namespace ladybyte::ui::ios_detail {
     return true;
   }
 
-  detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings) const {
+  bool StyleTree::authoredText(int handle,bool nonempty) {
+    auto& node=nodes_.at(handle);
+    const bool next=detail::structuralText(node.type)&&nonempty;
+    if(next==node.hasAuthoredText)return false;
+    node.hasAuthoredText=next;return true;
+  }
+  detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings,bool structure) const {
     const Node* parent=node.parent?&nodes_.at(node.parent):nullptr;
     const Node* previous=nullptr;
     if(siblings&&parent)for(auto child:parent->children) {
@@ -100,11 +106,16 @@ namespace ladybyte::ui::ios_detail {
       if(sibling==&node)break;
       previous=sibling;
     }
-    // Apple state-dependent selector arms are not implemented yet.
+    detail::StructuralPosition position;
+    if(structure) {
+      position=parent?detail::siblingPosition(parent->children,
+        [&](int child){return &nodes_.at(child)==&node;},
+        [&](int child){return nodes_.at(child).type==node.type;}):detail::StructuralPosition{1,1,1,1};
+      position.empty=node.children.empty()&&!node.hasAuthoredText;
+    }
     return {.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
-      .previousSibling=previous,.root=!node.parent};
+      .previousSibling=previous,.root=!node.parent,.structure=position};
   }
-
   bool StyleTree::identity(int handle, const std::string& id) {
     auto& value = nodes_.at(handle).id;
     if (value == id) return false;
@@ -193,6 +204,7 @@ namespace ladybyte::ui::ios_detail {
           catch (const std::invalid_argument&) { warn("Apple UI CSS skips selector " + node.name); }
           if (!selector) continue;
           siblingRulesSeen_|=selector->hasSiblingCombinators();
+          structuralRulesSeen_|=selector->hasStructuralTests();
           if (selector->hasStatePseudo())
             warn("Apple UI CSS skips state-dependent selector arms in " + node.name);
           if (sheet->size() >= 100000) throw std::invalid_argument("Stylesheet rule limit");
@@ -219,6 +231,7 @@ namespace ladybyte::ui::ios_detail {
           throw std::invalid_argument("Expected flat document style rule");
         auto selector=detail::parseSelector(rule.name);
         siblingRulesSeen_|=selector.hasSiblingCombinators();
+        structuralRulesSeen_|=selector.hasStructuralTests();
         sheet->push_back({std::move(selector),declarations(rule)});
       }
       next.emplace_back("", std::move(sheet));
@@ -251,6 +264,7 @@ namespace ladybyte::ui::ios_detail {
         throw std::invalid_argument("Expected flat scoped style rule");
       auto selector=detail::parseSelector(rule.name);
       siblingRulesSeen_|=selector.hasSiblingCombinators();
+        structuralRulesSeen_|=selector.hasStructuralTests();
       sheet->push_back({std::move(selector),declarations(rule)});
     }
     nodes_.at(handle).scopes.emplace_back("", std::move(sheet));
@@ -308,9 +322,9 @@ namespace ladybyte::ui::ios_detail {
       auto collect = [&](const Sheets& sheets, const Node* boundary=nullptr) {
         for(auto& [uri,sheet]:sheets)
           for(auto& rule:*sheet) {
-            auto rank=rule.selector.hasCombinators()
-              ?rule.selector.matchingTreeRank(node,[this,siblings=rule.selector.hasSiblingCombinators()](detail::SelectorKey key) {
-                  return selectorNode(*static_cast<const Node*>(key),siblings);
+            auto rank=rule.selector.requiresTree()
+              ?rule.selector.matchingTreeRank(node,[this,siblings=rule.selector.hasSiblingCombinators(),structure=rule.selector.hasStructuralTests()](detail::SelectorKey key) {
+                  return selectorNode(*static_cast<const Node*>(key),siblings,structure);
                 },boundary)
               :rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,{},boundary?node==boundary:!node->parent);
             if(rank)matches.emplace_back(*rank,&rule);

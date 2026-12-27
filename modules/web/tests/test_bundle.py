@@ -113,6 +113,17 @@ include = ["hidden/**"]
         self.assertIn('):where(:scope, :scope *):where([data-lb], [data-lb-inline]).group > button',scoped)
         self.assertIn(':where([data-lb-document-host])',scoped)
 
+    def test_structural_selectors(self):
+        result=self.build("Button:nth-of-type(2n+1), Label:empty, Panel > :nth-last-child(-n+2) {color:red}")
+        css=result["css"]["app://main.css"]
+        self.assertIn(':nth-child(2n+1 of :where([data-lb="button" i]))',css)
+        self.assertIn('[data-lb-empty]',css)
+        self.assertIn(':nth-last-child(-n+2 of :where([data-lb], [data-lb-inline]))',css)
+        self.assertIn(':where(:scope, :scope *)',result["scoped"]["app://main.css"])
+        escaped=self.build(r"Panel > Button:nth-of-type(2\6e-1), Button:nth-child(+/**/n) {color:red}")
+        self.assertIn(':nth-child(2n-1 of :where([data-lb="button" i]))',escaped["css"]["app://main.css"])
+        self.assertIn(':nth-child(+n of :where([data-lb], [data-lb-inline]))',escaped["css"]["app://main.css"])
+
     def test_picture_selector(self):
         result = self.build("Picture { width: 120px }")
         self.assertIn('picture:where([data-lb="picture" i])', result["css"]["app://main.css"])

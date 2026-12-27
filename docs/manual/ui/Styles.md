@@ -89,7 +89,37 @@ document/implementation elements and dynamic state may differ from
 native semantics. Rich inline siblings skip plain text nodes; only
 supported rich text properties are projected natively.
 
-Column combinator, attribute selectors, structural/functional pseudo-classes,
+Tree-structural pseudo-classes follow the [MDN selector reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors) and the [CSS Selectors specification](https://www.w3.org/TR/selectors-4/#structural-pseudos):
+
+```css
+Panel > :first-child { margin-top: 0; }
+Panel > :nth-child(2n + 1) { background-color: white; }
+Panel > Button:nth-of-type(2) { color: red; }
+Panel > Button:nth-last-of-type(1) { margin-bottom: 0; }
+Panel > Label:empty { min-height: 12px; }
+```
+
+Supported: `:empty`, `:first-child`, `:last-child`, `:only-child`,
+`:first-of-type`, `:last-of-type`, `:only-of-type`, `:nth-child()`,
+`:nth-last-child()`, `:nth-of-type()`, and `:nth-last-of-type()`.
+Indices are one-based; odd/even, integers, and signed `An+B` formulas
+are evaluated over non-negative integer n (signed 32-bit coefficients and offsets). Each pseudo-class adds one
+class-weight to specificity. Counts use retained authored elements
+(including hidden ones), not layout/paint order, text nodes, or
+implementation-owned control parts. Type counting uses the Ladybyte
+widget type (so a CheckBox does not count as a Button on Web) or the
+retained inline tag. Root is its own inclusive sibling. `:empty` checks
+authored widget children and nonempty text/rich content; values,
+placeholders, option/source metadata and internal picker/stepper/picture parts do not count.
+Whitespace text is nonempty to match deployed browser behavior; the
+Selectors 4 whitespace-only change is not enabled. The optional
+`of <selector-list>` form of nth-child is deferred to functional
+selectors. Browser-specific rules outside the portable subset may
+differ from native. Changes in retained order and content recompute
+styles; Apple portable projections apply ordered placement and affected
+subtree invalidation, with actual device rendering still to validate.
+
+Column combinator, attribute selectors, functional pseudo-classes,
 generated pseudo-elements, nested native rules, native at-rule evaluation
 and ordinary-declaration `!important` remain staged work. Custom-property
 priority is supported. See [CSS parity roadmap](../css/ParityRoadmap.md).

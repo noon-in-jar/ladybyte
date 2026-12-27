@@ -8,6 +8,8 @@ import sys
 import tomllib
 
 TAGS = dict(panel="div", toolbar="div", label="label", button="button",
+            element="div", textinput="input", textarea="textarea", fileinput="input",
+            colorpicker="input", datepicker="input",
             checkbox="button", radiobutton="button", switch="button", combobox="select", select="select",
             image="img", picture="picture", canvas="canvas", slider="input", progressbar="progress", spinbox="div", separator="div",
             div="div", span="span", address="address", article="article", aside="aside", footer="footer", header="header", hgroup="hgroup", main="main", nav="nav", section="section", search="search", figure="figure", figcaption="figcaption",
@@ -135,6 +137,99 @@ def _project_selector(parts, scoped):
     return "".join(result)
 
 
+AUTHORED = ":where([data-lb], [data-lb-inline])"
+NON_WIDGET = ":where(:not([data-lb], [data-lb-inline]))"
+STRUCTURAL = {"empty", "first-child", "last-child", "only-child", "first-of-type",
+              "last-of-type", "only-of-type", "nth-child", "nth-last-child",
+              "nth-of-type", "nth-last-of-type"}
+AN_PLUS_B = re.compile(r"(?:odd|even|[+-]?\d+|[+-]?(?:\d+)?n(?:\s*[+-]\s*\d+)?)", re.I)
+
+
+def project_structural_pseudo(name, formula, known_type=None):
+    if name == "empty":
+        return f":is([data-lb-empty], {NON_WIDGET}:empty, :where([data-lb-inline]):empty)"
+    of_type = name.endswith("of-type")
+    only = name.startswith("only-")
+    direction = "nth-last-child" if "last" in name else "nth-child"
+    pattern = formula or "1"
+    native = ":" + name + (f"({formula})" if formula else "")
+    if not of_type:
+        match = f":{direction}({pattern} of {AUTHORED})"
+        if only:
+            match += f":where(:nth-last-child(1 of {AUTHORED}))"
+        return f":is({AUTHORED}{match}, {NON_WIDGET}{native})"
+    # Logical types can share DOM tags; filter siblings by the data-lb
+    # value, not by HTML tag. Every arm retains one pseudo-class weight.
+    widget_types = [known_type] if known_type else sorted((set(TAGS) | {"body"}) - {"menu", "popover"})
+    arms = []
+    for kind in widget_types:
+        guard = f':where([data-lb="{kind}" i])'
+        arm = f"{guard}:{direction}({pattern} of {guard})"
+        if only:
+            arm += f":where(:nth-last-child(1 of {guard}))"
+        arms.append(arm)
+    return ":is(" + ", ".join(arms + [":where([data-lb-inline])" + native, NON_WIDGET + native]) + ")"
+
+
+
+def normalize_nth_formula(parts):
+    normalized = []
+    for kind, raw in parts:
+        if kind == "comment":
+            # +/**/n is a legal plus followed by an identifier; 2/**/n
+            # is not a dimension. Preserve other lexical boundaries.
+            if "".join(normalized).strip() != "+":
+                normalized.append(" ")
+        elif kind == "name" and "\\" in raw:
+            decoded = identifier(raw)
+            numeric_prefix = re.match(r"-?\d+", raw)
+            if numeric_prefix:
+                if not re.fullmatch(r"-?\d+n(?:-\d*)?", decoded, re.I):
+                    return None
+            elif not re.fullmatch(r"(?:odd|even|-?n(?:-\d*)?)", decoded, re.I):
+                return None
+            normalized.append(decoded)
+        else:
+            normalized.append(raw)
+    return "".join(normalized).strip()
+
+def project_structural(selector):
+    parts = list(tokens(selector))
+    result, depth, i, start = [], 0, 0, 0
+    while i < len(parts):
+        kind, raw = parts[i]
+        if (depth == 0 and kind == ":" and i+1 < len(parts) and
+                (i == 0 or parts[i-1][0] != ":") and parts[i+1][0] == "name"):
+            name = identifier(parts[i+1][1])
+            if name in STRUCTURAL:
+                end = i+2
+                formula = None
+                if end < len(parts) and parts[end][0] == "(":
+                    closing = end+1
+                    while closing < len(parts) and parts[closing][0] not in ("(", ")"):
+                        closing += 1
+                    if closing < len(parts) and parts[closing][0] == ")":
+                        formula = normalize_nth_formula(parts[end+1:closing])
+                        end = closing+1
+                functional = name.startswith("nth-")
+                if ((functional and formula and AN_PLUS_B.fullmatch(formula)) or
+                        (not functional and formula is None and (end >= len(parts) or parts[end][0] != "("))):
+                    prefix = "".join(r for _, r in parts[start:i])
+                    known = re.match(r'^[a-z][a-z0-9_-]*:where\(\[data-lb="([a-z0-9_-]+)" i\]', prefix, re.I)
+                    known_type = known[1] if known else ("body" if re.match(r"^body(?=[:.#\[]|$)", prefix, re.I) else None)
+                    result.append(project_structural_pseudo(name, formula, known_type))
+                    i=end
+                    continue
+        if kind in ("[", "("):
+            depth += 1
+        elif kind in ("]", ")"):
+            depth -= 1
+        result.append(raw)
+        if depth == 0 and kind in ("space", ">", "+", "~", ","):start=i+1
+        i += 1
+    return "".join(result)
+
+
 def selector(parts, scoped):
     projected = _project_selector(parts, scoped)
     # Body is the real document body, but its authored children are
@@ -182,7 +277,7 @@ def selector(parts, scoped):
                 depth -= 1
                 if not depth:
                     last = i
-    return ",".join(result)
+    return project_structural(",".join(result))
 
 
 def translate(css, uri, assets, load, scoped=False):

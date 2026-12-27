@@ -65,10 +65,19 @@ namespace ladybyte::ui::detail {
     std::map<SelectorKey,SelectorNode,std::less<SelectorKey>> nodes;
     auto visit=[&](auto&& self,const auto& items,SelectorKey parent)->void {
       SelectorKey previous=nullptr;
+      std::map<core::InlineTag,size_t> totals,seen;
+      size_t count=0,index=0;
+      for(const auto& item:items)if(item.tag!=core::InlineTag::Text) {
+        ++totals[item.tag];++count;
+      }
       for(const auto& item:items) {
         if(item.tag==core::InlineTag::Text)continue;
+        const auto typed=++seen[item.tag];++index;
+        const bool empty=std::ranges::none_of(item.children,[](const auto& child){
+          return child.tag!=core::InlineTag::Text||!child.text.empty();});
         nodes.emplace(&item,SelectorNode{.inlineTag=item.tag,.id=item.attribute("id"),
-          .classes=richClasses(item),.parent=parent,.previousSibling=previous});
+          .classes=richClasses(item),.parent=parent,.previousSibling=previous,
+          .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty}});
         self(self,item.children,&item);
         previous=&item;
       }

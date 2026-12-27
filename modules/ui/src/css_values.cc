@@ -8,6 +8,7 @@
 #include <charconv>
 #include <cmath>
 #include <map>
+#include <limits>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -704,6 +705,140 @@ namespace ladybyte::ui {
     }
     } // namespace
 
+    namespace {
+    std::int32_t formulaInteger(std::string_view text) {
+      if(text.starts_with('+')) {
+        text.remove_prefix(1);
+        if(text.starts_with('-')||text.starts_with('+'))throw std::invalid_argument("Invalid CSS An+B sign");
+      }
+      // Do not accept a second sign, fractions, exponent notation, or overflow.
+      std::int32_t value{};
+      auto [end,error]=std::from_chars(text.data(),text.data()+text.size(),value);
+      if(text.empty()||error!=std::errc{}||end!=text.data()+text.size())
+        throw std::invalid_argument("Invalid CSS An+B integer");
+      return value;
+    }
+    NthPattern parseFormula(std::string_view input) {
+      // CSS Syntax's An+B microsyntax is token-sensitive: 2/**/n is
+      // not a dimension, but +/**/n and n-/**/1 are legal.
+      auto lexed=css::lex(input);
+      if(!lexed)throw std::invalid_argument("Invalid CSS An+B tokens");
+      const auto& tokens=*lexed;
+      using K=css::TokenKind;
+      size_t i=0;
+      auto skip=[&]{while(tokens[i].kind==K::Comment||tokens[i].kind==K::Whitespace)++i;};
+      auto fail=[]()->void {throw std::invalid_argument("Invalid CSS An+B formula");};
+      auto digits=[](std::string_view text) {
+        return !text.empty()&&std::ranges::all_of(text,[](char c){return c>='0'&&c<='9';});
+      };
+      auto decode=[&](std::string_view raw) {
+        auto result=css::identifierName(raw);
+        if(!result)fail();
+        for(auto& c:*result)if(c>='A'&&c<='Z')c+='a'-'A';
+        return *result;
+      };
+      skip();
+      if(tokens[i].kind==K::Number) {
+        auto b=formulaInteger(tokens[i++].text);skip();
+        if(tokens[i].kind!=K::End)fail();
+        return {0,b};
+      }
+      bool plus=false;
+      if(tokens[i].kind==K::Delimiter&&tokens[i].text=="+") {
+        plus=true;++i;
+        while(tokens[i].kind==K::Comment)++i; // whitespace is not allowed here
+      }
+      std::int32_t a=1;
+      std::string unit;
+      if(tokens[i].kind==K::Dimension&&!plus) {
+        auto raw=tokens[i++].text;
+        size_t end=raw.starts_with('+')||raw.starts_with('-')?1:0;
+        while(end<raw.size()&&raw[end]>='0'&&raw[end]<='9')++end;
+        a=formulaInteger(raw.substr(0,end));
+        unit=decode(raw.substr(end));
+      } else if(tokens[i].kind==K::Identifier) {
+        unit=decode(tokens[i++].text);
+        if(!plus&&(unit=="odd"||unit=="even")) {
+          skip();if(tokens[i].kind!=K::End)fail();
+          return {2,unit=="odd"?1:0};
+        }
+        if(!plus&&unit.starts_with("-n")) {a=-1;unit.erase(0,1);}
+      } else fail();
+      if(!unit.starts_with('n'))fail();
+      auto suffix=std::string_view(unit).substr(1);
+      skip();
+      if(!suffix.empty()) {
+        if(suffix.front()!='-')fail();
+        if(suffix.size()>1) {
+          if(!digits(suffix.substr(1))||tokens[i].kind!=K::End)fail();
+          return {a,formulaInteger(suffix)};
+        }
+        if(tokens[i].kind!=K::Number||!digits(tokens[i].text))fail();
+        auto b=formulaInteger("-"+std::string(tokens[i++].text));
+        skip();if(tokens[i].kind!=K::End)fail();return {a,b};
+      }
+      if(tokens[i].kind==K::End)return {a,0};
+      std::int32_t b{};
+      if(tokens[i].kind==K::Number) {
+        auto raw=tokens[i++].text;
+        if(raw.empty()||(raw.front()!='+'&&raw.front()!='-')||!digits(raw.substr(1)))fail();
+        b=formulaInteger(raw);
+      } else if(tokens[i].kind==K::Delimiter&&(tokens[i].text=="+"||tokens[i].text=="-")) {
+        auto sign=tokens[i++].text;skip();
+        if(tokens[i].kind!=K::Number||!digits(tokens[i].text))fail();
+        b=formulaInteger(std::string(sign)+std::string(tokens[i++].text));
+      } else fail();
+      skip();if(tokens[i].kind!=K::End)fail();
+      return {a,b};
+    }
+    std::optional<StructuralKind> structuralKind(std::string_view pseudo) {
+      using K=StructuralKind;
+      if(pseudo=="empty")return K::Empty;
+      if(pseudo=="first-child")return K::First;
+      if(pseudo=="last-child")return K::Last;
+      if(pseudo=="only-child")return K::Only;
+      if(pseudo=="first-of-type")return K::FirstOfType;
+      if(pseudo=="last-of-type")return K::LastOfType;
+      if(pseudo=="only-of-type")return K::OnlyOfType;
+      if(pseudo=="nth-child")return K::Nth;
+      if(pseudo=="nth-last-child")return K::NthLast;
+      if(pseudo=="nth-of-type")return K::NthOfType;
+      if(pseudo=="nth-last-of-type")return K::NthLastOfType;
+      return {};
+    }
+    bool functionalStructure(StructuralKind kind) {
+      return kind==StructuralKind::Nth||kind==StructuralKind::NthLast||
+        kind==StructuralKind::NthOfType||kind==StructuralKind::NthLastOfType;
+    }
+    } // namespace
+
+    bool NthPattern::matches(size_t index) const {
+      if(!index || std::uint64_t(index)>std::uint64_t(std::numeric_limits<std::int64_t>::max())-std::uint64_t(std::numeric_limits<std::int32_t>::max())-1)return false;
+      const auto delta=static_cast<std::int64_t>(index)-b;
+      if(!a)return !delta;
+      return (a>0?delta>=0:delta<=0)&&delta%a==0;
+    }
+
+    bool CompoundSelector::matchesStructure(const StructuralPosition& pos) const {
+      return std::ranges::all_of(structural,[&](const auto& test) {
+        using K=StructuralKind;
+        switch(test.kind) {
+          case K::Empty:return pos.empty;
+          case K::First:return pos.first==1;
+          case K::Last:return pos.last==1;
+          case K::Only:return pos.first==1&&pos.last==1;
+          case K::FirstOfType:return pos.firstOfType==1;
+          case K::LastOfType:return pos.lastOfType==1;
+          case K::OnlyOfType:return pos.firstOfType==1&&pos.lastOfType==1;
+          case K::Nth:return test.pattern.matches(pos.first);
+          case K::NthLast:return test.pattern.matches(pos.last);
+          case K::NthOfType:return test.pattern.matches(pos.firstOfType);
+          case K::NthLastOfType:return test.pattern.matches(pos.lastOfType);
+        }
+        return false;
+      });
+    }
+
     CssSelector parseSelector(std::string_view selector) {
       if(selector.size()>65536)throw std::invalid_argument("CSS selector too long");
       auto tokens=css::lex(selector);
@@ -753,8 +888,24 @@ namespace ladybyte::ui {
             if(ts[i].kind!=K::Identifier)reject();
             auto pseudo=identifier(ts[i++].text);
             for(auto& c:pseudo)if(c>='A'&&c<='Z')c+='a'-'A';
-            if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope")reject();
-            arm.pseudos.push_back(std::move(pseudo));
+            if(auto kind=structuralKind(pseudo)) {
+              StructuralTest test{*kind};
+              if(functionalStructure(*kind)) {
+                if(ts[i].kind!=K::OpenParen)reject();
+                const auto* start=ts[i++].text.data()+1;
+                while(ts[i].kind!=K::CloseParen&&ts[i].kind!=K::End) {
+                  if(ts[i].kind==K::OpenParen)reject();
+                  ++i;
+                }
+                if(ts[i].kind!=K::CloseParen)reject();
+                test.pattern=parseFormula({start,size_t(ts[i].text.data()-start)});
+                ++i;
+              }
+              arm.structural.push_back(test);
+            } else {
+              if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope")reject();
+              arm.pseudos.push_back(std::move(pseudo));
+            }
             ++arm.rank[1];
           } else break;
           present=true;comments();
@@ -804,13 +955,13 @@ namespace ladybyte::ui {
     std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
       const std::vector<std::string>& classes,bool root,State state,std::optional<bool> scope) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingTreeRank(SelectorKey target,
@@ -818,8 +969,9 @@ namespace ladybyte::ui {
       if(!target)return {};
       const auto targetNode=lookup(target);
       auto matches=[&](const CompoundSelector& compound, const SelectorNode& node,SelectorKey key) {
-        return node.inlineTag?compound.matchesInline(*node.inlineTag,node.id,node.classes):
-          compound.matches(node.type,node.id,node.classes,node.root,node.state,scope?key==scope:node.root);
+        return compound.matchesStructure(node.structure)&&(node.inlineTag
+          ?compound.matchesInline(*node.inlineTag,node.id,node.classes)
+          :compound.matches(node.type,node.id,node.classes,node.root,node.state,scope?key==scope:node.root));
       };
       std::optional<Specificity> rank;
       for(const auto& arm:arms) {
@@ -865,6 +1017,11 @@ namespace ladybyte::ui {
           rank=arm.rank;
       }
       return rank;
+    }
+    bool CssSelector::hasStructuralTests() const {
+      return std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.structural.empty();});
+      });
     }
     bool CssSelector::hasCombinators() const {
       return std::ranges::any_of(arms,[](const auto& arm){return !arm.combinators.empty();});

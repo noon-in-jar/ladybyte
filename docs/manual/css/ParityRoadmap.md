@@ -52,8 +52,8 @@ when tests establish its actual grammar and projection.
 | --- | --- | --- |
 | 01A | Compound type/class/ID/universal selectors, escaped identifiers in packaged CSS; comma-separated compound lists; exact lexicographic specificity using only the best matching arm; retained rich text and scoped Web | Implemented and tested |
 | 01B-1 | Descendant, child, adjacent and subsequent siblings; explicit scope; retained tree/inline ancestry and sibling order; reparenting, keyed reorder and invalidation | Implemented and tested |
-| 01B-2 | Structural pseudo-classes first/last/only/nth child and type, empty; column combinator depends on table/grid semantics | Next |
-| 01C | Attribute existence/equality/token/prefix/suffix/substring/case flags; :is, :where, :not, :has, scoped relative selectors; direction/lang and UI interaction, focus, checked/disabled, validation/open/read-only states with invalidation; document/media-specific states follow when their host semantics exist | Backlog |
+| 01B-2 | Structural pseudo-classes first/last/only/nth child and type, empty; logical sibling and content invalidation; column combinator deferred to stage 13 | Implemented and tested |
+| 01C | Attribute existence/equality/token/prefix/suffix/substring/case flags; :is, :where, :not, :has, scoped relative selectors; nth-child of selector lists; direction/lang and UI interaction, focus, checked/disabled, validation/open/read-only states with invalidation; document/media-specific states follow when their host semantics exist | Next |
 | 01D | Generated pseudo-elements and paint/interaction overlays: before/after, marker, placeholder, selection, first-letter/line, backdrop, picker/file control parts; define native lifetime, accessibility and event behavior | Backlog |
 | 02 | Cascade correctness: ordinary important priority, declaration/shorthand competition, CSS-wide inherit/initial/unset/revert/revert-layer, custom properties and registered properties, nesting, layer ordering, standard scope and imports | Backlog |
 | 03 | Typed values and functions: percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
@@ -66,7 +66,7 @@ when tests establish its actual grammar and projection.
 | 10 | Box sizing, intrinsic/min/max/aspect sizes, physical and logical margins/padding/insets, normal flow/display/position/z-index and box alignment; finish layout-independent properties first | **Deferred: layout** |
 | 11 | Flexbox: flow/direction/justify/align/grow/shrink/basis/gap/wrap, min/max/auto sizing, order and RTL; grid-independent algorithm tests | **Deferred: layout** |
 | 12 | Grid: track sizing/repeat/minmax, areas, item placement, auto flow, spans/subgrid, alignment and RTL | **Deferred: layout** |
-| 13 | Remaining layout: table sizing/collapse, multicol, fragmentation, writing modes, float/shape and anchors | **Deferred: layout** |
+| 13 | Remaining layout: table sizing/collapse and column combinator, multicol, fragmentation, writing modes, float/shape and anchors | **Deferred: layout** |
 | 14 | SVG/MathML styling, print/paged/speech and specialized document/media/runtime states; implement after the relevant Ladybyte content model, with an explicit scope decision | Backlog / dependency |
 | 15 | Experimental, nonstandard, vendor-prefixed and obsolete compatibility entries; evaluate standards relevance and portable equivalents (including standardized prefixed compatibility names) individually | Scope decision |
 
