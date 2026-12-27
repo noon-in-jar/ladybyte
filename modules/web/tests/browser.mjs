@@ -114,6 +114,16 @@ try {
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.workspace')).padding"), "24px");
     await evaluate("document.querySelector('#increment').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
+    assert.equal(await evaluate("document.title.endsWith('Feature Lab')"), true);
+    for (let i=0;i<4;i++) {
+      await evaluate("document.querySelector('#lab-next').click()");
+      await evaluate("Promise.resolve()");
+    }
+    assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Ranges");
+    await evaluate("document.querySelector('#lab-full').click()");
+    assert.equal(await evaluate("document.querySelector('#lab-progress').value"), 100);
+    await evaluate("document.querySelector('#lab-home').click()");
+    assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {
     await exerciseExample();
   }

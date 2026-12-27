@@ -1,19 +1,23 @@
-#ifndef __EMSCRIPTEN__
 #include "application.h"
-#endif
 #include "components/Badge.lbxh"
+#include "components/FeatureLab.lbxh"
 
 @style "app://styles/main.css";
 
 namespace @NAMESPACE@ {
-  ladybyte::ui::declarative::Description content() {
-    using namespace ladybyte::ui::declarative;
-    return <Panel class="workspace"><Badge /><Component<Counter> /></Panel>;
-  }
-
-#ifndef __EMSCRIPTEN__
   void mountApplication(ladybyte::ui::Context& context) {
-    ladybyte::ui::declarative::setContent(context, content());
+    using namespace ladybyte::ui::declarative;
+    context.setHead(<Head>
+      <Title>@DISPLAY@ Feature Lab</Title>
+      <Meta name="description" content="Ladybyte generated feature lab"/>
+      <Base href="app://styles/"/>
+      <Link rel="stylesheet" href="feature-lab.css"/>
+      <Link rel="icon" href="builtin://icons/mark.png"/>
+      <Style>{R"(main { gap:8px; })"}</Style>
+    </Head>);
+    setContent(context, <Main class="workspace">
+      <Badge />
+      {Component<FeatureLab>(&context)}
+    </Main>);
   }
-#endif
 }

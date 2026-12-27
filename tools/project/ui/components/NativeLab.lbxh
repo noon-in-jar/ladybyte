@@ -1,0 +1,95 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+#include <ladybyte/ui/navigation.h>
+#include <chrono>
+#include <memory>
+#include <ranges>
+
+namespace @NAMESPACE@ {
+  // Included only for the SDL backend. The portable pages explain which
+  // widget implementations are not available rather than invoking stubs.
+  struct NativeLab {
+    ladybyte::ui::Context* context;
+    ladybyte::ui::declarative::State<ladybyte::ui::Color> ink{{129,1,0}};
+    ladybyte::ui::declarative::State<std::chrono::year_month_day> date{std::chrono::year{2026}/12/27};
+    ladybyte::ui::declarative::State<bool> popup{false}, dialog{false}, portal{false};
+    ladybyte::ui::declarative::State<std::string> event{"No event yet"};
+    ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button> anchor;
+    ladybyte::core::EventConnection closeConnection;
+    std::shared_ptr<ladybyte::ui::NavigationController> pages = std::make_shared<ladybyte::ui::NavigationController>();
+
+    explicit NativeLab(ladybyte::ui::Context* tree) : context(tree) {
+      using namespace ladybyte::ui::declarative;
+      pages->add("home", {[](const auto&) { return Label("Route: home"); }});
+      pages->add("details", {[](const auto&) { return Label("Route: details"); }});
+      pages->reset("home");
+    }
+
+    auto render() {
+      using namespace ladybyte::ui::declarative;
+      namespace u = ladybyte::ui;
+      namespace g = ladybyte::graphics;
+      using namespace std::chrono_literals;
+      const auto chosen = ink.get();
+      const auto selectedDate = date.get();
+      return <Section class="lab-card">
+        <Label>SDL-specific widgets and events</Label>
+        <MenuBar>
+          <Menu title="Probe">
+            <MenuItem label="Record menu action" onInvoked={[this](const u::MenuInvoked&){event.set("Menu invoked");}}/>
+            <Separator/>
+            <MenuItem label="Second action" onInvoked={[this](const u::MenuInvoked&){event.set("Second action");}}/>
+          </Menu>
+        </MenuBar>
+        <Label>Color and date pickers</Label>
+        <ColorPicker bind:value={ink} onChange={[this](const u::ColorChanged& e){ink.set(e.value);}}/>
+        <DatePicker bind:value={date} onChange={[this](const u::DateChanged& e){date.set(e.value);}}/>
+        <Label>{std::to_string(int(selectedDate.year()))+"-"+std::to_string(unsigned(selectedDate.month()))+"-"+std::to_string(unsigned(selectedDate.day()))}</Label>
+        <Canvas css="height:64px" onPaint={[chosen](g::Canvas& pen,u::Size size){
+          pen.drawRect({0,0,size.width,size.height},{chosen});
+          pen.drawLine({0,0},{size.width,size.height},{{255,255,255},2});
+        }}/>
+        <Label>Scrollable panel with manual track</Label>
+        <Panel scrollable css="height:110px;gap:4px">
+          {ForEach(std::views::iota(0,20), [](int i){return <Label key={i}>{std::to_string(i)}</Label>;})}
+          <ScrollBar/>
+        </Panel>
+        <FocusScope contain wrap>
+          <Button on:FocusGained={[this](const u::FocusGained&){event.set("Focused A");}}>Focus A</Button>
+          <Button on:FocusGained={[this](const u::FocusGained&){event.set("Focused B");}}>Focus B</Button>
+        </FocusScope>
+        <Tooltip delay={300ms}>
+          <Button>Hover for hint</Button>
+          <TooltipContent placement={u::Placement::Top}><Label>Tooltip visible</Label></TooltipContent>
+        </Tooltip>
+        <Button ref={anchor} onClick={[this]{popup.set(!popup.get());}}>Open anchored popup</Button>
+        <Popup anchor={anchor} placement={u::Placement::Bottom} bind:open={popup} dismissOnEscape dismissOnOutsideClick focusOnOpen>
+          <Button onClick={[this]{popup.set(false);event.set("Popup selected");}}>Close popup</Button>
+        </Popup>
+        <Button onClick={[this]{portal.set(!portal.get());}}>Toggle portal</Button>
+        <Portal anchor={anchor} placement={u::Placement::Right} visible={portal.get()} passThrough css="padding:6px;background-color:white">
+          <Label>Portal</Label>
+        </Portal>
+        <Button onClick={[this]{dialog.set(true);}}>Open modal dialog</Button>
+        <Dialog bind:open={dialog} modal css="padding:12px;background-color:white">
+          <Label>Modal dialog</Label>
+          <Button onClick={[this]{dialog.set(false);}}>Close modal</Button>
+        </Dialog>
+        <Button onClick={[this]{
+          if(context->overlay()) return;
+          auto& overlay = context->openOverlay(u::OverlayKind::Modal,{20,20,180,120});
+          overlay.setCss("padding:8px;background-color:white");
+          overlay.createElement<u::Label>("Imperative overlay");
+          auto& close = overlay.createElement<u::Button>("Close overlay");
+          closeConnection = close.clicked.subscribe<u::Clicked>([this](const auto&){context->closeOverlay();});
+        }}>Open imperative overlay</Button>
+        {NavigationScope({pages,"probe-route"},
+          NavigationLink({pages,"home"},"Route home"),
+          NavigationLink({pages,"details"},"Route details"),
+          NavigationOutlet({pages,"No route"}),
+          Button("Route back").onClick([this]{pages->back();}))}
+        <Label bind:text={event}/>
+      </Section>;
+    }
+  };
+}

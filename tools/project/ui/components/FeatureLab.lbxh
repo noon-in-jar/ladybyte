@@ -1,0 +1,217 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+#include <array>
+#include <ranges>
+#include <string>
+#include <vector>
+
+#if !defined(LB_UI_APPKIT) && !defined(LB_UI_IOS) && !defined(LB_UI_WEB)
+#include "NativeLab.lbxh"
+#define LADYBYTE_PROBE_SDL 1
+#endif
+
+namespace @NAMESPACE@ {
+  namespace probe = ladybyte::ui::declarative;
+  namespace u = ladybyte::ui;
+
+  struct FeatureLab {
+    u::Context* context;
+    probe::State<int> page{0}, count{0}, submissions{0}, selection{-1}, mode{0};
+    probe::State<bool> show{true}, reverse{false}, checked{false}, power{false}, cssOn{false},
+      horizontal{true}, disabled{false};
+    probe::State<double> progress{0}, quantity{2.5};
+    probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"};
+    static constexpr std::array titles{
+      "Overview", "Layout and semantics", "Text input", "Toggles",
+      "Ranges", "Selection and resources", "CSS and state", "Native extras"
+    };
+    std::vector<std::string> options;
+    explicit FeatureLab(u::Context* tree) : context(tree) {
+      for (int i = 0; i < 2500; ++i) options.push_back("Item " + std::to_string(i));
+    }
+
+    static std::string renderer() {
+#if defined(LB_UI_WEB)
+      return "Web / HTML DOM";
+#elif defined(LB_UI_IOS)
+      return "iOS / UIKit";
+#elif defined(LB_UI_APPKIT)
+      return "macOS / AppKit";
+#elif defined(__ANDROID__)
+      return "Android / SDL";
+#elif defined(_WIN32)
+      return "Windows / SDL";
+#elif defined(__APPLE__)
+      return "macOS / SDL";
+#else
+      return "Linux / SDL";
+#endif
+    }
+
+    auto overview() {
+      using namespace probe;
+      return <Section class="lab-card">
+        <Label css="font-size:20px;font-weight:bold">Feature gallery</Label>
+        <Label>{renderer()}</Label>
+        <Label>Core widgets, semantic structure, text, ranges, selections, CSS and assets.</Label>
+        <Label>Test values stay in the shared model while moving between pages.</Label>
+        <Label id="count" bind:text={count}/>
+        <Button id="increment" onClick={[this]{count.set(count.get()+1);}}>Add one</Button>
+        {ForEach(std::views::iota(1, int(titles.size())), [this](int i) {
+          return <Button key={i} onClick={[this,i]{page.set(i);}}>{titles[i]}</Button>;
+        })}
+      </Section>;
+    }
+
+    auto layout() {
+      using namespace probe;
+      return <Section class="lab-card">
+        <Header><Hgroup><Label>Semantic header / heading group</Label></Hgroup></Header>
+        <Nav><Label>Navigation landmark</Label></Nav>
+        <Article css="gap:6px;padding:6px">
+          <Address>Address container</Address>
+          <Aside><Label>Aside container</Label></Aside>
+          <Search><Label>Search region</Label></Search>
+          <Div><Span>Div and span</Span></Div>
+          <Figure><Image source="app://images/background.png" alt="Bundled sample" css="height:36px;width:36px"/>
+            <Figcaption>Figure caption</Figcaption></Figure>
+        </Article>
+        <Panel orientation={horizontal.get() ? u::Orientation::Horizontal : u::Orientation::Vertical}
+          css="gap:6px" bind:visible={show}>
+          <Button>A</Button><Button>B</Button>
+        </Panel>
+        <Button onClick={[this]{horizontal.set(!horizontal.get());}}>Toggle orientation</Button>
+        <Button onClick={[this]{show.set(!show.get());}}>Toggle visibility</Button>
+        <Footer>Semantic footer</Footer>
+      </Section>;
+    }
+
+    auto textPage() {
+      using namespace probe;
+      return <Section class="lab-card">
+        <Label>TextInput (two-way), submit, password and TextArea</Label>
+        <TextInput id="lab-input" bind:value={input} placeholder="Username" maxLength={24}
+          onSubmit={[this](const u::Submitted&){submissions.set(submissions.get()+1);}}/>
+        <Label bind:text={input}/>
+        <Label>{"Submissions: " + std::to_string(submissions.get())}</Label>
+        <TextInput bind:value={password} password placeholder="Sample password"/>
+        <TextInput value="Read-only field" readOnly/>
+        <TextArea bind:value={notes} placeholder="Notes" wrap css="height:90px"/>
+        <Button onClick={[this]{input.set("Hello");notes.set("Edit me");password.set("sample");}}>Reset text</Button>
+      </Section>;
+    }
+
+    auto toggles() {
+      using namespace probe;
+      return <Section class="lab-card">
+        <CheckBox bind:checked={checked} onChange={[this](const u::CheckedChanged& e){checked.set(e.checked);}}>Remember</CheckBox>
+        <Switch bind:checked={power} onChange={[this](const u::CheckedChanged& e){power.set(e.checked);}}>Power</Switch>
+        <Panel>
+          <RadioButton group="probe-mode" checked={mode.get()==0}
+            onChange={[this](const u::CheckedChanged& e){if(e.checked) mode.set(0);}}>Left</RadioButton>
+          <RadioButton group="probe-mode" checked={mode.get()==1}
+            onChange={[this](const u::CheckedChanged& e){if(e.checked) mode.set(1);}}>Right</RadioButton>
+        </Panel>
+        <Label>{std::string("Remember: ")+(checked.get()?"yes":"no")+" | power: "+(power.get()?"on":"off")+" | mode: "+std::to_string(mode.get())}</Label>
+        <Button enabled={!disabled.get()}>Enabled/disabled sample</Button>
+        <Button onClick={[this]{disabled.set(!disabled.get());}}>Toggle disabled</Button>
+      </Section>;
+    }
+
+    auto ranges() {
+      using namespace probe;
+      return <Section class="lab-card">
+        <Label>Slider and determinate ProgressBar</Label>
+        <Slider id="lab-slider" range={u::Range{0,100,5}} bind:value={progress}
+          onChange={[this](const u::ValueChanged& e){progress.set(e.value);}}/>
+        <ProgressBar id="lab-progress" bind:value={progress}/>
+        <Label id="lab-progress-value" bind:text={progress}/>
+        <Toolbar>
+          <Button id="lab-zero" onClick={[this]{progress.set(0);}}>Zero</Button>
+          <Button id="lab-full" onClick={[this]{progress.set(100);}}>Full</Button>
+        </Toolbar>
+        <Separator/>
+        <SpinBox range={u::Range{-10,10,.5}} bind:value={quantity}
+          onChange={[this](const u::ValueChanged& e){quantity.set(e.value);}}/>
+        <Label bind:text={quantity}/>
+        <Button onClick={[this]{quantity.set(2.5);}}>Reset SpinBox silently</Button>
+      </Section>;
+    }
+
+    auto selections() {
+      using namespace probe;
+      return <Section class="lab-card">
+        <Label>ComboBox: 2,500 options; open, scroll and select</Label>
+        <ComboBox items={options} bind:selectedIndex={selection}
+          onChange={[this](const u::SelectionChanged& e){selection.set(e.index);}}/>
+        <Label bind:text={selection}/>
+        <Button onClick={[this]{selection.set(-1);}}>Clear selection</Button>
+        <Label>Unicode labels in Select</Label>
+        <Select items={std::vector<std::string>{"Mic","Line","音楽","🎵"}} selectedIndex={0}/>
+        <Image source="app://images/background.png" alt="Public app resource" css="height:64px;width:64px"/>
+        <Image source="builtin://icons/mark.png" alt="Builtin bundle resource" css="height:32px;width:32px"/>
+      </Section>;
+    }
+
+    auto styles() {
+      using namespace probe;
+      auto order = reverse.get() ? std::array{2,1} : std::array{1,2};
+      return <Section class="lab-card">
+        <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
+        <Button css={cssOn.get()?"background-color:#810100;color:white;border:1px solid #630000;border-radius:8px;padding:8px":""}>Styled or default</Button>
+        <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle authored CSS</Button>
+        <Toolbar>
+          {ForEach(order,[this](int i){return <Button key={i} onClick={[this,i]{count.set(count.get()+i);}}>{std::to_string(i)}</Button>;})}
+          <Label bind:text={count}/>
+        </Toolbar>
+        <Button onClick={[this]{reverse.set(!reverse.get());}}>Reorder keyed buttons</Button>
+        <Label>Focus a button and reorder the other controls. Verify identity and focus.</Label>
+        <Panel class="transition-sample" css={cssOn.get()?"background-color:#810100":"background-color:#EDEBDD"}>
+          <Label>Transition (where supported)</Label>
+        </Panel>
+      </Section>;
+    }
+
+    probe::Description body() {
+      using namespace probe;
+      switch (page.get()) {
+        case 1:return layout();
+        case 2:return textPage();
+        case 3:return toggles();
+        case 4:return ranges();
+        case 5:return selections();
+        case 6:return styles();
+        case 7:
+#if defined(LADYBYTE_PROBE_SDL)
+          return Component<NativeLab>(context);
+#else
+          return <Section class="lab-card"><Label>SDL-only controls</Label>
+            <Label>Canvas, ScrollBar, ColorPicker, DatePicker, MenuBar, FocusScope, Portal, Popup, Dialog, Tooltip, Overlay and NavigationController are not implemented on this backend yet.</Label>
+            <Label>The other seven pages exercise the portable UI API.</Label>
+          </Section>;
+#endif
+        default:return overview();
+      }
+    }
+
+    auto render() {
+      using namespace probe;
+      const int current = page.get();
+      const auto metrics = context->viewportMetrics();
+      const auto axis = metrics.size.width > 0 && metrics.size.width < 330 ? u::Orientation::Vertical : u::Orientation::Horizontal;
+      return <Panel class="lab-shell">
+        <Toolbar orientation={axis}>
+          <Button id="lab-home" enabled={current!=0} onClick={[this]{page.set(0);}}>Home</Button>
+          <Button id="lab-back" enabled={current>0} onClick={[this]{page.set(page.get()-1);}}>Back</Button>
+          <Button id="lab-next" enabled={current+1<int(titles.size())} onClick={[this]{page.set(page.get()+1);}}>Next</Button>
+        </Toolbar>
+        <Label id="lab-page" css="font-size:20px;font-weight:bold">{titles[current]}</Label>
+        <Label>{std::to_string(current+1)+"/"+std::to_string(titles.size())+" | "+renderer()+" | "+std::to_string(int(metrics.size.width))+" × "+std::to_string(int(metrics.size.height))}</Label>
+        {body()}
+      </Panel>;
+    }
+  };
+}
+#ifdef LADYBYTE_PROBE_SDL
+#undef LADYBYTE_PROBE_SDL
+#endif

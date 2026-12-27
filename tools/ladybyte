@@ -89,18 +89,30 @@ def generate(root, kind, name, identifier, version):
              "resources/icons/mark.png": png((206, 232, 247)),
              "README.md": b"Run ladybyte check and ladybyte build here. Outputs are under build/<platform>/<config>. For cmake --preset dev and cmake --build --preset dev set CMAKE_PREFIX_PATH to the SDK or LADYBYTE_SOURCE_DIR to a checkout.\n"}
     if kind == "application":
-        files["README.md"] += b"Use ladybyte run to launch. Use ladybyte add --platform web with Emscripten, then ladybyte run --platform web. Run ladybyte package --config Release for a ZIP under dist/.\n"
+        files["README.md"] += b"""
+Generated Feature Lab
+=====================
+Run ladybyte run to launch. Use Home, Back and Next to test each page. The lab includes common widgets, retained binding values, semantic layouts, metadata, scoped CSS, resources and SDL-only graphics, focus, navigation and overlays. Unsupported controls are labeled on portable targets. Test at narrow and wide sizes and compare SDL to AppKit on macOS. Use ladybyte add --platform web with Emscripten, then ladybyte run --platform web. Run ladybyte package --config Release for a ZIP under dist/.
+"""
     for src in template.rglob("*"):
         if not src.is_file():
             continue
         name = src.relative_to(template).as_posix()
-        if kind == "library" and name == "src/main.cpp":
+        lab_only = {"ui/App.lbx", "ui/components/FeatureLab.lbxh", "ui/components/NativeLab.lbxh",
+                    "resources/styles/feature-lab.css", "resources/styles/main.css"}
+        if kind == "library" and (name == "src/main.cpp" or name in lab_only):
             continue
+        if name in ("ui/App.library.lbx", "resources/styles/main.library.css"):
+            if kind != "library":
+                continue
+            name = name.replace(".library", "")
         text = src.read_text().replace("@TYPE@", kind).replace("@NAME@", target)
         text = text.replace("@DISPLAY@", display).replace("@ID@", identifier).replace("@VERSION@", version).replace("@HOST@", HOST)
         text = text.replace("@NAMESPACE@", "project_" + target.replace("-", "_"))
         if kind == "library":
             text = text.replace('entry = "src/main.cpp"\n', '').replace("@CREATE@", "add_library")
+            if name == "ui/components/Badge.lbxh":
+                text = text.replace("Ladybyte Feature Lab", "Hello from Ladybyte")
         files[name] = text.replace("@CREATE@", "add_executable").encode()
     folders = ("tests", "build", "ui/views", "resources/styles/views", "resources/fonts",
                "resources/shaders", "resources/audio", "resources/locales", "locales/application")

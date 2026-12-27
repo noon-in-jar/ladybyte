@@ -105,14 +105,6 @@ def exercise(root, args):
     project = root / "my-application"
     run(cli, "--help")
     run(cli, "create", project, "--name", "MyApp")
-    # The same generated project must link ordinary UI C++ on native and Web.
-    (project / "ui/SharedProbe.cpp").write_text('''#include <string>
-namespace project_MyApp { std::string sourceProbe() { return "UI source"; } }
-''')
-    entry = project / "ui/App.lbx"
-    entry.write_text(entry.read_text().replace("namespace project_MyApp {",
-        "namespace project_MyApp {\n  std::string sourceProbe();")
-        .replace("<Badge />", "<Label>{sourceProbe()}</Label><Badge />"))
     native = {"win32":"windows", "darwin":"mac", "linux":"linux"}[sys.platform]
     debug = project / "build" / native / "Debug"
     binary = "MyApp.exe" if os.name == "nt" else "MyApp"
@@ -122,6 +114,19 @@ namespace project_MyApp { std::string sourceProbe() { return "UI source"; } }
     run(cli, "add", "--platform", "web", cwd=project)
     os.environ["CMAKE_PREFIX_PATH"] = str(prefix)
     run("cmake", "--preset", "dev", cwd=project)
+    run("cmake", "--build", "--preset", "dev", cwd=project)
+    # First build and run the actual unchanged generated feature lab.
+    assert "loose" in run(debug / binary, "--smoke", cwd=root)
+    if args.web:
+        run(cli, "check", "--web", cwd=project)
+    # The same generated project must link ordinary UI C++ on native and Web.
+    (project / "ui/SharedProbe.cpp").write_text('''#include <string>
+namespace project_MyApp { std::string sourceProbe() { return "UI source"; } }
+''')
+    entry = project / "ui/App.lbx"
+    entry.write_text(entry.read_text().replace("namespace project_MyApp {",
+        "namespace project_MyApp {\n  std::string sourceProbe();")
+        .replace("<Badge />", "<Label>{sourceProbe()}</Label><Badge />"))
     run("cmake", "--build", "--preset", "dev", cwd=project)
     alternate = project / "custom.toml"
     alternate.write_text((project / "ladybyte.toml").read_text().replace("hot_reload = true", "hot_reload = false"))
