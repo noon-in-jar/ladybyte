@@ -5,6 +5,8 @@
 #include <ladybyte/ui/combo_box.h>
 #include <ladybyte/ui/button.h>
 #include <ladybyte/ui/range.h>
+#include <ladybyte/ui/color_picker.h>
+#include <ladybyte/ui/date_picker.h>
 #include <charconv>
 #include <functional>
 
@@ -95,6 +97,22 @@ namespace ladybyte::ui {
       if (converted.ec != std::errc{}) throw std::runtime_error("Cannot represent numeric form value");
       return std::string(buffer, converted.ptr);
     }
+    inline std::string formDateString(std::chrono::year_month_day value) {
+      std::string digits = std::to_string(dateNumber(value));
+      digits.insert(0, 8 - digits.size(), '0');
+      digits.insert(4, 1, '-');
+      digits.insert(7, 1, '-');
+      return digits;
+    }
+    inline std::string formColorString(Color value) {
+      constexpr char hex[] = "0123456789abcdef";
+      std::string result{"#"};
+      for (auto channel : {value.red, value.green, value.blue, value.alpha}) {
+        result += hex[channel >> 4]; result += hex[channel & 15];
+      }
+      if (value.alpha == 255) result.resize(7);
+      return result;
+    }
     template<class T>
     std::optional<std::string> formChoiceValue(const T& choice) {
       if constexpr (requires { choice.choiceRows().selectable(choice.selectedIndex()); }) {
@@ -131,6 +149,10 @@ namespace ladybyte::ui {
         } else if (auto* choice = dynamic_cast<ComboBox*>(&e)) {
           if (choice->selectedIndex() >= 0)
             if (auto value = detail::formChoiceValue(*choice)) fields.emplace_back(name,std::move(*value));
+        } else if (auto* date = dynamic_cast<DatePicker*>(&e)) {
+          fields.emplace_back(name, detail::formDateString(date->value()));
+        } else if (auto* color = dynamic_cast<ColorPicker*>(&e)) {
+          fields.emplace_back(name, detail::formColorString(color->value()));
         } else if (e.widgetType() == Type::Slider || e.widgetType() == Type::SpinBox) {
           if (auto* range = dynamic_cast<RangeControl*>(&e)) fields.emplace_back(name, detail::numberString(range->value()));
         }
