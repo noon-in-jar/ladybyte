@@ -83,6 +83,8 @@ namespace ladybyte::ui {
     if (!child || child->parent_ || child->context_) {
       throw std::invalid_argument("Expected detached child");
     }
+    if (!allowsChild(type_, child->type_, children_.size()))
+      throw std::invalid_argument("Window must be a root and Body its only direct child");
     for (const Element* p = this; p; p = p->parent_) {
       if (p == child) {
         throw std::invalid_argument("Tree cycle");

@@ -4,7 +4,7 @@
 namespace ladybyte::ui::appkit_detail {
   // Initial native slice. Fail explicitly for widgets not projected yet.
   inline bool supports(Type type) {
-    if (isSemanticContainer(type)) return true;
+    if (isSemanticContainer(type) || isTextBlock(type) || isRuleType(type)) return true;
     switch (type) {
       case Type::Element:
       case Type::Panel:

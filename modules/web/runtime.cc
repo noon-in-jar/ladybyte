@@ -100,6 +100,19 @@ namespace ladybyte::ui::portable_detail {
         case Type::Search: return 28;
         case Type::Figure: return 29;
         case Type::Figcaption: return 30;
+        case Type::Window: return 31;
+        case Type::Body: return 32;
+        case Type::H1: return 33;
+        case Type::H2: return 34;
+        case Type::H3: return 35;
+        case Type::H4: return 36;
+        case Type::H5: return 37;
+        case Type::H6: return 38;
+        case Type::P: return 39;
+        case Type::Pre: return 40;
+        case Type::Blockquote: return 41;
+        case Type::Br: return 42;
+        case Type::Hr: return 43;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }

@@ -634,3 +634,37 @@ TEST_CASE("Document metadata is not a widget and has a separate stylesheet layer
   CHECK(page.style().foreground == graphics::Color{255,0,0});
   CHECK_THROWS_AS(context.setHead(makeHead(Title("Late"))), std::logic_error);
 }
+
+TEST_CASE("Logical Window and Body preserve root semantics and native text blocks") {
+  ui::Context context;
+  auto& window = context.createElement<ui::Window>();
+  auto& body = window.createElement<ui::Body>();
+  auto& heading = body.createElement<ui::H1>("A heading");
+  auto& paragraph = body.createElement<ui::P>("Plain text");
+  auto& pre = body.createElement<ui::Pre>("  first\n  second");
+  auto& quote = body.createElement<ui::Blockquote>("Quote");
+  auto& br = body.createElement<ui::Br>();
+  auto& hr = body.createElement<ui::Hr>();
+  CHECK(body.parent() == &window);
+  CHECK(heading.style().font.bold);
+  CHECK(heading.style().font.size > paragraph.style().font.size);
+  CHECK(pre.style().font.family == "monospace");
+  CHECK(quote.style().padding.left == 16);
+  CHECK_FALSE(heading.focusable());
+  CHECK_FALSE(br.focusable());
+  CHECK_FALSE(hr.focusable());
+  CHECK_THROWS_AS(window.createElement<ui::Body>(), std::invalid_argument);
+  CHECK_THROWS_AS(body.createElement<ui::Window>(), std::invalid_argument);
+  CHECK_THROWS_AS(body.createElement<ui::Body>(), std::invalid_argument);
+  CHECK_THROWS_AS(window.createElement<ui::Label>(), std::invalid_argument);
+  context.setStyleSheet("Window{background-color:white;} :root{color:blue;} body{padding:8px;} h1{font-size:30px;}");
+  CHECK(window.style().background == graphics::Color{255,255,255});
+  CHECK(body.style().padding.left == 8);
+  CHECK(heading.style().font.size == 30);
+  CHECK(heading.style().foreground == graphics::Color{0,0,255});
+  context.resize({320,480});
+  context.layout();
+  CHECK(heading.bounds().height > 0);
+  CHECK(br.bounds().height > 0);
+  CHECK(hr.bounds().height > 0);
+}

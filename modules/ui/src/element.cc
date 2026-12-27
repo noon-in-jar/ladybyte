@@ -234,7 +234,7 @@ namespace ladybyte::ui {
 
   bool Element::focusable() const {
     return focusable_.value_or(!isPanelType(type_)
-      && type_ != Type::Label && type_ != Type::ProgressBar && type_ != Type::Separator
+      && type_ != Type::Label && type_ != Type::ProgressBar && !isRuleType(type_) && !isTextBlock(type_)
       && interactive());
   }
 

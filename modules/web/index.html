@@ -21,6 +21,16 @@ body { margin:0 }
   :where([data-lb-container]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Span]) { display:inline-flex }
   :where([data-lb=Figure]) { margin:0 }
+  /* Explicit Body still uses the safe-area host for content. Root
+     attributes and author CSS target the real document elements. */
+  :where(body[data-lb=Body]) > #app {
+    display:flex; flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px);
+  }
+  :where([data-lb=H1],[data-lb=H2],[data-lb=H3],[data-lb=H4],[data-lb=H5],[data-lb=H6],
+         [data-lb=P],[data-lb=Pre],[data-lb=Blockquote],[data-lb=Hr]) { margin:0 }
+  :where([data-lb=Blockquote]) { padding-inline-start:16px }
+  :where([data-lb=Br]) { min-height:1em }
+  :where([data-lb=Hr]) { border:0; height:1px; background:currentColor; }
   :where([data-lb=Address]) { font-style:normal }
   :where([data-lb=Panel]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Toolbar]) { flex-direction:var(--lb-orientation,row); gap:var(--lb-spacing,0px) }

@@ -206,7 +206,7 @@ namespace ladybyte::ui {
       void receiveValue(int event, double candidate);
   };
 
-  class Separator final : public Element {
+  class Separator : public Element {
     public:
       explicit Separator(Orientation axis = Orientation::Horizontal)
         : Element(Type::Separator), orientation_(axis) {}

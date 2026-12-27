@@ -8,6 +8,7 @@
 #include "range_form.h"
 #include "selection_form.h"
 #include "semantic_form.h"
+#include "document_elements.h"
 #include "document_head.h"
 #include "../../../ios/picker_projection.h"
 #include "../../../ios/style_tree.h"
@@ -68,7 +69,7 @@ namespace ladybyte::ui::portable_detail {
 #ifdef LB_UI_APPKIT
     if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
 #else
-    if (!isSemanticContainer(type) && type != Type::Element && type != Type::Panel && type != Type::Label
+    if (!isSemanticContainer(type) && !isTextBlock(type) && !isRuleType(type) && type != Type::Element && type != Type::Panel && type != Type::Label
         && type != Type::Button && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
@@ -233,6 +234,40 @@ namespace {
     styles.reset();
     styles.add(2, Type::Main);
     CHECK(!styles.resolve(2).foreground);
+  }
+
+  void documentElements() {
+    {
+      Context context;
+      auto& window = context.createElement<ladybyte::ui::Window>();
+      auto& body = window.createElement<ladybyte::ui::Body>();
+      auto& h1 = body.createElement<ladybyte::ui::H1>("Greeting");
+      h1.setId("heading");
+      CHECK(views.at(named("heading")).type == Type::H1);
+      CHECK(throws([&] { window.createElement<ladybyte::ui::Body>(); }));
+      CHECK(throws([&] { window.createElement<ladybyte::ui::Panel>(); }));
+      CHECK(throws([&] { body.createElement<ladybyte::ui::Window>(); }));
+      CHECK(throws([&] { body.createElement<ladybyte::ui::Body>(); }));
+    }
+    CHECK(views.empty());
+    {
+      Context context;
+      DocumentElements form;
+      declarative::mount<DocumentElements>(context, form);
+      const int window = named("window_root"), body = named("document_body"), h1 = named("document_heading");
+      CHECK(views.at(window).type == Type::Window);
+      CHECK(views.at(body).type == Type::Body && views.at(body).parent == window);
+      CHECK(views.at(h1).type == Type::H1 && views.at(h1).parent == body);
+      CHECK(views.at(h1).strings.at("text") == "One");
+      CHECK(views.at(named("document_pre")).strings.at("text") == "  line\n  two");
+      CHECK(views.at(named("document_paragraph")).type == Type::P);
+      CHECK(views.at(named("document_break")).type == Type::Br);
+      CHECK(views.at(named("document_rule")).type == Type::Hr);
+      form.title.set("Two");
+      context.update();
+      CHECK(named("document_heading") == h1 && views.at(h1).strings.at("text") == "Two");
+    }
+    CHECK(views.empty());
   }
 
   void semanticContainers() {
@@ -1199,6 +1234,7 @@ namespace {
 int main() try {
   imperative();
   semanticContainers();
+  documentElements();
   documentMetadata();
   declarativeRoot();
   imperativeToggles();

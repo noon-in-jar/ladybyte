@@ -64,6 +64,34 @@ try {
   adapter.apply(20,"remove","",0);
   for (let i=1;i<=tags.length;i++) adapter.apply(i,"remove","",0);
   expect(root.children.length===0 && document.documentElement.matches(":root"), "root ownership");
+  // Explicit Window projects onto the one existing document root.
+  const realHtml = document.documentElement, realBody = document.body;
+  realHtml.lang = "en";
+  realBody.className = "prior";
+  const hostStatus = document.getElementById("status");
+  make(42,31); make(43,32,42);
+  adapter.apply(42,"classes","window-test",0);
+  adapter.apply(43,"classes","body-test",0);
+  const blocks = ["h1","h2","h3","h4","h5","h6","p","pre","blockquote","br","hr"];
+  for (let i=0;i<blocks.length;i++) {
+    make(44+i,33+i,43,i);
+    adapter.apply(44+i,"text","Text",0);
+    expect(root.children[i].localName===blocks[i], "real "+blocks[i]);
+  }
+  expect(document.documentElement===realHtml && realHtml.matches(":root.window-test[data-lb=Window]"), "existing document root");
+  expect(document.body===realBody && realBody.matches(".body-test[data-lb=Body]"), "existing document body");
+  expect(realHtml.lang==="en" && hostStatus.isConnected, "host state preserved");
+  expect(root.children[0].textContent==="Text" && root.children[9].textContent==="", "text and void elements");
+  adapter.apply(44,"text","New",0);
+  expect(root.children[0].textContent==="New", "heading updates");
+  // Imperative replacement creates the new root before destroying old one.
+  make(60,0,0,0);
+  for (let i=0;i<blocks.length;i++) adapter.apply(44+i,"remove","",0);
+  adapter.apply(43,"remove","",0); adapter.apply(42,"remove","",0);
+  expect(root.children.length===1 && root.firstElementChild.dataset.lb==="Panel", "ordinary root retained");
+  expect(realHtml.lang==="en" && !realHtml.hasAttribute("data-lb") && !realHtml.className, "root restored");
+  expect(realBody.className==="prior" && hostStatus.isConnected, "body restored");
+  adapter.apply(60,"remove","",0);
   adapter.apply(0,"reset","",0);
   expect(document.title===title && !document.head.querySelector("meta[name=description]")
     && !document.head.querySelector("link[rel=icon]"), "metadata restoration");

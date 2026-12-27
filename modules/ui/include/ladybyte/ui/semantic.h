@@ -1,5 +1,7 @@
 #pragma once
 #include <ladybyte/ui/panel.h>
+#include <ladybyte/ui/label.h>
+#include <ladybyte/ui/separator.h>
 
 namespace ladybyte::ui {
   /// Native semantic container. Ownership and the current stacking layout are
@@ -26,4 +28,41 @@ namespace ladybyte::ui {
   using Search = SemanticContainer<Type::Search>;
   using Figure = SemanticContainer<Type::Figure>;
   using Figcaption = SemanticContainer<Type::Figcaption>;
+  /// Logical document root of the current UI Context, not an OS window factory.
+  using Window = SemanticContainer<Type::Window>;
+  using Body = SemanticContainer<Type::Body>;
+
+  template <Type K> requires (isSemanticText(K))
+  class TextBlock final : public Label {
+    public:
+      explicit TextBlock(std::string text = {}) : Label(std::move(text)) { type_ = K; }
+#if !defined(LB_UI_WEB) && !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT)
+      bool interactive() const override { return false; }
+#endif
+  };
+  using H1 = TextBlock<Type::H1>;
+  using H2 = TextBlock<Type::H2>;
+  using H3 = TextBlock<Type::H3>;
+  using H4 = TextBlock<Type::H4>;
+  using H5 = TextBlock<Type::H5>;
+  using H6 = TextBlock<Type::H6>;
+  using P = TextBlock<Type::P>;
+  using Pre = TextBlock<Type::Pre>;
+  using Blockquote = TextBlock<Type::Blockquote>;
+
+  /// An empty line in a native vertical stack; the DOM projects a real br.
+  class Br final : public Label {
+    public:
+      Br() : Label(" ") { type_ = Type::Br; }
+#if !defined(LB_UI_WEB) && !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT)
+      bool interactive() const override { return false; }
+#endif
+  };
+
+  /// A horizontal rule with the identity of the HTML hr element.
+  class Hr final : public Separator {
+    public:
+      Hr() : Separator(Orientation::Horizontal) { type_ = Type::Hr; }
+  };
+
 }  // namespace ladybyte::ui

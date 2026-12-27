@@ -149,7 +149,7 @@ namespace ladybyte::ui::portable_detail {
     void updateEnabled() {
       for (auto& [id, v] : views) {
         const bool active = enabled(*v);
-        v->container.userInteractionEnabled = active && v->type != Type::Separator && v->type != Type::ProgressBar;
+        v->container.userInteractionEnabled = active && !isRuleType(v->type) && v->type != Type::ProgressBar;
         if (v->control) v->control.enabled = active;
         if (v->editor) [v->editor setEnabled:active && visible(*v)];
         if (v->numeric) [v->numeric setEnabled:active && visible(*v)];
@@ -269,7 +269,7 @@ namespace ladybyte::ui::portable_detail {
         add([content.heightAnchor constraintGreaterThanOrEqualToConstant:96], UILayoutPriorityDefaultLow);
       if (v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::SpinBox || v.dropdown)
         add([content.widthAnchor constraintGreaterThanOrEqualToConstant:100], UILayoutPriorityDefaultLow);
-      if (v.type == Type::Separator) {
+      if (isRuleType(v.type)) {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
         add([thickness constraintEqualToConstant:1], UILayoutPriorityDefaultHigh);
       }
@@ -300,7 +300,7 @@ namespace ladybyte::ui::portable_detail {
       if (sceneRoot == &v) refreshHostBackground();
       for (auto& target : v.appearance)
         target.apply(style, customFrame || customRadius, paint.suppressNative, *styles);
-      if (v.type == Type::Separator && style.foreground) v.content.backgroundColor = ios_detail::uiColor(*style.foreground);
+      if (isRuleType(v.type) && style.foreground) v.content.backgroundColor = ios_detail::uiColor(*style.foreground);
       if (isPanel(v.type)) ((UIStackView*)v.content).spacing = style.gap.value_or(v.spacing);
     }
 
@@ -419,10 +419,17 @@ namespace ladybyte::ui::portable_detail {
       stack.distribution = UIStackViewDistributionFill;
       if (type == Type::Toolbar) stack.backgroundColor = UIColor.secondarySystemBackgroundColor;
       v->content = stack;
-    } else if (type == Type::Label) {
+    } else if ((type == Type::Label || isTextBlock(type))) {
       UILabel* label = [[UILabel alloc] init];
       label.numberOfLines = 0;
       label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+      if (isHeading(type)) {
+        label.font = [UIFont boldSystemFontOfSize:label.font.pointSize * headingScale(type)];
+        label.accessibilityTraits |= UIAccessibilityTraitHeader;
+      }
+      if (type == Type::Pre)
+        label.font = [UIFont monospacedSystemFontOfSize:label.font.pointSize weight:UIFontWeightRegular];
+      if (type == Type::Br) label.isAccessibilityElement = NO;
       label.adjustsFontForContentSizeCategory = YES;
       v->content = label;
     } else if (type == Type::Button || isToggleButton(type)) {
@@ -485,7 +492,7 @@ namespace ladybyte::ui::portable_detail {
         declarative::update();
       }];
       v->content = v->dropdown.view;
-    } else if (type == Type::Separator) {
+    } else if (isRuleType(type)) {
       v->content = [[UIView alloc] init];
       v->content.backgroundColor = UIColor.separatorColor;
       v->content.userInteractionEnabled = NO;
@@ -633,7 +640,7 @@ namespace ladybyte::ui::portable_detail {
     }
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op == "text") {
-      if (v.type == Type::Label) ((UILabel*)v.content).text = stringValue(data);
+      if ((v.type == Type::Label || isTextBlock(v.type))) ((UILabel*)v.content).text = stringValue(data);
       else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }
       else if (v.type == Type::Switch) {
         v.text = data;
@@ -688,7 +695,7 @@ namespace ladybyte::ui::portable_detail {
       v.spacing = dimension(number);
       ((UIStackView*)v.content).spacing = v.style.gap.value_or(v.spacing);
     }
-    else if (op == "separatorAxis" && v.type == Type::Separator) {
+    else if (op == "separatorAxis" && isRuleType(v.type)) {
       const auto orientation = static_cast<Orientation>(static_cast<int>(number));
       if (orientation != Orientation::Horizontal && orientation != Orientation::Vertical)
         throw std::invalid_argument("Invalid separator orientation");

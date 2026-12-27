@@ -22,7 +22,7 @@ void mountPage(ladybyte::ui::Context& context) {
     <Style>{R"(main { padding: 12px; color: red; })"}</Style>
     <Link rel="icon" href="app://images/icon.png"/>
   </Head>);
-  setContent(context, <Main><Header>Welcome</Header></Main>);
+  setContent(context, <Window><Body><Main><H1>Welcome</H1></Main></Body></Window>);
 }
 ```
 

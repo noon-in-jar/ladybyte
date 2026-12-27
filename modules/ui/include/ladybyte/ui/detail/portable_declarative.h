@@ -72,7 +72,7 @@ namespace ladybyte::ui {
         static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar || K == Type::SpinBox;
         static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
         static constexpr bool choice = K == Type::ComboBox || K == Type::Select;
-        static constexpr bool textual = K == Type::Label || K == Type::Button || toggle;
+        static constexpr bool textual = K == Type::Label || K == Type::Button || toggle || isSemanticText(K);
         static constexpr bool editor = K == Type::TextInput || K == Type::TextArea;
 
         Builder()
@@ -577,6 +577,26 @@ namespace ladybyte::ui {
     inline auto Figcaption(auto&&... children) {
       return semantic<Type::Figcaption>(std::forward<decltype(children)>(children)...);
     }
+
+    inline auto Window(auto&&... children) {
+      return semantic<Type::Window>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Body(auto&&... children) {
+      return semantic<Type::Body>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto H1(std::string_view text = {}) { return Builder<Type::H1>().text(text); }
+    inline auto H2(std::string_view text = {}) { return Builder<Type::H2>().text(text); }
+    inline auto H3(std::string_view text = {}) { return Builder<Type::H3>().text(text); }
+    inline auto H4(std::string_view text = {}) { return Builder<Type::H4>().text(text); }
+    inline auto H5(std::string_view text = {}) { return Builder<Type::H5>().text(text); }
+    inline auto H6(std::string_view text = {}) { return Builder<Type::H6>().text(text); }
+    inline auto P(std::string_view text = {}) { return Builder<Type::P>().text(text); }
+    inline auto Pre(std::string_view text = {}) { return Builder<Type::Pre>().text(text); }
+    inline auto Blockquote(std::string_view text = {}) { return Builder<Type::Blockquote>().text(text); }
+    inline auto Br() { return Builder<Type::Br>(); }
+    inline auto Hr() { return Builder<Type::Hr>(); }
 
     inline auto Toolbar(auto&&... children) {
       Builder<Type::Toolbar> result;

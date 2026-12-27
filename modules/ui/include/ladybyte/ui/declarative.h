@@ -1203,6 +1203,44 @@ namespace ladybyte::ui::declarative {
     return Element<ui::Figcaption>(semanticChild(std::forward<decltype(children)>(children))...);
   }
 
+  inline auto Window(auto&&... children) {
+    return Element<ui::Window>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Body(auto&&... children) {
+    return Element<ui::Body>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto H1() { return Element<ui::H1>(); }
+  inline auto H1(std::string_view text) { return H1().text(text); }
+
+  inline auto H2() { return Element<ui::H2>(); }
+  inline auto H2(std::string_view text) { return H2().text(text); }
+
+  inline auto H3() { return Element<ui::H3>(); }
+  inline auto H3(std::string_view text) { return H3().text(text); }
+
+  inline auto H4() { return Element<ui::H4>(); }
+  inline auto H4(std::string_view text) { return H4().text(text); }
+
+  inline auto H5() { return Element<ui::H5>(); }
+  inline auto H5(std::string_view text) { return H5().text(text); }
+
+  inline auto H6() { return Element<ui::H6>(); }
+  inline auto H6(std::string_view text) { return H6().text(text); }
+
+  inline auto P() { return Element<ui::P>(); }
+  inline auto P(std::string_view text) { return P().text(text); }
+
+  inline auto Pre() { return Element<ui::Pre>(); }
+  inline auto Pre(std::string_view text) { return Pre().text(text); }
+
+  inline auto Blockquote() { return Element<ui::Blockquote>(); }
+  inline auto Blockquote(std::string_view text) { return Blockquote().text(text); }
+
+  inline auto Br() { return Element<ui::Br>(); }
+  inline auto Hr() { return Element<ui::Hr>(); }
+
   /// Describe a horizontal toolbar.
   inline auto Toolbar(auto&&... children) {
     return Element<ui::Toolbar>(std::forward<decltype(children)>(children)...);

@@ -121,6 +121,64 @@ validation are not part of this slice. All existing widgets remain
 available under their original names and defaults. Use each backend's
 documented [CSS subset](Styles.md) until more properties are implemented.
 
+## Explicit document structure and plain-text blocks
+
+`Window` describes the existing native window's logical document root (it
+does not allocate another platform window). It is optional; existing root
+`Panel` or `Main` applications continue to work. A Window can contain one
+`Body` and no other direct elements; the Body contains normal visual
+widgets. `Head` remains a separate context-owned [metadata descriptor](DocumentHead.md).
+
+```cpp
+using namespace ladybyte::ui::declarative;
+setContent(context, <Window class="application">
+  <Body id="content">
+    <H1>Welcome</H1>
+    <P>Plain text with a binding or C++ expression.</P>
+    <Pre text={"  line one\n  line two"}/>
+    <Blockquote>Some quoted text.</Blockquote>
+    <Br/>
+    <Hr/>
+    <Button>Continue</Button>
+  </Body>
+</Window>);
+```
+
+Imperative usage: `context.createElement<ui::Window>()`, then
+`window.createElement<ui::Body>()`, then `body.createElement<ui::H1>("Title")`.
+Both shared APIs retain widget identity and support existing CSS, IDs, classes,
+visibility and text binding. These selectors are distinct:
+
+```css
+Window { background-color: white; }
+:root { color: black; }
+body { padding: 12px; }
+h1 { font-size: 30px; }
+blockquote { border-left: 1px solid gray; }
+```
+
+On Web, Window and Body project to the existing `html` and `body` elements;
+they are not nested invalid document markup. Body's visual descendants remain
+inside Ladybyte's safe-area host (`#app`), so browser-only direct-child
+selectors targeting Body need to account for that host. Window removal restores
+host attributes and never destroys the browser document. Native uses logical
+panel containers; `:root` and `html` still refer to the current Context root
+even when Window is omitted.
+
+H1–H6, P, Pre, and Blockquote are plain-text, retained elements. Text comes
+from a literal, `text`, or `bind:text`, with default heading sizes and
+weight and monospaced Pre. SDL and Web have default Blockquote indentation;
+the Apple native adapters can use explicit padding CSS. Use an explicit
+string for whitespace/newlines in Pre; LBX markup text normalization is not
+disabled. Native wraps/arranges text using its existing text layout engine and
+the current stack, not HTML flow. Br is an empty line in native vertical
+stacks, not a line-break engine for inline siblings; Hr is a horizontal
+native separator. On Web each uses its real corresponding DOM tag. UIKit
+uses header accessibility traits; full native heading levels, rich inline
+flow and text selection remain future work. Nested inline elements inside
+these text blocks are rejected rather than silently laid out as separate
+labels. Actual native Apple runtime verification is pending.
+
 ## Parity roadmap
 
 Track element identity, children and attribute semantics, native projection,
@@ -130,9 +188,9 @@ implemented. Existing controls can be reused rather than duplicated.
 
 | Family | Scope / remaining work |
 | --- | --- |
-| Document | Explicit Html/Body model; remaining metadata extensions (initial Head, Title, Meta, Link, Style and Base are implemented) |
-| Sections | h1–h6, appropriate default presentation, semantic accessibility and content validation |
-| Text | p, blockquote, pre, hr, br, wbr, a, abbr, b, bdi, bdo, cite, code, data, dfn, em, i, kbd, mark, q, ruby, rp, rt, s, samp, small, strong, sub, sup, time, u, var, ins, del |
+| Document | Window/Body implemented; remaining metadata extensions (initial Head, Title, Meta, Link, Style and Base are implemented) |
+| Sections | h1–h6 plain-text widgets implemented; full native accessibility and rich content validation remain |
+| Text | p, blockquote, pre, hr, br implemented as plain-text/stack primitives; remaining rich text and flow: wbr, a, abbr, b, bdi, bdo, cite, code, data, dfn, em, i, kbd, mark, q, ruby, rp, rt, s, samp, small, strong, sub, sup, time, u, var, ins, del |
 | Forms | form, fieldset, legend, label, input (all supported standard types), select, option, optgroup, datalist, textarea, button, output, meter, progress, selectedcontent (experimental capability tracked separately) |
 | Lists | ul, ol, li, menu, dl, dt, dd; reusable virtualized native rows |
 | Tables | table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td |

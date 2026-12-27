@@ -497,7 +497,7 @@ namespace ladybyte::ui::portable_detail {
         auto size = measure(child, std::max(0.f, width - margin.left - margin.right));
         // Horizontal native inputs, labels, and buttons keep normal height.
         bool stretch = v.orientation == Orientation::Vertical || panel(child.type)
-          || child.type == Type::Element || child.type == Type::Separator;
+          || child.type == Type::Element || isRuleType(child.type);
         items.push_back({size, margin, box, stretch});
         ids.push_back(id);
       }
@@ -534,7 +534,7 @@ namespace ladybyte::ui::portable_detail {
           : v.type == Type::Switch ? v.content.fittingSize
                                    : v.content.intrinsicContentSize;
         natural = {float(std::max<CGFloat>(0, n.width)), float(std::max<CGFloat>(0, n.height))};
-        if (v.type == Type::Label) {
+        if ((v.type == Type::Label || isTextBlock(v.type))) {
           v.caption.preferredMaxLayoutWidth = std::max(1.f, inner);
           auto fitting = v.caption.intrinsicContentSize;
           natural.width = std::min(float(std::max<CGFloat>(0, fitting.width)), inner);
@@ -549,7 +549,7 @@ namespace ladybyte::ui::portable_detail {
         if (v.type == Type::ProgressBar) {
           natural = {std::max(100.f, natural.width), std::max(16.f, natural.height)};
         }
-        if (v.type == Type::Separator) {
+        if (isRuleType(v.type)) {
           natural = v.orientation == Orientation::Horizontal ? Size{1, 1} : Size{1, 20};
         }
       }
@@ -850,8 +850,13 @@ namespace ladybyte::ui::portable_detail {
     if (panel(type)) {
       v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
       v->content = [[LBMacFlippedView alloc] init];
-    } else if (type == Type::Label) {
+    } else if ((type == Type::Label || isTextBlock(type))) {
       v->caption = [NSTextField wrappingLabelWithString:@""];
+      if (isHeading(type))
+        v->caption.font = [NSFont boldSystemFontOfSize:v->caption.font.pointSize * headingScale(type)];
+      if (type == Type::Pre)
+        v->caption.font = [NSFont monospacedSystemFontOfSize:v->caption.font.pointSize weight:NSFontWeightRegular];
+      if (type == Type::Br) [v->caption setAccessibilityElement:NO];
       v->content = v->caption;
       v->defaultFont = v->caption.font;
       v->defaultText = v->caption.textColor;
@@ -934,7 +939,7 @@ namespace ladybyte::ui::portable_detail {
       v->defaultFont = v->dropdown.view.font;
       v->defaultBordered = v->dropdown.view.bordered;
       v->content = v->dropdown.view;
-    } else if (type == Type::Separator) {
+    } else if (isRuleType(type)) {
       NSBox* separator = [[NSBox alloc] init];
       separator.boxType = NSBoxSeparator;
       v->content = separator;
@@ -1172,7 +1177,7 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "spacing" && panel(v.type)) {
       v.spacing = static_cast<float>(number);
       layout(v);
-    } else if (op == "separatorAxis" && v.type == Type::Separator) {
+    } else if (op == "separatorAxis" && isRuleType(v.type)) {
       v.orientation = static_cast<Orientation>(static_cast<int>(number));
       layout(v);
     } else if (v.spin && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore")) {

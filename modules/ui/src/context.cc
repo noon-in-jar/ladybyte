@@ -76,6 +76,7 @@ namespace ladybyte::ui {
 
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
+    if (root && root->type_ == Type::Body) throw std::invalid_argument("Body requires a Window parent");
     if (!updating_) {
       driver_.reset();
     }

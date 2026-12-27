@@ -2,12 +2,80 @@
 
 let instance = 0;
 let documentHeadOwner = null;
+let documentWindowOwner = null;
 function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr"];
+  // The actual html/body belong to the browser. Logical document widgets
+  // are detached proxies; their attributes project onto the real elements.
+  // Body's visual descendants stay inside the safe-area host.
+  let documentWindow = null, documentBody = null;
+  const projected = new Map();
+  const bodyChildren = new Set();
+  function restoreAttributes(proxy) {
+    const record = projected.get(proxy);
+    if (!record) return;
+    for (const [name, value] of record.original) {
+      if (value === null) record.target.removeAttribute(name);
+      else record.target.setAttribute(name, value);
+    }
+    projected.delete(proxy);
+  }
+  function projectAttributes(proxy, target) {
+    if (!projected.has(proxy)) projected.set(proxy, {target, original:new Map()});
+    const record = projected.get(proxy);
+    for (const [name, value] of record.original) {
+      if (!proxy.hasAttribute(name)) {
+        if (value === null) target.removeAttribute(name);
+        else target.setAttribute(name, value);
+      }
+    }
+    for (const {name, value} of proxy.attributes) {
+      if (!record.original.has(name)) record.original.set(name, target.getAttribute(name));
+      if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+    }
+  }
+  function clearDocumentBody() {
+    if (!documentBody) return;
+    for (const node of bodyChildren)
+      if (node.parentNode === root) documentBody.append(node);
+    bodyChildren.clear();
+    restoreAttributes(documentBody);
+    documentBody = null;
+  }
+  function clearDocumentWindow() {
+    if (!documentWindow) return;
+    clearDocumentBody();
+    restoreAttributes(documentWindow);
+    documentWindow = null;
+    if (documentWindowOwner === prefix) documentWindowOwner = null;
+  }
+  function projectDocumentWindow(node) {
+    if (documentWindowOwner && documentWindowOwner !== prefix)
+      throw Error("The browser document already has a Window");
+    if (documentWindow !== node) {
+      clearDocumentWindow();
+      documentWindow = node;
+      documentWindowOwner = prefix;
+    }
+    projectAttributes(node, document.documentElement);
+    const body = node.firstElementChild;
+    if (body !== documentBody) {
+      clearDocumentBody();
+      documentBody = body;
+      if (body) {
+        for (const child of [...body.childNodes]) {
+          bodyChildren.add(child);
+          root.append(child);
+        }
+      }
+    }
+    if (body) projectAttributes(body, document.body);
+  }
+
   let pendingHead = null;
   let headNodes = [], previousTitle;
   let scheduled = false;
@@ -112,7 +180,7 @@ function bridge(root, status, bundle) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
-    if (kind >= 17) node.dataset.lbContainer = "";
+    if (kind >= 17 && kind <= 30) node.dataset.lbContainer = "";
     if (kind === 1) node.role = "toolbar";
     if (kind === 15) createSpin(id, node);
     if (kind === 16) node.role = "separator";
@@ -237,7 +305,7 @@ function bridge(root, status, bundle) {
       if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
       const selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
         const kind = names.findIndex(value => value.toLowerCase() === name.toLowerCase());
-        return kind < 0 ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i])';
+        return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i])';
       });
       return selector + " {" + rule.style.cssText + "}";
     }).join("\n");
@@ -294,6 +362,7 @@ function bridge(root, status, bundle) {
       case "headCommit": commitHead(); break;
       case "reset":
         clearHead();
+        clearDocumentWindow();
         for (const {style} of styles.values()) style.remove();
         styles.clear();
         status.role = "status";
@@ -304,6 +373,8 @@ function bridge(root, status, bundle) {
         for (const uri of bundle.global) sheet([uri], false);
         break;
       case "remove":
+        if (el === documentWindow) clearDocumentWindow();
+        if (el === documentBody) clearDocumentBody();
         el.onclick = el.oninput = el.onchange = null;
         el.onbeforeinput = el.oncompositionstart = el.oncompositionend = el.onkeydown = null;
         el.oncopy = el.oncut = null;
@@ -315,12 +386,31 @@ function bridge(root, status, bundle) {
           for (const button of spin.buttons) button.onclick = button.onpointerdown = null;
           spinners.delete(el);
         }
+        bodyChildren.delete(el);
         el.remove();
         elements.delete(id);
         break;
       case "place": {
-        const parent = elements.get(Number(text));
-        const before = parent.children[n] || null;
+        const logicalParent = elements.get(Number(text));
+        if (el.dataset.lb === "Window") {
+          if (logicalParent !== root) throw Error("Window must be the document root");
+          projectDocumentWindow(el);
+          break;
+        }
+        if (el.dataset.lb === "Body") {
+          if (logicalParent.dataset.lb !== "Window" || n !== 0 ||
+            (logicalParent.firstElementChild && logicalParent.firstElementChild !== el))
+            throw Error("Body must be the sole direct child of Window");
+        } else if (logicalParent.dataset.lb === "Window") {
+          throw Error("Window only accepts Body");
+        }
+        const parent = logicalParent === documentBody ? root : logicalParent;
+        const peers = logicalParent === documentBody
+          ? [...root.children].filter(child => bodyChildren.has(child))
+          : parent.children;
+        const before = peers[n] || null;
+        if (logicalParent === documentBody) bodyChildren.add(el);
+        else bodyChildren.delete(el);
         if (el === before) break;
         if (el.isConnected && parent.isConnected && parent.moveBefore) parent.moveBefore(el, before);
         else {
@@ -329,13 +419,14 @@ function bridge(root, status, bundle) {
           parent.insertBefore(el, before);
           if (restore) focus.focus({preventScroll:true});
         }
+        if (logicalParent === documentWindow) projectDocumentWindow(documentWindow);
         break;
       }
       case "text":
         // Internal choice/stepper content comes from their own models, not
         // Element text. The passive separator does not render text.
         if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select"
-          || el.dataset.lb === "Separator" || spinners.has(el)) break;
+          || ["Separator", "Hr", "Br", "Window", "Body"].includes(el.dataset.lb) || spinners.has(el)) break;
         // Text on a container is independent of its element children.
         if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar" || el.hasAttribute("data-lb-container")) {
           const first = el.firstChild;
@@ -470,6 +561,8 @@ function bridge(root, status, bundle) {
       case "finishScope": el.dataset.scope = sheet(scopedSheets.splice(0), true); break;
       default: throw Error("Unknown DOM operation");
     }
+    if (el === documentWindow) projectAttributes(el, document.documentElement);
+    if (el === documentBody) projectAttributes(el, document.body);
   }
   function interactive(id) {
     const node = elements.get(id);

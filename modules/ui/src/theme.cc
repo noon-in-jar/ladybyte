@@ -13,6 +13,13 @@ namespace ladybyte::ui {
     if (type == Type::TextInput || type == Type::TextArea) {
       style = button;
     }
+    if (type == Type::Window) style = panel;
+    if (isHeading(type)) {
+      style.font.size *= headingScale(type);
+      style.font.bold = true;
+    }
+    if (type == Type::Pre) style.font.family = "monospace";
+    if (type == Type::Blockquote) style.padding = {16, 0, 0, 0};
     if (state.disabled) {
       style.foreground = disabled;
     } else if (control) {

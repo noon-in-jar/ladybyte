@@ -329,7 +329,20 @@ namespace ladybyte::ui {
       {"section", Type::Section},
       {"search", Type::Search},
       {"figure", Type::Figure},
-      {"figcaption", Type::Figcaption}};
+      {"figcaption", Type::Figcaption},
+      {"window", Type::Window},
+      {"body", Type::Body},
+      {"h1", Type::H1},
+      {"h2", Type::H2},
+      {"h3", Type::H3},
+      {"h4", Type::H4},
+      {"h5", Type::H5},
+      {"h6", Type::H6},
+      {"p", Type::P},
+      {"pre", Type::Pre},
+      {"blockquote", Type::Blockquote},
+      {"br", Type::Br},
+      {"hr", Type::Hr}};
       CssSelector rule;
       auto colon = selector.find(':');
       rule.selector = std::string(selector.substr(0, colon));
@@ -352,6 +365,9 @@ namespace ladybyte::ui {
         }
         rule.rank += key.front() == '#' ? 100 : 10;
       } else if (!key.empty() && key != "*") {
+        // HTML type selectors are ASCII case-insensitive; preserve the
+        // spelling of IDs and class tokens in the other branch.
+        for (auto& ch : key) if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
         // The native Context is the logical document; its root is also the
         // CSS html element. Do not make a synthetic second window/root.
         if (key == "html") {
