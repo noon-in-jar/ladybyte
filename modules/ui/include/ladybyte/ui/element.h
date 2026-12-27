@@ -237,6 +237,7 @@ namespace ladybyte::ui {
       std::unique_ptr<std::array<std::string, 6>> neighbors_;
       std::shared_ptr<const detail::InlineCss> inlineCss_;
       void applyInlineCss(Style&) const;
+      std::vector<core::RichText::Run> styledRichRuns(const Style&) const;
       mutable std::shared_ptr<detail::Transitions> transitions_;
       void animate(Style&) const;
       mutable graphics::ImageResource image_;

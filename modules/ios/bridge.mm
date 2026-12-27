@@ -67,7 +67,7 @@ namespace ladybyte::ui::portable_detail {
         Type type;
         core::RichTextReceiver richReceiver;
         std::optional<core::RichText> rich;
-        int parent{};
+        int parent{}, styleHandle{};
         bool enabled = true, visible = true, checked = false;
         Box box;
         Orientation orientation = Orientation::Vertical;
@@ -346,7 +346,8 @@ namespace ladybyte::ui::portable_detail {
         paragraph.alignment = !direction ? NSTextAlignmentNatural
           : rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
         label.textAlignment = paragraph.alignment;
-        label.attributedText = v.rich ? attributedRichText(*v.rich, label.font, label.textColor, paragraph)
+        label.attributedText = v.rich ? attributedRichText(*v.rich, label.font, label.textColor, paragraph,
+          styles->richResolver(v.styleHandle, richFontBase(label.font)), styles->richInitial(v.styleHandle))
           : [[NSAttributedString alloc] initWithString:stringValue(v.text)
             attributes:@{NSParagraphStyleAttributeName:paragraph,
               NSFontAttributeName:label.font, NSForegroundColorAttributeName:label.textColor}];
@@ -382,7 +383,7 @@ namespace ladybyte::ui::portable_detail {
 
     void refreshStyle(int handle, View& v) {
       auto next = styles->resolve(handle, {.disabled = !enabled(v), .checked = v.checked});
-      if (next == v.style) { layout(v); return; }
+      if (next == v.style && !v.rich) { layout(v); return; }
       v.style = std::move(next);
       v.border = ios_detail::uniformBorder(v.style);
       if (v.border.mixedSides) styles->warn("UIKit CSS skips mixed-side or non-solid borders");
@@ -487,6 +488,7 @@ namespace ladybyte::ui::portable_detail {
     const int id = ++serial;
     auto v = std::make_unique<View>();
     v->type = type;
+    v->styleHandle = id;
     if (isPanel(type)) {
       UIStackView* stack = [[UIStackView alloc] init];
       v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
@@ -687,6 +689,7 @@ namespace ladybyte::ui::portable_detail {
       }
       return;
     }
+    if (op == "validateRichCss") { (void)detail::parseRichDeclarations(data); return; }
     if (op == "validateCss") {
       if (styles) styles->validateInline(data);
       else { ios_detail::StyleTree validation({}, {}, {}); validation.validateInline(data); }

@@ -104,7 +104,7 @@ def selector(parts, scoped):
         if not attribute and kind == "name" and name in TAGS and previous in (
                 "", "space", ",", ">", "+", "~", "("):
             # A real type selector carries the original specificity.
-            raw = TAGS[name] + ':where([data-lb="' + name + '" i])'
+            raw = TAGS[name] + ':where([data-lb="' + name + '" i]' + (',[data-lb-inline]' if name in ("span", "br") else "") + ')'
         result.append(raw)
         if first and kind in ("name", "*"):
             result.append(":where(:scope, *)")

@@ -1,6 +1,7 @@
 #pragma once
 namespace ladybyte::css { struct Node; }
 #include <ladybyte/graphics/color.h>
+#include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/layout_types.h>
 #include <ladybyte/ui/widget_types.h>
 
@@ -47,7 +48,7 @@ namespace ladybyte::ui {
         Insets resolvedPadding(Insets fallback = {}) const;
         Insets resolvedMargin(Insets fallback = {}) const;
         Constraints resolvedConstraints(Constraints fallback = {}) const;
-        std::optional<bool> bold, italic;
+        std::optional<bool> bold, italic, underline, strike;
         std::optional<Direction> direction;
         std::optional<Align> alignSelf;
         bool alignSelfSet{};
@@ -79,6 +80,8 @@ namespace ladybyte::ui {
         std::string selector, pseudo;
         std::optional<Type> type;
         int rank{};
+        bool inlineType{};
+        bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes) const;
         bool matches(Type, std::string_view id, const std::vector<std::string>& classes,
           bool root, State state = {}) const;
     };

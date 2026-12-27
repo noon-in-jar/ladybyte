@@ -226,6 +226,9 @@ namespace ladybyte::ui::ios_detail {
   }
 
   BasicCssStyle StyleTree::resolve(int handle, State state) const {
+    return resolveImpl(handle, state);
+  }
+  BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope) const {
     std::vector<const Node*> ancestors;
     for (int id = handle; id;) {
       const auto& node = nodes_.at(id);
@@ -311,8 +314,41 @@ namespace ladybyte::ui::ios_detail {
       }
 
     }
+    if (out) *out = properties;
+    if (outScope) *outScope = scope;
     result.textDirection = result.direction;
     result.direction = result.direction.value_or(direction_);
     return result;
+  }
+  core::InlineStyle StyleTree::richInitial(int handle) const {
+    auto paragraph = resolve(handle);
+    core::InlineStyle initial;
+    initial.underline = paragraph.underline.value_or(false);
+    initial.strike = paragraph.strike.value_or(false);
+    return initial;
+  }
+
+  core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base) const {
+    css::CustomProperties properties;
+    const Node* scope = nullptr;
+    auto paragraph = resolveImpl(handle, {}, &properties, &scope);
+    base.underline = paragraph.underline.value_or(false);
+    base.strike = paragraph.strike.value_or(false);
+    Sheets layers = globals_;
+    layers.insert(layers.end(), documentStyles_.begin(), documentStyles_.end());
+    if (scope) layers.insert(layers.end(), scope->scopes.begin(), scope->scopes.end());
+    auto collect = [layers=std::move(layers)](const core::RichText::Node& node) {
+      auto classes = detail::richClasses(node);
+      std::vector<const Rule*> matches;
+      for (const auto& [uri, sheet] : layers)
+        for (const auto& rule : *sheet)
+          if (rule.selector.matchesInline(node.tag, node.attribute("id"), classes)) matches.push_back(&rule);
+      std::ranges::stable_sort(matches, {}, [](const Rule* rule) { return rule->selector.rank; });
+      std::vector<const css::Node*> declarations;
+      for (const auto* rule : matches)
+        for (const auto& d : rule->declarations.raw) declarations.push_back(&d);
+      return declarations;
+    };
+    return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect));
   }
 }

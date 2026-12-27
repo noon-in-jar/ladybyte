@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -71,16 +72,24 @@ namespace ladybyte::core {
     return !authority.empty() && authority.find('@') == authority.npos;
   }
 
+  struct InlineColor {
+    std::uint8_t red{}, green{}, blue{}, alpha{255};
+    bool operator==(const InlineColor&) const = default;
+  };
+
   struct InlineStyle {
     bool bold{}, italic{}, monospace{}, underline{}, strike{}, highlight{};
     float scale = 1, rise{};
     std::size_t link{}; // One-based anchor ordinal, zero for non-link runs.
+    std::optional<InlineColor> foreground, background;
+    std::optional<std::string> family;
+    std::optional<bool> boldOverride, italicOverride;
     bool operator==(const InlineStyle&) const = default;
   };
 
   using InlineAttributes = std::vector<std::pair<std::string, std::string>>;
   inline bool inlineAttributeAllowed(InlineTag tag, std::string_view name) {
-    return (tag == InlineTag::A && name == "href") ||
+    return name == "id" || name == "class" || name == "style" || (tag == InlineTag::A && name == "href") ||
       (tag == InlineTag::Abbr && name == "title") ||
       (tag == InlineTag::Data && name == "value") ||
       ((tag == InlineTag::Time || tag == InlineTag::Ins || tag == InlineTag::Del) && name == "datetime") ||
@@ -117,6 +126,9 @@ namespace ladybyte::core {
         std::size_t start{}, end{}; // Byte range in the shaped text with bidi controls.
         bool operator==(const Link&) const = default;
       };
+      // A renderer may compute author CSS after semantic defaults. Parent is
+      // the actual containing inline node (null for paragraph children).
+      using Resolver = std::function<InlineStyle(const Node&, const Node*, const InlineStyle&, const InlineStyle&)>;
       RichText() : depth_(0) {}
       static RichText text(std::string_view value) {
         validateInlineUtf8(value);
@@ -164,10 +176,10 @@ namespace ladybyte::core {
       }
       const auto& nodes() const { return nodes_; }
       bool operator==(const RichText&) const = default;
-      std::vector<Run> runs(bool formattingControls = true) const {
+      std::vector<Run> runs(bool formattingControls = true, Resolver resolver = {}, InlineStyle initial = {}) const {
         std::vector<Run> result;
         std::size_t linkCount = 0;
-        flatten(nodes_, {}, result, formattingControls, 0, linkCount);
+        flatten(nodes_, initial, result, formattingControls, 0, linkCount, resolver, nullptr);
         return result;
       }
       std::vector<Link> links() const {
@@ -277,7 +289,7 @@ namespace ladybyte::core {
       }
       template<class Nodes>
       static void flatten(const Nodes& nodes, InlineStyle style,
-        std::vector<Run>& out, bool controls, unsigned quoteDepth, std::size_t& linkCount) {
+        std::vector<Run>& out, bool controls, unsigned quoteDepth, std::size_t& linkCount, const Resolver& resolver, const Node* parent) {
         for (const auto& item : nodes) {
           const auto& node = actualNode(item);
           if (node.tag == InlineTag::Text) { add(out, node.text, style); continue; }
@@ -285,26 +297,6 @@ namespace ladybyte::core {
           if (node.tag == InlineTag::Wbr) { if (controls) add(out, "\xe2\x80\x8b", style); continue; }
           if (node.tag == InlineTag::Rt || node.tag == InlineTag::Rp)
             throw std::invalid_argument("Rt and Rp are direct children of Ruby");
-          if (node.tag == InlineTag::Ruby) {
-            for (const auto& group : rubyGroups(node.children)) {
-              if (!controls || !group.annotation || group.annotation->children.empty()) {
-                flatten(group.base, style, out, controls, quoteDepth, linkCount);
-                continue;
-              }
-              auto ruby = std::make_shared<RubyRun>();
-              flatten(group.base, style, ruby->base, controls, quoteDepth, linkCount);
-              auto small = style;
-              // Inherit phrasing emphasis but no outer baseline shift on the
-              // annotation; its independent row is positioned above the base.
-              small.scale *= .5f;
-              small.rise = 0;
-              flatten(group.annotation->children, small, ruby->annotation, controls, quoteDepth, linkCount);
-              std::string base;
-              for (const auto& run : ruby->base) base += run.text;
-              if (!base.empty()) out.push_back({std::move(base), style, std::move(ruby)});
-            }
-            continue;
-          }
           auto next = style;
           switch (node.tag) {
             case InlineTag::Strong: case InlineTag::B: next.bold = true; break;
@@ -320,6 +312,28 @@ namespace ladybyte::core {
             default: break;
           }
           next.scale = std::max(.1f, next.scale);
+          if (resolver) next = resolver(node, parent, style, next);
+          if (node.tag == InlineTag::Ruby) {
+            for (const auto& group : rubyGroups(node.children)) {
+              if (!controls || !group.annotation || group.annotation->children.empty()) {
+                flatten(group.base, next, out, controls, quoteDepth, linkCount, resolver, &node);
+                continue;
+              }
+              auto ruby = std::make_shared<RubyRun>();
+              flatten(group.base, next, ruby->base, controls, quoteDepth, linkCount, resolver, &node);
+              auto small = next;
+              // Inherit phrasing emphasis but no outer baseline shift on the
+              // annotation; its independent row is positioned above the base.
+              small.scale *= .5f;
+              small.rise = 0;
+              if (resolver) small = resolver(*group.annotation, &node, next, small);
+              flatten(group.annotation->children, small, ruby->annotation, controls, quoteDepth, linkCount, resolver, group.annotation);
+              std::string base;
+              for (const auto& run : ruby->base) base += run.text;
+              if (!base.empty()) out.push_back({std::move(base), next, std::move(ruby)});
+            }
+            continue;
+          }
           if (node.tag == InlineTag::Bdi && controls) {
             auto dir = node.attribute("dir");
             add(out, dir == "ltr" ? "\xe2\x81\xa6" : dir == "rtl" ? "\xe2\x81\xa7" : "\xe2\x81\xa8", next);
@@ -327,7 +341,7 @@ namespace ladybyte::core {
           if (node.tag == InlineTag::Bdo && controls)
             add(out, node.attribute("dir") == "rtl" ? "\xe2\x80\xae" : "\xe2\x80\xad", next);
           if (node.tag == InlineTag::Q) add(out, quoteDepth % 2 ? "\xe2\x80\x98" : "\xe2\x80\x9c", next);
-          flatten(node.children, next, out, controls, quoteDepth + (node.tag == InlineTag::Q), linkCount);
+          flatten(node.children, next, out, controls, quoteDepth + (node.tag == InlineTag::Q), linkCount, resolver, &node);
           if (node.tag == InlineTag::Q) add(out, quoteDepth % 2 ? "\xe2\x80\x99" : "\xe2\x80\x9d", next);
           if (node.tag == InlineTag::Bdi && controls) add(out, "\xe2\x81\xa9", next);
           if (node.tag == InlineTag::Bdo && controls) add(out, "\xe2\x80\xac", next);

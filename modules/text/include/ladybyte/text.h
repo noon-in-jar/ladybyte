@@ -45,6 +45,7 @@ namespace ladybyte::text {
       bool rightToLeft;
       bool underline{}, strike{}, highlight{};
       core::Rect<float> logicalBounds{};
+      std::optional<core::InlineColor> foreground, background;
   };
 
   /// Logical dimensions and owned visual runs in drawing order.
@@ -87,6 +88,7 @@ namespace ladybyte::text {
       layout(std::string_view utf8, const FontDescriptor& font = {}, float maxWidth = -1) const;
       /// Shape all inline styles in one wrapping, bidi-aware paragraph layout.
       TextLayout layout(const core::RichText&, const FontDescriptor& font = {}, float maxWidth = -1) const;
+      TextLayout layout(const std::vector<core::RichText::Run>&, const FontDescriptor& font = {}, float maxWidth = -1) const;
 
     private:
       TextLayout layoutImpl(std::string_view, const FontDescriptor&, float,

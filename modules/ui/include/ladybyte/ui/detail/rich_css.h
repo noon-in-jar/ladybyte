@@ -1,0 +1,145 @@
+#pragma once
+#include <ladybyte/core/rich_text.h>
+#include <ladybyte/css.h>
+#include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/ui/document.h>
+
+#include <cmath>
+#include <functional>
+#include <map>
+#include <sstream>
+
+namespace ladybyte::ui::detail {
+  /// Only paint and text properties are meaningful to retained inline runs.
+  inline bool supportsRichDeclaration(std::string_view key) {
+    return key == "color" || key == "background-color" || key == "font-family"
+      || key == "font-size" || key == "font-weight" || key == "font-style"
+      || key == "text-decoration" || key == "text-decoration-line";
+  }
+
+  /// Parse the same declaration grammar as widget style= (no resources).
+  inline std::vector<css::Node> parseRichDeclarations(std::string_view source) {
+    document::validateRuntimeStyle(source);
+    auto parsed = css::parse("*{" + std::string(source) + "}");
+    if (!parsed) throw std::invalid_argument(parsed.error().message);
+    if (parsed->rules.size() != 1 || parsed->rules[0].kind != css::NodeKind::StyleRule
+        || parsed->rules[0].name != "*") throw std::invalid_argument("Expected inline declarations");
+    for (const auto& d : parsed->rules[0].children) {
+      if (d.kind != css::NodeKind::Declaration)
+        throw std::invalid_argument("Expected inline declarations");
+      if (css::customPropertyName(d.name)) {
+        if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline custom property");
+        continue;
+      }
+      if (!supportsRichDeclaration(d.name) || d.important)
+        throw std::invalid_argument("Unsupported rich inline declaration: " + d.name);
+      if (css::hasVar(d.value)) {
+        if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline var()");
+      } else if (!cssWideValue(d.value)) {
+        BasicCssStyle probe;
+        if (!applyBasicDeclaration(probe, d)) throw std::invalid_argument("Invalid rich inline declaration: " + d.name);
+      }
+    }
+    return std::move(parsed->rules[0].children);
+  }
+  inline void validateRichStyles(const core::RichText& rich) {
+    auto visit = [&](auto&& self, const std::vector<core::RichText::Node>& nodes) -> void {
+      for (const auto& node : nodes) {
+        if (auto css = node.attribute("style"); !css.empty()) (void)parseRichDeclarations(css);
+        self(self, node.children);
+      }
+    };
+    visit(visit, rich.nodes());
+  }
+  inline std::vector<std::string> richClasses(const core::RichText::Node& node) {
+    std::istringstream input{std::string(node.attribute("class"))};
+    std::vector<std::string> result;
+    for (std::string value; input >> value;) result.push_back(std::move(value));
+    return result;
+  }
+
+  inline core::InlineColor inlineColor(Color color) { return {color.red, color.green, color.blue, color.alpha}; }
+  inline Color graphicsColor(core::InlineColor color) { return {color.red, color.green, color.blue, color.alpha}; }
+
+  struct RichFontBase {
+    float size{14.f};
+    bool bold{}, italic{};
+    std::optional<std::string> family;
+    std::optional<core::InlineColor> foreground;
+    bool underline{}, strike{};
+  };
+
+  using CollectRichDeclarations = std::function<std::vector<const css::Node*>(const core::RichText::Node&)>;
+
+  /// Same selector rank/custom-property cascade as widgets, then project only
+  /// declarations capable of changing the native attributed text runs.
+  inline core::RichText::Resolver richCssResolver(RichFontBase base,
+      css::CustomProperties properties, CollectRichDeclarations collect = {}) {
+    return [base=std::move(base), properties=std::move(properties), collect=std::move(collect),
+            inheritedVariables=std::map<const core::RichText::Node*, css::CustomProperties>{}]
+      (const core::RichText::Node& node, const core::RichText::Node* ancestor,
+        const core::InlineStyle& inherited, const core::InlineStyle& semantic) mutable {
+      auto local = node.attribute("style").empty() ? std::vector<css::Node>{} : parseRichDeclarations(node.attribute("style"));
+      auto matches = collect ? collect(node) : std::vector<const css::Node*>{};
+      for (const auto& d : local) matches.push_back(&d);
+      css::CustomPropertyCascade cascade;
+      for (auto* d : matches) cascade.add(*d);
+      const auto& parentVariables = ancestor ? inheritedVariables.at(ancestor) : properties;
+      auto variables = cascade.compute(parentVariables);
+      inheritedVariables.insert_or_assign(&node, variables);
+
+      BasicCssStyle parent, next;
+      auto color = inherited.foreground ? inherited.foreground : base.foreground;
+      if (color) parent.foreground = graphicsColor(*color);
+      if (inherited.background) parent.background = graphicsColor(*inherited.background);
+      parent.bold = inherited.boldOverride.value_or(inherited.bold || base.bold);
+      parent.italic = inherited.italicOverride.value_or(inherited.italic || base.italic);
+      parent.family = inherited.family ? inherited.family
+        : inherited.monospace ? std::optional<std::string>("monospace") : base.family;
+      parent.fontSize = inherited.scale * base.size;
+      parent.underline = inherited.underline || base.underline;
+      parent.strike = inherited.strike || base.strike;
+      next = parent;
+      next.fontSize = semantic.scale * base.size;
+      next.underline = semantic.underline || base.underline;
+      next.strike = semantic.strike || base.strike;
+      switch (node.tag) {
+        case core::InlineTag::Strong: case core::InlineTag::B: next.bold = true; break;
+        case core::InlineTag::Em: case core::InlineTag::I: case core::InlineTag::Cite:
+        case core::InlineTag::Dfn: case core::InlineTag::Var: next.italic = true; break;
+        case core::InlineTag::Code: case core::InlineTag::Kbd: case core::InlineTag::Samp:
+          next.family = "monospace"; break;
+        case core::InlineTag::Mark: next.foreground = Color{0,0,0}; next.background = Color{255,255,0}; break;
+        default: break;
+      }
+      // Preserve defaults added by future phrasing nodes (e.g. hyperlink).
+      if (!inherited.bold && semantic.bold) next.bold = true;
+      if (!inherited.italic && semantic.italic) next.italic = true;
+      if (semantic.foreground != inherited.foreground && semantic.foreground)
+        next.foreground = graphicsColor(*semantic.foreground);
+      if (semantic.background != inherited.background && semantic.background)
+        next.background = graphicsColor(*semantic.background);
+      for (auto* declaration : matches) {
+        if (!supportsRichDeclaration(declaration->name)) continue;
+        auto value = css::hasVar(declaration->value)
+          ? css::substituteVars(declaration->value, variables) : std::optional(declaration->value);
+        // Keep CSS-wide values and invalid computed-value semantics shared.
+        applyComputedBasicDeclaration(next, parent, parent, *declaration, std::move(value));
+      }
+      auto result = semantic;
+      result.boldOverride = next.bold;
+      result.italicOverride = next.italic;
+      result.family = next.family;
+      result.monospace = next.family == "monospace";
+      if (next.fontSize && std::isfinite(*next.fontSize) && *next.fontSize > 0) result.scale = *next.fontSize / base.size;
+      else result.scale = 1.f;
+      result.foreground = next.foreground ? std::optional(inlineColor(*next.foreground)) : base.foreground;
+      result.background = next.background ? std::optional(inlineColor(*next.background)) : inherited.background;
+      result.highlight = false; // resolved explicitly, rather than hard-coded yellow/black
+      // Decorations on an ancestor continue through descendant glyphs.
+      result.underline = parent.underline.value_or(false) || next.underline.value_or(false);
+      result.strike = parent.strike.value_or(false) || next.strike.value_or(false);
+      return result;
+    };
+  }
+}

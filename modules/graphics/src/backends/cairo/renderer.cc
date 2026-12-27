@@ -185,13 +185,16 @@ namespace ladybyte::graphics {
           if (!d.run.font) {
             throw std::invalid_argument("Missing glyph font");
           }
-          if (d.run.highlight) {
-            cairo_set_source_rgb(cr, 1, 1, 0);
+          auto runColor = [&](core::InlineColor c) { color({c.red,c.green,c.blue,c.alpha}); };
+          if (d.run.background || d.run.highlight) {
+            runColor(d.run.background.value_or(core::InlineColor{255,255,0,255}));
             const auto& b = d.run.logicalBounds;
             cairo_rectangle(cr, d.position.x + b.x, d.position.y + b.y, b.width, b.height);
             cairo_fill(cr);
-            cairo_set_source_rgb(cr, 0, 0, 0);
-          } else color(d.color);
+          }
+          if (d.run.foreground) runColor(*d.run.foreground);
+          else if (d.run.highlight && !d.run.background) cairo_set_source_rgb(cr, 0, 0, 0);
+          else color(d.color);
           std::unique_ptr<PangoGlyphString, decltype(&pango_glyph_string_free)> glyphsOwner(
             pango_glyph_string_new(),
             pango_glyph_string_free);

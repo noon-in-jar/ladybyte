@@ -1245,3 +1245,92 @@ TEST_CASE("Inline anchors validate targets, preserve logical ranges and activate
   CHECK_FALSE(paragraph.focusable());
   CHECK_FALSE(paragraph.isFocused());
 }
+
+TEST_CASE("Rich inline CSS uses native cascade, scoped variables and glyph colors") {
+  using core::RichText;
+  using core::InlineTag;
+  ui::Context tree;
+  tree.setStyleSheet("p { --accent: red; color: black; font-size: 15px; } "
+    "strong { font-size: 21px; color: blue; } span { color: red; } "
+    ".highlight { color: var(--accent); text-decoration: underline; } "
+    "#key { color: green; }");
+  auto& root = tree.createElement<ui::Panel>();
+  root.setStyleScope({ui::declarative::inlineStyleSource(".highlight { --accent: #123456; }")});
+  auto& paragraph = root.createElement<ui::P>();
+  auto nested = RichText::mark(InlineTag::Strong,
+    RichText::mark(InlineTag::Span, RichText::text("styled"), {{"class","highlight"},{"id","key"},
+      {"style","color: var(--accent); background-color:#10203080; font-size: 30px; font-weight:normal"}}));
+  paragraph.setRichText(RichText::join("Plain ", nested, " ends"));
+  tree.resize({320,160});
+  tree.layout();
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  tree.paint(canvas);
+  bool found = false;
+  for (const auto& command : list.commands()) {
+    if (auto glyph = std::get_if<graphics::DrawGlyphRun>(&command)) {
+      if (glyph->run.foreground == core::InlineColor{0x12,0x34,0x56,255}) {
+        found = true;
+        CHECK(glyph->run.fontSize == 30.f);
+        CHECK(glyph->run.underline);
+        CHECK(glyph->run.background == core::InlineColor{0x10,0x20,0x30,0x80});
+      }
+    }
+  }
+  CHECK(found);
+  root.setStyleScope({});
+  tree.layout(); list.clear(); tree.paint(canvas);
+  found = false;
+  for (const auto& command : list.commands()) if (auto glyph = std::get_if<graphics::DrawGlyphRun>(&command))
+    if (glyph->run.foreground == core::InlineColor{255,0,0,255} && glyph->run.fontSize == 30.f) found = true;
+  CHECK(found);
+  CHECK_THROWS_AS(paragraph.setRichText(RichText::mark(InlineTag::Span, RichText::text("reject"),
+    {{"style","background-color:url(https://example.com/image)"}})), std::invalid_argument);
+  CHECK(paragraph.text() == "Plain styled ends");
+}
+
+TEST_CASE("Styled links retain Ruby geometry, CSS inheritance and activation") {
+  using core::RichText;
+  using core::InlineTag;
+  auto reading = RichText::mark(InlineTag::Ruby, RichText::join(
+    RichText::mark(InlineTag::Span, RichText::text("漢"), {{"class","base"}}),
+    RichText::mark(InlineTag::Rt, RichText::text("かん"),
+      {{"id","reading"},{"style","font-size:12px;color:var(--reading)"}})),
+    {{"class","ruby-word"}});
+  auto link = RichText::mark(InlineTag::A, reading,
+    {{"href","/lesson"},{"class","link"},{"style","--reading:#123456"}});
+  ui::Context tree;
+  tree.setStyleSheet("p {font-size:18px;} .ruby-word {font-size:28px;} "
+    "a {color:green;} .base {color:red;} #reading {color:blue;}");
+  auto& paragraph = tree.createElement<ui::P>();
+  paragraph.setRichText(link);
+  std::vector<std::string> events;
+  auto connection = paragraph.events.subscribe<ui::LinkActivated>([&](const ui::LinkActivated& e) { events.push_back(e.href); });
+  tree.resize({320,160}); tree.layout();
+  graphics::DisplayList list; graphics::Canvas canvas(list); tree.paint(canvas);
+  std::optional<ui::Vec2> readingPoint;
+  std::optional<float> baseY, readingY;
+  for (auto& command : list.commands()) if (auto* glyph = std::get_if<graphics::DrawGlyphRun>(&command)) {
+    if (glyph->run.foreground == core::InlineColor{255,0,0,255}) {
+      CHECK(glyph->run.fontSize == 28.f);
+      baseY = glyph->position.y + glyph->run.logicalBounds.y;
+    }
+    if (glyph->run.foreground == core::InlineColor{0x12,0x34,0x56,255}) {
+      CHECK(glyph->run.fontSize == 12.f);
+      const auto& b = glyph->run.logicalBounds;
+      readingY = glyph->position.y + b.y;
+      readingPoint = ui::Vec2{glyph->position.x + b.x + b.width/2, glyph->position.y + b.y + b.height/2};
+    }
+  }
+  REQUIRE(baseY);
+  REQUIRE(readingY);
+  CHECK(*readingY < *baseY);
+  REQUIRE(readingPoint);
+  tree.dispatchEvent(ui::Input{ui::Action::Down,*readingPoint});
+  tree.dispatchEvent(ui::Input{ui::Action::Up,*readingPoint});
+  CHECK(events == std::vector<std::string>{"/lesson"});
+  REQUIRE(paragraph.isFocused());
+  CHECK(tree.dispatchEvent(ui::Input{ui::Action::KeyDown,{},13}));
+  CHECK(tree.dispatchEvent(ui::Input{ui::Action::KeyUp,{},13}));
+  CHECK(events.size() == 2);
+}

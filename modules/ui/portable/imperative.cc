@@ -58,6 +58,13 @@ namespace ladybyte::ui {
     if (type_ != Type::Label && !isSemanticText(type_))
       throw std::invalid_argument("Rich text requires a Label or semantic text block");
     if (value.nodes().empty()) { setText({}); return; }
+    auto validate = [&](auto&& self, const std::vector<core::RichText::Node>& nodes) -> void {
+      for (const auto& node : nodes) {
+        if (auto css = node.attribute("style"); !css.empty()) apply(0, "validateRichCss", std::string(css));
+        self(self, node.children);
+      }
+    };
+    validate(validate, value.nodes());
     auto plain = value.plain(); // validate before making a transaction
     if (richText_ && *richText_ == value) return;
     if (handle_) projectRich(handle_, value);

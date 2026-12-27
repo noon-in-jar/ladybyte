@@ -58,7 +58,7 @@ function bridge(root, status, bundle) {
   }
   function richAttribute(node, name, value) {
     const tag = node.localName;
-    const valid = (tag === "a" && name === "href" && safeInlineHref(value)) ||
+    const valid = ["class","id","style"].includes(name) || (tag === "a" && name === "href" && safeInlineHref(value)) ||
       (tag === "abbr" && name === "title") ||
       (tag === "data" && name === "value") ||
       (["time","ins","del"].includes(tag) && name === "datetime") ||
@@ -66,6 +66,7 @@ function bridge(root, status, bundle) {
       (["bdi","bdo"].includes(tag) && name === "dir" &&
         (value === "rtl" || value === "ltr" || (tag === "bdi" && value === "auto")));
     if (!valid || node.hasAttribute(name)) throw Error("Invalid inline attribute");
+    if (name === "style") validateRichCss(value);
     node.setAttribute(name, value);
   }
 
@@ -425,6 +426,35 @@ function bridge(root, status, bundle) {
     return index;
   }
 
+  function validateRichCss(text) {
+    // Match the native flat-declaration policy. Resource functions/escapes
+    // are not allowed even inside custom properties.
+    if (text.length > 1024*1024 || /[{}@\\\0]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
+      throw Error("Use resource-free rich inline declarations");
+    const allowed = new Set(["color","background-color","font-family","font-size","font-weight","font-style","text-decoration","text-decoration-line"]);
+    for (const declaration of text.split(";")) {
+      if (!declaration.trim()) continue;
+      const colon = declaration.indexOf(":");
+      const name = declaration.slice(0,colon).trim().toLowerCase();
+      let value = declaration.slice(colon+1).trim();
+      const custom = name.startsWith("--");
+      if (custom) value = value.replace(/!\s*important$/i,"").trim() || " ";
+      if (colon < 1 || (!custom && !allowed.has(name)) || value.includes("!") || !CSS.supports(name,value))
+        throw Error("Invalid rich inline declaration: " + declaration);
+      if (custom || /var\s*\(/i.test(value) || /^(inherit|initial|unset)$/i.test(value)) continue;
+      if (name === "font-size" && (!/^(?:\d+(?:\.\d*)?|\.\d+)px$/i.test(value) || parseFloat(value) <= 0))
+        throw Error("Expected positive CSS pixels for inline font-size");
+      if (name === "font-weight" && !/^(normal|bold)$/i.test(value))
+        throw Error("Expected normal or bold");
+      if (name === "font-style" && !/^(normal|italic)$/i.test(value))
+        throw Error("Expected normal or italic");
+      if (name.startsWith("text-decoration") && !/^(none|underline|line-through|underline\s+line-through|line-through\s+underline)$/i.test(value))
+        throw Error("Unsupported inline text decoration");
+      if (["color","background-color"].includes(name) && !/^(?:#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})|red|blue|green|black|white|transparent)$/i.test(value))
+        throw Error("Expected a shared CSS color");
+    }
+  }
+
   function validateCss(text) {
     if (/[^a-z0-9_#.%:; ,()+/!-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
       throw Error("Use a stylesheet for complex CSS or assets");
@@ -461,7 +491,7 @@ function bridge(root, status, bundle) {
       if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
       let selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
         const kind = names.findIndex(value => value.toLowerCase() === name.toLowerCase());
-        return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i])';
+        return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i]' + (["span","br"].includes(name.toLowerCase()) ? ',[data-lb-inline]' : '') + ')';
       });
       if (scoped) {
         // Runtime scoped CSS uses the same simple selector subset as native.
@@ -469,7 +499,7 @@ function bridge(root, status, bundle) {
         if (!/^(?:[a-z][a-z0-9_-]*|\*|[.#][a-z_-][a-z0-9_-]*)?(?::(?:root|focus|focus-visible|focus-within))?$/i.test(rule.selectorText))
           throw Error("Expected a simple scoped CSS selector");
         // Native :root is the actual document root, not every scope root.
-        selector += ":where(:scope, *):where([data-lb])";
+        selector += ":where(:scope, *):where([data-lb], [data-lb-inline])";
       }
       return selector + " {" + rule.style.cssText + "}";
     }).join("\n");
@@ -622,6 +652,7 @@ function bridge(root, status, bundle) {
           throw Error("Invalid ruby nesting");
         if (text === "a" && stack.some(node => node.localName === "a")) throw Error("Nested anchor");
         const node = document.createElement(text);
+        node.setAttribute("data-lb-inline", "");
         stack.at(-1).append(node);
         stack.push(node);
         break;
@@ -812,6 +843,7 @@ function bridge(root, status, bundle) {
         break;
       case "orientation": el.style.setProperty("--lb-orientation", n === 0 ? "row" : "column"); break;
       case "spacing": el.style.setProperty("--lb-spacing", n + "px"); break;
+      case "validateRichCss": validateRichCss(text); break;
       case "validateCss": validateCss(text); break;
       case "css":
         validateCss(text);

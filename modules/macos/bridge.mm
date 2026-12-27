@@ -453,7 +453,8 @@ namespace ladybyte::ui::portable_detail {
           NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
           paragraph.alignment = v.caption.alignment;
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
-          v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph);
+          v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
+            styles->richResolver(id, richFontBase(v.caption.font)), styles->richInitial(id));
         }
       }
       if (v.type == Type::Button || v.type == Type::CheckBox || v.type == Type::RadioButton) {
@@ -727,7 +728,7 @@ namespace ladybyte::ui::portable_detail {
           }
         }
         auto next = styles->resolve(id, {.disabled = !effective(*v), .checked = v->checked});
-        if (next == v->style) {
+        if (next == v->style && !v->rich) {
           continue;
         }
         v->style = std::move(next);
@@ -1115,6 +1116,7 @@ namespace ladybyte::ui::portable_detail {
       }
       return;
     }
+    if (op == "validateRichCss") { (void)detail::parseRichDeclarations(data); return; }
     if (op == "validateCss") {
       if (styles) {
         styles->validateInline(data);

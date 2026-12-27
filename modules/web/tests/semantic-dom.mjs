@@ -286,6 +286,27 @@ try {
   expect(rich.querySelector("bdi").dir==="rtl" && rich.querySelector("br"), "direction and break");
   expect(rich.querySelector("mark").textContent==="<script>" && !rich.querySelector("script"), "safe text");
   expect(getComputedStyle(rich.querySelector("strong")).fontWeight === "700", "native HTML bold");
+  adapter.apply(90,"boundary","",1);
+  adapter.apply(90,"scopeInline","p {--ink:#345678} strong {font-size:21px;color:red} span {text-decoration:underline} .word {color:var(--ink)} #word {color:blue}",0);
+  adapter.apply(90,"finishScope","",0);
+  adapter.apply(90,"richBegin","",0);
+  adapter.apply(90,"richOpen","strong",0);
+  adapter.apply(90,"richOpen","span",0);
+  adapter.apply(90,"richAttr","class\\nword",0);
+  adapter.apply(90,"richAttr","id\\nword",0);
+  adapter.apply(90,"richAttr","style\\ncolor:var(--ink);font-weight:normal;background-color:#abcdef",0);
+  adapter.apply(90,"richText","styled",0);
+  adapter.apply(90,"richClose","",0); adapter.apply(90,"richClose","",0);
+  adapter.apply(90,"richCommit","",0);
+  const inline = rich.querySelector("#word");
+  expect(inline?.hasAttribute("data-lb-inline") && inline.className==="word","retained rich CSS identity");
+  const inlineStyle=getComputedStyle(inline);
+  expect(inlineStyle.color==="rgb(52, 86, 120)" && inlineStyle.fontSize==="21px"
+    && inlineStyle.fontWeight==="400" && inlineStyle.textDecorationLine==="underline"
+    && inlineStyle.backgroundColor==="rgb(171, 205, 239)","rich CSS scoped cascade");
+  let badStyle=false; adapter.apply(90,"richBegin","",0); adapter.apply(90,"richOpen","span",0);
+  try { adapter.apply(90,"richAttr","style\\nbackground-color:url(https://example.com/a)",0); } catch { badStyle=true; }
+  expect(badStyle && rich.querySelector("#word")===inline, "invalid rich CSS transaction");
   const previous = rich.innerHTML;
   adapter.apply(90,"richBegin","",0);
   let invalid=false;
@@ -355,13 +376,21 @@ try {
   adapter.apply(90,"richBegin","",0);
   adapter.apply(90,"richOpen","a",0);
   adapter.apply(90,"richAttr","href\\n#kan",0);
+  adapter.apply(90,"richAttr","class\\nlesson-link",0);
+  adapter.apply(90,"richAttr","style\\n--reading:#123456",0);
   adapter.apply(90,"richOpen","ruby",0);
+  adapter.apply(90,"richAttr","style\\nfont-size:28px",0);
   adapter.apply(90,"richText","漢",0);
   adapter.apply(90,"richOpen","rt",0);
+  adapter.apply(90,"richAttr","id\\nreading",0);
+  adapter.apply(90,"richAttr","style\\nfont-size:12px;color:var(--reading)",0);
   adapter.apply(90,"richText","かん",0);
   adapter.apply(90,"richClose","",0);adapter.apply(90,"richClose","",0);adapter.apply(90,"richClose","",0);
   adapter.apply(90,"richCommit","",0);
   expect(rich.querySelector("a ruby rt")?.textContent==="かん","link contains actual ruby");
+  expect(getComputedStyle(rich.querySelector("a ruby")).fontSize==="28px"
+    && getComputedStyle(rich.querySelector("#reading")).fontSize==="12px"
+    && getComputedStyle(rich.querySelector("#reading")).color==="rgb(18, 52, 86)","linked ruby CSS");
   rich.querySelector("a").click();
   expect(activations.at(-1)[2]===0,"linked ruby activation");
   adapter.apply(90,"richBegin","",0);

@@ -243,7 +243,7 @@ Supported inline attributes: A `href` (required), Abbr `title`, Data `value`, Ti
 `rtl`; Bdi also accepts `auto`). Metadata is stored in the shared tree
 and projected to real DOM attributes; native tooltips and semantic
 accessibility announcements for these attributes are not yet implemented.
-Other attributes, nested widgets, and children of Br/Wbr are rejected.
+Aside from the inline CSS attributes described below, other attributes, nested widgets, and children of Br/Wbr are rejected.
 
 SDL uses a single Pango layout with retained glyph runs, preserving wrapping,
 bidi paragraph direction and the existing CSS block font. AppKit and UIKit
@@ -291,7 +291,7 @@ drawing, not independent child labels. Core Text annotations have uniform
 reading attributes (the first Rt run supplies font/color); native Apple
 runtime validation still requires Xcode/device or simulator.
 
-Limits: inline CSS cascade on native, general
+Limits: general
 inline layout of independently mounted widgets, text selection and
 accessibility parity remain separate work. The standalone Span container
 retains its former horizontal panel API.
@@ -333,6 +333,47 @@ project native focusable link controls over attributed runs. Their actual
 Apple SDK build and runtime keyboard/accessibility behavior are pending
 verification.
 
+### Inline CSS
+
+Phrasing nodes accept `id`, `class`, and `style` attributes (also as C++
+expressions). These are not independent widgets; styles are computed before
+shaping the single native paragraph. For example:
+
+```cpp
+return <P>
+  <Style>
+    strong { color: #193b80; }
+    .term { font-size: 22px; --accent: #934525; }
+    #current { text-decoration: underline; }
+  </Style>
+  Learn <Strong>this</Strong> word:
+  <Span class="term" id="current" style="color: var(--accent)"><Em>{word}</Em></Span>
+</P>;
+```
+
+Native uses the same simple selector cascade (type, class, ID, universal),
+custom-property resolution, declaration order and nearest scoped stylesheet
+boundary as widgets. Inline declarations override matched rules; the
+paragraph's computed typography and custom properties flow into its inline
+children. The shared inline property subset is `color`,
+`background-color`, `font-family`, positive pixel `font-size`,
+`font-weight: normal|bold`, `font-style: normal|italic` and
+`text-decoration[-line]: none|underline|line-through` (the two lines can be
+combined). CSS-wide values and var() work as on widgets. Web projects real
+DOM attributes and uses browser CSS. Replacing the paragraph's stylesheet or
+scope recomputes native glyph runs as well.
+
+C++ may specify the same metadata with
+`RichText::mark(InlineTag::Span, RichText::text("styled"), {{"class","term"},{"style","font-size:22px"}})`.
+Runtime style attributes reject resource functions, unsupported inline
+declarations, and regular !important. Native still supports only the
+existing simple selector grammar and shared color syntax; rich inline layout
+properties, complex decorations, and independent inline widget focus are
+not part of this CSS subset. Native background colors are projected to
+the glyph run, not full CSS box decoration stacking; Apple runtime
+verification is still pending.
+
+
 ## Parity roadmap
 
 Track element identity, children and attribute semantics, native projection,
@@ -344,7 +385,7 @@ implemented. Existing controls can be reused rather than duplicated.
 | --- | --- |
 | Document | Window/Body implemented; remaining metadata extensions (initial Head, Title, Meta, Link, Style and Base are implemented) |
 | Sections | h1–h6 text widgets and contextual rich text implemented; full native accessibility remains |
-| Text | p, blockquote, pre and contextual inline formatting implemented; remaining native inline CSS cascade/accessibility and mixed-widget flow |
+| Text | p, blockquote, pre, retained inline formatting, hyperlinks, ruby and CSS implemented; remaining native accessibility and mixed-widget flow |
 | Forms | form, fieldset, legend, label, input (all supported standard types), select, option, optgroup, datalist, textarea, button, output, meter, progress, selectedcontent (experimental capability tracked separately) |
 | Lists | ul, ol, li, menu, dl, dt, dd; reusable virtualized native rows |
 | Tables | table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td |

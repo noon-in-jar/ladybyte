@@ -379,9 +379,23 @@ namespace ladybyte::text {
         switch (attr->klass->type) {
           case PANGO_ATTR_UNDERLINE: output.underline = true; break;
           case PANGO_ATTR_STRIKETHROUGH: output.strike = true; break;
-          case PANGO_ATTR_BACKGROUND: output.highlight = true; break;
+          case PANGO_ATTR_FOREGROUND: case PANGO_ATTR_BACKGROUND: {
+            auto* color = reinterpret_cast<PangoAttrColor*>(attr);
+            auto value = core::InlineColor{static_cast<std::uint8_t>(color->color.red / 257),
+              static_cast<std::uint8_t>(color->color.green / 257), static_cast<std::uint8_t>(color->color.blue / 257)};
+            if (attr->klass->type == PANGO_ATTR_FOREGROUND) output.foreground = value;
+            else { output.background = value; output.highlight = true; }
+            break;
+          }
           default: break;
         }
+      }
+      for (auto* item = analysis.extra_attrs; item; item = item->next) {
+        auto* attr = static_cast<PangoAttribute*>(item->data);
+        if (attr->klass->type == PANGO_ATTR_FOREGROUND_ALPHA && output.foreground)
+          output.foreground->alpha = static_cast<std::uint8_t>(reinterpret_cast<PangoAttrInt*>(attr)->value / 257);
+        if (attr->klass->type == PANGO_ATTR_BACKGROUND_ALPHA && output.background)
+          output.background->alpha = static_cast<std::uint8_t>(reinterpret_cast<PangoAttrInt*>(attr)->value / 257);
       }
       for (int i = 0; i < run->glyphs->num_glyphs; ++i) {
         auto& glyph = run->glyphs->glyphs[i];
@@ -428,7 +442,11 @@ namespace ladybyte::text {
 
   TextLayout TextLayoutEngine::layout(const core::RichText& rich,
     const FontDescriptor& font, float maxWidth) const {
-    const auto runs = rich.runs();
+    return layout(rich.runs(), font, maxWidth);
+  }
+
+  TextLayout TextLayoutEngine::layout(const std::vector<core::RichText::Run>& runs,
+    const FontDescriptor& font, float maxWidth) const {
     std::string plain;
     for (const auto& run : runs) plain += run.text;
     return layoutImpl(plain, font, maxWidth, &runs);
@@ -538,12 +556,22 @@ namespace ladybyte::text {
             static_cast<int>(std::ceil((object.base.size.height + object.annotation.size.height + object.gap) * scale))};
           add(pango_attr_shape_new(&shape, &shape));
         }
-        if (run.style.bold) add(pango_attr_weight_new(PANGO_WEIGHT_BOLD));
-        if (run.style.italic) add(pango_attr_style_new(PANGO_STYLE_ITALIC));
+        if (run.style.boldOverride || run.style.bold) add(pango_attr_weight_new(run.style.boldOverride.value_or(run.style.bold) ? PANGO_WEIGHT_BOLD : PANGO_WEIGHT_NORMAL));
+        if (run.style.italicOverride || run.style.italic) add(pango_attr_style_new(run.style.italicOverride.value_or(run.style.italic) ? PANGO_STYLE_ITALIC : PANGO_STYLE_NORMAL));
         if (run.style.underline) add(pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
         if (run.style.strike) add(pango_attr_strikethrough_new(TRUE));
-        if (run.style.highlight) add(pango_attr_background_new(65535, 65535, 0));
-        if (run.style.monospace) add(pango_attr_family_new("Monospace"));
+        auto paint = [&](const core::InlineColor& c, bool foreground) {
+          add(foreground ? pango_attr_foreground_new(c.red * 257, c.green * 257, c.blue * 257)
+                         : pango_attr_background_new(c.red * 257, c.green * 257, c.blue * 257));
+          add(foreground ? pango_attr_foreground_alpha_new(c.alpha * 257)
+                         : pango_attr_background_alpha_new(c.alpha * 257));
+        };
+        if (run.style.background) paint(*run.style.background, false);
+        else if (run.style.highlight) paint({255,255,0,255}, false);
+        if (run.style.foreground) paint(*run.style.foreground, true);
+        else if (run.style.highlight) paint({0,0,0,255}, true);
+        if (run.style.family) add(pango_attr_family_new(run.style.family->c_str()));
+        else if (run.style.monospace) add(pango_attr_family_new("Monospace"));
         if (run.style.scale != 1) add(pango_attr_scale_new(run.style.scale));
         if (run.style.rise != 0) {
           const double rise = double(run.style.rise) * font.size * scale;

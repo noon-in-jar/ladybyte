@@ -17,6 +17,7 @@ namespace ladybyte::css {
 }  // namespace ladybyte::css
 
 namespace ladybyte::ui {
+  namespace detail { struct RichCascade; }
   /// Optional main-thread source of retained tree updates.
   struct UpdateDriver {
       virtual ~UpdateDriver() = default;
@@ -240,7 +241,7 @@ namespace ladybyte::ui {
       size_t revision_ = 1;
       std::shared_ptr<detail::Sheet> acquire(const std::string&);
       bool focusAffectsLayout(const Element*) const;
-      void cascade(const Element&, Style&) const;
+      void cascade(const Element&, Style&, detail::RichCascade* = nullptr) const;
       text::TextLayoutEngine text_;
       Size size_{};
       detail::ViewportState viewportState_;

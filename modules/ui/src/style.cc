@@ -1,6 +1,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/ui/context.h>
+#include <ladybyte/ui/detail/rich_css.h>
 
 #include <algorithm>
 #include <charconv>
@@ -558,7 +559,13 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
-  void Context::cascade(const Element& target, Style& style) const {
+  struct detail::RichCascade {
+      css::CustomProperties properties;
+      std::vector<std::shared_ptr<detail::Sheet>> sheets;
+      detail::BasicCssStyle paragraph;
+  };
+
+  void Context::cascade(const Element& target, Style& style, detail::RichCascade* rich) const {
     if (target.type_ == Type::MenuBar) {
       return;
     }
@@ -595,6 +602,15 @@ namespace ladybyte::ui {
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
       computed = compute(computed,declarations,e->direction_,direction_);
+    }
+    if (rich) {
+      rich->properties = std::move(computed.variables);
+      rich->paragraph = computed.style;
+      if (local_) rich->sheets.push_back(local_);
+      rich->sheets.insert(rich->sheets.end(), attached_.begin(), attached_.end());
+      rich->sheets.insert(rich->sheets.end(), documentStyles_.begin(), documentStyles_.end());
+      if (scope) rich->sheets.insert(rich->sheets.end(), scope->scoped_.begin(), scope->scoped_.end());
+      return; // the caller already resolved the widget's surface/image
     }
     computed.style.apply(style);
     if (computed.image) {
@@ -666,4 +682,59 @@ namespace ladybyte::ui {
     }
     return false;
   }
+  std::vector<core::RichText::Run> Element::styledRichRuns(const Style& style) const {
+    detail::RichCascade rich;
+    if (context_) {
+      auto unused = style;
+      context_->cascade(*this, unused, &rich);
+    } else {
+      std::vector<const Element*> ancestors;
+      for (auto e = this; e; e = e->parent_) ancestors.push_back(e);
+      Computed computed;
+      for (auto e : ancestors | std::views::reverse) {
+        std::vector<Declaration> declarations;
+        if (e->inlineCss_) e->inlineCss_->append(declarations);
+        computed = compute(computed, declarations, e->direction_, style.direction);
+      }
+      rich.properties = std::move(computed.variables);
+      rich.paragraph = computed.style;
+    }
+    auto collect = [sheets=rich.sheets](const core::RichText::Node& node) {
+      std::vector<const detail::Sheet::Rule*> matched;
+      auto classes = detail::richClasses(node);
+      for (const auto& sheet : sheets)
+        for (const auto& rule : sheet->rules)
+          if (rule.matchesInline(node.tag, node.attribute("id"), classes)) matched.push_back(&rule);
+      std::ranges::stable_sort(matched, {}, [](const auto* rule) { return rule->rank; });
+      std::vector<const css::Node*> declarations;
+      for (const auto* rule : matched)
+        for (const auto& d : rule->declarations.children) declarations.push_back(&d);
+      return declarations;
+    };
+    detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, style.font.family,
+      std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false)};
+    core::InlineStyle initial;
+    initial.underline = base.underline;
+    initial.strike = base.strike;
+    auto runs = richText_->runs(true, detail::richCssResolver(base, std::move(rich.properties), std::move(collect)), initial);
+    // Resolve packaged font faces only after author family inheritance and
+    // semantic weight/style have been computed for every run.
+    auto applyFonts = [&](auto&& self, std::vector<core::RichText::Run>& row) -> void {
+      for (auto& run : row) {
+        if (run.style.family) for (auto& sheet : rich.sheets) if (sheet->source.font)
+          run.style.family = sheet->source.font(*run.style.family,
+            run.style.boldOverride.value_or(run.style.bold || base.bold),
+            run.style.italicOverride.value_or(run.style.italic || base.italic));
+        if (run.ruby) {
+          auto ruby = std::make_shared<core::RichText::RubyRun>(*run.ruby);
+          self(self, ruby->base);
+          self(self, ruby->annotation);
+          run.ruby = std::move(ruby);
+        }
+      }
+    };
+    applyFonts(applyFonts, runs);
+    return runs;
+  }
+
 }  // namespace ladybyte::ui

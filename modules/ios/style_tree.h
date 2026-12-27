@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/ui/detail/rich_css.h>
 #include <ladybyte/ui/document.h>
 #include <ladybyte/css/ast.h>
 #include <ladybyte/ui/theme_tokens.h>
@@ -52,6 +53,8 @@ namespace ladybyte::ui::ios_detail {
       bool global(const std::string&);
       void setDocumentStyles(const std::vector<document::StyleSheet>&);
       BasicCssStyle resolve(int handle, State state = {}) const;
+      core::RichText::Resolver richResolver(int handle, detail::RichFontBase base) const;
+      core::InlineStyle richInitial(int handle) const;
       void warn(std::string);
     private:
       struct Declarations {
@@ -75,6 +78,7 @@ namespace ladybyte::ui::ios_detail {
           bool boundary{};
           Sheets scopes;
       };
+      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
       Declarations declarations(const css::Node&);
       Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);

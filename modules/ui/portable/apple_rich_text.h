@@ -1,6 +1,7 @@
 #pragma once
 // Only included from the Objective-C++ AppKit and UIKit bridges.
 #include <ladybyte/core/rich_text.h>
+#include <ladybyte/ui/detail/rich_css.h>
 #include <optional>
 #include <cmath>
 #import <CoreText/CoreText.h>
@@ -15,6 +16,26 @@ using LBRichColor = NSColor;
 #endif
 
 namespace ladybyte::ui::portable_detail {
+  inline LBRichColor* richColor(core::InlineColor c) {
+#if defined(LB_UI_IOS)
+    return [UIColor colorWithRed:c.red/255.0 green:c.green/255.0 blue:c.blue/255.0 alpha:c.alpha/255.0];
+#else
+    return [NSColor colorWithSRGBRed:c.red/255.0 green:c.green/255.0 blue:c.blue/255.0 alpha:c.alpha/255.0];
+#endif
+  }
+
+  inline detail::RichFontBase richFontBase(LBRichFont* font) {
+#if defined(LB_UI_IOS)
+    auto traits = font.fontDescriptor.symbolicTraits;
+    return {static_cast<float>(font.pointSize), bool(traits & UIFontDescriptorTraitBold),
+      bool(traits & UIFontDescriptorTraitItalic)};
+#else
+    auto traits = [NSFontManager.sharedFontManager traitsOfFont:font];
+    return {static_cast<float>(font.pointSize), bool(traits & NSBoldFontMask),
+      bool(traits & NSItalicFontMask)};
+#endif
+  }
+
   inline NSString* const LBInlineLinkIndex = @"LadybyteInlineLinkIndex";
   inline NSAttributedString* attributedRichRuns(const std::vector<core::RichText::Run>& runs,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
@@ -57,36 +78,53 @@ namespace ladybyte::ui::portable_detail {
       LBRichFont* font = base;
 #if defined(LB_UI_IOS)
       auto traits = base.fontDescriptor.symbolicTraits;
-      if (run.style.bold) traits |= UIFontDescriptorTraitBold;
-      if (run.style.italic) traits |= UIFontDescriptorTraitItalic;
+      if (run.style.boldOverride) { if (*run.style.boldOverride) traits |= UIFontDescriptorTraitBold; else traits &= ~UIFontDescriptorTraitBold; }
+      else if (run.style.bold) traits |= UIFontDescriptorTraitBold;
+      if (run.style.italicOverride) { if (*run.style.italicOverride) traits |= UIFontDescriptorTraitItalic; else traits &= ~UIFontDescriptorTraitItalic; }
+      else if (run.style.italic) traits |= UIFontDescriptorTraitItalic;
       if (run.style.monospace) font = [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
-      UIFontDescriptor* descriptor = [font.fontDescriptor fontDescriptorWithSymbolicTraits:traits | font.fontDescriptor.symbolicTraits];
+      else if (run.style.family) {
+        NSString* family = [[NSString alloc] initWithBytes:run.style.family->data() length:run.style.family->size() encoding:NSUTF8StringEncoding];
+        if (*run.style.family == "system" || *run.style.family == "system-ui")
+          font = [UIFont systemFontOfSize:size];
+        else font = [UIFont fontWithName:family size:size] ?: base;
+      }
+      UIFontDescriptor* descriptor = [font.fontDescriptor fontDescriptorWithSymbolicTraits:traits];
       font = [UIFont fontWithDescriptor:(descriptor ?: font.fontDescriptor) size:size];
 #else
       NSFontManager* manager = NSFontManager.sharedFontManager;
       auto traits = [manager traitsOfFont:base];
-      if (run.style.bold) traits |= NSBoldFontMask;
-      if (run.style.italic) traits |= NSItalicFontMask;
+      if (run.style.boldOverride) traits = *run.style.boldOverride ? traits | NSBoldFontMask : traits & ~NSBoldFontMask;
+      else if (run.style.bold) traits |= NSBoldFontMask;
+      if (run.style.italicOverride) traits = *run.style.italicOverride ? traits | NSItalicFontMask : traits & ~NSItalicFontMask;
+      else if (run.style.italic) traits |= NSItalicFontMask;
       if (run.style.monospace) font = [NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
+      else if (run.style.family) {
+        NSString* family = [[NSString alloc] initWithBytes:run.style.family->data() length:run.style.family->size() encoding:NSUTF8StringEncoding];
+        if (*run.style.family == "system" || *run.style.family == "system-ui") font = [NSFont systemFontOfSize:size];
+        else font = [NSFont fontWithName:family size:size] ?: base;
+      }
       font = [manager convertFont:font toSize:size];
-      if (traits & NSBoldFontMask) font = [manager convertFont:font toHaveTrait:NSBoldFontMask];
-      if (traits & NSItalicFontMask) font = [manager convertFont:font toHaveTrait:NSItalicFontMask];
+      font = (traits & NSBoldFontMask) ? [manager convertFont:font toHaveTrait:NSBoldFontMask] : [manager convertFont:font toNotHaveTrait:NSBoldFontMask];
+      font = (traits & NSItalicFontMask) ? [manager convertFont:font toHaveTrait:NSItalicFontMask] : [manager convertFont:font toNotHaveTrait:NSItalicFontMask];
 #endif
       NSMutableDictionary* attrs = [NSMutableDictionary dictionary];
       attrs[NSFontAttributeName] = font ?: base;
 #if defined(LB_UI_IOS)
-      attrs[NSForegroundColorAttributeName] = run.style.highlight ? UIColor.blackColor : color;
+      attrs[NSForegroundColorAttributeName] = run.style.foreground ? richColor(*run.style.foreground) : run.style.highlight ? UIColor.blackColor : color;
 #else
-      attrs[NSForegroundColorAttributeName] = run.style.highlight ? NSColor.blackColor : color;
+      attrs[NSForegroundColorAttributeName] = run.style.foreground ? richColor(*run.style.foreground) : run.style.highlight ? NSColor.blackColor : color;
 #endif
       if (paragraph) attrs[NSParagraphStyleAttributeName] = paragraph;
       if (run.style.link) attrs[LBInlineLinkIndex] = @(run.style.link - 1);
       if (run.style.underline) attrs[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
       if (run.style.strike) attrs[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleSingle);
 #if defined(LB_UI_IOS)
-      if (run.style.highlight) attrs[NSBackgroundColorAttributeName] = UIColor.yellowColor;
+      if (run.style.background) attrs[NSBackgroundColorAttributeName] = richColor(*run.style.background);
+      else if (run.style.highlight) attrs[NSBackgroundColorAttributeName] = UIColor.yellowColor;
 #else
-      if (run.style.highlight) attrs[NSBackgroundColorAttributeName] = NSColor.yellowColor;
+      if (run.style.background) attrs[NSBackgroundColorAttributeName] = richColor(*run.style.background);
+      else if (run.style.highlight) attrs[NSBackgroundColorAttributeName] = NSColor.yellowColor;
 #endif
       if (run.style.rise) attrs[NSBaselineOffsetAttributeName] = @(run.style.rise * base.pointSize);
       [result appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:attrs]];
@@ -95,8 +133,9 @@ namespace ladybyte::ui::portable_detail {
   }
 
   inline NSAttributedString* attributedRichText(const core::RichText& rich,
-      LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
-    return attributedRichRuns(rich.runs(), base, color, paragraph);
+      LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph,
+      core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}) {
+    return attributedRichRuns(rich.runs(true, std::move(resolver), initial), base, color, paragraph);
   }
 
   // TextKit's ordinary UILabel/NSTextField drawing is not relied on for

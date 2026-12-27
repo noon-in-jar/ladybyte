@@ -56,7 +56,7 @@ include = ["hidden/**"]
         css = result["css"]["app://main.css"]
         self.assertIn("html, :root", css)
         for tag in ("main", "section", "div", "span"):
-            self.assertIn(tag + ':where([data-lb="' + tag + '" i])', css)
+            self.assertIn(tag + ':where([data-lb="' + tag + '" i]' + (',[data-lb-inline]' if tag in ("span", "br") else "") + ')', css)
 
     def test_document_selectors(self):
         result = self.build("Window, html, :root, body, h1, p, pre, blockquote, br, hr { color: red }")
@@ -64,7 +64,7 @@ include = ["hidden/**"]
         self.assertIn('html:where([data-lb="window" i])', css)
         self.assertIn("html, :root, body", css)
         for tag in ("h1", "p", "pre", "blockquote", "br", "hr"):
-            self.assertIn(tag + ':where([data-lb="' + tag + '" i])', css)
+            self.assertIn(tag + ':where([data-lb="' + tag + '" i]' + (',[data-lb-inline]' if tag in ("span", "br") else "") + ')', css)
 
     def test_spin_and_separator_selectors(self):
         result = self.build("SpinBox, Separator { color: red }")

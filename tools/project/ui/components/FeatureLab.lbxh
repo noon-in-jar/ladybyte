@@ -99,6 +99,7 @@ namespace @NAMESPACE@ {
           Try <A href="/learn"><Strong>lesson</Strong></A> or <A href="#review">review</A>.
         </P>
         <Label>{"Activated link: " + lastLink.get()}</Label>
+        <P>Inline CSS: <Strong style="font-weight: normal;color: #a53131">normal strong</Strong> / <Span class="lab-inline-word" style="font-size: 22px; background-color: #e2efff; color: #123456; text-decoration: underline"><Em>{input.get()}</Em></Span></P>
         <Label>{"Submissions: " + std::to_string(submissions.get())}</Label>
         <TextInput bind:value={password} password placeholder="Sample password"/>
         <TextInput value="Read-only field" readOnly/>

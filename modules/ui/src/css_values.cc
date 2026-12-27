@@ -366,6 +366,8 @@ namespace ladybyte::ui {
     void BasicCssStyle::merge(const BasicCssStyle& src) {
       inheritText(src);
       if (src.background) background = src.background;
+      if (src.underline) underline = src.underline;
+      if (src.strike) strike = src.strike;
       if (src.placeholder) placeholder = src.placeholder;
       if (src.widthSet || src.width) { width=src.width; widthSet=true; }
       if (src.heightSet || src.height) { height=src.height; heightSet=true; }
@@ -437,6 +439,20 @@ namespace ladybyte::ui {
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";
+      else if (key == "text-decoration" || key == "text-decoration-line") {
+        std::istringstream input(value);
+        bool underline = false, strike = false, none = false;
+        for (std::string word; input >> word;) {
+          if (word == "none" && !none) none = true;
+          else if (word == "underline" && !underline) underline = true;
+          else if (word == "line-through" && !strike) strike = true;
+          else throw std::invalid_argument("Unsupported inline text decoration");
+        }
+        if ((none && (underline || strike)) || (!none && !underline && !strike))
+          throw std::invalid_argument("Invalid text-decoration-line");
+        style.underline = underline;
+        style.strike = strike;
+      }
       else return false;
       return true;
     }
@@ -444,7 +460,7 @@ namespace ladybyte::ui {
     bool supportsBasicDeclaration(std::string_view key) {
       constexpr std::string_view properties[] = {"direction", "align-self", "font-family", "color", "placeholder-color",
         "background-color", "background", "gap", "padding", "margin", "width", "height",
-        "font-size", "font-weight", "font-style", "outline", "outline-width", "outline-color",
+        "font-size", "font-weight", "font-style", "text-decoration", "text-decoration-line", "outline", "outline-width", "outline-color",
         "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
         "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
         "border-bottom-left-radius"};
@@ -490,6 +506,7 @@ namespace ladybyte::ui {
       else if (key == "font-size") dest.fontSize = base.fontSize;
       else if (key == "font-weight") dest.bold = base.bold;
       else if (key == "font-style") dest.italic = base.italic;
+      else if (key == "text-decoration" || key == "text-decoration-line") { dest.underline = base.underline; dest.strike = base.strike; }
       else {
         auto resetLine = [](Line& line, const Line& from, std::string_view suffix) {
           if (suffix.empty()) line = from;
@@ -526,6 +543,7 @@ namespace ladybyte::ui {
       initial.gap = 0;
       initial.bold = false;
       initial.italic = false;
+      initial.underline = initial.strike = false;
       initial.direction = Direction::LeftToRight;
       Line line{3.f,BorderStyle::None,{},true};
       initial.frame.sides.fill(line);
@@ -680,7 +698,11 @@ namespace ladybyte::ui {
             rule.type = type;
           }
         }
-        if (!rule.type) {
+        // Phrasing nodes have their own retained identity, separate from widget
+        // types. Span and Br intentionally match either representation.
+        for (auto tag : core::inlineNames)
+          if (!tag.empty() && tag == key) rule.inlineType = true;
+        if (!rule.type && !rule.inlineType) {
           throw std::invalid_argument("Unsupported selector: " + key);
         }
         ++rule.rank;
@@ -688,9 +710,18 @@ namespace ladybyte::ui {
       return rule;
     }
 
+    bool CssSelector::matchesInline(core::InlineTag tag, std::string_view id,
+      const std::vector<std::string>& classes) const {
+      if (!pseudo.empty()) return false;
+      if (selector.empty() || selector == "*") return true;
+      if (selector.starts_with('#')) return id == std::string_view(selector).substr(1);
+      if (selector.starts_with('.')) return std::ranges::find(classes, std::string_view(selector).substr(1)) != classes.end();
+      return inlineType && selector == core::inlineTagName(tag);
+    }
+
     bool CssSelector::matches(Type kind, std::string_view id, const std::vector<std::string>& classes,
       bool root, State state) const {
-      return (selector != "html" || root) && !(type && *type != kind)
+      return !(inlineType && !type) && (selector != "html" || root) && !(type && *type != kind)
         && (!selector.starts_with('#') || id == std::string_view(selector).substr(1))
         && (!selector.starts_with('.') || std::ranges::find(classes, std::string_view(selector).substr(1)) != classes.end())
         && (pseudo != ":root" || root) && (pseudo != ":focus" || state.focused)

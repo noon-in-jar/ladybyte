@@ -1,5 +1,6 @@
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/detail/rich_css.h>
 
 #include <algorithm>
 #include <cmath>
@@ -720,6 +721,7 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Rich text requires a Label or semantic text block");
     if (value.nodes().empty()) { setText({}); return; }
     if (richText_ && *richText_ == value) return;
+    detail::validateRichStyles(value);
     auto plain = value.plain();
     auto oldLinks = richText_ ? richText_->links() : std::vector<core::RichText::Link>{};
     auto links = value.links();
@@ -743,8 +745,9 @@ namespace ladybyte::ui {
       return {};
     }
     const auto width = max.width == unbounded ? -1 : max.width;
-    layout_ = richText_ ? engine.layout(*richText_, style().font, width)
-                        : engine.layout(text_, style().font, width);
+    auto resolved = style();
+    layout_ = richText_ ? engine.layout(styledRichRuns(resolved), resolved.font, width)
+                        : engine.layout(text_, resolved.font, width);
     return layout_.size;
   }
 }  // namespace ladybyte::ui

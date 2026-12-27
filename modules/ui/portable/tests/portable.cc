@@ -104,6 +104,7 @@ namespace ladybyte::ui::portable_detail {
       else if (op.starts_with("head")) documentOps.emplace_back(op, data);
       else if (op == "direction") hostDirection = data;
       else if (op == "error") { views.clear(); error = data; }
+      else if (op == "validateRichCss") { (void)ladybyte::ui::detail::parseRichDeclarations(data); }
       return;
     }
     auto& view = views.at(id);
@@ -328,6 +329,33 @@ namespace {
       CHECK(!views.contains(bid) && life.expired());
     }
     CHECK(views.empty());
+  }
+
+  void richInlineCss() {
+    using namespace ladybyte;
+    using core::RichText;
+    using core::InlineTag;
+    ios_detail::StyleTree styles([](const std::string&) {
+      return "p { --ink: blue; font-size: 16px; } strong {color:red;} "
+        ".word {font-size:23px;color:var(--ink)} #vocab {color:green}";
+    }, {}, {"app://styles/inline.css"});
+    styles.add(1, Type::Panel); styles.add(2, Type::P); styles.place(2, 1);
+    CHECK(styles.boundary(1, true));
+    CHECK(styles.scopedInline(1, ".word {--ink:#345678;}"));
+    auto rich = RichText::mark(InlineTag::Strong,
+      RichText::mark(InlineTag::Span, RichText::text("word"),
+        {{"class","word"},{"id","vocab"},{"style","color:var(--ink);font-weight:normal;background-color:#abcdef;text-decoration:line-through"}}));
+    auto runs = rich.runs(true, styles.richResolver(2, {16.f, false, false}), styles.richInitial(2));
+    CHECK(runs.size() == 1);
+    CHECK((runs[0].style.foreground == core::InlineColor{0x34,0x56,0x78,255}));
+    CHECK((runs[0].style.background == core::InlineColor{0xab,0xcd,0xef,255}));
+    CHECK(runs[0].style.scale == 23.f/16.f);
+    CHECK(runs[0].style.boldOverride == false);
+    CHECK(runs[0].style.strike);
+    CHECK(styles.boundary(1, false));
+    runs = rich.runs(true, styles.richResolver(2,{16.f,false,false}));
+    CHECK((runs[0].style.foreground == core::InlineColor{0,0,255,255}));
+    CHECK(throws([] { (void)detail::parseRichDeclarations("background-color:url(https://example.com/a)"); }));
   }
 
   void documentMetadata() {
@@ -1596,6 +1624,7 @@ int main() try {
   richInline();
   rubyInline();
   inlineLinks();
+  richInlineCss();
   documentMetadata();
   declarativeRoot();
   imperativeToggles();

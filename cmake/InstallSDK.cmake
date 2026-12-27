@@ -55,6 +55,7 @@ endforeach()
 install(FILES modules/graphics/include/ladybyte/graphics/color.h
     DESTINATION "${sdk}/modules/graphics/include/ladybyte/graphics" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/detail/css_values.h
+    modules/ui/include/ladybyte/ui/detail/rich_css.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/src/css_values.cc
     DESTINATION "${sdk}/modules/ui/src" COMPONENT LadybytePortableSource)
