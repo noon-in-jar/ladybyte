@@ -82,7 +82,7 @@ namespace ladybyte::ui::portable_detail {
         && type != Type::Button && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
-        && type != Type::Slider && type != Type::ProgressBar && type != Type::SpinBox && type != Type::Separator
+        && type != Type::Slider && type != Type::ProgressBar && type != Type::Meter && type != Type::SpinBox && type != Type::Separator
         && type != Type::ComboBox && type != Type::Select)
       throw std::invalid_argument("Unsupported test UIKit widget");
 #endif
@@ -1666,7 +1666,30 @@ namespace {
   }
 }
 
+void formParity() {
+  Context c;
+  FormParityProbe probe;
+  declarative::mount<FormParityProbe>(c,probe);
+  const auto label = std::ranges::find_if(views, [](const auto& pair) {
+    return pair.second.type == Type::Label && pair.second.strings.contains("labelFor")
+      && pair.second.strings.at("labelFor") == "formparity-editor";
+  });
+  CHECK(label != views.end());
+  portable_detail::dispatchWidgetEvent(label->first,14,0);
+  CHECK(views.at(named("formparity-editor")).numbers.contains("formFocus"));
+  portable_detail::dispatchWidgetEvent(named("formparity-submit"),0,0);
+  CHECK(probe.submitted.get() == 1);
+  CHECK((probe.fields.get() == std::vector<std::pair<std::string,std::string>>{{"username","hello"}}));
+  portable_detail::dispatchWidgetEvent(named("formparity-reset"),0,0);
+  CHECK(probe.reset.get() == 1);
+  CHECK(views.at(named("meter")).type == Type::Meter);
+  CHECK(views.at(named("meter")).numbers.at("min") == 0);
+  CHECK(views.at(named("meter")).numbers.at("max") == 10);
+  CHECK(views.at(named("meter")).numbers.at("value") == 5);
+  declarative::unmount(c);
+}
 int main() try {
+  formParity();
   themeSelection();
   themeCascade();
   imperative();

@@ -34,11 +34,11 @@ TEST_CASE("Declarative descriptions defer construction and retain native ownersh
 }
 
 namespace {
-  struct Meter : ui::Element {
-      static inline Meter* instance;
+  struct TestMeter : ui::Element {
+      static inline TestMeter* instance;
       int writes{}, value{};
 
-      Meter() {
+      TestMeter() {
         instance = this;
       }
 
@@ -53,17 +53,17 @@ TEST_CASE("Changed setters, CSS precedence and removal restore defaults") {
   ui::Context context;
   context.setStyleSheet(".active {padding: 4px} #meter {padding: 8px}");
   auto make = [] {
-    return Element<Meter>().property<&Meter::setValue>(3, 0).id("meter").addClass("active");
+    return Element<TestMeter>().property<&TestMeter::setValue>(3, 0).id("meter").addClass("active");
   };
   setContent(context, make());
-  auto* meter = Meter::instance;
+  auto* meter = TestMeter::instance;
   CHECK(meter->style().padding.left == 8);
   context.layout();
   setContent(context, make());
   CHECK_FALSE(context.needsLayout());
   CHECK(meter->writes == 1);
-  setContent(context, Element<Meter>().addClass("active"));
-  CHECK(Meter::instance == meter);
+  setContent(context, Element<TestMeter>().addClass("active"));
+  CHECK(TestMeter::instance == meter);
   CHECK(meter->value == 0);
   CHECK(meter->writes == 2);
   CHECK(meter->style().padding.left == 4);
@@ -72,23 +72,23 @@ TEST_CASE("Changed setters, CSS precedence and removal restore defaults") {
 TEST_CASE("Handlers replace, disconnect and defer removal during publication") {
   ui::Context context;
   int calls = 0;
-  setContent(context, Element<Meter>().on<ui::Input>([&](auto&) {
+  setContent(context, Element<TestMeter>().on<ui::Input>([&](auto&) {
     ++calls;
   }));
-  setContent(context, Element<Meter>().on<ui::Input>([&](auto&) {
+  setContent(context, Element<TestMeter>().on<ui::Input>([&](auto&) {
     calls += 2;
   }));
-  Meter::instance->events.publish(ui::Input(ui::Action::Move));
+  TestMeter::instance->events.publish(ui::Input(ui::Action::Move));
   CHECK(calls == 2);
-  setContent(context, Element<Meter>());
-  Meter::instance->events.publish(ui::Input(ui::Action::Move));
+  setContent(context, Element<TestMeter>());
+  TestMeter::instance->events.publish(ui::Input(ui::Action::Move));
   CHECK(calls == 2);
-  setContent(context, Element<Meter>().on<ui::Input>([&](auto&) {
+  setContent(context, Element<TestMeter>().on<ui::Input>([&](auto&) {
     setContent(context, Element<Probe>());
     context.update();
     CHECK(Probe::live == 0);
   }));
-  Meter::instance->events.publish(ui::Input(ui::Action::Move));
+  TestMeter::instance->events.publish(ui::Input(ui::Action::Move));
   context.update();
   CHECK(Probe::live == 1);
 }
@@ -97,19 +97,19 @@ TEST_CASE("Keys move native widgets without detaching focused input") {
   ui::Context context;
   context.resize({240, 120});
   setContent(context,
-    Toolbar(Element<Meter>().css("width:40px;height:40px").key("m"), Element<Probe>().key("p")));
-  auto* meter = Meter::instance;
+    Toolbar(Element<TestMeter>().css("width:40px;height:40px").key("m"), Element<Probe>().key("p")));
+  auto* meter = TestMeter::instance;
   context.layout();
   auto pos = meter->bounds();
   context.dispatchEvent(ui::Input(ui::Action::Down, {pos.x + 1, pos.y + 1}));
   REQUIRE(meter->state().focused);
-  setContent(context, Toolbar(Button("new").key("n"), Element<Meter>().key("m")));
+  setContent(context, Toolbar(Button("new").key("n"), Element<TestMeter>().key("m")));
   context.layout();
-  REQUIRE(meter == Meter::instance);
+  REQUIRE(meter == TestMeter::instance);
   CHECK(meter->state().focused);
   CHECK(meter->bounds().x > pos.x);
   CHECK(Probe::live == 0);
-  setContent(context, Toolbar(Element<Meter>().key("m"), Button("new").key("n")));
+  setContent(context, Toolbar(Element<TestMeter>().key("m"), Button("new").key("n")));
   context.layout();
   CHECK(meter->bounds().x == pos.x);
   CHECK(meter->state().focused);
@@ -125,7 +125,7 @@ namespace {
 
       auto render() {
         ++*renders;
-        return Element<Meter>().property<&Meter::setValue>(count.get(), 0);
+        return Element<TestMeter>().property<&TestMeter::setValue>(count.get(), 0);
       }
   };
 }  // namespace
@@ -149,7 +149,7 @@ TEST_CASE("Only dependent components render once per update") {
   context.update();
   CHECK(a == 2);
   mount<Counter>(context, first, &a);
-  CHECK(Meter::instance->value == 4);
+  CHECK(TestMeter::instance->value == 4);
 }
 
 TEST_CASE("Conditional and collection children flatten in order") {

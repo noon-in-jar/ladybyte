@@ -172,3 +172,63 @@ TEST_CASE("Nested LBX lists preserve marker gutters, styled ruby layout and link
   CHECK(right(paragraph) < right(inner));
   CHECK(right(nested) < right(outer));
 }
+
+TEST_CASE("Form reuses controls, associated label focus, shared submission and reset") {
+  using namespace ui;
+  Context context;
+  auto& form = context.createElement<Form>();
+  auto& group = form.createElement<Fieldset>();
+  group.createElement<Legend>("Details");
+  auto& label = group.createElement<Label>("Name");
+  label.setLabelFor("name");
+  auto& input = group.createElement<TextInput>();
+  input.setId("name");
+  input.setFormName("username");
+  input.setValue("Caspian");
+  auto& toggle = form.createElement<CheckBox>("Remember", true);
+  toggle.setFormName("remember");
+  auto& excluded = form.createElement<Fieldset>();
+  excluded.setEnabled(false);
+  auto& secret = excluded.createElement<TextInput>();
+  secret.setFormName("ignored");
+  secret.setValue("not included");
+  auto& output = form.createElement<Output>("status");
+  output.setFormName("output");
+  auto& meter = form.createElement<Meter>();
+  meter.setValue(.4);
+  CHECK(meter.value() == .4);
+  CHECK_FALSE(meter.focusable());
+  auto& submit = form.createElement<Button>("Submit");
+  submit.setRole(ButtonRole::Submit);
+  int submitted = 0, reset = 0;
+  auto registered = form.events.subscribe<FormSubmitted>([&](const FormSubmitted& event) {
+    CHECK((event.fields == std::vector<std::pair<std::string,std::string>>{{"username","Caspian"},{"remember","on"}}));
+    ++submitted;
+  });
+  auto resets = form.events.subscribe<FormReset>([&](const FormReset&) { ++reset; input.setValue("initial"); });
+  context.resize({320,480});
+  context.layout();
+  CHECK(label.activateAssociation());
+  CHECK(input.isFocused());
+  input.onEvent(Input(Action::KeyDown, {}, 13));
+  CHECK(submitted == 1);
+  submit.activateButton();
+  CHECK(submitted == 2);
+  form.reset();
+  CHECK(reset == 1);
+  CHECK(input.value() == "initial");
+  CHECK_THROWS_AS(group.createElement<Form>(),std::invalid_argument);
+  CHECK_THROWS_AS(group.createElement<Legend>("second"),std::invalid_argument);
+  CHECK_THROWS_AS(form.createElement<Legend>("outside"),std::invalid_argument);
+  group.setEnabled(false);
+  CHECK_FALSE(label.activateAssociation());
+}
+
+TEST_CASE("Generated LBX form composition mounts with shared controls") {
+  ui::Context context;
+  FormParityProbe probe;
+  ui::declarative::mount<FormParityProbe>(context,probe);
+  context.resize({320,480});
+  context.layout();
+  ui::declarative::unmount(context);
+}

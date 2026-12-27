@@ -66,6 +66,12 @@ include = ["hidden/**"]
         self.assertIn('menu:where([data-lb="listmenu" i])', css)
         self.assertNotIn('[data-lb="menu" i]', css)
 
+    def test_form_selectors(self):
+        result = self.build("Form, Fieldset, Legend, Label, Output, Meter { color: red }")
+        css = result["css"]["app://main.css"]
+        for tag in ("form", "fieldset", "legend", "label", "output", "meter"):
+            self.assertIn(tag + ':where([data-lb="' + tag + '" i])', css)
+
     def test_document_selectors(self):
         result = self.build("Window, html, :root, body, h1, p, pre, blockquote, br, hr { color: red }")
         css = result["css"]["app://main.css"]

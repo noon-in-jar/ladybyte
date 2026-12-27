@@ -45,3 +45,26 @@ struct NestedInlineListForm {
     </Main>;
   }
 };
+
+struct FormParityProbe {
+  ladybyte::ui::declarative::State<std::string> value{"hello"};
+  ladybyte::ui::declarative::State<int> submitted{0}, reset{0};
+  ladybyte::ui::declarative::State<std::vector<std::pair<std::string,std::string>>> fields{std::vector<std::pair<std::string,std::string>>{}};
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    using ladybyte::ui::FormSubmitted; using ladybyte::ui::FormReset;
+    using ladybyte::ui::Range; using ladybyte::ui::ButtonRole;
+    return <Form id="formparity" onSubmit={[this](const FormSubmitted& e){fields.set(e.fields); submitted.set(submitted.get()+1);}}
+      onReset={[this](const FormReset&){value.set("hello"); reset.set(reset.get()+1);}}>
+      <Fieldset>
+        <Legend>Details</Legend>
+        <Label for="formparity-editor">Name</Label>
+        <TextInput id="formparity-editor" name="username" bind:value={value}/>
+        <Output id="formparity-output" bind:text={value}/>
+      </Fieldset>
+      <Meter id="meter" range={Range{0,10,1}} value={5.0}/>
+      <Button id="formparity-submit" role={ButtonRole::Submit}>Submit</Button>
+      <Button id="formparity-reset" role={ButtonRole::Reset}>Reset</Button>
+    </Form>;
+  }
+};

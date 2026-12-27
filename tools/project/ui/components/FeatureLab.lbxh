@@ -113,6 +113,18 @@ namespace @NAMESPACE@ {
       using namespace probe;
       return <Section class="lab-card">
         <Label>TextInput (two-way), submit, password and TextArea</Label>
+        <Form id="lab-form" onSubmit={[this](const u::FormSubmitted&){submissions.set(submissions.get()+1);}}
+          onReset={[this](const u::FormReset&){input.set("Hello");}}>
+          <Fieldset css="border:1px solid #888888;padding:8px">
+            <Legend>Form / associated label</Legend>
+            <Label for="form-name">Username</Label>
+            <TextInput id="form-name" name="username" bind:value={input}/>
+            <Output bind:text={input}/>
+          </Fieldset>
+          <Meter range={u::Range{0,100,1}} value={50.0}/>
+          <Button role={u::ButtonRole::Submit}>Submit form</Button>
+          <Button role={u::ButtonRole::Reset}>Reset form</Button>
+        </Form>
         <TextInput id="lab-input" bind:value={input} placeholder="Username" maxLength={24}
           onSubmit={[this](const u::Submitted&){submissions.set(submissions.get()+1);}}/>
         <Label bind:text={input}/>
