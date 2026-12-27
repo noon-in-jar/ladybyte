@@ -14,7 +14,7 @@ namespace {
                                     encoding:NSUTF8StringEncoding];
   }
 
-  Size logical(NSSize size) {
+  ladybyte::ui::Size logical(NSSize size) {
     return {float(size.width), float(size.height)};
   }
 
