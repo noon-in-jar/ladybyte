@@ -140,7 +140,8 @@ namespace ladybyte::ui {
         r.y += r.height - 1;
         r.height = 1;
       }
-      canvas.drawRect(r, {composing ? s.foreground : Color{135, 181, 255, 140}});
+      canvas.drawRect(r, {composing ? s.foreground : s.widgetTheme
+        ? s.widgetTheme->selection : Color{135, 181, 255, 140}});
     }
     canvas.drawText(hint_, {}, s.placeholder);
     canvas.drawText(layout_, {}, s.foreground);

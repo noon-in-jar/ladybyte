@@ -57,34 +57,68 @@ ui::declarative::setContent(application(),
   std::make_shared<ui::MaterialTheme>("light"));
 ```
 
-## Material tokens and initial coverage
+## Material tokens and widget styling
 
 The public `<ladybyte/ui/theme.h>` header defines the Theme interface and
-MaterialTheme subclass; `theme_tokens.h` contains the shared semantic
-color, shape, spacing, elevation and interaction-state tokens. These
-are Ladybyte's Material-inspired baseline, not an external UI library or
-dynamic-color algorithm.
+MaterialTheme subclass; `theme_tokens.h` contains shared semantic color,
+shape, spacing, elevation and interaction-state tokens. These are
+Ladybyte's Material-inspired defaults, not an external UI library or a
+dynamic-color algorithm. A custom token-producing Theme subclass uses
+the same control treatment. Legacy SDL themes without tokens and the
+default native/system appearance are unchanged.
 
-The initial preset establishes the palette and basic surfaces, buttons,
-text fields (SDL and Web), label text and common accent colors. SDL popup
-surfaces use the Material surface palette rather than a filled button color. Web uses
-a root-scoped low-priority CSS layer and actual browser widgets; Apple
-projects default colors/surfaces through its existing style resolver
-without replacing text editing or other native control semantics. UIKit
-and AppKit keep system typography/scaling and native glyphs, popup rows,
-and any unsupported rendering features (including glyphs or native materials
-that follow OS color appearance independently of an explicit Material scheme). The SDL custom widgets retain
-existing geometry/painting; the MenuBar retains its independent CSS behavior and existing popup geometry.
-Dedicated component variants, precise Material metrics and glyphs, elevation
-rendering, complete state styling and additional Material components are
-not implemented in this foundation. No claim of pixel or widget parity is made.
+The renderer-neutral `widgetTheme(tokens, type, state)` resolver assigns
+each existing widget its content, surface, outline and (where appropriate)
+indicator roles. Text color and checked indicator color are independent.
+A selected checkbox, for example, has a primary fill with an on-primary
+checkmark but retains on-surface label text. Disabled colors use the
+semantic surface and content opacity tokens, and interactive widgets use
+hover/press state layers and a visible keyboard focus indicator. Filled
+buttons, outlined editors and choices, compact separators/tracks and
+control minimum heights derive from shared roles.
+
+| Widget family | Default token treatment |
+| --- | --- |
+| Panel, Toolbar, semantic containers, Element | Surface and surface-container roles; non-root semantic containers stay transparent |
+| Label, Image, Canvas | Body foreground; image and canvas content are not recolored |
+| Button | Primary fill, on-primary label, large shape, hover/pressed/disabled layers and focus ring |
+| CheckBox, RadioButton, Switch | Independent checked and unchecked indicator roles, on-surface label, disabled state, interaction layer |
+| TextInput, TextArea | Surface, outline, placeholder, selection and focus treatment |
+| ComboBox, Select, SpinBox, ColorPicker, DatePicker | Outlined control, surface and content colors; SDL selection and picker popups use surface-container |
+| Slider, ProgressBar, Separator, ScrollBar | Primary fill/indicator, outline-variant track and separator, outline scrollbar thumb |
+| MenuBar (SDL) | Surface-container bar/popup, row interaction colors and enabled/disabled text |
+
+The same token roles apply to a widget's imperative and LBX forms. SDL
+draws the glyphs, tracks and state layers itself. On Web, the reserved
+`--lb-theme-*` tokens style genuine browser controls in a root-scoped
+low-priority CSS layer. Range inputs and select popups retain their native
+browser behavior and platform-dependent geometry. Zero progress remains
+determinate. Author CSS overrides the theme; native minimum heights can
+be overridden by an explicit height, and Web minimum heights can be
+overridden with `min-height`.
+
+UIKit and AppKit project the shared color, padding, shape, font and
+minimum-size roles through their native style-tree adapter. UIKit uses
+native symbol, switch, slider and progress tints; AppKit uses native
+checkbox/radio tint and slider fill. AppKit's system switch and progress
+indicator keep their OS-controlled presentation. Native menus, editor
+internals, popup rows, focus/highlight rendering and animations remain
+platform controls rather than pixel-identical Material replacements.
+Token typography is an opt-in font size; authored typography continues
+to take precedence. Apple runtime and appearance need validation with
+the actual SDK/device. Controls not implemented by a backend are not
+made available simply by selecting this theme.
+
+The theme does not implement specialized Material variants (filled vs.
+outlined vs. tonal buttons), ripple animation, custom elevation/shadows,
+the complete Material glyph set, or additional Material components such
+as chips, badges, cards and snackbars yet.
 
 Author CSS and explicit widget styles remain higher precedence than
-theme defaults. The Web theme scope uses reserved `--lb-theme-*`
-visual tokens owned by its host and removes them when reset. On Apple,
-resetting the theme restores native default colors and appearance;
-authored declarations still apply. See [UI styles](Styles.md) for platform
-CSS differences and examples.
+theme defaults. The Web theme scope uses reserved host-owned visual
+tokens, and removes them when reset. On every backend, resetting a theme
+restores the native defaults; authored styles, state, and focus remain.
+See [UI styles](Styles.md) for supported properties and examples.
 
 References: [Material 3 design tokens](https://m3.material.io/foundations/design-tokens/overview),
 [color roles](https://m3.material.io/styles/color/the-color-system/),

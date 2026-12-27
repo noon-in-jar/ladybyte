@@ -42,6 +42,9 @@ namespace ladybyte::ui {
       ScrollbarWidth scrollbarWidth = ScrollbarWidth::Auto;
       /// Zero selects the auto/thin default; positive values are logical pixels.
       float scrollbarSize{};
+      /// Optional token-theme control details. Native legacy themes leave these unset.
+      std::optional<WidgetTheme> widgetTheme;
+      float minimumHeight{};
   };
 
   /// Base styles and interaction colors for one tree.

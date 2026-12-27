@@ -46,7 +46,7 @@ namespace ladybyte::ui::ios_detail {
       bool boundary(int handle, bool);
       bool scoped(int handle, const std::string&);
       bool global(const std::string&);
-      BasicCssStyle resolve(int handle) const;
+      BasicCssStyle resolve(int handle, State state = {}) const;
       void warn(std::string);
     private:
       struct Rule {

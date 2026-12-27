@@ -27,7 +27,8 @@ Plain elements and labels have a transparent background. Panels have a
 light background. Toolbars add their own fill and padding. Buttons have
 padding, a border, rounded corners and state colors.
 
-The optional Material preset is also a defaults layer; see [Theme](Theme.md)
+The optional Material theme is also a defaults layer, including widget-specific
+surfaces, outlines, indicators and interaction states; see [Theme](Theme.md)
 for selection, tokens and current renderer limits. Theme defaults precede author CSS. Selectors compare ID, class or
 pseudo-class, then type specificity. Later rules of equal specificity win.
 Inline declarations precede explicit widget setters. MenuBar retains its

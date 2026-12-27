@@ -72,7 +72,31 @@ namespace ladybyte::ui {
     c.clipRect(r);
     bool radio = type_ == Type::RadioButton;
     bool toggle = type_ == Type::Switch;
-    if (toggle) {
+    if (s.widgetTheme) {
+      const auto& a = *s.widgetTheme;
+      if (toggle) {
+        const auto track = checked() ? a.indicator : a.inactiveTrack;
+        c.drawRoundedRect({x, y, 34, 18}, 9, {track});
+        if (!checked())
+          c.drawRoundedRect({x, y, 34, 18}, 9, {a.indicator, 1, graphics::PaintStyle::Stroke});
+        c.drawRoundedRect({x + (checked() ? 18 : 2), y + 2, 14, 14}, 7,
+          {checked() ? a.onIndicator : a.indicator});
+      } else {
+        const Rect icon{x + 1, y + 1, 16, 16};
+        if (!radio && checked()) c.drawRoundedRect(icon, 3, {a.indicator});
+        else c.drawRoundedRect(icon, radio ? 8 : 3, {a.indicator, 2, graphics::PaintStyle::Stroke});
+        if (checked()) {
+          if (radio) c.drawRoundedRect({x + 4, y + 4, 10, 10}, 5, {a.indicator});
+          else {
+            c.save();
+            c.transform({.position = {x + 8, y + 12}, .rotation = -std::numbers::pi_v<float> / 4});
+            c.drawRoundedRect({-1, -6, 2, 7}, 1, {a.onIndicator});
+            c.drawRoundedRect({-1, -1, 10, 2}, 1, {a.onIndicator});
+            c.restore();
+          }
+        }
+      }
+    } else if (toggle) {
       c.drawRoundedRect({x, y, 34, 18}, 9, {checked() ? s.foreground : s.border});
       c.drawRoundedRect({x + (checked() ? 18 : 2), y + 2, 14, 14}, 7, {s.background});
     } else {
@@ -145,7 +169,7 @@ namespace ladybyte::ui {
     auto r = content();
     auto s = style();
     float radius = thumb ? std::min({8.f, r.width / 2, r.height / 2}) : 0;
-    float h = std::min(thumb ? 4.f : 10.f, r.height);
+    float h = std::min(s.widgetTheme ? 4.f : (thumb ? 4.f : 10.f), r.height);
     auto width = r.width - 2 * radius;
     float x = r.x + radius, y = r.y + (r.height - h) / 2;
     c.drawRoundedRect({x, y, width, h}, h / 2, {s.border});
@@ -260,6 +284,10 @@ namespace ladybyte::ui {
     c.clipRect(r);
     for (int sign : {-1, 1}) {
       float x = sign < 0 ? r.x + edge / 2 : r.x + r.width - edge / 2;
+      if (s.widgetTheme && sign == pressed_) {
+        auto layer = themeMix(s.background, s.foreground, s.widgetTheme->pressedOpacity);
+        c.drawRoundedRect({x-edge/2, r.y, edge, r.height}, s.radius, {layer});
+      }
       c.drawRect({x - 5, y - 1, 10, 2}, {s.foreground});
       if (sign > 0) {
         c.drawRect({x - 1, y - 5, 2, 10}, {s.foreground});

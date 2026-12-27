@@ -127,6 +127,7 @@ namespace ladybyte::ui::portable_detail {
         NSFont* defaultFont = nil;
         NSColor* defaultText = nil;
         NSColor* defaultTrack = nil;
+        NSColor* defaultTint = nil;
         BOOL defaultBordered = NO;
         NSBezelStyle defaultBezel{};
         BasicCssStyle style;
@@ -251,6 +252,8 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    void refreshStyles(int subtree = 0);
+
     void projectEnabled() {
       for (auto& [id, v] : views) {
         if (v->editor) {
@@ -263,6 +266,7 @@ namespace ladybyte::ui::portable_detail {
           v->control.enabled = effective(*v);
         }
       }
+      if (styles) refreshStyles();
     }
 
     void removeArranged(View& v) {
@@ -419,6 +423,8 @@ namespace ladybyte::ui::portable_detail {
         NSButton* button = (NSButton*)v.control;
         NSFont* font = styledFont(v.defaultFont, s);
         button.font = font;
+        if (v.type == Type::CheckBox || v.type == Type::RadioButton)
+          button.contentTintColor = s.themeIndicator ? color(*s.themeIndicator) : v.defaultTint;
         // Replacing a push-button bezel is opt-in. The check/radio glyphs
         // remain native even when their enclosing surface has a CSS color.
         if (v.type == Type::Button) {
@@ -449,6 +455,15 @@ namespace ladybyte::ui::portable_detail {
         }
       } else if (v.type == Type::Slider) {
         ((NSSlider*)v.control).trackFillColor = foreground ?: v.defaultTrack;
+      } else if (v.type == Type::Separator) {
+        NSBox* separator = (NSBox*)v.content;
+        if (foreground) {
+          separator.boxType = NSBoxCustom;
+          separator.borderType = NSNoBorder;
+          separator.fillColor = foreground;
+        } else {
+          separator.boxType = NSBoxSeparator;
+        }
       }
       // NSProgressIndicator controls its own native bar tint.
     }
@@ -465,6 +480,9 @@ namespace ladybyte::ui::portable_detail {
       }
       if (v.style.height) {
         box.limits.min.height = box.limits.max.height = *v.style.height;
+      } else if (v.style.themeMinimumHeight) {
+        box.limits.min.height = std::min(box.limits.max.height,
+          std::max(box.limits.min.height, *v.style.themeMinimumHeight));
       }
       return box;
     }
@@ -666,7 +684,7 @@ namespace ladybyte::ui::portable_detail {
       queueLayout();
     }
 
-    void refreshStyles(int subtree = 0) {
+    void refreshStyles(int subtree) {
       for (auto& [id, v] : views) {
         if (subtree) {
           int p = id;
@@ -677,7 +695,7 @@ namespace ladybyte::ui::portable_detail {
             continue;
           }
         }
-        auto next = styles->resolve(id);
+        auto next = styles->resolve(id, {.disabled = !effective(*v), .checked = v->checked});
         if (next == v->style) {
           continue;
         }
@@ -867,6 +885,7 @@ namespace ladybyte::ui::portable_detail {
       v->defaultFont = button.font;
       v->defaultBordered = button.bordered;
       v->defaultBezel = button.bezelStyle;
+      v->defaultTint = button.contentTintColor;
     } else if (type == Type::Switch) {
       NSSwitch* control = [[NSSwitch alloc] init];
       v->control = control;
@@ -1116,6 +1135,7 @@ namespace ladybyte::ui::portable_detail {
       layout(v);
     } else if (op == "checked" && toggle(v.type)) {
       v.checked = number != 0;
+      refreshStyles(id);
       projectToggle(v);
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {

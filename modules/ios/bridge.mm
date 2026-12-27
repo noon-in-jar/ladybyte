@@ -146,6 +146,8 @@ namespace ladybyte::ui::portable_detail {
       return true;
     }
 
+    void refreshStyle(int handle, View& v);
+
     void updateEnabled() {
       for (auto& [id, v] : views) {
         const bool active = enabled(*v);
@@ -154,6 +156,7 @@ namespace ladybyte::ui::portable_detail {
         if (v->editor) [v->editor setEnabled:active && visible(*v)];
         if (v->numeric) [v->numeric setEnabled:active && visible(*v)];
         if (v->dropdown) [v->dropdown setEnabled:active && visible(*v)];
+        if (styles) refreshStyle(id, *v);
       }
     }
 
@@ -176,7 +179,11 @@ namespace ladybyte::ui::portable_detail {
           ? (v.checked ? @"checkmark.square.fill" : @"square")
           : (v.checked ? @"largecircle.fill.circle" : @"circle");
         UIButtonConfiguration* configuration = button.configuration;
-        configuration.image = [UIImage systemImageNamed:symbol];
+        UIImage* image = [UIImage systemImageNamed:symbol];
+        if (v.style.themeIndicator)
+          image = [image imageWithTintColor:ios_detail::uiColor(*v.style.themeIndicator)
+            renderingMode:UIImageRenderingModeAlwaysOriginal];
+        configuration.image = image;
         button.configuration = configuration;
         auto traits = button.accessibilityTraits;
         if (v.checked) traits |= UIAccessibilityTraitSelected;
@@ -276,7 +283,11 @@ namespace ladybyte::ui::portable_detail {
       if (v.style.width) add([content.widthAnchor constraintEqualToConstant:*v.style.width], preferred);
       else sizes(content.widthAnchor, v.box.limits.min.width, v.box.limits.max.width);
       if (v.style.height) add([content.heightAnchor constraintEqualToConstant:*v.style.height], preferred);
-      else sizes(content.heightAnchor, v.box.limits.min.height, v.box.limits.max.height);
+      else {
+        const float minimum = std::min(v.box.limits.max.height,
+          std::max(v.box.limits.min.height, v.style.themeMinimumHeight.value_or(0)));
+        sizes(content.heightAnchor, minimum, v.box.limits.max.height);
+      }
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       [v.content setContentHuggingPriority:v.box.expand ? UILayoutPriorityDefaultLow - 1 : UILayoutPriorityDefaultHigh
         forAxis:axis];
@@ -300,12 +311,14 @@ namespace ladybyte::ui::portable_detail {
       if (sceneRoot == &v) refreshHostBackground();
       for (auto& target : v.appearance)
         target.apply(style, customFrame || customRadius, paint.suppressNative, *styles);
-      if (v.type == Type::Separator && style.foreground) v.content.backgroundColor = ios_detail::uiColor(*style.foreground);
+      if (v.type == Type::Separator)
+        v.content.backgroundColor = style.foreground ? ios_detail::uiColor(*style.foreground) : UIColor.separatorColor;
+      if (isToggleButton(v.type)) updateToggle(v);
       if (isPanel(v.type)) ((UIStackView*)v.content).spacing = style.gap.value_or(v.spacing);
     }
 
     void refreshStyle(int handle, View& v) {
-      auto next = styles->resolve(handle);
+      auto next = styles->resolve(handle, {.disabled = !enabled(v), .checked = v.checked});
       if (next == v.style) return;
       v.style = std::move(next);
       v.border = ios_detail::uniformBorder(v.style);
@@ -646,6 +659,7 @@ namespace ladybyte::ui::portable_detail {
       }
     } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
       v.checked = number != 0;
+      refreshStyle(id, v);
       updateToggle(v);
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {

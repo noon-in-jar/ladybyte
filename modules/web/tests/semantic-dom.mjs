@@ -48,6 +48,15 @@ try {
   // Material foundation is opt-in and root scoped. Applying and clearing a
   // theme keeps the same DOM nodes and leaves all authored properties intact.
   make(30,0); make(31,3,30,0); make(32,1,30,1);
+  for (const [i, kind] of [5,6,8,9,10,11,12,13,14,15,16].entries()) make(40+i,kind,30,i+2);
+  const check = root.querySelector("[data-lb=CheckBox]");
+  const radio = root.querySelector("[data-lb=RadioButton]");
+  const toggle = root.querySelector("[data-lb=Switch]");
+  const field = root.querySelector("[data-lb=TextInput]");
+  const spin = root.querySelector("[data-lb=SpinBox]");
+  const slider = root.querySelector("[data-lb=Slider]");
+  const progress = root.querySelector("[data-lb=ProgressBar]");
+  const select = root.querySelector("[data-lb=Select]");
   const btn = root.querySelector("[data-lb=Button]");
   const nativeColor = getComputedStyle(btn).backgroundColor;
   const otherRoot = document.createElement("div");
@@ -59,18 +68,43 @@ try {
     ";--lb-theme-on-primary:" + (scheme === "dark" ? "rgb(56,30,114)" : "white") +
     ";--lb-theme-surface:white;--lb-theme-on-surface:black;--lb-theme-surface-container:#eee;" +
     "--lb-theme-body-size:16px;--lb-theme-label-size:14px;--lb-theme-radius-large:24px;" +
+    "--lb-theme-radius-small:8px;--lb-theme-spacing:8px;--lb-theme-control-height:40px;" +
+    "--lb-theme-outline:#79747e;--lb-theme-outline-variant:#cac4d0;--lb-theme-on-surface-variant:#49454f;" +
+    "--lb-theme-primary-container:#eaddff;--lb-theme-on-primary-container:#21005d;" +
+    "--lb-theme-disabled-content-opacity:38%;--lb-theme-disabled-container-opacity:12%;" +
     "--lb-theme-hover-opacity:8%;--lb-theme-pressed-opacity:12%;--lb-theme-scheme:" + scheme + ";";
   adapter.apply(0,"theme",palette("light"),0);
   expect(getComputedStyle(btn).backgroundColor === "rgb(103, 80, 164)", "theme palette not applied");
   expect(getComputedStyle(otherRoot.firstElementChild).backgroundColor === nativeColor, "theme escaped host");
+  expect(getComputedStyle(field).borderRadius === "8px" && getComputedStyle(field).minHeight === "40px", "field treatment");
+  expect(getComputedStyle(select).borderRadius === "8px" && getComputedStyle(spin).borderRadius === "8px", "choice/stepper treatment");
+  expect(getComputedStyle(slider).accentColor === "rgb(103, 80, 164)", "range accent");
+  adapter.apply(41,"value","",0);
+  expect(progress.hasAttribute("value") && progress.position === 0 && getComputedStyle(progress).height === "4px", "zero progress");
+  const labelColor = getComputedStyle(check).color;
+  adapter.apply(44,"checked","",1);
+  adapter.apply(45,"checked","",1);
+  adapter.apply(46,"checked","",1);
+  expect(getComputedStyle(check,"::before").backgroundColor === "rgb(103, 80, 164)", "checked fill");
+  expect(getComputedStyle(check).color === labelColor, "checked text color changed");
+  expect(getComputedStyle(radio,"::before").borderColor === "rgb(103, 80, 164)", "radio indicator");
+  expect(getComputedStyle(toggle,"::before").backgroundImage.includes("rgb(255, 255, 255)"), "switch thumb");
+  adapter.apply(30,"enabled","",0);
+  expect(getComputedStyle(check).color !== labelColor, "ancestor disabled state");
+  adapter.apply(30,"enabled","",1);
+  expect(getComputedStyle(check).color === labelColor, "disabled state restored");
+  expect(getComputedStyle(check,"::before").backgroundColor === "rgb(103, 80, 164)", "checked state retained");
+
   btn.focus();
   adapter.apply(0,"theme",palette("dark"),1);
   expect(document.activeElement === btn && root.querySelector("[data-lb=Button]") === btn, "lost focus or identity");
   expect(getComputedStyle(btn).backgroundColor === "rgb(208, 188, 255)", "dark palette not applied");
+  expect(getComputedStyle(check,"::before").backgroundColor === "rgb(208, 188, 255)", "dark checked indicator");
   const authored = document.createElement("style");
-  authored.textContent = "[data-lb=Button] { background: red; border-radius: 3px; }";
+  authored.textContent = "[data-lb=Button] { background: red; border-radius: 3px; } [data-lb=TextInput] { color: red; border-radius: 2px; min-height: 10px; }";
   document.head.append(authored);
   expect(getComputedStyle(btn).backgroundColor === "rgb(255, 0, 0)" && getComputedStyle(btn).borderRadius === "3px", "author cascade");
+  expect(getComputedStyle(field).color === "rgb(255, 0, 0)" && getComputedStyle(field).borderRadius === "2px" && getComputedStyle(field).minHeight === "10px", "field author cascade");
   adapter.apply(0,"theme","",2);
   expect(!root.hasAttribute("data-lb-theme") && getComputedStyle(btn).backgroundColor === "rgb(255, 0, 0)", "theme reset or author styles lost");
   authored.remove();

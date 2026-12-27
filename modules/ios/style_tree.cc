@@ -164,7 +164,7 @@ namespace ladybyte::ui::ios_detail {
   }
   bool StyleTree::scoped(int handle, const std::string& uri) { return append(nodes_.at(handle).scopes, uri); }
 
-  BasicCssStyle StyleTree::resolve(int handle) const {
+  BasicCssStyle StyleTree::resolve(int handle, State state) const {
     std::vector<const Node*> ancestors;
     for (int id = handle; id;) {
       const auto& node = nodes_.at(id);
@@ -177,21 +177,28 @@ namespace ladybyte::ui::ios_detail {
     if (themeTokens_) {
       const auto& tokens = *themeTokens_;
       const auto type = ancestors.front()->type;
-      if (type == Type::Panel || (!ancestors.front()->parent && isSemanticContainer(type)))
-        result.background = tokens.surface;
-      if (type == Type::Toolbar) result.background = tokens.surfaceContainer;
-      result.foreground = tokens.onSurface;
-      if (type == Type::Button) {
-        result.background = tokens.primary;
-        result.foreground = tokens.onPrimary;
-        result.padding = Insets{16, 10, 16, 10};
-        result.frame.corners.fill(tokens.radiusLarge);
+      const auto a = widgetTheme(tokens, type, state);
+      // The control's own drawing is native where possible. Its shared
+      // foreground, border, surface and sizing defaults remain CSS-overridable.
+      if (a.background.alpha) result.background = a.background;
+      if (!ancestors.front()->parent && isSemanticContainer(type)) result.background = tokens.surface;
+      result.foreground = a.foreground;
+      result.fontSize = a.fontSize;
+      result.placeholder = a.placeholder;
+      if (a.padding != Insets{}) result.padding = a.padding;
+      if (a.radius) result.frame.corners.fill(a.radius);
+      if (a.borderWidth) {
+        for (auto& side : result.frame.sides) {
+          side.width = a.borderWidth;
+          side.style = BorderStyle::Solid;
+          side.color = a.border;
+        }
       }
-      if (type == Type::TextInput || type == Type::TextArea)
-        result.placeholder = tokens.onSurfaceVariant;
-      if (type == Type::Separator) result.foreground = tokens.outlineVariant;
-      if (type == Type::Slider || type == Type::ProgressBar)
-        result.foreground = tokens.primary;
+      result.themeIndicator = a.indicator;
+      result.themeOnIndicator = type == Type::Switch && !state.checked ? a.indicator : a.onIndicator;
+      result.themeTrack = a.inactiveTrack;
+      if (a.minimumHeight) result.themeMinimumHeight = a.minimumHeight;
+
     }
     const Node* scope = nullptr;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {

@@ -670,3 +670,89 @@ TEST_CASE("A custom theme subclass owns its variant and token mapping", "[theme]
   CHECK(context.activeTheme()->variant() == "mocha");
   CHECK(button.style().background == graphics::Color{11,22,33});
 }
+
+
+TEST_CASE("Token themes style existing widgets without affecting native defaults", "[theme]") {
+  using ui::Type;
+  const auto native = ui::Theme{};
+  const auto tokens = ui::materialTokens("dark");
+  const auto theme = ui::Theme::fromTokens(tokens);
+  for (auto type : {Type::Panel, Type::Toolbar, Type::Label, Type::Button, Type::Element,
+      Type::MenuBar, Type::CheckBox, Type::RadioButton, Type::Switch, Type::Slider,
+      Type::SpinBox, Type::ComboBox, Type::ProgressBar, Type::Separator, Type::Canvas,
+      Type::Image, Type::TextInput, Type::TextArea, Type::ScrollBar, Type::Select,
+      Type::ColorPicker, Type::DatePicker, Type::Div, Type::Span, Type::Main, Type::Header,
+      Type::Address, Type::Article, Type::Aside, Type::Footer, Type::Hgroup, Type::Nav,
+      Type::Section, Type::Search, Type::Figure, Type::Figcaption}) {
+    CHECK_FALSE(native.resolve(type, {}).widgetTheme.has_value());
+    CHECK(theme.resolve(type, {}).widgetTheme.has_value());
+  }
+  for (auto type : {Type::TextInput, Type::TextArea, Type::ComboBox, Type::Select,
+      Type::SpinBox, Type::ColorPicker, Type::DatePicker}) {
+    const auto normal = theme.resolve(type, {});
+    const auto disabled = theme.resolve(type, {.disabled = true});
+    CHECK(normal.background == tokens.surface);
+    CHECK(normal.foreground == tokens.onSurface);
+    CHECK(normal.border == tokens.outline);
+    CHECK(normal.radius == tokens.radiusSmall);
+    CHECK(disabled.background != normal.background);
+    CHECK(disabled.foreground != normal.foreground);
+    CHECK(theme.resolve(type, {.focusVisible = true}).frame.outline.color == tokens.primary);
+  }
+  for (auto type : {Type::CheckBox, Type::RadioButton, Type::Switch}) {
+    auto unchecked = theme.resolve(type, {});
+    auto checked = theme.resolve(type, {.checked = true});
+    CHECK(checked.foreground == unchecked.foreground);
+    CHECK(checked.widgetTheme->indicator == tokens.primary);
+    CHECK(unchecked.widgetTheme->indicator == tokens.onSurfaceVariant);
+    CHECK(checked.widgetTheme->onIndicator == tokens.onPrimary);
+    CHECK(theme.resolve(type, {.disabled = true, .checked = true}).widgetTheme->indicator != tokens.primary);
+  }
+  CHECK(theme.resolve(Type::Slider, {}).foreground == tokens.primary);
+  CHECK(theme.resolve(Type::ProgressBar, {}).border == tokens.outlineVariant);
+  CHECK(theme.resolve(Type::Separator, {}).foreground == tokens.outlineVariant);
+  CHECK(theme.resolve(Type::ScrollBar, {}).foreground == tokens.outline);
+  CHECK(theme.resolve(Type::Button, {.hovered = true}).background != tokens.primary);
+  CHECK(theme.resolve(Type::Button, {.pressed = true}).background != tokens.primary);
+  CHECK(theme.resolve(Type::Button, {.focusVisible = true}).frame.outline.width == 2);
+  CHECK_FALSE(theme.resolve(Type::Button, {.disabled = true, .focusVisible = true}).frame.outline.width.has_value());
+
+  ui::Context context;
+  auto& root = context.createElement<ui::Panel>();
+  auto& check = root.createElement<ui::CheckBox>("Remember");
+  auto& input = root.createElement<ui::TextInput>();
+  context.setTheme(ui::MaterialTheme("dark"));
+  check.setChecked(true);
+  CHECK(check.style().widgetTheme->indicator == tokens.primary);
+  // Inspect the actual display-list paint, not only the resolved token roles.
+  check.arrange({0, 0, 160, 40});
+  graphics::DisplayList paints;
+  graphics::Canvas canvas(paints);
+  check.paint(canvas);
+  auto hasFill = [&](graphics::Color color) {
+    return std::ranges::any_of(paints.commands(), [&](const auto& command) {
+      if (auto* rect = std::get_if<graphics::DrawRect>(&command))
+        return rect->paint.style == graphics::PaintStyle::Fill && rect->paint.color == color;
+      return false;
+    });
+  };
+  CHECK(hasFill(tokens.primary));
+  CHECK(hasFill(tokens.onPrimary));
+  check.setCss("color: red; background: blue;");
+  CHECK(check.style().foreground == graphics::Color{255,0,0});
+  CHECK(check.style().background == graphics::Color{0,0,255});
+  root.setEnabled(false);
+  CHECK(check.style().widgetTheme->indicator != tokens.primary);
+  CHECK(input.style().background != tokens.surface);
+  context.resetTheme();
+  CHECK_FALSE(check.style().widgetTheme.has_value());
+  CHECK(check.style().foreground == graphics::Color{255,0,0});
+  ui::Context semantic;
+  auto& page = semantic.createElement<ui::Main>();
+  auto& section = page.createElement<ui::Section>();
+  semantic.setTheme(ui::MaterialTheme("dark"));
+  CHECK(page.style().background == tokens.surface);
+  CHECK(section.style().background.alpha == 0);
+  page.setCss("background:red;");
+  CHECK(page.style().background == graphics::Color{255,0,0});
+}

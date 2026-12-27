@@ -322,6 +322,8 @@ namespace ladybyte::ui {
     const auto interaction = state();
     auto s =
       context_ ? context_->theme_.resolve(type_, interaction) : Theme{}.resolve(type_, interaction);
+    if (context_ && context_->root_.get() == this && isSemanticContainer(type_) && context_->theme_.palette)
+      s.background = context_->theme_.palette->surface;
     if (context_) {
       context_->cascade(*this, s);
     } else {
@@ -446,6 +448,8 @@ namespace ladybyte::ui {
     }
     if (s.height) {
       limits.min.height = limits.max.height = *s.height;
+    } else if (s.minimumHeight > 0) {
+      limits.min.height = std::min(limits.max.height, std::max(limits.min.height, s.minimumHeight));
     }
     if (s.margin) {
       arrangedBox_.margin = *s.margin;

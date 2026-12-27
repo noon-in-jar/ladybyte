@@ -56,9 +56,20 @@ namespace ladybyte::ui::ios_detail {
       button = [control.configuration copy];
       textColor = [control titleColorForState:UIControlStateNormal];
       font = control.titleLabel.font;
-    } else if ([view isKindOfClass:UISlider.class]) track = ((UISlider*)view).minimumTrackTintColor;
-    else if ([view isKindOfClass:UIProgressView.class]) track = ((UIProgressView*)view).progressTintColor;
-    else if ([view isKindOfClass:UISwitch.class]) track = ((UISwitch*)view).onTintColor;
+    } else if ([view isKindOfClass:UISlider.class]) {
+      auto* slider = (UISlider*)view;
+      track = slider.minimumTrackTintColor;
+      inactiveTrack = slider.maximumTrackTintColor;
+      thumb = slider.thumbTintColor;
+    } else if ([view isKindOfClass:UIProgressView.class]) {
+      auto* progress = (UIProgressView*)view;
+      track = progress.progressTintColor;
+      inactiveTrack = progress.trackTintColor;
+    } else if ([view isKindOfClass:UISwitch.class]) {
+      auto* control = (UISwitch*)view;
+      track = control.onTintColor;
+      thumb = control.thumbTintColor;
+    }
   }
 
   void StyleTarget::apply(const BasicCssStyle& style, bool customFrame, bool suppressBackground, StyleTree& tree) {
@@ -118,9 +129,22 @@ namespace ladybyte::ui::ios_detail {
         control.titleLabel.font = nextFont;
         [control setTitleColor:foreground ?: textColor forState:UIControlStateNormal];
       }
-    } else if ([view isKindOfClass:UISlider.class]) ((UISlider*)view).minimumTrackTintColor = foreground ?: track;
-    else if ([view isKindOfClass:UIProgressView.class]) ((UIProgressView*)view).progressTintColor = foreground ?: track;
-    else if ([view isKindOfClass:UISwitch.class]) ((UISwitch*)view).onTintColor = foreground ?: track;
+    } else if ([view isKindOfClass:UISlider.class]) {
+      auto* slider = (UISlider*)view;
+      slider.minimumTrackTintColor = foreground ?: track;
+      slider.maximumTrackTintColor = style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
+      slider.thumbTintColor = style.themeIndicator ? foreground : thumb;
+    } else if ([view isKindOfClass:UIProgressView.class]) {
+      auto* progress = (UIProgressView*)view;
+      progress.progressTintColor = foreground ?: track;
+      progress.trackTintColor = style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
+    } else if ([view isKindOfClass:UISwitch.class]) {
+      auto* control = (UISwitch*)view;
+      // The theme indicator follows checked and disabled state; text keeps
+      // its independent authored foreground.
+      control.onTintColor = style.themeIndicator ? uiColor(*style.themeIndicator) : foreground ?: track;
+      control.thumbTintColor = style.themeOnIndicator ? uiColor(*style.themeOnIndicator) : thumb;
+    }
   }
 
   void paintSurface(UIView* surface, const std::optional<Color>& background, const UniformBorder& border) {

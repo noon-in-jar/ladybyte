@@ -34,6 +34,9 @@ namespace ladybyte::ui {
     // own defaults and projections; dimensions and colors have one grammar.
     struct BasicCssStyle {
         std::optional<Color> foreground, background, placeholder;
+        // Backend token projection, not CSS declarations or inherited text.
+        std::optional<Color> themeIndicator, themeOnIndicator, themeTrack;
+        std::optional<float> themeMinimumHeight;
         Frame frame;
         std::optional<float> fontSize, width, height, gap;
         std::optional<Insets> padding, margin;
