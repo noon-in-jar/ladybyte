@@ -1773,7 +1773,25 @@ void formParity() {
   CHECK(views.at(named("meter")).numbers.at("value") == 5);
   declarative::unmount(c);
 }
+void tableParity() {
+  using namespace ladybyte::ui;
+  Context c;
+  TableParityProbe probe;
+  declarative::mount<TableParityProbe>(c,probe);
+  CHECK(views.at(named("table-probe")).type==Type::Table);
+  auto header=named("table-head");
+  CHECK(views.at(header).type==Type::Th);
+  CHECK(views.at(header).numbers.at("columnSpan")==2);
+  CHECK(views.at(header).strings.at("headerScope")=="col");
+  auto row=named("row-1");
+  probe.reverse.set(true);
+  declarative::update();
+  CHECK(named("row-1")==row);
+  CHECK(views.at(row).parent==named("table-body"));
+  declarative::unmount(c);
+}
 int main() try {
+  tableParity();
   formParity();
   themeSelection();
   themeCascade();

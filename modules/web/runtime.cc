@@ -184,6 +184,16 @@ namespace ladybyte::ui::portable_detail {
         case Type::Meter: return 55;
         case Type::ColorPicker: return 61;
         case Type::DatePicker: return 62;
+        case Type::Table: return 63;
+        case Type::Caption: return 64;
+        case Type::Colgroup: return 65;
+        case Type::Col: return 66;
+        case Type::Thead: return 67;
+        case Type::Tbody: return 68;
+        case Type::Tfoot: return 69;
+        case Type::Tr: return 70;
+        case Type::Th: return 71;
+        case Type::Td: return 72;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }

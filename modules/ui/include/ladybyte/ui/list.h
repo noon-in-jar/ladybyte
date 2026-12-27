@@ -72,3 +72,9 @@ namespace ladybyte::ui {
       std::size_t count_{};
   };
 }
+
+namespace ladybyte::ui {
+  /// Table rows reuse the fixed/variable visible-window and recycling model.
+  /// Keep an explicit Colgroup so the track count stays constant as rows change.
+  template<class Payload> using VirtualTableWindow = VirtualListWindow<Payload>;
+}

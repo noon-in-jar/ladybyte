@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/detail/table_grid.h>
 #include <ladybyte/core/events/event_dispatcher.h>
 
 #include <algorithm>
@@ -28,6 +29,17 @@ namespace ladybyte::ui::detail {
       bool ownVisible() const { return visible_; }
       virtual void setFormName(std::string name) { formName_ = std::move(name); }
       const std::string& formName() const { return formName_; }
+      virtual void setColumnSpan(int value) {
+        if (!isTableCell(type_) && !isTableMetadata(type_)) throw std::invalid_argument("Span requires a table cell or column");
+        validateTableSpan(value);
+        columnSpan_ = value;
+      }
+      int columnSpan() const { return columnSpan_; }
+      virtual void setHeaderScope(std::string value) {
+        if (type_ != Type::Th || !validHeaderScope(value)) throw std::invalid_argument("Invalid table header scope");
+        headerScope_ = std::move(value);
+      }
+      const std::string& headerScope() const { return headerScope_; }
       const std::string& text() const { return text_; }
       E* parent() const { return parent_; }
       std::weak_ptr<void> lifetime() {
@@ -58,7 +70,8 @@ namespace ladybyte::ui::detail {
       Box box_;
       std::optional<Direction> direction_;
       bool visible_ = true, enabled_ = true;
-      std::string id_, text_, formName_;
+      std::string id_, text_, formName_, headerScope_;
+      int columnSpan_ = 1;
       std::vector<std::string> classes_;
 
     private:

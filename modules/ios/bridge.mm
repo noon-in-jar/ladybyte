@@ -72,6 +72,10 @@ namespace ladybyte::ui::portable_detail {
         core::RichTextReceiver richReceiver;
         std::optional<core::RichText> rich;
         int parent{}, styleHandle{};
+        std::vector<int> children;
+        int columnSpan=1;
+        NSArray<NSLayoutConstraint*>* tableConstraints;
+        UIView* tableSpacer = nil;
         bool enabled = true, visible = true, checked = false;
         Box box;
         Orientation orientation = Orientation::Vertical;
@@ -137,6 +141,21 @@ namespace ladybyte::ui::portable_detail {
         refreshHostBackground();
       }
       [v.dropdown close];
+      if (v.parent) {
+        auto parent = views.find(v.parent);
+        if (parent != views.end()) {
+          auto& p=*parent->second;
+          if (p.tableConstraints) {
+            [NSLayoutConstraint deactivateConstraints:p.tableConstraints];
+            p.tableConstraints=nil;
+          }
+          std::erase(p.children,v.styleHandle);
+        }
+      }
+      if (v.tableConstraints) {
+        [NSLayoutConstraint deactivateConstraints:v.tableConstraints];
+        v.tableConstraints=nil;
+      }
       if (v.rootConstraints) {
         [NSLayoutConstraint deactivateConstraints:v.rootConstraints];
         v.rootConstraints = nil;
@@ -357,6 +376,60 @@ namespace ladybyte::ui::portable_detail {
         v.rootConstraints.lastObject.priority = v.box.expand ? UILayoutPriorityDefaultHigh : 1;
     }
 
+    // Width constraints are relative to the row's actual native stack, so
+    // rotations/resizes have no retained pixel offsets. A trailing spacer
+    // represents unoccupied tracks in a short row.
+    void updateTableRow(View& row, std::size_t count) {
+      auto* stack=(UIStackView*)row.content;
+      if (row.tableConstraints) [NSLayoutConstraint deactivateConstraints:row.tableConstraints];
+      if (row.tableSpacer) {
+        [stack removeArrangedSubview:row.tableSpacer];
+        [row.tableSpacer removeFromSuperview];
+        row.tableSpacer=nil;
+      }
+      NSMutableArray<NSLayoutConstraint*>* constraints=[NSMutableArray array];
+      stack.axis=UILayoutConstraintAxisHorizontal;
+      stack.spacing=0;
+      std::size_t used=0;
+      auto addWidth=[&](UIView* view,std::size_t span) {
+        auto* width=[view.widthAnchor constraintEqualToAnchor:stack.widthAnchor multiplier:CGFloat(span)/CGFloat(count)];
+        width.priority=999;
+        [constraints addObject:width];
+      };
+      for (int id:row.children) {
+        auto& cell=record(id);
+        if (!cell.visible) continue;
+        used+=cell.columnSpan;
+        addWidth(cell.container,cell.columnSpan);
+      }
+      if (used<count) {
+        row.tableSpacer=[[UIView alloc] init];
+        row.tableSpacer.isAccessibilityElement=NO;
+        row.tableSpacer.translatesAutoresizingMaskIntoConstraints=NO;
+        [stack addArrangedSubview:row.tableSpacer];
+        addWidth(row.tableSpacer,count-used);
+      }
+      row.tableConstraints=constraints;
+      [NSLayoutConstraint activateConstraints:constraints];
+    }
+    void updateTable(int id) {
+      auto it=views.find(id);
+      if (it==views.end()) return;
+      auto* table=it->second.get();
+      while (table && table->type!=Type::Table)
+        table=table->parent ? &record(table->parent) : nullptr;
+      if (!table) return;
+      const auto count=detail::tableColumns(table->styleHandle,
+        [](int n){return record(n).type;},[](int n){return record(n).children;},
+        [](int n){return record(n).visible;},[](int n){return std::size_t(record(n).columnSpan);});
+      for (int n:table->children) {
+        auto& node=record(n);
+        if (node.type==Type::Tr && node.visible) updateTableRow(node,count);
+        else if (isTableSection(node.type) && node.visible)
+          for (int r:node.children) if (record(r).visible) updateTableRow(record(r),count);
+      }
+    }
+
     // Number visible direct children once after placement or visibility changes.
     void updateListNumbers(int parent) {
       auto found = views.find(parent);
@@ -423,7 +496,7 @@ namespace ladybyte::ui::portable_detail {
       if (isRuleType(v.type))
         v.content.backgroundColor = style.foreground ? ios_detail::uiColor(*style.foreground) : UIColor.separatorColor;
       if (isToggleButton(v.type)) updateToggle(v);
-      if (isPanel(v.type)) ((UIStackView*)v.content).spacing = style.gap.value_or(v.spacing);
+      if (isPanel(v.type)) ((UIStackView*)v.content).spacing = v.type==Type::Tr ? 0 : style.gap.value_or(v.spacing);
     }
 
     void refreshStyle(int handle, View& v) {
@@ -461,10 +534,16 @@ namespace ladybyte::ui::portable_detail {
         if (v.parent == parent) {
           const NSUInteger current = [stack.arrangedSubviews indexOfObjectIdenticalTo:v.container];
           if (current == index) return;
+          if (p.tableConstraints) {
+            [NSLayoutConstraint deactivateConstraints:p.tableConstraints];
+            p.tableConstraints=nil;
+          }
           [stack removeArrangedSubview:v.container];
+          std::erase(p.children,v.styleHandle);
         } else detach(v);
         if (index > stack.arrangedSubviews.count) throw std::logic_error("Invalid UIKit child index");
         [stack insertArrangedSubview:v.container atIndex:index];
+        p.children.insert(p.children.begin()+index,v.styleHandle);
         v.parent = parent;
       } else {
         if (v.container.superview == root && v.parent == 0) return;
@@ -485,6 +564,9 @@ namespace ladybyte::ui::portable_detail {
       }
       updateListNumbers(oldParent);
       if (parent != oldParent) updateListNumbers(parent);
+      updateTable(oldParent);
+      updateTable(parent);
+      if (v.type==Type::Table) updateTable(v.styleHandle);
       layout(v);
       updateEnabled();
     }
@@ -539,8 +621,8 @@ namespace ladybyte::ui::portable_detail {
     v->styleHandle = id;
     if (isPanel(type)) {
       UIStackView* stack = [[UIStackView alloc] init];
-      v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
-      stack.axis = type == Type::Toolbar ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
+      v->orientation = (type == Type::Toolbar || type==Type::Tr) ? Orientation::Horizontal : Orientation::Vertical;
+      stack.axis = v->orientation == Orientation::Horizontal ? UILayoutConstraintAxisHorizontal : UILayoutConstraintAxisVertical;
       stack.alignment = UIStackViewAlignmentFill;
       stack.distribution = UIStackViewDistributionFill;
       if (type == Type::Toolbar) stack.backgroundColor = UIColor.secondarySystemBackgroundColor;
@@ -668,6 +750,7 @@ namespace ladybyte::ui::portable_detail {
       throw std::invalid_argument("This widget is not implemented by the UIKit backend yet");
     }
     v->container = [[UIView alloc] init];
+    if (isTableMetadata(type)) v->container.hidden=YES;
     v->container.tag = id;
     v->container.translatesAutoresizingMaskIntoConstraints = NO;
     v->surface = [[UIView alloc] init];
@@ -689,6 +772,7 @@ namespace ladybyte::ui::portable_detail {
     }
     if (isList(type) || type == Type::Dl)
       v->content.accessibilityContainerType = UIAccessibilityContainerTypeList;
+    if (type==Type::Table) v->content.accessibilityContainerType = UIAccessibilityContainerTypeDataTable;
     if (v->switchLabel) {
       v->appearance.emplace_back(v->switchLabel);
       v->appearance.emplace_back(v->control);
@@ -720,6 +804,7 @@ namespace ladybyte::ui::portable_detail {
         views.erase(found);
         if (styles) styles->remove(id);
         updateListNumbers(parent);
+        updateTable(parent);
       }
     } catch (...) {}
   }
@@ -879,11 +964,18 @@ namespace ladybyte::ui::portable_detail {
       v.checked = number != 0;
       refreshStyle(id, v);
       updateToggle(v);
+    } else if (op == "columnSpan") {
+      detail::validateTableSpan(static_cast<int>(number));
+      v.columnSpan=static_cast<int>(number);
+      updateTable(id);
+    } else if (op == "headerScope") {
+      // Preserve semantic header identity; native assistive table traversal is a later adapter.
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
-        v.container.hidden = !v.visible;
+        v.container.hidden = !v.visible || isTableMetadata(v.type);
         updateListNumbers(v.parent);
+        updateTable(v.parent);
         if (sceneRoot == &v) refreshHostBackground();
         updateEnabled();
       }
@@ -909,7 +1001,7 @@ namespace ladybyte::ui::portable_detail {
       }
       v.content.contentMode = mode;
     } else if (op == "orientation" && isPanel(v.type)) {
-      auto orientation = static_cast<Orientation>(static_cast<int>(number));
+      auto orientation = v.type==Type::Tr ? Orientation::Horizontal : static_cast<Orientation>(static_cast<int>(number));
       if (orientation == v.orientation) return;
       v.orientation = orientation;
       ((UIStackView*)v.content).axis = v.orientation == Orientation::Vertical
@@ -917,7 +1009,7 @@ namespace ladybyte::ui::portable_detail {
       for (auto& [childId, child] : views) if (child->parent == id) layout(*child);
     } else if (op == "spacing" && isPanel(v.type)) {
       v.spacing = dimension(number);
-      ((UIStackView*)v.content).spacing = v.style.gap.value_or(v.spacing);
+      ((UIStackView*)v.content).spacing = v.type == Type::Tr ? 0 : v.style.gap.value_or(v.spacing);
     }
     else if (op == "separatorAxis" && isRuleType(v.type)) {
       const auto orientation = static_cast<Orientation>(static_cast<int>(number));

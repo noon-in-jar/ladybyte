@@ -33,10 +33,13 @@ namespace @NAMESPACE@ {
     std::vector<std::string> options;
     probe::State<int> listOffset{0};
     u::VirtualListWindow<std::string> listWindow;
+    u::VirtualTableWindow<std::array<std::string,3>> tableWindow;
     explicit FeatureLab(u::Context* tree) : context(tree) {
       for (int i = 0; i < 2500; ++i) options.push_back("Item " + std::to_string(i));
       listWindow.fixed(10000, 20);
       listWindow.viewport(100);
+      tableWindow.fixed(10000,20);
+      tableWindow.viewport(100);
     }
 
     static std::string renderer() {
@@ -76,6 +79,8 @@ namespace @NAMESPACE@ {
       using namespace probe;
       listWindow.scrollTo(listOffset.get() * 20);
       auto visible = listWindow.visible();
+      tableWindow.scrollTo(listOffset.get()*20);
+      auto tableRows = tableWindow.visible();
       return <Section class="lab-card">
         <Header><Hgroup><Label>Semantic header / heading group</Label></Hgroup></Header>
         <Nav><Label>Navigation landmark</Label></Nav>
@@ -109,6 +114,20 @@ namespace @NAMESPACE@ {
         <Ul>{ForEach(std::views::iota(visible.first, visible.end), [this](std::size_t i) {
           return <Li key={i}>{Label(listWindow.row(i, [](std::size_t n) { return "Data row " + std::to_string(n); }))}</Li>;
         })}</Ul>
+        <H2>Semantic table</H2>
+        <Table>
+          <Style>th, td {padding:4px;border:1px solid #810100} th {font-weight:bold}</Style>
+          <Caption>Vocabulary example: five of 10,000 rows</Caption>
+          <Colgroup><Col span={3}/></Colgroup>
+          <Thead><Tr><Th scope="col">ID</Th><Th scope="col">Word</Th><Th scope="col">Meaning</Th></Tr></Thead>
+          <Tbody>{ForEach(std::views::iota(tableRows.first,tableRows.end),[this](std::size_t n) {
+            const auto& row=tableWindow.row(n,[](std::size_t i){
+              return std::array<std::string,3>{std::to_string(i),"Wort "+std::to_string(i),"Meaning"};
+            });
+            return <Tr key={n}><Td>{row[0]}</Td><Td>{row[1]}</Td><Td>{row[2]}</Td></Tr>;
+          })}</Tbody>
+          <Tfoot><Tr><Td colspan={3}>Use the row navigation above</Td></Tr></Tfoot>
+        </Table>
         <Footer>Semantic footer</Footer>
       </Section>;
     }

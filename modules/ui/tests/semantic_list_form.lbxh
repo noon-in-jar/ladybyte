@@ -68,3 +68,21 @@ struct FormParityProbe {
     </Form>;
   }
 };
+
+struct TableParityProbe {
+  ladybyte::ui::declarative::State<bool> reverse{false};
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Table id="table-probe">
+      <Caption>Vocabulary</Caption>
+      <Colgroup><Col span="3"/></Colgroup>
+      <Thead><Tr><Th scope="col" colspan={2} id="table-head">Words</Th><Th>Meaning</Th></Tr></Thead>
+      <Tbody id="table-body">
+        {ForEach(reverse.get() ? std::vector<int>{2,1} : std::vector<int>{1,2}, [](int i) {
+          return <Tr key={i} id={"row-"+std::to_string(i)}><Td>{std::to_string(i)}</Td><Td>Deutsch</Td><Td><TextInput value="Answer"/></Td></Tr>;
+        })}
+      </Tbody>
+      <Tfoot><Tr><Td colspan={3}>Two rows</Td></Tr></Tfoot>
+    </Table>;
+  }
+};

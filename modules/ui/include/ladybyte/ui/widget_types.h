@@ -55,7 +55,8 @@ namespace ladybyte::ui {
     Br,
     Hr,
     Ul, Ol, Li, ListMenu, Dl, Dt, Dd,
-    Form, Fieldset, Legend, Output, Meter
+    Form, Fieldset, Legend, Output, Meter,
+    Table, Caption, Colgroup, Col, Thead, Tbody, Tfoot, Tr, Th, Td
   };
 
   /// Semantic containers retain distinct identity while reusing panel layout.
@@ -100,6 +101,16 @@ namespace ladybyte::ui {
       case Type::Legend: return "legend";
       case Type::Output: return "output";
       case Type::Meter: return "meter";
+      case Type::Table: return "table";
+      case Type::Caption: return "caption";
+      case Type::Colgroup: return "colgroup";
+      case Type::Col: return "col";
+      case Type::Thead: return "thead";
+      case Type::Tbody: return "tbody";
+      case Type::Tfoot: return "tfoot";
+      case Type::Tr: return "tr";
+      case Type::Th: return "th";
+      case Type::Td: return "td";
       default: return {};
     }
   }
@@ -110,10 +121,15 @@ namespace ladybyte::ui {
   constexpr bool isRuleType(Type type) { return type == Type::Separator || type == Type::Hr; }
   constexpr bool isList(Type type) { return type == Type::Ul || type == Type::Ol || type == Type::ListMenu; }
   constexpr bool isListMember(Type type) { return type == Type::Li || type == Type::Dt || type == Type::Dd; }
+  constexpr bool isTablePart(Type type) { return type >= Type::Table && type <= Type::Td; }
+  constexpr bool isTableSection(Type type) { return type == Type::Thead || type == Type::Tbody || type == Type::Tfoot; }
+  constexpr bool isTableCell(Type type) { return type == Type::Th || type == Type::Td; }
+  constexpr bool isTableMetadata(Type type) { return type == Type::Colgroup || type == Type::Col; }
+  constexpr bool isTableStructure(Type type) { return isTablePart(type) && type != Type::Table && type != Type::Caption && !isTableCell(type); }
   constexpr bool isSemanticContainer(Type type) {
-    return (type >= Type::Div && type <= Type::Body) || isList(type) || isListMember(type) || type == Type::Dl || type == Type::Form || type == Type::Fieldset;
+    return (type >= Type::Div && type <= Type::Body) || isList(type) || isListMember(type) || type == Type::Dl || type == Type::Form || type == Type::Fieldset || isTablePart(type);
   }
-  constexpr bool requiresDocumentParent(Type type) { return type == Type::Body || isListMember(type) || type == Type::Legend; }
+  constexpr bool requiresDocumentParent(Type type) { return type == Type::Body || isListMember(type) || type == Type::Legend || (isTablePart(type) && type != Type::Table); }
   /// CSS list-style-type values supported by all renderers.
   enum class ListStyle { None, Disc, Circle, Square, Decimal, DecimalLeadingZero, LowerAlpha, UpperAlpha, LowerRoman, UpperRoman };
 
@@ -125,6 +141,12 @@ namespace ladybyte::ui {
     if (parent == Type::Dl) return child == Type::Dt || child == Type::Dd;
     if (child == Type::Legend) return parent == Type::Fieldset && index == 0;
     if (parent == Type::Form && child == Type::Form) return false;
+    if (parent == Type::Table)
+      return child == Type::Caption || child == Type::Colgroup || isTableSection(child) || child == Type::Tr;
+    if (parent == Type::Colgroup) return child == Type::Col;
+    if (parent == Type::Col) return false;
+    if (isTableSection(parent)) return child == Type::Tr;
+    if (parent == Type::Tr) return isTableCell(child);
     return !requiresDocumentParent(child);
   }
   constexpr float headingScale(Type type) {

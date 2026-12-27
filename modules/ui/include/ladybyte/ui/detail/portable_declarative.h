@@ -33,7 +33,8 @@ namespace ladybyte::ui {
         Sheets globals;
         std::optional<Sheets> scoped;
         std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
-        std::string formNameValue, labelTarget;
+        std::string formNameValue, labelTarget, headerScopeValue;
+        int columnSpanValue = 1;
         ButtonRole buttonRole = ButtonRole::Action;
         Box layout;
         std::optional<Direction> presentationDirection;
@@ -115,6 +116,16 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& columnSpan(int value) && requires(isTableCell(K) || isTableMetadata(K)) {
+          ui::detail::validateTableSpan(value);
+          columnSpanValue = value;
+          return std::move(*this);
+        }
+        Builder&& headerScope(std::string value) && requires(K == Type::Th) {
+          if (!ui::detail::validHeaderScope(value)) throw std::invalid_argument("Invalid table header scope");
+          headerScopeValue = std::move(value);
+          return std::move(*this);
+        }
         Builder&& formName(std::string value) && {
           formNameValue = std::move(value);
           return std::move(*this);
@@ -631,10 +642,41 @@ namespace ladybyte::ui {
     template <Type K, class... Children> requires (isSemanticContainer(K))
     auto semantic(Children&&... children) {
       Builder<K> result;
+      if constexpr(K == Type::Tr) result.panelAxis=Orientation::Horizontal;
       result.children = Fragment(semanticChild(std::forward<Children>(children))...);
       return result;
     }
 
+    inline auto Table(auto&&... children) {
+      return semantic<Type::Table>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Caption(auto&&... children) {
+      return semantic<Type::Caption>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Colgroup(auto&&... children) {
+      return semantic<Type::Colgroup>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Col(auto&&... children) {
+      return semantic<Type::Col>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Thead(auto&&... children) {
+      return semantic<Type::Thead>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Tbody(auto&&... children) {
+      return semantic<Type::Tbody>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Tfoot(auto&&... children) {
+      return semantic<Type::Tfoot>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Tr(auto&&... children) {
+      return semantic<Type::Tr>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Th(auto&&... children) {
+      return semantic<Type::Th>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Td(auto&&... children) {
+      return semantic<Type::Td>(std::forward<decltype(children)>(children)...);
+    }
     inline auto Form(auto&&... children) {
       return semantic<Type::Form>(std::forward<decltype(children)>(children)...);
     }

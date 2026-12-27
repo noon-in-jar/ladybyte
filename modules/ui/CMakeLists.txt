@@ -84,6 +84,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/semantic.h
     include/ladybyte/ui/list.h
     include/ladybyte/ui/detail/list_marker.h
+    include/ladybyte/ui/detail/table_grid.h
     include/ladybyte/ui/document.h
     include/ladybyte/ui/toolbar.h
     include/ladybyte/ui/label.h

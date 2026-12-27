@@ -403,3 +403,5 @@ typography, paint, overflow, positioning, adaptive layout, transitions
 and keyframes. This is a roadmap, not a claim that the properties all
 work today. Native widget styling defaults remain platform-appropriate
 unless author CSS overrides them.
+
+See [Tables](Tables.md) for tabular data, shared fixed tracks and visible-row recycling.

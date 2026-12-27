@@ -104,6 +104,10 @@ namespace ladybyte::ui {
 
       /// Replace the stylesheet identifier.
       void setId(std::string) override;
+      void setColumnSpan(int value) override {
+        detail::ElementModel<Element>::setColumnSpan(value);
+        invalidateLayout();
+      }
       /// Replace the stylesheet class list.
       void setClasses(std::vector<std::string>) override;
       void setScrollable(bool);

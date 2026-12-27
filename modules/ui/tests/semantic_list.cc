@@ -268,3 +268,68 @@ TEST_CASE("Unified forms validate typed fields and submit option values and pick
   CHECK(form.submit());
   CHECK((fields==std::vector<std::pair<std::string,std::string>>{{"email","student@example.com"},{"language","de"},{"day","2028-02-29"},{"accent","#810100"}}));
 }
+
+TEST_CASE("Semantic tables share aligned fixed tracks, spans, RTL and structural validation") {
+  using namespace ui;
+  Context c;
+  auto& table=c.createElement<Table>();
+  auto& caption=table.createElement<Caption>(); caption.createElement<Label>("Words");
+  auto& columns=table.createElement<Colgroup>();
+  auto& col=columns.createElement<Col>(); col.setColumnSpan(3);
+  auto& head=table.createElement<Thead>();
+  auto& hr=head.createElement<Tr>();
+  auto& h1=hr.createElement<Th>(); h1.setColumnSpan(2); h1.setHeaderScope("colgroup"); h1.createElement<Label>("Word");
+  auto& h2=hr.createElement<Th>();h2.createElement<Label>("Meaning");
+  auto& body=table.createElement<Tbody>();
+  auto& row=body.createElement<Tr>();
+  auto& a=row.createElement<Td>();a.createElement<Label>("A");
+  auto& b=row.createElement<Td>();b.createElement<Label>("Longer German label");
+  auto& d=row.createElement<Td>();auto& editor=d.createElement<TextInput>(); editor.setValue("Answer");
+  auto& foot=table.createElement<Tfoot>();
+  auto& fr=foot.createElement<Tr>();auto& total=fr.createElement<Td>();total.setColumnSpan(3);total.createElement<Label>("Total");
+  CHECK_THROWS_AS(table.createElement<Caption>(),std::invalid_argument);
+  CHECK_THROWS_AS(table.createElement<Tr>(),std::invalid_argument);
+  CHECK_THROWS_AS(row.createElement<Label>("invalid"),std::invalid_argument);
+  CHECK_THROWS_AS(col.createElement<Label>("invalid"),std::invalid_argument);
+  CHECK_THROWS_AS(h1.setColumnSpan(0),std::invalid_argument);
+  CHECK_THROWS_AS(h1.setHeaderScope("bad"),std::invalid_argument);
+  CHECK_THROWS_AS(table.moveChild(foot,0),std::invalid_argument);
+  CHECK_THROWS_AS(Context{}.createElement<Td>(),std::invalid_argument);
+  c.resize({360,360});c.layout();
+  CHECK(a.bounds().width==120);
+  CHECK(b.bounds().x==120); CHECK(d.bounds().x==240);
+  CHECK(h1.bounds().width==240); CHECK(h2.bounds().x==d.bounds().x);
+  CHECK(total.bounds().width==360);
+  CHECK(columns.bounds().height==0); CHECK(col.bounds().height==0);
+  CHECK(editor.bounds().width<=d.bounds().width);
+  c.setDirection(Direction::RightToLeft);c.layout();
+  CHECK(a.bounds().x==240);CHECK(b.bounds().x==120);CHECK(d.bounds().x==0);
+  CHECK(h1.bounds().x==120);CHECK(h2.bounds().x==0);
+  c.resize({300,300});c.layout();
+  CHECK(a.bounds().width==100); CHECK(h1.bounds().width==200);
+}
+
+TEST_CASE("Semantic table LBX keyed reorder and virtual window remain bounded") {
+  using namespace ui;
+  Context c;
+  TableParityProbe probe;
+  declarative::mount<TableParityProbe>(c,probe);
+  c.resize({480,360});c.layout();
+  probe.reverse.set(true);c.update();c.layout();
+  declarative::unmount(c);
+  VirtualTableWindow<std::string> rows;
+  rows.fixed(10000,24);rows.viewport(120);
+  int builds=0;
+  auto factory=[&](std::size_t n){++builds;return std::to_string(n);};
+  auto r=rows.visible();
+  REQUIRE(r.size()==5);
+  for(auto i=r.first;i<r.end;++i) rows.row(i,factory);
+  rows.scrollTo(24);
+  r=rows.visible();
+  for(auto i=r.first;i<r.end;++i) rows.row(i,factory);
+  CHECK(builds==6);CHECK(rows.slots()==5);
+  CHECK(rows.total()==240000);
+  const auto left=detail::tableTrack(360,3,0,2,false);
+  const auto right=detail::tableTrack(360,3,0,2,true);
+  CHECK(left.x==0);CHECK(left.width==240);CHECK(right.x==120);
+}

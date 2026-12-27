@@ -9,7 +9,7 @@ namespace ladybyte::ui {
   template <Type K> requires (isSemanticContainer(K))
   class SemanticContainer final : public Panel {
     public:
-      explicit SemanticContainer(Orientation axis = K == Type::Span
+      explicit SemanticContainer(Orientation axis = (K == Type::Span || K == Type::Tr)
           ? Orientation::Horizontal : Orientation::Vertical, float spacing = 0)
         : Panel(axis, spacing) { type_ = K; }
   };
@@ -41,6 +41,16 @@ namespace ladybyte::ui {
   using Dl = SemanticContainer<Type::Dl>;
   using Dt = SemanticContainer<Type::Dt>;
   using Dd = SemanticContainer<Type::Dd>;
+  using Table = SemanticContainer<Type::Table>;
+  using Caption = SemanticContainer<Type::Caption>;
+  using Colgroup = SemanticContainer<Type::Colgroup>;
+  using Col = SemanticContainer<Type::Col>;
+  using Thead = SemanticContainer<Type::Thead>;
+  using Tbody = SemanticContainer<Type::Tbody>;
+  using Tfoot = SemanticContainer<Type::Tfoot>;
+  using Tr = SemanticContainer<Type::Tr>;
+  using Th = SemanticContainer<Type::Th>;
+  using Td = SemanticContainer<Type::Td>;
 
   template <Type K> requires (isSemanticText(K))
   class TextBlock final : public Label {

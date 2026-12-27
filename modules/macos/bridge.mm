@@ -158,6 +158,8 @@ namespace ladybyte::ui::portable_detail {
         float spacing{};
         int parent{};
         std::vector<int> children;
+        int columnSpan=1;
+        std::size_t tableTracks=1;
         bool visible = true, enabled = true, checked = false;
         Range range;
         double value{};
@@ -567,7 +569,7 @@ namespace ladybyte::ui::portable_detail {
       std::size_t ordinal = 0;
       for (int id : v.children) {
         auto& child = record(id);
-        if (!child.visible) {
+        if (!child.visible || isTableMetadata(child.type)) {
           continue;
         }
         if (isList(v.type)) {
@@ -600,6 +602,18 @@ namespace ladybyte::ui::portable_detail {
     }
 
     Size measure(View& v, float width) {
+      if (isTableMetadata(v.type)) return {};
+      if (v.type==Type::Table) {
+        const auto count=detail::tableColumns(&v,
+          [](View* n){return n->type;},
+          [](View* n){std::vector<View*> result;for(int id:n->children) result.push_back(&record(id));return result;},
+          [](View* n){return n->visible;},[](View* n){return std::size_t(n->columnSpan);});
+        for(int id:v.children) {
+          auto& node=record(id);
+          if(node.type==Type::Tr) node.tableTracks=count;
+          else if(isTableSection(node.type)) for(int r:node.children) record(r).tableTracks=count;
+        }
+      }
       const auto b = projectedBox(v);
       const auto e = innerInsets(v);
       // Measure text at the real available width even when an authored minimum
@@ -607,7 +621,16 @@ namespace ladybyte::ui::portable_detail {
       width = std::min(std::max(0.f, width), b.limits.max.width);
       const float inner = std::max(0.f, width - e.left - e.right);
       Size natural{};
-      if (panel(v.type)) {
+      if (v.type==Type::Tr) {
+        natural.width=inner;
+        for(int id:v.children) {
+          auto& cell=record(id);
+          if(!cell.visible) continue;
+          const auto m=cell.style.resolvedMargin(cell.box.margin);
+          const auto track=inner*cell.columnSpan/v.tableTracks;
+          natural.height=std::max(natural.height,measure(cell,std::max(0.f,track-m.left-m.right)).height+m.top+m.bottom);
+        }
+      } else if (panel(v.type)) {
         std::vector<int> ids;
         natural = stackSize(cells(v, inner, ids), v.orientation, v.style.gap.value_or(v.spacing));
       } else {
@@ -661,7 +684,17 @@ namespace ladybyte::ui::portable_detail {
           std::min(float(v.listMarker.intrinsicContentSize.height), size.height));
       }
       if (v.spin) [v.spin layout];
-      if (!panel(v.type)) {
+      if (!panel(v.type) || isTableMetadata(v.type)) return;
+      if (v.type==Type::Tr) {
+        std::size_t first=0;
+        for(int id:v.children) {
+          auto& cell=record(id);
+          if(!cell.visible) continue;
+          const auto track=detail::tableTrack(size.width,v.tableTracks,first,cell.columnSpan,v.style.direction==Direction::RightToLeft);
+          const auto m=cell.style.resolvedMargin(cell.box.margin);
+          arrangeFrame(cell,{track.x+m.left,m.top,std::max(0.f,track.width-m.left-m.right),std::max(0.f,size.height-m.top-m.bottom)});
+          first+=cell.columnSpan;
+        }
         return;
       }
       std::vector<int> ids;
@@ -957,6 +990,7 @@ namespace ladybyte::ui::portable_detail {
     auto v = std::make_unique<View>();
     v->type = type;
     v->container = [[LBMacFlippedView alloc] init];
+    if (isTableMetadata(type)) v->container.hidden=YES;
     v->surface = [[LBMacFlippedView alloc] init];
     if (panel(type)) {
       v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
@@ -1327,10 +1361,16 @@ namespace ladybyte::ui::portable_detail {
       v.checked = number != 0;
       refreshStyles(id);
       projectToggle(v);
+    } else if (op == "columnSpan") {
+      detail::validateTableSpan(static_cast<int>(number));
+      v.columnSpan=static_cast<int>(number);
+      layout(v);
+    } else if (op == "headerScope") {
+      // Native semantic identity is retained; no emulated screen-reader table grid.
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
-        v.container.hidden = !v.visible;
+        v.container.hidden = !v.visible || isTableMetadata(v.type);
         arrange(id);
         layout(v);
         if (sceneRoot == id) {

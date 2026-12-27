@@ -348,6 +348,12 @@ namespace ladybyte::ui::declarative {
       }
 
       /// Name a successful form control (independent of its style ID).
+      Builder&& columnSpan(int value) && {
+        return std::move(*this).template property<&ui::Element::setColumnSpan>(value,1);
+      }
+      Builder&& headerScope(std::string value) && {
+        return std::move(*this).template property<&ui::Element::setHeaderScope>(std::move(value), std::string{});
+      }
       Builder&& formName(std::string value) && {
         return std::move(*this).template property<&ui::Element::setFormName>(std::move(value), std::string{});
       }
@@ -1207,6 +1213,36 @@ namespace ladybyte::ui::declarative {
       return std::forward<decltype(child)>(child);
   }
 
+  inline auto Table(auto&&... children) {
+    return Element<ui::Table>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Caption(auto&&... children) {
+    return Element<ui::Caption>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Colgroup(auto&&... children) {
+    return Element<ui::Colgroup>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Col(auto&&... children) {
+    return Element<ui::Col>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Thead(auto&&... children) {
+    return Element<ui::Thead>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Tbody(auto&&... children) {
+    return Element<ui::Tbody>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Tfoot(auto&&... children) {
+    return Element<ui::Tfoot>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Tr(auto&&... children) {
+    return Element<ui::Tr>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Th(auto&&... children) {
+    return Element<ui::Th>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Td(auto&&... children) {
+    return Element<ui::Td>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
   inline auto Form(auto&&... children) {
     return Element<ui::Form>(semanticChild(std::forward<decltype(children)>(children))...);
   }

@@ -74,6 +74,16 @@ function bridge(root, status, bundle) {
   const tags = ["div", "div", "label", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd", "form", "fieldset", "legend", "output", "meter"];
   names[61] = "ColorPicker"; tags[61] = "input";
   names[62] = "DatePicker"; tags[62] = "input";
+  names[63] = "Table"; tags[63] = "table";
+  names[64] = "Caption"; tags[64] = "caption";
+  names[65] = "Colgroup"; tags[65] = "colgroup";
+  names[66] = "Col"; tags[66] = "col";
+  names[67] = "Thead"; tags[67] = "thead";
+  names[68] = "Tbody"; tags[68] = "tbody";
+  names[69] = "Tfoot"; tags[69] = "tfoot";
+  names[70] = "Tr"; tags[70] = "tr";
+  names[71] = "Th"; tags[71] = "th";
+  names[72] = "Td"; tags[72] = "td";
   // The actual html/body belong to the browser. Logical document widgets
   // are detached proxies; their attributes project onto the real elements.
   // Body's visual descendants stay inside the safe-area host.
@@ -686,14 +696,25 @@ function bridge(root, status, bundle) {
           || (p === "Dl" && !["Dt","Dd"].includes(childKind))
           || (["Dt","Dd"].includes(childKind) && p !== "Dl"))
           throw Error("Invalid semantic list member");
+        const tableSections = ["Thead","Tbody","Tfoot"];
+        const tableCells = ["Th","Td"];
+        const tableMembers = ["Caption","Colgroup","Col","Tr",...tableSections,...tableCells];
+        const allowed = p === "Table" ? ["Caption","Colgroup","Tr",...tableSections].includes(childKind)
+          : p === "Colgroup" ? childKind === "Col"
+          : p === "Col" ? false
+          : tableSections.includes(p) ? childKind === "Tr"
+          : p === "Tr" ? tableCells.includes(childKind)
+          : !tableMembers.includes(childKind);
+        if (!allowed) throw Error("Invalid semantic table member");
         const parent = logicalParent === documentBody ? root : logicalParent;
         const peers = logicalParent === documentBody
           ? [...root.children].filter(child => bodyChildren.has(child))
-          : parent.children;
-        const before = peers[n] || null;
+          : [...parent.children];
         if (logicalParent === documentBody) bodyChildren.add(el);
         else bodyChildren.delete(el);
-        if (el === before) break;
+        if (el.parentElement === parent && peers[n] === el) break;
+        // Placement uses final sibling indices, including moves towards the end.
+        const before = peers.filter(child => child !== el)[n] || null;
         if (el.isConnected && parent.isConnected && parent.moveBefore) parent.moveBefore(el, before);
         else {
           const focus = document.activeElement;
@@ -803,6 +824,16 @@ function bridge(root, status, bundle) {
         break;
       }
       case "id": if (text) el.id = text; else el.removeAttribute("id"); break;
+      case "columnSpan":
+        if (!Number.isInteger(n) || n < 1 || n > 1000) throw Error("Invalid table span");
+        if (el.matches("th,td")) el.colSpan=n;
+        else if (el.matches("col,colgroup")) el.span=n;
+        else throw Error("Span requires a table cell or column");
+        break;
+      case "headerScope":
+        if (el.tagName !== "TH" || !["","row","col","rowgroup","colgroup"].includes(text)) throw Error("Invalid table header scope");
+        if (text) el.scope=text; else el.removeAttribute("scope");
+        break;
       case "formName": if (text) el.setAttribute("name", text); else el.removeAttribute("name"); break;
       case "labelFor": if (text) el.htmlFor = text; else el.removeAttribute("for"); break;
       case "buttonRole": el.type = ["button", "submit", "reset"][n] || "button"; break;

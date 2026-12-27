@@ -52,6 +52,16 @@ namespace ladybyte::ui {
     if (handle_) apply(handle_, "formName", name);
     formName_ = std::move(name);
   }
+  void Element::setColumnSpan(int value) {
+    if (value==columnSpan_) return;
+    detail::ElementModel<Element>::setColumnSpan(value);
+    if (handle_) apply(handle_, "columnSpan", {}, value);
+  }
+  void Element::setHeaderScope(std::string value) {
+    if (value==headerScope_) return;
+    detail::ElementModel<Element>::setHeaderScope(std::move(value));
+    if (handle_) apply(handle_, "headerScope", headerScope_);
+  }
   bool Element::requestFormFocus() {
     if (!handle_ || !effectivelyEnabled() || !detail::formVisible(*this)) return false;
     apply(handle_, "formFocus");
@@ -198,6 +208,8 @@ namespace ladybyte::ui {
       liveWidgets.emplace(id, this);
       apply(id, "id", id_);
       if (!formName_.empty()) apply(id, "formName", formName_);
+      if (isTableCell(type_) || isTableMetadata(type_)) apply(id,"columnSpan",{},columnSpan_);
+      if (type_ == Type::Th && !headerScope_.empty()) apply(id,"headerScope",headerScope_);
       if (richText_) projectRich(id, *richText_);
       else apply(id, "text", text_);
       apply(id, "classes", classString(classes_));
@@ -642,6 +654,12 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Expected detached child");
     if (!allowsChild(type_, child->type_, children_.size()))
       throw std::invalid_argument("Invalid semantic parent/child relationship");
+    if (type_ == Type::Table) {
+      std::vector<Type> sequence;
+      for (const auto& current : children_) sequence.push_back(current->widgetType());
+      sequence.push_back(child->widgetType());
+      if (!detail::validTableChildren(sequence)) throw std::invalid_argument("Invalid table child order");
+    }
     detail::checkFormNesting(*this, *child);
     for (const Element* p = this; p; p = p->parent_)
       if (p == child) throw std::invalid_argument("Tree cycle");
@@ -684,6 +702,12 @@ namespace ladybyte::ui {
         ((child.widgetType() == Type::Legend && index != 0) ||
          (children_.front()->widgetType() == Type::Legend && child.widgetType() != Type::Legend && index == 0)))
       throw std::invalid_argument("Legend must remain the first child");
+    if (type_ == Type::Table && child.parent() == this && index < children_.size()) {
+      std::vector<Type> sequence;
+      for (const auto& current : children_) if (current.get() != &child) sequence.push_back(current->widgetType());
+      sequence.insert(sequence.begin()+index, child.widgetType());
+      if (!detail::validTableChildren(sequence)) throw std::invalid_argument("Invalid table child order");
+    }
     if (!reorder(child, index)) return;
     if (context_) placeChildren();
   }

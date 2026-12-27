@@ -65,6 +65,16 @@ namespace ladybyte::ui::declarative {
               case Type::Dl: widget = std::make_unique<ui::Dl>(); break;
               case Type::Dt: widget = std::make_unique<ui::Dt>(); break;
               case Type::Dd: widget = std::make_unique<ui::Dd>(); break;
+              case Type::Table: widget = std::make_unique<ui::Table>(); break;
+              case Type::Caption: widget = std::make_unique<ui::Caption>(); break;
+              case Type::Colgroup: widget = std::make_unique<ui::Colgroup>(); break;
+              case Type::Col: widget = std::make_unique<ui::Col>(); break;
+              case Type::Thead: widget = std::make_unique<ui::Thead>(); break;
+              case Type::Tbody: widget = std::make_unique<ui::Tbody>(); break;
+              case Type::Tfoot: widget = std::make_unique<ui::Tfoot>(); break;
+              case Type::Tr: widget = std::make_unique<ui::Tr>(); break;
+              case Type::Th: widget = std::make_unique<ui::Th>(); break;
+              case Type::Td: widget = std::make_unique<ui::Td>(); break;
               case Type::Form: widget = std::make_unique<ui::Form>(); break;
               case Type::Fieldset: widget = std::make_unique<ui::Fieldset>(); break;
               case Type::Legend: widget = std::make_unique<ui::Legend>(); break;
@@ -310,6 +320,8 @@ namespace ladybyte::ui::declarative {
           apply(id, "name", d.accessible);
           widget->setId(d.publicId);
           widget->setFormName(d.formNameValue);
+          if (isTableCell(*d.kind) || isTableMetadata(*d.kind)) widget->setColumnSpan(d.columnSpanValue);
+          if (*d.kind == Type::Th) widget->setHeaderScope(d.headerScopeValue);
           if (*d.kind == Type::Label) static_cast<ui::Label&>(*widget).setLabelFor(d.labelTarget);
           if (auto* button = dynamic_cast<ui::Button*>(widget.get())) button->setRole(d.buttonRole);
           std::vector<std::string> classes;
@@ -403,6 +415,11 @@ namespace ladybyte::ui::declarative {
           if (id && !children.empty()) {
             auto* panel = dynamic_cast<ui::Panel*>(widget.get());
             if (!panel) throw std::logic_error("Only panels can contain child widgets");
+            if (panel->widgetType()==Type::Table) {
+              std::vector<Type> sequence;
+              for (auto& child:children) sequence.push_back(child->element().widgetType());
+              if(!ui::detail::validTableChildren(sequence)) throw std::invalid_argument("Invalid table child order");
+            }
             for (size_t i = 0; i < children.size(); ++i) {
               portable_detail::placeDeclarativeWidget(children[i]->element(), panel, i);
             }

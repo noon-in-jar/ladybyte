@@ -105,6 +105,7 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/detail/list_marker.h
+    modules/ui/include/ladybyte/ui/detail/table_grid.h
     modules/ui/include/ladybyte/ui/detail/virtual_rows.h
     modules/ui/include/ladybyte/ui/detail/portable_widgets.h
     modules/ui/include/ladybyte/ui/detail/portable_declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)

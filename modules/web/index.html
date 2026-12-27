@@ -39,6 +39,8 @@ body { margin:0 }
   :where([data-lb=Li]) { display:list-item }
   :where([data-lb=Li]) > :where([data-lb=Label]) { display:block }
   :where([data-lb=Dd]) { margin:0; padding-inline-start:1.5em }
+  :where([data-lb=Table]) { width:100%; table-layout:fixed; border-spacing:0 }
+  :where([data-lb=Th],[data-lb=Td]) { vertical-align:top; text-align:start; overflow-wrap:anywhere }
   :where([data-lb=Figure]) { margin:0 }
   /* Explicit Body still uses the safe-area host for content. Root
      attributes and author CSS target the real document elements. */
