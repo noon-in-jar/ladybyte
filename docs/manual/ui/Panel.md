@@ -72,7 +72,7 @@ Creating, adding or removing a child invalidates layout. Measurement combines
 visible children and spacing. Arrangement respects [Box](Box.md). Overflow
 clips by default. On SDL, enable [scrolling](Element.md) with
 `setScrollable(true)` (both axes) or CSS. Scrollable panels automatically
-show overlay tracks only where content overflows. For example:
+show tracks only where content overflows. For example:
 
 ```cpp
 return <Panel css="height:180px;overflow-x:hidden;overflow-y:auto;scrollbar-width:none">
@@ -91,13 +91,19 @@ workspace's layout style separate:
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: auto;
+  scrollbar-size: 16px;
 }
 .workspace { padding: 16px; gap: 8px; }
 ```
 
 The SDL root scrollbar sits at the safe client edge of the window, not
-inside the workspace padding. Nested panels remain independently opt-in,
-and their automatic tracks follow their own inner borders. Use
+inside the workspace padding. Its thickness is reserved before measuring
+and wrapping the content, and the space is returned when the track no
+longer overflows or is hidden. No scrollbar-specific workspace padding is
+needed. The Ladybyte-specific `scrollbar-size` accepts positive pixel
+lengths or `auto`; `scrollbar-width:none` still hides it. Nested panels
+remain independently opt-in and their automatic tracks overlay their own
+inner borders. Use
 `overflow:hidden` to disable CSS-managed scrolling; explicit imperative
 `setScrollable` settings take precedence. These CSS additions apply to
 the SDL renderer; Web has the corresponding browser CSS, while general

@@ -140,7 +140,33 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
+  bool Panel::windowRoot() const {
+    return context_ && context_->root_.get() == this;
+  }
+
   Size Panel::measureContent(Size max, text::TextLayoutEngine& text) {
+    auto extent = measureChildren(max, text);
+    if (!windowRoot() || !scrolling_) return extent;
+
+    // Measure against the real usable width/height, not a viewport that
+    // will later be narrowed by a scrollbar. Start without gutters on
+    // every layout so resizing or hiding a track returns its reserved space.
+    const auto viewport = context_->viewport();
+    const Rect frame{0, 0, viewport.width, viewport.height};
+    const auto full = contentBox(frame);
+    const auto resolved = style();
+    Size measuredGutters{};
+    for (int pass = 0; pass < 3; ++pass) {
+      const auto required = scrollLayout(extent, full, frame, resolved).gutters;
+      if (required == measuredGutters) break;
+      measuredGutters = required;
+      extent = measureChildren(
+        {inner(max.width, required.width), inner(max.height, required.height)}, text);
+    }
+    return extent;
+  }
+
+  Size Panel::measureChildren(Size max, text::TextLayoutEngine& text) {
     Axes axes{orientation_};
     const float spacing = style().gap.value_or(spacing_);
     auto heading = Element::measureContent(max, text);
@@ -170,50 +196,63 @@ namespace ladybyte::ui {
     return view;
   }
 
-  void Panel::arrange(Rect r) {
-    bounds_ = r;
-    gutters_ = {};
-    ScrollBar *vertical = nullptr, *horizontal = nullptr;
+  Panel::ScrollLayout Panel::scrollLayout(Size extent,
+    Rect full, Rect trackArea, const Style& resolved) const {
+    ScrollLayout result;
     bool manualVertical = false, manualHorizontal = false;
     for (auto& child : children_) {
       if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) {
-        bar->arrange({});
         const bool v = bar->orientation() == Orientation::Vertical;
         (v ? manualVertical : manualHorizontal) = true;
-        if (bar->visible_) (v ? vertical : horizontal) = bar;
+        if (bar->visible_) (v ? result.vertical : result.horizontal) = bar;
       }
+    }
+    if (!scrolling_ || resolved.scrollbarWidth == ScrollbarWidth::None) return result;
+    const float thickness = resolved.scrollbarSize > 0 ? resolved.scrollbarSize
+      : resolved.scrollbarWidth == ScrollbarWidth::Thin ? 6.f : 12.f;
+    const bool reserveAutomatic = windowRoot();
+
+    // Reserving one axis can cause overflow on the other. The same geometry
+    // is used during measurement and arrangement; no widgets are created here.
+    for (int pass = 0; pass < 2; ++pass) {
+      if (scrollsVertically() && (result.vertical || !manualVertical)
+        && extent.height > inner(full.height, result.gutters.height)) {
+        result.width = result.vertical
+          ? std::min(full.width, result.vertical->desired().width)
+          : std::min(trackArea.width, thickness);
+        if (result.vertical ? !result.vertical->overlay() : reserveAutomatic)
+          result.gutters.width = result.width;
+      }
+      if (scrollsHorizontally() && (result.horizontal || !manualHorizontal)
+        && extent.width > inner(full.width, result.gutters.width)) {
+        result.height = result.horizontal
+          ? std::min(full.height, result.horizontal->desired().height)
+          : std::min(trackArea.height, thickness);
+        if (result.horizontal ? !result.horizontal->overlay() : reserveAutomatic)
+          result.gutters.height = result.height;
+      }
+    }
+    return result;
+  }
+
+  void Panel::arrange(Rect r) {
+    bounds_ = r;
+    for (auto& child : children_) {
+      if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) bar->arrange({});
     }
     if (autoVertical_) autoVertical_->arrange({});
     if (autoHorizontal_) autoHorizontal_->arrange({});
     const auto full = Element::content();
     // Window tracks belong to the safe client viewport, not to the root's
     // CSS padding/border. Nested overlay tracks sit at their own inner border.
-    const Rect overlayArea = context_ && context_->root_.get() == this ? r : paddingBox();
-    const auto scrollbarWidth = style().scrollbarWidth;
-    const float automaticThickness = scrollbarWidth == ScrollbarWidth::Thin ? 6.f : 12.f;
-    float width = 0, height = 0;
-    // Explicit children take precedence and keep their authored gutter.
-    // Automatic tracks are created only when the axis actually overflows.
-    if (scrolling_ && scrollbarWidth != ScrollbarWidth::None) {
-      for (int pass = 0; pass < 2; ++pass) {
-        if (scrollsVertically() && (vertical || !manualVertical)
-          && extent_.height > content().height) {
-          if (!vertical) vertical = automaticBar(Orientation::Vertical);
-          const bool automatic = vertical == autoVertical_.get();
-          width = automatic ? std::min(overlayArea.width, automaticThickness)
-                            : std::min(full.width, vertical->desired().width);
-          if (!vertical->overlay()) gutters_.width = width;
-        }
-        if (scrollsHorizontally() && (horizontal || !manualHorizontal)
-          && extent_.width > content().width) {
-          if (!horizontal) horizontal = automaticBar(Orientation::Horizontal);
-          const bool automatic = horizontal == autoHorizontal_.get();
-          height = automatic ? std::min(overlayArea.height, automaticThickness)
-                             : std::min(full.height, horizontal->desired().height);
-          if (!horizontal->overlay()) gutters_.height = height;
-        }
-      }
-    }
+    const Rect overlayArea = windowRoot() ? r : paddingBox();
+    auto tracks = scrollLayout(extent_, full, overlayArea, style());
+    gutters_ = tracks.gutters;
+    auto* vertical = tracks.vertical;
+    auto* horizontal = tracks.horizontal;
+    const float width = tracks.width, height = tracks.height;
+    if (width > 0 && !vertical) vertical = automaticBar(Orientation::Vertical);
+    if (height > 0 && !horizontal) horizontal = automaticBar(Orientation::Horizontal);
     Rect vTrack{}, hTrack{};
     if (width > 0) {
       const auto area = vertical == autoVertical_.get() ? overlayArea : full;

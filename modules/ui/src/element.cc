@@ -482,11 +482,15 @@ namespace ladybyte::ui {
     return {x + p.left, y + p.top, size.width, size.height};
   }
 
-  Rect Element::content() const {
+  Rect Element::contentBox(Rect bounds) const {
     auto p = contentInsets(style());
-    auto [x, y, w, h] = bounds_;
+    auto [x, y, w, h] = bounds;
     auto size = inset({w, h}, p);
     return {x + p.left, y + p.top, size.width, size.height};
+  }
+
+  Rect Element::content() const {
+    return contentBox(bounds_);
   }
 
   void Element::paintFrame(graphics::Canvas& canvas) const {

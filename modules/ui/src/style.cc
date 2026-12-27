@@ -1,4 +1,5 @@
 #include <ladybyte/css.h>
+#include <ladybyte/css/detail/number.h>
 #include <ladybyte/ui/context.h>
 
 #include <algorithm>
@@ -89,6 +90,18 @@ namespace ladybyte::ui {
           else if (value == "thin") style.scrollbarWidth = ScrollbarWidth::Thin;
           else if (value == "none") style.scrollbarWidth = ScrollbarWidth::None;
           else throw std::invalid_argument("Expected scrollbar-width: auto, thin or none");
+        } else if (key == "scrollbar-size") {
+          if (value == "auto") style.scrollbarSize = 0.f;
+          else {
+            auto pixels = std::string_view(value);
+            float size{};
+            if (!pixels.ends_with("px"))
+              throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
+            pixels.remove_suffix(2);
+            if (!css::detail::number(pixels, size) || !(size > 0) || !std::isfinite(size))
+              throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
+            style.scrollbarSize = size;
+          }
         } else {
           throw std::invalid_argument("Unsupported CSS declaration: " + key + ": " + value);
         }
@@ -150,6 +163,7 @@ namespace ladybyte::ui {
       s.scrollable = x || y;
     }
     if (scrollbarWidth) s.scrollbarWidth = *scrollbarWidth;
+    if (scrollbarSize) s.scrollbarSize = *scrollbarSize;
     if (width) {
       s.width = *width;
     }
@@ -518,7 +532,7 @@ namespace ladybyte::ui {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
         if (rule.pseudo.starts_with(":focus")
-          && (s.padding || s.margin || s.width || s.height || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.fontSize
+          && (s.padding || s.margin || s.width || s.height || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;

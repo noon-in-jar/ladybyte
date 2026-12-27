@@ -60,7 +60,8 @@ nested rules, inline at-rules, SCSS or `!important` are evaluated.
 | font-style | normal or italic |
 | overflow | hidden, auto or scroll (auto/scroll enable both axes) |
 | overflow-x, overflow-y | hidden, auto or scroll; enable each axis independently |
-| scrollbar-width | auto, thin or none; hides or sizes automatic panel scrollbar tracks without changing scrolling |
+| scrollbar-width | auto, thin or none; controls automatic panel tracks without disabling scrolling |
+| scrollbar-size | Ladybyte SDL extension: positive logical pixels (e.g. 16px), or auto to use the standard width default |
 
 Pixels are logical units. Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the
@@ -177,7 +178,7 @@ snaps to the target on resolution. Detaching drops local transition state.
 - Width, height, border-width, padding, margin, gap and font-size request layout and paint.
   Lengths stay nonnegative and font size stays positive. Optional lengths
   interpolate only when both values are specified.
-- Other changes, including font family, weight, style, images, scrollbar width and overflow,
+- Other changes, including font family, weight, style, images, scrollbar size/width and overflow,
   apply immediately. Navigation hooks remain synchronous.
 
 For custom hosts, call `advanceAnimations` on the UI thread before style

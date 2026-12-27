@@ -71,8 +71,9 @@ range. It returns true when the offset changes. Layout updates child
 bounds for hit testing and clamps offsets again after resize.
 
 Wheel input targets the element under the pointer. When it cannot move
-farther, an ancestor can scroll. SDL panels provide draggable overlay scrollbars
-automatically on overflowing axes. Use `scrollbar-width: none` to hide the
+farther, an ancestor can scroll. SDL panels provide draggable scrollbars
+automatically on overflowing axes. At the window root their thickness is
+reserved before content measurement; nested automatic tracks overlay. Use `scrollbar-width: none` to hide the
 tracks without disabling wheel or programmatic scrolling. Explicit native
 [ScrollBar](ScrollBar.md) children remain supported.
 Touch scrolling is not implemented here. For a vertically scrolling list, constrain its height

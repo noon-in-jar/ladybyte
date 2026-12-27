@@ -190,6 +190,8 @@ namespace ladybyte::ui {
       text::TextLayout layout_;
       /// Inner border rectangle, including CSS padding.
       Rect paddingBox() const;
+      /// Content rectangle for a proposed outer frame, before scrollbar gutters.
+      Rect contentBox(Rect) const;
       virtual Rect content() const;
       virtual Element* hit(Vec2);
 

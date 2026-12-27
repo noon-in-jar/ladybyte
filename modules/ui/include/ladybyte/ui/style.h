@@ -10,6 +10,7 @@ namespace ladybyte::ui::detail {
   struct CssStyle : BasicCssStyle {
       std::optional<bool> scrollX, scrollY;
       std::optional<ScrollbarWidth> scrollbarWidth;
+      std::optional<float> scrollbarSize;
       graphics::ImageResource backgroundImage;
       std::optional<std::string> property;
       std::optional<animation::Seconds> duration, delay;

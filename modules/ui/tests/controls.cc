@@ -969,7 +969,7 @@ TEST_CASE("Picker popups respect available room and cancel when the viewport shr
   CHECK(date.value() == DatePicker::defaultValue);
 }
 
-TEST_CASE("Opt-in panels create overlay scrollbars only on overflowing axes") {
+TEST_CASE("Opt-in window panels reserve scrollbars only on overflowing axes") {
   Context context;
   context.resize({100,100});
   auto& root = context.createElement<Panel>();
@@ -983,7 +983,7 @@ TEST_CASE("Opt-in panels create overlay scrollbars only on overflowing axes") {
   root.setCss("overflow-x:hidden; overflow-y:auto");
   context.layout();
   CHECK(root.scrollLimit() == (Vec2{0,300}));
-  CHECK(content.bounds().width == 100); // overlay does not reserve a gutter
+  CHECK(content.bounds().width == 88); // window reserves its 12px vertical gutter
   click(context, {96,95});
   CHECK(root.scrollOffset().y == 100);
   CHECK(root.scrollOffset().x == 0);
@@ -997,7 +997,7 @@ TEST_CASE("Opt-in panels create overlay scrollbars only on overflowing axes") {
 
   root.setCss("overflow:auto");
   context.layout();
-  CHECK(root.scrollLimit() == (Vec2{200,300}));
+  CHECK(root.scrollLimit() == (Vec2{212,312}));
   context.resize({600,600});
   context.layout();
   CHECK(root.scrollLimit() == (Vec2{0,0}));
@@ -1094,7 +1094,7 @@ TEST_CASE("Overflow longhands cascade independently and later shorthand resets b
   CHECK(root.scrollLimit() == (Vec2{0,300}));
   root.setScrollable(true);
   context.layout();
-  CHECK(root.scrollLimit() == (Vec2{200,300}));
+  CHECK(root.scrollLimit() == (Vec2{212,312}));
   root.setScrollable(false);
   context.layout();
   CHECK(root.scrollLimit() == (Vec2{0,0}));
@@ -1111,24 +1111,24 @@ TEST_CASE("Root automatic tracks attach to the window viewport rather than works
   body.setCss("width:300px;height:400px");
   context.layout();
   CHECK(body.bounds().x == 18);
-  CHECK(root.scrollLimit() == (Vec2{176,296}));
+  CHECK(root.scrollLimit() == (Vec2{188,308}));
   // The retired padded-right track must not intercept this point.
   click(context, {135,118});
   CHECK(root.scrollOffset() == (Vec2{0,0}));
   // Both axes reach their respective window edges even outside the content box.
   click(context, {159,120});
-  CHECK(root.scrollOffset() == (Vec2{0,104}));
+  CHECK(root.scrollOffset() == (Vec2{0,92}));
   click(context, {140,139});
-  CHECK(root.scrollOffset() == (Vec2{124,104}));
+  CHECK(root.scrollOffset() == (Vec2{112,92}));
   context.resize({180,160});
   context.layout();
   REQUIRE(root.scrollTo({0,0}));
   click(context, {179,140});
-  CHECK(root.scrollOffset().y == 124);
+  CHECK(root.scrollOffset().y == 112);
   context.setStyleSheet(":root {overflow:auto;scrollbar-width:none;} .workspace {padding:16px;border:2px solid red;}");
   context.layout();
   click(context, {179,140});
-  CHECK(root.scrollOffset().y == 124);
+  CHECK(root.scrollOffset().y == 112);
 }
 
 TEST_CASE("Nested automatic scrollbar hugs its own inner border independent of padding") {
@@ -1151,4 +1151,94 @@ TEST_CASE("Nested automatic scrollbar hugs its own inner border independent of p
   click(context, {97,95});
   CHECK(panel.scrollOffset().y == 64);
   CHECK(root.scrollOffset() == (Vec2{0,0}));
+}
+
+namespace {
+  // A deliberately width-sensitive content model observes the real measure
+  // constraint as the window reserves and releases its scrollbar gutter.
+  struct GutterProbe : Element {
+    float measuredWidth{};
+    Size measureContent(Size max, text::TextLayoutEngine&) override {
+      measuredWidth = max.width;
+      return {max.width, max.width < 160 ? 400.f : 250.f};
+    }
+  };
+}
+
+TEST_CASE("Custom root scrollbar size reserves width before measuring content") {
+  Context context;
+  context.resize({200,160});
+  auto& root = context.createElement<Panel>();
+  root.setCss("padding:16px;overflow-x:hidden;overflow-y:auto;scrollbar-size:24px");
+  auto& body = root.createElement<GutterProbe>();
+  body.setFocusable(false);
+  context.layout();
+  CHECK(body.bounds().x == 16);
+  CHECK(body.bounds().width == 144);
+  CHECK(body.measuredWidth == 144);
+  CHECK(root.scrollLimit() == (Vec2{0,272}));
+  click(context, {180,150});
+  CHECK(root.scrollOffset().y == 128);
+
+  // Hidden track restores width and remeasures text, yet wheel scrolling
+  // remains enabled on the vertical axis.
+  root.setCss("padding:16px;overflow-x:hidden;overflow-y:auto;scrollbar-size:24px;scrollbar-width:none");
+  context.layout();
+  CHECK(body.bounds().width == 168);
+  CHECK(body.measuredWidth == 168);
+  CHECK(root.scrollLimit() == (Vec2{0,122}));
+  REQUIRE(root.scrollTo({0,0}));
+  REQUIRE(context.dispatchEvent(Input{Action::Wheel, {20,20}, 0, false, {}, {0,20}}));
+  CHECK(root.scrollOffset().y == 20);
+
+  root.setCss("padding:16px;overflow-x:hidden;overflow-y:auto;scrollbar-size:auto");
+  context.layout();
+  CHECK(body.measuredWidth == 156);
+  CHECK(body.bounds().width == 156);
+  root.setCss("padding:16px;overflow-y:auto;scrollbar-width:thin;scrollbar-size:20px");
+  context.layout();
+  CHECK(body.bounds().width == 148);
+
+  context.resize({400,500});
+  context.layout();
+  CHECK(body.measuredWidth == 368);
+  CHECK(body.bounds().width == 368);
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+  CHECK(root.scrollOffset() == (Vec2{0,0}));
+  CHECK_THROWS_AS(root.setCss("scrollbar-size:-1px"), std::invalid_argument);
+  CHECK_THROWS_AS(root.setCss("scrollbar-size:0px"), std::invalid_argument);
+  CHECK_THROWS_AS(root.setCss("scrollbar-size:12em"), std::invalid_argument);
+}
+
+TEST_CASE("Root automatic gutters account for overflow induced on the other axis") {
+  Context context;
+  context.resize({100,100});
+  auto& root = context.createElement<Panel>();
+  root.setCss("overflow:auto;scrollbar-size:20px");
+  auto& body = root.createElement<Element>();
+  body.setCss("width:90px;height:200px");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{10,120}));
+  context.resize({120,100});
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,100}));
+  context.resize({120,220});
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+}
+
+TEST_CASE("Nested custom scrollbar sizes remain overlays without reserving root gutters") {
+  Context context;
+  context.resize({200,200});
+  auto& root = context.createElement<Panel>();
+  auto& nested = root.createElement<Panel>();
+  nested.setCss("width:100px;height:100px;overflow-y:auto;scrollbar-size:20px");
+  auto& content = nested.createElement<Element>();
+  content.setCss("height:400px");
+  content.setFocusable(false);
+  context.layout();
+  CHECK(content.bounds().width == 100);
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+  click(context, {82,95});
+  CHECK(nested.scrollOffset().y == 100);
 }

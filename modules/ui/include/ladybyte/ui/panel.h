@@ -45,7 +45,17 @@ namespace ladybyte::ui {
     private:
       void checkOwnership() const;
       void checkChild(const Element*) const;
+      struct ScrollLayout {
+          ScrollBar* vertical{};
+          ScrollBar* horizontal{};
+          float width{}, height{};
+          Size gutters{};
+      };
+      bool windowRoot() const;
+      Size measureChildren(Size, text::TextLayoutEngine&);
+      ScrollLayout scrollLayout(Size extent, Rect full, Rect trackArea, const Style&) const;
       Size gutters_{};
+
       std::unique_ptr<ScrollBar> autoHorizontal_, autoVertical_;
       ScrollBar* automaticBar(Orientation);
       Orientation orientation_;

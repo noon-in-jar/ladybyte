@@ -36,6 +36,8 @@ namespace ladybyte::ui {
       detail::Frame frame{};
       std::optional<bool> scrollX, scrollY;
       ScrollbarWidth scrollbarWidth = ScrollbarWidth::Auto;
+      /// Zero selects the auto/thin default; positive values are logical pixels.
+      float scrollbarSize{};
   };
 
   /// Base styles and interaction colors for one tree.
