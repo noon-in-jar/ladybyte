@@ -13,6 +13,12 @@ namespace ladybyte::ui {
         : Element(Type::Label) {
         setText(std::move(text));
       }
+      void setLabelFor(std::string target) { labelFor_ = std::move(target); }
+      const std::string& labelFor() const { return labelFor_; }
+      bool onEvent(const Input&) override;
+      bool activateAssociation();
+    private:
+      std::string labelFor_;
   };
 }  // namespace ladybyte::ui
 #endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

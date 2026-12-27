@@ -33,6 +33,7 @@ namespace ladybyte::ui {
       std::unique_ptr<Element> remove(Element&);
       /// Move an attached child to a final zero-based index without detaching it.
       void moveChild(Element&, std::size_t index);
+      std::vector<Element*> childElements() const;
       void arrange(Rect) override;
       void paint(graphics::Canvas&) const override;
 

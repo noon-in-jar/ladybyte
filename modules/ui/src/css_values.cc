@@ -652,6 +652,7 @@ namespace ladybyte::ui {
       {"colorpicker", Type::ColorPicker},
       {"datepicker", Type::DatePicker},
       {"progressbar", Type::ProgressBar},
+      {"form", Type::Form}, {"fieldset", Type::Fieldset}, {"legend", Type::Legend}, {"output", Type::Output}, {"meter", Type::Meter},
       {"separator", Type::Separator},
       {"div", Type::Div},
       {"span", Type::Span},

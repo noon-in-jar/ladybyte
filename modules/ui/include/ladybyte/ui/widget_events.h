@@ -3,10 +3,23 @@
 
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace ladybyte::ui {
   /// Synchronous button activation.
   struct Clicked final : core::Event {};
+
+  /// Application-owned form data in tree order, including repeated names.
+  struct FormSubmitted final : core::Event {
+      explicit FormSubmitted(std::vector<std::pair<std::string,std::string>> fields) : fields(std::move(fields)) {}
+      std::vector<std::pair<std::string,std::string>> fields;
+  };
+  struct FormInvalid final : core::Event {
+      explicit FormInvalid(std::string field) : field(std::move(field)) {}
+      std::string field;
+  };
+  /// Request application-owned state restoration.
+  struct FormReset final : core::Event {};
 
   /// Explicit inline link activation. The host decides whether/how to navigate.
   struct LinkActivated final : core::Event {

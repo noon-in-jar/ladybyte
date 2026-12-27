@@ -56,6 +56,7 @@ namespace {
   Range _range;
   double _value;
   BOOL _enabled;
+  BOOL _meter;
   UIView* _view;
   UISlider* _slider;
   UIProgressView* _progress;
@@ -94,7 +95,8 @@ namespace {
       [number cancelDrag];
     }] forControlEvents:UIControlEventTouchCancel];
     _view = _slider;
-  } else if (type == Type::ProgressBar) {
+  } else if (type == Type::ProgressBar || type == Type::Meter) {
+    _meter = type == Type::Meter;
     _progress = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
     _progress.userInteractionEnabled = NO;
     _view = _progress;
@@ -167,6 +169,10 @@ namespace {
   if (_progress) {
     // UIProgressView is always determinate, including at the minimum/zero.
     [_progress setProgress:static_cast<float>(ios_detail::fraction(_range, _value)) animated:NO];
+    if (_meter) {
+      _progress.accessibilityValue = display(_value);
+      _progress.isAccessibilityElement = YES;
+    }
   }
 }
 

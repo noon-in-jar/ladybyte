@@ -16,6 +16,7 @@ namespace ladybyte::ui::appkit_detail {
       case Type::RadioButton:
       case Type::Switch:
       case Type::Slider:
+      case Type::Meter:
       case Type::ProgressBar:
       case Type::SpinBox:
       case Type::TextInput:

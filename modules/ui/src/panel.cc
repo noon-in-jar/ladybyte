@@ -1,4 +1,5 @@
 #include <ladybyte/ui/context.h>
+#include <ladybyte/ui/form.h>
 #include <ladybyte/ui/panel.h>
 #include <ladybyte/ui/scroll_bar.h>
 #include <ladybyte/ui/detail/list_marker.h>
@@ -79,6 +80,12 @@ namespace ladybyte::ui {
     }
   }
 
+  std::vector<Element*> Panel::childElements() const {
+    std::vector<Element*> result;
+    for (const auto& child : children_) result.push_back(child.get());
+    return result;
+  }
+
   void Panel::checkChild(const Element* child) const {
     checkOwnership();
     if (!child || child->parent_ || child->context_) {
@@ -86,6 +93,7 @@ namespace ladybyte::ui {
     }
     if (!allowsChild(type_, child->type_, children_.size()))
       throw std::invalid_argument("Invalid semantic parent/child relationship");
+    detail::checkFormNesting(*this, *child);
     for (const Element* p = this; p; p = p->parent_) {
       if (p == child) {
         throw std::invalid_argument("Tree cycle");
@@ -136,6 +144,10 @@ namespace ladybyte::ui {
     if (context_) {
       context_->checkMutation();
     }
+    if (type_ == Type::Fieldset && !children_.empty() &&
+        ((child.widgetType() == Type::Legend && index != 0) ||
+         (children_.front()->widgetType() == Type::Legend && child.widgetType() != Type::Legend && index == 0)))
+      throw std::invalid_argument("Legend must remain the first child");
     if (!reorder(child, index)) return;
     if (context_ && context_->focus_.trap_) {
       context_->focus_.refresh();

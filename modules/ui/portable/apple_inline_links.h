@@ -100,12 +100,17 @@ namespace ladybyte::ui::portable_detail {
 
 @interface LBLinkLabel : LBRubyLabel
 @property(nonatomic,copy) void (^linkAction)(NSInteger);
+@property(nonatomic,copy) void (^associationAction)(void);
 @property(nonatomic) BOOL linksEnabled;
 @property(nonatomic) BOOL previousAccessibilityElement;
 @property(nonatomic) BOOL linkAccessibility;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber*,LBInlineLinkButton*>* linkButtons;
 @end
 @implementation LBLinkLabel
+- (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
+  if (self.associationAction && self.linksEnabled) self.associationAction();
+  else [super touchesEnded:touches withEvent:event];
+}
 - (void)setAttributedText:(NSAttributedString*)text {
   [super setAttributedText:text];
   [self setNeedsLayout];
@@ -155,7 +160,7 @@ namespace ladybyte::ui::portable_detail {
     button.fragments = fragments;
     button.accessibilityLabel = [NSString stringWithUTF8String:item.label.c_str()];
   }
-  self.userInteractionEnabled = self.linkButtons.count != 0;
+  self.userInteractionEnabled = self.linkButtons.count != 0 || self.associationAction != nil;
   if (self.linkButtons.count && !self.linkAccessibility) {
     self.previousAccessibilityElement = self.isAccessibilityElement;
     self.linkAccessibility = YES;
@@ -186,12 +191,24 @@ namespace ladybyte::ui::portable_detail {
 
 @interface LBLinkTextField : LBRubyTextField
 @property(nonatomic,copy) void (^linkAction)(NSInteger);
+@property(nonatomic,copy) void (^associationAction)(void);
 @property(nonatomic) BOOL linksEnabled;
 @property(nonatomic) BOOL previousAccessibilityElement;
 @property(nonatomic) BOOL linkAccessibility;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber*,LBInlineLinkButton*>* linkButtons;
 @end
 @implementation LBLinkTextField
+- (void)mouseDown:(NSEvent*)event {
+  if (self.associationAction && self.linksEnabled) self.associationAction();
+  else [super mouseDown:event];
+}
+- (NSView*)hitTest:(NSPoint)point {
+  NSView* hit = [super hitTest:point];
+  if (hit && hit != self) return hit;
+  if (self.associationAction && self.linksEnabled &&
+      NSPointInRect([self convertPoint:point fromView:self.superview],self.bounds)) return self;
+  return hit;
+}
 - (void)setAttributedStringValue:(NSAttributedString*)text {
   [super setAttributedStringValue:text];
   self.needsLayout = YES;

@@ -132,7 +132,7 @@ namespace ladybyte::ui {
         a.indicator = t.onSurfaceVariant;
         a.onIndicator = t.surface;
       }
-    } else if (type == Type::Slider || type == Type::ProgressBar) {
+    } else if (type == Type::Slider || type == Type::ProgressBar || type == Type::Meter) {
       a.foreground = t.primary;
       a.border = t.outlineVariant;
       if (range) a.minimumHeight = t.controlHeight;

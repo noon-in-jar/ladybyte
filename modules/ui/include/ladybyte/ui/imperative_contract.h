@@ -23,6 +23,11 @@ namespace ladybyte::ui::detail {
       ElementModel& operator=(const ElementModel&) = delete;
 
       const std::string& id() const { return id_; }
+      Type widgetType() const { return type_; }
+      bool ownEnabled() const { return enabled_; }
+      bool ownVisible() const { return visible_; }
+      virtual void setFormName(std::string name) { formName_ = std::move(name); }
+      const std::string& formName() const { return formName_; }
       const std::string& text() const { return text_; }
       E* parent() const { return parent_; }
       std::weak_ptr<void> lifetime() {
@@ -53,7 +58,7 @@ namespace ladybyte::ui::detail {
       Box box_;
       std::optional<Direction> direction_;
       bool visible_ = true, enabled_ = true;
-      std::string id_, text_;
+      std::string id_, text_, formName_;
       std::vector<std::string> classes_;
 
     private:

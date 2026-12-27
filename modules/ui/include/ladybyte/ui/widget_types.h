@@ -54,7 +54,8 @@ namespace ladybyte::ui {
     Blockquote,
     Br,
     Hr,
-    Ul, Ol, Li, ListMenu, Dl, Dt, Dd
+    Ul, Ol, Li, ListMenu, Dl, Dt, Dd,
+    Form, Fieldset, Legend, Output, Meter
   };
 
   /// Semantic containers retain distinct identity while reusing panel layout.
@@ -94,20 +95,25 @@ namespace ladybyte::ui {
       case Type::Dl: return "dl";
       case Type::Dt: return "dt";
       case Type::Dd: return "dd";
+      case Type::Form: return "form";
+      case Type::Fieldset: return "fieldset";
+      case Type::Legend: return "legend";
+      case Type::Output: return "output";
+      case Type::Meter: return "meter";
       default: return {};
     }
   }
 
-  constexpr bool isSemanticText(Type type) { return type >= Type::H1 && type <= Type::Blockquote; }
+  constexpr bool isSemanticText(Type type) { return (type >= Type::H1 && type <= Type::Blockquote) || type == Type::Legend || type == Type::Output; }
   constexpr bool isHeading(Type type) { return type >= Type::H1 && type <= Type::H6; }
   constexpr bool isTextBlock(Type type) { return isSemanticText(type) || type == Type::Br; }
   constexpr bool isRuleType(Type type) { return type == Type::Separator || type == Type::Hr; }
   constexpr bool isList(Type type) { return type == Type::Ul || type == Type::Ol || type == Type::ListMenu; }
   constexpr bool isListMember(Type type) { return type == Type::Li || type == Type::Dt || type == Type::Dd; }
   constexpr bool isSemanticContainer(Type type) {
-    return (type >= Type::Div && type <= Type::Body) || isList(type) || isListMember(type) || type == Type::Dl;
+    return (type >= Type::Div && type <= Type::Body) || isList(type) || isListMember(type) || type == Type::Dl || type == Type::Form || type == Type::Fieldset;
   }
-  constexpr bool requiresDocumentParent(Type type) { return type == Type::Body || isListMember(type); }
+  constexpr bool requiresDocumentParent(Type type) { return type == Type::Body || isListMember(type) || type == Type::Legend; }
   /// CSS list-style-type values supported by all renderers.
   enum class ListStyle { None, Disc, Circle, Square, Decimal, DecimalLeadingZero, LowerAlpha, UpperAlpha, LowerRoman, UpperRoman };
 
@@ -117,6 +123,8 @@ namespace ladybyte::ui {
     if (parent == Type::Window) return child == Type::Body && index == 0;
     if (isList(parent)) return child == Type::Li;
     if (parent == Type::Dl) return child == Type::Dt || child == Type::Dd;
+    if (child == Type::Legend) return parent == Type::Fieldset && index == 0;
+    if (parent == Type::Form && child == Type::Form) return false;
     return !requiresDocumentParent(child);
   }
   constexpr float headingScale(Type type) {
@@ -139,6 +147,8 @@ namespace ladybyte::ui {
       /// Computed indicator and inclusive subtree states.
       bool focusVisible{}, focusWithin{};
   };
+
+  enum class ButtonRole { Action, Submit, Reset };
 
   /// Inclusive finite numeric bounds and keyboard increment.
   struct Range {

@@ -347,6 +347,25 @@ namespace ladybyte::ui::declarative {
         return std::move(*this);
       }
 
+      /// Name a successful form control (independent of its style ID).
+      Builder&& formName(std::string value) && {
+        return std::move(*this).template property<&ui::Element::setFormName>(std::move(value), std::string{});
+      }
+      Builder&& labelFor(std::string id) && requires std::derived_from<T, ui::Label> {
+        return std::move(*this).template property<&ui::Label::setLabelFor>(std::move(id), std::string{});
+      }
+      Builder&& role(ButtonRole role) && requires std::same_as<T, ui::Button> {
+        return std::move(*this).template property<&ui::Button::setRole>(role, ButtonRole::Action);
+      }
+      template<class F>
+      Builder&& onSubmit(F callback) && requires std::same_as<T, ui::Form> {
+        return std::move(*this).template on<ui::FormSubmitted>(std::move(callback));
+      }
+      template<class F>
+      Builder&& onReset(F callback) && requires std::same_as<T, ui::Form> {
+        return std::move(*this).template on<ui::FormReset>(std::move(callback));
+      }
+
       /// Subscribe to clicks with either an event callback or a nullary action.
       template <class F>
       Builder&& onClick(F callback) && {
@@ -1165,6 +1184,16 @@ namespace ladybyte::ui::declarative {
     else
       return std::forward<decltype(child)>(child);
   }
+
+  inline auto Form(auto&&... children) {
+    return Element<ui::Form>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Fieldset(auto&&... children) {
+    return Element<ui::Fieldset>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Legend(std::string_view text = {}) { return Element<ui::Legend>().text(text); }
+  inline auto Output(std::string_view text = {}) { return Element<ui::Output>().text(text); }
+  inline auto Meter() { return Element<ui::Meter>(); }
 
   inline auto Div(auto&&... children) {
     return Element<ui::Div>(semanticChild(std::forward<decltype(children)>(children))...);

@@ -29,6 +29,7 @@ body { margin:0 }
   :where([data-lb=Label],[data-lb=H1],[data-lb=H2],[data-lb=H3],[data-lb=H4],[data-lb=H5],[data-lb=H6],[data-lb=P],[data-lb=Blockquote]) { white-space:pre-wrap }
 
   :where([data-lb=Panel],[data-lb=Toolbar],[data-lb-container]) { display:flex }
+  :where([data-lb=Fieldset]) { min-inline-size:0; }
   :where([data-lb-container]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Span]) { display:inline-flex }
   :where([data-lb=Ul],[data-lb=Ol],[data-lb=ListMenu],[data-lb=Dl]) { margin:0 }

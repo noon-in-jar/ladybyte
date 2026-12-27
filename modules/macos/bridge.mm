@@ -627,7 +627,7 @@ namespace ladybyte::ui::portable_detail {
         if (v.type == Type::Slider) {
           natural = {std::max(100.f, natural.width), std::max(20.f, natural.height)};
         }
-        if (v.type == Type::ProgressBar) {
+        if (v.type == Type::ProgressBar || v.type == Type::Meter) {
           natural = {std::max(100.f, natural.width), std::max(16.f, natural.height)};
         }
         if (isRuleType(v.type)) {
@@ -852,7 +852,12 @@ namespace ladybyte::ui::portable_detail {
       if (v.type == Type::Slider) {
         ((NSSlider*)v.control).doubleValue = fraction;
       } else {
-        ((NSProgressIndicator*)v.content).doubleValue = fraction;
+        if (v.type == Type::Meter) {
+          auto* gauge = (NSLevelIndicator*)v.content;
+          gauge.minValue = v.range.minimum;
+          gauge.maxValue = v.range.maximum;
+          gauge.doubleValue = v.value;
+        } else ((NSProgressIndicator*)v.content).doubleValue = fraction;
       }
     }
 
@@ -1000,6 +1005,16 @@ namespace ladybyte::ui::portable_detail {
       v->control = slider;
       v->content = slider;
       v->defaultTrack = slider.trackFillColor;
+    } else if (type == Type::Meter) {
+      NSLevelIndicator* meter = [[NSLevelIndicator alloc] init];
+      meter.levelIndicatorStyle = NSLevelIndicatorStyleContinuousCapacity;
+      meter.minValue = 0;
+      meter.maxValue = 1;
+      meter.doubleValue = 0;
+      meter.editable = NO;
+      meter.warningValue = 1;
+      meter.criticalValue = 1;
+      v->content = meter;
     } else if (type == Type::ProgressBar) {
       NSProgressIndicator* progress = [[NSProgressIndicator alloc] init];
       progress.style = NSProgressIndicatorStyleBar;
@@ -1240,6 +1255,15 @@ namespace ladybyte::ui::portable_detail {
       if (styles->identity(id, data)) {
         refreshStyles(id);
       }
+    } else if (op == "formName" || op == "buttonRole") {
+      // Form metadata and routing live in the shared C++ control.
+    } else if (op == "formFocus") {
+      NSView* target = accessibilityView(v);
+      [target.window makeFirstResponder:target];
+    } else if (op == "labelFor" && v.type == Type::Label) {
+      LBLinkTextField* label = (LBLinkTextField*)v.caption;
+      if (data.empty()) label.associationAction = nil;
+      else label.associationAction = ^{ handleEvent(id,14,0); declarative::update(); };
     } else if (op == "name") {
       v.accessible = data;
       accessibility(v);
@@ -1329,7 +1353,7 @@ namespace ladybyte::ui::portable_detail {
     } else if (v.spin && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore")) {
       [v.spin apply:op number:number];
       layout(v);
-    } else if ((v.type == Type::Slider || v.type == Type::ProgressBar)
+    } else if ((v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::Meter)
       && (op == "min" || op == "max" || op == "step" || op == "value")) {
       if (op == "min") {
         v.range.minimum = number;

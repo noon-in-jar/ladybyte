@@ -23,7 +23,7 @@ namespace ladybyte::ui::declarative {
         ui::RangeControl* rangeControl{};
         ui::Toggle* toggle{};
         ui::ComboBox* choice{};
-        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated;
+        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated, formSubmitted, formRejected, formReset;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
         std::optional<bool> lastChecked;
@@ -62,6 +62,11 @@ namespace ladybyte::ui::declarative {
               case Type::Dl: widget = std::make_unique<ui::Dl>(); break;
               case Type::Dt: widget = std::make_unique<ui::Dt>(); break;
               case Type::Dd: widget = std::make_unique<ui::Dd>(); break;
+              case Type::Form: widget = std::make_unique<ui::Form>(); break;
+              case Type::Fieldset: widget = std::make_unique<ui::Fieldset>(); break;
+              case Type::Legend: widget = std::make_unique<ui::Legend>(); break;
+              case Type::Output: widget = std::make_unique<ui::Output>(); break;
+              case Type::Meter: widget = std::make_unique<ui::Meter>(); break;
               case Type::H1: widget = std::make_unique<ui::H1>(); break;
               case Type::H2: widget = std::make_unique<ui::H2>(); break;
               case Type::H3: widget = std::make_unique<ui::H3>(); break;
@@ -100,6 +105,17 @@ namespace ladybyte::ui::declarative {
             if (*spec.kind == Type::Label || isSemanticText(*spec.kind)) {
               linkActivated = widget->events.subscribe<LinkActivated>([this](const LinkActivated& event) {
                 for (auto& callback : spec.linkActivations) callback(event);
+              });
+            }
+            if (*spec.kind == Type::Form) {
+              formSubmitted = widget->events.subscribe<FormSubmitted>([this](const FormSubmitted& event) {
+                for (auto& callback : spec.formSubmissions) callback(event);
+              });
+              formRejected = widget->events.subscribe<FormInvalid>([this](const FormInvalid& event) {
+                for (auto& callback : spec.formInvalid) callback(event);
+              });
+              formReset = widget->events.subscribe<FormReset>([this](const FormReset& event) {
+                for (auto& callback : spec.formResets) callback(event);
               });
             }
             if (choice) {
@@ -260,6 +276,9 @@ namespace ladybyte::ui::declarative {
           }
           apply(id, "name", d.accessible);
           widget->setId(d.publicId);
+          widget->setFormName(d.formNameValue);
+          if (*d.kind == Type::Label) static_cast<ui::Label&>(*widget).setLabelFor(d.labelTarget);
+          if (auto* button = dynamic_cast<ui::Button*>(widget.get())) button->setRole(d.buttonRole);
           std::vector<std::string> classes;
           constexpr std::string_view space = " \t\n\r\f";
           auto rest = std::string_view(d.classesValue);

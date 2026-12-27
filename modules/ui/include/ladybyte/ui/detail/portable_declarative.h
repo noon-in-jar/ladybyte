@@ -2,6 +2,7 @@
 #include <ladybyte/ui/contract.h>
 #include <ladybyte/ui/theme.h>
 #include <ladybyte/ui/semantic.h>
+#include <ladybyte/ui/form.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/declarative/state.h>
@@ -32,6 +33,8 @@ namespace ladybyte::ui {
         Sheets globals;
         std::optional<Sheets> scoped;
         std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
+        std::string formNameValue, labelTarget;
+        ButtonRole buttonRole = ButtonRole::Action;
         Box layout;
         std::optional<Direction> presentationDirection;
         Range bounds;
@@ -52,6 +55,9 @@ namespace ladybyte::ui {
         std::vector<std::function<void(const TextChanged&)>> textChanges;
         std::vector<std::function<void(const Submitted&)>> submissions;
         std::function<void(const Clicked&)> click;
+        std::vector<std::function<void(const FormSubmitted&)>> formSubmissions;
+        std::vector<std::function<void(const FormInvalid&)>> formInvalid;
+        std::vector<std::function<void(const FormReset&)>> formResets;
         std::vector<std::function<void(const LinkActivated&)>> linkActivations;
         std::function<void(const ValueChanged&)> change, input;
         std::vector<std::function<void(const ValueChanged&)>> spinChanges;
@@ -73,7 +79,7 @@ namespace ladybyte::ui {
 
     template <Type K>
     struct Builder : Description {
-        static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar || K == Type::SpinBox;
+        static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar || K == Type::SpinBox || K == Type::Meter;
         static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
         static constexpr bool choice = K == Type::ComboBox || K == Type::Select;
         static constexpr bool textual = K == Type::Label || K == Type::Button || toggle || isSemanticText(K);
@@ -82,6 +88,7 @@ namespace ladybyte::ui {
         Builder()
           : Description(K, typeid(Builder)) {
           if constexpr (K == Type::Toolbar || K == Type::Span) panelAxis = Orientation::Horizontal;
+          if constexpr (K == Type::Meter) bounds = {0, 1, 1};
         }
 
         Builder&& key(std::string value,
@@ -101,6 +108,18 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& formName(std::string value) && {
+          formNameValue = std::move(value);
+          return std::move(*this);
+        }
+        Builder&& labelFor(std::string value) && requires(K == Type::Label) {
+          labelTarget = std::move(value);
+          return std::move(*this);
+        }
+        Builder&& role(ButtonRole value) && requires(K == Type::Button) {
+          buttonRole = value;
+          return std::move(*this);
+        }
         Builder&& id(std::string value) && {
           publicId = std::move(value);
           return std::move(*this);
@@ -341,6 +360,14 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& onSubmit(auto callback) && requires(K == Type::Form) {
+          formSubmissions.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+        Builder&& onReset(auto callback) && requires(K == Type::Form) {
+          formResets.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
         Builder&& onSubmit(auto callback) && requires editor {
           submissions.emplace_back(std::move(callback));
           return std::move(*this);
@@ -433,6 +460,13 @@ namespace ladybyte::ui {
             return std::move(*this).onClick(std::move(callback));
           } else if constexpr (std::same_as<Event, LinkActivated>) {
             return std::move(*this).onLinkActivated(std::move(callback));
+          } else if constexpr (K == Type::Form && std::same_as<Event, FormSubmitted>) {
+            return std::move(*this).onSubmit(std::move(callback));
+          } else if constexpr (K == Type::Form && std::same_as<Event, FormReset>) {
+            return std::move(*this).onReset(std::move(callback));
+          } else if constexpr (K == Type::Form && std::same_as<Event, FormInvalid>) {
+            formInvalid.emplace_back(std::move(callback));
+            return std::move(*this);
           } else if constexpr (std::same_as<Event, Submitted> && editor) {
             return std::move(*this).onSubmit(std::move(callback));
           } else {
@@ -547,6 +581,16 @@ namespace ladybyte::ui {
       result.children = Fragment(semanticChild(std::forward<Children>(children))...);
       return result;
     }
+
+    inline auto Form(auto&&... children) {
+      return semantic<Type::Form>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Fieldset(auto&&... children) {
+      return semantic<Type::Fieldset>(std::forward<decltype(children)>(children)...);
+    }
+    inline auto Legend(std::string_view value = {}) { return Builder<Type::Legend>().text(value); }
+    inline auto Output(std::string_view value = {}) { return Builder<Type::Output>().text(value); }
+    inline auto Meter() { return Builder<Type::Meter>(); }
 
     inline auto Div(auto&&... children) {
       return semantic<Type::Div>(std::forward<decltype(children)>(children)...);

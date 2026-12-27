@@ -1,3 +1,4 @@
+#include <ladybyte/ui/form.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/text_input.h>
 
@@ -285,6 +286,7 @@ namespace ladybyte::ui {
           insert("\n");
         } else {
           events.publish(Submitted{value()});
+          detail::submitContainingForm(*this);
         }
         return true;
       default:

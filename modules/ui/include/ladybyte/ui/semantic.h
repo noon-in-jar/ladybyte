@@ -31,6 +31,7 @@ namespace ladybyte::ui {
   /// Logical document root of the current UI Context, not an OS window factory.
   using Window = SemanticContainer<Type::Window>;
   using Body = SemanticContainer<Type::Body>;
+  using Fieldset = SemanticContainer<Type::Fieldset>;
 
   using Ul = SemanticContainer<Type::Ul>;
   using Ol = SemanticContainer<Type::Ol>;
@@ -58,6 +59,8 @@ namespace ladybyte::ui {
   using P = TextBlock<Type::P>;
   using Pre = TextBlock<Type::Pre>;
   using Blockquote = TextBlock<Type::Blockquote>;
+  using Legend = TextBlock<Type::Legend>;
+  using Output = TextBlock<Type::Output>;
 
   /// An empty line in a native vertical stack; the DOM projects a real br.
   class Br final : public Label {

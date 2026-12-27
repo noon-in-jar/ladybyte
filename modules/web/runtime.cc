@@ -177,6 +177,11 @@ namespace ladybyte::ui::portable_detail {
         case Type::Dl: return 48;
         case Type::Dt: return 49;
         case Type::Dd: return 50;
+        case Type::Form: return 51;
+        case Type::Fieldset: return 52;
+        case Type::Legend: return 53;
+        case Type::Output: return 54;
+        case Type::Meter: return 55;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }

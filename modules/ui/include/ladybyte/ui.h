@@ -40,3 +40,4 @@ namespace ladybyte::ui {}
 
 #include <ladybyte/ui/semantic.h>
 #include <ladybyte/ui/list.h>
+#include <ladybyte/ui/form.h>

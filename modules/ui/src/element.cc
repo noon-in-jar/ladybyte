@@ -235,7 +235,7 @@ namespace ladybyte::ui {
 
   bool Element::focusable() const {
     return focusable_.value_or(hasInlineLinks() || (!isPanelType(type_)
-      && type_ != Type::Label && type_ != Type::ProgressBar && !isRuleType(type_) && !isTextBlock(type_)
+      && type_ != Type::Label && type_ != Type::ProgressBar && type_ != Type::Meter && !isRuleType(type_) && !isTextBlock(type_)
       && interactive()));
   }
 

@@ -34,6 +34,8 @@ namespace ladybyte::ui {
       Element() : Element(Type::Element) {}
       ~Element() override;
       void setId(std::string) override;
+      void setFormName(std::string) override;
+      bool requestFormFocus();
       void setText(std::string) override;
       void setRichText(core::RichText);
       const auto& richText() const { return richText_; }
@@ -57,6 +59,7 @@ namespace ladybyte::ui {
       void configure();
       Context* context_{};
       int handle_{};
+      std::size_t placementIndex_{};
 
     private:
       std::string css_;
@@ -74,6 +77,7 @@ namespace ladybyte::ui {
       Element& add(std::unique_ptr<Element>&&);
       std::unique_ptr<Element> remove(Element&);
       void moveChild(Element&, std::size_t);
+      std::vector<Element*> childElements() const;
 
     protected:
       void attach(Context*) override;
@@ -93,6 +97,13 @@ namespace ladybyte::ui {
       explicit Label(std::string text = {}) : Element(Type::Label) {
         setText(std::move(text));
       }
+      void setLabelFor(std::string);
+      const std::string& labelFor() const { return labelFor_; }
+      bool activateAssociation();
+    protected:
+      void configureLayout() override;
+    private:
+      std::string labelFor_;
   };
 
   class Button final : public Label, public detail::ButtonEvents {
@@ -100,6 +111,13 @@ namespace ladybyte::ui {
       explicit Button(std::string text) : Label(std::move(text)) {
         type_ = Type::Button;
       }
+      void setRole(ButtonRole);
+      ButtonRole role() const { return role_; }
+      void activateButton();
+    protected:
+      void configureLayout() override;
+    private:
+      ButtonRole role_ = ButtonRole::Action;
   };
 
   class Toolbar final : public Panel {

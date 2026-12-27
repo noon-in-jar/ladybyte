@@ -18,6 +18,11 @@ namespace ladybyte::ui {
       }
 
       bool onEvent(const Input&) override;
+      void setRole(ButtonRole role) { role_ = role; }
+      ButtonRole role() const { return role_; }
+      void activateButton();
+    private:
+      ButtonRole role_ = ButtonRole::Action;
   };
 }  // namespace ladybyte::ui
 #endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

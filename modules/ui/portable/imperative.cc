@@ -48,6 +48,54 @@ namespace ladybyte::ui {
     id_ = std::move(value);
   }
 
+  void Element::setFormName(std::string name) {
+    if (handle_) apply(handle_, "formName", name);
+    formName_ = std::move(name);
+  }
+  bool Element::requestFormFocus() {
+    if (!handle_ || !effectivelyEnabled() || !detail::formVisible(*this)) return false;
+    apply(handle_, "formFocus");
+    return true;
+  }
+  void Label::setLabelFor(std::string target) {
+    labelFor_ = std::move(target);
+    if (handle_) configureLayout();
+  }
+  void Label::configureLayout() {
+    if (type_ == Type::Label) apply(handle_, "labelFor", labelFor_);
+  }
+  bool Label::activateAssociation() {
+    auto* target = detail::associatedElement(*this);
+    if (!target) return false;
+    auto focused = target->requestFormFocus();
+    if (auto* button = dynamic_cast<Button*>(target)) button->activateButton();
+    else if (auto* toggle = dynamic_cast<Toggle*>(target)) {
+      const auto next = toggle->widgetType() == Type::RadioButton || !toggle->checked();
+      if (next != toggle->checked()) {
+        toggle->setChecked(next);
+        toggle->events.publish(CheckedChanged(next));
+      }
+    }
+    return focused;
+  }
+  void Button::setRole(ButtonRole role) {
+    role_ = role;
+    if (handle_) configureLayout();
+  }
+  void Button::configureLayout() { apply(handle_, "buttonRole", {}, int(role_)); }
+  std::vector<Element*> Panel::childElements() const {
+    std::vector<Element*> result;
+    if (!children_.empty()) {
+      for (const auto& child : children_) result.push_back(child.get());
+    } else {
+      for (auto [id, element] : liveWidgets) {
+        if (element->parent() == this) result.push_back(element);
+      }
+      std::ranges::sort(result, {}, &Element::placementIndex_);
+    }
+    return result;
+  }
+
   void Element::setText(std::string value) {
     if (handle_) apply(handle_, "text", value);
     richText_.reset();
@@ -149,6 +197,7 @@ namespace ladybyte::ui {
     try {
       liveWidgets.emplace(id, this);
       apply(id, "id", id_);
+      if (!formName_.empty()) apply(id, "formName", formName_);
       if (richText_) projectRich(id, *richText_);
       else apply(id, "text", text_);
       apply(id, "classes", classString(classes_));
@@ -167,9 +216,11 @@ namespace ladybyte::ui {
       throw std::logic_error("Expected mounted backend widgets");
     if (parent ? !allowsChild(parent->type_, type_, index) : requiresDocumentParent(type_))
       throw std::invalid_argument("Invalid semantic parent/child relationship");
+    if (parent) detail::checkFormNesting(*parent, *this);
     apply(handle_, "place", std::to_string(parent ? parent->handle_ : 0), index);
     const bool changed = parent_ != parent;
     parent_ = parent;
+    placementIndex_ = index;
     if (changed) parentChanged();
   }
 
@@ -285,7 +336,7 @@ namespace ladybyte::ui {
 
   void RangeControl::configureLayout() {
     const auto [minimum, maximum, step] = range();
-    if (type_ == Type::Slider || type_ == Type::SpinBox) {
+    if (type_ == Type::Slider || type_ == Type::SpinBox || type_ == Type::Meter) {
       apply(handle_, "min", {}, minimum);
       apply(handle_, "max", {}, maximum);
       apply(handle_, "step", {}, step);
@@ -451,7 +502,7 @@ namespace ladybyte::ui {
     events.publish(TextChanged{value_});
   }
 
-  void TextInput::receiveSubmit() { events.publish(Submitted{value_}); }
+  void TextInput::receiveSubmit() { events.publish(Submitted{value_}); detail::submitContainingForm(*this); }
 
   void TextArea::setWrap(bool value) { wrap_ = value; updateTextOptions(); }
   void TextArea::setAcceptTab(bool value) { tab_ = value; updateTextOptions(); }
@@ -489,6 +540,7 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Expected detached child");
     if (!allowsChild(type_, child->type_, children_.size()))
       throw std::invalid_argument("Invalid semantic parent/child relationship");
+    detail::checkFormNesting(*this, *child);
     for (const Element* p = this; p; p = p->parent_)
       if (p == child) throw std::invalid_argument("Tree cycle");
   }
@@ -526,6 +578,10 @@ namespace ladybyte::ui {
 
   void Panel::moveChild(Element& child, std::size_t index) {
     if (context_) context_->checkMutation();
+    if (type_ == Type::Fieldset && !children_.empty() &&
+        ((child.widgetType() == Type::Legend && index != 0) ||
+         (children_.front()->widgetType() == Type::Legend && child.widgetType() != Type::Legend && index == 0)))
+      throw std::invalid_argument("Legend must remain the first child");
     if (!reorder(child, index)) return;
     if (context_) placeChildren();
   }
@@ -697,8 +753,14 @@ namespace ladybyte::ui {
         auto index = static_cast<std::size_t>(value);
         if (index < links.size()) it->second->events.publish(LinkActivated(links[index].href, index));
       }
-      else if (event == 0) {
-        if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
+      else if (event == 14) {
+        if (auto* label = dynamic_cast<Label*>(it->second)) label->activateAssociation();
+      } else if (event == 15) {
+        if (auto* form = dynamic_cast<Form*>(it->second)) form->submit();
+      } else if (event == 16) {
+        if (auto* form = dynamic_cast<Form*>(it->second)) form->reset();
+      } else if (event == 0) {
+        if (auto* button = dynamic_cast<Button*>(it->second)) button->activateButton();
         else portable_detail_dispatch_toggle(*it->second);
       }
     }

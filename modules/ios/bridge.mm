@@ -188,7 +188,7 @@ namespace ladybyte::ui::portable_detail {
     void updateEnabled() {
       for (auto& [id, v] : views) {
         const bool active = enabled(*v);
-        v->container.userInteractionEnabled = active && !isRuleType(v->type) && v->type != Type::ProgressBar;
+        v->container.userInteractionEnabled = active && !isRuleType(v->type) && v->type != Type::ProgressBar && v->type != Type::Meter;
         if (v->control) v->control.enabled = active;
         if ((v->type == Type::Label || isTextBlock(v->type)))
           [(LBLinkLabel*)v->content setLinksEnabled:active && visible(*v)];
@@ -338,7 +338,7 @@ namespace ladybyte::ui::portable_detail {
         add([content.widthAnchor constraintGreaterThanOrEqualToConstant:120], UILayoutPriorityDefaultLow);
       if (v.type == Type::TextArea)
         add([content.heightAnchor constraintGreaterThanOrEqualToConstant:96], UILayoutPriorityDefaultLow);
-      if (v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::SpinBox || v.dropdown)
+      if (v.type == Type::Slider || v.type == Type::ProgressBar || v.type == Type::Meter || v.type == Type::SpinBox || v.dropdown)
         add([content.widthAnchor constraintGreaterThanOrEqualToConstant:100], UILayoutPriorityDefaultLow);
       if (isRuleType(v.type)) {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
@@ -607,7 +607,7 @@ namespace ladybyte::ui::portable_detail {
         declarative::update();
       }];
       v->content = v->editor.view;
-    } else if (type == Type::Slider || type == Type::ProgressBar || type == Type::SpinBox) {
+    } else if (type == Type::Slider || type == Type::ProgressBar || type == Type::Meter || type == Type::SpinBox) {
       v->numeric = [[LBUIKitNumber alloc] initWithType:type action:^(int event, double value) {
         handleEvent(id, event, value);
         declarative::update();
@@ -804,6 +804,18 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "id") {
       accessibilityView(v).accessibilityIdentifier = stringValue(data);
       if (styles->identity(id, data)) refreshStyles(id);
+    }
+    else if (op == "formName" || op == "buttonRole") {}
+    else if (op == "formFocus") {
+      auto* target = accessibilityView(v);
+      [target becomeFirstResponder];
+      UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, target);
+    }
+    else if (op == "labelFor" && v.type == Type::Label) {
+      LBLinkLabel* label = (LBLinkLabel*)v.content;
+      if (data.empty()) label.associationAction = nil;
+      else label.associationAction = ^{ handleEvent(id,14,0); declarative::update(); };
+      [label setNeedsLayout];
     }
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op.starts_with("rich")) {

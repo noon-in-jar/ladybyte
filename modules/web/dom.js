@@ -70,8 +70,8 @@ function bridge(root, status, bundle) {
     node.setAttribute(name, value);
   }
 
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr", "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr", "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Legend", "Output", "Meter"];
+  const tags = ["div", "div", "label", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd", "form", "fieldset", "legend", "output", "meter"];
   // The actual html/body belong to the browser. Logical document widgets
   // are detached proxies; their attributes project onto the real elements.
   // Body's visual descendants stay inside the safe-area host.
@@ -324,7 +324,7 @@ function bridge(root, status, bundle) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
-    if ((kind >= 17 && kind <= 30) || (kind >= 44 && kind <= 50)) node.dataset.lbContainer = "";
+    if ((kind >= 17 && kind <= 30) || (kind >= 44 && kind <= 52)) node.dataset.lbContainer = "";
     if (kind === 1) node.role = "toolbar";
     if (kind === 15) createSpin(id, node);
     if (kind === 16) node.role = "separator";
@@ -337,7 +337,7 @@ function bridge(root, status, bundle) {
     }
     if (kind === 5) node.type = "range";
     if (kind === 8) node.type = "text";
-    if (kind === 2 || kind === 8 || kind === 9 || (kind >= 33 && kind <= 41)) {
+    if (kind === 2 || kind === 8 || kind === 9 || (kind >= 33 && kind <= 41) || kind === 53 || kind === 54) {
       node.setAttribute("data-lb-auto-text", "");
       node.dir = "auto";
     }
@@ -351,7 +351,21 @@ function bridge(root, status, bundle) {
       notify(id, event === 2 && lastInput === value ? 3 : event, value);
       lastInput = event === 1 ? value : undefined;
     }
-    if (kind === 3 || toggle) node.onclick = () => dispatch(0);
+    if (kind === 3 || toggle) node.onclick = event => {
+      // C++ owns application submission/reset and reactive state, never DOM navigation.
+      if (kind === 3) event.preventDefault();
+      dispatch(0);
+    };
+    if (kind === 2) node.onclick = event => {
+      if (!node.htmlFor || event.target.closest("a")) return;
+      event.preventDefault();
+      notify(id, 14, 0);
+    };
+    if (kind === 51) {
+      node.noValidate = true;
+      node.onsubmit = event => { event.preventDefault(); notify(id, 15, 0); };
+      node.onreset = event => { event.preventDefault(); notify(id, 16, 0); };
+    }
     if (toggle) {
       // Native toggles activate on a non-repeated Enter/Space press.
       // Let the browser provide keyboard activation, without auto-repeat.
@@ -590,7 +604,7 @@ function bridge(root, status, bundle) {
       case "remove":
         if (el === documentWindow) clearDocumentWindow();
         if (el === documentBody) clearDocumentBody();
-        el.onclick = el.oninput = el.onchange = null;
+        el.onclick = el.oninput = el.onchange = el.onsubmit = el.onreset = null;
         el.onbeforeinput = el.oncompositionstart = el.oncompositionend = el.onkeydown = null;
         el.oncopy = el.oncut = null;
         editors.delete(el);
@@ -621,6 +635,10 @@ function bridge(root, status, bundle) {
           throw Error("Window only accepts Body");
         }
         const p = logicalParent.dataset.lb, childKind = el.dataset.lb;
+        if (childKind === "Legend" && (p !== "Fieldset" || n !== 0))
+          throw Error("Legend must be first in a Fieldset");
+        if ((childKind === "Form" || el.querySelector("form")) && logicalParent.closest("form"))
+          throw Error("Nested forms are not supported");
         const list = ["Ul","Ol","ListMenu"].includes(p);
         if ((list && childKind !== "Li") || (childKind === "Li" && !list)
           || (p === "Dl" && !["Dt","Dd"].includes(childKind))
@@ -743,6 +761,10 @@ function bridge(root, status, bundle) {
         break;
       }
       case "id": if (text) el.id = text; else el.removeAttribute("id"); break;
+      case "formName": if (text) el.setAttribute("name", text); else el.removeAttribute("name"); break;
+      case "labelFor": if (text) el.htmlFor = text; else el.removeAttribute("for"); break;
+      case "buttonRole": el.type = ["button", "submit", "reset"][n] || "button"; break;
+      case "formFocus": (spinners.get(el)?.input || el).focus({preventScroll:true}); break;
       case "visible": el.hidden = !n; break;
       case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
       case "optionsBegin": pendingOptions.set(el, document.createDocumentFragment()); break;
