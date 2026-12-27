@@ -4,6 +4,13 @@ Owns a root element, text engine and [focus manager](FocusManager.md). Hover and
 
 For reactive trees, see [declarative UI](Declarative.md).
 
+For Web and UIKit, the platform owns rendering and input and supplies the
+portable Context. The same `createElement`, `setRoot`, context-bound
+declarative mount and `update` APIs manage one active root. Native drawing,
+focus scopes and manual pointer routing below describe the SDL backend,
+not the portable projection. See [iOS applications](../application/Projects.md)
+for the UIKit subset.
+
 ## Example
 
 ```cpp

@@ -41,6 +41,7 @@ add_library(ladybyte-ui
     src/router.cc
     src/context.cc
     src/style.cc
+    src/css_values.cc
     src/transitions.cc
     src/overlay.cc
     src/menu/menu_bar.cpp
@@ -61,6 +62,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/declarative.h
     include/ladybyte/ui/declarative/state.h
     include/ladybyte/ui/contract.h
+    include/ladybyte/ui/detail/css_values.h
     include/ladybyte/ui/imperative_contract.h
     include/ladybyte/ui/text_control_model.h
     include/ladybyte/ui/layout_types.h

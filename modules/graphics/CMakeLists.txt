@@ -34,6 +34,7 @@ target_sources(ladybyte-graphics PUBLIC
     FILES
     include/ladybyte/graphics.h
     include/ladybyte/graphics/canvas.h
+    include/ladybyte/graphics/color.h
     include/ladybyte/graphics/image.h
     include/ladybyte/graphics/png.h
     include/ladybyte/graphics/renderer.h

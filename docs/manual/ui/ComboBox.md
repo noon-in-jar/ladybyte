@@ -2,7 +2,7 @@
 
 [ComboBox](api:ui::ComboBox) is a single-choice dropdown over owned
 string labels. It is not an editable text field. [Select](Select.md) has
-the same behavior with a separate CSS selector. Both native and Web are supported.
+the same behavior with a separate CSS selector. SDL native, Web and UIKit are supported.
 
 ## Imperative C++
 
@@ -45,9 +45,19 @@ normal layout child, and controls below it keep their positions. The
 native renderer uses its existing context popup, which may open above
 instead of below when available space is limited. Web uses the browser's
 native HTML select picker. Browser popup appearance, preview/commit
-keyboard behavior and positioning are platform-controlled.
-`isOpen()` is exact for native popups and a best-effort query using the
-browser's `:open` selector on Web (false when unsupported).
+keyboard behavior and positioning are platform-controlled. UIKit uses
+a UIButton anchored to a native UITableView overlay attached to the
+scene, outside the application panel layout. It fits at most eight
+whole rows above or below the field in the host safe area, preferring
+below when both sides fit equally well. No complete row means no popup.
+
+`isOpen()` reports the SDL or UIKit popup's attached state and is a
+best-effort query using the browser's `:open` selector on Web (false
+when unsupported). UIKit closes before a committed selection callback,
+on outside tap or Escape, item replacement, hiding, disabling, removal,
+or scene deactivation. Scrolling alone never commits. Hardware Up/Down,
+Home/End, Enter/Space and Escape are wired on the overlay; actual iOS
+hardware focus, keyboard, touch and VoiceOver behavior need validation.
 
 Item labels must be well-formed UTF-8 without embedded NULs. Web builds
 plain text options, not HTML markup. Programmatic changes preserve a
@@ -61,3 +71,17 @@ The initial exact intrinsic size still measures every label; that size is cached
 until the items, font, or font map change. Scrolling and jumping do not rescan the
 list, and the popup remains an overlay. Web continues to use the browser's
 native HTML select picker.
+
+
+UIKit keeps the projected item strings and a selected label; it does not
+allocate a native row or shape text for all entries. The fixed-height
+[UITableView cell reuse queue](https://developer.apple.com/documentation/uikit/uitableview/dequeuereusablecell(withidentifier:for:))
+provides the visible rows and its own small reuse pool. Only the closed
+selected label and displayed cells are converted to native strings.
+The picker width follows the anchor (at least a preferred 160 points,
+limited by the safe area); long labels truncate visually and retain their
+full accessibility label. Programmatic selection refreshes visible cells
+without rebuilding options, and replacement dismisses the old picker.
+UIKit supports [basic CSS](Styles.md#uikit-css-foundation) on the closed control; popup rows use system typography. The portable tests exercise a 25,000-item
+projection and geometry, but actual native cell allocation, scrolling,
+focus and accessibility require simulator or device testing.

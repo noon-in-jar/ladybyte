@@ -32,16 +32,40 @@ are unchanged.
 
 ## Runtime boundaries
 
-The native builder creates widgets through Context and holds Element pointers,
-native event connections, paint and layout state. Web builds expose only
-the original [State](api:ui::declarative::State) header from that dependency
-graph. The target-specific declarative header in `modules/web/include`
-owns description data and callable values. Both targets must compile shared
-sources separately. Their widget and event types are source-level subsets
-and do not share an ABI.
+The native SDL builder creates widgets through Context and holds Element
+pointers, native event connections, paint and layout state. Web and UIKit
+use shared portable widget classes and [State](api:ui::declarative::State)
+from `modules/ui/include/ladybyte/ui/detail`. Their retained imperative and
+declarative implementation lives in `modules/ui/portable`. The rendering
+bridge is separate: Web sends DOM operations from `modules/web/runtime.cc`;
+UIKit implements the supported projection in `modules/ios/bridge.mm`.
+Toolbar is a horizontal stack; checkbox and radio buttons project checked
+system symbols, and the switch projects a UISwitch. Both use the same
+C++ ToggleModel, radio sibling-group rule and typed CheckedChanged dispatch.
+The backend updates native presentation silently; it does not own application
+selection state. TextInput and TextArea use native UITextField/UITextView
+editors and the same portable C++ value, validator, grapheme length limit
+and event dispatch as Web. Marked text remains provisional; successful
+committed edits synchronize the projection, rejected edits restore its
+snapshot. Numeric widgets share the C++ range model: UIKit uses a
+normalized UISlider, a determinate UIProgressView, and a native numeric
+text field with step buttons. Slider input and commit dispatch follows
+the portable event policy; SpinBox edits commit finite decimals and
+relative steps. Separator uses a passive system-colored rule. ComboBox
+and Select share the portable selection state and event model; UIKit
+projects an anchored scene overlay with a fixed-height UITableView,
+reusing cells and converting only visible/selected labels to NSString.
+The full existing Web widget set now has a UIKit source projection.
+UIKit now evaluates basic CSS using the native parser, shared declaration
+values and selector matching. Bundled global/scoped sheets are resolved
+without browser or SDL dependencies. Advanced CSS, focus scope APIs and
+actual device validation are still pending.
+Each target compiles shared application sources for its own architecture;
+source-level contracts do not imply a shared binary ABI.
 
-Each Wasm instance has its own root and handle table. In `modules/web/runtime.cc`
-a mounted record owns its component closure and children. The closure owns
+Each portable instance has one active root and a backend handle table.
+In `modules/ui/portable/declarative.cc` a mounted record owns its component
+closure and children. The closure owns
 the component instance until descendants have disconnected. A keyed match
 requires a sibling key and the same concrete builder or component type.
 Unkeyed matching uses the flattened sibling index and type. Keys normalize

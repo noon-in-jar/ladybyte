@@ -1,0 +1,25 @@
+#pragma once
+#include <ladybyte/ui/contract.h>
+
+namespace ladybyte::ui::appkit_detail {
+  // Initial native slice. Fail explicitly for widgets not projected yet.
+  inline bool supports(Type type) {
+    switch (type) {
+      case Type::Element:
+      case Type::Panel:
+      case Type::Toolbar:
+      case Type::Label:
+      case Type::Button:
+      case Type::Image:
+      case Type::CheckBox:
+      case Type::RadioButton:
+      case Type::Switch:
+      case Type::Slider:
+      case Type::ProgressBar:
+      case Type::Separator:
+        return true;
+      default:
+        return false;
+    }
+  }
+}  // namespace ladybyte::ui::appkit_detail

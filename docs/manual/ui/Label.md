@@ -22,11 +22,13 @@ inline auto StatusLabel(State<std::string> status) {
 ```
 
 The text, bound text, visibility and common CSS properties are available
-on both native and Web. Native font setters and input APIs are not
-portable.
+on the SDL native and Web backends. UIKit supports the same text, bound text and visibility properties with a native UILabel and system typography; UIKit supports the [basic CSS subset](Styles.md#uikit-css-foundation). Native font setters and input APIs are not portable.
 
 ## Behavior and constraints
 
 Text and font changes invalidate layout. Without an override the theme supplies the font. Text starts at the left content edge and is vertically centered. Labels receive [input events](Input.md) and support [scrolling](Element.md).
+
+
+AppKit implements a native wrapping NSTextField label with shared reactive text, visibility and supported CSS typography. Apple runtime validation is pending.
 
 [API Reference · ui::Label](api:ui::Label)

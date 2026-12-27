@@ -15,6 +15,7 @@
 
 namespace ladybyte::ui {
   class Separator;
+  class Context;
   namespace declarative {
     using ui::ImageFit;
     struct Description {
@@ -404,7 +405,7 @@ namespace ladybyte::ui {
             static_assert(std::same_as<Event, ValueChanged> || (std::same_as<Event, TextChanged> && editor)
               || (std::same_as<Event, CheckedChanged> && toggle)
               || (std::same_as<Event, SelectionChanged> && choice),
-              "Unsupported portable Web event");
+              "Unsupported portable UI event");
             return std::move(*this).onChange(std::move(callback));
           }
         }
@@ -556,8 +557,17 @@ namespace ladybyte::ui {
     }
 
     void setContent(Description root);
+    /// Context-bound content shares desktop ownership syntax. The current
+    /// portable backend supports only one active root.
+    void setContent(ui::Context&, Description root);
     void unmount();
+    void unmount(ui::Context&);
     void update();
+
+    template <class C, class... Args>
+    void mount(ui::Context& context, Args&&... args) {
+      setContent(context, Component<C>(std::forward<Args>(args)...));
+    }
 
     template <class C>
     void mount(auto&&... args) {

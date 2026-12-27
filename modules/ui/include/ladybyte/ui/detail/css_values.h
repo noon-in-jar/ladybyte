@@ -1,0 +1,60 @@
+#pragma once
+namespace ladybyte::css { struct Node; }
+#include <ladybyte/graphics/color.h>
+#include <ladybyte/ui/layout_types.h>
+#include <ladybyte/ui/widget_types.h>
+
+#include <array>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace ladybyte::ui {
+  using graphics::Color;
+  enum class BorderStyle { None, Hidden, Solid, Dashed, Dotted };
+  namespace detail {
+    struct Line {
+        std::optional<float> width;
+        std::optional<BorderStyle> style;
+        std::optional<Color> color;
+        bool currentColor{};
+        bool operator==(const Line&) const = default;
+    };
+    struct Frame {
+        // Clockwise from top for sides and top left for corners.
+        std::array<Line, 4> sides{};
+        std::array<std::optional<float>, 4> corners{};
+        Line outline{};
+        std::optional<float> offset;
+        bool operator==(const Frame&) const = default;
+    };
+
+    // Specified properties only. Native drawing and UIKit choose their
+    // own defaults and projections; dimensions and colors have one grammar.
+    struct BasicCssStyle {
+        std::optional<Color> foreground, background, placeholder;
+        Frame frame;
+        std::optional<float> fontSize, width, height, gap;
+        std::optional<Insets> padding, margin;
+        std::optional<bool> bold, italic;
+        std::optional<std::string> family;
+        void merge(const BasicCssStyle&);
+        void inheritText(const BasicCssStyle&);
+        bool operator==(const BasicCssStyle&) const = default;
+    };
+    void mergeFrame(Frame& destination, const Frame& source);
+    // Return false for a declaration outside this common value subset.
+    // Malformed supported values throw, preserving transactional callers.
+    bool applyBasicDeclaration(BasicCssStyle&, const css::Node&);
+
+    struct CssSelector {
+        std::string selector, pseudo;
+        std::optional<Type> type;
+        int rank{};
+        bool matches(Type, std::string_view id, const std::vector<std::string>& classes,
+          bool root, State state = {}) const;
+    };
+    CssSelector parseSelector(std::string_view);
+  }
+}

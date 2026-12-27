@@ -79,6 +79,14 @@ if(WIN32 AND MSVC AND CMAKE_HOST_WIN32 AND NOT CMAKE_CROSSCOMPILING)
     endif()
 endif()
 
+if(ANDROID)
+    include(cmake/AndroidDependencies.cmake)
+    ladybyte_android_dependencies()
+    if(LADYBYTE_BUILD_I18N OR LADYBYTE_BUILD_L10N OR LADYBYTE_BUILD_LBX)
+        message(FATAL_ERROR "Android currently builds the native UI without localization; use the installed host LBX compiler")
+    endif()
+endif()
+
 # --- Modules ---
 add_subdirectory(modules/core)
 add_subdirectory(modules/resources)
@@ -148,6 +156,11 @@ if(BUILD_TESTING AND LADYBYTE_TEST_PROJECTS AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME project.integration COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_project.py" ${project_test_args})
     set_tests_properties(project.integration PROPERTIES RUN_SERIAL TRUE)
+    if(LADYBYTE_BUILD_LBX)
+        add_test(NAME project.ui_sources COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_sources.py" "$<TARGET_FILE:lbxc>"
+            "${LADYBYTE_LBX_SOURCE_DIR}/cmake/LBXFunctions.cmake")
+    endif()
 endif()
 
 if(LADYBYTE_BUILD_I18N OR LADYBYTE_BUILD_L10N)

@@ -2,7 +2,7 @@
 
 [Select](api:ui::Select) is a single-choice dropdown. It inherits
 the [ComboBox](ComboBox.md) API, but uses the `select` native CSS selector
-rather than `combobox`. Both native and Web are supported.
+rather than `combobox`. SDL native, Web and UIKit are supported.
 
 ## Imperative C++
 
@@ -42,4 +42,4 @@ Web uses a browser-managed HTML select picker, with a different
 Ladybyte CSS type selector from ComboBox. See [ComboBox](ComboBox.md)
 for popup placement and the limits of the Web open-state query.
 
-Native Select uses the same bounded visible-row recycling as [ComboBox](ComboBox.md#large-lists-on-native-platforms).
+SDL native and UIKit Select use the same anchored popup and bounded visible-row recycling as [ComboBox](ComboBox.md#large-lists-on-native-platforms). UIKit uses system styling and a reused native table; basic CSS is supported on the closed control, and actual device validation remains pending.

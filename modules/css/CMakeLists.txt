@@ -29,6 +29,7 @@ target_sources(ladybyte-css PUBLIC
     FILES
     include/ladybyte/css.h
     include/ladybyte/css/ast.h
+    include/ladybyte/css/detail/number.h
     include/ladybyte/css/lexer.h
     include/ladybyte/css/parser.h
     include/ladybyte/css/scss.h

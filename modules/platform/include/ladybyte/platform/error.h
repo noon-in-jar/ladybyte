@@ -13,6 +13,10 @@ namespace ladybyte::platform {
     WindowOperationFailed,
     UnsupportedOperation,
     ClipboardOperationFailed,
+    FileNotFound,
+    FileAccessDenied,
+    InvalidFilePath,
+    FileOperationFailed,
   };
 
   struct Error {

@@ -48,13 +48,25 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/WindowsDependencies.cmake cmake/LibuvDependency.cmake
     cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
     DESTINATION "${sdk}")
-install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" PATTERN __pycache__ EXCLUDE)
-install(DIRECTORY modules/web DESTINATION "${sdk}/modules"
+foreach(module css animation)
+    install(DIRECTORY "modules/${module}" DESTINATION "${sdk}/modules"
+        COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
+endforeach()
+install(FILES modules/graphics/include/ladybyte/graphics/color.h
+    DESTINATION "${sdk}/modules/graphics/include/ladybyte/graphics" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/include/ladybyte/ui/detail/css_values.h
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/src/css_values.cc
+    DESTINATION "${sdk}/modules/ui/src" COMPONENT LadybytePortableSource)
+install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN __pycache__ EXCLUDE)
+install(DIRECTORY modules/macos DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
+install(DIRECTORY modules/web DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
-install(DIRECTORY modules/core DESTINATION "${sdk}/modules"
+install(DIRECTORY modules/ui/portable DESTINATION "${sdk}/modules/ui" COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
+install(DIRECTORY modules/core DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource
     PATTERN tests EXCLUDE)
 install(FILES modules/ui/include/ladybyte/ui.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte")
+    DESTINATION "${sdk}/modules/ui/include/ladybyte" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/selection_model.h
     modules/ui/include/ladybyte/ui/combo_box.h
@@ -83,14 +95,32 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/layout_types.h
     modules/ui/include/ladybyte/ui/widget_types.h
     modules/ui/include/ladybyte/ui/widget_events.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui")
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/include/ladybyte/ui/declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/include/ladybyte/ui/detail/portable_widgets.h
+    modules/ui/include/ladybyte/ui/detail/portable_declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative")
+    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative" COMPONENT LadybytePortableSource)
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
-install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/localization.py DESTINATION "${sdk}/tools")
+install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/macos.py tools/localization.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")
 configure_file(tools/launcher.in ladybyte @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/ladybyte" DESTINATION "${CMAKE_INSTALL_BINDIR}")
 if(WIN32)
     install(FILES tools/ladybyte.cmd DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endif()
+
+# Android cross-compiles the ordinary native modules from this source payload
+# with the NDK. Desktop archives cannot be reused for a different ABI.
+set(android_source "${sdk}/android-source")
+install(FILES CMakeLists.txt LICENSE DESTINATION "${android_source}" COMPONENT LadybyteAndroidSource)
+install(DIRECTORY cmake DESTINATION "${android_source}" COMPONENT LadybyteAndroidSource
+    PATTERN tests EXCLUDE)
+foreach(module core resources animation css platform text graphics ui application assets)
+    install(DIRECTORY "modules/${module}" DESTINATION "${android_source}/modules"
+        COMPONENT LadybyteAndroidSource PATTERN tests EXCLUDE PATTERN examples EXCLUDE)
+endforeach()
+install(FILES tools/ladybyte tools/localization.py tools/catalog.po
+    DESTINATION "${android_source}/tools" COMPONENT LadybyteAndroidSource)
+install(FILES tools/android.py tools/android_deps.py DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
+install(DIRECTORY tools/android_text DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)

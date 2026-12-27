@@ -1,0 +1,259 @@
+#import "uikit_numeric.h"
+#include "numeric_projection.h"
+
+#include <initializer_list>
+#include <optional>
+#include <stdexcept>
+
+using namespace ladybyte::ui;
+
+namespace {
+  NSString* display(double value) {
+    const auto string = ios_detail::displayNumber(value);
+    return [[NSString alloc] initWithBytes:string.data() length:string.size()
+                                encoding:NSUTF8StringEncoding];
+  }
+
+  UIKeyCommand* key(NSString* input, SEL action) {
+    auto* command = [UIKeyCommand keyCommandWithInput:input modifierFlags:0 action:action];
+    command.wantsPriorityOverSystemBehavior = YES;
+    return command;
+  }
+}
+
+// The native text field keeps its caret/selection and clipboard behavior
+// while editing. Only unmodified numeric navigation keys are intercepted.
+@interface LBSpinField : UITextField
+@property(nonatomic, copy) BOOL (^hasDraft)(void);
+@property(nonatomic, copy) void (^command)(int, double);
+@end
+@implementation LBSpinField
+- (NSArray<UIKeyCommand*>*)keyCommands {
+  if (self.markedTextRange || !self.enabled) return super.keyCommands;
+  NSMutableArray<UIKeyCommand*>* commands = [NSMutableArray arrayWithArray:
+    super.keyCommands ?: @[]];
+  [commands addObject:key(UIKeyInputUpArrow, @selector(increment:))];
+  [commands addObject:key(UIKeyInputDownArrow, @selector(decrement:))];
+  [commands addObject:key(UIKeyInputEscape, @selector(cancel:))];
+  if (self.hasDraft && !self.hasDraft()) {
+    [commands addObject:key(UIKeyInputHome, @selector(minimum:))];
+    [commands addObject:key(UIKeyInputEnd, @selector(maximum:))];
+  }
+  return commands;
+}
+- (void)increment:(UIKeyCommand*)sender { if (self.command) self.command(8, 1); }
+- (void)decrement:(UIKeyCommand*)sender { if (self.command) self.command(8, -1); }
+- (void)minimum:(UIKeyCommand*)sender {
+  if (self.command && self.hasDraft && !self.hasDraft()) self.command(9, -1);
+}
+- (void)maximum:(UIKeyCommand*)sender {
+  if (self.command && self.hasDraft && !self.hasDraft()) self.command(9, 1);
+}
+- (void)cancel:(UIKeyCommand*)sender { if (self.command) self.command(0, 0); }
+@end
+
+@implementation LBUIKitNumber {
+  Range _range;
+  double _value;
+  BOOL _enabled;
+  UIView* _view;
+  UISlider* _slider;
+  UIProgressView* _progress;
+  LBSpinField* _field;
+  UIButton* _minus;
+  UIButton* _plus;
+  NSString* _committed;
+  ios_detail::SliderGesture _gesture;
+  void (^_action)(int, double);
+}
+
+- (instancetype)initWithType:(Type)type action:(void (^)(int, double))action {
+  if (!(self = [super init])) return nil;
+  _action = [action copy];
+  _enabled = YES;
+  __weak LBUIKitNumber* weakSelf = self;
+  if (type == Type::Slider) {
+    _slider = [[UISlider alloc] init];
+    _slider.minimumValue = 0;
+    _slider.maximumValue = 1;
+    _slider.continuous = YES;
+    [_slider addAction:[UIAction actionWithHandler:^(UIAction*) {
+      LBUIKitNumber* number = weakSelf;
+      [number sliderChanged];
+    }] forControlEvents:UIControlEventValueChanged];
+    [_slider addAction:[UIAction actionWithHandler:^(UIAction*) {
+      LBUIKitNumber* number = weakSelf;
+      [number beginDrag];
+    }] forControlEvents:UIControlEventTouchDown];
+    [_slider addAction:[UIAction actionWithHandler:^(UIAction*) {
+      LBUIKitNumber* number = weakSelf;
+      [number endDrag];
+    }] forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside];
+    [_slider addAction:[UIAction actionWithHandler:^(UIAction*) {
+      LBUIKitNumber* number = weakSelf;
+      [number cancelDrag];
+    }] forControlEvents:UIControlEventTouchCancel];
+    _view = _slider;
+  } else if (type == Type::ProgressBar) {
+    _progress = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+    _progress.userInteractionEnabled = NO;
+    _view = _progress;
+  } else if (type == Type::SpinBox) {
+    _field = [[LBSpinField alloc] init];
+    _field.delegate = self;
+    _field.borderStyle = UITextBorderStyleRoundedRect;
+    _field.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    _field.adjustsFontForContentSizeCategory = YES;
+    // Unlike decimalPad, this keyboard includes both a minus and Return.
+    _field.keyboardType = UIKeyboardTypeNumbersAndPunctuation;
+    _field.autocorrectionType = UITextAutocorrectionTypeNo;
+    _field.spellCheckingType = UITextSpellCheckingTypeNo;
+    _field.returnKeyType = UIReturnKeyDone;
+    _field.accessibilityLabel = @"Value";
+    _field.hasDraft = ^BOOL {
+      LBUIKitNumber* number = weakSelf;
+      return number && [number hasDraft];
+    };
+    _field.command = ^(int event, double value) {
+      LBUIKitNumber* number = weakSelf;
+      [number spinCommand:event value:value];
+    };
+    _minus = [UIButton buttonWithType:UIButtonTypeSystem];
+    _plus = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_minus setTitle:@"−" forState:UIControlStateNormal];
+    [_plus setTitle:@"+" forState:UIControlStateNormal];
+    _minus.accessibilityLabel = @"Decrease value";
+    _plus.accessibilityLabel = @"Increase value";
+    [_minus addAction:[UIAction actionWithHandler:^(UIAction*) {
+      LBUIKitNumber* number = weakSelf;
+      [number spinCommand:8 value:-1];
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    [_plus addAction:[UIAction actionWithHandler:^(UIAction*) {
+      LBUIKitNumber* number = weakSelf;
+      [number spinCommand:8 value:1];
+    }] forControlEvents:UIControlEventPrimaryActionTriggered];
+    UIStackView* stack = [[UIStackView alloc] init];
+    stack.axis = UILayoutConstraintAxisHorizontal;
+    stack.alignment = UIStackViewAlignmentCenter;
+    stack.spacing = 4;
+    for (UIButton* button : {_minus, _plus}) {
+      // Prefer a usable touch target without making narrow layouts
+      // unsatisfiable; the shared Box constraints still take precedence.
+      button.translatesAutoresizingMaskIntoConstraints = NO;
+      auto* width = [button.widthAnchor constraintGreaterThanOrEqualToConstant:44];
+      auto* height = [button.heightAnchor constraintGreaterThanOrEqualToConstant:44];
+      width.priority = height.priority = UILayoutPriorityDefaultHigh;
+      [NSLayoutConstraint activateConstraints:@[width, height]];
+    }
+    _field.translatesAutoresizingMaskIntoConstraints = NO;
+    [stack addArrangedSubview:_minus];
+    [stack addArrangedSubview:_field];
+    [stack addArrangedSubview:_plus];
+    _view = stack;
+    [self restoreSpin];
+  } else throw std::invalid_argument("Expected a numeric UIKit widget");
+  [self project];
+  return self;
+}
+
+- (UIView*)view { return _view; }
+- (UIView*)controlView { return _field ? (UIView*)_field : _view; }
+
+- (void)project {
+  if (_slider) {
+    [_slider setValue:static_cast<float>(ios_detail::fraction(_range, _value)) animated:NO];
+    _slider.accessibilityValue = display(_value);
+  }
+  if (_progress) {
+    // UIProgressView is always determinate, including at the minimum/zero.
+    [_progress setProgress:static_cast<float>(ios_detail::fraction(_range, _value)) animated:NO];
+  }
+}
+
+- (void)beginDrag { _gesture.reset(); }
+- (void)cancelDrag { _gesture.reset(); [self project]; }
+
+- (void)sendSlider:(BOOL)commit {
+  __attribute__((objc_precise_lifetime)) LBUIKitNumber* keepAlive = self;
+  if (!_enabled || !_action) { [self cancelDrag]; return; }
+  if (const auto event = _gesture.event(_range, _value, _slider.value, commit)) {
+    auto action = _action;
+    action(event->code, event->value);
+  }
+  // The C++ callback may adjust the range/value or remove this widget.
+  if (_action) [self project];
+}
+- (void)sliderChanged { [self sendSlider:!_slider.isTracking]; }
+- (void)endDrag { [self sendSlider:YES]; }
+
+- (BOOL)hasDraft { return ![_field.text isEqualToString:_committed]; }
+- (void)restoreSpin {
+  _committed = display(_value);
+  if (_field.markedTextRange) [_field unmarkText];
+  if ([_field.text isEqualToString:_committed]) return;
+  _field.text = _committed;
+}
+- (void)spinCommand:(int)event value:(double)value {
+  __attribute__((objc_precise_lifetime)) LBUIKitNumber* keepAlive = self;
+  if (!_enabled || !_action || _field.markedTextRange) return;
+  if (event) {
+    auto action = _action;
+    action(event, value);
+  }
+  if (_action) [self restoreSpin];
+}
+
+- (void)textFieldDidBeginEditing:(UITextField*)field { [field selectAll:nil]; }
+- (void)textFieldDidEndEditing:(UITextField*)field { [self restoreSpin]; }
+- (BOOL)textFieldShouldReturn:(UITextField*)field {
+  if (field.markedTextRange) return YES;
+  if (![self hasDraft]) return NO;
+  NSData* data = [field.text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+  if (data && data.length) {
+    if (const auto value = ios_detail::parseDecimal(std::string_view(
+          static_cast<const char*>(data.bytes), data.length))) {
+      [self spinCommand:7 value:*value];
+      return NO;
+    }
+  }
+  [self restoreSpin];
+  return NO;
+}
+
+- (void)apply:(std::string_view)op number:(double)number {
+  if (op == "min") _range.minimum = number;
+  else if (op == "max") _range.maximum = number;
+  else if (op == "step") _range.step = number;
+  else if (op == "value") {
+    const bool changed = _value != number;
+    _value = number;
+    if (_field && changed) [self restoreSpin];
+  } else if (op == "spinRestore" && _field) [self restoreSpin];
+  else throw std::logic_error("Unsupported UIKit numeric operation");
+  [self project];
+}
+
+- (void)setEnabled:(BOOL)enabled {
+  if (_enabled == enabled) return;
+  _enabled = enabled;
+  _slider.enabled = enabled;
+  _field.enabled = enabled;
+  _minus.enabled = enabled;
+  _plus.enabled = enabled;
+  if (!enabled) {
+    if (_slider) [self cancelDrag];
+    if (_field) {
+      [self restoreSpin];
+      [_field resignFirstResponder];
+    }
+  }
+}
+
+- (void)disconnect {
+  _action = nil;
+  _field.command = nil;
+  _field.hasDraft = nil;
+  _field.delegate = nil;
+  [_field resignFirstResponder];
+}
+@end

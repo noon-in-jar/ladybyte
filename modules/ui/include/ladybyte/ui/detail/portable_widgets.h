@@ -13,18 +13,18 @@ namespace ladybyte::ui {
   class Element;
   class Slider;
   class Panel;
-  namespace web_detail {
+  namespace portable_detail {
     int mountDeclarativeWidget(Element&);
     void placeDeclarativeWidget(Element&, Panel*, std::size_t);
     void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
   }
 
-  /// DOM implementation of the common imperative element contract.
+  /// Portable implementation of the common imperative element contract.
   class Element : public detail::ElementModel<Element> {
       friend class Context;
       friend class Panel;
-      friend int web_detail::mountDeclarativeWidget(Element&);
-      friend void web_detail::placeDeclarativeWidget(Element&, Panel*, std::size_t);
+      friend int portable_detail::mountDeclarativeWidget(Element&);
+      friend void portable_detail::placeDeclarativeWidget(Element&, Panel*, std::size_t);
     public:
       Element() : Element(Type::Element) {}
       ~Element() override;
@@ -40,8 +40,8 @@ namespace ladybyte::ui {
     protected:
       explicit Element(Type type) : detail::ElementModel<Element>(type) {}
       virtual void attach(Context*);
-      void mountDom(Context*);
-      void placeDom(Panel*, std::size_t);
+      void mountBackend(Context*);
+      void placeBackend(Panel*, std::size_t);
       bool effectivelyEnabled() const;
       virtual void detach() noexcept;
       virtual void configureLayout();
@@ -105,7 +105,7 @@ namespace ladybyte::ui {
       Toggle(Type, std::string, bool);
       void configureLayout() override;
     private:
-      friend bool web_detail_dispatch_toggle(Element&);
+      friend bool portable_detail_dispatch_toggle(Element&);
       void checkedChanged() override;
       void receiveActivation();
   };
@@ -132,7 +132,7 @@ namespace ladybyte::ui {
       void excludePeers() override;
   };
 
-  /// Browser-backed single-choice dropdown, using the common selection model.
+  /// Portable single-choice dropdown, using the common selection model.
   class ComboBox : public Element, public detail::SelectionModel {
     public:
       using ChangeEvent = SelectionChanged;
@@ -143,7 +143,7 @@ namespace ladybyte::ui {
       ComboBox(Type, std::vector<std::string>);
       void configureLayout() override;
     private:
-      friend bool web_detail_dispatch_selection(Element&, double);
+      friend bool portable_detail_dispatch_selection(Element&, double);
       void receiveSelection(double);
       void itemsChanging(const std::vector<std::string>&, int) override;
       void selectionChanging(int) override;
@@ -156,7 +156,7 @@ namespace ladybyte::ui {
         : ComboBox(Type::Select, std::move(items)) {}
   };
 
-  /// An exported image resource rendered by the browser.
+  /// An exported image resource rendered by the selected backend.
   class Image final : public Element, public detail::ImageModel {
     public:
       Image() : Element(Type::Image) {}
@@ -184,8 +184,8 @@ namespace ladybyte::ui {
       Slider() : RangeControl(Type::Slider) {}
 
     private:
-      friend bool web_detail_dispatch_range(Element&, int, double);
-      friend void web_detail::observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
+      friend bool portable_detail_dispatch_range(Element&, int, double);
+      friend void portable_detail::observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
       void receiveValue(int event, double value);
       // The Web-only onInput/onChange distinction is an adapter concern.
       std::function<void(int, const ValueChanged&)> declarativeEvent_;
@@ -197,7 +197,7 @@ namespace ladybyte::ui {
       SpinBox() : RangeControl(Type::SpinBox) {}
 
     private:
-      friend bool web_detail_dispatch_spin(Element&, int, double);
+      friend bool portable_detail_dispatch_spin(Element&, int, double);
       void receiveValue(int event, double candidate);
   };
 
@@ -239,7 +239,7 @@ namespace ladybyte::ui {
     private:
       void receiveEdit();
       void receiveSubmit();
-      friend bool web_detail_dispatch_text(Element&, int);
+      friend bool portable_detail_dispatch_text(Element&, int);
       std::string normalize(std::string) const;
       std::string value_;
       std::optional<std::pair<std::size_t,std::size_t>> selection_;
@@ -253,8 +253,8 @@ namespace ladybyte::ui {
       void setAcceptEnter(bool value) override;
   };
 
-  /// Owns the imperative root mounted in this Wasm module's DOM container.
-  /// The module supports one active root, imperative or declarative, at a time.
+  /// Owns the imperative root mounted by the platform adapter.
+  /// The portable backend supports one active root at a time.
   class Context : public detail::RootOwner<Context, Element> {
       friend class detail::RootOwner<Context, Element>;
       friend class Panel;
@@ -264,8 +264,8 @@ namespace ladybyte::ui {
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
       void setRoot(std::unique_ptr<Element>);
-      /// DOM property mutations are synchronous; there is no deferred driver yet.
-      void update() {}
+      /// Flush reactive content owned by this Context.
+      void update();
 
     private:
       void checkMutation() const;

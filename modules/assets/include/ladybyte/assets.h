@@ -1,4 +1,5 @@
 #pragma once
+#include <ladybyte/assets/application_resources.h>
 #include <ladybyte/css.h>
 #include <ladybyte/resources.h>
 

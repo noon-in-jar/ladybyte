@@ -1,6 +1,6 @@
 #pragma once
-#ifdef LB_UI_WEB
-  #include <ladybyte/ui/detail/web_widgets.h>
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+  #include <ladybyte/ui/detail/portable_widgets.h>
 #else
 #include <ladybyte/ui/element.h>
 #include <ladybyte/ui/image_model.h>
@@ -118,4 +118,4 @@ namespace ladybyte::ui {
       graphics::Filter filter_ = graphics::Filter::Bilinear;
   };
 }  // namespace ladybyte::ui
-#endif  // LB_UI_WEB
+#endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

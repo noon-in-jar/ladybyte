@@ -1,4 +1,7 @@
 #pragma once
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+  #include <ladybyte/ui/detail/portable_declarative.h>
+#else
 #include <ladybyte/ui.h>
 #include <ladybyte/ui/declarative/state.h>
 #include <ladybyte/ui/menu/menu_bar.h>
@@ -1637,3 +1640,5 @@ namespace ladybyte::ui::declarative {
     }
   }
 }  // namespace ladybyte::ui::declarative
+
+#endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

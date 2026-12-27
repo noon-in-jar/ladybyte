@@ -232,14 +232,15 @@ root at a time; it rejects a second active Context. Host startup differs,
 but the view code above is shared.
 
 The current imperative subset is Element, Panel, Toolbar, Label, Button,
-TextInput, TextArea, Slider, SpinBox, Separator and ProgressBar, with
+Image, CheckBox, RadioButton, Switch, ComboBox, Select, TextInput, TextArea,
+Slider, SpinBox, Separator and ProgressBar, with
 ID/text/classes, CSS declarations, box constraints, visibility, enabled
 state, panel orientation/nonnegative spacing, child insertion/removal/reorder,
 and Button::clicked, plus the text and numeric range properties and events described above. DOM modifications are synchronous. Native drawing,
 raw routed input, focus/scroll APIs, overlays and additional controls are
 not yet exposed by this common Web imperative implementation. Native-specific
 headers and methods remain available in native builds; no claim of complete
-UI parity is made. Declarative Web reconciliation uses actual imperative Toolbar, Slider, SpinBox, Separator, ProgressBar, TextInput and TextArea instances. Other controls still use the existing renderer until their separate migration.
+UI parity is made. Declarative Web reconciliation uses actual imperative widgets for all sixteen supported concrete controls. Desktop and Android share the native SDL widget implementation. Web and UIKit now share the retained portable implementation; the UIKit projection supports Element, Panel, Toolbar, Label, Button, Image, CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar, SpinBox, Separator, ComboBox and Select. This covers the Web widget set at the source API level; UIKit supports a basic CSS subset; advanced CSS, actual Xcode compilation and device validation remain pending. See [Projects](./Projects.md) for platform build details.
 
 ## CSS and resources
 

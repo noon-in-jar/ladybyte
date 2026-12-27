@@ -1,4 +1,5 @@
 #include <ladybyte/css.h>
+#include <ladybyte/css/detail/number.h>
 
 #include <algorithm>
 #include <charconv>
@@ -65,9 +66,7 @@ namespace ladybyte::css {
       if (text.starts_with('+')) {
         text.remove_prefix(1);
       }
-      auto end = text.data() + text.size();
-      auto [ptr, ec] = std::from_chars(text.data(), end, out);
-      return ec == std::errc{} && ptr == end;
+      return detail::number(text, out);
     };
     if (name == "cubic-bezier") {
       double a, b, c, d;

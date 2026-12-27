@@ -2,7 +2,9 @@
 
 Use [Context](Context.md) to style the tree and [Element](Element.md) to
 override individual widgets. Ladybyte uses the [CSS parser](../css/Stylesheet.md)
-and draws supported properties with its own renderer.
+and draws supported properties with its own renderer. SDL-specific
+details are below; see [UIKit CSS foundation](#uikit-css-foundation) for the
+iOS subset and [Web](../application/Web.md) for browser CSS.
 
 ```cpp
 ui::Context tree;
@@ -188,3 +190,110 @@ Only visible windows contribute deadlines to Application.
 See [external styles](ExternalStyles.md) for imports, attachment order,
 scoping, inherited text properties, PNG backgrounds, custom properties,
 font faces and development reload.
+
+
+## UIKit CSS foundation
+
+The iOS adapter uses the existing Ladybyte CSS AST parser, the same
+native basic value/selector model, and a UIKit projection. No second
+CSS language is introduced. Author inline CSS in imperative C++ with
+`setCss` or in LBX with `css`; classes and IDs use the existing setters.
+Manifest `[styles].global` sheets and LBX global/scoped sheets load
+from packaged public `app://`/`builtin://` resources, including relative
+`@import` within those resource namespaces. Imports are bounded, use
+canonical package URIs only and reject missing/cyclic resources.
+Layered global attachments deduplicate URI names and are reset when
+the portable root is replaced. The separate imperative
+`Context::setStyleSheet` API is SDL-only in this slice.
+
+Supported on UIKit:
+- Universal/type/class/ID selectors and `:root`, native specificity and
+  source order, nearest component scope boundary, inline overrides, and
+  inherited color/font family, size, weight and style.
+- Hex and supported named colors for foreground, background and editor
+  placeholder text; installed UIKit font names/system font, explicit
+  font size, normal/bold and normal/italic. Unknown font names fall
+  back to the system/default font with a warning.
+- Logical point-based px lengths for width, height, margin, padding
+  and panel gap. CSS dimensions describe the surface including uniform
+  borders and padding, overriding the corresponding Box limits subject
+  to host/panel constraints. Native compound controls retain their
+  internal UIKit sizing.
+- Uniform solid borders, uniform corner radius, `none`, `hidden`,
+  `currentColor` and the corresponding uniform shorthand/longhands.
+  UIKit paints a separate surface; explicit button background or
+  frame CSS replaces the native button chrome. Editor styling does not
+  replace its native text input model. Clearing CSS restores native
+  defaults for unspecified values.
+- `color` sets text/foreground independently of `background` or
+  `background-color`; it no longer replaces UIKit's general control tint.
+  Buttons use independent dynamic system foreground and neutral fill defaults.
+  Explicit `background-color: transparent` removes that fill, while removing
+  the declaration restores the default. Slider, progress and switch track
+  colors still use their documented foreground projection.
+- The root's authored background paints the full scene (including outside
+  the safe area). Child backgrounds do not inherit. Removing/hiding the
+  root or clearing its background restores the host's default appearance;
+  translucent backgrounds are painted only once, not on both layers.
+
+For example, the same LBX can use:
+
+```cpp
+<Panel css="background:#EDEBDD; padding:12px; gap:8px">
+  <Label css="color:#810100; font-size:20px; font-weight:bold">Now playing</Label>
+  <Button css="background:#630000; color:white; border:1px solid currentColor; border-radius:6px; padding:8px">Play</Button>
+</Panel>
+```
+
+For a visual iOS regression check, use a manifest global stylesheet with:
+
+```css
+:root { color: #000000; background-color: #EDEBDD; }
+#cotton { background-color: #EDEBDD; }
+#accent { color: white; background-color: #630000; }
+#transparent { background-color: transparent; }
+```
+
+A default button should retain its neutral system fill when only `color`
+is inherited; an explicit button fill must remain independent of text color.
+An `id="accent"` button should be maroon with white text, and an
+`id="transparent"` button should show the parent background. Toggle the
+styles off to check restoration, and inspect the scene edges and safe area.
+
+This is not full SDL or browser CSS parity. Mixed-side borders, dashed
+and dotted strokes, mixed corner radii, outlines, focus pseudo-classes,
+compound selectors, selector lists, media queries, transition/animation,
+overflow/layout extensions, `!important`, custom properties/`var()`,
+CSS background images, and bundled `@font-face` are not projected yet.
+Unsupported selectors/declarations are skipped with a deduplicated
+diagnostic in the UIKit log; malformed CSS and invalid values for
+supported properties throw (inline replacement validates first).
+The starter's background-image rules are therefore reported rather
+than breaking an otherwise usable page. Native SDL and Web retain
+their existing behavior. The C++ style/cascade and packaging tests run
+without an Apple device; actual UIKit rendering, focus, Dynamic Type
+and Xcode building still require verification.
+
+
+## AppKit CSS foundation
+
+The opt-in macOS AppKit backend shares the Apple style cascade, native value
+parser, global/scoped sheets and relative packaged imports with UIKit. It
+supports basic selectors, foreground and background colors, text font family,
+size/weight/style, dimensions, margin, padding, gap and uniform solid borders
+and corners. The scene background is separate from the root content's safe
+area and is painted once. No CSS rule is required for native styling.
+
+Use `color` to change text independently of a push-button's native material.
+An authored push-button background or frame replaces its system bezel with
+an authored surface; removing those declarations restores the native bezel.
+Sliders use the system track fill customization where the appearance supports
+it. NSProgressIndicator retains its native bar tint; CSS colors can style its
+surrounding surface, not replace the progress material. Checkbox, switch and
+radio glyphs remain standard native controls.
+
+On macOS 26+ SDK/OS combinations, normal toolbar buttons use `NSBezelStyleGlass`;
+ordinary controls let AppKit select their appearance. The current CSS subset
+cannot change the Liquid Glass material, add custom glass surfaces or perform
+responsive media-query layout. Unsupported CSS is diagnosed as in UIKit.
+See [macOS AppKit projects](../application/Projects.md#native-macos-appkit-applications-experimental).

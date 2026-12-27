@@ -1,41 +1,56 @@
 cmake_minimum_required(VERSION 4.0)
-project(LadybyteIOS LANGUAGES CXX OBJCXX)
+project(LadybyteIOS LANGUAGES C CXX OBJCXX)
 if(NOT IOS)
     message(FATAL_ERROR "Use ladybyte build --platform ios on macOS")
 endif()
 set(modules "${CMAKE_CURRENT_SOURCE_DIR}/..")
 include(GenerateExportHeader)
-add_library(ios-events STATIC "${modules}/core/src/events/event.cc")
+add_library(ios-files STATIC "${modules}/platform/src/backends/sdl3/file.cc" file_ios.mm)
+target_compile_features(ios-files PUBLIC cxx_std_23)
+set_target_properties(ios-files PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
+target_compile_options(ios-files PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+target_include_directories(ios-files PUBLIC "${modules}/platform/include" "${CMAKE_CURRENT_BINARY_DIR}"
+    "${modules}/core/include" PRIVATE "${modules}/platform/src/backends/sdl3")
+target_compile_definitions(ios-files PUBLIC LB_PLATFORM_STATIC)
+generate_export_header(ios-files EXPORT_MACRO_NAME LB_PLATFORM_API STATIC_DEFINE LB_PLATFORM_STATIC
+    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/platform/export.h")
+target_link_libraries(ios-files PUBLIC "-framework Foundation")
+add_library(ios-events STATIC
+    "${modules}/core/src/events/event.cc"
+    "${modules}/core/src/events/event_bus.cc"
+    "${modules}/core/src/events/event_connection.cc"
+    "${modules}/core/src/events/event_dispatcher.cc")
 target_compile_features(ios-events PUBLIC cxx_std_23)
 generate_export_header(ios-events EXPORT_MACRO_NAME LB_CORE_API
     EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/core/export.h")
 target_include_directories(ios-events PUBLIC "${modules}/core/include" "${CMAKE_CURRENT_BINARY_DIR}")
 
+# Cross-compile the existing dependency-free parser and animation values.
+# Never link the desktop SDK's binary libraries into the mobile target.
+function(ladybyte_ios_css)
+    set(BUILD_TESTING OFF)
+    set(BUILD_SHARED_LIBS OFF)
+    add_subdirectory("../css" "${CMAKE_CURRENT_BINARY_DIR}/css")
+endfunction()
+ladybyte_ios_css()
 string(REPLACE "-" "_" namespace "${app}")
+add_library(ladybyte-ios STATIC bridge.mm uikit_editor.mm uikit_numeric.mm uikit_dropdown.mm uikit_style.mm style_tree.cc "../ui/src/css_values.cc"
+    "${modules}/ui/portable/imperative.cc"
+    "${modules}/ui/portable/declarative.cc")
+add_library(ladybyte::ui ALIAS ladybyte-ios)
+target_compile_features(ladybyte-ios PUBLIC cxx_std_23)
+set_target_properties(ladybyte-ios PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
+target_compile_options(ladybyte-ios PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+target_compile_definitions(ladybyte-ios PUBLIC LB_UI_IOS)
+target_include_directories(ladybyte-ios PUBLIC "${modules}/ui/include" PRIVATE "${modules}/graphics/include")
+target_link_libraries(ladybyte-ios PUBLIC ios-events "-framework UIKit" "-framework Foundation"
+    PRIVATE ladybyte::css "-framework QuartzCore" "-framework CoreGraphics")
 add_executable(${app} MACOSX_BUNDLE main.mm)
 set_target_properties(${app} PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
     XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
-target_compile_definitions(${app} PRIVATE LB_PROJECT=project_${namespace} LB_UI_IOS)
+target_compile_definitions(${app} PRIVATE LB_PROJECT=project_${namespace})
 target_compile_options(${app} PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-target_link_libraries(${app} PRIVATE ios-events "-framework UIKit" "-framework Foundation")
-target_include_directories(${app} PRIVATE include "${modules}/web/include" "${modules}/ui/include")
-file(GLOB_RECURSE headers CONFIGURE_DEPENDS "${ui}/*.lbxh")
-foreach(input IN ITEMS "${entry}" ${headers})
-    file(RELATIVE_PATH relative "${root}" "${input}")
-    if(relative MATCHES "^[.][.]")
-        message(FATAL_ERROR "LBX files must be inside the project")
-    endif()
-    set(output "${CMAKE_CURRENT_BINARY_DIR}/lbx/${relative}")
-    if(input STREQUAL entry)
-        string(APPEND output ".cc")
-    endif()
-    add_custom_command(OUTPUT "${output}"
-        COMMAND "${compiler}" "${input}" --profile ladybyte --defer-conditional -o "${output}"
-        DEPENDS "${compiler}" "${input}" VERBATIM)
-    target_sources(${app} PRIVATE "${output}")
-endforeach()
-foreach(dir IN LISTS includes)
-    file(RELATIVE_PATH relative "${root}" "${dir}")
-    target_include_directories(${app} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/lbx/${relative}" "${dir}")
-endforeach()
+target_link_libraries(${app} PRIVATE ladybyte::ui ios-files)
+include("${modules}/ui/portable/AppleSources.cmake")
+ladybyte_apple_ui_sources(${app})

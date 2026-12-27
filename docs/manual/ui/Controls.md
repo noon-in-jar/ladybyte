@@ -20,30 +20,30 @@ auto connection = slider.events.subscribe<ui::ValueChanged>(
 ## Widget reference and platform availability
 
 Each widget page includes an imperative example and declarative syntax.
-Native means the native UI renderer; availability does not imply
-all target operating systems have been validated.
+Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. UIKit means the iOS adapter. AppKit is the opt-in macOS backend (`--backend appkit`). Availability describes implemented source, not verification on every OS; the Apple adapters still require platform testing.
 
-| Widget | Native | Web |
-| --- | --- | --- |
-| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes |
-| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes |
-| [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet |
-| [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes |
-| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes |
-| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes |
+| Widget | SDL native | Web | UIKit (iOS) | AppKit (macOS, experimental) |
+| --- | --- | --- | --- | --- |
+| [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes | Yes | Yes |
+| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes | Yes | Not yet |
+| [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet | Not yet | Not yet |
+| [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes | Yes | Yes |
+| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes | Yes | Separator only |
+| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes | Yes | Not yet |
 
 ## Layout, display and auxiliary widgets
 
-| Widget | Native | Web |
-| --- | --- | --- |
-| [Panel](Panel.md), [Toolbar](Toolbar.md) | Yes | Yes |
-| [Label](Label.md), [Button](Button.md) | Yes | Yes |
-| [Element](Element.md) | Yes | Imperative base only; no generic declarative factory |
-| [Image](Image.md) | Yes | Yes; shared URI, alt and fit |
-| [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet |
-| [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet |
-| [FocusScope](FocusManager.md), [Overlay](Overlay.md), [Portal](Portal.md) | Yes | Not yet |
-| [Popup](Popup.md), [Dialog](Dialog.md), [Tooltip and TooltipContent](Tooltip.md) | Yes | Not yet |
+| Widget | SDL native | Web | UIKit (iOS) | AppKit (macOS, experimental) |
+| --- | --- | --- | --- | --- |
+| [Panel](Panel.md) | Yes | Yes | Yes | Yes |
+| [Toolbar](Toolbar.md) | Yes | Yes | Yes | Yes |
+| [Label](Label.md), [Button](Button.md) | Yes | Yes | Yes | Yes |
+| [Element](Element.md) | Yes | Imperative base only; no generic declarative factory | Imperative base only | Imperative base only |
+| [Image](Image.md) | Yes | Yes; shared URI, alt and fit | Yes | Yes |
+| [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet | Not yet | Not yet |
+| [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet | Not yet | Not yet |
+| [FocusScope](FocusManager.md), [Overlay](Overlay.md), [Portal](Portal.md) | Yes | Not yet | Not yet | Not yet |
+| [Popup](Popup.md), [Dialog](Dialog.md), [Tooltip and TooltipContent](Tooltip.md) | Yes | Not yet | Not yet | Not yet |
 
 The native [navigation component library](NavigationComponents.md) is a
 separate example built from these widgets. See [Declarative UI](Declarative.md)
@@ -67,6 +67,8 @@ Imperative snippets assume `#include <ladybyte/ui.h>` and
   names are exclusive, including the default empty name. Set the group
   with `setGroup` before checking. Choosing one silently clears its peers.
   Only the newly selected button emits the change. A group can start empty.
+  UIKit uses native button and switch activation; hardware keyboard and
+  VoiceOver behavior still need device verification.
 - [ComboBox](api:ui::ComboBox) and [Select](api:ui::Select) are single-choice
   dropdowns. Both own their labels and expose the same API. Set them with
   `setItems({"Mic", "Line"})`. The initial `selectedIndex()` is -1.
@@ -79,7 +81,9 @@ Imperative snippets assume `#include <ladybyte/ui.h>` and
   select directly. The native popup shows up to eight rows above or below the
   control and needs room for at least one full row. It is painted within
   the context and owns no additional platform window. Web uses the browser's
-  real select popup. Neither backend pushes surrounding UI when it opens.
+  real select popup. UIKit uses an anchored, scrollable UITableView with at most eight visible
+  rows and native cell recycling. None of these backends pushes surrounding
+  UI when it opens.
 
 ## Palette and calendar
 

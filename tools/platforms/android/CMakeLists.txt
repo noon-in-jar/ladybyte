@@ -1,6 +1,8 @@
-cmake_minimum_required(VERSION 3.22)
-project(@NAME@ LANGUAGES CXX)
+cmake_minimum_required(VERSION 4.0)
+project(@NAME@Android LANGUAGES C CXX)
 if(NOT ANDROID)
-    message(FATAL_ERROR "Use Gradle externalNativeBuild with the Android NDK")
+    message(FATAL_ERROR "Use ladybyte configure --platform android to select the Android NDK")
 endif()
-message(FATAL_ERROR "Ladybyte needs an Android SDLActivity/JNI entry, target libraries and APK resource adapter for ${ANDROID_ABI} API ${CMAKE_SYSTEM_VERSION}")
+# The root project owns all UI code, widgets, resources and LBX sources.
+# The CLI configures it directly in an ABI-specific build directory.
+add_subdirectory("../.." "${CMAKE_CURRENT_BINARY_DIR}/application")

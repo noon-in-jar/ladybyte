@@ -207,6 +207,8 @@ namespace ladybyte::resources {
       std::map<std::string, Stream> embedded;
       /// Optional development providers, selected under the same package policies.
       std::map<std::string, std::shared_ptr<Mount>> loose;
+      /// Optional external archives supplied by a platform resource adapter.
+      std::map<std::string, Stream> external;
       /// Use the trusted lbpack development index if present beside build outputs.
       bool useLooseFiles(const std::filesystem::path& output);
   };

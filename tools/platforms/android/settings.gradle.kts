@@ -6,3 +6,10 @@ pluginManagement {
     }
 }
 rootProject.name = "@NAME@"
+
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}

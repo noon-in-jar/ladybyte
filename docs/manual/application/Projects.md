@@ -245,15 +245,153 @@ all targets is valid. Add a target before building again.
 
 | Target | Host and behavior |
 | --- | --- |
-| windows, mac, linux | Matching host, installed native SDK and Ninja. Shared SDL startup. No foreign desktop compilation. |
+| windows, linux | Matching host, installed native SDK and Ninja. Shared SDL startup. No foreign desktop compilation. |
+| mac | Matching host, installed SDK and Ninja. SDL is the default until AppKit reaches parity; opt in with `--backend appkit`. |
 | web | Any desktop host with native lbxc and Emscripten. Recompile portable Web sources for Wasm. No native libraries or native localization. |
-| android | Scaffold only. Gradle project, manifest and NDK CMake entry under platforms/android. Missing SDLActivity/JNI lifecycle, ABI-specific engine libraries and APK asset access. |
+| android | Shared native SDL UI. The CLI cross-compiles with NDK r30+ and packages a Gradle APK. Android API 28+, ARMv7, ARMv8 and x86-64. Device behavior still needs validation. |
 | ios | Native UIKit starter applications on macOS with Xcode. Simulator by default, unsigned device builds with `--device`. |
 
-Adding a target needs no target SDK. The Android scaffold uses Android SDK
-35 (ANDROID_HOME), an installed NDK, JDK 17 and Gradle with AGP 8.7.3.
-Gradle properties `-Pabi=arm64-v8a -PminApi=26` select its defaults.
-See [Android external native builds](https://developer.android.com/studio/projects/gradle-external-native-builds).
+Adding a target does not require the target SDK until configure/build.
+
+### Native Android applications
+
+Android uses the same native Ladybyte widgets, context, events, focus, CSS,
+Cairo drawing and LBX translation as the desktop targets. SDLActivity runs
+the generated application's `SDL_main`; Java is only the SDL Android host.
+The application does not need a separate UIKit/DOM-style Android widget API.
+
+Install the Ladybyte host SDK with LBX and lbpack (or build both native host
+tools separately). Android uses a distinct cross-compiled SDK source payload
+installed alongside the desktop archives, not the desktop archives themselves.
+
+Install:
+
+- Android SDK API 35, build-tools 35.0.0, and platform-tools for device deployment.
+- NDK r30 (or newer), CMake 4.0+, Ninja, Python 3.11+, JDK 17+ and Gradle 8.9.
+- Meson, pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
+  build-time generators. Initialize the host compiler environment first.
+
+Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) and, if needed, `ANDROID_NDK_HOME`.
+The CLI uses `LBX_HOST_COMPILER` and `LADYBYTE_HOST_LBPACK` if explicitly
+provided; otherwise it finds the host SDK tools or searches PATH.
+Set `LADYBYTE_LBX_SOURCE_DIR` when using a source-tree lbxc without installed
+LBX CMake helpers. On a source checkout set `LADYBYTE_SOURCE_DIR` to its root.
+
+```sh
+ladybyte create AndroidProbe
+cd AndroidProbe
+ladybyte add --platform android
+ladybyte check --platform android
+ladybyte run --platform android
+ladybyte package --platform android --config Release
+```
+
+All three ABIs are built by default: `armeabi-v7a`, `arm64-v8a`, and
+`x86_64`. To develop or test one ABI, pass `--abi arm64-v8a`; repeat
+`--abi` to select more than one. NDK CMake trees and compile commands are
+separate under `build/android/<config>/<abi>`. Gradle packages the staged
+native targets and the Java sources of the same SDL 3.2.0 checkout. The
+default minimum is Android API 28 (Android 9), because the text stack uses
+Android's built-in iconv. The compile and target SDK remain API 35.
+
+The initial build compiles the target Pango/Cairo, GLib, HarfBuzz, Fontconfig,
+FreeType and their transitive libraries from pinned, checksummed Meson wraps
+under `build/android/dependencies`, with separate prefixes per ABI.
+It also builds SDL, libuv and Zstandard from source; host tools are not
+cross-compiled. The Meson recipe requires a development machine with native
+C/C++ build tools and gperf for code generators, even though its libraries use
+the NDK. Override with `LADYBYTE_ANDROID_DEPS_ROOT` only if you have already
+source-built all selected ABI prefixes, containing PIC static libraries and
+`<abi>/lib/pkgconfig/pangocairo.pc` (Pango 1.56+), pangoft2, harfbuzz,
+fontconfig and freetype2 metadata. Do not mix host libraries or API levels.
+`LADYBYTE_ANDROID_SDL_SOURCE` may point to a local SDL release-3.2.0 source
+checkout. `LADYBYTE_ANDROID_JOBS` controls parallel text dependency builds.
+
+Resources use the same `app://` and `builtin://` APIs. Non-embedded archives
+are packaged under APK assets/resources and mounted as seekable streams, with
+no full extraction required. The native font map reads Android system fonts
+and supports the existing packaged-font registration. Loose-resource hot
+reload is disabled for APK builds.
+
+The CLI stages packaging from the SDK templates in its own build directory;
+project platform scaffolds are preserved but custom Gradle or manifest edits
+are not yet consumed by the CLI. For applications generated before Android support,
+update their root CMakeLists.txt to create a shared library for Android and
+select the native source SDK, and update the SDL entry point to include
+SDL_main.h on Android and call `assets::applicationResourceDirectory(bundle)`
+as in the current [project template](https://github.com/noon-in-jar/ladybyte/tree/main/tools/project).
+An existing project that uses the old desktop-only bootstrap must migrate
+those files before building for Android.
+
+Debug APKs are signed by Gradle; `run` installs on one connected device or
+emulator. Release APKs are unsigned and must be signed separately. APKs are
+under `build/android/<config>` or `dist/android/<config>` after package.
+Native localization, signed release distribution, multi-window desktop
+behavior, mobile safe-area and lifecycle/input edge cases, and Android
+accessibility traversal need further work. Cross-compilation and APK checks
+are not substitutes for device tests. Review the licenses and redistribution
+requirements of the statically linked dependency stack before distribution.
+
+Run `python3 tools/test_android.py` for the host-side ABI and packaging
+regression checks. With an installed host SDK and all build prerequisites,
+`python3 tools/test_android_build.py /path/to/ladybyte` builds an APK
+containing the same imperative and LBX test forms used by desktop.
+
+See [SDL Android hosting](https://wiki.libsdl.org/SDL3/README-android) and
+[Android CMake toolchains](https://developer.android.com/ndk/guides/cmake).
+
+### Native macOS AppKit applications (experimental)
+
+The new AppKit adapter shares the portable C++ widget models, declarative
+State and keyed LBX reconciliation with UIKit and Web. It does not link
+SDL, Pango or the desktop renderer. The existing macOS SDL backend remains
+the default until the AppKit slice reaches parity; games and custom-rendered
+applications can explicitly choose `--backend sdl`. The AppKit path uses a
+separate build directory and does not change existing desktop presets.
+
+Use a current macOS SDK (full Xcode or matching Command Line Tools) and
+CMake 4+, Ninja, Python 3.11+ and the updated installed SDK with host `lbxc`.
+The deployment target is macOS 13; Liquid Glass and refreshed native controls
+require a compatible newer OS and SDK. From an application with `mac` enabled:
+
+```sh
+ladybyte build --platform mac --backend appkit
+ladybyte check --platform mac --backend appkit
+ladybyte run --platform mac --backend appkit
+ladybyte clean --platform mac --backend appkit
+# Existing game/custom-rendering path:
+ladybyte run --platform mac --backend sdl
+```
+
+The AppKit builder creates an ad-hoc-signed `.app` bundle at
+`build/mac/Debug/appkit/<target>.app` (`Release` for `--config Release`) and
+packages public assets and styles under `Contents/Resources`. It compiles
+`mountApplication(Context&)` from the same project-local LBX entry and/or C++
+files under the UI root, like iOS. `check` checks the bundle and signature;
+`run` launches the native app and waits for it to close. SDK source installs
+include the AppKit adapter and shared Apple LBX source-generation helper.
+Direct root CMake presets still select the existing SDL backend; AppKit is
+selected through the CLI during this stage. AppKit packaging and native
+localization are not yet available through the CLI.
+
+Supported in this initial slice: Element (imperative base), Panel, Toolbar,
+Label, Button, Image, CheckBox, RadioButton, Switch, Slider, ProgressBar and
+Separator. Unsupported widgets fail explicitly, so use a core-control test
+app rather than a larger form containing text editors, SpinBox, or dropdowns.
+A generated sample is available via `tools/test_macos.py <path-to-ladybyte>
+--run` on a Mac. It exercises native buttons, determinate zero progress, sliders,
+toggles, keyed reordering, visibility and authored CSS. The native window
+is resizable; Auto Layout uses its actual safe area and control intrinsic
+sizes, not a fixed phone aspect ratio. Full responsive CSS media queries,
+shared viewport metrics, navigation, general scrolling, focus scopes and
+glass material CSS remain future stages. See [AppKit CSS](../ui/Styles.md#appkit-css-foundation).
+
+On macOS 26+ with the supporting SDK, buttons inside a Toolbar use the
+native glass bezel. Ordinary buttons, toggles, sliders and NSProgressIndicator
+retain the OS's standard control styles. The Toolbar is a local native stack,
+not yet a window NSToolbar. Do not expect every control (such as a progress
+indicator) to use glass when the system's design calls for a different style.
+No glass-like material is recreated in the SDL or CSS renderer.
 
 ### Native iOS starter applications
 
@@ -280,15 +418,126 @@ on PATH. The CLI uses Ninja with an iOS 15.0 deployment target.
 See [Apple scene management](https://developer.apple.com/documentation/uikit/uiscenedelegate)
 and [CMake Apple toolchains](https://cmake.org/cmake/help/latest/manual/cmake-toolchains.7.html).
 
-UIKit owns the window and calls the generated LBX `mountApplication`
-entry point. The backend uses vertical panels, labels, buttons and images.
-It mounts components once and refreshes text, visibility and enabled
-bindings after button actions. Public image URIs use the app bundle.
-The backend uses native styling. CSS, dynamic tree reconciliation,
-desktop C++ startup code, other widgets, localization, signed device
-deployment and IPA packaging are unsupported. The CLI's `check` builds
-the bundle. Run `python3 tools/test_ios.py "$HOME/SDKs/Ladybyte/bin/ladybyte"`
-with Python 3.11+ to verify both SDK targets and bundled resources.
+UIKit owns one scene and calls the application's `mountApplication(Context&)`
+entry point on the UI thread. The adapter now uses the same portable
+imperative widgets, typed events, reactive state and keyed LBX reconciliation
+as Web, rather than a separate one-shot description renderer. The native
+desktop and Android implementations share the same public UI contracts.
+
+The UIKit adapter implements Element, Panel, Toolbar, Label, Button, Image,
+CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar,
+SpinBox, Separator, ComboBox and Select,
+including programmatic child insertion/removal/reordering, panel direction
+and spacing, IDs, visibility, enabled ancestry, click events, image fitting,
+boolean bindings, sibling-local radio grouping, UTF-8 text bindings and
+validation, numeric ranges/events, single-choice selection and anchored
+popups, and public `app://`/`builtin://`
+resources. Toggle programmatic setters are silent; a native button or switch
+action routes through the shared CheckedChanged event. UIKit uses
+point-based Auto Layout and the safe area; native accessibility labels and identifiers are projected.
+UIKit now evaluates a basic CSS subset through the shared native parser
+and value model: manifest global sheets, relative bundled `@import`,
+LBX scoped sheets, simple selectors, inline colors, sizing, padding,
+margin, gap, typography and uniform solid borders/radii. The CLI packages
+raw public stylesheet bytes and the manifest's global URI list. See
+[UIKit CSS](../ui/Styles.md#uikit-css-foundation) for unsupported properties
+and warnings. SDL-only widgets not in the portable set remain unavailable.
+
+Both entry styles use the same Context and its lifetime. For imperative
+code, place a C++ source in the manifest's UI directory and define
+`mountApplication` in the generated project namespace; if there is no LBX
+translation unit, remove the `lbx.entry` field rather than provide a second
+entry point. For example, for an application named MyApp:
+
+```cpp
+#include <ladybyte/ui.h>
+
+namespace project_MyApp {
+  void mountApplication(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui;
+    auto& panel = context.createElement<Panel>(Orientation::Vertical, 12);
+    panel.setCss("background:#EDEBDD; padding:12px; gap:8px");
+    panel.createElement<Label>("Hello from Ladybyte").setCss("color:#810100; font-weight:bold");
+    panel.createElement<Image>().setSource("app://images/background.png");
+    auto& toolbar = panel.createElement<Toolbar>();
+    toolbar.createElement<Button>("Play");
+    toolbar.createElement<CheckBox>("Remember", true);
+    panel.createElement<Switch>("Power", true);
+    auto& input = panel.createElement<TextInput>();
+    input.setPlaceholder("Username");
+    input.setMaxLength(30);
+    auto& progress = panel.createElement<ProgressBar>();
+    progress.setRange(0, 100);
+    progress.setValue(0);
+    auto& output = panel.createElement<Select>(std::vector<std::string>{"Mono", "Stereo"});
+    output.setSelectedIndex(0);
+  }
+}
+```
+
+The same Context accepts LBX content in the generated `.lbx` entry:
+
+```cpp
+#include <ladybyte/ui/declarative.h>
+#include <ladybyte/ui.h>
+
+namespace project_MyApp {
+  void mountApplication(ladybyte::ui::Context& context) {
+    using namespace ladybyte::ui::declarative;
+    setContent(context, <Panel css="background:#EDEBDD; padding:12px; gap:8px">
+      <Label css="color:#810100;font-weight:bold">Hello from Ladybyte</Label>
+      <Image source="app://images/background.png" alt="Cover" />
+      <Toolbar><Button>Play</Button><CheckBox checked>Remember</CheckBox></Toolbar>
+      <Switch checked>Power</Switch>
+      <TextInput placeholder="Username" maxLength={30}/>
+      <ProgressBar value={0}/>
+      <Select items={std::vector<std::string>{"Mono", "Stereo"}} selectedIndex={0}/>
+    </Panel>);
+  }
+}
+```
+
+The shared stage uses one active imperative or declarative root; defer
+structural mutations until an event callback returns. Reactive updates flush
+after UIKit button, switch, editor, numeric or dropdown actions or explicit `Context::update()`. Host
+startup, rendering and app resources remain backend-specific. Advanced CSS,
+layout behavior, scrolling, additional UIKit controls, localization, signed
+device deployment and IPA packaging remain separate work.
+
+The CLI's `check` builds the bundle. Run `python3 tools/test_ios.py "$HOME/SDKs/Ladybyte/bin/ladybyte"`
+with Python 3.11+ on a Mac with Xcode to verify both SDK targets, the shared
+LBX and imperative entry points, and bundled resources. The portable lifecycle
+tests can run on Linux with CMake and a host lbxc:
+
+```sh
+cmake -S modules/ui/portable/tests -B build/portable-ui -DLBX_HOST_COMPILER=/path/to/lbxc
+cmake --build build/portable-ui
+ctest --test-dir build/portable-ui --output-on-failure
+python3 tools/test_ios_host.py
+```
+
+Those tests exercise the common C++ logic, including toolbar and toggle
+state, radio exclusivity, text validation/bindings, numeric projection,
+range edits, retained handles, selection state and 25,000-item picker
+geometry/projection, CSS cascade and value evaluation, and event guards,
+with a test projection, not UIKit.
+An actual Xcode build and simulator or device test is still required for this
+UIKit slice. For the editor smoke test, verify Return submission, a rejected
+validator/length edit preserving the old value and selection, paste and
+multiline LF normalization, an IME commit emitting exactly once, secure
+copy/cut, read-only selection, disabled focus, wrapping/scrolling, hardware
+Tab and Ctrl/Command+Return, and VoiceOver labels. For numeric controls,
+check step snapping, a distinct final slider commit, zero/minimum and
+maximum progress fills, SpinBox decimal rejection, clamp/relative steps,
+and horizontal/vertical separator layout. For dropdowns, verify opening
+above/below within the safe area, stable surrounding layout, scrolling
+a 25,000-item list with cell reuse, selection/keyboard/focus behavior,
+closing on outside tap, item replacement or ancestor disable/hide,
+rotation, safe areas and scene deactivation. For CSS, check UIKit layout
+and colors/fonts, the border box including padding, clearing/reapplying
+inline rules without losing focus, scoped boundaries, and bundled imports.
+UIKit runtime has not been
+verified by the portable tests.
 
 ### Builds and packages
 
@@ -391,10 +640,18 @@ hot_reload = true
 `project.name` is required. Use a reverse-DNS ID when supplied. Type defaults to application. For a library use `type = "library"`
 and omit `application.entry`. Game and plugin types are reserved for future
 work. The target defaults to the project name. Omit `lbx.entry` for native
-projects. One LBX translation unit and all LBXH headers under the UI root
-are registered automatically. Keep LBX sources and include roots under the
-CMake source directory. Use normal CMake target commands for other C++
-sources and external C++ headers. Resource paths must agree with the
+projects. The LBX translation unit (when present), all LBXH headers and
+C++ translation units (`.cpp`, `.cc`, `.cxx`) under `paths.ui` are registered
+automatically on desktop, Android and Web, just as on iOS. An explicitly
+registered UI source is not added a second time. New or removed UI files
+are detected on the next configure/build. Keep build artifacts outside
+this directory, and keep platform-specific/conditionally compiled sources
+outside the shared UI directory. Keep LBX sources and include roots under
+the CMake source directory. Use normal CMake target commands for other C++
+sources and external C++ headers. Use `.cpp` or `.cc` for C++ files that
+quote sibling `.lbxh` headers: LBX 0.1 mirrors these suffixes into the
+translated tree. `.cxx` files can include generated LBX headers via the
+configured include directories (`#include <...>`). Resource paths must agree with the
 [resource configuration](../resources/Resources.md), which owns all
 package settings. Empty optional packages emit no new archive.
 

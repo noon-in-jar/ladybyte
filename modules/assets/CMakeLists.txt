@@ -1,12 +1,13 @@
 include(../../cmake/FreetypeDependency.cmake)
 include(../../cmake/PangoDependency.cmake)
-add_library(ladybyte-assets STATIC src/assets.cc)
+add_library(ladybyte-assets STATIC src/assets.cc src/application_resources.cc)
 add_library(ladybyte::assets ALIAS ladybyte-assets)
 set_target_properties(ladybyte-assets PROPERTIES OUTPUT_NAME lb_assets POSITION_INDEPENDENT_CODE ON)
 target_include_directories(ladybyte-assets PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>")
 target_link_libraries(ladybyte-assets PUBLIC ladybyte::resources ladybyte::graphics ladybyte::ui
     ladybyte::css
     PRIVATE
+    $<BUILD_INTERFACE:SDL3::SDL3> $<INSTALL_INTERFACE:LadybyteDeps::sdl>
     $<BUILD_INTERFACE:Freetype::Freetype> $<INSTALL_INTERFACE:LadybyteDeps::freetype>
     $<BUILD_INTERFACE:ladybyte-pangocairo> $<INSTALL_INTERFACE:LadybyteDeps::pango>)
 if(BUILD_TESTING)

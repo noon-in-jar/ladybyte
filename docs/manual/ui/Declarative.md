@@ -2,8 +2,14 @@
 
 Include `<ladybyte/ui/declarative.h>` and link `ladybyte::ui`. The optional
 header describes a retained widget tree. Native uses the existing
-[Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web
-uses the supported DOM-backed widgets and the same reactive State API.
+[Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web,
+UIKit and AppKit share a portable retained widget implementation and the same
+reactive State API. UIKit implements Panel, Toolbar, Label, Button, Image,
+CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar,
+SpinBox, Separator, ComboBox and Select. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); device
+validation remains pending. The initial opt-in macOS AppKit backend supports the core
+widgets listed in [Controls](Controls.md), uses real Apple controls and the
+same reactive state, and fails clearly for widgets it has not implemented.
 Work on the UI thread. A component needs no window or renderer.
 
 ```cpp
@@ -17,16 +23,20 @@ void show(ui::Context& context) {
 }
 ```
 
-The native mount entry point above takes a context. For Web, use
-`setContent(description)` or `mount<Component>()` without a context.
-See [Web](../application/Web.md) for the subset of shared props and
-widgets. The ownership, references and focus sections below describe
-native behavior unless otherwise stated.
+The context-bound mount, `setContent(context, description)`,
+`mount<Component>(context, ...)` and `unmount(context)` are supported
+by SDL native, Web, UIKit and AppKit. Web also retains its context-free overloads.
+The portable implementation has one active root; destroying its owning
+Context unmounts it. See [Web](../application/Web.md) and
+[iOS applications](../application/Projects.md) for supported widgets;
+the example above uses shared widgets. References,
+custom native setters, focus and native CSS sections below describe
+the SDL backend unless otherwise stated.
 
 ## Building descriptions
 
 See the [form control index](Controls.md) for every native control and its
-Web availability. Pages include imperative usage, declarative C++ and LBX.
+Web and UIKit availability. Pages include imperative usage, declarative C++ and LBX.
 
 A [Description](api:ui::declarative::Description) is a move-only recipe.
 Factories return a typed [Builder](api:ui::declarative::Builder). Chain

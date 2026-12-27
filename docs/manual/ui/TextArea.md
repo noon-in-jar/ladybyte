@@ -18,14 +18,29 @@ In LBX, use a shared string state.
 <TextArea bind:value={notes} placeholder="Notes" wrap acceptTab />
 ```
 
-Available in native and Web. Browser multiline text normalizes line
-endings to LF and does not support password masking. The following
-native editing details describe Ladybyte's own editor; browser selection,
-undo and line navigation follow its HTML textarea.
+Available in SDL native, Web and UIKit. Portable multiline text normalizes
+line endings to LF and does not support password masking. The following
+native editing details describe Ladybyte's own editor; browser and UIKit
+selection, undo and navigation follow the platform editor.
 
-Wrapping defaults off. Tab navigates unless acceptTab is set. Shift+Tab
+On SDL native, wrapping defaults off. Tab navigates unless acceptTab is set. Shift+Tab
 retains backwards traversal. Enter inserts a line break unless acceptEnter
 is false. Ctrl+Enter submits. Home and End use the visual line and the
 command modifier moves to document boundaries. Selection can span lines.
 Undo keeps up to 100 complete edits. Full-buffer layout and snapshot
 history are intended for form fields and modest documents.
+
+
+## UIKit
+
+The iOS adapter uses UITextView with a placeholder label, native
+scrolling, the same committed UTF-8 validation as TextInput, and a
+default minimum preferred area. The wrap option sets the native text
+container width. Return submits when acceptEnter is false; otherwise
+it inserts a newline. With a hardware keyboard, acceptTab requests
+insertion of Tab, and Ctrl/Command+Return requests submission.
+Read-only mode uses native selectable, noneditable text. UIKit supports [basic CSS](Styles.md#uikit-css-foundation) but does not
+provide the SDL focus manager, and does not expose
+portable undo history or selection direction. Keyboard avoidance,
+hardware shortcuts, IME, no-wrap scrolling and accessibility must
+be tested on a real iOS device or simulator.

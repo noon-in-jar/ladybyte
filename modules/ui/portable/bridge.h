@@ -2,15 +2,21 @@
 #include <ladybyte/ui/contract.h>
 #include <functional>
 
-namespace ladybyte::ui { class Element; class Panel; class Slider; }
+namespace ladybyte::ui { class Element; class Panel; class Slider; class Context; }
 
-namespace ladybyte::ui::web_detail {
+namespace ladybyte::ui::portable_detail {
   // Both imperative and declarative backend adapters use this one bridge and
-  // handle allocator. DOM handles are never reused during a module's lifetime.
+  // handle allocator. Backend handles are never reused during a module's lifetime.
   void apply(int id, const char* operation, const std::string& data = {}, double number = 0);
   int createWidget(Type);
   void removeWidget(int) noexcept;
+  // Only the platform adapter implements native projection and input queries.
+  bool interactive(int id);
   bool hasDeclarativeRoot();
+  void clearDeclarativeContext(Context*) noexcept;
+  void updateContext(Context*);
+  void clear();
+  void handleEvent(int id, int event, double value);
   bool hasImperativeRoot();
   void clearImperativeRoot();
   void dispatchWidgetEvent(int id, int event, double value);
@@ -19,6 +25,6 @@ namespace ladybyte::ui::web_detail {
   void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
   bool hasImage(const std::string&);
   bool selectOpen(int id);
-  std::string readDomText(int);
+  std::string readText(int);
   std::size_t countGraphemes(std::string_view);
 }

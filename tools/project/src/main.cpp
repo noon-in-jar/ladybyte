@@ -13,7 +13,9 @@ int main() {
 #include <ladybyte/assets.h>
 #include <ladybyte/project.h>
 
-#include <SDL3/SDL_filesystem.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>
+#endif
 
 #include <iostream>
 
@@ -24,20 +26,17 @@ int main(int argc, char** argv) try {
   resources::ResourceManager manager;
   application::Application app;
   assets::registerLoaders(manager);
-  auto base = SDL_GetBasePath();
-  if (!base) {
-    throw std::runtime_error(SDL_GetError());
-  }
-  auto directory = std::filesystem::path(base) / "resources";
   auto bundle = resources::embeddedResources();
+  auto directory = assets::applicationResourceDirectory(bundle);
   bool loose = project::loose && bundle.useLooseFiles(directory);
-  auto pref = SDL_GetPrefPath("Ladybyte", project::name);
-  if (!pref) {
-    throw std::runtime_error(SDL_GetError());
+  auto cache = platform::files::cacheDirectory(project::id);
+  if (!cache) {
+    throw std::runtime_error(cache.error().message);
   }
-  std::filesystem::path cache(pref);
-  SDL_free(pref);
-  manager.extractionRoot("cache://", cache / "cache");
+  if (auto result = cache->createDirectories(); !result) {
+    throw std::runtime_error(result.error().message);
+  }
+  manager.extractionRoot("cache://", cache->path());
   manager.initialize(std::move(bundle), directory);
   auto window = app.createWindow();
   if (!window) {

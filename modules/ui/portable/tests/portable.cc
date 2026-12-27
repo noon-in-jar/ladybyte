@@ -1,0 +1,926 @@
+#include <ladybyte/ui.h>
+#include <ladybyte/ui/declarative.h>
+
+#include "../bridge.h"
+#include "basic_form.h"
+#include "toggle_form.h"
+#include "text_form.h"
+#include "range_form.h"
+#include "selection_form.h"
+#include "../../../ios/picker_projection.h"
+#include "../../../ios/style_tree.h"
+#include "../../../ios/numeric_projection.h"
+#include "../../../macos/projection.h"
+
+#include <algorithm>
+#include <iostream>
+#include <map>
+#include <stdexcept>
+#include <vector>
+
+using namespace ladybyte::ui;
+
+namespace {
+  struct View {
+      Type type;
+      std::map<std::string,std::string> strings;
+      std::map<std::string,double> numbers;
+      int parent{}, index{};
+      bool visible = true, enabled = true;
+      std::string editorText, committed;
+      bool composing{};
+      ladybyte::ui::ios_detail::PickerProjection picker;
+      bool popup{};
+      int optionCommits{};
+  };
+  std::map<int,View> views;
+  int serial = 0;
+  std::string error;
+
+  void assertView(bool result, const char* expression, int line) {
+    if (!result) throw std::runtime_error(std::string(expression) + " at " + std::to_string(line));
+  }
+#define CHECK(x) assertView(bool(x), #x, __LINE__)
+
+  int named(std::string_view value) {
+    for (const auto& [id, v] : views) {
+      auto found = v.strings.find("id");
+      if (found != v.strings.end() && found->second == value) return id;
+    }
+    throw std::runtime_error("Widget missing: " + std::string(value));
+  }
+
+  template<class F>
+  bool throws(F&& operation) {
+    try { operation(); return false; }
+    catch (const std::exception&) { return true; }
+  }
+}
+
+namespace ladybyte::ui::portable_detail {
+  int createWidget(Type type) {
+    // Match the supported UIKit projection; other portable widgets fail clearly.
+#ifdef LB_UI_APPKIT
+    if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
+#else
+    if (type != Type::Element && type != Type::Panel && type != Type::Label
+        && type != Type::Button && type != Type::Image && type != Type::Toolbar
+        && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
+        && type != Type::TextInput && type != Type::TextArea
+        && type != Type::Slider && type != Type::ProgressBar && type != Type::SpinBox && type != Type::Separator
+        && type != Type::ComboBox && type != Type::Select)
+      throw std::invalid_argument("Unsupported test UIKit widget");
+#endif
+    const int id = ++serial;
+    views.emplace(id, View{type});
+    return id;
+  }
+
+  void removeWidget(int id) noexcept { views.erase(id); }
+
+  void apply(int id, const char* name, const std::string& data, double number) {
+    std::string_view op(name);
+    if (!id) {
+      if (op == "reset") { views.clear(); error.clear(); }
+      else if (op == "error") { views.clear(); error = data; }
+      return;
+    }
+    auto& view = views.at(id);
+    if (op == "place") {
+      const auto parent = std::stoi(data);
+      if (parent) CHECK(views.at(parent).type == Type::Panel || views.at(parent).type == Type::Toolbar);
+      view.parent = parent;
+      view.index = int(number);
+    } else if (op == "checked") {
+      CHECK(view.type == Type::CheckBox || view.type == Type::RadioButton || view.type == Type::Switch);
+      CHECK(number == 0 || number == 1);
+      view.numbers[name] = number;
+    } else if (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue" || op == "cancelComposition") {
+      CHECK(view.type == Type::TextInput || view.type == Type::TextArea);
+      if (op == "syncTextValue" && view.composing) return;
+      view.committed = view.editorText = data;
+      if (op != "syncTextValue") view.composing = false;
+      view.strings[name] = data;
+    } else if (op == "optionsBegin") view.picker.begin();
+    else if (op == "option") view.picker.append(data);
+    else if (op == "optionsCommit") {
+      view.popup = false;
+      view.picker.commit(static_cast<int>(number));
+      ++view.optionCommits;
+    } else if (op == "selectedIndex") view.picker.select(static_cast<int>(number));
+    else if (op == "visible" || op == "enabled") {
+      if (op == "visible") view.visible = bool(number);
+      else view.enabled = bool(number);
+      for (auto& [handle, projected] : views)
+        if (!interactive(handle)) projected.popup = false;
+    }
+    else { view.strings[name] = data; view.numbers[name] = number; }
+  }
+
+  bool interactive(int id) {
+    while (id) {
+      auto v = views.find(id);
+      if (v == views.end() || !v->second.enabled || !v->second.visible) return false;
+      id = v->second.parent;
+    }
+    return true;
+  }
+  bool hasImage(const std::string& uri) { return uri == "app://images/cover.png"; }
+  bool selectOpen(int id) { return views.at(id).popup; }
+  std::string readText(int id) { return views.at(id).editorText; }
+  // This projection only exercises ASCII validation. Real Unicode grapheme
+  // segmentation is performed by UIKit or the browser, not this test double.
+  std::size_t countGraphemes(std::string_view value) {
+    if (value.contains('\0')) throw std::invalid_argument("Invalid text");
+    return value.size();
+  }
+}
+
+namespace {
+  void imperative() {
+    std::weak_ptr<void> life;
+    {
+      Context context;
+      auto& root = context.createElement<Panel>(Orientation::Horizontal, 12);
+      root.setId("root");
+      auto& label = root.createElement<Label>("Ready");
+      label.setId("label");
+      auto& button = root.createElement<Button>("Go");
+      button.setId("go");
+      auto& image = root.createElement<Image>();
+      image.setId("image");
+      image.setSource("app://images/cover.png");
+      image.setAlt("Art");
+      image.setFit(ImageFit::Cover);
+      life = button.lifetime();
+      const int rid = named("root"), bid = named("go"), iid = named("image");
+      CHECK(views.at(rid).numbers.at("spacing") == 12);
+      CHECK(views.at(rid).numbers.at("orientation") == int(Orientation::Horizontal));
+      CHECK(views.at(iid).strings.at("source") == "app://images/cover.png");
+      CHECK(views.at(iid).strings.at("alt") == "Art");
+      CHECK(views.at(iid).numbers.at("imageFit") == int(ImageFit::Cover));
+      int clicks = 0;
+      bool guarded = false;
+      auto connection = button.clicked.subscribe<Clicked>([&](const Clicked&) {
+        label.setText(std::to_string(++clicks));
+        guarded = throws([&] { root.remove(button); });
+      });
+      portable_detail::handleEvent(bid, 0, 0);
+      CHECK(clicks == 1 && guarded);
+      CHECK(views.at(named("label")).strings.at("text") == "1");
+      root.setEnabled(false);
+      portable_detail::handleEvent(bid, 0, 0);
+      CHECK(clicks == 1);
+      root.setEnabled(true);
+      root.moveChild(button, 0);
+      CHECK(named("go") == bid && views.at(bid).index == 0);
+      Context other;
+      CHECK(throws([&] { other.createElement<Panel>(); }));
+      CHECK(throws([&] { declarative::setContent(other, declarative::Label("No")); }));
+      root.remove(button);
+      CHECK(!views.contains(bid) && life.expired());
+    }
+    CHECK(views.empty());
+  }
+
+  void declarativeRoot() {
+    const auto oldSerial = serial;
+    {
+      Context context, other;
+      BasicForm form;
+      declarative::mount<BasicForm>(context, form);
+      const int first = named("basic_row1"), second = named("basic_row2");
+      CHECK(first > oldSerial);
+      CHECK(throws([&] { declarative::setContent(other, declarative::Label("No")); }));
+      CHECK(throws([&] { context.createElement<Panel>(); }));
+      portable_detail::handleEvent(first, 0, 0);
+      context.update();
+      CHECK(views.at(named("basic_count")).strings.at("text") == "1");
+      form.reverse.set(true);
+      context.update();
+      CHECK(named("basic_row1") == first && named("basic_row2") == second);
+      CHECK(views.at(second).index == 0 && views.at(first).index == 1);
+      form.mode.set(2);
+      context.update();
+      portable_detail::handleEvent(first, 0, 0);
+      context.update();
+      CHECK(views.at(named("basic_count")).strings.at("text") == "3");
+      form.enabled.set(false);
+      context.update();
+      portable_detail::handleEvent(first, 0, 0);
+      context.update();
+      CHECK(views.at(named("basic_count")).strings.at("text") == "3");
+      form.includeFirst.set(false);
+      context.update();
+      CHECK(!views.contains(first) && views.contains(second));
+      declarative::unmount(other);
+      CHECK(!views.empty());
+      declarative::unmount(context);
+      CHECK(views.empty());
+      declarative::mount<BasicForm>(context, form);
+      context.setRoot({});
+      CHECK(views.empty());
+      context.createElement<Label>("Imperative again");
+    }
+    CHECK(views.empty());
+  }
+
+  bool checked(int id) { return views.at(id).numbers.at("checked") != 0; }
+
+  void imperativeToggles() {
+    Context context;
+    auto& toolbar = context.createElement<Toolbar>();
+    toolbar.setId("toolbar");
+    auto& check = toolbar.createElement<CheckBox>("Remember", false);
+    check.setId("check");
+    auto& power = toolbar.createElement<Switch>("Power", true);
+    power.setId("power");
+    auto& first = toolbar.createElement<RadioButton>("First", true);
+    first.setId("first");
+    auto& second = toolbar.createElement<RadioButton>("Second", false);
+    second.setId("second");
+    auto& subgroup = toolbar.createElement<Panel>();
+    auto& independent = subgroup.createElement<RadioButton>("Independent", true);
+    independent.setId("independent");
+    const int tid = named("toolbar"), cid = named("check"), pid = named("power");
+    const int fid = named("first"), sid = named("second"), iid = named("independent");
+    CHECK(views.at(tid).type == Type::Toolbar);
+    CHECK(views.at(tid).numbers.at("orientation") == int(Orientation::Horizontal));
+    CHECK(views.at(tid).numbers.at("spacing") == toolbarSpacing);
+    CHECK(views.at(cid).parent == tid && views.at(pid).parent == tid);
+    CHECK(!checked(cid) && checked(pid) && checked(fid) && !checked(sid) && checked(iid));
+
+    int checkEvents = 0, powerEvents = 0, radioEvents = 0, peerEvents = 0;
+    auto cc = check.events.subscribe<CheckedChanged>([&](const auto& e) {
+      CHECK(e.checked == check.checked()); ++checkEvents;
+    });
+    auto pc = power.events.subscribe<CheckedChanged>([&](const auto& e) {
+      CHECK(e.checked == power.checked()); ++powerEvents;
+    });
+    auto sc = second.events.subscribe<CheckedChanged>([&](const auto& e) {
+      CHECK(e.checked); ++radioEvents;
+    });
+    auto fc = first.events.subscribe<CheckedChanged>([&](const auto&) { ++peerEvents; });
+    check.setChecked(true);
+    power.setChecked(false);
+    CHECK(checked(cid) && !checked(pid) && checkEvents == 0 && powerEvents == 0);
+    portable_detail::handleEvent(cid, 0, 0);
+    portable_detail::handleEvent(pid, 0, 0);
+    CHECK(!checked(cid) && checked(pid) && checkEvents == 1 && powerEvents == 1);
+    portable_detail::handleEvent(sid, 0, 0);
+    CHECK(!checked(fid) && checked(sid) && checked(iid));
+    CHECK(radioEvents == 1 && peerEvents == 0);
+    portable_detail::handleEvent(sid, 0, 0);
+    CHECK(radioEvents == 1);
+    toolbar.setEnabled(false);
+    portable_detail::handleEvent(cid, 0, 0);
+    portable_detail::handleEvent(pid, 0, 0);
+    CHECK(checkEvents == 1 && powerEvents == 1);
+    toolbar.setEnabled(true);
+    power.setVisible(false);
+    portable_detail::handleEvent(pid, 0, 0);
+    CHECK(powerEvents == 1);
+    power.setVisible(true);
+    toolbar.moveChild(second, 0);
+    CHECK(named("second") == sid && views.at(sid).index == 0 && checked(sid));
+    first.setGroup("other");
+    first.setChecked(true);
+    CHECK(checked(fid) && checked(sid));
+    first.setGroup("");
+    CHECK(checked(fid) && !checked(sid) && checked(iid));
+    auto moved = toolbar.remove(first);
+    subgroup.add(std::move(moved));
+    CHECK(first.checked() && !independent.checked() && !checked(iid));
+    CHECK(peerEvents == 0 && radioEvents == 1);
+    portable_detail::handleEvent(fid, 0, 0); // stale projection after transfer
+    CHECK(peerEvents == 0);
+  }
+
+  void declarativeToggles() {
+    Context context;
+    ToggleForm form;
+    using namespace ladybyte::ui::declarative;
+    setContent(context, declarative::Toolbar(Component<ToggleForm>(form)).id("toggle_toolbar"));
+    const int bar = named("toggle_toolbar"), root = named("toggle_root");
+    CHECK(views.at(bar).type == Type::Toolbar && views.at(root).parent == bar);
+    const int check = named("toggle_check"), power = named("toggle_power");
+    const int first = named("toggle_radio1"), second = named("toggle_radio2"), other = named("other_radio");
+    CHECK(!checked(check) && checked(power) && checked(first) && !checked(second) && checked(other));
+    auto activate = [&](int id) { portable_detail::handleEvent(id, 0, 0); context.update(); };
+    activate(check);
+    CHECK(form.check.get() && checked(check) && form.changes.get() == 1);
+    form.check.set(false);
+    context.update();
+    CHECK(!checked(check) && form.changes.get() == 1);
+    form.enabled.set(false);
+    context.update();
+    activate(check);
+    CHECK(!checked(check) && form.changes.get() == 1);
+    activate(power);
+    CHECK(!form.power.get() && !checked(power) && form.changes.get() == 2);
+    activate(second);
+    CHECK(form.selected.get() == 2 && !checked(first) && checked(second) && checked(other));
+    CHECK(form.radioChanges.get() == 1);
+    activate(second);
+    CHECK(form.radioChanges.get() == 1);
+    form.reverse.set(true);
+    context.update();
+    CHECK(named("toggle_radio1") == first && named("toggle_radio2") == second);
+    CHECK(views.at(second).index == 0 && checked(second));
+    form.includeFirst.set(false);
+    context.update();
+    CHECK(!views.contains(first) && checked(second) && checked(other));
+    activate(first);
+    CHECK(form.radioChanges.get() == 1);
+  }
+
+  void imperativeText() {
+    Context context;
+    auto& root = context.createElement<Panel>();
+    auto& field = root.createElement<TextInput>();
+    field.setId("field");
+    field.setPlaceholder("Username");
+    field.setValue("A\r\nB");
+    field.setMaxLength(3);
+    field.setValidator([](std::string_view value) { return !value.contains('!'); });
+    const auto id = named("field");
+    CHECK(field.value() == "AB" && views.at(id).committed == "AB");
+    CHECK(views.at(id).strings.at("placeholder") == "Username");
+    int changes = 0, submits = 0;
+    auto changed = field.events.subscribe<TextChanged>([&](const auto& event) {
+      CHECK(event.value == field.value()); ++changes;
+    });
+    auto submitted = field.events.subscribe<Submitted>([&](const auto& event) {
+      CHECK(event.value == field.value()); ++submits;
+    });
+    auto edit = [&](std::string value) {
+      views.at(id).editorText = std::move(value);
+      portable_detail::handleEvent(id, 4, 0);
+    };
+    edit("ABC");
+    CHECK(field.value() == "ABC" && views.at(id).committed == "ABC" && changes == 1);
+    edit("ABCD");
+    CHECK(views.at(id).editorText == "ABC" && changes == 1);
+    edit("A!");
+    CHECK(views.at(id).editorText == "ABC" && changes == 1);
+    edit(std::string("A\0B", 3));
+    CHECK(views.at(id).editorText == "ABC" && changes == 1);
+    field.setValue("programmatic");
+    CHECK(field.value() == "programmatic" && changes == 1);
+    field.select(1, 200);
+    CHECK(views.at(id).strings.at("selection") == "1");
+    CHECK(views.at(id).numbers.at("selection") == field.value().size());
+    field.setPassword(true);
+    CHECK(views.at(id).numbers.at("password") == 1);
+    // Retained layout reconfiguration must not overwrite marked IME text.
+    views.at(id).composing = true;
+    views.at(id).editorText = "preedit";
+    field.setBox(Box{});
+    CHECK(views.at(id).editorText == "preedit" && changes == 1);
+    field.setReadOnly(true);
+    CHECK(views.at(id).editorText == "programmatic" && !views.at(id).composing);
+    edit("ok");
+    CHECK(field.value() == "programmatic" && views.at(id).editorText == "programmatic" && changes == 1);
+    field.setReadOnly(false);
+    portable_detail::handleEvent(id, 5, 0);
+    CHECK(submits == 1);
+    root.setEnabled(false);
+    portable_detail::handleEvent(id, 5, 0);
+    CHECK(submits == 1);
+    root.setEnabled(true);
+    auto& area = root.createElement<TextArea>();
+    area.setId("area");
+    area.setWrap(true);
+    area.setAcceptEnter(false);
+    area.setAcceptTab(true);
+    area.setValue("Line\r\nNext\rLast");
+    const auto aid = named("area");
+    CHECK(area.value() == "Line\nNext\nLast");
+    CHECK(views.at(aid).numbers.at("wrap") == 1 && views.at(aid).numbers.at("acceptTab") == 1
+      && views.at(aid).numbers.at("acceptEnter") == 0);
+    CHECK(throws([&] { area.setPassword(true); }));
+    views.at(aid).editorText = "New\r\nLine";
+    portable_detail::handleEvent(aid, 4, 0);
+    CHECK(area.value() == "New\nLine" && views.at(aid).committed == "New\nLine");
+  }
+
+  void declarativeText() {
+    Context context;
+    TextForm form;
+    declarative::mount<TextForm>(context, form);
+    const int field = named("username"), notes = named("notes");
+    CHECK(views.at(field).editorText.empty());
+    CHECK(views.at(notes).editorText == "Line" && views.at(notes).numbers.at("wrap") == 1);
+    auto edit = [&](int id, std::string value) {
+      views.at(id).editorText = std::move(value);
+      portable_detail::handleEvent(id, 4, 0);
+      context.update();
+    };
+    edit(field, "Ada");
+    CHECK(form.username.get() == "Ada" && form.edits.get() == 1);
+    CHECK(views.at(named("value")).strings.at("text") == "Ada");
+    edit(field, "Ada!");
+    CHECK(form.username.get() == "Ada" && form.edits.get() == 1 && views.at(field).editorText == "Ada");
+    form.username.set("Jo");
+    context.update();
+    CHECK(named("username") == field && views.at(field).editorText == "Jo" && form.edits.get() == 1);
+    form.readOnly.set(true);
+    context.update();
+    edit(field, "No");
+    CHECK(form.username.get() == "Jo" && views.at(field).editorText == "Jo" && form.edits.get() == 1);
+    form.readOnly.set(false);
+    context.update();
+    edit(notes, "Line\nTwo");
+    CHECK(form.notes.get() == "Line\nTwo");
+    portable_detail::handleEvent(field, 5, 0);
+    context.update();
+    CHECK(form.submissions.get() == 1);
+    form.includeField.set(false);
+    context.update();
+    CHECK(!views.contains(field));
+    portable_detail::handleEvent(field, 5, 0);
+    CHECK(form.submissions.get() == 1);
+  }
+
+  void numericProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    const Range range{-10,90,5};
+    CHECK(fraction(range, -10) == 0 && fraction(range, 90) == 1 && fraction(range, 40) == 0.5);
+    CHECK(fraction(range, -100) == 0 && fraction(range, 200) == 1);
+    CHECK(sliderValue(range, 0) == -10 && sliderValue(range, 1) == 90);
+    CHECK(sliderValue(range, 0.274) == 15 && sliderValue(range, 0.276) == 20);
+    CHECK(sliderValue(Range{0,10,3}, 1) == 9);
+    CHECK(sliderValue(Range{0,0.3,0.1}, 1) == 0.3);
+    CHECK(sliderValue(Range{0,1,2}, 1) == 0);
+    CHECK(sliderValue(Range{-1e200,1e200,5e199}, 0.75) == 5e199);
+    CHECK(!sliderValue(Range{1,1,1}, 0.5) && !sliderValue(range, std::numeric_limits<double>::quiet_NaN()));
+    CHECK(!sliderValue(Range{0,1,std::numeric_limits<double>::denorm_min()}, 0.5));
+    SliderGesture drag;
+    const auto first = drag.event(range, -10, 0.25f, false);
+    CHECK(first && first->code == 1 && first->value == 15);
+    CHECK(!drag.event(range, 15, 0.26f, false));
+    const auto moved = drag.event(range, 15, 0.5f, false);
+    CHECK(moved && moved->code == 1 && moved->value == 40);
+    const auto commit = drag.event(range, 40, 0.5f, true);
+    CHECK(commit && commit->code == 3 && commit->value == 40);
+    CHECK(!drag.event(range, 40, 0.5f, true));
+    const auto discrete = drag.event(range, 40, 0.75f, true);
+    CHECK(discrete && discrete->code == 2 && discrete->value == 65);
+    const auto pending = drag.event(range, 65, 0.9f, false);
+    CHECK(pending && pending->code == 1);
+    drag.reset();
+    CHECK(!drag.event(range, pending->value, 0.9f, true));
+    CHECK(parseDecimal("3.3") == 3.3 && parseDecimal("-.5") == -0.5);
+    CHECK(parseDecimal("1.") == 1.0 && parseDecimal("-0.0") == 0.0);
+    for (auto invalid : {"", "-", ".", "-.", "3e2", "+2", " 1", "1 ", "2,5", "1..2", "nan", "inf"})
+      CHECK(!parseDecimal(invalid));
+    CHECK(!parseDecimal(std::string(400, '9')));
+    CHECK(!parseDecimal("0." + std::string(400, '0') + "1"));
+    CHECK(displayNumber(3.3) == "3.3");
+  }
+
+  void imperativeRanges() {
+    Context context;
+    auto& toolbar = context.createElement<Toolbar>();
+    auto& slider = toolbar.createElement<Slider>();
+    slider.setId("slider");
+    slider.setRange(-10,90,5);
+    auto& progress = toolbar.createElement<ProgressBar>();
+    progress.setId("progress");
+    progress.setRange(slider.range());
+    auto& spin = toolbar.createElement<SpinBox>();
+    spin.setId("spin");
+    spin.setRange(-10,10,0.5);
+    auto& sep = toolbar.createElement<Separator>(Orientation::Vertical);
+    sep.setId("separator");
+    const auto sid = named("slider"), pid = named("progress"), spid = named("spin"), sepId = named("separator");
+    CHECK(views.at(sid).numbers.at("min") == -10 && views.at(sid).numbers.at("max") == 90);
+    CHECK(views.at(pid).numbers.at("max") == 100);
+    progress.setValue(-10);
+    CHECK(views.at(pid).numbers.at("value") == 0);
+    CHECK(views.at(sepId).numbers.at("separatorAxis") == int(Orientation::Vertical));
+    sep.setOrientation(Orientation::Horizontal);
+    CHECK(views.at(sepId).numbers.at("separatorAxis") == int(Orientation::Horizontal));
+    int sliderEvents = 0, spinEvents = 0;
+    auto change = slider.events.subscribe<ValueChanged>([&](const auto& e) {
+      ++sliderEvents;
+      progress.setValue(e.value);
+    });
+    auto spinChange = spin.events.subscribe<ValueChanged>([&](const auto&) { ++spinEvents; });
+    slider.setValue(92);
+    CHECK(slider.value() == 90 && sliderEvents == 0);
+    CHECK(throws([&] { slider.setRange(2,2); }));
+    portable_detail::handleEvent(sid, 1, 25);
+    portable_detail::handleEvent(sid, 3, 25);
+    CHECK(slider.value() == 25 && sliderEvents == 1 && views.at(pid).numbers.at("value") == 35);
+    portable_detail::handleEvent(sid, 2, 28); // off-grid user input is rejected
+    CHECK(slider.value() == 25 && sliderEvents == 1);
+    spin.setValue(2.5);
+    CHECK(spinEvents == 0);
+    portable_detail::handleEvent(spid, 7, 3.3);
+    CHECK(spin.value() == 3.3 && spinEvents == 1);
+    portable_detail::handleEvent(spid, 8, 1);
+    CHECK(spin.value() == 3.8 && spinEvents == 2);
+    portable_detail::handleEvent(spid, 9, -1);
+    CHECK(spin.value() == -10 && spinEvents == 3);
+    portable_detail::handleEvent(spid, 8, -1);
+    CHECK(spinEvents == 3);
+    portable_detail::handleEvent(spid, 7, 100);
+    CHECK(spin.value() == 10 && spinEvents == 4);
+    toolbar.setEnabled(false);
+    portable_detail::handleEvent(spid, 8, -1);
+    portable_detail::handleEvent(sid, 2, 30);
+    CHECK(spinEvents == 4 && sliderEvents == 1);
+  }
+
+  void declarativeRanges() {
+    Context context;
+    RangeForm form;
+    declarative::mount<RangeForm>(context, form);
+    const int slider = named("range_level"), progress = named("range_progress"), spin = named("range_spin");
+    CHECK(views.at(slider).numbers.at("value") == 35 && views.at(progress).numbers.at("value") == 25);
+    CHECK(views.at(named("range_zero")).numbers.at("value") == 0);
+    CHECK(views.at(named("range_min")).numbers.at("value") == 0);
+    auto activate = [&](int id, int event, double value) {
+      portable_detail::handleEvent(id, event, value);
+      context.update();
+    };
+    activate(slider, 1, 40);
+    activate(slider, 3, 40);
+    CHECK(form.level.get() == 40 && form.edits.get() == 1 && views.at(progress).numbers.at("value") == 30);
+    form.level.set(65);
+    context.update();
+    CHECK(named("range_level") == slider && views.at(slider).numbers.at("value") == 65 && form.edits.get() == 1);
+    activate(spin, 7, 3.3);
+    activate(spin, 8, 1);
+    CHECK(form.quantity.get() == 3.8 && form.spinEdits.get() == 2);
+    form.spinEnabled.set(false);
+    form.enabled.set(false);
+    context.update();
+    activate(spin, 8, -1);
+    activate(slider, 2, 70);
+    CHECK(form.spinEdits.get() == 2 && form.edits.get() == 1);
+    form.includeSlider.set(false);
+    context.update();
+    CHECK(!views.contains(slider));
+    activate(slider, 2, 70);
+    CHECK(form.edits.get() == 1);
+    declarative::unmount(context);
+    using namespace ladybyte::ui::declarative;
+    int input = 0, commits = 0;
+    setContent(context, declarative::Slider().id("live").range({0, 100, 5})
+      .onInput([&](const ValueChanged&) { ++input; })
+      .onChange([&](const ValueChanged&) { ++commits; }));
+    const int live = named("live");
+    activate(live, 1, 20);
+    activate(live, 1, 25);
+    activate(live, 3, 25);
+    CHECK(input == 2 && commits == 1);
+  }
+
+  void pickerProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    const PickerRect area{10, 20, 320, 600};
+    auto placement = pickerPlacement(area, {20, 100, 100, 44}, 20000, 44);
+    CHECK(placement && placement->x == 20 && placement->y == 144
+      && placement->width == 160 && placement->height == 8 * 44);
+    auto above = pickerPlacement(area, {290, 570, 40, 44}, 20000, 44);
+    CHECK(above && above->x == 170 && above->y == 570 - 8 * 44 && above->height == 8 * 44);
+    auto small = pickerPlacement({0, 0, 200, 200}, {20, 70, 180, 44}, 200, 44);
+    CHECK(small && small->height == 44 && small->y == 114);
+    CHECK(!pickerPlacement({0,0,200,100}, {20,30,100,44}, 10, 44));
+    CHECK(!pickerPlacement(area, {20,700,100,44}, 10, 44));
+    CHECK(!pickerPlacement(area, {20,100,100,44}, 0, 44));
+    CHECK(!pickerPlacement(area, {20,100,100,44}, 10, 0));
+    auto twice = pickerPlacement(area, {20,100,100,44}, 2, 44);
+    CHECK(twice && twice->height == 88);
+
+    PickerProjection projection;
+    projection.begin();
+    for (int i = 0; i < 25000; ++i) projection.append("Item " + std::to_string(i));
+    projection.commit(24999);
+    CHECK(projection.count() == 25000 && projection.label(24999) == "Item 24999");
+    CHECK(projection.initialHighlight() == 24999);
+    CHECK(projection.advance(24999, 1) == 24999 && projection.advance(0, -1) == 0);
+    projection.select(17);
+    projection.begin();
+    projection.append("音楽 🎵");
+    CHECK(projection.count() == 25000 && projection.selected() == 17);
+    projection.commit(-1);
+    CHECK(projection.count() == 1 && projection.label(0) == "音楽 🎵");
+    CHECK(projection.selected() == -1 && projection.initialHighlight() == 0);
+    CHECK(throws([&] { projection.select(1); }));
+    projection.begin();
+    projection.commit(-1);
+    CHECK(projection.count() == 0 && projection.initialHighlight() == -1);
+  }
+
+  void imperativeSelection() {
+    Context context;
+    auto& toolbar = context.createElement<Toolbar>();
+    auto& combo = toolbar.createElement<ComboBox>();
+    auto& below = toolbar.createElement<Label>("Unchanged");
+    combo.setId("combo");
+    below.setId("below");
+    combo.setItems({"Mic", "音楽 🎵", "<img src=x>"});
+    auto& other = toolbar.createElement<Select>();
+    other.setId("other");
+    other.setItems({"Mono", "Stereo"});
+    const auto cid = named("combo"), bid = named("below"), oid = named("other");
+    CHECK(!combo.isOpen() && combo.selectedIndex() == -1 && views.at(cid).picker.count() == 3);
+    int changes = 0;
+    auto connection = combo.events.subscribe<SelectionChanged>([&](const SelectionChanged& event) {
+      CHECK(!combo.isOpen() && combo.selectedIndex() == event.index);
+      ++changes;
+    });
+    combo.setSelectedIndex(1);
+    CHECK(changes == 0 && views.at(cid).picker.selected() == 1);
+    views.at(cid).popup = true;
+    CHECK(combo.isOpen() && views.at(bid).index == 1);
+    auto commits = views.at(cid).optionCommits;
+    combo.setBox(Box{});
+    CHECK(combo.isOpen() && views.at(cid).optionCommits == commits);
+    views.at(cid).popup = false; // Native overlay closes before selection event.
+    portable_detail::handleEvent(cid, 6, 2);
+    CHECK(combo.selectedIndex() == 2 && changes == 1 && views.at(oid).picker.selected() == -1);
+    portable_detail::handleEvent(cid, 6, 2);
+    portable_detail::handleEvent(cid, 6, 2.5);
+    portable_detail::handleEvent(cid, 6, 3);
+    CHECK(changes == 1);
+    views.at(cid).popup = true;
+    combo.setItems({"Replacement", "Next"});
+    CHECK(!combo.isOpen() && combo.selectedIndex() == -1 && changes == 1);
+    CHECK(views.at(bid).index == 1 && views.at(cid).picker.count() == 2);
+    CHECK(throws([&] { combo.setSelectedIndex(2); }));
+    CHECK(throws([&] { combo.setItems({std::string("Invalid\0label", 13)}); }));
+    CHECK(combo.items().size() == 2);
+    views.at(cid).popup = true;
+    toolbar.setEnabled(false);
+    CHECK(!combo.isOpen());
+    portable_detail::handleEvent(cid, 6, 0);
+    CHECK(changes == 1);
+    toolbar.setEnabled(true);
+    views.at(cid).popup = true;
+    combo.setVisible(false);
+    CHECK(!combo.isOpen());
+    combo.setVisible(true);
+    combo.setEnabled(false);
+    portable_detail::handleEvent(cid, 6, 0);
+    CHECK(changes == 1);
+    std::vector<std::string> many;
+    for (int i = 0; i < 25000; ++i) many.push_back("Row " + std::to_string(i));
+    other.setItems(std::move(many));
+    other.setSelectedIndex(24999);
+    CHECK(views.at(oid).picker.count() == 25000 && views.at(oid).picker.label(24999) == "Row 24999");
+    auto largeCommits = views.at(oid).optionCommits;
+    views.at(oid).popup = true;
+    other.setBox(Box{});
+    CHECK(other.isOpen() && views.at(oid).optionCommits == largeCommits);
+    toolbar.remove(combo);
+    CHECK(!views.contains(cid));
+    portable_detail::handleEvent(cid, 6, 0);
+    CHECK(changes == 1);
+  }
+
+  void declarativeSelection() {
+    Context context;
+    SelectionForm form;
+    declarative::mount<SelectionForm>(context, form);
+    const int combo = named("selection_combo"), other = named("selection_other"), below = named("selection_below");
+    CHECK(views.at(combo).picker.selected() == 1 && views.at(other).picker.selected() == -1);
+    const int belowIndex = views.at(below).index, count = views.at(combo).optionCommits;
+    views.at(combo).popup = true;
+    form.wide.set(true);
+    context.update();
+    CHECK(named("selection_combo") == combo && views.at(combo).popup && views.at(combo).optionCommits == count);
+    CHECK(views.at(below).index == belowIndex);
+    views.at(combo).popup = false;
+    portable_detail::handleEvent(combo, 6, 2);
+    context.update();
+    CHECK(form.selected.get() == 2 && form.changes.get() == 1 && views.at(combo).picker.selected() == 2);
+    form.reduced.set(true);
+    context.update();
+    CHECK(views.at(combo).picker.count() == 1 && views.at(combo).picker.selected() == -1);
+    CHECK(form.changes.get() == 1);
+    form.selected.set(0);
+    context.update();
+    CHECK(views.at(combo).picker.selected() == 0 && form.changes.get() == 1);
+    form.enabled.set(false);
+    context.update();
+    portable_detail::handleEvent(combo, 6, 0);
+    CHECK(form.changes.get() == 1);
+    portable_detail::handleEvent(other, 6, 1);
+    context.update();
+    CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
+  }
+
+  void cssProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    using ladybyte::ui::Color;
+    std::map<std::string,std::string> files{
+
+      {"app://styles/base.css", R"(:root { color: #1b1717; font-size: 15px; }
+        panel { gap: 8px; padding: 4px; }
+        button { color: blue; }
+      )"},
+      {"app://styles/component.css", R"(.inner { color: green; font-weight: bold; }
+        button { width: 120px; }
+      )"},
+      {"app://styles/cycle.css", R"(@import "cycle.css";)"},
+      {"app://styles/unsafe.css", R"(@import "https://example.com/file.css";)"},
+      {"app://styles/invalid.css", "button { width: -2px; }"}
+    };
+    // Valid hex, including alpha and short forms, is parsed by the extracted
+    // native evaluator, not by a second UIKit-specific CSS grammar.
+    files["app://styles/main.css"] = R"(@import "base.css";
+      button { color: red; padding: 1px 2px 3px 4px; background: #EDEBDD; }
+      .hot { color: #810100; }
+      #choice { color: #630000; border: 1px solid currentColor; border-radius: 6px; }
+      @media (prefers-color-scheme: dark) { button { color: white; } }
+      button:hover { color: blue; }
+      .background { background-image: url(app://images/a.png); --theme: red; }
+    )";
+    // The existing browser packager uses app:// and builtin:// resource URIs.
+    std::vector<std::string> warnings;
+    StyleTree style([&](const std::string& uri) { return files.at(uri); },
+      [&](const std::string& warning) { warnings.push_back(warning); }, {"app://styles/main.css"});
+    style.add(1, Type::Panel);
+    style.add(2, Type::Button);
+    style.add(3, Type::Label);
+    style.place(2, 1);
+    style.place(3, 1);
+    CHECK(style.resolve(1).gap == 8);
+    CHECK(style.resolve(1).padding == (Insets{4,4,4,4}));
+    CHECK(style.resolve(3).foreground == (Color{27,23,23}));
+    CHECK(!style.resolve(3).padding && style.resolve(3).fontSize == 15);
+    CHECK(style.resolve(2).foreground == (Color{255,0,0}));
+    CHECK(style.resolve(2).background == (Color{237,235,221}));
+    CHECK(style.resolve(2).padding == (Insets{4,1,2,3}));
+    style.classes(2, "hot inner");
+    CHECK(style.resolve(2).foreground == (Color{129,1,0}));
+    style.identity(2, "choice");
+    auto resolved = style.resolve(2);
+    CHECK(resolved.foreground == (Color{99,0,0}));
+    auto border = uniformBorder(resolved);
+    CHECK(border.width == 1 && border.radius == 6 && border.color == resolved.foreground && !border.mixedSides);
+    style.inlineStyle(2, "color:#fff8; margin:4px 2px; width:150px; font-size:19px;");
+    resolved = style.resolve(2);
+    CHECK(resolved.foreground == (Color{255,255,255,136}));
+    CHECK(resolved.width == 150 && resolved.fontSize == 19 && resolved.margin == (Insets{2,4,2,4}));
+    CHECK(uniformBorder(resolved).color == resolved.foreground);
+    CHECK(throws([&] { style.inlineStyle(2, "width:-1px"); }));
+    CHECK(style.resolve(2) == resolved);
+    CHECK(throws([&] { style.validateInline("color:red;} button {color:blue"); }));
+    style.inlineStyle(2, "");
+    CHECK(style.resolve(2).foreground == (Color{99,0,0}) && !style.resolve(2).width);
+    style.boundary(1, true);
+    style.scoped(1, "app://styles/component.css");
+    CHECK(style.resolve(2).width == 120 && style.resolve(2).bold == true);
+    style.boundary(2, true);
+    CHECK(!style.resolve(2).width && !style.resolve(2).bold);
+    style.boundary(2, false);
+    CHECK(style.resolve(2).width == 120);
+    style.inlineStyle(2, "border:2px dashed red; border-radius:2px 4px; outline:1px solid blue");
+    border = uniformBorder(style.resolve(2));
+    CHECK(border.mixedSides && border.mixedCorners && border.outline);
+    style.inlineStyle(2, "border: none; border-radius:0");
+    CHECK(uniformBorder(style.resolve(2)).width == 0);
+    CHECK(!style.global("app://styles/main.css"));
+    CHECK(throws([&] { style.global("app://styles/cycle.css"); }));
+    CHECK(throws([&] { style.global("app://styles/unsafe.css"); }));
+    CHECK(throws([&] { style.global("app://styles/invalid.css"); }));
+    CHECK(warnings.size() >= 4); // Media, hover, image and custom property.
+    style.reset();
+    style.add(4, Type::Label);
+    CHECK(style.resolve(4).foreground == (Color{27,23,23}));
+    CHECK(!style.resolve(4).width);
+  }
+
+  void cssColorProjection() {
+    using namespace ladybyte::ui::ios_detail;
+    using ladybyte::ui::Color;
+    StyleTree style([](const std::string&) {
+      return ":root { color: #000000; background-color: #EDEBDD80; }"
+        " .custom { background-color: #810100; color: white; }";
+    }, {}, {"app://styles/colors.css"});
+    style.add(1, Type::Panel);
+    style.add(2, Type::Button);
+    style.add(3, Type::Label);
+    style.place(2,1); style.place(3,1);
+    const auto root = style.resolve(1);
+    CHECK(root.foreground == (Color{0,0,0}));
+    CHECK(root.background == (Color{237,235,221,128}));
+    // The full scene is painted once, including translucent backgrounds.
+    auto paint = backgroundPaint(root, true, true);
+    CHECK(paint.scene == root.background && !paint.surface && paint.suppressNative);
+    CHECK(!backgroundPaint(root, true, false).scene);
+    const auto child = style.resolve(2);
+    CHECK(child.foreground == (Color{0,0,0}) && !child.background);
+    CHECK(!style.resolve(3).background);
+    paint = backgroundPaint(child, false, true);
+    CHECK(!paint.scene && !paint.surface && !paint.suppressNative);
+    // Neither inherited color nor a subsequent foreground override creates a fill.
+    style.inlineStyle(2,"color:red");
+    CHECK(style.resolve(2).foreground == (Color{255,0,0}) && !style.resolve(2).background);
+    style.classes(2,"custom");
+    style.inlineStyle(2, "");
+    auto custom = style.resolve(2);
+    CHECK(custom.foreground == (Color{255,255,255}));
+    paint = backgroundPaint(custom, false, true);
+    CHECK(!paint.scene && paint.surface == (Color{129,1,0}) && paint.suppressNative);
+    style.inlineStyle(2,"background:transparent; color:#000000");
+    paint = backgroundPaint(style.resolve(2), false, true);
+    CHECK(paint.surface == (Color{0,0,0,0}) && paint.suppressNative);
+    style.inlineStyle(2, ""); style.classes(2, "");
+    CHECK(!backgroundPaint(style.resolve(2),false,true).suppressNative);
+    // Root replacement/removal must distinguish absence from transparent CSS.
+    style.inlineStyle(1,"background-color:transparent");
+    CHECK(backgroundPaint(style.resolve(1),true,true).scene == (Color{0,0,0,0}));
+    style.inlineStyle(1, "");
+    CHECK(backgroundPaint(style.resolve(1),true,true).scene == root.background);
+    StyleTree plain({}, {}, {});
+    plain.add(1, Type::Panel);
+    CHECK(!backgroundPaint(plain.resolve(1), true, true).scene);
+  }
+
+  void appkitCore() {
+    using namespace ladybyte::ui::declarative;
+    CHECK(appkit_detail::supports(Type::ProgressBar));
+    CHECK(appkit_detail::supports(Type::Button));
+    CHECK(!appkit_detail::supports(Type::TextArea));
+    CHECK(!appkit_detail::supports(Type::ComboBox));
+    Context context;
+    declarative::State<double> value{0.0};
+    int edits = 0;
+    setContent(context, declarative::Panel(
+      declarative::Slider().id("mac_slider").range({0,100,5}).bindValue(value)
+        .onChange([&](const ValueChanged& e) {value.set(e.value);++edits;}),
+      declarative::ProgressBar().id("mac_progress").bindValue(value),
+      declarative::Separator(Orientation::Horizontal).id("mac_separator")));
+    const int slider = named("mac_slider"), progress = named("mac_progress");
+    CHECK(views.at(progress).numbers.at("value") == 0);
+    portable_detail::handleEvent(slider,1,25);context.update();
+    portable_detail::handleEvent(slider,3,25);context.update();
+    CHECK(value.get() == 25 && views.at(progress).numbers.at("value") == 25 && edits == 1);
+    value.set(0);context.update();
+    CHECK(views.at(progress).numbers.at("value") == 0 && edits == 1);
+    value.set(100);context.update();
+    CHECK(views.at(progress).numbers.at("value") == 100);
+    declarative::unmount(context);
+#ifdef LB_UI_APPKIT
+    setContent(context, declarative::TextInput());
+    CHECK(views.empty() && error.find("Unsupported test AppKit widget") != std::string::npos);
+#endif
+    setContent(context, declarative::Image().id("mac_image").source("app://images/cover.png").fit(ImageFit::Cover));
+    CHECK(views.at(named("mac_image")).numbers.at("imageFit") == int(ImageFit::Cover));
+    declarative::unmount(context);
+  }
+
+  void failuresAndImages() {
+    Context context;
+    using namespace ladybyte::ui::declarative;
+    setContent(context, declarative::Image().id("cover").source("app://images/cover.png")
+      .alt("Cover").fit(ImageFit::Contain));
+    CHECK(views.at(named("cover")).strings.at("alt") == "Cover");
+    setContent(context, declarative::Image().source("app://missing.png"));
+    CHECK(views.empty() && error.find("Unknown image") != std::string::npos);
+    setContent(context, declarative::ComboBox().items({"Only"}).selectedIndex(1));
+    CHECK(views.empty() && error.find("Invalid combo box index") != std::string::npos);
+    auto& button = context.createElement<ladybyte::ui::Button>("Still works");
+    button.setId("recovered");
+    auto connection = button.clicked.subscribe<Clicked>([](const auto&) { throw std::runtime_error("Failure"); });
+    portable_detail::handleEvent(named("recovered"), 0, 0);
+    CHECK(views.empty() && error == "Failure");
+    context.createElement<ladybyte::ui::Label>("Recovered");
+  }
+}
+
+int main() try {
+  imperative();
+  declarativeRoot();
+  imperativeToggles();
+  declarativeToggles();
+  numericProjection();
+#ifndef LB_UI_APPKIT
+  imperativeText();
+  declarativeText();
+  imperativeRanges();
+  declarativeRanges();
+  pickerProjection();
+  imperativeSelection();
+  declarativeSelection();
+  failuresAndImages();
+#endif
+  cssProjection();
+  cssColorProjection();
+  appkitCore();
+  CHECK(views.empty());
+#ifdef LB_UI_APPKIT
+  std::cout << "Portable AppKit core contract, C++ ownership, LBX reconciliation, toggles, slider, progress and unsupported controls passed\n";
+#else
+  std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls, dropdowns and error recovery passed\n";
+#endif
+} catch (const std::exception& e) {
+  std::cerr << e.what() << '\n';
+  return 1;
+}

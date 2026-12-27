@@ -291,7 +291,12 @@ try {
     assert.equal(await evaluate("document.querySelector('main').children.length===0 && document.querySelector('[role=alert]').textContent.includes('Unknown image')"), true);
     await evaluate("mod._basic_restart()");
     assert.equal(await evaluate("basic_count.textContent==='0' && !document.querySelector('[role=alert]')"), true);
-    await evaluate("mod._lb_clear()");
+    // The UIKit host uses the same Context-bound retained lifecycle.
+    await evaluate("mod._basic_context_bound(); window.boundButton=basic_row1; basic_row1.click()");
+    assert.equal(await evaluate("basic_count.textContent==='1'"), true);
+    await evaluate("mod._basic_context_release(); boundButton.click()");
+    assert.equal(await evaluate("!boundButton.isConnected && boundButton.onclick===null && document.querySelector('main').children.length===0"), true);
+    await evaluate("mod._basic_restart(); mod._lb_clear()");
   }
   async function exerciseRange() {
     assert.equal(await evaluate("getComputedStyle(range_toolbar).flexDirection"), "row");

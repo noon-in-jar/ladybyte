@@ -2,7 +2,7 @@
 
 [ProgressBar](api:ui::ProgressBar) is a passive, determinate horizontal
 indicator. Include `<ladybyte/ui.h>` and link `ladybyte::ui`.
-Available in both native and Web UI.
+Available in SDL native, Web, UIKit and experimental AppKit UI.
 
 ## Imperative C++
 
@@ -40,6 +40,10 @@ bounds; range setters and value setters are silent. Fill represents
 There is no indeterminate mode or user change event. At the minimum
 (including the default value zero), the Web progress element has an
 explicit zero value and shows an empty, determinate track. The Web renderer
-uses an HTML progress element; its intrinsic appearance differs from
-native drawing. See [Slider](Slider.md) for user input and
+uses an HTML progress element; UIKit projects a native UIProgressView
+using a normalized fraction, including an explicit determinate zero. Its
+appearance differs from native drawing; UIKit supports basic CSS and
+device verification remains pending. See [Slider](Slider.md) for user input and
 [Styles](Styles.md) for native CSS support.
+
+AppKit uses a standard determinate NSProgressIndicator (including zero), with system-selected bar styling rather than a simulated Liquid Glass fill. CSS can change its outer surface/dimensions; bar tint remains system-owned. Apple runtime validation is pending.

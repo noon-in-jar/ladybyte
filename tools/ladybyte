@@ -319,7 +319,8 @@ def manage(args, project):
                         identifier = project.project.get("id", "")
                         if not IDENTIFIER.fullmatch(identifier):
                             raise ValueError("Mobile scaffolds require a reverse-DNS project.id")
-                        files[dest] = src.read_text().replace("@ID@", identifier).replace("@NAME@", project.target)
+                        files[dest] = (src.read_text().replace("@ID@", identifier).replace("@NAME@", project.target)
+                                       .replace("@VERSION@", project.project.get("version", "1.0.0")))
         if updated != current or table not in data:
             text = replace_enabled(text, table, updated)
     if text.encode() == original and not files:
@@ -414,21 +415,6 @@ def emscripten_toolchain():
 
 
 def configure(project, platform, config, build, manifest, toolchain):
-    if platform == "android":
-        sdk = Path(os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT") or "/missing")
-        ndk = Path(os.getenv("ANDROID_NDK_HOME", sdk / "ndk"))
-        missing = []
-        if not (sdk / "platforms/android-35/android.jar").is_file():
-            missing.append("ANDROID_HOME with API 35")
-        if not (ndk / "build/cmake/android.toolchain.cmake").is_file() and not any(
-                ndk.glob("*/build/cmake/android.toolchain.cmake")):
-            missing.append("Android NDK")
-        if not shutil.which("javac"):
-            missing.append("JDK 17")
-        if not shutil.which("gradle"):
-            missing.append("Gradle")
-        details = f" Missing prerequisites: {', '.join(missing)}" if missing else ""
-        raise ValueError("Android lacks an SDLActivity/JNI host and APK asset adapter." + details)
     if platform not in (HOST, "web"):
         raise ValueError(f"Build {platform} on a matching host with its native SDK")
     options = []
@@ -492,7 +478,11 @@ def main():
             sub.add_argument("--platforms", "--platform", action="extend", nargs="+", help=", ".join(PLATFORMS))
             sub.add_argument("--features", action="extend", nargs="+", help=", ".join(FEATURES))
         elif cmd != "manifest":
+            sub.add_argument("--backend", choices=("sdl", "appkit"),
+                             help="macOS UI backend (SDL default; AppKit experimental)")
             sub.add_argument("--device", action="store_true", help="Build for an unsigned iOS device")
+            sub.add_argument("--abi", action="append", choices=["armeabi-v7a", "arm64-v8a", "x86_64"],
+                             help="Android ABI (repeat; default all three)")
             group = sub.add_mutually_exclusive_group()
             group.add_argument("--platform", choices=PLATFORMS, default=HOST)
             group.add_argument("--web", action="store_true", help="Alias for --platform web")
@@ -520,6 +510,25 @@ def main():
     if platform not in project.platforms:
         parser.error(f"Enable {platform} with ladybyte add --platform {platform}")
     build = safe_path(project.root, Path(project.build) / platform / args.config)
+    if args.backend and platform != "mac":
+        parser.error("--backend requires --platform mac")
+    if args.backend == "appkit":
+        if args.device or args.abi:
+            parser.error("AppKit does not accept --device or --abi")
+        import macos
+        build = safe_path(project.root, build / "appkit")
+        for name in ("CMakeCache.txt", f"{project.target}.app/Contents/Resources/assets",
+                     f"{project.target}.app/Contents/Resources/LadybyteAssets.plist",
+                     f"{project.target}.app/Contents/Resources/LadybyteStyleSheets.plist"):
+            safe_path(project.root, build / name)
+        return macos.build_app(project, cmd, args.config, build, SDK)
+    if args.abi and platform != "android":
+        parser.error("--abi requires --platform android")
+    if platform == "android":
+        import android
+        if args.device:
+            parser.error("--device requires --platform ios")
+        return android.build_app(project, cmd, args.config, build, SDK, args.manifest, args.abi, safe_path)
     if platform == "ios":
         import ios
         if args.device:
