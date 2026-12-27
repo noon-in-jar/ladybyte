@@ -252,11 +252,11 @@ namespace ladybyte::ui::portable_detail {
         for(auto* p=&v;p;p=p->parent? &record(p->parent):nullptr)if(p==modal){inside=true;break;}
         if(!inside)return false;
       }
-      if (!localVisible(v) || !v.enabled) {
+      if (!localVisible(v) || !v.enabled || (isOverlayType(v.type)&&!v.overlay.interactive)) {
         return false;
       }
       for (int p = v.parent; p; p = record(p).parent) {
-        if (!localVisible(record(p)) || !record(p).enabled) {
+        if (!localVisible(record(p)) || !record(p).enabled || (isOverlayType(record(p).type)&&!record(p).overlay.interactive)) {
           return false;
         }
       }

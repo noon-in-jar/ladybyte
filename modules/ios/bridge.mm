@@ -207,11 +207,11 @@ namespace ladybyte::ui::portable_detail {
     }
 
     bool enabled(const View& v) {
-      if (!v.enabled) return false;
+      if (!v.enabled || (isOverlayType(v.type)&&!v.overlay.interactive)) return false;
       auto parent = v.parent;
       while (parent) {
         const auto& p = record(parent);
-        if (!p.enabled) return false;
+        if (!p.enabled || (isOverlayType(p.type)&&!p.overlay.interactive)) return false;
         parent = p.parent;
       }
       return true;
@@ -598,7 +598,7 @@ namespace ladybyte::ui::portable_detail {
             v->overlayShown=false;
           }else if(!v->overlayShown){
             v->previousFocus=firstResponder(root);v->overlayOrder=++overlaySerial;v->overlayShown=true;
-            if(v->overlay.focus||v->overlay.modal){
+            if(v->overlay.interactive&&(v->overlay.focus||v->overlay.modal)){
               [root endEditing:YES];[v->container becomeFirstResponder];
               UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,v->content);
             }

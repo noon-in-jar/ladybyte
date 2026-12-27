@@ -428,12 +428,13 @@ function bridge(root, status, bundle) {
     node.hidden=!wants;
     if(!wants)return;
     node.style.pointerEvents=o.values[15]||!o.values[16]?"none":"auto";
+    node.inert=!o.values[16];
     if(!o.presented){
       o.previous=document.activeElement;
       if(isDialog){if(modal)node.showModal();else node.show();}
       else {node.setAttribute("popover","manual");node.showPopover();}
       o.presented=true;o.modal=modal;overlayOrder.push(id);
-      if(o.values[23]){
+      if(o.values[23]&&o.values[16]){
         const target=node.querySelector("input:not(:disabled),button:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex='0']");
         if(target)target.focus({preventScroll:true});else node.focus({preventScroll:true});
       }else if(!modal&&o.previous?.isConnected)o.previous.focus({preventScroll:true});
