@@ -53,14 +53,14 @@ namespace ladybyte::ui {
     formName_ = std::move(name);
   }
   void Element::setColumnSpan(int value) {
-    if (value==columnSpan_) return;
+    const auto previous=columnSpan_;
     detail::ElementModel<Element>::setColumnSpan(value);
-    if (handle_) apply(handle_, "columnSpan", {}, value);
+    if (handle_ && value!=previous) apply(handle_, "columnSpan", {}, value);
   }
   void Element::setHeaderScope(std::string value) {
-    if (value==headerScope_) return;
+    const auto previous=headerScope_;
     detail::ElementModel<Element>::setHeaderScope(std::move(value));
-    if (handle_) apply(handle_, "headerScope", headerScope_);
+    if (handle_ && previous!=headerScope_) apply(handle_, "headerScope", headerScope_);
   }
   bool Element::requestFormFocus() {
     if (!handle_ || !effectivelyEnabled() || !detail::formVisible(*this)) return false;

@@ -72,6 +72,13 @@ include = ["hidden/**"]
         for tag in ("form", "fieldset", "legend", "label", "output", "meter"):
             self.assertIn(tag + ':where([data-lb="' + tag + '" i])', css)
 
+    def test_table_selectors(self):
+        names = ("table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr", "th", "td")
+        result = self.build(", ".join(names) + " { color: red }")
+        css = result["css"]["app://main.css"]
+        for tag in names:
+            self.assertIn(tag + ':where([data-lb="' + tag + '" i])', css)
+
     def test_document_selectors(self):
         result = self.build("Window, html, :root, body, h1, p, pre, blockquote, br, hr { color: red }")
         css = result["css"]["app://main.css"]

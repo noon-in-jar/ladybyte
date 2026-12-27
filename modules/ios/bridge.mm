@@ -772,7 +772,6 @@ namespace ladybyte::ui::portable_detail {
     }
     if (isList(type) || type == Type::Dl)
       v->content.accessibilityContainerType = UIAccessibilityContainerTypeList;
-    if (type==Type::Table) v->content.accessibilityContainerType = UIAccessibilityContainerTypeDataTable;
     if (v->switchLabel) {
       v->appearance.emplace_back(v->switchLabel);
       v->appearance.emplace_back(v->control);

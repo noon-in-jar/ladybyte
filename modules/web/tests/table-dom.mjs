@@ -44,6 +44,12 @@ try {
   const head=t.tHead.rows[0], row=t.tBodies[0].rows[0];
   expect(t.caption.textContent==="Vocabulary" && t.tFoot.rows.length===1,"real HTML table structure");
   expect(t.querySelector("col").span===3 && head.cells[0].colSpan===2 && head.cells[0].scope==="colgroup","column metadata");
+  adapter.apply(103,"columnSpan","",2);
+  expect(!t.querySelector("colgroup").hasAttribute("span"),"explicit col children override group span");
+  adapter.apply(104,"remove","",0);
+  expect(t.querySelector("colgroup").span===2,"empty colgroup retains its explicit span");
+  make(104,66,103,0); adapter.apply(104,"columnSpan","",3);
+  expect(!t.querySelector("colgroup").hasAttribute("span"),"reattached columns clear group span");
   expect(getComputedStyle(t).display==="table" && getComputedStyle(row).display==="table-row","table layout not flex");
   const x = e=>e.getBoundingClientRect().x;
   const w = e=>e.getBoundingClientRect().width;

@@ -669,7 +669,12 @@ function bridge(root, status, bundle) {
           spinners.delete(el);
         }
         bodyChildren.delete(el);
+        const formerParent=el.parentElement;
         el.remove();
+        if (formerParent?.matches("colgroup") && !formerParent.children.length) {
+          const declared=Number(formerParent.dataset.lbColumnSpan||1);
+          if (declared!==1) formerParent.span=declared;
+        }
         elements.delete(id);
         break;
       case "place": {
@@ -715,6 +720,7 @@ function bridge(root, status, bundle) {
         if (el.parentElement === parent && peers[n] === el) break;
         // Placement uses final sibling indices, including moves towards the end.
         const before = peers.filter(child => child !== el)[n] || null;
+        const priorGroup=el.parentElement?.matches("colgroup") ? el.parentElement : null;
         if (el.isConnected && parent.isConnected && parent.moveBefore) parent.moveBefore(el, before);
         else {
           const focus = document.activeElement;
@@ -723,6 +729,11 @@ function bridge(root, status, bundle) {
           if (restore) focus.focus({preventScroll:true});
         }
         if (logicalParent === documentWindow) projectDocumentWindow(documentWindow);
+        if (logicalParent.matches("colgroup") && logicalParent.children.length) logicalParent.removeAttribute("span");
+        if (priorGroup && !priorGroup.children.length) {
+          const declared=Number(priorGroup.dataset.lbColumnSpan||1);
+          if (declared!==1) priorGroup.span=declared;
+        }
         break;
       }
       case "richBegin":
@@ -827,7 +838,11 @@ function bridge(root, status, bundle) {
       case "columnSpan":
         if (!Number.isInteger(n) || n < 1 || n > 1000) throw Error("Invalid table span");
         if (el.matches("th,td")) el.colSpan=n;
-        else if (el.matches("col,colgroup")) el.span=n;
+        else if (el.matches("col")) el.span=n;
+        else if (el.matches("colgroup")) {
+          el.dataset.lbColumnSpan=String(n);
+          if (!el.children.length && n!==1) el.span=n; else el.removeAttribute("span");
+        }
         else throw Error("Span requires a table cell or column");
         break;
       case "headerScope":

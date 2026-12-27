@@ -12,7 +12,8 @@ TAGS = dict(panel="div", toolbar="div", label="label", button="button",
             image="img", slider="input", progressbar="progress", spinbox="div", separator="div",
             div="div", span="span", address="address", article="article", aside="aside", footer="footer", header="header", hgroup="hgroup", main="main", nav="nav", section="section", search="search", figure="figure", figcaption="figcaption",
             window="html", h1="h1", h2="h2", h3="h3", h4="h4", h5="h5", h6="h6", p="p", pre="pre", blockquote="blockquote", br="br", hr="hr",
-            ul="ul", ol="ol", li="li", listmenu="menu", menu="menu", dl="dl", dt="dt", dd="dd", form="form", fieldset="fieldset", legend="legend", output="output", meter="meter")
+            ul="ul", ol="ol", li="li", listmenu="menu", menu="menu", dl="dl", dt="dt", dd="dd", form="form", fieldset="fieldset", legend="legend", output="output", meter="meter",
+            table="table", caption="caption", colgroup="colgroup", col="col", thead="thead", tbody="tbody", tfoot="tfoot", tr="tr", th="th", td="td")
 IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8", ".jpeg": b"\xff\xd8",
           ".webp": b"RIFF", ".gif": b"GIF8"}
 FONTS = {".woff": b"wOFF", ".woff2": b"wOF2", ".ttf": b"\0\1\0\0", ".otf": b"OTTO"}
