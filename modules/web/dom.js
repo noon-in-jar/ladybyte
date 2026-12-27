@@ -72,6 +72,7 @@ function bridge(root, status, bundle) {
 
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr", "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Legend", "Output", "Meter"];
   const tags = ["div", "div", "label", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd", "form", "fieldset", "legend", "output", "meter"];
+  names[78] = "FileInput"; tags[78] = "input";
   names[61] = "ColorPicker"; tags[61] = "input";
   names[62] = "DatePicker"; tags[62] = "input";
   names[63] = "Table"; tags[63] = "table";
@@ -465,6 +466,30 @@ function bridge(root, status, bundle) {
   window.addEventListener("resize",queueOverlays);
   document.addEventListener("scroll",queueOverlays,true);
 
+  // Files remain in the browser until a bounded read is explicitly requested.
+  const selectedFileGrants = new Map(), pendingFileSelections = new Map();
+  let selectedFileSerial = 0;
+  function takeFileSelection(id) {
+    const files = pendingFileSelections.get(id);
+    pendingFileSelections.delete(id);
+    return files ?? null;
+  }
+  function retainFile(file) {
+    if (selectedFileSerial >= 2147483647) throw Error("File grants exhausted");
+    const handle = ++selectedFileSerial;
+    selectedFileGrants.set(handle, file);
+    return handle;
+  }
+  function fileMetadata(handle) {
+    const f=selectedFileGrants.get(handle);
+    if (!f) throw Error("File grant expired");
+    return f;
+  }
+  async function fileRead(handle, offset, count) {
+    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(count) || count < 0 || count > 1048576)
+      throw Error("Invalid file read range");
+    return new Uint8Array(await fileMetadata(handle).slice(offset, offset+count).arrayBuffer());
+  }
   function create(id, kind) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
@@ -487,6 +512,19 @@ function bridge(root, status, bundle) {
     }
     if (kind === 5) node.type = "range";
     if (kind === 8) node.type = "text";
+    if (kind === 78) {
+      node.type="file";
+      node.onchange=()=>{
+        if (!interactive(id)) return;
+        pendingFileSelections.set(id, Array.from(node.files));
+        notify(id,19,0);
+      };
+      node.oncancel=()=>{
+        if (!interactive(id)) return;
+        pendingFileSelections.set(id,null);
+        notify(id,19,0);
+      };
+    }
     if (kind === 61) node.type = "color";
     if (kind === 62) {
       node.type = "date";
@@ -792,6 +830,8 @@ function bridge(root, status, bundle) {
         if(overlays.has(id)){const o=overlays.get(id);o.requested=false;syncOverlay(id,o);overlays.delete(id);removeOrder(id);}
         if (el === documentWindow) clearDocumentWindow();
         if (el === documentBody) clearDocumentBody();
+        pendingFileSelections.delete(id);
+        el.oncancel=null;
         el.onclick = el.oninput = el.onchange = el.onsubmit = el.onreset = null;
         el.onbeforeinput = el.oncompositionstart = el.oncompositionend = el.onkeydown = null;
         el.oncopy = el.oncut = null;
@@ -948,7 +988,17 @@ function bridge(root, status, bundle) {
         updateAutoText(el);
         break;
       }
+      case "fileAccept": el.accept=text; break;
+      case "fileMultiple": el.multiple=!!n; break;
+      case "fileClear": el.value=""; pendingFileSelections.delete(id); break;
+      case "fileChoose":
+        if (interactive(id)) {
+          try { el.showPicker(); }
+          catch (_) { pendingFileSelections.set(id,"unavailable"); notify(id,19,0); }
+        }
+        break;
       case "text":
+        if (el.dataset.lb==="FileInput") break;
         // Internal choice/stepper content comes from their own models, not
         // Element text. The passive separator does not render text.
         if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select"
@@ -1231,7 +1281,7 @@ function bridge(root, status, bundle) {
       syncViewport();
     });
   }
-  return {apply, error, interactive, textValue, selectOpen, readViewport, hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) {
+  return {apply, error, interactive, textValue, selectOpen, readViewport, takeFileSelection, retainFile, fileMetadata, fileRead, releaseFile: handle=>selectedFileGrants.delete(handle), hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) {
     wasm = module;
     // Rotation, window resizing and changing browser chrome can change the
     // safe area independently of the layout viewport's dimensions.

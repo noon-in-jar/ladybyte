@@ -199,6 +199,7 @@ namespace ladybyte::ui::portable_detail {
         case Type::Portal: return 75;
         case Type::Popup: return 76;
         case Type::Dialog: return 77;
+        case Type::FileInput: return 78;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }
@@ -222,6 +223,86 @@ namespace ladybyte::ui::portable_detail {
       return true;
     }();
     (void)initialized;
+  }
+
+  namespace {
+    std::unordered_map<int, SelectedFile::Completion> fileReads;
+    int fileReadSerial{};
+    EM_JS(int, lb_file_count, (int id), {
+      Module.lbPendingSelection=Module.dom.takeFileSelection(id);
+      if (Module.lbPendingSelection === "unavailable") return -2;
+      if (Module.lbPendingSelection === null) return -1;
+      return Module.lbPendingSelection.length;
+    });
+    EM_JS(int, lb_file_retain, (int index), {
+      return Module.dom.retainFile(Module.lbPendingSelection[index]);
+    });
+    EM_JS(void, lb_file_done, (), { Module.lbPendingSelection=null; });
+    EM_JS(void, lb_file_release, (int id), { Module.dom.releaseFile(id); });
+    EM_JS(double, lb_file_size, (int id), { return Module.dom.fileMetadata(id).size; });
+    EM_JS(int, lb_file_metadata_length, (int id,int key), {
+      const file=Module.dom.fileMetadata(id);
+      return lengthBytesUTF8(key ? file.type : file.name);
+    });
+    EM_JS(void, lb_file_metadata_copy, (int id,int key,char* dest,int capacity), {
+      const file=Module.dom.fileMetadata(id);
+      stringToUTF8(key ? file.type : file.name,dest,capacity);
+    });
+    EM_JS(void, lb_file_read, (int file,int request,double offset,int count), {
+      Module.dom.fileRead(file,offset,count).then(bytes=>{
+        const pointer=Module._lb_file_allocate(request,bytes.length);
+        if (bytes.length && !pointer) { Module._lb_file_finish(request,0); return; }
+        HEAPU8.set(bytes,pointer);
+        Module._lb_file_finish(request,1);
+      },()=>Module._lb_file_finish(request,0));
+    });
+    std::unordered_map<int,SelectedFile::Bytes> readBuffers;
+    struct WebFileGrant {
+      int id{};
+      ~WebFileGrant() { if (id) lb_file_release(id); }
+    };
+  }
+  extern "C" EMSCRIPTEN_KEEPALIVE void* lb_file_allocate(int request,int count) {
+    if (!fileReads.contains(request)||count<0||std::size_t(count)>SelectedFile::maxReadSize) return nullptr;
+    auto& bytes=readBuffers[request]; bytes.resize(count); return bytes.data();
+  }
+  extern "C" EMSCRIPTEN_KEEPALIVE void lb_file_finish(int request,int success) {
+    auto entry=fileReads.extract(request);
+    if (entry.empty())return;
+    auto bytes=readBuffers.extract(request);
+    auto cb=std::move(entry.mapped());
+    if(success&&!bytes.empty())cb(std::move(bytes.mapped()));
+    else cb(std::unexpected("Unable to read selected file"));
+    declarative::update();
+  }
+  FileSelectionResult takeFiles(int id) {
+    const auto count=lb_file_count(id);
+    struct Clear { ~Clear(){lb_file_done();} } clear;
+    if(count==-1)return std::optional<SelectedFiles>{};
+    if(count<0)return std::unexpected("Browser file chooser is unavailable");
+    SelectedFiles files;
+    try {
+      for (int i=0;i<count;++i) {
+        auto grant=std::make_shared<WebFileGrant>();
+        grant->id=lb_file_retain(i);
+        auto field=[&](int key){
+          const int length=lb_file_metadata_length(grant->id,key);
+          std::string result(length+1,'\0');
+          lb_file_metadata_copy(grant->id,key,result.data(),length+1);result.resize(length);return result;
+        };
+        auto size=lb_file_size(grant->id);
+        files.emplace_back(SelectedFile::Metadata{field(0),field(1),std::uint64_t(size)},
+          [grant](std::uint64_t offset,std::size_t count,SelectedFile::Completion done){
+            if (offset>9007199254740991ULL-count||fileReadSerial==INT_MAX) {
+              done(std::unexpected("Browser file read range unavailable"));return;
+            }
+            int request=++fileReadSerial;
+            fileReads.emplace(request,std::move(done));
+            lb_file_read(grant->id,request,double(offset),int(count));
+          });
+      }
+    } catch (const std::exception& e) { return std::unexpected(e.what()); }
+    return std::optional<SelectedFiles>{std::move(files)};
   }
 
   int createWidget(Type type) {
