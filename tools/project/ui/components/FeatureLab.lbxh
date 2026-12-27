@@ -216,6 +216,8 @@ namespace @NAMESPACE@ {
       </Section>;
     }
 
+    probe::ElementRef<u::FileInput> fileInput;
+    probe::State<std::string> selectedFileStatus{"No file chosen"};
     auto selections() {
       using namespace probe;
       return <Section class="lab-card">
@@ -224,6 +226,19 @@ namespace @NAMESPACE@ {
           onChange={[this](const u::SelectionChanged& e){selection.set(e.index);}}/>
         <Label bind:text={selection}/>
         <Button onClick={[this]{selection.set(-1);}}>Clear selection</Button>
+        <Label>FileInput: choose one or more local text files. Nothing is uploaded.</Label>
+        <FileInput ref={fileInput} accept=".txt,text/plain" multiple
+          onChange={[this](const u::FilesChanged& event){
+            selectedFileStatus.set(std::to_string(event.files.size())+" selected");
+            if(!event.files.empty()) {
+              auto grant=event.files.front();
+              selectedFileStatus.set(grant.metadata().name);
+            }
+          }}
+          onCancel={[this](const u::FileSelectionCancelled&){selectedFileStatus.set("Cancelled");}}
+          onError={[this](const u::FileSelectionFailed& event){selectedFileStatus.set(event.message);}}/>
+        <Label bind:text={selectedFileStatus}/>
+        <Button onClick={[this]{if(auto* input=fileInput.get())input->clear();selectedFileStatus.set("No file chosen");}}>Clear grants</Button>
         <Label>Unicode labels in Select</Label>
         <Select items={std::vector<std::string>{"Mic","Line","音楽","🎵"}} selectedIndex={0}/>
         <Label>Grouped Select: disabled rows must be skipped</Label>

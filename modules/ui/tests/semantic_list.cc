@@ -411,3 +411,62 @@ TEST_CASE("Collapsing Details dismisses its direct retained popup") {
   details.setOpen(true);
   CHECK_FALSE(popup.isOpen());
 }
+
+TEST_CASE("LBX FileInput preserves read-only grants across cancellation and ignores stale chooser results") {
+  using namespace ui;
+  Context c;
+  FileInputProbe probe;
+  FileSelectionCompletion pending;
+  c.chooseFiles=[&](FileSelectionOptions options,FileSelectionCompletion callback){
+    CHECK(options.multiple);
+    CHECK(options.accept==".txt,text/plain");
+    pending=std::move(callback);
+  };
+  declarative::mount<FileInputProbe>(c,probe);
+  c.resize({320,320});c.layout();
+  auto* input=probe.input.get();
+  REQUIRE(input);
+  const SelectedFile grant({"نمونه.txt","text/plain",3},
+    [](std::uint64_t offset,std::size_t count,SelectedFile::Completion done){
+      const std::string text="abc";
+      SelectedFile::Bytes bytes;
+      for(auto i=offset;i<text.size()&&bytes.size()<count;++i)bytes.push_back(std::byte(text[i]));
+      done(std::move(bytes));
+    });
+  input->activateButton();
+  REQUIRE(input->choosing());
+  auto reply=std::exchange(pending,{});
+  reply(std::optional<SelectedFiles>{{grant}});
+  c.update();
+  CHECK(probe.changed.get()==1);
+  CHECK(probe.name.get()=="نمونه.txt");
+  REQUIRE(input->files().size()==1);
+  auto retained=input->files().front();
+  input->activateButton();
+  reply=std::exchange(pending,{});
+  reply(std::optional<SelectedFiles>{});
+  c.update();
+  CHECK(probe.cancelled.get()==1);
+  CHECK(input->files().size()==1);
+  input->activateButton();
+  reply=std::exchange(pending,{});
+  input->clear();
+  reply(std::optional<SelectedFiles>{{grant}});
+  c.update();
+  CHECK(input->files().empty());
+  CHECK(probe.changed.get()==1);
+  retained.read(1,2,[](auto result){
+    REQUIRE(result);
+    CHECK((*result==SelectedFile::Bytes{std::byte{'b'},std::byte{'c'}}));
+  });
+  retained.read(0,SelectedFile::maxReadSize+1,[](auto result){CHECK_FALSE(result);});
+  input->activateButton();
+  reply=std::exchange(pending,{});
+  reply(std::unexpected("permission denied"));
+  c.update();
+  CHECK(probe.failed.get()==1);
+  input->setEnabled(false);
+  input->activateButton();
+  CHECK_FALSE(pending);
+  declarative::unmount(c);
+}

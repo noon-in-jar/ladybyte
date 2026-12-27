@@ -45,6 +45,7 @@ namespace {
       int richCommits{};
   };
   std::map<int,View> views;
+  FileSelectionResult fileResult=std::optional<SelectedFiles>{};
   int serial = 0;
   std::string error;
   std::vector<std::pair<std::string,std::string>> documentOps;
@@ -73,6 +74,7 @@ namespace {
 }
 
 namespace ladybyte::ui::portable_detail {
+  FileSelectionResult takeFiles(int) { return std::exchange(fileResult,std::optional<SelectedFiles>{}); }
   int createWidget(Type type) {
     // Match the supported UIKit projection; other portable widgets fail clearly.
 #ifdef LB_UI_APPKIT
@@ -84,7 +86,7 @@ namespace ladybyte::ui::portable_detail {
         && type != Type::TextInput && type != Type::TextArea
         && type != Type::Slider && type != Type::ProgressBar && type != Type::Meter && type != Type::SpinBox && type != Type::Separator
         && type != Type::ComboBox && type != Type::Select
-        && type != Type::ColorPicker && type != Type::DatePicker)
+        && type != Type::ColorPicker && type != Type::DatePicker && type != Type::FileInput)
       throw std::invalid_argument("Unsupported test UIKit widget");
 #endif
     const int id = ++serial;
@@ -1846,7 +1848,32 @@ void disclosureOverlayParity() {
   CHECK(!popup.isOpen());
   c.setRoot({});
 }
+void fileInputParity() {
+  Context c;
+  FileInputProbe probe;
+  declarative::mount<FileInputProbe>(c,probe);
+  auto id=named("file-probe");
+  CHECK(views.at(id).type==Type::FileInput);
+  CHECK(views.at(id).strings["fileAccept"]==".txt,text/plain");
+  CHECK(views.at(id).numbers["fileMultiple"]==1);
+  auto grant=SelectedFile({"test.txt","text/plain",1},[](auto,auto,auto done){done(SelectedFile::Bytes{std::byte{'x'}});});
+  fileResult=std::optional<SelectedFiles>{{grant}};
+  portable_detail::dispatchWidgetEvent(id,19,0);
+  declarative::update();
+  CHECK(probe.changed.get()==1 && probe.name.get()=="test.txt");
+  portable_detail::dispatchWidgetEvent(id,19,0);
+  declarative::update();
+  CHECK(probe.cancelled.get()==1 && probe.changed.get()==1);
+  CHECK(probe.input.get()->files().size()==1);
+  probe.input.get()->clear();
+  CHECK(probe.input.get()->files().empty());
+  fileResult=std::unexpected("Unavailable");
+  portable_detail::dispatchWidgetEvent(id,19,0);
+  declarative::update();CHECK(probe.failed.get()==1);
+  declarative::unmount(c);
+}
 int main() try {
+  fileInputParity();
   disclosureOverlayParity();
   disclosureParity();
   overlayParity();

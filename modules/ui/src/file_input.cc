@@ -20,6 +20,7 @@ namespace ladybyte::ui {
     // The host guarantees delivery on the UI thread, not from its platform callback thread.
     context_->chooseFiles(options_, [alive, this, request](FileSelectionResult result) {
       if (alive.expired() || !validSelection(request)) return;
+      if (!detail::formEnabled(*this)||!detail::formVisible(*this)) {choosing_=false;return;}
       if (applySelection(result)) events.publish(FilesChanged(files_));
       else if (!result) events.publish(FileSelectionFailed(result.error()));
       else events.publish(FileSelectionCancelled{});

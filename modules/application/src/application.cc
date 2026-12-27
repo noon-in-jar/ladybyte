@@ -39,7 +39,11 @@ namespace ladybyte::application {
         throw std::runtime_error("The selected item is not a regular file");
       auto file=std::make_shared<NativeFile>(source);
       if(!file->stream)throw std::runtime_error("Unable to open the selected file");
-      const auto bytes=std::filesystem::file_size(source);
+      file->stream.seekg(0,std::ios::end);
+      const auto end=file->stream.tellg();
+      if(end<0)throw std::runtime_error("Unable to read selected file size");
+      const auto bytes=static_cast<std::uint64_t>(end);
+      file->stream.seekg(0);
       auto name=source.filename().u8string();
       return ui::SelectedFile({std::string(name.begin(),name.end()),{},bytes},
         [file](std::uint64_t offset,std::size_t count,ui::SelectedFile::Completion done){

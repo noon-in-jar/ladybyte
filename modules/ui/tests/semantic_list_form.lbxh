@@ -125,3 +125,22 @@ struct OverlayParityProbe {
     </Panel>;
   }
 };
+
+struct FileInputProbe {
+  ladybyte::ui::declarative::ElementRef<ladybyte::ui::FileInput> input;
+  ladybyte::ui::declarative::State<int> changed{0}, cancelled{0}, failed{0};
+  ladybyte::ui::declarative::State<std::string> name{"none"};
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Panel>
+      <FileInput id="file-probe" ref={input} accept=".txt,text/plain" multiple
+        onChange={[this](const ladybyte::ui::FilesChanged& e){
+          changed.set(changed.get()+1);
+          name.set(e.files.empty()?"none":e.files.front().metadata().name);
+        }}
+        onCancel={[this](const ladybyte::ui::FileSelectionCancelled&){cancelled.set(cancelled.get()+1);}}
+        onError={[this](const ladybyte::ui::FileSelectionFailed&){failed.set(failed.get()+1);}}/>
+      <Label id="file-label" bind:text={name}/>
+    </Panel>;
+  }
+};

@@ -206,3 +206,10 @@ The C++ factory `Separator(ui::Orientation::Horizontal)` describes a rule.
 The existing zero-argument `Separator()` describes a menu separator.
 [LBX](../lbx/Language.md) selects the menu form for a direct child of
 `Menu` and the layout form elsewhere.
+
+## File selection
+
+[FileInput](FileInput.md) grants read-only access to user-selected files across
+the native and Web renderers. It supports multiple selection, chooser type
+hints, cancellation, failures, and explicit bounded byte reads, without
+exposing filesystem paths or automatically uploading documents.
