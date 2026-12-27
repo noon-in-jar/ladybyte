@@ -95,3 +95,5 @@ space, centered by default. Filtering defaults to bilinear. Opacity
 affects the raster only. Decoded pixels, source cropping, alignment,
 filter and raster opacity setters remain native-specific; do not use
 them from a portable Web component.
+
+AppKit loads public packaged images through NSImageView; the Cover mode crops without distorting aspect ratio. Alt text projects to native accessibility. Apple runtime validation is pending.

@@ -39,3 +39,5 @@ Web uses a keyboard-activatable button with checkbox role and aria-checked.
 The shared model owns the value; a programmatic update never emits CheckedChanged.
 
 UIKit projects a UIButton caption and square/checkmark system symbols, with the selected accessibility trait reflecting checked state. Touch activation uses the same model and event. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); hardware keyboard traversal and device/VoiceOver verification remain pending.
+
+AppKit uses a native NSButton checkbox with the same silent programmatic state and typed user change events. Apple runtime validation is pending.

@@ -18,7 +18,7 @@ class IOSHost(unittest.TestCase):
             (ui / "view.cpp").write_text("// portable C++")
             project = SimpleNamespace(kind="application", features=[], lbx="",
                                       project={"id": "com.example.probe", "version": "0.1.0"},
-                                      root=root, target="Probe", ui=str(ui),
+                                      root=root, build=root / "build", target="Probe", ui=str(ui),
                                       includes=[str(ui)])
             with patch.object(ios.sys, "platform", "darwin"), patch.object(ios.subprocess, "run") as run:
                 ios.build_app(project, "configure", "Debug", False, root / "build", None)

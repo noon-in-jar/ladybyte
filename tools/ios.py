@@ -88,7 +88,7 @@ def build_app(project, command, config, device, build, sdk):
     run("cmake", "-S", source, "-B", build, "-G", "Ninja", "-DCMAKE_SYSTEM_NAME=iOS",
         "-UCMAKE_EXE_LINKER_FLAGS", "-UCMAKE_SHARED_LINKER_FLAGS", "-UCMAKE_MODULE_LINKER_FLAGS",
         f"-DCMAKE_OSX_SYSROOT={platform}", "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0",
-        f"-DCMAKE_BUILD_TYPE={config}", f"-Droot:PATH={project.root}", f"-Dapp={project.target}",
+        f"-DCMAKE_BUILD_TYPE={config}", f"-Droot:PATH={project.root}", f"-Dproject_build:PATH={project.build}", f"-Dapp={project.target}",
         f"-Didentifier={identifier}", f"-Dversion={version}", f"-Dcompiler={compiler}",
         f"-Dui={project.ui}", f"-Dentry={project.lbx}", f"-Dincludes={';'.join(project.includes)}")
     if command == "configure":

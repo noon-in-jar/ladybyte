@@ -478,6 +478,8 @@ def main():
             sub.add_argument("--platforms", "--platform", action="extend", nargs="+", help=", ".join(PLATFORMS))
             sub.add_argument("--features", action="extend", nargs="+", help=", ".join(FEATURES))
         elif cmd != "manifest":
+            sub.add_argument("--backend", choices=("sdl", "appkit"),
+                             help="macOS UI backend (SDL default; AppKit experimental)")
             sub.add_argument("--device", action="store_true", help="Build for an unsigned iOS device")
             sub.add_argument("--abi", action="append", choices=["armeabi-v7a", "arm64-v8a", "x86_64"],
                              help="Android ABI (repeat; default all three)")
@@ -508,6 +510,18 @@ def main():
     if platform not in project.platforms:
         parser.error(f"Enable {platform} with ladybyte add --platform {platform}")
     build = safe_path(project.root, Path(project.build) / platform / args.config)
+    if args.backend and platform != "mac":
+        parser.error("--backend requires --platform mac")
+    if args.backend == "appkit":
+        if args.device or args.abi:
+            parser.error("AppKit does not accept --device or --abi")
+        import macos
+        build = safe_path(project.root, build / "appkit")
+        for name in ("CMakeCache.txt", f"{project.target}.app/Contents/Resources/assets",
+                     f"{project.target}.app/Contents/Resources/LadybyteAssets.plist",
+                     f"{project.target}.app/Contents/Resources/LadybyteStyleSheets.plist"):
+            safe_path(project.root, build / name)
+        return macos.build_app(project, cmd, args.config, build, SDK)
     if args.abi and platform != "android":
         parser.error("--abi requires --platform android")
     if platform == "android":

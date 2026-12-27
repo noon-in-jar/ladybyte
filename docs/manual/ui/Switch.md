@@ -38,3 +38,5 @@ sliding-thumb presentation and browser keyboard focus.
 
 UIKit uses a real UISwitch with an optional adjacent caption; the switch itself is the touch and accessibility control. UIKit valueChanged invokes the shared C++ activation; silent setChecked projects with [setOn:animated:](https://developer.apple.com/documentation/uikit/uiswitch/seton(_:animated:))
 without emitting a new event. Caption, ID and enabled ancestry are mapped to the native control. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); hardware keyboard traversal and device/VoiceOver verification remain pending.
+
+AppKit uses a native NSSwitch with a label; the C++ state model remains the source of truth. Apple runtime validation is pending.

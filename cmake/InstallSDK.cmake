@@ -59,6 +59,7 @@ install(FILES modules/ui/include/ladybyte/ui/detail/css_values.h
 install(FILES modules/ui/src/css_values.cc
     DESTINATION "${sdk}/modules/ui/src" COMPONENT LadybytePortableSource)
 install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN __pycache__ EXCLUDE)
+install(DIRECTORY modules/macos DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
 install(DIRECTORY modules/web DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource
     PATTERN tests EXCLUDE PATTERN __pycache__ EXCLUDE)
 install(DIRECTORY modules/ui/portable DESTINATION "${sdk}/modules/ui" COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
@@ -101,7 +102,7 @@ install(FILES modules/ui/include/ladybyte/ui/detail/portable_widgets.h
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative" COMPONENT LadybytePortableSource)
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
-install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/localization.py DESTINATION "${sdk}/tools")
+install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/macos.py tools/localization.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")
 configure_file(tools/launcher.in ladybyte @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/ladybyte" DESTINATION "${CMAKE_INSTALL_BINDIR}")

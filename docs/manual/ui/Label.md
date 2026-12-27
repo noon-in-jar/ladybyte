@@ -28,4 +28,7 @@ on the SDL native and Web backends. UIKit supports the same text, bound text and
 
 Text and font changes invalidate layout. Without an override the theme supplies the font. Text starts at the left content edge and is vertically centered. Labels receive [input events](Input.md) and support [scrolling](Element.md).
 
+
+AppKit implements a native wrapping NSTextField label with shared reactive text, visibility and supported CSS typography. Apple runtime validation is pending.
+
 [API Reference · ui::Label](api:ui::Label)

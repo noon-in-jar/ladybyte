@@ -88,9 +88,9 @@ namespace ladybyte::ui::ios_detail {
       if (declaration.kind != css::NodeKind::Declaration || declaration.important
           || declaration.name.starts_with("--") || declaration.value.starts_with("var(")
           || declaration.name == "border-image" || declaration.name.starts_with("border-image-")) {
-        warn("UIKit CSS skips " + declaration.name);
+        warn("Apple UI CSS skips " + declaration.name);
       } else if (!detail::applyBasicDeclaration(result, declaration)) {
-        warn("UIKit CSS skips " + declaration.name);
+        warn("Apple UI CSS skips " + declaration.name);
       }
     }
     return result;
@@ -133,15 +133,15 @@ namespace ladybyte::ui::ios_detail {
         } else if (node.kind == css::NodeKind::StyleRule) {
           std::optional<detail::CssSelector> selector;
           try { selector = detail::parseSelector(node.name); }
-          catch (const std::invalid_argument&) { warn("UIKit CSS skips selector " + node.name); }
+          catch (const std::invalid_argument&) { warn("Apple UI CSS skips selector " + node.name); }
           if (!selector) continue;
           if (!selector->pseudo.empty() && selector->pseudo != ":root") {
-            warn("UIKit CSS skips selector " + node.name);
+            warn("Apple UI CSS skips selector " + node.name);
             continue;
           }
           if (sheet->size() >= 100000) throw std::invalid_argument("Stylesheet rule limit");
           sheet->push_back({std::move(*selector), declarations(node)});
-        } else warn("UIKit CSS skips @" + node.name);
+        } else warn("Apple UI CSS skips @" + node.name);
       }
       loading_.erase(uri);
       cache_.emplace(uri, sheet);

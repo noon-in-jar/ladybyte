@@ -10,6 +10,7 @@
 #include "../../../ios/picker_projection.h"
 #include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
+#include "../../../macos/projection.h"
 
 #include <algorithm>
 #include <iostream>
@@ -59,6 +60,9 @@ namespace {
 namespace ladybyte::ui::portable_detail {
   int createWidget(Type type) {
     // Match the supported UIKit projection; other portable widgets fail clearly.
+#ifdef LB_UI_APPKIT
+    if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
+#else
     if (type != Type::Element && type != Type::Panel && type != Type::Label
         && type != Type::Button && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
@@ -66,6 +70,7 @@ namespace ladybyte::ui::portable_detail {
         && type != Type::Slider && type != Type::ProgressBar && type != Type::SpinBox && type != Type::Separator
         && type != Type::ComboBox && type != Type::Select)
       throw std::invalid_argument("Unsupported test UIKit widget");
+#endif
     const int id = ++serial;
     views.emplace(id, View{type});
     return id;
@@ -838,6 +843,39 @@ namespace {
     CHECK(!backgroundPaint(plain.resolve(1), true, true).scene);
   }
 
+  void appkitCore() {
+    using namespace ladybyte::ui::declarative;
+    CHECK(appkit_detail::supports(Type::ProgressBar));
+    CHECK(appkit_detail::supports(Type::Button));
+    CHECK(!appkit_detail::supports(Type::TextArea));
+    CHECK(!appkit_detail::supports(Type::ComboBox));
+    Context context;
+    declarative::State<double> value{0.0};
+    int edits = 0;
+    setContent(context, declarative::Panel(
+      declarative::Slider().id("mac_slider").range({0,100,5}).bindValue(value)
+        .onChange([&](const ValueChanged& e) {value.set(e.value);++edits;}),
+      declarative::ProgressBar().id("mac_progress").bindValue(value),
+      declarative::Separator(Orientation::Horizontal).id("mac_separator")));
+    const int slider = named("mac_slider"), progress = named("mac_progress");
+    CHECK(views.at(progress).numbers.at("value") == 0);
+    portable_detail::handleEvent(slider,1,25);context.update();
+    portable_detail::handleEvent(slider,3,25);context.update();
+    CHECK(value.get() == 25 && views.at(progress).numbers.at("value") == 25 && edits == 1);
+    value.set(0);context.update();
+    CHECK(views.at(progress).numbers.at("value") == 0 && edits == 1);
+    value.set(100);context.update();
+    CHECK(views.at(progress).numbers.at("value") == 100);
+    declarative::unmount(context);
+#ifdef LB_UI_APPKIT
+    setContent(context, declarative::TextInput());
+    CHECK(views.empty() && error.find("Unsupported test AppKit widget") != std::string::npos);
+#endif
+    setContent(context, declarative::Image().id("mac_image").source("app://images/cover.png").fit(ImageFit::Cover));
+    CHECK(views.at(named("mac_image")).numbers.at("imageFit") == int(ImageFit::Cover));
+    declarative::unmount(context);
+  }
+
   void failuresAndImages() {
     Context context;
     using namespace ladybyte::ui::declarative;
@@ -862,19 +900,26 @@ int main() try {
   declarativeRoot();
   imperativeToggles();
   declarativeToggles();
+  numericProjection();
+#ifndef LB_UI_APPKIT
   imperativeText();
   declarativeText();
-  numericProjection();
   imperativeRanges();
   declarativeRanges();
   pickerProjection();
   imperativeSelection();
   declarativeSelection();
+  failuresAndImages();
+#endif
   cssProjection();
   cssColorProjection();
-  failuresAndImages();
+  appkitCore();
   CHECK(views.empty());
+#ifdef LB_UI_APPKIT
+  std::cout << "Portable AppKit core contract, C++ ownership, LBX reconciliation, toggles, slider, progress and unsupported controls passed\n";
+#else
   std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls, dropdowns and error recovery passed\n";
+#endif
 } catch (const std::exception& e) {
   std::cerr << e.what() << '\n';
   return 1;

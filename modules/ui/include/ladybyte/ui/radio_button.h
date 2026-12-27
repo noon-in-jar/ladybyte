@@ -1,5 +1,5 @@
 #pragma once
-#if defined(LB_UI_WEB) || defined(LB_UI_IOS)
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
   #include <ladybyte/ui/detail/portable_widgets.h>
 #else
 #include <ladybyte/ui/check_box.h>
@@ -18,4 +18,4 @@ namespace ladybyte::ui {
       void groupChanged() override;
   };
 }  // namespace ladybyte::ui
-#endif  // LB_UI_WEB || LB_UI_IOS
+#endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

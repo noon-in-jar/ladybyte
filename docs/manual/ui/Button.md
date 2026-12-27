@@ -30,4 +30,7 @@ inline auto SaveButton(std::function<void()> save, State<bool> canSave) {
 
 Attach the button to a context for input. On the SDL native backend, release a captured pointer over the button to activate; release outside to cancel. Focused Enter and Space activate on nonrepeat key down there. Web uses browser input and UIKit uses its primary action callback. Retain the connection and defer removal until dispatch finishes.
 
+
+AppKit uses an NSButton, native default bezel, and native Glass bezel for toolbar buttons on compatible macOS 26+ SDK/OS. Explicit CSS fill/frame replaces the push-button bezel; clearing it restores the native appearance. See [AppKit CSS](Styles.md#appkit-css-foundation). Apple runtime validation is pending.
+
 [API Reference · ui::Button](api:ui::Button)

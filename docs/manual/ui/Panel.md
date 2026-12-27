@@ -26,7 +26,7 @@ For a window with a [MenuBar](MenuBar.md), see the
 
 Use `Panel(Label("Name"), Button("Save")).css("gap:8px")` with
 `ladybyte::ui::declarative` in scope. The same description works in
-native and Web projects (Toolbar and CSS styling are not yet available on UIKit):
+SDL native, Web, UIKit and the initial AppKit backend:
 
 ```cpp
 inline auto FormPanel() {
@@ -63,5 +63,8 @@ a detached, non-null element. It rejects cycles.
 Creating, adding or removing a child invalidates layout. Measurement combines
 visible children and spacing. Arrangement respects [Box](Box.md). Overflow
 clips by default. Enable [scrolling](Element.md) with `setScrollable(true)`. Panel text sits above the children.
+
+
+AppKit projects a native NSStackView with independent child surfaces, constraints, margins and gap. The root adapts to the resizable window safe area. Responsive media rules and general scrolling are not yet implemented. Apple runtime validation is pending.
 
 [API Reference · ui::Panel](api:ui::Panel)

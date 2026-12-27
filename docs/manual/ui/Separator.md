@@ -37,3 +37,5 @@ Web exposes the separator role and its orientation; CSS colors the central rule.
 UIKit projects a passive one-point UIView using the system separator color.
 Its dimensions respect the shared Box constraints and [basic CSS](Styles.md#uikit-css-foundation);
 actual device layout remains unverified.
+
+AppKit uses NSBox separator styling and the shared orientation property. Apple runtime validation is pending.

@@ -245,7 +245,8 @@ all targets is valid. Add a target before building again.
 
 | Target | Host and behavior |
 | --- | --- |
-| windows, mac, linux | Matching host, installed native SDK and Ninja. Shared SDL startup. No foreign desktop compilation. |
+| windows, linux | Matching host, installed native SDK and Ninja. Shared SDL startup. No foreign desktop compilation. |
+| mac | Matching host, installed SDK and Ninja. SDL is the default until AppKit reaches parity; opt in with `--backend appkit`. |
 | web | Any desktop host with native lbxc and Emscripten. Recompile portable Web sources for Wasm. No native libraries or native localization. |
 | android | Shared native SDL UI. The CLI cross-compiles with NDK r30+ and packages a Gradle APK. Android API 28+, ARMv7, ARMv8 and x86-64. Device behavior still needs validation. |
 | ios | Native UIKit starter applications on macOS with Xcode. Simulator by default, unsigned device builds with `--device`. |
@@ -338,6 +339,59 @@ containing the same imperative and LBX test forms used by desktop.
 
 See [SDL Android hosting](https://wiki.libsdl.org/SDL3/README-android) and
 [Android CMake toolchains](https://developer.android.com/ndk/guides/cmake).
+
+### Native macOS AppKit applications (experimental)
+
+The new AppKit adapter shares the portable C++ widget models, declarative
+State and keyed LBX reconciliation with UIKit and Web. It does not link
+SDL, Pango or the desktop renderer. The existing macOS SDL backend remains
+the default until the AppKit slice reaches parity; games and custom-rendered
+applications can explicitly choose `--backend sdl`. The AppKit path uses a
+separate build directory and does not change existing desktop presets.
+
+Use a current macOS SDK (full Xcode or matching Command Line Tools) and
+CMake 4+, Ninja, Python 3.11+ and the updated installed SDK with host `lbxc`.
+The deployment target is macOS 13; Liquid Glass and refreshed native controls
+require a compatible newer OS and SDK. From an application with `mac` enabled:
+
+```sh
+ladybyte build --platform mac --backend appkit
+ladybyte check --platform mac --backend appkit
+ladybyte run --platform mac --backend appkit
+ladybyte clean --platform mac --backend appkit
+# Existing game/custom-rendering path:
+ladybyte run --platform mac --backend sdl
+```
+
+The AppKit builder creates an ad-hoc-signed `.app` bundle at
+`build/mac/Debug/appkit/<target>.app` (`Release` for `--config Release`) and
+packages public assets and styles under `Contents/Resources`. It compiles
+`mountApplication(Context&)` from the same project-local LBX entry and/or C++
+files under the UI root, like iOS. `check` checks the bundle and signature;
+`run` launches the native app and waits for it to close. SDK source installs
+include the AppKit adapter and shared Apple LBX source-generation helper.
+Direct root CMake presets still select the existing SDL backend; AppKit is
+selected through the CLI during this stage. AppKit packaging and native
+localization are not yet available through the CLI.
+
+Supported in this initial slice: Element (imperative base), Panel, Toolbar,
+Label, Button, Image, CheckBox, RadioButton, Switch, Slider, ProgressBar and
+Separator. Unsupported widgets fail explicitly, so use a core-control test
+app rather than a larger form containing text editors, SpinBox, or dropdowns.
+A generated sample is available via `tools/test_macos.py <path-to-ladybyte>
+--run` on a Mac. It exercises native buttons, determinate zero progress, sliders,
+toggles, keyed reordering, visibility and authored CSS. The native window
+is resizable; Auto Layout uses its actual safe area and control intrinsic
+sizes, not a fixed phone aspect ratio. Full responsive CSS media queries,
+shared viewport metrics, navigation, general scrolling, focus scopes and
+glass material CSS remain future stages. See [AppKit CSS](../ui/Styles.md#appkit-css-foundation).
+
+On macOS 26+ with the supporting SDK, buttons inside a Toolbar use the
+native glass bezel. Ordinary buttons, toggles, sliders and NSProgressIndicator
+retain the OS's standard control styles. The Toolbar is a local native stack,
+not yet a window NSToolbar. Do not expect every control (such as a progress
+indicator) to use glass when the system's design calls for a different style.
+No glass-like material is recreated in the SDL or CSS renderer.
 
 ### Native iOS starter applications
 

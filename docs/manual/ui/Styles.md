@@ -273,3 +273,27 @@ than breaking an otherwise usable page. Native SDL and Web retain
 their existing behavior. The C++ style/cascade and packaging tests run
 without an Apple device; actual UIKit rendering, focus, Dynamic Type
 and Xcode building still require verification.
+
+
+## AppKit CSS foundation
+
+The opt-in macOS AppKit backend shares the Apple style cascade, native value
+parser, global/scoped sheets and relative packaged imports with UIKit. It
+supports basic selectors, foreground and background colors, text font family,
+size/weight/style, dimensions, margin, padding, gap and uniform solid borders
+and corners. The scene background is separate from the root content's safe
+area and is painted once. No CSS rule is required for native styling.
+
+Use `color` to change text independently of a push-button's native material.
+An authored push-button background or frame replaces its system bezel with
+an authored surface; removing those declarations restores the native bezel.
+Sliders use the system track fill customization where the appearance supports
+it. NSProgressIndicator retains its native bar tint; CSS colors can style its
+surrounding surface, not replace the progress material. Checkbox, switch and
+radio glyphs remain standard native controls.
+
+On macOS 26+ SDK/OS combinations, normal toolbar buttons use `NSBezelStyleGlass`;
+ordinary controls let AppKit select their appearance. The current CSS subset
+cannot change the Liquid Glass material, add custom glass surfaces or perform
+responsive media-query layout. Unsupported CSS is diagnosed as in UIKit.
+See [macOS AppKit projects](../application/Projects.md#native-macos-appkit-applications-experimental).

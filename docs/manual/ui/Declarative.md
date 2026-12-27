@@ -2,12 +2,14 @@
 
 Include `<ladybyte/ui/declarative.h>` and link `ladybyte::ui`. The optional
 header describes a retained widget tree. Native uses the existing
-[Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web
-and UIKit share a portable retained widget implementation and the same
+[Context](Context.md), [Panel](Panel.md), events, layout and drawing; Web,
+UIKit and AppKit share a portable retained widget implementation and the same
 reactive State API. UIKit implements Panel, Toolbar, Label, Button, Image,
 CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar,
 SpinBox, Separator, ComboBox and Select. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); device
-validation remains pending.
+validation remains pending. The initial opt-in macOS AppKit backend supports the core
+widgets listed in [Controls](Controls.md), uses real Apple controls and the
+same reactive state, and fails clearly for widgets it has not implemented.
 Work on the UI thread. A component needs no window or renderer.
 
 ```cpp
@@ -23,7 +25,7 @@ void show(ui::Context& context) {
 
 The context-bound mount, `setContent(context, description)`,
 `mount<Component>(context, ...)` and `unmount(context)` are supported
-by native, Web and UIKit. Web also retains its context-free overloads.
+by SDL native, Web, UIKit and AppKit. Web also retains its context-free overloads.
 The portable implementation has one active root; destroying its owning
 Context unmounts it. See [Web](../application/Web.md) and
 [iOS applications](../application/Projects.md) for supported widgets;

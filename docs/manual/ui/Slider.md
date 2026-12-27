@@ -46,3 +46,5 @@ C++; UIKit projects it to a float fraction. A non-aligned maximum may
 be reached programmatically but not as a stepped user value. UIKit supports basic CSS;
 actual touch tracking, hardware keyboard and VoiceOver still need device
 validation. See [UISlider](https://developer.apple.com/documentation/uikit/uislider).
+
+AppKit uses NSSlider with a normalized track, common step snapping and pointer input/commit events. Native track appearance is retained unless CSS explicitly supplies a supported foreground tint. Apple runtime validation is pending.

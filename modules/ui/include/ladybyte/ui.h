@@ -1,5 +1,5 @@
 #pragma once
-#if defined(LB_UI_WEB) || defined(LB_UI_IOS)
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
   #include <ladybyte/ui/detail/portable_widgets.h>
 #else
 #include <ladybyte/ui/button.h>
@@ -34,4 +34,4 @@
 /// Main-thread widget ownership, logical layout and input routing.
 namespace ladybyte::ui {}
 
-#endif  // LB_UI_WEB || LB_UI_IOS
+#endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

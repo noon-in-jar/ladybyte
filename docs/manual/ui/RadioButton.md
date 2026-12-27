@@ -44,3 +44,5 @@ Tab, Enter and Space work; full spatial radio-group navigation and
 Ladybyte FocusScope are not implemented on Web.
 
 UIKit projects a UIButton with circle/filled-circle system symbols and selected accessibility state. Group membership stays in C++, not in UIKit; only direct logical siblings are excluded, including children of a Toolbar. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); hardware keyboard traversal and device/VoiceOver verification remain pending.
+
+AppKit uses a native NSButton radio control. The shared C++ sibling-local grouping model, not global native grouping, owns selection. Apple runtime validation is pending.
