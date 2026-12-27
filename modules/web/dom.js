@@ -3,6 +3,7 @@
 let instance = 0;
 function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
+  root.setAttribute("data-lb-theme-host", "");
   const elements = new Map([[0, root]]);
   const styles = new Map();
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"];
@@ -13,6 +14,25 @@ function bridge(root, status, bundle) {
   const editors = new WeakMap();
   const spinners = new WeakMap();
   const pendingOptions = new WeakMap();
+  const themeProperties = new Set();
+
+  function theme(variables) {
+    for (const key of themeProperties) root.style.removeProperty(key);
+    themeProperties.clear();
+    if (!variables) {
+      delete root.dataset.lbTheme;
+      return;
+    }
+    // Values are generated solely from the C++ ThemeTokens palette.
+    for (const declaration of variables.split(";")) {
+      if (!declaration) continue;
+      const colon = declaration.indexOf(":");
+      const key = declaration.slice(0, colon);
+      root.style.setProperty(key, declaration.slice(colon + 1));
+      themeProperties.add(key);
+    }
+    root.dataset.lbTheme = "custom";
+  }
 
   function error(reason) {
     status.role = "alert";
@@ -219,12 +239,14 @@ function bridge(root, status, bundle) {
       case "create": return create(id, n);
       case "error": return error(status.role === "alert" ? status.textContent : text);
       case "reset":
+        theme("");
         for (const {style} of styles.values()) style.remove();
         styles.clear();
         status.role = "status";
         status.textContent = "";
         scopedSheets.length = 0;
         break;
+      case "theme": theme(text); break;
       case "start":
         for (const uri of bundle.global) sheet([uri], false);
         break;

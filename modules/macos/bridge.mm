@@ -1024,6 +1024,20 @@ namespace ladybyte::ui::portable_detail {
     return result;
   }
 
+  bool systemDark() {
+    mainThread();
+    NSString* appearance = [host.effectiveAppearance bestMatchFromAppearancesWithNames:
+      @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]];
+    return [appearance isEqualToString:NSAppearanceNameDarkAqua];
+  }
+
+  void applyTheme(std::optional<ThemeTokens> tokens) {
+    mainThread();
+    if (!styles || !host) throw std::logic_error("Theme host not connected");
+    styles->setThemeTokens(std::move(tokens));
+    refreshStyles();
+  }
+
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     std::string_view op(operation);

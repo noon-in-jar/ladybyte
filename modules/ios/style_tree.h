@@ -1,10 +1,12 @@
 #pragma once
 #include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/ui/theme_tokens.h>
 
 #include <functional>
 #include <map>
 #include <memory>
 #include <set>
+#include <utility>
 
 namespace ladybyte::ui::ios_detail {
   using detail::BasicCssStyle;
@@ -33,6 +35,7 @@ namespace ladybyte::ui::ios_detail {
       using Warning = std::function<void(const std::string&)>;
       StyleTree(Loader, Warning, const std::vector<std::string>& manifest);
       void reset();
+      void setThemeTokens(std::optional<ThemeTokens> tokens) { themeTokens_ = std::move(tokens); }
       void add(int handle, Type);
       void remove(int handle);
       bool place(int handle, int parent);
@@ -71,5 +74,6 @@ namespace ladybyte::ui::ios_detail {
       std::map<std::string, std::shared_ptr<const Sheet>> cache_;
       Sheets manifest_, globals_;
       std::map<int, Node> nodes_;
+      std::optional<ThemeTokens> themeTokens_;
   };
 }

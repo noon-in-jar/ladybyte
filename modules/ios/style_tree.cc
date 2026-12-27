@@ -50,7 +50,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; }
+  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; themeTokens_.reset(); }
   void StyleTree::add(int handle, Type type) { nodes_.emplace(handle, Node{type}); }
   void StyleTree::remove(int handle) {
     nodes_.erase(handle);
@@ -172,6 +172,27 @@ namespace ladybyte::ui::ios_detail {
       id = node.parent;
     }
     BasicCssStyle result;
+    // Theme is an independent lowest-priority layer. Inherited author text
+    // and authored target styles still override it, regardless of specificity.
+    if (themeTokens_) {
+      const auto& tokens = *themeTokens_;
+      const auto type = ancestors.front()->type;
+      if (type == Type::Panel || (!ancestors.front()->parent && isSemanticContainer(type)))
+        result.background = tokens.surface;
+      if (type == Type::Toolbar) result.background = tokens.surfaceContainer;
+      result.foreground = tokens.onSurface;
+      if (type == Type::Button) {
+        result.background = tokens.primary;
+        result.foreground = tokens.onPrimary;
+        result.padding = Insets{16, 10, 16, 10};
+        result.frame.corners.fill(tokens.radiusLarge);
+      }
+      if (type == Type::TextInput || type == Type::TextArea)
+        result.placeholder = tokens.onSurfaceVariant;
+      if (type == Type::Separator) result.foreground = tokens.outlineVariant;
+      if (type == Type::Slider || type == Type::ProgressBar)
+        result.foreground = tokens.primary;
+    }
     const Node* scope = nullptr;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;

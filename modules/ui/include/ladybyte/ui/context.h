@@ -115,6 +115,13 @@ namespace ladybyte::ui {
 
       /// Replace tree styles and invalidate layout.
       void setTheme(Theme);
+      /// Retain an application-defined Theme subclass. Null restores defaults.
+      void setTheme(std::shared_ptr<const Theme>);
+      template <class T> requires (std::derived_from<std::remove_cvref_t<T>, Theme>
+        && !std::same_as<std::remove_cvref_t<T>, Theme>)
+      void setTheme(T&& theme) { setTheme(std::make_shared<std::remove_cvref_t<T>>(std::forward<T>(theme))); }
+      void resetTheme() { setTheme(std::shared_ptr<const Theme>{}); }
+      const std::shared_ptr<const Theme>& activeTheme() const { return activeTheme_; }
       /// Replace type and universal CSS rules atomically. Invalid CSS throws std::invalid_argument.
       void setStyleSheet(std::string_view source);
       /// Set in-memory rules with a virtual base for background images.
@@ -205,6 +212,7 @@ namespace ladybyte::ui {
       std::unique_ptr<Overlay> overlay_;
       bool closing_{}, presenting_{};
       Theme theme_;
+      std::shared_ptr<const Theme> activeTheme_;
       std::shared_ptr<detail::Sheet> local_;
       std::vector<std::string> globals_;
       std::vector<std::shared_ptr<detail::Sheet>> attached_;

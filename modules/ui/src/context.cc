@@ -104,6 +104,19 @@ namespace ladybyte::ui {
 
   void Context::setTheme(Theme theme) {
     theme_ = std::move(theme);
+    activeTheme_.reset();
+    layoutDirty_ = paintDirty_ = true;
+  }
+
+  void Context::setTheme(std::shared_ptr<const Theme> theme) {
+    // SDL currently uses the light fallback for a host system preference.
+    Theme next;
+    if (theme) {
+      auto tokens = theme->tokens(false);
+      next = tokens ? Theme::fromTokens(*tokens) : *theme;
+    }
+    theme_ = std::move(next);
+    activeTheme_ = std::move(theme);
     layoutDirty_ = paintDirty_ = true;
   }
 

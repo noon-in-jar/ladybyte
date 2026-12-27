@@ -39,6 +39,8 @@ namespace {
   std::map<int,View> views;
   int serial = 0;
   std::string error;
+  std::optional<ThemeTokens> projectedTheme;
+  int themeProjections{};
 
   void assertView(bool result, const char* expression, int line) {
     if (!result) throw std::runtime_error(std::string(expression) + " at " + std::to_string(line));
@@ -81,10 +83,16 @@ namespace ladybyte::ui::portable_detail {
 
   void removeWidget(int id) noexcept { views.erase(id); }
 
+  bool systemDark() { return false; }
+  void applyTheme(std::optional<ThemeTokens> tokens) {
+    projectedTheme = std::move(tokens);
+    ++themeProjections;
+  }
+
   void apply(int id, const char* name, const std::string& data, double number) {
     std::string_view op(name);
     if (!id) {
-      if (op == "reset") { views.clear(); error.clear(); }
+      if (op == "reset") { views.clear(); error.clear(); projectedTheme = {}; }
       else if (op == "error") { views.clear(); error = data; }
       return;
     }
@@ -140,6 +148,97 @@ namespace ladybyte::ui::portable_detail {
 }
 
 namespace {
+  struct CustomProbeTheme : Theme {
+    std::string_view name() const override { return "Custom Probe"; }
+    std::string_view variant() const override { return "mocha"; }
+    std::optional<ThemeTokens> tokens(bool) const override {
+      auto result = materialTokens("dark");
+      result.primary = {11,22,33};
+      return result;
+    }
+  };
+
+  void themeSelection() {
+    CHECK(materialTokens("light").primary != materialTokens("dark").primary);
+    CHECK(materialTokens("system", true) == materialTokens("dark"));
+    CHECK(materialTokens("system") == materialTokens("light"));
+    Context context, other;
+    CHECK(!context.activeTheme());
+    const auto before = themeProjections;
+    context.setTheme(MaterialTheme("dark"));
+    CHECK(themeProjections == before);
+    auto& panel = context.createElement<Panel>();
+    auto& button = panel.createElement<Button>("Go");
+    button.setId("theme_button");
+    button.setCss("background:red;");
+    const auto id = named("theme_button");
+    const auto dark = materialTokens("dark");
+    CHECK(projectedTheme == dark);
+    other.setTheme(MaterialTheme("light"));
+    CHECK(projectedTheme == dark);
+    context.resetTheme();
+    CHECK(!projectedTheme);
+    CHECK(named("theme_button") == id);
+    CHECK(views.at(id).strings.at("css") == "background:red;");
+    int calls = 0;
+    auto connection = button.clicked.subscribe<Clicked>([&](const Clicked&) { ++calls; });
+    context.setTheme(CustomProbeTheme{});
+    CHECK(context.activeTheme()->variant() == "mocha");
+    CHECK(projectedTheme->primary == (Color{11,22,33}));
+    CHECK(calls == 0);
+    portable_detail::handleEvent(id, 0, 0);
+    CHECK(calls == 1);
+    CHECK(throws([&] { context.setTheme(MaterialTheme("invalid")); }));
+    CHECK(context.activeTheme()->variant() == "mocha");
+    context.setRoot({});
+    CHECK(!projectedTheme);
+    declarative::mount<BasicForm>(context, BasicForm{});
+    const auto first = named("basic_row1");
+    CHECK(projectedTheme->primary == (Color{11,22,33}));
+    context.setTheme(MaterialTheme("system"));
+    CHECK(named("basic_row1") == first && projectedTheme == materialTokens("light"));
+    declarative::unmount(context);
+    declarative::setContent(declarative::Label("Material"), std::make_shared<MaterialTheme>("dark"));
+    CHECK(projectedTheme == dark);
+    declarative::unmount();
+    CHECK(!projectedTheme);
+  }
+
+  void themeCascade() {
+    using namespace ios_detail;
+    StyleTree styles([](const std::string&) {
+      return "button { background:red; border-radius:3px; } #label { color:blue; }";
+    }, {}, {"app://theme-test.css"});
+    styles.add(1, Type::Panel);
+    styles.add(2, Type::Button);
+    styles.add(3, Type::Label);
+    styles.place(2, 1);
+    styles.place(3, 1);
+    styles.identity(3, "label");
+    const auto native = styles.resolve(2);
+    CHECK(!styles.resolve(1).background);
+    const auto light = materialTokens("light"), dark = materialTokens("dark");
+    styles.setThemeTokens(light);
+    CHECK(styles.resolve(1).background == light.surface);
+    CHECK(styles.resolve(2).background == (Color{255, 0, 0}));
+    CHECK(styles.resolve(2).foreground == light.onPrimary);
+    CHECK(uniformBorder(styles.resolve(2)).radius == 3);
+    CHECK(styles.resolve(3).foreground == (Color{0, 0, 255}));
+    styles.inlineStyle(2, "color:green; padding:1px;");
+    styles.setThemeTokens(dark);
+    CHECK(styles.resolve(1).background == dark.surface);
+    CHECK(styles.resolve(2).foreground == (Color{0, 128, 0}));
+    CHECK(styles.resolve(2).padding == (Insets{1, 1, 1, 1}));
+    styles.inlineStyle(2, "");
+    CHECK(styles.resolve(2).foreground == dark.onPrimary);
+    styles.setThemeTokens(std::nullopt);
+    CHECK(styles.resolve(2) == native);
+    styles.setThemeTokens(light);
+    styles.reset();
+    styles.add(4, Type::Panel);
+    CHECK(!styles.resolve(4).background);
+  }
+
   void imperative() {
     std::weak_ptr<void> life;
     {
@@ -1148,6 +1247,8 @@ namespace {
 }
 
 int main() try {
+  themeSelection();
+  themeCascade();
   imperative();
   semanticContainers();
   declarativeRoot();

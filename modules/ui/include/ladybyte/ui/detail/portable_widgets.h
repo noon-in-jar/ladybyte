@@ -6,6 +6,7 @@
 #include <ladybyte/ui/toggle_model.h>
 #include <ladybyte/ui/selection_model.h>
 #include <ladybyte/ui/viewport.h>
+#include <ladybyte/ui/theme.h>
 
 #include <optional>
 
@@ -267,6 +268,11 @@ namespace ladybyte::ui {
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
       void setRoot(std::unique_ptr<Element>);
+      void setTheme(std::shared_ptr<const Theme>);
+      template <class T> requires std::derived_from<std::remove_cvref_t<T>, Theme>
+      void setTheme(T&& theme) { setTheme(std::make_shared<std::remove_cvref_t<T>>(std::forward<T>(theme))); }
+      void resetTheme() { setTheme(std::shared_ptr<const Theme>{}); }
+      const std::shared_ptr<const Theme>& activeTheme() const { return activeTheme_; }
       /// The portable adapters have one host viewport; all reads are reactive.
       ViewportMetrics viewportMetrics() const;
       Size viewport() const { return viewportMetrics().contentSize(); }
@@ -277,5 +283,6 @@ namespace ladybyte::ui {
     private:
       void checkMutation() const;
       std::unique_ptr<Element> root_;
+      std::shared_ptr<const Theme> activeTheme_;
   };
 }  // namespace ladybyte::ui

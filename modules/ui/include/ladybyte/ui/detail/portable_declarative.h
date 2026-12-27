@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/theme.h>
 #include <ladybyte/ui/semantic.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/image_model.h>
@@ -635,6 +636,7 @@ namespace ladybyte::ui {
     }
 
     void setContent(Description root);
+    void setContent(Description root, std::shared_ptr<const Theme> theme);
     /// Context-bound content shares desktop ownership syntax. The current
     /// portable backend supports only one active root.
     void setContent(ui::Context&, Description root);

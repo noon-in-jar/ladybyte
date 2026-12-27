@@ -527,6 +527,12 @@ namespace ladybyte::ui {
 
   void Context::update() { portable_detail::updateContext(this); }
 
+  void Context::setTheme(std::shared_ptr<const Theme> theme) {
+    if (activeContext == this || portable_detail::ownsDeclarativeRoot(this))
+      portable_detail::projectTheme(theme.get());
+    activeTheme_ = std::move(theme);
+  }
+
   void Context::checkMutation() const {
     if (core::EventDispatcher::dispatching())
       throw std::logic_error("Defer removal until input dispatch returns");
@@ -552,6 +558,7 @@ namespace ladybyte::ui {
       if (starting) {
         apply(0, "reset");
         apply(0, "start");
+        portable_detail::projectTheme(activeTheme_.get());
       }
       root->attach(this);
       root->placeBackend(nullptr, 0);

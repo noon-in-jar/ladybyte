@@ -186,7 +186,7 @@ namespace ladybyte::ui {
     c.save();
     auto popup = floating_.bounds();
     c.clipRect(popup);
-    c.drawRect(popup, {theme.button.background});
+    c.drawRect(popup, {theme.palette ? theme.palette->surfaceContainer : theme.button.background});
     auto range = viewport_.visible();
     labels_.retain(range);
     for (auto index = range.first; index < range.end; ++index) {

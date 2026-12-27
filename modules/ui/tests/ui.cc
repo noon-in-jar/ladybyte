@@ -618,3 +618,55 @@ TEST_CASE("Semantic containers preserve native ownership, selector identity and 
   auto& span = div.createElement<ui::Span>();
   CHECK(span.orientation() == ui::Orientation::Horizontal);
 }
+
+TEST_CASE("Theme subclasses are opt-in, preserves CSS and restores the native theme", "[theme]") {
+  ui::Context context;
+  auto& root = context.createElement<ui::Panel>();
+  auto& button = root.createElement<ui::Button>("Save");
+  const auto original = button.style();
+  const auto light = ui::materialTokens("light");
+  const auto dark = ui::materialTokens("dark");
+  CHECK(!context.activeTheme());
+  context.setTheme(ui::MaterialTheme("light"));
+  CHECK(button.style().background == light.primary);
+  CHECK(button.style().foreground == light.onPrimary);
+  CHECK(root.style().background == light.surface);
+  CHECK(context.theme().resolve(ui::Type::Button, {.disabled = true}).background != light.primary);
+  button.setCss("background:red; border-radius:4px;");
+  context.setTheme(ui::MaterialTheme("dark"));
+  CHECK(root.style().background == dark.surface);
+  CHECK(button.style().background == graphics::Color{255, 0, 0});
+  CHECK(button.style().radius == 4);
+  context.resetTheme();
+  CHECK(button.style().background == graphics::Color{255, 0, 0});
+  button.setCss("");
+  CHECK(button.style().background == original.background);
+  CHECK(button.style().foreground == original.foreground);
+  CHECK(button.style().radius == original.radius);
+
+  ui::Theme custom;
+  custom.button.background = {11, 22, 33};
+  context.setTheme(custom);
+  CHECK(button.style().background == custom.button.background);
+  CHECK(!context.activeTheme());
+  context.setTheme(ui::MaterialTheme("system"));
+  CHECK(button.style().background == light.primary); // SDL's explicit fallback
+  CHECK_THROWS_AS(context.setTheme(ui::MaterialTheme("invalid")), std::invalid_argument);
+  CHECK(button.style().background == light.primary);
+}
+
+TEST_CASE("A custom theme subclass owns its variant and token mapping", "[theme]") {
+  struct Custom final : ui::Theme {
+    std::string_view variant() const override { return "mocha"; }
+    std::optional<ui::ThemeTokens> tokens(bool) const override {
+      auto t = ui::materialTokens("dark");
+      t.primary = {11,22,33};
+      return t;
+    }
+  };
+  ui::Context context;
+  auto& button = context.createElement<ui::Panel>().createElement<ui::Button>("Save");
+  context.setTheme(Custom{});
+  CHECK(context.activeTheme()->variant() == "mocha");
+  CHECK(button.style().background == graphics::Color{11,22,33});
+}

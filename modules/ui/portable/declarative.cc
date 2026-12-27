@@ -353,7 +353,7 @@ namespace ladybyte::ui::declarative {
 
   static bool hasRoot() { return bool(root); }
 
-  static void mountRoot(ui::Context* context, Description value) {
+  static void mountRoot(ui::Context* context, Description value, const Theme* theme) {
     if (portable_detail::hasImperativeRoot()) throw std::logic_error("The portable backend already has an imperative root");
     if (root && owner != context) throw std::logic_error("A different Context owns the UI root");
     guarded([&] {
@@ -361,14 +361,20 @@ namespace ladybyte::ui::declarative {
       owner = context;
       apply(0, "reset");
       apply(0, "start");
+      portable_detail::projectTheme(theme);
       root = std::make_unique<Node>(std::move(value), nullptr);
       root->refresh(true);
       flush();
     });
   }
 
-  void setContent(Description value) { mountRoot(nullptr, std::move(value)); }
-  void setContent(ui::Context& context, Description value) { mountRoot(&context, std::move(value)); }
+  void setContent(Description value) { mountRoot(nullptr, std::move(value), {}); }
+  void setContent(Description value, std::shared_ptr<const Theme> theme) {
+    mountRoot(nullptr, std::move(value), theme.get());
+  }
+  void setContent(ui::Context& context, Description value) {
+    mountRoot(&context, std::move(value), context.activeTheme().get());
+  }
 
   void unmount() {
     if (portable_detail::hasImperativeRoot()) throw std::logic_error("The portable backend has an imperative root");
@@ -396,6 +402,8 @@ namespace ladybyte::ui::declarative {
     try { apply(0, "reset"); } catch (...) {}
   }
 
+  static bool ownsRoot(ui::Context* context) { return root && owner == context; }
+
   static void updateOwner(ui::Context* context) {
     if (owner == context) update();
   }
@@ -413,6 +421,7 @@ namespace ladybyte::ui::declarative {
 
 namespace ladybyte::ui::portable_detail {
   bool hasDeclarativeRoot() { return declarative::hasRoot(); }
+  bool ownsDeclarativeRoot(Context* context) { return declarative::ownsRoot(context); }
   void clearDeclarativeContext(Context* context) noexcept { declarative::clearContext(context); }
   void updateContext(Context* context) { declarative::updateOwner(context); }
   void clear() { declarative::clearRoot(); }

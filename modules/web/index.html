@@ -61,6 +61,56 @@ body { margin:0 }
   :where([data-lb=Separator][aria-orientation=horizontal])::before { width:100%; height:1px }
   :where([data-lb=Separator][aria-orientation=vertical])::before { width:1px; height:100% }
   :where([data-expand]) { flex:1 }
+
+  /* Opt-in foundation only. Keep this in the defaults layer, scoped to
+     the host, so all authored rules (including scoped styles) still win. */
+  @scope ([data-lb-theme=custom]) to (:scope [data-lb-theme-host]) {
+    :where(:scope > [data-lb]) {
+      background-color:var(--lb-theme-surface);
+      color:var(--lb-theme-on-surface);
+      color-scheme:var(--lb-theme-scheme);
+      font:var(--lb-theme-body-size)/1.5 system-ui,sans-serif;
+      accent-color:var(--lb-theme-primary);
+    }
+    :where([data-lb=Panel]) {
+      background-color:var(--lb-theme-surface);
+    }
+    :where([data-lb=Toolbar]) {
+      background-color:var(--lb-theme-surface-container);
+    }
+    :where([data-lb=Button]) {
+      color:var(--lb-theme-on-primary);
+      background-color:var(--lb-theme-primary);
+      border:0; border-radius:var(--lb-theme-radius-large);
+      padding:10px 16px;
+      font:inherit; font-size:var(--lb-theme-label-size);
+    }
+    :where([data-lb=Button]:hover:not(:disabled)) {
+      background-color:color-mix(in srgb,var(--lb-theme-primary),var(--lb-theme-on-primary) var(--lb-theme-hover-opacity));
+    }
+    :where([data-lb=Button]:active:not(:disabled)) {
+      background-color:color-mix(in srgb,var(--lb-theme-primary),var(--lb-theme-on-primary) var(--lb-theme-pressed-opacity));
+    }
+    :where([data-lb=Button]:disabled) {
+      background-color:color-mix(in srgb,var(--lb-theme-surface),var(--lb-theme-on-surface) var(--lb-theme-disabled-container-opacity));
+      color:color-mix(in srgb,var(--lb-theme-surface),var(--lb-theme-on-surface) var(--lb-theme-disabled-content-opacity));
+    }
+    :where([data-lb=Button]:focus-visible) {
+      outline:2px solid var(--lb-theme-primary); outline-offset:2px;
+    }
+    :where([data-lb=TextInput],[data-lb=TextArea]) {
+      font:inherit;
+      color:inherit; background-color:var(--lb-theme-surface);
+      border:1px solid var(--lb-theme-outline); border-radius:var(--lb-theme-radius-small);
+      padding:6px 8px;
+    }
+    :where([data-lb=TextInput],[data-lb=TextArea])::placeholder {
+      color:var(--lb-theme-on-surface-variant);
+    }
+    :where([data-lb=Separator]) {
+      color:var(--lb-theme-outline-variant);
+    }
+  }
 }
 [role=status]:empty { display:none }
 [hidden] { display:none !important }
