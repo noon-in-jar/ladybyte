@@ -17,6 +17,7 @@ body { margin:0 }
 }
 @layer ladybyte {
   :where([data-lb]) { box-sizing:border-box }
+  :where([data-lb=Canvas]) { display:block;width:var(--lb-canvas-width,0px);height:var(--lb-canvas-height,0px);touch-action:none; }
   :where([data-lb-direction=ltr]) { --lb-explicit-text-direction:ltr; --lb-explicit-text-bidi:isolate }
   :where([data-lb-direction=rtl]) { --lb-explicit-text-direction:rtl; --lb-explicit-text-bidi:isolate }
   /* Auto direction for textual leaves is independent of panel layout.

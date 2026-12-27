@@ -33,6 +33,7 @@ namespace ladybyte::ui::declarative {
         std::optional<ui::Color> lastColor;
         std::optional<std::chrono::year_month_day> lastDate;
         core::EventConnection colorChanged, dateChanged, fileChanged, fileCancelled, fileFailed;
+        core::EventConnection pointerDown, pointerMove, pointerUp, canvasInput;
 
         Node(Description value, detail::Branch* parent)
           : branch{parent},
@@ -106,6 +107,7 @@ namespace ladybyte::ui::declarative {
               case Type::Select: widget = std::make_unique<ui::Select>(); break;
               case Type::Switch: widget = std::make_unique<ui::Switch>(); break;
               case Type::Image: widget = std::make_unique<ui::Image>(); break;
+              case Type::Canvas: widget = std::make_unique<ui::Canvas>(); break;
               case Type::FileInput: widget = std::make_unique<ui::FileInput>(); break;
               case Type::ColorPicker: widget = std::make_unique<ui::ColorPicker>(); break;
               case Type::DatePicker: widget = std::make_unique<ui::DatePicker>(); break;
@@ -172,6 +174,12 @@ namespace ladybyte::ui::declarative {
               submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
                 for (auto& callback : spec.submissions) callback(event);
               });
+            }
+            if (*spec.kind == Type::Canvas) {
+              pointerDown=widget->events.subscribe<PointerDown>([this](const auto& e){ for(auto& cb:spec.pointerDown) cb(e); });
+              pointerMove=widget->events.subscribe<PointerMove>([this](const auto& e){ for(auto& cb:spec.pointerMove) cb(e); });
+              pointerUp=widget->events.subscribe<PointerUp>([this](const auto& e){ for(auto& cb:spec.pointerUp) cb(e); });
+              canvasInput=widget->events.subscribe<Input>([this](const auto& e){ for(auto& cb:spec.canvasInputs) cb(e); });
             }
             if (auto* file = dynamic_cast<ui::FileInput*>(widget.get())) {
               fileChanged=file->events.subscribe<FilesChanged>([this](const auto& e){ for(auto& cb:spec.fileChanges)cb(e); });
@@ -291,6 +299,9 @@ namespace ladybyte::ui::declarative {
               choice->setSelectedIndex(-1);
               lastSelection.reset();
             }
+          }
+          if(auto* canvas=dynamic_cast<ui::Canvas*>(widget.get())) {
+            canvas->setPainter(d.canvasPaint); canvas->setMeasure(d.canvasMeasure);
           }
           if (auto* file=dynamic_cast<ui::FileInput*>(widget.get())) {
             file->setAccept(d.fileAccept); file->setMultiple(d.fileMultiple);

@@ -1,5 +1,7 @@
 #pragma once
 #include <ladybyte/ui/imperative_contract.h>
+#include <ladybyte/ui/input.h>
+#include <ladybyte/graphics/canvas.h>
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/range_model.h>
@@ -70,6 +72,32 @@ namespace ladybyte::ui {
     private:
       std::string css_;
       std::optional<core::RichText> richText_;
+  };
+
+  /// Renderer-independent drawing callbacks; the host projects the recorded frame.
+  class Canvas final : public Element {
+    public:
+      using Painter = std::function<void(graphics::Canvas&, Size)>;
+      using Measure = std::function<Size(Size)>;
+      Canvas() : Element(Type::Canvas) {}
+      void setPainter(Painter);
+      void setMeasure(Measure);
+      void invalidatePaint();
+      void invalidateLayout();
+      Vec2 localToGlobal(Vec2 point) const { return point + origin_; }
+      Vec2 globalToLocal(Vec2 point) const { return point - origin_; }
+      void capturePointer();
+      void releasePointer();
+      /// Internal adapter hooks; callbacks run synchronously on the UI thread.
+      Size measureCanvas(Size available) const;
+      graphics::DisplayList recordCanvas(Size size, Vec2 origin);
+      void inputCanvas(const Input&, Vec2 origin);
+    protected:
+      void configureLayout() override;
+    private:
+      Painter painter_;
+      Measure measure_;
+      Vec2 origin_{};
   };
 
   class Panel : public Element, public detail::ChildOwner<Panel, Element> {

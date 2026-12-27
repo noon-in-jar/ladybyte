@@ -2,6 +2,8 @@
 #include <ladybyte/ui/contract.h>
 #include <ladybyte/ui/file_selection.h>
 #include <ladybyte/ui/viewport.h>
+#include <ladybyte/ui/input.h>
+#include <ladybyte/graphics/canvas.h>
 #include <functional>
 
 namespace ladybyte::ui { class Element; class Panel; class Slider; class Context; }
@@ -34,6 +36,9 @@ namespace ladybyte::ui::portable_detail {
   void initializeViewport();
 #endif
   void handleEvent(int id, int event, double value);
+  Size canvasMeasure(int id, Size available);
+  graphics::DisplayList canvasRecord(int id, Size size, Vec2 origin);
+  void canvasInput(int id, const Input&, Vec2 origin);
   bool hasImperativeRoot();
   void clearImperativeRoot();
   void dispatchWidgetEvent(int id, int event, double value);

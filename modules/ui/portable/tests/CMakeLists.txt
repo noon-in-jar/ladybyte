@@ -28,6 +28,8 @@ endfunction()
 test_css()
 add_executable(portable-ui-tests portable.cc ../imperative.cc ../declarative.cc
     "${modules}/ui/src/css_values.cc" "${modules}/ios/style_tree.cc" ${forms})
+include("../PortableDrawing.cmake")
+ladybyte_portable_drawing(portable-ui-tests)
 target_compile_features(portable-ui-tests PRIVATE cxx_std_23)
 option(LADYBYTE_TEST_APPKIT "Exercise the initial AppKit portable UI slice" OFF)
 if(LADYBYTE_TEST_APPKIT)

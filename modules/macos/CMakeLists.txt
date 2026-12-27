@@ -25,6 +25,8 @@ ladybyte_appkit_css()
 add_library(ladybyte-appkit STATIC bridge.mm appkit_editor.mm appkit_dropdown.mm appkit_spinbox.mm "../ios/style_tree.cc" "../ui/src/css_values.cc"
     "${modules}/ui/portable/imperative.cc" "${modules}/ui/portable/declarative.cc")
 add_library(ladybyte::ui ALIAS ladybyte-appkit)
+include("../ui/portable/PortableDrawing.cmake")
+ladybyte_portable_drawing(ladybyte-appkit)
 target_compile_features(ladybyte-appkit PUBLIC cxx_std_23)
 set_target_properties(ladybyte-appkit PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
 target_compile_options(ladybyte-appkit PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")

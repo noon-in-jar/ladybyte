@@ -3,6 +3,8 @@
 #include "../ui/portable/bridge.h"
 
 #include <emscripten.h>
+#include "canvas_frame.h"
+#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -200,6 +202,7 @@ namespace ladybyte::ui::portable_detail {
         case Type::Popup: return 76;
         case Type::Dialog: return 77;
         case Type::FileInput: return 78;
+        case Type::Canvas: return 79;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }
@@ -349,6 +352,30 @@ extern "C" {
   }
   EMSCRIPTEN_KEEPALIVE void lb_clear() {
     ladybyte::ui::portable_detail::clear();
+  }
+  EMSCRIPTEN_KEEPALIVE void lb_canvas_measure(int id,double w,double h) {
+    using namespace ladybyte::ui;
+    try {
+      auto size=portable_detail::canvasMeasure(id,{float(w),float(h)});
+      portable_detail::apply(id,"canvasNaturalWidth",{},size.width);
+      portable_detail::apply(id,"canvasNaturalHeight",{},size.height);
+    } catch (const std::exception& e) { portable_detail::apply(0,"error",e.what()); }
+  }
+  EMSCRIPTEN_KEEPALIVE void lb_canvas_frame(int id,double w,double h,double x,double y) {
+    using namespace ladybyte::ui;
+    try {
+      auto list=portable_detail::canvasRecord(id,{float(w),float(h)},{float(x),float(y)});
+      portable_detail::apply(id,"canvasFrame",web_detail::canvasFrame(list));
+    } catch (const std::exception& e) { portable_detail::apply(0,"error",e.what()); }
+  }
+  EMSCRIPTEN_KEEPALIVE void lb_canvas_input(int id,int action,double x,double y,int key,int repeat,int modifiers,double dx,double dy,double ox,double oy) {
+    using namespace ladybyte::ui;
+    if(action<0 || action>int(Action::Wheel))return;
+    try {
+      portable_detail::canvasInput(id,Input{Action(action),{float(x),float(y)},std::uint32_t(key),bool(repeat),
+        {bool(modifiers&1),bool(modifiers&2),bool(modifiers&4),bool(modifiers&8)},{float(dx),float(dy)}},{float(ox),float(oy)});
+      declarative::update();
+    } catch (const std::exception& e) { portable_detail::apply(0,"error",e.what()); }
   }
   EMSCRIPTEN_KEEPALIVE void lb_event(int id, int event, double value) {
     ladybyte::ui::portable_detail::handleEvent(id, event, value);

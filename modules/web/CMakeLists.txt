@@ -55,6 +55,8 @@ endif()
 # Web and UIKit share the portable imperative widgets, descriptors and reconciliation.
 target_include_directories(ladybyte-web PUBLIC "../ui/include")
 target_link_libraries(ladybyte-web PUBLIC ladybyte::core)
+include("../ui/portable/PortableDrawing.cmake")
+ladybyte_portable_drawing(ladybyte-web)
 target_compile_features(ladybyte-web PUBLIC cxx_std_23)
 target_compile_definitions(ladybyte-web PUBLIC LB_UI_WEB)
 target_compile_options(ladybyte-web PUBLIC -fwasm-exceptions)

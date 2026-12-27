@@ -63,6 +63,63 @@ namespace ladybyte::ui {
 
   Element::~Element() { detach(); }
 
+  void Canvas::setPainter(Painter value) {
+    painter_ = std::move(value);
+    invalidatePaint();
+  }
+  void Canvas::setMeasure(Measure value) {
+    measure_ = std::move(value);
+    invalidateLayout();
+  }
+  void Canvas::invalidatePaint() { if (handle_) apply(handle_, "canvasInvalidate"); }
+  void Canvas::invalidateLayout() { if (handle_) apply(handle_, "canvasLayout"); }
+  void Canvas::capturePointer() { if (handle_) apply(handle_, "canvasCapture"); }
+  void Canvas::releasePointer() { if (handle_) apply(handle_, "canvasRelease"); }
+  void Canvas::configureLayout() { invalidateLayout(); }
+  Size Canvas::measureCanvas(Size available) const {
+    auto measure = measure_; // preserve callable if user replaces it during invocation
+    auto size = measure ? measure(available) : Size{};
+    if (!std::isfinite(size.width) || !std::isfinite(size.height)
+        || size.width < 0 || size.height < 0)
+      throw std::invalid_argument("Invalid Canvas intrinsic size");
+    return size;
+  }
+  graphics::DisplayList Canvas::recordCanvas(Size size, Vec2 origin) {
+    origin_ = origin;
+    auto painter = painter_;
+    graphics::DisplayList list;
+    if (painter && size.width > 0 && size.height > 0) {
+      graphics::Canvas recorder(list);
+      painter(recorder, size);
+    }
+    return list;
+  }
+  void Canvas::inputCanvas(const Input& e, Vec2 origin) {
+    origin_ = origin;
+    if (e.action == Action::Down) events.publish(PointerDown{e});
+    else if (e.action == Action::Move) events.publish(PointerMove{e});
+    else if (e.action == Action::Up) events.publish(PointerUp{e});
+    else events.publish(e);
+  }
+  namespace portable_detail {
+    static Canvas* findCanvas(int id) {
+      auto it = liveWidgets.find(id);
+      return it == liveWidgets.end() ? nullptr : dynamic_cast<Canvas*>(it->second);
+    }
+    Size canvasMeasure(int id, Size available) {
+      if (auto* canvas = findCanvas(id)) return canvas->measureCanvas(available);
+      return {};
+    }
+    graphics::DisplayList canvasRecord(int id, Size size, Vec2 origin) {
+      if (auto* canvas = findCanvas(id)) return canvas->recordCanvas(size, origin);
+      return {};
+    }
+    void canvasInput(int id, const Input& event, Vec2 origin) {
+      if (!interactive(id) && event.action != Action::Cancel && event.action != Action::Blur) return;
+      if (auto* canvas = findCanvas(id)) canvas->inputCanvas(event,origin);
+    }
+  }
+
   void Element::setId(std::string value) {
     if (handle_) apply(handle_, "id", value);
     id_ = std::move(value);

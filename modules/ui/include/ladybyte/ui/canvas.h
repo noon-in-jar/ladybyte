@@ -1,4 +1,7 @@
 #pragma once
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+#include <ladybyte/ui/detail/portable_widgets.h>
+#else
 #include <ladybyte/ui/element.h>
 
 #include <functional>
@@ -64,3 +67,5 @@ namespace ladybyte::ui {
       Measure measure_;
   };
 }  // namespace ladybyte::ui
+
+#endif

@@ -53,7 +53,10 @@ foreach(module css animation)
         COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
 endforeach()
 install(FILES modules/graphics/include/ladybyte/graphics/color.h
+    modules/graphics/include/ladybyte/graphics/canvas.h
+    modules/graphics/include/ladybyte/graphics/image.h
     DESTINATION "${sdk}/modules/graphics/include/ladybyte/graphics" COMPONENT LadybytePortableSource)
+install(DIRECTORY modules/text/include/ DESTINATION "${sdk}/modules/text/include" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/detail/css_values.h
     modules/ui/include/ladybyte/ui/detail/rich_css.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
@@ -69,6 +72,9 @@ install(DIRECTORY modules/core DESTINATION "${sdk}/modules" COMPONENT LadybytePo
 install(FILES modules/ui/include/ladybyte/ui.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/contract.h
+    modules/ui/include/ladybyte/ui/canvas.h
+    modules/ui/include/ladybyte/ui/input.h
+    modules/ui/include/ladybyte/ui/layout.h
     modules/ui/include/ladybyte/ui/theme_tokens.h
     modules/ui/include/ladybyte/ui/selection_model.h
     modules/ui/include/ladybyte/ui/options.h

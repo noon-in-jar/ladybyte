@@ -38,6 +38,8 @@ add_library(ladybyte-ios STATIC bridge.mm uikit_editor.mm uikit_numeric.mm uikit
     "${modules}/ui/portable/imperative.cc"
     "${modules}/ui/portable/declarative.cc")
 add_library(ladybyte::ui ALIAS ladybyte-ios)
+include("../ui/portable/PortableDrawing.cmake")
+ladybyte_portable_drawing(ladybyte-ios)
 target_compile_features(ladybyte-ios PUBLIC cxx_std_23)
 set_target_properties(ladybyte-ios PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
 target_compile_options(ladybyte-ios PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")

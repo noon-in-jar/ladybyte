@@ -73,6 +73,7 @@ function bridge(root, status, bundle) {
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr", "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Legend", "Output", "Meter"];
   const tags = ["div", "div", "label", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd", "form", "fieldset", "legend", "output", "meter"];
   names[78] = "FileInput"; tags[78] = "input";
+  names[79] = "Canvas"; tags[79] = "canvas";
   names[61] = "ColorPicker"; tags[61] = "input";
   names[62] = "DatePicker"; tags[62] = "input";
   names[63] = "Table"; tags[63] = "table";
@@ -490,10 +491,160 @@ function bridge(root, status, bundle) {
       throw Error("Invalid file read range");
     return new Uint8Array(await fileMetadata(handle).slice(offset, offset+count).arrayBuffer());
   }
+  // Canvas uses the existing C++ display list. The browser only plays it
+  // back; user applications never supply JavaScript drawing callbacks.
+  const canvasViews = new Map();
+  function canvasGeometry(node) {
+    const r=node.getBoundingClientRect(), s=getComputedStyle(node);
+    const px=k=>parseFloat(s[k])||0;
+    const left=px("borderLeftWidth")+px("paddingLeft"),right=px("borderRightWidth")+px("paddingRight");
+    const top=px("borderTopWidth")+px("paddingTop"),bottom=px("borderBottomWidth")+px("paddingBottom");
+    return {x:r.x+left,y:r.y+top,w:Math.max(0,r.width-left-right),h:Math.max(0,r.height-top-bottom),extraW:left+right,extraH:top+bottom};
+  }
+  function canvasNatural(v) {
+    const g=canvasGeometry(v.el);
+    v.el.style.setProperty("--lb-canvas-width", (v.naturalWidth+g.extraW)+"px");
+    v.el.style.setProperty("--lb-canvas-height", (v.naturalHeight+g.extraH)+"px");
+  }
+  function queueCanvas(id, measure=false) {
+    const v=canvasViews.get(id);if(!v)return;
+    v.measure ||= measure;
+    if(v.frame)return;
+    v.frame=requestAnimationFrame(()=>{
+      v.frame=0;
+      if(!wasm || !v.el.isConnected || !canvasViews.has(id))return;
+      try {
+        const parent=v.el.parentElement;
+        const w=parent?.clientWidth??0, h=parent?.clientHeight??0;
+        if(v.measure || w!==v.availableWidth || h!==v.availableHeight) {
+          v.measure=false;v.availableWidth=w;v.availableHeight=h;
+          wasm._lb_canvas_measure?.(id,w,h);
+          canvasNatural(v);
+        }
+        const g=canvasGeometry(v.el);v.geometry=g;
+        if(g.w<=0 || g.h<=0)return;
+        wasm._lb_canvas_frame?.(id,g.w,g.h,g.x,g.y);
+      } catch(e) { error(e); }
+    });
+  }
+  function setupCanvas(id,el) {
+    const view={el,frame:0,measure:true,naturalWidth:0,naturalHeight:0,geometry:null,pointer:null};
+    canvasViews.set(id,view);
+    el.tabIndex=0;
+    el.style.touchAction="none";
+    view.observer=new ResizeObserver(()=>queueCanvas(id,true));
+    view.observer.observe(el);
+    const modifiers=e=>(e.ctrlKey?1:0)|(e.shiftKey?2:0)|(e.altKey?4:0)|(e.metaKey?8:0);
+    const send=(action,event,key=0,dx=0,dy=0)=>{
+      if(!wasm||(!interactive(id)&&action!==7&&action!==6))return;
+      const g=canvasGeometry(el);
+      wasm._lb_canvas_input?.(id,action,event.clientX??g.x,event.clientY??g.y,key,event.repeat?1:0,modifiers(event),dx,dy,g.x,g.y);
+    };
+    el.onpointerdown=e=>{
+      if(!interactive(id)||view.pointer!==null||!e.isPrimary||e.button!==0)return;
+      el.focus({preventScroll:true});view.pointer=e.pointerId;
+      try{el.setPointerCapture(e.pointerId);}catch(_){}
+      send(1,e);
+    };
+    el.onpointermove=e=>{if(e.isPrimary&&(view.pointer===null||view.pointer===e.pointerId))send(0,e);};
+    el.onpointerup=e=>{
+      if(view.pointer!==e.pointerId)return;view.pointer=null;send(2,e);
+      if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
+    };
+    el.onpointercancel=el.onlostpointercapture=e=>{
+      if(view.pointer!==e.pointerId)return;view.pointer=null;send(7,e);
+    };
+    el.onpointerenter=e=>send(4,e);el.onpointerleave=e=>send(3,e);
+    el.onfocus=e=>send(5,e);el.onblur=e=>send(6,e);
+    el.onwheel=e=>send(10,e,0,e.deltaX,e.deltaY);
+    const key=e=>{
+      const special={ArrowRight:1073741903,ArrowLeft:1073741904,ArrowDown:1073741905,ArrowUp:1073741906,Enter:13,Escape:27,Tab:9,Backspace:8,Delete:127};
+      return special[e.key]??(e.key.length===1?e.key.toLowerCase().codePointAt(0):0);
+    };
+    el.onkeydown=e=>{const k=key(e);if(k&&k!==9){e.preventDefault();send(8,e,k);}};
+    el.onkeyup=e=>{const k=key(e);if(k&&k!==9)send(9,e,k);};
+    queueCanvas(id,true);
+  }
+  function playbackCanvas(id,text) {
+    const v=canvasViews.get(id);if(!v)return;
+    const g=v.geometry??canvasGeometry(v.el), canvas=v.el;
+    if(g.w<=0||g.h<=0)return;
+    // Keep logical CSS dimensions independent of the HiDPI backing store.
+    const scale=Math.min(devicePixelRatio||1,8192/Math.max(g.w,g.h),Math.sqrt(16777216/(g.w*g.h)));
+    const width=Math.max(1,Math.round(g.w*scale)),height=Math.max(1,Math.round(g.h*scale));
+    if(canvas.width!==width)canvas.width=width;
+    if(canvas.height!==height)canvas.height=height;
+    const ctx=canvas.getContext("2d");
+    if(!ctx)throw Error("Canvas 2D context unavailable");
+    const [imageData,commands]=JSON.parse(text);
+    const images=imageData.map(([w,h,hex])=>{
+      const image=document.createElement("canvas");image.width=w;image.height=h;
+      const c=image.getContext("2d"), rgba=c.createImageData(w,h);
+      for(let i=0;i<w*h;i++){
+        const p=parseInt(hex.slice(i*8,i*8+8),16), a=p>>>24;
+        rgba.data[i*4]=a?Math.min(255,Math.round(((p>>>16)&255)*255/a)):0;
+        rgba.data[i*4+1]=a?Math.min(255,Math.round(((p>>>8)&255)*255/a)):0;
+        rgba.data[i*4+2]=a?Math.min(255,Math.round((p&255)*255/a)):0;
+        rgba.data[i*4+3]=a;
+      }
+      c.putImageData(rgba,0,0);return image;
+    });
+    ctx.resetTransform();ctx.clearRect(0,0,width,height);
+    ctx.save();ctx.scale(width/g.w,height/g.h);
+    ctx.beginPath();ctx.rect(0,0,g.w,g.h);ctx.clip();
+    const rgba=c=>"rgba("+c[0]+","+c[1]+","+c[2]+","+(c[3]/255)+")";
+    function finish(p) {
+      const [color,opacity,mode,style,strokeWidth,cap,join,dashOffset,dashes,gradient]=p;
+      ctx.save();
+      ctx.globalAlpha=Math.max(0,Math.min(1,opacity));
+      // Canvas "copy" clears outside the drawn shape. Clip the paint to the
+      // shape for source replacement where possible; source-over/add map directly.
+      ctx.globalCompositeOperation=mode===2?"lighter":mode===1?"copy":"source-over";
+      let paint=rgba(color);
+      if(gradient){
+        const [type,x,y,a,b,stops]=gradient;
+        paint=type===1?ctx.createLinearGradient(x,y,a,b):ctx.createRadialGradient(x,y,0,x,y,Math.max(0,a));
+        for(const [offset,c] of type===1?stops:b)paint.addColorStop(Math.max(0,Math.min(1,offset)),rgba(c));
+      }
+      if(style===0){ctx.fillStyle=paint;ctx.fill();}
+      else if(strokeWidth>0){
+        ctx.strokeStyle=paint;ctx.lineWidth=strokeWidth;ctx.lineCap=["butt","round","square"][cap];
+        ctx.lineJoin=["miter","round","bevel"][join];ctx.setLineDash(dashes);ctx.lineDashOffset=dashOffset;ctx.stroke();
+      }
+      ctx.restore();
+    }
+    let depth=0;
+    try {
+      for(const [op,...a] of commands){
+        if(op===0){ctx.save();depth++;}
+        else if(op===1){if(depth<=0)throw Error("Unbalanced Canvas restore");ctx.restore();depth--;}
+        else if(op===2)ctx.translate(a[0],a[1]);
+        else if(op===3)ctx.transform(...a);
+        else if(op===4){ctx.beginPath();ctx.rect(...a);ctx.clip();}
+        else if(op===5){const [x,y,w,h,r,p]=a;if(w<=0||h<=0)continue;ctx.beginPath();ctx.roundRect(x,y,w,h,Math.min(Math.max(0,r),w/2,h/2));finish(p);}
+        else if(op===6){const [x,y,w,h,p]=a;if(w<=0||h<=0)continue;ctx.beginPath();ctx.ellipse(x+w/2,y+h/2,w/2,h/2,0,0,Math.PI*2);finish(p);}
+        else if(op===7){
+          ctx.beginPath();
+          for(const [verb,x,y,x1,y1,x2,y2] of a[0]){
+            if(verb===0)ctx.moveTo(x,y);else if(verb===1)ctx.lineTo(x,y);
+            else if(verb===2)ctx.bezierCurveTo(x1,y1,x2,y2,x,y);else ctx.closePath();
+          }
+          finish(a[1]);
+        } else if(op===8){
+          const [image,sx,sy,sw,sh,dx,dy,dw,dh,opacity,filter]=a;
+          ctx.save();ctx.globalAlpha=opacity;ctx.imageSmoothingEnabled=filter!==0;
+          ctx.drawImage(images[image],sx,sy,sw,sh,dx,dy,dw,dh);ctx.restore();
+        } else throw Error("Unknown Canvas command");
+      }
+      if(depth!==0)throw Error("Unbalanced Canvas save");
+    } finally {while(depth-->0)ctx.restore();ctx.restore();}
+  }
+
   function create(id, kind) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
+    if (kind === 79) setupCanvas(id,node);
     if(kind>=75&&kind<=77){
       const o={requested:kind===75,presented:false,values:[5,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,0,0,0]};
       overlays.set(id,o);node.dataset.lbContainer="";node.hidden=true;node.tabIndex=-1;
@@ -824,11 +975,19 @@ function bridge(root, status, bundle) {
         status.textContent = "";
         scopedSheets.length = 0;
         break;
+      case "canvasInvalidate": queueCanvas(id); break;
+      case "canvasLayout": queueCanvas(id,true); break;
+      case "canvasNaturalWidth": canvasViews.get(id).naturalWidth=n; break;
+      case "canvasNaturalHeight": canvasViews.get(id).naturalHeight=n; break;
+      case "canvasFrame": playbackCanvas(id,text); break;
+      case "canvasCapture": {const v=canvasViews.get(id);if(v.pointer!==null)try{el.setPointerCapture(v.pointer);}catch(_){}break;}
+      case "canvasRelease": {const v=canvasViews.get(id);if(v.pointer!==null&&el.hasPointerCapture(v.pointer))el.releasePointerCapture(v.pointer);break;}
       case "theme": theme(text); break;
       case "start":
         for (const uri of bundle.global) sheet([uri], false);
         break;
       case "remove":
+        if(canvasViews.has(id)){const v=canvasViews.get(id);v.observer.disconnect();cancelAnimationFrame(v.frame);canvasViews.delete(id);}
         if(overlays.has(id)){const o=overlays.get(id);o.requested=false;syncOverlay(id,o);overlays.delete(id);removeOrder(id);}
         if (el === documentWindow) clearDocumentWindow();
         if (el === documentBody) clearDocumentBody();
@@ -1253,6 +1412,7 @@ function bridge(root, status, bundle) {
     if (el === documentWindow) projectAttributes(el, document.documentElement);
     if (el === documentBody) projectAttributes(el, document.body);
     if (op==="place"||op==="css"||op==="text") queueOverlays();
+    if(canvasViews.has(id) && ["place","css","visible","enabled","minWidth","minHeight","maxWidth","maxHeight","expand","align"].includes(op))queueCanvas(id,true);
   }
   function interactive(id) {
     const node = elements.get(id);
@@ -1285,6 +1445,7 @@ function bridge(root, status, bundle) {
   }
   return {apply, error, interactive, textValue, selectOpen, readViewport, takeFileSelection, retainFile, fileMetadata, fileRead, releaseFile: handle=>selectedFileGrants.delete(handle), hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) {
     wasm = module;
+    for(const id of canvasViews.keys())queueCanvas(id,true);
     // Rotation, window resizing and changing browser chrome can change the
     // safe area independently of the layout viewport's dimensions.
     window.addEventListener("resize", queueViewport);

@@ -82,6 +82,12 @@ namespace ladybyte::ui {
         std::function<std::chrono::year_month_day()> readDate;
         std::vector<std::function<void(const ColorChanged&)>> colorChanges;
         std::vector<std::function<void(const DateChanged&)>> dateChanges;
+        ui::Canvas::Painter canvasPaint;
+        ui::Canvas::Measure canvasMeasure;
+        std::vector<std::function<void(const PointerDown&)>> pointerDown;
+        std::vector<std::function<void(const PointerMove&)>> pointerMove;
+        std::vector<std::function<void(const PointerUp&)>> pointerUp;
+        std::vector<std::function<void(const Input&)>> canvasInputs;
         std::string fileAccept;
         bool fileMultiple{};
         std::vector<std::function<void(const FilesChanged&)>> fileChanges;
@@ -443,6 +449,12 @@ namespace ladybyte::ui {
           readDate = [value] { return value.get(); };
           return std::move(*this);
         }
+        Builder&& onPaint(ui::Canvas::Painter value) && requires(K == Type::Canvas) {
+          canvasPaint=std::move(value); return std::move(*this);
+        }
+        Builder&& onMeasure(ui::Canvas::Measure value) && requires(K == Type::Canvas) {
+          canvasMeasure=std::move(value); return std::move(*this);
+        }
         Builder&& accept(std::string value) && requires(K == Type::FileInput) {
           ui::detail::validateAccept(value); fileAccept=std::move(value); return std::move(*this);
         }
@@ -632,7 +644,15 @@ namespace ladybyte::ui {
 
         template <class Event>
         Builder&& on(auto callback) && {
-          if constexpr (K==Type::Details && std::same_as<Event,DisclosureChanged>) {
+          if constexpr (K==Type::Canvas && std::same_as<Event,PointerDown>) {
+            pointerDown.emplace_back(std::move(callback)); return std::move(*this);
+          } else if constexpr (K==Type::Canvas && std::same_as<Event,PointerMove>) {
+            pointerMove.emplace_back(std::move(callback)); return std::move(*this);
+          } else if constexpr (K==Type::Canvas && std::same_as<Event,PointerUp>) {
+            pointerUp.emplace_back(std::move(callback)); return std::move(*this);
+          } else if constexpr (K==Type::Canvas && std::same_as<Event,Input>) {
+            canvasInputs.emplace_back(std::move(callback)); return std::move(*this);
+          } else if constexpr (K==Type::Details && std::same_as<Event,DisclosureChanged>) {
             return std::move(*this).onToggle(std::move(callback));
           } else if constexpr (std::same_as<Event, Opened> && (K==Type::Popup || K==Type::Dialog)) {
             return std::move(*this).onOpen(std::move(callback));
@@ -953,6 +973,7 @@ namespace ladybyte::ui {
     inline auto Select() { return Builder<Type::Select>(); }
 
     inline auto TextInput() { return Builder<Type::TextInput>(); }
+    inline auto Canvas() { return Builder<Type::Canvas>(); }
     inline auto FileInput() { return Builder<Type::FileInput>(); }
     inline auto ColorPicker() { return Builder<Type::ColorPicker>(); }
     inline auto DatePicker() { return Builder<Type::DatePicker>(); }
