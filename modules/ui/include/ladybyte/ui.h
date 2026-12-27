@@ -35,3 +35,5 @@
 namespace ladybyte::ui {}
 
 #endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT
+
+#include <ladybyte/ui/semantic.h>

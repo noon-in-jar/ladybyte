@@ -79,6 +79,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/input.h
     include/ladybyte/ui/element.h
     include/ladybyte/ui/panel.h
+    include/ladybyte/ui/semantic.h
     include/ladybyte/ui/toolbar.h
     include/ladybyte/ui/label.h
     include/ladybyte/ui/canvas.h

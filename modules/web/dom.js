@@ -5,8 +5,8 @@ function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption"];
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
@@ -107,6 +107,7 @@ function bridge(root, status, bundle) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
+    if (kind >= 17) node.dataset.lbContainer = "";
     if (kind === 1) node.role = "toolbar";
     if (kind === 15) createSpin(id, node);
     if (kind === 16) node.role = "separator";
@@ -261,7 +262,7 @@ function bridge(root, status, bundle) {
         if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select"
           || el.dataset.lb === "Separator" || spinners.has(el)) break;
         // Text on a container is independent of its element children.
-        if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar") {
+        if (el.dataset.lb === "Panel" || el.dataset.lb === "Toolbar" || el.hasAttribute("data-lb-container")) {
           const first = el.firstChild;
           if (first?.nodeType === Node.TEXT_NODE) {
             if (text) first.data = text; else first.remove();
@@ -448,4 +449,4 @@ async function mountLadybyte(root, status) {
     throw e;
   }
 }
-window.ladybyte = mountLadybyte(document.querySelector("main"), document.querySelector("[role=status]"));
+window.ladybyte = mountLadybyte(document.getElementById("app"), document.querySelector("[role=status]"));

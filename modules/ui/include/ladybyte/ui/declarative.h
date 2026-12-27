@@ -1138,6 +1138,71 @@ namespace ladybyte::ui::declarative {
     return Element<ui::Panel>(std::forward<decltype(children)>(children)...);
   }
 
+  // LBX text literals are accepted as label children until rich inline
+  // text flow is implemented. No raw HTML is interpreted by native widgets.
+  inline auto semanticChild(auto&& child) {
+    if constexpr (std::convertible_to<decltype(child), std::string_view>)
+      return Element<ui::Label>().text(std::string_view(child));
+    else
+      return std::forward<decltype(child)>(child);
+  }
+
+  inline auto Div(auto&&... children) {
+    return Element<ui::Div>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Span(auto&&... children) {
+    return Element<ui::Span>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Address(auto&&... children) {
+    return Element<ui::Address>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Article(auto&&... children) {
+    return Element<ui::Article>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Aside(auto&&... children) {
+    return Element<ui::Aside>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Footer(auto&&... children) {
+    return Element<ui::Footer>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Header(auto&&... children) {
+    return Element<ui::Header>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Hgroup(auto&&... children) {
+    return Element<ui::Hgroup>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Main(auto&&... children) {
+    return Element<ui::Main>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Nav(auto&&... children) {
+    return Element<ui::Nav>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Section(auto&&... children) {
+    return Element<ui::Section>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Search(auto&&... children) {
+    return Element<ui::Search>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Figure(auto&&... children) {
+    return Element<ui::Figure>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Figcaption(auto&&... children) {
+    return Element<ui::Figcaption>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
   /// Describe a horizontal toolbar.
   inline auto Toolbar(auto&&... children) {
     return Element<ui::Toolbar>(std::forward<decltype(children)>(children)...);

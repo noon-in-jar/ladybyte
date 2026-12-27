@@ -86,6 +86,20 @@ namespace ladybyte::ui::portable_detail {
         case Type::Select: return 14;
         case Type::SpinBox: return 15;
         case Type::Separator: return 16;
+        case Type::Div: return 17;
+        case Type::Span: return 18;
+        case Type::Address: return 19;
+        case Type::Article: return 20;
+        case Type::Aside: return 21;
+        case Type::Footer: return 22;
+        case Type::Header: return 23;
+        case Type::Hgroup: return 24;
+        case Type::Main: return 25;
+        case Type::Nav: return 26;
+        case Type::Section: return 27;
+        case Type::Search: return 28;
+        case Type::Figure: return 29;
+        case Type::Figcaption: return 30;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }

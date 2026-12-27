@@ -437,7 +437,7 @@ namespace ladybyte::ui {
       auto state = e->state();
       auto collect = [&](const auto& sheet) {
         for (auto& rule : sheet->rules) {
-          if (!rule.matches(e->type_, e->id_, e->classes_, !e->parent_, state)) continue;
+          if (!rule.matches(e->type_, e->id_, e->classes_, e == root_.get(), state)) continue;
           matches.push_back(&rule);
         }
       };

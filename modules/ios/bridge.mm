@@ -70,7 +70,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     bool isPanel(Type type) {
-      return type == Type::Panel || type == Type::Toolbar;
+      return isPanelType(type);
     }
 
     bool isToggleButton(Type type) {

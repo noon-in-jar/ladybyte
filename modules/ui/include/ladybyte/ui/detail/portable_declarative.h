@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/semantic.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/declarative/state.h>
@@ -76,7 +77,7 @@ namespace ladybyte::ui {
 
         Builder()
           : Description(K, typeid(Builder)) {
-          if constexpr (K == Type::Toolbar) panelAxis = Orientation::Horizontal;
+          if constexpr (K == Type::Toolbar || K == Type::Span) panelAxis = Orientation::Horizontal;
         }
 
         Builder&& key(std::string value,
@@ -385,7 +386,7 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
-        Builder&& orientation(Orientation axis) && requires(K == Type::Panel || K == Type::Toolbar) {
+        Builder&& orientation(Orientation axis) && requires(isPanelType(K)) {
           panelAxis = axis;
           return std::move(*this);
         }
@@ -505,6 +506,76 @@ namespace ladybyte::ui {
       Builder<Type::Panel> result;
       result.children = Fragment(std::forward<decltype(children)>(children)...);
       return result;
+    }
+
+    inline auto semanticChild(auto&& child) {
+      if constexpr (std::convertible_to<decltype(child), std::string_view>)
+        return Builder<Type::Label>().text(std::string_view(child));
+      else
+        return std::forward<decltype(child)>(child);
+    }
+
+    template <Type K, class... Children> requires (isSemanticContainer(K))
+    auto semantic(Children&&... children) {
+      Builder<K> result;
+      result.children = Fragment(semanticChild(std::forward<Children>(children))...);
+      return result;
+    }
+
+    inline auto Div(auto&&... children) {
+      return semantic<Type::Div>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Span(auto&&... children) {
+      return semantic<Type::Span>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Address(auto&&... children) {
+      return semantic<Type::Address>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Article(auto&&... children) {
+      return semantic<Type::Article>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Aside(auto&&... children) {
+      return semantic<Type::Aside>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Footer(auto&&... children) {
+      return semantic<Type::Footer>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Header(auto&&... children) {
+      return semantic<Type::Header>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Hgroup(auto&&... children) {
+      return semantic<Type::Hgroup>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Main(auto&&... children) {
+      return semantic<Type::Main>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Nav(auto&&... children) {
+      return semantic<Type::Nav>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Section(auto&&... children) {
+      return semantic<Type::Section>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Search(auto&&... children) {
+      return semantic<Type::Search>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Figure(auto&&... children) {
+      return semantic<Type::Figure>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Figcaption(auto&&... children) {
+      return semantic<Type::Figcaption>(std::forward<decltype(children)>(children)...);
     }
 
     inline auto Toolbar(auto&&... children) {

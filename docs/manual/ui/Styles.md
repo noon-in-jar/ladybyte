@@ -38,6 +38,8 @@ throw `std::invalid_argument` and preserve the previous layer.
 
 ## Supported syntax
 
+`html` and `:root` match the native Context document root. The Web uses the actual HTML root. [Semantic element types](SemanticElements.md) also have their own distinct lowercase selectors.
+
 Use one selector per rule. Choose `*`, `element`, `label`,
 `button`, `panel`, `toolbar`, `checkbox`, `radiobutton`, `switch`, `slider`,
 `spinbox`, `combobox`, `select`, `colorpicker`, `datepicker`,

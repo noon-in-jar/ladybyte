@@ -75,7 +75,7 @@ See [form controls](../ui/Controls.md) for the eight additional controls,
 typed change events and numeric, selection and checked bindings.
 
 `Panel`, [`FocusScope`](../ui/FocusManager.md) and `Toolbar` accept descriptions and vectors of descriptions.
-Literal text inside them becomes a label. `Label` and `Button` take text
+The [semantic containers](../ui/SemanticElements.md) use the same child and setter conventions with the updated Ladybyte profile. Literal text inside them becomes a label. `Label` and `Button` take text
 children or a text attribute. Multiple text pieces concatenate as strings.
 Use explicit conversion for numbers. The empty fragment gives an empty
 vector. Fragments flatten in order without mounting a widget. A mounted root

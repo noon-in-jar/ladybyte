@@ -233,7 +233,7 @@ namespace ladybyte::ui {
   }  // namespace
 
   bool Element::focusable() const {
-    return focusable_.value_or(type_ != Type::Panel && type_ != Type::Toolbar
+    return focusable_.value_or(!isPanelType(type_)
       && type_ != Type::Label && type_ != Type::ProgressBar && type_ != Type::Separator
       && interactive());
   }
@@ -529,7 +529,7 @@ namespace ladybyte::ui {
     if (!text_.empty()) {
       auto r = content();
       float dx = type_ == Type::Button ? inner(r.width, layout_.size.width) / 2 : 0;
-      float dy = type_ == Type::Panel || type_ == Type::Toolbar
+      float dy = isPanelType(type_)
         ? 0
         : inner(r.height, layout_.size.height) / 2;
       canvas.save();

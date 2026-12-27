@@ -1,0 +1,19 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+struct SemanticForm {
+  ladybyte::ui::declarative::State<bool> visible{true};
+
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    @style scoped "app://semantic.css";
+    return <Main id="semantic_lbx_root" class="document" css="gap:8px">
+      <Header>Title</Header>
+      <Section id="semantic_lbx_section" class="card" bind:visible={visible}>
+        <Span id="semantic_lbx_span">Inline</Span>
+        <Button id="semantic_lbx_action">Go</Button>
+      </Section>
+      <Footer>Footer</Footer>
+    </Main>;
+  }
+};

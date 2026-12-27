@@ -597,3 +597,24 @@ TEST_CASE("Text position queries use retained visual lines and RTL origin") {
   CHECK(lines.selection(9, 2).size() >= 2);
   CHECK(lines.selection(2, 2).empty());
 }
+
+
+TEST_CASE("Semantic containers preserve native ownership, selector identity and root cascade") {
+  ui::Context context;
+  context.setStyleSheet("html {color:red;} :root {color:blue;} section {background-color:white;} div {background-color:black;}");
+  auto& page = context.createElement<ui::Main>();
+  auto& section = page.createElement<ui::Section>();
+  auto& div = section.createElement<ui::Div>();
+  auto& label = div.createElement<ui::Label>("Text");
+  auto& panel = section.createElement<ui::Panel>();
+  CHECK(page.style().foreground == graphics::Color{0,0,255});
+  CHECK(label.style().foreground == graphics::Color{0,0,255});
+  CHECK(section.style().background == graphics::Color{255,255,255});
+  CHECK(div.style().background == graphics::Color{0,0,0});
+  CHECK(panel.style().background == ui::Theme{}.panel.background);
+  CHECK_FALSE(section.focusable());
+  CHECK_FALSE(div.focusable());
+  CHECK(label.parent() == &div);
+  auto& span = div.createElement<ui::Span>();
+  CHECK(span.orientation() == ui::Orientation::Horizontal);
+}

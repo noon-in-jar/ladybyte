@@ -6,9 +6,9 @@
 <title>Ladybyte</title>
 <style>
 /* The host padding is exclusively reserved for physical safe-area insets.
-   Project styles belong on the generated widgets, not the host main element. */
+   Project styles belong on the generated widgets, not the host app element. */
 body { margin:0 }
-main { box-sizing:border-box; min-height:100vh;
+#app { box-sizing:border-box; min-height:100vh;
   --lb-safe-top:env(safe-area-inset-top,0px);
   --lb-safe-right:env(safe-area-inset-right,0px);
   --lb-safe-bottom:env(safe-area-inset-bottom,0px);
@@ -17,7 +17,11 @@ main { box-sizing:border-box; min-height:100vh;
 }
 @layer ladybyte {
   :where([data-lb]) { box-sizing:border-box }
-  :where([data-lb=Panel],[data-lb=Toolbar]) { display:flex }
+  :where([data-lb=Panel],[data-lb=Toolbar],[data-lb-container]) { display:flex }
+  :where([data-lb-container]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
+  :where([data-lb=Span]) { display:inline-flex }
+  :where([data-lb=Figure]) { margin:0 }
+  :where([data-lb=Address]) { font-style:normal }
   :where([data-lb=Panel]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Toolbar]) { flex-direction:var(--lb-orientation,row); gap:var(--lb-spacing,0px) }
   :where([data-lb=Image]) { object-fit:var(--lb-image-fit,contain); pointer-events:none }
@@ -61,7 +65,7 @@ main { box-sizing:border-box; min-height:100vh;
 [role=status]:empty { display:none }
 [hidden] { display:none !important }
 </style>
-<main id="app"></main>
+<div id="app"></div>
 <p role="status">Loading…</p>
 <script defer src="app.js"></script>
 <script defer src="dom.js"></script>

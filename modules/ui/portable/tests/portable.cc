@@ -7,6 +7,7 @@
 #include "text_form.h"
 #include "range_form.h"
 #include "selection_form.h"
+#include "semantic_form.h"
 #include "../../../ios/picker_projection.h"
 #include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
@@ -65,7 +66,7 @@ namespace ladybyte::ui::portable_detail {
 #ifdef LB_UI_APPKIT
     if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
 #else
-    if (type != Type::Element && type != Type::Panel && type != Type::Label
+    if (!isSemanticContainer(type) && type != Type::Element && type != Type::Panel && type != Type::Label
         && type != Type::Button && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
@@ -90,7 +91,7 @@ namespace ladybyte::ui::portable_detail {
     auto& view = views.at(id);
     if (op == "place") {
       const auto parent = std::stoi(data);
-      if (parent) CHECK(views.at(parent).type == Type::Panel || views.at(parent).type == Type::Toolbar);
+      if (parent) CHECK(isPanelType(views.at(parent).type));
       view.parent = parent;
       view.index = int(number);
     } else if (op == "checked") {
@@ -183,6 +184,98 @@ namespace {
       CHECK(!views.contains(bid) && life.expired());
     }
     CHECK(views.empty());
+  }
+
+  void semanticContainers() {
+    {
+      Context context;
+      auto& root = context.createElement<ladybyte::ui::Main>();
+      root.setId("semantic");
+      auto& section = root.createElement<ladybyte::ui::Section>();
+      section.setId("section");
+      auto& span = section.createElement<ladybyte::ui::Span>();
+      span.setId("span");
+      auto& label = span.createElement<ladybyte::ui::Label>("Hello");
+      label.setId("semantic_label");
+      CHECK(views.at(named("semantic")).type == Type::Main);
+      CHECK(views.at(named("section")).type == Type::Section);
+      CHECK(views.at(named("span")).numbers.at("orientation") == int(Orientation::Horizontal));
+      CHECK(views.at(named("semantic_label")).parent == named("span"));
+      auto& header = root.createElement<ladybyte::ui::Header>();
+      header.setId("header");
+      root.moveChild(header, 0);
+      CHECK(views.at(named("header")).index == 0);
+    }
+    CHECK(views.empty());
+    {
+      Context context;
+      using namespace ladybyte::ui::declarative;
+      setContent(context, declarative::Main(
+        declarative::Header(declarative::Label("Title")).id("heading"),
+        declarative::Section(declarative::Span(declarative::Label("Text")).id("inline")).id("body")
+      ).id("page"));
+      CHECK(views.at(named("heading")).type == Type::Header);
+      CHECK(views.at(named("heading")).parent == named("page"));
+      CHECK(views.at(named("inline")).parent == named("body"));
+      CHECK(views.at(named("inline")).numbers.at("orientation") == int(Orientation::Horizontal));
+    }
+    CHECK(views.empty());
+    {
+      Context context;
+      SemanticForm form;
+      declarative::mount<SemanticForm>(context, form);
+      const int root = named("semantic_lbx_root");
+      const int action = named("semantic_lbx_action");
+      const int sectionId = named("semantic_lbx_section");
+      const int spanId = named("semantic_lbx_span");
+      const auto& section = views.at(sectionId);
+      CHECK(section.type == Type::Section);
+      CHECK(views.at(action).parent == sectionId);
+      CHECK(views.at(spanId).parent == sectionId);
+      CHECK(section.parent == root);
+      CHECK(views.at(root).type == Type::Main);
+      CHECK(views.at(root).strings.at("scope") == "app://semantic.css");
+      CHECK(views.at(root).numbers.at("boundary") == 1);
+      CHECK(views.at(sectionId).numbers.at("boundary") == 0);
+      CHECK(views.at(spanId).numbers.at("boundary") == 0);
+      CHECK(views.at(sectionId).strings.at("classes") == "card");
+      CHECK(views.at(root).strings.at("css") == "gap:8px");
+      CHECK(std::ranges::any_of(views, [](const auto& pair) {
+        const auto& view = pair.second;
+        return view.type == Type::Label && view.strings.contains("text")
+          && view.strings.at("text") == "Inline";
+      }));
+      form.visible.set(false);
+      context.update();
+      CHECK(!views.at(sectionId).visible);
+      CHECK(!portable_detail::interactive(action));
+      form.visible.set(true);
+      context.update();
+      CHECK(named("semantic_lbx_action") == action);
+      CHECK(portable_detail::interactive(action));
+    }
+    CHECK(views.empty());
+    auto html = detail::parseSelector("html");
+    auto root = detail::parseSelector(":root");
+    auto section = detail::parseSelector("section");
+    CHECK(html.matches(Type::Main, "", {}, true));
+    CHECK(!html.matches(Type::Main, "", {}, false));
+    CHECK(html.rank < root.rank);
+    CHECK(section.matches(Type::Section, "", {}, false));
+    CHECK(!section.matches(Type::Panel, "", {}, false));
+    CHECK(!section.matches(Type::Div, "", {}, false));
+    ios_detail::StyleTree styles([](const std::string&) {
+      return "html {color:red;} :root {color:blue;} section {background-color:white;} div {background-color:black;}";
+    }, {}, {"app://main.css"});
+    styles.add(1, Type::Main);
+    styles.add(2, Type::Section);
+    styles.add(3, Type::Div);
+    styles.place(2, 1);
+    styles.place(3, 2);
+    CHECK(styles.resolve(1).foreground == (Color{0,0,255}));
+    CHECK(styles.resolve(2).foreground == (Color{0,0,255}));
+    CHECK(styles.resolve(2).background == (Color{255,255,255}));
+    CHECK(styles.resolve(3).background == (Color{0,0,0}));
   }
 
   void declarativeRoot() {
@@ -1056,6 +1149,7 @@ namespace {
 
 int main() try {
   imperative();
+  semanticContainers();
   declarativeRoot();
   imperativeToggles();
   declarativeToggles();

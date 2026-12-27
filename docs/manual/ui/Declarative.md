@@ -35,6 +35,8 @@ the SDL backend unless otherwise stated.
 
 ## Building descriptions
 
+See [semantic elements](SemanticElements.md) for the new container factories and the current LBX compiler limitations.
+
 See the [form control index](Controls.md) for every native control and its
 Web and UIKit availability. Pages include imperative usage, declarative C++ and LBX.
 

@@ -51,6 +51,13 @@ include = ["hidden/**"]
             self.assertIn(token, css)
         self.assertNotIn("app://main.css", result["scoped"])
 
+    def test_semantic_element_selectors(self):
+        result = self.build("html, :root { color: red } main, section, div, span { padding: 2px }")
+        css = result["css"]["app://main.css"]
+        self.assertIn("html, :root", css)
+        for tag in ("main", "section", "div", "span"):
+            self.assertIn(tag + ':where([data-lb="' + tag + '" i])', css)
+
     def test_spin_and_separator_selectors(self):
         result = self.build("SpinBox, Separator { color: red }")
         css = result["css"]["app://main.css"]

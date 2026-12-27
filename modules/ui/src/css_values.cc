@@ -315,7 +315,21 @@ namespace ladybyte::ui {
       {"colorpicker", Type::ColorPicker},
       {"datepicker", Type::DatePicker},
       {"progressbar", Type::ProgressBar},
-      {"separator", Type::Separator}};
+      {"separator", Type::Separator},
+      {"div", Type::Div},
+      {"span", Type::Span},
+      {"address", Type::Address},
+      {"article", Type::Article},
+      {"aside", Type::Aside},
+      {"footer", Type::Footer},
+      {"header", Type::Header},
+      {"hgroup", Type::Hgroup},
+      {"main", Type::Main},
+      {"nav", Type::Nav},
+      {"section", Type::Section},
+      {"search", Type::Search},
+      {"figure", Type::Figure},
+      {"figcaption", Type::Figcaption}};
       CssSelector rule;
       auto colon = selector.find(':');
       rule.selector = std::string(selector.substr(0, colon));
@@ -338,6 +352,12 @@ namespace ladybyte::ui {
         }
         rule.rank += key.front() == '#' ? 100 : 10;
       } else if (!key.empty() && key != "*") {
+        // The native Context is the logical document; its root is also the
+        // CSS html element. Do not make a synthetic second window/root.
+        if (key == "html") {
+          ++rule.rank;
+          return rule;
+        }
         for (auto [name, type] : types) {
           if (name == key) {
             rule.type = type;
@@ -353,7 +373,7 @@ namespace ladybyte::ui {
 
     bool CssSelector::matches(Type kind, std::string_view id, const std::vector<std::string>& classes,
       bool root, State state) const {
-      return !(type && *type != kind)
+      return (selector != "html" || root) && !(type && *type != kind)
         && (!selector.starts_with('#') || id == std::string_view(selector).substr(1))
         && (!selector.starts_with('.') || std::ranges::find(classes, std::string_view(selector).substr(1)) != classes.end())
         && (pseudo != ":root" || root) && (pseudo != ":focus" || state.focused)

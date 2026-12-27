@@ -1,4 +1,5 @@
 #pragma once
+#include <string_view>
 
 namespace ladybyte::ui {
   /// Semantic widget type shared by the UI backends.
@@ -24,8 +25,48 @@ namespace ladybyte::ui {
     ScrollBar,
     Select,
     ColorPicker,
-    DatePicker
+    DatePicker,
+    Div,
+    Span,
+    Address,
+    Article,
+    Aside,
+    Footer,
+    Header,
+    Hgroup,
+    Main,
+    Nav,
+    Section,
+    Search,
+    Figure,
+    Figcaption
   };
+
+  /// Semantic containers retain distinct identity while reusing panel layout.
+  constexpr std::string_view semanticTag(Type type) {
+    switch (type) {
+      case Type::Div: return "div";
+      case Type::Span: return "span";
+      case Type::Address: return "address";
+      case Type::Article: return "article";
+      case Type::Aside: return "aside";
+      case Type::Footer: return "footer";
+      case Type::Header: return "header";
+      case Type::Hgroup: return "hgroup";
+      case Type::Main: return "main";
+      case Type::Nav: return "nav";
+      case Type::Section: return "section";
+      case Type::Search: return "search";
+      case Type::Figure: return "figure";
+      case Type::Figcaption: return "figcaption";
+      default: return {};
+    }
+  }
+
+  constexpr bool isSemanticContainer(Type type) { return !semanticTag(type).empty(); }
+  constexpr bool isPanelType(Type type) {
+    return type == Type::Panel || type == Type::Toolbar || isSemanticContainer(type);
+  }
 
   /// Transient visual state for theme lookup.
   struct State {

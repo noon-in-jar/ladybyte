@@ -39,6 +39,20 @@ namespace ladybyte::ui::declarative {
             if (!spec.kind) throw std::invalid_argument("Missing widget type");
             switch (*spec.kind) {
               case Type::Panel: widget = std::make_unique<ui::Panel>(); break;
+              case Type::Div: widget = std::make_unique<ui::Div>(); break;
+              case Type::Span: widget = std::make_unique<ui::Span>(); break;
+              case Type::Address: widget = std::make_unique<ui::Address>(); break;
+              case Type::Article: widget = std::make_unique<ui::Article>(); break;
+              case Type::Aside: widget = std::make_unique<ui::Aside>(); break;
+              case Type::Footer: widget = std::make_unique<ui::Footer>(); break;
+              case Type::Header: widget = std::make_unique<ui::Header>(); break;
+              case Type::Hgroup: widget = std::make_unique<ui::Hgroup>(); break;
+              case Type::Main: widget = std::make_unique<ui::Main>(); break;
+              case Type::Nav: widget = std::make_unique<ui::Nav>(); break;
+              case Type::Section: widget = std::make_unique<ui::Section>(); break;
+              case Type::Search: widget = std::make_unique<ui::Search>(); break;
+              case Type::Figure: widget = std::make_unique<ui::Figure>(); break;
+              case Type::Figcaption: widget = std::make_unique<ui::Figcaption>(); break;
               case Type::Label: widget = std::make_unique<ui::Label>(); break;
               case Type::Button: widget = std::make_unique<ui::Button>(""); break;
               case Type::CheckBox: widget = std::make_unique<ui::CheckBox>(); break;
