@@ -747,14 +747,14 @@ namespace ladybyte::ui::portable_detail {
     void presentOverlays(NSRect area) {
       if(!host)return;
       const Size viewport{float(area.size.width),float(area.size.height)};
-      std::vector<int> ordered;
+      std::vector<int> ordered,newlyOpened;
       for(auto& [id,v]:views)if(isOverlayType(v->type)&&v->container.superview==host) {
         const bool show=logicalVisible(*v);v->container.hidden=!show;
         if(!show){
           if(v->overlayShown&&v->overlay.restore&&v->previousFocus)[host.window makeFirstResponder:v->previousFocus];
           v->overlayShown=false;
         }else{
-          if(!v->overlayShown){v->overlayShown=true;v->overlayOrder=++overlaySerial;v->previousFocus=host.window.firstResponder;}
+          if(!v->overlayShown){v->overlayShown=true;v->overlayOrder=++overlaySerial;v->previousFocus=host.window.firstResponder;newlyOpened.push_back(id);}
           ordered.push_back(id);
         }
       }
@@ -793,6 +793,20 @@ namespace ladybyte::ui::portable_detail {
         }];
       if(ordered.empty()&&overlayMonitor){[NSEvent removeMonitor:overlayMonitor];overlayMonitor=nil;}
       projectEnabled();
+      // Enter at an eligible native responder, not the disabled background.
+      for(auto id:newlyOpened){
+        auto& v=record(id);if(!v.overlay.focus&&!v.overlay.modal)continue;
+        const auto find=[&](auto&& self,int handle)->NSView* {
+          auto& candidate=record(handle);
+          if(!effective(candidate))return nil;
+          NSView* control=accessibilityView(candidate);
+          if((candidate.control||candidate.editor||candidate.spin||candidate.dropdown)&&[control acceptsFirstResponder])return control;
+          for(auto c:candidate.children)if(auto* found=self(self,c))return found;
+          return nil;
+        };
+        if(auto* target=find(find,id))[host.window makeFirstResponder:target];
+        else if(v.overlay.modal)[host.window makeFirstResponder:nil];
+      }
     }
 
     void layoutHost() {

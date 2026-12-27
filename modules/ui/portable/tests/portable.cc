@@ -78,7 +78,7 @@ namespace ladybyte::ui::portable_detail {
 #ifdef LB_UI_APPKIT
     if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
 #else
-    if (!isSemanticContainer(type) && !isTextBlock(type) && !isRuleType(type) && type != Type::Element && type != Type::Panel && type != Type::Label
+    if (!isOverlayType(type) && !isSemanticContainer(type) && !isTextBlock(type) && !isRuleType(type) && type != Type::Element && type != Type::Panel && type != Type::Label
         && type != Type::Button && type != Type::Summary && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
