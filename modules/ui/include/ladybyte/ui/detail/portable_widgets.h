@@ -175,7 +175,7 @@ namespace ladybyte::ui {
     private:
       friend bool portable_detail_dispatch_selection(Element&, double);
       void receiveSelection(double);
-      void itemsChanging(const std::vector<std::string>&, int) override;
+      void optionsChanging(const Choices&, int) override;
       void selectionChanging(int) override;
       int projectedHandle_{};
   };

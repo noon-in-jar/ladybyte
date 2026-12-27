@@ -8,7 +8,7 @@
 #include "layout.h"
 
 namespace ladybyte::ui {
-  void ComboBox::itemsChanging(const std::vector<std::string>&, int) {
+  void ComboBox::optionsChanging(const Choices&, int) {
     floating_.setOpen(false);
     viewport_.scrollTo(0);
     text_.invalidate();
@@ -19,16 +19,17 @@ namespace ladybyte::ui {
   }
 
   void ComboBox::selectionChanging(int index) {
-    highlight(std::max(index, 0));
+    highlight(choiceRows().initial(index));
   }
 
   void ComboBox::highlight(int index) {
     highlight_ = index;
-    if (rows_) viewport_.reveal(static_cast<std::size_t>(index));
+    if (rows_ && index >= 0) viewport_.reveal(static_cast<std::size_t>(choiceRows().rowFor(index)));
     invalidatePaint();
   }
 
   void ComboBox::choose(int index) {
+    if (!choiceRows().selectable(index)) return;
     floating_.dismiss(DismissReason::Selection);
     if (acceptUserIndex(index)) {
       events.publish(SelectionChanged(index));
@@ -39,8 +40,8 @@ namespace ladybyte::ui {
     auto font = style().font;
     if (!text_.matches(engine, font)) {
       Size measured{96, 18};
-      for (const auto& item : items()) {
-        auto label = engine.layout(item, font);
+      for (int i = 0; i < choiceRows().rowCount(); ++i) {
+        auto label = engine.layout(choiceRows().row(i).label, font);
         measured.width = std::max(measured.width, label.size.width + 24);
         measured.height = std::max(measured.height, label.size.height);
       }
@@ -50,7 +51,7 @@ namespace ladybyte::ui {
       selectedLayout_ = -1;
       measured_ = measured;
       rowHeight_ = measured_.height + 8;
-      viewport_.fixed(items().size(), rowHeight_);
+      viewport_.fixed(choiceRows().rowCount(), rowHeight_);
     }
     return measured_;
   }
@@ -70,7 +71,7 @@ namespace ladybyte::ui {
     auto view = context_->viewport();
     float below = std::max(0.f, view.height - r.y - r.height);
     float above = std::max(0.f, r.y);
-    int count = static_cast<int>(items().size());
+    int count = choiceRows().rowCount();
     int limit = std::min(8, count);
     rows_ = static_cast<int>(std::min(float(limit), std::max(above, below) / rowHeight_));
     viewport_.viewport(double(rows_) * rowHeight_);
@@ -78,8 +79,8 @@ namespace ladybyte::ui {
     if (!rows_) {
       floating_.setOpen(false);
     } else {
-      highlight_ = std::clamp(highlight_, 0, count - 1);
-      viewport_.reveal(static_cast<std::size_t>(highlight_));
+      highlight_ = choiceRows().initial(highlight_);
+      if (highlight_ >= 0) viewport_.reveal(static_cast<std::size_t>(choiceRows().rowFor(highlight_)));
     }
   }
 
@@ -89,7 +90,7 @@ namespace ladybyte::ui {
       invalidatePaint();
       return false;
     }
-    if (items().empty()) {
+    if (choiceRows().rowCount() == 0) {
       return false;
     }
     if (e.action == Action::KeyDown) {
@@ -106,20 +107,19 @@ namespace ladybyte::ui {
           choose(highlight_);
         } else if (rows_) {
           floating_.setOpen(true);
-          highlight(std::max(selectedIndex(), 0));
+          highlight(choiceRows().initial(selectedIndex()));
         }
         return true;
       }
       int index = isOpen() ? highlight_ : selectedIndex();
-      int last = static_cast<int>(items().size()) - 1;
       if (e.key == detail::home) {
-        index = 0;
+        index = choiceRows().first();
       } else if (e.key == detail::end) {
-        index = last;
+        index = choiceRows().last();
       } else if (e.key == detail::up) {
-        index = std::max(0, index - 1);
+        index = choiceRows().advance(index < 0 ? choiceRows().count() : index, -1);
       } else if (e.key == detail::down) {
-        index = std::min(last, index + 1);
+        index = choiceRows().advance(index, 1);
       } else {
         return false;
       }
@@ -131,25 +131,27 @@ namespace ladybyte::ui {
       return true;
     }
     if (isOpen() && e.action == Action::Wheel && e.delta.y != 0) {
-      int last = static_cast<int>(items().size()) - 1;
-      highlight(std::clamp(highlight_ + (e.delta.y > 0 ? 1 : -1), 0, last));
+      viewport_.scrollTo(viewport_.offset() + (e.delta.y > 0 ? 1 : -1) * rowHeight_);
+      invalidatePaint();
       return true;
     }
     auto popup = floating_.bounds();
     if (isOpen() && popup.contains(e.position)) {
       auto index = viewport_.at(viewport_.offset() + e.position.y - popup.y);
-      if (index >= items().size()) return true;
+      if (index >= static_cast<std::size_t>(choiceRows().rowCount())) return true;
+      const auto& row = choiceRows().row(static_cast<int>(index));
+      if (row.disabled) return true;
       if (e.action == Action::Move) {
-        highlight(static_cast<int>(index));
+        highlight(row.index);
       }
       if (e.action == Action::Up) {
-        choose(static_cast<int>(index));
+        choose(row.index);
       }
       return true;
     }
     if (e.action == Action::Up && state().hovered && bounds_.contains(e.position)) {
       floating_.setOpen(!isOpen() && rows_ > 0);
-      highlight(std::max(selectedIndex(), 0));
+      highlight(choiceRows().initial(selectedIndex()));
       return true;
     }
     return e.action == Action::Down;
@@ -190,12 +192,15 @@ namespace ladybyte::ui {
     auto range = viewport_.visible();
     labels_.retain(range);
     for (auto index = range.first; index < range.end; ++index) {
-      auto& label = labels_.get(index, [&](auto i) { return text_.shape(items()[i]); });
+      auto& label = labels_.get(index, [&](auto i) { return text_.shape(choiceRows().row(static_cast<int>(i)).label); });
       float y = popup.y + float(viewport_.start(index) - viewport_.offset());
-      if (index == static_cast<std::size_t>(highlight_)) {
+      const auto& row = choiceRows().row(static_cast<int>(index));
+      if (row.index >= 0 && row.index == highlight_) {
         c.drawRect({popup.x, y, popup.width, rowHeight_}, {theme.pressed});
       }
-      c.drawText(label, {popup.x + 8, y + (rowHeight_ - label.size.height) / 2}, s.foreground);
+      auto color = s.foreground;
+      if (row.disabled) color.alpha /= 2;
+      c.drawText(label, {popup.x + (row.grouped ? 20.f : 8.f), y + (rowHeight_ - label.size.height) / 2}, color);
     }
     c.restore();
   }

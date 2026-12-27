@@ -119,7 +119,7 @@ static __weak LBUIKitDropdown* activePicker;
     bounds.size.width - insets.left - insets.right, bounds.size.height - insets.top - insets.bottom);
   const auto area = rect([host convertRect:safe toView:view]);
   return pickerPlacement(area, rect([_button convertRect:_button.bounds toView:view]),
-    static_cast<std::size_t>(_projection.count()), [self rowHeight]);
+    static_cast<std::size_t>(_projection.rowCount()), [self rowHeight]);
 }
 
 - (void)position {
@@ -134,7 +134,7 @@ static __weak LBUIKitDropdown* activePicker;
 
 - (void)revealHighlight {
   if (!self.isOpen || _highlight < 0 || _highlight >= _projection.count()) return;
-  NSIndexPath* path = [NSIndexPath indexPathForRow:_highlight inSection:0];
+  NSIndexPath* path = [NSIndexPath indexPathForRow:_projection.rowFor(_highlight) inSection:0];
   [_table selectRowAtIndexPath:path animated:NO scrollPosition:UITableViewScrollPositionNone];
   [_table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:NO];
 }
@@ -142,7 +142,7 @@ static __weak LBUIKitDropdown* activePicker;
 - (void)openPicker {
   __attribute__((objc_precise_lifetime)) LBUIKitDropdown* keepAlive = self;
   UIView* host = _host;
-  if (!_enabled || !_action || !host || self.isOpen || !_projection.count()) return;
+  if (!_enabled || !_action || !host || self.isOpen || !_projection.rowCount()) return;
   [host layoutIfNeeded];
   if (!_action || !_enabled || ![self placementIn:host]) return; // No complete row fits.
   LBUIKitDropdown* previous = activePicker;
@@ -227,7 +227,7 @@ static __weak LBUIKitDropdown* activePicker;
 
 - (void)choose:(int)index {
   __attribute__((objc_precise_lifetime)) LBUIKitDropdown* keepAlive = self;
-  if (!self.isOpen || !_enabled || !_action || index < 0 || index >= _projection.count()) return;
+  if (!self.isOpen || !_enabled || !_action || !_projection.selectable(index)) return;
   // Dismiss before dispatch, so isOpen() is false in the change callback.
   [self closeRestoringFocus:NO];
   auto action = _action;
@@ -240,29 +240,35 @@ static __weak LBUIKitDropdown* activePicker;
   if (!self.isOpen || !_enabled) return;
   if (key == 3) { [self closeRestoringFocus:YES]; return; }
   if (key == 0) { [self choose:_highlight]; return; }
-  if (key == -2) _highlight = 0;
-  else if (key == 2) _highlight = _projection.count() - 1;
+  if (key == -2) _highlight = _projection.first();
+  else if (key == 2) _highlight = _projection.last();
   else _highlight = _projection.advance(_highlight, key);
   [self revealHighlight];
 }
 
 - (NSInteger)tableView:(UITableView*)table numberOfRowsInSection:(NSInteger)section {
-  return table == _table && section == 0 ? _projection.count() : 0;
+  return table == _table && section == 0 ? _projection.rowCount() : 0;
 }
 - (void)configureCell:(UITableViewCell*)cell index:(int)index {
   // Reconfigure only a recycled/visible cell, not a row for every option.
   UIListContentConfiguration* content = [UIListContentConfiguration cellConfiguration];
-  content.text = labelText(_projection.label(index));
+  const auto& row = _projection.row(index);
+  content.text = labelText(row.label);
+  content.textProperties.color = row.disabled ? UIColor.secondaryLabelColor : UIColor.labelColor;
+  if (row.index < 0) content.textProperties.font = [UIFont boldSystemFontOfSize:UIFont.systemFontSize];
+  cell.indentationLevel = row.grouped ? 1 : 0;
+  cell.selectionStyle = row.disabled ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
   content.textProperties.numberOfLines = 1;
   content.textProperties.lineBreakMode = NSLineBreakByTruncatingTail;
   cell.contentConfiguration = content;
   cell.accessibilityLabel = content.text;
-  cell.accessoryType = index == _projection.selected()
+  cell.accessibilityTraits = row.index < 0 ? UIAccessibilityTraitHeader : (row.disabled ? UIAccessibilityTraitNotEnabled : UIAccessibilityTraitButton);
+  cell.accessoryType = row.index >= 0 && row.index == _projection.selected()
     ? UITableViewCellAccessoryCheckmark : UITableViewCellAccessoryNone;
 }
 - (UITableViewCell*)tableView:(UITableView*)table cellForRowAtIndexPath:(NSIndexPath*)path {
   UITableViewCell* cell = [table dequeueReusableCellWithIdentifier:@"LadybyteOption" forIndexPath:path];
-  if (table == _table && path.row >= 0 && path.row < _projection.count())
+  if (table == _table && path.row >= 0 && path.row < _projection.rowCount())
     [self configureCell:cell index:static_cast<int>(path.row)];
   else {
     cell.contentConfiguration = nil;
@@ -271,14 +277,22 @@ static __weak LBUIKitDropdown* activePicker;
   }
   return cell;
 }
+- (NSIndexPath*)tableView:(UITableView*)table willSelectRowAtIndexPath:(NSIndexPath*)path {
+  if (table != _table || path.row < 0 || path.row >= _projection.rowCount() ||
+      _projection.row(static_cast<int>(path.row)).disabled) return nil;
+  return path;
+}
 - (void)tableView:(UITableView*)table didSelectRowAtIndexPath:(NSIndexPath*)path {
-  if (table == _table && path.row >= 0 && path.row < _projection.count())
-    [self choose:static_cast<int>(path.row)];
+  if (table == _table && path.row >= 0 && path.row < _projection.rowCount())
+    [self choose:_projection.row(static_cast<int>(path.row)).index];
 }
 
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number {
   if (op == "optionsBegin") _projection.begin();
-  else if (op == "option") _projection.append(data);
+  else if (op == "option") _projection.append(data, number != 0);
+  else if (op == "optionsGroup") _projection.group(data, number != 0);
+  else if (op == "optionsGroupEnd") _projection.endGroup();
+  else if (op == "optionValue") { /* Value is retained by C++, not the presentation. */ }
   else if (op == "optionsCommit" || op == "selectedIndex") {
     if (!std::isfinite(number) || std::trunc(number) != number || number < -1
         || number > std::numeric_limits<int>::max())
@@ -297,7 +311,7 @@ static __weak LBUIKitDropdown* activePicker;
         // Only refresh cells in the viewport; no all-item scan or reload.
         for (UITableViewCell* cell in _table.visibleCells) {
           NSIndexPath* path = [_table indexPathForCell:cell];
-          if (path && path.row >= 0 && path.row < _projection.count())
+          if (path && path.row >= 0 && path.row < _projection.rowCount())
             [self configureCell:cell index:static_cast<int>(path.row)];
         }
         _highlight = _projection.initialHighlight();

@@ -926,7 +926,7 @@ namespace ladybyte::ui::portable_detail {
       [(UIDatePicker*)v.control setDate:civilDate(static_cast<int>(number)) animated:NO];
     } else if (v.numeric && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore"))
       [v.numeric apply:op number:number];
-    else if (v.dropdown && (op == "optionsBegin" || op == "option" || op == "optionsCommit" || op == "selectedIndex"))
+    else if (v.dropdown && (op == "optionsBegin" || op == "option" || op == "optionValue" || op == "optionsGroup" || op == "optionsGroupEnd" || op == "optionsCommit" || op == "selectedIndex"))
       [v.dropdown apply:op data:data number:number];
     else if (v.editor && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
         || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"

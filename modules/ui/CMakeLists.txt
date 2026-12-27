@@ -103,6 +103,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/separator.h
     include/ladybyte/ui/combo_box.h
     include/ladybyte/ui/selection_model.h
+    include/ladybyte/ui/options.h
     include/ladybyte/ui/detail/virtual_rows.h
     include/ladybyte/ui/detail/row_text.h
     include/ladybyte/ui/date_picker.h

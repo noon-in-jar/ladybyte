@@ -380,7 +380,7 @@ namespace ladybyte::ui::declarative {
             // Match native configureFirst: group membership is selected before
             // evaluating checked bindings, even on a retained radio.
             if (id && changed) {
-              if (choice && choice->items() != spec.choices) choice->setItems(spec.choices);
+              if (choice && choice->options() != spec.choices) choice->setOptions(spec.choices);
               if (auto* radio = dynamic_cast<ui::RadioButton*>(widget.get())) {
                 if (!previous || previous->radioGroup != spec.radioGroup)
                   radio->setGroup(spec.radioGroup);

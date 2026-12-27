@@ -279,10 +279,22 @@ namespace ladybyte::ui {
 
   bool ComboBox::isOpen() const { return handle_ && portable_detail::selectOpen(handle_); }
 
-  void ComboBox::itemsChanging(const std::vector<std::string>& next, int selected) {
+  void ComboBox::optionsChanging(const Choices& next, int selected) {
     if (!handle_) return;
     apply(handle_, "optionsBegin");
-    for (auto& label : next) apply(handle_, "option", label);
+    auto option = [&](const Option& entry) {
+      apply(handle_, "option", entry.text, entry.inactive);
+      if (entry.valueText) apply(handle_, "optionValue", *entry.valueText);
+    };
+    for (auto& entry : next) {
+      if (auto* item = std::get_if<Option>(&entry)) option(*item);
+      else {
+        const auto& group = std::get<Optgroup>(entry);
+        apply(handle_, "optionsGroup", group.caption, group.inactive);
+        for (auto& item : group.options) option(item);
+        apply(handle_, "optionsGroupEnd");
+      }
+    }
     apply(handle_, "optionsCommit", {}, selected);
     projectedHandle_ = handle_;
   }
@@ -293,12 +305,16 @@ namespace ladybyte::ui {
 
   void ComboBox::configureLayout() {
     // Don't recreate options on CSS/box changes: preserve focus and popup.
-    if (projectedHandle_ != handle_) itemsChanging(items(), selectedIndex());
+    if (projectedHandle_ != handle_) optionsChanging(options(), selectedIndex());
   }
 
   void ComboBox::receiveSelection(double value) {
     if (!effectivelyEnabled() || !std::isfinite(value) || std::trunc(value) != value
       || value < 0 || value >= static_cast<double>(items().size())) {
+      selectionChanging(selectedIndex());
+      return;
+    }
+    if (!choiceRows().selectable(static_cast<int>(value))) {
       selectionChanging(selectedIndex());
       return;
     }

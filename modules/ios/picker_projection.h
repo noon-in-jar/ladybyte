@@ -1,4 +1,5 @@
 #pragma once
+#include <ladybyte/ui/options.h>
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -53,11 +54,18 @@ namespace ladybyte::ui::ios_detail {
   /// staged and swapped only when optionsCommit arrives.
   class PickerProjection {
     public:
-      void begin() { pending_.clear(); }
-      void append(const std::string& label) { pending_.push_back(label); }
+      void begin() { pending_ = {}; grouped_ = disabled_ = false; }
+      void group(const std::string& label, bool disabled) {
+        grouped_ = true;
+        disabled_ = disabled;
+        pending_.group(label);
+      }
+      void endGroup() { grouped_ = disabled_ = false; }
+      void append(const std::string& label, bool disabled = false) {
+        pending_.option(label, disabled || disabled_, grouped_);
+      }
       void commit(int index) {
-        if (pending_.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())
-            || index < -1 || index >= static_cast<int>(pending_.size()))
+        if (index < -1 || index >= pending_.count())
           throw std::out_of_range("Invalid UIKit option commit");
         items_ = std::move(pending_);
         pending_ = {};
@@ -67,17 +75,20 @@ namespace ladybyte::ui::ios_detail {
         if (index < -1 || index >= count()) throw std::out_of_range("Invalid UIKit selection");
         selected_ = index;
       }
-      int count() const { return static_cast<int>(items_.size()); }
+      int count() const { return items_.count(); }
+      int rowCount() const { return items_.rowCount(); }
+      int rowFor(int index) const { return items_.rowFor(index); }
+      const detail::ChoiceRow& row(int index) const { return items_.row(index); }
+      bool selectable(int index) const { return items_.selectable(index); }
       int selected() const { return selected_; }
-      const std::string& label(int index) const { return items_.at(static_cast<std::size_t>(index)); }
-      int initialHighlight() const { return count() ? std::max(0, selected_) : -1; }
-      int advance(int current, int delta) const {
-        if (!count()) return -1;
-        return static_cast<int>(std::clamp(static_cast<long long>(current) + delta,
-          0LL, static_cast<long long>(count() - 1)));
-      }
+      const std::string& label(int index) const { return items_.optionAt(index).label; }
+      int first() const { return items_.first(); }
+      int last() const { return items_.last(); }
+      int initialHighlight() const { return items_.initial(selected_); }
+      int advance(int current, int delta) const { return items_.advance(current, delta); }
     private:
-      std::vector<std::string> items_, pending_;
+      detail::ChoiceRows items_, pending_;
+      bool grouped_{}, disabled_{};
       int selected_ = -1;
   };
 }  // namespace ladybyte::ui::ios_detail

@@ -141,7 +141,10 @@ namespace ladybyte::ui::portable_detail {
       if (op != "syncTextValue") view.composing = false;
       view.strings[name] = data;
     } else if (op == "optionsBegin") view.picker.begin();
-    else if (op == "option") view.picker.append(data);
+    else if (op == "option") view.picker.append(data, number != 0);
+    else if (op == "optionsGroup") view.picker.group(data, number != 0);
+    else if (op == "optionsGroupEnd") view.picker.endGroup();
+    else if (op == "optionValue") {}
     else if (op == "optionsCommit") {
       view.popup = false;
       view.picker.commit(static_cast<int>(number));

@@ -798,15 +798,29 @@ function bridge(root, status, bundle) {
       case "formFocus": (spinners.get(el)?.input || el).focus({preventScroll:true}); break;
       case "visible": el.hidden = !n; break;
       case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
-      case "optionsBegin": pendingOptions.set(el, document.createDocumentFragment()); break;
-      case "option": {
-        const option = document.createElement("option");
-        option.textContent = text;
-        pendingOptions.get(el).append(option);
+      case "optionsBegin": pendingOptions.set(el, {root:document.createDocumentFragment(), group:null, last:null}); break;
+      case "optionsGroup": {
+        const p = pendingOptions.get(el);
+        const group = document.createElement("optgroup");
+        group.label = text;
+        group.disabled = !!n;
+        p.root.append(group);
+        p.group = group;
         break;
       }
+      case "optionsGroupEnd": pendingOptions.get(el).group = null; break;
+      case "option": {
+        const p = pendingOptions.get(el);
+        const option = document.createElement("option");
+        option.textContent = text;
+        option.disabled = !!n;
+        (p.group || p.root).append(option);
+        p.last = option;
+        break;
+      }
+      case "optionValue": pendingOptions.get(el).last.value = text; break;
       case "optionsCommit": {
-        el.replaceChildren(pendingOptions.get(el));
+        el.replaceChildren(pendingOptions.get(el).root);
         pendingOptions.delete(el);
         el.selectedIndex = n;
         break;

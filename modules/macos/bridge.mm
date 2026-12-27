@@ -1399,7 +1399,7 @@ namespace ladybyte::ui::portable_detail {
         projectRange(v);
       }
     } else if (v.dropdown
-      && (op == "optionsBegin" || op == "option" || op == "optionsCommit"
+      && (op == "optionsBegin" || op == "option" || op == "optionValue" || op == "optionsGroup" || op == "optionsGroupEnd" || op == "optionsCommit"
         || op == "selectedIndex")) {
       [v.dropdown apply:op data:data number:number];
       if (op == "optionsCommit" || op == "selectedIndex") {

@@ -45,7 +45,7 @@ namespace ladybyte::ui {
         std::function<core::RichText()> readRichText;
         std::function<bool()> readVisible, readEnabled, readChecked;
         std::function<int()> readSelection;
-        std::vector<std::string> choices;
+        Choices choices;
         std::function<double()> readValue;
         std::function<std::string()> readStringValue;
         std::function<ui::Color()> readColor;
@@ -262,7 +262,13 @@ namespace ladybyte::ui {
         }
 
         Builder&& items(std::vector<std::string> labels) && requires choice {
-          choices = std::move(labels);
+          choices.clear();
+          for (auto& label : labels) choices.emplace_back(ui::Option(std::move(label)));
+          return std::move(*this);
+        }
+
+        Builder&& options(Choices entries) && requires choice {
+          choices = std::move(entries);
           return std::move(*this);
         }
 
@@ -769,6 +775,14 @@ namespace ladybyte::ui {
     inline auto TextInput() { return Builder<Type::TextInput>(); }
     inline auto ColorPicker() { return Builder<Type::ColorPicker>(); }
     inline auto DatePicker() { return Builder<Type::DatePicker>(); }
+    inline auto Option(std::string_view text = {}) { return ui::Option(std::string(text)); }
+    inline auto Optgroup(auto&&... entries) {
+      return ui::Optgroup(std::vector<ui::Option>{std::forward<decltype(entries)>(entries)...});
+    }
+    template<class... Entries> requires (sizeof...(Entries) > 0 && (std::constructible_from<Choice, Entries> && ...))
+    auto Select(Entries&&... entries) { return Select().options(Choices{std::forward<Entries>(entries)...}); }
+    template<class... Entries> requires (sizeof...(Entries) > 0 && (std::constructible_from<Choice, Entries> && ...))
+    auto ComboBox(Entries&&... entries) { return ComboBox().options(Choices{std::forward<Entries>(entries)...}); }
 
     inline auto TextArea() { return Builder<Type::TextArea>(); }
 

@@ -90,7 +90,7 @@ static __weak LBMacDropdown* activeDropdown;
     _button.title = title;
   }
   [_button setAccessibilityValue:value ?: @"No selection"];
-  _button.enabled = _enabled && _projection.count() > 0;
+  _button.enabled = _enabled && _projection.rowCount() > 0;
 }
 
 - (void)styleFont:(NSFont*)font color:(NSColor*)color {
@@ -103,7 +103,13 @@ static __weak LBMacDropdown* activeDropdown;
   if (op == "optionsBegin") {
     _projection.begin();
   } else if (op == "option") {
-    _projection.append(data);
+    _projection.append(data, number != 0);
+  } else if (op == "optionsGroup") {
+    _projection.group(data, number != 0);
+  } else if (op == "optionsGroupEnd") {
+    _projection.endGroup();
+  } else if (op == "optionValue") {
+    // Value is retained by C++, not the presentation.
   } else if (op == "optionsCommit") {
     [self close];
     _projection.commit(static_cast<int>(number));
@@ -111,10 +117,10 @@ static __weak LBMacDropdown* activeDropdown;
   } else if (op == "selectedIndex") {
     _projection.select(static_cast<int>(number));
     [self refreshTitle];
-    if (self.open && _projection.selected() >= 0) {
-      [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:_projection.selected()]
+    if (self.open && _projection.selectable(_projection.selected())) {
+      [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:_projection.rowFor(_projection.selected())]
           byExtendingSelection:NO];
-      [_table scrollRowToVisible:_projection.selected()];
+      [_table scrollRowToVisible:_projection.rowFor(_projection.selected())];
     } else if (self.open) {
       [_table deselectAll:nil];
     }
@@ -139,14 +145,14 @@ static __weak LBMacDropdown* activeDropdown;
     [self close];
     return;
   }
-  if (!_enabled || !_button.window || !_projection.count() || !_action) {
+  if (!_enabled || !_button.window || !_projection.rowCount() || !_action) {
     return;
   }
   [activeDropdown close];
   activeDropdown = self;
   constexpr CGFloat rowHeight = 26;
   const CGFloat width = std::max<CGFloat>(160, _button.bounds.size.width);
-  const CGFloat height = std::min(_projection.count(), 8) * rowHeight;
+  const CGFloat height = std::min(_projection.rowCount(), 8) * rowHeight;
   NSScrollView* scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
   scroll.hasVerticalScroller = YES;
   scroll.autohidesScrollers = YES;
@@ -189,14 +195,14 @@ static __weak LBMacDropdown* activeDropdown;
   [_table reloadData];
   int index = _projection.initialHighlight();
   if (index >= 0) {
-    [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:index] byExtendingSelection:NO];
-    [_table scrollRowToVisible:index];
+    [_table selectRowIndexes:[NSIndexSet indexSetWithIndex:_projection.rowFor(index)] byExtendingSelection:NO];
+    [_table scrollRowToVisible:_projection.rowFor(index)];
   }
   [_table.window makeFirstResponder:_table];
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView*)table {
-  return _projection.count();
+  return _projection.rowCount();
 }
 
 - (NSView*)tableView:(NSTableView*)table
@@ -208,8 +214,15 @@ static __weak LBMacDropdown* activeDropdown;
     cell.identifier = @"option";
     cell.lineBreakMode = NSLineBreakByTruncatingTail;
   }
-  cell.stringValue = labelText(_projection.label(static_cast<int>(row)));
+  const auto& entry = _projection.row(static_cast<int>(row));
+  cell.stringValue = labelText(entry.grouped ? "    " + entry.label : entry.label);
+  cell.textColor = entry.disabled ? NSColor.secondaryLabelColor : NSColor.labelColor;
+  cell.font = entry.index < 0 ? [NSFont boldSystemFontOfSize:NSFont.systemFontSize] : [NSFont systemFontOfSize:NSFont.systemFontSize];
   return cell;
+}
+
+- (BOOL)tableView:(NSTableView*)table shouldSelectRow:(NSInteger)row {
+  return row >= 0 && row < _projection.rowCount() && !_projection.row(static_cast<int>(row)).disabled;
 }
 
 - (void)clicked:(id)sender {
@@ -217,14 +230,15 @@ static __weak LBMacDropdown* activeDropdown;
 }
 
 - (void)commitRow:(NSInteger)row {
-  if (row < 0 || row >= _projection.count() || !_enabled || !self.open) {
+  if (row < 0 || row >= _projection.rowCount() || _projection.row(static_cast<int>(row)).disabled || !_enabled || !self.open) {
     return;
   }
   __attribute__((objc_precise_lifetime)) LBMacDropdown* keepAlive = self;
   auto action = _action;
+  int index = _projection.row(static_cast<int>(row)).index;
   [self closeRestoringFocus:YES];
   if (action) {
-    action(static_cast<int>(row));
+    action(index);
   }
 }
 

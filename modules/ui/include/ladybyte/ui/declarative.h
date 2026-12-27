@@ -559,6 +559,11 @@ namespace ladybyte::ui::declarative {
         return configureFirst<&ui::detail::SelectionModel::setItems>(std::move(labels), std::vector<std::string>{});
       }
 
+      /// Install structured option and group values before selecting an index.
+      Builder&& options(Choices entries) && requires std::derived_from<T, ui::ComboBox> {
+        return configureFirst<&ui::detail::SelectionModel::setOptions>(std::move(entries), Choices{});
+      }
+
       /// Select an item or clear selection with -1.
       Builder&& selectedIndex(int index) &&
         requires std::derived_from<T, ui::ComboBox>
@@ -1392,6 +1397,11 @@ namespace ladybyte::ui::declarative {
     return Element<ui::TextInput>();
   }
 
+  inline auto Option(std::string_view text = {}) { return ui::Option(std::string(text)); }
+  inline auto Optgroup(auto&&... entries) {
+    return ui::Optgroup(std::vector<ui::Option>{std::forward<decltype(entries)>(entries)...});
+  }
+
   /// Describe a multiline editor.
   inline auto TextArea() {
     return Element<ui::TextArea>();
@@ -1441,6 +1451,11 @@ namespace ladybyte::ui::declarative {
   inline auto ComboBox() {
     return Element<ui::ComboBox>();
   }
+
+  template<class... Entries> requires (sizeof...(Entries) > 0 && (std::constructible_from<Choice, Entries> && ...))
+  auto Select(Entries&&... entries) { return Select().options(Choices{std::forward<Entries>(entries)...}); }
+  template<class... Entries> requires (sizeof...(Entries) > 0 && (std::constructible_from<Choice, Entries> && ...))
+  auto ComboBox(Entries&&... entries) { return ComboBox().options(Choices{std::forward<Entries>(entries)...}); }
 
   /// Describe a native ProgressBar.
   inline auto ProgressBar() {

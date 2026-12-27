@@ -50,7 +50,7 @@ namespace ladybyte::ui {
       void highlight(int);
       void choose(int);
       void paintPopup(graphics::Canvas&) const;
-      void itemsChanging(const std::vector<std::string>&, int) override;
+      void optionsChanging(const Choices&, int) override;
       void selectionChanging(int) override;
       detail::RowText text_;
       Size measured_{};
