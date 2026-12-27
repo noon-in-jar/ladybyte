@@ -85,6 +85,18 @@ def assert_mobile_sources(prefix):
         installed = sdk / "android-source/modules" / relative
         assert installed.read_bytes() == (source / "modules" / relative).read_bytes(), installed
     assert (sdk / "modules/ios/CMakeLists.txt").read_bytes() == (source / "modules/ios/CMakeLists.txt").read_bytes()
+    for original in (source / "modules/ui/include").rglob("*"):
+        if original.is_file():
+            installed = sdk / "modules/ui/include" / original.relative_to(source / "modules/ui/include")
+            assert installed.is_file(), f"Missing portable UI header: {installed}"
+            assert original.read_bytes() == installed.read_bytes(), installed
+    # The source SDK must work without the host's Homebrew/system GLM package.
+    for header in ("glm.hpp", "gtc/quaternion.hpp", "detail/setup.hpp"):
+        portable = sdk / "modules/core/include/glm" / header
+        android = sdk / "android-source/modules/core/include/glm" / header
+        assert portable.is_file() and android.is_file(), header
+        assert portable.read_bytes() == android.read_bytes(), header
+
 
 
 def exercise(root, args):

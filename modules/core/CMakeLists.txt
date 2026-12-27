@@ -8,6 +8,12 @@ project(ladybyte-core
 
 include(GenerateExportHeader)
 include(cmake/GLMDependency.cmake)
+# Report the real header directory before imported package targets leave
+# this subdirectory's scope. InstallSDK uses it for cross-target sources.
+ladybyte_glm_header_root(ladybyte_glm_include_dir)
+if(NOT PROJECT_IS_TOP_LEVEL)
+    set(LADYBYTE_GLM_INCLUDE_DIR "${ladybyte_glm_include_dir}" PARENT_SCOPE)
+endif()
 
 add_library(ladybyte-core
     src/events/event.cc

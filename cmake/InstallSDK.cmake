@@ -48,6 +48,19 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/LadybyteConfig.cmake"
     cmake/ICUDependency.cmake cmake/FreetypeDependency.cmake cmake/WindowsDependencies.cmake cmake/LibuvDependency.cmake
     cmake/ZstdDependency.cmake modules/resources/cmake/LadybyteResources.cmake
     DESTINATION "${sdk}")
+# GLM is used by public Core geometry values in every renderer. Bundle
+# headers even when GLM was found as a system package rather than fetched.
+# Both cross-build source trees use their own relocatable header directory.
+if(NOT EXISTS "${LADYBYTE_GLM_INCLUDE_DIR}/glm/glm.hpp")
+    message(FATAL_ERROR "The cross-target SDK requires the selected GLM header directory")
+endif()
+install(DIRECTORY "${LADYBYTE_GLM_INCLUDE_DIR}/glm"
+    DESTINATION "${sdk}/modules/core/include"
+    COMPONENT LadybytePortableSource PATTERN "CMakeLists.txt" EXCLUDE)
+install(DIRECTORY "${LADYBYTE_GLM_INCLUDE_DIR}/glm"
+    DESTINATION "${sdk}/android-source/modules/core/include"
+    COMPONENT LadybyteAndroidSource PATTERN "CMakeLists.txt" EXCLUDE)
+install(FILES modules/core/licenses/GLM.txt DESTINATION "${notices}/glm")
 foreach(module css animation)
     install(DIRECTORY "modules/${module}" DESTINATION "${sdk}/modules"
         COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
@@ -57,9 +70,6 @@ install(FILES modules/graphics/include/ladybyte/graphics/color.h
     modules/graphics/include/ladybyte/graphics/image.h
     DESTINATION "${sdk}/modules/graphics/include/ladybyte/graphics" COMPONENT LadybytePortableSource)
 install(DIRECTORY modules/text/include/ DESTINATION "${sdk}/modules/text/include" COMPONENT LadybytePortableSource)
-install(FILES modules/ui/include/ladybyte/ui/detail/css_values.h
-    modules/ui/include/ladybyte/ui/detail/rich_css.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/src/css_values.cc
     DESTINATION "${sdk}/modules/ui/src" COMPONENT LadybytePortableSource)
 # UIKit cross-compiles the same file implementation as the SDL platform
@@ -79,64 +89,11 @@ install(DIRECTORY modules/web DESTINATION "${sdk}/modules" COMPONENT LadybytePor
 install(DIRECTORY modules/ui/portable DESTINATION "${sdk}/modules/ui" COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
 install(DIRECTORY modules/core DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource
     PATTERN tests EXCLUDE)
-install(FILES modules/ui/include/ladybyte/ui.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte" COMPONENT LadybytePortableSource)
-install(FILES modules/ui/include/ladybyte/ui/contract.h
-    modules/ui/include/ladybyte/ui/canvas.h
-    modules/ui/include/ladybyte/ui/input.h
-    modules/ui/include/ladybyte/ui/theme_tokens.h
-    modules/ui/include/ladybyte/ui/selection_model.h
-    modules/ui/include/ladybyte/ui/options.h
-    modules/ui/include/ladybyte/ui/combo_box.h
-    modules/ui/include/ladybyte/ui/select.h
-    modules/ui/include/ladybyte/ui/toggle_model.h
-    modules/ui/include/ladybyte/ui/check_box.h
-    modules/ui/include/ladybyte/ui/radio_button.h
-    modules/ui/include/ladybyte/ui/switch.h
-    modules/ui/include/ladybyte/ui/image.h
-    modules/ui/include/ladybyte/ui/image_model.h
-    modules/ui/include/ladybyte/ui/picture_model.h
-    modules/ui/include/ladybyte/ui/picture.h
-    modules/ui/include/ladybyte/ui/imperative_contract.h
-    modules/ui/include/ladybyte/ui/range_model.h
-    modules/ui/include/ladybyte/ui/range.h
-    modules/ui/include/ladybyte/ui/spin_box.h
-    modules/ui/include/ladybyte/ui/separator.h
-    modules/ui/include/ladybyte/ui/slider.h
-    modules/ui/include/ladybyte/ui/progress_bar.h
-    modules/ui/include/ladybyte/ui/toolbar.h
-    modules/ui/include/ladybyte/ui/text_control_model.h
-    modules/ui/include/ladybyte/ui/text_input.h
-    modules/ui/include/ladybyte/ui/element.h
-    modules/ui/include/ladybyte/ui/context.h
-    modules/ui/include/ladybyte/ui/panel.h
-    modules/ui/include/ladybyte/ui/semantic.h
-    modules/ui/include/ladybyte/ui/list.h
-    modules/ui/include/ladybyte/ui/document.h
-    modules/ui/include/ladybyte/ui/label.h
-    modules/ui/include/ladybyte/ui/button.h
-    modules/ui/include/ladybyte/ui/file_input.h
-    modules/ui/include/ladybyte/ui/file_selection.h
-    modules/ui/include/ladybyte/ui/viewport.h
-    modules/ui/include/ladybyte/ui/layout_types.h
-    modules/ui/include/ladybyte/ui/widget_types.h
-    modules/ui/include/ladybyte/ui/layout.h
-    modules/ui/include/ladybyte/ui/overlay.h
-    modules/ui/include/ladybyte/ui/overlay_contract.h
-    modules/ui/include/ladybyte/ui/popup.h
-    modules/ui/include/ladybyte/ui/dialog.h
-    modules/ui/include/ladybyte/ui/widget_events.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
-install(FILES modules/ui/include/ladybyte/ui/declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
-install(FILES modules/ui/include/ladybyte/ui/detail/list_marker.h
-    modules/ui/include/ladybyte/ui/detail/table_grid.h
-    modules/ui/include/ladybyte/ui/detail/virtual_rows.h
-    modules/ui/include/ladybyte/ui/detail/portable_widgets.h
-    modules/ui/include/ladybyte/ui/detail/portable_overlay.h
-    modules/ui/include/ladybyte/ui/detail/overlay_projection.h
-    modules/ui/include/ladybyte/ui/detail/portable_declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
-install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
-    DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative" COMPONENT LadybytePortableSource)
+# Install the public UI header set as a tree rather than an allowlist.
+# Portable conditional headers select the backend; headers do not imply
+# that all desktop-only APIs are implemented on mobile or Web.
+install(DIRECTORY modules/ui/include/ DESTINATION "${sdk}/modules/ui/include"
+    COMPONENT LadybytePortableSource)
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
 install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/macos.py tools/localization.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")

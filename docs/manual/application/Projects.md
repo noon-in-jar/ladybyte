@@ -168,6 +168,11 @@ configuration. Build and install configurations to separate prefixes.
 Use installed SDL3 and GLM 1.0.3 CMake packages or the framework's
 FetchContent fallbacks. Installed native consumers require SDL3's CMake
 package. Header-only GLM fetched by Ladybyte is installed with its notice.
+The iOS, AppKit, Web and Android source payloads always include the selected
+GLM headers and complete public UI headers, even if the host originally
+found GLM through a system package manager. Cross builds do not need to
+find or link the host GLM package. Reinstall the SDK after changing the
+framework before rebuilding a generated application.
 The package rediscovers Threads and the C libraries. Missing FreeType,
 Zstandard and libuv can be fetched again on non-Windows platforms; Zstandard
 and libuv continue to use matching installed packages or CMake source builds
