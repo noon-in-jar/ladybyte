@@ -131,3 +131,38 @@ each paragraph, independent of the application's layout locale. An explicit
 widget direction or author CSS overrides automatic direction. See
 [reading direction](Context.md#reading-direction) for platform behavior,
 neutral text and limitations.
+
+## Datalist suggestions
+
+A `Datalist` is a contextual list of optional suggestions, not a second
+editor. The current text can be any valid value, even if it is absent from
+the list. On Web a real HTML `datalist` is associated with its field; on
+native, the field has a suggestion picker and retains its normal editor.
+The native picker opens from its arrow or Down and reuses bounded list rows.
+Choosing a suggestion replaces the field value and goes through the same
+length and validator checks as typed edits. A successful changed value
+publishes `TextChanged`; disabled suggestions cannot be chosen.
+
+```cpp
+auto& city = panel.createElement<ui::TextInput>();
+city.setSuggestions(ui::Datalist({
+  ui::Option("Berlin"), ui::Option("Paris"), ui::Option("東京")
+}));
+```
+
+```cpp
+return <TextInput placeholder="Choose or type a city">
+  <Datalist>
+    <Option value="Berlin"/>
+    <Option value="Paris"/>
+    <Option value="東京"/>
+  </Datalist>
+</TextInput>;
+```
+
+Declarative C++ also supports `TextInput(Datalist(Option("Berlin"), Option("Paris")))`.
+Use `setSuggestions(ui::Datalist{})` to remove suggestions. They are inactive
+for read-only, disabled or password fields; multiline TextArea is not supported.
+The browser manages filtering and suggestion presentation; native pickers
+currently offer the supplied enabled options without requiring a match to the
+typed prefix. UIKit/AppKit runtime and keyboard behavior require Apple testing.

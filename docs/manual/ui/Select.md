@@ -54,3 +54,48 @@ Opening the picker overlays the other controls, never changes their layout.
 Click a row or use keyboard navigation and Return to commit; Escape or an
 outside click cancels. Selecting and replacing options programmatically remain
 silent. Actual macOS focus, cell reuse and visual behavior require device testing.
+
+## Structured choices
+
+Use `Option` for a display label with an optional distinct submitted value,
+and `Optgroup` for a labelled group. Both can be disabled. These are contextual
+value descriptions, not child widgets; the existing selection control still
+owns the picker and its bounded row cache.
+
+```cpp
+auto& language = panel.createElement<ui::Select>();
+language.setOptions({
+  ui::Option("German").value("de"),
+  ui::Optgroup({ui::Option("French").value("fr"),
+                ui::Option("Japanese").value("ja")}).label("Available"),
+  ui::Optgroup({ui::Option("Spanish").value("es")}).label("Unavailable").disabled()
+});
+language.setSelectedIndex(1);
+auto submitted = language.selectedValue(); // optional<string> containing "fr"
+```
+
+```cpp
+return <Select selectedIndex={0}>
+  <Option value="de">German</Option>
+  <Optgroup label="Available">
+    <Option value="fr">French</Option>
+    <Option value="ja">日本語</Option>
+  </Optgroup>
+  <Optgroup label="Unavailable" disabled>
+    <Option value="es">Spanish</Option>
+  </Optgroup>
+</Select>;
+```
+
+The same children work in declarative C++ (`Select(Option("German").value("de"), ...)`)
+and `ComboBox`. Existing `items` and `setItems` continue to accept plain strings.
+Use only one source of choices per control. Group headings do not consume indices;
+disabled options remain in the index sequence but cannot be chosen by the user.
+Programmatic assignment remains silent and can select a disabled option.
+Without an explicit value, the option label is its submitted value.
+`selectedValue()` returns no value for an empty selection.
+
+Web projects real HTML `option` and `optgroup` nodes. Native pickers use
+nonselectable group headings and disabled rows in their existing recycled list.
+Native group appearance is platform-specific; per-option CSS, multiple selection,
+and native device validation of the Apple adapters are not covered here.

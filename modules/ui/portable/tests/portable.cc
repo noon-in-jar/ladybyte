@@ -146,6 +146,7 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "optionsGroup") view.picker.group(data, number != 0);
     else if (op == "optionsGroupEnd") view.picker.endGroup();
     else if (op == "optionValue") {}
+    else if (op == "suggestionsBegin" || op == "suggestion" || op == "suggestionLabel" || op == "suggestionsCommit") {}
     else if (op == "optionsCommit") {
       view.popup = false;
       view.picker.commit(static_cast<int>(number));
@@ -1240,6 +1241,40 @@ namespace {
     CHECK(changes == 1);
   }
 
+  void structuredOptions() {
+    Context context;
+    auto& p = context.createElement<Panel>();
+    auto& choice = p.createElement<Select>();
+    choice.setId("structured");
+    choice.setOptions({Option("One").value("v1"), Optgroup({Option("No")}).label("Disabled").disabled(),
+                       Optgroup({Option("Yes").value("v3")}).label("Enabled")});
+    auto id = named("structured");
+    CHECK(views.at(id).picker.rowCount() == 5 && views.at(id).picker.count() == 3);
+    CHECK(views.at(id).picker.row(1).disabled && views.at(id).picker.row(2).disabled);
+    CHECK(views.at(id).picker.advance(0,1) == 2);
+    portable_detail::handleEvent(id, 6, 1);
+    CHECK(choice.selectedIndex() == -1);
+    portable_detail::handleEvent(id, 6, 2);
+    CHECK(choice.selectedValue() == "v3");
+    auto& input = p.createElement<TextInput>();
+    input.setId("suggestions");
+    input.setSuggestions(Datalist({Option("One").value("one"), Option("No").disabled(), Option("Long").value("long")}));
+    input.setValue("free");
+    input.setMaxLength(3);
+    auto inputId = named("suggestions");
+    int changes = 0;
+    auto conn = input.events.subscribe<TextChanged>([&](const auto&) { ++changes; });
+    portable_detail::handleEvent(inputId, 11, 1);
+    portable_detail::handleEvent(inputId, 11, 2);
+    CHECK(input.value() == "free" && changes == 0);
+    portable_detail::handleEvent(inputId, 11, 0);
+    CHECK(input.value() == "one" && changes == 1);
+    input.setPassword(true);
+    input.setValue("free");
+    portable_detail::handleEvent(inputId, 11, 0);
+    CHECK(input.value() == "free" && changes == 1);
+  }
+
   void declarativeSelection() {
     Context context;
     SelectionForm form;
@@ -1763,6 +1798,7 @@ int main() try {
   declarativeRanges();
   pickerProjection();
   imperativeSelection();
+  structuredOptions();
   declarativeSelection();
   failuresAndImages();
   cssProjection();

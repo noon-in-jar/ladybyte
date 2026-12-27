@@ -1289,3 +1289,73 @@ TEST_CASE("Text input kinds validate ISO civil values and permit editing drafts"
   context.dispatchEvent(Input{Action::KeyDown,{},13});
   CHECK(submitted == 1);
 }
+
+TEST_CASE("Structured option groups retain flattened indices and reject disabled user selection") {
+  Context context;
+  auto& root = context.createElement<Panel>();
+  auto& field = root.createElement<Select>();
+  field.setOptions({Option("First").value("a"), Optgroup({Option("Blocked"), Option("Disabled").disabled()}).label("Off").disabled(),
+                    Optgroup({Option("Skip").disabled(), Option("Last").value("z")}).label("On")});
+  CHECK(field.items() == std::vector<std::string>{"First", "Blocked", "Disabled", "Skip", "Last"});
+  CHECK(field.choiceRows().rowCount() == 7);
+  CHECK(field.choiceRows().rowFor(4) == 6);
+  CHECK(field.choiceRows().first() == 0);
+  CHECK(field.choiceRows().last() == 4);
+  CHECK(field.choiceRows().advance(0, 1) == 4);
+  field.setSelectedIndex(1);
+  CHECK(field.selectedValue() == "Blocked");
+  int changes = 0;
+  auto connection = field.events.subscribe<SelectionChanged>([&](const auto&) { ++changes; });
+  field.setSelectedIndex(0);
+  context.resize({260,360});
+  context.layout();
+  REQUIRE(field.requestFocus());
+  context.dispatchEvent(Input{Action::KeyDown, {}, 32});
+  REQUIRE(field.isOpen());
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+  paint(context);
+  context.dispatchEvent(Input{Action::KeyDown, {}, 13});
+  CHECK(field.selectedIndex() == 4);
+  CHECK(field.selectedValue() == "z");
+  CHECK(changes == 1);
+  CHECK_FALSE(field.isOpen());
+  CHECK_THROWS_AS(field.setOptions({Option("Invalid").value(std::string("x\0y",3))}), std::invalid_argument);
+  CHECK(field.selectedValue() == "z");
+}
+
+TEST_CASE("Datalist overlay allows free entry and uses text validation for suggestions") {
+  Context context;
+  auto& root = context.createElement<Panel>();
+  auto& field = root.createElement<TextInput>();
+  field.setSuggestions(Datalist({Option("First").value("one"), Option("Skipped").disabled(), Option("Long").value("toolong")}));
+  field.setValue("custom");
+  field.setMaxLength(3);
+  auto& below = root.createElement<Button>("Covered");
+  int changes = 0;
+  auto connection = field.events.subscribe<TextChanged>([&](const auto&) { ++changes; });
+  context.resize({260,360});
+  context.layout();
+  REQUIRE(field.requestFocus());
+  const auto original = below.bounds();
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+  REQUIRE(field.suggestionsOpen());
+  paint(context);
+  CHECK(below.bounds().x == original.x);
+  CHECK(below.bounds().y == original.y);
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+  context.dispatchEvent(Input{Action::KeyDown, {}, 13});
+  CHECK(field.value() == "custom");
+  CHECK(changes == 0);
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+  context.dispatchEvent(Input{Action::KeyDown, {}, 13});
+  CHECK(field.value() == "one");
+  CHECK(changes == 1);
+  field.setPassword(true);
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+  CHECK_FALSE(field.suggestionsOpen());
+  field.setPassword(false);
+  field.setReadOnly(true);
+  context.dispatchEvent(Input{Action::KeyDown, {}, 0x40000051});
+  CHECK_FALSE(field.suggestionsOpen());
+  CHECK_THROWS_AS(field.setSuggestions(Datalist({Option("bad").value("bad\nvalue")})), std::invalid_argument);
+}

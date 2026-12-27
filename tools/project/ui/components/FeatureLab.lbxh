@@ -201,6 +201,25 @@ namespace @NAMESPACE@ {
         <Button onClick={[this]{selection.set(-1);}}>Clear selection</Button>
         <Label>Unicode labels in Select</Label>
         <Select items={std::vector<std::string>{"Mic","Line","音楽","🎵"}} selectedIndex={0}/>
+        <Label>Grouped Select: disabled rows must be skipped</Label>
+        <Select selectedIndex={0}>
+          <Option value="de">German</Option>
+          <Optgroup label="Available">
+            <Option value="fr">French</Option>
+            <Option value="ja">日本語</Option>
+          </Optgroup>
+          <Optgroup label="Unavailable" disabled>
+            <Option value="es">Spanish</Option>
+          </Optgroup>
+        </Select>
+        <Label>Datalist: choose a suggestion or enter your own text</Label>
+        <TextInput placeholder="Choose a city or type">
+          <Datalist>
+            <Option value="Berlin"/>
+            <Option value="Paris"/>
+            <Option value="東京"/>
+          </Datalist>
+        </TextInput>
         <Image source="app://images/background.png" alt="Public app resource" css="height:64px;width:64px"/>
         <Image source="builtin://icons/mark.png" alt="Builtin bundle resource" css="height:32px;width:32px"/>
       </Section>;
