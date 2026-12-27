@@ -5,6 +5,7 @@
 #include <ladybyte/ui/overlay.h>
 #include <ladybyte/ui/viewport.h>
 #include <ladybyte/ui/document.h>
+#include <ladybyte/ui/file_selection.h>
 
 #include <chrono>
 #include <functional>
@@ -63,6 +64,8 @@ namespace ladybyte::ui {
       std::function<void(std::chrono::milliseconds, std::function<void()>)> schedule;
       /// Read UTF-8 from the host clipboard. Empty indicates no pasteable text.
       std::function<std::string()> readClipboard;
+      /// Request a platform-owned file chooser; completion runs on the UI thread.
+      std::function<void(FileSelectionOptions, FileSelectionCompletion)> chooseFiles;
       /// Return true only if the host accepted the copied text.
       std::function<bool(const std::string&)> writeClipboard;
 

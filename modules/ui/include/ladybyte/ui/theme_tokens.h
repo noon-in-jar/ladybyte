@@ -101,7 +101,7 @@ namespace ladybyte::ui {
     const auto disabledContainer = themeMix(t.surface, t.onSurface, t.disabledContainerOpacity);
     const bool toggle = type == Type::CheckBox || type == Type::RadioButton || type == Type::Switch;
     const bool field = type == Type::TextInput || type == Type::TextArea || type == Type::SpinBox
-      || type == Type::ComboBox || type == Type::Select || type == Type::ColorPicker
+      || type == Type::FileInput || type == Type::ComboBox || type == Type::Select || type == Type::ColorPicker
       || type == Type::DatePicker;
     const bool action = type == Type::Button || type == Type::Summary;
     const bool range = type == Type::Slider;

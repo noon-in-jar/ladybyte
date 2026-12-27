@@ -13,6 +13,7 @@
 #include <ladybyte/ui/select.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/dialog.h>
+#include <ladybyte/ui/file_input.h>
 #include <ladybyte/ui/element.h>
 #include <ladybyte/ui/image.h>
 #include <ladybyte/ui/input.h>

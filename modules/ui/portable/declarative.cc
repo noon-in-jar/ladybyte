@@ -32,7 +32,7 @@ namespace ladybyte::ui::declarative {
         std::optional<int> lastSelection;
         std::optional<ui::Color> lastColor;
         std::optional<std::chrono::year_month_day> lastDate;
-        core::EventConnection colorChanged, dateChanged;
+        core::EventConnection colorChanged, dateChanged, fileChanged, fileCancelled, fileFailed;
 
         Node(Description value, detail::Branch* parent)
           : branch{parent},
@@ -106,6 +106,7 @@ namespace ladybyte::ui::declarative {
               case Type::Select: widget = std::make_unique<ui::Select>(); break;
               case Type::Switch: widget = std::make_unique<ui::Switch>(); break;
               case Type::Image: widget = std::make_unique<ui::Image>(); break;
+              case Type::FileInput: widget = std::make_unique<ui::FileInput>(); break;
               case Type::ColorPicker: widget = std::make_unique<ui::ColorPicker>(); break;
               case Type::DatePicker: widget = std::make_unique<ui::DatePicker>(); break;
               case Type::TextArea: widget = std::make_unique<ui::TextArea>(); break;
@@ -171,6 +172,11 @@ namespace ladybyte::ui::declarative {
               submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
                 for (auto& callback : spec.submissions) callback(event);
               });
+            }
+            if (auto* file = dynamic_cast<ui::FileInput*>(widget.get())) {
+              fileChanged=file->events.subscribe<FilesChanged>([this](const auto& e){ for(auto& cb:spec.fileChanges)cb(e); });
+              fileCancelled=file->events.subscribe<FileSelectionCancelled>([this](const auto& e){ for(auto& cb:spec.fileCancels)cb(e); });
+              fileFailed=file->events.subscribe<FileSelectionFailed>([this](const auto& e){ for(auto& cb:spec.fileErrors)cb(e); });
             }
             if (auto* picker = dynamic_cast<ui::ColorPicker*>(widget.get())) {
               colorChanged = picker->events.subscribe<ColorChanged>([this](const ColorChanged& e) {
@@ -285,6 +291,9 @@ namespace ladybyte::ui::declarative {
               choice->setSelectedIndex(-1);
               lastSelection.reset();
             }
+          }
+          if (auto* file=dynamic_cast<ui::FileInput*>(widget.get())) {
+            file->setAccept(d.fileAccept); file->setMultiple(d.fileMultiple);
           }
           if (auto* picker = dynamic_cast<ui::ColorPicker*>(widget.get())) {
             if (d.readColor) {

@@ -649,6 +649,7 @@ namespace ladybyte::ui {
       {"spinbox", Type::SpinBox},
       {"combobox", Type::ComboBox},
       {"select", Type::Select},
+      {"fileinput", Type::FileInput},
       {"colorpicker", Type::ColorPicker},
       {"datepicker", Type::DatePicker},
       {"progressbar", Type::ProgressBar},

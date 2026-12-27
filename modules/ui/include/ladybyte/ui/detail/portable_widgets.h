@@ -7,6 +7,7 @@
 #include <ladybyte/ui/toggle_model.h>
 #include <ladybyte/ui/selection_model.h>
 #include <ladybyte/ui/picker_values.h>
+#include <ladybyte/ui/file_selection.h>
 #include <ladybyte/ui/viewport.h>
 #include <ladybyte/ui/document.h>
 #include <ladybyte/ui/theme.h>
@@ -20,6 +21,7 @@ namespace ladybyte::ui {
   class Panel;
   namespace portable_detail {
     void applyDocumentHead(Context*);
+    void dispatchWidgetEvent(int,int,double);
     int mountDeclarativeWidget(Element&);
     void placeDeclarativeWidget(Element&, Panel*, std::size_t);
     void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
@@ -122,6 +124,20 @@ namespace ladybyte::ui {
       void configureLayout() override;
     private:
       ButtonRole role_ = ButtonRole::Action;
+  };
+
+  class FileInput final : public Button, public detail::FileSelectionModel {
+    public:
+      using ChangeEvent=FilesChanged;
+      FileInput() : Button("Choose file") { type_=Type::FileInput; }
+      void activateButton() override;
+    protected:
+      void configureLayout() override;
+    private:
+      friend void portable_detail::dispatchWidgetEvent(int,int,double);
+      void receiveSelection(FileSelectionResult);
+      void fileOptionsChanged() override;
+      void fileSelectionChanged() override;
   };
 
   class Toolbar final : public Panel {

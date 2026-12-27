@@ -82,6 +82,11 @@ namespace ladybyte::ui {
         std::function<std::chrono::year_month_day()> readDate;
         std::vector<std::function<void(const ColorChanged&)>> colorChanges;
         std::vector<std::function<void(const DateChanged&)>> dateChanges;
+        std::string fileAccept;
+        bool fileMultiple{};
+        std::vector<std::function<void(const FilesChanged&)>> fileChanges;
+        std::vector<std::function<void(const FileSelectionCancelled&)>> fileCancels;
+        std::vector<std::function<void(const FileSelectionFailed&)>> fileErrors;
         std::string placeholderText;
         bool textReadOnly{}, textPassword{}, textWrap{}, textAcceptTab{}, textAcceptEnter{true};
         std::size_t textLimit{};
@@ -437,6 +442,21 @@ namespace ladybyte::ui {
         Builder&& bindValue(State<std::chrono::year_month_day> value) && requires(K == Type::DatePicker) {
           readDate = [value] { return value.get(); };
           return std::move(*this);
+        }
+        Builder&& accept(std::string value) && requires(K == Type::FileInput) {
+          ui::detail::validateAccept(value); fileAccept=std::move(value); return std::move(*this);
+        }
+        Builder&& multiple(bool value) && requires(K == Type::FileInput) {
+          fileMultiple=value; return std::move(*this);
+        }
+        Builder&& onChange(auto callback) && requires(K == Type::FileInput) {
+          fileChanges.emplace_back(std::move(callback)); return std::move(*this);
+        }
+        Builder&& onCancel(auto callback) && requires(K == Type::FileInput) {
+          fileCancels.emplace_back(std::move(callback)); return std::move(*this);
+        }
+        Builder&& onError(auto callback) && requires(K == Type::FileInput) {
+          fileErrors.emplace_back(std::move(callback)); return std::move(*this);
         }
         Builder&& onChange(auto callback) && requires(K == Type::ColorPicker) {
           colorChanges.emplace_back(std::move(callback));
@@ -933,6 +953,7 @@ namespace ladybyte::ui {
     inline auto Select() { return Builder<Type::Select>(); }
 
     inline auto TextInput() { return Builder<Type::TextInput>(); }
+    inline auto FileInput() { return Builder<Type::FileInput>(); }
     inline auto ColorPicker() { return Builder<Type::ColorPicker>(); }
     inline auto DatePicker() { return Builder<Type::DatePicker>(); }
     inline auto TextInput(ui::Datalist suggestions) { return TextInput().suggestions(std::move(suggestions)); }

@@ -119,6 +119,25 @@ namespace ladybyte::ui {
     role_ = role;
     if (handle_) configureLayout();
   }
+  void FileInput::configureLayout() {
+    apply(handle_,"fileAccept",accept());
+    apply(handle_,"fileMultiple",{},multiple());
+  }
+  void FileInput::fileOptionsChanged() { if (handle_) configureLayout(); fileSelectionChanged(); }
+  void FileInput::fileSelectionChanged() {
+    setText(files_.empty() ? (multiple() ? "Choose files" : "Choose file")
+      : files_.size()==1 ? files_.front().metadata().name : std::to_string(files_.size())+" files selected");
+    if (handle_ && files_.empty()) apply(handle_,"fileClear");
+  }
+  void FileInput::activateButton() {
+    if (!handle_ || !effectivelyEnabled() || !detail::formVisible(*this) || choosing()) return;
+    beginSelection(); apply(handle_,"fileChoose");
+  }
+  void FileInput::receiveSelection(FileSelectionResult result) {
+    if (applySelection(result)) events.publish(FilesChanged(files_));
+    else if (!result) events.publish(FileSelectionFailed(result.error()));
+    else events.publish(FileSelectionCancelled{});
+  }
   void Button::configureLayout() { apply(handle_, "buttonRole", {}, int(role_)); }
   std::vector<Element*> Panel::childElements() const {
     std::vector<Element*> result;
@@ -1033,6 +1052,12 @@ namespace ladybyte::ui {
           if (value==int(DismissReason::Escape) && popup->dismissOnEscape()) popup->dismiss(DismissReason::Escape);
           else if (value==int(DismissReason::OutsidePress) && popup->dismissOnOutsideClick()) popup->dismiss(DismissReason::OutsidePress);
           else if (value==int(DismissReason::AnchorRemoved)) popup->dismiss(DismissReason::AnchorRemoved);
+        }
+      } else if (event == 19) {
+        if (auto* file=dynamic_cast<FileInput*>(it->second)) {
+          auto result=takeFiles(id);
+          if (interactive(id)) file->receiveSelection(std::move(result));
+          else file->receiveSelection(std::optional<SelectedFiles>{});
         }
       } else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->activateButton();

@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/file_selection.h>
 #include <ladybyte/ui/viewport.h>
 #include <functional>
 
@@ -41,6 +42,7 @@ namespace ladybyte::ui::portable_detail {
   void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
   bool hasImage(const std::string&);
   bool selectOpen(int id);
+  FileSelectionResult takeFiles(int id);
   std::string readText(int);
   std::size_t countGraphemes(std::string_view);
 }

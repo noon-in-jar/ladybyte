@@ -79,7 +79,7 @@ namespace ladybyte::ui {
         case Type::TextInput: case Type::TextArea: case Type::CheckBox:
         case Type::RadioButton: case Type::Switch: case Type::Button:
         case Type::Slider: case Type::SpinBox: case Type::Select: case Type::ComboBox:
-        case Type::ColorPicker: case Type::DatePicker:
+        case Type::FileInput: case Type::ColorPicker: case Type::DatePicker:
           return match;
         default: return nullptr;
       }

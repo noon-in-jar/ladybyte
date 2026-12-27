@@ -874,6 +874,18 @@ namespace ladybyte::ui::declarative {
           Orientation::Horizontal);
       }
 
+      Builder&& accept(std::string value) && requires std::same_as<T, ui::FileInput> {
+        return std::move(*this).template property<&T::setAccept>(std::move(value), std::string{});
+      }
+      Builder&& multiple(bool value) && requires std::same_as<T, ui::FileInput> {
+        return std::move(*this).template property<&T::setMultiple>(value, false);
+      }
+      Builder&& onCancel(auto callback) && requires std::same_as<T, ui::FileInput> {
+        return std::move(*this).template on<FileSelectionCancelled>(std::move(callback));
+      }
+      Builder&& onError(auto callback) && requires std::same_as<T, ui::FileInput> {
+        return std::move(*this).template on<FileSelectionFailed>(std::move(callback));
+      }
       /// Subscribe to this control's typed user-change event.
       template <class F>
       Builder&& onChange(F callback) && {
@@ -1507,6 +1519,8 @@ namespace ladybyte::ui::declarative {
   inline auto Select() {
     return Element<ui::Select>();
   }
+
+  inline auto FileInput() { return Element<ui::FileInput>(); }
 
   /// Describe a native ColorPicker.
   inline auto ColorPicker() {
