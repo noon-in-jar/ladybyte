@@ -675,7 +675,7 @@ namespace {
     auto section = detail::parseSelector("section");
     CHECK(html.matches(Type::Main, "", {}, true));
     CHECK(!html.matches(Type::Main, "", {}, false));
-    CHECK(html.rank < root.rank);
+    CHECK(html.matchingRank(Type::Main,"",{},true) < root.matchingRank(Type::Main,"",{},true));
     CHECK(section.matches(Type::Section, "", {}, false));
     CHECK(!section.matches(Type::Panel, "", {}, false));
     CHECK(!section.matches(Type::Div, "", {}, false));
@@ -1397,6 +1397,41 @@ namespace {
     CHECK(!style.resolve(4).width);
   }
 
+  void cssSelectorLists() {
+    using namespace ladybyte::ui::ios_detail;
+    using namespace ladybyte::ui;
+    const auto list=detail::parseSelector("Button.hot, #save");
+    CHECK(list.matchingRank(Type::Button,"other",{"hot"},false)==(detail::Specificity{0,1,1}));
+    CHECK(list.matchingRank(Type::Button,"save",{"hot"},false)==(detail::Specificity{1,0,0}));
+    CHECK(!list.matches(Type::Label,"other",{"hot"},false));
+    const auto chain=detail::parseSelector("Button.hot:focus:focus-visible");
+    State state;state.focused=true;state.focusVisible=true;
+    CHECK(chain.matchingRank(Type::Button,"",{"hot"},false,state)==(detail::Specificity{0,3,1}));
+    CHECK(!chain.matches(Type::Button,"",{"hot"},false));
+    const auto inlineList=detail::parseSelector("strong.word, span.word#key");
+    CHECK(inlineList.matchingInlineRank(ladybyte::core::InlineTag::Span,"key",{"word"})==(detail::Specificity{1,1,1}));
+    CHECK(!inlineList.matchesInline(ladybyte::core::InlineTag::Span,"other",{"word"}));
+    StyleTree style([](const std::string&) { return
+      "Button.hot, #missing {color:red;} .hot.active {color:green;} "
+      "#save {background-color:blue;} .hot.hot.hot.hot.hot.hot.hot.hot.hot.hot.hot {background-color:red;} "
+      "Button#save.hot,#missing2 {padding:7px;} #save {padding:4px;}";}, {}, {"app://selectors.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1);
+    style.identity(2,"save");style.classes(2,"hot active");
+    auto result=style.resolve(2);
+    CHECK(result.foreground==(Color{0,128,0}));
+    CHECK(result.background==(Color{0,0,255}));
+    CHECK(result.resolvedPadding().left==7);
+    style.boundary(2,true);
+    style.scopedInline(2,"#save,Button.hot {color:blue;}");
+    CHECK(style.resolve(2).foreground==(Color{0,0,255}));
+    style.identity(2,"another");
+    CHECK(style.resolve(2).foreground==(Color{0,128,0}));
+    style.classes(2,"hot");
+    CHECK(style.resolve(2).foreground==(Color{0,0,255}));
+    CHECK(throws([]{detail::parseSelector("Button,");}));
+    CHECK(throws([]{detail::parseSelector("Button .hot");}));
+  }
+
   void cssCustomProperties() {
     using namespace ladybyte::ui::ios_detail;
     using namespace ladybyte::ui;
@@ -1980,6 +2015,7 @@ int main() try {
   pictureContract();
   cssProjection();
   cssColorProjection();
+  cssSelectorLists();
   cssCustomProperties();
   cssLogicalProperties();
   appkitCore();

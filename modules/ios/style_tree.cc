@@ -163,10 +163,8 @@ namespace ladybyte::ui::ios_detail {
           try { selector = detail::parseSelector(node.name); }
           catch (const std::invalid_argument&) { warn("Apple UI CSS skips selector " + node.name); }
           if (!selector) continue;
-          if (!selector->pseudo.empty() && selector->pseudo != ":root") {
-            warn("Apple UI CSS skips selector " + node.name);
-            continue;
-          }
+          if (selector->hasStatePseudo())
+            warn("Apple UI CSS skips state-dependent selector arms in " + node.name);
           if (sheet->size() >= 100000) throw std::invalid_argument("Stylesheet rule limit");
           sheet->push_back({std::move(*selector), declarations(node)});
         } else warn("Apple UI CSS skips @" + node.name);
@@ -272,19 +270,19 @@ namespace ladybyte::ui::ios_detail {
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;
       if (node->boundary) scope = node;
-      std::vector<const Rule*> matches;
+      std::vector<std::pair<detail::Specificity,const Rule*>> matches;
       auto collect = [&](const Sheets& sheets) {
         for (auto& [uri, sheet] : sheets)
           for (auto& rule : *sheet)
-            if (rule.selector.matches(node->type, node->id, node->classes, !node->parent))
-              matches.push_back(&rule);
+            if (auto rank=rule.selector.matchingRank(node->type, node->id, node->classes, !node->parent))
+              matches.emplace_back(*rank,&rule);
       };
       collect(globals_);
       collect(documentStyles_);
       if (scope) collect(scope->scopes);
-      std::ranges::stable_sort(matches, {}, [](const Rule* rule) { return rule->selector.rank; });
+      std::ranges::stable_sort(matches, {}, [](const auto& match) { return match.first; });
       std::vector<const Declarations*> declarations;
-      for (const auto* rule : matches) declarations.push_back(&rule->declarations);
+      for (const auto& [rank,rule] : matches) declarations.push_back(&rule->declarations);
       declarations.push_back(&node->local);
       css::CustomPropertyCascade cascade;
       for (auto group : declarations) if (group->dynamic)
@@ -340,13 +338,13 @@ namespace ladybyte::ui::ios_detail {
     if (scope) layers.insert(layers.end(), scope->scopes.begin(), scope->scopes.end());
     auto collect = [layers=std::move(layers)](const core::RichText::Node& node) {
       auto classes = detail::richClasses(node);
-      std::vector<const Rule*> matches;
+      std::vector<std::pair<detail::Specificity,const Rule*>> matches;
       for (const auto& [uri, sheet] : layers)
         for (const auto& rule : *sheet)
-          if (rule.selector.matchesInline(node.tag, node.attribute("id"), classes)) matches.push_back(&rule);
-      std::ranges::stable_sort(matches, {}, [](const Rule* rule) { return rule->selector.rank; });
+          if (auto rank=rule.selector.matchingInlineRank(node.tag, node.attribute("id"), classes)) matches.emplace_back(*rank,&rule);
+      std::ranges::stable_sort(matches, {}, [](const auto& match) { return match.first; });
       std::vector<const css::Node*> declarations;
-      for (const auto* rule : matches)
+      for (const auto& [rank,rule] : matches)
         for (const auto& d : rule->declarations.raw) declarations.push_back(&d);
       return declarations;
     };

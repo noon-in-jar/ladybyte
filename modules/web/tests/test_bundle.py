@@ -94,6 +94,15 @@ include = ["hidden/**"]
         for tag in ("h1", "p", "pre", "blockquote", "br", "hr"):
             self.assertIn(tag + ':where([data-lb="' + tag + '" i]' + (',[data-lb-inline]' if tag in ("span", "br") else "") + ')', css)
 
+    def test_compound_lists(self):
+        result = self.build("Button.hot, #never, Panel.player {color:red}")
+        css=result["css"]["app://main.css"]
+        self.assertIn('button:where([data-lb="button" i]).hot',css)
+        self.assertIn('div:where([data-lb="panel" i]).player',css)
+        scoped=result["scoped"]["app://main.css"]
+        self.assertIn('button:where([data-lb="button" i]):where(:scope, *).hot',scoped)
+        self.assertIn(':where(:scope, *)#never',scoped)
+
     def test_picture_selector(self):
         result = self.build("Picture { width: 120px }")
         self.assertIn('picture:where([data-lb="picture" i])', result["css"]["app://main.css"])

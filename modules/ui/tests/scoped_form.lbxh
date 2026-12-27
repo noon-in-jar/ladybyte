@@ -16,8 +16,8 @@ struct ScopedForm {
         <Style>Button { border-radius: 7px; }</Style>
         <Style>
           /* ordinary CSS */
-          .player { padding: 16px; }
-          Button { border-radius: 8px; }
+          Panel.player, #unused { padding: 16px; }
+          Button, #unused { border-radius: 8px; }
         </Style>
         <Button id="scoped_action">Play</Button>
         <Panel id="scoped_inner">

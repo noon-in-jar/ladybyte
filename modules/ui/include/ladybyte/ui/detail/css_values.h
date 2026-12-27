@@ -77,14 +77,32 @@ namespace ladybyte::ui {
     void applyComputedBasicDeclaration(BasicCssStyle&, const BasicCssStyle& inheritedText,
       const BasicCssStyle& parent, const css::Node&, std::optional<std::string> value);
 
-    struct CssSelector {
-        std::string selector, pseudo;
+    // CSS specificity is a tuple, never a decimal-weight score. Ten
+    // classes do not equal an ID, and a selector list uses only its best
+    // matching arm (not a more-specific arm that did not match).
+    using Specificity = std::array<unsigned,3>;
+    struct CompoundSelector {
+        std::string typeName;
         std::optional<Type> type;
-        int rank{};
         bool inlineType{};
+        std::vector<std::string> ids, classes, pseudos;
+        Specificity rank{};
         bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes) const;
         bool matches(Type, std::string_view id, const std::vector<std::string>& classes,
-          bool root, State state = {}) const;
+          bool root, State state={}) const;
+    };
+    struct CssSelector {
+        std::vector<CompoundSelector> arms;
+        std::optional<Specificity> matchingRank(Type, std::string_view id,
+          const std::vector<std::string>& classes,bool root,State state={}) const;
+        std::optional<Specificity> matchingInlineRank(core::InlineTag,std::string_view id,
+          const std::vector<std::string>& classes) const;
+        bool matches(Type kind,std::string_view id,const std::vector<std::string>& classes,
+          bool root,State state={}) const { return matchingRank(kind,id,classes,root,state).has_value(); }
+        bool matchesInline(core::InlineTag tag,std::string_view id,const std::vector<std::string>& classes) const {
+          return matchingInlineRank(tag,id,classes).has_value();
+        }
+        bool hasStatePseudo() const;
     };
     CssSelector parseSelector(std::string_view);
   }

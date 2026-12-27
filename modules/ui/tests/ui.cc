@@ -1259,7 +1259,7 @@ TEST_CASE("Rich inline CSS uses native cascade, scoped variables and glyph color
     ".highlight { color: var(--accent); text-decoration: underline; } "
     "#key { color: green; }");
   auto& root = tree.createElement<ui::Panel>();
-  root.setStyleScope({ui::declarative::inlineStyleSource(".highlight { --accent: #123456; }")});
+  root.setStyleScope({ui::declarative::inlineStyleSource("span.highlight, #unused { --accent: #123456; }")});
   auto& paragraph = root.createElement<ui::P>();
   auto nested = RichText::mark(InlineTag::Strong,
     RichText::mark(InlineTag::Span, RichText::text("styled"), {{"class","highlight"},{"id","key"},
@@ -1337,4 +1337,39 @@ TEST_CASE("Styled links retain Ruby geometry, CSS inheritance and activation") {
   CHECK(tree.dispatchEvent(ui::Input{ui::Action::KeyDown,{},13}));
   CHECK(tree.dispatchEvent(ui::Input{ui::Action::KeyUp,{},13}));
   CHECK(events.size() == 2);
+}
+
+TEST_CASE("Compound selector lists cascade using only the best matching specificity") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& button=root.createElement<ui::Button>("Save");
+  button.setId("save");button.setClasses({"hot","active","café"});
+  context.setStyleSheet(R"(
+    Button.hot, #missing { color:red; }
+    .hot.active { color:green; }
+    #save { background-color:blue; }
+    .hot.hot.hot.hot.hot.hot.hot.hot.hot.hot.hot { background-color:red; }
+    Button#save.hot, #missing2 { padding:7px; }
+    #save { padding:4px; }
+    .caf\e9 { margin:2px; }
+  )");
+  CHECK(button.style().foreground==graphics::Color{0,128,0});
+  CHECK(button.style().background==graphics::Color{0,0,255});
+  CHECK(button.style().padding.left==7);
+  REQUIRE(button.style().margin);
+  CHECK(button.style().margin->left==2);
+  // A matched ID arm elevates the list, even if a different arm also matches.
+  context.setStyleSheet("#save, Button.hot {color:red;} .hot.active {color:green;}");
+  CHECK(button.style().foreground==graphics::Color{255,0,0});
+  button.setId("another");
+  CHECK(button.style().foreground==graphics::Color{0,128,0});
+  button.setClasses({"hot"});
+  CHECK(button.style().foreground==graphics::Color{255,0,0});
+  // A malformed list rejects the entire sheet, preserving the previous cascade.
+  for(const auto* sheet: {"Button, {color:blue;}","Button,,.hot {color:blue;}",
+      "Button .hot {color:blue;}","Button>Label {color:blue;}","Button:has(.x) {color:blue;}"}) {
+    CHECK_THROWS_AS(context.setStyleSheet(sheet),std::invalid_argument);
+    CHECK(button.style().foreground==graphics::Color{255,0,0});
+  }
 }

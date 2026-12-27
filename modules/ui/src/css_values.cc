@@ -1,6 +1,7 @@
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/css/ast.h>
 #include <ladybyte/css/lexer.h>
+#include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/number.h>
 
 #include <algorithm>
@@ -631,7 +632,8 @@ namespace ladybyte::ui {
         applyComputedBasicDeclaration(style,inherited,parent,d,value?std::optional(d.value):std::nullopt);
     }
 
-    CssSelector parseSelector(std::string_view selector) {
+    namespace {
+    void resolveSelectorType(CompoundSelector& arm, std::string name) {
       static constexpr std::pair<std::string_view, Type> types[] = {{"element", Type::Element},
       {"panel", Type::Panel},
       {"toolbar", Type::Toolbar},
@@ -686,70 +688,112 @@ namespace ladybyte::ui {
       {"br", Type::Br},
       {"hr", Type::Hr}, {"ul", Type::Ul}, {"ol", Type::Ol}, {"li", Type::Li},
       {"menu", Type::ListMenu}, {"listmenu", Type::ListMenu}, {"dl", Type::Dl}, {"dt", Type::Dt}, {"dd", Type::Dd}};
+      for(auto& c:name)if(c>='A'&&c<='Z')c+='a'-'A';
+      arm.typeName=std::move(name);
+      ++arm.rank[2];
+      if(arm.typeName=="html") return; // the Context root is the logical document
+      for(auto [key,type]:types)if(key==arm.typeName)arm.type=type;
+      for(auto tag:core::inlineNames)if(!tag.empty()&&tag==arm.typeName)arm.inlineType=true;
+      if(!arm.type&&!arm.inlineType)throw std::invalid_argument("Unsupported selector type: "+arm.typeName);
+    }
+    bool namesMatch(const CompoundSelector& arm,std::string_view id,
+      const std::vector<std::string>& classes) {
+      return std::ranges::all_of(arm.ids,[&](const auto& wanted){return id==wanted;})
+        && std::ranges::all_of(arm.classes,[&](const auto& wanted){return std::ranges::find(classes,wanted)!=classes.end();});
+    }
+    } // namespace
+
+    CssSelector parseSelector(std::string_view selector) {
+      if(selector.size()>65536)throw std::invalid_argument("CSS selector too long");
+      auto tokens=css::lex(selector);
+      if(!tokens)throw std::invalid_argument(tokens.error().message);
+      using K=css::TokenKind;
+      const auto& ts=*tokens;
       CssSelector rule;
-      auto colon = selector.find(':');
-      rule.selector = std::string(selector.substr(0, colon));
-      if (colon != std::string::npos) {
-        rule.pseudo = std::string(selector.substr(colon));
-        if (rule.pseudo != ":root" && rule.pseudo != ":focus" && rule.pseudo != ":focus-visible"
-          && rule.pseudo != ":focus-within") {
-          throw std::invalid_argument("Unsupported selector: " + std::string(selector));
+      size_t i=0;
+      auto trivia=[&](size_t& pos){while(ts[pos].kind==K::Comment||ts[pos].kind==K::Whitespace)++pos;};
+      auto comments=[&]{while(ts[i].kind==K::Comment)++i;};
+      auto reject=[&]{throw std::invalid_argument("Unsupported or malformed compound selector: "+std::string(selector));};
+      auto identifier=[&](std::string_view raw) {
+        auto decoded=css::identifierName(raw);
+        if(!decoded)reject();
+        return *decoded;
+      };
+      while(true) {
+        trivia(i);
+        CompoundSelector arm;
+        bool present=false;
+        if(ts[i].kind==K::Identifier) {
+          resolveSelectorType(arm,identifier(ts[i++].text));present=true;
+        } else if(ts[i].kind==K::Delimiter&&ts[i].text=="*") {
+          ++i;present=true;
         }
-        rule.rank = 10;
-      }
-      auto& key = rule.selector;
-      if (key.starts_with('.') || key.starts_with('#')) {
-        if (key.size() == 1
-          || key.find_first_not_of(
-               "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-",
-               1)
-            != key.npos) {
-          throw std::invalid_argument("Invalid selector: " + key);
+        comments();
+        unsigned count=0;
+        while(true) {
+          if(ts[i].kind==K::Hash) {
+            arm.ids.push_back(identifier(ts[i++].text.substr(1)));
+            ++arm.rank[0];
+          } else if(ts[i].kind==K::Delimiter && ts[i].text==".") {
+            ++i;comments();
+            if(ts[i].kind!=K::Identifier)reject();
+            arm.classes.push_back(identifier(ts[i++].text));
+            ++arm.rank[1];
+          } else if(ts[i].kind==K::Colon) {
+            ++i;comments();
+            if(ts[i].kind!=K::Identifier)reject();
+            auto pseudo=identifier(ts[i++].text);
+            for(auto& c:pseudo)if(c>='A'&&c<='Z')c+='a'-'A';
+            if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within")reject();
+            arm.pseudos.push_back(std::move(pseudo));
+            ++arm.rank[1];
+          } else break;
+          present=true;comments();
+          if(++count>256)throw std::invalid_argument("Too many simple selectors");
         }
-        rule.rank += key.front() == '#' ? 100 : 10;
-      } else if (!key.empty() && key != "*") {
-        // HTML type selectors are ASCII case-insensitive; preserve the
-        // spelling of IDs and class tokens in the other branch.
-        for (auto& ch : key) if (ch >= 'A' && ch <= 'Z') ch = char(ch - 'A' + 'a');
-        // The native Context is the logical document; its root is also the
-        // CSS html element. Do not make a synthetic second window/root.
-        if (key == "html") {
-          ++rule.rank;
-          return rule;
-        }
-        for (auto [name, type] : types) {
-          if (name == key) {
-            rule.type = type;
-          }
-        }
-        // Phrasing nodes have their own retained identity, separate from widget
-        // types. Span and Br intentionally match either representation.
-        for (auto tag : core::inlineNames)
-          if (!tag.empty() && tag == key) rule.inlineType = true;
-        if (!rule.type && !rule.inlineType) {
-          throw std::invalid_argument("Unsupported selector: " + key);
-        }
-        ++rule.rank;
+        if(!present)reject();
+        trivia(i);
+        rule.arms.push_back(std::move(arm));
+        if(rule.arms.size()>256)throw std::invalid_argument("Too many selectors in list");
+        if(ts[i].kind==K::End)break;
+        if(ts[i].kind!=K::Comma)reject(); // combinators and functions are a later stage
+        ++i;
       }
       return rule;
     }
 
-    bool CssSelector::matchesInline(core::InlineTag tag, std::string_view id,
+    bool CompoundSelector::matchesInline(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
-      if (!pseudo.empty()) return false;
-      if (selector.empty() || selector == "*") return true;
-      if (selector.starts_with('#')) return id == std::string_view(selector).substr(1);
-      if (selector.starts_with('.')) return std::ranges::find(classes, std::string_view(selector).substr(1)) != classes.end();
-      return inlineType && selector == core::inlineTagName(tag);
+      return pseudos.empty() && (typeName.empty() || (inlineType && typeName==core::inlineTagName(tag)))
+        && namesMatch(*this,id,classes);
     }
 
-    bool CssSelector::matches(Type kind, std::string_view id, const std::vector<std::string>& classes,
-      bool root, State state) const {
-      return !(inlineType && !type) && (selector != "html" || root) && !(type && *type != kind)
-        && (!selector.starts_with('#') || id == std::string_view(selector).substr(1))
-        && (!selector.starts_with('.') || std::ranges::find(classes, std::string_view(selector).substr(1)) != classes.end())
-        && (pseudo != ":root" || root) && (pseudo != ":focus" || state.focused)
-        && (pseudo != ":focus-visible" || state.focusVisible) && (pseudo != ":focus-within" || state.focusWithin);
+    bool CompoundSelector::matches(Type kind,std::string_view id,const std::vector<std::string>& classes,
+      bool root,State state) const {
+      if((inlineType&&!type)||(typeName=="html"&&!root)||(type&&*type!=kind)||!namesMatch(*this,id,classes))return false;
+      for(const auto& pseudo:pseudos) {
+        if(pseudo=="root"&&!root)return false;
+        if(pseudo=="focus"&&!state.focused)return false;
+        if(pseudo=="focus-visible"&&!state.focusVisible)return false;
+        if(pseudo=="focus-within"&&!state.focusWithin)return false;
+      }
+      return true;
+    }
+    std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
+      const std::vector<std::string>& classes,bool root,State state) const {
+      std::optional<Specificity> rank;
+      for(const auto& arm:arms)if(arm.matches(kind,id,classes,root,state)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      return rank;
+    }
+    std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
+      const std::vector<std::string>& classes) const {
+      std::optional<Specificity> rank;
+      for(const auto& arm:arms)if(arm.matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      return rank;
+    }
+    bool CssSelector::hasStatePseudo() const {
+      return std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.pseudos,[](const auto& pseudo){return pseudo!="root";});});
     }
   }
 }

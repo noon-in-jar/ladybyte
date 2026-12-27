@@ -580,7 +580,7 @@ namespace ladybyte::ui {
     }
     const Element* scope = nullptr;
     Computed computed;
-    struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; };
+    struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::Specificity rank; };
     std::vector<Match> matches;
     for (auto e : ancestors | std::views::reverse) {
       if (e->scope_) scope = e;
@@ -588,15 +588,15 @@ namespace ladybyte::ui {
       auto state = e->state();
       auto collect = [&](const auto& sheet) {
         for (auto& rule : sheet->rules) {
-          if (!rule.matches(e->type_, e->id_, e->classes_, e == root_.get(), state)) continue;
-          matches.push_back({&rule,&sheet->lookup});
+          if (auto rank=rule.matchingRank(e->type_, e->id_, e->classes_, e == root_.get(), state))
+            matches.push_back({&rule,&sheet->lookup,*rank});
         }
       };
       if (local_) collect(local_);
       for (auto& sheet : attached_) collect(sheet);
       for (auto& sheet : documentStyles_) collect(sheet);
       if (scope) for (auto& sheet : scope->scoped_) collect(sheet);
-      std::ranges::stable_sort(matches, {}, [](const Match& m) { return m.rule->rank; });
+      std::ranges::stable_sort(matches, {}, &Match::rank);
       std::vector<Declaration> declarations;
       for (auto match : matches) {
         if (match.rule->raw) for (const auto& d : match.rule->declarations.children)
@@ -664,7 +664,7 @@ namespace ladybyte::ui {
     auto affects = [](auto& sheet) {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
-        if (rule.pseudo.starts_with(":focus")
+        if (rule.hasStatePseudo()
           && (rule.dynamic || s.padding || s.margin || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family || s.listStyleType
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
@@ -703,14 +703,14 @@ namespace ladybyte::ui {
       rich.paragraph = computed.style;
     }
     auto collect = [sheets=rich.sheets](const core::RichText::Node& node) {
-      std::vector<const detail::Sheet::Rule*> matched;
+      std::vector<std::pair<detail::Specificity,const detail::Sheet::Rule*>> matched;
       auto classes = detail::richClasses(node);
       for (const auto& sheet : sheets)
         for (const auto& rule : sheet->rules)
-          if (rule.matchesInline(node.tag, node.attribute("id"), classes)) matched.push_back(&rule);
-      std::ranges::stable_sort(matched, {}, [](const auto* rule) { return rule->rank; });
+          if (auto rank=rule.matchingInlineRank(node.tag, node.attribute("id"), classes)) matched.emplace_back(*rank,&rule);
+      std::ranges::stable_sort(matched, {}, [](const auto& match) { return match.first; });
       std::vector<const css::Node*> declarations;
-      for (const auto* rule : matched)
+      for (const auto& [rank,rule] : matched)
         for (const auto& d : rule->declarations.children) declarations.push_back(&d);
       return declarations;
     };

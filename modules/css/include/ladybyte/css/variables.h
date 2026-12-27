@@ -11,6 +11,8 @@ namespace ladybyte::css {
   /// A null value is guaranteed-invalid; an engaged empty string is valid.
   using CustomProperties = std::map<std::string, std::optional<std::string>, std::less<>>;
 
+  /// Decode one valid CSS identifier, preserving case and Unicode escapes.
+  LB_CSS_API std::optional<std::string> identifierName(std::string_view);
   /// Decode a CSS custom-property identifier, preserving its case.
   LB_CSS_API std::optional<std::string> customPropertyName(std::string_view);
   /// Only actual var() function tokens count, never quoted text or comments.

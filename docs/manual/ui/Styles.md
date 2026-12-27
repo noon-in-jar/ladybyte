@@ -29,8 +29,7 @@ padding, a border, rounded corners and state colors.
 
 The optional Material theme is also a defaults layer, including widget-specific
 surfaces, outlines, indicators and interaction states; see [Theme](Theme.md)
-for selection, tokens and current renderer limits. Theme defaults precede author CSS. Selectors compare ID, class or
-pseudo-class, then type specificity. Later rules of equal specificity win.
+for selection, tokens and current renderer limits. Theme defaults precede author CSS. Selectors compare the exact (ID, class/pseudo-class, type) specificity tuple. Later rules of equal specificity win. For selector lists only the most specific matching arm participates.
 Inline declarations precede explicit widget setters. MenuBar retains its
 independent theme and rejects inline CSS.
 
@@ -42,16 +41,34 @@ throw `std::invalid_argument` and preserve the previous layer.
 
 `html` and `:root` match the native Context document root. The Web uses the actual HTML root. [Semantic element types](SemanticElements.md) also have their own distinct lowercase selectors.
 
-Use one selector per rule. Choose `*`, `element`, `label`,
+A rule can contain one compound selector or a comma-separated selector list. Choose `*`, `element`, `label`,
 `button`, `panel`, `toolbar`, `checkbox`, `radiobutton`, `switch`, `slider`,
 `spinbox`, `combobox`, `select`, `colorpicker`, `datepicker`,
 `progressbar` or `separator`. Types match exactly. In-window overlays
-use panel styles. A single class (`.active`) or ID (`#title`) matches
-case-sensitive names of ASCII letters, digits, underscores and hyphens.
+use panel styles. Class (`.active`) and ID (`#title`) names are case-sensitive CSS identifiers; packaged stylesheets also accept escaped identifiers and literal Unicode. Combine a type, class and ID (e.g. `Button#save.active`), and multiple classes, in the same compound.
 Use `setClasses({"active"})` and `setId("title")` on the element.
 Use [focus pseudo-classes](FocusManager.md) alone or after one selector.
-No selector lists, other compound selectors, other pseudo-classes,
-nested rules, inline at-rules, SCSS or `!important` on ordinary declarations are evaluated. Custom-property priority is supported.
+Example:
+
+```css
+Button.action, #fallback { color: red; }
+.action.active { color: green; }
+Button#save.action { border-radius: 8px; }
+```
+
+On an active button that does not have the fallback ID, the first arm has
+only type + class specificity; the two classes win. An ID is stronger
+than any number of classes. The same rules apply to retained inline text
+(e.g. `span.highlight#word`) where its text properties are supported.
+Invalid SDL selector lists reject an entire stylesheet replacement. Apple packaged sheets retain the existing warning-and-skip policy for unsupported rules; invalid inline scope/document rules reject the edit.
+Runtime scoped Web styles apply their zero-specificity scope restriction to
+every selector arm. Native Apple state-dependent focus selectors remain a
+separate parity task; non-state arms in the same list still apply.
+
+Combinators, attribute selectors, structural/functional pseudo-classes,
+generated pseudo-elements, nested native rules, native at-rule evaluation
+and ordinary-declaration `!important` remain staged work. Custom-property
+priority is supported. See [CSS parity roadmap](../css/ParityRoadmap.md).
 
 | Properties | Values |
 | --- | --- |

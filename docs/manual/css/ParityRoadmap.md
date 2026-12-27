@@ -1,0 +1,108 @@
+# CSS parity roadmap
+
+This is an inventory of CSS support, not a claim that the native renderer
+implements a browser layout engine. Ladybyte uses native UI widgets and
+a shared CSS evaluator; Web renders browser HTML/CSS. The goal is the
+same authored UI when the semantics make sense on all six targets, with
+explicit documented differences rather than silent no-ops.
+
+## Audited baseline
+
+- Ladybyte unified branch baseline:
+  `bf098785783d2caf378d77d29038f8625ed2ecbd4d82a7bcc343cfc2f8f5a43e`.
+- MDN [CSS properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties),
+  [selectors](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors),
+  [at-rules](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules)
+  and [values](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values).
+  Machine-readable [mdn/data](https://github.com/mdn/data) snapshot
+  `89c6f2971e9c9218bae30f3e7e18b2b18e498e88` (CC0).
+- The snapshot lists **676 property names/patterns**: 502 standard,
+  119 nonstandard, 40 experimental and 15 obsolete. It also lists
+  144 selector entries, 19 top-level at-rules, 110 function entries
+  and 30 unit entries.
+- A compiled enumeration of `supportsBasicDeclaration()` in the
+  shared native evaluator recognizes **106 MDN property names**.
+  SDL adds nine recognized names (background-image, four transition
+  longhands, three overflow properties, scrollbar-width), plus the
+  custom-property pattern `--*`. This is **116 of 502 standard names**
+  recognized by at least the SDL UI evaluator, and **386 standard
+  names not recognized**. The Apple style evaluator recognizes 106
+  basic names plus custom properties before renderer-specific limits.
+  Extensions such as placeholder-color and scrollbar-size are not counted.
+- Recognition is **not** full grammar/rendering support. For example
+  background currently accepts a color subset, not the full shorthand;
+  width accepts auto/px, border styles are partial, gap is a single
+  length, and transition longhands are SDL-only. Inspect
+  [Styles](../ui/Styles.md) for implemented value grammars.
+- The CSS parser can retain more syntax than the native UI evaluator
+  executes. Web delegates CSS to the browser with Ladybyte type aliases,
+  scope boundaries and safe resource/runtime restrictions. Individual
+  Web features and versions are not certified by this source audit.
+
+The complete [sortable inventory (CSV)](ParityInventory.csv) contains
+one entry per property, selector, at-rule, function and unit, plus two
+selector-foundation entries: **981 rows**. Each row has its MDN status,
+module family, implementation stage, SDL/Apple status and reference URL.
+The baseline classification is deliberately conservative; update a row
+when tests establish its actual grammar and projection.
+
+## Implementation stages
+
+| Stage | Work and completion boundary | Status |
+| --- | --- | --- |
+| 01A | Compound type/class/ID/universal selectors, escaped identifiers in packaged CSS; comma-separated compound lists; exact lexicographic specificity using only the best matching arm; retained rich text and scoped Web | Implemented and tested |
+| 01B | Descendant, child, adjacent and subsequent siblings; explicit scope; retained tree/inline ancestry and sibling order; first/last/only/nth child and type, empty; reparenting, keyed reorder, bounded invalidation; column combinator depends on table/grid semantics | Next |
+| 01C | Attribute existence/equality/token/prefix/suffix/substring/case flags; :is, :where, :not, :has, scoped relative selectors; direction/lang and UI interaction, focus, checked/disabled, validation/open/read-only states with invalidation; document/media-specific states follow when their host semantics exist | Backlog |
+| 01D | Generated pseudo-elements and paint/interaction overlays: before/after, marker, placeholder, selection, first-letter/line, backdrop, picker/file control parts; define native lifetime, accessibility and event behavior | Backlog |
+| 02 | Cascade correctness: ordinary important priority, declaration/shorthand competition, CSS-wide inherit/initial/unset/revert/revert-layer, custom properties and registered properties, nesting, layer ordering, standard scope and imports | Backlog |
+| 03 | Typed values and functions: percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
+| 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
+| 05 | Paint and surfaces: all border/outline styles, radii, images, background shorthand/layers/position/size/repeat, gradients, shadows, opacity, object fit, filters, masks and blend modes; use shared graphics, native fallbacks and theme overrides | Backlog |
+| 06 | Interaction and scrolling: visibility, caret/accent, cursor, selection, pointer events, appearance, scrollbars, overflow, scroll snap/overscroll and touch policies; geometry-dependent behavior must be validated on the existing layout engine | Backlog |
+| 07 | Transforms, transform-origin, transform lists, transition shorthand/lists, animations and keyframes, timing, interruption, reduced motion and scroll-driven/other advanced motion; reuse the animation module | Backlog |
+| 08 | Conditional style evaluation and feature queries: media (viewport/density/theme/preferences), supports, containment; container size queries deferred until layout contracts exist | Backlog |
+| 09 | Generated content, marker and counter styles, list images and positions; semantic and accessibility projection | Backlog |
+| 10 | Box sizing, intrinsic/min/max/aspect sizes, physical and logical margins/padding/insets, normal flow/display/position/z-index and box alignment; finish layout-independent properties first | **Deferred: layout** |
+| 11 | Flexbox: flow/direction/justify/align/grow/shrink/basis/gap/wrap, min/max/auto sizing, order and RTL; grid-independent algorithm tests | **Deferred: layout** |
+| 12 | Grid: track sizing/repeat/minmax, areas, item placement, auto flow, spans/subgrid, alignment and RTL | **Deferred: layout** |
+| 13 | Remaining layout: table sizing/collapse, multicol, fragmentation, writing modes, float/shape and anchors | **Deferred: layout** |
+| 14 | SVG/MathML styling, print/paged/speech and specialized document/media/runtime states; implement after the relevant Ladybyte content model, with an explicit scope decision | Backlog / dependency |
+| 15 | Experimental, nonstandard, vendor-prefixed and obsolete compatibility entries; evaluate standards relevance and portable equivalents (including standardized prefixed compatibility names) individually | Scope decision |
+
+Layout-related property names remain in the inventory rather than being
+marked supported merely because a parser accepts them. Finish the
+independent CSS foundations before introducing Flexbox and Grid. Browser
+document/history/Shadow DOM, media playback, print and SVG-specific
+features require the corresponding Ladybyte host or content model;
+avoid silently emulating a feature with no equivalent native semantics.
+
+## Stage 01A acceptance
+
+```css
+Button.action, #fallback { color: red; }
+.action.active { color: green; }
+Button#save.action { border-radius: 12px; }
+```
+
+With a Button whose ID is not fallback and classes action and active,
+only the first list arm matches. Its specificity is (0,1,1), and the
+second rule's (0,2,0) wins. Multiple matching arms use the strongest
+matched arm once, an ID outranks arbitrarily many classes, and source
+order resolves ties. Update the classes or ID without recreating the
+widget. Check scoped and global sheets, retained inline text, and failure
+of malformed SDL selector lists (Apple packaged styles retain their warning-and-skip policy). Apple state-dependent focus selectors
+remain explicitly deferred to 01C.
+
+## Definition of done for each later stage
+
+1. Add parser and value/evaluation tests for accepted and invalid syntax.
+2. Integrate the shared evaluator, real native rendering and Web aliasing.
+   Verify dynamic changes, inherited values, scope, specificity, source
+   order, rollback, RTL, and interaction/accessibility where applicable.
+3. Add a FeatureLab case and document imperative and LBX examples.
+4. Test native SDL, portable UIKit/AppKit, actual Emscripten browser
+   behavior, and installed SDK content. Verify real Apple, Windows and
+   Android builds/devices where available and name limitations honestly.
+5. Update inventory rows only after evidence; review and publish a
+   small stage commit on the unified branch. No new dependencies merely
+   for selector parsing.

@@ -948,19 +948,34 @@ function bridge(root, status, bundle) {
     return [...sheet.cssRules].map(rule => {
       if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
       if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
-      let selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
-        const target = name.toLowerCase() === "menu" ? "listmenu" : name.toLowerCase() === "popover" ? "popup" : name.toLowerCase();
-        const kind = names.findIndex(value => value?.toLowerCase() === target);
-        return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i]' + (["span","br"].includes(name.toLowerCase()) ? ',[data-lb-inline]' : '') + ')';
-      });
-      if (scoped) {
-        // Runtime scoped CSS uses the same simple selector subset as native.
-        // Match the root itself and Ladybyte elements only, never host chrome.
-        if (!/^(?:[a-z][a-z0-9_-]*|\*|[.#][a-z_-][a-z0-9_-]*)?(?::(?:root|focus|focus-visible|focus-within))?$/i.test(rule.selectorText))
-          throw Error("Expected a simple scoped CSS selector");
-        // Native :root is the actual document root, not every scope root.
-        selector += ":where(:scope, *):where([data-lb], [data-lb-inline])";
+      // Split only top-level commas: unscoped document CSS can already
+      // contain functional pseudo-classes or attribute strings with commas.
+      const arms=[];
+      let start=0,depth=0,quote="";
+      for(let i=0;i<rule.selectorText.length;++i) {
+        const c=rule.selectorText[i];
+        if(c==="\\"){++i;continue;}
+        if(quote){if(c===quote)quote="";continue;}
+        if(c==='"'||c==="'"){quote=c;continue;}
+        if(c==="("||c==="[")++depth;
+        else if(c===")"||c==="]")--depth;
+        else if(c===","&&!depth){arms.push(rule.selectorText.slice(start,i).trim());start=i+1;}
       }
+      arms.push(rule.selectorText.slice(start).trim());
+      const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
+      const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|focus|focus-visible|focus-within))*)$","i");
+      const selector=arms.map(arm=>{
+        if(scoped&&(!arm||!compound.test(arm)))throw Error("Expected a compound scoped CSS selector");
+        let projected=arm.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i,(match,name)=>{
+          const target=name.toLowerCase()==="menu"?"listmenu":name.toLowerCase()==="popover"?"popup":name.toLowerCase();
+          const kind=names.findIndex(value=>value?.toLowerCase()===target);
+          return kind<0||name.toLowerCase()==="body"?match:tags[kind]+':where([data-lb="'+names[kind]+'" i]'+(["span","br"].includes(name.toLowerCase())?',[data-lb-inline]':'')+')';
+        });
+        // Scope qualifiers have zero specificity and apply to every arm,
+        // including the scope root, not merely the last selector in a list.
+        if(scoped)projected+=":where(:scope, *):where([data-lb], [data-lb-inline])";
+        return projected;
+      }).join(", ");
       return selector + " {" + rule.style.cssText + "}";
     }).join("\n");
   }

@@ -112,12 +112,15 @@ namespace ladybyte::css {
     }
   }
 
+  std::optional<std::string> identifierName(std::string_view value) {
+    auto ts=lex(value);
+    if(!ts || ts->size()!=2 || ts->front().kind!=K::Identifier) return {};
+    return decode(value);
+  }
   std::optional<std::string> customPropertyName(std::string_view value) {
     if (!value.starts_with("--") && !value.contains('\\')) return {};
-    auto ts = lex(value);
-    if (!ts || ts->size()!=2 || ts->front().kind!=K::Identifier) return {};
-    auto name = decode(value);
-    if (!name.starts_with("--") || name.size()==2) return {};
+    auto name=identifierName(value);
+    if(!name || !name->starts_with("--") || name->size()==2) return {};
     return name;
   }
   bool hasVar(std::string_view value) {
