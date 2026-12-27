@@ -90,6 +90,18 @@ try {
   expect(getComputedStyle(scopedButton).borderRadius!=="8px", "scope removal");
   expect(panel.firstElementChild===scopedButton, "scope update retained identity");
   for (const id of [71,73,72,70,74]) adapter.apply(id,"remove","",0);
+  {
+    make(75,0);make(76,3,75,0);
+    const schemePanel=root.firstElementChild, schemeButton=schemePanel.firstElementChild;
+    adapter.apply(75,"boundary","",1);
+    adapter.apply(75,"scopeInline",":scope {color-scheme:light dark;} Button {color:#123456;}",0);
+    adapter.apply(75,"finishScope","",0);
+    expect(getComputedStyle(schemePanel).colorScheme==="light dark" && getComputedStyle(schemeButton).colorScheme==="light dark","inherited color-scheme");
+    adapter.apply(76,"css","color-scheme:only light;",0);
+    expect(getComputedStyle(schemeButton).colorScheme==="light only" || getComputedStyle(schemeButton).colorScheme==="only light","explicit color scheme");
+    expect(getComputedStyle(schemeButton).color==="rgb(18, 52, 86)","authored color preserved");
+    adapter.apply(76,"remove","",0);adapter.apply(75,"remove","",0);
+  }
   // Relationship selectors use authored order, not visual layout.
   {
   root.classList.add("outside");

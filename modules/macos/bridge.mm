@@ -435,6 +435,8 @@ namespace ladybyte::ui::portable_detail {
 
     void applyAppearance(int id, View& v) {
       const auto& s = v.style;
+      auto forced=s.colorScheme?s.colorScheme->forcedDark():std::nullopt;
+      v.container.appearance=forced?[NSAppearance appearanceNamed:(*forced?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)]:nil;
       const auto direction = s.direction == Direction::RightToLeft
         ? NSUserInterfaceLayoutDirectionRightToLeft : NSUserInterfaceLayoutDirectionLeftToRight;
       v.container.userInterfaceLayoutDirection = v.surface.userInterfaceLayoutDirection =

@@ -33,6 +33,24 @@ namespace ladybyte::ui {
         bool operator==(const Frame&) const = default;
     };
 
+    // Supported light/dark alternatives in CSS preference order.
+    // Unknown custom scheme identifiers are valid but not implemented.
+    struct ColorScheme {
+        bool light{},dark{},firstDark{},only{};
+        std::optional<bool> usedDark(bool preferredDark) const {
+          if(light&&dark)return preferredDark;
+          if(light)return false;
+          if(dark)return true;
+          return {};
+        }
+        // Native system surfaces with both alternatives stay adaptive.
+        std::optional<bool> forcedDark() const {
+          return light==dark?std::nullopt:std::optional(dark);
+        }
+        bool operator==(const ColorScheme&) const = default;
+    };
+    ColorScheme parseColorScheme(std::string_view);
+
     // Specified properties only. Native drawing and UIKit choose their
     // own defaults and projections; dimensions and colors have one grammar.
     struct BasicCssStyle {
@@ -52,6 +70,7 @@ namespace ladybyte::ui {
         Constraints resolvedConstraints(Constraints fallback = {}) const;
         std::optional<bool> bold, italic, underline, strike;
         std::optional<Direction> direction;
+        std::optional<ColorScheme> colorScheme;
         std::optional<ListStyle> listStyleType;
         std::optional<Align> alignSelf;
         bool alignSelfSet{};

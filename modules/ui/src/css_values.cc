@@ -357,6 +357,41 @@ namespace ladybyte::ui {
       return {make(prefix+a+std::string(rest),first),make(prefix+b+std::string(rest),second)};
     }
 
+    ColorScheme parseColorScheme(std::string_view source) {
+      auto tokens=css::lex(source);
+      if(!tokens)throw std::invalid_argument("Invalid color-scheme");
+      using K=css::TokenKind;
+      ColorScheme result;
+      bool normal=false,hasScheme=false;
+      for(const auto& token:*tokens) {
+        if(token.kind==K::Comment||token.kind==K::Whitespace||token.kind==K::End)continue;
+        if(token.kind!=K::Identifier)throw std::invalid_argument("Expected color-scheme keywords");
+        auto decoded=css::identifierName(token.text);
+        if(!decoded)throw std::invalid_argument("Expected color-scheme identifier");
+        for(auto& c:*decoded)if(c>='A'&&c<='Z')c+='a'-'A';
+        if(*decoded=="normal") {
+          if(normal||hasScheme||result.only)throw std::invalid_argument("color-scheme normal must stand alone");
+          normal=true;continue;
+        }
+        if(normal)throw std::invalid_argument("color-scheme normal must stand alone");
+        if(*decoded=="only") {
+          if(result.only)throw std::invalid_argument("Repeated color-scheme only");
+          result.only=true;continue;
+        }
+        if(*decoded=="inherit"||*decoded=="initial"||*decoded=="unset"||*decoded=="revert"||
+           *decoded=="revert-layer"||*decoded=="default")
+          throw std::invalid_argument("Invalid color-scheme custom identifier");
+        hasScheme=true;
+        if(*decoded=="light")result.light=true;
+        else if(*decoded=="dark") {
+          if(!result.light&&!result.dark)result.firstDark=true;
+          result.dark=true;
+        }
+      }
+      if(!normal&&!hasScheme)throw std::invalid_argument("Expected color-scheme alternative");
+      return result;
+    }
+
     void BasicCssStyle::inheritText(const BasicCssStyle& src) {
       if (src.foreground) foreground = src.foreground;
       if (src.family) family = src.family;
@@ -364,6 +399,7 @@ namespace ladybyte::ui {
       if (src.bold) bold = src.bold;
       if (src.italic) italic = src.italic;
       if (src.direction) direction = src.direction;
+      if (src.colorScheme) colorScheme=src.colorScheme;
       if (src.listStyleType) listStyleType = src.listStyleType;
     }
 
@@ -393,6 +429,8 @@ namespace ladybyte::ui {
         if (cssWideValue(value)) return true;
         for (const auto& d : physicalDeclarations(declaration,style.direction.value_or(Direction::LeftToRight),value))
           if (!applyBasicDeclaration(style,d)) throw std::invalid_argument("Unsupported logical declaration");
+      } else if (key == "color-scheme") {
+        style.colorScheme=parseColorScheme(value);
       } else if (key == "direction") {
         auto word = value;
         for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
@@ -476,7 +514,7 @@ namespace ladybyte::ui {
     }
 
     bool supportsBasicDeclaration(std::string_view key) {
-      constexpr std::string_view properties[] = {"direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
+      constexpr std::string_view properties[] = {"color-scheme", "direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
         "background-color", "background", "gap", "padding", "margin", "width", "height",
         "font-size", "font-weight", "font-style", "text-decoration", "text-decoration-line", "outline", "outline-width", "outline-color",
         "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
@@ -494,7 +532,8 @@ namespace ladybyte::ui {
     }
 
     void resetBasicDeclaration(BasicCssStyle& dest, const BasicCssStyle& base, std::string_view key) {
-      if (key == "direction") dest.direction = base.direction;
+      if (key == "color-scheme") dest.colorScheme=base.colorScheme;
+      else if (key == "direction") dest.direction = base.direction;
       else if (key == "font-family") dest.family = base.family;
       else if (key == "list-style-type" || key == "list-style") dest.listStyleType = base.listStyleType;
       else if (key == "color") dest.foreground = base.foreground;
@@ -564,6 +603,7 @@ namespace ladybyte::ui {
       initial.italic = false;
       initial.underline = initial.strike = false;
       initial.direction = Direction::LeftToRight;
+      initial.colorScheme=ColorScheme{};
       initial.listStyleType = ListStyle::Disc;
       Line line{3.f,BorderStyle::None,{},true};
       initial.frame.sides.fill(line);
@@ -578,6 +618,7 @@ namespace ladybyte::ui {
       unset.bold = inheritedText.bold;
       unset.italic = inheritedText.italic;
       unset.direction = parent.direction;
+      unset.colorScheme=parent.colorScheme;
       unset.listStyleType = inheritedText.listStyleType;
       if (value) {
         std::string word = *value;

@@ -1471,3 +1471,41 @@ TEST_CASE("Structural selectors use authored order, logical types, and text empt
       found|=glyph->run.foreground==core::InlineColor{0x12,0x34,0x56,255};
   CHECK(found);
 }
+
+TEST_CASE("Color scheme accepts Linguora startup CSS and inherits without overriding author colors") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& child=root.createElement<ui::Button>("Save");
+  auto& nested=root.createElement<ui::Panel>();nested.setClasses({"light"});
+  auto& leaf=nested.createElement<ui::Button>("Nested");
+  context.setStyleSheet(":root { color-scheme: light dark; } .light { color-scheme: only light; }"
+    "Button {color:#123456;}");
+  REQUIRE(root.style().colorScheme);CHECK(root.style().colorScheme->light);CHECK(root.style().colorScheme->dark);
+  CHECK(child.style().colorScheme==root.style().colorScheme);
+  REQUIRE(leaf.style().colorScheme);CHECK(leaf.style().colorScheme->forcedDark()==false);
+  CHECK(leaf.style().colorScheme->only);
+  CHECK(child.style().foreground==graphics::Color{0x12,0x34,0x56});
+  child.setCss("color-scheme: dark;");
+  REQUIRE(child.style().colorScheme);CHECK(child.style().colorScheme->forcedDark()==true);
+  child.setCss("color-scheme: normal;");REQUIRE(child.style().colorScheme);
+  CHECK(!child.style().colorScheme->usedDark(true));
+  child.setCss("color-scheme: inherit;");CHECK(child.style().colorScheme==root.style().colorScheme);
+  child.setCss("color-scheme: initial;");REQUIRE(child.style().colorScheme);
+  CHECK(!child.style().colorScheme->usedDark(true));
+  child.setCss("--scheme: dark; color-scheme:var(--scheme);");
+  CHECK(child.style().colorScheme->forcedDark()==true);
+  context.setTheme(ui::MaterialTheme("system"));
+  CHECK(child.style().background==ui::materialTokens("dark").primary);
+  CHECK(child.style().foreground==graphics::Color{0x12,0x34,0x56});
+  CHECK(leaf.style().background==ui::materialTokens("light").primary);
+  for(auto invalid: {"normal dark","only","light only only","light, dark","123","dark inherit"}) {
+    CHECK_THROWS_AS(child.setCss(std::string("color-scheme:")+invalid),std::invalid_argument);
+    CHECK(child.style().colorScheme->forcedDark()==true);
+  }
+  ui::Element detached;detached.setCss("color-scheme: dark light;");
+  REQUIRE(detached.style().colorScheme);
+  CHECK(detached.style().colorScheme->firstDark);
+  CHECK(detached.style().colorScheme->usedDark(true)==true);
+  CHECK(detached.style().colorScheme->usedDark(false)==false);
+}

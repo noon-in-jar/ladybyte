@@ -547,6 +547,9 @@ namespace ladybyte::ui::portable_detail {
         ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
       v.container.semanticContentAttribute = v.surface.semanticContentAttribute =
         v.content.semanticContentAttribute = semantic;
+      auto forced=style.colorScheme?style.colorScheme->forcedDark():std::nullopt;
+      v.container.overrideUserInterfaceStyle=forced
+        ? (*forced?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight):UIUserInterfaceStyleUnspecified;
       const bool customFrame = !v.border.mixedSides && std::ranges::any_of(style.frame.sides, [](const auto& line) {
         return line.width || line.style || line.color || line.currentColor;
       });

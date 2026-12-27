@@ -1564,6 +1564,29 @@ namespace {
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
   }
 
+  void cssColorScheme() {
+    using namespace ladybyte;
+    ios_detail::StyleTree style([](const std::string&) {
+      return ":root { color-scheme: light dark; } .light { color-scheme:only light; } Button {color:#123456;}";
+    },{},{"app://scheme.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1,0);
+    style.add(3,Type::Panel);style.classes(3,"light");style.place(3,1,1);
+    style.add(4,Type::Button);style.place(4,3,0);
+    CHECK(style.resolve(2).colorScheme==style.resolve(1).colorScheme);
+    CHECK(style.resolve(2).colorScheme->usedDark(true)==true);
+    CHECK(style.resolve(4).colorScheme->forcedDark()==false);
+    CHECK(style.resolve(4).colorScheme->only);
+    CHECK(style.resolve(4).foreground==(Color{0x12,0x34,0x56}));
+    style.inlineStyle(2,"color-scheme:var(--scheme,dark)");
+    CHECK(style.resolve(2).colorScheme->forcedDark()==true);
+    style.inlineStyle(2,"color-scheme:initial");CHECK(!style.resolve(2).colorScheme->forcedDark());
+    style.inlineStyle(2,"color-scheme:unset");CHECK(style.resolve(2).colorScheme==style.resolve(1).colorScheme);
+    auto unknown=detail::parseColorScheme("custom dark");
+    CHECK(unknown.forcedDark()==true);
+    for(auto invalid: {"normal light","only","light only only","light, dark","123","dark inherit"})
+      CHECK(throws([&]{(void)detail::parseColorScheme(invalid);}));
+  }
+
   void cssCustomProperties() {
     using namespace ladybyte::ui::ios_detail;
     using namespace ladybyte::ui;
@@ -2151,6 +2174,7 @@ int main() try {
   cssTreeSelectorMatching();
   cssTreeStyleProjection();
   cssStructuralSelectors();
+  cssColorScheme();
   cssCustomProperties();
   cssLogicalProperties();
   appkitCore();

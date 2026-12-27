@@ -126,6 +126,7 @@ priority is supported. See [CSS parity roadmap](../css/ParityRoadmap.md).
 
 | Properties | Values |
 | --- | --- |
+| color-scheme | normal; light, dark, light dark or dark light; optional only, custom identifiers (unsupported schemes ignored) |
 | color, background, background-color | #RGB, #RGBA, #RRGGBB, #RRGGBBAA, black, white, red, green, blue, transparent |
 | width, height | Nonnegative px lengths or zero |
 | gap | A single nonnegative length overriding panel spacing |
@@ -147,6 +148,27 @@ the panel's orientation, spacing and alignment. Overflow clips by
 default. Both auto and scroll enable [scrolling](Element.md).
 
 [API Reference · ui::Style](api:ui::Style)
+
+### Color scheme
+
+```css
+:root { color-scheme: light dark; }
+.settings { color-scheme: only light; }
+```
+
+This property is inherited. It declares acceptable color schemes, rather
+than recoloring authored backgrounds and text. Native Apple controls keep
+the system appearance when both light and dark are offered; a single
+supported scheme requests the corresponding native appearance for the
+subtree. SDL's legacy theme retains its existing palette; an installed
+adaptive token theme can select its light or dark variant for a subtree.
+SDL currently has a light fallback rather than querying host appearance
+in the standalone UI module. Web uses standard browser color-scheme.
+Unknown custom scheme identifiers are valid declarations but have no
+native treatment. CSS-wide `initial`, `inherit`, `unset` and variable
+substitution follow the shared cascade. Full system-preference event
+integration, forced-color policy and `light-dark()` remain separate
+CSS parity work. See the [MDN color-scheme reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme).
 
 ## Custom properties and variables
 

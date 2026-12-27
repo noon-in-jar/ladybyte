@@ -237,6 +237,7 @@ namespace ladybyte::ui {
       s.direction = *direction;
       s.textDirection = direction;
     }
+    if (colorScheme) s.colorScheme=colorScheme;
     if (listStyleType) s.listStyleType = listStyleType;
     if (property) {
       s.transition.property = *property;
@@ -647,6 +648,21 @@ namespace ladybyte::ui {
       rich->globalSheets=rich->sheets.size();
       if (scope) rich->sheets.insert(rich->sheets.end(), scope->scoped_.begin(), scope->scoped_.end());
       return; // the caller already resolved the widget's surface/image
+    }
+    // Choose a matching variant when the application supplied an adaptive
+    // token theme. Legacy SDL themes have only their authored/default
+    // palette: do not substitute a different design or recolor CSS surfaces.
+    if(computed.style.colorScheme&&activeTheme_) {
+      const bool preferred=theme_.palette&&theme_.palette->dark;
+      if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred) {
+        if(auto tokens=activeTheme_->tokens(*used)) {
+          auto next=Theme::fromTokens(*tokens).resolve(target.type_,target.state());
+          next.margin=next.margin.value_or(target.box_.margin);
+          next.direction=style.direction;
+          if(&target==root_.get()&&isSemanticContainer(target.type_))next.background=tokens->surface;
+          style=std::move(next);
+        }
+      }
     }
     computed.style.apply(style);
     if (computed.image) {
