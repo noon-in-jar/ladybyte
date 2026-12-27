@@ -40,9 +40,7 @@ namespace ladybyte::ui {
       return true;
     }
     inline bool formVisible(const Element& e) {
-      for (auto* p = &e; p; p = p->parent())
-        if (!p->ownVisible()) return false;
-      return true;
+      return e.effectivelyVisible();
     }
     inline Form* containingForm(Element& e) {
       for (auto* p = e.parent(); p; p = p->parent())

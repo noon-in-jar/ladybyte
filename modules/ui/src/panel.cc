@@ -154,6 +154,10 @@ namespace ladybyte::ui {
         ((child.widgetType() == Type::Legend && index != 0) ||
          (children_.front()->widgetType() == Type::Legend && child.widgetType() != Type::Legend && index == 0)))
       throw std::invalid_argument("Legend must remain the first child");
+    if (type_ == Type::Details && !children_.empty() &&
+        ((child.widgetType()==Type::Summary && index!=0) ||
+         (children_.front()->widgetType()==Type::Summary && child.widgetType()!=Type::Summary && index==0)))
+      throw std::invalid_argument("Summary must remain first");
     if (type_ == Type::Table && child.parent() == this && index < children_.size()) {
       std::vector<Type> sequence;
       for (const auto& current : children_) if (current.get() != &child) sequence.push_back(current->widgetType());
@@ -226,7 +230,7 @@ namespace ladybyte::ui {
     if (type_ == Type::Tr) {
       float height=0, unit=0;
       for (auto& child:children_) {
-        if (!child->visible_) continue;
+        if (!child->locallyVisible()) continue;
         const auto margin=child->style().margin.value_or(child->box_.margin);
         const auto width=std::isfinite(max.width) ? max.width * child->columnSpan()/tableTracks_ : unbounded;
         const auto size=outer(child->measure({{},inset({width,max.height},margin)},text),margin);
@@ -241,11 +245,11 @@ namespace ladybyte::ui {
     Size total{};
     bool first = true;
     const auto count = isList(type_) ? std::ranges::count_if(children_, [](const auto& c) {
-      return c->visible_ && c->type_ == Type::Li;
+      return c->locallyVisible() && c->type_ == Type::Li;
     }) : 0;
     std::size_t ordinal = 0;
     for (auto& child : children_) {
-      if (!child->visible_ || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get())) {
+      if (!child->locallyVisible() || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get())) {
         continue;
       }
       if (isList(type_) && child->type_ == Type::Li) {
@@ -285,7 +289,7 @@ namespace ladybyte::ui {
       if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) {
         const bool v = bar->orientation() == Orientation::Vertical;
         (v ? manualVertical : manualHorizontal) = true;
-        if (bar->visible_) (v ? result.vertical : result.horizontal) = bar;
+        if (bar->locallyVisible()) (v ? result.vertical : result.horizontal) = bar;
       }
     }
     if (!scrolling_ || resolved.scrollbarWidth == ScrollbarWidth::None) return result;
@@ -364,7 +368,7 @@ namespace ladybyte::ui {
       const bool rtl=style().direction==Direction::RightToLeft;
       std::size_t first=0;
       for (auto& child:children_) {
-        if (!child->visible_) continue;
+        if (!child->locallyVisible()) continue;
         const auto span=std::size_t(child->columnSpan());
         const auto track=detail::tableTrack(area.width+limit_.x,tableTracks_,first,span,rtl);
         const auto m=child->arrangedBox_.margin;
@@ -385,7 +389,7 @@ namespace ladybyte::ui {
     float remaining = available.width;
     int expand = 0, count = 0;
     for (auto& child : children_) {
-      if (!child->visible_ || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
+      if (!child->locallyVisible() || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
         continue;
       }
       remaining -= axes(outer(child->desired_, child->arrangedBox_.margin)).width;
@@ -398,7 +402,7 @@ namespace ladybyte::ui {
     }
     float cursor = 0;
     for (auto& child : children_) {
-      if (!child->visible_ || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
+      if (!child->locallyVisible() || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
         continue;
       }
       auto box = child->arrangedBox_;
@@ -447,13 +451,13 @@ namespace ladybyte::ui {
     c.save();
     c.clipRect(content());
     for (auto& child : children_) {
-      if (child->visible_ && !isTableMetadata(child->type_) && !dynamic_cast<Portal*>(child.get()) && !dynamic_cast<ScrollBar*>(child.get())) {
+      if (child->locallyVisible() && !isTableMetadata(child->type_) && !dynamic_cast<Portal*>(child.get()) && !dynamic_cast<ScrollBar*>(child.get())) {
         child->paint(c);
       }
     }
     c.restore();
     for (auto& child : children_) {
-      if (child->visible_ && dynamic_cast<ScrollBar*>(child.get())) child->paint(c);
+      if (child->locallyVisible() && dynamic_cast<ScrollBar*>(child.get())) child->paint(c);
     }
     if (autoHorizontal_) autoHorizontal_->paint(c);
     if (autoVertical_) autoVertical_->paint(c);
@@ -473,7 +477,7 @@ namespace ladybyte::ui {
       return Element::hit(p);
     }
     for (auto it = children_.rbegin(); it != children_.rend(); ++it) {
-      if (isTableMetadata((*it)->type_) || dynamic_cast<Portal*>(it->get())) continue;
+      if (!(*it)->locallyVisible() || isTableMetadata((*it)->type_) || dynamic_cast<Portal*>(it->get())) continue;
       if (auto* target = (*it)->hit(p)) {
         return target;
       }

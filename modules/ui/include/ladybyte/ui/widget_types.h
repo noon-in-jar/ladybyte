@@ -56,7 +56,8 @@ namespace ladybyte::ui {
     Hr,
     Ul, Ol, Li, ListMenu, Dl, Dt, Dd,
     Form, Fieldset, Legend, Output, Meter,
-    Table, Caption, Colgroup, Col, Thead, Tbody, Tfoot, Tr, Th, Td
+    Table, Caption, Colgroup, Col, Thead, Tbody, Tfoot, Tr, Th, Td,
+    Details, Summary
   };
 
   /// Semantic containers retain distinct identity while reusing panel layout.
@@ -111,6 +112,8 @@ namespace ladybyte::ui {
       case Type::Tr: return "tr";
       case Type::Th: return "th";
       case Type::Td: return "td";
+      case Type::Details: return "details";
+      case Type::Summary: return "summary";
       default: return {};
     }
   }
@@ -127,9 +130,9 @@ namespace ladybyte::ui {
   constexpr bool isTableMetadata(Type type) { return type == Type::Colgroup || type == Type::Col; }
   constexpr bool isTableStructure(Type type) { return isTablePart(type) && type != Type::Table && type != Type::Caption && !isTableCell(type); }
   constexpr bool isSemanticContainer(Type type) {
-    return (type >= Type::Div && type <= Type::Body) || isList(type) || isListMember(type) || type == Type::Dl || type == Type::Form || type == Type::Fieldset || isTablePart(type);
+    return (type >= Type::Div && type <= Type::Body) || isList(type) || isListMember(type) || type == Type::Dl || type == Type::Form || type == Type::Fieldset || isTablePart(type) || type == Type::Details;
   }
-  constexpr bool requiresDocumentParent(Type type) { return type == Type::Body || isListMember(type) || type == Type::Legend || (isTablePart(type) && type != Type::Table); }
+  constexpr bool requiresDocumentParent(Type type) { return type == Type::Body || isListMember(type) || type == Type::Legend || (isTablePart(type) && type != Type::Table) || type == Type::Summary; }
   /// CSS list-style-type values supported by all renderers.
   enum class ListStyle { None, Disc, Circle, Square, Decimal, DecimalLeadingZero, LowerAlpha, UpperAlpha, LowerRoman, UpperRoman };
 
@@ -140,6 +143,7 @@ namespace ladybyte::ui {
     if (isList(parent)) return child == Type::Li;
     if (parent == Type::Dl) return child == Type::Dt || child == Type::Dd;
     if (child == Type::Legend) return parent == Type::Fieldset && index == 0;
+    if (child == Type::Summary) return parent == Type::Details && index == 0;
     if (parent == Type::Form && child == Type::Form) return false;
     if (parent == Type::Table)
       return child == Type::Caption || child == Type::Colgroup || isTableSection(child) || child == Type::Tr;

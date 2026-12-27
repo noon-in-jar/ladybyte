@@ -153,7 +153,7 @@ namespace ladybyte::ui {
 
   bool Portal::acceptsInput() const {
     for (const Element* p = this; p; p = p->parent()) {
-      if (!p->visible_ || !p->enabled_) {
+      if (!p->locallyVisible() || !p->enabled_) {
         return false;
       }
       auto* layer = dynamic_cast<const Portal*>(p);
@@ -299,7 +299,7 @@ namespace ladybyte::ui {
       }
       auto available = [&](Element* node, bool anchor) {
         for (auto* p = node; p; p = p->parent()) {
-          if (!p->visible_ || (anchor && !p->enabled_)) {
+          if (!p->locallyVisible() || (anchor && !p->enabled_)) {
             return false;
           }
           if (auto* owner = dynamic_cast<Portal*>(p); owner && !self(self, owner)) {

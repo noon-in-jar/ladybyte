@@ -156,7 +156,7 @@ namespace ladybyte::ui {
     }
     for (auto* p = &e; p; p = p->parent()) {
       auto* portal = dynamic_cast<const Portal*>(p);
-      if (!p->visible_ || !p->enabled_ || p == removing_ || (portal && !portal->acceptsInput())) {
+      if (!p->locallyVisible() || !p->enabled_ || p == removing_ || (portal && !portal->acceptsInput())) {
         return false;
       }
     }
@@ -228,7 +228,7 @@ namespace ladybyte::ui {
       bool available = true;
       for (auto* p = node; p; p = p->parent()) {
         auto* portal = dynamic_cast<Portal*>(p);
-        if (!p->visible_ || !p->enabled_ || p == removing_ || (portal && !portal->acceptsInput())) {
+        if (!p->locallyVisible() || !p->enabled_ || p == removing_ || (portal && !portal->acceptsInput())) {
           available = false;
           break;
         }

@@ -6,6 +6,12 @@
 #include <vector>
 
 namespace ladybyte::ui {
+  /// User-initiated disclosure transition. Programmatic assignments are silent.
+  struct DisclosureChanged final : core::Event {
+    explicit DisclosureChanged(bool open) : open(open) {}
+    bool open;
+  };
+
   /// Synchronous button activation.
   struct Clicked final : core::Event {};
 

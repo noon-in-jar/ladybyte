@@ -634,6 +634,18 @@ namespace ladybyte::ui::declarative {
         return std::move(*this).template on<ui::Closed>(std::move(callback));
       }
 
+      template<class F>
+      Builder&& onToggle(F callback) && requires std::same_as<T,ui::Details> {
+        return std::move(*this).template on<ui::DisclosureChanged>(std::move(callback));
+      }
+      Builder&& open(bool value) && requires std::same_as<T,ui::Details> {
+        return std::move(*this).template property<&ui::Details::setOpen>(value,false);
+      }
+      Builder&& bindOpen(State<bool> value) && requires std::same_as<T,ui::Details> {
+        std::move(*this).onToggle([value](const ui::DisclosureChanged& e){value.set(e.open);});
+        return std::move(*this).template bind<&ui::Details::setOpen>([value]{return value.get();},false);
+      }
+
       /// Bind visibility and propagate dismissal to shared state.
       Builder&& bindOpen(State<bool> value) &&
         requires std::derived_from<T, ui::Popup>
@@ -1213,6 +1225,10 @@ namespace ladybyte::ui::declarative {
       return std::forward<decltype(child)>(child);
   }
 
+  inline auto Details(auto&&... children) {
+    return Element<ui::Details>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+  inline auto Summary(std::string_view text = {}) { return Element<ui::Summary>().text(text); }
   inline auto Table(auto&&... children) {
     return Element<ui::Table>(semanticChild(std::forward<decltype(children)>(children))...);
   }

@@ -11,6 +11,7 @@ namespace ladybyte::ui::appkit_detail {
       case Type::Toolbar:
       case Type::Label:
       case Type::Button:
+      case Type::Summary:
       case Type::Image:
       case Type::CheckBox:
       case Type::RadioButton:

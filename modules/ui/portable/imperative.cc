@@ -62,6 +62,12 @@ namespace ladybyte::ui {
     detail::ElementModel<Element>::setHeaderScope(std::move(value));
     if (handle_ && previous!=headerScope_) apply(handle_, "headerScope", headerScope_);
   }
+  void Element::setDisclosureOpen(bool value) {
+    if(type_!=Type::Details) throw std::invalid_argument("Expected Details");
+    if(disclosureOpen_==value) return;
+    disclosureOpen_=value;
+    if(handle_) apply(handle_,"disclosureOpen",{},value);
+  }
   bool Element::requestFormFocus() {
     if (!handle_ || !effectivelyEnabled() || !detail::formVisible(*this)) return false;
     apply(handle_, "formFocus");
@@ -195,7 +201,7 @@ namespace ladybyte::ui {
   }
 
   bool Element::effectivelyEnabled() const {
-    for (auto* p = this; p; p = p->parent_) if (!p->enabled_) return false;
+    for (auto* p = this; p; p = p->parent_) if (!p->enabled_ || !p->locallyVisible()) return false;
     return true;
   }
 
@@ -209,6 +215,7 @@ namespace ladybyte::ui {
       apply(id, "id", id_);
       if (!formName_.empty()) apply(id, "formName", formName_);
       if (isTableCell(type_) || isTableMetadata(type_)) apply(id,"columnSpan",{},columnSpan_);
+      if(type_==Type::Details) apply(id,"disclosureOpen",{},disclosureOpen_);
       if (type_ == Type::Th && !headerScope_.empty()) apply(id,"headerScope",headerScope_);
       if (richText_) projectRich(id, *richText_);
       else apply(id, "text", text_);
@@ -702,6 +709,10 @@ namespace ladybyte::ui {
         ((child.widgetType() == Type::Legend && index != 0) ||
          (children_.front()->widgetType() == Type::Legend && child.widgetType() != Type::Legend && index == 0)))
       throw std::invalid_argument("Legend must remain the first child");
+    if (type_ == Type::Details && !children_.empty() &&
+        ((child.widgetType()==Type::Summary && index!=0) ||
+         (children_.front()->widgetType()==Type::Summary && child.widgetType()!=Type::Summary && index==0)))
+      throw std::invalid_argument("Summary must remain first");
     if (type_ == Type::Table && child.parent() == this && index < children_.size()) {
       std::vector<Type> sequence;
       for (const auto& current : children_) if (current.get() != &child) sequence.push_back(current->widgetType());
@@ -909,6 +920,8 @@ namespace ladybyte::ui {
         if (auto* form = dynamic_cast<Form*>(it->second)) form->submit();
       } else if (event == 16) {
         if (auto* form = dynamic_cast<Form*>(it->second)) form->reset();
+      } else if (event == 17) {
+        if(auto* summary=dynamic_cast<Summary*>(it->second); summary && interactive(id)) summary->activateButton();
       } else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->activateButton();
         else portable_detail_dispatch_toggle(*it->second);

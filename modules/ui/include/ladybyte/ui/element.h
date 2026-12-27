@@ -188,6 +188,7 @@ namespace ladybyte::ui {
       }
 
     protected:
+      void setDisclosureOpen(bool);
       explicit Element(Type type)
         : detail::ElementModel<Element>(type) {
       }

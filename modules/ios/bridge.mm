@@ -76,7 +76,7 @@ namespace ladybyte::ui::portable_detail {
         int columnSpan=1;
         NSArray<NSLayoutConstraint*>* tableConstraints;
         UIView* tableSpacer = nil;
-        bool enabled = true, visible = true, checked = false;
+        bool enabled = true, visible = true, checked = false, disclosureOpen=false;
         Box box;
         Orientation orientation = Orientation::Vertical;
         std::string source, alt, accessible, text, placeholder;
@@ -192,22 +192,40 @@ namespace ladybyte::ui::portable_detail {
       return true;
     }
 
+    bool localVisible(const View& v) {
+      return v.visible && (!v.parent || record(v.parent).type!=Type::Details ||
+        record(v.parent).disclosureOpen || v.type==Type::Summary);
+    }
     bool visible(const View& v) {
-      if (!v.visible) return false;
-      auto parent = v.parent;
-      while (parent) {
-        const auto& p = record(parent);
-        if (!p.visible) return false;
-        parent = p.parent;
-      }
+      for(auto* child=&v;child;child=child->parent?&record(child->parent):nullptr)
+        if(!localVisible(*child)) return false;
       return true;
+    }
+    void projectDisclosure(View& v) {
+      if(v.type!=Type::Details) return;
+      UIView* header=nil;
+      bool ended=false;
+      for(int childId:v.children) {
+        auto& child=record(childId);
+        if(child.type==Type::Summary) {
+          auto* button=(UIButton*)child.control;
+          auto* config=button.configuration;
+          config.image=[UIImage systemImageNamed:v.disclosureOpen?@"chevron.down":@"chevron.forward"];
+          config.imagePadding=8;
+          button.configuration=config;
+          button.accessibilityValue=v.disclosureOpen?@"Expanded":@"Collapsed";
+          header=button;
+        } else if(!v.disclosureOpen) ended=[child.container endEditing:YES] || ended;
+        child.container.hidden=!localVisible(child)||isTableMetadata(child.type);
+      }
+      if(ended && header) UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification,header);
     }
 
     void refreshStyle(int handle, View& v);
 
     void updateEnabled() {
       for (auto& [id, v] : views) {
-        const bool active = enabled(*v);
+        const bool active = enabled(*v) && visible(*v);
         v->container.userInteractionEnabled = active && !isRuleType(v->type) && v->type != Type::ProgressBar && v->type != Type::Meter;
         if (v->control) v->control.enabled = active;
         if ((v->type == Type::Label || isTextBlock(v->type)))
@@ -566,6 +584,8 @@ namespace ladybyte::ui::portable_detail {
       if (parent != oldParent) updateListNumbers(parent);
       updateTable(oldParent);
       updateTable(parent);
+      if(oldParent && views.contains(oldParent)) projectDisclosure(record(oldParent));
+      if(parent && views.contains(parent)) projectDisclosure(record(parent));
       if (v.type==Type::Table) updateTable(v.styleHandle);
       layout(v);
       updateEnabled();
@@ -642,7 +662,7 @@ namespace ladybyte::ui::portable_detail {
       if (type == Type::Br) label.isAccessibilityElement = NO;
       label.adjustsFontForContentSizeCategory = YES;
       v->content = label;
-    } else if (type == Type::Button || isToggleButton(type)) {
+    } else if (type == Type::Button || type==Type::Summary || isToggleButton(type)) {
       UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
       UIButtonConfiguration* configuration = type == Type::Button
         ? [UIButtonConfiguration filledButtonConfiguration]
@@ -653,13 +673,13 @@ namespace ladybyte::ui::portable_detail {
         configuration.baseBackgroundColor = UIColor.secondarySystemFillColor;
         configuration.baseForegroundColor = UIColor.labelColor;
       }
-      if (isToggleButton(type)) {
+      if (isToggleButton(type) || type==Type::Summary) {
         configuration.imagePadding = 8;
         button.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
       }
       button.configuration = configuration;
       [button addAction:[UIAction actionWithHandler:^(UIAction*) {
-        handleEvent(id, 0, 0);
+        handleEvent(id, type==Type::Summary?17:0, 0);
         declarative::update();
       }] forControlEvents:UIControlEventPrimaryActionTriggered];
       v->content = button;
@@ -953,7 +973,7 @@ namespace ladybyte::ui::portable_detail {
         v.switchLabel.text = stringValue(data);
         v.switchLabel.hidden = data.empty();
         updateAccessibility(v);
-      } else if (v.type == Type::Button || isToggleButton(v.type)) {
+      } else if (v.type == Type::Button || v.type==Type::Summary || isToggleButton(v.type)) {
         UIButton* button = (UIButton*)v.control;
         UIButtonConfiguration* configuration = button.configuration;
         configuration.title = stringValue(data);
@@ -969,10 +989,15 @@ namespace ladybyte::ui::portable_detail {
       updateTable(id);
     } else if (op == "headerScope") {
       // Preserve semantic header identity; native assistive table traversal is a later adapter.
+    } else if (op=="disclosureOpen") {
+      if(v.type!=Type::Details) throw std::invalid_argument("Expected Details");
+      v.disclosureOpen=number!=0;
+      projectDisclosure(v);
+      updateEnabled();
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
-        v.container.hidden = !v.visible || isTableMetadata(v.type);
+        v.container.hidden = !localVisible(v) || isTableMetadata(v.type);
         updateListNumbers(v.parent);
         updateTable(v.parent);
         if (sceneRoot == &v) refreshHostBackground();

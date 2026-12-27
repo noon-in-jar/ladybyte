@@ -655,6 +655,7 @@ namespace ladybyte::ui {
       {"form", Type::Form}, {"fieldset", Type::Fieldset}, {"legend", Type::Legend}, {"output", Type::Output}, {"meter", Type::Meter},
       {"table",Type::Table},{"caption",Type::Caption},{"colgroup",Type::Colgroup},{"col",Type::Col},
       {"thead",Type::Thead},{"tbody",Type::Tbody},{"tfoot",Type::Tfoot},{"tr",Type::Tr},{"th",Type::Th},{"td",Type::Td},
+      {"details",Type::Details},{"summary",Type::Summary},
       {"separator", Type::Separator},
       {"div", Type::Div},
       {"span", Type::Span},

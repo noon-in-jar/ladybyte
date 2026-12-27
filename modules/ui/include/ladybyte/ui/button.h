@@ -6,7 +6,7 @@
 
 namespace ladybyte::ui {
   /// Interactive label activated by pointer release, Space or Enter.
-  class LB_UI_API Button final : public Label, public detail::ButtonEvents {
+  class LB_UI_API Button : public Label, public detail::ButtonEvents {
     public:
       explicit Button(std::string text)
         : Label(std::move(text)) {
@@ -20,7 +20,7 @@ namespace ladybyte::ui {
       bool onEvent(const Input&) override;
       void setRole(ButtonRole role) { role_ = role; }
       ButtonRole role() const { return role_; }
-      void activateButton();
+      virtual void activateButton();
     private:
       ButtonRole role_ = ButtonRole::Action;
   };

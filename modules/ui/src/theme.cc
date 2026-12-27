@@ -40,7 +40,7 @@ namespace ladybyte::ui {
       }
       return s;
     }
-    bool control = type == Type::Button || type == Type::CheckBox || type == Type::RadioButton
+    bool control = type == Type::Button || type == Type::Summary || type == Type::CheckBox || type == Type::RadioButton
       || type == Type::Switch || type == Type::ComboBox || type == Type::Slider
       || type == Type::SpinBox || type == Type::Select || type == Type::ColorPicker
       || type == Type::DatePicker;

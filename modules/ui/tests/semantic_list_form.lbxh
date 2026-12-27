@@ -86,3 +86,24 @@ struct TableParityProbe {
     </Table>;
   }
 };
+
+struct DisclosureProbe {
+  ladybyte::ui::declarative::State<bool> open{false};
+  ladybyte::ui::declarative::State<int> toggles{0};
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+  ladybyte::ui::declarative::ElementRef<ladybyte::ui::Details> root;
+#endif
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    auto result=<Details id="details-probe" bind:open={open}
+      onToggle={[this](const ladybyte::ui::DisclosureChanged&){toggles.set(toggles.get()+1);}}>
+      <Summary id="summary-probe">Show answer</Summary>
+      <TextInput id="body-probe" value="Retained"/>
+    </Details>;
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+    return std::move(result).ref(root);
+#else
+    return result;
+#endif
+  }
+};

@@ -427,6 +427,31 @@ namespace ladybyte::ui {
     invalidatePaint();
   }
 
+  void Element::setDisclosureOpen(bool value) {
+    if(type_!=Type::Details) throw std::invalid_argument("Expected Details");
+    if(disclosureOpen_==value) return;
+    disclosureOpen_=value;
+    auto alive=lifetime();
+    if(context_ && !value) {
+      auto children=static_cast<Panel*>(this)->childElements();
+      Element* summary=nullptr;
+      bool focusedBody=false;
+      for(auto* child:children) {
+        if(child->widgetType()==Type::Summary) {summary=child;continue;}
+        for(auto* p=context_->focus_.focused();p;p=p->parent())
+          if(p==child) {focusedBody=true;break;}
+        context_->forget(child);
+        context_->dismissChildren(*child,DismissReason::ParentClosed);
+        if(alive.expired()) return;
+      }
+      if(focusedBody && summary) summary->requestFocus();
+      if(alive.expired()) return;
+      context_->focus_.refresh();
+      if(alive.expired()) return;
+    }
+    invalidateLayout();
+  }
+
   void Element::setVisible(bool value) {
     visible_ = value;
     if (!value && context_) {
@@ -479,7 +504,7 @@ namespace ladybyte::ui {
   void Element::arrange(Rect r) {
     bounds_ = r;
     auto view = content();
-    if ((type_ == Type::Label || type_ == Type::Element || isPanelType(type_) || isSemanticText(type_)) && !text_.empty())
+    if ((type_ == Type::Label || type_ == Type::Summary || type_ == Type::Element || isPanelType(type_) || isSemanticText(type_)) && !text_.empty())
       layout_ = layout_.aligned(view.width);
     limit_ = {scrollsHorizontally() ? inner(extent_.width, view.width) : 0.f,
       scrollsVertically() ? inner(extent_.height, view.height) : 0.f};
@@ -641,7 +666,7 @@ namespace ladybyte::ui {
   }
 
   Element* Element::hit(Vec2 p) {
-    return visible_ && enabled_ && interactive() && bounds_.contains(p) ? this : nullptr;
+    return effectivelyVisible() && enabled_ && interactive() && bounds_.contains(p) ? this : nullptr;
   }
 
   std::optional<std::size_t> Element::inlineLinkAt(Vec2 point) const {
@@ -686,7 +711,7 @@ namespace ladybyte::ui {
     }
     auto activate = [&](std::size_t index) {
       auto links = richText_->links();
-      if (index >= links.size() || state().disabled || !visible_) return false;
+      if (index >= links.size() || state().disabled || !effectivelyVisible()) return false;
       events.publish(LinkActivated(links[index].href, index));
       return true;
     };

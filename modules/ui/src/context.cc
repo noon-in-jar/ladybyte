@@ -238,7 +238,7 @@ namespace ladybyte::ui {
   }
 
   bool Context::shortcut(Element* node, const Input& e) {
-    if (!node || !node->visible_ || !node->enabled_) {
+    if (!node || !node->locallyVisible() || !node->enabled_) {
       return false;
     }
     if (auto* portal = dynamic_cast<Portal*>(node); portal && !portal->acceptsInput()) {

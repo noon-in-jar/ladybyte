@@ -27,6 +27,17 @@ namespace ladybyte::ui::detail {
       Type widgetType() const { return type_; }
       bool ownEnabled() const { return enabled_; }
       bool ownVisible() const { return visible_; }
+      bool disclosureOpen() const { return disclosureOpen_; }
+      /// A closed Details suppresses its body without changing authored visibility.
+      bool locallyVisible() const {
+        return visible_ && (!parent_ || parent_->widgetType()!=Type::Details ||
+          parent_->disclosureOpen() || type_==Type::Summary);
+      }
+      bool effectivelyVisible() const {
+        for(auto* p=static_cast<const E*>(this);p;p=p->parent())
+          if(!p->locallyVisible()) return false;
+        return true;
+      }
       virtual void setFormName(std::string name) { formName_ = std::move(name); }
       const std::string& formName() const { return formName_; }
       virtual void setColumnSpan(int value) {
@@ -69,7 +80,7 @@ namespace ladybyte::ui::detail {
       E* parent_{};
       Box box_;
       std::optional<Direction> direction_;
-      bool visible_ = true, enabled_ = true;
+      bool visible_ = true, enabled_ = true, disclosureOpen_ = false;
       std::string id_, text_, formName_, headerScope_;
       int columnSpan_ = 1;
       std::vector<std::string> classes_;

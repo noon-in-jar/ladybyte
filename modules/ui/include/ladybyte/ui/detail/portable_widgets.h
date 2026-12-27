@@ -51,6 +51,7 @@ namespace ladybyte::ui {
       virtual bool checked() const { return false; }
 
     protected:
+      void setDisclosureOpen(bool);
       explicit Element(Type type) : detail::ElementModel<Element>(type) {}
       virtual void attach(Context*);
       void mountBackend(Context*);
@@ -109,14 +110,14 @@ namespace ladybyte::ui {
       std::string labelFor_;
   };
 
-  class Button final : public Label, public detail::ButtonEvents {
+  class Button : public Label, public detail::ButtonEvents {
     public:
       explicit Button(std::string text) : Label(std::move(text)) {
         type_ = Type::Button;
       }
       void setRole(ButtonRole);
       ButtonRole role() const { return role_; }
-      void activateButton();
+      virtual void activateButton();
     protected:
       void configureLayout() override;
     private:

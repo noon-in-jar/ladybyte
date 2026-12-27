@@ -32,6 +32,7 @@ namespace @NAMESPACE@ {
     };
     std::vector<std::string> options;
     probe::State<int> listOffset{0};
+    probe::State<bool> disclosure{false};
     u::VirtualListWindow<std::string> listWindow;
     u::VirtualTableWindow<std::array<std::string,3>> tableWindow;
     explicit FeatureLab(u::Context* tree) : context(tree) {
@@ -114,6 +115,11 @@ namespace @NAMESPACE@ {
         <Ul>{ForEach(std::views::iota(visible.first, visible.end), [this](std::size_t i) {
           return <Li key={i}>{Label(listWindow.row(i, [](std::size_t n) { return "Data row " + std::to_string(n); }))}</Li>;
         })}</Ul>
+        <Details bind:open={disclosure}>
+          <Summary>Show retained exercise field</Summary>
+          <TextInput bind:value={input} placeholder="Type then collapse and reopen"/>
+          <Button onClick={[this]{disclosure.set(false);}}>Close disclosure</Button>
+        </Details>
         <H2>Semantic table</H2>
         <Table>
           <Style>th, td {padding:4px;border:1px solid #810100} th {font-weight:bold}</Style>

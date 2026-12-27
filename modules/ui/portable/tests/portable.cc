@@ -79,7 +79,7 @@ namespace ladybyte::ui::portable_detail {
     if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
 #else
     if (!isSemanticContainer(type) && !isTextBlock(type) && !isRuleType(type) && type != Type::Element && type != Type::Panel && type != Type::Label
-        && type != Type::Button && type != Type::Image && type != Type::Toolbar
+        && type != Type::Button && type != Type::Summary && type != Type::Image && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
         && type != Type::Slider && type != Type::ProgressBar && type != Type::Meter && type != Type::SpinBox && type != Type::Separator
@@ -165,6 +165,8 @@ namespace ladybyte::ui::portable_detail {
     while (id) {
       auto v = views.find(id);
       if (v == views.end() || !v->second.enabled || !v->second.visible) return false;
+      if(v->second.parent && views.at(v->second.parent).type==Type::Details && v->second.type!=Type::Summary &&
+         views.at(v->second.parent).numbers["disclosureOpen"]==0) return false;
       id = v->second.parent;
     }
     return true;
@@ -1790,7 +1792,25 @@ void tableParity() {
   CHECK(views.at(row).parent==named("table-body"));
   declarative::unmount(c);
 }
+void disclosureParity() {
+  using namespace ladybyte::ui;
+  Context c;
+  DisclosureProbe probe;
+  declarative::mount<DisclosureProbe>(c,probe);
+  auto details=named("details-probe"),summary=named("summary-probe"),body=named("body-probe");
+  CHECK(views.at(details).type==Type::Details && views.at(summary).type==Type::Summary);
+  CHECK(!portable_detail::interactive(body));
+  portable_detail::dispatchWidgetEvent(summary,17,0);
+  declarative::update();
+  CHECK(probe.open.get() && probe.toggles.get()==1);
+  CHECK(portable_detail::interactive(body) && named("body-probe")==body);
+  probe.open.set(false); declarative::update();
+  CHECK(!portable_detail::interactive(body) && probe.toggles.get()==1);
+  CHECK(named("body-probe")==body);
+  declarative::unmount(c);
+}
 int main() try {
+  disclosureParity();
   tableParity();
   formParity();
   themeSelection();

@@ -23,10 +23,10 @@ namespace ladybyte::ui::declarative {
         ui::RangeControl* rangeControl{};
         ui::Toggle* toggle{};
         ui::ComboBox* choice{};
-        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated, formSubmitted, formRejected, formReset;
+        core::EventConnection disclosureChanged, clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated, formSubmitted, formRejected, formReset;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
-        std::optional<bool> lastChecked;
+        std::optional<bool> lastChecked, lastDisclosureOpen;
         std::optional<int> lastSelection;
         std::optional<ui::Color> lastColor;
         std::optional<std::chrono::year_month_day> lastDate;
@@ -41,6 +41,8 @@ namespace ladybyte::ui::declarative {
           } else {
             if (!spec.kind) throw std::invalid_argument("Missing widget type");
             switch (*spec.kind) {
+              case Type::Details: widget=std::make_unique<ui::Details>(); break;
+              case Type::Summary: widget=std::make_unique<ui::Summary>(); break;
               case Type::Panel: widget = std::make_unique<ui::Panel>(); break;
               case Type::Div: widget = std::make_unique<ui::Div>(); break;
               case Type::Span: widget = std::make_unique<ui::Span>(); break;
@@ -120,6 +122,11 @@ namespace ladybyte::ui::declarative {
             if (*spec.kind == Type::Label || isSemanticText(*spec.kind)) {
               linkActivated = widget->events.subscribe<LinkActivated>([this](const LinkActivated& event) {
                 for (auto& callback : spec.linkActivations) callback(event);
+              });
+            }
+            if (*spec.kind == Type::Details) {
+              disclosureChanged=widget->events.subscribe<DisclosureChanged>([this](const DisclosureChanged& e){
+                for(auto& callback:spec.disclosureChanges) callback(e);
               });
             }
             if (*spec.kind == Type::Form) {
@@ -232,6 +239,12 @@ namespace ladybyte::ui::declarative {
           const bool enabled = !d.readEnabled || d.readEnabled();
           widget->setVisible(visible);
           widget->setEnabled(enabled);
+          if(auto* details=dynamic_cast<ui::Details*>(widget.get())) {
+            if(d.readDisclosureOpen) {
+              const auto value=d.readDisclosureOpen();
+              if(!lastDisclosureOpen || *lastDisclosureOpen!=value) {details->setOpen(value);lastDisclosureOpen=value;}
+            } else if(lastDisclosureOpen) {details->setOpen(false);lastDisclosureOpen.reset();}
+          }
           if (d.readRichText) widget->setRichText(d.readRichText());
           else if (d.readText) widget->setText(d.readText());
           if (toggle) {

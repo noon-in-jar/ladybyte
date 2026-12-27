@@ -2,6 +2,7 @@
 #include <ladybyte/ui/panel.h>
 #include <ladybyte/ui/label.h>
 #include <ladybyte/ui/separator.h>
+#include <ladybyte/ui/button.h>
 
 namespace ladybyte::ui {
   /// Native semantic container. Ownership and the current stacking layout are
@@ -51,6 +52,68 @@ namespace ladybyte::ui {
   using Tr = SemanticContainer<Type::Tr>;
   using Th = SemanticContainer<Type::Th>;
   using Td = SemanticContainer<Type::Td>;
+
+  /// Disclosure retains its closed body, including application state and bindings.
+  class Details final : public Panel {
+    public:
+      explicit Details(bool open = false) { type_=Type::Details; setOpen(open); }
+      bool isOpen() const { return disclosureOpen(); }
+      void setOpen(bool open) { setDisclosureOpen(open); }
+      /// User activation: emit one event for a changed state.
+      void toggle() {
+        auto alive=lifetime();
+        const auto open=!isOpen();
+        setOpen(open);
+        if(!alive.expired() && isOpen()==open) events.publish(DisclosureChanged(open));
+      }
+  };
+
+  /// First child of Details; shares button keyboard and activation behavior.
+  class Summary final : public Button {
+    public:
+      explicit Summary(std::string text = {}) : Button(std::move(text)) { type_=Type::Summary; }
+      void activateButton() override {
+        if (!effectivelyVisible()) return;
+        for(auto* p=static_cast<Element*>(this);p;p=p->parent()) if(!p->ownEnabled()) return;
+        if(auto* details=dynamic_cast<Details*>(parent())) {
+          auto alive=lifetime();
+          details->toggle();
+          if(!alive.expired()) clicked.publish(Clicked{});
+        }
+      }
+#if !defined(LB_UI_WEB) && !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT)
+      void paint(graphics::Canvas& canvas) const override {
+        Button::paint(canvas);
+        const auto area=Element::content();
+        auto s=style();
+        const bool rtl=s.direction==Direction::RightToLeft;
+        float center=rtl?area.x+area.width-7:area.x+7;
+        float mid=area.y+area.height/2;
+        graphics::Paint ink{s.foreground,1.4f};
+        if(parent() && parent()->disclosureOpen()) {
+          canvas.drawLine({center-4,mid-2},{center,mid+2},ink);
+          canvas.drawLine({center,mid+2},{center+4,mid-2},ink);
+        } else {
+          const float d=rtl?-1.f:1.f;
+          canvas.drawLine({center-2*d,mid-4},{center+2*d,mid},ink);
+          canvas.drawLine({center+2*d,mid},{center-2*d,mid+4},ink);
+        }
+      }
+    protected:
+      Size measureContent(Size max,text::TextLayoutEngine& text) override {
+        max.width=std::max(0.f,max.width-16.f);
+        auto result=Element::measureContent(max,text);
+        return {result.width+16.f,std::max(12.f,result.height)};
+      }
+      Rect content() const override {
+        auto area=Element::content();
+        const auto gap=std::min(area.width,16.f);
+        if(style().direction!=Direction::RightToLeft) area.x+=gap;
+        area.width-=gap;
+        return area;
+      }
+#endif
+  };
 
   template <Type K> requires (isSemanticText(K))
   class TextBlock final : public Label {

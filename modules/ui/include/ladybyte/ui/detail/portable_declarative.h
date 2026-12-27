@@ -44,7 +44,8 @@ namespace ladybyte::ui {
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
         std::function<core::RichText()> readRichText;
-        std::function<bool()> readVisible, readEnabled, readChecked;
+        std::function<bool()> readVisible, readEnabled, readChecked, readDisclosureOpen;
+        std::vector<std::function<void(const DisclosureChanged&)>> disclosureChanges;
         std::function<int()> readSelection;
         Choices choices;
         ui::Datalist suggestionList;
@@ -90,7 +91,7 @@ namespace ladybyte::ui {
         static constexpr bool numeric = K == Type::Slider || K == Type::ProgressBar || K == Type::SpinBox || K == Type::Meter;
         static constexpr bool toggle = K == Type::CheckBox || K == Type::RadioButton || K == Type::Switch;
         static constexpr bool choice = K == Type::ComboBox || K == Type::Select;
-        static constexpr bool textual = K == Type::Label || K == Type::Button || toggle || isSemanticText(K);
+        static constexpr bool textual = K == Type::Label || K == Type::Button || K == Type::Summary || toggle || isSemanticText(K);
         static constexpr bool editor = K == Type::TextInput || K == Type::TextArea;
 
         Builder()
@@ -190,6 +191,16 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& onToggle(auto callback) && requires(K==Type::Details) {
+          disclosureChanges.emplace_back(std::move(callback));return std::move(*this);
+        }
+        Builder&& open(bool value) && requires(K==Type::Details) {
+          readDisclosureOpen=[value]{return value;};return std::move(*this);
+        }
+        Builder&& bindOpen(State<bool> value) && requires(K==Type::Details) {
+          disclosureChanges.emplace_back([value](const DisclosureChanged& e){value.set(e.open);});
+          readDisclosureOpen=[value]{return value.get();};return std::move(*this);
+        }
         Builder&& bindVisible(State<bool> value) && {
           readVisible = [value] {
             return value.get();
@@ -470,7 +481,7 @@ namespace ladybyte::ui {
         }
 
         Builder&& onClick(auto callback) &&
-          requires(K == Type::Button)
+          requires(K == Type::Button || K == Type::Summary)
         {
           if constexpr (std::invocable<decltype(callback)&, const Clicked&>) {
             click = std::move(callback);
@@ -520,7 +531,9 @@ namespace ladybyte::ui {
 
         template <class Event>
         Builder&& on(auto callback) && {
-          if constexpr (std::same_as<Event, Clicked>) {
+          if constexpr (K==Type::Details && std::same_as<Event,DisclosureChanged>) {
+            return std::move(*this).onToggle(std::move(callback));
+          } else if constexpr (std::same_as<Event, Clicked>) {
             return std::move(*this).onClick(std::move(callback));
           } else if constexpr (std::same_as<Event, LinkActivated>) {
             return std::move(*this).onLinkActivated(std::move(callback));
@@ -647,6 +660,8 @@ namespace ladybyte::ui {
       return result;
     }
 
+    inline auto Details(auto&&... children) { return semantic<Type::Details>(std::forward<decltype(children)>(children)...); }
+    inline auto Summary(std::string_view text={}) { return Builder<Type::Summary>().text(text); }
     inline auto Table(auto&&... children) {
       return semantic<Type::Table>(std::forward<decltype(children)>(children)...);
     }

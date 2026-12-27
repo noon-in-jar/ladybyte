@@ -84,6 +84,8 @@ function bridge(root, status, bundle) {
   names[70] = "Tr"; tags[70] = "tr";
   names[71] = "Th"; tags[71] = "th";
   names[72] = "Td"; tags[72] = "td";
+  names[73] = "Details"; tags[73] = "details";
+  names[74] = "Summary"; tags[74] = "summary";
   // The actual html/body belong to the browser. Logical document widgets
   // are detached proxies; their attributes project onto the real elements.
   // Body's visual descendants stay inside the safe-area host.
@@ -388,6 +390,13 @@ function bridge(root, status, bundle) {
       notify(id, event === 2 && lastInput === value ? 3 : event, value);
       lastInput = event === 1 ? value : undefined;
     }
+    if (kind===74) node.onkeydown=event=>{
+      if(event.repeat && (event.key===" " || event.key==="Enter")) event.preventDefault();
+    };
+    if (kind === 74) node.onclick = event => {
+      event.preventDefault();
+      if (interactive(id)) notify(id,17,0);
+    };
     if (kind === 3 || toggle) node.onclick = event => {
       // C++ owns application submission/reset and reactive state, never DOM navigation.
       if (kind === 3) event.preventDefault();
@@ -711,6 +720,7 @@ function bridge(root, status, bundle) {
           : p === "Tr" ? tableCells.includes(childKind)
           : !tableMembers.includes(childKind);
         if (!allowed) throw Error("Invalid semantic table member");
+        if (childKind==="Summary" && (p!=="Details" || n!==0)) throw Error("Summary must be first");
         const parent = logicalParent === documentBody ? root : logicalParent;
         const peers = logicalParent === documentBody
           ? [...root.children].filter(child => bodyChildren.has(child))
@@ -853,6 +863,16 @@ function bridge(root, status, bundle) {
       case "labelFor": if (text) el.htmlFor = text; else el.removeAttribute("for"); break;
       case "buttonRole": el.type = ["button", "submit", "reset"][n] || "button"; break;
       case "formFocus": (spinners.get(el)?.input || el).focus({preventScroll:true}); break;
+      case "disclosureOpen": {
+        if (el.tagName!=="DETAILS") throw Error("Expected details");
+        const summary=el.firstElementChild;
+        const focus=document.activeElement;
+        if(!n && focus && el.contains(focus) && !summary?.contains(focus)) {
+          if(summary?.tagName==="SUMMARY") summary.focus({preventScroll:true}); else focus.blur();
+        }
+        el.open=Boolean(n);
+        break;
+      }
       case "visible": el.hidden = !n; break;
       case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
       case "suggestionsBegin": pendingSuggestions.set(el, document.createElement("datalist")); break;
@@ -1034,7 +1054,11 @@ function bridge(root, status, bundle) {
   }
   function interactive(id) {
     const node = elements.get(id);
-    return node?.isConnected && !node.disabled && !node.closest("[hidden],[inert]");
+    if(!node?.isConnected || node.disabled || node.closest("[hidden],[inert]")) return false;
+    for(let child=node,parent=node.parentElement;parent;child=parent,parent=parent.parentElement) {
+      if(parent.tagName==="DETAILS" && !parent.open && !(child===parent.firstElementChild && child.tagName==="SUMMARY")) return false;
+    }
+    return true;
   }
   function selectOpen(id) {
     // Native select popups expose :open in newer browsers only.

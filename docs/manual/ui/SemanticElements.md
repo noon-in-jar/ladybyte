@@ -405,3 +405,5 @@ work today. Native widget styling defaults remain platform-appropriate
 unless author CSS overrides them.
 
 See [Tables](Tables.md) for tabular data, shared fixed tracks and visible-row recycling.
+
+See [Details and Summary](Details.md) for retained disclosure containers.

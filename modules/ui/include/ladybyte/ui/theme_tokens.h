@@ -103,7 +103,7 @@ namespace ladybyte::ui {
     const bool field = type == Type::TextInput || type == Type::TextArea || type == Type::SpinBox
       || type == Type::ComboBox || type == Type::Select || type == Type::ColorPicker
       || type == Type::DatePicker;
-    const bool action = type == Type::Button;
+    const bool action = type == Type::Button || type == Type::Summary;
     const bool range = type == Type::Slider;
     const bool interactive = action || field || toggle || range || type == Type::ScrollBar;
     if (type == Type::Panel) a.background = t.surface;

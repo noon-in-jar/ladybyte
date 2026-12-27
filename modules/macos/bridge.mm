@@ -160,7 +160,7 @@ namespace ladybyte::ui::portable_detail {
         std::vector<int> children;
         int columnSpan=1;
         std::size_t tableTracks=1;
-        bool visible = true, enabled = true, checked = false;
+        bool visible = true, enabled = true, checked = false, disclosureOpen=false;
         Range range;
         double value{};
         ios_detail::SliderGesture gesture;
@@ -228,12 +228,16 @@ namespace ladybyte::ui::portable_detail {
       return type == Type::CheckBox || type == Type::RadioButton || type == Type::Switch;
     }
 
+    bool localVisible(const View& v) {
+      return v.visible && (!v.parent || record(v.parent).type!=Type::Details ||
+        record(v.parent).disclosureOpen || v.type==Type::Summary);
+    }
     bool effective(const View& v) {
-      if (!v.visible || !v.enabled) {
+      if (!localVisible(v) || !v.enabled) {
         return false;
       }
       for (int p = v.parent; p; p = record(p).parent) {
-        if (!record(p).visible || !record(p).enabled) {
+        if (!localVisible(record(p)) || !record(p).enabled) {
           return false;
         }
       }
@@ -306,7 +310,7 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       auto& parent = record(v.parent);
-      if (!v.visible) {
+      if (!localVisible(v)) {
         [v.dropdown close];
         removeArranged(v);
         return;
@@ -463,7 +467,7 @@ namespace ladybyte::ui::portable_detail {
             styles->richResolver(id, richFontBase(v.caption.font)), styles->richInitial(id));
         }
       }
-      if (v.type == Type::Button || v.type == Type::CheckBox || v.type == Type::RadioButton) {
+      if (v.type == Type::Button || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
         NSButton* button = (NSButton*)v.control;
         NSFont* font = styledFont(v.defaultFont, s);
         button.font = font;
@@ -486,6 +490,12 @@ namespace ladybyte::ui::portable_detail {
 #endif
         }
         NSString* title = stringValue(v.text);
+        if(v.type==Type::Summary && v.parent) {
+          auto& details=record(v.parent);
+          NSString* symbol=details.disclosureOpen?@"▾":(s.direction==Direction::RightToLeft?@"◂":@"▸");
+          title=s.direction==Direction::RightToLeft?[NSString stringWithFormat:@"%@ %@",title,symbol]:[NSString stringWithFormat:@"%@ %@",symbol,title];
+          button.accessibilityValue=details.disclosureOpen?@"Expanded":@"Collapsed";
+        }
         if (foreground) {
           NSMutableDictionary* attributes = [NSMutableDictionary dictionary];
           attributes[NSForegroundColorAttributeName] = foreground;
@@ -569,7 +579,7 @@ namespace ladybyte::ui::portable_detail {
       std::size_t ordinal = 0;
       for (int id : v.children) {
         auto& child = record(id);
-        if (!child.visible || isTableMetadata(child.type)) {
+        if (!localVisible(child) || isTableMetadata(child.type)) {
           continue;
         }
         if (isList(v.type)) {
@@ -851,6 +861,7 @@ namespace ladybyte::ui::portable_detail {
         }
         p.children.insert(p.children.begin() + index, id);
         v.parent = parent;
+        v.container.hidden=!localVisible(v)||isTableMetadata(v.type);
         arrange(id);
       } else {
         if (sceneRoot == id) {
@@ -943,7 +954,7 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       if (effective(v)) {
-        handleEvent(id, 0, 0);
+        handleEvent(id, v.type==Type::Summary?17:0, 0);
         declarative::update();
       }
       if (auto current = views.find(id); current != views.end() && toggle(current->second->type)) {
@@ -1014,7 +1025,7 @@ namespace ladybyte::ui::portable_detail {
       v->content = v->caption;
       v->defaultFont = v->caption.font;
       v->defaultText = v->caption.textColor;
-    } else if (type == Type::Button || type == Type::CheckBox || type == Type::RadioButton) {
+    } else if (type == Type::Button || type==Type::Summary || type == Type::CheckBox || type == Type::RadioButton) {
       // Leave system bezel/material defaults alone, allowing the linked
       // macOS SDK and current system appearance to choose native styling.
       NSButton* button = type == Type::CheckBox
@@ -1367,10 +1378,33 @@ namespace ladybyte::ui::portable_detail {
       layout(v);
     } else if (op == "headerScope") {
       // Native semantic identity is retained; no emulated screen-reader table grid.
+    } else if (op=="disclosureOpen") {
+      if(v.type!=Type::Details) throw std::invalid_argument("Expected Details");
+      v.disclosureOpen=number!=0;
+      NSView* header=nil;
+      bool focusBody=false;
+      for(int childId:v.children) {
+        auto& child=record(childId);
+        if(child.type==Type::Summary) header=child.control;
+        else if(!v.disclosureOpen) {
+          NSResponder* responder=child.container.window.firstResponder;
+          if([responder isKindOfClass:NSView.class] && [(NSView*)responder isDescendantOf:child.container])
+            focusBody=true;
+        }
+      }
+      if(focusBody) [v.container.window makeFirstResponder:header];
+      for(int childId:v.children) {
+        auto& child=record(childId);
+        child.container.hidden=!localVisible(child)||isTableMetadata(child.type);
+        arrange(childId);
+        if(child.type==Type::Summary) applyAppearance(childId,child);
+      }
+      layout(v);
+      projectEnabled();
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
-        v.container.hidden = !v.visible || isTableMetadata(v.type);
+        v.container.hidden = !localVisible(v) || isTableMetadata(v.type);
         arrange(id);
         layout(v);
         if (sceneRoot == id) {

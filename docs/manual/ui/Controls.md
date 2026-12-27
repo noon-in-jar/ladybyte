@@ -27,6 +27,7 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes | Yes | Yes |
 | [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes | Yes | Yes |
 | [Table, Caption, Colgroup, Col, Thead, Tbody, Tfoot, Tr, Th, Td](Tables.md) | Yes | Yes | Yes | Yes |
+| [Details and Summary](Details.md) | Yes | Yes | Yes | Yes |
 | [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Yes | Yes | Yes |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes | Yes | Yes |
 | [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes | Yes | Yes |
