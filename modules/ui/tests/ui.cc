@@ -1044,3 +1044,41 @@ TEST_CASE("Unified themes, document metadata and logical CSS compose") {
   CHECK(field.bounds().height <= 20);
   CHECK_FALSE(heading.style().font.rightToLeft.has_value());
 }
+
+TEST_CASE("Rich inline model validates UTF-8 and shapes nested styles together") {
+  using core::RichText;
+  using core::InlineTag;
+  auto value = RichText::join("hello ", RichText::mark(InlineTag::Strong,
+    RichText::join("bold ", RichText::mark(InlineTag::Em, RichText::text("italic")))),
+    " ", RichText::mark(InlineTag::Sup, RichText::text("2")),
+    RichText::mark(InlineTag::U, RichText::text("underline")),
+    RichText::mark(InlineTag::Del, RichText::text("strike")),
+    RichText::mark(InlineTag::Mark, RichText::text("marked")), RichText::mark(InlineTag::Br),
+    RichText::mark(InlineTag::Bdi, RichText::text("שלום")), RichText::mark(InlineTag::Wbr));
+  CHECK(value.plain() == "hello bold italic 2underlinestrikemarked\nשלום");
+  auto runs = value.runs();
+  CHECK(std::ranges::any_of(runs, [](auto& r) { return r.style.bold && r.style.italic; }));
+  CHECK(std::ranges::any_of(runs, [](auto& r) { return r.style.rise > 0 && r.style.scale < 1; }));
+  CHECK_THROWS_AS(RichText::text(std::string_view("\xc0\x80", 2)), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::text(std::string_view("\xed\xa0\x80", 3)), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Bdo, RichText::text("a")), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Br, RichText::text("no")), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Strong, {}, {{"onclick", "bad"}}), std::invalid_argument);
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font;
+  font.size = 20;
+  auto layout = engine.layout(value, font, 150);
+  CHECK(layout.size.height > 40);
+  CHECK(std::ranges::any_of(layout.runs, [](const auto& r) { return r.fontSize < 20; }));
+  CHECK(std::ranges::any_of(layout.runs, [](const auto& r) { return r.underline; }));
+  CHECK(std::ranges::any_of(layout.runs, [](const auto& r) { return r.strike; }));
+  CHECK(std::ranges::any_of(layout.runs, [](const auto& r) { return r.highlight; }));
+  auto aligned = layout.aligned(180);
+  CHECK(std::ranges::any_of(aligned.runs, [](const auto& r) { return r.highlight; }));
+  ui::P paragraph;
+  paragraph.setRichText(value);
+  CHECK(paragraph.richText() == value);
+  paragraph.setText("plain");
+  CHECK_FALSE(paragraph.richText());
+  CHECK(paragraph.text() == "plain");
+}

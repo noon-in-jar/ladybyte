@@ -115,14 +115,12 @@ matching compiler branch when testing this feature.
 
 On Web, the actual corresponding DOM tag is used, not a generic div for
 every element. Native backends use the existing Panel layout and native
-container views; semantic accessibility roles on native and true flowing
-inline text are subsequent work. Span begins as a horizontal container
-(inline-flex on Web); CSS line layout/wrapping and HTML content-model
-validation are not part of this slice. All existing widgets remain
+container views; semantic accessibility roles on native remain subsequent work. Outside a text block, Span is a horizontal container
+(inline-flex on Web); Inside a rich text block, Span is an inline formatting node instead. General mixed-widget inline flow and HTML content-model validation remain separate work. All existing widgets remain
 available under their original names and defaults. Use each backend's
 documented [CSS subset](Styles.md) until more properties are implemented.
 
-## Explicit document structure and plain-text blocks
+## Explicit document structure and text blocks
 
 `Window` describes the existing native window's logical document root (it
 does not allocate another platform window). It is optional; existing root
@@ -166,7 +164,7 @@ host attributes and never destroys the browser document. Native uses logical
 panel containers; `:root` and `html` still refer to the current Context root
 even when Window is omitted.
 
-H1–H6, P, Pre, and Blockquote are plain-text, retained elements. Text comes
+H1–H6, P, Pre, and Blockquote are retained text elements. Plain text comes
 from a literal, `text`, or `bind:text`, with default heading sizes and
 weight and monospaced Pre. SDL and Web have default Blockquote indentation;
 the Apple native adapters can use explicit padding CSS. Use an explicit
@@ -175,10 +173,90 @@ disabled. Native wraps/arranges text using its existing text layout engine and
 the current stack, not HTML flow. Br is an empty line in native vertical
 stacks, not a line-break engine for inline siblings; Hr is a horizontal
 native separator. On Web each uses its real corresponding DOM tag. UIKit
-uses header accessibility traits; full native heading levels, rich inline
-flow and text selection remain future work. Nested inline elements inside
-these text blocks are rejected rather than silently laid out as separate
-labels. Actual native Apple runtime verification is pending.
+uses header accessibility traits; full native heading levels and text selection remain future work. Supported nested phrasing markup uses a shared rich text tree (see below), not a stack of labels. Actual native Apple runtime verification is pending.
+
+## Rich inline text
+
+Rich text is supported in Label, H1–H6, P, Pre and Blockquote. Inside these
+elements, inline names are contextual LBX syntax, not widget factories.
+For example:
+
+```cpp
+inline auto Vocabulary(std::string word) {
+  using namespace ladybyte::ui::declarative;
+  return <P>
+    Learn <Strong>{word}</Strong> with <Em>emphasis</Em>.<Br/>
+    <Bdi dir="rtl">שלום</Bdi> <Mark>Review</Mark>
+    <Abbr title="International Phonetic Alphabet">IPA</Abbr>
+  </P>;
+}
+```
+
+Nested formatting is supported, including adjacent text, UTF-8 expressions,
+and an inline Span. The LBX compiler preserves spaces across rich markup
+boundaries (collapsing markup whitespace runs to one space). Use explicit
+string expressions inside Pre when exact whitespace matters. The Core LBX
+profile and application-qualified custom components are unchanged.
+
+The same tree is available to imperative and declarative C++:
+
+```cpp
+#include <ladybyte/ui.h>
+#include <ladybyte/ui/declarative.h>
+#include <ladybyte/core/rich_text.h>
+
+using ladybyte::core::RichText;
+using ladybyte::core::InlineTag;
+auto rich = RichText::join("Read ",
+    RichText::mark(InlineTag::Strong, RichText::text("this")),
+    RichText::mark(InlineTag::Br),
+    RichText::mark(InlineTag::Bdi, RichText::text("שלום"), {{"dir", "rtl"}}));
+
+void setup(ladybyte::ui::Context& context) {
+  auto& paragraph = context.createElement<ladybyte::ui::P>();
+  paragraph.setRichText(rich);
+}
+auto description() {
+  using namespace ladybyte::ui::declarative;
+  return P().richText(rich);
+}
+```
+
+| Inline names | Shared meaning / default native appearance |
+| --- | --- |
+| Strong, B | Bold |
+| Em, I, Cite, Dfn, Var | Italic |
+| Code, Kbd, Samp | Monospace |
+| Small, Sub, Sup | Size and baseline adjustment |
+| U, Ins, S, Del | Underline or strikethrough |
+| Mark | Highlight |
+| Q | Nestable quotation (native uses typographic English quotes) |
+| Abbr, Data, Time | Semantic text with owned metadata |
+| Span | Unstyled inline grouping |
+| Bdi, Bdo | Unicode isolation or explicit direction override |
+| Br, Wbr | Forced break or optional break |
+
+Supported inline attributes: Abbr `title`, Data `value`, Time/Ins/Del
+`datetime`, Q/Ins/Del `cite`, Bdi/Bdo `dir` (Bdo requires `ltr` or
+`rtl`; Bdi also accepts `auto`). Metadata is stored in the shared tree
+and projected to real DOM attributes; native tooltips and semantic
+accessibility announcements for these attributes are not yet implemented.
+Other attributes, nested widgets, and children of Br/Wbr are rejected.
+
+SDL uses a single Pango layout with retained glyph runs, preserving wrapping,
+bidi paragraph direction and the existing CSS block font. AppKit and UIKit
+use attributed native labels; actual Apple SDK builds and rendering are
+pending platform testing. Web creates whitelisted HTML nodes with text
+nodes, never HTML-string injection. Paragraph identity survives declarative
+updates; `setText` replaces formatting. Rich text expressions read during
+component rendering participate in the existing reactive state mechanism.
+
+Limits: inline CSS cascade on native, interactive links (A), real ruby
+annotation geometry (Ruby/Rt/Rp), general inline layout of independently
+mounted widgets, text selection and accessibility parity remain separate
+work. The standalone Span container retains its former horizontal
+panel API. This implementation deliberately does not render these
+unfinished capabilities as if they were complete.
 
 ## Parity roadmap
 
@@ -190,8 +268,8 @@ implemented. Existing controls can be reused rather than duplicated.
 | Family | Scope / remaining work |
 | --- | --- |
 | Document | Window/Body implemented; remaining metadata extensions (initial Head, Title, Meta, Link, Style and Base are implemented) |
-| Sections | h1–h6 plain-text widgets implemented; full native accessibility and rich content validation remain |
-| Text | p, blockquote, pre, hr, br implemented as plain-text/stack primitives; remaining rich text and flow: wbr, a, abbr, b, bdi, bdo, cite, code, data, dfn, em, i, kbd, mark, q, ruby, rp, rt, s, samp, small, strong, sub, sup, time, u, var, ins, del |
+| Sections | h1–h6 text widgets and contextual rich text implemented; full native accessibility remains |
+| Text | p, blockquote, pre and contextual inline formatting implemented; remaining interactive a, ruby/rp/rt, native inline CSS cascade/accessibility and mixed-widget flow |
 | Forms | form, fieldset, legend, label, input (all supported standard types), select, option, optgroup, datalist, textarea, button, output, meter, progress, selectedcontent (experimental capability tracked separately) |
 | Lists | ul, ol, li, menu, dl, dt, dd; reusable virtualized native rows |
 | Tables | table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td |

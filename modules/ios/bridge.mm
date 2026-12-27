@@ -4,6 +4,7 @@
 #import "uikit_dropdown.h"
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
+#include "../ui/portable/apple_rich_text.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
 
@@ -33,6 +34,8 @@ namespace ladybyte::ui::portable_detail {
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
         Type type;
+        core::RichTextReceiver richReceiver;
+        std::optional<core::RichText> rich;
         int parent{};
         bool enabled = true, visible = true, checked = false;
         Box box;
@@ -298,19 +301,22 @@ namespace ladybyte::ui::portable_detail {
     void applyLabelDirection(View& v) {
       auto* label = (UILabel*)v.content;
       const auto direction = v.style.textDirection;
-      if (!direction) {
+      if (!direction && !v.rich) {
         label.attributedText = nil;
         label.text = stringValue(v.text);
         label.textAlignment = NSTextAlignmentNatural;
       } else {
-        const bool rtl = *direction == Direction::RightToLeft;
+        const bool rtl = direction && *direction == Direction::RightToLeft;
         NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
-        paragraph.baseWritingDirection = rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
-        paragraph.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+        paragraph.baseWritingDirection = !direction ? NSWritingDirectionNatural
+          : rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+        paragraph.alignment = !direction ? NSTextAlignmentNatural
+          : rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
         label.textAlignment = paragraph.alignment;
-        label.attributedText = [[NSAttributedString alloc] initWithString:stringValue(v.text)
-          attributes:@{NSParagraphStyleAttributeName:paragraph,
-            NSFontAttributeName:label.font, NSForegroundColorAttributeName:label.textColor}];
+        label.attributedText = v.rich ? attributedRichText(*v.rich, label.font, label.textColor, paragraph)
+          : [[NSAttributedString alloc] initWithString:stringValue(v.text)
+            attributes:@{NSParagraphStyleAttributeName:paragraph,
+              NSFontAttributeName:label.font, NSForegroundColorAttributeName:label.textColor}];
       }
     }
 
@@ -699,7 +705,18 @@ namespace ladybyte::ui::portable_detail {
       if (styles->identity(id, data)) refreshStyles(id);
     }
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
+    else if (op.starts_with("rich")) {
+      if (v.type != Type::Label && !isTextBlock(v.type)) throw std::invalid_argument("Invalid rich text owner");
+      if (!receiveRichText(v.richReceiver, op, data, v.rich)) throw std::invalid_argument("Unknown rich text operation");
+      if (op == "richCommit") {
+        v.text = v.rich->plain();
+        applyLabelDirection(v);
+        updateAccessibility(v);
+        layout(v);
+      }
+    }
     else if (op == "text") {
+      v.rich.reset();
       if ((v.type == Type::Label || isTextBlock(v.type))) { v.text = data; applyLabelDirection(v); }
       else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }
       else if (v.type == Type::Switch) {

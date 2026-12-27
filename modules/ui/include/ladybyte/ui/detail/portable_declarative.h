@@ -39,6 +39,7 @@ namespace ladybyte::ui {
         Orientation panelAxis = Orientation::Vertical;
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
+        std::function<core::RichText()> readRichText;
         std::function<bool()> readVisible, readEnabled, readChecked;
         std::function<int()> readSelection;
         std::vector<std::string> choices;
@@ -168,9 +169,16 @@ namespace ladybyte::ui {
         Builder&& text(std::string_view value) &&
           requires textual
         {
+          readRichText = {};
           readText = [s = std::string(value)] {
             return s;
           };
+          return std::move(*this);
+        }
+
+        Builder&& richText(core::RichText value) && requires (K == Type::Label || isSemanticText(K)) {
+          readText = {};
+          readRichText = [value = std::move(value)] { return value; };
           return std::move(*this);
         }
 
@@ -178,6 +186,7 @@ namespace ladybyte::ui {
         Builder&& bindText(F read) &&
           requires textual
         {
+          readRichText = {};
           readText = [read] {
             return std::string(read());
           };

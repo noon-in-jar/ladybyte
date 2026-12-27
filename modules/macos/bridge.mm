@@ -1,4 +1,5 @@
 #include "../ui/portable/bridge.h"
+#include "../ui/portable/apple_rich_text.h"
 
 #include <ladybyte/ui/declarative.h>
 
@@ -142,6 +143,8 @@ namespace ladybyte::ui::portable_detail {
         double value{};
         ios_detail::SliderGesture gesture;
         std::string text, source, alt, accessible, placeholder, publicId;
+        core::RichTextReceiver richReceiver;
+        std::optional<core::RichText> rich;
     };
 
     __weak NSView* host;
@@ -428,6 +431,12 @@ namespace ladybyte::ui::portable_detail {
           : *s.textDirection == Direction::RightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
         v.caption.baseWritingDirection = !s.textDirection ? NSWritingDirectionNatural
           : *s.textDirection == Direction::RightToLeft ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+        if (v.rich) {
+          NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
+          paragraph.alignment = v.caption.alignment;
+          paragraph.baseWritingDirection = v.caption.baseWritingDirection;
+          v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph);
+        }
       }
       if (v.type == Type::Button || v.type == Type::CheckBox || v.type == Type::RadioButton) {
         NSButton* button = (NSButton*)v.control;
@@ -1157,7 +1166,17 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "name") {
       v.accessible = data;
       accessibility(v);
+    } else if (op.starts_with("rich")) {
+      if (v.type != Type::Label && !isTextBlock(v.type)) throw std::invalid_argument("Invalid rich text owner");
+      if (!receiveRichText(v.richReceiver, op, data, v.rich)) throw std::invalid_argument("Unknown rich text operation");
+      if (op == "richCommit") {
+        v.text = v.rich->plain();
+        applyAppearance(id, v);
+        accessibility(v);
+        layout(v);
+      }
     } else if (op == "text") {
+      v.rich.reset();
       v.text = data;
       if (v.caption) {
         v.caption.stringValue = stringValue(data);

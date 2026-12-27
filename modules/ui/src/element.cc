@@ -628,7 +628,18 @@ namespace ladybyte::ui {
   }
 
   void Element::setText(std::string s) {
+    richText_.reset();
     text_ = std::move(s);
+    invalidateLayout();
+  }
+
+  void Element::setRichText(core::RichText value) {
+    if (type_ != Type::Label && !isSemanticText(type_))
+      throw std::invalid_argument("Rich text requires a Label or semantic text block");
+    if (value.nodes().empty()) { setText({}); return; }
+    auto plain = value.plain();
+    text_ = std::move(plain);
+    richText_ = std::move(value);
     invalidateLayout();
   }
 
@@ -642,7 +653,9 @@ namespace ladybyte::ui {
       layout_ = {};
       return {};
     }
-    layout_ = engine.layout(text_, style().font, max.width == unbounded ? -1 : max.width);
+    const auto width = max.width == unbounded ? -1 : max.width;
+    layout_ = richText_ ? engine.layout(*richText_, style().font, width)
+                        : engine.layout(text_, style().font, width);
     return layout_.size;
   }
 }  // namespace ladybyte::ui

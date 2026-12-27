@@ -46,3 +46,26 @@ TEST_CASE("LBX literal Style scopes widget root and nearest descendants") {
   REQUIRE(peer->id() == "scoped_peer");
   CHECK(peer->style().radius != 8);
 }
+
+TEST_CASE("LBX rich inline text uses one retained paragraph and updates without child widgets") {
+  using namespace ladybyte::ui;
+  Context context;
+  RichInlineForm form;
+  declarative::mount<RichInlineForm>(context, form);
+  auto* paragraph = form.paragraph.get();
+  REQUIRE(paragraph);
+  REQUIRE(paragraph->richText());
+  CHECK(paragraph->text() == "Hello world again!\nשלום marked");
+  form.word.set("friend");
+  context.update();
+  CHECK(form.paragraph.get() == paragraph);
+  CHECK(paragraph->text() == "Hello friend again!\nשלום marked");
+  form.plain.set(true);
+  context.update();
+  CHECK(form.paragraph.get() == paragraph);
+  CHECK(paragraph->text() == "Plain replacement");
+  CHECK_FALSE(paragraph->richText());
+  form.plain.set(false);
+  context.update();
+  CHECK(paragraph->richText().has_value());
+}

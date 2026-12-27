@@ -19,6 +19,23 @@ namespace ladybyte::ui {
       return result;
     }
 
+    void projectRich(int handle, const core::RichText& rich) {
+      auto visit = [&](auto&& self, const std::vector<core::RichText::Node>& nodes) -> void {
+        for (const auto& node : nodes) {
+          if (node.tag == core::InlineTag::Text) apply(handle, "richText", node.text);
+          else {
+            apply(handle, "richOpen", std::string(core::inlineTagName(node.tag)));
+            for (const auto& [name, value] : node.attributes) apply(handle, "richAttr", name + "\n" + value);
+            self(self, node.children);
+            apply(handle, "richClose");
+          }
+        }
+      };
+      apply(handle, "richBegin");
+      visit(visit, rich.nodes());
+      apply(handle, "richCommit");
+    }
+
     void resetRoot() noexcept {
       try { apply(0, "reset"); } catch (...) {}
     }
@@ -33,7 +50,19 @@ namespace ladybyte::ui {
 
   void Element::setText(std::string value) {
     if (handle_) apply(handle_, "text", value);
+    richText_.reset();
     text_ = std::move(value);
+  }
+
+  void Element::setRichText(core::RichText value) {
+    if (type_ != Type::Label && !isSemanticText(type_))
+      throw std::invalid_argument("Rich text requires a Label or semantic text block");
+    if (value.nodes().empty()) { setText({}); return; }
+    auto plain = value.plain(); // validate before making a transaction
+    if (richText_ && *richText_ == value) return;
+    if (handle_) projectRich(handle_, value);
+    richText_ = std::move(value);
+    text_ = std::move(plain);
   }
 
   void Element::setClasses(std::vector<std::string> value) {
@@ -113,7 +142,8 @@ namespace ladybyte::ui {
     try {
       liveWidgets.emplace(id, this);
       apply(id, "id", id_);
-      apply(id, "text", text_);
+      if (richText_) projectRich(id, *richText_);
+      else apply(id, "text", text_);
       apply(id, "classes", classString(classes_));
       apply(id, "visible", {}, visible_);
       apply(id, "enabled", {}, enabled_);

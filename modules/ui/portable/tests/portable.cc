@@ -38,6 +38,9 @@ namespace {
       ladybyte::ui::ios_detail::PickerProjection picker;
       bool popup{};
       int optionCommits{};
+      ladybyte::core::RichTextReceiver richReceiver;
+      std::optional<ladybyte::core::RichText> rich;
+      int richCommits{};
   };
   std::map<int,View> views;
   int serial = 0;
@@ -109,6 +112,21 @@ namespace ladybyte::ui::portable_detail {
       if (parent) CHECK(isPanelType(views.at(parent).type));
       view.parent = parent;
       view.index = int(number);
+    } else if (op == "richBegin") view.richReceiver.begin();
+    else if (op == "richOpen") view.richReceiver.open(data);
+    else if (op == "richText") view.richReceiver.text(data);
+    else if (op == "richAttr") {
+      const auto cut = data.find('\n');
+      CHECK(cut != std::string::npos);
+      view.richReceiver.attribute(data.substr(0,cut),data.substr(cut+1));
+    } else if (op == "richClose") view.richReceiver.close();
+    else if (op == "richCommit") {
+      view.rich = view.richReceiver.finish();
+      view.strings["text"] = view.rich->plain();
+      ++view.richCommits;
+    } else if (op == "text") {
+      view.rich.reset();
+      view.strings[name] = data;
     } else if (op == "checked") {
       CHECK(view.type == Type::CheckBox || view.type == Type::RadioButton || view.type == Type::Switch);
       CHECK(number == 0 || number == 1);
@@ -390,6 +408,26 @@ namespace {
       CHECK(named("document_heading") == h1 && views.at(h1).strings.at("text") == "Two");
     }
     CHECK(views.empty());
+  }
+
+  void richInline() {
+    Context context;
+    RichInlineForm form;
+    declarative::mount<RichInlineForm>(context, form);
+    const auto id = named("rich_paragraph");
+    CHECK(views.size() == 2);
+    CHECK(views.at(id).rich.has_value());
+    CHECK(views.at(id).strings["text"] == "Hello world again!\nשלום marked");
+    CHECK(views.at(id).richCommits == 1);
+    form.word.set("friend"); context.update();
+    CHECK(named("rich_paragraph") == id);
+    CHECK(views.at(id).strings["text"] == "Hello friend again!\nשלום marked");
+    form.plain.set(true); context.update();
+    CHECK(named("rich_paragraph") == id);
+    CHECK(!views.at(id).rich);
+    CHECK(views.at(id).strings["text"] == "Plain replacement");
+    form.plain.set(false); context.update();
+    CHECK(views.at(id).rich.has_value());
   }
 
   void scopedInlineStyle() {
@@ -1514,6 +1552,7 @@ int main() try {
   semanticContainers();
   documentElements();
   scopedInlineStyle();
+  richInline();
   documentMetadata();
   declarativeRoot();
   imperativeToggles();

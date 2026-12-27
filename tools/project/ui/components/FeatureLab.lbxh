@@ -93,6 +93,7 @@ namespace @NAMESPACE@ {
         <TextInput id="lab-input" bind:value={input} placeholder="Username" maxLength={24}
           onSubmit={[this](const u::Submitted&){submissions.set(submissions.get()+1);}}/>
         <Label bind:text={input}/>
+        <P id="lab-rich-inline">Typed: <Strong>{input.get()}</Strong> / <Em>live formatting</Em>.<Br/><Code>H</Code><Sub>2</Sub>O, x<Sup>2</Sup>, <Mark>highlight</Mark>, <U>underline</U>, <Del>deleted</Del>.<Br/><Bdi dir="rtl">שלום</Bdi> / <Bdi dir="rtl">سلام</Bdi> / <Abbr title="International Phonetic Alphabet">IPA</Abbr></P>
         <Label>{"Submissions: " + std::to_string(submissions.get())}</Label>
         <TextInput bind:value={password} password placeholder="Sample password"/>
         <TextInput value="Read-only field" readOnly/>

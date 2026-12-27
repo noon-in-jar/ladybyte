@@ -185,7 +185,13 @@ namespace ladybyte::graphics {
           if (!d.run.font) {
             throw std::invalid_argument("Missing glyph font");
           }
-          color(d.color);
+          if (d.run.highlight) {
+            cairo_set_source_rgb(cr, 1, 1, 0);
+            const auto& b = d.run.logicalBounds;
+            cairo_rectangle(cr, d.position.x + b.x, d.position.y + b.y, b.width, b.height);
+            cairo_fill(cr);
+            cairo_set_source_rgb(cr, 0, 0, 0);
+          } else color(d.color);
           std::unique_ptr<PangoGlyphString, decltype(&pango_glyph_string_free)> glyphsOwner(
             pango_glyph_string_new(),
             pango_glyph_string_free);
@@ -204,6 +210,21 @@ namespace ladybyte::graphics {
           cairo_move_to(cr, d.position.x + d.run.origin.x, d.position.y + d.run.origin.y);
           pango_cairo_show_glyph_string(cr, d.run.font->font, glyphs);
           cairo_new_path(cr);
+          if (d.run.underline || d.run.strike) {
+            std::unique_ptr<PangoFontMetrics, decltype(&pango_font_metrics_unref)> metrics(
+              pango_font_get_metrics(d.run.font->font, nullptr), pango_font_metrics_unref);
+            const auto line = [&](int position, int thickness) {
+              const auto height = std::max(1.0, double(thickness) / PANGO_SCALE);
+              cairo_rectangle(cr, d.position.x + d.run.logicalBounds.x,
+                d.position.y + d.run.origin.y - double(position) / PANGO_SCALE - height / 2,
+                d.run.logicalBounds.width, height);
+              cairo_fill(cr);
+            };
+            if (d.run.underline) line(pango_font_metrics_get_underline_position(metrics.get()),
+              pango_font_metrics_get_underline_thickness(metrics.get()));
+            if (d.run.strike) line(pango_font_metrics_get_strikethrough_position(metrics.get()),
+              pango_font_metrics_get_strikethrough_thickness(metrics.get()));
+          }
         }
     };
   }  // namespace

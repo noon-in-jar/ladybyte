@@ -123,6 +123,8 @@ namespace ladybyte::ui {
       }
 
       void setText(std::string) override;
+      void setRichText(core::RichText);
+      const auto& richText() const { return richText_; }
 
       void setFont(text::FontDescriptor);
       virtual ~Element() = default;
@@ -189,6 +191,7 @@ namespace ladybyte::ui {
       void checkMutation() const;
       void paintFrame(graphics::Canvas&) const;
       virtual Size measureContent(Size max, text::TextLayoutEngine&);
+      std::optional<core::RichText> richText_;
       text::TextLayout layout_;
       /// Inner border rectangle, including CSS padding.
       Rect paddingBox() const;

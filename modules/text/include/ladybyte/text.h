@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/core/geometry.h>
+#include <ladybyte/core/rich_text.h>
 #include <ladybyte/core/math/types.h>
 #include <ladybyte/text/editor.h>
 #include <ladybyte/text/export.h>
@@ -42,6 +43,8 @@ namespace ladybyte::text {
       math::Vec2 origin{};  // Baseline relative to layout top left.
       std::vector<PositionedGlyph> glyphs;
       bool rightToLeft;
+      bool underline{}, strike{}, highlight{};
+      core::Rect<float> logicalBounds{};
   };
 
   /// Logical dimensions and owned visual runs in drawing order.
@@ -82,8 +85,12 @@ namespace ladybyte::text {
       /// @throws std::runtime_error if a font cannot be resolved.
       TextLayout
       layout(std::string_view utf8, const FontDescriptor& font = {}, float maxWidth = -1) const;
+      /// Shape all inline styles in one wrapping, bidi-aware paragraph layout.
+      TextLayout layout(const core::RichText&, const FontDescriptor& font = {}, float maxWidth = -1) const;
 
     private:
+      TextLayout layoutImpl(std::string_view, const FontDescriptor&, float,
+        const std::vector<core::RichText::Run>* runs) const;
       struct Fonts;
       std::shared_ptr<Fonts> fonts_;
   };

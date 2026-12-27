@@ -179,7 +179,8 @@ namespace ladybyte::ui::declarative {
           const bool enabled = !d.readEnabled || d.readEnabled();
           widget->setVisible(visible);
           widget->setEnabled(enabled);
-          if (d.readText) widget->setText(d.readText());
+          if (d.readRichText) widget->setRichText(d.readRichText());
+          else if (d.readText) widget->setText(d.readText());
           if (toggle) {
             if (d.readChecked) {
               const auto value = d.readChecked();

@@ -10,6 +10,26 @@ function bridge(root, status, bundle) {
   const directionRoot = root.id === "app" ? document.documentElement : root;
   const originalDirection = directionRoot.getAttribute("dir");
   const styles = new Map();
+  const richPending = new Map(), richMounted = new WeakSet();
+  const inlineTags = new Set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr".split(" "));
+  const inlineOwners = new Set(["Label","H1","H2","H3","H4","H5","H6","P","Pre","Blockquote"]);
+  function richStack(el) {
+    const stack = richPending.get(el);
+    if (!stack) throw Error("No inline text transaction");
+    return stack;
+  }
+  function richAttribute(node, name, value) {
+    const tag = node.localName;
+    const valid = (tag === "abbr" && name === "title") ||
+      (tag === "data" && name === "value") ||
+      (["time","ins","del"].includes(tag) && name === "datetime") ||
+      (["q","ins","del"].includes(tag) && name === "cite") ||
+      (["bdi","bdo"].includes(tag) && name === "dir" &&
+        (value === "rtl" || value === "ltr" || (tag === "bdi" && value === "auto")));
+    if (!valid || node.hasAttribute(name)) throw Error("Invalid inline attribute");
+    node.setAttribute(name, value);
+  }
+
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr"];
   const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr"];
   // The actual html/body belong to the browser. Logical document widgets
@@ -472,6 +492,7 @@ function bridge(root, status, bundle) {
         break;
       }
       case "reset":
+        richPending.clear();
         clearHead();
         clearDocumentWindow();
         if (originalDirection === null) directionRoot.removeAttribute("dir");
@@ -495,6 +516,7 @@ function bridge(root, status, bundle) {
         el.oncopy = el.oncut = null;
         editors.delete(el);
         pendingOptions.delete(el);
+        richPending.delete(el);
         const spin = spinners.get(el);
         if (spin) {
           spin.input.onkeydown = spin.input.onfocus = spin.input.onblur = null;
@@ -537,6 +559,47 @@ function bridge(root, status, bundle) {
         if (logicalParent === documentWindow) projectDocumentWindow(documentWindow);
         break;
       }
+      case "richBegin":
+        if (!inlineOwners.has(el?.dataset.lb)) throw Error("Invalid inline text owner");
+        richPending.set(el, [document.createDocumentFragment()]);
+        break;
+      case "richOpen": {
+        const stack = richStack(el);
+        if (!inlineTags.has(text) || stack.length > 256 || ["br","wbr"].includes(stack.at(-1).localName))
+          throw Error("Invalid inline element");
+        const node = document.createElement(text);
+        stack.at(-1).append(node);
+        stack.push(node);
+        break;
+      }
+      case "richAttr": {
+        const stack = richStack(el), cut = text.indexOf("\n");
+        if (stack.length < 2 || cut < 1) throw Error("Invalid inline attribute");
+        richAttribute(stack.at(-1), text.slice(0,cut), text.slice(cut+1));
+        break;
+      }
+      case "richText": {
+        const parent = richStack(el).at(-1);
+        if (["br","wbr"].includes(parent.localName)) throw Error("Void inline element");
+        parent.append(document.createTextNode(text));
+        break;
+      }
+      case "richClose": {
+        const stack = richStack(el);
+        if (stack.length < 2) throw Error("Invalid inline close");
+        if (stack.at(-1).localName === "bdo" && !stack.at(-1).hasAttribute("dir")) throw Error("Bdo requires dir");
+        stack.pop();
+        break;
+      }
+      case "richCommit": {
+        const stack = richStack(el);
+        if (stack.length !== 1) throw Error("Incomplete inline text");
+        el.replaceChildren(stack[0]);
+        richPending.delete(el);
+        richMounted.add(el);
+        updateAutoText(el);
+        break;
+      }
       case "text":
         // Internal choice/stepper content comes from their own models, not
         // Element text. The passive separator does not render text.
@@ -550,7 +613,9 @@ function bridge(root, status, bundle) {
           } else if (text) {
             el.insertBefore(document.createTextNode(text), first);
           }
-        } else if (el.textContent !== text) el.textContent = text;
+        } else if (richMounted.has(el) || el.textContent !== text) el.textContent = text;
+        richMounted.delete(el);
+        richPending.delete(el);
         updateAutoText(el);
         break;
       case "classes": if (el.className !== text) el.className = text; break;

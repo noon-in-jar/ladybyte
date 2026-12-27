@@ -32,3 +32,21 @@ struct ScopedForm {
     </Panel>;
   }
 };
+
+struct RichInlineForm {
+  ladybyte::ui::declarative::State<std::string> word{"world"};
+  ladybyte::ui::declarative::State<bool> plain{false};
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+  ladybyte::ui::declarative::ElementRef<ladybyte::ui::P> paragraph;
+#endif
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    auto child = plain.get() ? <P id="rich_paragraph" key="rich">Plain replacement</P>
+        : <P id="rich_paragraph" key="rich">Hello <Strong>{word.get()} <Em>again</Em></Strong>!<Br/><Bdi dir="rtl">שלום</Bdi> <Mark>marked</Mark></P>;
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+    return Panel(std::move(child).ref(paragraph));
+#else
+    return Panel(std::move(child));
+#endif
+  }
+};

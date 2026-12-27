@@ -215,7 +215,7 @@ namespace ladybyte::text {
   }
 
   namespace {
-  TextLayout collectLayout(std::shared_ptr<PangoLayout> owner, float fontSize, bool preserveBox) {
+  TextLayout collectLayout(std::shared_ptr<PangoLayout> owner, bool preserveBox) {
     constexpr float scale = PANGO_SCALE;
     auto* layout = owner.get();
     // Constrained RTL paragraphs can have a nonzero logical origin.
@@ -243,12 +243,26 @@ namespace ladybyte::text {
       }
       PangoRectangle bounds;
       pango_layout_iter_get_run_extents(iter, nullptr, &bounds);
+      std::unique_ptr<PangoFontDescription, decltype(&pango_font_description_free)> runFont(
+        pango_font_describe_with_absolute_size(analysis.font), pango_font_description_free);
       GlyphRun output{std::make_shared<FontFace>(analysis.font),
-        fontSize,
+        pango_font_description_get_size(runFont.get()) / scale,
+
         {(bounds.x - logical.x) / scale,
           (pango_layout_iter_get_run_baseline(iter) - logical.y) / scale},
         {},
         bool(analysis.level & 1)};
+      output.logicalBounds = {(bounds.x - logical.x) / scale, (bounds.y - logical.y) / scale,
+        bounds.width / scale, bounds.height / scale};
+      for (auto* item = analysis.extra_attrs; item; item = item->next) {
+        auto* attr = static_cast<PangoAttribute*>(item->data);
+        switch (attr->klass->type) {
+          case PANGO_ATTR_UNDERLINE: output.underline = true; break;
+          case PANGO_ATTR_STRIKETHROUGH: output.strike = true; break;
+          case PANGO_ATTR_BACKGROUND: output.highlight = true; break;
+          default: break;
+        }
+      }
       for (int i = 0; i < run->glyphs->num_glyphs; ++i) {
         auto& glyph = run->glyphs->glyphs[i];
         auto g = glyph.geometry;
@@ -283,13 +297,25 @@ namespace ladybyte::text {
       && size.width == alignedWidth / float(PANGO_SCALE)) return *this;
     std::shared_ptr<PangoLayout> copy(pango_layout_copy(old), g_object_unref);
     pango_layout_set_width(copy.get(), alignedWidth);
-    const auto* font = pango_layout_get_font_description(copy.get());
-    return collectLayout(std::move(copy), pango_font_description_get_size(font) / float(PANGO_SCALE), true);
+    return collectLayout(std::move(copy), true);
   }
 
   TextLayout TextLayoutEngine::layout(std::string_view utf8,
-    const FontDescriptor& font,
-    float maxWidth) const {
+    const FontDescriptor& font, float maxWidth) const {
+    return layoutImpl(utf8, font, maxWidth, nullptr);
+  }
+
+  TextLayout TextLayoutEngine::layout(const core::RichText& rich,
+    const FontDescriptor& font, float maxWidth) const {
+    const auto runs = rich.runs();
+    std::string plain;
+    for (const auto& run : runs) plain += run.text;
+    return layoutImpl(plain, font, maxWidth, &runs);
+  }
+
+  TextLayout TextLayoutEngine::layoutImpl(std::string_view utf8,
+    const FontDescriptor& font, float maxWidth,
+    const std::vector<core::RichText::Run>* runs) const {
     constexpr float scale = PANGO_SCALE;
     constexpr double maxLogicalSize = double(INT_MAX) / scale;
     if (utf8.size() > INT_MAX
@@ -323,10 +349,36 @@ namespace ladybyte::text {
     }
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, utf8.empty() ? "" : utf8.data(), static_cast<int>(utf8.size()));
+    if (runs) {
+      std::unique_ptr<PangoAttrList, decltype(&pango_attr_list_unref)> attrs(pango_attr_list_new(), pango_attr_list_unref);
+      unsigned offset = 0;
+      for (const auto& run : *runs) {
+        const auto end = offset + static_cast<unsigned>(run.text.size());
+        auto add = [&](PangoAttribute* attr) {
+          attr->start_index = offset; attr->end_index = end;
+          pango_attr_list_insert(attrs.get(), attr);
+        };
+        if (run.style.bold) add(pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+        if (run.style.italic) add(pango_attr_style_new(PANGO_STYLE_ITALIC));
+        if (run.style.underline) add(pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
+        if (run.style.strike) add(pango_attr_strikethrough_new(TRUE));
+        if (run.style.highlight) add(pango_attr_background_new(65535, 65535, 0));
+        if (run.style.monospace) add(pango_attr_family_new("Monospace"));
+        if (run.style.scale != 1) add(pango_attr_scale_new(run.style.scale));
+        if (run.style.rise != 0) {
+          const double rise = double(run.style.rise) * font.size * scale;
+          if (rise < INT_MIN || rise > INT_MAX)
+            throw std::invalid_argument("Inline baseline adjustment exceeds layout limits");
+          add(pango_attr_rise_new(static_cast<int>(rise)));
+        }
+        offset = end;
+      }
+      pango_layout_set_attributes(layout, attrs.get());
+    }
     if (maxWidth >= 0) {
       pango_layout_set_width(layout, static_cast<int>(maxWidth * scale));
       pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
     }
-    return collectLayout(std::shared_ptr<PangoLayout>(std::move(layoutOwner)), font.size, false);
+    return collectLayout(std::shared_ptr<PangoLayout>(std::move(layoutOwner)), false);
   }
 }  // namespace ladybyte::text

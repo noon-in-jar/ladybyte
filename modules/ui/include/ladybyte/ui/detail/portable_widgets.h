@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/imperative_contract.h>
+#include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/range_model.h>
 #include <ladybyte/ui/image_model.h>
@@ -34,6 +35,8 @@ namespace ladybyte::ui {
       ~Element() override;
       void setId(std::string) override;
       void setText(std::string) override;
+      void setRichText(core::RichText);
+      const auto& richText() const { return richText_; }
       void setClasses(std::vector<std::string>) override;
       void setBox(Box) override;
       void setDirection(std::optional<Direction>) override;
@@ -57,6 +60,7 @@ namespace ladybyte::ui {
 
     private:
       std::string css_;
+      std::optional<core::RichText> richText_;
   };
 
   class Panel : public Element, public detail::ChildOwner<Panel, Element> {
