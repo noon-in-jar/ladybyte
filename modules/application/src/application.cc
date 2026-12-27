@@ -5,6 +5,13 @@
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_thread.h>
 #include <SDL3/SDL_init.h>
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#include <jni.h>
+#include <unistd.h>
+#include <cerrno>
+#include <map>
+#endif
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -77,6 +84,50 @@ namespace ladybyte::application {
       auto* release=req.release();
       if (!SDL_RunOnMainThread(deliverDialog,release,false)) delete release;
     }
+
+#ifdef __ANDROID__
+    struct AndroidGrant {
+      int descriptor=-1;
+      ~AndroidGrant(){if(descriptor>=0)::close(descriptor);}
+    };
+    std::mutex androidFileMutex;
+    std::map<int,ui::FileSelectionCompletion> androidFileRequests;
+    int androidFileSerial{};
+    void deliverAndroid(int request,ui::FileSelectionResult result){
+      auto payload=std::make_unique<DialogRequest>();
+      {
+        std::lock_guard lock(androidFileMutex);
+        auto callback=androidFileRequests.extract(request);
+        if(callback.empty())return;
+        payload->callback=std::move(callback.mapped());
+      }
+      payload->result=std::move(result);
+      auto* raw=payload.release();
+      if(!SDL_RunOnMainThread(deliverDialog,raw,false))delete raw;
+    }
+    void androidChoose(ui::FileSelectionOptions options,ui::FileSelectionCompletion completion){
+      auto* env=static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+      if(!env){completion(std::unexpected("Android JNI unavailable"));return;}
+      auto activity=static_cast<jobject>(SDL_GetAndroidActivity());
+      if(!activity){completion(std::unexpected("Android Activity unavailable"));return;}
+      int request;
+      {
+        std::lock_guard lock(androidFileMutex);
+        if(androidFileSerial==INT_MAX){env->DeleteLocalRef(activity);completion(std::unexpected("Picker handles exhausted"));return;}
+        request=++androidFileSerial;
+        androidFileRequests.emplace(request,std::move(completion));
+      }
+      jclass cls=env->GetObjectClass(activity);
+      auto method=env->GetMethodID(cls,"chooseLadybyteFiles","(ILjava/lang/String;Z)V");
+      auto filter=env->NewStringUTF(options.accept.c_str());
+      if(method&&filter&&!env->ExceptionCheck())env->CallVoidMethod(activity,method,request,filter,jboolean(options.multiple));
+      bool failed=!method||!filter||env->ExceptionCheck();
+      if(env->ExceptionCheck())env->ExceptionClear();
+      if(filter)env->DeleteLocalRef(filter);
+      env->DeleteLocalRef(cls);env->DeleteLocalRef(activity);
+      if(failed)deliverAndroid(request,std::unexpected("Android document picker integration unavailable"));
+    }
+#endif
   }
 
   GamepadNavigation::GamepadNavigation()
@@ -165,9 +216,7 @@ namespace ladybyte::application {
     ui_.chooseFiles=[id=id_, alive=lifetime()](ui::FileSelectionOptions options,ui::FileSelectionCompletion completion){
       if(alive.expired())return;
 #ifdef __ANDROID__
-      // Android document providers return opaque content:// grants. Do not treat
-      // those as filesystem paths or request broader storage permissions.
-      completion(std::unexpected("Android document picker integration is unavailable"));
+      androidChoose(std::move(options),std::move(completion));
 #else
       auto* window=SDL_GetWindowFromID(static_cast<SDL_WindowID>(id.value));
       if(!window){completion(std::unexpected("Window is no longer available"));return;}
@@ -634,3 +683,64 @@ namespace ladybyte::application {
     return {};
   }
 }  // namespace ladybyte::application
+
+#ifdef __ANDROID__
+extern "C" JNIEXPORT void JNICALL Java_org_ladybyte_LadybyteActivity_selectedFiles(
+  JNIEnv* env,jclass,jint request,jint status,jobjectArray names,jobjectArray types,jlongArray sizes,jintArray fds) {
+  using namespace ladybyte;
+  using namespace ladybyte::application;
+  if(status!=1){deliverAndroid(request,status==0?ui::FileSelectionResult(std::optional<ui::SelectedFiles>{}):
+    ui::FileSelectionResult(std::unexpected("Android document picker failed")));return;}
+  if(!fds){deliverAndroid(request,std::unexpected("Missing file descriptors"));return;}
+  const jsize count=env->GetArrayLength(fds);
+  auto* descriptors=env->GetIntArrayElements(fds,nullptr);
+  if(!descriptors){deliverAndroid(request,std::unexpected("Cannot accept file descriptors"));return;}
+  std::vector<std::shared_ptr<AndroidGrant>> grants;
+  try {
+    grants.reserve(count);
+    for(jsize i=0;i<count;++i){
+      auto grant=std::make_shared<AndroidGrant>();
+      grant->descriptor=descriptors[i];
+      descriptors[i]=-1;grants.push_back(std::move(grant));
+    }
+  } catch(...) {
+    for(jsize i=0;i<count;++i)if(descriptors[i]>=0)::close(descriptors[i]);
+    env->ReleaseIntArrayElements(fds,descriptors,JNI_ABORT);
+    deliverAndroid(request,std::unexpected("Unable to acquire file grants"));return;
+  }
+  env->ReleaseIntArrayElements(fds,descriptors,JNI_ABORT);
+  try {
+    if(!names||!types||!sizes||env->GetArrayLength(names)!=count||
+       env->GetArrayLength(types)!=count||env->GetArrayLength(sizes)!=count)
+      throw std::invalid_argument("Invalid document metadata");
+    ui::SelectedFiles files;
+    auto readField=[&](jobjectArray field,jsize i){
+      auto item=static_cast<jbyteArray>(env->GetObjectArrayElement(field,i));
+      if(!item)throw std::invalid_argument("Missing document metadata");
+      std::string text(env->GetArrayLength(item),'\0');
+      env->GetByteArrayRegion(item,0,text.size(),reinterpret_cast<jbyte*>(text.data()));
+      env->DeleteLocalRef(item);
+      if(env->ExceptionCheck())throw std::runtime_error("JNI document metadata failed");
+      return text;
+    };
+    for(jsize i=0;i<count;++i){
+      jlong size;env->GetLongArrayRegion(sizes,i,1,&size);
+      auto grant=grants[i];
+      files.emplace_back(ui::SelectedFile::Metadata{readField(names,i),readField(types,i),
+          size<0?std::nullopt:std::optional<std::uint64_t>(size)},
+        [grant](std::uint64_t offset,std::size_t count,ui::SelectedFile::Completion done){
+          if(offset>std::uint64_t(INT64_MAX)){done(std::unexpected("Invalid document offset"));return;}
+          ui::SelectedFile::Bytes bytes(count);
+          ssize_t n;
+          do { n=pread64(grant->descriptor,bytes.data(),count,static_cast<off64_t>(offset)); } while(n<0&&errno==EINTR);
+          if(n<0){done(std::unexpected("Document provider does not support this read"));return;}
+          bytes.resize(n);done(std::move(bytes));
+        });
+    }
+    deliverAndroid(request,std::optional<ui::SelectedFiles>(std::move(files)));
+  } catch(...) {
+    if(env->ExceptionCheck())env->ExceptionClear();
+    deliverAndroid(request,std::unexpected("Unable to acquire Android document grant"));
+  }
+}
+#endif

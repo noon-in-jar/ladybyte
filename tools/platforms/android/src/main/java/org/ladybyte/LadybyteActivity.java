@@ -1,6 +1,15 @@
 package org.ladybyte;
 
 import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.ParcelFileDescriptor;
+import android.provider.OpenableColumns;
+import android.webkit.MimeTypeMap;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.nio.charset.StandardCharsets;
 import android.graphics.Insets;
 import android.os.Build;
 import android.view.DisplayCutout;
@@ -13,6 +22,120 @@ import org.libsdl.app.SDLSurface;
 /** SDL 3.2 reports safe areas on API 30+. Extend its surface for API 28/29
  * without patching the SDL checkout, changing the JNI ABI, or replacing its host. */
 public class LadybyteActivity extends SDLActivity {
+    private static final int FILE_REQUEST = 0x4c46;
+    private int pendingFiles = 0;
+    private static native void selectedFiles(int request, int status, byte[][] names,
+                                             byte[][] types, long[] sizes, int[] descriptors);
+
+    /** Called from the SDL thread. Android owns the chooser, not the C++ widget. */
+    public void chooseLadybyteFiles(int request, String accept, boolean multiple) {
+        runOnUiThread(() -> {
+            if (pendingFiles != 0 || isFinishing()) {
+                selectedFiles(request, -1, null, null, null, null);
+                return;
+            }
+            pendingFiles = request;
+            try {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, multiple);
+                LinkedHashSet<String> mime = new LinkedHashSet<>();
+                boolean broad = false;
+                for (String token : accept.split(",")) {
+                    token = token.trim();
+                    if (token.isEmpty()) continue;
+                    String type = token.startsWith(".")
+                        ? MimeTypeMap.getSingleton().getMimeTypeFromExtension(token.substring(1).toLowerCase(java.util.Locale.ROOT))
+                        : token.contains("/") ? token : null;
+                    if (type == null) { broad = true; break; }
+                    mime.add(type);
+                }
+                if (!broad && mime.size() == 1) intent.setType(mime.iterator().next());
+                else {
+                    intent.setType("*/*");
+                    if (!broad && !mime.isEmpty()) intent.putExtra(Intent.EXTRA_MIME_TYPES, mime.toArray(new String[0]));
+                }
+                startActivityForResult(intent, FILE_REQUEST);
+            } catch (RuntimeException error) {
+                pendingFiles = 0;
+                selectedFiles(request, -1, null, null, null, null);
+            }
+        });
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != FILE_REQUEST || pendingFiles == 0) return;
+        int request = pendingFiles;
+        pendingFiles = 0;
+        if (resultCode != RESULT_OK || data == null) {
+            selectedFiles(request, 0, null, null, null, null);
+            return;
+        }
+        ArrayList<Uri> uris = new ArrayList<>();
+        if (data.getClipData() != null)
+            for (int i = 0; i < data.getClipData().getItemCount(); ++i)
+                uris.add(data.getClipData().getItemAt(i).getUri());
+        else if (data.getData() != null) uris.add(data.getData());
+        if (uris.isEmpty()) {
+            selectedFiles(request, 0, null, null, null, null);
+            return;
+        }
+        byte[][] names = new byte[uris.size()][], types = new byte[uris.size()][];
+        long[] sizes = new long[uris.size()];
+        int[] fds = new int[uris.size()];
+        java.util.Arrays.fill(fds,-1);
+        boolean transferred = false;
+        try {
+            for (int i = 0; i < uris.size(); ++i) {
+                Uri uri = uris.get(i);
+                if (uri == null || !"content".equals(uri.getScheme()))
+                    throw new java.io.IOException("Not a provider document");
+                String name = null;
+                long size = -1;
+                try (Cursor metadata = getContentResolver().query(uri,
+                        new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE},
+                        null, null, null)) {
+                    if (metadata != null && metadata.moveToFirst()) {
+                        int nameCol = metadata.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                        int sizeCol = metadata.getColumnIndex(OpenableColumns.SIZE);
+                        if (nameCol >= 0) name = metadata.getString(nameCol);
+                        if (sizeCol >= 0 && !metadata.isNull(sizeCol)) size = metadata.getLong(sizeCol);
+                    }
+                }
+                if (name == null || name.isEmpty()) throw new java.io.IOException("Missing document name");
+                String type = getContentResolver().getType(uri);
+                names[i] = name.getBytes(StandardCharsets.UTF_8);
+                types[i] = (type == null ? "" : type).getBytes(StandardCharsets.UTF_8);
+                try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri,"r")) {
+                    if (file == null) throw new java.io.IOException("Cannot open selected document");
+                    if (size < 0) size = file.getStatSize();
+                    sizes[i] = size;
+                    fds[i] = file.detachFd();
+                }
+            }
+            // Native code owns every descriptor once this call enters JNI.
+            selectedFiles(request, 1, names, types, sizes, fds);
+            transferred = true;
+        } catch (Exception error) {
+            selectedFiles(request, -1, null, null, null, null);
+        } finally {
+            if (!transferred)
+                for (int fd : fds) if (fd >= 0)
+                    try { ParcelFileDescriptor.adoptFd(fd).close(); } catch (java.io.IOException ignored) {}
+        }
+    }
+
+    @Override protected void onDestroy() {
+        if (pendingFiles != 0) {
+            int request = pendingFiles;
+            pendingFiles = 0;
+            selectedFiles(request,-1,null,null,null,null);
+        }
+        super.onDestroy();
+    }
+
     @Override
     protected SDLSurface createSDLSurface(Context context) {
         return new SafeSurface(context);
