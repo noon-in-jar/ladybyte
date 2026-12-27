@@ -60,7 +60,28 @@ try {
         expect(dialog.contains(document.activeElement),"modal focus");
         document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
         expect(!dialog.open&&events[2][2]===2,"modal Escape");
-        document.getElementById("result").textContent="OVERLAY_DOM_PASSED";
+        make(106,73,100,3);make(107,74,106,0);make(108,76,106,1);
+        adapter.apply(108,"overlayOptions",opts(4,0,0,1,1,0),0);
+        adapter.apply(108,"visible","",1);
+        const nested=root.querySelector("details [data-lb=Popup]");
+        queueMicrotask(()=>{
+          expect(!nested.matches(":popover-open"),"closed disclosure blocks top-layer descendants");
+          adapter.apply(106,"disclosureOpen","",1);
+          queueMicrotask(()=>{
+            expect(nested.matches(":popover-open"),"open disclosure permits presentation");
+            adapter.apply(106,"disclosureOpen","",0);
+            queueMicrotask(()=>{
+              expect(!nested.matches(":popover-open"),"disclosure collapse hides presented overlay");
+              // The C++ retained model dismisses the popup with ParentClosed.
+              adapter.apply(108,"visible","",0);
+              adapter.apply(106,"disclosureOpen","",1);
+              queueMicrotask(()=>{
+                expect(!nested.matches(":popover-open"),"dismissed popup never resurrects on reopening");
+                document.getElementById("result").textContent="OVERLAY_DOM_PASSED";
+              });
+            });
+          });
+        });
       });
     });
   });
