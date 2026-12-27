@@ -1210,8 +1210,10 @@ namespace ladybyte::ui::declarative {
   inline auto Fieldset(auto&&... children) {
     return Element<ui::Fieldset>(semanticChild(std::forward<decltype(children)>(children))...);
   }
-  inline auto Legend(std::string_view text = {}) { return Element<ui::Legend>().text(text); }
-  inline auto Output(std::string_view text = {}) { return Element<ui::Output>().text(text); }
+  inline auto Legend() { return Element<ui::Legend>(); }
+  inline auto Legend(std::string_view text) { return Legend().text(text); }
+  inline auto Output() { return Element<ui::Output>(); }
+  inline auto Output(std::string_view text) { return Output().text(text); }
   inline auto Meter() { return Element<ui::Meter>(); }
 
   inline auto Div(auto&&... children) {
