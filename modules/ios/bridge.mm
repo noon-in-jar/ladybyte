@@ -5,6 +5,7 @@
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_picker.h"
+#include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
 #include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
@@ -61,6 +62,18 @@
 - (void)escape:(id)sender { (void)sender;if(self.escapeAction)self.escapeAction(); }
 @end
 
+@interface LBFilePickerDelegate : NSObject<UIDocumentPickerDelegate>
+@property(nonatomic,copy) void (^completion)(NSArray<NSURL*>*);
+@end
+@implementation LBFilePickerDelegate
+- (void)documentPicker:(UIDocumentPickerViewController*)controller didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls {
+  (void)controller; auto callback=self.completion; if(callback)callback(urls);
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)controller {
+  (void)controller; auto callback=self.completion; if(callback)callback(nil);
+}
+@end
+
 namespace ladybyte::ui::portable_detail {
   namespace {
     struct View {
@@ -81,6 +94,9 @@ namespace ladybyte::ui::portable_detail {
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
         Type type;
+        FileSelectionOptions fileOptions;
+        FileSelectionResult fileResult=std::optional<SelectedFiles>{};
+        std::uint64_t fileGeneration{};
         core::RichTextReceiver richReceiver;
         std::optional<core::RichText> rich;
         int parent{}, styleHandle{};
@@ -111,6 +127,7 @@ namespace ladybyte::ui::portable_detail {
     std::map<int, std::unique_ptr<View>> views;
     std::unique_ptr<ios_detail::StyleTree> styles;
     int serial = 0;
+    LBFilePickerDelegate* activeFilePicker=nil;
     unsigned long long overlaySerial=0;
     bool overlayQueued=false;
     void queueOverlayLayout();
@@ -772,12 +789,12 @@ namespace ladybyte::ui::portable_detail {
       if (type == Type::Br) label.isAccessibilityElement = NO;
       label.adjustsFontForContentSizeCategory = YES;
       v->content = label;
-    } else if (type == Type::Button || type==Type::Summary || isToggleButton(type)) {
+    } else if (type == Type::Button || type == Type::FileInput || type==Type::Summary || isToggleButton(type)) {
       UIButton* button = [UIButton buttonWithType:UIButtonTypeSystem];
-      UIButtonConfiguration* configuration = type == Type::Button
+      UIButtonConfiguration* configuration = type == Type::Button || type == Type::FileInput
         ? [UIButtonConfiguration filledButtonConfiguration]
         : [UIButtonConfiguration plainButtonConfiguration];
-      if (type == Type::Button) {
+      if (type == Type::Button || type == Type::FileInput) {
         // Use independent semantic colors rather than deriving the fill
         // from the title color. Both adapt to UIKit appearance changes.
         configuration.baseBackgroundColor = UIColor.secondarySystemFillColor;
@@ -957,6 +974,12 @@ namespace ladybyte::ui::portable_detail {
     if (!v.dropdown) throw std::logic_error("Expected a UIKit dropdown");
     return v.dropdown.isOpen;
   }
+  FileSelectionResult takeFiles(int id) {
+    mainThread();
+    auto& v=record(id);
+    return std::exchange(v.fileResult,std::optional<SelectedFiles>{});
+  }
+
   std::string readText(int id) {
     mainThread();
     auto& v = record(id);
@@ -1030,6 +1053,33 @@ namespace ladybyte::ui::portable_detail {
       throw std::logic_error("Unknown UIKit root operation");
     }
     auto& v = record(id);
+    if(v.type==Type::FileInput){
+      if(op=="fileAccept"){v.fileOptions.accept=data;return;}
+      if(op=="fileMultiple"){v.fileOptions.multiple=number!=0;return;}
+      if(op=="fileClear"){++v.fileGeneration;v.fileResult=std::optional<SelectedFiles>{};return;}
+      if(op=="fileChoose"){
+        auto failed=[&]{v.fileResult=std::unexpected("Document picker is unavailable");handleEvent(id,19,0);};
+        UIViewController* presenter=host.window.rootViewController;
+        while(presenter.presentedViewController)presenter=presenter.presentedViewController;
+        if(!presenter||activeFilePicker){failed();return;}
+        const auto generation=++v.fileGeneration;
+        UIDocumentPickerViewController* picker=[[UIDocumentPickerViewController alloc]
+          initForOpeningContentTypes:fileContentTypes(v.fileOptions.accept) asCopy:NO];
+        picker.allowsMultipleSelection=v.fileOptions.multiple;
+        LBFilePickerDelegate* delegate=[[LBFilePickerDelegate alloc] init];
+        delegate.completion=^(NSArray<NSURL*>* urls){
+          activeFilePicker=nil;
+          auto found=views.find(id);
+          if(found==views.end()||found->second->fileGeneration!=generation)return;
+          found->second->fileResult=urls?acquireFileURLs(urls):FileSelectionResult(std::optional<SelectedFiles>{});
+          handleEvent(id,19,0);declarative::update();
+        };
+        activeFilePicker=delegate;
+        picker.delegate=delegate;
+        [presenter presentViewController:picker animated:YES completion:nil];
+        return;
+      }
+    }
     if (op == "place") {
       if (!std::isfinite(number) || number < 0 || std::trunc(number) != number)
         throw std::invalid_argument("Invalid UIKit placement index");
@@ -1086,7 +1136,7 @@ namespace ladybyte::ui::portable_detail {
         v.switchLabel.text = stringValue(data);
         v.switchLabel.hidden = data.empty();
         updateAccessibility(v);
-      } else if (v.type == Type::Button || v.type==Type::Summary || isToggleButton(v.type)) {
+      } else if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || isToggleButton(v.type)) {
         UIButton* button = (UIButton*)v.control;
         UIButtonConfiguration* configuration = button.configuration;
         configuration.title = stringValue(data);

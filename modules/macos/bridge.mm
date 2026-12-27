@@ -1,5 +1,6 @@
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_picker.h"
+#include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
 #include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
@@ -135,6 +136,9 @@ namespace ladybyte::ui::portable_detail {
 
     struct View {
         Type type;
+        FileSelectionOptions fileOptions;
+        FileSelectionResult fileResult=std::optional<SelectedFiles>{};
+        std::uint64_t fileGeneration{};
         NSView* container;
         NSView* surface;
         NSView* content;
@@ -491,7 +495,7 @@ namespace ladybyte::ui::portable_detail {
             styles->richResolver(id, richFontBase(v.caption.font)), styles->richInitial(id));
         }
       }
-      if (v.type == Type::Button || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
+      if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
         NSButton* button = (NSButton*)v.control;
         NSFont* font = styledFont(v.defaultFont, s);
         button.font = font;
@@ -499,7 +503,7 @@ namespace ladybyte::ui::portable_detail {
           button.contentTintColor = s.themeIndicator ? color(*s.themeIndicator) : v.defaultTint;
         // Replacing a push-button bezel is opt-in. The check/radio glyphs
         // remain native even when their enclosing surface has a CSS color.
-        if (v.type == Type::Button) {
+        if (v.type == Type::Button || v.type == Type::FileInput) {
           button.bordered =
             v.defaultBordered && !(paint.suppressNative || customFrame || customRadius);
           button.bezelStyle = v.defaultBezel;
@@ -1119,7 +1123,7 @@ namespace ladybyte::ui::portable_detail {
       v->content = v->caption;
       v->defaultFont = v->caption.font;
       v->defaultText = v->caption.textColor;
-    } else if (type == Type::Button || type==Type::Summary || type == Type::CheckBox || type == Type::RadioButton) {
+    } else if (type == Type::Button || type == Type::FileInput || type==Type::Summary || type == Type::CheckBox || type == Type::RadioButton) {
       // Leave system bezel/material defaults alone, allowing the linked
       // macOS SDK and current system appearance to choose native styling.
       NSButton* button = type == Type::CheckBox
@@ -1304,6 +1308,12 @@ namespace ladybyte::ui::portable_detail {
     return record(id).dropdown.open;
   }
 
+  FileSelectionResult takeFiles(int id) {
+    mainThread();
+    auto& v=record(id);
+    return std::exchange(v.fileResult,std::optional<SelectedFiles>{});
+  }
+
   std::string readText(int id) {
     mainThread();
     auto* editor = record(id).editor;
@@ -1393,6 +1403,28 @@ namespace ladybyte::ui::portable_detail {
       return;
     }
     auto& v = record(id);
+    if(v.type==Type::FileInput){
+      if(op=="fileAccept"){v.fileOptions.accept=data;return;}
+      if(op=="fileMultiple"){v.fileOptions.multiple=number!=0;return;}
+      if(op=="fileClear"){++v.fileGeneration;v.fileResult=std::optional<SelectedFiles>{};return;}
+      if(op=="fileChoose"){
+        if(!host.window){
+          v.fileResult=std::unexpected("Open panel is unavailable");handleEvent(id,19,0);return;
+        }
+        const auto generation=++v.fileGeneration;
+        NSOpenPanel* picker=[NSOpenPanel openPanel];
+        picker.canChooseFiles=YES;picker.canChooseDirectories=NO;
+        picker.allowsMultipleSelection=v.fileOptions.multiple;
+        picker.allowedContentTypes=fileContentTypes(v.fileOptions.accept);
+        [picker beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response){
+          auto found=views.find(id);
+          if(found==views.end()||found->second->fileGeneration!=generation)return;
+          found->second->fileResult=response==NSModalResponseOK?acquireFileURLs(picker.URLs):FileSelectionResult(std::optional<SelectedFiles>{});
+          handleEvent(id,19,0);declarative::update();queueLayout();
+        }];
+        return;
+      }
+    }
     if (op == "place") {
       if (!std::isfinite(number) || number < 0 || std::trunc(number) != number) {
         throw std::invalid_argument("Invalid AppKit placement");

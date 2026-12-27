@@ -4,6 +4,7 @@
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_thread.h>
+#include <SDL3/SDL_init.h>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
