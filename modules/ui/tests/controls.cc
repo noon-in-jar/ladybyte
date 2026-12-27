@@ -1359,3 +1359,23 @@ TEST_CASE("Datalist overlay allows free entry and uses text validation for sugge
   CHECK_FALSE(field.suggestionsOpen());
   CHECK_THROWS_AS(field.setSuggestions(Datalist({Option("bad").value("bad\nvalue")})), std::invalid_argument);
 }
+
+TEST_CASE("Declarative choices preserve retained indices when switching plain and structured sources") {
+  namespace d = ui::declarative;
+  Context context;
+  d::ElementRef<Select> field;
+  d::setContent(context, d::Select().items({"One", "Two"}).selectedIndex(1).ref(field));
+  REQUIRE(field.get());
+  auto* retained = field.get();
+  CHECK(retained->selectedValue() == "Two");
+  d::setContent(context, d::Select(d::Option("One"), d::Optgroup(d::Option("Deux").value("two")).label("Group")).selectedIndex(1).ref(field));
+  REQUIRE(field.get() == retained);
+  CHECK(field.get()->selectedValue() == "two");
+  d::setContent(context, d::Select().items({"One", "Second"}).selectedIndex(1).ref(field));
+  REQUIRE(field.get() == retained);
+  CHECK(field.get()->selectedValue() == "Second");
+  d::ElementRef<TextInput> input;
+  d::setContent(context, d::TextInput(d::Datalist(d::Option("One"))).ref(input));
+  REQUIRE(input.get());
+  CHECK(input.get()->suggestions().options.size() == 1);
+}

@@ -33,6 +33,8 @@ namespace ladybyte::ui::detail {
   }
 
   inline void validateDatalist(const Datalist& list) {
+    if (list.options.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+      throw std::length_error("Too many datalist entries");
     for (const auto& entry : list.options) {
       if (!validSelectionLabel(entry.text) || !validSelectionLabel(entry.submittedValue())
           || entry.submittedValue().find_first_of("\r\n") != std::string::npos)

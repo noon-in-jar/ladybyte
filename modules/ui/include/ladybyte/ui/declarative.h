@@ -556,7 +556,10 @@ namespace ladybyte::ui::declarative {
       Builder&& items(std::vector<std::string> labels) &&
         requires std::derived_from<T, ui::ComboBox>
       {
-        return configureFirst<&ui::detail::SelectionModel::setItems>(std::move(labels), std::vector<std::string>{});
+        Choices entries;
+        entries.reserve(labels.size());
+        for (auto& label : labels) entries.emplace_back(ui::Option(std::move(label)));
+        return configureFirst<&ui::detail::SelectionModel::setOptions>(std::move(entries), Choices{});
       }
 
       /// Install structured option and group values before selecting an index.

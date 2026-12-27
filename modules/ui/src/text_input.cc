@@ -85,7 +85,7 @@ namespace ladybyte::ui {
       return true;
     }
     const auto popup = suggestionsPopup_.bounds();
-    if (popup.contains(e.position)) {
+    if ((e.action == Action::Down || e.action == Action::Up || e.action == Action::Move) && popup.contains(e.position)) {
       auto index = suggestionViewport_.at(suggestionViewport_.offset() + e.position.y - popup.y);
       if (index < suggestions_.options.size() && !suggestions_.options[index].inactive) {
         if (e.action == Action::Up) chooseSuggestion(static_cast<int>(index));
