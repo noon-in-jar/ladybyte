@@ -1,5 +1,7 @@
 # Document metadata
 
+API reference: [Head](api:ui::document::Head) and [Context](api:ui::Context).
+
 The HTML reference is [MDN document metadata](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements#document_metadata). Document metadata is not a layout widget. Every Ladybyte Context has a
 nonvisual `document::Head`, independent of the visible element tree.
 Configure it with `setHead` before mounting the root. The metadata
@@ -93,6 +95,6 @@ rejects concurrent ownership of the same document head by different app
 instances.
 
 This is the initial static metadata slice; dynamic post-mount updates,
-independent authored Html/Body nodes, search-engine pre-rendered metadata,
+search-engine pre-rendered metadata,
 additional Link relationships, and full native icon parity are separate
 work.

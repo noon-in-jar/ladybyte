@@ -10,7 +10,8 @@ INPUT += ../modules/i18n/include ../modules/l10n/include
 INPUT += ../modules/application/src/application.cc ../modules/core/src/events \
          ../modules/platform/src/context_manager.cc ../modules/ui/src/element.cc ../modules/ui/src/panel.cc ../modules/ui/src/context.cc ../modules/text/src/text.cc
 FILE_PATTERNS = *.h *.cc
-EXCLUDE_PATTERNS = *event_connection_state.h
+# Render the canonical shared API once; alternate backend declarations are documented in the manual.
+EXCLUDE_PATTERNS = *event_connection_state.h *detail/portable_widgets.h *detail/portable_declarative.h
 EXTRACT_ALL = YES
 ENABLE_PREPROCESSING = YES
 MACRO_EXPANSION = YES

@@ -1,5 +1,7 @@
 # Semantic elements and HTML/CSS parity
 
+API reference: [Element](api:ui::Element), [Panel](api:ui::Panel), and [declarative descriptions](api:ui::declarative::Description).
+
 Ladybyte has one UI tree for C++ and LBX, projected into native SDL
 (Windows, macOS, Linux, Android), AppKit (macOS), UIKit (iOS), or real
 browser elements. It does not embed an HTML renderer in native windows.
@@ -19,8 +21,7 @@ browser infrastructure. Browser `:root` selects `document.documentElement`.
 The actual Ladybyte tree mounts into the host `#app` container below it.
 The host reserves safe-area insets separately from authored content.
 
-This first slice does not expose a separately authored Body/Html widget
-or claim independent body-box parity on the native backends.
+The logical Window and Body elements are described below; they do not create an additional operating-system window.
 
 ```css
 html { color: #202734; }

@@ -1,5 +1,7 @@
 # File access
 
+API reference: [File](api:platform::files::File).
+
 `ladybyte::platform::files::File` from `<ladybyte/platform.h>` wraps a native
 path with an explicit read/write policy. Use `File::directory()` for standard
 locations and `child()` for a relative path below one of those locations.
