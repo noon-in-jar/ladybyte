@@ -1,4 +1,4 @@
-add_executable(ladybyte-platform-tests clipboard.cc context_manager.cc file_locations.cc window.cc)
+add_executable(ladybyte-platform-tests clipboard.cc context_manager.cc file.cc window.cc)
 target_link_libraries(ladybyte-platform-tests
     PRIVATE
     ladybyte::platform

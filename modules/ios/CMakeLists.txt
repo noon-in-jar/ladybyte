@@ -5,6 +5,16 @@ if(NOT IOS)
 endif()
 set(modules "${CMAKE_CURRENT_SOURCE_DIR}/..")
 include(GenerateExportHeader)
+add_library(ios-files STATIC "${modules}/platform/src/backends/sdl3/file.cc" file_ios.mm)
+target_compile_features(ios-files PUBLIC cxx_std_23)
+set_target_properties(ios-files PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
+target_compile_options(ios-files PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+target_include_directories(ios-files PUBLIC "${modules}/platform/include" "${CMAKE_CURRENT_BINARY_DIR}"
+    "${modules}/core/include" PRIVATE "${modules}/platform/src/backends/sdl3")
+target_compile_definitions(ios-files PUBLIC LB_PLATFORM_STATIC)
+generate_export_header(ios-files EXPORT_MACRO_NAME LB_PLATFORM_API STATIC_DEFINE LB_PLATFORM_STATIC
+    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/platform/export.h")
+target_link_libraries(ios-files PUBLIC "-framework Foundation")
 add_library(ios-events STATIC
     "${modules}/core/src/events/event.cc"
     "${modules}/core/src/events/event_bus.cc"
@@ -41,6 +51,6 @@ set_target_properties(${app} PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23
     XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
 target_compile_definitions(${app} PRIVATE LB_PROJECT=project_${namespace})
 target_compile_options(${app} PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-target_link_libraries(${app} PRIVATE ladybyte::ui)
+target_link_libraries(${app} PRIVATE ladybyte::ui ios-files)
 include("${modules}/ui/portable/AppleSources.cmake")
 ladybyte_apple_ui_sources(${app})

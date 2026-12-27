@@ -29,11 +29,14 @@ int main(int argc, char** argv) try {
   auto bundle = resources::embeddedResources();
   auto directory = assets::applicationResourceDirectory(bundle);
   bool loose = project::loose && bundle.useLooseFiles(directory);
-  auto pref = platform::preferencesDirectory("Ladybyte", project::name);
-  if (!pref) {
-    throw std::runtime_error(pref.error().message);
+  auto cache = platform::files::cacheDirectory(project::id);
+  if (!cache) {
+    throw std::runtime_error(cache.error().message);
   }
-  manager.extractionRoot("cache://", *pref / "cache");
+  if (auto result = cache->createDirectories(); !result) {
+    throw std::runtime_error(result.error().message);
+  }
+  manager.extractionRoot("cache://", cache->path());
   manager.initialize(std::move(bundle), directory);
   auto window = app.createWindow();
   if (!window) {
