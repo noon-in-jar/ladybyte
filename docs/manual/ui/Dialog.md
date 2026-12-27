@@ -26,3 +26,10 @@ optional empty. The next opening clears the previous result.
   <Label>Inspector</Label>
 </Dialog>
 ```
+
+The same Dialog API is available on portable backends. Web projects a real
+`dialog` element, using `showModal()` for modal focus and background input
+blocking, and `show()` for nonmodal presentation. Native Apple uses host
+overlay views; native keyboard/focus behavior is bounded by the platform
+adapter rather than a full SDL focus-scope port. `finish(int)` and
+`result()` remain C++ state, with dismissal reasons shared with Popup.

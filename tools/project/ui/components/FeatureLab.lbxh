@@ -250,11 +250,21 @@ namespace @NAMESPACE@ {
       </Section>;
     }
 
+    probe::State<bool> dialogOpen{false}, popoverOpen{false};
+    probe::ElementRef<u::Button> overlayAnchor;
     auto styles() {
       using namespace probe;
       auto order = reverse.get() ? std::array{2,1} : std::array{1,2};
       return <Section class="lab-card">
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
+        <Button ref={overlayAnchor} onClick={[this]{popoverOpen.set(true);}}>Open anchored popover</Button>
+        <Popover anchor={overlayAnchor} bind:open={popoverOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
+          <Label>Popup alias, retained content</Label><Button onClick={[this]{popoverOpen.set(false);}}>Close</Button>
+        </Popover>
+        <Button onClick={[this]{dialogOpen.set(true);}}>Open modal dialog</Button>
+        <Dialog modal bind:open={dialogOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
+          <Label>Modal overlay</Label><Button onClick={[this]{dialogOpen.set(false);}}>Close</Button>
+        </Dialog>
         <Button css={cssOn.get()?"background-color:#810100;color:white;border:1px solid #630000;border-radius:8px;padding:8px":""}>Styled or default</Button>
         <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle authored CSS</Button>
         <Toolbar>

@@ -187,7 +187,7 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Invalid overlay anchor rectangle");
     rect_=value; project();
   }
-  void Portal::setAnchor(Anchor value) { anchor_=std::move(value); if (!anchor_) {anchorHandle_=0;project();} else portable_detail::refreshOverlayAnchors(); }
+  void Portal::setAnchor(Anchor value) { anchor_=std::move(value); if (!anchor_) {anchorHandle_=0;project();} else if(context_) portable_detail::refreshOverlayAnchors(); }
   void Portal::setPassThrough(bool value) { passThrough_=value; project(); }
   void Portal::setRestoreFocus(bool value) { restoreFocus_=value; project(); }
   void Popup::setOpen(bool value) {

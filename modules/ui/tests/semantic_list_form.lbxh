@@ -107,3 +107,21 @@ struct DisclosureProbe {
 #endif
   }
 };
+
+struct OverlayParityProbe {
+  ladybyte::ui::declarative::State<bool> dialogOpen{false}, popupOpen{false};
+  ladybyte::ui::declarative::State<int> closed{0};
+  ladybyte::ui::declarative::ElementRef<ladybyte::ui::Button> anchor;
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Panel>
+      <Button id="overlay-anchor" ref={anchor} onClick={[this]{ popupOpen.set(true); }}>Open popover</Button>
+      <Popover id="popover-probe" bind:open={popupOpen} anchor={anchor} onClose={[this]{ closed.set(closed.get()+1); }}>
+        <Label>Content</Label><TextInput value="retained"/>
+      </Popover>
+      <Dialog id="dialog-probe" modal bind:open={dialogOpen}>
+        <Label>Modal content</Label><Button onClick={[this]{dialogOpen.set(false);}}>Close</Button>
+      </Dialog>
+    </Panel>;
+  }
+};

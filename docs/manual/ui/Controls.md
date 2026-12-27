@@ -47,8 +47,10 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | [Image](Image.md) | Yes | Yes; shared URI, alt and fit | Yes | Yes |
 | [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet | Not yet | Not yet |
 | [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet | Not yet | Not yet |
-| [FocusScope](FocusManager.md), [Overlay](Overlay.md), [Portal](Portal.md) | Yes | Not yet | Not yet | Not yet |
-| [Popup](Popup.md), [Dialog](Dialog.md), [Tooltip and TooltipContent](Tooltip.md) | Yes | Not yet | Not yet | Not yet |
+| [FocusScope](FocusManager.md), [Overlay](Overlay.md) | Yes | Not yet | Not yet | Not yet |
+| [Portal](Portal.md) | Yes | Basic | Basic | Basic |
+| [Popup / Popover](Popup.md), [Dialog](Dialog.md) | Yes | Basic | Basic | Basic |
+| [Tooltip and TooltipContent](Tooltip.md) | Yes | Not yet | Not yet | Not yet |
 
 The native [navigation component library](NavigationComponents.md) is a
 separate example built from these widgets. See [Declarative UI](Declarative.md)

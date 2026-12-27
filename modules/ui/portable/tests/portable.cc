@@ -1809,8 +1809,25 @@ void disclosureParity() {
   CHECK(named("body-probe")==body);
   declarative::unmount(c);
 }
+void overlayParity() {
+  using namespace ladybyte::ui;
+  Context c;
+  OverlayParityProbe probe;
+  declarative::mount<OverlayParityProbe>(c,probe);
+  auto popup=named("popover-probe"),dialog=named("dialog-probe");
+  CHECK(views.at(popup).type==Type::Popup && !views.at(popup).visible);
+  CHECK(views.at(dialog).type==Type::Dialog && !views.at(dialog).visible);
+  probe.popupOpen.set(true);declarative::update(); CHECK(views.at(popup).visible);
+  portable_detail::dispatchWidgetEvent(popup,18,int(DismissReason::OutsidePress));
+  declarative::update(); CHECK(!views.at(popup).visible && !probe.popupOpen.get() && probe.closed.get()==1);
+  probe.dialogOpen.set(true);declarative::update();CHECK(views.at(dialog).visible);
+  portable_detail::dispatchWidgetEvent(dialog,18,int(DismissReason::Escape));
+  declarative::update();CHECK(!views.at(dialog).visible && !probe.dialogOpen.get());
+  declarative::unmount(c);
+}
 int main() try {
   disclosureParity();
+  overlayParity();
   tableParity();
   formParity();
   themeSelection();

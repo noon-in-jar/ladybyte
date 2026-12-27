@@ -74,3 +74,23 @@ presentation. The `presentation` callback runs inside saved canvas state.
 Use canvas transforms for translation and scale, or supply custom drawing
 for opacity. Call `invalidatePaint()` on frame changes. Hit testing uses
 untransformed bounds. Ladybyte supplies no overlay clock or group fade.
+
+## Cross-platform popup projection
+
+`Popover` is an alias of Popup, not a second control. It has the same
+`setOpen`, dismissal reasons, retained subtree, and declarative `bind:open`
+contract. Web uses the browser's manual-popover top layer, with external
+pointer/Escape dismissal routed into the C++ state. UIKit and AppKit retain
+native child views in the host overlay layer rather than in normal layout.
+Anchors resolve from an imperative callback or the existing declarative
+ElementRef; the portable projection supports bounded edge/center/absolute
+placement, RTL alignment, flipping and viewport shifting.
+
+SDL remains the backend for named destinations, custom Canvas presentation,
+deferred exit painting, full FocusScope policies and detailed overlay
+ordering. Portable code rejects unsupported custom Canvas/deferred-exit and
+named destination options explicitly. Platform focus, accessibility, and
+light-dismiss behavior remain dependent on native event delivery; in
+particular Apple window-level focus traversal is not a full FocusManager
+port. Browser modal dialogs use the actual native dialog focus trap.
+No user-authored JavaScript is needed.

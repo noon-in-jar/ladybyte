@@ -378,3 +378,17 @@ TEST_CASE("LBX Details bound state and user toggles share retained model") {
   CHECK((probe.toggles.get()==1 && !body->effectivelyVisible()));
   declarative::unmount(c);
 }
+
+TEST_CASE("Popup and Popover reuse the same native overlay contract") {
+  using namespace ui;
+  Context c;OverlayParityProbe probe;
+  declarative::mount<OverlayParityProbe>(c,probe);
+  c.resize({480,360});c.layout();
+  probe.popupOpen.set(true);c.update();c.layout();
+  CHECK(probe.anchor.get()!=nullptr);
+  probe.popupOpen.set(false);c.update();
+  CHECK(probe.closed.get()==1);
+  probe.dialogOpen.set(true);c.update();c.layout();
+  probe.dialogOpen.set(false);c.update();
+  declarative::unmount(c);
+}

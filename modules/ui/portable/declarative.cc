@@ -24,7 +24,7 @@ namespace ladybyte::ui::declarative {
         ui::Toggle* toggle{};
         ui::ComboBox* choice{};
         core::EventConnection overlayOpened, overlayClosed;
-        std::optional<bool> lastOpen;
+        std::optional<bool> lastOpen,pendingOpen;
         core::EventConnection disclosureChanged, clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated, formSubmitted, formRejected, formReset;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
@@ -247,6 +247,9 @@ namespace ladybyte::ui::declarative {
 
         void properties() {
           auto& d = spec;
+          if(dynamic_cast<ui::Popup*>(widget.get())) {
+            if(d.readOpen)pendingOpen=d.readOpen();else if(lastOpen)pendingOpen=false;
+          }
           const bool visible = !d.readVisible || d.readVisible();
           const bool enabled = !d.readEnabled || d.readEnabled();
           if (!dynamic_cast<ui::Popup*>(widget.get()) || d.readVisible) widget->setVisible(visible);
@@ -468,12 +471,10 @@ namespace ladybyte::ui::declarative {
               portable_detail::placeDeclarativeWidget(children[i]->element(), panel, i);
             }
           }
-          if (auto* popup=dynamic_cast<ui::Popup*>(widget.get()); popup && evaluate) {
-            detail::Evaluation tracking(token, branch);
-            if (spec.readOpen) {
-              const bool value=spec.readOpen();
-              if (!lastOpen || *lastOpen!=value) { lastOpen=value; popup->setOpen(value); }
-            } else if (lastOpen) { lastOpen.reset();popup->setOpen(false); }
+          if (auto* popup=dynamic_cast<ui::Popup*>(widget.get()); popup && pendingOpen) {
+            const bool value=*pendingOpen; pendingOpen.reset();
+            if (!lastOpen || *lastOpen!=value) { lastOpen=value; popup->setOpen(value); }
+            if (!spec.readOpen) lastOpen.reset();
           }
         }
     };
