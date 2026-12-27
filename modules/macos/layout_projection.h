@@ -33,6 +33,31 @@ namespace ladybyte::ui::appkit_detail {
     return vertical ? Size{cross, main} : Size{main, cross};
   }
 
+  // The host follows the settled NSClipView viewport rather than the
+  // NSScrollView's outer frame. In particular, a legacy vertical scroller
+  // can reserve width after the document height changes.
+  inline float rootWidth(float viewportWidth, Insets margin, const Box& box) {
+    const float available = std::max(0.f, viewportWidth - margin.left - margin.right);
+    // A root minimum is a preference when the physical viewport is narrower.
+    // It must not force a wider document or a wider window.
+    return std::min(available, box.limits.max.width);
+  }
+
+  struct RootLayout {
+      Frame frame;
+      Size document;
+  };
+
+  inline RootLayout rootLayout(Size viewport, Insets margin, const Box& box, float naturalHeight) {
+    const float width = rootWidth(viewport.width, margin, box);
+    const float height = box.expand
+      ? std::clamp(std::max(naturalHeight, viewport.height - margin.top - margin.bottom),
+          box.limits.min.height, box.limits.max.height)
+      : naturalHeight;
+    return {{margin.left, margin.top, width, height},
+      {viewport.width, std::max(viewport.height, height + margin.top + margin.bottom)}};
+  }
+
   /// Frame-based native projection. Never lets a child constraint resize the
   /// NSWindow. Only expanding children receive positive main-axis space;
   /// horizontal native controls can keep their intrinsic cross-axis heights.

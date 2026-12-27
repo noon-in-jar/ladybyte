@@ -982,6 +982,36 @@ namespace {
     CHECK(narrow[0].height==24);
     auto tall=stackSize(page,Orientation::Vertical,8);
     CHECK(tall.height==160); // host scrolls when the window is shorter
+    // A legacy vertical scroller can appear after layout and reserve 15
+    // logical points. The next pass must reduce the real document and row
+    // frames, not merely suppress the horizontal scrollbar.
+    const Insets rootMargin{8,4,8,4};
+    const Box rootBox{};
+    auto first = rootLayout({430,500},rootMargin,rootBox,600);
+    auto settled = rootLayout({415,500},rootMargin,rootBox,640);
+    CHECK(first.document == (Size{430,608}));
+    CHECK(settled.document == (Size{415,648}));
+    CHECK(settled.frame.x+settled.frame.width+rootMargin.right==415);
+    auto wideToolbar = toolbar;
+    wideToolbar[0].desired.width = 90;
+    wideToolbar[1].desired.width = 90;
+    wideToolbar[2].desired.width = 210;
+    CHECK(stackSize(wideToolbar,Orientation::Horizontal,8).width > settled.frame.width);
+    auto fitted = stackFrames(wideToolbar,{settled.frame.width,24},Orientation::Horizontal,8);
+    CHECK(fitted.back().x+fitted.back().width <= settled.frame.width+0.001f);
+    CHECK(fitted[2].width < wideToolbar[2].desired.width);
+    for (float width : {430.f,415.f,280.f,160.f,100.f,40.f}) {
+      auto layout = rootLayout({width,300},{},rootBox,640);
+      auto row = stackFrames(toolbar,{layout.frame.width,24},Orientation::Horizontal,8);
+      CHECK(layout.document.width == width);
+      CHECK(row.back().x+row.back().width <= width+0.001f);
+    }
+    Box widerMinimum;
+    widerMinimum.limits.min.width=500;
+    CHECK(rootWidth(415,rootMargin,widerMinimum)==399);
+    Box maxWidth;
+    maxWidth.limits.max.width=250;
+    CHECK(rootWidth(415,rootMargin,maxWidth)==250);
     StackItem inset{{100,20},{10,4,10,6},{}};
     inset.box.align=Align::End;
     auto aligned=stackFrames({inset},{320,40},Orientation::Vertical,0);

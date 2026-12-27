@@ -380,9 +380,10 @@ TextArea, ComboBox and Select. Unsupported widgets (including SpinBox)
 fail explicitly. Larger forms that use unsupported widgets still need SDL.
 A generated sample is available via `tools/test_macos.py <path-to-ladybyte>
 --run` on a Mac. It exercises native buttons, determinate zero progress, sliders,
-toggles, keyed reordering, visibility and authored CSS. The native window is resizable in both axes; a frame-based, scrollable safe-area
-host measures real AppKit control intrinsic sizes to avoid oversized toolbars,
-clipped headings or child constraints locking the window width. Native CSS media queries, navigation,
+toggles, keyed reordering, visibility and authored CSS. The native window is resizable in both axes. The frame-based safe-area
+host fits content to the actual clip-view width, remeasuring if a native
+vertical scrollbar changes the available space. It measures real native control
+sizes to avoid oversized toolbars or child constraints locking the window width. Native CSS media queries, navigation,
 nested portable scrolling APIs, focus scopes and
 glass material CSS remain future stages. Shared [viewport metrics and safe areas](../ui/Context.md#responsive-viewport-and-safe-areas) are supported. See [AppKit CSS](../ui/Styles.md#appkit-css-foundation).
 

@@ -150,6 +150,7 @@ namespace ladybyte::ui::portable_detail {
     int sceneRoot = 0;
     NSScrollView* rootScroll;
     LBMacFlippedView* document;
+    id clipFrameObserver;
     bool layoutQueued = false;
     bool layingOut = false;
     void layoutHost();
@@ -499,6 +500,9 @@ namespace ladybyte::ui::portable_detail {
           v.style.gap.value_or(v.spacing));
         for (std::size_t i = 0; i < items.size(); ++i) {
           items[i].desired = measure(record(ids[i]), frames[i].width);
+          // Keep the allocated row width; only remeasure the intrinsic height.
+          // Otherwise the second size pass can undo compression or expansion.
+          items[i].desired.width = frames[i].width;
         }
       }
       return items;
@@ -507,7 +511,9 @@ namespace ladybyte::ui::portable_detail {
     Size measure(View& v, float width) {
       const auto b = projectedBox(v);
       const auto e = innerInsets(v);
-      width = std::clamp(width, b.limits.min.width, b.limits.max.width);
+      // Measure text at the real available width even when an authored minimum
+      // is larger. The desired size below still carries that minimum to layout.
+      width = std::min(std::max(0.f, width), b.limits.max.width);
       const float inner = std::max(0.f, width - e.left - e.right);
       Size natural{};
       if (panel(v.type)) {
@@ -600,25 +606,34 @@ namespace ladybyte::ui::portable_detail {
       if (!root.visible) {
         return;
       }
-      auto viewport = rootScroll.contentSize;
-      auto margin = root.style.margin.value_or(root.box.margin);
-      auto box = projectedBox(root);
-      const float available = std::max(0.f, float(viewport.width) - margin.left - margin.right);
-      const auto natural = measure(root, available);
-      const float w = std::clamp(available, box.limits.min.width, box.limits.max.width);
-      const float h = root.box.expand
-        ? std::clamp(std::max(natural.height, float(viewport.height) - margin.top - margin.bottom),
-            box.limits.min.height,
-            box.limits.max.height)
-        : natural.height;
-      const NSSize docSize =
-        NSMakeSize(std::max(float(viewport.width), w + margin.left + margin.right),
-          std::max(float(viewport.height), h + margin.top + margin.bottom));
-      if (!NSEqualSizes(document.frame.size, docSize)) {
-        [document setFrameSize:docSize];
+      const auto margin = root.style.margin.value_or(root.box.margin);
+      const auto box = projectedBox(root);
+      // A height change can cause the native vertical scroller to appear or
+      // disappear, changing the width of the clip view. Re-measure wrapped
+      // content at that width, rather than retaining the original document
+      // size and creating a few points of horizontal overflow.
+      for (int pass = 0; pass < 4; ++pass) {
+        const NSSize clip = rootScroll.contentView.bounds.size;
+        const Size viewport{float(clip.width), float(clip.height)};
+        const auto natural = measure(root, appkit_detail::rootWidth(viewport.width, margin, box));
+        const auto placement = appkit_detail::rootLayout(viewport, margin, box, natural.height);
+        const NSSize docSize = NSMakeSize(clip.width, placement.document.height);
+        if (!NSEqualSizes(document.frame.size, docSize)) {
+          [document setFrameSize:docSize];
+        }
+        arrangeFrame(root, placement.frame);
+        [rootScroll tile];
+        if (NSEqualSizes(clip, rootScroll.contentView.bounds.size)) {
+          break;
+        }
       }
-      const Frame frame{margin.left, margin.top, w, h};
-      arrangeFrame(root, frame);
+      // There is no horizontal root document expansion. Preserve vertical
+      // position when its viewport changes while resetting any stale x offset.
+      const auto origin = rootScroll.contentView.bounds.origin;
+      if (origin.x != 0) {
+        [rootScroll.contentView scrollToPoint:NSMakePoint(0, origin.y)];
+        [rootScroll reflectScrolledClipView:rootScroll.contentView];
+      }
       [host.window recalculateKeyViewLoop];
     }
 
@@ -1231,7 +1246,8 @@ namespace ladybyte::ui::appkit_detail {
     host = view;
     rootScroll = [[NSScrollView alloc] initWithFrame:view.bounds];
     rootScroll.hasVerticalScroller = YES;
-    rootScroll.hasHorizontalScroller = YES;
+    // The root is width-constrained, not a two-dimensional canvas.
+    rootScroll.hasHorizontalScroller = NO;
     rootScroll.autohidesScrollers = YES;
     rootScroll.automaticallyAdjustsContentInsets = NO;
     rootScroll.drawsBackground = NO;
@@ -1239,6 +1255,15 @@ namespace ladybyte::ui::appkit_detail {
     document = [[LBMacFlippedView alloc] initWithFrame:view.bounds];
     rootScroll.documentView = document;
     [view addSubview:rootScroll];
+    rootScroll.contentView.postsFrameChangedNotifications = YES;
+    // Tiling can also happen outside our own pass (e.g. macOS changes the
+    // scrollbar preference). Observe clip geometry, not scroll offsets.
+    clipFrameObserver = [NSNotificationCenter.defaultCenter
+      addObserverForName:NSViewFrameDidChangeNotification object:rootScroll.contentView
+      queue:nil usingBlock:^(NSNotification* note) {
+        (void)note;
+        if (!layingOut) queueLayout();
+      }];
     originalHostLayer = view.wantsLayer;
     originalHostBackground =
       view.layer.backgroundColor ? [NSColor colorWithCGColor:view.layer.backgroundColor] : nil;
@@ -1251,6 +1276,10 @@ namespace ladybyte::ui::appkit_detail {
     try {
       mainThread();
       reset();
+      if (clipFrameObserver) {
+        [NSNotificationCenter.defaultCenter removeObserver:clipFrameObserver];
+        clipFrameObserver = nil;
+      }
       [rootScroll removeFromSuperview];
       rootScroll = nil;
       document = nil;
