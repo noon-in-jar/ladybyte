@@ -400,7 +400,10 @@ function bridge(root, status, bundle) {
   function removeOrder(id){const i=overlayOrder.indexOf(id);if(i>=0)overlayOrder.splice(i,1);}
   function syncOverlay(id,o) {
     const node=elements.get(id);if(!node) return;
-    const wants=o.requested && node.isConnected && !node.parentElement?.closest("[hidden],[inert]");
+    let allowed=node.isConnected && !node.parentElement?.closest("[hidden],[inert]");
+    for(let child=node,parent=node.parentElement;allowed&&parent;child=parent,parent=parent.parentElement)
+      if(parent.tagName==="DETAILS"&&!parent.open&&!(child===parent.firstElementChild&&child.tagName==="SUMMARY")) allowed=false;
+    const wants=o.requested && allowed;
     const modal=!!o.values[19], isDialog=node.tagName==="DIALOG";
     if(o.presented && (!wants || o.modal!==modal)){
       if(isDialog){if(node.open) node.close();}

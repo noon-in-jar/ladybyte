@@ -69,6 +69,21 @@ namespace ladybyte::ui {
     if(disclosureOpen_==value) return;
     disclosureOpen_=value;
     if(handle_) apply(handle_,"disclosureOpen",{},value);
+    if(!value) {
+      // The disclosure gate hides logical body descendants, even when their
+      // presentation is on a native or browser top layer. End their popup
+      // sessions rather than resurrecting them when the summary reopens.
+      std::vector<int> descendants;
+      for(const auto& [id,e]:liveWidgets) {
+        if(!dynamic_cast<Popup*>(e) || e->effectivelyVisible()) continue;
+        for(auto* p=e->parent();p;p=p->parent())
+          if(p==this){descendants.push_back(id);break;}
+      }
+      for(auto id:descendants) {
+        auto it=liveWidgets.find(id);
+        if(it!=liveWidgets.end()) static_cast<Popup*>(it->second)->dismiss(DismissReason::ParentClosed);
+      }
+    }
   }
   bool Element::requestFormFocus() {
     if (!handle_ || !effectivelyEnabled() || !detail::formVisible(*this)) return false;
