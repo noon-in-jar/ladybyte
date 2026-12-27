@@ -6,6 +6,7 @@
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_picker.h"
 #include <ladybyte/ui/detail/list_marker.h>
+#include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
@@ -49,6 +50,17 @@
 }
 @end
 
+@interface LBPortalSurface : UIView
+@property(nonatomic,copy) void (^escapeAction)(void);
+@end
+@implementation LBPortalSurface
+- (BOOL)canBecomeFirstResponder { return YES; }
+- (NSArray<UIKeyCommand*>*)keyCommands {
+  return self.escapeAction ? @[[UIKeyCommand keyCommandWithInput:UIKeyInputEscape modifierFlags:0 action:@selector(escape:)]] : @[];
+}
+- (void)escape:(id)sender { (void)sender;if(self.escapeAction)self.escapeAction(); }
+@end
+
 namespace ladybyte::ui::portable_detail {
   namespace {
     struct View {
@@ -73,6 +85,13 @@ namespace ladybyte::ui::portable_detail {
         std::optional<core::RichText> rich;
         int parent{}, styleHandle{};
         std::vector<int> children;
+        detail::OverlayProjection overlay;
+        UIView* overlaySlot=nil;
+        UIButton* overlayBackdrop=nil;
+        __weak UIResponder* previousFocus=nil;
+        bool overlayShown=false;
+        unsigned long long overlayOrder{};
+
         int columnSpan=1;
         NSArray<NSLayoutConstraint*>* tableConstraints;
         UIView* tableSpacer = nil;
@@ -92,6 +111,9 @@ namespace ladybyte::ui::portable_detail {
     std::map<int, std::unique_ptr<View>> views;
     std::unique_ptr<ios_detail::StyleTree> styles;
     int serial = 0;
+    unsigned long long overlaySerial=0;
+    bool overlayQueued=false;
+    void queueOverlayLayout();
 
     void mainThread() {
       if (![NSThread isMainThread]) throw std::logic_error("UIKit UI requires the main thread");
@@ -141,6 +163,9 @@ namespace ladybyte::ui::portable_detail {
         refreshHostBackground();
       }
       [v.dropdown close];
+      if(v.overlaySlot){if([v.overlaySlot.superview isKindOfClass:UIStackView.class]) [(UIStackView*)v.overlaySlot.superview removeArrangedSubview:v.overlaySlot];[v.overlaySlot removeFromSuperview];}
+      if(v.overlayBackdrop){[v.overlayBackdrop removeFromSuperview];v.overlayBackdrop=nil;}
+      v.overlayShown=false;
       if (v.parent) {
         auto parent = views.find(v.parent);
         if (parent != views.end()) {
@@ -223,10 +248,18 @@ namespace ladybyte::ui::portable_detail {
 
     void refreshStyle(int handle, View& v);
 
+    bool insideModal(const View& v) {
+      const View* modal=nullptr;
+      for(auto& [id,e]:views)if(isOverlayType(e->type)&&e->overlay.modal&&visible(*e)&&e->overlayShown)
+        if(!modal||e->overlayOrder>modal->overlayOrder)modal=e.get();
+      if(!modal)return true;
+      for(auto* cur=&v;cur;cur=cur->parent? &record(cur->parent):nullptr)if(cur==modal)return true;
+      return false;
+    }
     void updateEnabled() {
       for (auto& [id, v] : views) {
-        const bool active = enabled(*v) && visible(*v);
-        v->container.userInteractionEnabled = active && !isRuleType(v->type) && v->type != Type::ProgressBar && v->type != Type::Meter;
+        const bool active = enabled(*v) && visible(*v) && insideModal(*v);
+        v->container.userInteractionEnabled = active && (!isOverlayType(v->type) || v->overlay.interactive) && !isRuleType(v->type) && v->type != Type::ProgressBar && v->type != Type::Meter;
         if (v->control) v->control.enabled = active;
         if ((v->type == Type::Label || isTextBlock(v->type)))
           [(LBLinkLabel*)v->content setLinksEnabled:active && visible(*v)];
@@ -541,10 +574,87 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    UIResponder* firstResponder(UIView* view) {
+      if(view.isFirstResponder)return view;
+      for(UIView* child in view.subviews)if(auto* responder=firstResponder(child))return responder;
+      return nil;
+    }
+    void queueOverlayLayout() {
+      if(overlayQueued||!host)return;
+      overlayQueued=true;
+      __weak UIView* expected=host;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        overlayQueued=false;
+        UIView* root=expected;if(!root||root!=host)return;
+        [root layoutIfNeeded];
+        std::vector<View*> ordered;
+        for(auto& [id,v]:views)if(isOverlayType(v->type)&&v->container.superview==root)ordered.push_back(v.get());
+        for(auto* v:ordered) {
+          const bool show=visible(*v);
+          v->container.hidden=!show;
+          if(!show){
+            if(v->overlayBackdrop){[v->overlayBackdrop removeFromSuperview];v->overlayBackdrop=nil;}
+            if(v->overlayShown&&v->overlay.restore&&[v->previousFocus canBecomeFirstResponder]) [v->previousFocus becomeFirstResponder];
+            v->overlayShown=false;
+          }else if(!v->overlayShown){
+            v->previousFocus=firstResponder(root);v->overlayOrder=++overlaySerial;v->overlayShown=true;
+            if(v->overlay.focus||v->overlay.modal){
+              [root endEditing:YES];[v->container becomeFirstResponder];
+              UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,v->content);
+            }
+          }
+        }
+        std::ranges::sort(ordered,[](View* a,View* b){if(a->overlay.modal!=b->overlay.modal)return !a->overlay.modal;return a->overlayOrder<b->overlayOrder;});
+        const auto bounds=root.bounds;const auto safe=root.safeAreaInsets;
+        const Size viewport{float(std::max<CGFloat>(0,bounds.size.width-safe.left-safe.right)),float(std::max<CGFloat>(0,bounds.size.height-safe.top-safe.bottom))};
+        for(auto* v:ordered)if(v->overlayShown){
+          const auto& o=v->overlay;
+          const bool shield=o.modal||(o.outside&&!o.forward&&!o.passThrough);
+          if(shield&&!v->overlayBackdrop){
+            const int id=v->styleHandle;UIButton* backdrop=[UIButton buttonWithType:UIButtonTypeCustom];
+            [backdrop addAction:[UIAction actionWithHandler:^(UIAction*) {
+              auto it=views.find(id);if(it!=views.end()&&it->second->overlay.outside){handleEvent(id,18,int(DismissReason::OutsidePress));declarative::update();}
+            }] forControlEvents:UIControlEventTouchDown];
+            backdrop.isAccessibilityElement=NO;v->overlayBackdrop=backdrop;[root addSubview:backdrop];
+          }else if(!shield&&v->overlayBackdrop){[v->overlayBackdrop removeFromSuperview];v->overlayBackdrop=nil;}
+          if(v->overlayBackdrop){v->overlayBackdrop.frame=bounds;v->overlayBackdrop.backgroundColor=o.modal?[UIColor colorWithWhite:0 alpha:.4]:UIColor.clearColor;[root bringSubviewToFront:v->overlayBackdrop];}
+          v->container.accessibilityViewIsModal=o.modal;
+          const int handle=v->styleHandle;
+          if(o.escape)((LBPortalSurface*)v->container).escapeAction=^{handleEvent(handle,18,int(DismissReason::Escape));declarative::update();};
+          else ((LBPortalSurface*)v->container).escapeAction=nil;
+          Rect anchor=o.fixed;
+          if(o.anchor){auto it=views.find(o.anchor);if(it!=views.end()){auto a=[it->second->container convertRect:it->second->container.bounds toView:root];anchor={float(a.origin.x-safe.left),float(a.origin.y-safe.top),float(a.size.width),float(a.size.height)};}}
+          const auto size=[v->container systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
+          auto frame=detail::overlayFrame(o,viewport,{float(std::max<CGFloat>(1,size.width)),float(std::max<CGFloat>(1,size.height))},anchor,v->style.direction==Direction::RightToLeft);
+          v->container.frame=CGRectMake(frame.x+safe.left,frame.y+safe.top,frame.width,frame.height);
+          [root bringSubviewToFront:v->container];
+        }
+        // Native control actions and accessibility follow the active modal.
+        updateEnabled();
+      });
+    }
+
     void place(View& v, int parent, NSUInteger index) {
       UIView* root = host;
       if (!root) throw std::logic_error("UIKit scene is not connected");
       const auto oldParent = v.parent;
+      if(isOverlayType(v.type)) {
+        if(parent) {
+          auto& p=record(parent);
+          if(!isPanel(p.type))throw std::logic_error("Expected a UIKit panel parent");
+          if(v.overlaySlot.superview){
+            [(UIStackView*)v.overlaySlot.superview removeArrangedSubview:v.overlaySlot];[v.overlaySlot removeFromSuperview];
+          }
+          if(oldParent)std::erase(record(oldParent).children,v.styleHandle);
+          if(index>p.children.size())throw std::logic_error("Invalid UIKit overlay index");
+          p.children.insert(p.children.begin()+index,v.styleHandle);
+          [(UIStackView*)p.content insertArrangedSubview:v.overlaySlot atIndex:index];
+          v.parent=parent;
+        }else v.parent=0;
+        if(v.container.superview!=root)[root addSubview:v.container];
+        v.container.translatesAutoresizingMaskIntoConstraints=YES;
+        queueOverlayLayout();return;
+      }
       if (parent) {
         auto& p = record(parent);
         if (!isPanel(p.type)) throw std::logic_error("Expected a UIKit panel parent");
@@ -769,7 +879,8 @@ namespace ladybyte::ui::portable_detail {
     } else {
       throw std::invalid_argument("This widget is not implemented by the UIKit backend yet");
     }
-    v->container = [[UIView alloc] init];
+    v->container = isOverlayType(type) ? [[LBPortalSurface alloc] init] : [[UIView alloc] init];
+    if(isOverlayType(type)){v->overlaySlot=[[UIView alloc]init];v->overlaySlot.hidden=YES;v->container.hidden=YES;}
     if (isTableMetadata(type)) v->container.hidden=YES;
     v->container.tag = id;
     v->container.translatesAutoresizingMaskIntoConstraints = NO;
@@ -831,7 +942,7 @@ namespace ladybyte::ui::portable_detail {
   bool interactive(int id) {
     mainThread();
     auto found = views.find(id);
-    return found != views.end() && enabled(*found->second) && visible(*found->second);
+    return found != views.end() && enabled(*found->second) && visible(*found->second) && insideModal(*found->second);
   }
 
   bool hasImage(const std::string& uri) {
@@ -909,6 +1020,7 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
 
+      if (op == "overlayRefresh") { queueOverlayLayout();return; }
       if (op == "reset") { reset(); return; }
       if (op == "start") {
         if (!host) throw std::logic_error("UIKit scene is not connected");
@@ -928,6 +1040,7 @@ namespace ladybyte::ui::portable_detail {
       // Root placement can change without changing the computed CSS (a
       // newly created node is initially parentless). Sync the paint target.
       if (wasRoot != (sceneRoot == &v)) applyAppearance(v);
+      queueOverlayLayout();
       return;
     }
     if (op == "css") { if (styles->inlineStyle(id, data)) refreshStyles(id); }
@@ -994,6 +1107,9 @@ namespace ladybyte::ui::portable_detail {
       v.disclosureOpen=number!=0;
       projectDisclosure(v);
       updateEnabled();
+      queueOverlayLayout();
+    } else if(op=="overlayOptions") {v.overlay=detail::decodeOverlay(data);queueOverlayLayout();
+    } else if(op=="overlayRaise") {v.overlayOrder=++overlaySerial;queueOverlayLayout();
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
@@ -1002,6 +1118,7 @@ namespace ladybyte::ui::portable_detail {
         updateTable(v.parent);
         if (sceneRoot == &v) refreshHostBackground();
         updateEnabled();
+        queueOverlayLayout();
       }
     } else if (op == "enabled") {
       if (v.enabled != (number != 0)) { v.enabled = number != 0; updateEnabled(); }

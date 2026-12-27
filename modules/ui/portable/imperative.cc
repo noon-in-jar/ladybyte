@@ -984,6 +984,7 @@ namespace ladybyte::ui {
           if (!handle && previous) if(auto* popup=dynamic_cast<Popup*>(&portal)) popup->dismiss(DismissReason::AnchorRemoved);
         }
       }
+      if(!ids.empty()) apply(0,"overlayRefresh");
     }
     void dispatchWidgetEvent(int id, int event, double value) {
       auto it = liveWidgets.find(id);

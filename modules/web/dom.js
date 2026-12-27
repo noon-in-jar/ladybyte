@@ -674,7 +674,7 @@ function bridge(root, status, bundle) {
       if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
       if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
       let selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
-        const target = name.toLowerCase() === "menu" ? "listmenu" : name.toLowerCase();
+        const target = name.toLowerCase() === "menu" ? "listmenu" : name.toLowerCase() === "popover" ? "popup" : name.toLowerCase();
         const kind = names.findIndex(value => value?.toLowerCase() === target);
         return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i]' + (["span","br"].includes(name.toLowerCase()) ? ',[data-lb-inline]' : '') + ')';
       });
@@ -995,6 +995,7 @@ function bridge(root, status, bundle) {
         if(o.values.length<24||o.values.some(v=>!Number.isFinite(v)))throw Error("Invalid overlay options");
         queueOverlays();break;
       }
+      case "overlayRefresh": queueOverlays(); break;
       case "overlayRaise": {
         const o=overlays.get(id);
         if(o?.presented&&!o.modal){ if(el.matches(":popover-open")){el.hidePopover();el.showPopover();}removeOrder(id);overlayOrder.push(id); }

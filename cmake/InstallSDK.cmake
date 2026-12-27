@@ -114,6 +114,7 @@ install(FILES modules/ui/include/ladybyte/ui/detail/list_marker.h
     modules/ui/include/ladybyte/ui/detail/virtual_rows.h
     modules/ui/include/ladybyte/ui/detail/portable_widgets.h
     modules/ui/include/ladybyte/ui/detail/portable_overlay.h
+    modules/ui/include/ladybyte/ui/detail/overlay_projection.h
     modules/ui/include/ladybyte/ui/detail/portable_declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative" COMPONENT LadybytePortableSource)

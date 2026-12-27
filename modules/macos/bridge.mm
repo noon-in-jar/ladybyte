@@ -1,6 +1,7 @@
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_picker.h"
 #include <ladybyte/ui/detail/list_marker.h>
+#include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
 
 #include <ladybyte/ui/declarative.h>
@@ -158,6 +159,11 @@ namespace ladybyte::ui::portable_detail {
         float spacing{};
         int parent{};
         std::vector<int> children;
+        detail::OverlayProjection overlay;
+        bool overlayShown{};
+        unsigned long long overlayOrder{};
+        __weak NSResponder* previousFocus=nil;
+
         int columnSpan=1;
         std::size_t tableTracks=1;
         bool visible = true, enabled = true, checked = false, disclosureOpen=false;
@@ -175,6 +181,8 @@ namespace ladybyte::ui::portable_detail {
     std::map<int, std::unique_ptr<View>> views;
     std::unique_ptr<ios_detail::StyleTree> styles;
     int serial = 0;
+    unsigned long long overlaySerial=0;
+    id overlayMonitor=nil;
     int sceneRoot = 0;
     NSScrollView* rootScroll;
     LBMacFlippedView* document;
@@ -232,7 +240,18 @@ namespace ladybyte::ui::portable_detail {
       return v.visible && (!v.parent || record(v.parent).type!=Type::Details ||
         record(v.parent).disclosureOpen || v.type==Type::Summary);
     }
+    const View* topModal() {
+      const View* result=nullptr;
+      for(auto& [id,v]:views)if(isOverlayType(v->type)&&v->overlay.modal&&v->overlayShown)
+        if(!result||v->overlayOrder>result->overlayOrder)result=v.get();
+      return result;
+    }
     bool effective(const View& v) {
+      if(auto* modal=topModal()) {
+        bool inside=false;
+        for(auto* p=&v;p;p=p->parent? &record(p->parent):nullptr)if(p==modal){inside=true;break;}
+        if(!inside)return false;
+      }
       if (!localVisible(v) || !v.enabled) {
         return false;
       }
@@ -310,6 +329,10 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       auto& parent = record(v.parent);
+      if(isOverlayType(v.type)) {
+        if(v.container.superview!=host) {removeArranged(v);[host addSubview:v.container positioned:NSWindowAbove relativeTo:nil];}
+        queueLayout();return;
+      }
       if (!localVisible(v)) {
         [v.dropdown close];
         removeArranged(v);
@@ -350,6 +373,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void reset() {
+      if(overlayMonitor){[NSEvent removeMonitor:overlayMonitor];overlayMonitor=nil;}
       // Retire handles and callbacks together; parent records remain valid
       // through all detach operations during exceptional teardown.
       for (auto& [id, v] : views) {
@@ -579,7 +603,7 @@ namespace ladybyte::ui::portable_detail {
       std::size_t ordinal = 0;
       for (int id : v.children) {
         auto& child = record(id);
-        if (!localVisible(child) || isTableMetadata(child.type)) {
+        if (!localVisible(child) || isTableMetadata(child.type) || isOverlayType(child.type)) {
           continue;
         }
         if (isList(v.type)) {
@@ -716,6 +740,61 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    bool logicalVisible(const View& v) {
+      for(auto* p=&v;p;p=p->parent? &record(p->parent):nullptr)if(!localVisible(*p))return false;
+      return true;
+    }
+    void presentOverlays(NSRect area) {
+      if(!host)return;
+      const Size viewport{float(area.size.width),float(area.size.height)};
+      std::vector<int> ordered;
+      for(auto& [id,v]:views)if(isOverlayType(v->type)&&v->container.superview==host) {
+        const bool show=logicalVisible(*v);v->container.hidden=!show;
+        if(!show){
+          if(v->overlayShown&&v->overlay.restore&&v->previousFocus)[host.window makeFirstResponder:v->previousFocus];
+          v->overlayShown=false;
+        }else{
+          if(!v->overlayShown){v->overlayShown=true;v->overlayOrder=++overlaySerial;v->previousFocus=host.window.firstResponder;}
+          ordered.push_back(id);
+        }
+      }
+      std::ranges::sort(ordered,[](int a,int b){auto& x=record(a);auto& y=record(b);if(x.overlay.modal!=y.overlay.modal)return !x.overlay.modal;return x.overlayOrder<y.overlayOrder;});
+      for(auto id:ordered){
+        auto& v=record(id);const auto& o=v.overlay;
+        Rect anchor=o.fixed;
+        if(o.anchor){auto it=views.find(o.anchor);if(it!=views.end()){
+          auto a=[it->second->container convertRect:it->second->container.bounds toView:host];
+          anchor={float(a.origin.x-area.origin.x),float([host isFlipped]?a.origin.y-area.origin.y:NSMaxY(area)-NSMaxY(a)),float(a.size.width),float(a.size.height)};
+        }}
+        auto frame=detail::overlayFrame(o,viewport,measure(v,viewport.width),anchor,v.style.direction==Direction::RightToLeft);
+        arrangeFrame(v,{float(area.origin.x)+frame.x,float([host isFlipped]?area.origin.y+frame.y:NSMaxY(area)-frame.y-frame.height),frame.width,frame.height});
+        [host addSubview:v.container positioned:NSWindowAbove relativeTo:nil];
+      }
+      if(!ordered.empty()&&!overlayMonitor)overlayMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskKeyDown)
+        handler:^NSEvent*(NSEvent* event){
+          if(event.window!=host.window)return event;
+          int top=0;View* view=nullptr;
+          for(auto& [id,v]:views)if(isOverlayType(v->type)&&v->overlayShown&&v->overlay.interactive){
+            if(!view||v->overlay.modal>view->overlay.modal||(v->overlay.modal==view->overlay.modal&&v->overlayOrder>view->overlayOrder)){top=id;view=v.get();}
+          }
+          if(!view)return event;
+          if(event.type==NSEventTypeKeyDown){
+            if(event.keyCode==53){if(view->overlay.escape){handleEvent(top,18,int(DismissReason::Escape));declarative::update();}return nil;}
+            // Restrict keyboard activation of the underlying view while modal.
+            if(view->overlay.modal){id responder=host.window.firstResponder;
+              if([responder isKindOfClass:NSView.class]&&![(NSView*)responder isDescendantOf:view->container])return nil;
+            }return event;
+          }
+          auto point=[host convertPoint:event.locationInWindow fromView:nil];
+          if(NSPointInRect(point,view->container.frame))return event;
+          auto dismiss=view->overlay.outside;auto forward=view->overlay.forward;auto modal=view->overlay.modal;auto pass=view->overlay.passThrough;
+          if(dismiss){handleEvent(top,18,int(DismissReason::OutsidePress));declarative::update();}
+          return modal||(dismiss&&!forward&&!pass)?nil:event;
+        }];
+      if(ordered.empty()&&overlayMonitor){[NSEvent removeMonitor:overlayMonitor];overlayMonitor=nil;}
+      projectEnabled();
+    }
+
     void layoutHost() {
       if (!host || !rootScroll || layingOut) {
         return;
@@ -780,6 +859,7 @@ namespace ladybyte::ui::portable_detail {
         [rootScroll.contentView scrollToPoint:NSMakePoint(0, origin.y)];
         [rootScroll reflectScrolledClipView:rootScroll.contentView];
       }
+      presentOverlays(area);
       [host.window recalculateKeyViewLoop];
     }
 
@@ -1249,6 +1329,7 @@ namespace ladybyte::ui::portable_detail {
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     std::string_view op(operation);
+    if (op=="overlayRefresh") {queueLayout();return;}
     if (op == "direction") {
       auto value = data.empty() ? std::optional<Direction>{} : std::optional(
         data == "rtl" ? Direction::RightToLeft : Direction::LeftToRight);
@@ -1378,29 +1459,8 @@ namespace ladybyte::ui::portable_detail {
       layout(v);
     } else if (op == "headerScope") {
       // Native semantic identity is retained; no emulated screen-reader table grid.
-    } else if (op=="disclosureOpen") {
-      if(v.type!=Type::Details) throw std::invalid_argument("Expected Details");
-      v.disclosureOpen=number!=0;
-      NSView* header=nil;
-      bool focusBody=false;
-      for(int childId:v.children) {
-        auto& child=record(childId);
-        if(child.type==Type::Summary) header=child.control;
-        else if(!v.disclosureOpen) {
-          NSResponder* responder=child.container.window.firstResponder;
-          if([responder isKindOfClass:NSView.class] && [(NSView*)responder isDescendantOf:child.container])
-            focusBody=true;
-        }
-      }
-      if(focusBody) [v.container.window makeFirstResponder:header];
-      for(int childId:v.children) {
-        auto& child=record(childId);
-        child.container.hidden=!localVisible(child)||isTableMetadata(child.type);
-        arrange(childId);
-        if(child.type==Type::Summary) applyAppearance(childId,child);
-      }
-      layout(v);
-      projectEnabled();
+    } else if(op=="overlayOptions") {v.overlay=detail::decodeOverlay(data);queueLayout();
+    } else if(op=="overlayRaise") {v.overlayOrder=++overlaySerial;queueLayout();
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
