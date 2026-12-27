@@ -256,7 +256,7 @@ Adding a target does not require the target SDK until configure/build.
 ### Native Android applications
 
 Android uses the same native Ladybyte widgets, context, events, focus, CSS,
-Cairo drawing and LBX translation as the desktop targets. SDLActivity runs
+Cairo drawing and LBX translation as the desktop targets. LadybyteActivity extends SDLActivity to support legacy Android safe-area updates on API 28/29. SDLActivity runs
 the generated application's `SDL_main`; Java is only the SDL Android host.
 The application does not need a separate UIKit/DOM-style Android widget API.
 
@@ -382,9 +382,9 @@ A generated sample is available via `tools/test_macos.py <path-to-ladybyte>
 --run` on a Mac. It exercises native buttons, determinate zero progress, sliders,
 toggles, keyed reordering, visibility and authored CSS. The native window
 is resizable; Auto Layout uses its actual safe area and control intrinsic
-sizes, not a fixed phone aspect ratio. Full responsive CSS media queries,
-shared viewport metrics, navigation, general scrolling, focus scopes and
-glass material CSS remain future stages. See [AppKit CSS](../ui/Styles.md#appkit-css-foundation).
+sizes, not a fixed phone aspect ratio. Native CSS media queries, navigation,
+general scrolling, focus scopes and
+glass material CSS remain future stages. Shared [viewport metrics and safe areas](../ui/Context.md#responsive-viewport-and-safe-areas) are supported. See [AppKit CSS](../ui/Styles.md#appkit-css-foundation).
 
 On macOS 26+ with the supporting SDK, buttons inside a Toolbar use the
 native glass bezel. Ordinary buttons, toggles, sliders and NSProgressIndicator

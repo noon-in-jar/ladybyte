@@ -33,6 +33,7 @@ namespace ladybyte::ui {
         Box layout;
         Range bounds;
         Orientation separatorAxis = Orientation::Horizontal;
+        Orientation panelAxis = Orientation::Vertical;
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
         std::function<bool()> readVisible, readEnabled, readChecked;
@@ -75,6 +76,7 @@ namespace ladybyte::ui {
 
         Builder()
           : Description(K, typeid(Builder)) {
+          if constexpr (K == Type::Toolbar) panelAxis = Orientation::Horizontal;
         }
 
         Builder&& key(std::string value,
@@ -380,6 +382,11 @@ namespace ladybyte::ui {
 
         Builder&& onChange(auto callback) && requires(K == Type::SpinBox) {
           spinChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
+        Builder&& orientation(Orientation axis) && requires(K == Type::Panel || K == Type::Toolbar) {
+          panelAxis = axis;
           return std::move(*this);
         }
 

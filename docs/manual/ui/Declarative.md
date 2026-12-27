@@ -70,6 +70,38 @@ safe captures to custom setters, constructors, handlers and bindings.
   applied when the setter disappears. Use the same setter and value type
   consistently. A duplicate setter throws `std::invalid_argument`.
 
+## Responsive components
+
+Read [viewport metrics](Context.md#responsive-viewport-and-safe-areas) **inside**
+the retained component's render function. That read is reactive, so rotation,
+window resizing or changing system insets refresh the component without losing
+its state. Use the same LBX component on SDL, Web, UIKit and AppKit:
+
+```cpp
+struct Responsive {
+  ladybyte::ui::Context* context;
+  auto render() {
+    namespace u = ladybyte::ui;
+    using namespace ladybyte::ui::declarative;
+    const auto viewport = context->viewportMetrics();
+    const auto axis = viewport.contentSize().width >= 600
+      ? u::Orientation::Horizontal : u::Orientation::Vertical;
+    return <Panel orientation={axis} css="gap:8px">
+      <Button key="one">First</Button>
+      <Button key="two">Second</Button>
+    </Panel>;
+  }
+};
+```
+
+Mount with `ladybyte::ui::declarative::mount<Responsive>(context, &context)`
+after the host has created its Context. For Web, retain that Context for the
+lifetime of the application (including when mounting from `main`). A read
+outside a retained render is a one-time snapshot. `orientation={axis}`
+changes an existing panel rather than replacing it, retaining its children
+and their state. The browser's normal CSS media rules continue to work on Web;
+native CSS media-query parity is separate.
+
 ## Components and scheduling
 
 A stateless function returns a description. A stateful class provides

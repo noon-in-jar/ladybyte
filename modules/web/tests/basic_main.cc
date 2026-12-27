@@ -7,6 +7,20 @@ namespace {
   BasicForm form;
   Context imperative;
   std::unique_ptr<Context> bound;
+  struct ViewportProbe {
+      Context* context;
+      auto render() {
+        auto metrics = context->viewportMetrics();
+        return declarative::Panel(
+          declarative::Label(std::to_string(int(metrics.size.width))).id("viewport_width"),
+          declarative::Label(metrics.orientation() == ViewportOrientation::Landscape
+            ? "Landscape" : "Portrait").id("viewport_orientation"),
+          declarative::Label(std::to_string(int(metrics.contentSize().height))).id("viewport_content"),
+          declarative::Button("Persistent").id("viewport_button"))
+          .orientation(metrics.orientation() == ViewportOrientation::Landscape
+            ? Orientation::Horizontal : Orientation::Vertical).id("viewport_panel");
+      }
+  };
 }
 
 extern "C" {
@@ -45,6 +59,9 @@ extern "C" {
     bound = std::make_unique<Context>();
     form = BasicForm{};
     declarative::setContent(*bound, declarative::Component<BasicForm>(form));
+  }
+  EMSCRIPTEN_KEEPALIVE void basic_viewport() {
+    declarative::setContent(declarative::Component<ViewportProbe>(&imperative));
   }
   EMSCRIPTEN_KEEPALIVE void basic_context_release() { bound.reset(); }
   EMSCRIPTEN_KEEPALIVE void basic_imperative() {

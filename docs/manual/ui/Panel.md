@@ -45,6 +45,14 @@ horizontal row. Native `scrollable` and direct scrolling setters
 are not part of the current portable builder; on Web, browser CSS
 controls overflow.
 
+## Responsive stacking direction
+
+The shared imperative API `setOrientation(ui::Orientation::Horizontal)` or
+`Vertical` reflows the same children. The LBX property
+`orientation={axis}` uses this setter on every backend. See the reactive
+[viewport example](Declarative.md#responsive-components). Changing direction
+does not destroy the panel or its children.
+
 ## Move a subtree
 
 ```cpp

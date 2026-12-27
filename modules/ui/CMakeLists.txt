@@ -65,6 +65,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/detail/css_values.h
     include/ladybyte/ui/imperative_contract.h
     include/ladybyte/ui/text_control_model.h
+    include/ladybyte/ui/viewport.h
     include/ladybyte/ui/layout_types.h
     include/ladybyte/ui/widget_types.h
     include/ladybyte/ui/widget_events.h

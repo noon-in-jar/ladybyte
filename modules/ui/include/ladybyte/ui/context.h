@@ -3,6 +3,7 @@
   #include <ladybyte/ui/detail/portable_widgets.h>
 #else
 #include <ladybyte/ui/overlay.h>
+#include <ladybyte/ui/viewport.h>
 
 #include <chrono>
 #include <functional>
@@ -100,6 +101,13 @@ namespace ladybyte::ui {
         return size_;
       }
 
+      /// Reactive host snapshot. The safe content uses local coordinates.
+      ViewportMetrics viewportMetrics() const { return viewportState_.get(); }
+      /// Subscribe to host geometry changes; retain the connection.
+      core::EventDispatcher& viewportEvents() { return viewportState_.events(); }
+      /// Host-only: resize the safe content and publish one viewport change.
+      void setViewportMetrics(ViewportMetrics);
+
       /// Current theme for custom controls.
       const Theme& theme() const {
         return theme_;
@@ -158,9 +166,9 @@ namespace ladybyte::ui {
       void resize(Size);
       /// Measure and arrange a dirty tree.
       void layout();
-      /// Run pending layout and record the tree, clearing the paint flag.
+      /// Run pending layout and record the tree in full host coordinates, including safe insets.
       void paint(graphics::Canvas&);
-      /// Route input synchronously. Recursive dispatch throws std::logic_error.
+      /// Route input synchronously in safe-content-local coordinates. Recursive dispatch throws std::logic_error.
       /// @return True when a handler consumed the input.
       bool dispatchEvent(const Input&);
 
@@ -213,6 +221,7 @@ namespace ladybyte::ui {
       void cascade(const Element&, Style&) const;
       text::TextLayoutEngine text_;
       Size size_{};
+      detail::ViewportState viewportState_;
       bool layoutDirty_ = true, paintDirty_ = true, dispatching_{};
       FocusManager focus_{*this};
       Element *hover_{}, *capture_{};

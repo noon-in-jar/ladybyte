@@ -31,6 +31,14 @@ namespace ladybyte::ui {
       spacing_(spacing) {
   }
 
+  void Panel::setOrientation(Orientation axis) {
+    if (axis != Orientation::Vertical && axis != Orientation::Horizontal)
+      throw std::invalid_argument("Invalid panel orientation");
+    if (orientation_ == axis) return;
+    orientation_ = axis;
+    invalidateLayout();
+  }
+
   void Panel::attach(Context* c) {
     Element::attach(c);
     for (auto& child : children_) {

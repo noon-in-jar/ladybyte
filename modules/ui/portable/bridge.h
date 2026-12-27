@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/viewport.h>
 #include <functional>
 
 namespace ladybyte::ui { class Element; class Panel; class Slider; class Context; }
@@ -16,6 +17,10 @@ namespace ladybyte::ui::portable_detail {
   void clearDeclarativeContext(Context*) noexcept;
   void updateContext(Context*);
   void clear();
+  bool publishViewport(ViewportMetrics);
+#ifdef LB_UI_WEB
+  void initializeViewport();
+#endif
   void handleEvent(int id, int event, double value);
   bool hasImperativeRoot();
   void clearImperativeRoot();

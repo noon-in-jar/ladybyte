@@ -21,6 +21,9 @@ namespace ladybyte::ui {
       explicit Panel(Orientation orientation = Orientation::Vertical, float spacing = 0);
 
       using detail::ChildOwner<Panel, Element>::add;
+      Orientation orientation() const { return orientation_; }
+      /// Reflow attached children without replacing or detaching them.
+      void setOrientation(Orientation);
 
       /// Transfer a non-null detached child and borrow the inserted element.
       Element& add(std::unique_ptr<Element>&&);

@@ -895,6 +895,68 @@ namespace {
   }
 }
 
+namespace {
+  struct ViewportProbe {
+      Context* context;
+      int* renders;
+      auto render() {
+        ++*renders;
+        const auto metrics = context->viewportMetrics();
+        const bool wide = metrics.orientation() == ViewportOrientation::Landscape;
+        return declarative::Panel(declarative::Label(wide ? "Landscape" : "Portrait").id("viewport_probe"))
+          .orientation(wide ? Orientation::Horizontal : Orientation::Vertical).id("viewport_panel");
+      }
+  };
+
+  void viewportContract() {
+    using namespace ladybyte::ui::detail;
+    const auto phone = viewportFromSafeRect({360, 800}, {1080, 2400}, 0, 84, 1080, 2256);
+    CHECK(phone.size == (Size{360, 800}));
+    CHECK(phone.safeArea == (Insets{0, 28, 0, 20}));
+    CHECK(phone.contentSize() == (Size{360, 752}));
+    CHECK(phone.orientation() == ViewportOrientation::Portrait);
+    CHECK(std::abs(phone.aspectRatio() - 0.45f) < 0.0001f);
+    const auto landscape = viewportFromSafeRect({800, 360}, {2400, 1080}, 90, 0, 2250, 1020);
+    CHECK(landscape.safeArea == (Insets{30, 0, 20, 20}));
+    CHECK(landscape.contentSize() == (Size{750, 340}));
+    CHECK(landscape.orientation() == ViewportOrientation::Landscape);
+    auto invalid = normalizeViewport({{40, -1}, {90, -5, 40, 100}});
+    CHECK(invalid.contentSize() == (Size{0, 0}));
+    CHECK(invalid.safeArea == (Insets{40, 0, 0, 0}));
+    CHECK(ViewportMetrics{}.orientation() == ViewportOrientation::Unknown);
+    CHECK(ViewportMetrics{}.aspectRatio() == 0);
+
+    Context context;
+    int notifications = 0, renders = 0;
+    auto connection = context.viewportEvents().subscribe<ViewportChanged>(
+      [&](const auto& event) {
+        ++notifications;
+        CHECK(context.viewportMetrics() == event.value);
+      });
+    CHECK(portable_detail::publishViewport(phone));
+    setContent(context, declarative::Component<ViewportProbe>(&context, &renders));
+    CHECK(views.at(named("viewport_probe")).strings["text"] == "Portrait");
+    const auto id = named("viewport_probe");
+    CHECK(renders == 1 && notifications == 1);
+    CHECK(!portable_detail::publishViewport(phone));
+    context.update();
+    CHECK(renders == 1 && notifications == 1);
+    CHECK(portable_detail::publishViewport(landscape));
+    context.update();
+    CHECK(renders == 2 && notifications == 2);
+    CHECK(named("viewport_probe") == id);
+    CHECK(views.at(named("viewport_panel")).numbers["orientation"] == int(Orientation::Horizontal));
+    CHECK(views.at(id).strings["text"] == "Landscape");
+    auto insetOnly = landscape;
+    insetOnly.safeArea.bottom += 10;
+    CHECK(portable_detail::publishViewport(insetOnly));
+    context.update();
+    CHECK(renders == 3 && notifications == 3);
+    CHECK(context.viewport() == (Size{750, 330}));
+    declarative::unmount(context);
+  }
+}
+
 int main() try {
   imperative();
   declarativeRoot();
@@ -914,6 +976,7 @@ int main() try {
   cssProjection();
   cssColorProjection();
   appkitCore();
+  viewportContract();
   CHECK(views.empty());
 #ifdef LB_UI_APPKIT
   std::cout << "Portable AppKit core contract, C++ ownership, LBX reconciliation, toggles, slider, progress and unsupported controls passed\n";

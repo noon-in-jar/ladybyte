@@ -72,6 +72,21 @@ class Android(unittest.TestCase):
             with self.assertRaises(ValueError):
                 android.verify_apk(apk, android.ABIS)
 
+    def test_generated_activity(self):
+        import xml.etree.ElementTree as ET
+        with tempfile.TemporaryDirectory() as work:
+            stage = Path(work)
+            template = CLI.parent / "platforms/android"
+            android.stage_android_project(template, stage, "org.example.probe", "Probe", "1.0.0")
+            activity = ET.parse(stage / "src/main/AndroidManifest.xml").find("./application/activity")
+            self.assertEqual(activity.attrib["{http://schemas.android.com/apk/res/android}name"],
+                             "org.ladybyte.LadybyteActivity")
+            java = stage / "src/main/java/org/ladybyte/LadybyteActivity.java"
+            self.assertTrue(java.is_file())
+            self.assertEqual(java.read_bytes(),
+                             (template / "src/main/java/org/ladybyte/LadybyteActivity.java").read_bytes())
+            self.assertIn("minSdk = 28", (stage / "build.gradle.kts").read_text())
+
     def test_cli_rejects_wrong_platform_and_missing_sdk(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)

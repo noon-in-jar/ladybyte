@@ -92,6 +92,25 @@ namespace ladybyte::ui::portable_detail {
 
     int serial = 0;
   }
+  // Read before the first C++ Context is mounted, including imperative
+  // applications that inspect the viewport during their main() function.
+  // clang-format off
+  EM_JS(void, lb_initial_viewport, (double* output), {
+    const values = Module.dom.readViewport();
+    for (let i=0; i<6; ++i) HEAPF64[(output >>> 3) + i] = values[i];
+  });
+  // clang-format on
+  void initializeViewport() {
+    static const bool initialized = [] {
+      double values[6]{};
+      lb_initial_viewport(values);
+      publishViewport({{float(values[0]), float(values[1])},
+        {float(values[2]), float(values[3]), float(values[4]), float(values[5])}});
+      return true;
+    }();
+    (void)initialized;
+  }
+
   int createWidget(Type type) {
     if (serial == INT_MAX) throw std::overflow_error("DOM handles exhausted");
     const int id = ++serial;
@@ -121,6 +140,16 @@ namespace ladybyte::ui::portable_detail {
 }
 
 extern "C" {
+  EMSCRIPTEN_KEEPALIVE void lb_viewport(double width, double height,
+    double left, double top, double right, double bottom) {
+    try {
+      if (ladybyte::ui::portable_detail::publishViewport(
+          {{float(width), float(height)}, {float(left), float(top), float(right), float(bottom)}}))
+        ladybyte::ui::declarative::update();
+    } catch (const std::exception& e) {
+      ladybyte::ui::portable_detail::apply(0, "error", e.what());
+    }
+  }
   EMSCRIPTEN_KEEPALIVE void lb_flush() {
     ladybyte::ui::declarative::update();
   }

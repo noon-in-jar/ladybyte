@@ -5,6 +5,7 @@
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/toggle_model.h>
 #include <ladybyte/ui/selection_model.h>
+#include <ladybyte/ui/viewport.h>
 
 #include <optional>
 
@@ -60,6 +61,8 @@ namespace ladybyte::ui {
     public:
       explicit Panel(Orientation orientation = Orientation::Vertical, float spacing = 0);
       using detail::ChildOwner<Panel, Element>::add;
+      Orientation orientation() const { return orientation_; }
+      void setOrientation(Orientation);
       Element& add(std::unique_ptr<Element>&&);
       std::unique_ptr<Element> remove(Element&);
       void moveChild(Element&, std::size_t);
@@ -259,11 +262,15 @@ namespace ladybyte::ui {
       friend class detail::RootOwner<Context, Element>;
       friend class Panel;
     public:
-      Context() = default;
+      Context();
       ~Context();
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
       void setRoot(std::unique_ptr<Element>);
+      /// The portable adapters have one host viewport; all reads are reactive.
+      ViewportMetrics viewportMetrics() const;
+      Size viewport() const { return viewportMetrics().contentSize(); }
+      core::EventDispatcher& viewportEvents();
       /// Flush reactive content owned by this Context.
       void update();
 

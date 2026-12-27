@@ -131,6 +131,15 @@ def lbx_functions(compiler):
     return helper.resolve()
 
 
+def stage_android_project(template, stage, identifier, target, version):
+    for name in ("settings.gradle.kts", "build.gradle.kts", "src/main/AndroidManifest.xml"):
+        path = stage / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text((template / name).read_text().replace("@ID@", identifier)
+                        .replace("@NAME@", target).replace("@VERSION@", version), encoding="utf-8")
+    shutil.copytree(template / "src/main/java", stage / "src/main/java")
+
+
 def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
     abis = selected_abis(abis)
     if project.kind != "application" or project.features:
@@ -254,11 +263,7 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         external_notices = deps / abis[0] / "share/licenses"
         if external_notices.is_dir():
             shutil.copytree(external_notices, notices / "external")
-        for name in ("settings.gradle.kts", "build.gradle.kts", "src/main/AndroidManifest.xml"):
-            path = stage / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text((template / name).read_text().replace("@ID@", identifier)
-                            .replace("@NAME@", project.target).replace("@VERSION@", version), encoding="utf-8")
+        stage_android_project(template, stage, identifier, project.target, version)
         env = dict(os.environ, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
         subprocess.run([gradle, "--project-dir", stage, f"-PsdlSource={sdl}",
                         f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config], env=env, check=True)
@@ -282,7 +287,7 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         if not adb.is_file():
             raise ValueError("Install Android SDK platform-tools and connect one device or emulator")
         subprocess.run([adb, "install", "-r", output], check=True)
-        subprocess.run([adb, "shell", "am", "start", "-n", identifier + "/org.libsdl.app.SDLActivity"],
+        subprocess.run([adb, "shell", "am", "start", "-n", identifier + "/org.ladybyte.LadybyteActivity"],
                        check=True)
     else:
         print(output, "(unsigned)" if config == "Release" else "(debug signed)")

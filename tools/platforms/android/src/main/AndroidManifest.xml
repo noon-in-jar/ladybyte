@@ -1,7 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:label="@NAME@" android:allowBackup="false"
         android:theme="@android:style/Theme.Material.NoActionBar" android:hardwareAccelerated="true">
-        <activity android:name="org.libsdl.app.SDLActivity"
+        <activity android:name="org.ladybyte.LadybyteActivity"
             android:exported="true" android:launchMode="singleTask"
             android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <intent-filter>

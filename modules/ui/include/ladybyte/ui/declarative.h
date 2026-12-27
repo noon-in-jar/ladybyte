@@ -779,6 +779,14 @@ namespace ladybyte::ui::declarative {
         return std::move(*this).template property<&ui::Element::setScrollable>(value, false);
       }
 
+      /// Reflow the existing panel without replacing its children.
+      Builder&& orientation(Orientation axis) &&
+        requires (std::same_as<T, ui::Panel> || std::same_as<T, ui::Toolbar>)
+      {
+        return std::move(*this).template property<&ui::Panel::setOrientation>(axis,
+          std::same_as<T, ui::Toolbar> ? Orientation::Horizontal : Orientation::Vertical);
+      }
+
       /// Choose the scrollbar axis.
       Builder&& orientation(Orientation axis) &&
         requires std::same_as<T, ui::ScrollBar>

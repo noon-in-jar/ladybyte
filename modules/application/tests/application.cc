@@ -49,6 +49,8 @@ TEST_CASE("Host repaints on demand and routes window events") {
   CHECK(host.ui().needsLayout());
   CHECK(host.renderIfNeeded().value());
   CHECK(target->bounds().width == 400);
+  CHECK(host.ui().viewportMetrics().size == (ui::Size{400, 250}));
+  CHECK(host.ui().viewportMetrics().safeArea == ui::Insets{});
   CHECK_FALSE(host.renderIfNeeded().value());
 }
 
@@ -654,4 +656,65 @@ TEST_CASE("Host consumes transition frame requests and goes idle after completio
   CHECK(panel.style().background.red == 200);
   CHECK(tree.animationDeadline() == Time::max());
   CHECK_FALSE(host.renderIfNeeded().value());
+}
+
+
+TEST_CASE("Safe content viewport preserves logical overlay and input coordinates") {
+  ui::Context context;
+  auto& button = context.createElement<ui::Button>("Safe");
+  int changes = 0, clicks = 0;
+  auto sizes = context.viewportEvents().subscribe<ui::ViewportChanged>(
+    [&](const auto& event) { ++changes; CHECK(event.value == context.viewportMetrics()); });
+  auto click = button.clicked.subscribe<ui::Clicked>([&](const auto&) { ++clicks; });
+  auto metrics = ui::detail::viewportFromSafeRect({360, 800}, {1080, 2400}, 90, 84, 930, 2256);
+  context.setViewportMetrics(metrics);
+  context.layout();
+  CHECK(context.viewport() == (ui::Size{310, 752}));
+  CHECK(button.bounds().width == 310);
+  CHECK(button.bounds().height == 752);
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  context.paint(canvas);
+  bool translated = false, clipped = false;
+  for (const auto& command : list.commands()) {
+    if (const auto* transform = std::get_if<graphics::Translate>(&command)) {
+      translated |= transform->offset.x == 30 && transform->offset.y == 28;
+    }
+    if (const auto* clip = std::get_if<graphics::ClipRect>(&command)) {
+      clipped |= clip->rect.width == 310 && clip->rect.height == 752;
+    }
+  }
+  CHECK(translated);
+  CHECK(clipped);
+  CHECK(changes == 1);
+  context.setViewportMetrics(metrics);
+  CHECK(changes == 1);
+  CHECK_FALSE(context.needsLayout());
+  context.dispatchEvent(ui::Input{ui::Action::Move, {10, 10}});
+  context.dispatchEvent(ui::Input{ui::Action::Down, {10, 10}});
+  context.dispatchEvent(ui::Input{ui::Action::Up, {10, 10}});
+  CHECK(clicks == 1);
+  metrics.safeArea.bottom += 20;
+  context.setViewportMetrics(metrics);
+  CHECK(changes == 2);
+  CHECK(context.needsLayout());
+  context.layout();
+  CHECK(button.bounds().height == 732);
+}
+
+
+TEST_CASE("Panel direction changes retain children and update layout") {
+  ui::Context context;
+  context.resize({640, 480});
+  auto& panel = context.createElement<ui::Panel>();
+  auto& first = panel.createElement<ui::Button>("First");
+  auto& second = panel.createElement<ui::Button>("Second");
+  context.layout();
+  CHECK(second.bounds().y > first.bounds().y);
+  const auto life = second.lifetime().lock();
+  panel.setOrientation(ui::Orientation::Horizontal);
+  context.layout();
+  CHECK(second.bounds().x > first.bounds().x);
+  CHECK(second.lifetime().lock() == life);
+  CHECK(second.parent() == &panel);
 }
