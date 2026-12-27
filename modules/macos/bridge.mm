@@ -110,6 +110,22 @@ using namespace ladybyte::ui;
 
 @end
 
+@implementation LBRubyTextField
+- (NSSize)intrinsicContentSize {
+  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedStringValue))
+    return [super intrinsicContentSize];
+  return ladybyte::ui::portable_detail::rubyTextSize(self.attributedStringValue, self.preferredMaxLayoutWidth);
+}
+- (void)drawRect:(NSRect)dirtyRect {
+  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedStringValue)) {
+    [super drawRect:dirtyRect];
+    return;
+  }
+  ladybyte::ui::portable_detail::drawRubyText(self.attributedStringValue,
+    NSGraphicsContext.currentContext.CGContext, self.bounds, self.isFlipped);
+}
+@end
+
 namespace ladybyte::ui::portable_detail {
   namespace {
     using ios_detail::BasicCssStyle;
@@ -882,7 +898,18 @@ namespace ladybyte::ui::portable_detail {
       v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
       v->content = [[LBMacFlippedView alloc] init];
     } else if ((type == Type::Label || isTextBlock(type))) {
-      v->caption = [NSTextField wrappingLabelWithString:@""];
+      v->caption = [[LBRubyTextField alloc] initWithFrame:NSZeroRect];
+      v->caption.editable = NO;
+      v->caption.selectable = NO;
+      v->caption.bezeled = NO;
+      v->caption.bordered = NO;
+      v->caption.drawsBackground = NO;
+      v->caption.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
+      v->caption.textColor = NSColor.labelColor;
+      v->caption.lineBreakMode = NSLineBreakByWordWrapping;
+      v->caption.maximumNumberOfLines = 0;
+      v->caption.cell.wraps = YES;
+      v->caption.cell.usesSingleLineMode = NO;
       if (isHeading(type))
         v->caption.font = [NSFont boldSystemFontOfSize:v->caption.font.pointSize * headingScale(type)];
       if (type == Type::Pre)

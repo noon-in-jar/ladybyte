@@ -50,3 +50,20 @@ struct RichInlineForm {
 #endif
   }
 };
+
+
+struct RubyForm {
+  ladybyte::ui::declarative::State<std::string> pronunciation{"かん"};
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+  ladybyte::ui::declarative::ElementRef<ladybyte::ui::P> paragraph;
+#endif
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    auto child = <P id="ruby_paragraph" key="ruby">Study <Ruby>漢<Rp>(</Rp><Rt>{pronunciation.get()}</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby>!</P>;
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+    return Panel(std::move(child).ref(paragraph));
+#else
+    return Panel(std::move(child));
+#endif
+  }
+};

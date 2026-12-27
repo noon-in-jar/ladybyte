@@ -16,6 +16,37 @@
 #include <stdexcept>
 #include <string_view>
 
+@implementation LBRubyLabel {
+  CGFloat _lastRubyWidth;
+}
+- (CGSize)sizeThatFits:(CGSize)size {
+  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedText))
+    return [super sizeThatFits:size];
+  return ladybyte::ui::portable_detail::rubyTextSize(self.attributedText, size.width);
+}
+- (CGSize)intrinsicContentSize {
+  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedText))
+    return [super intrinsicContentSize];
+  const auto width = self.preferredMaxLayoutWidth > 0 ? self.preferredMaxLayoutWidth : self.bounds.size.width;
+  return ladybyte::ui::portable_detail::rubyTextSize(self.attributedText, width);
+}
+- (void)layoutSubviews {
+  [super layoutSubviews];
+  if (ladybyte::ui::portable_detail::hasRuby(self.attributedText) &&
+      self.preferredMaxLayoutWidth <= 0 && _lastRubyWidth != self.bounds.size.width) {
+    _lastRubyWidth = self.bounds.size.width;
+    [self invalidateIntrinsicContentSize];
+  }
+}
+- (void)drawTextInRect:(CGRect)rect {
+  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedText)) {
+    [super drawTextInRect:rect];
+    return;
+  }
+  ladybyte::ui::portable_detail::drawRubyText(self.attributedText, UIGraphicsGetCurrentContext(), rect, true);
+}
+@end
+
 namespace ladybyte::ui::portable_detail {
   namespace {
     struct View {
@@ -463,7 +494,7 @@ namespace ladybyte::ui::portable_detail {
       if (type == Type::Toolbar) stack.backgroundColor = UIColor.secondarySystemBackgroundColor;
       v->content = stack;
     } else if ((type == Type::Label || isTextBlock(type))) {
-      UILabel* label = [[UILabel alloc] init];
+      UILabel* label = [[LBRubyLabel alloc] init];
       label.numberOfLines = 0;
       label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
       if (isHeading(type)) {

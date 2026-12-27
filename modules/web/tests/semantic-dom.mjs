@@ -293,6 +293,30 @@ try {
   expect(invalid && rich.innerHTML===previous, "invalid rich transaction leaves current content");
   adapter.apply(90,"text",rich.textContent,0);
   expect(rich.children.length===0, "plain replacement removes rich structure, even equal text");
+  adapter.apply(90,"richBegin","",0);
+  adapter.apply(90,"richOpen","ruby",0);
+  adapter.apply(90,"richText","語",0);
+  adapter.apply(90,"richOpen","rp",0); adapter.apply(90,"richText","(",0); adapter.apply(90,"richClose","",0);
+  adapter.apply(90,"richOpen","rt",0); adapter.apply(90,"richText","ご",0); adapter.apply(90,"richClose","",0);
+  adapter.apply(90,"richOpen","rp",0); adapter.apply(90,"richText",")",0); adapter.apply(90,"richClose","",0);
+  adapter.apply(90,"richClose","",0);
+  adapter.apply(90,"richCommit","",0);
+  const ruby=rich.querySelector("ruby"), rt=ruby.querySelector("rt");
+  expect(rt.textContent==="ご" && ruby.firstChild.data==="語", "real ruby base and annotation");
+  expect(getComputedStyle(ruby.querySelector("rp")).display==="none", "ruby fallback hidden");
+  const baseRange=document.createRange(); baseRange.selectNode(ruby.firstChild);
+  expect(rt.getBoundingClientRect().top < baseRange.getBoundingClientRect().top, "visible ruby above base");
+  const oldRuby=rich.innerHTML;
+  adapter.apply(90,"richBegin","",0);
+  invalid=false;
+  try { adapter.apply(90,"richOpen","rt",0); } catch { invalid=true; }
+  expect(invalid && rich.innerHTML===oldRuby, "standalone rt rejected atomically");
+  adapter.apply(90,"richBegin","",0);
+  adapter.apply(90,"richOpen","ruby",0);
+  adapter.apply(90,"richOpen","rt",0); adapter.apply(90,"richText","orphan",0); adapter.apply(90,"richClose","",0);
+  invalid=false;
+  try { adapter.apply(90,"richClose","",0); } catch { invalid=true; }
+  expect(invalid && rich.innerHTML===oldRuby, "missing ruby base rejected atomically");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

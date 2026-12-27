@@ -430,6 +430,25 @@ namespace {
     CHECK(views.at(id).rich.has_value());
   }
 
+  void rubyInline() {
+    Context context;
+    RubyForm form;
+    declarative::mount<RubyForm>(context, form);
+    const auto id = named("ruby_paragraph");
+    CHECK(views.at(id).strings["text"] == "Study 漢字!");
+    CHECK(views.at(id).rich.has_value());
+    auto initial = *views.at(id).rich;
+    form.pronunciation.set("kan"); context.update();
+    CHECK(named("ruby_paragraph") == id);
+    CHECK(views.at(id).strings["text"] == "Study 漢字!");
+    CHECK(views.at(id).rich.has_value() && *views.at(id).rich != initial);
+    auto runs = views.at(id).rich->runs();
+    CHECK(std::ranges::any_of(runs, [](const auto& run) {
+      return run.ruby && run.ruby->annotation.front().text == "kan";
+    }));
+  }
+
+
   void scopedInlineStyle() {
     {
       Context context;
@@ -1553,6 +1572,7 @@ int main() try {
   documentElements();
   scopedInlineStyle();
   richInline();
+  rubyInline();
   documentMetadata();
   declarativeRoot();
   imperativeToggles();

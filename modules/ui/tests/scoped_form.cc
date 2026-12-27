@@ -69,3 +69,26 @@ TEST_CASE("LBX rich inline text uses one retained paragraph and updates without 
   context.update();
   CHECK(paragraph->richText().has_value());
 }
+
+
+TEST_CASE("LBX Ruby annotation changes without remounting its text block") {
+  using namespace ladybyte::ui;
+  Context context;
+  RubyForm form;
+  declarative::mount<RubyForm>(context, form);
+  auto* paragraph = form.paragraph.get();
+  REQUIRE(paragraph);
+  REQUIRE(paragraph->richText());
+  CHECK(paragraph->text() == "Study 漢字!");
+  auto initial = *paragraph->richText();
+  form.pronunciation.set("kan");
+  context.update();
+  CHECK(form.paragraph.get() == paragraph);
+  REQUIRE(paragraph->richText());
+  CHECK(*paragraph->richText() != initial);
+  CHECK(paragraph->text() == "Study 漢字!");
+  auto runs = paragraph->richText()->runs();
+  CHECK(std::ranges::any_of(runs, [](const auto& run) {
+    return run.ruby && run.ruby->annotation.front().text == "kan";
+  }));
+}

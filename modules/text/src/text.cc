@@ -59,16 +59,61 @@ namespace ladybyte::text {
   }  // namespace
 #endif
 
+  namespace {
+    struct RubyObject {
+      // U+FFFC spans three UTF-8 bytes in the projected Pango paragraph.
+      std::size_t displayStart{}, logicalStart{}, logicalEnd{};
+      TextLayout base, annotation;
+      float baseBaseline{}, width{}, gap{};
+    };
+    struct RubyLayoutData {
+      std::string logicalText;
+      std::vector<RubyObject> objects;
+
+      // Between atomic ruby objects, logical and projected UTF-8 offsets
+      // differ only by a running byte delta. A selection endpoint inside a
+      // ruby snaps outward; caret movement treats it as an indivisible object.
+      std::size_t display(std::size_t offset, bool trailing = false) const {
+        std::size_t logical = 0, projected = 0;
+        for (const auto& ruby : objects) {
+          if (offset <= ruby.logicalStart) return projected + offset - logical;
+          if (offset < ruby.logicalEnd) return ruby.displayStart + (trailing ? 3 : 0);
+          logical = ruby.logicalEnd;
+          projected = ruby.displayStart + 3;
+        }
+        return projected + offset - logical;
+      }
+
+      std::size_t original(std::size_t offset) const {
+        std::size_t logical = 0, projected = 0;
+        for (const auto& ruby : objects) {
+          if (offset <= ruby.displayStart) return logical + offset - projected;
+          if (offset < ruby.displayStart + 3) return ruby.logicalStart;
+          logical = ruby.logicalEnd;
+          projected = ruby.displayStart + 3;
+        }
+        return logical + offset - projected;
+      }
+    };
+  }
+
   struct TextLayout::Positions {
       std::shared_ptr<PangoLayout> layout;
       PangoRectangle origin;
+      std::shared_ptr<const RubyLayoutData> ruby;
+      struct RubyHit {
+        std::size_t start, end;
+        core::Rect<float> rect;
+        bool rtl;
+      };
+      std::vector<RubyHit> rubyHits;
 
-      int checked(std::size_t offset) const {
-        auto* text = pango_layout_get_text(layout.get());
+      int checked(std::size_t offset, bool trailing = false) const {
+        const auto* text = ruby ? ruby->logicalText.c_str() : pango_layout_get_text(layout.get());
         if (offset > std::strlen(text) || (text[offset] & 0xc0) == 0x80) {
           throw std::invalid_argument("Invalid UTF-8 offset");
         }
-        return static_cast<int>(offset);
+        return static_cast<int>(ruby ? ruby->display(offset, trailing) : offset);
       }
 
       std::size_t resolve(int index, int trailing) const {
@@ -77,9 +122,10 @@ namespace ladybyte::text {
           return 0;
         }
         if (index == G_MAXINT) {
-          return std::strlen(text);
+          return ruby ? ruby->logicalText.size() : std::strlen(text);
         }
-        return g_utf8_offset_to_pointer(text + index, trailing) - text;
+        const auto projected = static_cast<std::size_t>(g_utf8_offset_to_pointer(text + index, trailing) - text);
+        return ruby ? ruby->original(projected) : projected;
       }
   };
 
@@ -102,6 +148,12 @@ namespace ladybyte::text {
   std::size_t TextLayout::hitTest(math::Vec2 point) const {
     if (!positions) {
       return 0;
+    }
+    for (const auto& ruby : positions->rubyHits) {
+      if (ruby.rect.contains(point)) {
+        const auto trailing = point.x >= ruby.rect.x + ruby.rect.width/2;
+        return trailing != ruby.rtl ? ruby.end : ruby.start;
+      }
     }
     auto units = [](float v, int origin) {
       if (!std::isfinite(v)) {
@@ -142,26 +194,45 @@ namespace ladybyte::text {
     if (!positions || a == b) {
       return result;
     }
-    int start = positions->checked(std::min(a, b)), end = positions->checked(std::max(a, b));
+    const auto lo = std::min(a,b), hi = std::max(a,b);
+    // Validate UTF-8 endpoints before projecting optional atomic objects.
+    positions->checked(lo); positions->checked(hi);
     constexpr float scale = PANGO_SCALE;
-    std::unique_ptr<PangoLayoutIter, decltype(&pango_layout_iter_free)> iter(
-      pango_layout_get_iter(positions->layout.get()),
-      pango_layout_iter_free);
-    do {
-      auto* line = pango_layout_iter_get_line_readonly(iter.get());
-      int* ranges;
-      int count;
-      pango_layout_line_get_x_ranges(line, start, end, &ranges, &count);
-      std::unique_ptr<int, decltype(&g_free)> owner(ranges, g_free);
-      PangoRectangle box;
-      pango_layout_iter_get_line_extents(iter.get(), nullptr, &box);
-      for (int i = 0; i < 2 * count; i += 2) {
-        result.push_back({(ranges[i] - positions->origin.x) / scale,
-          (box.y - positions->origin.y) / scale,
-          (ranges[i + 1] - ranges[i]) / scale,
-          box.height / scale});
+    auto collect = [&](std::size_t from, std::size_t to) {
+      if (from >= to) return;
+      const int start = positions->checked(from), end = positions->checked(to, true);
+      std::unique_ptr<PangoLayoutIter, decltype(&pango_layout_iter_free)> iter(
+        pango_layout_get_iter(positions->layout.get()), pango_layout_iter_free);
+      do {
+        auto* line = pango_layout_iter_get_line_readonly(iter.get());
+        // Shape-only runs can cause Pango's x ranges to include the next
+        // wrapped line's object width. Query ordinary text segments only
+        // and use the exact ruby rectangles from collection below.
+        if (positions->ruby && (end <= line->start_index || start >= line->start_index + line->length)) continue;
+        int* ranges;
+        int count;
+        pango_layout_line_get_x_ranges(line, start, end, &ranges, &count);
+        std::unique_ptr<int, decltype(&g_free)> owner(ranges, g_free);
+        PangoRectangle box;
+        pango_layout_iter_get_line_extents(iter.get(), nullptr, &box);
+        for (int i = 0; i < 2 * count; i += 2) {
+          result.push_back({(ranges[i] - positions->origin.x) / scale,
+            (box.y - positions->origin.y) / scale,
+            (ranges[i + 1] - ranges[i]) / scale, box.height / scale});
+        }
+      } while (pango_layout_iter_next_line(iter.get()));
+    };
+    if (positions->ruby) {
+      auto current = lo;
+      for (const auto& object : positions->ruby->objects) {
+        if (object.logicalEnd <= lo || object.logicalStart >= hi) continue;
+        collect(current, std::min(hi, object.logicalStart));
+        current = std::max(current, object.logicalEnd);
+        for (const auto& hit : positions->rubyHits)
+          if (hit.start == object.logicalStart) result.push_back(hit.rect);
       }
-    } while (pango_layout_iter_next_line(iter.get()));
+      collect(current, hi);
+    } else collect(lo, hi);
     return result;
   }
 
@@ -215,7 +286,8 @@ namespace ladybyte::text {
   }
 
   namespace {
-  TextLayout collectLayout(std::shared_ptr<PangoLayout> owner, bool preserveBox) {
+  TextLayout collectLayout(std::shared_ptr<PangoLayout> owner, bool preserveBox,
+      std::shared_ptr<const RubyLayoutData> ruby = {}) {
     constexpr float scale = PANGO_SCALE;
     auto* layout = owner.get();
     // Constrained RTL paragraphs can have a nonzero logical origin.
@@ -232,10 +304,56 @@ namespace ladybyte::text {
       pango_layout_get_iter(layout),
       pango_layout_iter_free);
     auto* iter = iterOwner.get();
+    std::vector<TextLayout::Positions::RubyHit> rubyHits;
     do {
       auto* run = pango_layout_iter_get_run_readonly(iter);
       if (!run) {
         continue;
+      }
+      // Pango reserves the object's measured inline width and full height.
+      // Draw the two real shaped rows in that precise visual slot instead
+      // of drawing the otherwise invisible replacement glyph.
+      if (ruby) {
+        const auto object = std::ranges::lower_bound(ruby->objects,
+          static_cast<std::size_t>(run->item->offset), {}, &RubyObject::displayStart);
+        if (object != ruby->objects.end() &&
+            object->displayStart == static_cast<std::size_t>(run->item->offset)) {
+          PangoRectangle bounds;
+          pango_layout_iter_get_run_extents(iter, nullptr, &bounds);
+          const float baseline = (pango_layout_iter_get_run_baseline(iter) - logical.y) / scale;
+          // Even if identical adjacent shapes share a Pango item, preserve
+          // each object's retained rows and visual offset independently.
+          const auto itemEnd = static_cast<std::size_t>(run->item->offset + run->item->length);
+          for (auto current = object; current != ruby->objects.end() && current->displayStart < itemEnd; ++current) {
+            float x = (bounds.x - logical.x) / scale;
+            if (run->item->length > 3) {
+              PangoRectangle cell;
+              pango_layout_index_to_pos(layout, static_cast<int>(current->displayStart), &cell);
+              x = (std::min(cell.x, cell.x+cell.width) - logical.x) / scale;
+            }
+            const float baseTop = baseline - current->baseBaseline;
+            const float annotationTop = baseTop - current->annotation.size.height - current->gap;
+            rubyHits.push_back({current->logicalStart, current->logicalEnd,
+              {x, annotationTop, current->width,
+               current->base.size.height + current->annotation.size.height + current->gap},
+              bool(run->item->analysis.level & 1)});
+            const auto append = [&](const TextLayout& row, float top, bool annotation) {
+              const float dx = x + (current->width - row.size.width) / 2;
+              for (auto glyphRun : row.runs) {
+                glyphRun.origin.x += dx;
+                glyphRun.origin.y += top;
+                glyphRun.logicalBounds.x += dx;
+                glyphRun.logicalBounds.y += top;
+                for (auto& glyph : glyphRun.glyphs)
+                  glyph.cluster = static_cast<std::uint32_t>(current->logicalStart + (annotation ? 0 : glyph.cluster));
+                result.runs.push_back(std::move(glyphRun));
+              }
+            };
+            append(current->base, baseTop, false);
+            append(current->annotation, annotationTop, true);
+          }
+          continue;
+        }
       }
       auto& analysis = run->item->analysis;
       if (!analysis.font) {
@@ -269,13 +387,14 @@ namespace ladybyte::text {
         output.glyphs.push_back({glyph.glyph,
           {g.x_offset / scale, g.y_offset / scale},
           {g.width / scale, 0},
-          static_cast<std::uint32_t>(run->item->offset + run->glyphs->log_clusters[i])});
+          static_cast<std::uint32_t>(ruby ? ruby->original(run->item->offset + run->glyphs->log_clusters[i])
+            : run->item->offset + run->glyphs->log_clusters[i])});
       }
       result.runs.push_back(std::move(output));
     } while (pango_layout_iter_next_run(iter));
     result.positions =
       std::make_shared<TextLayout::Positions>(std::move(owner),
-        logical);
+        logical, std::move(ruby), std::move(rubyHits));
     return result;
   }
   } // namespace
@@ -297,7 +416,7 @@ namespace ladybyte::text {
       && size.width == alignedWidth / float(PANGO_SCALE)) return *this;
     std::shared_ptr<PangoLayout> copy(pango_layout_copy(old), g_object_unref);
     pango_layout_set_width(copy.get(), alignedWidth);
-    return collectLayout(std::move(copy), true);
+    return collectLayout(std::move(copy), true, positions->ruby);
   }
 
   TextLayout TextLayoutEngine::layout(std::string_view utf8,
@@ -323,6 +442,53 @@ namespace ladybyte::text {
       || !(font.size > 0 && double(font.size) < maxLogicalSize) || !std::isfinite(maxWidth)
       || double(maxWidth) >= maxLogicalSize) {
       throw std::invalid_argument("Invalid UTF-8 or layout dimensions");
+    }
+    std::shared_ptr<RubyLayoutData> ruby;
+    std::vector<core::RichText::Run> projectedRuns;
+    std::string projected;
+    if (runs && std::ranges::any_of(*runs, [](const auto& r) { return bool(r.ruby); })) {
+      ruby = std::make_shared<RubyLayoutData>();
+      ruby->logicalText = std::string(utf8);
+      std::size_t logical = 0;
+      const auto shapeRow = [&](const std::vector<core::RichText::Run>& row) {
+        std::string value;
+        for (const auto& r : row) value += r.text;
+        return layoutImpl(value, font, -1, &row);
+      };
+      for (const auto& run : *runs) {
+        if (run.ruby) {
+          auto base = shapeRow(run.ruby->base);
+          auto annotation = shapeRow(run.ruby->annotation);
+          const float baseline = (pango_layout_get_baseline(base.positions->layout.get())
+            - base.positions->origin.y) / float(PANGO_SCALE);
+          const float width = std::max(base.size.width, annotation.size.width);
+          const float gap = std::max(1.f, font.size * run.style.scale * .08f);
+          if (!std::isfinite(width) || double(width) >= maxLogicalSize ||
+              double(base.size.height) + annotation.size.height + gap >= maxLogicalSize)
+            throw std::invalid_argument("Ruby layout exceeds Pango dimensions");
+          ruby->objects.push_back({projected.size(), logical, logical + run.text.size(),
+            std::move(base), std::move(annotation), baseline, width, gap});
+          auto slot = run;
+          // A three-byte placeholder with the base's directional class
+          // preserves bidi paragraph order (including a ruby-only line).
+          // Pango never draws this character; its shape attribute reserves
+          // exactly the measured object rectangle.
+          G_GNUC_BEGIN_IGNORE_DEPRECATIONS
+          const auto direction = pango_find_base_dir(run.text.data(), static_cast<int>(run.text.size()));
+          G_GNUC_END_IGNORE_DEPRECATIONS
+          slot.text = direction == PANGO_DIRECTION_RTL ? "\xef\xac\xa1"
+            : direction == PANGO_DIRECTION_LTR ? "\xef\xbc\xa1" : "\xef\xbf\xbc";
+          projected += slot.text;
+          projectedRuns.push_back(std::move(slot));
+        } else {
+          projected += run.text;
+          projectedRuns.push_back(run);
+        }
+        logical += run.text.size();
+      }
+      if (projected.size() > INT_MAX) throw std::invalid_argument("Ruby text exceeds Pango dimensions");
+      utf8 = projected;
+      runs = &projectedRuns;
     }
     std::unique_ptr<PangoContext, decltype(&g_object_unref)> contextOwner(
       pango_font_map_create_context(fonts_->map),
@@ -358,6 +524,18 @@ namespace ladybyte::text {
           attr->start_index = offset; attr->end_index = end;
           pango_attr_list_insert(attrs.get(), attr);
         };
+        if (run.ruby && ruby) {
+          const auto& object = *std::ranges::lower_bound(ruby->objects, static_cast<std::size_t>(offset),
+            {}, &RubyObject::displayStart);
+          // Keep the entire base/reading together as a single line wrapping
+          // atom. This shape's origin is the base baseline, and its logical
+          // rectangle reserves annotation ascent and base descent.
+          PangoRectangle shape{0,
+            -static_cast<int>(std::ceil((object.baseBaseline + object.annotation.size.height + object.gap) * scale)),
+            static_cast<int>(std::ceil(object.width * scale)),
+            static_cast<int>(std::ceil((object.base.size.height + object.annotation.size.height + object.gap) * scale))};
+          add(pango_attr_shape_new(&shape, &shape));
+        }
         if (run.style.bold) add(pango_attr_weight_new(PANGO_WEIGHT_BOLD));
         if (run.style.italic) add(pango_attr_style_new(PANGO_STYLE_ITALIC));
         if (run.style.underline) add(pango_attr_underline_new(PANGO_UNDERLINE_SINGLE));
@@ -379,6 +557,6 @@ namespace ladybyte::text {
       pango_layout_set_width(layout, static_cast<int>(maxWidth * scale));
       pango_layout_set_wrap(layout, PANGO_WRAP_WORD_CHAR);
     }
-    return collectLayout(std::shared_ptr<PangoLayout>(std::move(layoutOwner)), false);
+    return collectLayout(std::shared_ptr<PangoLayout>(std::move(layoutOwner)), false, std::move(ruby));
   }
 }  // namespace ladybyte::text

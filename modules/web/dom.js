@@ -11,12 +11,33 @@ function bridge(root, status, bundle) {
   const originalDirection = directionRoot.getAttribute("dir");
   const styles = new Map();
   const richPending = new Map(), richMounted = new WeakSet();
-  const inlineTags = new Set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr".split(" "));
+  const inlineTags = new Set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr ruby rt rp".split(" "));
   const inlineOwners = new Set(["Label","H1","H2","H3","H4","H5","H6","P","Pre","Blockquote"]);
   function richStack(el) {
     const stack = richPending.get(el);
     if (!stack) throw Error("No inline text transaction");
     return stack;
+  }
+  function validateRuby(node) {
+    let base = false, annotated = false, openingRp = false, closingRp = false, justAnnotated = false;
+    for (const child of node.childNodes) {
+      if (child.localName === "rt") {
+        if (!base) throw Error("Rt requires a preceding ruby base");
+        annotated = justAnnotated = true;
+        base = openingRp = closingRp = false;
+      } else if (child.localName === "rp") {
+        if (base && !openingRp) openingRp = true;
+        else if (justAnnotated && !closingRp) closingRp = true;
+        else throw Error("Rp must delimit an Rt annotation");
+      } else {
+        const whitespace = !child.textContent.trim();
+        if (whitespace && (openingRp || justAnnotated)) continue;
+        if (openingRp) throw Error("Rp must precede an Rt annotation");
+        if (!whitespace) base = true;
+        justAnnotated = false;
+      }
+    }
+    if (openingRp || !annotated) throw Error("Ruby requires an Rt annotation");
   }
   function richAttribute(node, name, value) {
     const tag = node.localName;
@@ -117,7 +138,16 @@ function bridge(root, status, bundle) {
   function updateAutoText(node) {
     if (!node.hasAttribute("data-lb-auto-text")) return;
     const value = node.type === "password" ? "" :
-      editors.has(node) ? node.value : node.textContent;
+      editors.has(node) ? node.value : (() => {
+        if (!node.querySelector("ruby")) return node.textContent;
+        const visibleText = child => {
+          if (["rt","rp"].includes(child.localName)) return "";
+          if (child.localName === "br") return "\n";
+          if (child.nodeType === Node.TEXT_NODE) return child.data;
+          return Array.from(child.childNodes, visibleText).join("");
+        };
+        return visibleText(node);
+      })();
     directionProbe.textContent = value + "A";
     const ltr = directionProbe.matches(":dir(ltr)");
     directionProbe.textContent = value + "א";
@@ -567,6 +597,11 @@ function bridge(root, status, bundle) {
         const stack = richStack(el);
         if (!inlineTags.has(text) || stack.length > 256 || ["br","wbr"].includes(stack.at(-1).localName))
           throw Error("Invalid inline element");
+        const parent = stack.at(-1).localName;
+        const inRuby = stack.some(n => n.localName === "ruby");
+        if ((["rt","rp"].includes(text) && parent !== "ruby") ||
+            (inRuby && ["ruby","br","wbr"].includes(text)))
+          throw Error("Invalid ruby nesting");
         const node = document.createElement(text);
         stack.at(-1).append(node);
         stack.push(node);
@@ -579,8 +614,11 @@ function bridge(root, status, bundle) {
         break;
       }
       case "richText": {
-        const parent = richStack(el).at(-1);
+        const stack = richStack(el);
+        const parent = stack.at(-1);
         if (["br","wbr"].includes(parent.localName)) throw Error("Void inline element");
+        if (stack.some(n => n.localName === "ruby") && /[\r\n]/.test(text))
+          throw Error("Ruby requires single-line phrasing content");
         parent.append(document.createTextNode(text));
         break;
       }
@@ -588,6 +626,7 @@ function bridge(root, status, bundle) {
         const stack = richStack(el);
         if (stack.length < 2) throw Error("Invalid inline close");
         if (stack.at(-1).localName === "bdo" && !stack.at(-1).hasAttribute("dir")) throw Error("Bdo requires dir");
+        if (stack.at(-1).localName === "ruby") validateRuby(stack.at(-1));
         stack.pop();
         break;
       }

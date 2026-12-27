@@ -235,6 +235,7 @@ auto description() {
 | Span | Unstyled inline grouping |
 | Bdi, Bdo | Unicode isolation or explicit direction override |
 | Br, Wbr | Forced break or optional break |
+| Ruby, Rt, Rp | Pronunciation annotations above paired text, with optional fallback delimiters |
 
 Supported inline attributes: Abbr `title`, Data `value`, Time/Ins/Del
 `datetime`, Q/Ins/Del `cite`, Bdi/Bdo `dir` (Bdo requires `ltr` or
@@ -251,12 +252,48 @@ nodes, never HTML-string injection. Paragraph identity survives declarative
 updates; `setText` replaces formatting. Rich text expressions read during
 component rendering participate in the existing reactive state mechanism.
 
-Limits: inline CSS cascade on native, interactive links (A), real ruby
-annotation geometry (Ruby/Rt/Rp), general inline layout of independently
-mounted widgets, text selection and accessibility parity remain separate
-work. The standalone Span container retains its former horizontal
-panel API. This implementation deliberately does not render these
-unfinished capabilities as if they were complete.
+### Ruby pronunciation annotations
+
+Use the contextual `Ruby`, `Rt` and `Rp` nodes in retained text blocks.
+Ruby pairs each base phrase with its following reading; multiple pairs
+may appear in one Ruby node.
+
+```cpp
+return <P>Study <Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby>
+          or <Ruby>中文<Rt>zhōng wén</Rt></Ruby>.</P>;
+```
+
+Imperative and declarative C++ share the same tree:
+
+```cpp
+auto reading = RichText::mark(InlineTag::Ruby, RichText::join(
+    "漢", RichText::mark(InlineTag::Rt, RichText::text("かん")),
+    "字", RichText::mark(InlineTag::Rt, RichText::text("じ"))));
+paragraph.setRichText(reading);
+```
+
+Each reading requires preceding nonempty base phrasing. Rp is optional
+fallback content around Rt and is not drawn by native ruby engines or
+modern browsers. Rt and Rp are direct children of Ruby; nested Ruby and
+line breaks inside a pair are rejected. An unannotated trailing base
+remains ordinary text. Ruby base text participates in `plain()`, logical
+UTF-8 offsets and bidi; pronunciation/fallback text is not part of that
+logical string. Native layout treats each pair as an indivisible object
+for wrapping and caret movement.
+
+Web uses real ruby/rt/rp elements and the browser's ruby geometry.
+SDL shapes each base and reading with Pango, centers the smaller reading
+above its base and reserves the full width and height in paragraph
+layout, including when the reading is wider than its base. AppKit/UIKit
+project a Core Text ruby annotation and use Core Text for measurement and
+drawing, not independent child labels. Core Text annotations have uniform
+reading attributes (the first Rt run supplies font/color); native Apple
+runtime validation still requires Xcode/device or simulator.
+
+Limits: inline CSS cascade on native, interactive links (A), general
+inline layout of independently mounted widgets, text selection and
+accessibility parity remain separate work. The standalone Span container
+retains its former horizontal panel API.
 
 ## Parity roadmap
 
@@ -269,7 +306,7 @@ implemented. Existing controls can be reused rather than duplicated.
 | --- | --- |
 | Document | Window/Body implemented; remaining metadata extensions (initial Head, Title, Meta, Link, Style and Base are implemented) |
 | Sections | h1–h6 text widgets and contextual rich text implemented; full native accessibility remains |
-| Text | p, blockquote, pre and contextual inline formatting implemented; remaining interactive a, ruby/rp/rt, native inline CSS cascade/accessibility and mixed-widget flow |
+| Text | p, blockquote, pre and contextual inline formatting implemented; remaining interactive a, native inline CSS cascade/accessibility and mixed-widget flow |
 | Forms | form, fieldset, legend, label, input (all supported standard types), select, option, optgroup, datalist, textarea, button, output, meter, progress, selectedcontent (experimental capability tracked separately) |
 | Lists | ul, ol, li, menu, dl, dt, dd; reusable virtualized native rows |
 | Tables | table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td |

@@ -2,6 +2,8 @@
 // Only included from the Objective-C++ AppKit and UIKit bridges.
 #include <ladybyte/core/rich_text.h>
 #include <optional>
+#include <cmath>
+#import <CoreText/CoreText.h>
 #if defined(LB_UI_IOS)
 #import <UIKit/UIKit.h>
 using LBRichFont = UIFont;
@@ -13,10 +15,40 @@ using LBRichColor = NSColor;
 #endif
 
 namespace ladybyte::ui::portable_detail {
-  inline NSAttributedString* attributedRichText(const core::RichText& rich,
+  inline NSAttributedString* attributedRichRuns(const std::vector<core::RichText::Run>& runs,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
     NSMutableAttributedString* result = [[NSMutableAttributedString alloc] init];
-    for (const auto& run : rich.runs()) {
+    for (const auto& run : runs) {
+      if (run.ruby) {
+        NSMutableAttributedString* baseRow = [attributedRichRuns(run.ruby->base, base, color, paragraph) mutableCopy];
+        NSAttributedString* annotation = attributedRichRuns(run.ruby->annotation, base, color, nil);
+        if (baseRow.length && annotation.length) {
+          // Core Text supports a real annotation over the retained base
+          // range. It accepts a uniformly attributed reading; when the
+          // reading contains different runs, use its first run's font/color.
+          NSDictionary* first = [annotation attributesAtIndex:0 effectiveRange:nullptr];
+          NSMutableDictionary* attributes = [NSMutableDictionary dictionary];
+          LBRichFont* readingFont = first[NSFontAttributeName];
+          LBRichColor* readingColor = first[NSForegroundColorAttributeName];
+          if (readingFont) {
+            CTFontRef ctFont = CTFontCreateWithName((__bridge CFStringRef)readingFont.fontName,
+              readingFont.pointSize, nullptr);
+            attributes[(__bridge NSString*)kCTFontAttributeName] = (__bridge id)ctFont;
+            CFRelease(ctFont);
+          }
+          if (readingColor) attributes[(__bridge NSString*)kCTForegroundColorAttributeName] =
+            (__bridge id)readingColor.CGColor;
+          CTRubyAnnotationRef ruby = CTRubyAnnotationCreateWithAttributes(kCTRubyAlignmentCenter,
+            kCTRubyOverhangNone, kCTRubyPositionBefore, (__bridge CFStringRef)annotation.string,
+            (__bridge CFDictionaryRef)attributes);
+          if (!ruby) throw std::runtime_error("Unable to create Core Text ruby annotation");
+          [baseRow addAttribute:(__bridge NSString*)kCTRubyAnnotationAttributeName
+            value:(__bridge id)ruby range:NSMakeRange(0, baseRow.length)];
+          CFRelease(ruby);
+        }
+        [result appendAttributedString:baseRow];
+        continue;
+      }
       NSString* text = [[NSString alloc] initWithBytes:run.text.data()
         length:run.text.size() encoding:NSUTF8StringEncoding];
       if (!text) throw std::invalid_argument("Invalid rich text UTF-8");
@@ -60,6 +92,56 @@ namespace ladybyte::ui::portable_detail {
     return result;
   }
 
+  inline NSAttributedString* attributedRichText(const core::RichText& rich,
+      LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
+    return attributedRichRuns(rich.runs(), base, color, paragraph);
+  }
+
+  // TextKit's ordinary UILabel/NSTextField drawing is not relied on for
+  // Core Text-only attributes. Use the same Core Text layout for intrinsic
+  // measurement and drawing when a reading annotation is present.
+  inline bool hasRuby(NSAttributedString* text) {
+    for (NSUInteger i = 0; i < text.length;) {
+      NSRange range;
+      if ([text attribute:(__bridge NSString*)kCTRubyAnnotationAttributeName atIndex:i
+            effectiveRange:&range]) return true;
+      i = NSMaxRange(range);
+    }
+    return false;
+  }
+
+  inline CGSize rubyTextSize(NSAttributedString* text, CGFloat width) {
+    if (!text.length) return CGSizeZero;
+    // Keep Core Text constraints finite even before Auto Layout has chosen a width.
+    if (!std::isfinite(width) || width <= 0) width = 1000000;
+    CTFramesetterRef setter = CTFramesetterCreateWithAttributedString((__bridge CFAttributedStringRef)text);
+    auto size = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRangeMake(0, 0), nullptr,
+      CGSizeMake(width, 1000000), nullptr);
+    CFRelease(setter);
+    return CGSizeMake(std::ceil(size.width), std::ceil(size.height));
+  }
+
+  inline void drawRubyText(NSAttributedString* text, CGContextRef context, CGRect bounds, bool flipped) {
+    if (!text.length || !context || bounds.size.width <= 0 || bounds.size.height <= 0) return;
+    const auto size = rubyTextSize(text, bounds.size.width);
+    const auto height = std::min(bounds.size.height, size.height);
+    if (height <= 0) return;
+    CGContextSaveGState(context);
+    CGContextClipToRect(context, bounds);
+    CGContextTranslateCTM(context, bounds.origin.x,
+      bounds.origin.y + (bounds.size.height-height)/2 + (flipped ? height : 0));
+    if (flipped) CGContextScaleCTM(context, 1, -1);
+    CGContextSetTextMatrix(context, CGAffineTransformIdentity);
+    auto path = CGPathCreateWithRect(CGRectMake(0, 0, bounds.size.width, height), nullptr);
+    auto setter = CTFramesetterCreateWithAttributedString((__bridge CFAttributedStringRef)text);
+    auto frame = CTFramesetterCreateFrame(setter, CFRangeMake(0, 0), path, nullptr);
+    CTFrameDraw(frame, context);
+    CFRelease(frame);
+    CFRelease(setter);
+    CGPathRelease(path);
+    CGContextRestoreGState(context);
+  }
+
   /// Consume only rich-text operations; a failed commit leaves the old view intact.
   inline bool receiveRichText(core::RichTextReceiver& receiver, std::string_view op,
       std::string_view data, std::optional<core::RichText>& current) {
@@ -76,3 +158,13 @@ namespace ladybyte::ui::portable_detail {
     return true;
   }
 }
+
+
+// Link-aware native labels may subclass these, sharing ruby drawing and measurement.
+#if defined(LB_UI_IOS)
+@interface LBRubyLabel : UILabel
+@end
+#else
+@interface LBRubyTextField : NSTextField
+@end
+#endif

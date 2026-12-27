@@ -94,6 +94,7 @@ namespace @NAMESPACE@ {
           onSubmit={[this](const u::Submitted&){submissions.set(submissions.get()+1);}}/>
         <Label bind:text={input}/>
         <P id="lab-rich-inline">Typed: <Strong>{input.get()}</Strong> / <Em>live formatting</Em>.<Br/><Code>H</Code><Sub>2</Sub>O, x<Sup>2</Sup>, <Mark>highlight</Mark>, <U>underline</U>, <Del>deleted</Del>.<Br/><Bdi dir="rtl">שלום</Bdi> / <Bdi dir="rtl">سلام</Bdi> / <Abbr title="International Phonetic Alphabet">IPA</Abbr></P>
+        <P id="lab-ruby">Reading: <Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby>, <Ruby>中文<Rt>zhōng wén</Rt></Ruby>, <Ruby>سلام<Rt>salaam</Rt></Ruby></P>
         <Label>{"Submissions: " + std::to_string(submissions.get())}</Label>
         <TextInput bind:value={password} password placeholder="Sample password"/>
         <TextInput value="Read-only field" readOnly/>

@@ -1082,3 +1082,74 @@ TEST_CASE("Rich inline model validates UTF-8 and shapes nested styles together")
   CHECK_FALSE(paragraph.richText());
   CHECK(paragraph.text() == "plain");
 }
+
+
+TEST_CASE("Ruby groups reserve annotation geometry and retain logical base byte offsets") {
+  using core::RichText;
+  using core::InlineTag;
+  auto rt = [](std::string_view text) { return RichText::mark(InlineTag::Rt, RichText::text(text)); };
+  auto rp = [](std::string_view text) { return RichText::mark(InlineTag::Rp, RichText::text(text)); };
+  auto ruby = RichText::mark(InlineTag::Ruby, RichText::join(
+    RichText::mark(InlineTag::Strong, RichText::text("AB")),
+    rp("("), rt("pronunciation"), rp(")"), "CD", rt("reading")));
+  CHECK(ruby.plain() == "ABCD");
+  auto runs = ruby.runs();
+  REQUIRE(runs.size() == 2);
+  REQUIRE(runs[0].ruby);
+  REQUIRE(runs[1].ruby);
+  CHECK(runs[0].ruby->base.front().style.bold);
+  CHECK(runs[0].ruby->annotation.front().text == "pronunciation");
+  CHECK(runs[0].ruby->annotation.front().style.scale < runs[0].ruby->base.front().style.scale);
+  CHECK_THROWS_AS(rt("orphan").plain(), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Ruby, rt("no base")), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Ruby, RichText::text("no reading")), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Ruby,
+    RichText::join("base", RichText::mark(InlineTag::Br), rt("reading"))), std::invalid_argument);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Ruby, RichText::join(ruby, rt("nested"))), std::invalid_argument);
+
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font;
+  font.size = 24;
+  auto first = engine.layout(RichText::mark(InlineTag::Ruby, RichText::join("AB", rt("pronunciation"))), font);
+  auto plain = engine.layout("AB", font);
+  CHECK(first.size.width > plain.size.width);
+  CHECK(first.size.height > plain.size.height);
+  REQUIRE(first.runs.size() >= 2);
+  const auto base = std::ranges::find_if(first.runs, [](const auto& r) { return r.fontSize >= 20; });
+  const auto reading = std::ranges::find_if(first.runs, [](const auto& r) { return r.fontSize < 20; });
+  REQUIRE(base != first.runs.end());
+  REQUIRE(reading != first.runs.end());
+  CHECK(reading->origin.y < base->origin.y);
+  CHECK(std::abs((reading->logicalBounds.x + reading->logicalBounds.width/2) -
+    (base->logicalBounds.x + base->logicalBounds.width/2)) < 2);
+
+  auto text = RichText::join("X", ruby, "Y");
+  auto layout = engine.layout(text, font);
+  REQUIRE_FALSE(layout.selection(1,3).empty());
+  auto rubyBox = layout.selection(1,3).front();
+  CHECK(rubyBox.width >= first.size.width - 3);
+  auto hit = layout.hitTest({rubyBox.x + rubyBox.width/2, rubyBox.y + rubyBox.height/2});
+  CHECK((hit == 1 || hit == 3)); // atomic base range
+  CHECK(layout.cursor(6).x >= layout.cursor(5).x);
+  CHECK(layout.visual(1, true) >= 3);
+  auto wrapped = engine.layout(RichText::join(ruby, " word"), font, first.size.width + 2);
+  CHECK(wrapped.size.height > first.size.height);
+  auto wrapSelection = wrapped.selection(0, 2);
+  REQUIRE(wrapSelection.size() == 1);
+  CHECK(wrapSelection.front().width >= first.size.width - 3);
+  auto annotationPoint = math::Vec2{wrapSelection.front().x + wrapSelection.front().width*.75f,
+    wrapSelection.front().y + 1};
+  CHECK(wrapped.hitTest(annotationPoint) == 2);
+  // Identical neighboring shape attributes must still project both readings.
+  auto identical = engine.layout(RichText::mark(InlineTag::Ruby,
+    RichText::join("AA", rt("same"), "AA", rt("same"))), font);
+  CHECK(std::ranges::count_if(identical.runs, [](const auto& r) { return r.fontSize < 20; }) == 2);
+  auto aligned = wrapped.aligned(first.size.width + 20);
+  CHECK(std::ranges::count_if(aligned.runs, [](const auto& r) { return r.fontSize < 20; }) >= 2);
+
+  auto rtl = RichText::mark(InlineTag::Ruby, RichText::join("שלום", rt("shalom")));
+  auto rtlLayout = engine.layout(rtl, font);
+  REQUIRE_FALSE(rtlLayout.selection(0,rtl.plain().size()).empty());
+  CHECK(std::ranges::any_of(rtlLayout.runs, [](const auto& r) { return r.rightToLeft; }));
+  CHECK(rtlLayout.cursor(rtl.plain().size()).x <= rtlLayout.cursor(0).x + 1);
+}
