@@ -140,13 +140,15 @@ namespace ladybyte::ui {
           if (!url) throw std::invalid_argument(url.error().message);
           if (requireBase && !url->contains("://") && !d.sourceUri.contains("://"))
             throw std::invalid_argument("Relative background-image requires a base URI");
+        } else if (detail::cssWideValue(d.value) && detail::supportsBasicDeclaration(d.name)) {
+          // Computed values are resolved against the parent.
         } else applyDeclaration(staticStyle,d);
       }
     }
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return d.name == "direction" || css::customPropertyName(d.name) || css::hasVar(d.value);
+        return d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -177,7 +179,7 @@ namespace ladybyte::ui {
         std::optional<ImageValue> image;
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
-        std::optional<Direction> direction) {
+        std::optional<Direction> direction, Direction fallback) {
       Computed result;
       css::CustomPropertyCascade cascade;
       for (const auto& d : declarations) if (d.node) cascade.add(*d.node);
@@ -186,6 +188,12 @@ namespace ladybyte::ui {
       inherited.inheritText(parent.style);
       result.style = inherited;
       if (direction) result.style.direction = direction;
+      // Logical mapping must use the final direction, even when declared later.
+      auto computedDirection = result.style;
+      for (const auto& d : declarations) if (d.node && d.node->name=="direction")
+        detail::applyComputedBasicDeclaration(computedDirection,inherited,parent.style,*d.node,
+          css::hasVar(d.node->value)?css::substituteVars(d.node->value,result.variables):std::optional(d.node->value));
+      auto resolvedDirection = computedDirection.direction.value_or(fallback);
       for (const auto& d : declarations) {
         if (d.staticStyle) { mergeStyle(result.style,*d.staticStyle); continue; }
         const auto& node = *d.node;
@@ -199,7 +207,9 @@ namespace ladybyte::ui {
           else if (auto url = css::parseUrl(node,*value); url && (url->contains("://") || node.sourceUri.contains("://")))
             result.image = ImageValue{d,std::move(*value),deferred};
           else result.image.reset();
-        } else if (node.name == "direction")
+        } else if (detail::logicalDeclaration(node.name))
+          detail::applyLogicalDeclaration(result.style,inherited,parent.style,node,std::move(value),resolvedDirection);
+        else if (node.name == "direction" || (detail::cssWideValue(node.value) && detail::supportsBasicDeclaration(node.name)))
           detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value));
         else if (!deferred) applyDeclaration(result.style,node);
         else if (detail::supportsBasicDeclaration(node.name))
@@ -250,7 +260,7 @@ namespace ladybyte::ui {
       s.gap = *gap;
     }
     if (padding) {
-      s.padding = *padding;
+      s.padding = resolvedPadding(s.padding);
     }
     if (family) {
       s.font.family = *family;
@@ -278,14 +288,16 @@ namespace ladybyte::ui {
     }
     if (scrollbarWidth) s.scrollbarWidth = *scrollbarWidth;
     if (scrollbarSize) s.scrollbarSize = *scrollbarSize;
-    if (width) {
-      s.width = *width;
+    if (widthSet || width) {
+      s.width = width;
     }
-    if (height) {
-      s.height = *height;
+    if (heightSet || height) {
+      s.height = height;
     }
+    s.minWidth=minWidth; s.maxWidth=maxWidth; s.minHeight=minHeight; s.maxHeight=maxHeight;
+    s.alignSelf=alignSelf;
     if (margin) {
-      s.margin = *margin;
+      s.margin = resolvedMargin(s.margin.value_or(Insets{}));
     }
   }
 
@@ -332,7 +344,7 @@ namespace ladybyte::ui {
     for (auto e : ancestors | std::views::reverse) {
       std::vector<Declaration> declarations;
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      result = compute(result,declarations,e->direction_);
+      result = compute(result,declarations,e->direction_,style.direction);
     }
     result.style.apply(style);
   }
@@ -552,7 +564,7 @@ namespace ladybyte::ui {
         else declarations.push_back({.staticStyle=&match.rule->style});
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      computed = compute(computed,declarations,e->direction_);
+      computed = compute(computed,declarations,e->direction_,direction_);
     }
     computed.style.apply(style);
     if (computed.image) {
@@ -603,7 +615,7 @@ namespace ladybyte::ui {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
         if (rule.pseudo.starts_with(":focus")
-          && (rule.dynamic || s.padding || s.margin || s.width || s.height || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
+          && (rule.dynamic || s.padding || s.margin || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;

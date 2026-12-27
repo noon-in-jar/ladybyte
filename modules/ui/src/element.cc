@@ -322,6 +322,7 @@ namespace ladybyte::ui {
     const auto interaction = state();
     auto s =
       context_ ? context_->theme_.resolve(type_, interaction) : Theme{}.resolve(type_, interaction);
+    s.margin = s.margin.value_or(box_.margin);
     if (context_) {
       s.direction = context_->direction();
       context_->cascade(*this, s);
@@ -450,12 +451,12 @@ namespace ladybyte::ui {
     auto s = style();
     arrangedBox_ = box_;
     auto& limits = arrangedBox_.limits;
-    if (s.width) {
-      limits.min.width = limits.max.width = *s.width;
-    }
-    if (s.height) {
-      limits.min.height = limits.max.height = *s.height;
-    }
+    BasicCssStyle sizing;
+    sizing.width=s.width; sizing.height=s.height;
+    sizing.minWidth=s.minWidth; sizing.maxWidth=s.maxWidth;
+    sizing.minHeight=s.minHeight; sizing.maxHeight=s.maxHeight;
+    limits=sizing.resolvedConstraints(limits);
+    if (s.alignSelf) arrangedBox_.align=*s.alignSelf;
     if (s.margin) {
       arrangedBox_.margin = *s.margin;
     }

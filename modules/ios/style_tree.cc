@@ -111,10 +111,12 @@ namespace ladybyte::ui::ios_detail {
           result.dynamic = true;
         }
         else warn("Apple UI CSS skips " + declaration.name);
+      } else if (detail::cssWideValue(declaration.value) && detail::supportsBasicDeclaration(declaration.name)) {
+        result.raw.push_back(declaration); result.dynamic=true;
       } else {
         if (detail::applyBasicDeclaration(result.simple, declaration)) {
           result.raw.push_back(declaration);
-          if (declaration.name == "direction") result.dynamic = true;
+          if (declaration.name == "direction" || detail::logicalDeclaration(declaration.name)) result.dynamic = true;
         }
         else warn("Apple UI CSS skips " + declaration.name);
       }
@@ -224,11 +226,18 @@ namespace ladybyte::ui::ios_detail {
       inherited.inheritText(parent);
       result = inherited;
       if (node->direction) result.direction = node->direction;
+      auto computedDirection = result;
+      for (auto group : declarations) for (const auto& d : group->raw)
+        if (d.name=="direction") detail::applyComputedBasicDeclaration(computedDirection,inherited,parent,d,
+          css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value));
+      auto resolvedDirection=computedDirection.direction.value_or(direction_);
       for (auto group : declarations) {
         if (!group->dynamic) { result.merge(group->simple); continue; }
         for (const auto& d : group->raw) {
           if (css::customPropertyName(d.name)) continue;
-          if (css::hasVar(d.value) || d.name == "direction")
+          if (detail::logicalDeclaration(d.name)) detail::applyLogicalDeclaration(result,inherited,parent,d,
+              css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),resolvedDirection);
+          else if (css::hasVar(d.value) || d.name == "direction" || detail::cssWideValue(d.value))
             detail::applyComputedBasicDeclaration(result,inherited,parent,d,
               css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value));
           else detail::applyBasicDeclaration(result,d);

@@ -41,6 +41,8 @@ namespace ladybyte::ui {
       Direction direction = Direction::LeftToRight;
       /// Explicit inherited text direction, absent for content-based detection.
       std::optional<Direction> textDirection;
+      std::optional<float> minWidth, maxWidth, minHeight, maxHeight;
+      std::optional<Align> alignSelf;
   };
 
   /// Base styles and interaction colors for one tree.

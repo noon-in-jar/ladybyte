@@ -100,7 +100,15 @@ namespace ladybyte::ui::ios_detail {
         // Preserve the latest label and image, which the widget owns.
         UIButtonConfiguration* current = control.configuration;
         current.baseForegroundColor = foreground ?: button.baseForegroundColor;
-        current.contentInsets = root && style.padding ? NSDirectionalEdgeInsetsZero : button.contentInsets;
+        auto insets = button.contentInsets;
+        if (root && style.padding) {
+          const bool rtl=style.direction==Direction::RightToLeft;
+          if (style.paddingSet[rtl?2:0]) insets.leading=0;
+          if (style.paddingSet[1]) insets.top=0;
+          if (style.paddingSet[rtl?0:2]) insets.trailing=0;
+          if (style.paddingSet[3]) insets.bottom=0;
+        }
+        current.contentInsets=insets;
         const bool authoredSurface = root && (customFrame || suppressBackground);
         // Clear both configuration layers when painting our own CSS surface.
         // A nil background color means UIKit may resolve the control tint.

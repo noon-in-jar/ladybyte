@@ -943,6 +943,31 @@ namespace {
     CHECK(style.resolve(3).width == 8);
   }
 
+  void cssLogicalProperties() {
+    using namespace ladybyte::ui::ios_detail;
+    using namespace ladybyte::ui;
+    StyleTree style([](const std::string&) { return
+      ".item { padding:1px 2px 3px 4px; padding-inline:8px 9px; "
+      "border-inline-start: 2px solid blue; border-end-end-radius:7px; "
+      "margin-block: 5px 6px; inline-size:60px; min-inline-size:80px; "
+      "block-size:20px; max-block-size:15px; align-self:end }";
+    }, {}, {"app://styles/logical.css"});
+    style.add(1,Type::Panel); style.add(2,Type::Panel); style.place(2,1); style.classes(2,"item");
+    style.direction(0,Direction::RightToLeft);
+    style.inlineStyle(2,"padding-left:12px;--m:11px;margin-inline-start:var(--m)");
+    auto s=style.resolve(2);
+    CHECK(s.resolvedPadding()==(Insets{12,1,8,3}));
+    CHECK(s.resolvedMargin()==(Insets{0,5,11,6}));
+    CHECK(s.frame.sides[1].color==(Color{0,0,255}));
+    CHECK(s.frame.corners[3]==7);
+    CHECK(s.resolvedConstraints().min.width==80);
+    CHECK(s.resolvedConstraints().max.height==15);
+    CHECK(s.alignSelf==Align::End);
+    style.inlineStyle(2,"padding-inline:var(--missing);direction:ltr;inline-size:auto");
+    CHECK(style.resolve(2).resolvedPadding()==(Insets{0,1,0,3}));
+    CHECK(!style.resolve(2).width);
+  }
+
   void cssColorProjection() {
     using namespace ladybyte::ui::ios_detail;
     using ladybyte::ui::Color;
@@ -1259,6 +1284,7 @@ int main() try {
   cssProjection();
   cssColorProjection();
   cssCustomProperties();
+  cssLogicalProperties();
   appkitCore();
   appkitLayout();
   directionContract();

@@ -357,3 +357,68 @@ ordinary controls let AppKit select their appearance. The current CSS subset
 cannot change the Liquid Glass material, add custom glass surfaces or perform
 responsive media-query layout. Unsupported CSS is diagnosed as in UIKit.
 See [macOS AppKit projects](../application/Projects.md#native-macos-appkit-applications-experimental).
+
+## Logical sizing and edges
+
+Logical properties follow the element's computed `direction` rather than
+hard-coded left/right sides. Ladybyte currently uses the horizontal-tb writing
+mode: block-start is top, block-end is bottom, inline-start is left in LTR and
+right in RTL. Locale changes update layout without rebuilding widgets.
+
+```css
+:root { direction: rtl; }
+.player {
+  inline-size: 240px;
+  min-inline-size: 160px;
+  max-block-size: 80px;
+  padding-inline: 8px 16px;
+  padding-block: 4px;
+  margin-inline-start: 10px;
+  border-inline-start: 2px solid currentcolor;
+  border-start-end-radius: 6px;
+  align-self: start;
+}
+```
+
+The supported native/portable aliases are:
+
+- `inline-size`, `block-size`, `min-inline-size`, `max-inline-size`,
+  `min-block-size`, `max-block-size` (nonnegative pixels; `auto` for preferred
+  and minimum sizes; `none` for maximum sizes).
+- `padding-inline`, `padding-block`, `margin-inline`, `margin-block`,
+  their `-start` / `-end` longhands, and corresponding physical longhands.
+  One or two nonnegative pixel lengths in the logical shorthand specify
+  start then end; physical shorthand continues to accept one to four.
+- `border-inline`, `border-block`, their `-start` / `-end` sides and
+  `-width`, `-style`, `-color` subproperties. Axis width/style/color
+  shorthands take one or two values. Axis border shorthand sets the same
+  complete border on both sides.
+- `border-start-start-radius`, `border-start-end-radius`,
+  `border-end-start-radius`, `border-end-end-radius`.
+- `align-self: auto|start|center|end|stretch` on native panel children (also
+  accepts flex-start/flex-end). This overrides the imperative child cross-axis
+  alignment while remaining direction-aware; auto restores the imperative default. This is not a full flexbox or
+  grid implementation.
+
+Logical declarations use the final computed direction even when a declaration
+of `direction` follows them. Physical and logical aliases share the same
+cascade slots: higher specificity or later declaration order wins on each
+affected edge independently. Custom properties are substituted before the
+logical shorthand is computed; an invalid computed value resets its affected
+edges to the CSS initial/inherited value.
+
+Native sizing is border-box. CSS minimum/maximum sizes constrain CSS preferred
+sizes. Authored CSS padding/margins preserve unaffected theme/imperative sides.
+Apple adapters share the computation, but their existing native rendering
+limits (including nonuniform strokes and corner radii) still apply. The actual
+browser CSS engine implements these properties directly. Vertical writing
+modes, percentages, intrinsic-size keywords, negative margins, full computed
+alignment, logical inset/positioning, flexbox and grid are separate work.
+
+One existing backend distinction is worth noting: auto-direction text leaves
+(Labels/TextInputs/TextAreas) derive browser CSS direction from their own text
+when no direction was authored; native layout retains the inherited UI
+direction while its text shaping independently detects paragraph direction.
+Use an explicit `direction` on those controls if their logical edges must
+match exactly across the browser and native layout. Mixed-language text-node
+rendering itself continues to follow the direction rules above.

@@ -470,17 +470,13 @@ namespace ladybyte::ui::portable_detail {
 
     Box projectedBox(const View& v) {
       auto box = v.box;
-      if (v.style.width) {
-        box.limits.min.width = box.limits.max.width = *v.style.width;
-      }
-      if (v.style.height) {
-        box.limits.min.height = box.limits.max.height = *v.style.height;
-      }
+      box.limits=v.style.resolvedConstraints(box.limits);
+      if (v.style.alignSelf) box.align=*v.style.alignSelf;
       return box;
     }
 
     Insets innerInsets(const View& v) {
-      auto edges = v.style.padding.value_or(Insets{});
+      auto edges = v.style.resolvedPadding();
       edges.left += v.border.width;
       edges.right += v.border.width;
       edges.top += v.border.width;
@@ -502,7 +498,7 @@ namespace ladybyte::ui::portable_detail {
         if (!child.visible) {
           continue;
         }
-        auto margin = child.style.margin.value_or(child.box.margin);
+        auto margin = child.style.resolvedMargin(child.box.margin);
         auto box = projectedBox(child);
         auto size = measure(child, std::max(0.f, width - margin.left - margin.right));
         // Horizontal native inputs, labels, and buttons keep normal height.
@@ -628,7 +624,7 @@ namespace ladybyte::ui::portable_detail {
       if (!root.visible) {
         return;
       }
-      const auto margin = root.style.margin.value_or(root.box.margin);
+      const auto margin = root.style.resolvedMargin(root.box.margin);
       const auto box = projectedBox(root);
       // A height change can cause the native vertical scroller to appear or
       // disappear, changing the width of the clip view. Re-measure wrapped

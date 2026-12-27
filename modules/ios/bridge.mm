@@ -208,7 +208,8 @@ namespace ladybyte::ui::portable_detail {
       NSMutableArray<NSLayoutConstraint*>* c = [NSMutableArray array];
       UIView* wrapper = v.container;
       UIView* content = v.surface;
-      const auto m = v.style.margin.value_or(v.box.margin);
+      const auto m = v.style.resolvedMargin(v.box.margin);
+      const auto align=v.style.alignSelf.value_or(v.box.align);
       const bool vertical = !v.parent || record(v.parent).orientation == Orientation::Vertical;
       const bool rtl = (v.parent ? styles->resolve(v.parent).direction : v.style.direction)
         == Direction::RightToLeft;
@@ -225,13 +226,13 @@ namespace ladybyte::ui::portable_detail {
         add([content.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], preferred);
         add([content.leftAnchor constraintGreaterThanOrEqualToAnchor:wrapper.leftAnchor constant:m.left], preferred);
         add([content.rightAnchor constraintLessThanOrEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
-        if (v.box.align == Align::Center)
+        if (align == Align::Center)
           add([content.centerXAnchor constraintEqualToAnchor:wrapper.centerXAnchor constant:(m.left-m.right)/2]);
-        else if ((v.box.align == Align::End && !rtl) || (v.box.align == Align::Start && rtl))
+        else if ((align == Align::End && !rtl) || (align == Align::Start && rtl))
           add([content.rightAnchor constraintEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
         else {
           add([content.leftAnchor constraintEqualToAnchor:wrapper.leftAnchor constant:m.left], preferred);
-          if (v.box.align == Align::Stretch)
+          if (align == Align::Stretch)
             add([content.rightAnchor constraintEqualToAnchor:wrapper.rightAnchor constant:-m.right], UILayoutPriorityDefaultHigh);
         }
       } else {
@@ -239,19 +240,19 @@ namespace ladybyte::ui::portable_detail {
         add([content.rightAnchor constraintEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
         add([content.topAnchor constraintGreaterThanOrEqualToAnchor:wrapper.topAnchor constant:m.top], preferred);
         add([content.bottomAnchor constraintLessThanOrEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], preferred);
-        if (v.box.align == Align::Center)
+        if (align == Align::Center)
           add([content.centerYAnchor constraintEqualToAnchor:wrapper.centerYAnchor constant:(m.top-m.bottom)/2]);
-        else if (v.box.align == Align::End)
+        else if (align == Align::End)
           add([content.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], preferred);
         else {
           add([content.topAnchor constraintEqualToAnchor:wrapper.topAnchor constant:m.top], preferred);
-          if (v.box.align == Align::Stretch)
+          if (align == Align::Stretch)
             add([content.bottomAnchor constraintEqualToAnchor:wrapper.bottomAnchor constant:-m.bottom], UILayoutPriorityDefaultHigh);
         }
       }
       // CSS dimensions are border-box sizes; the additional surface
       // separates margin from the padded widget content.
-      const auto padding = v.style.padding.value_or(Insets{});
+      const auto padding = v.style.resolvedPadding();
       const float border = v.border.width;
       add([v.content.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border], preferred);
       add([v.content.rightAnchor constraintEqualToAnchor:content.rightAnchor constant:-padding.right - border], preferred);
@@ -275,10 +276,9 @@ namespace ladybyte::ui::portable_detail {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
         add([thickness constraintEqualToConstant:1], UILayoutPriorityDefaultHigh);
       }
-      if (v.style.width) add([content.widthAnchor constraintEqualToConstant:*v.style.width], preferred);
-      else sizes(content.widthAnchor, v.box.limits.min.width, v.box.limits.max.width);
-      if (v.style.height) add([content.heightAnchor constraintEqualToConstant:*v.style.height], preferred);
-      else sizes(content.heightAnchor, v.box.limits.min.height, v.box.limits.max.height);
+      const auto limits=v.style.resolvedConstraints(v.box.limits);
+      sizes(content.widthAnchor,limits.min.width,limits.max.width);
+      sizes(content.heightAnchor,limits.min.height,limits.max.height);
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       [v.content setContentHuggingPriority:v.box.expand ? UILayoutPriorityDefaultLow - 1 : UILayoutPriorityDefaultHigh
         forAxis:axis];

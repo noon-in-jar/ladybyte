@@ -105,6 +105,12 @@ try {
   adapter.apply(41,"css","display:block;width:200px",0);
   adapter.apply(0,"global","app://direction.css",0);
   expect(paragraphX(0)>100 && getComputedStyle(area).unicodeBidi==="isolate","author sheet direction inherited");
+  adapter.apply(31,"css","padding:1px 2px 3px 4px;padding-inline:8px 9px;padding-left:12px;direction:rtl;inline-size:60px;min-inline-size:80px;border-inline-start:2px solid red",0);
+  let logical=getComputedStyle(row);
+  expect(logical.paddingLeft==="12px" && logical.paddingRight==="8px" && logical.borderRightWidth==="2px","logical mapping and cascade");
+  adapter.apply(31,"css","padding:1px 2px 3px 4px;--edge:11px;padding-inline-start:var(--edge);direction:ltr",0);
+  logical=getComputedStyle(row);
+  expect(logical.paddingLeft==="11px" && logical.paddingRight==="2px","logical variable mapping");
   adapter.apply(0,"reset","",0);
   expect(!document.documentElement.hasAttribute("dir"),"reset leaked direction");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";

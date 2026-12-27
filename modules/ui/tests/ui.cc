@@ -785,3 +785,52 @@ TEST_CASE("Layout locale does not force text base direction unless authored") {
   r.setDirection(std::nullopt);
   CHECK_FALSE(label.style().font.rightToLeft.has_value());
 }
+
+TEST_CASE("Logical dimensions and edges map after final direction and preserve cascade order") {
+  using namespace ui;
+  Context c;
+  c.resize({300,200});
+  auto& root=c.createElement<Panel>();
+  auto& child=root.createElement<Panel>();
+  child.setClasses({"logical"});
+  c.setStyleSheet(".logical { padding:1px 2px 3px 4px; padding-inline: 8px 9px; "
+    "margin-block: 5px 6px; border-inline-start: 2px solid red; border-start-end-radius: 7px; "
+    "inline-size:60px; block-size:20px; min-inline-size:80px; max-block-size:15px; align-self:end }");
+  child.setCss("padding-left:12px; --edge:11px; margin-inline-start:var(--edge); direction:rtl;");
+  auto s=child.style();
+  CHECK(s.padding==(Insets{12,1,8,3}));
+  REQUIRE(s.margin);
+  CHECK(*s.margin==(Insets{0,5,11,6}));
+  CHECK(s.frame.sides[1].style==BorderStyle::Solid);
+  CHECK(s.frame.corners[0].value_or(s.radius)==7);
+  CHECK(s.width==60);
+  CHECK(s.height==20);
+  CHECK(s.minWidth==80);
+  CHECK(s.maxHeight==15);
+  CHECK(s.alignSelf==Align::End);
+  c.layout();
+  CHECK(child.bounds().width==80);
+  CHECK(child.bounds().height==15);
+  child.setCss("padding-inline: 10px 20px; padding-right:6px; direction:ltr");
+  CHECK(child.style().padding==(Insets{10,1,6,3}));
+  child.setCss("padding-inline:var(--missing);direction:rtl");
+  CHECK(child.style().padding==(Insets{0,1,0,3}));
+  child.setCss("--invalid: 8px nope; padding-inline:var(--invalid); direction:rtl");
+  CHECK(child.style().padding==(Insets{0,1,0,3}));
+  child.setCss("padding-inline-start:3px; inline-size:auto");
+  CHECK_FALSE(child.style().width);
+  c.setDirection(Direction::RightToLeft);
+  CHECK(child.style().padding==(Insets{9,1,3,3}));
+  c.setDirection(Direction::LeftToRight);
+  CHECK(child.style().padding==(Insets{3,1,9,3}));
+  CHECK_THROWS_AS(child.setCss("padding-inline: 1px 2px 3px"),std::invalid_argument);
+  CHECK(child.style().padding==(Insets{3,1,9,3}));
+  child.setId("target");
+  child.setCss("direction:rtl;align-self:auto");
+  c.setStyleSheet("#target {padding-right:12px;border-right-width:4px} "
+    ".logical {padding:2px; padding-inline-start:8px; border-inline-start:2px solid red; align-self:end}");
+  s=child.style();
+  CHECK(s.padding==(Insets{2,2,12,2}));
+  CHECK(s.frame.sides[1].width==4);
+  CHECK_FALSE(s.alignSelf);
+}
