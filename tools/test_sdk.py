@@ -1,5 +1,6 @@
 """Install a built SDK into scratch space and exercise its public interfaces."""
 import argparse
+import json
 import os
 from pathlib import Path
 import runpy
@@ -104,6 +105,14 @@ def exercise(root, args):
     project = root / "my-application"
     run(cli, "--help")
     run(cli, "create", project, "--name", "MyApp")
+    # The same generated project must link ordinary UI C++ on native and Web.
+    (project / "ui/SharedProbe.cpp").write_text('''#include <string>
+namespace project_MyApp { std::string sourceProbe() { return "UI source"; } }
+''')
+    entry = project / "ui/App.lbx"
+    entry.write_text(entry.read_text().replace("namespace project_MyApp {",
+        "namespace project_MyApp {\n  std::string sourceProbe();")
+        .replace("<Badge />", "<Label>{sourceProbe()}</Label><Badge />"))
     native = {"win32":"windows", "darwin":"mac", "linux":"linux"}[sys.platform]
     debug = project / "build" / native / "Debug"
     binary = "MyApp.exe" if os.name == "nt" else "MyApp"
@@ -123,6 +132,8 @@ def exercise(root, args):
     assert "reload = 1" in generated.read_text()
     assert "loose" in run(debug / binary, "--smoke", cwd=root)
     assert "App.lbx.cc" in (debug / "compile_commands.json").read_text()
+    native_sources = [Path(row["file"]).name for row in json.loads((debug / "compile_commands.json").read_text())]
+    assert native_sources.count("SharedProbe.cpp") == 1
     if args.l10n:
         run(cli, "add", "--features", "l10n", cwd=project)
         run(cli, "build", "--web", cwd=project, fail=True)
@@ -148,6 +159,8 @@ def exercise(root, args):
     assert "packaged" in run(app, "--smoke", cwd=root)
     if args.web:
         run(cli, "check", "--web", cwd=project)
+        web_sources = [Path(row["file"]).name for row in json.loads((project / "build/web/Debug/compile_commands.json").read_text())]
+        assert web_sources.count("SharedProbe.cpp") == 1
         run(cli, "package", "--platform", "web", cwd=project)
         with zipfile.ZipFile(project / "dist/web/Release/MyApp.zip") as archive:
             assert archive.read("app.wasm").startswith(b"\0asm")

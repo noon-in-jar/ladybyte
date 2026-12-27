@@ -19,6 +19,9 @@ def prepare_fixture(root):
     for fixture in FIXTURES:
         shutil.copyfile(tests / (fixture + ".lbxh"), root / "ui" / (fixture + ".lbxh"))
     includes = "\n".join(f'#include "{name}.lbxh"' for name in FIXTURES)
+    (root / "ui/SharedProbe.cpp").write_text('''#include <string>
+namespace project_AndroidProbe { std::string sourceProbe() { return "UI source"; } }
+''', encoding="utf-8")
     (root / "ui/App.lbx").write_text(f'''#ifndef __EMSCRIPTEN__
 #include "application.h"
 #endif
@@ -26,9 +29,11 @@ def prepare_fixture(root):
 @style "app://styles/main.css";
 
 namespace project_AndroidProbe {{
+  std::string sourceProbe();
   ladybyte::ui::declarative::Description content() {{
     using namespace ladybyte::ui::declarative;
     return <Panel class="workspace">
+      <Label>{{sourceProbe()}}</Label>
       <Component<BasicForm> />
       <Component<TextForm> />
       <Component<RangeForm> />

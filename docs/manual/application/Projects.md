@@ -586,10 +586,18 @@ hot_reload = true
 `project.name` is required. Use a reverse-DNS ID when supplied. Type defaults to application. For a library use `type = "library"`
 and omit `application.entry`. Game and plugin types are reserved for future
 work. The target defaults to the project name. Omit `lbx.entry` for native
-projects. One LBX translation unit and all LBXH headers under the UI root
-are registered automatically. Keep LBX sources and include roots under the
-CMake source directory. Use normal CMake target commands for other C++
-sources and external C++ headers. Resource paths must agree with the
+projects. The LBX translation unit (when present), all LBXH headers and
+C++ translation units (`.cpp`, `.cc`, `.cxx`) under `paths.ui` are registered
+automatically on desktop, Android and Web, just as on iOS. An explicitly
+registered UI source is not added a second time. New or removed UI files
+are detected on the next configure/build. Keep build artifacts outside
+this directory, and keep platform-specific/conditionally compiled sources
+outside the shared UI directory. Keep LBX sources and include roots under
+the CMake source directory. Use normal CMake target commands for other C++
+sources and external C++ headers. Use `.cpp` or `.cc` for C++ files that
+quote sibling `.lbxh` headers: LBX 0.1 mirrors these suffixes into the
+translated tree. `.cxx` files can include generated LBX headers via the
+configured include directories (`#include <...>`). Resource paths must agree with the
 [resource configuration](../resources/Resources.md), which owns all
 package settings. Empty optional packages emit no new archive.
 
