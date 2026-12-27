@@ -589,13 +589,17 @@ function bridge(root, status, bundle) {
       }
       c.putImageData(rgba,0,0);return image;
     });
-    ctx.resetTransform();ctx.clearRect(0,0,width,height);
+    // Reset even after an invalid frame; previous clips/composite state
+    // must not contaminate the next retained frame.
+    if(typeof ctx.reset==="function")ctx.reset();
+    else canvas.width=width;
     ctx.save();ctx.scale(width/g.w,height/g.h);
     ctx.beginPath();ctx.rect(0,0,g.w,g.h);ctx.clip();
     const rgba=c=>"rgba("+c[0]+","+c[1]+","+c[2]+","+(c[3]/255)+")";
     function finish(p) {
       const [color,opacity,mode,style,strokeWidth,cap,join,dashOffset,dashes,gradient]=p;
       ctx.save();
+      try {
       ctx.globalAlpha=Math.max(0,Math.min(1,opacity));
       // Canvas "copy" clears outside the shape, unlike Cairo SOURCE.
       // Erase only the painted shape and then paint the new source.
@@ -616,7 +620,7 @@ function bridge(root, status, bundle) {
         ctx.globalAlpha=Math.max(0,Math.min(1,opacity));ctx.globalCompositeOperation="source-over";
       }
       draw(paint);
-      ctx.restore();
+      } finally {ctx.restore();}
     }
     let depth=0;
     try {
@@ -637,8 +641,10 @@ function bridge(root, status, bundle) {
           finish(a[1]);
         } else if(op===8){
           const [image,sx,sy,sw,sh,dx,dy,dw,dh,opacity,filter]=a;
-          ctx.save();ctx.globalAlpha=opacity;ctx.imageSmoothingEnabled=filter!==0;
-          ctx.drawImage(images[image],sx,sy,sw,sh,dx,dy,dw,dh);ctx.restore();
+          ctx.save();
+          try {ctx.globalAlpha=opacity;ctx.imageSmoothingEnabled=filter!==0;
+            ctx.drawImage(images[image],sx,sy,sw,sh,dx,dy,dw,dh);
+          } finally {ctx.restore();}
         } else throw Error("Unknown Canvas command");
       }
       if(depth!==0)throw Error("Unbalanced Canvas save");

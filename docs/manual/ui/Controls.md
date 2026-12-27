@@ -45,7 +45,8 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | [Label](Label.md), [Button](Button.md) | Yes | Yes | Yes | Yes |
 | [Element](Element.md) | Yes | Imperative base only; no generic declarative factory | Imperative base only | Imperative base only |
 | [Image](Image.md) | Yes | Yes; shared URI, alt and fit | Yes | Yes |
-| [Canvas](Canvas.md), [ScrollBar](ScrollBar.md) | Yes | Not yet | Not yet | Not yet |
+| [Canvas](Canvas.md) | Yes | Yes, Canvas2D | Yes, CoreGraphics | Yes, CoreGraphics |
+| [ScrollBar](ScrollBar.md) | Yes | Not yet | Not yet | Not yet |
 | [MenuBar, Menu and MenuItem](MenuBar.md) | Yes | Not yet | Not yet | Not yet |
 | [FocusScope](FocusManager.md), [Overlay](Overlay.md) | Yes | Not yet | Not yet | Not yet |
 | [Portal](Portal.md) | Yes | Basic | Basic | Basic |

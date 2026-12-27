@@ -74,7 +74,6 @@ install(FILES modules/ui/include/ladybyte/ui.h
 install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/canvas.h
     modules/ui/include/ladybyte/ui/input.h
-    modules/ui/include/ladybyte/ui/layout.h
     modules/ui/include/ladybyte/ui/theme_tokens.h
     modules/ui/include/ladybyte/ui/selection_model.h
     modules/ui/include/ladybyte/ui/options.h

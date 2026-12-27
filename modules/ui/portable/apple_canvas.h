@@ -17,13 +17,20 @@ namespace ladybyte::ui::portable_detail {
   namespace apple_canvas {
     using namespace graphics;
     inline CGRect rect(core::Rect<float> r) { return CGRectMake(r.x,r.y,r.width,r.height); }
+    struct GraphicsState {
+      CGContextRef ctx;
+      explicit GraphicsState(CGContextRef context):ctx(context){CGContextSaveGState(ctx);}
+      ~GraphicsState(){CGContextRestoreGState(ctx);}
+      GraphicsState(const GraphicsState&)=delete;
+      GraphicsState& operator=(const GraphicsState&)=delete;
+    };
     inline void paint(CGContextRef ctx, const Paint& p) {
-      CGContextSaveGState(ctx);
+      GraphicsState saved(ctx);
       CGContextSetBlendMode(ctx,p.composite==Composite::Source?kCGBlendModeCopy:
         p.composite==Composite::Add?kCGBlendModePlusLighter:kCGBlendModeNormal);
       CGContextSetAlpha(ctx,std::clamp(p.opacity,0.f,1.f));
       if(p.style==PaintStyle::Stroke) {
-        if(p.strokeWidth<=0){CGContextBeginPath(ctx);CGContextRestoreGState(ctx);return;}
+        if(p.strokeWidth<=0){CGContextBeginPath(ctx);return;}
         CGContextSetLineWidth(ctx,p.strokeWidth);
         CGContextSetLineCap(ctx,p.cap==Cap::Round?kCGLineCapRound:p.cap==Cap::Square?kCGLineCapSquare:kCGLineCapButt);
         CGContextSetLineJoin(ctx,p.join==Join::Round?kCGLineJoinRound:p.join==Join::Bevel?kCGLineJoinBevel:kCGLineJoinMiter);
@@ -52,19 +59,23 @@ namespace ladybyte::ui::portable_detail {
           if(gradient){render(gradient);CGGradientRelease(gradient);}
           CGColorSpaceRelease(space);
         };
-        constexpr auto options=kCGGradientDrawsBeforeStartLocation|kCGGradientDrawsAfterEndLocation;
+        constexpr auto options=CGGradientDrawingOptions(kCGGradientDrawsBeforeStartLocation|kCGGradientDrawsAfterEndLocation);
         if(auto* g=std::get_if<LinearGradient>(&p.gradient))
           draw(*g,[&](auto gradient){CGContextDrawLinearGradient(ctx,gradient,CGPointMake(g->start.x,g->start.y),CGPointMake(g->end.x,g->end.y),options);});
         else if(auto* g=std::get_if<RadialGradient>(&p.gradient))
           draw(*g,[&](auto gradient){CGContextDrawRadialGradient(ctx,gradient,CGPointMake(g->center.x,g->center.y),0,CGPointMake(g->center.x,g->center.y),g->radius,options);});
       }
-      CGContextRestoreGState(ctx);
     }
     inline void image(CGContextRef ctx,const DrawImage& d) {
       const auto size=d.image->size();const auto pixels=d.image->pixels();
-      // The list retains ImageData for the entire synchronous CGContext draw.
-      auto data=CGDataProviderCreateWithData(nullptr,pixels.data(),pixels.size_bytes(),nullptr);
+      // CoreGraphics may retain a provider past the immediate call. Its
+      // release callback holds the shared immutable image backing.
+      auto retained=new ImageResource(d.image);
+      auto data=CGDataProviderCreateWithData(retained,pixels.data(),pixels.size_bytes(),
+        [](void* info,const void*,size_t){delete static_cast<ImageResource*>(info);});
+      if(!data){delete retained;return;}
       auto space=CGColorSpaceCreateDeviceRGB();
+      if(!space){CGDataProviderRelease(data);return;}
       auto img=CGImageCreate(size.width,size.height,8,32,size.width*4,space,
         CGBitmapInfo(kCGBitmapByteOrder32Host|kCGImageAlphaPremultipliedFirst),data,nullptr,false,kCGRenderingIntentDefault);
       if(img){
@@ -91,12 +102,16 @@ namespace ladybyte::ui::portable_detail {
         else if(std::holds_alternative<DrawGlyphRun>(c))throw std::invalid_argument("Canvas shaped text playback requires the native SDL text engine");
       }
       if(depth)throw std::invalid_argument("Unbalanced Canvas save");
-      CGContextSaveGState(ctx);
+      GraphicsState saved(ctx);
       CGContextClipToRect(ctx,CGRectMake(0,0,size.width,size.height));
+      struct Stack {
+        CGContextRef ctx;int count{};
+        ~Stack(){while(count>0){CGContextRestoreGState(ctx);--count;}}
+      } stack{ctx};
       for(const auto& command:list.commands())std::visit([&](const auto& c){
         using T=std::decay_t<decltype(c)>;
-        if constexpr(std::is_same_v<T,Save>)CGContextSaveGState(ctx);
-        else if constexpr(std::is_same_v<T,Restore>)CGContextRestoreGState(ctx);
+        if constexpr(std::is_same_v<T,Save>){CGContextSaveGState(ctx);++stack.count;}
+        else if constexpr(std::is_same_v<T,Restore>){CGContextRestoreGState(ctx);--stack.count;}
         else if constexpr(std::is_same_v<T,Translate>)CGContextTranslateCTM(ctx,c.offset.x,c.offset.y);
         else if constexpr(std::is_same_v<T,Transform>){auto& m=c.matrix;CGContextConcatCTM(ctx,CGAffineTransformMake(m[0][0],m[0][1],m[1][0],m[1][1],m[2][0],m[2][1]));}
         else if constexpr(std::is_same_v<T,ClipRect>)CGContextClipToRect(ctx,rect(c.rect));
@@ -121,7 +136,6 @@ namespace ladybyte::ui::portable_detail {
           paint(ctx,c.paint);
         }
       },command);
-      CGContextRestoreGState(ctx);
     }
     inline void invoke(int id,Action action,Vec2 origin,Vec2 local,std::uint32_t key=0,bool repeat=false,Modifiers flags={},Vec2 delta={}) {
       try { canvasInput(id,Input{action,origin+local,key,repeat,flags,delta},origin); declarative::update(); }
@@ -143,6 +157,7 @@ namespace ladybyte::ui::portable_detail {
 @property(nonatomic) int canvasId;
 @property(nonatomic,weak) UITouch* activeTouch;
 @property(nonatomic) BOOL releasedPointer;
+- (CGPoint)lbOrigin;
 - (void)lbInvalidate;
 - (void)lbLayout;
 - (void)lbCapture;
@@ -150,6 +165,16 @@ namespace ladybyte::ui::portable_detail {
 @end
 @implementation LBCanvasView
 - (BOOL)canBecomeFirstResponder {return YES;}
+- (BOOL)becomeFirstResponder {
+  const BOOL was=self.isFirstResponder;const BOOL ok=[super becomeFirstResponder];
+  if(ok&&!was){auto o=[self lbOrigin];ladybyte::ui::portable_detail::apple_canvas::invoke(self.canvasId,ladybyte::ui::Action::Focus,{float(o.x),float(o.y)},{});}
+  return ok;
+}
+- (BOOL)resignFirstResponder {
+  const BOOL was=self.isFirstResponder;const BOOL ok=[super resignFirstResponder];
+  if(ok&&was){auto o=[self lbOrigin];ladybyte::ui::portable_detail::apple_canvas::invoke(self.canvasId,ladybyte::ui::Action::Blur,{float(o.x),float(o.y)},{});}
+  return ok;
+}
 - (CGPoint)lbOrigin {return [self convertPoint:CGPointZero toView:nil];}
 - (CGSize)sizeThatFits:(CGSize)available {
   auto s=ladybyte::ui::portable_detail::apple_canvas::measure(self.canvasId,{float(available.width),float(available.height)});
@@ -207,6 +232,7 @@ namespace ladybyte::ui::portable_detail {
 @property(nonatomic) int canvasId;
 @property(nonatomic) BOOL heldPointer;
 @property(nonatomic,strong) NSTrackingArea* lbTracking;
+- (NSPoint)lbOrigin;
 - (void)lbInvalidate;
 - (void)lbLayout;
 - (void)lbCapture;
@@ -215,6 +241,16 @@ namespace ladybyte::ui::portable_detail {
 @implementation LBCanvasView
 - (BOOL)isFlipped {return YES;}
 - (BOOL)acceptsFirstResponder {return YES;}
+- (BOOL)becomeFirstResponder {
+  const BOOL ok=[super becomeFirstResponder];
+  if(ok){auto o=[self lbOrigin];ladybyte::ui::portable_detail::apple_canvas::invoke(self.canvasId,ladybyte::ui::Action::Focus,{float(o.x),float(o.y)},{});}
+  return ok;
+}
+- (BOOL)resignFirstResponder {
+  const BOOL ok=[super resignFirstResponder];
+  if(ok){auto o=[self lbOrigin];ladybyte::ui::portable_detail::apple_canvas::invoke(self.canvasId,ladybyte::ui::Action::Blur,{float(o.x),float(o.y)},{});}
+  return ok;
+}
 - (NSPoint)lbOrigin {
   NSView* host=self.window.contentView;
   NSPoint p=[self convertPoint:NSZeroPoint toView:host];
@@ -254,7 +290,7 @@ namespace ladybyte::ui::portable_detail {
 - (void)mouseMoved:(NSEvent*)e {[self lbSend:ladybyte::ui::Action::Move event:e key:0];}
 - (void)mouseEntered:(NSEvent*)e {[self lbSend:ladybyte::ui::Action::Enter event:e key:0];}
 - (void)mouseExited:(NSEvent*)e {[self lbSend:ladybyte::ui::Action::Leave event:e key:0];}
-- (void)scrollWheel:(NSEvent*)e {[self lbSend:ladybyte::ui::Action::Wheel event:e key:0];}
+- (void)scrollWheel:(NSEvent*)e {[self lbSend:ladybyte::ui::Action::Wheel event:e key:0];[super scrollWheel:e];}
 - (uint32_t)lbKey:(NSEvent*)e {
   auto c=e.charactersIgnoringModifiers;
   uint32_t key=c.length?[c characterAtIndex:0]:0;
