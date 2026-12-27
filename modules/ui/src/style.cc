@@ -146,7 +146,7 @@ namespace ladybyte::ui {
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return css::customPropertyName(d.name) || css::hasVar(d.value);
+        return d.name == "direction" || css::customPropertyName(d.name) || css::hasVar(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -176,7 +176,8 @@ namespace ladybyte::ui {
         css::CustomProperties variables;
         std::optional<ImageValue> image;
     };
-    Computed compute(const Computed& parent, const std::vector<Declaration>& declarations) {
+    Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
+        std::optional<Direction> direction) {
       Computed result;
       css::CustomPropertyCascade cascade;
       for (const auto& d : declarations) if (d.node) cascade.add(*d.node);
@@ -184,6 +185,7 @@ namespace ladybyte::ui {
       detail::CssStyle inherited;
       inherited.inheritText(parent.style);
       result.style = inherited;
+      if (direction) result.style.direction = direction;
       for (const auto& d : declarations) {
         if (d.staticStyle) { mergeStyle(result.style,*d.staticStyle); continue; }
         const auto& node = *d.node;
@@ -197,7 +199,9 @@ namespace ladybyte::ui {
           else if (auto url = css::parseUrl(node,*value); url && (url->contains("://") || node.sourceUri.contains("://")))
             result.image = ImageValue{d,std::move(*value),deferred};
           else result.image.reset();
-        } else if (!deferred) applyDeclaration(result.style,node);
+        } else if (node.name == "direction")
+          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value));
+        else if (!deferred) applyDeclaration(result.style,node);
         else if (detail::supportsBasicDeclaration(node.name))
           detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value));
         else if (value == "inherit") resetDeclaration(result.style,parent.style,node.name);
@@ -216,6 +220,10 @@ namespace ladybyte::ui {
   }  // namespace
 
   void detail::CssStyle::apply(Style& s) const {
+    if (direction) {
+      s.direction = *direction;
+      s.textDirection = direction;
+    }
     if (property) {
       s.transition.property = *property;
     }
@@ -324,7 +332,7 @@ namespace ladybyte::ui {
     for (auto e : ancestors | std::views::reverse) {
       std::vector<Declaration> declarations;
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      result = compute(result,declarations);
+      result = compute(result,declarations,e->direction_);
     }
     result.style.apply(style);
   }
@@ -544,7 +552,7 @@ namespace ladybyte::ui {
         else declarations.push_back({.staticStyle=&match.rule->style});
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      computed = compute(computed,declarations);
+      computed = compute(computed,declarations,e->direction_);
     }
     computed.style.apply(style);
     if (computed.image) {

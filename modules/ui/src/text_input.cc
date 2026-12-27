@@ -113,10 +113,12 @@ namespace ladybyte::ui {
 
   void TextInput::arrange(Rect bounds) {
     Element::arrange(bounds);
+    auto view = content();
+    layout_ = layout_.aligned(std::max(0.f, view.width - 1));
+    hint_ = hint_.aligned(view.width);
     if (!std::exchange(reveal_, false) || !isFocused()) {
       return;
     }
-    auto view = content();
     auto r = layout_.cursor(shownCaret());
     scroll_.x =
       std::clamp(std::min(r.x, std::max(scroll_.x, r.x + r.width - view.width)), 0.f, limit_.x);

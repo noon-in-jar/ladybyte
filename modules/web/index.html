@@ -17,6 +17,17 @@ body { margin:0 }
 }
 @layer ladybyte {
   :where([data-lb]) { box-sizing:border-box }
+  :where([data-lb-direction=ltr]) { --lb-explicit-text-direction:ltr; --lb-explicit-text-bidi:isolate }
+  :where([data-lb-direction=rtl]) { --lb-explicit-text-direction:rtl; --lb-explicit-text-bidi:isolate }
+  /* Auto direction for textual leaves is independent of panel layout.
+     CSS direction declarations and explicit setDirection() remain inherited. */
+  :where([data-lb-auto-text]) {
+    direction:var(--lb-explicit-text-direction,var(--lb-auto-text-direction,inherit));
+    unicode-bidi:var(--lb-explicit-text-bidi,var(--lb-auto-text-bidi,plaintext));
+    text-align:start;
+  }
+  :where([data-lb=Label]) { white-space:pre-wrap }
+
   :where([data-lb=Panel],[data-lb=Toolbar],[data-lb-container]) { display:flex }
   :where([data-lb-container]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Span]) { display:inline-flex }

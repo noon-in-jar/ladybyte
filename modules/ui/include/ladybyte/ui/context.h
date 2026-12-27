@@ -83,6 +83,10 @@ namespace ladybyte::ui {
 
       /// Replace or clear the owned root outside dispatch, releasing any
       /// driver unless called by the driver itself.
+      /// Default inherited direction. Explicit widget direction and CSS may override it.
+      void setDirection(Direction);
+      Direction direction() const { return direction_; }
+
       void setRoot(std::unique_ptr<Element>);
 
       /// Borrow the current update source, if any.
@@ -227,6 +231,7 @@ namespace ladybyte::ui {
       bool layoutDirty_ = true, paintDirty_ = true, dispatching_{};
       FocusManager focus_{*this};
       Element *hover_{}, *capture_{};
+      Direction direction_ = Direction::LeftToRight;
       std::unique_ptr<Element> root_;
       bool updating_{};
       std::unique_ptr<UpdateDriver> driver_;

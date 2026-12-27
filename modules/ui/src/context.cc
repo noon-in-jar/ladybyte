@@ -6,6 +6,11 @@
 #include <algorithm>
 
 namespace ladybyte::ui {
+  void Context::setDirection(Direction value) {
+    if (direction_ == value) return;
+    direction_ = value;
+    layoutDirty_ = paintDirty_ = true;
+  }
   namespace {
     // Keep borrowed nodes alive during layout, drawing and cancellation callbacks.
     struct PresentationGuard {

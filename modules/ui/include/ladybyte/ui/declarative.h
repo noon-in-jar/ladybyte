@@ -907,6 +907,12 @@ namespace ladybyte::ui::declarative {
           std::string{});
       }
 
+      /// Set a presentation direction; nullopt restores inheritance.
+      Builder&& direction(std::optional<Direction> value) && {
+        return std::move(*this).template property<&ui::Element::setDirection>(value,
+          std::optional<Direction>{});
+      }
+
       /// Set inline declarations.
       Builder&& css(std::string_view value) && {
         return std::move(*this).template property<&ui::Element::setCss>(std::string(value),

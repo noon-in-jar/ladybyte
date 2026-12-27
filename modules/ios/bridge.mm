@@ -210,6 +210,8 @@ namespace ladybyte::ui::portable_detail {
       UIView* content = v.surface;
       const auto m = v.style.margin.value_or(v.box.margin);
       const bool vertical = !v.parent || record(v.parent).orientation == Orientation::Vertical;
+      const bool rtl = (v.parent ? styles->resolve(v.parent).direction : v.style.direction)
+        == Direction::RightToLeft;
       auto add = [&](NSLayoutConstraint* constraint, UILayoutPriority priority = UILayoutPriorityRequired) {
         constraint.priority = priority;
         [c addObject:constraint];
@@ -225,7 +227,7 @@ namespace ladybyte::ui::portable_detail {
         add([content.rightAnchor constraintLessThanOrEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
         if (v.box.align == Align::Center)
           add([content.centerXAnchor constraintEqualToAnchor:wrapper.centerXAnchor constant:(m.left-m.right)/2]);
-        else if (v.box.align == Align::End)
+        else if ((v.box.align == Align::End && !rtl) || (v.box.align == Align::Start && rtl))
           add([content.rightAnchor constraintEqualToAnchor:wrapper.rightAnchor constant:-m.right], preferred);
         else {
           add([content.leftAnchor constraintEqualToAnchor:wrapper.leftAnchor constant:m.left], preferred);
@@ -286,8 +288,31 @@ namespace ladybyte::ui::portable_detail {
         v.rootConstraints.lastObject.priority = v.box.expand ? UILayoutPriorityDefaultHigh : 1;
     }
 
+    void applyLabelDirection(View& v) {
+      auto* label = (UILabel*)v.content;
+      const auto direction = v.style.textDirection;
+      if (!direction) {
+        label.attributedText = nil;
+        label.text = stringValue(v.text);
+        label.textAlignment = NSTextAlignmentNatural;
+      } else {
+        const bool rtl = *direction == Direction::RightToLeft;
+        NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
+        paragraph.baseWritingDirection = rtl ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
+        paragraph.alignment = rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
+        label.textAlignment = paragraph.alignment;
+        label.attributedText = [[NSAttributedString alloc] initWithString:stringValue(v.text)
+          attributes:@{NSParagraphStyleAttributeName:paragraph,
+            NSFontAttributeName:label.font, NSForegroundColorAttributeName:label.textColor}];
+      }
+    }
+
     void applyAppearance(View& v) {
       const auto& style = v.style;
+      const auto semantic = style.direction == Direction::RightToLeft
+        ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
+      v.container.semanticContentAttribute = v.surface.semanticContentAttribute =
+        v.content.semanticContentAttribute = semantic;
       const bool customFrame = !v.border.mixedSides && std::ranges::any_of(style.frame.sides, [](const auto& line) {
         return line.width || line.style || line.color || line.currentColor;
       });
@@ -300,13 +325,16 @@ namespace ladybyte::ui::portable_detail {
       if (sceneRoot == &v) refreshHostBackground();
       for (auto& target : v.appearance)
         target.apply(style, customFrame || customRadius, paint.suppressNative, *styles);
+      if (v.type == Type::Label) applyLabelDirection(v);
+      if (v.editor) [v.editor setTextDirection:style.textDirection ?
+        (*style.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
       if (v.type == Type::Separator && style.foreground) v.content.backgroundColor = ios_detail::uiColor(*style.foreground);
       if (isPanel(v.type)) ((UIStackView*)v.content).spacing = style.gap.value_or(v.spacing);
     }
 
     void refreshStyle(int handle, View& v) {
       auto next = styles->resolve(handle);
-      if (next == v.style) return;
+      if (next == v.style) { layout(v); return; }
       v.style = std::move(next);
       v.border = ios_detail::uniformBorder(v.style);
       if (v.border.mixedSides) styles->warn("UIKit CSS skips mixed-side or non-solid borders");
@@ -580,6 +608,16 @@ namespace ladybyte::ui::portable_detail {
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     const std::string_view op(operation);
+    if (op == "direction") {
+      auto value = data.empty() ? std::optional<Direction>{} : std::optional(
+        data == "rtl" ? Direction::RightToLeft : Direction::LeftToRight);
+      if (styles->direction(id, value)) {
+        // Parent cross-axis alignment affects children even if they override
+        // the inherited direction, so refresh the whole tree.
+        refreshStyles();
+      }
+      return;
+    }
     if (op == "validateCss") {
       if (styles) styles->validateInline(data);
       else { ios_detail::StyleTree validation({}, {}, {}); validation.validateInline(data); }
@@ -619,7 +657,7 @@ namespace ladybyte::ui::portable_detail {
     }
     else if (op == "name") { v.accessible = data; updateAccessibility(v); }
     else if (op == "text") {
-      if (v.type == Type::Label) ((UILabel*)v.content).text = stringValue(data);
+      if (v.type == Type::Label) { v.text = data; applyLabelDirection(v); }
       else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }
       else if (v.type == Type::Switch) {
         v.text = data;

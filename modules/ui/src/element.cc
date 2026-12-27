@@ -323,6 +323,7 @@ namespace ladybyte::ui {
     auto s =
       context_ ? context_->theme_.resolve(type_, interaction) : Theme{}.resolve(type_, interaction);
     if (context_) {
+      s.direction = context_->direction();
       context_->cascade(*this, s);
     } else {
       applyInlineCss(s);
@@ -330,6 +331,8 @@ namespace ladybyte::ui {
     if (font_) {
       s.font = *font_;
     }
+    s.font.rightToLeft = s.textDirection ? std::optional(*s.textDirection == Direction::RightToLeft) : std::nullopt;
+    s.font.fallbackRightToLeft = s.direction == Direction::RightToLeft;
     if (scrollable_) {
       s.scrollable = *scrollable_;
       s.scrollX = *scrollable_;
@@ -346,6 +349,12 @@ namespace ladybyte::ui {
       animate(s);
     }
     return s;
+  }
+
+  void Element::setDirection(std::optional<Direction> value) {
+    if (direction_ == value) return;
+    direction_ = value;
+    invalidateLayout();
   }
 
   void Element::setId(std::string id) {
@@ -465,6 +474,8 @@ namespace ladybyte::ui {
   void Element::arrange(Rect r) {
     bounds_ = r;
     auto view = content();
+    if ((type_ == Type::Label || type_ == Type::Element || isPanelType(type_)) && !text_.empty())
+      layout_ = layout_.aligned(view.width);
     limit_ = {scrollsHorizontally() ? inner(extent_.width, view.width) : 0.f,
       scrollsVertically() ? inner(extent_.height, view.height) : 0.f};
     if (pendingScroll_) {

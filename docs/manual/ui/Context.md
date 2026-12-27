@@ -27,6 +27,67 @@ if (tree.needsRedraw()) tree.paint(canvas);
 
 Use [UI styles](Styles.md) for per-tree CSS and [overlays](Overlay.md) for popups and modal dialogs.
 
+## Reading direction
+
+`Context::setDirection(ui::Direction::RightToLeft)` changes the default
+inline reading direction of the mounted document; `LeftToRight` is the
+default. Set it before mounting or change it at runtime. Horizontal panels
+arrange the same children from right to left in RTL, without reversing
+their logical identity or event order. Vertical panels continue top to
+bottom; their horizontal Start/End alignment follows direction. Physical
+left/right margins and padding stay physical.
+
+```cpp
+ui::Context context;
+context.setDirection(ui::Direction::RightToLeft);
+auto& row = context.createElement<ui::Panel>(ui::Orientation::Horizontal);
+row.createElement<ui::Button>("1");
+row.createElement<ui::Button>("2");
+row.createElement<ui::Button>("3");
+// Visible left to right: 3 2 1.
+```
+
+A subtree can specify `element.setDirection(ui::Direction::LeftToRight)`
+or clear the presentation override with `element.setDirection(std::nullopt)`.
+Author CSS `direction: ltr` / `direction: rtl` overrides that presentation
+value on the same element. Descendants inherit the computed direction.
+`:root { direction: rtl; }` and CSS custom values such as
+`direction: var(--app-direction, ltr)` are supported. `initial` selects LTR;
+`inherit` and `unset` follow the parent. The browser uses its native `dir`
+attribute and CSS cascade; UIKit projects semantic direction, AppKit mirrors
+its native frame layout, and SDL mirrors panel layout.
+
+The Context direction is a layout default, not a forced language for
+editable text or labels. Without any explicit direction, Label, TextInput
+and TextArea detect a paragraph's direction from its first strong
+directional character. An English paragraph starts on the left and a
+Hebrew or Arabic paragraph on the right, even when the application locale
+uses the opposite direction. A hard paragraph break may change direction;
+soft wrapping must retain the paragraph direction. Whole text with no strong
+direction falls back to the Context layout direction in SDL and Web; native
+text engines retain their own neutral-only fallback rules for paragraphs
+surrounded by strongly directed text (Pango uses adjacent paragraphs and
+browser plaintext bidi uses the Unicode default LTR). Apple native text
+controls use their native natural writing behavior; verify alignment and
+input composition on the target device.
+
+Explicit widget or inherited author CSS direction replaces content
+detection. Clear an explicit direction to resume automatic behavior.
+The underlying text remains in logical Unicode order: never reverse strings
+or insert direction marker characters to fake alignment. Text editing
+uses native/Pango caret, selection, hit-testing and IME behavior.
+
+To follow a Translator automatically on platforms with the optional
+localization module, retain the connection from `declarative::bindDirection`.
+See [localization](../localization/Localization.md). Manual direction works
+independently of localization.
+
+This foundation does not add Flexbox, Grid, CSS logical box properties,
+a vertical writing mode, native RTL popup/scrollbar placement, or inverted
+physical scrollbar offsets. Native platform controls beyond layout retain
+their backend-specific behavior; test their fine-grained interaction and
+typographic behavior on the target device.
+
 ## Responsive viewport and safe areas
 
 All six targets expose the same `Context::viewportMetrics()` snapshot in

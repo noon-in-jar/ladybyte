@@ -49,6 +49,15 @@ inline auto StatusBox() {
 The generic typed factory and custom drawing hooks are native-only;
 Web and UIKit use the shared portable widget implementation. A generic Element is available imperatively there, but portable text should use Label; native custom drawing and the generic typed declarative factory remain SDL-specific.
 
+## Direction
+
+Use `element.setDirection(ui::Direction::RightToLeft)` for a subtree, or
+`element.setDirection(std::nullopt)` to inherit. The declarative C++ builder
+also accepts `.direction(ui::Direction::RightToLeft)`. LBX may use inline
+`css="direction: rtl"` or a stylesheet. CSS on the same element takes
+precedence over the presentation direction. See [Context](Context.md#reading-direction)
+for layout and locale behavior.
+
 ## Scrolling
 
 ```cpp

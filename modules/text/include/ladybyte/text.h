@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -18,6 +19,10 @@ namespace ladybyte::text {
       std::string family = "Sans";
       float size = 14;
       bool bold{}, italic{};
+      /// Explicit paragraph base direction; nullopt keeps Pango content detection.
+      std::optional<bool> rightToLeft;
+      /// Base direction when content has no strong direction.
+      bool fallbackRightToLeft{};
       bool operator==(const FontDescriptor&) const = default;
   };
   /// Opaque process-local resolved face retained by glyph runs.
@@ -43,6 +48,9 @@ namespace ladybyte::text {
   struct LB_TEXT_API TextLayout {
       core::Size<float> size{};
       std::vector<GlyphRun> runs;
+      /// Reproject shaped paragraphs in a content box using the same Pango
+      /// positions for drawing, caret, hit testing and selection.
+      TextLayout aligned(float width) const;
       /// Strong caret in layout coordinates at a UTF-8 boundary.
       core::Rect<float> cursor(std::size_t offset) const;
       /// Closest insertion point in UTF-8 bytes.

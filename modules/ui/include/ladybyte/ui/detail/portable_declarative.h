@@ -32,6 +32,7 @@ namespace ladybyte::ui {
         std::optional<Sheets> scoped;
         std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
         Box layout;
+        std::optional<Direction> presentationDirection;
         Range bounds;
         Orientation separatorAxis = Orientation::Horizontal;
         Orientation panelAxis = Orientation::Vertical;
@@ -112,6 +113,11 @@ namespace ladybyte::ui {
             classesValue += ' ';
           }
           classesValue += value;
+          return std::move(*this);
+        }
+
+        Builder&& direction(std::optional<Direction> value) && {
+          presentationDirection = value;
           return std::move(*this);
         }
 

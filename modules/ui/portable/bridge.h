@@ -14,6 +14,7 @@ namespace ladybyte::ui::portable_detail {
   // Only the platform adapter implements native projection and input queries.
   bool interactive(int id);
   bool hasDeclarativeRoot();
+  bool ownsDeclarativeRoot(Context*);
   void clearDeclarativeContext(Context*) noexcept;
   void updateContext(Context*);
   void clear();

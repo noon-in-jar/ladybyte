@@ -60,6 +60,7 @@ nested rules, inline at-rules, SCSS or `!important` on ordinary declarations are
 | font-size | Positive px length |
 | font-weight | normal or bold |
 | font-style | normal or italic |
+| direction | ltr or rtl; inherited by descendants |
 | overflow | hidden, auto or scroll (auto/scroll enable both axes) |
 | overflow-x, overflow-y | hidden, auto or scroll; enable each axis independently |
 | scrollbar-width | auto, thin or none; controls automatic panel tracks without disabling scrolling |

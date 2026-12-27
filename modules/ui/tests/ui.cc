@@ -668,3 +668,120 @@ TEST_CASE("Focus custom properties invalidate layout for their consumers") {
   CHECK(c.needsLayout());
   CHECK(button.style().padding.left == 12);
 }
+
+TEST_CASE("Direction mirrors row geometry and logical alignment without reordering nodes") {
+  using namespace ui;
+  Context c;
+  c.resize({300, 180});
+  auto& root = c.createElement<Panel>();
+  auto& row = root.createElement<Panel>(Orientation::Horizontal, 10);
+  auto& first = row.createElement<Button>("1");
+  auto& second = row.createElement<Button>("2");
+  auto& third = row.createElement<Button>("3");
+  for (auto* child : {&first, &second, &third})
+    child->setCss("width:40px;height:20px;margin:0 6px 0 2px");
+  auto& tail = root.createElement<Label>("tail");
+  tail.setCss("width:40px;height:20px;margin:0 6px 0 2px");
+  tail.setBox({.align = Align::Start});
+  c.layout();
+  CHECK(first.bounds().x == 2);
+  CHECK(first.bounds().x < second.bounds().x);
+  CHECK(second.bounds().x < third.bounds().x);
+  CHECK(tail.bounds().x == 2);
+  const auto tailY = tail.bounds().y;
+  REQUIRE(first.requestFocus());
+  c.setDirection(Direction::RightToLeft);
+  CHECK(c.needsLayout());
+  c.layout();
+  CHECK(first.bounds().x == 254);
+  CHECK(first.bounds().x > second.bounds().x);
+  CHECK(second.bounds().x > third.bounds().x);
+  CHECK(tail.bounds().x == 254);
+  CHECK(tail.bounds().y == tailY);
+  CHECK(first.parent() == &row);
+  CHECK(first.isFocused());
+  CHECK(first.style().direction == Direction::RightToLeft);
+  row.setDirection(Direction::LeftToRight);
+  c.layout();
+  CHECK(first.bounds().x < second.bounds().x);
+  row.setCss("--dir: rtl; direction:var(--dir)");
+  c.layout();
+  CHECK(first.bounds().x > second.bounds().x);
+  CHECK(first.style().direction == Direction::RightToLeft);
+  first.setCss("direction: initial; width:40px;height:20px;margin:0 6px 0 2px");
+  CHECK(first.style().direction == Direction::LeftToRight);
+  first.setCss("direction: inherit; width:40px;height:20px;margin:0 6px 0 2px");
+  CHECK(first.style().direction == Direction::RightToLeft);
+  row.setCss("direction:var(--missing)");
+  CHECK(row.style().direction == Direction::RightToLeft);
+  CHECK_THROWS_AS(row.setCss("direction: sideways"), std::invalid_argument);
+  row.setDirection(std::nullopt);
+  row.setCss("");
+  c.setStyleSheet(":root {direction:ltr}");
+  c.layout();
+  CHECK(first.bounds().x < second.bounds().x);
+  CHECK(tail.bounds().x == 2);
+  c.setStyleSheet("");
+  c.layout();
+  CHECK(first.bounds().x > second.bounds().x);
+}
+
+TEST_CASE("Explicit text direction changes paragraph base without reversing text bytes") {
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font;
+  font.rightToLeft = false;
+  auto ltr = engine.layout("ABC سلام", font);
+  font.rightToLeft = true;
+  auto rtl = engine.layout("ABC سلام", font);
+  REQUIRE(ltr.runs.size() >= 2);
+  REQUIRE(rtl.runs.size() >= 2);
+  CHECK_FALSE(ltr.runs.front().rightToLeft);
+  CHECK(rtl.runs.front().rightToLeft);
+  CHECK(rtl.runs.back().glyphs.front().cluster == 0);
+}
+
+TEST_CASE("Text paragraphs independently detect direction and align in their content box") {
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font;
+  const std::string plain = "English\nשלום\nالعربية";
+  const auto second = plain.find('\n') + 1;
+  const auto third = plain.find('\n',second) + 1;
+  for (bool rtlLocale : {false,true}) {
+    font.fallbackRightToLeft = rtlLocale;
+    auto layout = engine.layout(plain,font).aligned(240);
+    REQUIRE(layout.runs.size() >= 3);
+    CHECK(layout.cursor(0).x < 2);
+    CHECK(layout.cursor(second).x > 210);
+    CHECK(layout.cursor(third).x > 210);
+    CHECK(layout.cursor(third).y > layout.cursor(second).y);
+    auto point = layout.cursor(third);
+    CHECK(layout.hitTest({point.x,point.y+point.height/2}) == third);
+    CHECK_FALSE(layout.selection(second,third-1).empty());
+    auto neutral=engine.layout("123",font).aligned(240);
+    CHECK((neutral.cursor(0).x > 100) == rtlLocale);
+  }
+  font.rightToLeft = false;
+  auto ltr=engine.layout(plain,font).aligned(240);
+  CHECK(ltr.cursor(second).x < 2);
+  font.rightToLeft = true;
+  auto rtl=engine.layout(plain,font).aligned(240);
+  CHECK(rtl.cursor(0).x > 210);
+}
+
+TEST_CASE("Layout locale does not force text base direction unless authored") {
+  using namespace ui;
+  Context c;
+  c.setDirection(Direction::RightToLeft);
+  auto& r=c.createElement<Panel>();
+  auto& label=r.createElement<Label>("English");
+  CHECK(label.style().direction == Direction::RightToLeft);
+  CHECK_FALSE(label.style().font.rightToLeft.has_value());
+  CHECK(label.style().font.fallbackRightToLeft);
+  r.setDirection(Direction::LeftToRight);
+  CHECK(label.style().font.rightToLeft == false);
+  label.setCss("direction:rtl");
+  CHECK(label.style().font.rightToLeft == true);
+  label.setCss("");
+  r.setDirection(std::nullopt);
+  CHECK_FALSE(label.style().font.rightToLeft.has_value());
+}

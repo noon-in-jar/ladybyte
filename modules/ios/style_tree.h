@@ -34,6 +34,7 @@ namespace ladybyte::ui::ios_detail {
       using Warning = std::function<void(const std::string&)>;
       StyleTree(Loader, Warning, const std::vector<std::string>& manifest);
       void reset();
+      bool direction(int handle, std::optional<Direction>);
       void add(int handle, Type);
       void remove(int handle);
       bool place(int handle, int parent);
@@ -60,6 +61,7 @@ namespace ladybyte::ui::ios_detail {
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {
           Type type;
+          std::optional<Direction> direction;
           int parent{};
           std::string id, declarations;
           std::vector<std::string> classes;
@@ -77,5 +79,6 @@ namespace ladybyte::ui::ios_detail {
       std::map<std::string, std::shared_ptr<const Sheet>> cache_;
       Sheets manifest_, globals_;
       std::map<int, Node> nodes_;
+      Direction direction_ = Direction::LeftToRight;
   };
 }

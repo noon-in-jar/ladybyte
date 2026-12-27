@@ -259,6 +259,7 @@ namespace ladybyte::ui {
       if (src.fontSize) fontSize = src.fontSize;
       if (src.bold) bold = src.bold;
       if (src.italic) italic = src.italic;
+      if (src.direction) direction = src.direction;
     }
 
     void BasicCssStyle::merge(const BasicCssStyle& src) {
@@ -276,7 +277,15 @@ namespace ladybyte::ui {
     bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration) {
       const auto& key = declaration.name;
       const auto& value = declaration.value;
-      if (key == "font-family") style.family = value;
+      if (key == "direction") {
+        auto word = value;
+        for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (word == "ltr" || word == "rtl")
+          style.direction = word == "rtl" ? Direction::RightToLeft : Direction::LeftToRight;
+        else if (word != "inherit" && word != "initial" && word != "unset")
+          throw std::invalid_argument("Expected direction: ltr or rtl");
+        // CSS-wide values are resolved in the cascade using the parent.
+      } else if (key == "font-family") style.family = value;
       else if (key == "color") style.foreground = color(value);
       else if (key == "placeholder-color") style.placeholder = color(value);
       else if (key == "background-color" || key == "background") style.background = color(value);
@@ -296,7 +305,7 @@ namespace ladybyte::ui {
     }
 
     bool supportsBasicDeclaration(std::string_view key) {
-      constexpr std::string_view properties[] = {"font-family", "color", "placeholder-color",
+      constexpr std::string_view properties[] = {"direction", "font-family", "color", "placeholder-color",
         "background-color", "background", "gap", "padding", "margin", "width", "height",
         "font-size", "font-weight", "font-style", "outline", "outline-width", "outline-color",
         "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
@@ -312,7 +321,8 @@ namespace ladybyte::ui {
     }
 
     void resetBasicDeclaration(BasicCssStyle& dest, const BasicCssStyle& base, std::string_view key) {
-      if (key == "font-family") dest.family = base.family;
+      if (key == "direction") dest.direction = base.direction;
+      else if (key == "font-family") dest.family = base.family;
       else if (key == "color") dest.foreground = base.foreground;
       else if (key == "placeholder-color") dest.placeholder = base.placeholder;
       else if (key == "background" || key == "background-color") dest.background = base.background;
@@ -356,6 +366,7 @@ namespace ladybyte::ui {
       initial.gap = 0;
       initial.bold = false;
       initial.italic = false;
+      initial.direction = Direction::LeftToRight;
       Line line{3.f,BorderStyle::None,{},true};
       initial.frame.sides.fill(line);
       initial.frame.corners.fill(0.f);
@@ -368,6 +379,7 @@ namespace ladybyte::ui {
       unset.fontSize = inheritedText.fontSize;
       unset.bold = inheritedText.bold;
       unset.italic = inheritedText.italic;
+      unset.direction = parent.direction;
       if (value) {
         std::string word = *value;
         for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';

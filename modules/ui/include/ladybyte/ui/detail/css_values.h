@@ -38,6 +38,9 @@ namespace ladybyte::ui {
         std::optional<float> fontSize, width, height, gap;
         std::optional<Insets> padding, margin;
         std::optional<bool> bold, italic;
+        std::optional<Direction> direction;
+        // Resolved only by the portable Apple projection, not a CSS declaration.
+        std::optional<Direction> textDirection;
         std::optional<std::string> family;
         void merge(const BasicCssStyle&);
         void inheritText(const BasicCssStyle&);

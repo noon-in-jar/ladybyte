@@ -50,7 +50,19 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; }
+  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; }
+  bool StyleTree::direction(int handle, std::optional<Direction> value) {
+    if (!handle) {
+      auto next = value.value_or(Direction::LeftToRight);
+      if (direction_ == next) return false;
+      direction_ = next;
+    } else {
+      auto& current = nodes_.at(handle).direction;
+      if (current == value) return false;
+      current = value;
+    }
+    return true;
+  }
   void StyleTree::add(int handle, Type type) { nodes_.emplace(handle, Node{type}); }
   void StyleTree::remove(int handle) {
     nodes_.erase(handle);
@@ -100,7 +112,10 @@ namespace ladybyte::ui::ios_detail {
         }
         else warn("Apple UI CSS skips " + declaration.name);
       } else {
-        if (detail::applyBasicDeclaration(result.simple, declaration)) result.raw.push_back(declaration);
+        if (detail::applyBasicDeclaration(result.simple, declaration)) {
+          result.raw.push_back(declaration);
+          if (declaration.name == "direction") result.dynamic = true;
+        }
         else warn("Apple UI CSS skips " + declaration.name);
       }
     }
@@ -208,17 +223,21 @@ namespace ladybyte::ui::ios_detail {
       BasicCssStyle parent = std::move(result), inherited;
       inherited.inheritText(parent);
       result = inherited;
+      if (node->direction) result.direction = node->direction;
       for (auto group : declarations) {
         if (!group->dynamic) { result.merge(group->simple); continue; }
         for (const auto& d : group->raw) {
           if (css::customPropertyName(d.name)) continue;
-          if (css::hasVar(d.value))
-            detail::applyComputedBasicDeclaration(result,inherited,parent,d,css::substituteVars(d.value,properties));
+          if (css::hasVar(d.value) || d.name == "direction")
+            detail::applyComputedBasicDeclaration(result,inherited,parent,d,
+              css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value));
           else detail::applyBasicDeclaration(result,d);
         }
       }
 
     }
+    result.textDirection = result.direction;
+    result.direction = result.direction.value_or(direction_);
     return result;
   }
 }

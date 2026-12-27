@@ -371,6 +371,10 @@ namespace ladybyte::ui::portable_detail {
 
     void applyAppearance(int id, View& v) {
       const auto& s = v.style;
+      const auto direction = s.direction == Direction::RightToLeft
+        ? NSUserInterfaceLayoutDirectionRightToLeft : NSUserInterfaceLayoutDirectionLeftToRight;
+      v.container.userInterfaceLayoutDirection = v.surface.userInterfaceLayoutDirection =
+        v.content.userInterfaceLayoutDirection = direction;
       auto paint = ios_detail::backgroundPaint(s, sceneRoot == id, v.visible);
       const bool customFrame =
         !v.border.mixedSides && std::ranges::any_of(s.frame.sides, [](const auto& line) {
@@ -404,6 +408,8 @@ namespace ladybyte::ui::portable_detail {
         [v.editor styleFont:styledFont(v.editor.defaultFont, s)
                       color:foreground
            placeholderColor:s.placeholder ? color(*s.placeholder) : nil];
+        [v.editor setTextDirection:s.textDirection ?
+          (*s.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
       } else if (v.spin) {
         [v.spin styleFont:styledFont(v.spin.defaultFont, s) color:foreground];
       } else if (v.dropdown) {
@@ -414,6 +420,10 @@ namespace ladybyte::ui::portable_detail {
       if (v.caption) {
         v.caption.font = styledFont(v.defaultFont, s);
         v.caption.textColor = foreground ?: v.defaultText;
+        v.caption.alignment = !s.textDirection ? NSTextAlignmentNatural
+          : *s.textDirection == Direction::RightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
+        v.caption.baseWritingDirection = !s.textDirection ? NSWritingDirectionNatural
+          : *s.textDirection == Direction::RightToLeft ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
       }
       if (v.type == Type::Button || v.type == Type::CheckBox || v.type == Type::RadioButton) {
         NSButton* button = (NSButton*)v.control;
@@ -575,7 +585,8 @@ namespace ladybyte::ui::portable_detail {
       }
       std::vector<int> ids;
       auto items = cells(v, size.width, ids);
-      auto frames = stackFrames(items, size, v.orientation, v.style.gap.value_or(v.spacing));
+      auto frames = stackFrames(items, size, v.orientation, v.style.gap.value_or(v.spacing),
+        v.style.direction.value_or(Direction::LeftToRight));
       for (std::size_t i = 0; i < frames.size(); ++i) {
         arrangeFrame(record(ids[i]), frames[i]);
       }
@@ -1027,6 +1038,16 @@ namespace ladybyte::ui::portable_detail {
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     std::string_view op(operation);
+    if (op == "direction") {
+      auto value = data.empty() ? std::optional<Direction>{} : std::optional(
+        data == "rtl" ? Direction::RightToLeft : Direction::LeftToRight);
+      if (styles->direction(id, value)) {
+        // Parent cross-axis alignment affects children even if they override
+        // the inherited direction, so refresh the whole tree.
+        refreshStyles();
+      }
+      return;
+    }
     if (op == "validateCss") {
       if (styles) {
         styles->validateInline(data);

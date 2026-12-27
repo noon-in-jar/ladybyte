@@ -14,5 +14,7 @@
 - (std::string)readText;
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number;
 - (void)setEnabled:(BOOL)enabled;
+// -1: natural, 0: explicit LTR, 1: explicit RTL.
+- (void)setTextDirection:(NSInteger)direction;
 - (void)disconnect;
 @end

@@ -62,7 +62,8 @@ namespace ladybyte::ui::appkit_detail {
   /// NSWindow. Only expanding children receive positive main-axis space;
   /// horizontal native controls can keep their intrinsic cross-axis heights.
   inline std::vector<Frame>
-  stackFrames(const std::vector<StackItem>& cells, Size available, Orientation axis, float gap) {
+  stackFrames(const std::vector<StackItem>& cells, Size available, Orientation axis, float gap,
+      Direction direction = Direction::LeftToRight) {
     const bool vertical = axis == Orientation::Vertical;
     const auto natural = stackSize(cells, axis, gap);
     const float main = vertical ? available.height : available.width;
@@ -119,6 +120,8 @@ namespace ladybyte::ui::appkit_detail {
     for (std::size_t i = 0; i < cells.size(); ++i) {
       const auto& c = cells[i];
       auto m = c.margin;
+      const bool rtl = direction == Direction::RightToLeft;
+      if (rtl) std::swap(m.left, m.right);
       const float before = vertical ? m.top : m.left, after = vertical ? m.bottom : m.right;
       const float near = vertical ? m.left : m.top, far = vertical ? m.right : m.bottom;
       const float extent = std::max(0.f, cross - near - far);
@@ -137,6 +140,7 @@ namespace ladybyte::ui::appkit_detail {
       cursor += before;
       result.push_back(
         vertical ? Frame{pos, cursor, length, lengths[i]} : Frame{cursor, pos, lengths[i], length});
+      if (rtl) result.back().x = available.width - result.back().x - result.back().width;
       cursor += lengths[i] + after + gap;
     }
     return result;

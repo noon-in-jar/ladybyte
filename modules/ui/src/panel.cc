@@ -274,7 +274,9 @@ namespace ladybyte::ui {
     if (height > 0) horizontal->arrange(hTrack);
     Element::arrange(r);
     Axes axes{orientation_};
-    const float spacing = style().gap.value_or(spacing_);
+    const auto resolved = style();
+    const bool rtl = resolved.direction == Direction::RightToLeft;
+    const float spacing = resolved.gap.value_or(spacing_);
     auto [x, y, w, h] = content();
     x -= scroll_.x;
     y += layout_.size.height - scroll_.y;
@@ -299,6 +301,8 @@ namespace ladybyte::ui {
         continue;
       }
       auto box = child->arrangedBox_;
+      // Mirror the horizontal axis, not the logical children or physical margins.
+      if (rtl) std::swap(box.margin.left, box.margin.right);
       auto margin = axes.edges(box.margin);
       auto size = axes(child->desired_);
       auto maximum = axes(box.limits.max);
@@ -318,6 +322,7 @@ namespace ladybyte::ui {
       cursor += margin.left;
       auto pos = axes({cursor, margin.top + offset});
       auto physical = axes(size);
+      if (rtl) pos.width = w + limit_.x - pos.width - physical.width;
       child->arrange({x + pos.width, y + pos.height, physical.width, physical.height});
       cursor += size.width + margin.right + spacing;
     }

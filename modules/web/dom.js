@@ -4,6 +4,8 @@ let instance = 0;
 function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
+  const directionRoot = root.id === "app" ? document.documentElement : root;
+  const originalDirection = directionRoot.getAttribute("dir");
   const styles = new Map();
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"];
   const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption"];
@@ -13,6 +15,54 @@ function bridge(root, status, bundle) {
   const editors = new WeakMap();
   const spinners = new WeakMap();
   const pendingOptions = new WeakMap();
+  // :dir() uses the HTML first-strong algorithm, independent of author CSS.
+  // Opposite sentinel letters distinguish neutral-only text without mutating
+  // the actual label/editor, selection, clipboard or IME composition.
+  const directionProbe = document.createElement("bdi");
+  directionProbe.dir = "auto";
+  function updateAutoText(node) {
+    if (!node.hasAttribute("data-lb-auto-text")) return;
+    const value = node.type === "password" ? "" :
+      editors.has(node) ? node.value : node.textContent;
+    directionProbe.textContent = value + "A";
+    const ltr = directionProbe.matches(":dir(ltr)");
+    directionProbe.textContent = value + "א";
+    const rtl = directionProbe.matches(":dir(rtl)");
+    directionProbe.textContent = "";
+    // Neutral-only text inherits layout direction. Mixed text keeps browser
+    // plaintext bidi's independent paragraph direction.
+    const direction = ltr && rtl ? "" : rtl ? "rtl" : "ltr";
+    if (node.style.getPropertyValue("--lb-auto-text-direction") !== direction) {
+      if (direction) node.style.setProperty("--lb-auto-text-direction", direction);
+      else node.style.removeProperty("--lb-auto-text-direction");
+    }
+    const bidi = direction ? "" : "isolate";
+    if (node.style.getPropertyValue("--lb-auto-text-bidi") !== bidi) {
+      if (bidi) node.style.setProperty("--lb-auto-text-bidi", bidi);
+      else node.style.removeProperty("--lb-auto-text-bidi");
+    }
+  }
+
+  // Keep the author's CSS direction cascade. The companion inherited values
+  // disable plaintext direction detection for explicitly directed subtrees.
+  // CSSOM parses declarations, strings, custom vars, rules and priority; no
+  // regex interpretation of CSS or selectors is needed.
+  function annotateDirection(style) {
+    const value = style.getPropertyValue("direction");
+    if (!value) return;
+    const priority = style.getPropertyPriority("direction");
+    const word = value.trim().toLowerCase();
+    const inherits = word === "inherit" || word === "unset";
+    style.setProperty("--lb-explicit-text-direction", word === "initial" ? "ltr" : value, priority);
+    style.setProperty("--lb-explicit-text-bidi", inherits ? "inherit" : "isolate", priority);
+  }
+
+  function annotateDirectionRules(rules) {
+    for (const rule of rules) {
+      if (rule.style && rule.selectorText) annotateDirection(rule.style);
+      if (rule.cssRules) annotateDirectionRules(rule.cssRules);
+    }
+  }
 
   function error(reason) {
     status.role = "alert";
@@ -34,6 +84,7 @@ function bridge(root, status, bundle) {
       style.textContent = scoped ?
         '@scope ([data-scope~="' + token + '"]) to (:scope [data-boundary]) {' + css + '}' : css;
       document.head.append(style);
+      annotateDirectionRules(style.sheet.cssRules);
       styles.set(key, {token, style});
     }
     return styles.get(key).token;
@@ -120,6 +171,10 @@ function bridge(root, status, bundle) {
     }
     if (kind === 5) node.type = "range";
     if (kind === 8) node.type = "text";
+    if (kind === 2 || kind === 8 || kind === 9) {
+      node.setAttribute("data-lb-auto-text", "");
+      node.dir = "auto";
+    }
     let lastInput;
     function dispatch(event) {
       if (!wasm || !interactive(id)) return;
@@ -152,12 +207,14 @@ function bridge(root, status, bundle) {
       node.onbeforeinput = () => { if (!ed.composing) remember(); };
       node.oncompositionstart = () => { remember(); ed.composing = true; };
       node.oncompositionend = () => {
+        updateAutoText(node);
         if (!ed.composing) return;
         ed.composing = false;
         dispatch(4);
         ed.snapshot = null;
       };
       node.oninput = event => {
+        updateAutoText(node);
         if (ed.composing || event.isComposing) return;
         dispatch(4);
         ed.snapshot = null;
@@ -173,6 +230,7 @@ function bridge(root, status, bundle) {
           if (!node.readOnly && interactive(id)) {
             remember();
             node.setRangeText("\t", node.selectionStart, node.selectionEnd, "end");
+            updateAutoText(node);
             dispatch(4);
             ed.snapshot = null;
           }
@@ -223,7 +281,21 @@ function bridge(root, status, bundle) {
     switch (op) {
       case "create": return create(id, n);
       case "error": return error(status.role === "alert" ? status.textContent : text);
+      case "direction": {
+        const target = id ? el : directionRoot;
+        if (id) {
+          if (text) target.setAttribute("data-lb-direction", text);
+          else target.removeAttribute("data-lb-direction");
+        }
+        if (text) target.setAttribute("dir", text);
+        else if (target.hasAttribute("data-lb-auto-text")) target.dir = "auto";
+        else target.removeAttribute("dir");
+        if (id) updateAutoText(target);
+        break;
+      }
       case "reset":
+        if (originalDirection === null) directionRoot.removeAttribute("dir");
+        else directionRoot.setAttribute("dir", originalDirection);
         for (const {style} of styles.values()) style.remove();
         styles.clear();
         status.role = "status";
@@ -275,6 +347,7 @@ function bridge(root, status, bundle) {
             el.insertBefore(document.createTextNode(text), first);
           }
         } else if (el.textContent !== text) el.textContent = text;
+        updateAutoText(el);
         break;
       case "classes": if (el.className !== text) el.className = text; break;
       case "name": {
@@ -353,6 +426,7 @@ function bridge(root, status, bundle) {
           ed.composing = false;
           ed.snapshot = null;
         }
+        updateAutoText(el);
         break;
       }
       case "cancelComposition":
@@ -364,6 +438,7 @@ function bridge(root, status, bundle) {
         if (el.value !== text) el.value = text;
         el.setSelectionRange(Math.min(snapshot[0], text.length), Math.min(snapshot[1], text.length), snapshot[2]);
         ed.snapshot = null;
+        updateAutoText(el);
         break;
       }
       case "placeholder": el.placeholder = text; break;
@@ -371,6 +446,7 @@ function bridge(root, status, bundle) {
       case "password":
         if (el.tagName === "INPUT" && el.type !== (n ? "password" : "text"))
           el.type = n ? "password" : "text";
+        updateAutoText(el);
         break;
       case "wrap": if (el.tagName === "TEXTAREA") el.wrap = n ? "soft" : "off"; break;
       case "acceptTab": editors.get(el).acceptTab = !!n; break;
@@ -393,6 +469,8 @@ function bridge(root, status, bundle) {
       case "css":
         validateCss(text);
         el.style.cssText = text;
+        annotateDirection(el.style);
+        updateAutoText(el);
         break;
       case "global": sheet([text], false); break;
       case "boundary": el.toggleAttribute("data-boundary", !!n); delete el.dataset.scope; break;

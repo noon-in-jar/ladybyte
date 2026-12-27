@@ -47,6 +47,19 @@ namespace ladybyte::ui {
     if (handle_) configure();
   }
 
+  namespace {
+    std::string directionName(std::optional<Direction> value) {
+      if (!value) return {};
+      return *value == Direction::RightToLeft ? "rtl" : "ltr";
+    }
+  }
+
+  void Element::setDirection(std::optional<Direction> value) {
+    if (direction_ == value) return;
+    if (handle_) apply(handle_, "direction", directionName(value));
+    direction_ = value;
+  }
+
   void Element::setCss(std::string_view value) {
     // Validate before storing, including detached widgets.
     apply(0, "validateCss", std::string(value));
@@ -66,6 +79,7 @@ namespace ladybyte::ui {
 
   void Element::configure() {
     apply(handle_, "css", css_);
+    apply(handle_, "direction", directionName(direction_));
     apply(handle_, "expand", {}, box_.expand);
     apply(handle_, "align", {}, int(box_.align));
     apply(handle_, "minWidth", {}, box_.limits.min.width);
@@ -532,6 +546,13 @@ namespace ladybyte::ui {
       throw std::logic_error("Defer removal until input dispatch returns");
   }
 
+  void Context::setDirection(Direction value) {
+    if (direction_ == value) return;
+    if (activeContext == this || portable_detail::ownsDeclarativeRoot(this))
+      apply(0, "direction", directionName(value));
+    direction_ = value;
+  }
+
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
     if (root && (root->parent_ || root->context_))
@@ -552,6 +573,7 @@ namespace ladybyte::ui {
       if (starting) {
         apply(0, "reset");
         apply(0, "start");
+        apply(0, "direction", directionName(direction_));
       }
       root->attach(this);
       root->placeBackend(nullptr, 0);

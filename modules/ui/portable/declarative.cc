@@ -243,6 +243,7 @@ namespace ladybyte::ui::declarative {
             rest.remove_prefix(end);
           }
           widget->setClasses(std::move(classes));
+          widget->setDirection(d.presentationDirection);
           if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
             widget->setCss(d.declarations);
             widget->setBox(d.layout);
@@ -352,6 +353,7 @@ namespace ladybyte::ui::declarative {
   }  // namespace
 
   static bool hasRoot() { return bool(root); }
+  static bool ownsRoot(ui::Context* context) { return root && owner == context; }
 
   static void mountRoot(ui::Context* context, Description value) {
     if (portable_detail::hasImperativeRoot()) throw std::logic_error("The portable backend already has an imperative root");
@@ -361,6 +363,7 @@ namespace ladybyte::ui::declarative {
       owner = context;
       apply(0, "reset");
       apply(0, "start");
+      apply(0, "direction", context && context->direction() == Direction::RightToLeft ? "rtl" : "ltr");
       root = std::make_unique<Node>(std::move(value), nullptr);
       root->refresh(true);
       flush();
@@ -413,6 +416,7 @@ namespace ladybyte::ui::declarative {
 
 namespace ladybyte::ui::portable_detail {
   bool hasDeclarativeRoot() { return declarative::hasRoot(); }
+  bool ownsDeclarativeRoot(Context* context) { return declarative::ownsRoot(context); }
   void clearDeclarativeContext(Context* context) noexcept { declarative::clearContext(context); }
   void updateContext(Context* context) { declarative::updateOwner(context); }
   void clear() { declarative::clearRoot(); }

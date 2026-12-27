@@ -39,6 +39,7 @@ namespace {
   std::map<int,View> views;
   int serial = 0;
   std::string error;
+  std::string hostDirection;
 
   void assertView(bool result, const char* expression, int line) {
     if (!result) throw std::runtime_error(std::string(expression) + " at " + std::to_string(line));
@@ -84,7 +85,8 @@ namespace ladybyte::ui::portable_detail {
   void apply(int id, const char* name, const std::string& data, double number) {
     std::string_view op(name);
     if (!id) {
-      if (op == "reset") { views.clear(); error.clear(); }
+      if (op == "reset") { views.clear(); error.clear(); hostDirection.clear(); }
+      else if (op == "direction") hostDirection = data;
       else if (op == "error") { views.clear(); error = data; }
       return;
     }
@@ -1123,6 +1125,55 @@ namespace {
     CHECK(spinDirection(std::numeric_limits<double>::quiet_NaN()) == 0);
   }
 
+  void directionContract() {
+    Context context;
+    context.setDirection(Direction::RightToLeft);
+    auto& panel = context.createElement<Panel>(Orientation::Horizontal);
+    auto& first = panel.createElement<Button>("First");
+    first.setId("direction-first");
+    first.setDirection(Direction::LeftToRight);
+    const auto handle = named("direction-first");
+    CHECK(hostDirection == "rtl");
+    CHECK(views.at(handle).strings.at("direction") == "ltr");
+    context.setDirection(Direction::LeftToRight);
+    CHECK(hostDirection == "ltr" && named("direction-first") == handle);
+    first.setDirection(std::nullopt);
+    CHECK(views.at(handle).strings.at("direction").empty());
+    context.setRoot({});
+    CHECK(hostDirection.empty());
+
+    using namespace declarative;
+    context.setDirection(Direction::RightToLeft);
+    setContent(context, declarative::Button().id("direction-second").direction(Direction::LeftToRight));
+    const auto second = named("direction-second");
+    CHECK(hostDirection == "rtl");
+    CHECK(views.at(second).strings.at("direction") == "ltr");
+    context.setDirection(Direction::LeftToRight);
+    CHECK(hostDirection == "ltr" && named("direction-second") == second);
+    unmount(context);
+    CHECK(hostDirection.empty());
+
+    ios_detail::StyleTree styles({}, {}, {});
+    styles.add(1, Type::Panel);
+    styles.add(2, Type::Button);
+    styles.place(2, 1);
+    styles.direction(0, Direction::RightToLeft);
+    CHECK(styles.resolve(2).direction == Direction::RightToLeft);
+    CHECK(!styles.resolve(2).textDirection.has_value());
+    styles.direction(2, Direction::LeftToRight);
+    CHECK(styles.resolve(2).direction == Direction::LeftToRight);
+    CHECK(styles.resolve(2).textDirection == Direction::LeftToRight);
+    styles.inlineStyle(2, "direction: inherit");
+    CHECK(styles.resolve(2).direction == Direction::RightToLeft);
+    styles.inlineStyle(1, "--dir: ltr; direction: var(--dir)");
+    CHECK(styles.resolve(2).direction == Direction::LeftToRight);
+    styles.inlineStyle(2, "direction: rtl");
+    CHECK(styles.resolve(2).direction == Direction::RightToLeft);
+    styles.inlineStyle(2, "direction: var(--missing)");
+    CHECK(styles.resolve(2).direction == Direction::LeftToRight);
+    CHECK(throws([&] { styles.inlineStyle(2, "direction: sideways"); }));
+  }
+
   void appkitLayout() {
     using namespace ladybyte::ui::appkit_detail;
     // The screenshot failure: a toolbar of three buttons must stay compact
@@ -1133,6 +1184,8 @@ namespace {
     auto row=stackFrames(toolbar,{400,240},Orientation::Horizontal,8);
     CHECK(row.size()==3 && row[0].height==24 && row[1].height==24);
     CHECK(row[1].x==78 && row[2].x==156);
+    auto rtl = stackFrames(toolbar,{400,240},Orientation::Horizontal,8,Direction::RightToLeft);
+    CHECK(rtl[0].x==330 && rtl[1].x==252 && rtl[2].x==174);
     std::vector<StackItem> page(3);
     page[0].desired={226,24};
     page[1].desired={90,20};
@@ -1180,6 +1233,8 @@ namespace {
     inset.box.align=Align::End;
     auto aligned=stackFrames({inset},{320,40},Orientation::Vertical,0);
     CHECK(aligned[0].x==210 && aligned[0].y==4 && aligned[0].height==20);
+    aligned=stackFrames({inset},{320,40},Orientation::Vertical,0,Direction::RightToLeft);
+    CHECK(aligned[0].x==10 && aligned[0].y==4 && aligned[0].height==20);
     page[2].box.limits.max.height=240;
     frames=stackFrames(page,{800,600},Orientation::Vertical,8);
     CHECK(frames[2].height==240);
@@ -1206,6 +1261,7 @@ int main() try {
   cssCustomProperties();
   appkitCore();
   appkitLayout();
+  directionContract();
   appkitSpinProjection();
   viewportContract();
   CHECK(views.empty());

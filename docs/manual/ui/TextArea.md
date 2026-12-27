@@ -54,3 +54,12 @@ The native editor supports wrap/no-wrap, selection, placeholder, read-only,
 Tab acceptance and Return submission. Password masking is not supported
 for multiline portable editors. User edits and native text composition need
 macOS runtime verification.
+
+
+## Automatic writing direction
+
+By default text direction follows the first strong directional character in
+each paragraph, independent of the application's layout locale. An explicit
+widget direction or author CSS overrides automatic direction. See
+[reading direction](Context.md#reading-direction) for platform behavior,
+neutral text and limitations.

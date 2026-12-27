@@ -33,6 +33,7 @@ namespace ladybyte::ui {
       void setText(std::string) override;
       void setClasses(std::vector<std::string>) override;
       void setBox(Box) override;
+      void setDirection(std::optional<Direction>) override;
       void setCss(std::string_view) override;
       void setVisible(bool) override;
       void setEnabled(bool) override;
@@ -266,6 +267,10 @@ namespace ladybyte::ui {
       ~Context();
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
+      /// Default inherited direction. Explicit widget direction and CSS may override it.
+      void setDirection(Direction);
+      Direction direction() const { return direction_; }
+
       void setRoot(std::unique_ptr<Element>);
       /// The portable adapters have one host viewport; all reads are reactive.
       ViewportMetrics viewportMetrics() const;
@@ -276,6 +281,7 @@ namespace ladybyte::ui {
 
     private:
       void checkMutation() const;
+      Direction direction_ = Direction::LeftToRight;
       std::unique_ptr<Element> root_;
   };
 }  // namespace ladybyte::ui
