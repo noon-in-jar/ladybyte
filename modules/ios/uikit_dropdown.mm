@@ -67,7 +67,7 @@ static __weak LBUIKitDropdown* activePicker;
   UITableView* _table;
   PickerProjection _projection;
   int _highlight;
-  BOOL _enabled;
+  BOOL _enabled, _suggestionMode;
   void (^_action)(int);
 }
 
@@ -101,9 +101,9 @@ static __weak LBUIKitDropdown* activePicker;
 - (void)refreshTitle {
   NSString* selected = _projection.selected() < 0 ? nil : labelText(_projection.label(_projection.selected()));
   UIButtonConfiguration* configuration = _button.configuration;
-  configuration.title = selected ?: @"Select…";
+  configuration.title = _suggestionMode ? nil : (selected ?: @"Select…");
   _button.configuration = configuration;
-  _button.accessibilityValue = selected ?: @"No selection";
+  _button.accessibilityValue = _suggestionMode ? nil : (selected ?: @"No selection");
 }
 
 - (CGFloat)rowHeight {
@@ -319,6 +319,11 @@ static __weak LBUIKitDropdown* activePicker;
       }
     }
   } else throw std::logic_error("Unsupported UIKit dropdown operation");
+}
+- (void)setSuggestionMode {
+  _suggestionMode = YES;
+  _button.accessibilityLabel = @"Suggestions";
+  [self refreshTitle];
 }
 - (void)setEnabled:(BOOL)enabled {
   _enabled = enabled;

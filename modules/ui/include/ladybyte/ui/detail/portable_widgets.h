@@ -283,6 +283,7 @@ namespace ladybyte::ui {
     public:
       TextInput() : TextInput(Type::TextInput) {}
       void setValue(std::string) override;
+      void setSuggestions(Datalist);
       const std::string& value() const override { return value_; }
       void select(std::size_t anchor, std::size_t caret) override;
       void setPlaceholder(std::string) override;
@@ -300,8 +301,12 @@ namespace ladybyte::ui {
 
     private:
       void receiveEdit();
+      void receiveSuggestion(double);
+      void projectSuggestions();
+      int projectedSuggestions_{};
       void receiveSubmit();
       friend bool portable_detail_dispatch_text(Element&, int);
+      friend bool portable_detail_dispatch_suggestion(Element&, double);
       std::string normalize(std::string) const;
       std::string value_;
       std::optional<std::pair<std::size_t,std::size_t>> selection_;

@@ -11,6 +11,7 @@
 @property (nonatomic, readonly) NSFont* defaultFont;
 @property (nonatomic, readonly) NSColor* defaultColor;
 - (void)styleFont:(NSFont*)font color:(NSColor*)color placeholderColor:(NSColor*)placeholder;
+- (void)setSuggestionAction:(void (^)(int))action;
 - (std::string)readText;
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number;
 - (void)setEnabled:(BOOL)enabled;

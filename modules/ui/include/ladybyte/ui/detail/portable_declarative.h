@@ -46,6 +46,7 @@ namespace ladybyte::ui {
         std::function<bool()> readVisible, readEnabled, readChecked;
         std::function<int()> readSelection;
         Choices choices;
+        ui::Datalist suggestionList;
         std::function<double()> readValue;
         std::function<std::string()> readStringValue;
         std::function<ui::Color()> readColor;
@@ -269,6 +270,11 @@ namespace ladybyte::ui {
 
         Builder&& options(Choices entries) && requires choice {
           choices = std::move(entries);
+          return std::move(*this);
+        }
+
+        Builder&& suggestions(ui::Datalist entries) && requires(K == Type::TextInput) {
+          suggestionList = std::move(entries);
           return std::move(*this);
         }
 
@@ -775,6 +781,10 @@ namespace ladybyte::ui {
     inline auto TextInput() { return Builder<Type::TextInput>(); }
     inline auto ColorPicker() { return Builder<Type::ColorPicker>(); }
     inline auto DatePicker() { return Builder<Type::DatePicker>(); }
+    inline auto TextInput(ui::Datalist suggestions) { return TextInput().suggestions(std::move(suggestions)); }
+    inline auto Datalist(auto&&... entries) {
+      return ui::Datalist(std::vector<ui::Option>{std::forward<decltype(entries)>(entries)...});
+    }
     inline auto Option(std::string_view text = {}) { return ui::Option(std::string(text)); }
     inline auto Optgroup(auto&&... entries) {
       return ui::Optgroup(std::vector<ui::Option>{std::forward<decltype(entries)>(entries)...});

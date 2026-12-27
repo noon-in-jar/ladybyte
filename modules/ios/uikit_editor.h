@@ -10,6 +10,7 @@
 @property(nonatomic, readonly) UIView* view;
 @property(nonatomic, readonly) UIView* controlView;
 @property(nonatomic, readonly) UILabel* placeholderView;
+- (void)setSuggestionHost:(UIView*)host action:(void (^)(int))action;
 - (std::string)readText;
 - (void)apply:(std::string_view)operation data:(const std::string&)data number:(double)number;
 - (void)setEnabled:(BOOL)enabled;

@@ -161,6 +161,14 @@ function bridge(root, status, bundle) {
   }
   const spinners = new WeakMap();
   const pendingOptions = new WeakMap();
+  const suggestions = new WeakMap();
+  const pendingSuggestions = new WeakMap();
+  let nextDatalistId = 0;
+  function refreshDatalist(input) {
+    const list = suggestions.get(input);
+    if (list && input.type !== "password") input.setAttribute("list", list.id);
+    else input.removeAttribute("list");
+  }
   // :dir() uses the HTML first-strong algorithm, independent of author CSS.
   // Opposite sentinel letters distinguish neutral-only text without mutating
   // the actual label/editor, selection, clipboard or IME composition.
@@ -640,6 +648,9 @@ function bridge(root, status, bundle) {
         el.oncopy = el.oncut = null;
         editors.delete(el);
         pendingOptions.delete(el);
+        suggestions.get(el)?.remove();
+        suggestions.delete(el);
+        pendingSuggestions.delete(el);
         richPending.delete(el);
         const spin = spinners.get(el);
         if (spin) {
@@ -798,6 +809,28 @@ function bridge(root, status, bundle) {
       case "formFocus": (spinners.get(el)?.input || el).focus({preventScroll:true}); break;
       case "visible": el.hidden = !n; break;
       case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
+      case "suggestionsBegin": pendingSuggestions.set(el, document.createElement("datalist")); break;
+      case "suggestion": {
+        const option = document.createElement("option");
+        option.value = text;
+        option.disabled = !!n;
+        pendingSuggestions.get(el).append(option);
+        break;
+      }
+      case "suggestionLabel": pendingSuggestions.get(el).lastElementChild.label = text; break;
+      case "suggestionsCommit": {
+        const list = pendingSuggestions.get(el);
+        suggestions.get(el)?.remove();
+        suggestions.delete(el);
+        pendingSuggestions.delete(el);
+        if (list.childElementCount) {
+          do { list.id = "lb-datalist-" + (++nextDatalistId); } while (document.getElementById(list.id));
+          document.body.append(list);
+          suggestions.set(el, list);
+        }
+        refreshDatalist(el);
+        break;
+      }
       case "optionsBegin": pendingOptions.set(el, {root:document.createDocumentFragment(), group:null, last:null}); break;
       case "optionsGroup": {
         const p = pendingOptions.get(el);
@@ -908,12 +941,14 @@ function bridge(root, status, bundle) {
           throw Error("Unknown text input kind");
         editors.get(el).kind = text;
         setEditorKind(el);
+        refreshDatalist(el);
         updateAutoText(el);
         break;
       case "required": el.required = !!n; break;
       case "password":
         editors.get(el).password = !!n;
         setEditorKind(el);
+        refreshDatalist(el);
         updateAutoText(el);
         break;
       case "wrap": if (el.tagName === "TEXTAREA") el.wrap = n ? "soft" : "off"; break;

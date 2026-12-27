@@ -634,6 +634,10 @@ namespace ladybyte::ui::portable_detail {
         handleEvent(id, event, 0);
         declarative::update();
       }];
+      [v->editor setSuggestionHost:host action:^(int index) {
+        handleEvent(id, 11, index);
+        declarative::update();
+      }];
       v->content = v->editor.view;
     } else if (type == Type::Slider || type == Type::ProgressBar || type == Type::Meter || type == Type::SpinBox) {
       v->numeric = [[LBUIKitNumber alloc] initWithType:type action:^(int event, double value) {
@@ -928,7 +932,7 @@ namespace ladybyte::ui::portable_detail {
       [v.numeric apply:op number:number];
     else if (v.dropdown && (op == "optionsBegin" || op == "option" || op == "optionValue" || op == "optionsGroup" || op == "optionsGroupEnd" || op == "optionsCommit" || op == "selectedIndex"))
       [v.dropdown apply:op data:data number:number];
-    else if (v.editor && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
+    else if (v.editor && (op == "suggestionsBegin" || op == "suggestion" || op == "suggestionLabel" || op == "suggestionsCommit" || op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
         || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
         || op == "inputKind" || op == "required"
         || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {

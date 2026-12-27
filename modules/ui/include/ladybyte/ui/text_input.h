@@ -4,6 +4,9 @@
 #else
 #include <ladybyte/ui/element.h>
 #include <ladybyte/ui/text_control_model.h>
+#include <ladybyte/ui/popup.h>
+#include <ladybyte/ui/detail/row_text.h>
+#include <ladybyte/ui/detail/virtual_rows.h>
 
 namespace ladybyte::ui {
   /// Single-line editor and shared interaction implementation for TextArea.
@@ -16,6 +19,9 @@ namespace ladybyte::ui {
 
       /// Assign committed UTF-8. Changing the value resets history.
       void setValue(std::string) override;
+
+      void setSuggestions(Datalist);
+      bool suggestionsOpen() const { return suggestionsPopup_.isOpen(); }
 
       /// Current committed UTF-8, excluding composition.
       const std::string& value() const override {
@@ -58,6 +64,7 @@ namespace ladybyte::ui {
       void setPassword(bool value) override {
         validatePassword(value);
         password_ = value;
+        if (value) suggestionsPopup_.setOpen(false);
         refresh();
       }
 
@@ -69,12 +76,26 @@ namespace ladybyte::ui {
       explicit TextInput(Type type)
         : Element(type),
           detail::TextControlModel(type == Type::TextArea) {
+        suggestionsPopup_.draw = [this](graphics::Canvas& c) { paintSuggestions(c); };
       }
 
       Size measureContent(Size, text::TextLayoutEngine&) override;
       std::size_t graphemeCount() const override { return text::graphemes(value()).size() - 1; }
 
     private:
+      Portal* controlPopup() override { return &suggestionsPopup_; }
+      bool canSuggest() const;
+      void openSuggestions();
+      bool suggestionEvent(const Input&);
+      void chooseSuggestion(int);
+      void paintSuggestions(graphics::Canvas&) const;
+      detail::ControlPopup suggestionsPopup_;
+      detail::RowText suggestionText_;
+      detail::RowViewport suggestionViewport_;
+      mutable detail::RecycledRows<text::TextLayout> suggestionLayouts_;
+      int suggestionHighlight_ = -1;
+      float suggestionRowHeight_{};
+      int suggestionRows_{};
       void refresh();
       void blink();
       void notify(bool changed);

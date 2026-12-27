@@ -564,6 +564,10 @@ namespace ladybyte::ui::declarative {
         return configureFirst<&ui::detail::SelectionModel::setOptions>(std::move(entries), Choices{});
       }
 
+      Builder&& suggestions(ui::Datalist entries) && requires std::same_as<T, ui::TextInput> {
+        return std::move(*this).template property<&ui::TextInput::setSuggestions>(std::move(entries), ui::Datalist{});
+      }
+
       /// Select an item or clear selection with -1.
       Builder&& selectedIndex(int index) &&
         requires std::derived_from<T, ui::ComboBox>
@@ -1400,6 +1404,13 @@ namespace ladybyte::ui::declarative {
   inline auto Option(std::string_view text = {}) { return ui::Option(std::string(text)); }
   inline auto Optgroup(auto&&... entries) {
     return ui::Optgroup(std::vector<ui::Option>{std::forward<decltype(entries)>(entries)...});
+  }
+
+  inline auto TextInput(ui::Datalist suggestions) {
+    return TextInput().suggestions(std::move(suggestions));
+  }
+  inline auto Datalist(auto&&... entries) {
+    return ui::Datalist(std::vector<ui::Option>{std::forward<decltype(entries)>(entries)...});
   }
 
   /// Describe a multiline editor.

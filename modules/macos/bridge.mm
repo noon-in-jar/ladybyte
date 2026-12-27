@@ -1070,6 +1070,12 @@ namespace ladybyte::ui::portable_detail {
                                                     declarative::update();
                                                     queueLayout();
                                                   }];
+      [v->editor setSuggestionAction:^(int index) {
+        if (!interactive(id)) return;
+        handleEvent(id, 11, index);
+        declarative::update();
+        queueLayout();
+      }];
       v->content = v->editor.view;
     } else if (type == Type::ComboBox || type == Type::Select) {
       v->dropdown = [[LBMacDropdown alloc] initWithAction:^(int index) {
@@ -1406,7 +1412,7 @@ namespace ladybyte::ui::portable_detail {
         layout(v);
       }
     } else if (v.editor
-      && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
+      && (op == "suggestionsBegin" || op == "suggestion" || op == "suggestionLabel" || op == "suggestionsCommit" || op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
         || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
         || op == "inputKind" || op == "required"
         || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {

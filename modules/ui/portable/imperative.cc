@@ -457,6 +457,44 @@ namespace ladybyte::ui {
     return value;
   }
 
+  void TextInput::projectSuggestions() {
+    if (!handle_) return;
+    apply(handle_, "suggestionsBegin");
+    for (const auto& entry : suggestions_.options) {
+      apply(handle_, "suggestion", entry.submittedValue(), entry.inactive);
+      apply(handle_, "suggestionLabel", entry.text);
+    }
+    apply(handle_, "suggestionsCommit", {}, suggestions_.options.size());
+    projectedSuggestions_ = handle_;
+  }
+
+  void TextInput::setSuggestions(Datalist entries) {
+    if (multiline_ && !entries.options.empty()) throw std::invalid_argument("Datalist requires TextInput");
+    detail::validateDatalist(entries);
+    if (entries == suggestions_) return;
+    suggestions_ = std::move(entries);
+    projectSuggestions();
+  }
+
+  void TextInput::receiveSuggestion(double index) {
+    if (!editable() || multiline_ || password_ || !std::isfinite(index) ||
+        index < 0 || std::trunc(index) != index || index >= double(suggestions_.options.size())) return;
+    const auto& option = suggestions_.options[static_cast<std::size_t>(index)];
+    if (option.inactive) return;
+    auto candidate = option.submittedValue();
+    if ((limitLength_ && portable_detail::countGraphemes(candidate) > limitLength_) ||
+        (validate_ && !validate_(candidate)) || candidate == value_) return;
+    setValue(std::move(candidate));
+    events.publish(TextChanged{value_});
+  }
+
+  bool portable_detail_dispatch_suggestion(Element& element, double index) {
+    auto* input = dynamic_cast<TextInput*>(&element);
+    if (!input) return false;
+    input->receiveSuggestion(index);
+    return true;
+  }
+
   void TextInput::setValue(std::string value) {
     value = normalize(std::move(value));
     if (value == value_) return;
@@ -524,6 +562,7 @@ namespace ladybyte::ui {
   }
 
   void TextInput::configureLayout() {
+    if (!multiline_ && projectedSuggestions_ != handle_ && !suggestions_.options.empty()) projectSuggestions();
     apply(handle_, "placeholder", placeholder_);
     apply(handle_, "readOnly", {}, readOnly_);
     apply(handle_, "inputKind", std::string(inputKindName(kind_)));
@@ -829,6 +868,7 @@ namespace ladybyte::ui {
           }
         }
       }
+      else if (event == 11) portable_detail_dispatch_suggestion(*it->second, value);
       else if (event == 10 && std::isfinite(value) && value >= 0
         && value < double(std::numeric_limits<int>::max()) && std::trunc(value) == value
         && interactive(id)) {

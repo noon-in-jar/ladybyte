@@ -2,6 +2,7 @@
 #include <ladybyte/ui/contract.h>
 #include <ladybyte/ui/input_kind.h>
 #include <stdexcept>
+#include <ladybyte/ui/options.h>
 
 #include <algorithm>
 #include <functional>
@@ -34,6 +35,7 @@ namespace ladybyte::ui::detail {
           && (!limitLength_ || graphemeCount() <= limitLength_)
           && (!validate_ || validate_(value()));
       }
+      const Datalist& suggestions() const { return suggestions_; }
       void setMaxLength(std::size_t limit) { limitLength_ = limit; }
       void setValidator(Validator validate) { validate_ = std::move(validate); }
 
@@ -70,6 +72,7 @@ namespace ladybyte::ui::detail {
           }
         }
       }
+      Datalist suggestions_;
       bool multiline_, enter_, tab_{}, wrap_{};
       std::string placeholder_;
       Validator validate_;

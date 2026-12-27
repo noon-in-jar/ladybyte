@@ -381,6 +381,7 @@ namespace ladybyte::ui::declarative {
             // evaluating checked bindings, even on a retained radio.
             if (id && changed) {
               if (choice && choice->options() != spec.choices) choice->setOptions(spec.choices);
+              if (textControl && textControl->suggestions() != spec.suggestionList) textControl->setSuggestions(spec.suggestionList);
               if (auto* radio = dynamic_cast<ui::RadioButton*>(widget.get())) {
                 if (!previous || previous->radioGroup != spec.radioGroup)
                   radio->setGroup(spec.radioGroup);

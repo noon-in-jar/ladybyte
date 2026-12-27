@@ -1,4 +1,5 @@
 #import "uikit_editor.h"
+#import "uikit_dropdown.h"
 
 #include <algorithm>
 #include <initializer_list>
@@ -51,8 +52,18 @@ namespace {
 // Secure fields rely on UIKit's secureTextEntry. Also prohibit the standard
 // selection-menu copy/cut actions while secure.
 @interface LBTextField : UITextField
+@property(nonatomic, copy) void (^showSuggestions)(void);
 @end
 @implementation LBTextField
+- (NSArray<UIKeyCommand*>*)keyCommands {
+  if (!self.showSuggestions || self.markedTextRange) return super.keyCommands;
+  NSMutableArray<UIKeyCommand*>* commands = [NSMutableArray arrayWithArray:super.keyCommands ?: @[]];
+  UIKeyCommand* key = [UIKeyCommand keyCommandWithInput:UIKeyInputDownArrow modifierFlags:0 action:@selector(openSuggestions:)];
+  key.wantsPriorityOverSystemBehavior = YES;
+  [commands addObject:key];
+  return commands;
+}
+- (void)openSuggestions:(UIKeyCommand*)key { if (self.showSuggestions) self.showSuggestions(); }
 - (BOOL)canPerformAction:(SEL)action withSender:(id)sender {
   if (self.secureTextEntry && (action == @selector(copy:) || action == @selector(cut:))) return NO;
   return [super canPerformAction:action withSender:sender];
@@ -92,6 +103,12 @@ namespace {
 
 @implementation LBUIKitEditor {
   LBTextField* _field;
+  LBUIKitDropdown* _suggestionPicker;
+  __weak UIView* _suggestionHost;
+  void (^_suggestionAction)(int);
+  NSUInteger _suggestionCount;
+  std::string _suggestionValue;
+  bool _suggestionDisabled;
   LBTextView* _area;
   NSTextStorage* _storage;
   UILabel* _placeholder;
@@ -301,6 +318,24 @@ namespace {
 - (void)textViewDidChangeSelection:(UITextView*)view { [self selectionChanged]; }
 - (void)textViewDidEndEditing:(UITextView*)view { [self changed]; }
 
+- (void)setSuggestionHost:(UIView*)host action:(void (^)(int))action {
+  _suggestionHost = host;
+  _suggestionAction = [action copy];
+}
+
+- (void)updateSuggestionButton {
+  if (!_field) return;
+  BOOL show = _suggestionCount && _enabled && !_readOnly && !_field.secureTextEntry;
+  [_suggestionPicker setEnabled:show];
+  _field.rightView = show ? _suggestionPicker.view : nil;
+  _field.rightViewMode = show ? UITextFieldViewModeAlways : UITextFieldViewModeNever;
+  if (show) {
+    _suggestionPicker.view.frame = CGRectMake(0, 0, 36, 32);
+    __weak LBUIKitDropdown* picker = _suggestionPicker;
+    _field.showSuggestions = ^{ [picker.view sendActionsForControlEvents:UIControlEventPrimaryActionTriggered]; };
+  } else _field.showSuggestions = nil;
+}
+
 - (void)setEnabled:(BOOL)enabled {
   if (_enabled == enabled) return;
   _enabled = enabled;
@@ -311,6 +346,7 @@ namespace {
   _field.enabled = enabled;
   _area.editable = enabled && !_readOnly;
   _area.selectable = enabled;
+  [self updateSuggestionButton];
 }
 
 - (void)setReadOnly:(BOOL)readOnly {
@@ -323,10 +359,35 @@ namespace {
     _field.inputView = readOnly ? [[UIView alloc] initWithFrame:CGRectZero] : nil;
     if (_field.isFirstResponder) [_field reloadInputViews];
   }
+  [self updateSuggestionButton];
 }
 
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number {
-  if (op == "textValue" || op == "syncTextValue") {
+  if (op == "suggestionsBegin") {
+    if (!_field) throw std::logic_error("Datalist requires TextInput");
+    if (!_suggestionPicker) {
+      __weak LBUIKitEditor* weakSelf = self;
+      _suggestionPicker = [[LBUIKitDropdown alloc] initWithHost:_suggestionHost action:^(int index) {
+        LBUIKitEditor* editor = weakSelf;
+        if (!editor || !editor->_enabled || editor->_readOnly || editor->_field.secureTextEntry ||
+            editor->_field.markedTextRange) return;
+        auto action = editor->_suggestionAction;
+        if (action) action(index);
+      }];
+      [_suggestionPicker setSuggestionMode];
+    }
+    [_suggestionPicker apply:"optionsBegin" data:std::string{} number:0];
+  } else if (op == "suggestion") {
+    _suggestionValue = data;
+    _suggestionDisabled = number != 0;
+  } else if (op == "suggestionLabel") {
+    auto title = data.empty() || data == _suggestionValue ? _suggestionValue : _suggestionValue + " — " + data;
+    [_suggestionPicker apply:"option" data:title number:_suggestionDisabled];
+  } else if (op == "suggestionsCommit") {
+    [_suggestionPicker apply:"optionsCommit" data:std::string{} number:-1];
+    _suggestionCount = static_cast<NSUInteger>(number);
+    [self updateSuggestionButton];
+  } else if (op == "textValue" || op == "syncTextValue") {
     if (op == "syncTextValue" && self.input.markedTextRange) return;
     NSString* value = nsText(data);
     _committed = value;
@@ -366,6 +427,7 @@ namespace {
       _field.secureTextEntry = number != 0;
       _projecting = NO;
       [self write:_committed selection:range];
+      [self updateSuggestionButton];
     }
   } else if (op == "wrap") {
     if (_area && (!_wrapConfigured || _wrap != (number != 0))) {
@@ -393,6 +455,9 @@ namespace {
 
 - (void)disconnect {
   _action = nil;
+  _suggestionAction = nil;
+  [_suggestionPicker disconnect];
+  _field.showSuggestions = nil;
   _area.submitAction = nil;
   _field.delegate = nil;
   _area.delegate = nil;

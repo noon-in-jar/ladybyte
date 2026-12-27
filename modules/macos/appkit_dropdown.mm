@@ -49,7 +49,7 @@ static __weak LBMacDropdown* activeDropdown;
   LBMacTable* _table;
   ladybyte::ui::ios_detail::PickerProjection _projection;
   void (^_action)(int);
-  BOOL _enabled;
+  BOOL _enabled, _suggestionMode;
   NSFont* _font;
   NSColor* _color;
 }
@@ -80,7 +80,7 @@ static __weak LBMacDropdown* activeDropdown;
 - (void)refreshTitle {
   NSString* value =
     _projection.selected() < 0 ? nil : labelText(_projection.label(_projection.selected()));
-  NSString* title = value ?: @"Select…";
+  NSString* title = _suggestionMode ? @"" : (value ?: @"Select…");
   _button.font = _font ?: [NSFont systemFontOfSize:NSFont.systemFontSize];
   if (_color) {
     _button.attributedTitle = [[NSAttributedString alloc]
@@ -89,7 +89,7 @@ static __weak LBMacDropdown* activeDropdown;
   } else {
     _button.title = title;
   }
-  [_button setAccessibilityValue:value ?: @"No selection"];
+  [_button setAccessibilityValue:_suggestionMode ? nil : (value ?: @"No selection")];
   _button.enabled = _enabled && _projection.rowCount() > 0;
 }
 
@@ -128,6 +128,15 @@ static __weak LBMacDropdown* activeDropdown;
     throw std::logic_error("Unsupported AppKit dropdown operation");
   }
 }
+
+- (void)setSuggestionMode {
+  _suggestionMode = YES;
+  _button.target = self;
+  _button.action = @selector(toggleFromButton:);
+  [_button setAccessibilityLabel:@"Suggestions"];
+  [self refreshTitle];
+}
+- (void)toggleFromButton:(id)sender { [self toggle]; }
 
 - (void)setEnabled:(BOOL)enabled {
   if (_enabled == enabled) {

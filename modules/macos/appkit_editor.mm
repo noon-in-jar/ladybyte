@@ -1,4 +1,5 @@
 #import "appkit_editor.h"
+#import "appkit_dropdown.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -85,6 +86,11 @@ namespace {
 @implementation LBMacEditor {
   NSView* _view;
   NSTextField* _field;
+  LBMacDropdown* _suggestionPicker;
+  void (^_suggestionAction)(int);
+  NSUInteger _suggestionCount;
+  std::string _suggestionValue;
+  bool _suggestionDisabled;
   LBMacTextView* _area;
   NSScrollView* _scroll;
   NSString* _committed;
@@ -283,6 +289,26 @@ namespace {
   [_area setNeedsDisplay:YES];
 }
 
+- (void)setSuggestionAction:(void (^)(int))action {
+  _suggestionAction = [action copy];
+}
+
+- (void)updateSuggestionButton {
+  if (!_field) return;
+  BOOL show = _suggestionCount && [self canEdit] && !_password;
+  [_suggestionPicker setEnabled:show];
+  auto frame = _view.bounds;
+  if (show) {
+    NSButton* button = _suggestionPicker.view;
+    if (button.superview != _view) [_view addSubview:button];
+    CGFloat width = std::min<CGFloat>(32, frame.size.width);
+    button.frame = NSMakeRect(frame.size.width - width, 0, width, frame.size.height);
+    button.autoresizingMask = NSViewMinXMargin | NSViewHeightSizable;
+    frame.size.width = std::max<CGFloat>(0, frame.size.width - width);
+  } else [_suggestionPicker.view removeFromSuperview];
+  _field.frame = frame;
+}
+
 - (void)replaceField:(BOOL)secure {
   BOOL focused = _field.currentEditor != nil;
   NSRange range = [self selection];
@@ -303,6 +329,7 @@ namespace {
   _field.stringValue = _committed;
   _field.delegate = self;
   [_view addSubview:_field];
+  [self updateSuggestionButton];
   [self styleFont:_font color:_color placeholderColor:_placeholderColor];
   _directionPending = YES;
   [self updateTextDirection];
@@ -346,6 +373,7 @@ namespace {
   _field.editable = [self canEdit];
   _area.editable = [self canEdit];
   _area.selectable = enabled;
+  [self updateSuggestionButton];
   if (!enabled) {
     [self write:_committed selection:_snapshot];
     if ([self editingView] && self.controlView.window.firstResponder == [self editingView]) {
@@ -411,6 +439,10 @@ namespace {
   if (editor.hasMarkedText) {
     return NO;
   }
+  if (command == @selector(moveDown:) && _suggestionCount && [self canEdit] && !_password) {
+    [_suggestionPicker toggle];
+    return YES;
+  }
   if (command == @selector(insertNewline:)) {
     [self submit];
     return YES;
@@ -458,7 +490,30 @@ namespace {
 }
 
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number {
-  if (op == "textValue") {
+  if (op == "suggestionsBegin") {
+    if (!_field) throw std::logic_error("Datalist requires TextInput");
+    if (!_suggestionPicker) {
+      __weak LBMacEditor* weakSelf = self;
+      _suggestionPicker = [[LBMacDropdown alloc] initWithAction:^(int index) {
+        LBMacEditor* editor = weakSelf;
+        if (!editor || ![editor canEdit] || editor->_password || [editor editingView].hasMarkedText) return;
+        auto action = editor->_suggestionAction;
+        if (action) action(index);
+      }];
+      [_suggestionPicker setSuggestionMode];
+    }
+    [_suggestionPicker apply:"optionsBegin" data:std::string{} number:0];
+  } else if (op == "suggestion") {
+    _suggestionValue = data;
+    _suggestionDisabled = number != 0;
+  } else if (op == "suggestionLabel") {
+    auto title = data.empty() || data == _suggestionValue ? _suggestionValue : _suggestionValue + " — " + data;
+    [_suggestionPicker apply:"option" data:title number:_suggestionDisabled];
+  } else if (op == "suggestionsCommit") {
+    [_suggestionPicker apply:"optionsCommit" data:std::string{} number:-1];
+    _suggestionCount = static_cast<NSUInteger>(number);
+    [self updateSuggestionButton];
+  } else if (op == "textValue") {
     [self write:nsText(data) selection:NSMakeRange(NSNotFound, 0)];
   } else if (op == "syncTextValue") {
     NSString* value = nsText(data);
@@ -481,6 +536,7 @@ namespace {
     _readOnly = number != 0;
     _field.editable = [self canEdit];
     _area.editable = [self canEdit];
+    [self updateSuggestionButton];
   } else if (op == "inputKind" || op == "required") {
     // AppKit's native field retains editable ISO drafts; shared C++ validates submission.
   } else if (op == "password") {
@@ -517,6 +573,8 @@ namespace {
 
 - (void)disconnect {
   _action = nil;
+  _suggestionAction = nil;
+  [_suggestionPicker disconnect];
   _area.submitAction = nil;
   _field.delegate = nil;
   _area.delegate = nil;

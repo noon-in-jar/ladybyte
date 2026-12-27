@@ -1,6 +1,7 @@
 #include <ladybyte/ui/form.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/text_input.h>
+#include <ladybyte/ui/selection_model.h>
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,119 @@
 #include "control_keys.h"
 
 namespace ladybyte::ui {
+  void TextInput::setSuggestions(Datalist entries) {
+    if (multiline_ && !entries.options.empty()) throw std::invalid_argument("Datalist requires TextInput");
+    detail::validateDatalist(entries);
+    if (entries == suggestions_) return;
+    suggestionsPopup_.setOpen(false);
+    suggestions_ = std::move(entries);
+    suggestionLayouts_.clear();
+    suggestionViewport_.scrollTo(0);
+    invalidateLayout();
+  }
+
+  bool TextInput::canSuggest() const {
+    return editable() && !multiline_ && !password_ && editor_.preedit().empty()
+      && !suggestions_.options.empty();
+  }
+
+  void TextInput::openSuggestions() {
+    if (!canSuggest() || !suggestionRows_) return;
+    suggestionHighlight_ = -1;
+    auto& entries = suggestions_.options;
+    for (std::size_t i = 0; i < entries.size(); ++i)
+      if (!entries[i].inactive) { suggestionHighlight_ = static_cast<int>(i); break; }
+    if (suggestionHighlight_ >= 0) suggestionViewport_.reveal(suggestionHighlight_);
+    suggestionsPopup_.setOpen(true);
+    invalidatePaint();
+  }
+
+  void TextInput::chooseSuggestion(int index) {
+    if (!canSuggest() || index < 0 || index >= static_cast<int>(suggestions_.options.size())
+        || suggestions_.options[index].inactive) return;
+    auto candidate = suggestions_.options[index].submittedValue();
+    suggestionsPopup_.dismiss(DismissReason::Selection);
+    auto anchor = editor_.anchor(), caret = editor_.caret();
+    editor_.select(0, value().size());
+    if (candidate == value()) { editor_.select(candidate.size(), candidate.size()); refresh(); return; }
+    auto changed = editor_.replace(candidate, limitLength_, validate_);
+    if (!changed) editor_.select(anchor, caret);
+    notify(changed);
+  }
+
+  bool TextInput::suggestionEvent(const Input& e) {
+    if (e.action == Action::Blur || e.action == Action::Cancel || !canSuggest()) {
+      suggestionsPopup_.setOpen(false);
+      return false;
+    }
+    bool open = suggestionsOpen();
+    if (e.action == Action::KeyDown && e.key == detail::down && !open) {
+      openSuggestions();
+      return suggestionsOpen();
+    }
+    if (e.action == Action::Down && bounds_.contains(e.position)
+        && e.position.x >= bounds_.x + bounds_.width - 18) {
+      if (open) suggestionsPopup_.setOpen(false); else openSuggestions();
+      return true;
+    }
+    if (!open) return false;
+    if (e.action == Action::KeyDown) {
+      if (e.key == 27) { suggestionsPopup_.setOpen(false); return true; }
+      if (e.key == 13) { if (!e.repeat) chooseSuggestion(suggestionHighlight_); return true; }
+      if (e.key == detail::up || e.key == detail::down) {
+        const int direction = e.key == detail::down ? 1 : -1;
+        for (int i = suggestionHighlight_ + direction; i >= 0 && i < static_cast<int>(suggestions_.options.size()); i += direction) {
+          if (!suggestions_.options[i].inactive) {
+            suggestionHighlight_ = i; suggestionViewport_.reveal(i); invalidatePaint(); break;
+          }
+        }
+        return true;
+      }
+    }
+    if (e.action == Action::Wheel) {
+      suggestionViewport_.scrollTo(suggestionViewport_.offset() + (e.delta.y > 0 ? 1 : -1) * suggestionRowHeight_);
+      invalidatePaint();
+      return true;
+    }
+    const auto popup = suggestionsPopup_.bounds();
+    if (popup.contains(e.position)) {
+      auto index = suggestionViewport_.at(suggestionViewport_.offset() + e.position.y - popup.y);
+      if (index < suggestions_.options.size() && !suggestions_.options[index].inactive) {
+        if (e.action == Action::Up) chooseSuggestion(static_cast<int>(index));
+        else if (e.action == Action::Move) { suggestionHighlight_ = static_cast<int>(index); invalidatePaint(); }
+      }
+      return true;
+    }
+    if (e.action == Action::Text || e.action == Action::Composition || e.action == Action::KeyDown || e.action == Action::Down)
+      suggestionsPopup_.setOpen(false);
+    return false;
+  }
+
+  void TextInput::paintSuggestions(graphics::Canvas& c) const {
+    if (!suggestionsOpen() || !suggestionText_ || !context_) return;
+    const auto popup = suggestionsPopup_.bounds();
+    auto& theme = context_->theme();
+    c.save();
+    c.clipRect(popup);
+    c.drawRect(popup, {theme.palette ? theme.palette->surfaceContainer : theme.button.background});
+    auto range = suggestionViewport_.visible();
+    suggestionLayouts_.retain(range);
+    for (auto index = range.first; index < range.end; ++index) {
+      const auto& entry = suggestions_.options[index];
+      auto& label = suggestionLayouts_.get(index, [&](auto i) {
+        const auto& value = suggestions_.options[i];
+        return suggestionText_.shape(value.text.empty() ? value.submittedValue() :
+          (value.text == value.submittedValue() ? value.text : value.submittedValue() + " — " + value.text));
+      });
+      float y = popup.y + float(suggestionViewport_.start(index) - suggestionViewport_.offset());
+      if (static_cast<int>(index) == suggestionHighlight_) c.drawRect({popup.x, y, popup.width, suggestionRowHeight_}, {theme.pressed});
+      auto color = style().foreground;
+      if (entry.inactive) color.alpha /= 2;
+      c.drawText(label, {popup.x + 8, y + (suggestionRowHeight_ - label.size.height) / 2}, color);
+    }
+    c.restore();
+  }
+
   void TextInput::setValue(std::string value) {
     normalizeSingleLine(value);
     if (value != editor_.value()) {
@@ -20,6 +134,7 @@ namespace ladybyte::ui {
   void TextInput::setReadOnly(bool value) {
     readOnly_ = value;
     if (value) {
+      suggestionsPopup_.setOpen(false);
       editor_.compose({});
     }
     refresh();
@@ -86,10 +201,17 @@ namespace ladybyte::ui {
     layout_ = engine.layout(shown, font, width);
     hint_ = shown.empty() && !placeholder_.empty() ? engine.layout(placeholder_, font, width)
                                                    : text::TextLayout{};
+    if (!suggestions_.options.empty() && !suggestionText_.matches(engine, font)) {
+      suggestionText_.reset(engine, font);
+      suggestionLayouts_.clear();
+      suggestionRowHeight_ = std::max(24.f, engine.layout("M", font).size.height + 8);
+    }
+    if (!suggestions_.options.empty())
+      suggestionViewport_.fixed(suggestions_.options.size(), suggestionRowHeight_);
     scrolling_ = true;
     scrollingX_.reset();
     scrollingY_.reset();
-    return {std::max(layout_.size.width + 1, hint_.size.width),
+    return {std::max(layout_.size.width + 1, hint_.size.width) + (!suggestions_.options.empty() && !password_ ? 18.f : 0.f),
       std::max(layout_.size.height, hint_.size.height)};
   }
 
@@ -115,7 +237,16 @@ namespace ladybyte::ui {
 
   void TextInput::arrange(Rect bounds) {
     Element::arrange(bounds);
+    if (context_ && suggestionRowHeight_ > 0 && !suggestions_.options.empty()) {
+      float available = std::max(bounds.y, context_->viewport().height - bounds.y - bounds.height);
+      suggestionRows_ = std::min<int>(std::min<std::size_t>(8, suggestions_.options.size()),
+                                     std::max(0, static_cast<int>(available / suggestionRowHeight_)));
+      suggestionViewport_.viewport(suggestionRows_ * suggestionRowHeight_);
+      suggestionsPopup_.sizeRows(bounds, suggestionRows_ * suggestionRowHeight_);
+      if (!suggestionRows_) suggestionsPopup_.setOpen(false);
+    }
     auto view = content();
+    if (!suggestions_.options.empty() && !password_) view.width = std::max(0.f, view.width - 18);
     layout_ = layout_.aligned(std::max(0.f, view.width - 1));
     hint_ = hint_.aligned(view.width);
     if (!std::exchange(reveal_, false) || !isFocused()) {
@@ -133,6 +264,7 @@ namespace ladybyte::ui {
     auto view = content();
     auto s = style();
     canvas.save();
+    if (!suggestions_.options.empty() && !password_) view.width = std::max(0.f, view.width - 18);
     canvas.clipRect(view);
     canvas.translate(Vec2{view.x, view.y} - scroll_);
     auto caret = shownCaret();
@@ -153,10 +285,16 @@ namespace ladybyte::ui {
       canvas.drawRect(layout_.cursor(caret), {s.foreground});
     }
     canvas.restore();
+    if (!suggestions_.options.empty() && !password_) {
+      float x = bounds_.x + bounds_.width - 9, y = bounds_.y + bounds_.height / 2;
+      for (int i = 0; i < 5; ++i)
+        canvas.drawRect({x - 5 + i, y + (suggestionsOpen() ? 2 - i : i - 2), 10.f - 2 * i, 1}, {s.foreground});
+    }
   }
 
   bool TextInput::onEvent(const Input& e) {
     using namespace detail;
+    if (suggestionEvent(e)) return true;
     if (e.action == Action::Focus) {
       refresh();
       blink();
