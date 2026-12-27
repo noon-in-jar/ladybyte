@@ -1564,6 +1564,55 @@ namespace {
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
   }
 
+  void cssAttributeSelectors() {
+    using namespace ladybyte;
+    using namespace detail;
+    SelectorNode node{.type=Type::Button,.id="save",.classes={"hot"},.attributes={{"id","save"},{"class","hot active"},{"data-label","Hello World"},{"data-state","en-US"},{"data-empty",""},{"data-utf8","Café"},{"dir","rtl"}}};
+    SelectorLookup lookup=[](SelectorKey key){return *static_cast<const SelectorNode*>(key);};
+    auto match=[&](std::string_view selector){return parseSelector(selector).matchingTreeRank(&node,lookup);};
+    for(auto selector: {"Button[id]","Button[class~=hot]","[data-label^=Hello]","[data-label$=World]","[data-label*=lo]","[data-label=\"hello world\" i]","[data-state|=en]","[DATA-EMPTY='']","[data-utf8='Caf\\e9']","[data-label='Hello\\20 World']","[dir=RTL]","[data-state='EN-us' i]","Button.hot[id=save][data-empty]"})CHECK(match(selector));
+    for(auto selector: {"[disabled]","[data-empty^='']","[data-empty$='']","[data-empty*='']","[class~='hot active']","[class~='']","[data-label='hello world' s]","[dir=RTL s]","[data-utf8='CAFÉ' i]","[data-state|=e]","[data-label*=world]"})CHECK(!match(selector));
+    for(auto selector: {"Button[]","[id==save]","[id!=\"x\"]","[id=1]","[id=\"x\" z]","[id i]","[svg|id]","[x^ =a]","[x='unterminated]"}) {bool rejected=false;try{(void)parseSelector(selector);}catch(const std::invalid_argument&){rejected=true;}CHECK(rejected);}
+    CHECK(match("Button.hot[id=save][data-empty],#missing")==Specificity({0,3,1}));
+
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel[data-state=ready i] > Button[data-kind=Demo s] {color:red;}"
+             "Button[name=save] {padding:8px;}"
+             "Button[disabled] + Label {background:blue;}"
+             "Button[dir=RTL] {border-radius:9px;}"
+             "CheckBox[checked] {color:red;}"
+             "Button[hidden] + Label {padding:17px;}"
+             "Details[open] {padding:19px;}"
+             "p a[href^='https:'] {color:#123456;}";
+    },{},{"app://attributes.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1,0);
+    style.add(3,Type::Label);style.place(3,1,1);
+    style.add(4,Type::CheckBox);style.place(4,1,2);
+    style.dataAttributes(1,{{"data-state","READY"}});
+    style.dataAttributes(2,{{"data-kind","Demo"}});
+    CHECK(style.resolve(2).foreground==(Color{255,0,0}));
+    style.dataAttributes(2,{{"data-kind","demo"}});CHECK(!style.resolve(2).foreground);
+    style.dataAttributes(2,{{"data-kind","Demo"}});CHECK(style.resolve(2).foreground==(Color{255,0,0}));
+    style.dataAttributes(1,{});CHECK(!style.resolve(2).foreground);
+    style.formName(2,"save");CHECK(style.resolve(2).resolvedPadding().left==8);
+    style.formName(2,"");CHECK(style.resolve(2).resolvedPadding().left!=8);
+    style.attributeFlag(2,"enabled",false);CHECK(style.resolve(3).background==(Color{0,0,255}));
+    style.attributeFlag(2,"enabled",true);CHECK(!style.resolve(3).background);
+    style.direction(2,Direction::RightToLeft);CHECK(style.resolve(2).frame.corners[0]==9);
+    style.direction(2,std::nullopt);CHECK(style.resolve(2).frame.corners[0]!=9);
+    style.attributeFlag(4,"checked",true);CHECK(style.resolve(4).foreground==(Color{255,0,0}));
+    style.attributeFlag(4,"checked",false);CHECK(!style.resolve(4).foreground);
+    style.attributeFlag(2,"visible",false);CHECK(style.resolve(3).resolvedPadding().left==17);
+    style.attributeFlag(2,"visible",true);CHECK(style.resolve(3).resolvedPadding().left!=17);
+    style.add(5,Type::Details);style.place(5,1,3);
+    style.attributeFlag(5,"open",true);CHECK(style.resolve(5).resolvedPadding().left==19);
+    style.attributeFlag(5,"open",false);CHECK(style.resolve(5).resolvedPadding().left!=19);
+    style.add(6,Type::P);style.place(6,1,4);
+    auto rich=core::RichText::mark(core::InlineTag::A,core::RichText::text("Read"),{{"href","https://example.com"}});
+    auto runs=rich.runs(true,style.richResolver(6,{14.f,false,false},rich));
+    CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
+  }
+
   void cssColorScheme() {
     using namespace ladybyte;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2174,6 +2223,7 @@ int main() try {
   cssTreeSelectorMatching();
   cssTreeStyleProjection();
   cssStructuralSelectors();
+  cssAttributeSelectors();
   cssColorScheme();
   cssCustomProperties();
   cssLogicalProperties();

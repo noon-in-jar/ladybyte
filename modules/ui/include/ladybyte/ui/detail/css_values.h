@@ -142,12 +142,26 @@ namespace ladybyte::ui {
         isSemanticText(type)||(isSemanticContainer(type)&&type!=Type::Window&&type!=Type::Body)||
         type==Type::Portal||type==Type::Popup||type==Type::Dialog;
     }
+    using SelectorAttributes = std::vector<std::pair<std::string,std::string>>;
+    SelectorAttributes widgetSelectorAttributes(Type,std::string_view id,
+      const std::vector<std::string>& classes,std::string_view formName,
+      std::optional<Direction>,bool enabled,bool visible,bool checked,bool open,const DataAttributes&);
+    enum class AttributeOperator { Exists, Equal, Word, Dash, Prefix, Suffix, Substring };
+    enum class AttributeCase { Default, Sensitive, Insensitive };
+    struct AttributeTest {
+        std::string name, value;
+        AttributeOperator operation=AttributeOperator::Exists;
+        AttributeCase casing=AttributeCase::Default;
+        bool matches(const SelectorAttributes&) const;
+    };
     struct CompoundSelector {
         std::string typeName;
         std::optional<Type> type;
         bool inlineType{};
         std::vector<std::string> ids, classes, pseudos;
         std::vector<StructuralTest> structural;
+        std::vector<AttributeTest> attributes;
+        bool matchesAttributes(const SelectorAttributes&) const;
         bool matchesStructure(const StructuralPosition&) const;
         Specificity rank{};
         bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes) const;
@@ -173,6 +187,7 @@ namespace ladybyte::ui {
         bool root{};
         State state{};
         StructuralPosition structure;
+        SelectorAttributes attributes;
     };
     using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {
@@ -193,7 +208,8 @@ namespace ladybyte::ui {
         bool hasStatePseudo() const;
         bool hasCombinators() const;
         bool hasStructuralTests() const;
-        bool requiresTree() const { return hasCombinators() || hasStructuralTests(); }
+        bool hasAttributeTests() const;
+        bool requiresTree() const { return hasCombinators() || hasStructuralTests() || hasAttributeTests(); }
         bool hasSiblingCombinators() const;
     };
     CssSelector parseSelector(std::string_view);

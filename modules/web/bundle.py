@@ -230,8 +230,71 @@ def project_structural(selector):
     return "".join(result)
 
 
+
+PROJECTED_ATTRIBUTES = {"dir", "disabled", "hidden", "checked", "open"}
+SENSITIVE_ATTRIBUTES = {"id", "class", "name", "href", "title", "value", "datetime", "cite", "style"}
+
+
+def project_attribute(parts):
+    # Tokenized bracket content; do not touch strings or CSS declarations.
+    # An operator such as ~= is one contiguous token pair; never turn
+    # invalid authored CSS such as "~ =" into a valid projected selector.
+    for j, (kind, _) in enumerate(parts):
+        if kind in ("~", "|", "^", "$", "*") and (j+1 == len(parts) or parts[j+1][0] != "="):
+            return "".join(raw for _, raw in parts)
+    significant = [(kind, raw) for kind, raw in parts if kind not in ("space", "comment")]
+    if not significant or significant[0][0] != "name":
+        return "".join(raw for _, raw in parts)
+    name = identifier(significant[0][1])
+    i, operator, value, flag = 1, None, None, None
+    if i < len(significant):
+        kind, raw = significant[i]
+        if kind == "=":
+            operator = "="
+            i += 1
+        elif kind in ("~", "|", "^", "$", "*") and i+1 < len(significant) and significant[i+1][0] == "=":
+            operator = raw+"="
+            i += 2
+        else:
+            return "".join(raw for _, raw in parts)
+        if i >= len(significant) or significant[i][0] not in ("name", "string"):
+            return "".join(raw for _, raw in parts)
+        value = significant[i][1]
+        i += 1
+        if i < len(significant) and significant[i][0] == "name":
+            flag = identifier(significant[i][1])
+            i += 1
+        if i != len(significant) or flag not in (None, "i", "s"):
+            return "".join(raw for _, raw in parts)
+    if name in PROJECTED_ATTRIBUTES:
+        if operator is None:
+            return "data-lb-a-"+name
+        fold = flag == "i" or (flag is None and name == "dir")
+        return "data-lb-a-"+name+operator+value+(" i" if fold else "")
+    if flag == "s" and (name in SENSITIVE_ATTRIBUTES or name.startswith("data-")):
+        return significant[0][1]+operator+value
+    return "".join(raw for _, raw in parts)
+
+
+def project_attributes(parts):
+    result, i = [], 0
+    while i < len(parts):
+        if parts[i][0] == "[":
+            closing = i+1
+            while closing < len(parts) and parts[closing][0] != "]":
+                closing += 1
+            if closing < len(parts):
+                result.append(parts[i])
+                result.extend(tokens(project_attribute(parts[i+1:closing])))
+                result.append(parts[closing])
+                i=closing+1
+                continue
+        result.append(parts[i])
+        i += 1
+    return result
+
 def selector(parts, scoped):
-    projected = _project_selector(parts, scoped)
+    projected = _project_selector(project_attributes(parts), scoped)
     # Body is the real document body, but its authored children are
     # mounted in a safe-area host. Add an exact zero-specificity wrapper
     # hop only when a child combinator might have Body on its left.

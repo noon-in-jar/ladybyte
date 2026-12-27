@@ -366,6 +366,17 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
+  void Element::setFormName(std::string name) {
+    if(formName_==name)return;
+    formName_=std::move(name);invalidateLayout();
+  }
+
+  void Element::setDataAttributes(DataAttributes value) {
+    auto next=detail::normalizeDataAttributes(std::move(value));
+    if(next==dataAttributes_)return;
+    dataAttributes_=std::move(next);invalidateLayout();
+  }
+
   void Element::setClasses(std::vector<std::string> classes) {
     classes_ = std::move(classes);
     invalidateLayout();

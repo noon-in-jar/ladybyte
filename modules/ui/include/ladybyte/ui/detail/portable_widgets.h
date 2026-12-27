@@ -41,6 +41,7 @@ namespace ladybyte::ui {
       ~Element() override;
       void setId(std::string) override;
       void setFormName(std::string) override;
+      void setDataAttributes(DataAttributes) override;
       void setColumnSpan(int) override;
       void setHeaderScope(std::string) override;
       bool requestFormFocus();

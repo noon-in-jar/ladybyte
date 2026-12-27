@@ -105,6 +105,8 @@ namespace ladybyte::ui {
 
       /// Replace the stylesheet identifier.
       void setId(std::string) override;
+      void setFormName(std::string) override;
+      void setDataAttributes(DataAttributes) override;
       void setColumnSpan(int value) override {
         detail::ElementModel<Element>::setColumnSpan(value);
         invalidateLayout();
@@ -159,7 +161,7 @@ namespace ladybyte::ui {
       Style style() const;
 
     private:
-      detail::SelectorNode selectorNode(bool siblings = true,bool structure = true) const;
+      detail::SelectorNode selectorNode(bool siblings = true,bool structure = true,bool attributes = true) const;
 
     public:
       /// Set layout limits and placement. Invalid limits throw std::invalid_argument.
@@ -175,6 +177,7 @@ namespace ladybyte::ui {
       /// Request measurement, arrangement and repaint.
       void invalidateLayout();
       /// Request repaint without changing layout.
+      void invalidateAttributeChange();
       void invalidatePaint();
       /// Compute and cache desired size under the supplied constraints.
       Size measure(Constraints constraints, text::TextLayoutEngine&);

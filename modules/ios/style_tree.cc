@@ -98,7 +98,28 @@ namespace ladybyte::ui::ios_detail {
     if(next==node.hasAuthoredText)return false;
     node.hasAuthoredText=next;return true;
   }
-  detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings,bool structure) const {
+  bool StyleTree::dataAttributes(int handle,DataAttributes value) {
+    auto& current=nodes_.at(handle).dataAttributes;
+    if(current==value)return false;
+    current=std::move(value);return true;
+  }
+  bool StyleTree::formName(int handle,const std::string& value) {
+    auto& current=nodes_.at(handle).formName;
+    if(current==value)return false;
+    current=value;return true;
+  }
+  bool StyleTree::attributeFlag(int handle,std::string_view flag,bool value) {
+    auto& node=nodes_.at(handle);
+    bool* current=nullptr;
+    if(flag=="enabled")current=&node.enabled;
+    else if(flag=="visible")current=&node.visible;
+    else if(flag=="checked")current=&node.checked;
+    else if(flag=="open")current=&node.open;
+    else throw std::invalid_argument("Unknown selector attribute flag");
+    if(*current==value)return false;
+    *current=value;return true;
+  }
+  detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings,bool structure,bool attributes) const {
     const Node* parent=node.parent?&nodes_.at(node.parent):nullptr;
     const Node* previous=nullptr;
     if(siblings&&parent)for(auto child:parent->children) {
@@ -114,7 +135,8 @@ namespace ladybyte::ui::ios_detail {
       position.empty=node.children.empty()&&!node.hasAuthoredText;
     }
     return {.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
-      .previousSibling=previous,.root=!node.parent,.structure=position};
+      .previousSibling=previous,.root=!node.parent,.structure=position,
+      .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.open,node.dataAttributes):detail::SelectorAttributes{}};
   }
   bool StyleTree::identity(int handle, const std::string& id) {
     auto& value = nodes_.at(handle).id;
@@ -205,6 +227,7 @@ namespace ladybyte::ui::ios_detail {
           if (!selector) continue;
           siblingRulesSeen_|=selector->hasSiblingCombinators();
           structuralRulesSeen_|=selector->hasStructuralTests();
+          attributeRulesSeen_|=selector->hasAttributeTests();
           if (selector->hasStatePseudo())
             warn("Apple UI CSS skips state-dependent selector arms in " + node.name);
           if (sheet->size() >= 100000) throw std::invalid_argument("Stylesheet rule limit");
@@ -232,6 +255,7 @@ namespace ladybyte::ui::ios_detail {
         auto selector=detail::parseSelector(rule.name);
         siblingRulesSeen_|=selector.hasSiblingCombinators();
         structuralRulesSeen_|=selector.hasStructuralTests();
+        attributeRulesSeen_|=selector.hasAttributeTests();
         sheet->push_back({std::move(selector),declarations(rule)});
       }
       next.emplace_back("", std::move(sheet));
@@ -265,6 +289,7 @@ namespace ladybyte::ui::ios_detail {
       auto selector=detail::parseSelector(rule.name);
       siblingRulesSeen_|=selector.hasSiblingCombinators();
         structuralRulesSeen_|=selector.hasStructuralTests();
+        attributeRulesSeen_|=selector.hasAttributeTests();
       sheet->push_back({std::move(selector),declarations(rule)});
     }
     nodes_.at(handle).scopes.emplace_back("", std::move(sheet));
@@ -323,8 +348,8 @@ namespace ladybyte::ui::ios_detail {
         for(auto& [uri,sheet]:sheets)
           for(auto& rule:*sheet) {
             auto rank=rule.selector.requiresTree()
-              ?rule.selector.matchingTreeRank(node,[this,siblings=rule.selector.hasSiblingCombinators(),structure=rule.selector.hasStructuralTests()](detail::SelectorKey key) {
-                  return selectorNode(*static_cast<const Node*>(key),siblings,structure);
+              ?rule.selector.matchingTreeRank(node,[this,siblings=rule.selector.hasSiblingCombinators(),structure=rule.selector.hasStructuralTests(),attributes=rule.selector.hasAttributeTests()](detail::SelectorKey key) {
+                  return selectorNode(*static_cast<const Node*>(key),siblings,structure,attributes);
                 },boundary)
               :rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,{},boundary?node==boundary:!node->parent);
             if(rank)matches.emplace_back(*rank,&rule);

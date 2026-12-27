@@ -125,6 +125,12 @@ namespace ladybyte::ui {
     id_ = std::move(value);
   }
 
+  void Element::setDataAttributes(DataAttributes value) {
+    auto next=detail::normalizeDataAttributes(std::move(value));
+    if(next==dataAttributes_)return;
+    if(handle_)apply(handle_,"dataAttributes",detail::encodeDataAttributes(next));
+    dataAttributes_=std::move(next);
+  }
   void Element::setFormName(std::string name) {
     if (handle_) apply(handle_, "formName", name);
     formName_ = std::move(name);
@@ -376,6 +382,7 @@ namespace ladybyte::ui {
     try {
       liveWidgets.emplace(id, this);
       apply(id, "id", id_);
+      if(!dataAttributes_.empty())apply(id,"dataAttributes",detail::encodeDataAttributes(dataAttributes_));
       if (!formName_.empty()) apply(id, "formName", formName_);
       if (isTableCell(type_) || isTableMetadata(type_)) apply(id,"columnSpan",{},columnSpan_);
       if(type_==Type::Details) apply(id,"disclosureOpen",{},disclosureOpen_);

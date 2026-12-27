@@ -1147,7 +1147,15 @@ namespace ladybyte::ui::portable_detail {
       accessibilityView(v).accessibilityIdentifier = stringValue(data);
       if (styles->identity(id, data)) refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
     }
-    else if (op == "formName" || op == "buttonRole") {}
+    else if(op=="dataAttributes") {
+      if(styles->dataAttributes(id,detail::decodeDataAttributes(data))&&styles->requiresAttributeRefresh())
+        refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
+    }
+    else if(op=="formName") {
+      if(styles->formName(id,data)&&styles->requiresAttributeRefresh())
+        refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
+    }
+    else if(op=="buttonRole") {}
     else if (op == "formFocus") {
       auto* target = accessibilityView(v);
       [target becomeFirstResponder];
@@ -1191,7 +1199,9 @@ namespace ladybyte::ui::portable_detail {
         refreshStyles(v.parent?v.parent:id);
     } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
       v.checked = number != 0;
-      refreshStyle(id, v);
+      if(styles->attributeFlag(id,"checked",v.checked)&&styles->requiresAttributeRefresh()
+         &&styles->requiresSiblingRefresh()&&v.parent)refreshStyles(v.parent);
+      else refreshStyle(id,v);
       updateToggle(v);
     } else if (op == "columnSpan") {
       detail::validateTableSpan(static_cast<int>(number));
@@ -1202,6 +1212,7 @@ namespace ladybyte::ui::portable_detail {
     } else if (op=="disclosureOpen") {
       if(v.type!=Type::Details) throw std::invalid_argument("Expected Details");
       v.disclosureOpen=number!=0;
+      styles->attributeFlag(id,"open",v.disclosureOpen);
       projectDisclosure(v);
       updateEnabled();
       queueOverlayLayout();
@@ -1210,6 +1221,7 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
+        styles->attributeFlag(id,"visible",v.visible);
         v.container.hidden = !localVisible(v) || isTableMetadata(v.type);
         updateListNumbers(v.parent);
         updateTable(v.parent);
@@ -1218,7 +1230,7 @@ namespace ladybyte::ui::portable_detail {
         queueOverlayLayout();
       }
     } else if (op == "enabled") {
-      if (v.enabled != (number != 0)) { v.enabled = number != 0; updateEnabled(); }
+      if (v.enabled != (number != 0)) { v.enabled = number != 0; styles->attributeFlag(id,"enabled",v.enabled); updateEnabled(); }
     }
     else if (op == "source" && (v.type == Type::Image || v.type == Type::Picture)) {
       if (data == v.source) return;

@@ -1,8 +1,13 @@
 #pragma once
 #include <string_view>
+#include <string>
+#include <utility>
+#include <vector>
 #include <cstddef>
 
 namespace ladybyte::ui {
+  /// Author-defined, non-behavioral data-* attributes for styling.
+  using DataAttributes = std::vector<std::pair<std::string,std::string>>;
   /// Semantic widget type shared by the UI backends.
   enum class Type {
     Panel,

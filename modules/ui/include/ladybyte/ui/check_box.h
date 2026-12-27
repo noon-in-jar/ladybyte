@@ -24,7 +24,7 @@ namespace ladybyte::ui {
       Size measureContent(Size, text::TextLayoutEngine&) override;
 
     private:
-      void checkedChanged() override { invalidatePaint(); }
+      void checkedChanged() override { invalidateAttributeChange(); }
   };
 
   /// Independent binary choice.

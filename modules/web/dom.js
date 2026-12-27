@@ -1026,11 +1026,109 @@ function bridge(root, status, bundle) {
     return output;
   }
 
+  // Attribute values on some widgets are represented by native state or
+  // browser-owned markup. These private markers expose authored semantics
+  // without changing HTML behavior, and provide case-sensitive matching
+  // even in Chromium versions without the CSS 's' modifier.
+  const projectedAttributeNames=new Set(["dir","disabled","hidden","checked","open"]);
+  const sensitiveAttributeNames=new Set(["id","class","name","href","title","value","datetime","cite","style"]);
+  const attributeIdent=String.raw`[-_a-z\u0080-\uFFFF][-_a-z0-9\u0080-\uFFFF]*`;
+  const attributeString=String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`;
+  const attributeGrammar=String.raw`\[\s*(${attributeIdent})(?:\s*([~|^$*]?=)\s*(${attributeString}|${attributeIdent})(?:\s*([is]))?)?\s*\]`;
+  const attributePattern=new RegExp("^"+attributeGrammar+"$","i");
+
+  function projectAttribute(raw) {
+    // Remove comments outside strings; quoted values remain byte-for-byte.
+    let clean="",quote="";
+    for(let i=0;i<raw.length;++i) {
+      const c=raw[i];
+      if(c==="\\"){clean+=raw.slice(i,i+2);++i;continue;}
+      if(quote){clean+=c;if(c===quote)quote="";continue;}
+      if(c==='"'||c==="'"){quote=c;clean+=c;continue;}
+      if(raw.startsWith("/*",i)) {
+        const end=raw.indexOf("*/",i+2);
+        if(end<0)return raw;
+        clean+=" ";i=end+1;continue;
+      }
+      clean+=c;
+    }
+    const match=clean.match(attributePattern);
+    if(!match)return raw;
+    let [,original,operator,value,flag]=match;
+    const name=original.toLowerCase(), mode=flag?.toLowerCase();
+    if(projectedAttributeNames.has(name)) {
+      if(!operator)return '[data-lb-a-'+name+']';
+      const fold=mode==="i"||(!mode&&(name==="dir"||name==="lang"));
+      return '[data-lb-a-'+name+operator+value+(fold?' i':'')+']';
+    }
+    if(mode==="s"&&(sensitiveAttributeNames.has(name)||name.startsWith("data-")))
+      return '['+original+operator+value+']';
+    return raw;
+  }
+
+  const widgetDataAttributes=new WeakMap();
+  function setWidgetDataAttributes(node,wire) {
+    if(wire.length>200000)throw Error("Data attributes too large");
+    const next=new Map();let total=0;
+    if(wire&&!wire.endsWith("\n"))throw Error("Incomplete data attributes");
+    for(const line of wire?wire.slice(0,-1).split("\n"):[]) {
+      const equal=line.indexOf("="), name=line.slice(0,equal), hex=line.slice(equal+1);
+      if(equal<0||!/^data-[a-z0-9_.-]+$/.test(name)||name.length>128||name.startsWith("data-lb")||
+         next.has(name)||hex.length%2||!/^[a-f0-9]*$/.test(hex)||next.size>=256)
+        throw Error("Invalid data attribute");
+      total+=hex.length/2;if(total>65536)throw Error("Data attributes too large");
+      const bytes=new Uint8Array(hex.length/2);
+      for(let i=0;i<bytes.length;++i)bytes[i]=parseInt(hex.slice(i*2,i*2+2),16);
+      const value=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true}).decode(bytes);
+      if(value.includes("\0"))throw Error("NUL in data attribute");
+      next.set(name,value);
+    }
+    for(const name of widgetDataAttributes.get(node)||[])if(!next.has(name))node.removeAttribute(name);
+    for(const [name,value] of next)node.setAttribute(name,value);
+    widgetDataAttributes.set(node,[...next.keys()]);
+  }
+
+  function projectRuntimeAttributes(source) {
+    let output="",quote="",depth=0;
+    for(let i=0;i<source.length;++i) {
+      const c=source[i];
+      if(c==="\\"){output+=source.slice(i,i+2);++i;continue;}
+      if(quote){output+=c;if(c===quote)quote="";continue;}
+      if(c==='"'||c==="'"){quote=c;output+=c;continue;}
+      if(source.startsWith("/*",i)) {
+        const end=source.indexOf("*/",i+2);
+        if(end<0)throw Error("Unterminated CSS comment");
+        output+=source.slice(i,end+2);i=end+1;continue;
+      }
+      if(!depth&&c==="[") {
+        let q="",end=i+1;
+        for(;end<source.length;++end) {
+          const t=source[end];
+          if(t==="\\"){++end;continue;}
+          if(q){if(t===q)q="";continue;}
+          if(t==='"'||t==="'"){q=t;continue;}
+          if(source.startsWith("/*",end)) {
+            const close=source.indexOf("*/",end+2);if(close<0)break;
+            end=close+1;continue;
+          }
+          if(t==="]")break;
+        }
+        if(end<source.length&&source[end]==="]") {
+          output+=projectAttribute(source.slice(i,end+1));i=end;continue;
+        }
+      }
+      if(c==="{")++depth;
+      else if(c==="}")--depth;
+      output+=c;
+    }
+    return output;
+  }
+
   function runtimeStyle(text, scoped = false) {
     // The portable model forbids external resources and at-rules. Use
     // browser CSS parsing; preserve the shared simple widget selectors.
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(text);
+    sheet.replaceSync(projectRuntimeAttributes(text));
     if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
     return [...sheet.cssRules].map(rule => {
       if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
@@ -1050,7 +1148,7 @@ function bridge(root, status, bundle) {
       }
       arms.push(rule.selectorText.slice(start).trim());
       const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-      const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within))*)$","i");
+      const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within)|"+attributeGrammar+")*)$","i");
       // CSSOM serializes the selectors. Split top-level combinators only;
       // never split an escaped identifier, string, bracket or function.
       const selector=arms.map(arm=>{
@@ -1168,8 +1266,8 @@ function bridge(root, status, bundle) {
       case "direction": {
         const target = id ? el : directionRoot;
         if (id) {
-          if (text) target.setAttribute("data-lb-direction", text);
-          else target.removeAttribute("data-lb-direction");
+          if (text) { target.setAttribute("data-lb-direction", text);target.setAttribute("data-lb-a-dir",text); }
+          else { target.removeAttribute("data-lb-direction");target.removeAttribute("data-lb-a-dir"); }
         }
         if (text) target.setAttribute("dir", text);
         else if (target.hasAttribute("data-lb-auto-text")) target.dir = "auto";
@@ -1321,7 +1419,9 @@ function bridge(root, status, bundle) {
       case "richAttr": {
         const stack = richStack(el), cut = text.indexOf("\n");
         if (stack.length < 2 || cut < 1) throw Error("Invalid inline attribute");
-        richAttribute(stack.at(-1), text.slice(0,cut), text.slice(cut+1));
+        const name=text.slice(0,cut),value=text.slice(cut+1);
+        richAttribute(stack.at(-1),name,value);
+        if(name==="dir")stack.at(-1).setAttribute("data-lb-a-"+name,value);
         break;
       }
       case "richText": {
@@ -1401,7 +1501,8 @@ function bridge(root, status, bundle) {
         trackText(el,structuralText(el.dataset.lb)&&text.length>0);
         updateAutoText(el);
         break;
-      case "classes": if (el.className !== text) el.className = text; break;
+      case "classes": if(text)el.className=text;else el.removeAttribute("class");break;
+      case "dataAttributes":setWidgetDataAttributes(el,text);break;
       case "name": {
         const spin = spinners.get(el);
         if (spin) spin.input.setAttribute("aria-label", text || "Value");
@@ -1436,6 +1537,7 @@ function bridge(root, status, bundle) {
           if(summary?.tagName==="SUMMARY") summary.focus({preventScroll:true}); else focus.blur();
         }
         el.dataset.lbDisclosureOpen=n?"1":"0";
+        el.toggleAttribute("data-lb-a-open",!!n);
         el.open=Boolean(n); queueOverlays();
         break;
       }
@@ -1452,12 +1554,13 @@ function bridge(root, status, bundle) {
         break;
       }
       case "visible": {
+        el.toggleAttribute("data-lb-a-hidden",!n);
         const o=overlays.get(id);
         if(o){o.requested=!!n;if(!n)syncOverlay(id,o);else queueOverlays();}
         else {el.hidden=!n;queueOverlays();}
         break;
       }
-      case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
+      case "checked": el.setAttribute("aria-checked", n ? "true" : "false");el.toggleAttribute("data-lb-a-checked",!!n);break;
       case "suggestionsBegin": pendingSuggestions.set(el, document.createElement("datalist")); break;
       case "suggestion": {
         const option = document.createElement("option");
@@ -1509,6 +1612,7 @@ function bridge(root, status, bundle) {
       }
       case "selectedIndex": if (el.selectedIndex !== n) el.selectedIndex = n; break;
       case "enabled":
+        el.toggleAttribute("data-lb-a-disabled",!n);
         el.inert = !n;
         if ("disabled" in el) el.disabled = !n;
         if (spinners.has(el)) {

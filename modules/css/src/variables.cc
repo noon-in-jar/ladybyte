@@ -117,6 +117,25 @@ namespace ladybyte::css {
     if(!ts || ts->size()!=2 || ts->front().kind!=K::Identifier) return {};
     return decode(value);
   }
+  std::optional<std::string> stringValue(std::string_view value) {
+    auto ts=lex(value);
+    if(!ts||ts->size()!=2||ts->front().kind!=K::String||value.size()<2)return {};
+    value.remove_prefix(1);value.remove_suffix(1);
+    // String continuations consume the newline instead of producing a
+    // character. Preserve all remaining escapes for the common decoder.
+    std::string normalized;
+    for(size_t i=0;i<value.size();++i) {
+      if(value[i]=='\\'&&i+1<value.size()) {
+        const auto next=value[i+1];
+        if(next=='\r'||next=='\n'||next=='\f') {
+          ++i;if(next=='\r'&&i+1<value.size()&&value[i+1]=='\n')++i;
+          continue;
+        }
+        normalized+=value[i++];normalized+=value[i];
+      } else normalized+=value[i];
+    }
+    return decode(normalized);
+  }
   std::optional<std::string> customPropertyName(std::string_view value) {
     if (!value.starts_with("--") && !value.contains('\\')) return {};
     auto name=identifierName(value);

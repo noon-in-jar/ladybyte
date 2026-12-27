@@ -77,7 +77,7 @@ namespace ladybyte::ui::detail {
           return child.tag!=core::InlineTag::Text||!child.text.empty();});
         nodes.emplace(&item,SelectorNode{.inlineTag=item.tag,.id=item.attribute("id"),
           .classes=richClasses(item),.parent=parent,.previousSibling=previous,
-          .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty}});
+          .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes});
         self(self,item.children,&item);
         previous=&item;
       }

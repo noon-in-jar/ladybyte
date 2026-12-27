@@ -13,6 +13,8 @@ namespace ladybyte::css {
 
   /// Decode one valid CSS identifier, preserving case and Unicode escapes.
   LB_CSS_API std::optional<std::string> identifierName(std::string_view);
+  /// Decode one valid CSS string token, including Unicode escapes and continuations.
+  LB_CSS_API std::optional<std::string> stringValue(std::string_view);
   /// Decode a CSS custom-property identifier, preserving its case.
   LB_CSS_API std::optional<std::string> customPropertyName(std::string_view);
   /// Only actual var() function tokens count, never quoted text or comments.

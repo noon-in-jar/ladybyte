@@ -48,6 +48,7 @@ namespace ladybyte::ui {
         std::optional<Sheets> scoped;
         std::string publicId, accessible, classesValue, declarations, uri, alternative, radioGroup;
         std::string formNameValue, labelTarget, headerScopeValue;
+        ui::DataAttributes dataAttributesValue;
         int columnSpanValue = 1;
         ButtonRole buttonRole = ButtonRole::Action;
         Box layout;
@@ -193,6 +194,10 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& dataAttributes(ui::DataAttributes value) && {
+          dataAttributesValue=ui::detail::normalizeDataAttributes(std::move(value));
+          return std::move(*this);
+        }
         Builder&& classes(std::string_view value) && {
           classesValue = value;
           return std::move(*this);

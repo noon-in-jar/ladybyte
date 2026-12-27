@@ -102,6 +102,35 @@ try {
     expect(getComputedStyle(schemeButton).color==="rgb(18, 52, 86)","authored color preserved");
     adapter.apply(76,"remove","",0);adapter.apply(75,"remove","",0);
   }
+  // Attribute selectors must see authored values rather than internal DOM state.
+  {
+    make(75,0);make(76,3,75);make(77,2,75,1);make(78,10,75,2);
+    const group=root.firstElementChild, [trigger,following,toggle]=group.children;
+    const wire=attrs=>Object.entries(attrs).map(([name,value])=>name+"="+Array.from(new TextEncoder().encode(value),b=>b.toString(16).padStart(2,"0")).join("")+"\\n").join("");
+    adapter.apply(75,"boundary","",1);
+    adapter.apply(75,"scopeInline",'Panel[data-state="Ready" s] > Button[data-value^=pre i][data-empty=""] {color:red;} Button[data-words~=two][data-locale|=en][name=save] {padding:8px;} Button[disabled] + Label {background:blue;} Button[dir=RTL] {border-radius:11px;} Button[dir=RTL s] {margin:9px;} CheckBox[checked] {color:red;} Button[class] {border-width:5px;}',0);
+    adapter.apply(75,"finishScope","",0);
+    adapter.apply(75,"dataAttributes",wire({"data-state":"Ready"}),0);
+    adapter.apply(76,"dataAttributes",wire({"data-value":"PREfix","data-empty":"","data-words":"one two","data-locale":"en-US","data-unicode":"\\uFEFFCafé\\n"}),0);
+    adapter.apply(76,"formName","save",0);
+    expect(trigger.getAttribute("data-unicode")==="\\uFEFFCafé\\n","exact data attribute Unicode");
+    expect(getComputedStyle(trigger).color==="rgb(255, 0, 0)","scoped attribute match and i/s flags");
+    expect(getComputedStyle(trigger).paddingLeft==="8px","token and dash attribute matching");
+    adapter.apply(75,"dataAttributes",wire({"data-state":"ready"}),0);
+    expect(getComputedStyle(trigger).color!=="rgb(255, 0, 0)","case-sensitive attribute mutation");
+    adapter.apply(76,"enabled","",0);
+    expect(getComputedStyle(following).backgroundColor==="rgb(0, 0, 255)","authored disabled sibling");
+    adapter.apply(76,"enabled","",1);
+    expect(getComputedStyle(following).backgroundColor!=="rgb(0, 0, 255)","authored disabled reset");
+    adapter.apply(76,"direction","rtl",0);
+    expect(getComputedStyle(trigger).borderRadius==="11px" && getComputedStyle(trigger).marginLeft!=="9px","direction casing");
+    adapter.apply(78,"checked","",1);expect(getComputedStyle(toggle).color==="rgb(255, 0, 0)","checked attribute");
+    adapter.apply(78,"checked","",0);expect(getComputedStyle(toggle).color!=="rgb(255, 0, 0)","checked reset");
+    adapter.apply(76,"dataAttributes","",0);expect(!trigger.hasAttribute("data-empty")&&!trigger.hasAttribute("data-unicode"),"attribute removal");
+    adapter.apply(76,"classes","hot",0);expect(trigger.hasAttribute("class"),"class presence");
+    adapter.apply(76,"classes","",0);expect(!trigger.hasAttribute("class"),"absent class after removal");
+    for(const id of [78,77,76,75])adapter.apply(id,"remove","",0);
+  }
   // Relationship selectors use authored order, not visual layout.
   {
   root.classList.add("outside");

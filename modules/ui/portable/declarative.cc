@@ -369,6 +369,7 @@ namespace ladybyte::ui::declarative {
           apply(id, "name", d.accessible);
           widget->setId(d.publicId);
           widget->setFormName(d.formNameValue);
+          widget->setDataAttributes(d.dataAttributesValue);
           if (isTableCell(*d.kind) || isTableMetadata(*d.kind)) widget->setColumnSpan(d.columnSpanValue);
           if (*d.kind == Type::Th) widget->setHeaderScope(d.headerScopeValue);
           if (*d.kind == Type::Label) static_cast<ui::Label&>(*widget).setLabelFor(d.labelTarget);

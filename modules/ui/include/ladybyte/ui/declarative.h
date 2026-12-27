@@ -336,6 +336,12 @@ namespace ladybyte::ui::declarative {
           true);
       }
 
+      /// Replace author data-* attributes on the retained widget.
+      Builder&& dataAttributes(ui::DataAttributes value) && {
+        return std::move(*this).template property<&ui::Element::setDataAttributes>(
+          ui::detail::normalizeDataAttributes(std::move(value)),ui::DataAttributes{});
+      }
+
       /// Append whitespace-separated stylesheet classes.
       Builder&& classes(std::string_view names) && {
         constexpr std::string_view whitespace = " \t\n\r\f";

@@ -1499,8 +1499,14 @@ namespace ladybyte::ui::portable_detail {
       if (styles->identity(id, data)) {
         refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
       }
-    } else if (op == "formName" || op == "buttonRole") {
-      // Form metadata and routing live in the shared C++ control.
+    } else if(op=="dataAttributes") {
+      if(styles->dataAttributes(id,detail::decodeDataAttributes(data))&&styles->requiresAttributeRefresh())
+        refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
+    } else if(op=="formName") {
+      if(styles->formName(id,data)&&styles->requiresAttributeRefresh())
+        refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
+    } else if(op=="buttonRole") {
+      // Form routing lives in the shared C++ control.
     } else if (op == "formFocus") {
       NSView* target = accessibilityView(v);
       [target.window makeFirstResponder:target];
@@ -1538,7 +1544,8 @@ namespace ladybyte::ui::portable_detail {
       layout(v);
     } else if (op == "checked" && toggle(v.type)) {
       v.checked = number != 0;
-      refreshStyles(id);
+      const bool changed=styles->attributeFlag(id,"checked",v.checked);
+      refreshStyles(changed&&styles->requiresAttributeRefresh()&&styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
       projectToggle(v);
     } else if (op == "columnSpan") {
       detail::validateTableSpan(static_cast<int>(number));
@@ -1546,11 +1553,25 @@ namespace ladybyte::ui::portable_detail {
       layout(v);
     } else if (op == "headerScope") {
       // Native semantic identity is retained; no emulated screen-reader table grid.
+    } else if(op=="disclosureOpen") {
+      if(v.type!=Type::Details)throw std::invalid_argument("Expected Details");
+      v.disclosureOpen=number!=0;
+      styles->attributeFlag(id,"open",v.disclosureOpen);
+      for(auto child:v.children) {
+        auto& current=record(child);
+        current.container.hidden=!localVisible(current)||isTableMetadata(current.type);
+        arrange(child);
+      }
+      projectEnabled();
+      // The summary's indicator must refresh even if its computed CSS is unchanged.
+      for(auto child:v.children)if(record(child).type==Type::Summary)applyAppearance(child,record(child));
+      queueLayout();
     } else if(op=="overlayOptions") {v.overlay=detail::decodeOverlay(data);queueLayout();
     } else if(op=="overlayRaise") {v.overlayOrder=++overlaySerial;queueLayout();
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
+        styles->attributeFlag(id,"visible",v.visible);
         v.container.hidden = !localVisible(v) || isTableMetadata(v.type);
         arrange(id);
         layout(v);
@@ -1561,6 +1582,7 @@ namespace ladybyte::ui::portable_detail {
       }
     } else if (op == "enabled") {
       v.enabled = number != 0;
+      styles->attributeFlag(id,"enabled",v.enabled);
       projectEnabled();
     } else if (op == "source" && (v.type == Type::Image || v.type == Type::Picture)) {
       if (v.source == data) {

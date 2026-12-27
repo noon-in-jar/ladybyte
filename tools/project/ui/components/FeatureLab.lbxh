@@ -282,12 +282,16 @@ namespace @NAMESPACE@ {
           Button.selector-sample + Label.selector-neighbor { color: #810100; }
           Button.selector-sample.active + Label.selector-neighbor { color: #006600; }
           Panel.structural-sample > :nth-child(even) { padding: 8px; }
+          Button#attribute-demo[data-state="Ready" s][data-kind^="de" i] { color: #006600; }
+          Button#attribute-demo[data-state="Idle"] { color: #810100; }
           #structural-empty:empty { background-color: #810100; min-height: 16px; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
           onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle selector class (red / green)</Button>
         <Label id="selector-neighbor" class="selector-neighbor">Adjacent label follows the button state</Label>
+        <Button id="attribute-demo" dataAttributes={u::DataAttributes{{"data-state",cssOn.get()?"Ready":"Idle"},{"data-kind","Demo"}}}
+          onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle data-state (red / green)</Button>
         <Panel class="structural-sample">
           <Label>Structural selectors: second Button by type, alternating positions</Label>
           <Button id="structural-first">First button</Button>

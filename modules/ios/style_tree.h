@@ -46,6 +46,10 @@ namespace ladybyte::ui::ios_detail {
       bool requiresSiblingRefresh() const { return siblingRulesSeen_||structuralRulesSeen_; }
       bool requiresStructuralRefresh() const { return structuralRulesSeen_; }
       bool authoredText(int handle,bool nonempty);
+      bool dataAttributes(int handle,DataAttributes);
+      bool formName(int handle,const std::string&);
+      bool attributeFlag(int handle,std::string_view flag,bool value);
+      bool requiresAttributeRefresh() const { return attributeRulesSeen_; }
       bool identity(int handle, const std::string&);
       bool classes(int handle, const std::string&);
       void validateInline(std::string_view);
@@ -80,10 +84,13 @@ namespace ladybyte::ui::ios_detail {
           std::vector<std::string> classes;
           Declarations local;
           bool boundary{},hasAuthoredText{};
+          bool enabled=true,visible=true,checked{},open{};
+          std::string formName;
+          DataAttributes dataAttributes;
           Sheets scopes;
       };
       BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
-      detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true) const;
+      detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true,bool attributes=true) const;
       Declarations declarations(const css::Node&);
       Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);
@@ -97,6 +104,6 @@ namespace ladybyte::ui::ios_detail {
       Direction direction_ = Direction::LeftToRight;
       std::optional<ThemeTokens> themeTokens_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
-      bool siblingRulesSeen_{},structuralRulesSeen_{};
+      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{};
   };
 }

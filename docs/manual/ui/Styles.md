@@ -119,7 +119,56 @@ differ from native. Changes in retained order and content recompute
 styles; Apple portable projections apply ordered placement and affected
 subtree invalidation, with actual device rendering still to validate.
 
-Column combinator, attribute selectors, functional pseudo-classes,
+### Attribute selectors
+
+Attribute selectors use authored widget metadata, independent of layout or
+internal platform control parts. They support existence, equality,
+ASCII whitespace-separated token, hyphen-separated language-prefix,
+prefix, suffix and substring matches. The optional `i` flag ignores ASCII
+case; `s` explicitly preserves it. Attribute names are ASCII case-insensitive.
+Portable default values are case-sensitive except enumerated values such as
+direction. Empty strings match presence and equality but not substring operators.
+
+```css
+Button[data-state="Ready" s] { color: green; }
+Button[data-tags~=primary][data-locale|=en] { padding: 8px; }
+Button[data-state^=re i] + Label { color: blue; }
+CheckBox[checked] { border-radius: 6px; }
+```
+
+Imperative C++:
+
+```cpp
+button.setDataAttributes({{"data-state", "Ready"}, {"data-tags", "primary save"}});
+button.setDataAttribute("data-state", "Idle");
+button.setDataAttribute("data-state", std::nullopt); // removes the attribute
+```
+
+LBX:
+
+```html
+<Button dataAttributes={ladybyte::ui::DataAttributes{{"data-state", "Ready"}}}>
+  Save
+</Button>
+```
+
+Custom attributes must be `data-*` names (ASCII letters, digits, dot,
+underscore or hyphen in the suffix). Names are normalized to lowercase;
+`data-lb*` is reserved for the runtime. An element permits at most 256
+attributes, 128 bytes per name and 64 KiB of UTF-8 values. Duplicate names,
+NUL values and invalid names are rejected before changes are applied.
+Shared selectors additionally expose authored `id`, `class`, `name`,
+explicit `dir`, `disabled`, `hidden`, toggle `checked`, and Details `open`.
+Rich inline elements expose their authored attributes. Boolean presence is
+based on the authored property, not inferred hidden/disabled ancestor state.
+Namespaced selectors, arbitrary HTML attributes and other dynamic
+pseudo-classes remain outside this portable subset. On Web, Ladybyte
+projects the shared boolean and direction attributes independently of
+browser-owned state, and normalizes explicit `s` for known case-sensitive
+attributes for browsers without the modifier. Native styles are recomputed
+when retained metadata changes.
+
+Column combinator, functional pseudo-classes,
 generated pseudo-elements, nested native rules, native at-rule evaluation
 and ordinary-declaration `!important` remain staged work. Custom-property
 priority is supported. See [CSS parity roadmap](../css/ParityRoadmap.md).

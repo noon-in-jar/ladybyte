@@ -571,7 +571,20 @@ namespace ladybyte::ui {
       size_t globalSheets{};
   };
 
-  detail::SelectorNode Element::selectorNode(bool siblings,bool structure) const {
+  void Element::invalidateAttributeChange() {
+    // Preserve the paint-only toggle path unless attribute rules may depend
+    // on this element or its position relative to another retained element.
+    auto affects=[](const auto& sheet){
+      return sheet&&std::ranges::any_of(sheet->rules,[](const auto& rule){return rule.hasAttributeTests();});
+    };
+    if(context_&&(affects(context_->local_)||std::ranges::any_of(context_->attached_,affects)
+      ||std::ranges::any_of(context_->documentStyles_,affects))) {invalidateLayout();return;}
+    for(auto* element=this;element;element=element->parent_)
+      if(std::ranges::any_of(element->scoped_,affects)){invalidateLayout();return;}
+    invalidatePaint();
+  }
+
+  detail::SelectorNode Element::selectorNode(bool siblings,bool structure,bool attributes) const {
     const Element* previous=nullptr;
     detail::StructuralPosition position;
     if(siblings||structure) {
@@ -592,7 +605,8 @@ namespace ladybyte::ui {
       }
     }
     return {.type=type_,.id=id_,.classes=classes_,.parent=parent_,
-      .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position};
+      .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position,
+      .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),disclosureOpen_,dataAttributes_):detail::SelectorAttributes{}};
   }
 
   void Context::cascade(const Element& target, Style& style, detail::RichCascade* rich) const {
@@ -617,8 +631,8 @@ namespace ladybyte::ui {
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
         for(auto& rule:sheet->rules) {
           auto rank=rule.requiresTree()
-            ?rule.matchingTreeRank(e,[siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests()](detail::SelectorKey key) {
-                return static_cast<const Element*>(key)->selectorNode(siblings,structure);
+            ?rule.matchingTreeRank(e,[siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests(),attributes=rule.hasAttributeTests()](detail::SelectorKey key) {
+                return static_cast<const Element*>(key)->selectorNode(siblings,structure,attributes);
               },boundary)
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
           if(rank)matches.push_back({&rule,&sheet->lookup,*rank});

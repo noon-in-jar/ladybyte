@@ -880,6 +880,79 @@ namespace ladybyte::ui {
       });
     }
 
+    namespace {
+    std::string asciiLower(std::string_view value) {
+      std::string result(value);
+      for(auto& c:result)if(c>='A'&&c<='Z')c+='a'-'A';
+      return result;
+    }
+    bool attributeValueInsensitive(std::string_view name) {
+      // HTML enumerated portable fields, not freeform attributes.
+      return name=="dir"||name=="lang"||name=="type"||name=="scope";
+    }
+    }
+
+    SelectorAttributes widgetSelectorAttributes(Type type,std::string_view id,
+      const std::vector<std::string>& classes,std::string_view formName,
+      std::optional<Direction> direction,bool enabled,bool visible,bool checked,bool open,
+      const DataAttributes& custom) {
+      auto fields=custom;
+      if(!id.empty())fields.emplace_back("id",id);
+      if(!classes.empty()) {
+        std::string joined;
+        for(const auto& name:classes) {
+          if(!joined.empty())joined+=' ';
+          joined+=name;
+        }
+        if(!joined.empty())fields.emplace_back("class",std::move(joined));
+      }
+      if(!formName.empty())fields.emplace_back("name",formName);
+      if(direction)fields.emplace_back("dir",*direction==Direction::RightToLeft?"rtl":"ltr");
+      if(!enabled)fields.emplace_back("disabled","");
+      if(!visible)fields.emplace_back("hidden","");
+      if(checked&&(type==Type::CheckBox||type==Type::RadioButton||type==Type::Switch))
+        fields.emplace_back("checked","");
+      if(open&&type==Type::Details)fields.emplace_back("open","");
+      return fields;
+    }
+
+    bool AttributeTest::matches(const SelectorAttributes& fields) const {
+      auto attribute=std::ranges::find(fields,name,&SelectorAttributes::value_type::first);
+      if(attribute==fields.end())return false;
+      if(operation==AttributeOperator::Exists)return true;
+      const bool insensitive=casing==AttributeCase::Insensitive||
+        (casing==AttributeCase::Default&&attributeValueInsensitive(name));
+      auto actual=insensitive?asciiLower(attribute->second):attribute->second;
+      auto wanted=insensitive?asciiLower(value):value;
+      constexpr std::string_view spaces=" \t\n\r\f";
+      switch(operation) {
+        case AttributeOperator::Exists:return true;
+        case AttributeOperator::Equal:return actual==wanted;
+        case AttributeOperator::Word: {
+          if(wanted.empty()||wanted.find_first_of(spaces)!=wanted.npos)return false;
+          std::string_view rest=actual;
+          for(auto first=rest.find_first_not_of(spaces);first!=rest.npos;first=rest.find_first_not_of(spaces)) {
+            rest.remove_prefix(first);
+            auto end=rest.find_first_of(spaces);
+            if(rest.substr(0,end)==wanted)return true;
+            if(end==rest.npos)break;
+            rest.remove_prefix(end);
+          }
+          return false;
+        }
+        case AttributeOperator::Dash:return actual==wanted||
+          (actual.size()>wanted.size()&&actual.starts_with(wanted)&&actual[wanted.size()]=='-');
+        case AttributeOperator::Prefix:return !wanted.empty()&&actual.starts_with(wanted);
+        case AttributeOperator::Suffix:return !wanted.empty()&&actual.ends_with(wanted);
+        case AttributeOperator::Substring:return !wanted.empty()&&actual.contains(wanted);
+      }
+      return false;
+    }
+
+    bool CompoundSelector::matchesAttributes(const SelectorAttributes& fields) const {
+      return std::ranges::all_of(attributes,[&](const auto& test){return test.matches(fields);});
+    }
+
     CssSelector parseSelector(std::string_view selector) {
       if(selector.size()>65536)throw std::invalid_argument("CSS selector too long");
       auto tokens=css::lex(selector);
@@ -924,6 +997,44 @@ namespace ladybyte::ui {
             if(ts[i].kind!=K::Identifier)reject();
             arm.classes.push_back(identifier(ts[i++].text));
             ++arm.rank[1];
+          } else if(ts[i].kind==K::OpenBracket) {
+            ++i;trivia(i);
+            if(ts[i].kind!=K::Identifier)reject();
+            AttributeTest test{.name=asciiLower(identifier(ts[i++].text))};
+            trivia(i);
+            if(ts[i].kind!=K::CloseBracket) {
+              if(ts[i].kind!=K::Delimiter)reject();
+              const auto symbol=ts[i++].text;
+              if(symbol=="=")test.operation=AttributeOperator::Equal;
+              else {
+                if(symbol=="~")test.operation=AttributeOperator::Word;
+                else if(symbol=="|")test.operation=AttributeOperator::Dash;
+                else if(symbol=="^")test.operation=AttributeOperator::Prefix;
+                else if(symbol=="$")test.operation=AttributeOperator::Suffix;
+                else if(symbol=="*")test.operation=AttributeOperator::Substring;
+                else reject();
+                comments();
+                if(ts[i].kind!=K::Delimiter||ts[i].text!="=")reject();
+                ++i;
+              }
+              trivia(i);
+              if(ts[i].kind==K::Identifier)test.value=identifier(ts[i++].text);
+              else if(ts[i].kind==K::String) {
+                auto value=css::stringValue(ts[i++].text);
+                if(!value)reject();
+                test.value=std::move(*value);
+              } else reject();
+              trivia(i);
+              if(ts[i].kind==K::Identifier) {
+                const auto flag=asciiLower(identifier(ts[i++].text));
+                if(flag=="i")test.casing=AttributeCase::Insensitive;
+                else if(flag=="s")test.casing=AttributeCase::Sensitive;
+                else reject();
+                trivia(i);
+              }
+            }
+            if(ts[i].kind!=K::CloseBracket)reject();
+            ++i;arm.attributes.push_back(std::move(test));++arm.rank[1];
           } else if(ts[i].kind==K::Colon) {
             ++i;comments();
             if(ts[i].kind!=K::Identifier)reject();
@@ -996,13 +1107,13 @@ namespace ladybyte::ui {
     std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
       const std::vector<std::string>& classes,bool root,State state,std::optional<bool> scope) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingTreeRank(SelectorKey target,
@@ -1010,7 +1121,7 @@ namespace ladybyte::ui {
       if(!target)return {};
       const auto targetNode=lookup(target);
       auto matches=[&](const CompoundSelector& compound, const SelectorNode& node,SelectorKey key) {
-        return compound.matchesStructure(node.structure)&&(node.inlineTag
+        return compound.matchesStructure(node.structure)&&compound.matchesAttributes(node.attributes)&&(node.inlineTag
           ?compound.matchesInline(*node.inlineTag,node.id,node.classes)
           :compound.matches(node.type,node.id,node.classes,node.root,node.state,scope?key==scope:node.root));
       };
@@ -1058,6 +1169,11 @@ namespace ladybyte::ui {
           rank=arm.rank;
       }
       return rank;
+    }
+    bool CssSelector::hasAttributeTests() const {
+      return std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.attributes.empty();});
+      });
     }
     bool CssSelector::hasStructuralTests() const {
       return std::ranges::any_of(arms,[](const auto& arm){

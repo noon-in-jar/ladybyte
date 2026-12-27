@@ -2,6 +2,7 @@
 #include <ladybyte/ui/contract.h>
 #include <ladybyte/ui/detail/table_grid.h>
 #include <ladybyte/core/events/event_dispatcher.h>
+#include <ladybyte/core/rich_text.h>
 
 #include <algorithm>
 #include <concepts>
@@ -12,6 +13,59 @@
 #include <vector>
 
 namespace ladybyte::ui::detail {
+  inline std::string normalizeDataAttributeName(std::string name) {
+    for(auto& c:name)if(c>='A'&&c<='Z')c+='a'-'A';
+    if(name.size()<=5||name.size()>128||!name.starts_with("data-")||name.starts_with("data-lb")||
+       !std::ranges::all_of(name,[](char c){return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.';}))
+      throw std::invalid_argument("Expected author data-* attribute (data-lb is reserved)");
+    return name;
+  }
+  inline DataAttributes normalizeDataAttributes(DataAttributes attributes) {
+    if(attributes.size()>256)throw std::invalid_argument("Too many data attributes");
+    std::size_t total=0;
+    for(auto& [name,value]:attributes) {
+      name=normalizeDataAttributeName(std::move(name));
+      if(value.size()>65536||total>65536-value.size())throw std::invalid_argument("Data attributes too large");
+      total+=value.size();core::validateInlineUtf8(value);
+    }
+    std::ranges::sort(attributes,{},&DataAttributes::value_type::first);
+    for(size_t i=1;i<attributes.size();++i)
+      if(attributes[i-1].first==attributes[i].first)throw std::invalid_argument("Duplicate data attribute");
+    return attributes;
+  }
+  // The text bridge is NUL terminated. Encode one complete snapshot as
+  // ASCII name=hex-UTF8 lines; native and Web apply it in one operation.
+  inline std::string encodeDataAttributes(const DataAttributes& attributes) {
+    constexpr std::string_view hex="0123456789abcdef";
+    std::string result;
+    for(const auto& [name,value]:attributes) {
+      result+=name;result+='=';
+      for(unsigned char c:value) {result+=hex[c>>4];result+=hex[c&15];}
+      result+='\n';
+    }
+    return result;
+  }
+  inline DataAttributes decodeDataAttributes(std::string_view wire) {
+    if(wire.size()>200000)throw std::invalid_argument("Data attributes too large");
+    DataAttributes result;
+    auto digit=[](char c)->unsigned {
+      if(c>='0'&&c<='9')return c-'0';
+      if(c>='a'&&c<='f')return c-'a'+10;
+      throw std::invalid_argument("Invalid data attribute encoding");
+    };
+    while(!wire.empty()) {
+      auto eol=wire.find('\n');
+      if(eol==wire.npos)throw std::invalid_argument("Incomplete data attribute");
+      auto line=wire.substr(0,eol);wire.remove_prefix(eol+1);
+      auto equal=line.find('=');
+      if(equal==line.npos||(line.size()-equal-1)%2)throw std::invalid_argument("Invalid data attribute");
+      std::string value;
+      for(auto i=equal+1;i<line.size();i+=2)value+=char((digit(line[i])<<4)|digit(line[i+1]));
+      result.emplace_back(std::string(line.substr(0,equal)),std::move(value));
+    }
+    return normalizeDataAttributes(std::move(result));
+  }
+
   /// One portable element property contract. Renderers implement mutation and
   /// layout, while identity, values and borrowed lifetime have one owner.
   template <class E>
@@ -25,6 +79,15 @@ namespace ladybyte::ui::detail {
 
       const std::string& id() const { return id_; }
       Type widgetType() const { return type_; }
+      const DataAttributes& dataAttributes() const { return dataAttributes_; }
+      virtual void setDataAttributes(DataAttributes) = 0;
+      void setDataAttribute(std::string name,std::optional<std::string> value) {
+        name=normalizeDataAttributeName(std::move(name));
+        auto next=dataAttributes_;
+        std::erase_if(next,[&](const auto& entry){return entry.first==name;});
+        if(value)next.emplace_back(std::move(name),std::move(*value));
+        setDataAttributes(std::move(next));
+      }
       bool ownEnabled() const { return enabled_; }
       bool ownVisible() const { return visible_; }
       bool disclosureOpen() const { return disclosureOpen_; }
@@ -84,6 +147,7 @@ namespace ladybyte::ui::detail {
       std::string id_, text_, formName_, headerScope_;
       int columnSpan_ = 1;
       std::vector<std::string> classes_;
+      DataAttributes dataAttributes_;
 
     private:
       std::shared_ptr<void> lifetime_;

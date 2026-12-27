@@ -1472,6 +1472,61 @@ TEST_CASE("Structural selectors use authored order, logical types, and text empt
   CHECK(found);
 }
 
+TEST_CASE("Attribute selectors match authored metadata and update retained controls") {
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& button=root.createElement<ui::Button>("Save");
+  auto& label=root.createElement<ui::Label>("Next");
+  auto& toggle=root.createElement<ui::CheckBox>();
+  auto& details=root.createElement<ui::Details>();
+  auto& paragraph=root.createElement<ui::P>();
+  button.setDataAttributes({{"data-state","Ready"},{"data-empty",""},{"data-words","one two"},{"data-locale","en-US"}});
+  button.setFormName("save");
+  root.setStyleScope({ui::declarative::inlineStyleSource(
+    R"CSS(Button[data-state="Ready" s][data-empty=''] {color:red;}
+      Button[data-words~=two][data-locale|=en][name=save] {padding:8px;}
+      Button[data-state^=Re][data-state$=dy][data-state*=ea] {margin:9px;}
+      Button[data-state=ready i] + Label {color:green;}
+      Button[disabled] + Label {background:blue;}
+      CheckBox[checked] {color:red;}
+      Button[dir=RTL] {border-radius:11px;}
+      Button[hidden] + Label {padding:17px;}
+      Details[open] {padding:19px;}
+      p a[href^="https:"] {color:#123456;})CSS")});
+  CHECK(button.style().foreground==graphics::Color{255,0,0});
+  CHECK(button.style().padding.left==8);
+  REQUIRE(button.style().margin);CHECK(button.style().margin->left==9);
+  CHECK(label.style().foreground==graphics::Color{0,128,0});
+  button.setDataAttribute("data-state","ready");
+  CHECK(button.style().foreground!=graphics::Color{255,0,0});
+  CHECK(label.style().foreground==graphics::Color{0,128,0});
+  button.setDataAttribute("data-state",std::nullopt);
+  CHECK(label.style().foreground!=graphics::Color{0,128,0});
+  button.setFormName("other");CHECK(button.style().padding.left!=8);
+  button.setEnabled(false);CHECK(label.style().background==graphics::Color{0,0,255});
+  button.setEnabled(true);CHECK(label.style().background!=graphics::Color{0,0,255});
+  button.setDirection(ui::Direction::RightToLeft);CHECK(button.style().radius==11);
+  button.setDirection(std::nullopt);CHECK(button.style().radius!=11);
+  toggle.setChecked(true);CHECK(toggle.style().foreground==graphics::Color{255,0,0});
+  toggle.setChecked(false);CHECK(toggle.style().foreground!=graphics::Color{255,0,0});
+  button.setVisible(false);CHECK(label.style().padding.left==17);
+  button.setVisible(true);CHECK(label.style().padding.left!=17);
+  details.setOpen(true);CHECK(details.style().padding.left==19);
+  details.setOpen(false);CHECK(details.style().padding.left!=19);
+  paragraph.setRichText(core::RichText::mark(core::InlineTag::A,core::RichText::text("Read"),{{"href","https://example.com"}}));
+  context.resize({400,400});context.layout();
+  graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  bool found=false;
+  for(const auto& command:list.commands())
+    if(auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command))
+      found|=glyph->run.foreground==core::InlineColor{0x12,0x34,0x56,255};
+  CHECK(found);
+  const auto attrs=button.dataAttributes();
+  CHECK_THROWS_AS(button.setDataAttribute("data-lb-private","x"),std::invalid_argument);
+  CHECK_THROWS_AS(button.setDataAttributes({{"data-duplicate","a"},{"DATA-DUPLICATE","b"}}),std::invalid_argument);
+  CHECK(button.dataAttributes()==attrs);
+}
+
 TEST_CASE("Color scheme accepts Linguora startup CSS and inherits without overriding author colors") {
   using namespace ladybyte;
   ui::Context context;

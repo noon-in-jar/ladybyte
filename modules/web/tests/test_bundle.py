@@ -124,6 +124,21 @@ include = ["hidden/**"]
         self.assertIn(':nth-child(2n-1 of :where([data-lb="button" i]))',escaped["css"]["app://main.css"])
         self.assertIn(':nth-child(+n of :where([data-lb], [data-lb-inline]))',escaped["css"]["app://main.css"])
 
+    def test_attribute_selectors(self):
+        result=self.build('Panel[data-state="Ready" s] > Button[data-value^=pre i][data-empty=""], Button[dir=RTL], CheckBox[checked], Label[data-text="a],b" s] {color:red}')
+        css=result["css"]["app://main.css"]
+        self.assertIn('[data-state="Ready"]',css)
+        self.assertIn('[data-value^=pre i]',css)
+        self.assertIn('[data-empty=""]',css)
+        self.assertIn('[data-lb-a-dir=RTL i]',css)
+        self.assertIn('[data-lb-a-checked]',css)
+        self.assertIn('[data-text="a],b"]',css)
+        self.assertIn('[data-state="Ready"]',result["scoped"]["app://main.css"])
+        escaped=self.build(r'Button[d\69 r=RTL s] {color:red}')
+        self.assertIn('[data-lb-a-dir=RTL]',escaped["css"]["app://main.css"])
+        invalid=self.build('Button[dir^ =RTL] {color:red}')
+        self.assertNotIn('[data-lb-a-dir^=RTL',invalid["css"]["app://main.css"])
+
     def test_picture_selector(self):
         result = self.build("Picture { width: 120px }")
         self.assertIn('picture:where([data-lb="picture" i])', result["css"]["app://main.css"])
