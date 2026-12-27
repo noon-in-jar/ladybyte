@@ -375,12 +375,13 @@ selected through the CLI during this stage. AppKit packaging and native
 localization are not yet available through the CLI.
 
 Supported: Element (imperative base), Panel, Toolbar, Label, Button, Image,
-CheckBox, RadioButton, Switch, Slider, ProgressBar, Separator, TextInput,
-TextArea, ComboBox and Select. Unsupported widgets (including SpinBox)
-fail explicitly. Larger forms that use unsupported widgets still need SDL.
+CheckBox, RadioButton, Switch, Slider, ProgressBar, SpinBox, Separator,
+TextInput, TextArea, ComboBox and Select. Unsupported widgets (such as
+ColorPicker and DatePicker) fail explicitly. Larger forms that use unsupported widgets still need SDL.
 A generated sample is available via `tools/test_macos.py <path-to-ladybyte>
 --run` on a Mac. It exercises native buttons, determinate zero progress, sliders,
-toggles, keyed reordering, visibility and authored CSS. The native window is resizable in both axes. The frame-based safe-area
+fractional SpinBox steps, decimal input, silent programmatic resets, disabling
+controls, toggles, keyed reordering, visibility and authored CSS. The native window is resizable in both axes. The frame-based safe-area
 host fits content to the actual clip-view width, remeasuring if a native
 vertical scrollbar changes the available space. It measures real native control
 sizes to avoid oversized toolbars or child constraints locking the window width. Native CSS media queries, navigation,

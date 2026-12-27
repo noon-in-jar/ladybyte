@@ -12,6 +12,7 @@
 #include "../../../ios/numeric_projection.h"
 #include "../../../macos/projection.h"
 #include "../../../macos/layout_projection.h"
+#include "../../../macos/spin_projection.h"
 
 #include <algorithm>
 #include <iostream>
@@ -518,6 +519,10 @@ namespace {
     CHECK(slider.value() == 25 && sliderEvents == 1);
     spin.setValue(2.5);
     CHECK(spinEvents == 0);
+    portable_detail::handleEvent(spid, 8, 0);
+    portable_detail::handleEvent(spid, 9, 2);
+    portable_detail::handleEvent(spid, 7, std::numeric_limits<double>::infinity());
+    CHECK(spin.value() == 2.5 && spinEvents == 0);
     portable_detail::handleEvent(spid, 7, 3.3);
     CHECK(spin.value() == 3.3 && spinEvents == 1);
     portable_detail::handleEvent(spid, 8, 1);
@@ -532,6 +537,13 @@ namespace {
     portable_detail::handleEvent(spid, 8, -1);
     portable_detail::handleEvent(sid, 2, 30);
     CHECK(spinEvents == 4 && sliderEvents == 1);
+    toolbar.setEnabled(true);
+    spin.setRange(-1,1,0.25);
+    CHECK(spin.value() == 1 && spinEvents == 4);
+    portable_detail::handleEvent(spid, 8, 1);
+    CHECK(spin.value() == 1 && spinEvents == 4);
+    portable_detail::handleEvent(spid, 8, -1);
+    CHECK(spin.value() == 0.75 && spinEvents == 5);
   }
 
   void declarativeRanges() {
@@ -869,8 +881,9 @@ namespace {
     CHECK(views.at(progress).numbers.at("value") == 100);
     declarative::unmount(context);
 #ifdef LB_UI_APPKIT
-    setContent(context, declarative::SpinBox());
-    CHECK(views.empty() && error.find("Unsupported test AppKit widget") != std::string::npos);
+    CHECK(appkit_detail::supports(Type::SpinBox));
+    CHECK(!appkit_detail::supports(Type::Canvas));
+    CHECK(throws([] { portable_detail::createWidget(Type::Canvas); }));
 #endif
     setContent(context, declarative::Image().id("mac_image").source("app://images/cover.png").fit(ImageFit::Cover));
     CHECK(views.at(named("mac_image")).numbers.at("imageFit") == int(ImageFit::Cover));
@@ -959,6 +972,25 @@ namespace {
 }
 
 namespace {
+  void appkitSpinProjection() {
+    using namespace ladybyte::ui::appkit_detail;
+    CHECK(spinPreferredSize({40,20},{19,24}) == (Size{113,24}));
+    auto normal = spinFrames({150,30},{40,20},{19,24});
+    CHECK(normal.stepper.x == 131 && normal.stepper.width == 19);
+    CHECK(normal.field.width == 127 && normal.field.height == 22);
+    CHECK(normal.stepper.y == 3 && normal.stepper.height == 24);
+    for (float width : {150.f,100.f,40.f,18.f,8.f,0.f}) {
+      auto frames = spinFrames({width,15},{40,22},{19,24});
+      CHECK(frames.field.width >= 0);
+      CHECK(frames.field.x + frames.field.width <= frames.stepper.x);
+      CHECK(frames.stepper.x + frames.stepper.width == width);
+      CHECK(frames.field.height <= 15 && frames.stepper.height <= 15);
+    }
+    CHECK(spinDirection(-1) == -1 && spinDirection(1) == 1);
+    CHECK(spinDirection(0) == 0 && spinDirection(0.5) == 0);
+    CHECK(spinDirection(std::numeric_limits<double>::quiet_NaN()) == 0);
+  }
+
   void appkitLayout() {
     using namespace ladybyte::ui::appkit_detail;
     // The screenshot failure: a toolbar of three buttons must stay compact
@@ -1030,10 +1062,8 @@ int main() try {
   numericProjection();
   imperativeText();
   declarativeText();
-#ifndef LB_UI_APPKIT
   imperativeRanges();
   declarativeRanges();
-#endif
   pickerProjection();
   imperativeSelection();
   declarativeSelection();
@@ -1042,10 +1072,11 @@ int main() try {
   cssColorProjection();
   appkitCore();
   appkitLayout();
+  appkitSpinProjection();
   viewportContract();
   CHECK(views.empty());
 #ifdef LB_UI_APPKIT
-  std::cout << "Portable AppKit core contract, C++ ownership, LBX reconciliation, toggles, slider, progress and unsupported controls passed\n";
+  std::cout << "Portable AppKit core contract, C++ ownership, LBX reconciliation, toggles, text, numeric controls, dropdowns and unsupported controls passed\n";
 #else
   std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls, dropdowns and error recovery passed\n";
 #endif

@@ -19,9 +19,9 @@ namespace project_AppKitProbe { std::string caption() { return "Native AppKit co
 namespace project_AppKitProbe {
   std::string caption();
   struct Probe {
-    ladybyte::ui::declarative::State<double> value{0.0};
-    ladybyte::ui::declarative::State<int> count{0};
-    ladybyte::ui::declarative::State<bool> check{false}, power{true}, reverse{false}, hide{false}, custom{false};
+    ladybyte::ui::declarative::State<double> value{0.0}, quantity{2.5};
+    ladybyte::ui::declarative::State<int> count{0}, spinEdits{0};
+    ladybyte::ui::declarative::State<bool> check{false}, power{true}, reverse{false}, hide{false}, custom{false}, spinEnabled{true};
     ladybyte::ui::declarative::State<int> selected{0}, choice{-1}, submissions{0};
     ladybyte::ui::declarative::State<std::string> input{"Hello"}, notes{"Notes"}, password{"secret"};
     ladybyte::ui::Context* context;
@@ -46,6 +46,15 @@ namespace project_AppKitProbe {
         <Slider range={u::Range{0,100,5}} bind:value={value}
           onChange={[this](const u::ValueChanged& e){value.set(e.value);}}/>
         <Label bind:text={value}/>
+        <SpinBox id="quantity" range={u::Range{-10,10,0.5}} css="width:130px"
+          bind:value={quantity} enabled={spinEnabled.get()}
+          onChange={[this](const u::ValueChanged& e){quantity.set(e.value);spinEdits.set(spinEdits.get()+1);}}/>
+        <Label>{ "SpinBox value " + std::to_string(quantity.get()) +
+          " | edits " + std::to_string(spinEdits.get()) }</Label>
+        <Toolbar>
+          <Button onClick={[this]{quantity.set(2.5);}}>Reset silently</Button>
+          <Button onClick={[this]{spinEnabled.set(!spinEnabled.get());}}>Toggle stepper</Button>
+        </Toolbar>
         <Separator/>
         <CheckBox bind:checked={check} onChange={[this](const u::CheckedChanged& e){check.set(e.checked);}}>Remember</CheckBox>
         <Switch bind:checked={power} onChange={[this](const u::CheckedChanged& e){power.set(e.checked);}}>Power</Switch>

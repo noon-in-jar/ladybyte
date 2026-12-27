@@ -293,7 +293,7 @@ an authored surface; removing those declarations restores the native bezel.
 Sliders use the system track fill customization where the appearance supports
 it. NSProgressIndicator retains its native bar tint; CSS colors can style its
 surrounding surface, not replace the progress material. Checkbox, switch and
-radio glyphs remain standard native controls. AppKit editors project font, text and placeholder colors; closed dropdowns support font, text and authored surface styling while their popup rows retain system styling.
+radio glyphs remain standard native controls. AppKit editors project font, text and placeholder colors; closed dropdowns support font, text and authored surface styling while their popup rows retain system styling. AppKit SpinBox projects font and text color into its number field; its stepper keeps the native system appearance and the enclosing surface uses common CSS dimensions, padding and borders.
 
 On macOS 26+ SDK/OS combinations, normal toolbar buttons use `NSBezelStyleGlass`;
 ordinary controls let AppKit select their appearance. The current CSS subset

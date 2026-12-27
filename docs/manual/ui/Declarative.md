@@ -7,7 +7,7 @@ UIKit and AppKit share a portable retained widget implementation and the same
 reactive State API. UIKit implements Panel, Toolbar, Label, Button, Image,
 CheckBox, RadioButton, Switch, TextInput, TextArea, Slider, ProgressBar,
 SpinBox, Separator, ComboBox and Select. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); device
-validation remains pending. The opt-in macOS AppKit backend supports text editors, dropdowns and the core
+validation remains pending. The opt-in macOS AppKit backend supports text editors, dropdowns, numeric SpinBox and the core
 widgets listed in [Controls](Controls.md), uses real Apple controls and the
 same reactive state, and fails clearly for widgets it has not implemented.
 Work on the UI thread. A component needs no window or renderer.

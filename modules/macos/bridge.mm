@@ -16,6 +16,7 @@
 #include "../ios/style_tree.h"
 #import "appkit_dropdown.h"
 #import "appkit_editor.h"
+#import "appkit_spinbox.h"
 #import "appkit_host.h"
 #include "layout_projection.h"
 #include "projection.h"
@@ -122,6 +123,7 @@ namespace ladybyte::ui::portable_detail {
         LBMacAction* action = nil;
         LBMacEditor* editor = nil;
         LBMacDropdown* dropdown = nil;
+        LBMacSpinBox* spin = nil;
         NSFont* defaultFont = nil;
         NSColor* defaultText = nil;
         NSColor* defaultTrack = nil;
@@ -213,7 +215,8 @@ namespace ladybyte::ui::portable_detail {
     }
 
     NSView* accessibilityView(View& v) {
-      return v.editor ? v.editor.controlView : v.control ? (NSView*)v.control : v.content;
+      return v.editor ? v.editor.controlView : v.spin ? v.spin.controlView
+        : v.control ? (NSView*)v.control : v.content;
     }
 
     void accessibility(View& v) {
@@ -221,7 +224,8 @@ namespace ladybyte::ui::portable_detail {
                                                     : v.editor         ? v.placeholder
                                                                        : v.text)
                                               : v.accessible;
-      [accessibilityView(v) setAccessibilityLabel:text.empty() ? nil : stringValue(text)];
+      if (v.spin) [v.spin setAccessibleName:text.empty() ? nil : stringValue(text)];
+      else [accessibilityView(v) setAccessibilityLabel:text.empty() ? nil : stringValue(text)];
     }
 
     void refreshHost() {
@@ -253,6 +257,8 @@ namespace ladybyte::ui::portable_detail {
           [v->editor setEnabled:effective(*v)];
         } else if (v->dropdown) {
           [v->dropdown setEnabled:effective(*v)];
+        } else if (v->spin) {
+          [v->spin setEnabled:effective(*v)];
         } else if (v->control) {
           v->control.enabled = effective(*v);
         }
@@ -297,6 +303,7 @@ namespace ladybyte::ui::portable_detail {
     void disconnect(View& v) {
       [v.editor disconnect];
       [v.dropdown disconnect];
+      [v.spin disconnect];
       if (v.action) {
         v.action.invoke = nil;
         v.control.target = nil;
@@ -397,6 +404,8 @@ namespace ladybyte::ui::portable_detail {
         [v.editor styleFont:styledFont(v.editor.defaultFont, s)
                       color:foreground
            placeholderColor:s.placeholder ? color(*s.placeholder) : nil];
+      } else if (v.spin) {
+        [v.spin styleFont:styledFont(v.spin.defaultFont, s) color:foreground];
       } else if (v.dropdown) {
         [v.dropdown styleFont:styledFont(v.defaultFont, s) color:foreground];
         v.dropdown.view.bordered =
@@ -521,6 +530,7 @@ namespace ladybyte::ui::portable_detail {
         natural = stackSize(cells(v, inner, ids), v.orientation, v.style.gap.value_or(v.spacing));
       } else {
         NSSize n = v.editor        ? v.editor.preferredSize
+          : v.spin                 ? v.spin.preferredSize
           : v.type == Type::Switch ? v.content.fittingSize
                                    : v.content.intrinsicContentSize;
         natural = {float(std::max<CGFloat>(0, n.width)), float(std::max<CGFloat>(0, n.height))};
@@ -559,6 +569,7 @@ namespace ladybyte::ui::portable_detail {
       const Size size{std::max(0.f, frame.width - e.left - e.right),
         std::max(0.f, frame.height - e.top - e.bottom)};
       v.content.frame = NSMakeRect(e.left, e.top, size.width, size.height);
+      if (v.spin) [v.spin layout];
       if (!panel(v.type)) {
         return;
       }
@@ -891,6 +902,14 @@ namespace ladybyte::ui::portable_detail {
       progress.maxValue = 1;
       progress.doubleValue = 0;
       v->content = progress;
+    } else if (type == Type::SpinBox) {
+      v->spin = [[LBMacSpinBox alloc] initWithAction:^(int event, double value) {
+        if (!interactive(id)) return;
+        handleEvent(id, event, value);
+        declarative::update();
+        queueLayout();
+      }];
+      v->content = v->spin.view;
     } else if (type == Type::TextInput || type == Type::TextArea) {
       v->editor = [[LBMacEditor alloc] initWithMultiline:type == Type::TextArea
                                                   action:^(int event) {
@@ -1141,6 +1160,9 @@ namespace ladybyte::ui::portable_detail {
       layout(v);
     } else if (op == "separatorAxis" && v.type == Type::Separator) {
       v.orientation = static_cast<Orientation>(static_cast<int>(number));
+      layout(v);
+    } else if (v.spin && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore")) {
+      [v.spin apply:op number:number];
       layout(v);
     } else if ((v.type == Type::Slider || v.type == Type::ProgressBar)
       && (op == "min" || op == "max" || op == "step" || op == "value")) {
