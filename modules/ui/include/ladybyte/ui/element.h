@@ -206,6 +206,9 @@ namespace ladybyte::ui {
       std::optional<Vec2> pendingScroll_;
       Size extent_{};
       bool scrolling_{};
+      std::optional<bool> scrollingX_, scrollingY_;
+      bool scrollsHorizontally() const { return scrolling_ && scrollingX_.value_or(true); }
+      bool scrollsVertically() const { return scrolling_ && scrollingY_.value_or(true); }
       Rect bounds_{};
       Size desired_{};
 

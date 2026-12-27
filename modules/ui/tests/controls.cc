@@ -968,3 +968,134 @@ TEST_CASE("Picker popups respect available room and cancel when the viewport shr
   CHECK_FALSE(date.isOpen());
   CHECK(date.value() == DatePicker::defaultValue);
 }
+
+TEST_CASE("Opt-in panels create overlay scrollbars only on overflowing axes") {
+  Context context;
+  context.resize({100,100});
+  auto& root = context.createElement<Panel>();
+  auto& content = root.createElement<Element>();
+  content.setCss("width:300px;height:400px");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+  click(context, {96,95});
+  CHECK(root.scrollOffset() == (Vec2{0,0}));
+
+  root.setCss("overflow-x:hidden; overflow-y:auto");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,300}));
+  CHECK(content.bounds().width == 100); // overlay does not reserve a gutter
+  click(context, {96,95});
+  CHECK(root.scrollOffset().y == 100);
+  CHECK(root.scrollOffset().x == 0);
+
+  root.setCss("overflow-y:hidden; overflow-x:auto");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{200,0}));
+  CHECK(root.scrollOffset().y == 0);
+  click(context, {95,96});
+  CHECK(root.scrollOffset().x == 100);
+
+  root.setCss("overflow:auto");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{200,300}));
+  context.resize({600,600});
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+  CHECK(root.scrollOffset() == (Vec2{0,0}));
+  click(context, {596,595});
+  CHECK(root.scrollOffset() == (Vec2{0,0}));
+}
+
+TEST_CASE("Scrollbar width CSS hides tracks without disabling scroll input") {
+  Context context;
+  context.resize({100,100});
+  auto& root = context.createElement<Panel>();
+  root.setCss("overflow-y:auto");
+  auto& body = root.createElement<Element>();
+  body.setCss("height:400px");
+  context.layout();
+  auto paintCount = [&]() {
+    graphics::DisplayList list;
+    graphics::Canvas canvas(list);
+    context.paint(canvas);
+    return list.commands().size();
+  };
+  const auto withTrack = paintCount();
+  root.setCss("overflow-y:auto; scrollbar-width:none");
+  context.layout();
+  CHECK(paintCount() < withTrack);
+  CHECK(root.scrollLimit() == (Vec2{0,300}));
+  click(context, {96,95});
+  CHECK(root.scrollOffset().y == 0);
+  REQUIRE(context.dispatchEvent(Input{Action::Wheel, {12,12}, 0, false, {}, {0,50}}));
+  CHECK(root.scrollOffset().y == 50);
+  CHECK(root.scrollTo({0,0}));
+  root.setCss("overflow-y:auto; scrollbar-width:thin");
+  context.layout();
+  click(context, {91,95});
+  CHECK(root.scrollOffset().y == 0);
+  click(context, {97,95});
+  CHECK(root.scrollOffset().y == 100);
+  root.setCss("overflow:hidden");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+  CHECK(root.scrollOffset() == (Vec2{0,0}));
+  CHECK_THROWS_AS(root.setCss("scrollbar-width: huge"), std::invalid_argument);
+  CHECK_THROWS_AS(root.setCss("overflow-y: invalid"), std::invalid_argument);
+}
+
+TEST_CASE("CSS scrollbar visibility also hides explicit tracks, not their scroll range") {
+  Context context;
+  context.resize({100,100});
+  auto& root = context.createElement<Panel>();
+  root.setScrollable(true);
+  auto& body = root.createElement<Element>();
+  body.setCss("height:400px");
+  // The body is a passive test surface. A click that focuses an oversized
+  // element can legitimately reveal it and reset the scroll position.
+  body.setFocusable(false);
+  auto& bar = root.createElement<ScrollBar>();
+  context.layout();
+  CHECK(bar.interactive());
+  CHECK(body.bounds().width == 88);
+  root.setCss("scrollbar-width:none");
+  context.layout();
+  CHECK_FALSE(bar.interactive());
+  CHECK(bar.thumb().empty());
+  CHECK(body.bounds().width == 100);
+  CHECK(root.scrollLimit().y == 300);
+  REQUIRE(root.scrollTo({0,50}));
+  root.setCss("scrollbar-width:auto");
+  context.layout();
+  CHECK(bar.interactive());
+  CHECK(root.scrollOffset().y == 50);
+  // Hiding an explicitly supplied bar must not substitute an automatic one.
+  bar.setVisible(false);
+  context.layout();
+  CHECK(body.bounds().width == 100);
+  click(context, {96,95});
+  CHECK(root.scrollOffset().y == 50);
+}
+
+TEST_CASE("Overflow longhands cascade independently and later shorthand resets both") {
+  Context context;
+  context.resize({100,100});
+  context.setStyleSheet("panel {overflow:auto;} .vertical {overflow-x:hidden;}");
+  auto& root = context.createElement<Panel>();
+  root.createElement<Element>().setCss("width:300px;height:400px");
+  root.setClasses({"vertical"});
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,300}));
+  root.setCss("overflow-y:hidden;overflow:auto;overflow-y:hidden");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{200,0}));
+  root.setCss("overflow:hidden;overflow-y:auto");
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,300}));
+  root.setScrollable(true);
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{200,300}));
+  root.setScrollable(false);
+  context.layout();
+  CHECK(root.scrollLimit() == (Vec2{0,0}));
+}

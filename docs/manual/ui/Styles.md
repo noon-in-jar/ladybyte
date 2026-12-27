@@ -58,7 +58,9 @@ nested rules, inline at-rules, SCSS or `!important` are evaluated.
 | font-size | Positive px length |
 | font-weight | normal or bold |
 | font-style | normal or italic |
-| overflow | hidden, auto or scroll |
+| overflow | hidden, auto or scroll (auto/scroll enable both axes) |
+| overflow-x, overflow-y | hidden, auto or scroll; enable each axis independently |
+| scrollbar-width | auto, thin or none; hides or sizes automatic panel scrollbar tracks without changing scrolling |
 
 Pixels are logical units. Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the
@@ -175,7 +177,7 @@ snaps to the target on resolution. Detaching drops local transition state.
 - Width, height, border-width, padding, margin, gap and font-size request layout and paint.
   Lengths stay nonnegative and font size stays positive. Optional lengths
   interpolate only when both values are specified.
-- Other changes, including font family, weight, style, images and overflow,
+- Other changes, including font family, weight, style, images, scrollbar width and overflow,
   apply immediately. Navigation hooks remain synchronous.
 
 For custom hosts, call `advanceAnimations` on the UI thread before style

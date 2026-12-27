@@ -2,7 +2,15 @@
 
 [ScrollBar](api:ui::ScrollBar) reads the position and limits of its
 scrollable parent [Panel](Panel.md). It has no independent scroll state.
-Native-only; Web uses CSS overflow and browser scrollbars.
+SDL native-only; Web uses CSS overflow and browser scrollbars.
+
+SDL panels that opt into scrolling automatically show overlay tracks on
+overflowing axes, without adding child widgets. Use a manual ScrollBar
+when you want a custom track or reserved gutter. A manual track takes
+precedence over the automatic one on its axis, even when manually hidden. Set
+`scrollbar-width:none` on the parent panel to suppress both kinds of
+track while retaining scrolling. `scrollbar-width:thin` sets automatic
+tracks to six logical units; manual tracks keep their authored size.
 
 ```cpp
 panel.setScrollable(true);

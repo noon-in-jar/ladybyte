@@ -31,6 +31,21 @@ namespace ladybyte::ui {
       spacing_(spacing) {
   }
 
+  Panel::~Panel() = default;
+
+  ScrollBar* Panel::automaticBar(Orientation axis) {
+    auto& bar = axis == Orientation::Vertical ? autoVertical_ : autoHorizontal_;
+    if (!bar) {
+      bar = std::make_unique<ScrollBar>(axis);
+      // Overlay tracks do not cause layout feedback and keep the panel width.
+      bar->setOverlay(true);
+      bar->setFocusable(false);
+      bar->parent_ = this;
+      bar->attach(context_);
+    }
+    return bar.get();
+  }
+
   void Panel::setOrientation(Orientation axis) {
     if (axis != Orientation::Vertical && axis != Orientation::Horizontal)
       throw std::invalid_argument("Invalid panel orientation");
@@ -41,6 +56,8 @@ namespace ladybyte::ui {
 
   void Panel::attach(Context* c) {
     Element::attach(c);
+    if (autoHorizontal_) autoHorizontal_->attach(c);
+    if (autoVertical_) autoVertical_->attach(c);
     for (auto& child : children_) {
       child->attach(c);
     }
@@ -157,23 +174,37 @@ namespace ladybyte::ui {
     bounds_ = r;
     gutters_ = {};
     ScrollBar *vertical = nullptr, *horizontal = nullptr;
+    bool manualVertical = false, manualHorizontal = false;
     for (auto& child : children_) {
-      if (auto* bar = dynamic_cast<ScrollBar*>(child.get()); bar && bar->visible_) {
+      if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) {
         bar->arrange({});
-        (bar->orientation() == Orientation::Vertical ? vertical : horizontal) = bar;
+        const bool v = bar->orientation() == Orientation::Vertical;
+        (v ? manualVertical : manualHorizontal) = true;
+        if (bar->visible_) (v ? vertical : horizontal) = bar;
       }
     }
-    auto full = Element::content();
+    if (autoVertical_) autoVertical_->arrange({});
+    if (autoHorizontal_) autoHorizontal_->arrange({});
+    const auto full = Element::content();
+    const auto scrollbarWidth = style().scrollbarWidth;
+    const float automaticThickness = scrollbarWidth == ScrollbarWidth::Thin ? 6.f : 12.f;
     float width = 0, height = 0;
-    // Reserving one gutter can make the other axis overflow.
-    if (scrolling_) {
+    // Explicit children take precedence and keep their authored gutter.
+    // Automatic tracks are created only when the axis actually overflows.
+    if (scrolling_ && scrollbarWidth != ScrollbarWidth::None) {
       for (int pass = 0; pass < 2; ++pass) {
-        if (vertical && extent_.height > content().height) {
-          width = std::min(full.width, vertical->desired().width);
+        if (scrollsVertically() && (vertical || !manualVertical)
+          && extent_.height > content().height) {
+          if (!vertical) vertical = automaticBar(Orientation::Vertical);
+          width = std::min(full.width,
+            vertical == autoVertical_.get() ? automaticThickness : vertical->desired().width);
           if (!vertical->overlay()) gutters_.width = width;
         }
-        if (horizontal && extent_.width > content().width) {
-          height = std::min(full.height, horizontal->desired().height);
+        if (scrollsHorizontally() && (horizontal || !manualHorizontal)
+          && extent_.width > content().width) {
+          if (!horizontal) horizontal = automaticBar(Orientation::Horizontal);
+          height = std::min(full.height,
+            horizontal == autoHorizontal_.get() ? automaticThickness : horizontal->desired().height);
           if (!horizontal->overlay()) gutters_.height = height;
         }
       }
@@ -244,10 +275,14 @@ namespace ladybyte::ui {
     for (auto& child : children_) {
       if (child->visible_ && dynamic_cast<ScrollBar*>(child.get())) child->paint(c);
     }
+    if (autoHorizontal_) autoHorizontal_->paint(c);
+    if (autoVertical_) autoVertical_->paint(c);
   }
 
   Element* Panel::hit(Vec2 p) {
     if (visible_ && enabled_) {
+      if (autoVertical_) if (auto* target = autoVertical_->hit(p)) return target;
+      if (autoHorizontal_) if (auto* target = autoHorizontal_->hit(p)) return target;
       for (auto& child : children_) {
         if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) {
           if (auto* target = bar->hit(p)) return target;

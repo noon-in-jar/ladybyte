@@ -70,7 +70,22 @@ a detached, non-null element. It rejects cycles.
 
 Creating, adding or removing a child invalidates layout. Measurement combines
 visible children and spacing. Arrangement respects [Box](Box.md). Overflow
-clips by default. Enable [scrolling](Element.md) with `setScrollable(true)`. Panel text sits above the children.
+clips by default. On SDL, enable [scrolling](Element.md) with
+`setScrollable(true)` (both axes) or CSS. Scrollable panels automatically
+show overlay tracks only where content overflows. For example:
+
+```cpp
+return <Panel css="height:180px;overflow-x:hidden;overflow-y:auto;scrollbar-width:none">
+  {rows}
+</Panel>;
+```
+
+This hides the track but keeps vertical scrolling. Omit `scrollbar-width`
+for automatic tracks, or use `thin` for narrower automatic tracks. Use
+`overflow:hidden` to disable CSS-managed scrolling; explicit imperative
+`setScrollable` settings take precedence. These CSS additions apply to
+the SDL renderer; Web has the corresponding browser CSS, while general
+UIKit and AppKit panel scrolling is separate. Panel text sits above the children.
 
 
 AppKit projects native controls into independently sized child surfaces, margins and gaps. The root adapts to the resizable window safe area. Responsive media rules and general scrolling are not yet implemented. Apple runtime validation is pending.
