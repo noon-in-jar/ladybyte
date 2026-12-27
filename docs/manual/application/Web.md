@@ -293,3 +293,9 @@ include browser tests in CTest. Node 22+ is required only for browser tests.
 The isolated CLI test accepts an optional local test TTF and never installs
 it. Without a browser it runs compiler and build checks only.
 See the [backend decision](./WebArchitecture.md) for implementation details.
+
+### Responsive images
+
+[Picture and Source](../ui/Picture.md) use the shared viewport and density model and project a real HTML picture, source and img. Only exported bundle images are eligible; an unsuccessful decode advances to the next candidate.
+
+The Web target reserves a 1 MiB WebAssembly stack for nested LBX builders by default. Override with `-DLADYBYTE_WEB_STACK_SIZE=<bytes>` when configuring CMake; Debug enables Emscripten stack-overflow checks. Heap growth does not grow this fixed stack.

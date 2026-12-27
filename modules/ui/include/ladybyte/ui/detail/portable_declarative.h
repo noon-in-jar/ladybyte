@@ -72,6 +72,7 @@ namespace ladybyte::ui {
         Range bounds;
         Orientation separatorAxis = Orientation::Horizontal;
         Orientation panelAxis = Orientation::Vertical;
+        Sources pictureSources;
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
         std::function<core::RichText()> readRichText;
@@ -566,7 +567,7 @@ namespace ladybyte::ui {
         }
 
         Builder&& source(std::string value) &&
-          requires(K == Type::Image)
+          requires(K == Type::Image || K == Type::Picture)
         {
           ui::detail::validateImageUri(value);
           uri = std::move(value);
@@ -575,7 +576,7 @@ namespace ladybyte::ui {
 
         template <std::convertible_to<std::string_view> S>
         Builder&& source(S&& value) &&
-          requires(K == Type::Image)
+          requires(K == Type::Image || K == Type::Picture)
         {
           if constexpr (std::is_pointer_v<std::remove_reference_t<S>>) {
             if (!value) throw std::invalid_argument("Null image URI");
@@ -583,15 +584,22 @@ namespace ladybyte::ui {
           return std::move(*this).source(std::string(std::string_view(std::forward<S>(value))));
         }
 
+        Builder&& sources(Sources value) && requires(K == Type::Picture) {
+          ui::detail::validatePictureSources(value);
+          pictureSources=std::move(value); return std::move(*this);
+        }
+        Builder&& src(std::string value) && requires(K == Type::Image || K == Type::Picture) {
+          return std::move(*this).source(std::move(value));
+        }
         Builder&& fit(ImageFit value) &&
-          requires(K == Type::Image)
+          requires(K == Type::Image || K == Type::Picture)
         {
           imageFit = value;
           return std::move(*this);
         }
 
         Builder&& alt(std::string value) &&
-          requires(K == Type::Image)
+          requires(K == Type::Image || K == Type::Picture)
         {
           alternative = std::move(value);
           return std::move(*this);
@@ -1014,6 +1022,11 @@ namespace ladybyte::ui {
     inline auto ProgressBar() {
       return Builder<Type::ProgressBar>();
     }
+
+    inline auto Source() { return ui::Source(); }
+    inline auto Picture() { return Builder<Type::Picture>(); }
+    template<class... S> requires(sizeof...(S)>0 && (std::same_as<std::remove_cvref_t<S>,ui::Source>&&...))
+    auto Picture(S&&... entries) { return Picture().sources(Sources{std::forward<S>(entries)...}); }
 
     inline auto Image() {
       return Builder<Type::Image>();

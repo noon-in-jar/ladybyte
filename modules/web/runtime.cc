@@ -137,6 +137,7 @@ namespace ladybyte::ui::portable_detail {
         case Type::Label: return 2;
         case Type::Button: return 3;
         case Type::Image: return 4;
+        case Type::Picture: return 80;
         case Type::Slider: return 5;
         case Type::ProgressBar: return 6;
         case Type::Element: return 7;
@@ -218,15 +219,15 @@ namespace ladybyte::ui::portable_detail {
   // clang-format off
   EM_JS(void, lb_initial_viewport, (double* output), {
     const values = Module.dom.readViewport();
-    for (let i=0; i<6; ++i) HEAPF64[(output >>> 3) + i] = values[i];
+    for (let i=0; i<7; ++i) HEAPF64[(output >>> 3) + i] = values[i];
   });
   // clang-format on
   void initializeViewport() {
     static const bool initialized = [] {
-      double values[6]{};
+      double values[7]{};
       lb_initial_viewport(values);
       publishViewport({{float(values[0]), float(values[1])},
-        {float(values[2]), float(values[3]), float(values[4]), float(values[5])}});
+        {float(values[2]), float(values[3]), float(values[4]), float(values[5])}, float(values[6])});
       return true;
     }();
     (void)initialized;
@@ -342,10 +343,10 @@ namespace ladybyte::ui::portable_detail {
 
 extern "C" {
   EMSCRIPTEN_KEEPALIVE void lb_viewport(double width, double height,
-    double left, double top, double right, double bottom) {
+    double left, double top, double right, double bottom, double ratio) {
     try {
       if (ladybyte::ui::portable_detail::publishViewport(
-          {{float(width), float(height)}, {float(left), float(top), float(right), float(bottom)}}))
+          {{float(width), float(height)}, {float(left), float(top), float(right), float(bottom)}, float(ratio)}))
         ladybyte::ui::declarative::update();
     } catch (const std::exception& e) {
       ladybyte::ui::portable_detail::apply(0, "error", e.what());

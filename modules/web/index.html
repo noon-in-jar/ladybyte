@@ -59,7 +59,9 @@ body { margin:0 }
   :where([data-lb=Address]) { font-style:normal }
   :where([data-lb=Panel]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Toolbar]) { flex-direction:var(--lb-orientation,row); gap:var(--lb-spacing,0px) }
-  :where([data-lb=Image]) { object-fit:var(--lb-image-fit,contain); pointer-events:none }
+  :where([data-lb=Image], [data-lb=Picture] > img) { object-fit:var(--lb-image-fit,contain); pointer-events:none }
+  :where([data-lb=Picture]) { display:block; pointer-events:none; overflow:hidden; min-width:0; }
+  :where([data-lb=Picture] > img) { display:block; width:100%; height:100%; max-width:100%; }
   :where([data-lb=CheckBox],[data-lb=RadioButton],[data-lb=Switch]) {
     display:inline-flex; align-items:center; gap:8px; padding:2px; border:0;
     background:transparent; color:inherit; font:inherit; text-align:start;

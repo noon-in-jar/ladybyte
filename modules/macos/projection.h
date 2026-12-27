@@ -15,6 +15,7 @@ namespace ladybyte::ui::appkit_detail {
       case Type::Summary:
       case Type::Canvas:
       case Type::Image:
+      case Type::Picture:
       case Type::CheckBox:
       case Type::RadioButton:
       case Type::Switch:

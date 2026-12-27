@@ -9,7 +9,7 @@ import tomllib
 
 TAGS = dict(panel="div", toolbar="div", label="label", button="button",
             checkbox="button", radiobutton="button", switch="button", combobox="select", select="select",
-            image="img", canvas="canvas", slider="input", progressbar="progress", spinbox="div", separator="div",
+            image="img", picture="picture", canvas="canvas", slider="input", progressbar="progress", spinbox="div", separator="div",
             div="div", span="span", address="address", article="article", aside="aside", footer="footer", header="header", hgroup="hgroup", main="main", nav="nav", section="section", search="search", figure="figure", figcaption="figcaption",
             window="html", h1="h1", h2="h2", h3="h3", h4="h4", h5="h5", h6="h6", p="p", pre="pre", blockquote="blockquote", br="br", hr="hr",
             ul="ul", ol="ol", li="li", listmenu="menu", menu="menu", dl="dl", dt="dt", dd="dd", form="form", fieldset="fieldset", legend="legend", output="output", meter="meter",

@@ -18,3 +18,11 @@ struct ImageForm {
       alt.get(), wide.get() ? "width:80px;height:48px" : "width:64px;height:48px");
   }
 };
+
+inline auto ResponsiveArtwork() {
+  using namespace ladybyte::ui::declarative;
+  return <Picture src="app://images/cover.png" alt="Responsive cover" id="responsive_cover">
+    <Source media="(min-width: 700px)" srcset="app://images/wide.png 1x, app://images/retina.png 2x"/>
+    <Source media="(orientation: portrait)" srcset="app://images/tall.png"/>
+  </Picture>;
+}

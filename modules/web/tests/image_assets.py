@@ -15,6 +15,9 @@ with tempfile.TemporaryDirectory() as work:
     (root / "builtin/images").mkdir(parents=True)
     (root / "app/images/cover.png").write_bytes(png((129, 1, 0)))
     (root / "builtin/images/second.png").write_bytes(png((27, 23, 23)))
+    (root / "app/images/wide.png").write_bytes(png((210, 80, 48)))
+    (root / "app/images/tall.png").write_bytes(png((42, 110, 75)))
+    (root / "app/images/retina.png").write_bytes(png((69, 59, 120)))
     config = Path(work) / "resources.toml"
     config.write_text("""
 [resources]

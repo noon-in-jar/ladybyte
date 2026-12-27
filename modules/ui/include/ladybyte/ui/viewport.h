@@ -14,6 +14,8 @@ namespace ladybyte::ui {
   struct ViewportMetrics {
       Size size{};
       Insets safeArea{};
+      /// Physical display pixels per logical UI unit.
+      float pixelRatio=1;
       bool operator==(const ViewportMetrics&) const = default;
 
       /// Space available to interactive content after system insets.
@@ -43,6 +45,7 @@ namespace ladybyte::ui {
     inline ViewportMetrics normalizeViewport(ViewportMetrics value) {
       auto positive = [](float v) { return std::isfinite(v) ? std::max(0.f, v) : 0.f; };
       value.size = {positive(value.size.width), positive(value.size.height)};
+      if(!std::isfinite(value.pixelRatio)||value.pixelRatio<=0)value.pixelRatio=1;
       auto& i = value.safeArea;
       i.left = std::min(value.size.width, positive(i.left));
       i.right = std::min(value.size.width - i.left, positive(i.right));

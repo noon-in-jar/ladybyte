@@ -1,3 +1,4 @@
+#include "image_form.h"
 #include <ladybyte/ui.h>
 #include <ladybyte/ui/declarative.h>
 
@@ -83,7 +84,7 @@ namespace ladybyte::ui::portable_detail {
     if (!appkit_detail::supports(type)) throw std::invalid_argument("Unsupported test AppKit widget");
 #else
     if (!isOverlayType(type) && !isSemanticContainer(type) && !isTextBlock(type) && !isRuleType(type) && type != Type::Element && type != Type::Panel && type != Type::Label
-        && type != Type::Button && type != Type::Summary && type != Type::Image && type != Type::Toolbar
+        && type != Type::Button && type != Type::Summary && type != Type::Image && type != Type::Picture && type != Type::Toolbar
         && type != Type::CheckBox && type != Type::RadioButton && type != Type::Switch
         && type != Type::TextInput && type != Type::TextArea
         && type != Type::Slider && type != Type::ProgressBar && type != Type::Meter && type != Type::SpinBox && type != Type::Separator
@@ -176,7 +177,7 @@ namespace ladybyte::ui::portable_detail {
     return true;
   }
   bool captureCanvasPointer(int id) { return interactive(id) && views.at(id).type==Type::Canvas; }
-  bool hasImage(const std::string& uri) { return uri == "app://images/cover.png"; }
+  bool hasImage(const std::string& uri) { return uri == "app://images/cover.png" || uri == "app://images/wide.png" || uri == "app://images/retina.png" || uri == "app://images/tall.png"; }
   bool selectOpen(int id) { return views.at(id).popup; }
   std::string readText(int id) { return views.at(id).editorText; }
   // This projection only exercises ASCII validation. Real Unicode grapheme
@@ -1540,6 +1541,25 @@ namespace {
     declarative::unmount(context);
   }
 
+  void pictureContract() {
+    Context context;
+    portable_detail::publishViewport({{320,700},{},1});
+    setContent(context,ResponsiveArtwork());
+    const auto id=named("responsive_cover");
+    CHECK(views.at(id).type==Type::Picture);
+    CHECK(views.at(id).strings["source"]=="app://images/tall.png");
+    portable_detail::publishViewport({{900,500},{},1});
+    CHECK(views.at(id).strings["source"]=="app://images/wide.png");
+    portable_detail::publishViewport({{900,500},{},2});
+    CHECK(views.at(id).strings["source"]=="app://images/retina.png");
+    CHECK(named("responsive_cover")==id);
+    setContent(context, declarative::Picture(declarative::Source().srcset("app://missing.png"))
+        .src("app://images/cover.png").id("fallback"));
+    CHECK(views.at(named("fallback")).strings["source"]=="app://images/cover.png");
+    declarative::unmount(context);
+    portable_detail::publishViewport({{320,700},{},1});
+  }
+
   void failuresAndImages() {
     Context context;
     using namespace ladybyte::ui::declarative;
@@ -1957,6 +1977,7 @@ int main() try {
   structuredOptions();
   declarativeSelection();
   failuresAndImages();
+  pictureContract();
   cssProjection();
   cssColorProjection();
   cssCustomProperties();

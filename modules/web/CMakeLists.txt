@@ -60,7 +60,15 @@ ladybyte_portable_drawing(ladybyte-web)
 target_compile_features(ladybyte-web PUBLIC cxx_std_23)
 target_compile_definitions(ladybyte-web PUBLIC LB_UI_WEB)
 target_compile_options(ladybyte-web PUBLIC -fwasm-exceptions)
+# Typed LBX builder descriptions are ordinary C++ values. Even moderate
+# nested views can exceed Emscripten's 64 KiB fixed stack before the first
+# frame. Reserve a configurable stack; heap growth cannot repair a stack overflow.
+set(LADYBYTE_WEB_STACK_SIZE 1048576 CACHE STRING "WebAssembly stack size in bytes")
+if(NOT LADYBYTE_WEB_STACK_SIZE MATCHES "^[1-9][0-9]*$")
+    message(FATAL_ERROR "LADYBYTE_WEB_STACK_SIZE must be a positive byte count")
+endif()
 target_link_options(ladybyte-web PUBLIC -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1
+    "-sSTACK_SIZE=${LADYBYTE_WEB_STACK_SIZE}" "$<$<CONFIG:Debug>:-sSTACK_OVERFLOW_CHECK=2>"
     -sENVIRONMENT=web -sMODULARIZE=1 -sEXPORT_NAME=Ladybyte -sDYNAMIC_EXECUTION=0
     -sEXIT_RUNTIME=0 -sFILESYSTEM=0)
 

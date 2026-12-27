@@ -92,6 +92,8 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/canvas.h
     include/ladybyte/ui/image.h
     include/ladybyte/ui/image_model.h
+    include/ladybyte/ui/picture_model.h
+    include/ladybyte/ui/picture.h
     include/ladybyte/ui/button.h
     include/ladybyte/ui/file_input.h
     include/ladybyte/ui/file_selection.h

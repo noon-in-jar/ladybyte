@@ -58,7 +58,7 @@ namespace ladybyte::ui {
     Form, Fieldset, Legend, Output, Meter,
     Table, Caption, Colgroup, Col, Thead, Tbody, Tfoot, Tr, Th, Td,
     Details, Summary,
-    Portal, Popup, Dialog, FileInput
+    Portal, Popup, Dialog, FileInput, Picture
   };
 
   /// Semantic containers retain distinct identity while reusing panel layout.

@@ -6,6 +6,7 @@
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/range_model.h>
 #include <ladybyte/ui/image_model.h>
+#include <ladybyte/ui/picture_model.h>
 #include <ladybyte/ui/toggle_model.h>
 #include <ladybyte/ui/selection_model.h>
 #include <ladybyte/ui/picker_values.h>
@@ -234,15 +235,29 @@ namespace ladybyte::ui {
   };
 
   /// An exported image resource rendered by the selected backend.
-  class Image final : public Element, public detail::ImageModel {
+  class Image : public Element, public detail::ImageModel {
     public:
-      Image() : Element(Type::Image) {}
+      Image() : Image(Type::Image) {}
+      const Sources& sources() const { return sources_; }
+      void setSources(Sources);
     protected:
+      explicit Image(Type type) : Element(type) {}
       void configureLayout() override;
+      void detach() noexcept override;
     private:
+      void refreshPicture(const std::string&, const ViewportMetrics&);
+      Sources sources_;
+      std::vector<std::string> candidates_;
+      core::EventConnection viewportConnection_;
       void uriChanging(const std::string&) override;
       void altChanging(const std::string&) override;
       void fitChanging(ImageFit) override;
+  };
+
+  class Picture final : public Image {
+    public:
+      Picture() : Image(Type::Picture) {}
+      explicit Picture(Sources sources) : Picture() { setSources(std::move(sources)); }
   };
 
   class RangeControl : public Element, public detail::RangeModel {

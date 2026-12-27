@@ -85,6 +85,8 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/switch.h
     modules/ui/include/ladybyte/ui/image.h
     modules/ui/include/ladybyte/ui/image_model.h
+    modules/ui/include/ladybyte/ui/picture_model.h
+    modules/ui/include/ladybyte/ui/picture.h
     modules/ui/include/ladybyte/ui/imperative_contract.h
     modules/ui/include/ladybyte/ui/range_model.h
     modules/ui/include/ladybyte/ui/range.h

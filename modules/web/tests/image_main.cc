@@ -48,6 +48,20 @@ extern "C" {
     }
     return picture->sourceUri() == "app://images/cover.png" ? rejected : 0;
   }
+  EMSCRIPTEN_KEEPALIVE void image_picture() {
+    imperative.setRoot({});
+    picture=nullptr;
+    auto builder=ResponsiveArtwork().key("responsive");
+    declarative::setContent(std::move(builder).css("width:120px;height:80px"));
+  }
+  EMSCRIPTEN_KEEPALIVE void image_picture_imperative() {
+    declarative::unmount();
+    auto& p=imperative.createElement<Picture>();
+    p.setId("imperative_picture");
+    p.setSources({Source("app://missing.png"),Source("app://images/wide.png")});
+    p.setSource("app://images/cover.png");
+    p.setCss("width:120px;height:80px");
+  }
   EMSCRIPTEN_KEEPALIVE void image_imperative_clear() { picture->setSource(""); }
   EMSCRIPTEN_KEEPALIVE void image_imperative_restore() {
     picture->setSource("builtin://images/second.png");

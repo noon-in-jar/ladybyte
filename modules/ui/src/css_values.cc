@@ -637,7 +637,7 @@ namespace ladybyte::ui {
       {"toolbar", Type::Toolbar},
       {"label", Type::Label},
       {"canvas", Type::Canvas},
-      {"image", Type::Image},
+      {"image", Type::Image}, {"picture", Type::Picture},
       {"textinput", Type::TextInput},
       {"textarea", Type::TextArea},
       {"scrollbar", Type::ScrollBar},

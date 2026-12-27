@@ -272,8 +272,10 @@ namespace ladybyte::application {
     toLogical_ = {logical.width / w, logical.height / h};
     SDL_Rect safe{0, 0, w, h};
     if (!SDL_GetWindowSafeArea(window, &safe)) safe = {0, 0, w, h};
-    ui_.setViewportMetrics(ui::detail::viewportFromSafeRect(logical,
-      {float(w), float(h)}, float(safe.x), float(safe.y), float(safe.w), float(safe.h)));
+    auto metrics=ui::detail::viewportFromSafeRect(logical,
+      {float(w), float(h)}, float(safe.x), float(safe.y), float(safe.w), float(safe.h));
+    metrics.pixelRatio=scale_;
+    ui_.setViewportMetrics(metrics);
     ui_.invalidatePaint();
   }
 

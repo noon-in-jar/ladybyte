@@ -262,6 +262,10 @@ namespace @NAMESPACE@ {
         </TextInput>
         <Image source="app://images/background.png" alt="Public app resource" css="height:64px;width:64px"/>
         <Image source="builtin://icons/mark.png" alt="Builtin bundle resource" css="height:32px;width:32px"/>
+        <Label>Picture: resize the window across 700px to switch the image.</Label>
+        <Picture id="responsive_picture" src="builtin://icons/mark.png" alt="Responsive sample" css="height:80px;width:120px">
+          <Source media="(min-width: 700px)" srcset="app://images/background.png"/>
+        </Picture>
       </Section>;
     }
 

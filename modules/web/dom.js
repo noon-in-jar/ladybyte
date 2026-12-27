@@ -74,6 +74,7 @@ function bridge(root, status, bundle) {
   const tags = ["div", "div", "label", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd", "form", "fieldset", "legend", "output", "meter"];
   names[78] = "FileInput"; tags[78] = "input";
   names[79] = "Canvas"; tags[79] = "canvas";
+  names[80] = "Picture"; tags[80] = "picture";
   names[61] = "ColorPicker"; tags[61] = "input";
   names[62] = "DatePicker"; tags[62] = "input";
   names[63] = "Table"; tags[63] = "table";
@@ -656,11 +657,63 @@ function bridge(root, status, bundle) {
     } finally {while(depth-->0)ctx.restore();ctx.restore();}
   }
 
+  // C++ orders candidates identically on every renderer. Native picture markup
+  // projects the selected candidate, while decode failures try remaining
+  // exported resources. Generation guards keep a stale decode from winning.
+  const pictures=new Map();
+  let pictureDensityTimer=0;
+  let pictureDensity=window.devicePixelRatio||1;
+  function watchPictureDensity() {
+    // A monitor/zoom change normally triggers matchMedia or resize. Some
+    // browsers (including density-only devtools emulation) omit both.
+    // One cheap fallback while pictures exist, never a per-widget timer.
+    if(!pictureDensityTimer) {
+      pictureDensityTimer=setInterval(()=>{
+        const next=window.devicePixelRatio||1;
+        if(pictureDensity!==next) {pictureDensity=next;queueViewport();}
+      },250);
+      queueViewport();
+    }
+  }
+  function forgetPicture(id) {
+    const p=pictures.get(id);
+    if(!p)return;
+    ++p.generation;
+    pictures.delete(id);
+    if(!pictures.size){clearInterval(pictureDensityTimer);pictureDensityTimer=0;}
+  }
+  function projectPicture(id,text) {
+    const p=pictures.get(id);
+    if(!p)throw Error("Expected Picture");
+    const uris=text?text.split("\n"):[];
+    for(const uri of uris)if(!Object.hasOwn(bundle.images,uri))throw Error("Unknown picture source "+uri);
+    const generation=++p.generation;
+    let index=0;
+    function next() {
+      if(p.generation!==generation || pictures.get(id)!==p)return;
+      if(index===uris.length){p.source.removeAttribute("srcset");p.img.removeAttribute("src");return;}
+      const url=bundle.images[uris[index++]];
+      // The final available URI is the real img fallback.
+      p.source.srcset=url;
+      p.img.src=bundle.images[uris.at(-1)];
+      const decoded=p.img.decode();
+      decoded.catch(()=>{if(p.generation===generation)next();});
+    }
+    next();
+  }
+
   function create(id, kind) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
     if (kind === 79) setupCanvas(id,node);
+    if(kind===80) {
+      const source=document.createElement("source"),img=document.createElement("img");
+      img.alt="";img.draggable=false;
+      node.append(source,img);
+      pictures.set(id,{source,img,generation:0});
+      watchPictureDensity();
+    }
     if(kind>=75&&kind<=77){
       const o={requested:kind===75,presented:false,values:[5,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,0,0,0]};
       overlays.set(id,o);node.dataset.lbContainer="";node.hidden=true;node.tabIndex=-1;
@@ -1003,6 +1056,7 @@ function bridge(root, status, bundle) {
         for (const uri of bundle.global) sheet([uri], false);
         break;
       case "remove":
+        forgetPicture(id);
         if(canvasViews.has(id)){const v=canvasViews.get(id);v.observer.disconnect();cancelAnimationFrame(v.frame);v.pointer=null;canvasViews.delete(id);}
         if(overlays.has(id)){const o=overlays.get(id);o.requested=false;syncOverlay(id,o);overlays.delete(id);removeOrder(id);}
         if (el === documentWindow) clearDocumentWindow();
@@ -1175,7 +1229,7 @@ function bridge(root, status, bundle) {
         }
         break;
       case "text":
-        if (el.dataset.lb==="FileInput") break;
+        if (el.dataset.lb==="FileInput" || el.dataset.lb==="Picture") break;
         // Internal choice/stepper content comes from their own models, not
         // Element text. The passive separator does not render text.
         if (el.dataset.lb === "ComboBox" || el.dataset.lb === "Select"
@@ -1310,7 +1364,8 @@ function bridge(root, status, bundle) {
           if (!n) restoreSpin(spin);
         }
         break;
-      case "alt": el.alt = text; break;
+      case "alt": (pictures.get(id)?.img ?? el).alt = text; break;
+      case "pictureSources": projectPicture(id,text); break;
       case "source":
         if (!text) el.removeAttribute("src");
         else if (Object.hasOwn(bundle.images, text)) {
@@ -1447,7 +1502,7 @@ function bridge(root, status, bundle) {
     const style = getComputedStyle(root);
     const inset = name => parseFloat(style.getPropertyValue(name)) || 0;
     return [document.documentElement.clientWidth, document.documentElement.clientHeight,
-      inset("--lb-safe-left"), inset("--lb-safe-top"), inset("--lb-safe-right"), inset("--lb-safe-bottom")];
+      inset("--lb-safe-left"), inset("--lb-safe-top"), inset("--lb-safe-right"), inset("--lb-safe-bottom"), window.devicePixelRatio || 1];
   }
   function syncViewport() {
     if (wasm) wasm._lb_viewport(...readViewport());
@@ -1465,6 +1520,14 @@ function bridge(root, status, bundle) {
     // Rotation, window resizing and changing browser chrome can change the
     // safe area independently of the layout viewport's dimensions.
     window.addEventListener("resize", queueViewport);
+    let densityQuery;
+    function watchDensity() {
+      densityQuery?.removeEventListener("change",watchDensity);
+      densityQuery=matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+      densityQuery.addEventListener("change",watchDensity,{once:true});
+      queueViewport();
+    }
+    watchDensity();
     window.visualViewport?.addEventListener("resize", queueViewport);
     const observer = new ResizeObserver(queueViewport);
     observer.observe(document.documentElement);

@@ -510,8 +510,14 @@ namespace ladybyte::ui {
     return true;
   }
 
+  namespace { detail::ViewportState& hostViewport(); }
+
   void Image::uriChanging(const std::string& value) {
     if (!handle_) return;
+    if(widgetType()==Type::Picture) {
+      refreshPicture(value,hostViewport().get());
+      return;
+    }
     if (!value.empty() && !portable_detail::hasImage(value))
       throw std::invalid_argument("Unknown image " + value);
     apply(handle_, "source", value);
@@ -525,9 +531,48 @@ namespace ladybyte::ui {
     if (handle_) apply(handle_, "imageFit", {}, int(value));
   }
 
+  void Image::setSources(Sources value) {
+    if(widgetType()!=Type::Picture)throw std::invalid_argument("Sources require Picture");
+    detail::validatePictureSources(value);
+    if(sources_==value)return;
+    sources_=std::move(value);
+    if(handle_)refreshPicture(sourceUri(),hostViewport().get());
+  }
+
+  void Image::refreshPicture(const std::string& fallback,const ViewportMetrics& view) {
+    auto next=detail::pictureCandidates(sources_,fallback,view);
+    if(next==candidates_)return;
+#ifdef LB_UI_WEB
+    // Canonical resource URIs cannot contain a newline. Browser decode errors
+    // advance to the next candidate without introducing external URLs.
+    std::string serialized;
+    for(const auto& candidate:next)if(portable_detail::hasImage(candidate)) {
+      if(!serialized.empty())serialized+='\n';
+      serialized+=candidate;
+    }
+    apply(handle_,"pictureSources",serialized);
+#else
+    bool loaded=false;
+    for(const auto& candidate:next)if(portable_detail::hasImage(candidate)) {
+      try { apply(handle_,"source",candidate); loaded=true; break; }
+      catch(const std::invalid_argument&) {} // native decode rejected this candidate
+    }
+    if(!loaded)apply(handle_,"source",{});
+#endif
+    candidates_=std::move(next);
+  }
+  void Image::detach() noexcept {
+    viewportConnection_.disconnect();
+    candidates_.clear();
+    Element::detach();
+  }
   void Image::configureLayout() {
     fitChanging(fit());
     altChanging(alt());
+    if(widgetType()==Type::Picture && !viewportConnection_.isConnected()) {
+      viewportConnection_=hostViewport().events().subscribe<ViewportChanged>(
+        [this](const ViewportChanged& event){if(handle_)refreshPicture(sourceUri(),event.value);});
+    }
     // The bridge deduplicates equal source URIs, including style updates.
     uriChanging(sourceUri());
   }

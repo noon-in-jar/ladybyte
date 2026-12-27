@@ -90,7 +90,7 @@
   const NSSize size = view.bounds.size;
   const NSEdgeInsets insets = view.safeAreaInsets;
   return ladybyte::ui::portable_detail::publishViewport({{float(size.width), float(size.height)},
-    {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}});
+    {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}, float(_window.backingScaleFactor)});
 }
 
 - (void)queueViewport {
@@ -117,6 +117,10 @@
       ladybyte::ui::appkit_detail::showError(e.what());
     }
   });
+}
+
+- (void)windowDidChangeBackingProperties:(NSNotification*)notification {
+  [self queueViewport];
 }
 
 - (void)windowDidResize:(NSNotification*)notification {

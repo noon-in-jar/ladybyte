@@ -4,21 +4,24 @@
 #else
 #include <ladybyte/ui/element.h>
 #include <ladybyte/ui/image_model.h>
+#include <ladybyte/ui/picture_model.h>
 
 #include <algorithm>
 
 namespace ladybyte::ui {
   /// Present a decoded raster or a public resource URI.
-  class LB_UI_API Image final : public Element, public detail::ImageModel {
+  class LB_UI_API Image : public Element, public detail::ImageModel {
     public:
       /// Create an empty, noninteractive image.
-      Image()
-        : Element(Type::Image) {
-      }
+      Image() : Image(Type::Image) {}
+
+      const Sources& sources() const { return sources_; }
+      void setSources(Sources);
 
       using detail::ImageModel::setSource;
       /// Retain a decoded resource. Pass null to clear the source.
       void setSource(graphics::ImageResource value) {
+        if (widgetType()==Type::Picture) throw std::invalid_argument("Picture requires bundle URI fallback");
         forgetUri();
         pending_ = false;
         source_ = std::move(value);
@@ -96,6 +99,7 @@ namespace ladybyte::ui {
       }
 
     protected:
+      explicit Image(Type type) : Element(type) {}
       void attach(Context*) override;
       Size measureContent(Size, text::TextLayoutEngine&) override {
         return intrinsicSize();
@@ -110,12 +114,22 @@ namespace ladybyte::ui {
         return crop_.value_or(core::Rect<int>{0, 0, size.width, size.height});
       }
 
+      void refreshPicture(const ViewportMetrics&);
+      Sources sources_;
+      core::EventConnection viewportConnection_;
+      mutable std::vector<std::string> candidates_;
       mutable graphics::ImageResource source_;
       mutable bool pending_{};
       std::optional<core::Rect<int>> crop_;
       Vec2 alignment_{.5f, .5f};
       float opacity_ = 1;
       graphics::Filter filter_ = graphics::Filter::Bilinear;
+  };
+  /// Responsive raster with ordered, nonvisual Source values.
+  class LB_UI_API Picture final : public Image {
+    public:
+      Picture() : Image(Type::Picture) {}
+      explicit Picture(Sources sources) : Picture() { setSources(std::move(sources)); }
   };
 }  // namespace ladybyte::ui
 #endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

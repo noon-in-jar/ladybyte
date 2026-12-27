@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/document.h>
+#include <ladybyte/ui/picture.h>
 #include <ladybyte/ui/theme_tokens.h>
 #if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
   #include <ladybyte/ui/detail/portable_widgets.h>

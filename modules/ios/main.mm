@@ -58,7 +58,7 @@
   const UIEdgeInsets insets = self.view.safeAreaInsets;
   return ladybyte::ui::portable_detail::publishViewport(
     {{float(size.width), float(size.height)},
-     {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}});
+     {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}, float(self.view.window.screen.scale)});
 }
 - (void)queueViewport {
   if (!_context || _viewportQueued) return;

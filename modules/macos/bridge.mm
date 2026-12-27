@@ -274,7 +274,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void accessibility(View& v) {
-      const auto& text = v.accessible.empty() ? (v.type == Type::Image ? v.alt
+      const auto& text = v.accessible.empty() ? ((v.type == Type::Image || v.type == Type::Picture) ? v.alt
                                                     : v.editor         ? v.placeholder
                                                                        : v.text)
                                               : v.accessible;
@@ -1244,7 +1244,7 @@ namespace ladybyte::ui::portable_detail {
       LBCanvasView* canvas = [[LBCanvasView alloc] init];
       canvas.canvasId = id;
       v->content=canvas;
-    } else if (type == Type::Image) {
+    } else if ((type == Type::Image || type == Type::Picture)) {
       LBMacImage* image = [[LBMacImage alloc] init];
       image.imageScaling = NSImageScaleProportionallyUpOrDown;
       v->content = image;
@@ -1543,7 +1543,7 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "enabled") {
       v.enabled = number != 0;
       projectEnabled();
-    } else if (op == "source" && v.type == Type::Image) {
+    } else if (op == "source" && (v.type == Type::Image || v.type == Type::Picture)) {
       if (v.source == data) {
         return;
       }
@@ -1555,10 +1555,10 @@ namespace ladybyte::ui::portable_detail {
       ((NSImageView*)v.content).image = image;
       v.source = data;
       layout(v);
-    } else if (op == "alt" && v.type == Type::Image) {
+    } else if (op == "alt" && (v.type == Type::Image || v.type == Type::Picture)) {
       v.alt = data;
       accessibility(v);
-    } else if (op == "imageFit" && v.type == Type::Image) {
+    } else if (op == "imageFit" && (v.type == Type::Image || v.type == Type::Picture)) {
       auto* image = (LBMacImage*)v.content;
       image.cover = static_cast<ImageFit>(static_cast<int>(number)) == ImageFit::Cover;
       switch (static_cast<ImageFit>(static_cast<int>(number))) {

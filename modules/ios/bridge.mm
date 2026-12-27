@@ -293,7 +293,7 @@ namespace ladybyte::ui::portable_detail {
       const auto& name = v.accessible.empty() ? fallback : v.accessible;
       accessibilityView(v).accessibilityLabel = name.empty()
         ? (v.type == Type::SpinBox ? @"Value" : (v.dropdown ? @"Select" : nil)) : stringValue(name);
-      if (v.type == Type::Image)
+      if ((v.type == Type::Image || v.type == Type::Picture))
         v.content.isAccessibilityElement = !name.empty();
     }
 
@@ -892,7 +892,7 @@ namespace ladybyte::ui::portable_detail {
       canvas.canvasId = id;
       canvas.contentMode=UIViewContentModeRedraw;canvas.opaque=NO;canvas.clipsToBounds=YES;
       v->content=canvas;
-    } else if (type == Type::Image) {
+    } else if ((type == Type::Image || type == Type::Picture)) {
       UIImageView* image = [[UIImageView alloc] init];
       image.clipsToBounds = YES;
       image.contentMode = UIViewContentModeScaleAspectFit;
@@ -1194,15 +1194,15 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "enabled") {
       if (v.enabled != (number != 0)) { v.enabled = number != 0; updateEnabled(); }
     }
-    else if (op == "source" && v.type == Type::Image) {
+    else if (op == "source" && (v.type == Type::Image || v.type == Type::Picture)) {
       if (data == v.source) return;
       UIImage* image = data.empty() ? nullptr : [UIImage imageWithContentsOfFile:imagePath(data)];
       if (!data.empty() && !image) throw std::invalid_argument("Unable to decode image " + data);
       ((UIImageView*)v.content).image = image;
       v.source = data;
-    } else if (op == "alt" && v.type == Type::Image) {
+    } else if (op == "alt" && (v.type == Type::Image || v.type == Type::Picture)) {
       v.alt = data; updateAccessibility(v);
-    } else if (op == "imageFit" && v.type == Type::Image) {
+    } else if (op == "imageFit" && (v.type == Type::Image || v.type == Type::Picture)) {
       UIViewContentMode mode;
       switch (static_cast<ImageFit>(static_cast<int>(number))) {
         case ImageFit::Natural: mode = UIViewContentModeCenter; break;

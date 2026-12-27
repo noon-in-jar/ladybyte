@@ -94,6 +94,10 @@ include = ["hidden/**"]
         for tag in ("h1", "p", "pre", "blockquote", "br", "hr"):
             self.assertIn(tag + ':where([data-lb="' + tag + '" i]' + (',[data-lb-inline]' if tag in ("span", "br") else "") + ')', css)
 
+    def test_picture_selector(self):
+        result = self.build("Picture { width: 120px }")
+        self.assertIn('picture:where([data-lb="picture" i])', result["css"]["app://main.css"])
+
     def test_spin_and_separator_selectors(self):
         result = self.build("SpinBox, Separator { color: red }")
         css = result["css"]["app://main.css"]

@@ -247,6 +247,26 @@ try {
     assert.equal(await evaluate("getComputedStyle(imperative_image).objectFit==='none' && imperative_image.style.width==='40px' && imperative_image.decode().then(()=>imperative_image.naturalWidth===1)"), true);
     await evaluate("mod._lb_clear()");
     assert.equal(await evaluate("document.getElementById('app').children.length===0"), true);
+    await evaluate("mod._image_picture(); window.retainedPicture=responsive_cover");
+    const pictureCheck = async (uri, width, scale) => {
+      await call("Emulation.setDeviceMetricsOverride",{width,height:800,deviceScaleFactor:scale,mobile:false});
+      for(let i=0;i<60;i++) {
+        if(await evaluate(`(async()=>{const image=responsive_cover.querySelector("img");
+          const assets=await fetch("resources.json").then(r=>r.json());
+          return image.complete && image.naturalWidth>0 && image.currentSrc.endsWith(assets.images[${JSON.stringify(uri)}]);})()`))return;
+        await delay(50);
+      }
+      throw Error("Responsive Picture did not select "+uri);
+    };
+    await pictureCheck("app://images/tall.png",390,1);
+    await pictureCheck("app://images/wide.png",900,1);
+    await pictureCheck("app://images/retina.png",900,2);
+    assert.equal(await evaluate("retainedPicture===responsive_cover && responsive_cover.tagName==='PICTURE' && responsive_cover.querySelector('img').alt==='Responsive cover'"), true);
+    await evaluate("mod._image_picture_imperative()");
+    assert.equal(await evaluate(`(async()=>{const img=imperative_picture.querySelector("img");
+      const assets=await fetch("resources.json").then(r=>r.json());await img.decode();
+      return img.currentSrc.endsWith(assets.images["app://images/wide.png"]);})()`),true);
+    await evaluate("mod._lb_clear()");
     assert(requests.filter(name => name.startsWith("assets/") && name.endsWith(".png")).length >= 2);
     assert.equal(await evaluate("!document.querySelector('[role=alert]')"),true);
   }
@@ -318,7 +338,7 @@ try {
     assert.equal(await evaluate("viewport_content.textContent"), "800");
     assert.equal(await evaluate("viewportButton===viewport_button && document.activeElement===viewportButton"), true);
     // Simulate an inset-only update through the actual Wasm bridge.
-    await evaluate("mod._lb_viewport(390,800,0,44,0,34)");
+    await evaluate("mod._lb_viewport(390,800,0,44,0,34,1)");
     assert.equal(await evaluate("viewport_content.textContent"), "722");
     assert.equal(await evaluate("viewportButton===viewport_button"), true);
     await resize(960);

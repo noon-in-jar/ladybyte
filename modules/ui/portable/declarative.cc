@@ -107,6 +107,7 @@ namespace ladybyte::ui::declarative {
               case Type::Select: widget = std::make_unique<ui::Select>(); break;
               case Type::Switch: widget = std::make_unique<ui::Switch>(); break;
               case Type::Image: widget = std::make_unique<ui::Image>(); break;
+              case Type::Picture: widget = std::make_unique<ui::Picture>(); break;
               case Type::Canvas: widget = std::make_unique<ui::Canvas>(); break;
               case Type::FileInput: widget = std::make_unique<ui::FileInput>(); break;
               case Type::ColorPicker: widget = std::make_unique<ui::ColorPicker>(); break;
@@ -439,6 +440,7 @@ namespace ladybyte::ui::declarative {
           if (auto* image = dynamic_cast<ui::Image*>(widget.get())) {
             image->setAlt(d.alternative);
             image->setFit(d.imageFit);
+            if(d.kind==Type::Picture && (!previous || previous->pictureSources!=d.pictureSources))image->setSources(d.pictureSources);
             if (!previous || previous->uri != d.uri) image->setSourceUri(d.uri);
           }
         }

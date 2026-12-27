@@ -904,7 +904,7 @@ namespace ladybyte::ui::declarative {
       /// Resolve a public bundle URI through the context's image loader.
       template <std::convertible_to<std::string_view> S>
       Builder&& source(S&& value) &&
-        requires std::same_as<T, ui::Image>
+        requires std::derived_from<T, ui::Image>
       {
         if constexpr (std::is_pointer_v<std::remove_reference_t<S>>) {
           if (!value) throw std::invalid_argument("Null image URI");
@@ -912,12 +912,19 @@ namespace ladybyte::ui::declarative {
         std::string uri(std::string_view(std::forward<S>(value)));
         ui::detail::validateImageUri(uri);
         return std::move(*this).template property<&detail::setImageSource>(
-          detail::ImageSource{std::move(uri)}, detail::ImageSource{});
+          detail::ImageSource{std::move(uri)}, std::same_as<T,ui::Picture> ? detail::ImageSource{std::string{}} : detail::ImageSource{});
       }
 
+      Builder&& sources(Sources value) && requires std::same_as<T,ui::Picture> {
+        ui::detail::validatePictureSources(value);
+        return std::move(*this).template property<&ui::Image::setSources>(std::move(value),Sources{});
+      }
+      Builder&& src(std::string value) && requires std::derived_from<T,ui::Image> {
+        return std::move(*this).source(std::move(value));
+      }
       /// Semantic alternative text (metadata on the native renderer).
       Builder&& alt(std::string value) &&
-        requires std::same_as<T, ui::Image>
+        requires std::derived_from<T, ui::Image>
       {
         return std::move(*this).template property<&ui::detail::ImageModel::setAlt>(
           std::move(value), std::string{});
@@ -925,7 +932,7 @@ namespace ladybyte::ui::declarative {
 
       /// Choose source pixels.
       Builder&& sourceRect(std::optional<core::Rect<int>> value) &&
-        requires std::same_as<T, ui::Image>
+        requires std::derived_from<T, ui::Image>
       {
         return std::move(*this).template property<&T::setSourceRect>(std::move(value),
           std::optional<core::Rect<int>>{});
@@ -933,7 +940,7 @@ namespace ladybyte::ui::declarative {
 
       /// Choose image sizing.
       Builder&& fit(ImageFit value) &&
-        requires std::same_as<T, ui::Image>
+        requires std::derived_from<T, ui::Image>
       {
         return std::move(*this).template property<&ui::detail::ImageModel::setFit>(std::move(value),
           ImageFit::Contain);
@@ -941,7 +948,7 @@ namespace ladybyte::ui::declarative {
 
       /// Position the image.
       Builder&& alignment(Vec2 value) &&
-        requires std::same_as<T, ui::Image>
+        requires std::derived_from<T, ui::Image>
       {
         return std::move(*this).template property<&T::setAlignment>(std::move(value),
           Vec2{0.5f, 0.5f});
@@ -949,7 +956,7 @@ namespace ladybyte::ui::declarative {
 
       /// Adjust image opacity.
       Builder&& opacity(float value) &&
-        requires std::same_as<T, ui::Image>
+        requires std::derived_from<T, ui::Image>
       {
         return std::move(*this).template property<&T::setOpacity>(std::move(value),
           float{1});
@@ -957,7 +964,7 @@ namespace ladybyte::ui::declarative {
 
       /// Select image sampling.
       Builder&& filter(graphics::Filter value) &&
-        requires std::same_as<T, ui::Image>
+        requires std::derived_from<T, ui::Image>
       {
         return std::move(*this).template property<&T::setFilter>(std::move(value),
           graphics::Filter::Bilinear);
@@ -1500,6 +1507,11 @@ namespace ladybyte::ui::declarative {
   inline auto Image() {
     return Element<ui::Image>();
   }
+
+  inline auto Source() { return ui::Source(); }
+  inline auto Picture() { return Element<ui::Picture>(); }
+  template<class... S> requires(sizeof...(S)>0 && (std::same_as<std::remove_cvref_t<S>,ui::Source>&&...))
+  auto Picture(S&&... entries) { return Picture().sources(Sources{std::forward<S>(entries)...}); }
 
   /// Describe a custom drawing leaf.
   inline auto Canvas() {

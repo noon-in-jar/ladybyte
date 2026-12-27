@@ -56,6 +56,8 @@ fills both axes independently, and Natural keeps intrinsic size
 may override it. Alternative text is metadata on native and becomes the
 HTML alt attribute on Web and the native accessibility label on UIKit. Supply meaningful alt text or an empty string for decoration. UIKit supports basic surface CSS, but CSS background images remain unsupported. SDL-native accessibility announcement is not implemented.
 
+For responsive alternatives and fallback selection, see [Picture and Source](Picture.md).
+
 ## Native decoded images
 
 Existing native decoded-resource callers continue to work. Link the
