@@ -337,7 +337,8 @@ TEST_CASE("Semantic table LBX keyed reorder and virtual window remain bounded") 
 TEST_CASE("Details collapses retained children and Summary toggles once") {
   using namespace ui;
   Context c;
-  auto& details=c.createElement<Details>();
+  auto& root=c.createElement<Panel>();
+  auto& details=root.createElement<Details>();
   auto& summary=details.createElement<Summary>("Show");
   auto& body=details.createElement<Panel>();
   auto& input=body.createElement<TextInput>();input.setValue("Retained");
