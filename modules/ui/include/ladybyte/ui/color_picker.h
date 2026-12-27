@@ -1,15 +1,11 @@
 #pragma once
+#include <ladybyte/ui/picker_values.h>
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+  #include <ladybyte/ui/detail/portable_widgets.h>
+#else
 #include <ladybyte/ui/picker.h>
 
 namespace ladybyte::ui {
-  /// Committed palette choice.
-  struct ColorChanged final : core::Event {
-      explicit ColorChanged(Color color)
-        : value(color) {
-      }
-
-      Color value;
-  };
 
   /// Four by four palette. Programmatic colors may be outside the palette.
   class LB_UI_API ColorPicker final : public detail::Picker {
@@ -37,3 +33,5 @@ namespace ladybyte::ui {
       int cursor_{};
   };
 }  // namespace ladybyte::ui
+
+#endif // portable UI

@@ -23,6 +23,8 @@ namespace ladybyte::ui::appkit_detail {
       case Type::TextArea:
       case Type::ComboBox:
       case Type::Select:
+      case Type::ColorPicker:
+      case Type::DatePicker:
       case Type::Separator:
         return true;
       default:

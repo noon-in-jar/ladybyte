@@ -4,6 +4,7 @@
 #import "uikit_dropdown.h"
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
+#include "../ui/portable/apple_picker.h"
 #include <ladybyte/ui/detail/list_marker.h>
 #include "../ui/portable/apple_inline_links.h"
 #include <ladybyte/ui/declarative.h>
@@ -601,6 +602,33 @@ namespace ladybyte::ui::portable_detail {
       v->content = stack;
       v->control = control;
       v->switchLabel = caption;
+    } else if (type == Type::ColorPicker) {
+      UIColorWell* picker = [[UIColorWell alloc] init];
+      picker.supportsAlpha = YES;
+      [picker addAction:[UIAction actionWithHandler:^(UIAction*) {
+        if (!interactive(id)) return;
+        UIColor* chosen = ((UIColorWell*)record(id).control).selectedColor;
+        CGFloat r=0, g=0, b=0, a=1;
+        if (chosen && [chosen getRed:&r green:&g blue:&b alpha:&a]) {
+          handleEvent(id, 13, detail::colorNumber({channelByte(r), channelByte(g), channelByte(b), channelByte(a)}));
+          declarative::update();
+        }
+      }] forControlEvents:UIControlEventValueChanged];
+      v->content = v->control = picker;
+    } else if (type == Type::DatePicker) {
+      UIDatePicker* picker = [[UIDatePicker alloc] init];
+      picker.datePickerMode = UIDatePickerModeDate;
+      picker.preferredDatePickerStyle = UIDatePickerStyleCompact;
+      picker.calendar = civilCalendar();
+      picker.timeZone = picker.calendar.timeZone;
+      picker.minimumDate = civilDate(10101);
+      picker.maximumDate = civilDate(99991231);
+      [picker addAction:[UIAction actionWithHandler:^(UIAction*) {
+        if (!interactive(id)) return;
+        handleEvent(id, 12, civilNumber(((UIDatePicker*)record(id).control).date));
+        declarative::update();
+      }] forControlEvents:UIControlEventValueChanged];
+      v->content = v->control = picker;
     } else if (type == Type::TextInput || type == Type::TextArea) {
       v->editor = [[LBUIKitEditor alloc] initWithMultiline:type == Type::TextArea action:^(int event) {
         handleEvent(id, event, 0);
@@ -892,6 +920,10 @@ namespace ladybyte::ui::portable_detail {
       if (orientation != Orientation::Horizontal && orientation != Orientation::Vertical)
         throw std::invalid_argument("Invalid separator orientation");
       if (v.orientation != orientation) { v.orientation = orientation; layout(v); }
+    } else if (op == "pickerValue" && v.type == Type::ColorPicker) {
+      ((UIColorWell*)v.control).selectedColor = ios_detail::uiColor(detail::colorFromNumber(static_cast<std::uint32_t>(number)));
+    } else if (op == "pickerValue" && v.type == Type::DatePicker) {
+      [(UIDatePicker*)v.control setDate:civilDate(static_cast<int>(number)) animated:NO];
     } else if (v.numeric && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore"))
       [v.numeric apply:op number:number];
     else if (v.dropdown && (op == "optionsBegin" || op == "option" || op == "optionsCommit" || op == "selectedIndex"))

@@ -406,6 +406,24 @@ namespace ladybyte::ui {
     apply(handle_, "separatorAxis", {}, int(orientation_));
   }
 
+  void DatePicker::setValue(Date value) {
+    auto number = detail::dateNumber(value);
+    if (value == value_) return;
+    if (handle_) apply(handle_, "pickerValue", {}, number);
+    value_ = value;
+  }
+  void DatePicker::configureLayout() {
+    apply(handle_, "pickerValue", {}, detail::dateNumber(value_));
+  }
+  void ColorPicker::setValue(Color value) {
+    if (value == value_) return;
+    if (handle_) apply(handle_, "pickerValue", {}, detail::colorNumber(value));
+    value_ = value;
+  }
+  void ColorPicker::configureLayout() {
+    apply(handle_, "pickerValue", {}, detail::colorNumber(value_));
+  }
+
   std::string TextInput::normalize(std::string value) const {
     normalizeSingleLine(value);
     if (multiline_) {
@@ -772,6 +790,29 @@ namespace ladybyte::ui {
       else if (event == 4 || event == 5) portable_detail_dispatch_text(*it->second, event);
       else if (event == 6) portable_detail_dispatch_selection(*it->second, value);
       else if (event >= 7 && event <= 9) portable_detail_dispatch_spin(*it->second, event, value);
+      else if ((event == 12 || event == 13) && std::isfinite(value) && std::trunc(value) == value
+        && value >= 0 && value <= 4294967295.0 && interactive(id)) {
+        if (event == 12) {
+          auto* picker = dynamic_cast<DatePicker*>(it->second);
+          if (!picker || value > 99991231.0) return;
+          DatePicker::Date date;
+          try { date = detail::dateFromNumber(static_cast<int>(value)); }
+          catch (const std::invalid_argument&) {
+            apply(id, "pickerValue", {}, detail::dateNumber(picker->value()));
+            return;
+          }
+          if (date != picker->value()) {
+            picker->setValue(date);
+            picker->events.publish(DateChanged(date));
+          }
+        } else if (auto* picker = dynamic_cast<ColorPicker*>(it->second)) {
+          auto color = detail::colorFromNumber(static_cast<std::uint32_t>(value));
+          if (color != picker->value()) {
+            picker->setValue(color);
+            picker->events.publish(ColorChanged(color));
+          }
+        }
+      }
       else if (event == 10 && std::isfinite(value) && value >= 0
         && value < double(std::numeric_limits<int>::max()) && std::trunc(value) == value
         && interactive(id)) {

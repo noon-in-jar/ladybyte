@@ -48,6 +48,10 @@ namespace ladybyte::ui {
         std::vector<std::string> choices;
         std::function<double()> readValue;
         std::function<std::string()> readStringValue;
+        std::function<ui::Color()> readColor;
+        std::function<std::chrono::year_month_day()> readDate;
+        std::vector<std::function<void(const ColorChanged&)>> colorChanges;
+        std::vector<std::function<void(const DateChanged&)>> dateChanges;
         std::string placeholderText;
         bool textReadOnly{}, textPassword{}, textWrap{}, textAcceptTab{}, textAcceptEnter{true};
         std::size_t textLimit{};
@@ -300,6 +304,31 @@ namespace ladybyte::ui {
           readValue = [value] {
             return double(value.get());
           };
+          return std::move(*this);
+        }
+
+        Builder&& value(ui::Color value) && requires(K == Type::ColorPicker) {
+          readColor = [value] { return value; };
+          return std::move(*this);
+        }
+        Builder&& value(std::chrono::year_month_day value) && requires(K == Type::DatePicker) {
+          readDate = [value] { return value; };
+          return std::move(*this);
+        }
+        Builder&& bindValue(State<ui::Color> value) && requires(K == Type::ColorPicker) {
+          readColor = [value] { return value.get(); };
+          return std::move(*this);
+        }
+        Builder&& bindValue(State<std::chrono::year_month_day> value) && requires(K == Type::DatePicker) {
+          readDate = [value] { return value.get(); };
+          return std::move(*this);
+        }
+        Builder&& onChange(auto callback) && requires(K == Type::ColorPicker) {
+          colorChanges.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+        Builder&& onChange(auto callback) && requires(K == Type::DatePicker) {
+          dateChanges.emplace_back(std::move(callback));
           return std::move(*this);
         }
 
@@ -738,6 +767,8 @@ namespace ladybyte::ui {
     inline auto Select() { return Builder<Type::Select>(); }
 
     inline auto TextInput() { return Builder<Type::TextInput>(); }
+    inline auto ColorPicker() { return Builder<Type::ColorPicker>(); }
+    inline auto DatePicker() { return Builder<Type::DatePicker>(); }
 
     inline auto TextArea() { return Builder<Type::TextArea>(); }
 

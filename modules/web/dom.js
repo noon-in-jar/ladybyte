@@ -72,6 +72,8 @@ function bridge(root, status, bundle) {
 
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr", "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Legend", "Output", "Meter"];
   const tags = ["div", "div", "label", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd", "form", "fieldset", "legend", "output", "meter"];
+  names[61] = "ColorPicker"; tags[61] = "input";
+  names[62] = "DatePicker"; tags[62] = "input";
   // The actual html/body belong to the browser. Logical document widgets
   // are detached proxies; their attributes project onto the real elements.
   // Body's visual descendants stay inside the safe-area host.
@@ -347,6 +349,13 @@ function bridge(root, status, bundle) {
     }
     if (kind === 5) node.type = "range";
     if (kind === 8) node.type = "text";
+    if (kind === 61) node.type = "color";
+    if (kind === 62) {
+      node.type = "date";
+      node.min = "0001-01-01";
+      node.max = "9999-12-31";
+      node.required = true;
+    }
     if (kind === 2 || kind === 8 || kind === 9 || (kind >= 33 && kind <= 41) || kind === 53 || kind === 54) {
       node.setAttribute("data-lb-auto-text", "");
       node.dir = "auto";
@@ -384,6 +393,18 @@ function bridge(root, status, bundle) {
       };
     }
     if (choice) node.onchange = () => dispatch(6);
+    if (kind === 61) node.onchange = () => {
+      if (interactive(id)) {
+        const rgb = Number.parseInt(node.value.slice(1),16);
+        if (Number.isFinite(rgb)) notify(id,13,rgb * 256 + 255);
+      }
+    };
+    if (kind === 62) node.onchange = () => {
+      if (interactive(id)) {
+        const date = /^\d{4}-\d{2}-\d{2}$/.test(node.value) ? Number(node.value.replaceAll("-","")) : 0;
+        notify(id,12,date);
+      }
+    };
     if (kind === 5) {
       node.oninput = () => dispatch(1);
       node.onchange = () => dispatch(2);
@@ -829,6 +850,14 @@ function bridge(root, status, bundle) {
         }
         break;
       }
+      case "pickerValue":
+        if (el.dataset.lb === "ColorPicker") {
+          el.value = "#" + Math.floor(n / 256).toString(16).padStart(6,"0");
+        } else if (el.dataset.lb === "DatePicker") {
+          const digits = String(n).padStart(8,"0");
+          el.value = digits.slice(0,4)+"-"+digits.slice(4,6)+"-"+digits.slice(6,8);
+        }
+        break;
       case "spinRestore": restoreSpin(spinners.get(el)); break;
       case "separatorAxis":
         el.setAttribute("aria-orientation", n === 0 ? "horizontal" : "vertical");

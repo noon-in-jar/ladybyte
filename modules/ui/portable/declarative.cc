@@ -28,6 +28,9 @@ namespace ladybyte::ui::declarative {
         std::optional<double> lastRangeValue;
         std::optional<bool> lastChecked;
         std::optional<int> lastSelection;
+        std::optional<ui::Color> lastColor;
+        std::optional<std::chrono::year_month_day> lastDate;
+        core::EventConnection colorChanged, dateChanged;
 
         Node(Description value, detail::Branch* parent)
           : branch{parent},
@@ -86,6 +89,8 @@ namespace ladybyte::ui::declarative {
               case Type::Select: widget = std::make_unique<ui::Select>(); break;
               case Type::Switch: widget = std::make_unique<ui::Switch>(); break;
               case Type::Image: widget = std::make_unique<ui::Image>(); break;
+              case Type::ColorPicker: widget = std::make_unique<ui::ColorPicker>(); break;
+              case Type::DatePicker: widget = std::make_unique<ui::DatePicker>(); break;
               case Type::TextArea: widget = std::make_unique<ui::TextArea>(); break;
               case Type::TextInput: widget = std::make_unique<ui::TextInput>(); break;
               case Type::Toolbar: widget = std::make_unique<ui::Toolbar>(); break;
@@ -139,6 +144,16 @@ namespace ladybyte::ui::declarative {
               });
               submitted = textControl->events.subscribe<Submitted>([this](const Submitted& event) {
                 for (auto& callback : spec.submissions) callback(event);
+              });
+            }
+            if (auto* picker = dynamic_cast<ui::ColorPicker*>(widget.get())) {
+              colorChanged = picker->events.subscribe<ColorChanged>([this](const ColorChanged& e) {
+                for (auto& callback : spec.colorChanges) callback(e);
+              });
+            }
+            if (auto* picker = dynamic_cast<ui::DatePicker*>(widget.get())) {
+              dateChanged = picker->events.subscribe<DateChanged>([this](const DateChanged& e) {
+                for (auto& callback : spec.dateChanges) callback(e);
               });
             }
             if (auto* spin = dynamic_cast<ui::SpinBox*>(widget.get())) {
@@ -232,6 +247,24 @@ namespace ladybyte::ui::declarative {
               choice->setSelectedIndex(-1);
               lastSelection.reset();
             }
+          }
+          if (auto* picker = dynamic_cast<ui::ColorPicker*>(widget.get())) {
+            if (d.readColor) {
+              auto value = d.readColor();
+              if (!lastColor || *lastColor != value) {
+                picker->setValue(value);
+                lastColor = value;
+              }
+            } else if (lastColor) { picker->setValue(ui::ColorPicker::defaultValue); lastColor.reset(); }
+          }
+          if (auto* picker = dynamic_cast<ui::DatePicker*>(widget.get())) {
+            if (d.readDate) {
+              auto value = d.readDate();
+              if (!lastDate || *lastDate != value) {
+                picker->setValue(value);
+                lastDate = value;
+              }
+            } else if (lastDate) { picker->setValue(ui::DatePicker::defaultValue); lastDate.reset(); }
           }
           if (textControl && d.readStringValue) {
             auto value = d.readStringValue();

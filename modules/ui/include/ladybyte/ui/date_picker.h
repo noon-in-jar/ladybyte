@@ -1,18 +1,14 @@
 #pragma once
+#include <ladybyte/ui/picker_values.h>
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+  #include <ladybyte/ui/detail/portable_widgets.h>
+#else
 #include <ladybyte/ui/picker.h>
 
 #include <array>
 #include <chrono>
 
 namespace ladybyte::ui {
-  /// Committed civil date, independent of time zone.
-  struct DateChanged final : core::Event {
-      explicit DateChanged(std::chrono::year_month_day date)
-        : value(date) {
-      }
-
-      std::chrono::year_month_day value;
-  };
 
   /// Monday-first Gregorian calendar for years 1 through 9999.
   class LB_UI_API DatePicker final : public detail::Picker {
@@ -47,3 +43,5 @@ namespace ladybyte::ui {
       std::array<text::TextLayout, 31> days_;
   };
 }  // namespace ladybyte::ui
+
+#endif // portable UI

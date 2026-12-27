@@ -1,4 +1,5 @@
 #include "../ui/portable/bridge.h"
+#include "../ui/portable/apple_picker.h"
 #include <ladybyte/ui/detail/list_marker.h>
 #include "../ui/portable/apple_inline_links.h"
 
@@ -894,6 +895,20 @@ namespace ladybyte::ui::portable_detail {
         sliderEvent(id, !((LBMacSlider*)v.control).trackingPointer);
         return;
       }
+      if (v.type == Type::ColorPicker || v.type == Type::DatePicker) {
+        if (!effective(v)) return;
+        if (v.type == Type::ColorPicker) {
+          auto* c = [((NSColorWell*)v.control).color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+          if (c) handleEvent(id,13,detail::colorNumber({
+            channelByte(c.redComponent), channelByte(c.greenComponent),
+            channelByte(c.blueComponent), channelByte(c.alphaComponent)}));
+        } else {
+          handleEvent(id,12,civilNumber(((NSDatePicker*)v.control).dateValue));
+        }
+        declarative::update();
+        queueLayout();
+        return;
+      }
       if (effective(v)) {
         handleEvent(id, 0, 0);
         declarative::update();
@@ -1031,6 +1046,20 @@ namespace ladybyte::ui::portable_detail {
         queueLayout();
       }];
       v->content = v->spin.view;
+    } else if (type == Type::ColorPicker) {
+      NSColorWell* picker = [[NSColorWell alloc] init];
+      v->control = picker;
+      v->content = picker;
+    } else if (type == Type::DatePicker) {
+      NSDatePicker* picker = [[NSDatePicker alloc] init];
+      picker.datePickerStyle = NSTextFieldAndStepperDatePickerStyle;
+      picker.datePickerElements = NSYearMonthDayDatePickerElementFlag;
+      picker.calendar = civilCalendar();
+      picker.timeZone = picker.calendar.timeZone;
+      picker.minDate = civilDate(10101);
+      picker.maxDate = civilDate(99991231);
+      v->control = picker;
+      v->content = picker;
     } else if (type == Type::TextInput || type == Type::TextArea) {
       v->editor = [[LBMacEditor alloc] initWithMultiline:type == Type::TextArea
                                                   action:^(int event) {
@@ -1350,6 +1379,10 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "separatorAxis" && isRuleType(v.type)) {
       v.orientation = static_cast<Orientation>(static_cast<int>(number));
       layout(v);
+    } else if (op == "pickerValue" && v.type == Type::ColorPicker) {
+      ((NSColorWell*)v.control).color = color(detail::colorFromNumber(static_cast<std::uint32_t>(number)));
+    } else if (op == "pickerValue" && v.type == Type::DatePicker) {
+      ((NSDatePicker*)v.control).dateValue = civilDate(static_cast<int>(number));
     } else if (v.spin && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore")) {
       [v.spin apply:op number:number];
       layout(v);

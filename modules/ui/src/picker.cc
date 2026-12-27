@@ -224,7 +224,7 @@ namespace ladybyte::ui {
   }
 
   void DatePicker::setValue(Date date) {
-    if (!date.ok() || date.year() < year{1} || date.year() > year{9999}) {
+    if (!detail::validDate(date)) {
       throw std::invalid_argument("Invalid calendar date");
     }
     value_ = cursor_ = date;

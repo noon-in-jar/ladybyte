@@ -6,6 +6,7 @@
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/toggle_model.h>
 #include <ladybyte/ui/selection_model.h>
+#include <ladybyte/ui/picker_values.h>
 #include <ladybyte/ui/viewport.h>
 #include <ladybyte/ui/document.h>
 #include <ladybyte/ui/theme.h>
@@ -247,6 +248,35 @@ namespace ladybyte::ui {
   class ProgressBar final : public RangeControl {
     public:
       ProgressBar() : RangeControl(Type::ProgressBar) {}
+  };
+
+  /// Civil date picker backed by the platform calendar.
+  class DatePicker final : public Element {
+    public:
+      using Date = std::chrono::year_month_day;
+      using ChangeEvent = DateChanged;
+      static constexpr Date defaultValue{std::chrono::year{1970}, std::chrono::January, std::chrono::day{1}};
+      explicit DatePicker(Date value = defaultValue) : Element(Type::DatePicker) { setValue(value); }
+      Date value() const { return value_; }
+      void setValue(Date);
+    protected:
+      void configureLayout() override;
+    private:
+      Date value_ = defaultValue;
+  };
+
+  /// sRGB color picker backed by the platform color chooser.
+  class ColorPicker final : public Element {
+    public:
+      using ChangeEvent = ColorChanged;
+      static constexpr Color defaultValue{};
+      explicit ColorPicker(Color value = defaultValue) : Element(Type::ColorPicker) { setValue(value); }
+      Color value() const { return value_; }
+      void setValue(Color);
+    protected:
+      void configureLayout() override;
+    private:
+      Color value_ = defaultValue;
   };
 
   class TextInput : public Element, public detail::TextControlModel {
