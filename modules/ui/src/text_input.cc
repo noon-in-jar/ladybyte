@@ -40,6 +40,7 @@ namespace ladybyte::ui {
     if (!canSuggest() || index < 0 || index >= static_cast<int>(suggestions_.options.size())
         || suggestions_.options[index].inactive) return;
     auto candidate = suggestions_.options[index].submittedValue();
+    if (isTemporalInput(kind_) && !validInputValue(kind_, candidate)) return;
     suggestionsPopup_.dismiss(DismissReason::Selection);
     auto anchor = editor_.anchor(), caret = editor_.caret();
     editor_.select(0, value().size());

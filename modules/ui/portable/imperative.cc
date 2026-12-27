@@ -482,6 +482,7 @@ namespace ladybyte::ui {
     const auto& option = suggestions_.options[static_cast<std::size_t>(index)];
     if (option.inactive) return;
     auto candidate = option.submittedValue();
+    if (isTemporalInput(kind_) && !validInputValue(kind_, candidate)) return;
     if ((limitLength_ && portable_detail::countGraphemes(candidate) > limitLength_) ||
         (validate_ && !validate_(candidate)) || candidate == value_) return;
     setValue(std::move(candidate));
