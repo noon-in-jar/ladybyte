@@ -117,6 +117,8 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/context.h
     include/ladybyte/ui/style.h
     include/ladybyte/ui/overlay.h
+    include/ladybyte/ui/overlay_contract.h
+    include/ladybyte/ui/detail/portable_overlay.h
     include/ladybyte/ui/menu/menu_bar.h
     include/ladybyte/ui/menu/menu.h
     include/ladybyte/ui/menu/menu_item.h

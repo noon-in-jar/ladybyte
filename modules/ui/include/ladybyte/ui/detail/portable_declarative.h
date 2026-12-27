@@ -3,6 +3,7 @@
 #include <ladybyte/ui/theme.h>
 #include <ladybyte/ui/semantic.h>
 #include <ladybyte/ui/form.h>
+#include <ladybyte/ui/dialog.h>
 #include <ladybyte/ui/text_control_model.h>
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/declarative/state.h>
@@ -21,6 +22,15 @@ namespace ladybyte::ui {
   class Context;
   namespace declarative {
     using ui::ImageFit;
+    using ui::Placement;
+    using ui::PlacementAlignment;
+    template<std::derived_from<ui::Element> T>
+    class ElementRef {
+      template<Type> friend struct Builder;
+      std::shared_ptr<ui::Element*> slot_=std::make_shared<ui::Element*>(nullptr);
+    public:
+      T* get() const { return dynamic_cast<T*>(*slot_); }
+    };
     struct Description {
         using Render = std::function<Description()>;
         using Sheets = std::vector<std::string>;
@@ -38,6 +48,23 @@ namespace ladybyte::ui {
         ButtonRole buttonRole = ButtonRole::Action;
         Box layout;
         std::optional<Direction> presentationDirection;
+        std::shared_ptr<ui::Element*> referenceSlot;
+        std::function<bool()> readOpen;
+        std::vector<std::function<void(const Opened&)>> opened;
+        std::vector<std::function<void(const Closed&)>> closed;
+        ui::Portal::Anchor overlayAnchor;
+        Rect overlayRect{};
+        Vec2 overlayOffset{};
+        Placement overlayPlacement=Placement::Absolute;
+        PlacementAlignment overlayAlignment=PlacementAlignment::Start;
+        std::vector<Placement> overlayFallbacks;
+        std::string overlayDestination;
+        int overlayPriority{};
+        float overlayPadding{};
+        bool overlayFlip=true, overlayShift=true, overlayMatchWidth{}, overlayMatchHeight{}, overlayFit{};
+        bool overlayModal{}, overlayEscape=true, overlayOutside{}, overlayForward{}, overlayFocus{};
+        bool overlayInteractive=true, overlayPassThrough{}, overlayRestore{}, overlayDefer{};
+        ui::Portal::Presentation overlayPresentation;
         Range bounds;
         Orientation separatorAxis = Orientation::Horizontal;
         Orientation panelAxis = Orientation::Vertical;
@@ -98,6 +125,12 @@ namespace ladybyte::ui {
           : Description(K, typeid(Builder)) {
           if constexpr (K == Type::Toolbar || K == Type::Span) panelAxis = Orientation::Horizontal;
           if constexpr (K == Type::Meter) bounds = {0, 1, 1};
+          if constexpr (K==Type::Dialog || K==Type::Popup) {
+            overlayPlacement=K==Type::Dialog ? Placement::Center : Placement::Bottom;
+            overlayOutside=K==Type::Popup;
+            overlayFocus=K==Type::Dialog;
+            overlayRestore=true;
+          }
         }
 
         Builder&& key(std::string value,
@@ -157,6 +190,54 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        template<class T>
+        Builder&& ref(const ElementRef<T>& value) && { referenceSlot=value.slot_; return std::move(*this); }
+        template<class T>
+        Builder&& anchor(ElementRef<T> value) && requires(isOverlayType(K)) {
+          overlayAnchor=[value]{return value.get();}; return std::move(*this);
+        }
+        Builder&& open(bool value) && requires(K==Type::Popup || K==Type::Dialog) {
+          readOpen=[value]{return value;}; return std::move(*this);
+        }
+        Builder&& bindOpen(State<bool> value) && requires(K==Type::Popup || K==Type::Dialog) {
+          readOpen=[value]{return value.get();};
+          opened.emplace_back([value](const Opened&){value.set(true);});
+          closed.emplace_back([value](const Closed&){value.set(false);});
+          return std::move(*this);
+        }
+        Builder&& onOpen(auto callback) && requires(K==Type::Popup || K==Type::Dialog) {
+          opened.emplace_back([callback=std::move(callback)](const Opened& e) mutable {
+            if constexpr (std::invocable<decltype(callback),const Opened&>) callback(e); else callback();
+          }); return std::move(*this);
+        }
+        Builder&& onClose(auto callback) && requires(K==Type::Popup || K==Type::Dialog) {
+          closed.emplace_back([callback=std::move(callback)](const Closed& e) mutable {
+            if constexpr (std::invocable<decltype(callback),const Closed&>) callback(e); else callback();
+          }); return std::move(*this);
+        }
+        Builder&& modal(bool value) && requires(K==Type::Dialog) { overlayModal=value;return std::move(*this); }
+        Builder&& placement(Placement value) && requires(isOverlayType(K)) { overlayPlacement=std::move(value); return std::move(*this); }
+        Builder&& alignment(PlacementAlignment value) && requires(isOverlayType(K)) { overlayAlignment=std::move(value); return std::move(*this); }
+        Builder&& anchorRect(Rect value) && requires(isOverlayType(K)) { overlayRect=std::move(value); return std::move(*this); }
+        Builder&& offset(Vec2 value) && requires(isOverlayType(K)) { overlayOffset=std::move(value); return std::move(*this); }
+        Builder&& viewportPadding(float value) && requires(isOverlayType(K)) { overlayPadding=std::move(value); return std::move(*this); }
+        Builder&& fallbacks(std::vector<Placement> value) && requires(isOverlayType(K)) { overlayFallbacks=std::move(value); return std::move(*this); }
+        Builder&& flip(bool value) && requires(isOverlayType(K)) { overlayFlip=std::move(value); return std::move(*this); }
+        Builder&& shift(bool value) && requires(isOverlayType(K)) { overlayShift=std::move(value); return std::move(*this); }
+        Builder&& matchWidth(bool value) && requires(isOverlayType(K)) { overlayMatchWidth=std::move(value); return std::move(*this); }
+        Builder&& matchHeight(bool value) && requires(isOverlayType(K)) { overlayMatchHeight=std::move(value); return std::move(*this); }
+        Builder&& fitAvailable(bool value) && requires(isOverlayType(K)) { overlayFit=std::move(value); return std::move(*this); }
+        Builder&& destination(std::string value) && requires(isOverlayType(K)) { overlayDestination=std::move(value); return std::move(*this); }
+        Builder&& priority(int value) && requires(isOverlayType(K)) { overlayPriority=std::move(value); return std::move(*this); }
+        Builder&& interactive(bool value) && requires(isOverlayType(K)) { overlayInteractive=std::move(value); return std::move(*this); }
+        Builder&& passThrough(bool value) && requires(isOverlayType(K)) { overlayPassThrough=std::move(value); return std::move(*this); }
+        Builder&& restoreFocus(bool value) && requires(isOverlayType(K)) { overlayRestore=std::move(value); return std::move(*this); }
+        Builder&& dismissOnEscape(bool value) && requires(isOverlayType(K)) { overlayEscape=std::move(value); return std::move(*this); }
+        Builder&& dismissOnOutsideClick(bool value) && requires(isOverlayType(K)) { overlayOutside=std::move(value); return std::move(*this); }
+        Builder&& forwardOutsidePress(bool value) && requires(isOverlayType(K)) { overlayForward=std::move(value); return std::move(*this); }
+        Builder&& focusOnOpen(bool value) && requires(isOverlayType(K)) { overlayFocus=std::move(value); return std::move(*this); }
+        Builder&& deferExit(bool value) && requires(isOverlayType(K)) { overlayDefer=std::move(value); return std::move(*this); }
+        Builder&& presentation(ui::Portal::Presentation value) && requires(isOverlayType(K)) { overlayPresentation=std::move(value); return std::move(*this); }
         Builder&& direction(std::optional<Direction> value) && {
           presentationDirection = value;
           return std::move(*this);
@@ -533,6 +614,10 @@ namespace ladybyte::ui {
         Builder&& on(auto callback) && {
           if constexpr (K==Type::Details && std::same_as<Event,DisclosureChanged>) {
             return std::move(*this).onToggle(std::move(callback));
+          } else if constexpr (std::same_as<Event, Opened> && (K==Type::Popup || K==Type::Dialog)) {
+            return std::move(*this).onOpen(std::move(callback));
+          } else if constexpr (std::same_as<Event, Closed> && (K==Type::Popup || K==Type::Dialog)) {
+            return std::move(*this).onClose(std::move(callback));
           } else if constexpr (std::same_as<Event, Clicked>) {
             return std::move(*this).onClick(std::move(callback));
           } else if constexpr (std::same_as<Event, LinkActivated>) {
@@ -662,6 +747,16 @@ namespace ladybyte::ui {
 
     inline auto Details(auto&&... children) { return semantic<Type::Details>(std::forward<decltype(children)>(children)...); }
     inline auto Summary(std::string_view text={}) { return Builder<Type::Summary>().text(text); }
+    inline auto Portal(auto&&... children) {
+      Builder<Type::Portal> r; r.children=Fragment(std::forward<decltype(children)>(children)...); return r;
+    }
+    inline auto Popup(auto&&... children) {
+      Builder<Type::Popup> r; r.children=Fragment(std::forward<decltype(children)>(children)...); return r;
+    }
+    inline auto Popover(auto&&... children) { return Popup(std::forward<decltype(children)>(children)...); }
+    inline auto Dialog(auto&&... children) {
+      Builder<Type::Dialog> r; r.children=Fragment(std::forward<decltype(children)>(children)...); return r;
+    }
     inline auto Table(auto&&... children) {
       return semantic<Type::Table>(std::forward<decltype(children)>(children)...);
     }

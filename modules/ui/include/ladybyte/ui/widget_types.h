@@ -57,7 +57,8 @@ namespace ladybyte::ui {
     Ul, Ol, Li, ListMenu, Dl, Dt, Dd,
     Form, Fieldset, Legend, Output, Meter,
     Table, Caption, Colgroup, Col, Thead, Tbody, Tfoot, Tr, Th, Td,
-    Details, Summary
+    Details, Summary,
+    Portal, Popup, Dialog
   };
 
   /// Semantic containers retain distinct identity while reusing panel layout.
@@ -114,6 +115,9 @@ namespace ladybyte::ui {
       case Type::Td: return "td";
       case Type::Details: return "details";
       case Type::Summary: return "summary";
+      case Type::Portal: return "portal";
+      case Type::Popup: return "popover";
+      case Type::Dialog: return "dialog";
       default: return {};
     }
   }
@@ -163,8 +167,9 @@ namespace ladybyte::ui {
       default: return 1.f;
     }
   }
+  constexpr bool isOverlayType(Type type) { return type == Type::Portal || type == Type::Popup || type == Type::Dialog; }
   constexpr bool isPanelType(Type type) {
-    return type == Type::Panel || type == Type::Toolbar || isSemanticContainer(type);
+    return type == Type::Panel || type == Type::Toolbar || isSemanticContainer(type) || isOverlayType(type);
   }
 
   /// Transient visual state for theme lookup.

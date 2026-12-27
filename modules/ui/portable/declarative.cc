@@ -23,6 +23,8 @@ namespace ladybyte::ui::declarative {
         ui::RangeControl* rangeControl{};
         ui::Toggle* toggle{};
         ui::ComboBox* choice{};
+        core::EventConnection overlayOpened, overlayClosed;
+        std::optional<bool> lastOpen;
         core::EventConnection disclosureChanged, clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated, formSubmitted, formRejected, formReset;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
@@ -67,6 +69,9 @@ namespace ladybyte::ui::declarative {
               case Type::Dl: widget = std::make_unique<ui::Dl>(); break;
               case Type::Dt: widget = std::make_unique<ui::Dt>(); break;
               case Type::Dd: widget = std::make_unique<ui::Dd>(); break;
+              case Type::Portal: widget = std::make_unique<ui::Portal>(); break;
+              case Type::Popup: widget = std::make_unique<ui::Popup>(); break;
+              case Type::Dialog: widget = std::make_unique<ui::Dialog>(); break;
               case Type::Table: widget = std::make_unique<ui::Table>(); break;
               case Type::Caption: widget = std::make_unique<ui::Caption>(); break;
               case Type::Colgroup: widget = std::make_unique<ui::Colgroup>(); break;
@@ -115,6 +120,10 @@ namespace ladybyte::ui::declarative {
             // All supported descriptions own actual retained widgets in
             // the common element/event registry.
             id = portable_detail::mountDeclarativeWidget(*widget);
+            if (dynamic_cast<ui::Popup*>(widget.get())) {
+              overlayOpened=widget->events.subscribe<Opened>([this](const Opened& e){ for(auto& callback:spec.opened) callback(e);});
+              overlayClosed=widget->events.subscribe<Closed>([this](const Closed& e){ for(auto& callback:spec.closed) callback(e);});
+            }
             textControl = dynamic_cast<ui::TextInput*>(widget.get());
             rangeControl = dynamic_cast<ui::RangeControl*>(widget.get());
             toggle = dynamic_cast<ui::Toggle*>(widget.get());
@@ -187,6 +196,9 @@ namespace ladybyte::ui::declarative {
           }
         }
 
+        ~Node() {
+          if (widget && spec.referenceSlot && *spec.referenceSlot==widget.get()) *spec.referenceSlot=nullptr;
+        }
         ui::Element& element() const {
           return widget ? *widget : children.at(0)->element();
         }
@@ -237,7 +249,7 @@ namespace ladybyte::ui::declarative {
           auto& d = spec;
           const bool visible = !d.readVisible || d.readVisible();
           const bool enabled = !d.readEnabled || d.readEnabled();
-          widget->setVisible(visible);
+          if (!dynamic_cast<ui::Popup*>(widget.get()) || d.readVisible) widget->setVisible(visible);
           widget->setEnabled(enabled);
           if(auto* details=dynamic_cast<ui::Details*>(widget.get())) {
             if(d.readDisclosureOpen) {
@@ -376,6 +388,25 @@ namespace ladybyte::ui::declarative {
               lastStringValue.reset();
             }
           }
+          if (previous && previous->referenceSlot && previous->referenceSlot!=d.referenceSlot && *previous->referenceSlot==widget.get()) *previous->referenceSlot=nullptr;
+          if (d.referenceSlot) *d.referenceSlot=widget.get();
+          if (auto* portal = dynamic_cast<ui::Portal*>(widget.get())) {
+            portal->setPlacement(d.overlayPlacement); portal->setAlignment(d.overlayAlignment);
+            portal->setOffset(d.overlayOffset); portal->setViewportPadding(d.overlayPadding);
+            portal->setAnchorRect(d.overlayRect); portal->setFallbacks(d.overlayFallbacks);
+            portal->setFlip(d.overlayFlip); portal->setShift(d.overlayShift);
+            portal->setMatchWidth(d.overlayMatchWidth); portal->setMatchHeight(d.overlayMatchHeight);
+            portal->setFitAvailable(d.overlayFit); portal->setDestination(d.overlayDestination);
+            portal->setPriority(d.overlayPriority); portal->setInteractive(d.overlayInteractive);
+            portal->setPassThrough(d.overlayPassThrough); portal->setRestoreFocus(d.overlayRestore);
+            portal->setPresentation(d.overlayPresentation); portal->setAnchor(d.overlayAnchor);
+            if(auto* popup=dynamic_cast<ui::Popup*>(portal)) {
+              popup->setDismissOnEscape(d.overlayEscape);
+              popup->setDismissOnOutsideClick(d.overlayOutside); popup->setForwardOutsidePress(d.overlayForward);
+              popup->setFocusOnOpen(d.overlayFocus); popup->setDeferExit(d.overlayDefer);
+            }
+            if(auto* dialog=dynamic_cast<ui::Dialog*>(portal)) dialog->setModal(d.overlayModal);
+          }
           if (auto* panel = dynamic_cast<ui::Panel*>(widget.get())) {
             panel->setOrientation(d.panelAxis);
           }
@@ -437,6 +468,13 @@ namespace ladybyte::ui::declarative {
               portable_detail::placeDeclarativeWidget(children[i]->element(), panel, i);
             }
           }
+          if (auto* popup=dynamic_cast<ui::Popup*>(widget.get()); popup && evaluate) {
+            detail::Evaluation tracking(token, branch);
+            if (spec.readOpen) {
+              const bool value=spec.readOpen();
+              if (!lastOpen || *lastOpen!=value) { lastOpen=value; popup->setOpen(value); }
+            } else if (lastOpen) { lastOpen.reset();popup->setOpen(false); }
+          }
         }
     };
 
@@ -447,6 +485,7 @@ namespace ladybyte::ui::declarative {
       if (root) {
         root->refresh();
         portable_detail::placeDeclarativeWidget(root->element(), nullptr, 0);
+        portable_detail::refreshOverlayAnchors();
       }
     }
 

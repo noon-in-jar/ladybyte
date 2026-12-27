@@ -1,19 +1,10 @@
 #pragma once
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+#include <ladybyte/ui/detail/portable_overlay.h>
+#else
 #include <ladybyte/ui/overlay.h>
 
 namespace ladybyte::ui {
-  /// Fired synchronously on a closed-to-open transition.
-  struct Opened final : core::Event {};
-
-  /// Fired after hiding a floating panel.
-  struct Closed final : core::Event {
-      explicit Closed(DismissReason why = DismissReason::Programmatic)
-        : reason(why) {
-      }
-
-      DismissReason reason;
-  };
-
   /// Nonmodal, dismissible portal. Logical children stay mounted while closed.
   class LB_UI_API Popup : public Portal {
       friend class Context;
@@ -21,6 +12,7 @@ namespace ladybyte::ui {
     public:
       /// Start closed with placement below the anchor.
       Popup() {
+        type_ = Type::Popup;
         placement_ = Placement::Bottom;
         Element::setVisible(false);
         setRestoreFocus(true);
@@ -96,6 +88,9 @@ namespace ladybyte::ui {
       bool outside_ = true, escape_ = true, focusOnOpen_{};
   };
 
+  /// HTML-style popover is the existing Popup contract.
+  using Popover = Popup;
+
   namespace detail {
     // Leaf controls draw custom rows and retain keyboard focus on the control.
     class ControlPopup final : public Popup {
@@ -131,3 +126,5 @@ namespace ladybyte::ui {
     };
   }  // namespace detail
 }  // namespace ladybyte::ui
+
+#endif

@@ -1,4 +1,7 @@
 #pragma once
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+#include <ladybyte/ui/detail/portable_overlay.h>
+#else
 #include <ladybyte/ui/popup.h>
 
 namespace ladybyte::ui {
@@ -7,6 +10,7 @@ namespace ladybyte::ui {
     public:
       /// Center the panel and keep outside clicks from closing it by default.
       Dialog() {
+        type_ = Type::Dialog;
         placement_ = Placement::Center;
         outside_ = false;
         focusOnOpen_ = true;
@@ -46,3 +50,5 @@ namespace ladybyte::ui {
       std::optional<int> result_;
   };
 }  // namespace ladybyte::ui
+
+#endif

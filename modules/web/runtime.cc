@@ -196,6 +196,9 @@ namespace ladybyte::ui::portable_detail {
         case Type::Td: return 72;
         case Type::Details: return 73;
         case Type::Summary: return 74;
+        case Type::Portal: return 75;
+        case Type::Popup: return 76;
+        case Type::Dialog: return 77;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }

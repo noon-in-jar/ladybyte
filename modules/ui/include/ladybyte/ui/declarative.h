@@ -1196,6 +1196,9 @@ namespace ladybyte::ui::declarative {
     return Element<ui::Popup>(std::forward<decltype(children)>(children)...);
   }
 
+  /// Alias for Popup; same dismissal and state contract.
+  inline auto Popover(auto&&... children) { return Popup(std::forward<decltype(children)>(children)...); }
+
   /// Describe an in-context dialog.
   inline auto Dialog(auto&&... children) {
     return Element<ui::Dialog>(std::forward<decltype(children)>(children)...);

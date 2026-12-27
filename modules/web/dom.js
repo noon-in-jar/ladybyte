@@ -86,6 +86,9 @@ function bridge(root, status, bundle) {
   names[72] = "Td"; tags[72] = "td";
   names[73] = "Details"; tags[73] = "details";
   names[74] = "Summary"; tags[74] = "summary";
+  names[75]="Portal";tags[75]="div";
+  names[76]="Popup";tags[76]="div";
+  names[77]="Dialog";tags[77]="dialog";
   // The actual html/body belong to the browser. Logical document widgets
   // are detached proxies; their attributes project onto the real elements.
   // Body's visual descendants stay inside the safe-area host.
@@ -352,10 +355,107 @@ function bridge(root, status, bundle) {
     };
   }
 
+  // Manual popovers use the actual browser top layer, but C++ owns every
+  // open/close transition. Logical DOM ancestry and widget handles stay stable.
+  const overlays = new Map(), overlayOrder = [];
+  let overlayScheduled = false;
+  function overlayGeometry(node, o) {
+    const [placement,align,dx,dy,padding,x,y,w,h,anchorId,flip,shift,matchWidth,matchHeight,fit] = o.values;
+    let a = anchorId ? elements.get(anchorId)?.getBoundingClientRect() : {x,y,width:w,height:h};
+    if (!a) return;
+    const viewport={width:window.innerWidth,height:window.innerHeight};
+    const inset=Math.min(padding, viewport.width/2,viewport.height/2);
+    const vw=Math.max(0,viewport.width-2*inset),vh=Math.max(0,viewport.height-2*inset);
+    node.style.position="fixed";node.style.margin="0";node.style.inset="auto";
+    node.style.maxWidth=vw+"px";node.style.maxHeight=vh+"px";
+    if(matchWidth)node.style.width=Math.min(a.width,vw)+"px";
+    if(matchHeight)node.style.height=Math.min(a.height,vh)+"px";
+    const rtl=getComputedStyle(node).direction==="rtl";
+    let size=node.getBoundingClientRect(),width=size.width,height=size.height;
+    const available = p=>p===0?viewport.height-inset-a.y-a.height-dy:p===1?a.y-inset-dy:p===2?a.x-inset-dy:p===3?viewport.width-inset-a.x-a.width-dy:Infinity;
+    let side=placement;
+    if(flip && available(side)<(side<2?height:width)){
+      const opposite=[1,0,3,2][side];
+      const candidates=o.values.slice(24).length?o.values.slice(24):[opposite];
+      for(const p of candidates)if(p!==undefined&&available(p)>available(side)){side=p;if(available(p)>=(p<2?height:width))break;}
+    }
+    if(fit&&side<4){
+      if(side<2)node.style.maxHeight=Math.min(vh,Math.max(0,available(side)))+"px";
+      else node.style.maxWidth=Math.min(vw,Math.max(0,available(side)))+"px";
+      size=node.getBoundingClientRect();width=size.width;height=size.height;
+    }
+    const cross=(start,extent,length,reverse)=>start+(align===1?(extent-length)/2:((align===0)!==reverse)?0:extent-length);
+    let left=x+dx,top=y+dy;
+    if(side===0||side===1){left=cross(a.x,a.width,width,rtl)+(rtl?-dx:dx);top=side===0?a.y+a.height+dy:a.y-height-dy;}
+    else if(side===2||side===3){left=side===2?a.x-width-dy:a.x+a.width+dy;top=cross(a.y,a.height,height,false)+dx;}
+    else if(side===4){left=(viewport.width-width)/2+dx;top=(viewport.height-height)/2+dy;}
+    if(shift){left=Math.max(inset,Math.min(left,viewport.width-inset-width));top=Math.max(inset,Math.min(top,viewport.height-inset-height));}
+    node.style.left=left+"px";node.style.top=top+"px";
+  }
+  function queueOverlays() {
+    if(overlayScheduled)return;
+    overlayScheduled=true;
+    queueMicrotask(()=>{overlayScheduled=false;for(const [id,o] of overlays) syncOverlay(id,o);});
+  }
+  function removeOrder(id){const i=overlayOrder.indexOf(id);if(i>=0)overlayOrder.splice(i,1);}
+  function syncOverlay(id,o) {
+    const node=elements.get(id);if(!node) return;
+    const wants=o.requested && node.isConnected && !node.parentElement?.closest("[hidden],[inert]");
+    const modal=!!o.values[19], isDialog=node.tagName==="DIALOG";
+    if(o.presented && (!wants || o.modal!==modal)){
+      if(isDialog){if(node.open) node.close();}
+      else if(node.matches(":popover-open"))node.hidePopover();
+      o.presented=false;removeOrder(id);
+      if(!wants && o.values[17]&&o.previous?.isConnected&&!o.previous.closest("[hidden],[inert]"))o.previous.focus({preventScroll:true});
+    }
+    node.hidden=!wants;
+    if(!wants)return;
+    node.style.pointerEvents=o.values[15]||!o.values[16]?"none":"auto";
+    if(!o.presented){
+      o.previous=document.activeElement;
+      if(isDialog){if(modal)node.showModal();else node.show();}
+      else {node.setAttribute("popover","manual");node.showPopover();}
+      o.presented=true;o.modal=modal;overlayOrder.push(id);
+      if(o.values[23]){
+        const target=node.querySelector("input:not(:disabled),button:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex='0']");
+        if(target)target.focus({preventScroll:true});else node.focus({preventScroll:true});
+      }else if(!modal&&o.previous?.isConnected)o.previous.focus({preventScroll:true});
+    }
+    overlayGeometry(node,o);
+  }
+  function topOverlay(){
+    // A modal document dialog takes precedence over any unrelated popover.
+    for(let i=overlayOrder.length-1;i>=0;--i){const o=overlays.get(overlayOrder[i]);if(o?.presented&&o.modal)return overlayOrder[i];}
+    return overlayOrder.at(-1);
+  }
+  document.addEventListener("keydown",event=>{
+    if(event.key!=="Escape")return;
+    const id=topOverlay(),o=overlays.get(id);if(!o?.presented)return;
+    event.preventDefault();event.stopPropagation();
+    if(o.values[21])notify(id,18,2);
+  },true);
+  document.addEventListener("pointerdown",event=>{
+    const id=topOverlay(),o=overlays.get(id),node=elements.get(id);if(!o?.presented||!node)return;
+    const r=node.getBoundingClientRect();
+    const inside=node.contains(event.target)&&event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom;
+    if(inside)return;
+    if(o.values[20]) {
+      notify(id,18,1);
+      if(!o.values[22]||o.modal){event.preventDefault();event.stopPropagation();}
+    }else if(o.modal){event.preventDefault();event.stopPropagation();}
+  },true);
+  window.addEventListener("resize",queueOverlays);
+  document.addEventListener("scroll",queueOverlays,true);
+
   function create(id, kind) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
+    if(kind>=75&&kind<=77){
+      const o={requested:kind===75,presented:false,values:[5,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,1,0,0,0,0,0,0,0]};
+      overlays.set(id,o);node.dataset.lbContainer="";node.hidden=true;node.tabIndex=-1;
+      if(kind===77)node.oncancel=event=>{event.preventDefault();if(o.values[21])notify(id,18,2);};
+    }
     if ((kind >= 17 && kind <= 30) || (kind >= 44 && kind <= 52)) node.dataset.lbContainer = "";
     if (kind === 1) node.role = "toolbar";
     if (kind === 15) createSpin(id, node);
@@ -643,6 +743,8 @@ function bridge(root, status, bundle) {
         break;
       }
       case "reset":
+        for(const [id,o] of overlays){o.requested=false;syncOverlay(id,o);}
+        overlays.clear();overlayOrder.length=0;
         richPending.clear();
         clearHead();
         clearDocumentWindow();
@@ -660,6 +762,7 @@ function bridge(root, status, bundle) {
         for (const uri of bundle.global) sheet([uri], false);
         break;
       case "remove":
+        if(overlays.has(id)){const o=overlays.get(id);o.requested=false;syncOverlay(id,o);overlays.delete(id);removeOrder(id);}
         if (el === documentWindow) clearDocumentWindow();
         if (el === documentBody) clearDocumentBody();
         el.onclick = el.oninput = el.onchange = el.onsubmit = el.onreset = null;
@@ -870,10 +973,26 @@ function bridge(root, status, bundle) {
         if(!n && focus && el.contains(focus) && !summary?.contains(focus)) {
           if(summary?.tagName==="SUMMARY") summary.focus({preventScroll:true}); else focus.blur();
         }
-        el.open=Boolean(n);
+        el.open=Boolean(n); queueOverlays();
         break;
       }
-      case "visible": el.hidden = !n; break;
+      case "overlayOptions": {
+        const o=overlays.get(id);if(!o)throw Error("Expected an overlay");
+        o.values=text.split(" ").map(Number);
+        if(o.values.length<24||o.values.some(v=>!Number.isFinite(v)))throw Error("Invalid overlay options");
+        queueOverlays();break;
+      }
+      case "overlayRaise": {
+        const o=overlays.get(id);
+        if(o?.presented&&!o.modal){ if(el.matches(":popover-open")){el.hidePopover();el.showPopover();}removeOrder(id);overlayOrder.push(id); }
+        break;
+      }
+      case "visible": {
+        const o=overlays.get(id);
+        if(o){o.requested=!!n;if(!n)syncOverlay(id,o);else queueOverlays();}
+        else {el.hidden=!n;queueOverlays();}
+        break;
+      }
       case "checked": el.setAttribute("aria-checked", n ? "true" : "false"); break;
       case "suggestionsBegin": pendingSuggestions.set(el, document.createElement("datalist")); break;
       case "suggestion": {
@@ -1051,6 +1170,7 @@ function bridge(root, status, bundle) {
     }
     if (el === documentWindow) projectAttributes(el, document.documentElement);
     if (el === documentBody) projectAttributes(el, document.body);
+    if (op==="place"||op==="css"||op==="text") queueOverlays();
   }
   function interactive(id) {
     const node = elements.get(id);

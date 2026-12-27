@@ -1,54 +1,20 @@
 #pragma once
+#if defined(LB_UI_WEB) || defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+#include <ladybyte/ui/detail/portable_overlay.h>
+#else
 #include <ladybyte/ui/focus_manager.h>
+#include <ladybyte/ui/overlay_contract.h>
 
 #include <functional>
 
 namespace ladybyte::ui {
-  enum class OverlayKind {
-    Popup,
-    Modal
-  };
-
-  /// Preferred edge of an anchor in logical context coordinates.
-  enum class Placement {
-    Bottom,
-    Top,
-    Left,
-    Right,
-    Center,
-    Absolute
-  };
-
-  /// Cross-axis position relative to the anchor edge.
-  enum class PlacementAlignment {
-    Start,
-    Center,
-    End
-  };
-  /// Cause reported by Closed after a logical popup dismissal.
-  enum class DismissReason {
-    Programmatic,
-    OutsidePress,
-    Escape,
-    Selection,
-    AnchorRemoved,
-    ParentClosed,
-    Detached
-  };
-
-  /// Destination order precedes local priority. Missing names use the default.
-  struct PortalDestination {
-      int order{};
-      bool passThrough{};
-      bool interactive{true};
-  };
-
   /// Logical child whose presentation parent is the context overlay layer.
   class LB_UI_API Portal : public FocusScope {
       friend class Context;
       friend class FocusManager;
 
     public:
+      Portal() { type_ = Type::Portal; }
       /// Select a context-local destination without reparenting.
       void setDestination(std::string);
       /// Larger priorities paint later within a destination.
@@ -203,3 +169,5 @@ namespace ladybyte::ui {
       OverlayKind kind_;
   };
 }  // namespace ladybyte::ui
+
+#endif

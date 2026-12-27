@@ -2,6 +2,8 @@
 #include "bridge.h"
 
 #include <cmath>
+#include <sstream>
+#include <locale>
 #include <unordered_map>
 
 namespace ladybyte::ui {
@@ -110,6 +112,82 @@ namespace ladybyte::ui {
       std::ranges::sort(result, {}, &Element::placementIndex_);
     }
     return result;
+  }
+
+  void Portal::project() {
+    if (!handle_) return;
+    auto* popup = dynamic_cast<Popup*>(this);
+    std::ostringstream data;
+    data.imbue(std::locale::classic());
+    data << int(placement_) << ' ' << int(alignment_) << ' ' << offset_.x << ' ' << offset_.y << ' '
+      << padding_ << ' ' << rect_.x << ' ' << rect_.y << ' ' << rect_.width << ' ' << rect_.height << ' '
+      << anchorHandle_ << ' ' << flip_ << ' ' << shift_ << ' ' << matchWidth_ << ' ' << matchHeight_ << ' ' << fit_ << ' '
+      << passThrough_ << ' ' << interactive_ << ' ' << restoreFocus_ << ' ' << priority_ << ' ' << modal() << ' '
+      << (popup && popup->dismissOnOutsideClick()) << ' ' << (popup && popup->dismissOnEscape()) << ' '
+      << (popup && popup->forwardsOutsidePress()) << ' ' << (popup && popup->focusesOnOpen());
+    for (auto fallback : fallbacks_) data << ' ' << int(fallback);
+    apply(handle_,"overlayOptions",data.str());
+  }
+  void Portal::configureLayout() { Panel::configureLayout(); project(); }
+  void Portal::setVisible(bool value) {
+    if (visible_ == value) return;
+    Element::setVisible(value);
+    if (!value) {
+      // Snapshot handles: callbacks may remove/reorder any descendant.
+      std::vector<int> descendants;
+      for (const auto& [id, e] : liveWidgets) {
+        if (e == this || !dynamic_cast<Popup*>(e)) continue;
+        for (auto* p=e->parent(); p; p=p->parent())
+          if (p==this) { descendants.push_back(id); break; }
+      }
+      for (auto id : descendants)
+        if (auto it=liveWidgets.find(id); it!=liveWidgets.end())
+          static_cast<Popup*>(it->second)->dismiss(DismissReason::ParentClosed);
+    }
+  }
+  void Portal::setDestination(std::string value) {
+    if (!value.empty()) throw std::invalid_argument("Named portal destinations require SDL");
+  }
+  void Portal::setPriority(int value) { priority_=value; project(); }
+  void Portal::bringToFront() { if (handle_) apply(handle_,"overlayRaise"); }
+  void Portal::setInteractive(bool value) { interactive_=value; project(); }
+  void Portal::setAlignment(PlacementAlignment value) { alignment_=value; project(); }
+  void Portal::setOffset(Vec2 value) {
+    if (!std::isfinite(value.x)||!std::isfinite(value.y)) throw std::invalid_argument("Invalid overlay offset");
+    offset_=value; project();
+  }
+  void Portal::setViewportPadding(float value) {
+    if (!std::isfinite(value)||value<0) throw std::invalid_argument("Invalid viewport padding");
+    padding_=value; project();
+  }
+  void Portal::setFallbacks(std::vector<Placement> value) { fallbacks_=std::move(value); project(); }
+  void Portal::setFlip(bool value) { flip_=value; project(); }
+  void Portal::setShift(bool value) { shift_=value; project(); }
+  void Portal::setMatchWidth(bool value) { matchWidth_=value; project(); }
+  void Portal::setMatchHeight(bool value) { matchHeight_=value; project(); }
+  void Portal::setFitAvailable(bool value) { fit_=value; project(); }
+  void Portal::setPlacement(Placement value) { placement_=value; project(); }
+  void Portal::setAnchorRect(Rect value) {
+    if (!std::isfinite(value.x)||!std::isfinite(value.y)||!std::isfinite(value.width)||!std::isfinite(value.height)||value.width<0||value.height<0)
+      throw std::invalid_argument("Invalid overlay anchor rectangle");
+    rect_=value; project();
+  }
+  void Portal::setAnchor(Anchor value) { anchor_=std::move(value); if (!anchor_) {anchorHandle_=0;project();} else portable_detail::refreshOverlayAnchors(); }
+  void Portal::setPassThrough(bool value) { passThrough_=value; project(); }
+  void Portal::setRestoreFocus(bool value) { restoreFocus_=value; project(); }
+  void Popup::setOpen(bool value) {
+    if (!value) { dismiss(DismissReason::Programmatic); return; }
+    if (visible_ || dismissing_) return;
+    opening(); project(); Portal::setVisible(true);
+    if (visible_) events.publish(Opened{});
+  }
+  void Popup::dismiss(DismissReason why) {
+    if (!visible_ || dismissing_) return;
+    dismissing_=true; auto alive=lifetime();
+    try { Portal::setVisible(false); }
+    catch (...) { if(!alive.expired()) dismissing_=false; throw; }
+    if (alive.expired()) return;
+    dismissing_=false; events.publish(Closed{why});
   }
 
   void Element::setText(std::string value) {
@@ -773,7 +851,7 @@ namespace ladybyte::ui {
     return hostViewport().set(metrics);
   }
 
-  void Context::update() { portable_detail::updateContext(this); }
+  void Context::update() { portable_detail::updateContext(this); portable_detail::refreshOverlayAnchors(); }
 
   void Context::setTheme(std::shared_ptr<const Theme> theme) {
     if (activeContext == this || portable_detail::ownsDeclarativeRoot(this))
@@ -874,6 +952,24 @@ namespace ladybyte::ui {
     void observeSlider(Slider& slider, std::function<void(int, const ValueChanged&)> callback) {
       slider.declarativeEvent_ = std::move(callback);
     }
+    void refreshOverlayAnchors() {
+      std::vector<int> ids;
+      for (const auto& [id,e] : liveWidgets) if (dynamic_cast<Portal*>(e)) ids.push_back(id);
+      for (auto id : ids) {
+        auto it=liveWidgets.find(id); if(it==liveWidgets.end()) continue;
+        auto& portal=*static_cast<Portal*>(it->second);
+        if (!portal.anchor_) continue;
+        auto* anchor=portal.anchor_();
+        int handle=0;
+        for (const auto& [candidate,e]:liveWidgets) if(e==anchor && e!=&portal) { handle=candidate; break; }
+        if (handle!=portal.anchorHandle_) {
+          auto previous=portal.anchorHandle_;
+          portal.anchorHandle_=handle;
+          portal.project();
+          if (!handle && previous) if(auto* popup=dynamic_cast<Popup*>(&portal)) popup->dismiss(DismissReason::AnchorRemoved);
+        }
+      }
+    }
     void dispatchWidgetEvent(int id, int event, double value) {
       auto it = liveWidgets.find(id);
       if (it == liveWidgets.end()) return;
@@ -922,6 +1018,12 @@ namespace ladybyte::ui {
         if (auto* form = dynamic_cast<Form*>(it->second)) form->reset();
       } else if (event == 17) {
         if(auto* summary=dynamic_cast<Summary*>(it->second); summary && interactive(id)) summary->activateButton();
+      } else if (event == 18 && std::isfinite(value) && std::trunc(value)==value) {
+        if (auto* popup=dynamic_cast<Popup*>(it->second)) {
+          if (value==int(DismissReason::Escape) && popup->dismissOnEscape()) popup->dismiss(DismissReason::Escape);
+          else if (value==int(DismissReason::OutsidePress) && popup->dismissOnOutsideClick()) popup->dismiss(DismissReason::OutsidePress);
+          else if (value==int(DismissReason::AnchorRemoved)) popup->dismiss(DismissReason::AnchorRemoved);
+        }
       } else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->activateButton();
         else portable_detail_dispatch_toggle(*it->second);
