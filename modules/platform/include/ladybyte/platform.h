@@ -12,6 +12,7 @@
 #include <ladybyte/platform/context_manager.h>
 #include <ladybyte/platform/error.h>
 #include <ladybyte/platform/events.h>
+#include <ladybyte/platform/file_locations.h>
 #include <ladybyte/platform/window.h>
 #include <ladybyte/platform/window_decoration.h>
 #include <ladybyte/platform/window_descriptor.h>

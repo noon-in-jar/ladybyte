@@ -65,6 +65,7 @@ target_sources(ladybyte-platform
     src/backends/sdl3/context.cc
     src/backends/sdl3/context.h
     src/backends/sdl3/events.cc
+    src/backends/sdl3/file_locations.cc
     src/backends/sdl3/window.cc
     src/backends/sdl3/decoration.cc
     src/backends/sdl3/window.h
@@ -80,6 +81,7 @@ target_sources(ladybyte-platform
     include/ladybyte/platform/context_manager.h
     include/ladybyte/platform/error.h
     include/ladybyte/platform/events.h
+    include/ladybyte/platform/file_locations.h
     include/ladybyte/platform/window_rule.h
     include/ladybyte/platform/window_id.h
     include/ladybyte/platform/window.h

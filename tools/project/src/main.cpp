@@ -13,7 +13,6 @@ int main() {
 #include <ladybyte/assets.h>
 #include <ladybyte/project.h>
 
-#include <SDL3/SDL_filesystem.h>
 #ifdef __ANDROID__
 #include <SDL3/SDL_main.h>
 #endif
@@ -30,13 +29,11 @@ int main(int argc, char** argv) try {
   auto bundle = resources::embeddedResources();
   auto directory = assets::applicationResourceDirectory(bundle);
   bool loose = project::loose && bundle.useLooseFiles(directory);
-  auto pref = SDL_GetPrefPath("Ladybyte", project::name);
+  auto pref = platform::preferencesDirectory("Ladybyte", project::name);
   if (!pref) {
-    throw std::runtime_error(SDL_GetError());
+    throw std::runtime_error(pref.error().message);
   }
-  std::filesystem::path cache(pref);
-  SDL_free(pref);
-  manager.extractionRoot("cache://", cache / "cache");
+  manager.extractionRoot("cache://", *pref / "cache");
   manager.initialize(std::move(bundle), directory);
   auto window = app.createWindow();
   if (!window) {
