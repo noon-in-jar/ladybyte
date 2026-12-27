@@ -565,6 +565,11 @@ function bridge(root, status, bundle) {
     el.onkeyup=e=>{const k=key(e);if(k&&k!==9)send(9,e,k);};
     queueCanvas(id,true);
   }
+  function captureCanvasPointer(id) {
+    const v=canvasViews.get(id);
+    if(!v||v.pointer===null||!interactive(id))return false;
+    try{v.el.setPointerCapture(v.pointer);return v.el.hasPointerCapture(v.pointer);}catch(_){return false;}
+  }
   function playbackCanvas(id,text) {
     const v=canvasViews.get(id);if(!v)return;
     const g=v.geometry??canvasGeometry(v.el), canvas=v.el;
@@ -991,7 +996,7 @@ function bridge(root, status, bundle) {
       case "canvasNaturalWidth": canvasViews.get(id).naturalWidth=n; break;
       case "canvasNaturalHeight": canvasViews.get(id).naturalHeight=n; break;
       case "canvasFrame": playbackCanvas(id,text); break;
-      case "canvasCapture": {const v=canvasViews.get(id);if(v.pointer!==null)try{el.setPointerCapture(v.pointer);}catch(_){}break;}
+      case "canvasCapture": captureCanvasPointer(id); break;
       case "canvasRelease": {const v=canvasViews.get(id);if(v.pointer!==null&&el.hasPointerCapture(v.pointer))el.releasePointerCapture(v.pointer);break;}
       case "theme": theme(text); break;
       case "start":
@@ -1454,7 +1459,7 @@ function bridge(root, status, bundle) {
       syncViewport();
     });
   }
-  return {apply, error, interactive, textValue, selectOpen, readViewport, takeFileSelection, retainFile, fileMetadata, fileRead, releaseFile: handle=>selectedFileGrants.delete(handle), hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) {
+  return {apply, error, interactive, captureCanvasPointer, textValue, selectOpen, readViewport, takeFileSelection, retainFile, fileMetadata, fileRead, releaseFile: handle=>selectedFileGrants.delete(handle), hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) {
     wasm = module;
     for(const id of canvasViews.keys())queueCanvas(id,true);
     // Rotation, window resizing and changing browser chrome can change the

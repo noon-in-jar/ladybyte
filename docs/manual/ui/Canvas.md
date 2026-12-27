@@ -89,7 +89,7 @@ dispatcher are available; use `globalToLocal(event.position)` for hit testing.
 Mouse/touch gestures are single-primary-pointer; Web captures on press,
 SDL uses its native capture, AppKit routes the mouse gesture to the view
 and UIKit routes the active touch. Keyboard input is projected through the
-host's native focus. Custom cross-platform focus scopes, multiple pointers,
+host's native focus. Directional keys belong to a focused Canvas; Tab retains host focus traversal. Portable explicit capture succeeds only during an active pointer gesture. Custom cross-platform focus scopes, multiple pointers,
 pressure, IME composition, gamepad policy and portable glyph-run drawing
 are not part of this stage. In particular `graphics::Canvas::drawText`
 requires native SDL's Pango glyph shaping; use a shared Label or rich text

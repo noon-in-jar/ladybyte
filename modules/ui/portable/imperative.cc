@@ -73,7 +73,7 @@ namespace ladybyte::ui {
   }
   void Canvas::invalidatePaint() { if (handle_) apply(handle_, "canvasInvalidate"); }
   void Canvas::invalidateLayout() { if (handle_) apply(handle_, "canvasLayout"); }
-  void Canvas::capturePointer() { if (handle_) apply(handle_, "canvasCapture"); }
+  bool Canvas::capturePointer() { return handle_ && portable_detail::captureCanvasPointer(handle_); }
   void Canvas::releasePointer() { if (handle_) apply(handle_, "canvasRelease"); }
   void Canvas::configureLayout() { invalidateLayout(); }
   Size Canvas::measureCanvas(Size available) const {

@@ -5,9 +5,9 @@
 TEST_CASE("Shared LBX Canvas records its content and routes pointer input", "[canvas]") {
   using namespace ladybyte;
   ui::Context context;
-  int presses{};
+  int presses{},keys{};
   ui::declarative::ElementRef<ui::Canvas> canvas;
-  ui::declarative::setContent(context,canvas_form::drawForm(presses).ref(canvas));
+  ui::declarative::setContent(context,ui::declarative::Panel(canvas_form::drawForm(presses,&keys).ref(canvas),ui::declarative::Button("Next")));
   context.resize({240,120});context.layout();
   REQUIRE(canvas.get());
   graphics::DisplayList list;graphics::Canvas recorder(list);context.paint(recorder);
@@ -19,5 +19,9 @@ TEST_CASE("Shared LBX Canvas records its content and routes pointer input", "[ca
   context.dispatchEvent(ui::Input{ui::Action::Down,origin});
   CHECK(presses==1);
   context.dispatchEvent(ui::Input{ui::Action::Up,origin});
+  CHECK(context.focusManager().focused()==canvas.get());
+  context.dispatchEvent(ui::Input{ui::Action::KeyDown,{},1073741903u});
+  context.dispatchEvent(ui::Input{ui::Action::KeyDown,{},1073741903u});
+  CHECK(keys==2);CHECK(context.focusManager().focused()==canvas.get());
   ui::declarative::unmount(context);
 }

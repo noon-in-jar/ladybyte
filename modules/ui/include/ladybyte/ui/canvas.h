@@ -58,6 +58,14 @@ namespace ladybyte::ui {
       }
 
     protected:
+      bool onEvent(const Input& event) override {
+        // This focusable custom drawing surface owns directional keyboard
+        // input, like a browser canvas; Tab and all other focus navigation
+        // policies still go through the Context.
+        return (event.action == Action::KeyDown || event.action == Action::KeyUp)
+          && event.key >= 1073741903u && event.key <= 1073741906u;
+      }
+
       Size measureContent(Size available, text::TextLayoutEngine&) override {
         return measure_ ? measure_(available) : Size{};
       }

@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <type_traits>
+#import <dispatch/dispatch.h>
 
 // Real CoreGraphics playback on a native view, using the same display-list
 // value types as the SDL/Cairo recorder and the browser Canvas2D adapter.
@@ -76,7 +77,7 @@ namespace ladybyte::ui::portable_detail {
       if(!data){delete retained;return;}
       auto space=CGColorSpaceCreateDeviceRGB();
       if(!space){CGDataProviderRelease(data);return;}
-      auto img=CGImageCreate(size.width,size.height,8,32,size.width*4,space,
+      auto img=CGImageCreate(size.width,size.height,8,32,size_t(size.width)*4,space,
         CGBitmapInfo(kCGBitmapByteOrder32Host|kCGImageAlphaPremultipliedFirst),data,nullptr,false,kCGRenderingIntentDefault);
       if(img){
         auto crop=CGImageCreateWithImageInRect(img,CGRectMake(d.source.x,d.source.y,d.source.width,d.source.height));
@@ -137,17 +138,23 @@ namespace ladybyte::ui::portable_detail {
         }
       },command);
     }
+    inline void reportError(std::string message) {
+      // A host error resets native views. Defer it until drawing/layout or
+      // the current responder event has unwound; never destroy a View record
+      // from its own measurement callback.
+      dispatch_async(dispatch_get_main_queue(),^{try {apply(0,"error",message);} catch (...) {}});
+    }
     inline void invoke(int id,Action action,Vec2 origin,Vec2 local,std::uint32_t key=0,bool repeat=false,Modifiers flags={},Vec2 delta={}) {
       try { canvasInput(id,Input{action,origin+local,key,repeat,flags,delta},origin); declarative::update(); }
-      catch(const std::exception& e){apply(0,"error",e.what());}
+      catch(const std::exception& e){reportError(e.what());}
     }
     inline void render(int id,CGContextRef ctx,Size size,Vec2 origin) {
       try { auto list=canvasRecord(id,size,origin);draw(ctx,list,size); }
-      catch(const std::exception& e){apply(0,"error",e.what());}
+      catch(const std::exception& e){reportError(e.what());}
     }
     inline Size measure(int id,Size available){
       try{return canvasMeasure(id,available);}
-      catch(const std::exception& e){apply(0,"error",e.what());return {};}
+      catch(const std::exception& e){reportError(e.what());return {};}
     }
   }
 }
@@ -164,7 +171,7 @@ namespace ladybyte::ui::portable_detail {
 - (void)lbRelease;
 @end
 @implementation LBCanvasView
-- (BOOL)canBecomeFirstResponder {return YES;}
+- (BOOL)canBecomeFirstResponder {return ladybyte::ui::portable_detail::interactive(self.canvasId);}
 - (BOOL)becomeFirstResponder {
   const BOOL was=self.isFirstResponder;const BOOL ok=[super becomeFirstResponder];
   if(ok&&!was){auto o=[self lbOrigin];ladybyte::ui::portable_detail::apple_canvas::invoke(self.canvasId,ladybyte::ui::Action::Focus,{float(o.x),float(o.y)},{});}
@@ -197,7 +204,8 @@ namespace ladybyte::ui::portable_detail {
   ladybyte::ui::portable_detail::apple_canvas::invoke(self.canvasId,action,{float(o.x),float(o.y)},{float(p.x),float(p.y)});
 }
 - (void)touchesBegan:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
-  (void)event;if(self.activeTouch)return;
+  (void)event;if(self.activeTouch||!ladybyte::ui::portable_detail::interactive(self.canvasId))return;
+  __attribute__((objc_precise_lifetime)) LBCanvasView* keepAlive=self;
   self.activeTouch=touches.anyObject;self.releasedPointer=NO;
   [self becomeFirstResponder];[self lbSend:ladybyte::ui::Action::Down touch:self.activeTouch];
 }
@@ -240,7 +248,7 @@ namespace ladybyte::ui::portable_detail {
 @end
 @implementation LBCanvasView
 - (BOOL)isFlipped {return YES;}
-- (BOOL)acceptsFirstResponder {return YES;}
+- (BOOL)acceptsFirstResponder {return ladybyte::ui::portable_detail::interactive(self.canvasId);}
 - (BOOL)becomeFirstResponder {
   const BOOL ok=[super becomeFirstResponder];
   if(ok){auto o=[self lbOrigin];ladybyte::ui::portable_detail::apple_canvas::invoke(self.canvasId,ladybyte::ui::Action::Focus,{float(o.x),float(o.y)},{});}
@@ -284,7 +292,11 @@ namespace ladybyte::ui::portable_detail {
     {bool(f&NSEventModifierFlagControl),bool(f&NSEventModifierFlagShift),bool(f&NSEventModifierFlagOption),bool(f&NSEventModifierFlagCommand)},
     action==ladybyte::ui::Action::Wheel?ladybyte::ui::Vec2{float(-e.scrollingDeltaX),float(-e.scrollingDeltaY)}:ladybyte::ui::Vec2{});
 }
-- (void)mouseDown:(NSEvent*)e {self.heldPointer=YES;[self.window makeFirstResponder:self];[self lbSend:ladybyte::ui::Action::Down event:e key:0];}
+- (void)mouseDown:(NSEvent*)e {
+  if(!ladybyte::ui::portable_detail::interactive(self.canvasId)){[super mouseDown:e];return;}
+  __attribute__((objc_precise_lifetime)) LBCanvasView* keepAlive=self;
+  self.heldPointer=YES;[self.window makeFirstResponder:self];[self lbSend:ladybyte::ui::Action::Down event:e key:0];
+}
 - (void)mouseDragged:(NSEvent*)e {if(self.heldPointer)[self lbSend:ladybyte::ui::Action::Move event:e key:0];}
 - (void)mouseUp:(NSEvent*)e {self.heldPointer=NO;[self lbSend:ladybyte::ui::Action::Up event:e key:0];}
 - (void)mouseMoved:(NSEvent*)e {[self lbSend:ladybyte::ui::Action::Move event:e key:0];}

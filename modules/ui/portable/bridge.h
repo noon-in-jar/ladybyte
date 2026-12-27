@@ -39,6 +39,7 @@ namespace ladybyte::ui::portable_detail {
   Size canvasMeasure(int id, Size available);
   graphics::DisplayList canvasRecord(int id, Size size, Vec2 origin);
   void canvasInput(int id, const Input&, Vec2 origin);
+  bool captureCanvasPointer(int id);
   bool hasImperativeRoot();
   void clearImperativeRoot();
   void dispatchWidgetEvent(int id, int event, double value);

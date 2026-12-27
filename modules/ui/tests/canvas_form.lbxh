@@ -1,13 +1,14 @@
 #pragma once
 #include <ladybyte/ui/declarative.h>
 namespace canvas_form {
-  inline auto drawForm(int& presses) {
+  inline auto drawForm(int& presses,int* keys=nullptr) {
     using namespace ladybyte::ui::declarative;
     namespace g=ladybyte::graphics;
     namespace u=ladybyte::ui;
     return <Canvas id="lbx-canvas"
       onMeasure={[](u::Size){return u::Size{120,60};}}
       onPaint={[](g::Canvas& pen,u::Size size){pen.drawRect({0,0,size.width,size.height},{{80,100,120}});}}
-      on:PointerDown={[&](const u::PointerDown&){++presses;}}/>;
+      on:PointerDown={[&](const u::PointerDown&){++presses;}}
+      on:Input={[keys](const u::Input& e){if(keys&&e.action==u::Action::KeyDown&&e.key==1073741903u)++*keys;}}/>;
   }
 }

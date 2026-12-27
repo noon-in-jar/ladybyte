@@ -86,7 +86,7 @@ namespace ladybyte::ui {
       void invalidateLayout();
       Vec2 localToGlobal(Vec2 point) const { return point + origin_; }
       Vec2 globalToLocal(Vec2 point) const { return point - origin_; }
-      void capturePointer();
+      bool capturePointer();
       void releasePointer();
       /// Internal adapter hooks; callbacks run synchronously on the UI thread.
       Size measureCanvas(Size available) const;

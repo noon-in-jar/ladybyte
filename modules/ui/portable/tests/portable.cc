@@ -175,6 +175,7 @@ namespace ladybyte::ui::portable_detail {
     }
     return true;
   }
+  bool captureCanvasPointer(int id) { return interactive(id) && views.at(id).type==Type::Canvas; }
   bool hasImage(const std::string& uri) { return uri == "app://images/cover.png"; }
   bool selectOpen(int id) { return views.at(id).popup; }
   std::string readText(int id) { return views.at(id).editorText; }
@@ -1878,7 +1879,10 @@ void canvasParity() {
   auto any=canvas.events.subscribe<Input>([&](const auto&){++all;});
   portable_detail::canvasInput(id,Input{Action::Down,{33,44}},{30,40});
   CHECK(down==1);CHECK(all==1);
+  CHECK(canvas.capturePointer());
+  canvas.releasePointer();
   canvas.setEnabled(false);
+  CHECK(!canvas.capturePointer());
   portable_detail::canvasInput(id,Input{Action::Down,{33,44}},{30,40});
   CHECK(down==1);
   context.setRoot({});

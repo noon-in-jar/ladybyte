@@ -77,6 +77,10 @@ namespace ladybyte::ui::portable_detail {
     }
   }
 
+  EM_JS(int, lb_canvas_capture, (int id), {
+    return Module.dom.captureCanvasPointer(id)?1:0;
+  });
+  bool captureCanvasPointer(int id) { return lb_canvas_capture(id); }
   bool systemDark() { return lb_system_dark(); }
   void applyTheme(std::optional<ThemeTokens> tokens) {
     const auto variables = tokens ? themeVariables(*tokens) : std::string{};

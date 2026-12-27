@@ -1303,6 +1303,14 @@ namespace ladybyte::ui::portable_detail {
     auto f = views.find(id);
     return f != views.end() && effective(*f->second);
   }
+  bool captureCanvasPointer(int id) {
+    auto found=views.find(id);
+    if(found==views.end() || found->second->type!=Type::Canvas || !interactive(id)) return false;
+    auto* canvas=(LBCanvasView*)found->second->content;
+    if(!((NSEvent.pressedMouseButtons&1)!=0))return false;
+    [canvas lbCapture];return true;
+  }
+
 
   bool hasImage(const std::string& uri) {
     mainThread();
