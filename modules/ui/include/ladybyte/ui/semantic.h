@@ -37,7 +37,7 @@ namespace ladybyte::ui {
     public:
       explicit TextBlock(std::string text = {}) : Label(std::move(text)) { type_ = K; }
 #if !defined(LB_UI_WEB) && !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT)
-      bool interactive() const override { return false; }
+      bool interactive() const override { return hasInlineLinks(); }
 #endif
   };
   using H1 = TextBlock<Type::H1>;

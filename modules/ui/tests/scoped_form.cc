@@ -92,3 +92,27 @@ TEST_CASE("LBX Ruby annotation changes without remounting its text block") {
     return run.ruby && run.ruby->annotation.front().text == "kan";
   }));
 }
+
+TEST_CASE("LBX anchor markup activates retained host event handlers") {
+  using namespace ladybyte::ui;
+  Context context;
+  InlineLinkForm form;
+  declarative::mount<InlineLinkForm>(context, form);
+  context.resize({320,160}); context.layout();
+  REQUIRE(context.focusManager().focusNext());
+  REQUIRE(context.focusManager().focused());
+  CHECK(context.focusManager().focused()->id() == "links");
+  CHECK(context.dispatchEvent(Input{Action::KeyDown,{},13}));
+  CHECK(context.dispatchEvent(Input{Action::KeyUp,{},13}));
+  CHECK(form.chosen.get() == "/lesson");
+  form.target.set("/next"); context.update();
+  REQUIRE(context.focusManager().focused());
+  CHECK(context.focusManager().focused()->id() == "links");
+  CHECK(context.dispatchEvent(Input{Action::KeyDown,{},13}));
+  CHECK(context.dispatchEvent(Input{Action::KeyUp,{},13}));
+  CHECK(form.chosen.get() == "/next");
+  REQUIRE(context.focusManager().focusNext());
+  CHECK(context.dispatchEvent(Input{Action::KeyDown,{},13}));
+  CHECK(context.dispatchEvent(Input{Action::KeyUp,{},13}));
+  CHECK(form.chosen.get() == "#review");
+}

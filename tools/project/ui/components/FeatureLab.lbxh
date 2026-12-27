@@ -20,7 +20,7 @@ namespace @NAMESPACE@ {
     probe::State<bool> show{true}, reverse{false}, checked{false}, power{false}, cssOn{false},
       horizontal{true}, disabled{false};
     probe::State<double> progress{0}, quantity{2.5};
-    probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"};
+    probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"}, lastLink{"none"};
     static constexpr std::array titles{
       "Overview", "Layout and semantics", "Text input", "Toggles",
       "Ranges", "Selection and resources", "CSS and state", "Native extras"
@@ -95,6 +95,10 @@ namespace @NAMESPACE@ {
         <Label bind:text={input}/>
         <P id="lab-rich-inline">Typed: <Strong>{input.get()}</Strong> / <Em>live formatting</Em>.<Br/><Code>H</Code><Sub>2</Sub>O, x<Sup>2</Sup>, <Mark>highlight</Mark>, <U>underline</U>, <Del>deleted</Del>.<Br/><Bdi dir="rtl">שלום</Bdi> / <Bdi dir="rtl">سلام</Bdi> / <Abbr title="International Phonetic Alphabet">IPA</Abbr></P>
         <P id="lab-ruby">Reading: <Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby>, <Ruby>中文<Rt>zhōng wén</Rt></Ruby>, <Ruby>سلام<Rt>salaam</Rt></Ruby></P>
+        <P onLinkActivated={[this](const u::LinkActivated& e){lastLink.set(e.href);}}>
+          Try <A href="/learn"><Strong>lesson</Strong></A> or <A href="#review">review</A>.
+        </P>
+        <Label>{"Activated link: " + lastLink.get()}</Label>
         <Label>{"Submissions: " + std::to_string(submissions.get())}</Label>
         <TextInput bind:value={password} password placeholder="Sample password"/>
         <TextInput value="Read-only field" readOnly/>

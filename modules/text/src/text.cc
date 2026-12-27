@@ -208,10 +208,12 @@ namespace ladybyte::text {
         // Shape-only runs can cause Pango's x ranges to include the next
         // wrapped line's object width. Query ordinary text segments only
         // and use the exact ruby rectangles from collection below.
-        if (positions->ruby && (end <= line->start_index || start >= line->start_index + line->length)) continue;
+        const int first = std::max(start, line->start_index);
+        const int last = std::min(end, line->start_index + line->length);
+        if (first >= last) continue;
         int* ranges;
         int count;
-        pango_layout_line_get_x_ranges(line, start, end, &ranges, &count);
+        pango_layout_line_get_x_ranges(line, first, last, &ranges, &count);
         std::unique_ptr<int, decltype(&g_free)> owner(ranges, g_free);
         PangoRectangle box;
         pango_layout_iter_get_line_extents(iter.get(), nullptr, &box);

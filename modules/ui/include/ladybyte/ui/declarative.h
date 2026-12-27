@@ -360,6 +360,12 @@ namespace ladybyte::ui::declarative {
         }
       }
 
+      /// Observe activation of one of this text element's inline links.
+      template <class F>
+      Builder&& onLinkActivated(F callback) && requires std::derived_from<T, ui::Label> {
+        return std::move(*this).template on<ui::LinkActivated>(std::move(callback));
+      }
+
       /// Set the checked state silently.
       Builder&& checked(bool value) &&
         requires std::derived_from<T, ui::Toggle>

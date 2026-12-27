@@ -1153,3 +1153,95 @@ TEST_CASE("Ruby groups reserve annotation geometry and retain logical base byte 
   CHECK(std::ranges::any_of(rtlLayout.runs, [](const auto& r) { return r.rightToLeft; }));
   CHECK(rtlLayout.cursor(rtl.plain().size()).x <= rtlLayout.cursor(0).x + 1);
 }
+
+TEST_CASE("Inline anchors validate targets, preserve logical ranges and activate actual visual regions") {
+  using core::RichText;
+  using core::InlineTag;
+  auto anchor = [](std::string href, RichText content) {
+    return RichText::mark(InlineTag::A, std::move(content), {{"href", std::move(href)}});
+  };
+  for (auto good : {"https://example.com/lesson", "HTTP://example.com", "mailto:a@example.com",
+    "/lesson/2", "lesson/2#review", "#review"}) CHECK(core::safeInlineHref(good));
+  for (auto bad : {"javascript:alert(1)", "data:text/html,x", "file:///tmp/x", "//example.com",
+    " https://example.com", "https://", "https://user@example.com", "https:example.com",
+    "ja\tvascript:alert(1)", "https://example.com/\\x", ""}) CHECK_FALSE(core::safeInlineHref(bad));
+  CHECK_THROWS_AS(anchor("javascript:alert(1)", RichText::text("unsafe")), std::invalid_argument);
+  CHECK_THROWS_AS(anchor("/x", anchor("/y", RichText::text("nested"))), std::invalid_argument);
+  CHECK_THROWS_AS(anchor("/x", RichText::text(" ")), std::invalid_argument);
+  auto ruby = RichText::mark(InlineTag::Ruby, RichText::join("漢",RichText::mark(InlineTag::Rt, RichText::text("かん"))));
+  auto linkedRuby = anchor("#kan",ruby);
+  REQUIRE(linkedRuby.links().size() == 1);
+  CHECK(linkedRuby.links().front().end == 3);
+  auto rubyLayout = text::TextLayoutEngine{}.layout(linkedRuby,{},100);
+  auto rubyRect = rubyLayout.selection(0,3);
+  REQUIRE_FALSE(rubyRect.empty());
+  CHECK(rubyRect.front().height > 10);
+  CHECK_THROWS_AS(RichText::mark(InlineTag::Ruby,RichText::join(anchor("#kan",RichText::text("漢")),
+    RichText::mark(InlineTag::Rt,RichText::text("かん")))),std::invalid_argument);
+  auto rich = RichText::join("Plain ", anchor("/long",RichText::text("a wrapped link that reaches multiple lines")),
+    " other ", RichText::mark(InlineTag::Bdi,anchor("#rtl",RichText::text("שלום")),{{"dir","rtl"}}));
+  auto links = rich.links();
+  REQUIRE(links.size() == 2);
+  CHECK(links[0].start == 6);
+  CHECK(links[1].href == "#rtl");
+  CHECK(links[1].end - links[1].start == 8);
+
+  ui::Context c;
+  auto& stack = c.createElement<ui::Panel>();
+  auto& before = stack.createElement<ui::Button>("before");
+  auto& paragraph = stack.createElement<ui::P>();
+  paragraph.setCss("padding:0px; border-width:0px; width:100px; font-size:16px;");
+  paragraph.setRichText(rich);
+  auto& after = stack.createElement<ui::Button>("after");
+  std::vector<std::string> activated;
+  auto subscription = paragraph.events.subscribe<ui::LinkActivated>([&](const ui::LinkActivated& event) {
+    activated.push_back(event.href);
+  });
+  c.resize({180,300}); c.layout();
+  REQUIRE(paragraph.focusable());
+  REQUIRE(before.requestFocus());
+  REQUIRE(c.focusManager().focusNext());
+  CHECK(paragraph.isFocused());
+  auto enter = [&] {
+    CHECK(c.dispatchEvent(ui::Input{ui::Action::KeyDown,{},13}));
+    CHECK(c.dispatchEvent(ui::Input{ui::Action::KeyDown,{},13,true}));
+    CHECK(c.dispatchEvent(ui::Input{ui::Action::KeyUp,{},13}));
+  };
+  enter();
+  REQUIRE(c.focusManager().focusNext()); enter();
+  CHECK(activated == std::vector<std::string>{"/long","#rtl"});
+  REQUIRE(c.focusManager().focusNext());
+  CHECK(after.isFocused());
+  REQUIRE(c.focusManager().focusPrevious()); enter();
+  CHECK(activated.back() == "#rtl");
+  REQUIRE(c.focusManager().focusPrevious()); enter();
+  CHECK(activated.back() == "/long");
+
+  auto bounds = paragraph.bounds();
+  auto layout = text::TextLayoutEngine{}.layout(rich,paragraph.style().font,bounds.width).aligned(bounds.width);
+  auto fragments = layout.selection(links[0].start,links[0].end);
+  REQUIRE(fragments.size() >= 2);
+  auto point = [&](core::Rect<float> rect) {
+    return ui::Vec2{bounds.x+rect.x+rect.width/2,bounds.y+(bounds.height-layout.size.height)/2+rect.y+rect.height/2};
+  };
+  auto click = [&](ui::Vec2 p) {
+    c.dispatchEvent(ui::Input{ui::Action::Down,p});
+    c.dispatchEvent(ui::Input{ui::Action::Up,p});
+  };
+  auto n = activated.size();
+  click(point(layout.selection(0,5).front()));
+  CHECK(activated.size() == n);
+  click(point(fragments.back()));
+  REQUIRE(activated.size() == n + 1);
+  CHECK(activated.back() == "/long");
+  auto rtl = layout.selection(links[1].start,links[1].end);
+  std::erase_if(rtl, [](auto rect){ return rect.empty(); });
+  REQUIRE_FALSE(rtl.empty());
+  auto rtlPoint = point(rtl.front());
+  CAPTURE(bounds.x,bounds.y,bounds.width,bounds.height,layout.size.width,layout.size.height,rtl.front().x,rtl.front().y,rtl.front().width,rtl.front().height,rtlPoint.x,rtlPoint.y);
+  click(rtlPoint);
+  CHECK(activated.back() == "#rtl");
+  paragraph.setText("Plain replacement");
+  CHECK_FALSE(paragraph.focusable());
+  CHECK_FALSE(paragraph.isFocused());
+}

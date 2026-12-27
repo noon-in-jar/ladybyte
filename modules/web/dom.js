@@ -11,7 +11,7 @@ function bridge(root, status, bundle) {
   const originalDirection = directionRoot.getAttribute("dir");
   const styles = new Map();
   const richPending = new Map(), richMounted = new WeakSet();
-  const inlineTags = new Set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr ruby rt rp".split(" "));
+  const inlineTags = new Set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr ruby rt rp a".split(" "));
   const inlineOwners = new Set(["Label","H1","H2","H3","H4","H5","H6","P","Pre","Blockquote"]);
   function richStack(el) {
     const stack = richPending.get(el);
@@ -39,9 +39,27 @@ function bridge(root, status, bundle) {
     }
     if (openingRp || !annotated) throw Error("Ruby requires an Rt annotation");
   }
+  function safeInlineHref(href) {
+    if (!href || href.startsWith("//")) return false;
+    for (const char of href) {
+      const c = char.codePointAt(0);
+      if (c <= 0x20 || c === 0x7f || c === 0x5c) return false;
+    }
+    const colon = href.indexOf(":");
+    const boundary = href.search(/[/?#]/);
+    if (colon < 0 || (boundary >= 0 && colon > boundary)) return true;
+    const scheme = href.slice(0,colon).toLowerCase();
+    const rest = href.slice(colon+1);
+    if (scheme === "mailto") return !!rest && !rest.startsWith("//");
+    if (scheme !== "http" && scheme !== "https") return false;
+    if (!rest.startsWith("//")) return false;
+    const authority = rest.slice(2).split(/[/?#]/,1)[0];
+    return !!authority && !authority.includes("@");
+  }
   function richAttribute(node, name, value) {
     const tag = node.localName;
-    const valid = (tag === "abbr" && name === "title") ||
+    const valid = (tag === "a" && name === "href" && safeInlineHref(value)) ||
+      (tag === "abbr" && name === "title") ||
       (tag === "data" && name === "value") ||
       (["time","ins","del"].includes(tag) && name === "datetime") ||
       (["q","ins","del"].includes(tag) && name === "cite") ||
@@ -600,8 +618,9 @@ function bridge(root, status, bundle) {
         const parent = stack.at(-1).localName;
         const inRuby = stack.some(n => n.localName === "ruby");
         if ((["rt","rp"].includes(text) && parent !== "ruby") ||
-            (inRuby && ["ruby","br","wbr"].includes(text)))
+            (inRuby && ["ruby","br","wbr","a"].includes(text)))
           throw Error("Invalid ruby nesting");
+        if (text === "a" && stack.some(node => node.localName === "a")) throw Error("Nested anchor");
         const node = document.createElement(text);
         stack.at(-1).append(node);
         stack.push(node);
@@ -627,13 +646,33 @@ function bridge(root, status, bundle) {
         if (stack.length < 2) throw Error("Invalid inline close");
         if (stack.at(-1).localName === "bdo" && !stack.at(-1).hasAttribute("dir")) throw Error("Bdo requires dir");
         if (stack.at(-1).localName === "ruby") validateRuby(stack.at(-1));
+        const node = stack.at(-1);
+        if (node.localName === "a" && (!node.hasAttribute("href") || !node.textContent.trim()))
+          throw Error("Inline anchor requires href and visible text");
         stack.pop();
         break;
       }
       case "richCommit": {
         const stack = richStack(el);
         if (stack.length !== 1) throw Error("Incomplete inline text");
+        const previous = [...el.querySelectorAll("a[href]")];
+        const focusedIndex = previous.indexOf(document.activeElement);
+        const focusedHref = focusedIndex >= 0 ? previous[focusedIndex].getAttribute("href") : null;
+        const links = [...stack[0].querySelectorAll("a[href]")];
+        for (let index = 0; index < links.length; ++index) {
+          const anchor = links[index];
+          anchor.onclick = event => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (el.contains(anchor)) notify(id, 10, index);
+          };
+          // Do not bypass the host callback with browser context-menu or
+          // secondary-button navigation.
+          anchor.onauxclick = anchor.oncontextmenu = anchor.ondragstart = event => event.preventDefault();
+        }
         el.replaceChildren(stack[0]);
+        if (focusedIndex >= 0 && links[focusedIndex]?.getAttribute("href") === focusedHref
+          && interactive(id)) links[focusedIndex].focus({preventScroll:true});
         richPending.delete(el);
         richMounted.add(el);
         updateAutoText(el);

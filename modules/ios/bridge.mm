@@ -4,7 +4,7 @@
 #import "uikit_dropdown.h"
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
-#include "../ui/portable/apple_rich_text.h"
+#include "../ui/portable/apple_inline_links.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
 
@@ -20,30 +20,30 @@
   CGFloat _lastRubyWidth;
 }
 - (CGSize)sizeThatFits:(CGSize)size {
-  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedText))
+  if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedText))
     return [super sizeThatFits:size];
   return ladybyte::ui::portable_detail::rubyTextSize(self.attributedText, size.width);
 }
 - (CGSize)intrinsicContentSize {
-  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedText))
+  if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedText))
     return [super intrinsicContentSize];
   const auto width = self.preferredMaxLayoutWidth > 0 ? self.preferredMaxLayoutWidth : self.bounds.size.width;
   return ladybyte::ui::portable_detail::rubyTextSize(self.attributedText, width);
 }
 - (void)layoutSubviews {
   [super layoutSubviews];
-  if (ladybyte::ui::portable_detail::hasRuby(self.attributedText) &&
+  if (ladybyte::ui::portable_detail::needsRichCoreText(self.attributedText) &&
       self.preferredMaxLayoutWidth <= 0 && _lastRubyWidth != self.bounds.size.width) {
     _lastRubyWidth = self.bounds.size.width;
     [self invalidateIntrinsicContentSize];
   }
 }
 - (void)drawTextInRect:(CGRect)rect {
-  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedText)) {
+  if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedText)) {
     [super drawTextInRect:rect];
     return;
   }
-  ladybyte::ui::portable_detail::drawRubyText(self.attributedText, UIGraphicsGetCurrentContext(), rect, true);
+  ladybyte::ui::portable_detail::drawRubyText(self.attributedText, UIGraphicsGetCurrentContext(), self.bounds, true);
 }
 @end
 
@@ -187,6 +187,8 @@ namespace ladybyte::ui::portable_detail {
         const bool active = enabled(*v);
         v->container.userInteractionEnabled = active && !isRuleType(v->type) && v->type != Type::ProgressBar;
         if (v->control) v->control.enabled = active;
+        if ((v->type == Type::Label || isTextBlock(v->type)))
+          [(LBLinkLabel*)v->content setLinksEnabled:active && visible(*v)];
         if (v->editor) [v->editor setEnabled:active && visible(*v)];
         if (v->numeric) [v->numeric setEnabled:active && visible(*v)];
         if (v->dropdown) [v->dropdown setEnabled:active && visible(*v)];
@@ -494,7 +496,9 @@ namespace ladybyte::ui::portable_detail {
       if (type == Type::Toolbar) stack.backgroundColor = UIColor.secondarySystemBackgroundColor;
       v->content = stack;
     } else if ((type == Type::Label || isTextBlock(type))) {
-      UILabel* label = [[LBRubyLabel alloc] init];
+      LBLinkLabel* label = [[LBLinkLabel alloc] init];
+      label.linksEnabled = YES;
+      label.linkAction = ^(NSInteger index){ handleEvent(id,10,index); };
       label.numberOfLines = 0;
       label.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
       if (isHeading(type)) {

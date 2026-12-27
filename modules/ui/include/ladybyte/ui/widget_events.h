@@ -8,6 +8,13 @@ namespace ladybyte::ui {
   /// Synchronous button activation.
   struct Clicked final : core::Event {};
 
+  /// Explicit inline link activation. The host decides whether/how to navigate.
+  struct LinkActivated final : core::Event {
+      LinkActivated(std::string href, std::size_t index) : href(std::move(href)), index(index) {}
+      std::string href;
+      std::size_t index; // Zero-based anchor index in document order.
+  };
+
   /// User activation changed a toggle. Programmatic setters are silent.
   struct CheckedChanged final : core::Event {
       explicit CheckedChanged(bool checked) : checked(checked) {}

@@ -1,5 +1,5 @@
 #include "../ui/portable/bridge.h"
-#include "../ui/portable/apple_rich_text.h"
+#include "../ui/portable/apple_inline_links.h"
 
 #include <ladybyte/ui/declarative.h>
 
@@ -112,12 +112,12 @@ using namespace ladybyte::ui;
 
 @implementation LBRubyTextField
 - (NSSize)intrinsicContentSize {
-  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedStringValue))
+  if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedStringValue))
     return [super intrinsicContentSize];
   return ladybyte::ui::portable_detail::rubyTextSize(self.attributedStringValue, self.preferredMaxLayoutWidth);
 }
 - (void)drawRect:(NSRect)dirtyRect {
-  if (!ladybyte::ui::portable_detail::hasRuby(self.attributedStringValue)) {
+  if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedStringValue)) {
     [super drawRect:dirtyRect];
     return;
   }
@@ -275,6 +275,8 @@ namespace ladybyte::ui::portable_detail {
 
     void projectEnabled() {
       for (auto& [id, v] : views) {
+        if ((v->type == Type::Label || isTextBlock(v->type)))
+          [(LBLinkTextField*)v->content setLinksEnabled:effective(*v)];
         if (v->editor) {
           [v->editor setEnabled:effective(*v)];
         } else if (v->dropdown) {
@@ -898,18 +900,16 @@ namespace ladybyte::ui::portable_detail {
       v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
       v->content = [[LBMacFlippedView alloc] init];
     } else if ((type == Type::Label || isTextBlock(type))) {
-      v->caption = [[LBRubyTextField alloc] initWithFrame:NSZeroRect];
-      v->caption.editable = NO;
-      v->caption.selectable = NO;
-      v->caption.bezeled = NO;
-      v->caption.bordered = NO;
-      v->caption.drawsBackground = NO;
-      v->caption.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
-      v->caption.textColor = NSColor.labelColor;
-      v->caption.lineBreakMode = NSLineBreakByWordWrapping;
-      v->caption.maximumNumberOfLines = 0;
-      v->caption.cell.wraps = YES;
-      v->caption.cell.usesSingleLineMode = NO;
+      LBLinkTextField* label = [[LBLinkTextField alloc] initWithFrame:NSZeroRect];
+      label.editable = NO; label.selectable = NO; label.bezeled = NO;
+      label.bordered = NO; label.textColor = NSColor.labelColor;
+      label.lineBreakMode = NSLineBreakByWordWrapping;
+      label.drawsBackground = NO; label.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
+      label.cell.wraps = YES; label.cell.usesSingleLineMode = NO;
+      label.maximumNumberOfLines = 0;
+      label.linksEnabled = YES;
+      label.linkAction = ^(NSInteger index){ handleEvent(id,10,index); };
+      v->caption = label;
       if (isHeading(type))
         v->caption.font = [NSFont boldSystemFontOfSize:v->caption.font.pointSize * headingScale(type)];
       if (type == Type::Pre)

@@ -236,8 +236,9 @@ auto description() {
 | Bdi, Bdo | Unicode isolation or explicit direction override |
 | Br, Wbr | Forced break or optional break |
 | Ruby, Rt, Rp | Pronunciation annotations above paired text, with optional fallback delimiters |
+| A | Underlined interactive hyperlink, real anchor on Web |
 
-Supported inline attributes: Abbr `title`, Data `value`, Time/Ins/Del
+Supported inline attributes: A `href` (required), Abbr `title`, Data `value`, Time/Ins/Del
 `datetime`, Q/Ins/Del `cite`, Bdi/Bdo `dir` (Bdo requires `ltr` or
 `rtl`; Bdi also accepts `auto`). Metadata is stored in the shared tree
 and projected to real DOM attributes; native tooltips and semantic
@@ -290,10 +291,47 @@ drawing, not independent child labels. Core Text annotations have uniform
 reading attributes (the first Rt run supplies font/color); native Apple
 runtime validation still requires Xcode/device or simulator.
 
-Limits: inline CSS cascade on native, interactive links (A), general
+Limits: inline CSS cascade on native, general
 inline layout of independently mounted widgets, text selection and
 accessibility parity remain separate work. The standalone Span container
 retains its former horizontal panel API.
+
+### Inline hyperlinks
+
+`A` is a genuine inline link, not a separate Label or button in paragraph
+layout. It requires a nonempty safe `href` and visible text; nested anchors
+are rejected. A link may wrap a complete Ruby group; links inside a Ruby base or reading are not supported. Configure the owning text block's `onLinkActivated` handler
+to let your application choose how to navigate:
+
+```cpp
+return <P onLinkActivated={[&](const ladybyte::ui::LinkActivated& event) {
+  openLesson(event.href); // your own host/router callback
+}}>
+  Study <A href="/lesson/1"><Strong>Lesson 1</Strong></A>
+  or <A href="#review">review</A>.
+</P>;
+```
+
+Imperative C++ builds the same owned tree with
+`RichText::mark(InlineTag::A, RichText::text("Lesson"), {{"href","/lesson/1"}})`.
+Subscribe to `paragraph.events.subscribe<ladybyte::ui::LinkActivated>(...)`
+and retain the returned connection. `LinkActivated.href` is the supplied
+target and `index` is its zero-based document-order position. Programmatic
+text updates do not activate links.
+
+The renderer never launches a browser, external application, or navigation
+on its own. HTTP(S) URLs without credentials, mailto targets, fragments and
+relative paths are accepted; unsafe schemes, bare protocol-relative
+URLs, ASCII whitespace, controls, backslashes and empty targets are rejected
+at runtime before presentation. An application must still validate targets
+appropriate to its own routing/network policy. The Web projection uses
+real native anchors and intercepts click/default navigation to publish
+the same activation event. SDL uses retained shaped-text selection regions
+for wrapped/bidirectional pointer hit testing and individual Tab/Shift-Tab
+focus positions; Enter or Space activates the focused link. AppKit/UIKit
+project native focusable link controls over attributed runs. Their actual
+Apple SDK build and runtime keyboard/accessibility behavior are pending
+verification.
 
 ## Parity roadmap
 
@@ -306,7 +344,7 @@ implemented. Existing controls can be reused rather than duplicated.
 | --- | --- |
 | Document | Window/Body implemented; remaining metadata extensions (initial Head, Title, Meta, Link, Style and Base are implemented) |
 | Sections | h1–h6 text widgets and contextual rich text implemented; full native accessibility remains |
-| Text | p, blockquote, pre and contextual inline formatting implemented; remaining interactive a, native inline CSS cascade/accessibility and mixed-widget flow |
+| Text | p, blockquote, pre and contextual inline formatting implemented; remaining native inline CSS cascade/accessibility and mixed-widget flow |
 | Forms | form, fieldset, legend, label, input (all supported standard types), select, option, optgroup, datalist, textarea, button, output, meter, progress, selectedcontent (experimental capability tracked separately) |
 | Lists | ul, ol, li, menu, dl, dt, dd; reusable virtualized native rows |
 | Tables | table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td |

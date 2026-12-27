@@ -449,6 +449,28 @@ namespace {
   }
 
 
+  void inlineLinks() {
+    Context context;
+    InlineLinkForm form;
+    declarative::mount<InlineLinkForm>(context, form);
+    const auto id = named("links");
+    CHECK(views.at(id).rich->links().size() == 2);
+    portable_detail::handleEvent(id,10,0);
+    CHECK(form.chosen.get() == "/lesson");
+    form.target.set("/next"); context.update();
+    CHECK(named("links") == id);
+    portable_detail::handleEvent(id,10,0);
+    CHECK(form.chosen.get() == "/next");
+    portable_detail::handleEvent(id,10,1);
+    CHECK(form.chosen.get() == "#review");
+    portable_detail::handleEvent(id,10,99);
+    portable_detail::handleEvent(id,10,0.5);
+    CHECK(form.chosen.get() == "#review");
+    views.at(id).enabled = false;
+    portable_detail::handleEvent(id,10,0);
+    CHECK(form.chosen.get() == "#review");
+  }
+
   void scopedInlineStyle() {
     {
       Context context;
@@ -1573,6 +1595,7 @@ int main() try {
   scopedInlineStyle();
   richInline();
   rubyInline();
+  inlineLinks();
   documentMetadata();
   declarativeRoot();
   imperativeToggles();

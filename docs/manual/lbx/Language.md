@@ -252,3 +252,5 @@ See [external styles](../ui/ExternalStyles.md) for file-level and block-local `@
 ### Contextual rich inline text
 
 The Ladybyte profile supports nested phrasing elements in Label, H1–H6, P, Pre and Blockquote, e.g. `<P>Hello <Strong>world</Strong>!</P>`. These lower to one shared RichText description, not child widgets. See [rich inline text](../ui/SemanticElements.md#rich-inline-text) for the full initial tag and attribute list and limitations. The Core profile does not reinterpret these names.
+
+The Ladybyte profile also supports contextual `<A href="...">...</A>` inline anchors. Each link activation publishes `ui::LinkActivated` to an owning text block's `onLinkActivated` handler; the host controls navigation. Unsafe URL schemes and nested anchors are not allowed.

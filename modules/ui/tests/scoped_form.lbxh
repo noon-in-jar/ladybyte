@@ -67,3 +67,14 @@ struct RubyForm {
 #endif
   }
 };
+
+struct InlineLinkForm {
+  ladybyte::ui::declarative::State<std::string> target{"/lesson"};
+  ladybyte::ui::declarative::State<std::string> chosen{""};
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Panel><P id="links" onLinkActivated={[this](const ladybyte::ui::LinkActivated& e){ chosen.set(e.href); }}>
+      Open <A href={target.get()}><Strong>Lesson</Strong></A> or <A href="#review">review</A>.
+    </P><Label id="chosen">{chosen.get()}</Label></Panel>;
+  }
+};

@@ -23,7 +23,7 @@ namespace ladybyte::ui::declarative {
         ui::RangeControl* rangeControl{};
         ui::Toggle* toggle{};
         ui::ComboBox* choice{};
-        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged;
+        core::EventConnection clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
         std::optional<bool> lastChecked;
@@ -90,6 +90,11 @@ namespace ladybyte::ui::declarative {
             rangeControl = dynamic_cast<ui::RangeControl*>(widget.get());
             toggle = dynamic_cast<ui::Toggle*>(widget.get());
             choice = dynamic_cast<ui::ComboBox*>(widget.get());
+            if (*spec.kind == Type::Label || isSemanticText(*spec.kind)) {
+              linkActivated = widget->events.subscribe<LinkActivated>([this](const LinkActivated& event) {
+                for (auto& callback : spec.linkActivations) callback(event);
+              });
+            }
             if (choice) {
               selectionChanged = choice->events.subscribe<SelectionChanged>([this](const SelectionChanged& e) {
                 for (auto& callback : spec.selectionChanges) callback(e);

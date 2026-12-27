@@ -15,6 +15,7 @@ using LBRichColor = NSColor;
 #endif
 
 namespace ladybyte::ui::portable_detail {
+  inline NSString* const LBInlineLinkIndex = @"LadybyteInlineLinkIndex";
   inline NSAttributedString* attributedRichRuns(const std::vector<core::RichText::Run>& runs,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
     NSMutableAttributedString* result = [[NSMutableAttributedString alloc] init];
@@ -79,6 +80,7 @@ namespace ladybyte::ui::portable_detail {
       attrs[NSForegroundColorAttributeName] = run.style.highlight ? NSColor.blackColor : color;
 #endif
       if (paragraph) attrs[NSParagraphStyleAttributeName] = paragraph;
+      if (run.style.link) attrs[LBInlineLinkIndex] = @(run.style.link - 1);
       if (run.style.underline) attrs[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
       if (run.style.strike) attrs[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleSingle);
 #if defined(LB_UI_IOS)
@@ -109,6 +111,16 @@ namespace ladybyte::ui::portable_detail {
     }
     return false;
   }
+
+  inline bool hasInlineLink(NSAttributedString* text) {
+    for (NSUInteger i = 0; i < text.length;) {
+      NSRange range;
+      if ([text attribute:LBInlineLinkIndex atIndex:i effectiveRange:&range]) return true;
+      i = NSMaxRange(range);
+    }
+    return false;
+  }
+  inline bool needsRichCoreText(NSAttributedString* text) { return hasRuby(text) || hasInlineLink(text); }
 
   inline CGSize rubyTextSize(NSAttributedString* text, CGFloat width) {
     if (!text.length) return CGSizeZero;

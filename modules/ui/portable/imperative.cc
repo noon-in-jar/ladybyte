@@ -681,6 +681,15 @@ namespace ladybyte::ui {
       else if (event == 4 || event == 5) portable_detail_dispatch_text(*it->second, event);
       else if (event == 6) portable_detail_dispatch_selection(*it->second, value);
       else if (event >= 7 && event <= 9) portable_detail_dispatch_spin(*it->second, event, value);
+      else if (event == 10 && std::isfinite(value) && value >= 0
+        && value < double(std::numeric_limits<int>::max()) && std::trunc(value) == value
+        && interactive(id)) {
+        auto& rich = it->second->richText();
+        if (!rich) return;
+        auto links = rich->links();
+        auto index = static_cast<std::size_t>(value);
+        if (index < links.size()) it->second->events.publish(LinkActivated(links[index].href, index));
+      }
       else if (event == 0) {
         if (auto* button = dynamic_cast<Button*>(it->second)) button->clicked.publish(Clicked{});
         else portable_detail_dispatch_toggle(*it->second);

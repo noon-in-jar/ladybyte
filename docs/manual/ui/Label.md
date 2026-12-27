@@ -37,7 +37,7 @@ AppKit implements a native wrapping NSTextField label with shared reactive text,
 ## Rich inline text
 
 Label and the semantic text blocks accept nested formatting in LBX or an
-owned C++ RichText via setRichText. See [rich inline text](SemanticElements.md#rich-inline-text) for supported tags, attributes, and platform constraints.
+owned C++ RichText via setRichText. Inline hyperlinks publish typed `LinkActivated` events and can be handled using `onLinkActivated`. See [rich inline text](SemanticElements.md#rich-inline-text) for supported tags, attributes, and platform constraints.
 
 ## Automatic writing direction
 

@@ -423,13 +423,16 @@ namespace ladybyte::ui {
   }
 
   bool FocusManager::traverse(bool reverse) {
+    if (current_ && current_->moveInlineLink(reverse)) return true;
     auto* scope = boundary();
     auto list = candidates(scope);
     if (list.empty()) {
       return false;
     }
     if (auto* target = neighbor(reverse ? FocusDirection::Previous : FocusDirection::Next, list)) {
-      return target != current_ && requestFocus(*target, FocusReason::Keyboard);
+      const bool changed = target != current_ && requestFocus(*target, FocusReason::Keyboard);
+      if (changed) target->selectInlineLink(reverse);
+      return changed;
     }
     if (reverse) {
       std::ranges::reverse(list);
@@ -443,7 +446,9 @@ namespace ladybyte::ui {
       }
       it = list.begin();
     }
-    return requestFocus(**it, FocusReason::Keyboard);
+    const bool changed = requestFocus(**it, FocusReason::Keyboard);
+    if (changed) (*it)->selectInlineLink(reverse);
+    return changed;
   }
 
   bool FocusManager::move(FocusDirection direction) {

@@ -125,6 +125,7 @@ namespace ladybyte::ui {
       void setText(std::string) override;
       void setRichText(core::RichText);
       const auto& richText() const { return richText_; }
+      bool hasInlineLinks() const { return richText_ && richText_->hasLinks(); }
 
       void setFont(text::FontDescriptor);
       virtual ~Element() = default;
@@ -226,6 +227,13 @@ namespace ladybyte::ui {
       std::optional<int> tabIndex_;
       bool autoFocus_{}, pendingAuto_{};
       bool deliver(const Input&);
+      bool handleInlineLink(const Input&);
+      std::optional<std::size_t> inlineLinkAt(Vec2) const;
+      bool moveInlineLink(bool reverse);
+      void selectInlineLink(bool last);
+      std::size_t focusedLink_{};
+      std::optional<std::size_t> pressedLink_;
+      bool linkKeyDown_{};
       std::unique_ptr<std::array<std::string, 6>> neighbors_;
       std::shared_ptr<const detail::InlineCss> inlineCss_;
       void applyInlineCss(Style&) const;

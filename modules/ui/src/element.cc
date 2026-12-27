@@ -233,9 +233,9 @@ namespace ladybyte::ui {
   }  // namespace
 
   bool Element::focusable() const {
-    return focusable_.value_or(!isPanelType(type_)
+    return focusable_.value_or(hasInlineLinks() || (!isPanelType(type_)
       && type_ != Type::Label && type_ != Type::ProgressBar && !isRuleType(type_) && !isTextBlock(type_)
-      && interactive());
+      && interactive()));
   }
 
   void Element::setFocusable(std::optional<bool> value) {
@@ -478,7 +478,7 @@ namespace ladybyte::ui {
   void Element::arrange(Rect r) {
     bounds_ = r;
     auto view = content();
-    if ((type_ == Type::Label || type_ == Type::Element || isPanelType(type_)) && !text_.empty())
+    if ((type_ == Type::Label || type_ == Type::Element || isPanelType(type_) || isSemanticText(type_)) && !text_.empty())
       layout_ = layout_.aligned(view.width);
     limit_ = {scrollsHorizontally() ? inner(extent_.width, view.width) : 0.f,
       scrollsVertically() ? inner(extent_.height, view.height) : 0.f};
@@ -549,7 +549,23 @@ namespace ladybyte::ui {
         : inner(r.height, layout_.size.height) / 2;
       canvas.save();
       canvas.clipRect(r);
-      canvas.drawText(layout_, {r.x + dx - scroll_.x, r.y + dy - scroll_.y}, s.foreground);
+      const Vec2 origin{r.x + dx - scroll_.x, r.y + dy - scroll_.y};
+      if (hasInlineLinks() && focusVisible()) {
+        auto links = richText_->links();
+        if (focusedLink_ < links.size()) {
+          const auto& link = links[focusedLink_];
+          for (auto rect : layout_.selection(link.start, link.end)) {
+            // A focus ring surrounds each visual fragment of a wrapped link.
+            rect.x += origin.x; rect.y += origin.y;
+            constexpr float line = 1.f;
+            canvas.drawRect({rect.x, rect.y, rect.width, line}, {s.foreground});
+            canvas.drawRect({rect.x, rect.y + rect.height - line, rect.width, line}, {s.foreground});
+            canvas.drawRect({rect.x, rect.y, line, rect.height}, {s.foreground});
+            canvas.drawRect({rect.x + rect.width - line, rect.y, line, rect.height}, {s.foreground});
+          }
+        }
+      }
+      canvas.drawText(layout_, origin, s.foreground);
       canvas.restore();
     }
   }
@@ -620,27 +636,100 @@ namespace ladybyte::ui {
     if (e.action == Action::Wheel && scrolling_ && scrollTo(scroll_ + e.delta)) {
       return true;
     }
-    return onEvent(e);
+    return handleInlineLink(e) || onEvent(e);
   }
 
   Element* Element::hit(Vec2 p) {
     return visible_ && enabled_ && interactive() && bounds_.contains(p) ? this : nullptr;
   }
 
+  std::optional<std::size_t> Element::inlineLinkAt(Vec2 point) const {
+    if (!hasInlineLinks()) return {};
+    auto view = content();
+    if (!view.contains(point)) return {};
+    point.x -= view.x - scroll_.x;
+    point.y -= view.y + inner(view.height, layout_.size.height) / 2 - scroll_.y;
+    auto links = richText_->links();
+    for (std::size_t i = 0; i < links.size(); ++i)
+      for (auto rect : layout_.selection(links[i].start, links[i].end))
+        if (rect.contains(point)) return i;
+    return {};
+  }
+
+  void Element::selectInlineLink(bool last) {
+    if (!hasInlineLinks()) return;
+    auto links = richText_->links();
+    focusedLink_ = last ? links.size() - 1 : 0;
+    invalidatePaint();
+  }
+
+  bool Element::moveInlineLink(bool reverse) {
+    if (!hasInlineLinks()) return false;
+    auto count = richText_->links().size();
+    if ((reverse && focusedLink_ == 0) || (!reverse && focusedLink_ + 1 >= count)) return false;
+    if (reverse) --focusedLink_; else ++focusedLink_;
+    pressedLink_.reset(); linkKeyDown_ = false;
+    invalidatePaint();
+    return true;
+  }
+
+  bool Element::handleInlineLink(const Input& e) {
+    if (!hasInlineLinks()) return false;
+    if (e.action == Action::Focus) selectInlineLink(false);
+    if (e.action == Action::Blur || e.action == Action::Cancel) {
+      pressedLink_.reset(); linkKeyDown_ = false;
+    }
+    if (e.action == Action::Down) {
+      pressedLink_ = inlineLinkAt(e.position);
+      if (pressedLink_) { focusedLink_ = *pressedLink_; invalidatePaint(); return true; }
+    }
+    auto activate = [&](std::size_t index) {
+      auto links = richText_->links();
+      if (index >= links.size() || state().disabled || !visible_) return false;
+      events.publish(LinkActivated(links[index].href, index));
+      return true;
+    };
+    if (e.action == Action::Up) {
+      auto pressed = std::exchange(pressedLink_, std::nullopt);
+      if (pressed && pressed == inlineLinkAt(e.position)) return activate(*pressed);
+    }
+    if (isFocused() && (e.key == 13 || e.key == 32)
+      && !e.modifiers.alt && !e.modifiers.ctrl && !e.modifiers.meta) {
+      if (e.action == Action::KeyDown) {
+        if (!e.repeat) linkKeyDown_ = true;
+        return true;
+      }
+      if (e.action == Action::KeyUp && std::exchange(linkKeyDown_, false)) return activate(focusedLink_);
+    }
+    return false;
+  }
+
   void Element::setText(std::string s) {
+    const bool oldLinks = hasInlineLinks();
     richText_.reset();
+    pressedLink_.reset();
+    linkKeyDown_ = false;
+    focusedLink_ = 0;
     text_ = std::move(s);
     invalidateLayout();
+    if (oldLinks && context_) context_->focus_.refresh();
   }
 
   void Element::setRichText(core::RichText value) {
     if (type_ != Type::Label && !isSemanticText(type_))
       throw std::invalid_argument("Rich text requires a Label or semantic text block");
     if (value.nodes().empty()) { setText({}); return; }
+    if (richText_ && *richText_ == value) return;
     auto plain = value.plain();
+    auto oldLinks = richText_ ? richText_->links() : std::vector<core::RichText::Link>{};
+    auto links = value.links();
+    pressedLink_.reset(); linkKeyDown_ = false;
+    if (focusedLink_ >= oldLinks.size() || focusedLink_ >= links.size()
+      || oldLinks[focusedLink_].href != links[focusedLink_].href) focusedLink_ = 0;
     text_ = std::move(plain);
     richText_ = std::move(value);
     invalidateLayout();
+    if (context_) context_->focus_.refresh();
   }
 
   void Element::setFont(text::FontDescriptor f) {

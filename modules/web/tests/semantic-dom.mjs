@@ -317,6 +317,58 @@ try {
   invalid=false;
   try { adapter.apply(90,"richClose","",0); } catch { invalid=true; }
   expect(invalid && rich.innerHTML===oldRuby, "missing ruby base rejected atomically");
+  const activations = [];
+  adapter.attach({_lb_event:(...args)=>activations.push(args),_lb_flush:()=>{},_lb_viewport:()=>{}});
+  function anchors(href="/lesson") {
+    adapter.apply(90,"richBegin","",0);
+    adapter.apply(90,"richText","Read ",0);
+    adapter.apply(90,"richOpen","a",0);
+    adapter.apply(90,"richAttr","href\\n"+href,0);
+    adapter.apply(90,"richOpen","strong",0);
+    adapter.apply(90,"richText","lesson",0);
+    adapter.apply(90,"richClose","",0);
+    adapter.apply(90,"richClose","",0);
+    adapter.apply(90,"richOpen","a",0);
+    adapter.apply(90,"richAttr","href\\n#review",0);
+    adapter.apply(90,"richText","review",0);
+    adapter.apply(90,"richClose","",0);
+    adapter.apply(90,"richCommit","",0);
+  }
+  anchors();
+  let links = rich.querySelectorAll("a[href]");
+  expect(links.length===2 && links[0].querySelector("strong"),"actual nested HTML anchors");
+  let click = new MouseEvent("click",{bubbles:true,cancelable:true});
+  links[0].dispatchEvent(click);
+  expect(click.defaultPrevented && JSON.stringify(activations)==="[[90,10,0]]","explicit host-mediated link activation");
+  links[1].focus(); anchors();
+  links = rich.querySelectorAll("a[href]");
+  expect(document.activeElement===links[1],"retained inline focus across text updates");
+  links[1].click();
+  expect(activations.at(-1)[2]===1,"second link activation");
+  adapter.apply(90,"enabled","",0);
+  links[0].click();
+  expect(activations.length===2,"disabled link not activated");
+  adapter.apply(90,"enabled","",1);
+  let unsafe=false;
+  try { anchors("javascript:alert(1)"); } catch { unsafe=true; }
+  expect(unsafe && rich.querySelector("a").getAttribute("href")==="/lesson","unsafe href rejected atomically");
+  adapter.apply(90,"richBegin","",0);
+  adapter.apply(90,"richOpen","a",0);
+  adapter.apply(90,"richAttr","href\\n#kan",0);
+  adapter.apply(90,"richOpen","ruby",0);
+  adapter.apply(90,"richText","漢",0);
+  adapter.apply(90,"richOpen","rt",0);
+  adapter.apply(90,"richText","かん",0);
+  adapter.apply(90,"richClose","",0);adapter.apply(90,"richClose","",0);adapter.apply(90,"richClose","",0);
+  adapter.apply(90,"richCommit","",0);
+  expect(rich.querySelector("a ruby rt")?.textContent==="かん","link contains actual ruby");
+  rich.querySelector("a").click();
+  expect(activations.at(-1)[2]===0,"linked ruby activation");
+  adapter.apply(90,"richBegin","",0);
+  adapter.apply(90,"richOpen","ruby",0);
+  let innerLink=false;
+  try { adapter.apply(90,"richOpen","a",0); } catch { innerLink=true; }
+  expect(innerLink && rich.querySelector("a ruby"),"inner ruby links rejected atomically");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

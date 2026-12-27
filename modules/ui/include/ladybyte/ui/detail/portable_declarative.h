@@ -52,6 +52,7 @@ namespace ladybyte::ui {
         std::vector<std::function<void(const TextChanged&)>> textChanges;
         std::vector<std::function<void(const Submitted&)>> submissions;
         std::function<void(const Clicked&)> click;
+        std::vector<std::function<void(const LinkActivated&)>> linkActivations;
         std::function<void(const ValueChanged&)> change, input;
         std::vector<std::function<void(const ValueChanged&)>> spinChanges;
         std::vector<std::function<void(const CheckedChanged&)>> checkedChanges;
@@ -390,6 +391,13 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
+        Builder&& onLinkActivated(auto callback) &&
+          requires(K == Type::Label || isSemanticText(K))
+        {
+          linkActivations.emplace_back(std::move(callback));
+          return std::move(*this);
+        }
+
         Builder&& onChange(auto callback) &&
           requires(K == Type::Slider)
         {
@@ -423,6 +431,8 @@ namespace ladybyte::ui {
         Builder&& on(auto callback) && {
           if constexpr (std::same_as<Event, Clicked>) {
             return std::move(*this).onClick(std::move(callback));
+          } else if constexpr (std::same_as<Event, LinkActivated>) {
+            return std::move(*this).onLinkActivated(std::move(callback));
           } else if constexpr (std::same_as<Event, Submitted> && editor) {
             return std::move(*this).onSubmit(std::move(callback));
           } else {
