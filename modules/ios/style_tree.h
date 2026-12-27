@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/ui/document.h>
 
 #include <functional>
 #include <map>
@@ -43,6 +44,7 @@ namespace ladybyte::ui::ios_detail {
       bool boundary(int handle, bool);
       bool scoped(int handle, const std::string&);
       bool global(const std::string&);
+      void setDocumentStyles(const std::vector<document::StyleSheet>&);
       BasicCssStyle resolve(int handle) const;
       void warn(std::string);
     private:
@@ -69,7 +71,7 @@ namespace ladybyte::ui::ios_detail {
       Warning warning_;
       std::set<std::string> warnings_, loading_;
       std::map<std::string, std::shared_ptr<const Sheet>> cache_;
-      Sheets manifest_, globals_;
+      Sheets manifest_, globals_, documentStyles_;
       std::map<int, Node> nodes_;
   };
 }

@@ -1,12 +1,15 @@
 "use strict";
 
 let instance = 0;
+let documentHeadOwner = null;
 function bridge(root, status, bundle) {
   const prefix = "m" + (++instance) + "-";
   const elements = new Map([[0, root]]);
   const styles = new Map();
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption"];
   const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption"];
+  let pendingHead = null;
+  let headNodes = [], previousTitle;
   let scheduled = false;
   const scopedSheets = [];
   let wasm;
@@ -33,7 +36,9 @@ function bridge(root, status, bundle) {
       }).join("\n");
       style.textContent = scoped ?
         '@scope ([data-scope~="' + token + '"]) to (:scope [data-boundary]) {' + css + '}' : css;
-      document.head.append(style);
+      const firstHeadSheet = headNodes.find(node => node.tagName === "STYLE");
+      if (!scoped && firstHeadSheet) document.head.insertBefore(style, firstHeadSheet);
+      else document.head.append(style);
       styles.set(key, {token, style});
     }
     return styles.get(key).token;
@@ -213,12 +218,82 @@ function bridge(root, status, bundle) {
     }
   }
 
+  function clearHead() {
+    pendingHead = null;
+    if (documentHeadOwner !== prefix) return;
+    for (const node of headNodes) node.remove();
+    headNodes = [];
+    document.title = previousTitle;
+    documentHeadOwner = null;
+  }
+
+  function runtimeStyle(text) {
+    // The portable model forbids external resources and at-rules. Use
+    // browser CSS parsing; preserve the shared simple widget selectors.
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(text);
+    if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
+    return [...sheet.cssRules].map(rule => {
+      if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
+      const selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
+        const kind = names.findIndex(value => value.toLowerCase() === name.toLowerCase());
+        return kind < 0 ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i])';
+      });
+      return selector + " {" + rule.style.cssText + "}";
+    }).join("\n");
+  }
+
+  function commitHead() {
+    if (!pendingHead) throw Error("No pending document head");
+    if (documentHeadOwner && documentHeadOwner !== prefix)
+      throw Error("A different Ladybyte instance owns the document head");
+    const nodes = [];
+    let title;
+    for (const [op, text] of pendingHead) {
+      if (op === "headTitle") { title = text; continue; }
+      if (op === "headMeta") {
+        const split = text.indexOf("\n");
+        const meta = document.createElement("meta");
+        meta.name = text.slice(0, split);
+        meta.content = text.slice(split + 1);
+        nodes.push(meta);
+      } else if (op === "headIcon") {
+        if (!Object.hasOwn(bundle.images, text)) throw Error("Unknown document icon " + text);
+        const link = document.createElement("link");
+        link.rel = "icon";
+        link.href = bundle.images[text];
+        nodes.push(link);
+      } else {
+        const style = document.createElement("style");
+        if (op === "headLink") {
+          if (!Object.hasOwn(bundle.css, text)) throw Error("Unknown document stylesheet " + text);
+          style.textContent = bundle.css[text];
+          style.dataset.lbLink = text;
+        } else style.textContent = runtimeStyle(text);
+        nodes.push(style);
+      }
+    }
+    clearHead();
+    previousTitle = document.title;
+    documentHeadOwner = prefix;
+    headNodes = nodes;
+    for (const node of nodes) document.head.append(node);
+    if (title !== undefined) document.title = title;
+  }
+
   function apply(id, op, text, n) {
     const el = elements.get(id);
     switch (op) {
       case "create": return create(id, n);
       case "error": return error(status.role === "alert" ? status.textContent : text);
+      case "headBegin": pendingHead = []; break;
+      case "headTitle": case "headMeta": case "headIcon": case "headLink": case "headStyle":
+        if (!pendingHead) throw Error("No pending document head");
+        pendingHead.push([op, text]);
+        break;
+      case "headCommit": commitHead(); break;
       case "reset":
+        clearHead();
         for (const {style} of styles.values()) style.remove();
         styles.clear();
         status.role = "status";

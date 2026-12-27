@@ -26,6 +26,11 @@
     ladybyte::ui::ios_detail::bindHost(self.view, paths, globals);
     _ownsHost = true;
     _context = std::make_unique<ladybyte::ui::Context>();
+    __weak LBController* controller = self;
+    _context->onDocumentTitle = [controller](const std::optional<std::string>& title) {
+      LBController* target = controller;
+      target.title = title ? [NSString stringWithUTF8String:title->c_str()] : nil;
+    };
     [self syncViewport];
     LB_PROJECT::mountApplication(*_context);
     _context->update();

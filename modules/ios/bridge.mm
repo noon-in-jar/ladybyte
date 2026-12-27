@@ -586,6 +586,20 @@ namespace ladybyte::ui::portable_detail {
       return;
     }
     if (id == 0) {
+      static std::vector<document::StyleSheet> pendingHead;
+      if (op == "headBegin") { pendingHead.clear(); return; }
+      if (op == "headStyle" || op == "headLink") {
+        pendingHead.push_back({op == "headLink", data}); return;
+      }
+      if (op == "headTitle" || op == "headMeta" || op == "headIcon") return;
+      if (op == "headCommit") {
+        if (!styles) throw std::logic_error("Document stylesheet host not connected");
+        styles->setDocumentStyles(pendingHead);
+        pendingHead.clear();
+        refreshStyles();
+        return;
+      }
+
       if (op == "reset") { reset(); return; }
       if (op == "start") {
         if (!host) throw std::logic_error("UIKit scene is not connected");

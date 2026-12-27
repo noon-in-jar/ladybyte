@@ -4,7 +4,7 @@ Choose [Application](./application/Application.md) for a desktop UI or
 [ContextManager](./platform/ContextManager.md) for your own event loop.
 The [Cookbook](../cookbook/index.md) walks through complete tasks.
 See [overlays](./ui/Overlay.md) for portals, popups, dialogs and tooltips.
-See the [widget reference](./ui/Controls.md) for form controls and indicators, and [semantic elements](./ui/SemanticElements.md) for HTML/CSS parity.
+See the [widget reference](./ui/Controls.md) for form controls and indicators, and [semantic elements](./ui/SemanticElements.md) for HTML/CSS parity, and [document metadata](./ui/DocumentHead.md) for the nonvisual head.
 See [declarative UI](./ui/Declarative.md) for reactive components.
 See [UI navigation](./ui/Navigation.md) for scoped pages, history and focus.
 See [Ladybyte XML](./lbx/Language.md) for embedded markup and CMake integration.

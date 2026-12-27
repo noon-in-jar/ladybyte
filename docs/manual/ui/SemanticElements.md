@@ -8,6 +8,8 @@ and the [CSS reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Referen
 
 ## Document root
 
+See [Document metadata](DocumentHead.md) for Head, Title, Meta, Link, Style and Base.
+
 A native Context owns the logical document. Both `html` and `:root`
 match its actual root, with the usual type and pseudo-class specificity.
 A detached overlay is not a second document root. Existing `panel` and
@@ -128,7 +130,7 @@ implemented. Existing controls can be reused rather than duplicated.
 
 | Family | Scope / remaining work |
 | --- | --- |
-| Document | Explicit Html/Body model, metadata: head, base, link, meta, style, title |
+| Document | Explicit Html/Body model; remaining metadata extensions (initial Head, Title, Meta, Link, Style and Base are implemented) |
 | Sections | h1–h6, appropriate default presentation, semantic accessibility and content validation |
 | Text | p, blockquote, pre, hr, br, wbr, a, abbr, b, bdi, bdo, cite, code, data, dfn, em, i, kbd, mark, q, ruby, rp, rt, s, samp, small, strong, sub, sup, time, u, var, ins, del |
 | Forms | form, fieldset, legend, label, input (all supported standard types), select, option, optgroup, datalist, textarea, button, output, meter, progress, selectedcontent (experimental capability tracked separately) |

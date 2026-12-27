@@ -91,6 +91,7 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/context.h
     modules/ui/include/ladybyte/ui/panel.h
     modules/ui/include/ladybyte/ui/semantic.h
+    modules/ui/include/ladybyte/ui/document.h
     modules/ui/include/ladybyte/ui/label.h
     modules/ui/include/ladybyte/ui/button.h
     modules/ui/include/ladybyte/ui/viewport.h

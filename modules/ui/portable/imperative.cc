@@ -532,6 +532,13 @@ namespace ladybyte::ui {
       throw std::logic_error("Defer removal until input dispatch returns");
   }
 
+  void Context::setHead(document::Head head) {
+    checkMutation();
+    if (root_ || portable_detail::ownsDeclarativeRoot(this))
+      throw std::logic_error("Set document Head before mounting UI");
+    head_ = std::move(head);
+  }
+
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
     if (root && (root->parent_ || root->context_))
@@ -552,6 +559,7 @@ namespace ladybyte::ui {
       if (starting) {
         apply(0, "reset");
         apply(0, "start");
+        portable_detail::applyDocumentHead(this);
       }
       root->attach(this);
       root->placeBackend(nullptr, 0);
@@ -565,6 +573,24 @@ namespace ladybyte::ui {
   }
 
   namespace portable_detail {
+    void applyDocumentHead(Context* context) {
+      if (!context) return;
+      const auto& head = context->head_;
+      if (head.empty()) {
+        if (context->onDocumentTitle) context->onDocumentTitle(head.title());
+        return;
+      }
+      apply(0, "headBegin");
+      if (head.title()) apply(0, "headTitle", *head.title());
+      for (const auto& [name, content] : head.meta())
+        apply(0, "headMeta", name + "\n" + content);
+      if (head.icon()) apply(0, "headIcon", *head.icon());
+      for (const auto& sheet : head.styles())
+        apply(0, sheet.linked ? "headLink" : "headStyle", sheet.value);
+      apply(0, "headCommit");
+      if (context->onDocumentTitle) context->onDocumentTitle(head.title());
+    }
+
     bool hasImperativeRoot() { return activeContext != nullptr; }
     void clearImperativeRoot() {
       if (activeContext) activeContext->setRoot({});

@@ -618,3 +618,19 @@ TEST_CASE("Semantic containers preserve native ownership, selector identity and 
   auto& span = div.createElement<ui::Span>();
   CHECK(span.orientation() == ui::Orientation::Horizontal);
 }
+
+
+TEST_CASE("Document metadata is not a widget and has a separate stylesheet layer") {
+  using namespace ladybyte::ui::document;
+  ui::Context context;
+  std::optional<std::string> title;
+  context.onDocumentTitle = [&](const auto& value) { title = value; };
+  context.setStyleSheet("main {color:blue;}");
+  context.setHead(makeHead(Title("Native"), Meta("description", "Document metadata"),
+    Base("app://styles/"), Style("main {color:red;}")));
+  CHECK(title == "Native");
+  CHECK(context.head().resolve("theme.css") == "app://styles/theme.css");
+  auto& page = context.createElement<ui::Main>();
+  CHECK(page.style().foreground == graphics::Color{255,0,0});
+  CHECK_THROWS_AS(context.setHead(makeHead(Title("Late"))), std::logic_error);
+}

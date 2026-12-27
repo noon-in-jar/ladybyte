@@ -8,6 +8,7 @@
 #include "range_form.h"
 #include "selection_form.h"
 #include "semantic_form.h"
+#include "document_head.h"
 #include "../../../ios/picker_projection.h"
 #include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
@@ -39,6 +40,7 @@ namespace {
   std::map<int,View> views;
   int serial = 0;
   std::string error;
+  std::vector<std::pair<std::string,std::string>> documentOps;
 
   void assertView(bool result, const char* expression, int line) {
     if (!result) throw std::runtime_error(std::string(expression) + " at " + std::to_string(line));
@@ -84,7 +86,8 @@ namespace ladybyte::ui::portable_detail {
   void apply(int id, const char* name, const std::string& data, double number) {
     std::string_view op(name);
     if (!id) {
-      if (op == "reset") { views.clear(); error.clear(); }
+      if (op == "reset") { views.clear(); error.clear(); documentOps.clear(); }
+      else if (op.starts_with("head")) documentOps.emplace_back(op, data);
       else if (op == "error") { views.clear(); error = data; }
       return;
     }
@@ -184,6 +187,52 @@ namespace {
       CHECK(!views.contains(bid) && life.expired());
     }
     CHECK(views.empty());
+  }
+
+  void documentMetadata() {
+    using namespace ladybyte::ui::document;
+    const auto head = makeDocumentHead();
+    CHECK(head.title() == "Ladybyte Metadata");
+    CHECK(head.meta().size() == 1 && head.meta().front().first == "description");
+    CHECK(head.resolve("other.css") == "app://styles/other.css");
+    CHECK(head.icon() == "app://images/icon.png");
+    CHECK(head.styles().size() == 2 && head.styles()[0].linked);
+    CHECK(throws([] { makeHead(Title("a"), Title("b")); }));
+    CHECK(throws([] { makeHead(Link("stylesheet", "https://example.com/x.css")); }));
+    CHECK(throws([] { makeHead(Base("app://../")); }));
+    CHECK(throws([] { makeHead(Meta("viewport", "width=200")); }));
+    CHECK(throws([] { makeHead(Style("main {background-image:url(https://example.com/x);}")); }));
+    CHECK(throws([] { makeHead(Meta().charset("UTF-16")); }));
+    {
+      Context context;
+      std::optional<std::string> title;
+      context.onDocumentTitle = [&](const auto& value) { title = value; };
+      context.setHead(head);
+      context.createElement<Panel>();
+      CHECK(title == head.title());
+      CHECK(documentOps.front().first == "headBegin");
+      CHECK(documentOps.back().first == "headCommit");
+      CHECK(std::ranges::count_if(documentOps, [](const auto& op) { return op.first == "headLink"; }) == 1);
+      CHECK(throws([&] { context.setHead(makeHead(Title("late"))); }));
+      CHECK(views.size() == 1);
+      context.setRoot({});
+      CHECK(documentOps.empty());
+      declarative::setContent(context, declarative::Main());
+      CHECK(documentOps.back().first == "headCommit");
+      CHECK(throws([&] { context.setHead(makeHead(Title("late"))); }));
+    }
+    CHECK(views.empty() && documentOps.empty());
+    ios_detail::StyleTree styles([](const std::string&) { return "main {color:blue;}"; },
+      {}, {});
+    styles.add(1, Type::Main);
+    styles.setDocumentStyles(head.styles());
+    CHECK(styles.resolve(1).foreground == (Color{255,0,0}));
+    // Failed replacement does not erase the previous document layer.
+    CHECK(throws([&] { styles.setDocumentStyles({{false,"not { broken"}}); }));
+    CHECK(styles.resolve(1).foreground == (Color{255,0,0}));
+    styles.reset();
+    styles.add(2, Type::Main);
+    CHECK(!styles.resolve(2).foreground);
   }
 
   void semanticContainers() {
@@ -1150,6 +1199,7 @@ namespace {
 int main() try {
   imperative();
   semanticContainers();
+  documentMetadata();
   declarativeRoot();
   imperativeToggles();
   declarativeToggles();

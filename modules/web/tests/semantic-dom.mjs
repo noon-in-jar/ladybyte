@@ -19,7 +19,25 @@ try {
 <script>
   const expect = (ok, message) => {if (!ok) throw Error(message)};
   const root = document.getElementById("app");
-  const adapter = bridge(root, document.getElementById("status"), {global:[],css:{},scoped:{}});
+  const adapter = bridge(root, document.getElementById("status"), {global:[],
+    css:{"app://styles/theme.css":"main {color:blue}"}, scoped:{},
+    images:{"app://icon.png":"assets/icon.png"}});
+  const title = document.title;
+  adapter.apply(0,"headBegin","",0);
+  adapter.apply(0,"headTitle","Metadata test",0);
+  adapter.apply(0,"headMeta","description\\nNative and Web",0);
+  adapter.apply(0,"headLink","app://styles/theme.css",0);
+  adapter.apply(0,"headStyle","main {color:red}",0);
+  adapter.apply(0,"headIcon","app://icon.png",0);
+  adapter.apply(0,"headCommit","",0);
+  expect(document.title==="Metadata test" && document.head.querySelector('meta[name=description]').content==="Native and Web", "document metadata");
+  expect(document.head.querySelector('link[rel=icon]').getAttribute("href")==="assets/icon.png", "icon metadata");
+  adapter.apply(0,"headBegin","",0);
+  adapter.apply(0,"headTitle","Broken",0);
+  adapter.apply(0,"headLink","app://missing.css",0);
+  let rejected=false;
+  try { adapter.apply(0,"headCommit","",0); } catch (_) { rejected=true; }
+  expect(rejected && document.title==="Metadata test", "failed head must preserve previous metadata");
   const tags = ["div","span","address","article","aside","footer","header","hgroup","main","nav","section","search","figure","figcaption"];
   function make(id, kind, parent=0, index=0) {
     adapter.apply(id,"create","",kind);
@@ -30,6 +48,7 @@ try {
     expect(root.children[i].localName===tags[i], tags[i]);
   }
   const main = root.querySelector("main");
+  expect(getComputedStyle(main).color==="rgb(255, 0, 0)", "document style order");
   expect(main.getBoundingClientRect().height===0, "host sizing leaked to semantic main");
   const span = root.querySelector("[data-lb=Span]");
   expect(getComputedStyle(span).display==="inline-flex", "inline container");
@@ -45,6 +64,9 @@ try {
   adapter.apply(20,"remove","",0);
   for (let i=1;i<=tags.length;i++) adapter.apply(i,"remove","",0);
   expect(root.children.length===0 && document.documentElement.matches(":root"), "root ownership");
+  adapter.apply(0,"reset","",0);
+  expect(document.title===title && !document.head.querySelector("meta[name=description]")
+    && !document.head.querySelector("link[rel=icon]"), "metadata restoration");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

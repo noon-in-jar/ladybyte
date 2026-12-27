@@ -71,6 +71,8 @@ expression = "{" C++ "}"
 
 ## Factories and children
 
+[Document metadata](../ui/DocumentHead.md) provides nonvisual Head, Title, Meta, Link, Style and Base factories. They are configured through the Context, not inserted as widget children.
+
 See [form controls](../ui/Controls.md) for the eight additional controls,
 typed change events and numeric, selection and checked bindings.
 

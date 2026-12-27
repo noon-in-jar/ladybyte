@@ -6,6 +6,7 @@
 #include <ladybyte/ui/toggle_model.h>
 #include <ladybyte/ui/selection_model.h>
 #include <ladybyte/ui/viewport.h>
+#include <ladybyte/ui/document.h>
 
 #include <optional>
 
@@ -15,6 +16,7 @@ namespace ladybyte::ui {
   class Slider;
   class Panel;
   namespace portable_detail {
+    void applyDocumentHead(Context*);
     int mountDeclarativeWidget(Element&);
     void placeDeclarativeWidget(Element&, Panel*, std::size_t);
     void observeSlider(Slider&, std::function<void(int, const ValueChanged&)>);
@@ -267,6 +269,9 @@ namespace ladybyte::ui {
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
       void setRoot(std::unique_ptr<Element>);
+      void setHead(document::Head);
+      const document::Head& head() const { return head_; }
+      std::function<void(const std::optional<std::string>&)> onDocumentTitle;
       /// The portable adapters have one host viewport; all reads are reactive.
       ViewportMetrics viewportMetrics() const;
       Size viewport() const { return viewportMetrics().contentSize(); }
@@ -275,7 +280,9 @@ namespace ladybyte::ui {
       void update();
 
     private:
+      friend void portable_detail::applyDocumentHead(Context*);
       void checkMutation() const;
+      document::Head head_;
       std::unique_ptr<Element> root_;
   };
 }  // namespace ladybyte::ui

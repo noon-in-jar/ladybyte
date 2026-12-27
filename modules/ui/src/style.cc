@@ -301,6 +301,26 @@ namespace ladybyte::ui {
     layoutDirty_ = paintDirty_ = true;
   }
 
+  void Context::setHead(document::Head head) {
+    checkMutation();
+    if (root_ || driver_) throw std::logic_error("Set document Head before mounting UI");
+    decltype(documentStyles_) next;
+    for (const auto& source : head.styles()) {
+      if (source.linked) {
+        next.push_back(acquire(identity_ ? identity_(source.value) : source.value));
+      } else {
+        auto parsed = css::parse(source.value);
+        if (!parsed) throw std::invalid_argument(parsed.error().message);
+        next.push_back(std::make_shared<detail::Sheet>(StyleSource{
+          std::make_shared<css::Stylesheet>(std::move(*parsed))}));
+      }
+    }
+    if (onDocumentTitle) onDocumentTitle(head.title());
+    head_ = std::move(head);
+    documentStyles_ = std::move(next);
+    layoutDirty_ = paintDirty_ = true;
+  }
+
   void Context::setStyleLoader(StyleLoader loader, ImageResolver images, StyleIdentity identity) {
     identity_ = std::move(identity);
     ++revision_;
@@ -447,6 +467,7 @@ namespace ladybyte::ui {
       for (auto& sheet : attached_) {
         collect(sheet);
       }
+      for (auto& sheet : documentStyles_) collect(sheet);
       if (scope) {
         for (auto& sheet : scope->scoped_) {
           collect(sheet);
@@ -517,6 +538,7 @@ namespace ladybyte::ui {
     for (auto& sheet : attached_) {
       font(sheet);
     }
+    for (auto& sheet : documentStyles_) font(sheet);
     if (scope) {
       for (auto& sheet : scope->scoped_) {
         font(sheet);
@@ -542,7 +564,7 @@ namespace ladybyte::ui {
       }
       return false;
     };
-    if ((local_ && affects(local_)) || std::ranges::any_of(attached_, affects)) {
+    if ((local_ && affects(local_)) || std::ranges::any_of(attached_, affects) || std::ranges::any_of(documentStyles_, affects)) {
       return true;
     }
     for (; e; e = e->parent_) {

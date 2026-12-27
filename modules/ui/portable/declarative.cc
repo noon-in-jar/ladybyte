@@ -361,6 +361,7 @@ namespace ladybyte::ui::declarative {
       owner = context;
       apply(0, "reset");
       apply(0, "start");
+      portable_detail::applyDocumentHead(context);
       root = std::make_unique<Node>(std::move(value), nullptr);
       root->refresh(true);
       flush();
@@ -413,6 +414,7 @@ namespace ladybyte::ui::declarative {
 
 namespace ladybyte::ui::portable_detail {
   bool hasDeclarativeRoot() { return declarative::hasRoot(); }
+  bool ownsDeclarativeRoot(Context* context) { return declarative::hasRoot() && declarative::owner == context; }
   void clearDeclarativeContext(Context* context) noexcept { declarative::clearContext(context); }
   void updateContext(Context* context) { declarative::updateOwner(context); }
   void clear() { declarative::clearRoot(); }

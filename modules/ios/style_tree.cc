@@ -50,7 +50,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; }
+  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; documentStyles_.clear(); }
   void StyleTree::add(int handle, Type type) { nodes_.emplace(handle, Node{type}); }
   void StyleTree::remove(int handle) {
     nodes_.erase(handle);
@@ -148,6 +148,25 @@ namespace ladybyte::ui::ios_detail {
       return sheet;
     } catch (...) { loading_.erase(uri); throw; }
   }
+  void StyleTree::setDocumentStyles(const std::vector<document::StyleSheet>& sources) {
+    Sheets next;
+    for (const auto& source : sources) {
+      if (source.linked) {
+        next.emplace_back(source.value, acquire(source.value));
+        continue;
+      }
+      auto parsed = css::parse(source.value);
+      if (!parsed) throw std::invalid_argument(parsed.error().message);
+      auto sheet = std::make_shared<Sheet>();
+      for (const auto& rule : parsed->rules) {
+        if (rule.kind != css::NodeKind::StyleRule)
+          throw std::invalid_argument("Expected flat document style rule");
+        sheet->push_back({detail::parseSelector(rule.name), declarations(rule)});
+      }
+      next.emplace_back("", std::move(sheet));
+    }
+    documentStyles_ = std::move(next);
+  }
   bool StyleTree::append(Sheets& sheets, const std::string& uri) {
     if (std::ranges::any_of(sheets, [&](const auto& sheet) { return sheet.first == uri; })) return false;
     auto sheet = acquire(uri);
@@ -184,6 +203,7 @@ namespace ladybyte::ui::ios_detail {
               matches.push_back(&rule);
       };
       collect(globals_);
+      collect(documentStyles_);
       if (scope) collect(scope->scopes);
       std::ranges::stable_sort(matches, {}, [](const Rule* rule) { return rule->selector.rank; });
       const bool target = node == ancestors.front();

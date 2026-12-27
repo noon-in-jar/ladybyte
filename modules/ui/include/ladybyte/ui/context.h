@@ -4,6 +4,7 @@
 #else
 #include <ladybyte/ui/overlay.h>
 #include <ladybyte/ui/viewport.h>
+#include <ladybyte/ui/document.h>
 
 #include <chrono>
 #include <functional>
@@ -41,6 +42,11 @@ namespace ladybyte::ui {
       void advanceAnimations(AnimationClock::time_point);
       /// Earliest requested frame, or time_point::max() when idle.
       AnimationClock::time_point animationDeadline() const;
+
+      /// Set nonvisual metadata before mounting the first root.
+      void setHead(document::Head);
+      const document::Head& head() const { return head_; }
+      std::function<void(const std::optional<std::string>&)> onDocumentTitle;
 
       /// Insert or replace a named destination. Empty name configures the default.
       void registerDestination(std::string name, PortalDestination);
@@ -205,6 +211,8 @@ namespace ladybyte::ui {
       std::unique_ptr<Overlay> overlay_;
       bool closing_{}, presenting_{};
       Theme theme_;
+      document::Head head_;
+      std::vector<std::shared_ptr<detail::Sheet>> documentStyles_;
       std::shared_ptr<detail::Sheet> local_;
       std::vector<std::string> globals_;
       std::vector<std::shared_ptr<detail::Sheet>> attached_;
