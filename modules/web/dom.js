@@ -536,7 +536,7 @@ function bridge(root, status, bundle) {
       if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
       let selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
         const target = name.toLowerCase() === "menu" ? "listmenu" : name.toLowerCase();
-        const kind = names.findIndex(value => value.toLowerCase() === target);
+        const kind = names.findIndex(value => value?.toLowerCase() === target);
         return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i]' + (["span","br"].includes(name.toLowerCase()) ? ',[data-lb-inline]' : '') + ')';
       });
       if (scoped) {
