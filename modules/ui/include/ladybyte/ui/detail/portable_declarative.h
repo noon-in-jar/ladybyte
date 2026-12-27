@@ -641,8 +641,10 @@ namespace ladybyte::ui {
     inline auto Fieldset(auto&&... children) {
       return semantic<Type::Fieldset>(std::forward<decltype(children)>(children)...);
     }
-    inline auto Legend(std::string_view value = {}) { return Builder<Type::Legend>().text(value); }
-    inline auto Output(std::string_view value = {}) { return Builder<Type::Output>().text(value); }
+    inline auto Legend() { return Builder<Type::Legend>(); }
+    inline auto Legend(std::string_view value) { return Legend().text(value); }
+    inline auto Output() { return Builder<Type::Output>(); }
+    inline auto Output(std::string_view value) { return Output().text(value); }
     inline auto Meter() { return Builder<Type::Meter>(); }
 
     inline auto Div(auto&&... children) {
