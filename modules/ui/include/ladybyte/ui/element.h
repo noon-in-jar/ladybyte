@@ -188,6 +188,10 @@ namespace ladybyte::ui {
       void paintFrame(graphics::Canvas&) const;
       virtual Size measureContent(Size max, text::TextLayoutEngine&);
       text::TextLayout layout_;
+      /// Inner border rectangle, including CSS padding.
+      Rect paddingBox() const;
+      /// Content rectangle for a proposed outer frame, before scrollbar gutters.
+      Rect contentBox(Rect) const;
       virtual Rect content() const;
       virtual Element* hit(Vec2);
 
@@ -206,6 +210,9 @@ namespace ladybyte::ui {
       std::optional<Vec2> pendingScroll_;
       Size extent_{};
       bool scrolling_{};
+      std::optional<bool> scrollingX_, scrollingY_;
+      bool scrollsHorizontally() const { return scrolling_ && scrollingX_.value_or(true); }
+      bool scrollsVertically() const { return scrolling_ && scrollingY_.value_or(true); }
       Rect bounds_{};
       Size desired_{};
 

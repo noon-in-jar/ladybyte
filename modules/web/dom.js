@@ -404,7 +404,33 @@ function bridge(root, status, bundle) {
     try { return elements.get(id)?.matches(":open") ?? false; }
     catch (_) { return false; }
   }
-  return {apply, error, interactive, textValue, selectOpen, hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) { wasm = module; }};
+  function readViewport() {
+    const style = getComputedStyle(root);
+    const inset = name => parseFloat(style.getPropertyValue(name)) || 0;
+    return [document.documentElement.clientWidth, document.documentElement.clientHeight,
+      inset("--lb-safe-left"), inset("--lb-safe-top"), inset("--lb-safe-right"), inset("--lb-safe-bottom")];
+  }
+  function syncViewport() {
+    if (wasm) wasm._lb_viewport(...readViewport());
+  }
+  let viewportFrame = 0;
+  function queueViewport() {
+    if (!viewportFrame) viewportFrame = requestAnimationFrame(() => {
+      viewportFrame = 0;
+      syncViewport();
+    });
+  }
+  return {apply, error, interactive, textValue, selectOpen, readViewport, hasImage: uri => Object.hasOwn(bundle.images, uri), attach(module) {
+    wasm = module;
+    // Rotation, window resizing and changing browser chrome can change the
+    // safe area independently of the layout viewport's dimensions.
+    window.addEventListener("resize", queueViewport);
+    window.visualViewport?.addEventListener("resize", queueViewport);
+    const observer = new ResizeObserver(queueViewport);
+    observer.observe(document.documentElement);
+    observer.observe(root);
+    syncViewport();
+  }};
 }
 
 async function mountLadybyte(root, status) {

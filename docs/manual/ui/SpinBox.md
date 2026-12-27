@@ -2,7 +2,7 @@
 
 [SpinBox](api:ui::SpinBox) is a cross-platform numeric stepper with decrement and
 increment buttons. It uses the same range model as [Slider](Slider.md).
-Available in SDL native, Web and UIKit UI, through the same C++ and LBX APIs.
+Available in SDL native, Web, UIKit and AppKit through the same C++ and LBX APIs.
 
 ## Imperative C++
 
@@ -53,3 +53,17 @@ is present, and Left/Right keep native caret movement. Display uses the SDL prec
 double is retained until a different valid draft is committed. A device
 language's decimal separator is not translated in this slice. UIKit supports
 basic CSS; hardware keys, keyboard behavior and accessibility need device verification.
+
+AppKit uses an editable NSTextField and a native NSStepper. The stepper
+requests one relative step per click; the portable C++ model, not the native
+direction control, owns the exact double, bounds and step. Return commits,
+Escape and focus loss discard drafts, and programmatic setters are silent.
+Unmodified Up/Down step; Home/End request bounds when the text is unchanged.
+Text selection, clipboard shortcuts and composition use the AppKit field
+editor. The native stepper reports the model value to accessibility and
+routes accessibility increment/decrement through the same model.
+
+The number field supports basic CSS font and text color, while padding,
+size and authored outer borders use the common AppKit projection. The
+stepper keeps the system material. Actual macOS keyboard, IME, stepper and
+VoiceOver behavior still need native SDK and runtime verification.

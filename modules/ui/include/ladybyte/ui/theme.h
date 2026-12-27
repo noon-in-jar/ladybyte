@@ -17,6 +17,9 @@ namespace ladybyte::ui {
       animation::Easing timing = animation::Easing::ease();
   };
 
+  /// Native panel scrollbar presentation. None leaves scrolling enabled.
+  enum class ScrollbarWidth { Auto, Thin, None };
+
   /// Resolved colors, border geometry, padding and font.
   struct Style {
       Color background{0, 0, 0, 0}, foreground{32, 39, 52}, border{175, 182, 196};
@@ -31,6 +34,10 @@ namespace ladybyte::ui {
       graphics::ImageResource backgroundImage{};
       Transition transition{};
       detail::Frame frame{};
+      std::optional<bool> scrollX, scrollY;
+      ScrollbarWidth scrollbarWidth = ScrollbarWidth::Auto;
+      /// Zero selects the auto/thin default; positive values are logical pixels.
+      float scrollbarSize{};
   };
 
   /// Base styles and interaction colors for one tree.

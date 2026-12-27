@@ -1,0 +1,502 @@
+#import "appkit_editor.h"
+
+#include <algorithm>
+#include <stdexcept>
+
+namespace {
+  NSString* nsText(std::string_view value) {
+    if (value.contains('\0')) {
+      throw std::invalid_argument("Invalid AppKit text");
+    }
+    NSString* text = [[NSString alloc] initWithBytes:value.data()
+                                              length:value.size()
+                                            encoding:NSUTF8StringEncoding];
+    if (!text) {
+      throw std::invalid_argument("Invalid AppKit UTF-8");
+    }
+    return text;
+  }
+
+  NSUInteger offset(NSString* text, std::size_t byte) {
+    __block std::size_t used = 0;
+    __block NSUInteger result = 0;
+    [text enumerateSubstringsInRange:NSMakeRange(0, text.length)
+                             options:NSStringEnumerationByComposedCharacterSequences
+                          usingBlock:^(NSString* segment, NSRange range, NSRange, BOOL* stop) {
+                            auto n = [segment lengthOfBytesUsingEncoding:NSUTF8StringEncoding];
+                            if (n > byte - used) {
+                              *stop = YES;
+                              return;
+                            }
+                            used += n;
+                            result = NSMaxRange(range);
+                          }];
+    return result;
+  }
+
+  NSRange clampSelection(NSRange range, NSUInteger length) {
+    if (range.location == NSNotFound) {
+      return NSMakeRange(length, 0);
+    }
+    range.location = std::min(range.location, length);
+    range.length = std::min(range.length, length - range.location);
+    return range;
+  }
+}  // namespace
+
+@interface LBMacTextView : NSTextView
+@property (nonatomic, copy) NSString* hint;
+@property (nonatomic, strong) NSColor* hintColor;
+@property (nonatomic, copy) void (^submitAction)(void);
+@end
+@implementation LBMacTextView
+
+- (void)drawRect:(NSRect)dirty {
+  [super drawRect:dirty];
+  if (self.string.length || !self.hint.length) {
+    return;
+  }
+  auto inset = self.textContainerInset;
+  CGFloat x = inset.width + self.textContainer.lineFragmentPadding;
+  [self.hint drawInRect:NSMakeRect(x,
+                          inset.height,
+                          std::max<CGFloat>(0, self.bounds.size.width - 2 * x),
+                          std::max<CGFloat>(0, self.bounds.size.height - inset.height))
+         withAttributes:@{
+           NSFontAttributeName: self.font ?: [NSFont systemFontOfSize:NSFont.systemFontSize],
+           NSForegroundColorAttributeName: self.hintColor ?: NSColor.placeholderTextColor
+         }];
+}
+
+- (void)keyDown:(NSEvent*)event {
+  __attribute__((objc_precise_lifetime)) LBMacTextView* keepAlive = self;
+  if (!self.hasMarkedText && self.submitAction
+    && (event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagControl))
+    && ([event.charactersIgnoringModifiers isEqualToString:@"\r"] ||
+      [event.charactersIgnoringModifiers isEqualToString:@"\n"])) {
+    self.submitAction();
+    return;
+  }
+  [super keyDown:event];
+}
+
+@end
+
+@implementation LBMacEditor {
+  NSView* _view;
+  NSTextField* _field;
+  LBMacTextView* _area;
+  NSScrollView* _scroll;
+  NSString* _committed;
+  NSString* _placeholder;
+  NSFont* _font;
+  NSColor* _color;
+  NSColor* _placeholderColor;
+  NSRange _snapshot, _pending;
+  BOOL _enabled, _readOnly, _password, _acceptTab, _acceptEnter, _projecting, _composing;
+  void (^_action)(int);
+  id _selectionObserver;
+}
+
+- (instancetype)initWithMultiline:(BOOL)multiline action:(void (^)(int))action {
+  if (!(self = [super init])) {
+    return nil;
+  }
+  _action = [action copy];
+  _committed = @"";
+  _placeholder = @"";
+  _enabled = YES;
+  _acceptEnter = multiline;
+  _snapshot = _pending = NSMakeRange(NSNotFound, 0);
+  _view = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 180, multiline ? 100 : 24)];
+  if (multiline) {
+    _scroll = [[NSScrollView alloc] initWithFrame:_view.bounds];
+    _scroll.hasVerticalScroller = YES;
+    _scroll.autohidesScrollers = YES;
+    _scroll.automaticallyAdjustsContentInsets = NO;
+    _scroll.borderType = NSBezelBorder;
+    _scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    _area = [[LBMacTextView alloc] initWithFrame:NSMakeRect(0, 0, 180, 100)];
+    _area.richText = NO;
+    _area.allowsUndo = YES;
+    _area.verticallyResizable = YES;
+    _area.horizontallyResizable = NO;
+    _area.minSize = NSMakeSize(0, 0);
+    _area.maxSize = NSMakeSize(10000000.0, 10000000.0);
+    _area.autoresizingMask = NSViewWidthSizable;
+    _area.textContainer.widthTracksTextView = YES;
+    _area.textContainerInset = NSMakeSize(4, 4);
+    _area.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
+    _area.delegate = self;
+    _scroll.documentView = _area;
+    [_view addSubview:_scroll];
+    __weak LBMacEditor* weakSelf = self;
+    _area.submitAction = ^{
+      [weakSelf submit];
+    };
+  } else {
+    [self replaceField:NO];
+  }
+  __weak LBMacEditor* weakSelf = self;
+  _selectionObserver = [NSNotificationCenter.defaultCenter
+    addObserverForName:NSTextViewDidChangeSelectionNotification
+                object:nil
+                 queue:nil
+            usingBlock:^(NSNotification* note) {
+              LBMacEditor* editor = weakSelf;
+              if (editor && note.object == [editor editingView]) {
+                [editor selectionChanged];
+              }
+            }];
+  return self;
+}
+
+- (NSView*)view {
+  return _view;
+}
+
+- (NSView*)controlView {
+  return _area ? (NSView*)_area : _field;
+}
+
+- (NSFont*)defaultFont {
+  return [NSFont systemFontOfSize:NSFont.systemFontSize];
+}
+
+- (NSColor*)defaultColor {
+  return NSColor.textColor;
+}
+
+- (NSSize)preferredSize {
+  if (_area) {
+    return NSMakeSize(180, 100);
+  }
+  NSSize size = _field.intrinsicContentSize;
+  return NSMakeSize(std::max<CGFloat>(150, size.width), std::max<CGFloat>(22, size.height));
+}
+
+- (NSTextView*)editingView {
+  if (_area) {
+    return _area;
+  }
+  NSText* editor = _field.currentEditor;
+  return [editor isKindOfClass:NSTextView.class] ? (NSTextView*)editor : nil;
+}
+
+- (NSString*)text {
+  NSTextView* editor = [self editingView];
+  return editor ? editor.string : _field.stringValue ?: @"";
+}
+
+- (std::string)readText {
+  NSData* bytes = [[self text] dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+  if (!bytes) {
+    throw std::invalid_argument("Invalid AppKit editor UTF-8");
+  }
+  if (!bytes.length) {
+    return {};
+  }
+  return std::string(static_cast<const char*>(bytes.bytes), bytes.length);
+}
+
+- (BOOL)canEdit {
+  return _enabled && !_readOnly;
+}
+
+- (NSRange)selection {
+  NSTextView* editor = [self editingView];
+  return editor ? editor.selectedRange : _pending;
+}
+
+- (void)selectRange:(NSRange)range {
+  range = clampSelection(range, [self text].length);
+  NSTextView* editor = [self editingView];
+  if (editor) {
+    editor.selectedRange = range;
+  } else {
+    _pending = range;
+  }
+}
+
+- (void)selectionChanged {
+  if (_projecting) {
+    return;
+  }
+  if (_composing && ![self editingView].hasMarkedText) {
+    [self changed];
+    return;
+  }
+  if ([[self text] isEqualToString:_committed]) {
+    _snapshot = [self selection];
+  }
+}
+
+- (void)write:(NSString*)value selection:(NSRange)range {
+  _projecting = YES;
+  _composing = NO;
+  NSTextView* editor = [self editingView];
+  if (editor && editor.hasMarkedText) {
+    [editor unmarkText];
+  }
+  if (editor && ![editor.string isEqualToString:value]) {
+    editor.string = value;
+  }
+  if (_field && ![_field.stringValue isEqualToString:value]) {
+    _field.stringValue = value;
+  }
+  if (_area && ![_area.string isEqualToString:value]) {
+    _area.string = value;
+  }
+  _committed = value;
+  [self selectRange:range];
+  _snapshot = [self selection];
+  _projecting = NO;
+  [_area setNeedsDisplay:YES];
+}
+
+- (void)replaceField:(BOOL)secure {
+  BOOL focused = _field.currentEditor != nil;
+  NSRange range = [self selection];
+  _projecting = YES;
+  _field.delegate = nil;
+  if (focused) {
+    [_field.window makeFirstResponder:nil];
+  }
+  [_field removeFromSuperview];
+  _field = secure ? [[NSSecureTextField alloc] initWithFrame:_view.bounds]
+                  : [[NSTextField alloc] initWithFrame:_view.bounds];
+  _field.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  _field.bezeled = YES;
+  _field.bordered = YES;
+  _field.editable = [self canEdit];
+  _field.selectable = YES;
+  _field.enabled = _enabled;
+  _field.stringValue = _committed;
+  _field.delegate = self;
+  [_view addSubview:_field];
+  [self styleFont:_font color:_color placeholderColor:_placeholderColor];
+  if (focused && _enabled) {
+    [_field.window makeFirstResponder:_field];
+    [self selectRange:range];
+  } else {
+    _pending = range;
+  }
+  _projecting = NO;
+}
+
+- (void)styleFont:(NSFont*)font color:(NSColor*)color placeholderColor:(NSColor*)placeholder {
+  _font = font;
+  _color = color;
+  _placeholderColor = placeholder;
+  if (_area) {
+    _area.font = font ?: self.defaultFont;
+    _area.textColor = color ?: self.defaultColor;
+    _area.hintColor = placeholder;
+    [_area setNeedsDisplay:YES];
+  } else {
+    _field.font = font ?: self.defaultFont;
+    _field.textColor = color ?: self.defaultColor;
+    if (placeholder) {
+      _field.placeholderAttributedString =
+        [[NSAttributedString alloc] initWithString:_placeholder
+                                        attributes:@{NSForegroundColorAttributeName: placeholder}];
+    } else {
+      _field.placeholderString = _placeholder;
+    }
+  }
+}
+
+- (void)setEnabled:(BOOL)enabled {
+  if (_enabled == enabled) {
+    return;
+  }
+  _enabled = enabled;
+  _field.enabled = enabled;
+  _field.editable = [self canEdit];
+  _area.editable = [self canEdit];
+  _area.selectable = enabled;
+  if (!enabled) {
+    [self write:_committed selection:_snapshot];
+    if ([self editingView] && self.controlView.window.firstResponder == [self editingView]) {
+      [self.controlView.window makeFirstResponder:nil];
+    }
+  }
+}
+
+- (void)changed {
+  if (_projecting) {
+    return;
+  }
+  if ([self editingView].hasMarkedText) {
+    _composing = YES;
+    return;
+  }
+  _composing = NO;
+  [_area setNeedsDisplay:YES];
+  if (![self canEdit]) {
+    [self write:_committed selection:_snapshot];
+    return;
+  }
+  __attribute__((objc_precise_lifetime)) LBMacEditor* keepAlive = self;
+  auto action = _action;
+  if (action) {
+    action(4);
+  }
+}
+
+- (void)submit {
+  if (_projecting || ![self canEdit] || [self editingView].hasMarkedText) {
+    return;
+  }
+  __attribute__((objc_precise_lifetime)) LBMacEditor* keepAlive = self;
+  [self changed];
+  auto action = _action;
+  if (action) {
+    action(5);
+  }
+}
+
+- (void)controlTextDidBeginEditing:(NSNotification*)note {
+  if (_pending.location != NSNotFound) {
+    auto range = _pending;
+    _pending = NSMakeRange(NSNotFound, 0);
+    [self selectRange:range];
+  }
+  [self selectionChanged];
+}
+
+- (void)controlTextDidChange:(NSNotification*)note {
+  [self changed];
+}
+
+- (void)controlTextDidEndEditing:(NSNotification*)note {
+  [self changed];
+}
+
+- (BOOL)control:(NSControl*)control textView:(NSTextView*)editor doCommandBySelector:(SEL)command {
+  if (editor.hasMarkedText) {
+    return NO;
+  }
+  if (command == @selector(insertNewline:)) {
+    [self submit];
+    return YES;
+  }
+  return NO;
+}
+
+- (BOOL)textView:(NSTextView*)editor
+  shouldChangeTextInRange:(NSRange)range
+        replacementString:(NSString*)replacement {
+  if (![self canEdit]) {
+    return NO;
+  }
+  if (![editor hasMarkedText] && [[self text] isEqualToString:_committed]) {
+    _snapshot = editor.selectedRange;
+  }
+  return YES;
+}
+
+- (void)textDidChange:(NSNotification*)note {
+  [self changed];
+}
+
+- (void)textDidEndEditing:(NSNotification*)note {
+  [self changed];
+}
+
+- (BOOL)textView:(NSTextView*)editor doCommandBySelector:(SEL)command {
+  if (editor.hasMarkedText) {
+    return NO;
+  }
+  if (command == @selector(insertNewline:) && !_acceptEnter) {
+    [self submit];
+    return YES;
+  }
+  if (command == @selector(insertTab:) && !_acceptTab) {
+    [editor.window selectNextKeyView:editor];
+    return YES;
+  }
+  if (command == @selector(insertBacktab:)) {
+    [editor.window selectPreviousKeyView:editor];
+    return YES;
+  }
+  return NO;
+}
+
+- (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number {
+  if (op == "textValue") {
+    [self write:nsText(data) selection:NSMakeRange(NSNotFound, 0)];
+  } else if (op == "syncTextValue") {
+    NSString* value = nsText(data);
+    if ([self editingView].hasMarkedText) {
+      return;
+    }
+    if ([[self text] isEqualToString:value]) {
+      _committed = value;
+      _snapshot = [self selection];
+    } else {
+      [self write:value selection:[self selection]];
+    }
+  } else if (op == "restoreTextValue" || op == "cancelComposition") {
+    [self write:nsText(data) selection:_snapshot];
+  } else if (op == "placeholder") {
+    _placeholder = nsText(data);
+    _area.hint = _placeholder;
+    [self styleFont:_font color:_color placeholderColor:_placeholderColor];
+  } else if (op == "readOnly") {
+    _readOnly = number != 0;
+    _field.editable = [self canEdit];
+    _area.editable = [self canEdit];
+  } else if (op == "password") {
+    if (!_area && _password != (number != 0)) {
+      _password = number != 0;
+      [self replaceField:_password];
+    }
+  } else if (op == "wrap") {
+    if (_area) {
+      BOOL wrap = number != 0;
+      _area.horizontallyResizable = !wrap;
+      _scroll.hasHorizontalScroller = !wrap;
+      _area.textContainer.widthTracksTextView = wrap;
+      _area.textContainer.size =
+        NSMakeSize(wrap ? std::max<CGFloat>(1, _scroll.contentSize.width) : 10000000.0, 10000000.0);
+      _area.autoresizingMask = wrap ? NSViewWidthSizable : NSViewNotSizable;
+      if (wrap) {
+        [_area setFrameSize:NSMakeSize(_scroll.contentSize.width, _area.frame.size.height)];
+      }
+    }
+  } else if (op == "acceptTab") {
+    _acceptTab = number != 0;
+  } else if (op == "acceptEnter") {
+    _acceptEnter = number != 0;
+  } else if (op == "selection") {
+    auto a = offset([self text], std::stoull(data)),
+         b = offset([self text], static_cast<std::size_t>(number));
+    [self selectRange:NSMakeRange(std::min(a, b), std::max(a, b) - std::min(a, b))];
+    _snapshot = [self selection];
+  } else {
+    throw std::logic_error("Unsupported AppKit editor operation");
+  }
+}
+
+- (void)disconnect {
+  _action = nil;
+  _area.submitAction = nil;
+  _field.delegate = nil;
+  _area.delegate = nil;
+  if (_selectionObserver) {
+    [NSNotificationCenter.defaultCenter removeObserver:_selectionObserver];
+  }
+  _selectionObserver = nil;
+  if ([self editingView] && self.controlView.window.firstResponder == [self editingView]) {
+    [self.controlView.window makeFirstResponder:nil];
+  }
+}
+
+- (void)dealloc {
+  if (_selectionObserver) {
+    [NSNotificationCenter.defaultCenter removeObserver:_selectionObserver];
+  }
+}
+
+@end

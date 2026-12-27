@@ -1,10 +1,20 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Ladybyte</title>
 <style>
+/* The host padding is exclusively reserved for physical safe-area insets.
+   Project styles belong on the generated widgets, not the host main element. */
+body { margin:0 }
+main { box-sizing:border-box; min-height:100vh;
+  --lb-safe-top:env(safe-area-inset-top,0px);
+  --lb-safe-right:env(safe-area-inset-right,0px);
+  --lb-safe-bottom:env(safe-area-inset-bottom,0px);
+  --lb-safe-left:env(safe-area-inset-left,0px);
+  padding:var(--lb-safe-top) var(--lb-safe-right) var(--lb-safe-bottom) var(--lb-safe-left);
+}
 @layer ladybyte {
   :where([data-lb]) { box-sizing:border-box }
   :where([data-lb=Panel],[data-lb=Toolbar]) { display:flex }
@@ -48,6 +58,7 @@
   :where([data-lb=Separator][aria-orientation=vertical])::before { width:1px; height:100% }
   :where([data-expand]) { flex:1 }
 }
+[role=status]:empty { display:none }
 [hidden] { display:none !important }
 </style>
 <main id="app"></main>

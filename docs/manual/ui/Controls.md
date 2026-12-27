@@ -25,11 +25,11 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | Widget | SDL native | Web | UIKit (iOS) | AppKit (macOS, experimental) |
 | --- | --- | --- | --- | --- |
 | [CheckBox](CheckBox.md), [RadioButton](RadioButton.md), [Switch](Switch.md) | Yes | Yes | Yes | Yes |
-| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes | Yes | Not yet |
+| [ComboBox](ComboBox.md), [Select](Select.md) | Yes | Yes | Yes | Yes |
 | [ColorPicker](ColorPicker.md), [DatePicker](DatePicker.md) | Yes | Not yet | Not yet | Not yet |
 | [Slider](Slider.md), [ProgressBar](ProgressBar.md) | Yes | Yes | Yes | Yes |
-| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes | Yes | Separator only |
-| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes | Yes | Not yet |
+| [SpinBox](SpinBox.md), [Separator](Separator.md) | Yes | Yes | Yes | Yes |
+| [TextInput](TextInput.md), [TextArea](TextArea.md) | Yes | Yes | Yes | Yes |
 
 ## Layout, display and auxiliary widgets
 
@@ -82,7 +82,7 @@ Imperative snippets assume `#include <ladybyte/ui.h>` and
   control and needs room for at least one full row. It is painted within
   the context and owns no additional platform window. Web uses the browser's
   real select popup. UIKit uses an anchored, scrollable UITableView with at most eight visible
-  rows and native cell recycling. None of these backends pushes surrounding
+  rows and native cell recycling. AppKit uses a native transient NSPopover with a fixed-height, reusable NSTableView. None of these backends pushes surrounding
   UI when it opens.
 
 ## Palette and calendar
@@ -140,7 +140,9 @@ minus and a period. Backspace removes the last character. Enter commits
 a valid draft. Escape, pointer down or focus loss discards it. Entry uses
 logical key codes and has no clipboard, IME or cursor editing support.
 Web uses a browser-editable decimal draft, with the same committed value
-and silent setter semantics. See [SpinBox](SpinBox.md).
+and silent setter semantics. AppKit pairs an editable NSTextField with
+a native NSStepper; its field editor and accessibility actions use the
+same shared numeric model. See [SpinBox](SpinBox.md).
 
 ProgressBar displays the filled fraction, including an empty determinate
 track at its minimum on Web. [Separator](api:ui::Separator)

@@ -1,15 +1,20 @@
 #include <ladybyte/ui.h>
 
+#import <dispatch/dispatch.h>
 #include <memory>
 
+#include "../ui/portable/bridge.h"
 #import "appkit_host.h"
 #include "application.h"
 
-@interface LBMacApplication : NSObject <NSApplicationDelegate> {
+@interface LBMacApplication : NSObject <NSApplicationDelegate, NSWindowDelegate> {
   std::unique_ptr<ladybyte::ui::Context> _context;
   NSWindow* _window;
   bool _ownsHost;
+  bool _viewportQueued;
 }
+- (bool)syncViewport;
+- (void)queueViewport;
 @end
 
 @implementation LBMacApplication
@@ -33,6 +38,7 @@
                                           backing:NSBackingStoreBuffered
                                             defer:NO];
   _window.releasedWhenClosed = NO;
+  _window.delegate = self;
   _window.title = name;
   _window.contentMinSize = NSMakeSize(360, 280);
   [_window center];
@@ -47,8 +53,10 @@
     ladybyte::ui::appkit_detail::bindHost(host, paths, globals);
     _ownsHost = true;
     _context = std::make_unique<ladybyte::ui::Context>();
+    [self syncViewport];
     LB_PROJECT::mountApplication(*_context);
     _context->update();
+    ladybyte::ui::appkit_detail::resizeHost();
   } catch (const std::exception& e) {
     _context.reset();
     // Even a missing bundled resource must have a visible explanation.
@@ -65,11 +73,66 @@
     }
   }
   [_window makeKeyAndOrderFront:nil];
+  [self queueViewport];
   if (@available(macOS 14.0, *)) {
     [NSApp activate];
   } else {
     [NSApp activateIgnoringOtherApps:YES];
   }
+}
+
+- (bool)syncViewport {
+  auto* view = _window.contentView;
+  const NSSize size = view.bounds.size;
+  const NSEdgeInsets insets = view.safeAreaInsets;
+  return ladybyte::ui::portable_detail::publishViewport({{float(size.width), float(size.height)},
+    {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}});
+}
+
+- (void)queueViewport {
+  if (!_context || _viewportQueued) {
+    return;
+  }
+  _viewportQueued = true;
+  __weak LBMacApplication* weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    LBMacApplication* application = weakSelf;
+    if (!application) {
+      return;
+    }
+    application->_viewportQueued = false;
+    if (!application->_context) {
+      return;
+    }
+    try {
+      if ([application syncViewport]) {
+        application->_context->update();
+        ladybyte::ui::appkit_detail::resizeHost();
+      }
+    } catch (const std::exception& e) {
+      ladybyte::ui::appkit_detail::showError(e.what());
+    }
+  });
+}
+
+- (void)windowDidResize:(NSNotification*)notification {
+  (void)notification;
+  [self queueViewport];
+}
+
+- (void)windowDidUpdate:(NSNotification*)notification {
+  (void)notification;
+  [self queueViewport];
+}
+
+- (void)windowDidEnterFullScreen:(NSNotification*)notification {
+  (void)notification;
+  [self queueViewport];
+}
+
+- (void)windowDidExitFullScreen:(NSNotification*)notification {
+  (void)notification;
+  [self queueViewport];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {

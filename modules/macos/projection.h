@@ -16,6 +16,11 @@ namespace ladybyte::ui::appkit_detail {
       case Type::Switch:
       case Type::Slider:
       case Type::ProgressBar:
+      case Type::SpinBox:
+      case Type::TextInput:
+      case Type::TextArea:
+      case Type::ComboBox:
+      case Type::Select:
       case Type::Separator:
         return true;
       default:

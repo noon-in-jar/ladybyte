@@ -8,6 +8,7 @@
 #include <utility>
 
 namespace ladybyte::ui {
+  class ScrollBar;
   /// Owns and arranges children along one axis.
   class LB_UI_API Panel : public Element, public detail::ChildOwner<Panel, Element> {
       friend class detail::ChildOwner<Panel, Element>;
@@ -20,7 +21,11 @@ namespace ladybyte::ui {
       /// Choose stacking direction and spacing between visible children.
       explicit Panel(Orientation orientation = Orientation::Vertical, float spacing = 0);
 
+      ~Panel() override;
       using detail::ChildOwner<Panel, Element>::add;
+      Orientation orientation() const { return orientation_; }
+      /// Reflow attached children without replacing or detaching them.
+      void setOrientation(Orientation);
 
       /// Transfer a non-null detached child and borrow the inserted element.
       Element& add(std::unique_ptr<Element>&&);
@@ -40,7 +45,19 @@ namespace ladybyte::ui {
     private:
       void checkOwnership() const;
       void checkChild(const Element*) const;
+      struct ScrollLayout {
+          ScrollBar* vertical{};
+          ScrollBar* horizontal{};
+          float width{}, height{};
+          Size gutters{};
+      };
+      bool windowRoot() const;
+      Size measureChildren(Size, text::TextLayoutEngine&);
+      ScrollLayout scrollLayout(Size extent, Rect full, Rect trackArea, const Style&) const;
       Size gutters_{};
+
+      std::unique_ptr<ScrollBar> autoHorizontal_, autoVertical_;
+      ScrollBar* automaticBar(Orientation);
       Orientation orientation_;
       float spacing_;
       std::vector<std::unique_ptr<Element>> children_;

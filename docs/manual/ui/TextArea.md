@@ -18,7 +18,7 @@ In LBX, use a shared string state.
 <TextArea bind:value={notes} placeholder="Notes" wrap acceptTab />
 ```
 
-Available in SDL native, Web and UIKit. Portable multiline text normalizes
+Available in SDL native, Web, UIKit and AppKit. Portable multiline text normalizes
 line endings to LF and does not support password masking. The following
 native editing details describe Ladybyte's own editor; browser and UIKit
 selection, undo and navigation follow the platform editor.
@@ -44,3 +44,13 @@ provide the SDL focus manager, and does not expose
 portable undo history or selection direction. Keyboard avoidance,
 hardware shortcuts, IME, no-wrap scrolling and accessibility must
 be tested on a real iOS device or simulator.
+
+
+## AppKit
+
+The multiline projection is an NSTextView inside a native scrolling
+NSScrollView. It uses the same committed value and validator as TextInput.
+The native editor supports wrap/no-wrap, selection, placeholder, read-only,
+Tab acceptance and Return submission. Password masking is not supported
+for multiline portable editors. User edits and native text composition need
+macOS runtime verification.

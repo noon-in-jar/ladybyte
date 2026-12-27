@@ -418,6 +418,14 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Invalid panel spacing");
   }
 
+  void Panel::setOrientation(Orientation axis) {
+    if (axis != Orientation::Vertical && axis != Orientation::Horizontal)
+      throw std::invalid_argument("Invalid panel orientation");
+    if (orientation_ == axis) return;
+    if (handle_) apply(handle_, "orientation", {}, int(axis));
+    orientation_ = axis;
+  }
+
   void Panel::configureLayout() {
     apply(handle_, "orientation", {}, int(orientation_));
     apply(handle_, "spacing", {}, spacing_);
@@ -488,6 +496,12 @@ namespace ladybyte::ui {
     Element::detach();
   }
 
+  Context::Context() {
+#ifdef LB_UI_WEB
+    portable_detail::initializeViewport();
+#endif
+  }
+
   Context::~Context() {
     portable_detail::clearDeclarativeContext(this);
     root_.reset();
@@ -495,6 +509,20 @@ namespace ladybyte::ui {
       activeContext = nullptr;
       resetRoot();
     }
+  }
+
+  namespace {
+    detail::ViewportState& hostViewport() {
+      static detail::ViewportState viewport;
+      return viewport;
+    }
+  }
+
+  ViewportMetrics Context::viewportMetrics() const { return hostViewport().get(); }
+  core::EventDispatcher& Context::viewportEvents() { return hostViewport().events(); }
+
+  bool portable_detail::publishViewport(ViewportMetrics metrics) {
+    return hostViewport().set(metrics);
   }
 
   void Context::update() { portable_detail::updateContext(this); }

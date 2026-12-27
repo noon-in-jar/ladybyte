@@ -296,6 +296,24 @@ try {
     assert.equal(await evaluate("basic_count.textContent==='1'"), true);
     await evaluate("mod._basic_context_release(); boundButton.click()");
     assert.equal(await evaluate("!boundButton.isConnected && boundButton.onclick===null && document.querySelector('main').children.length===0"), true);
+    await evaluate("mod._basic_viewport(); window.viewportButton = viewport_button; viewportButton.focus()");
+    assert.equal(await evaluate("viewport_width.textContent"), "960");
+    assert.equal(await evaluate("viewport_orientation.textContent"), "Landscape");
+    assert.equal(await evaluate("getComputedStyle(viewport_panel).flexDirection"), "row");
+    await resize(390);
+    for (let i=0; i<100 && await evaluate("viewport_width.textContent") !== "390"; ++i) await delay(20);
+    assert.equal(await evaluate("viewport_width.textContent"), "390");
+    assert.equal(await evaluate("viewport_orientation.textContent"), "Portrait");
+    assert.equal(await evaluate("getComputedStyle(viewport_panel).flexDirection"), "column");
+    assert.equal(await evaluate("viewport_content.textContent"), "800");
+    assert.equal(await evaluate("viewportButton===viewport_button && document.activeElement===viewportButton"), true);
+    // Simulate an inset-only update through the actual Wasm bridge.
+    await evaluate("mod._lb_viewport(390,800,0,44,0,34)");
+    assert.equal(await evaluate("viewport_content.textContent"), "722");
+    assert.equal(await evaluate("viewportButton===viewport_button"), true);
+    await resize(960);
+    for (let i=0; i<100 && await evaluate("viewport_width.textContent") !== "960"; ++i) await delay(20);
+    assert.equal(await evaluate("viewport_orientation.textContent"), "Landscape");
     await evaluate("mod._basic_restart(); mod._lb_clear()");
   }
   async function exerciseRange() {

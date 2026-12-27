@@ -1,4 +1,5 @@
 #include <ladybyte/css.h>
+#include <ladybyte/css/detail/number.h>
 #include <ladybyte/ui/context.h>
 
 #include <algorithm>
@@ -78,9 +79,29 @@ namespace ladybyte::ui {
           style.backgroundImage = images(value);
         } else if (detail::applyBasicDeclaration(style, declaration)) {
           // Shared value subset.
-        } else if (key == "overflow"
-          && (value == "scroll" || value == "auto" || value == "hidden")) {
-          style.scrollable = value != "hidden";
+        } else if (key == "overflow" || key == "overflow-x" || key == "overflow-y") {
+          if (value != "scroll" && value != "auto" && value != "hidden")
+            throw std::invalid_argument("Expected overflow: auto, scroll or hidden");
+          const bool enabled = value != "hidden";
+          if (key != "overflow-y") style.scrollX = enabled;
+          if (key != "overflow-x") style.scrollY = enabled;
+        } else if (key == "scrollbar-width") {
+          if (value == "auto") style.scrollbarWidth = ScrollbarWidth::Auto;
+          else if (value == "thin") style.scrollbarWidth = ScrollbarWidth::Thin;
+          else if (value == "none") style.scrollbarWidth = ScrollbarWidth::None;
+          else throw std::invalid_argument("Expected scrollbar-width: auto, thin or none");
+        } else if (key == "scrollbar-size") {
+          if (value == "auto") style.scrollbarSize = 0.f;
+          else {
+            auto pixels = std::string_view(value);
+            float size{};
+            if (!pixels.ends_with("px"))
+              throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
+            pixels.remove_suffix(2);
+            if (!css::detail::number(pixels, size) || !(size > 0) || !std::isfinite(size))
+              throw std::invalid_argument("Expected scrollbar-size: auto or positive px");
+            style.scrollbarSize = size;
+          }
         } else {
           throw std::invalid_argument("Unsupported CSS declaration: " + key + ": " + value);
         }
@@ -132,9 +153,17 @@ namespace ladybyte::ui {
     if (italic) {
       s.font.italic = *italic;
     }
-    if (scrollable) {
-      s.scrollable = *scrollable;
+    if (scrollX || scrollY) {
+      // Resolve both axes before updating the legacy aggregate boolean, so a
+      // higher-specificity longhand never enables the other axis by accident.
+      const bool x = scrollX.value_or(s.scrollX.value_or(s.scrollable));
+      const bool y = scrollY.value_or(s.scrollY.value_or(s.scrollable));
+      s.scrollX = x;
+      s.scrollY = y;
+      s.scrollable = x || y;
     }
+    if (scrollbarWidth) s.scrollbarWidth = *scrollbarWidth;
+    if (scrollbarSize) s.scrollbarSize = *scrollbarSize;
     if (width) {
       s.width = *width;
     }
@@ -503,7 +532,7 @@ namespace ladybyte::ui {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
         if (rule.pseudo.starts_with(":focus")
-          && (s.padding || s.margin || s.width || s.height || s.gap || s.scrollable || s.fontSize
+          && (s.padding || s.margin || s.width || s.height || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;

@@ -31,7 +31,7 @@ validators inspect the proposed user edit. Programmatic assignments
 bypass these checks. Password display masks text and restricts standard copy/cut actions.
 The underlying text and undo history remain in memory.
 
-SDL native, Web and UIKit support the same string binding, value, placeholder,
+SDL native, Web, UIKit and AppKit support the same string binding, value, placeholder,
 read-only, validator and maximum length APIs. Native editing behavior
 below uses Ladybyte's text engine; Web uses the browser's input control,
 including its own selection and undo behavior. UIKit uses UITextField
@@ -65,3 +65,14 @@ UIKit supports [basic CSS](Styles.md#uikit-css-foundation), including editor pla
 hardware keyboard, secure entry, selection and VoiceOver need device
 or simulator verification. See [UITextFieldDelegate](https://developer.apple.com/documentation/uikit/uitextfielddelegate)
 and [marked text](https://developer.apple.com/documentation/uikit/uitextinput/markedtextrange).
+
+
+## AppKit
+
+Native NSTextField and NSSecureTextField provide editing, selection, system
+keyboard focus and composition. The shared portable model validates committed
+UTF-8, grapheme length, read-only state and user-change events; ordinary
+programmatic assignments are silent. TextInput uses the native single-line
+editor and Return submits without inserting a newline. CSS foreground, font
+and placeholder colors are projected separately from native field styling.
+Actual macOS IME, secure field, undo and selection behavior require testing.

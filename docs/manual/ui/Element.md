@@ -61,15 +61,21 @@ auto offset = panel.scrollOffset();
 auto limit = panel.scrollLimit();
 ```
 
-Scrolling is opt-in. The element measures its content without wrapping
-to the viewport, clips it, and clamps offsets to the overflow on both
-axes. Explicit newlines still break text. Positive offsets move the
+Scrolling is opt-in. SDL elements measure without a viewport constraint
+on enabled axes, clip content to the viewport, and clamp offsets to the
+actual overflow. Use `overflow-y: auto; overflow-x: hidden` to scroll
+vertically while measuring text at the available width. Explicit newlines
+still break text. Positive offsets move the
 viewport right and down. Call `scrollTo` after layout establishes the
 range. It returns true when the offset changes. Layout updates child
 bounds for hit testing and clamps offsets again after resize.
 
 Wheel input targets the element under the pointer. When it cannot move
-farther, an ancestor can scroll. Use the native [ScrollBar](ScrollBar.md) for draggable scrollbars.
+farther, an ancestor can scroll. SDL panels provide draggable scrollbars
+automatically on overflowing axes. At the window root their thickness is
+reserved before content measurement; nested automatic tracks overlay. Use `scrollbar-width: none` to hide the
+tracks without disabling wheel or programmatic scrolling. Explicit native
+[ScrollBar](ScrollBar.md) children remain supported.
 Touch scrolling is not implemented here. For a vertically scrolling list, constrain its height
 and give its children a width if they need wrapping.
 

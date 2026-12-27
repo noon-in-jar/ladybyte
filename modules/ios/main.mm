@@ -1,12 +1,17 @@
 #import "uikit_host.h"
+#import <dispatch/dispatch.h>
 #include <ladybyte/ui.h>
 #include <application.h>
+#include "../ui/portable/bridge.h"
 
 @interface LBController : UIViewController {
   std::unique_ptr<ladybyte::ui::Context> _context;
   bool _ownsHost;
+  bool _viewportQueued;
 }
 - (void)tearDown;
+- (void)queueViewport;
+- (bool)syncViewport;
 @end
 
 @implementation LBController
@@ -21,6 +26,7 @@
     ladybyte::ui::ios_detail::bindHost(self.view, paths, globals);
     _ownsHost = true;
     _context = std::make_unique<ladybyte::ui::Context>();
+    [self syncViewport];
     LB_PROJECT::mountApplication(*_context);
     _context->update();
   } catch (const std::exception& e) {
@@ -32,6 +38,38 @@
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
   ladybyte::ui::ios_detail::layoutPopups();
+  [self queueViewport];
+}
+- (void)viewSafeAreaInsetsDidChange {
+  [super viewSafeAreaInsetsDidChange];
+  [self queueViewport];
+}
+- (void)viewDidAppear:(BOOL)animated {
+  [super viewDidAppear:animated];
+  [self queueViewport];
+}
+- (bool)syncViewport {
+  const CGSize size = self.view.bounds.size;
+  const UIEdgeInsets insets = self.view.safeAreaInsets;
+  return ladybyte::ui::portable_detail::publishViewport(
+    {{float(size.width), float(size.height)},
+     {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}});
+}
+- (void)queueViewport {
+  if (!_context || _viewportQueued) return;
+  _viewportQueued = true;
+  __weak LBController* weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    LBController* controller = weakSelf;
+    if (!controller) return;
+    controller->_viewportQueued = false;
+    if (!controller->_context) return;
+    try {
+      if ([controller syncViewport]) controller->_context->update();
+    } catch (const std::exception& e) {
+      ladybyte::ui::ios_detail::showError(e.what());
+    }
+  });
 }
 - (void)tearDown {
   // Tear down the retained C++ tree and callback registry before the views.

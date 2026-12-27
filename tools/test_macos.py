@@ -19,16 +19,24 @@ namespace project_AppKitProbe { std::string caption() { return "Native AppKit co
 namespace project_AppKitProbe {
   std::string caption();
   struct Probe {
-    ladybyte::ui::declarative::State<double> value{0.0};
-    ladybyte::ui::declarative::State<int> count{0};
-    ladybyte::ui::declarative::State<bool> check{false}, power{true}, reverse{false}, hide{false}, custom{false};
-    ladybyte::ui::declarative::State<int> selected{0};
+    ladybyte::ui::declarative::State<double> value{0.0}, quantity{2.5};
+    ladybyte::ui::declarative::State<int> count{0}, spinEdits{0};
+    ladybyte::ui::declarative::State<bool> check{false}, power{true}, reverse{false}, hide{false}, custom{false}, spinEnabled{true};
+    ladybyte::ui::declarative::State<int> selected{0}, choice{-1}, submissions{0};
+    ladybyte::ui::declarative::State<std::string> input{"Hello"}, notes{"Notes"}, password{"secret"};
+    ladybyte::ui::Context* context;
+    std::vector<std::string> options;
+    explicit Probe(ladybyte::ui::Context* owner) : context(owner) {
+      for (int i=0;i<25000;++i) options.push_back("Item " + std::to_string(i));
+    }
     auto render() {
       using namespace ladybyte::ui::declarative;
       namespace u = ladybyte::ui;
       auto items = reverse.get() ? std::array{2,1} : std::array{1,2};
       return <Panel class="workspace">
         <Label>{caption()}</Label>
+        <Label>{"Window " + std::to_string(int(context->viewportMetrics().size.width)) + " × " +
+          std::to_string(int(context->viewportMetrics().size.height))}</Label>
         <Toolbar>
           <Button onClick={[this]{value.set(0);}}>Zero</Button>
           <Button onClick={[this]{value.set(100);}}>Full</Button>
@@ -38,6 +46,15 @@ namespace project_AppKitProbe {
         <Slider range={u::Range{0,100,5}} bind:value={value}
           onChange={[this](const u::ValueChanged& e){value.set(e.value);}}/>
         <Label bind:text={value}/>
+        <SpinBox id="quantity" range={u::Range{-10,10,0.5}} css="width:130px"
+          bind:value={quantity} enabled={spinEnabled.get()}
+          onChange={[this](const u::ValueChanged& e){quantity.set(e.value);spinEdits.set(spinEdits.get()+1);}}/>
+        <Label>{ "SpinBox value " + std::to_string(quantity.get()) +
+          " | edits " + std::to_string(spinEdits.get()) }</Label>
+        <Toolbar>
+          <Button onClick={[this]{quantity.set(2.5);}}>Reset silently</Button>
+          <Button onClick={[this]{spinEnabled.set(!spinEnabled.get());}}>Toggle stepper</Button>
+        </Toolbar>
         <Separator/>
         <CheckBox bind:checked={check} onChange={[this](const u::CheckedChanged& e){check.set(e.checked);}}>Remember</CheckBox>
         <Switch bind:checked={power} onChange={[this](const u::CheckedChanged& e){power.set(e.checked);}}>Power</Switch>
@@ -52,12 +69,23 @@ namespace project_AppKitProbe {
         <Toolbar><Button onClick={[this]{reverse.set(!reverse.get());}}>Reorder</Button>
           <Button onClick={[this]{hide.set(!hide.get());}}>Show / hide</Button></Toolbar>
         <Button css={custom.get()?"background-color:#810100; color:white; border-radius:8px; padding:8px":""}>Native unless CSS authored</Button>
+        <Separator/>
+        <TextInput id="name_input" bind:value={input} placeholder="Name" maxLength={24}
+          onSubmit={[this](const u::Submitted&){submissions.set(submissions.get()+1);}}/>
+        <Label bind:text={input}/>
+        <Label bind:text={submissions}/>
+        <TextInput bind:value={password} password placeholder="Password"/>
+        <TextArea bind:value={notes} placeholder="Notes" wrap css="height:100px"/>
+        <ComboBox items={options} bind:selectedIndex={choice}
+          onChange={[this](const u::SelectionChanged& event){choice.set(event.index);}}/>
+        <Select items={std::vector<std::string>{"Mic","Line","音楽"}} selectedIndex={0}/>
+        <Label bind:text={choice}/>
         <Image source="app://images/background.png" alt="Bundled image" css="width:40px;height:40px"/>
       </Panel>;
     }
   };
   void mountApplication(ladybyte::ui::Context& context) {
-    ladybyte::ui::declarative::mount<Probe>(context);
+    ladybyte::ui::declarative::mount<Probe>(context, &context);
   }
 }
 ''', encoding="utf-8")

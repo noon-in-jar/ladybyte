@@ -22,7 +22,7 @@ function(ladybyte_appkit_css)
 endfunction()
 ladybyte_appkit_css()
 # The existing Apple style cascade is portable C++; no UIKit or SDL is linked.
-add_library(ladybyte-appkit STATIC bridge.mm "../ios/style_tree.cc" "../ui/src/css_values.cc"
+add_library(ladybyte-appkit STATIC bridge.mm appkit_editor.mm appkit_dropdown.mm appkit_spinbox.mm "../ios/style_tree.cc" "../ui/src/css_values.cc"
     "${modules}/ui/portable/imperative.cc" "${modules}/ui/portable/declarative.cc")
 add_library(ladybyte::ui ALIAS ladybyte-appkit)
 target_compile_features(ladybyte-appkit PUBLIC cxx_std_23)

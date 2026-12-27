@@ -1,0 +1,18 @@
+#pragma once
+#import <AppKit/AppKit.h>
+#include <string>
+#include <string_view>
+
+@interface LBMacEditor : NSObject <NSTextFieldDelegate, NSTextViewDelegate>
+- (instancetype)initWithMultiline:(BOOL)multiline action:(void (^)(int))action;
+@property (nonatomic, readonly) NSView* view;
+@property (nonatomic, readonly) NSView* controlView;
+@property (nonatomic, readonly) NSSize preferredSize;
+@property (nonatomic, readonly) NSFont* defaultFont;
+@property (nonatomic, readonly) NSColor* defaultColor;
+- (void)styleFont:(NSFont*)font color:(NSColor*)color placeholderColor:(NSColor*)placeholder;
+- (std::string)readText;
+- (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number;
+- (void)setEnabled:(BOOL)enabled;
+- (void)disconnect;
+@end

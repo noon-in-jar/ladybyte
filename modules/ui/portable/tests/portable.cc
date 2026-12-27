@@ -11,6 +11,8 @@
 #include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
 #include "../../../macos/projection.h"
+#include "../../../macos/layout_projection.h"
+#include "../../../macos/spin_projection.h"
 
 #include <algorithm>
 #include <iostream>
@@ -517,6 +519,10 @@ namespace {
     CHECK(slider.value() == 25 && sliderEvents == 1);
     spin.setValue(2.5);
     CHECK(spinEvents == 0);
+    portable_detail::handleEvent(spid, 8, 0);
+    portable_detail::handleEvent(spid, 9, 2);
+    portable_detail::handleEvent(spid, 7, std::numeric_limits<double>::infinity());
+    CHECK(spin.value() == 2.5 && spinEvents == 0);
     portable_detail::handleEvent(spid, 7, 3.3);
     CHECK(spin.value() == 3.3 && spinEvents == 1);
     portable_detail::handleEvent(spid, 8, 1);
@@ -531,6 +537,13 @@ namespace {
     portable_detail::handleEvent(spid, 8, -1);
     portable_detail::handleEvent(sid, 2, 30);
     CHECK(spinEvents == 4 && sliderEvents == 1);
+    toolbar.setEnabled(true);
+    spin.setRange(-1,1,0.25);
+    CHECK(spin.value() == 1 && spinEvents == 4);
+    portable_detail::handleEvent(spid, 8, 1);
+    CHECK(spin.value() == 1 && spinEvents == 4);
+    portable_detail::handleEvent(spid, 8, -1);
+    CHECK(spin.value() == 0.75 && spinEvents == 5);
   }
 
   void declarativeRanges() {
@@ -847,8 +860,8 @@ namespace {
     using namespace ladybyte::ui::declarative;
     CHECK(appkit_detail::supports(Type::ProgressBar));
     CHECK(appkit_detail::supports(Type::Button));
-    CHECK(!appkit_detail::supports(Type::TextArea));
-    CHECK(!appkit_detail::supports(Type::ComboBox));
+    CHECK(appkit_detail::supports(Type::TextArea));
+    CHECK(appkit_detail::supports(Type::ComboBox));
     Context context;
     declarative::State<double> value{0.0};
     int edits = 0;
@@ -868,8 +881,9 @@ namespace {
     CHECK(views.at(progress).numbers.at("value") == 100);
     declarative::unmount(context);
 #ifdef LB_UI_APPKIT
-    setContent(context, declarative::TextInput());
-    CHECK(views.empty() && error.find("Unsupported test AppKit widget") != std::string::npos);
+    CHECK(appkit_detail::supports(Type::SpinBox));
+    CHECK(!appkit_detail::supports(Type::Canvas));
+    CHECK(throws([] { portable_detail::createWidget(Type::Canvas); }));
 #endif
     setContent(context, declarative::Image().id("mac_image").source("app://images/cover.png").fit(ImageFit::Cover));
     CHECK(views.at(named("mac_image")).numbers.at("imageFit") == int(ImageFit::Cover));
@@ -895,13 +909,157 @@ namespace {
   }
 }
 
+namespace {
+  struct ViewportProbe {
+      Context* context;
+      int* renders;
+      auto render() {
+        ++*renders;
+        const auto metrics = context->viewportMetrics();
+        const bool wide = metrics.orientation() == ViewportOrientation::Landscape;
+        return declarative::Panel(declarative::Label(wide ? "Landscape" : "Portrait").id("viewport_probe"))
+          .orientation(wide ? Orientation::Horizontal : Orientation::Vertical).id("viewport_panel");
+      }
+  };
+
+  void viewportContract() {
+    using namespace ladybyte::ui::detail;
+    const auto phone = viewportFromSafeRect({360, 800}, {1080, 2400}, 0, 84, 1080, 2256);
+    CHECK(phone.size == (Size{360, 800}));
+    CHECK(phone.safeArea == (Insets{0, 28, 0, 20}));
+    CHECK(phone.contentSize() == (Size{360, 752}));
+    CHECK(phone.orientation() == ViewportOrientation::Portrait);
+    CHECK(std::abs(phone.aspectRatio() - 0.45f) < 0.0001f);
+    const auto landscape = viewportFromSafeRect({800, 360}, {2400, 1080}, 90, 0, 2250, 1020);
+    CHECK(landscape.safeArea == (Insets{30, 0, 20, 20}));
+    CHECK(landscape.contentSize() == (Size{750, 340}));
+    CHECK(landscape.orientation() == ViewportOrientation::Landscape);
+    auto invalid = normalizeViewport({{40, -1}, {90, -5, 40, 100}});
+    CHECK(invalid.contentSize() == (Size{0, 0}));
+    CHECK(invalid.safeArea == (Insets{40, 0, 0, 0}));
+    CHECK(ViewportMetrics{}.orientation() == ViewportOrientation::Unknown);
+    CHECK(ViewportMetrics{}.aspectRatio() == 0);
+
+    Context context;
+    int notifications = 0, renders = 0;
+    auto connection = context.viewportEvents().subscribe<ViewportChanged>(
+      [&](const auto& event) {
+        ++notifications;
+        CHECK(context.viewportMetrics() == event.value);
+      });
+    CHECK(portable_detail::publishViewport(phone));
+    setContent(context, declarative::Component<ViewportProbe>(&context, &renders));
+    CHECK(views.at(named("viewport_probe")).strings["text"] == "Portrait");
+    const auto id = named("viewport_probe");
+    CHECK(renders == 1 && notifications == 1);
+    CHECK(!portable_detail::publishViewport(phone));
+    context.update();
+    CHECK(renders == 1 && notifications == 1);
+    CHECK(portable_detail::publishViewport(landscape));
+    context.update();
+    CHECK(renders == 2 && notifications == 2);
+    CHECK(named("viewport_probe") == id);
+    CHECK(views.at(named("viewport_panel")).numbers["orientation"] == int(Orientation::Horizontal));
+    CHECK(views.at(id).strings["text"] == "Landscape");
+    auto insetOnly = landscape;
+    insetOnly.safeArea.bottom += 10;
+    CHECK(portable_detail::publishViewport(insetOnly));
+    context.update();
+    CHECK(renders == 3 && notifications == 3);
+    CHECK(context.viewport() == (Size{750, 330}));
+    declarative::unmount(context);
+  }
+}
+
+namespace {
+  void appkitSpinProjection() {
+    using namespace ladybyte::ui::appkit_detail;
+    CHECK(spinPreferredSize({40,20},{19,24}) == (Size{113,24}));
+    auto normal = spinFrames({150,30},{40,20},{19,24});
+    CHECK(normal.stepper.x == 131 && normal.stepper.width == 19);
+    CHECK(normal.field.width == 127 && normal.field.height == 22);
+    CHECK(normal.stepper.y == 3 && normal.stepper.height == 24);
+    for (float width : {150.f,100.f,40.f,18.f,8.f,0.f}) {
+      auto frames = spinFrames({width,15},{40,22},{19,24});
+      CHECK(frames.field.width >= 0);
+      CHECK(frames.field.x + frames.field.width <= frames.stepper.x);
+      CHECK(frames.stepper.x + frames.stepper.width == width);
+      CHECK(frames.field.height <= 15 && frames.stepper.height <= 15);
+    }
+    CHECK(spinDirection(-1) == -1 && spinDirection(1) == 1);
+    CHECK(spinDirection(0) == 0 && spinDirection(0.5) == 0);
+    CHECK(spinDirection(std::numeric_limits<double>::quiet_NaN()) == 0);
+  }
+
+  void appkitLayout() {
+    using namespace ladybyte::ui::appkit_detail;
+    // The screenshot failure: a toolbar of three buttons must stay compact
+    // inside a tall root, while the actual expanding content gets extra room.
+    std::vector<StackItem> toolbar(3);
+    for (auto& b : toolbar) { b.desired={70,24}; b.stretchCross=false; }
+    CHECK(stackSize(toolbar,Orientation::Horizontal,8)==(Size{226,24}));
+    auto row=stackFrames(toolbar,{400,240},Orientation::Horizontal,8);
+    CHECK(row.size()==3 && row[0].height==24 && row[1].height==24);
+    CHECK(row[1].x==78 && row[2].x==156);
+    std::vector<StackItem> page(3);
+    page[0].desired={226,24};
+    page[1].desired={90,20};
+    page[2].desired={200,100}; page[2].box.expand=true;
+    auto frames=stackFrames(page,{800,600},Orientation::Vertical,8);
+    CHECK(frames[0].height==24 && frames[1].height==20);
+    CHECK(frames[2].height==540);
+    CHECK(frames[0].width==800 && frames[2].y==60);
+    auto narrow=stackFrames(toolbar,{120,24},Orientation::Horizontal,8);
+    CHECK(narrow[2].x+narrow[2].width<=120.01f);
+    CHECK(narrow[0].height==24);
+    auto tall=stackSize(page,Orientation::Vertical,8);
+    CHECK(tall.height==160); // host scrolls when the window is shorter
+    // A legacy vertical scroller can appear after layout and reserve 15
+    // logical points. The next pass must reduce the real document and row
+    // frames, not merely suppress the horizontal scrollbar.
+    const Insets rootMargin{8,4,8,4};
+    const Box rootBox{};
+    auto first = rootLayout({430,500},rootMargin,rootBox,600);
+    auto settled = rootLayout({415,500},rootMargin,rootBox,640);
+    CHECK(first.document == (Size{430,608}));
+    CHECK(settled.document == (Size{415,648}));
+    CHECK(settled.frame.x+settled.frame.width+rootMargin.right==415);
+    auto wideToolbar = toolbar;
+    wideToolbar[0].desired.width = 90;
+    wideToolbar[1].desired.width = 90;
+    wideToolbar[2].desired.width = 210;
+    CHECK(stackSize(wideToolbar,Orientation::Horizontal,8).width > settled.frame.width);
+    auto fitted = stackFrames(wideToolbar,{settled.frame.width,24},Orientation::Horizontal,8);
+    CHECK(fitted.back().x+fitted.back().width <= settled.frame.width+0.001f);
+    CHECK(fitted[2].width < wideToolbar[2].desired.width);
+    for (float width : {430.f,415.f,280.f,160.f,100.f,40.f}) {
+      auto layout = rootLayout({width,300},{},rootBox,640);
+      auto row = stackFrames(toolbar,{layout.frame.width,24},Orientation::Horizontal,8);
+      CHECK(layout.document.width == width);
+      CHECK(row.back().x+row.back().width <= width+0.001f);
+    }
+    Box widerMinimum;
+    widerMinimum.limits.min.width=500;
+    CHECK(rootWidth(415,rootMargin,widerMinimum)==399);
+    Box maxWidth;
+    maxWidth.limits.max.width=250;
+    CHECK(rootWidth(415,rootMargin,maxWidth)==250);
+    StackItem inset{{100,20},{10,4,10,6},{}};
+    inset.box.align=Align::End;
+    auto aligned=stackFrames({inset},{320,40},Orientation::Vertical,0);
+    CHECK(aligned[0].x==210 && aligned[0].y==4 && aligned[0].height==20);
+    page[2].box.limits.max.height=240;
+    frames=stackFrames(page,{800,600},Orientation::Vertical,8);
+    CHECK(frames[2].height==240);
+  }
+}
+
 int main() try {
   imperative();
   declarativeRoot();
   imperativeToggles();
   declarativeToggles();
   numericProjection();
-#ifndef LB_UI_APPKIT
   imperativeText();
   declarativeText();
   imperativeRanges();
@@ -910,13 +1068,15 @@ int main() try {
   imperativeSelection();
   declarativeSelection();
   failuresAndImages();
-#endif
   cssProjection();
   cssColorProjection();
   appkitCore();
+  appkitLayout();
+  appkitSpinProjection();
+  viewportContract();
   CHECK(views.empty());
 #ifdef LB_UI_APPKIT
-  std::cout << "Portable AppKit core contract, C++ ownership, LBX reconciliation, toggles, slider, progress and unsupported controls passed\n";
+  std::cout << "Portable AppKit core contract, C++ ownership, LBX reconciliation, toggles, text, numeric controls, dropdowns and unsupported controls passed\n";
 #else
   std::cout << "Portable UIKit contract, C++ ownership, LBX reconciliation, images, toolbar, toggles, text, numeric controls, dropdowns and error recovery passed\n";
 #endif

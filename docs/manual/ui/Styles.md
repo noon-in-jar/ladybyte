@@ -58,7 +58,10 @@ nested rules, inline at-rules, SCSS or `!important` are evaluated.
 | font-size | Positive px length |
 | font-weight | normal or bold |
 | font-style | normal or italic |
-| overflow | hidden, auto or scroll |
+| overflow | hidden, auto or scroll (auto/scroll enable both axes) |
+| overflow-x, overflow-y | hidden, auto or scroll; enable each axis independently |
+| scrollbar-width | auto, thin or none; controls automatic panel tracks without disabling scrolling |
+| scrollbar-size | Ladybyte SDL extension: positive logical pixels (e.g. 16px), or auto to use the standard width default |
 
 Pixels are logical units. Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the
@@ -175,7 +178,7 @@ snaps to the target on resolution. Detaching drops local transition state.
 - Width, height, border-width, padding, margin, gap and font-size request layout and paint.
   Lengths stay nonnegative and font size stays positive. Optional lengths
   interpolate only when both values are specified.
-- Other changes, including font family, weight, style, images and overflow,
+- Other changes, including font family, weight, style, images, scrollbar size/width and overflow,
   apply immediately. Navigation hooks remain synchronous.
 
 For custom hosts, call `advanceAnimations` on the UI thread before style
@@ -290,7 +293,7 @@ an authored surface; removing those declarations restores the native bezel.
 Sliders use the system track fill customization where the appearance supports
 it. NSProgressIndicator retains its native bar tint; CSS colors can style its
 surrounding surface, not replace the progress material. Checkbox, switch and
-radio glyphs remain standard native controls.
+radio glyphs remain standard native controls. AppKit editors project font, text and placeholder colors; closed dropdowns support font, text and authored surface styling while their popup rows retain system styling. AppKit SpinBox projects font and text color into its number field; its stepper keeps the native system appearance and the enclosing surface uses common CSS dimensions, padding and borders.
 
 On macOS 26+ SDK/OS combinations, normal toolbar buttons use `NSBezelStyleGlass`;
 ordinary controls let AppKit select their appearance. The current CSS subset

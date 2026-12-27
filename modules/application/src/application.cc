@@ -111,8 +111,12 @@ namespace ladybyte::application {
     // pixel density and the user's desktop content scale.
     float scale = SDL_GetWindowDisplayScale(window);
     scale_ = scale > 0 ? scale : 1;
-    ui_.resize({pw / scale_, ph / scale_});
-    toLogical_ = {pw / scale_ / w, ph / scale_ / h};
+    const ui::Size logical{pw / scale_, ph / scale_};
+    toLogical_ = {logical.width / w, logical.height / h};
+    SDL_Rect safe{0, 0, w, h};
+    if (!SDL_GetWindowSafeArea(window, &safe)) safe = {0, 0, w, h};
+    ui_.setViewportMetrics(ui::detail::viewportFromSafeRect(logical,
+      {float(w), float(h)}, float(safe.x), float(safe.y), float(safe.w), float(safe.h)));
     ui_.invalidatePaint();
   }
 
@@ -125,13 +129,18 @@ namespace ladybyte::application {
       ui_.dispatchEvent(ui::Input{Action::Leave});
     } else if (dynamic_cast<const WindowResizedEvent*>(&e)
       || dynamic_cast<const WindowPixelSizeChangedEvent*>(&e)
+      || dynamic_cast<const WindowSafeAreaChangedEvent*>(&e)
+      || dynamic_cast<const WindowEnterFullscreenEvent*>(&e)
+      || dynamic_cast<const WindowLeaveFullscreenEvent*>(&e)
       || dynamic_cast<const WindowDisplayScaleChangedEvent*>(&e)
       || dynamic_cast<const WindowDisplayChangedEvent*>(&e)
       || dynamic_cast<const WindowExposedEvent*>(&e) || dynamic_cast<const WindowRestoredEvent*>(&e)
       || dynamic_cast<const WindowShownEvent*>(&e)) {
       syncSize();
     } else if (auto* mouse = dynamic_cast<const MouseEvent*>(&e)) {
-      math::Vec2 p{mouse->x * toLogical_.x, mouse->y * toLogical_.y};
+      const auto safe = ui_.viewportMetrics().safeArea;
+      math::Vec2 p{mouse->x * toLogical_.x - safe.left,
+        mouse->y * toLogical_.y - safe.top};
       if (auto* wheel = dynamic_cast<const MouseWheelEvent*>(mouse)) {
         constexpr float step = 36;
         ui_.dispatchEvent(

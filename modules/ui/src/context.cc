@@ -108,11 +108,15 @@ namespace ladybyte::ui {
   }
 
   void Context::resize(Size size) {
-    if (size == size_) {
-      return;
-    }
-    size_ = size;
+    setViewportMetrics({size, {}});
+  }
+
+  void Context::setViewportMetrics(ViewportMetrics metrics) {
+    metrics = detail::normalizeViewport(metrics);
+    if (viewportState_.get() == metrics) return;
+    size_ = metrics.contentSize();
     layoutDirty_ = paintDirty_ = true;
+    viewportState_.set(metrics);
   }
 
   void Context::layout() {
@@ -158,7 +162,26 @@ namespace ladybyte::ui {
     }
     layout();
     PresentationGuard guard(presenting_);
-    if (root_ && root_->visible_ && !dynamic_cast<Portal*>(root_.get())) {
+    const auto metrics = viewportMetrics();
+    const auto& insets = metrics.safeArea;
+    const bool inset = insets != Insets{};
+    const bool visibleRoot = root_ && root_->visible_ && !dynamic_cast<Portal*>(root_.get());
+    if (inset) {
+      // Extend the root's surface color, not interactive content, into the
+      // four nonoverlapping unsafe strips. The drawable stays full-size.
+      if (visibleRoot) {
+        const auto color = root_->style().background;
+        const float width = metrics.size.width, height = metrics.size.height;
+        canvas.drawRect({0, 0, width, insets.top}, {color});
+        canvas.drawRect({0, height - insets.bottom, width, insets.bottom}, {color});
+        canvas.drawRect({0, insets.top, insets.left, size_.height}, {color});
+        canvas.drawRect({width - insets.right, insets.top, insets.right, size_.height}, {color});
+      }
+      canvas.save();
+      canvas.translate({insets.left, insets.top});
+      canvas.clipRect({0, 0, size_.width, size_.height});
+    }
+    if (visibleRoot) {
       root_->paint(canvas);
     }
     for (auto* layer : layers_) {
@@ -173,6 +196,7 @@ namespace ladybyte::ui {
         layer->paint(canvas);
       }
     }
+    if (inset) canvas.restore();
     paintDirty_ = layoutDirty_ || closing_;
   }
 

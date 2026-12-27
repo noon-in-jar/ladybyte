@@ -31,8 +31,33 @@ namespace ladybyte::ui {
       spacing_(spacing) {
   }
 
+  Panel::~Panel() = default;
+
+  ScrollBar* Panel::automaticBar(Orientation axis) {
+    auto& bar = axis == Orientation::Vertical ? autoVertical_ : autoHorizontal_;
+    if (!bar) {
+      bar = std::make_unique<ScrollBar>(axis);
+      // Overlay tracks do not cause layout feedback and keep the panel width.
+      bar->setOverlay(true);
+      bar->setFocusable(false);
+      bar->parent_ = this;
+      bar->attach(context_);
+    }
+    return bar.get();
+  }
+
+  void Panel::setOrientation(Orientation axis) {
+    if (axis != Orientation::Vertical && axis != Orientation::Horizontal)
+      throw std::invalid_argument("Invalid panel orientation");
+    if (orientation_ == axis) return;
+    orientation_ = axis;
+    invalidateLayout();
+  }
+
   void Panel::attach(Context* c) {
     Element::attach(c);
+    if (autoHorizontal_) autoHorizontal_->attach(c);
+    if (autoVertical_) autoVertical_->attach(c);
     for (auto& child : children_) {
       child->attach(c);
     }
@@ -115,7 +140,33 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
+  bool Panel::windowRoot() const {
+    return context_ && context_->root_.get() == this;
+  }
+
   Size Panel::measureContent(Size max, text::TextLayoutEngine& text) {
+    auto extent = measureChildren(max, text);
+    if (!windowRoot() || !scrolling_) return extent;
+
+    // Measure against the real usable width/height, not a viewport that
+    // will later be narrowed by a scrollbar. Start without gutters on
+    // every layout so resizing or hiding a track returns its reserved space.
+    const auto viewport = context_->viewport();
+    const Rect frame{0, 0, viewport.width, viewport.height};
+    const auto full = contentBox(frame);
+    const auto resolved = style();
+    Size measuredGutters{};
+    for (int pass = 0; pass < 3; ++pass) {
+      const auto required = scrollLayout(extent, full, frame, resolved).gutters;
+      if (required == measuredGutters) break;
+      measuredGutters = required;
+      extent = measureChildren(
+        {inner(max.width, required.width), inner(max.height, required.height)}, text);
+    }
+    return extent;
+  }
+
+  Size Panel::measureChildren(Size max, text::TextLayoutEngine& text) {
     Axes axes{orientation_};
     const float spacing = style().gap.value_or(spacing_);
     auto heading = Element::measureContent(max, text);
@@ -145,33 +196,82 @@ namespace ladybyte::ui {
     return view;
   }
 
+  Panel::ScrollLayout Panel::scrollLayout(Size extent,
+    Rect full, Rect trackArea, const Style& resolved) const {
+    ScrollLayout result;
+    bool manualVertical = false, manualHorizontal = false;
+    for (auto& child : children_) {
+      if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) {
+        const bool v = bar->orientation() == Orientation::Vertical;
+        (v ? manualVertical : manualHorizontal) = true;
+        if (bar->visible_) (v ? result.vertical : result.horizontal) = bar;
+      }
+    }
+    if (!scrolling_ || resolved.scrollbarWidth == ScrollbarWidth::None) return result;
+    const float thickness = resolved.scrollbarSize > 0 ? resolved.scrollbarSize
+      : resolved.scrollbarWidth == ScrollbarWidth::Thin ? 6.f : 12.f;
+    const bool reserveAutomatic = windowRoot();
+
+    // Reserving one axis can cause overflow on the other. The same geometry
+    // is used during measurement and arrangement; no widgets are created here.
+    for (int pass = 0; pass < 2; ++pass) {
+      if (scrollsVertically() && (result.vertical || !manualVertical)
+        && extent.height > inner(full.height, result.gutters.height)) {
+        result.width = result.vertical
+          ? std::min(full.width, result.vertical->desired().width)
+          : std::min(trackArea.width, thickness);
+        if (result.vertical ? !result.vertical->overlay() : reserveAutomatic)
+          result.gutters.width = result.width;
+      }
+      if (scrollsHorizontally() && (result.horizontal || !manualHorizontal)
+        && extent.width > inner(full.width, result.gutters.width)) {
+        result.height = result.horizontal
+          ? std::min(full.height, result.horizontal->desired().height)
+          : std::min(trackArea.height, thickness);
+        if (result.horizontal ? !result.horizontal->overlay() : reserveAutomatic)
+          result.gutters.height = result.height;
+      }
+    }
+    return result;
+  }
+
   void Panel::arrange(Rect r) {
     bounds_ = r;
-    gutters_ = {};
-    ScrollBar *vertical = nullptr, *horizontal = nullptr;
     for (auto& child : children_) {
-      if (auto* bar = dynamic_cast<ScrollBar*>(child.get()); bar && bar->visible_) {
-        bar->arrange({});
-        (bar->orientation() == Orientation::Vertical ? vertical : horizontal) = bar;
-      }
+      if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) bar->arrange({});
     }
-    auto full = Element::content();
-    float width = 0, height = 0;
-    // Reserving one gutter can make the other axis overflow.
-    if (scrolling_) {
-      for (int pass = 0; pass < 2; ++pass) {
-        if (vertical && extent_.height > content().height) {
-          width = std::min(full.width, vertical->desired().width);
-          if (!vertical->overlay()) gutters_.width = width;
-        }
-        if (horizontal && extent_.width > content().width) {
-          height = std::min(full.height, horizontal->desired().height);
-          if (!horizontal->overlay()) gutters_.height = height;
-        }
-      }
+    if (autoVertical_) autoVertical_->arrange({});
+    if (autoHorizontal_) autoHorizontal_->arrange({});
+    const auto full = Element::content();
+    // Window tracks belong to the safe client viewport, not to the root's
+    // CSS padding/border. Nested overlay tracks sit at their own inner border.
+    const Rect overlayArea = windowRoot() ? r : paddingBox();
+    auto tracks = scrollLayout(extent_, full, overlayArea, style());
+    gutters_ = tracks.gutters;
+    auto* vertical = tracks.vertical;
+    auto* horizontal = tracks.horizontal;
+    const float width = tracks.width, height = tracks.height;
+    if (width > 0 && !vertical) vertical = automaticBar(Orientation::Vertical);
+    if (height > 0 && !horizontal) horizontal = automaticBar(Orientation::Horizontal);
+    Rect vTrack{}, hTrack{};
+    if (width > 0) {
+      const auto area = vertical == autoVertical_.get() ? overlayArea : full;
+      vTrack = {area.x + area.width - width, area.y, width, area.height};
     }
-    if (width > 0) vertical->arrange({full.x + full.width - width, full.y, width, full.height - height});
-    if (height > 0) horizontal->arrange({full.x, full.y + full.height - height, full.width - width, height});
+    if (height > 0) {
+      const auto area = horizontal == autoHorizontal_.get() ? overlayArea : full;
+      hTrack = {area.x, area.y + area.height - height, area.width, height};
+    }
+    // Reserve the shared corner only if tracks actually intersect. Mixed
+    // automatic/manual tracks may be in different rectangles.
+    if (!vTrack.empty() && !hTrack.empty()
+      && vTrack.x < hTrack.x + hTrack.width && hTrack.x < vTrack.x + vTrack.width
+      && vTrack.y < hTrack.y + hTrack.height && hTrack.y < vTrack.y + vTrack.height) {
+      vTrack.height = std::max(0.f, hTrack.y - vTrack.y);
+      hTrack.width = std::max(0.f, vTrack.x - hTrack.x);
+    }
+    if (width > 0) vertical->arrange(vTrack);
+    if (height > 0) horizontal->arrange(hTrack);
     Element::arrange(r);
     Axes axes{orientation_};
     const float spacing = style().gap.value_or(spacing_);
@@ -236,10 +336,14 @@ namespace ladybyte::ui {
     for (auto& child : children_) {
       if (child->visible_ && dynamic_cast<ScrollBar*>(child.get())) child->paint(c);
     }
+    if (autoHorizontal_) autoHorizontal_->paint(c);
+    if (autoVertical_) autoVertical_->paint(c);
   }
 
   Element* Panel::hit(Vec2 p) {
     if (visible_ && enabled_) {
+      if (autoVertical_) if (auto* target = autoVertical_->hit(p)) return target;
+      if (autoHorizontal_) if (auto* target = autoHorizontal_->hit(p)) return target;
       for (auto& child : children_) {
         if (auto* bar = dynamic_cast<ScrollBar*>(child.get())) {
           if (auto* target = bar->hit(p)) return target;

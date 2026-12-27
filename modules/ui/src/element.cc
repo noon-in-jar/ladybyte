@@ -81,16 +81,18 @@ namespace ladybyte::ui {
         s.foreground);
     }
 
-    Insets contentInsets(const Style& s) {
-      auto p = s.padding;
+    Insets borderInsets(const Style& s) {
       // Native theme strokes remain decorative, including the default focus indicator.
       if (std::ranges::none_of(s.frame.sides, [](const Line& line) { return line.style.has_value(); })) {
-        return p;
+        return {};
       }
-      return {p.left + edge(s, 3).width,
-        p.top + edge(s, 0).width,
-        p.right + edge(s, 1).width,
-        p.bottom + edge(s, 2).width};
+      return {edge(s, 3).width, edge(s, 0).width, edge(s, 1).width, edge(s, 2).width};
+    }
+
+    Insets contentInsets(const Style& s) {
+      const auto p = s.padding;
+      const auto b = borderInsets(s);
+      return {p.left + b.left, p.top + b.top, p.right + b.right, p.bottom + b.bottom};
     }
 
     Radii normalized(Rect rect, Radii radii) {
@@ -330,6 +332,8 @@ namespace ladybyte::ui {
     }
     if (scrollable_) {
       s.scrollable = *scrollable_;
+      s.scrollX = *scrollable_;
+      s.scrollY = *scrollable_;
     }
     if (padding_) {
       s.padding = *padding_;
@@ -447,11 +451,12 @@ namespace ladybyte::ui {
       arrangedBox_.margin = *s.margin;
     }
     scrolling_ = s.scrollable;
+    scrollingX_ = s.scrollX;
+    scrollingY_ = s.scrollY;
     auto insets = contentInsets(s);
     auto max = inset(constrain(c.max, limits), insets);
-    if (scrolling_) {
-      max = {unbounded, unbounded};
-    }
+    if (scrollsHorizontally()) max.width = unbounded;
+    if (scrollsVertically()) max.height = unbounded;
     extent_ = measureContent(max, text);
     desired_ = constrain(constrain(outer(extent_, insets), limits), c);
     return desired_;
@@ -460,8 +465,8 @@ namespace ladybyte::ui {
   void Element::arrange(Rect r) {
     bounds_ = r;
     auto view = content();
-    limit_ = scrolling_ ? Vec2{inner(extent_.width, view.width), inner(extent_.height, view.height)}
-                        : Vec2{};
+    limit_ = {scrollsHorizontally() ? inner(extent_.width, view.width) : 0.f,
+      scrollsVertically() ? inner(extent_.height, view.height) : 0.f};
     if (pendingScroll_) {
       scroll_ = *pendingScroll_;
       pendingScroll_.reset();
@@ -470,11 +475,22 @@ namespace ladybyte::ui {
     scroll_.y = std::min(scroll_.y, limit_.y);
   }
 
-  Rect Element::content() const {
-    auto p = contentInsets(style());
+  Rect Element::paddingBox() const {
+    const auto p = borderInsets(style());
     auto [x, y, w, h] = bounds_;
+    const auto size = inset({w, h}, p);
+    return {x + p.left, y + p.top, size.width, size.height};
+  }
+
+  Rect Element::contentBox(Rect bounds) const {
+    auto p = contentInsets(style());
+    auto [x, y, w, h] = bounds;
     auto size = inset({w, h}, p);
     return {x + p.left, y + p.top, size.width, size.height};
+  }
+
+  Rect Element::content() const {
+    return contentBox(bounds_);
   }
 
   void Element::paintFrame(graphics::Canvas& canvas) const {

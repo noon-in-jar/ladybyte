@@ -249,6 +249,9 @@ namespace ladybyte::ui::declarative {
               lastStringValue.reset();
             }
           }
+          if (auto* panel = dynamic_cast<ui::Panel*>(widget.get())) {
+            panel->setOrientation(d.panelAxis);
+          }
           if (auto* separator = dynamic_cast<ui::Separator*>(widget.get())) {
             separator->setOrientation(d.separatorAxis);
           }

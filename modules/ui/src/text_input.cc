@@ -85,6 +85,8 @@ namespace ladybyte::ui {
     hint_ = shown.empty() && !placeholder_.empty() ? engine.layout(placeholder_, font, width)
                                                    : text::TextLayout{};
     scrolling_ = true;
+    scrollingX_.reset();
+    scrollingY_.reset();
     return {std::max(layout_.size.width + 1, hint_.size.width),
       std::max(layout_.size.height, hint_.size.height)};
   }

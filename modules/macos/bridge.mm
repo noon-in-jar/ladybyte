@@ -6,6 +6,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include <algorithm>
 #include <cmath>
+#import <dispatch/dispatch.h>
 #include <limits>
 #include <map>
 #include <memory>
@@ -13,7 +14,11 @@
 
 #include "../ios/numeric_projection.h"
 #include "../ios/style_tree.h"
+#import "appkit_dropdown.h"
+#import "appkit_editor.h"
+#import "appkit_spinbox.h"
 #import "appkit_host.h"
+#include "layout_projection.h"
 #include "projection.h"
 
 using namespace ladybyte::ui;
@@ -92,6 +97,18 @@ using namespace ladybyte::ui;
 
 @end
 
+// Manual, top-left logical frames insulate the resizable NSWindow from
+// internal control intrinsic sizes and required Auto Layout constraints.
+@interface LBMacFlippedView : NSView
+@end
+@implementation LBMacFlippedView
+
+- (BOOL)isFlipped {
+  return YES;
+}
+
+@end
+
 namespace ladybyte::ui::portable_detail {
   namespace {
     using ios_detail::BasicCssStyle;
@@ -104,13 +121,14 @@ namespace ladybyte::ui::portable_detail {
         NSControl* control = nil;
         NSTextField* caption = nil;
         LBMacAction* action = nil;
+        LBMacEditor* editor = nil;
+        LBMacDropdown* dropdown = nil;
+        LBMacSpinBox* spin = nil;
         NSFont* defaultFont = nil;
         NSColor* defaultText = nil;
         NSColor* defaultTrack = nil;
         BOOL defaultBordered = NO;
         NSBezelStyle defaultBezel{};
-        NSArray<NSLayoutConstraint*>* constraints;
-        NSArray<NSLayoutConstraint*>* rootConstraints;
         BasicCssStyle style;
         ios_detail::UniformBorder border;
         Orientation orientation = Orientation::Vertical;
@@ -122,7 +140,7 @@ namespace ladybyte::ui::portable_detail {
         Range range;
         double value{};
         ios_detail::SliderGesture gesture;
-        std::string text, source, alt, accessible;
+        std::string text, source, alt, accessible, placeholder, publicId;
     };
 
     __weak NSView* host;
@@ -132,6 +150,13 @@ namespace ladybyte::ui::portable_detail {
     std::unique_ptr<ios_detail::StyleTree> styles;
     int serial = 0;
     int sceneRoot = 0;
+    NSScrollView* rootScroll;
+    LBMacFlippedView* document;
+    id clipFrameObserver;
+    bool layoutQueued = false;
+    bool layingOut = false;
+    void layoutHost();
+    void queueLayout();
     bool originalHostLayer = false;
     NSColor* originalHostBackground;
 
@@ -190,13 +215,17 @@ namespace ladybyte::ui::portable_detail {
     }
 
     NSView* accessibilityView(View& v) {
-      return v.control ? (NSView*)v.control : v.content;
+      return v.editor ? v.editor.controlView : v.spin ? v.spin.controlView
+        : v.control ? (NSView*)v.control : v.content;
     }
 
     void accessibility(View& v) {
-      const auto& text =
-        v.accessible.empty() ? (v.type == Type::Image ? v.alt : v.text) : v.accessible;
-      [accessibilityView(v) setAccessibilityLabel:text.empty() ? nil : stringValue(text)];
+      const auto& text = v.accessible.empty() ? (v.type == Type::Image ? v.alt
+                                                    : v.editor         ? v.placeholder
+                                                                       : v.text)
+                                              : v.accessible;
+      if (v.spin) [v.spin setAccessibleName:text.empty() ? nil : stringValue(text)];
+      else [accessibilityView(v) setAccessibilityLabel:text.empty() ? nil : stringValue(text)];
     }
 
     void refreshHost() {
@@ -224,16 +253,19 @@ namespace ladybyte::ui::portable_detail {
 
     void projectEnabled() {
       for (auto& [id, v] : views) {
-        if (v->control) {
+        if (v->editor) {
+          [v->editor setEnabled:effective(*v)];
+        } else if (v->dropdown) {
+          [v->dropdown setEnabled:effective(*v)];
+        } else if (v->spin) {
+          [v->spin setEnabled:effective(*v)];
+        } else if (v->control) {
           v->control.enabled = effective(*v);
         }
       }
     }
 
     void removeArranged(View& v) {
-      if ([v.container.superview isKindOfClass:NSStackView.class]) {
-        [(NSStackView*)v.container.superview removeArrangedSubview:v.container];
-      }
       [v.container removeFromSuperview];
     }
 
@@ -242,37 +274,23 @@ namespace ladybyte::ui::portable_detail {
       if (!v.parent) {
         return;
       }
-      auto& p = record(v.parent);
-      NSStackView* stack = (NSStackView*)p.content;
-      NSUInteger index = 0;
-      for (int child : p.children) {
-        if (child == id) {
-          break;
-        }
-        if (record(child).visible) {
-          ++index;
-        }
-      }
+      auto& parent = record(v.parent);
       if (!v.visible) {
+        [v.dropdown close];
         removeArranged(v);
         return;
       }
-      if (v.container.superview == stack &&
-        [stack.arrangedSubviews indexOfObjectIdenticalTo:v.container] == index) {
-        return;
+      if (v.container.superview != parent.content) {
+        removeArranged(v);
+        [parent.content addSubview:v.container];
       }
-      removeArranged(v);
-      [stack insertArrangedSubview:v.container atIndex:index];
+      queueLayout();
     }
 
     void detach(int id, View& v) {
       if (v.parent) {
         auto& siblings = record(v.parent).children;
         std::erase(siblings, id);
-      }
-      if (v.rootConstraints) {
-        [NSLayoutConstraint deactivateConstraints:v.rootConstraints];
-        v.rootConstraints = nil;
       }
       removeArranged(v);
       v.parent = 0;
@@ -283,6 +301,9 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void disconnect(View& v) {
+      [v.editor disconnect];
+      [v.dropdown disconnect];
+      [v.spin disconnect];
       if (v.action) {
         v.action.invoke = nil;
         v.control.target = nil;
@@ -378,10 +399,18 @@ namespace ladybyte::ui::portable_detail {
       if (sceneRoot == id) {
         refreshHost();
       }
-      if (panel(v.type)) {
-        ((NSStackView*)v.content).spacing = s.gap.value_or(v.spacing);
-      }
       NSColor* foreground = s.foreground ? color(*s.foreground) : nil;
+      if (v.editor) {
+        [v.editor styleFont:styledFont(v.editor.defaultFont, s)
+                      color:foreground
+           placeholderColor:s.placeholder ? color(*s.placeholder) : nil];
+      } else if (v.spin) {
+        [v.spin styleFont:styledFont(v.spin.defaultFont, s) color:foreground];
+      } else if (v.dropdown) {
+        [v.dropdown styleFont:styledFont(v.defaultFont, s) color:foreground];
+        v.dropdown.view.bordered =
+          v.defaultBordered && !(paint.suppressNative || customFrame || customRadius);
+      }
       if (v.caption) {
         v.caption.font = styledFont(v.defaultFont, s);
         v.caption.textColor = foreground ?: v.defaultText;
@@ -424,156 +453,217 @@ namespace ladybyte::ui::portable_detail {
       // NSProgressIndicator controls its own native bar tint.
     }
 
-    void layout(View& v) {
-      if (v.constraints) {
-        [NSLayoutConstraint deactivateConstraints:v.constraints];
+    using appkit_detail::Frame;
+    using appkit_detail::stackFrames;
+    using appkit_detail::StackItem;
+    using appkit_detail::stackSize;
+
+    Box projectedBox(const View& v) {
+      auto box = v.box;
+      if (v.style.width) {
+        box.limits.min.width = box.limits.max.width = *v.style.width;
       }
-      NSMutableArray<NSLayoutConstraint*>* c = [NSMutableArray array];
-      auto add = [&](NSLayoutConstraint* constraint,
-                   NSLayoutPriority priority = NSLayoutPriorityRequired) {
-        constraint.priority = priority;
-        [c addObject:constraint];
-      };
-      const auto margin = v.style.margin.value_or(v.box.margin);
-      const auto padding = v.style.padding.value_or(Insets{});
-      const auto border = v.border.width;
-      auto* wrap = v.container;
-      auto* surface = v.surface;
-      auto* content = v.content;
-      const bool vertical = !v.parent || record(v.parent).orientation == Orientation::Vertical;
-      constexpr NSLayoutPriority preferred = 999;
-      // The wrapper participates in the stack. Cross-axis alignment is local
-      // to the child; the main-axis edges describe its margin box.
-      if (vertical) {
-        add([surface.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:-margin.top],
-          preferred);
-        if (v.rootConstraints && !v.box.expand) {
-          // The window fills the viewport, but unexpanded content keeps its
-          // intrinsic height instead of stretching every native control.
-          add([surface.bottomAnchor constraintGreaterThanOrEqualToAnchor:wrap.bottomAnchor
-                                                                constant:margin.bottom],
-            preferred);
-          add([surface.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor
-                                                   constant:margin.bottom],
-            1);
-        } else {
-          add([surface.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor
-                                                   constant:margin.bottom],
-            preferred);
+      if (v.style.height) {
+        box.limits.min.height = box.limits.max.height = *v.style.height;
+      }
+      return box;
+    }
+
+    Insets innerInsets(const View& v) {
+      auto edges = v.style.padding.value_or(Insets{});
+      edges.left += v.border.width;
+      edges.right += v.border.width;
+      edges.top += v.border.width;
+      edges.bottom += v.border.width;
+      return edges;
+    }
+
+    NSRect nsFrame(Frame f) {
+      return NSMakeRect(f.x, f.y, f.width, f.height);
+    }
+
+    Size measure(View& v, float width);
+
+    std::vector<StackItem> cells(View& v, float width, std::vector<int>& ids) {
+      ids.clear();
+      std::vector<StackItem> items;
+      for (int id : v.children) {
+        auto& child = record(id);
+        if (!child.visible) {
+          continue;
         }
-        add([surface.leadingAnchor constraintGreaterThanOrEqualToAnchor:wrap.leadingAnchor
-                                                               constant:margin.left],
-          preferred);
-        add([surface.trailingAnchor constraintLessThanOrEqualToAnchor:wrap.trailingAnchor
-                                                             constant:-margin.right],
-          preferred);
-        if (v.box.align == Align::Center) {
-          add([surface.centerXAnchor constraintEqualToAnchor:wrap.centerXAnchor
-                                                    constant:(margin.left - margin.right) / 2]);
-        } else if (v.box.align == Align::End) {
-          add([surface.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor
-                                                     constant:-margin.right],
-            preferred);
-        } else {
-          add([surface.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor
-                                                    constant:margin.left],
-            preferred);
-          if (v.box.align == Align::Stretch) {
-            add([surface.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor
-                                                       constant:-margin.right],
-              NSLayoutPriorityDefaultHigh);
-          }
-        }
-      } else {
-        add([surface.leadingAnchor constraintEqualToAnchor:wrap.leadingAnchor constant:margin.left],
-          preferred);
-        add([surface.trailingAnchor constraintEqualToAnchor:wrap.trailingAnchor
-                                                   constant:-margin.right],
-          preferred);
-        add([surface.topAnchor constraintLessThanOrEqualToAnchor:wrap.topAnchor
-                                                        constant:-margin.top],
-          preferred);
-        add([surface.bottomAnchor constraintGreaterThanOrEqualToAnchor:wrap.bottomAnchor
-                                                              constant:margin.bottom],
-          preferred);
-        if (v.box.align == Align::Center) {
-          add([surface.centerYAnchor constraintEqualToAnchor:wrap.centerYAnchor
-                                                    constant:(margin.bottom - margin.top) / 2]);
-        } else if (v.box.align == Align::End) {
-          add([surface.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor
-                                                   constant:margin.bottom],
-            preferred);
-        } else {
-          add([surface.topAnchor constraintEqualToAnchor:wrap.topAnchor constant:-margin.top],
-            preferred);
-          if (v.box.align == Align::Stretch) {
-            add([surface.bottomAnchor constraintEqualToAnchor:wrap.bottomAnchor
-                                                     constant:margin.bottom],
-              NSLayoutPriorityDefaultHigh);
-          }
+        auto margin = child.style.margin.value_or(child.box.margin);
+        auto box = projectedBox(child);
+        auto size = measure(child, std::max(0.f, width - margin.left - margin.right));
+        // Horizontal native inputs, labels, and buttons keep normal height.
+        bool stretch = v.orientation == Orientation::Vertical || panel(child.type)
+          || child.type == Type::Element || child.type == Type::Separator;
+        items.push_back({size, margin, box, stretch});
+        ids.push_back(id);
+      }
+      if (v.orientation == Orientation::Horizontal) {
+        // Re-measure wrapped labels and nested vertical groups using allocated widths.
+        auto frames = stackFrames(items,
+          {width, stackSize(items, v.orientation, v.style.gap.value_or(v.spacing)).height},
+          v.orientation,
+          v.style.gap.value_or(v.spacing));
+        for (std::size_t i = 0; i < items.size(); ++i) {
+          items[i].desired = measure(record(ids[i]), frames[i].width);
+          // Keep the allocated row width; only remeasure the intrinsic height.
+          // Otherwise the second size pass can undo compression or expansion.
+          items[i].desired.width = frames[i].width;
         }
       }
-      add([content.leadingAnchor constraintEqualToAnchor:surface.leadingAnchor
-                                                constant:padding.left + border],
-        preferred);
-      add([content.trailingAnchor constraintEqualToAnchor:surface.trailingAnchor
-                                                 constant:-padding.right - border],
-        preferred);
-      add([content.topAnchor constraintEqualToAnchor:surface.topAnchor
-                                            constant:-padding.top - border],
-        preferred);
-      add([content.bottomAnchor constraintEqualToAnchor:surface.bottomAnchor
-                                               constant:padding.bottom + border],
-        preferred);
-      auto size = [&](NSLayoutDimension* d, float min, float max, std::optional<float> css) {
-        if (css) {
-          add([d constraintEqualToConstant:*css], preferred);
-        } else {
-          if (min > 0) {
-            add([d constraintGreaterThanOrEqualToConstant:min], preferred);
-          }
-          if (std::isfinite(max)) {
-            add([d constraintLessThanOrEqualToConstant:max], preferred);
-          }
-        }
-      };
-      size(surface.widthAnchor, v.box.limits.min.width, v.box.limits.max.width, v.style.width);
-      size(surface.heightAnchor, v.box.limits.min.height, v.box.limits.max.height, v.style.height);
-      if (v.type == Type::Element) {
-        add([content.widthAnchor constraintEqualToConstant:0], 1);
-        add([content.heightAnchor constraintEqualToConstant:0], 1);
-      }
-      if (v.type == Type::Separator) {
-        auto* d =
-          v.orientation == Orientation::Horizontal ? surface.heightAnchor : surface.widthAnchor;
-        add([d constraintEqualToConstant:1], NSLayoutPriorityDefaultHigh);
-      }
-      if (v.type == Type::Slider || v.type == Type::ProgressBar) {
-        add([surface.widthAnchor constraintGreaterThanOrEqualToConstant:100],
-          NSLayoutPriorityDefaultLow);
-      }
-      // Stretch the wrapper across the available stack width/height, then
-      // let its local Box alignment and authored dimensions constrain content.
-      if (v.parent && wrap.superview == record(v.parent).content) {
-        auto* stack = record(v.parent).content;
-        if (vertical) {
-          add([wrap.widthAnchor constraintEqualToAnchor:stack.widthAnchor],
-            NSLayoutPriorityDefaultHigh);
-        } else {
-          add([wrap.heightAnchor constraintEqualToAnchor:stack.heightAnchor],
-            NSLayoutPriorityDefaultHigh);
-        }
-      }
-      const auto axis =
-        vertical ? NSLayoutConstraintOrientationVertical : NSLayoutConstraintOrientationHorizontal;
-      const auto hugging =
-        v.box.expand ? NSLayoutPriorityDefaultLow - 1 : NSLayoutPriorityDefaultHigh;
-      [content setContentHuggingPriority:hugging forOrientation:axis];
+      return items;
+    }
+
+    Size measure(View& v, float width) {
+      const auto b = projectedBox(v);
+      const auto e = innerInsets(v);
+      // Measure text at the real available width even when an authored minimum
+      // is larger. The desired size below still carries that minimum to layout.
+      width = std::min(std::max(0.f, width), b.limits.max.width);
+      const float inner = std::max(0.f, width - e.left - e.right);
+      Size natural{};
       if (panel(v.type)) {
-        [(NSStackView*)content setHuggingPriority:hugging forOrientation:axis];
+        std::vector<int> ids;
+        natural = stackSize(cells(v, inner, ids), v.orientation, v.style.gap.value_or(v.spacing));
+      } else {
+        NSSize n = v.editor        ? v.editor.preferredSize
+          : v.spin                 ? v.spin.preferredSize
+          : v.type == Type::Switch ? v.content.fittingSize
+                                   : v.content.intrinsicContentSize;
+        natural = {float(std::max<CGFloat>(0, n.width)), float(std::max<CGFloat>(0, n.height))};
+        if (v.type == Type::Label) {
+          v.caption.preferredMaxLayoutWidth = std::max(1.f, inner);
+          auto fitting = v.caption.intrinsicContentSize;
+          natural.width = std::min(float(std::max<CGFloat>(0, fitting.width)), inner);
+          natural.height = float(std::max<CGFloat>(0, fitting.height));
+        }
+        if (v.dropdown) {
+          natural.width = std::max(160.f, natural.width);
+        }
+        if (v.type == Type::Slider) {
+          natural = {std::max(100.f, natural.width), std::max(20.f, natural.height)};
+        }
+        if (v.type == Type::ProgressBar) {
+          natural = {std::max(100.f, natural.width), std::max(16.f, natural.height)};
+        }
+        if (v.type == Type::Separator) {
+          natural = v.orientation == Orientation::Horizontal ? Size{1, 1} : Size{1, 20};
+        }
       }
-      v.constraints = c;
-      [NSLayoutConstraint activateConstraints:c];
+      natural.width = std::clamp(std::min(width, natural.width + e.left + e.right),
+        b.limits.min.width,
+        b.limits.max.width);
+      natural.height =
+        std::clamp(natural.height + e.top + e.bottom, b.limits.min.height, b.limits.max.height);
+      return natural;
+    }
+
+    void arrangeFrame(View& v, Frame frame) {
+      // Container and surface are flipped, content is the real native control.
+      v.container.frame = nsFrame(frame);
+      v.surface.frame = NSMakeRect(0, 0, frame.width, frame.height);
+      const auto e = innerInsets(v);
+      const Size size{std::max(0.f, frame.width - e.left - e.right),
+        std::max(0.f, frame.height - e.top - e.bottom)};
+      v.content.frame = NSMakeRect(e.left, e.top, size.width, size.height);
+      if (v.spin) [v.spin layout];
+      if (!panel(v.type)) {
+        return;
+      }
+      std::vector<int> ids;
+      auto items = cells(v, size.width, ids);
+      auto frames = stackFrames(items, size, v.orientation, v.style.gap.value_or(v.spacing));
+      for (std::size_t i = 0; i < frames.size(); ++i) {
+        arrangeFrame(record(ids[i]), frames[i]);
+      }
+    }
+
+    void layoutHost() {
+      if (!host || !rootScroll || layingOut) {
+        return;
+      }
+      layingOut = true;
+
+      struct Guard {
+          bool& busy;
+
+          ~Guard() {
+            busy = false;
+          }
+      } guard{layingOut};
+
+      auto bounds = host.bounds;
+      auto safe = host.safeAreaInsets;
+      auto width = std::max<CGFloat>(0, bounds.size.width - safe.left - safe.right);
+      auto height = std::max<CGFloat>(0, bounds.size.height - safe.top - safe.bottom);
+      const NSRect area = NSMakeRect(bounds.origin.x + safe.left,
+        bounds.origin.y + ([host isFlipped] ? safe.top : safe.bottom),
+        width,
+        height);
+      if (!NSEqualRects(rootScroll.frame, area)) {
+        for (auto& [id, v] : views) {
+          [v->dropdown close];
+        }
+        rootScroll.frame = area;
+      }
+      [rootScroll tile];
+      if (!sceneRoot) {
+        return;
+      }
+      auto& root = record(sceneRoot);
+      if (!root.visible) {
+        return;
+      }
+      const auto margin = root.style.margin.value_or(root.box.margin);
+      const auto box = projectedBox(root);
+      // A height change can cause the native vertical scroller to appear or
+      // disappear, changing the width of the clip view. Re-measure wrapped
+      // content at that width, rather than retaining the original document
+      // size and creating a few points of horizontal overflow.
+      for (int pass = 0; pass < 4; ++pass) {
+        const NSSize clip = rootScroll.contentView.bounds.size;
+        const Size viewport{float(clip.width), float(clip.height)};
+        const auto natural = measure(root, appkit_detail::rootWidth(viewport.width, margin, box));
+        const auto placement = appkit_detail::rootLayout(viewport, margin, box, natural.height);
+        const NSSize docSize = NSMakeSize(clip.width, placement.document.height);
+        if (!NSEqualSizes(document.frame.size, docSize)) {
+          [document setFrameSize:docSize];
+        }
+        arrangeFrame(root, placement.frame);
+        [rootScroll tile];
+        if (NSEqualSizes(clip, rootScroll.contentView.bounds.size)) {
+          break;
+        }
+      }
+      // There is no horizontal root document expansion. Preserve vertical
+      // position when its viewport changes while resetting any stale x offset.
+      const auto origin = rootScroll.contentView.bounds.origin;
+      if (origin.x != 0) {
+        [rootScroll.contentView scrollToPoint:NSMakePoint(0, origin.y)];
+        [rootScroll reflectScrolledClipView:rootScroll.contentView];
+      }
+      [host.window recalculateKeyViewLoop];
+    }
+
+    void queueLayout() {
+      if (layoutQueued || !host) {
+        return;
+      }
+      layoutQueued = true;
+      __weak NSView* expected = host;
+      dispatch_async(dispatch_get_main_queue(), ^{
+        layoutQueued = false;
+        if (expected && expected == host) {
+          layoutHost();
+        }
+      });
+    }
+
+    void layout(View&) {
+      queueLayout();
     }
 
     void refreshStyles(int subtree = 0) {
@@ -616,7 +706,17 @@ namespace ladybyte::ui::portable_detail {
         }
         if (v.parent == parent) {
           auto found = std::ranges::find(p.children, id);
-          if (found != p.children.end() && std::size_t(found - p.children.begin()) == index) {
+          if (found != p.children.end()) {
+            if (index >= p.children.size()) {
+              throw std::logic_error("Invalid AppKit child index");
+            }
+            if (std::size_t(found - p.children.begin()) != index) {
+              // Reorder only the logical positions, preserving the native
+              // editor/button and its first responder during a keyed move.
+              p.children.erase(found);
+              p.children.insert(p.children.begin() + index, id);
+              queueLayout();
+            }
             return;
           }
         }
@@ -636,16 +736,8 @@ namespace ladybyte::ui::portable_detail {
           throw std::logic_error("AppKit host not connected");
         }
         detach(id, v);
-        [view addSubview:v.container];
+        [document addSubview:v.container];
         sceneRoot = id;
-        auto* safe = view.safeAreaLayoutGuide;
-        v.rootConstraints = @[
-          [v.container.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor],
-          [v.container.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor],
-          [v.container.topAnchor constraintEqualToAnchor:safe.topAnchor],
-          [v.container.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor]
-        ];
-        [NSLayoutConstraint activateConstraints:v.rootConstraints];
       }
       if (styles->place(id, parent)) {
         refreshStyles(id);
@@ -698,6 +790,10 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       auto& v = *found->second;
+      if (v.dropdown) {
+        [v.dropdown toggle];
+        return;
+      }
       if (v.type == Type::Slider) {
         sliderEvent(id, !((LBMacSlider*)v.control).trackingPointer);
         return;
@@ -749,18 +845,11 @@ namespace ladybyte::ui::portable_detail {
     const int id = ++serial;
     auto v = std::make_unique<View>();
     v->type = type;
-    v->container = [[NSView alloc] init];
-    v->surface = [[NSView alloc] init];
+    v->container = [[LBMacFlippedView alloc] init];
+    v->surface = [[LBMacFlippedView alloc] init];
     if (panel(type)) {
-      NSStackView* stack = [[NSStackView alloc] init];
       v->orientation = type == Type::Toolbar ? Orientation::Horizontal : Orientation::Vertical;
-      stack.orientation = type == Type::Toolbar ? NSUserInterfaceLayoutOrientationHorizontal
-                                                : NSUserInterfaceLayoutOrientationVertical;
-      stack.alignment = type == Type::Toolbar ? NSLayoutAttributeCenterY : NSLayoutAttributeLeading;
-      stack.distribution = NSStackViewDistributionFill;
-      // Hidden children remain in our logical order, not in AppKit's stack.
-      stack.detachesHiddenViews = NO;
-      v->content = stack;
+      v->content = [[LBMacFlippedView alloc] init];
     } else if (type == Type::Label) {
       v->caption = [NSTextField wrappingLabelWithString:@""];
       v->content = v->caption;
@@ -813,6 +902,38 @@ namespace ladybyte::ui::portable_detail {
       progress.maxValue = 1;
       progress.doubleValue = 0;
       v->content = progress;
+    } else if (type == Type::SpinBox) {
+      v->spin = [[LBMacSpinBox alloc] initWithAction:^(int event, double value) {
+        if (!interactive(id)) return;
+        handleEvent(id, event, value);
+        declarative::update();
+        queueLayout();
+      }];
+      v->content = v->spin.view;
+    } else if (type == Type::TextInput || type == Type::TextArea) {
+      v->editor = [[LBMacEditor alloc] initWithMultiline:type == Type::TextArea
+                                                  action:^(int event) {
+                                                    if (!interactive(id)) {
+                                                      return;
+                                                    }
+                                                    handleEvent(id, event, 0);
+                                                    declarative::update();
+                                                    queueLayout();
+                                                  }];
+      v->content = v->editor.view;
+    } else if (type == Type::ComboBox || type == Type::Select) {
+      v->dropdown = [[LBMacDropdown alloc] initWithAction:^(int index) {
+        if (!interactive(id)) {
+          return;
+        }
+        handleEvent(id, 6, index);
+        declarative::update();
+        queueLayout();
+      }];
+      v->control = v->dropdown.view;
+      v->defaultFont = v->dropdown.view.font;
+      v->defaultBordered = v->dropdown.view.bordered;
+      v->content = v->dropdown.view;
     } else if (type == Type::Separator) {
       NSBox* separator = [[NSBox alloc] init];
       separator.boxType = NSBoxSeparator;
@@ -832,9 +953,6 @@ namespace ladybyte::ui::portable_detail {
       v->control.target = v->action;
       v->control.action = @selector(activate:);
     }
-    v->container.translatesAutoresizingMaskIntoConstraints = NO;
-    v->surface.translatesAutoresizingMaskIntoConstraints = NO;
-    v->content.translatesAutoresizingMaskIntoConstraints = NO;
     [v->container addSubview:v->surface];
     [v->surface addSubview:v->content];
     auto& result = *v;
@@ -879,12 +997,18 @@ namespace ladybyte::ui::portable_detail {
     return path && [NSFileManager.defaultManager fileExistsAtPath:path];
   }
 
-  bool selectOpen(int) {
-    throw std::logic_error("AppKit dropdowns are not yet implemented");
+  bool selectOpen(int id) {
+    mainThread();
+    return record(id).dropdown.open;
   }
 
-  std::string readText(int) {
-    throw std::logic_error("AppKit text editors are not yet implemented");
+  std::string readText(int id) {
+    mainThread();
+    auto* editor = record(id).editor;
+    if (!editor) {
+      throw std::logic_error("Not an AppKit text editor");
+    }
+    return [editor readText];
   }
 
   std::size_t countGraphemes(std::string_view value) {
@@ -956,6 +1080,8 @@ namespace ladybyte::ui::portable_detail {
       }
     } else if (op == "finishScope") {
     } else if (op == "id") {
+      v.publicId = data;
+      [v.container setAccessibilityIdentifier:stringValue(data)];
       [accessibilityView(v) setAccessibilityIdentifier:stringValue(data)];
       if (styles->identity(id, data)) {
         refreshStyles(id);
@@ -973,6 +1099,7 @@ namespace ladybyte::ui::portable_detail {
       }
       applyAppearance(id, v);
       accessibility(v);
+      layout(v);
     } else if (op == "checked" && toggle(v.type)) {
       v.checked = number != 0;
       projectToggle(v);
@@ -1001,6 +1128,7 @@ namespace ladybyte::ui::portable_detail {
       }
       ((NSImageView*)v.content).image = image;
       v.source = data;
+      layout(v);
     } else if (op == "alt" && v.type == Type::Image) {
       v.alt = data;
       accessibility(v);
@@ -1026,20 +1154,15 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       v.orientation = direction;
-      auto* stack = (NSStackView*)v.content;
-      stack.orientation = direction == Orientation::Vertical
-        ? NSUserInterfaceLayoutOrientationVertical
-        : NSUserInterfaceLayoutOrientationHorizontal;
-      stack.alignment =
-        direction == Orientation::Vertical ? NSLayoutAttributeLeading : NSLayoutAttributeCenterY;
-      for (int child : v.children) {
-        layout(record(child));
-      }
+      layout(v);
     } else if (op == "spacing" && panel(v.type)) {
       v.spacing = static_cast<float>(number);
-      ((NSStackView*)v.content).spacing = v.style.gap.value_or(v.spacing);
+      layout(v);
     } else if (op == "separatorAxis" && v.type == Type::Separator) {
       v.orientation = static_cast<Orientation>(static_cast<int>(number));
+      layout(v);
+    } else if (v.spin && (op == "min" || op == "max" || op == "step" || op == "value" || op == "spinRestore")) {
+      [v.spin apply:op number:number];
       layout(v);
     } else if ((v.type == Type::Slider || v.type == Type::ProgressBar)
       && (op == "min" || op == "max" || op == "step" || op == "value")) {
@@ -1053,6 +1176,28 @@ namespace ladybyte::ui::portable_detail {
         v.value = number;
         projectRange(v);
       }
+    } else if (v.dropdown
+      && (op == "optionsBegin" || op == "option" || op == "optionsCommit"
+        || op == "selectedIndex")) {
+      [v.dropdown apply:op data:data number:number];
+      if (op == "optionsCommit" || op == "selectedIndex") {
+        layout(v);
+      }
+    } else if (v.editor
+      && (op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
+        || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
+        || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {
+      [v.editor apply:op data:data number:number];
+      if (op == "placeholder") {
+        v.placeholder = data;
+        accessibility(v);
+      }
+      // Password mode can replace the field with a native secure field.
+      if (op == "password") {
+        [accessibilityView(v) setAccessibilityIdentifier:stringValue(v.publicId)];
+        accessibility(v);
+      }
+      layout(v);
     } else {
       auto previous = v.box;
       if (op == "expand") {
@@ -1121,6 +1266,26 @@ namespace ladybyte::ui::appkit_detail {
       },
       uris);
     host = view;
+    rootScroll = [[NSScrollView alloc] initWithFrame:view.bounds];
+    rootScroll.hasVerticalScroller = YES;
+    // The root is width-constrained, not a two-dimensional canvas.
+    rootScroll.hasHorizontalScroller = NO;
+    rootScroll.autohidesScrollers = YES;
+    rootScroll.automaticallyAdjustsContentInsets = NO;
+    rootScroll.drawsBackground = NO;
+    rootScroll.borderType = NSNoBorder;
+    document = [[LBMacFlippedView alloc] initWithFrame:view.bounds];
+    rootScroll.documentView = document;
+    [view addSubview:rootScroll];
+    rootScroll.contentView.postsFrameChangedNotifications = YES;
+    // Tiling can also happen outside our own pass (e.g. macOS changes the
+    // scrollbar preference). Observe clip geometry, not scroll offsets.
+    clipFrameObserver = [NSNotificationCenter.defaultCenter
+      addObserverForName:NSViewFrameDidChangeNotification object:rootScroll.contentView
+      queue:nil usingBlock:^(NSNotification* note) {
+        (void)note;
+        if (!layingOut) queueLayout();
+      }];
     originalHostLayer = view.wantsLayer;
     originalHostBackground =
       view.layer.backgroundColor ? [NSColor colorWithCGColor:view.layer.backgroundColor] : nil;
@@ -1133,12 +1298,23 @@ namespace ladybyte::ui::appkit_detail {
     try {
       mainThread();
       reset();
+      if (clipFrameObserver) {
+        [NSNotificationCenter.defaultCenter removeObserver:clipFrameObserver];
+        clipFrameObserver = nil;
+      }
+      [rootScroll removeFromSuperview];
+      rootScroll = nil;
+      document = nil;
       styles.reset();
       assets = nil;
       host = nil;
       originalHostBackground = nil;
     } catch (...) {
     }
+  }
+
+  void resizeHost() {
+    portable_detail::layoutHost();
   }
 
   void showError(const char* message) {
