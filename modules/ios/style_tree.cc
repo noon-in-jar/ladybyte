@@ -65,17 +65,46 @@ namespace ladybyte::ui::ios_detail {
   }
   void StyleTree::add(int handle, Type type) { nodes_.emplace(handle, Node{type}); }
   void StyleTree::remove(int handle) {
+    auto found=nodes_.find(handle);
+    if(found==nodes_.end())return;
+    auto& node=found->second;
+    if(node.parent)std::erase(nodes_.at(node.parent).children,handle);
+    for(auto child:node.children)nodes_.at(child).parent=0;
     nodes_.erase(handle);
-    for (auto& [id, node] : nodes_) if (node.parent == handle) node.parent = 0;
   }
-  bool StyleTree::place(int handle, int parent) {
-    auto& node = nodes_.at(handle);
-    if (node.parent == parent) return false;
-    for (int ancestor = parent; ancestor; ancestor = nodes_.at(ancestor).parent)
-      if (ancestor == handle) throw std::logic_error("Style tree cycle");
-    node.parent = parent;
+  bool StyleTree::place(int handle, int parent, std::optional<size_t> index) {
+    auto& node=nodes_.at(handle);
+    if(node.parent==parent && (!parent||!index))return false;
+    for(int ancestor=parent;ancestor;ancestor=nodes_.at(ancestor).parent)
+      if(ancestor==handle)throw std::logic_error("Style tree cycle");
+    if(parent) {
+      auto& children=nodes_.at(parent).children;
+      const auto count=children.size()-(node.parent==parent?1:0);
+      if(index.value_or(count)>count)throw std::out_of_range("Style tree placement index");
+      if(node.parent==parent && children.at(*index)==handle)return false;
+    }
+    if(node.parent)std::erase(nodes_.at(node.parent).children,handle);
+    node.parent=parent;
+    if(parent) {
+      auto& children=nodes_.at(parent).children;
+      children.insert(children.begin()+index.value_or(children.size()),handle);
+    }
     return true;
   }
+
+  detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings) const {
+    const Node* parent=node.parent?&nodes_.at(node.parent):nullptr;
+    const Node* previous=nullptr;
+    if(siblings&&parent)for(auto child:parent->children) {
+      const auto* sibling=&nodes_.at(child);
+      if(sibling==&node)break;
+      previous=sibling;
+    }
+    // Apple state-dependent selector arms are not implemented yet.
+    return {.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
+      .previousSibling=previous,.root=!node.parent};
+  }
+
   bool StyleTree::identity(int handle, const std::string& id) {
     auto& value = nodes_.at(handle).id;
     if (value == id) return false;
@@ -163,6 +192,7 @@ namespace ladybyte::ui::ios_detail {
           try { selector = detail::parseSelector(node.name); }
           catch (const std::invalid_argument&) { warn("Apple UI CSS skips selector " + node.name); }
           if (!selector) continue;
+          siblingRulesSeen_|=selector->hasSiblingCombinators();
           if (selector->hasStatePseudo())
             warn("Apple UI CSS skips state-dependent selector arms in " + node.name);
           if (sheet->size() >= 100000) throw std::invalid_argument("Stylesheet rule limit");
@@ -187,7 +217,9 @@ namespace ladybyte::ui::ios_detail {
       for (const auto& rule : parsed->rules) {
         if (rule.kind != css::NodeKind::StyleRule)
           throw std::invalid_argument("Expected flat document style rule");
-        sheet->push_back({detail::parseSelector(rule.name), declarations(rule)});
+        auto selector=detail::parseSelector(rule.name);
+        siblingRulesSeen_|=selector.hasSiblingCombinators();
+        sheet->push_back({std::move(selector),declarations(rule)});
       }
       next.emplace_back("", std::move(sheet));
     }
@@ -217,7 +249,9 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& rule : parsed->rules) {
       if (rule.kind != css::NodeKind::StyleRule)
         throw std::invalid_argument("Expected flat scoped style rule");
-      sheet->push_back({detail::parseSelector(rule.name), declarations(rule)});
+      auto selector=detail::parseSelector(rule.name);
+      siblingRulesSeen_|=selector.hasSiblingCombinators();
+      sheet->push_back({std::move(selector),declarations(rule)});
     }
     nodes_.at(handle).scopes.emplace_back("", std::move(sheet));
     return true;
@@ -271,15 +305,20 @@ namespace ladybyte::ui::ios_detail {
       const auto* node = *it;
       if (node->boundary) scope = node;
       std::vector<std::pair<detail::Specificity,const Rule*>> matches;
-      auto collect = [&](const Sheets& sheets) {
-        for (auto& [uri, sheet] : sheets)
-          for (auto& rule : *sheet)
-            if (auto rank=rule.selector.matchingRank(node->type, node->id, node->classes, !node->parent))
-              matches.emplace_back(*rank,&rule);
+      auto collect = [&](const Sheets& sheets, const Node* boundary=nullptr) {
+        for(auto& [uri,sheet]:sheets)
+          for(auto& rule:*sheet) {
+            auto rank=rule.selector.hasCombinators()
+              ?rule.selector.matchingTreeRank(node,[this,siblings=rule.selector.hasSiblingCombinators()](detail::SelectorKey key) {
+                  return selectorNode(*static_cast<const Node*>(key),siblings);
+                },boundary)
+              :rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,{},boundary?node==boundary:!node->parent);
+            if(rank)matches.emplace_back(*rank,&rule);
+          }
       };
       collect(globals_);
       collect(documentStyles_);
-      if (scope) collect(scope->scopes);
+      if (scope) collect(scope->scopes,scope);
       std::ranges::stable_sort(matches, {}, [](const auto& match) { return match.first; });
       std::vector<const Declarations*> declarations;
       for (const auto& [rank,rule] : matches) declarations.push_back(&rule->declarations);
@@ -327,7 +366,7 @@ namespace ladybyte::ui::ios_detail {
     return initial;
   }
 
-  core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base) const {
+  core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base, const core::RichText& rich) const {
     css::CustomProperties properties;
     const Node* scope = nullptr;
     auto paragraph = resolveImpl(handle, {}, &properties, &scope);
@@ -335,13 +374,18 @@ namespace ladybyte::ui::ios_detail {
     base.strike = paragraph.strike.value_or(false);
     Sheets layers = globals_;
     layers.insert(layers.end(), documentStyles_.begin(), documentStyles_.end());
-    if (scope) layers.insert(layers.end(), scope->scopes.begin(), scope->scopes.end());
-    auto collect = [layers=std::move(layers)](const core::RichText::Node& node) {
-      auto classes = detail::richClasses(node);
+    auto globalSheets=layers.size();
+    if (scope) layers.insert(layers.end(),scope->scopes.begin(),scope->scopes.end());
+    auto lookup=detail::richSelectorLookup(rich,&nodes_.at(handle),[this](detail::SelectorKey key) {
+      return selectorNode(*static_cast<const Node*>(key));
+    });
+    auto collect=[layers=std::move(layers),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
       std::vector<std::pair<detail::Specificity,const Rule*>> matches;
-      for (const auto& [uri, sheet] : layers)
-        for (const auto& rule : *sheet)
-          if (auto rank=rule.selector.matchingInlineRank(node.tag, node.attribute("id"), classes)) matches.emplace_back(*rank,&rule);
+      for(size_t i=0;i<layers.size();++i)
+        for(const auto& rule:*layers[i].second) {
+          auto rank=rule.selector.matchingTreeRank(&node,lookup,i<globalSheets?nullptr:scope);
+          if(rank)matches.emplace_back(*rank,&rule);
+        }
       std::ranges::stable_sort(matches, {}, [](const auto& match) { return match.first; });
       std::vector<const css::Node*> declarations;
       for (const auto& [rank,rule] : matches)

@@ -566,7 +566,21 @@ namespace ladybyte::ui {
       css::CustomProperties properties;
       std::vector<std::shared_ptr<detail::Sheet>> sheets;
       detail::BasicCssStyle paragraph;
+      const Element* scope{};
+      size_t globalSheets{};
   };
+
+  detail::SelectorNode Element::selectorNode(bool siblings) const {
+    const Element* previous=nullptr;
+    if(siblings)if(auto* panel=dynamic_cast<const Panel*>(parent_)) {
+      // Only authored children take part; internal scrollbars/popups do not.
+      const auto& children=panel->children_;
+      auto found=std::ranges::find_if(children,[this](const auto& child){return child.get()==this;});
+      if(found!=children.begin()&&found!=children.end())previous=std::prev(found)->get();
+    }
+    return {.type=type_,.id=id_,.classes=classes_,.parent=parent_,
+      .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state()};
+  }
 
   void Context::cascade(const Element& target, Style& style, detail::RichCascade* rich) const {
     if (target.type_ == Type::MenuBar) {
@@ -585,17 +599,22 @@ namespace ladybyte::ui {
     for (auto e : ancestors | std::views::reverse) {
       if (e->scope_) scope = e;
       matches.clear();
-      auto state = e->state();
-      auto collect = [&](const auto& sheet) {
-        for (auto& rule : sheet->rules) {
-          if (auto rank=rule.matchingRank(e->type_, e->id_, e->classes_, e == root_.get(), state))
-            matches.push_back({&rule,&sheet->lookup,*rank});
+      const auto state=e->state();
+      const bool root=e==root_.get();
+      auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
+        for(auto& rule:sheet->rules) {
+          auto rank=rule.hasCombinators()
+            ?rule.matchingTreeRank(e,[siblings=rule.hasSiblingCombinators()](detail::SelectorKey key) {
+                return static_cast<const Element*>(key)->selectorNode(siblings);
+              },boundary)
+            :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
+          if(rank)matches.push_back({&rule,&sheet->lookup,*rank});
         }
       };
       if (local_) collect(local_);
       for (auto& sheet : attached_) collect(sheet);
       for (auto& sheet : documentStyles_) collect(sheet);
-      if (scope) for (auto& sheet : scope->scoped_) collect(sheet);
+      if (scope) for (auto& sheet : scope->scoped_) collect(sheet,scope);
       std::ranges::stable_sort(matches, {}, &Match::rank);
       std::vector<Declaration> declarations;
       for (auto match : matches) {
@@ -612,6 +631,8 @@ namespace ladybyte::ui {
       if (local_) rich->sheets.push_back(local_);
       rich->sheets.insert(rich->sheets.end(), attached_.begin(), attached_.end());
       rich->sheets.insert(rich->sheets.end(), documentStyles_.begin(), documentStyles_.end());
+      rich->scope=scope;
+      rich->globalSheets=rich->sheets.size();
       if (scope) rich->sheets.insert(rich->sheets.end(), scope->scoped_.begin(), scope->scoped_.end());
       return; // the caller already resolved the widget's surface/image
     }
@@ -702,12 +723,16 @@ namespace ladybyte::ui {
       rich.properties = std::move(computed.variables);
       rich.paragraph = computed.style;
     }
-    auto collect = [sheets=rich.sheets](const core::RichText::Node& node) {
+    auto lookup=detail::richSelectorLookup(*richText_,this,[](detail::SelectorKey key) {
+      return static_cast<const Element*>(key)->selectorNode();
+    });
+    auto collect = [sheets=rich.sheets,lookup=std::move(lookup),scope=rich.scope,
+                    globalSheets=rich.globalSheets](const core::RichText::Node& node) {
       std::vector<std::pair<detail::Specificity,const detail::Sheet::Rule*>> matched;
-      auto classes = detail::richClasses(node);
-      for (const auto& sheet : sheets)
-        for (const auto& rule : sheet->rules)
-          if (auto rank=rule.matchingInlineRank(node.tag, node.attribute("id"), classes)) matched.emplace_back(*rank,&rule);
+      for(size_t i=0;i<sheets.size();++i)
+        for(const auto& rule:sheets[i]->rules)
+          if(auto rank=rule.matchingTreeRank(&node,lookup,i<globalSheets?nullptr:scope))
+            matched.emplace_back(*rank,&rule);
       std::ranges::stable_sort(matched, {}, [](const auto& match) { return match.first; });
       std::vector<const css::Node*> declarations;
       for (const auto& [rank,rule] : matched)

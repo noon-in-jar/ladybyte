@@ -1368,8 +1368,65 @@ TEST_CASE("Compound selector lists cascade using only the best matching specific
   CHECK(button.style().foreground==graphics::Color{255,0,0});
   // A malformed list rejects the entire sheet, preserving the previous cascade.
   for(const auto* sheet: {"Button, {color:blue;}","Button,,.hot {color:blue;}",
-      "Button .hot {color:blue;}","Button>Label {color:blue;}","Button:has(.x) {color:blue;}"}) {
+      "Button > {color:blue;}","Button + + Label {color:blue;}","Button:has(.x) {color:blue;}"}) {
     CHECK_THROWS_AS(context.setStyleSheet(sheet),std::invalid_argument);
     CHECK(button.style().foreground==graphics::Color{255,0,0});
   }
+}
+
+TEST_CASE("Relationship selectors resolve ordered retained widgets, scope and rich inline siblings") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>(); root.setId("outer");
+  auto& scope=root.createElement<ui::Panel>(); scope.setClasses({"group"});
+  auto& button=scope.createElement<ui::Button>("Trigger");button.setClasses({"trigger"});
+  auto& label=scope.createElement<ui::Label>("Adjacent");
+  auto& nested=scope.createElement<ui::Panel>();
+  auto& target=nested.createElement<ui::Button>("Target");target.setId("target");
+  const auto defaultMargin=target.style().margin;
+  context.setStyleSheet(R"(
+    Panel.group Button { padding: 2px; }
+    Panel.group > Button { padding: 7px; }
+    .trigger + Label { background-color: red; }
+    .trigger ~ Panel > Button { margin: 4px; }
+    #outer Button { color: blue; }
+  )");
+  CHECK(button.style().padding.left==7);
+  CHECK(target.style().padding.left==2);
+  CHECK(label.style().background==graphics::Color{255,0,0});
+  REQUIRE(target.style().margin); CHECK(target.style().margin->left==4);
+  scope.setStyleScope({ui::declarative::inlineStyleSource(
+    ":scope Button { border-radius: 12px; } #outer #target {color:red;}")});
+  CHECK(target.style().foreground==graphics::Color{0,0,255});
+  CHECK(target.style().radius==12);
+  button.setClasses({"other"});
+  CHECK(label.style().background!=graphics::Color{255,0,0});
+  CHECK(target.style().margin==defaultMargin);
+  button.setClasses({"trigger"});
+  scope.moveChild(button,2);
+  CHECK(label.style().background!=graphics::Color{255,0,0});
+  CHECK(target.style().margin==defaultMargin);
+  scope.moveChild(button,0);
+  CHECK(label.style().background==graphics::Color{255,0,0});
+  auto detached=scope.remove(button);
+  CHECK(label.style().background!=graphics::Color{255,0,0});
+  scope.add(std::move(detached));
+  CHECK(label.style().background!=graphics::Color{255,0,0});
+
+  using core::RichText;using core::InlineTag;
+  auto& paragraph=scope.createElement<ui::P>();
+  paragraph.setRichText(RichText::join(
+    RichText::mark(InlineTag::Strong,RichText::text("prior")),
+    " text ",
+    RichText::mark(InlineTag::Span,RichText::text("target"),{{"class","word"}})));
+  context.setStyleSheet("Panel.group > p strong + span.word {color:#123456;font-size:30px;}");
+  context.resize({400,400});context.layout();
+  graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  bool found=false;
+  for(const auto& command:list.commands())
+    if(auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command))
+      if(glyph->run.foreground==core::InlineColor{0x12,0x34,0x56,255}) {
+        found=true;CHECK(std::abs(glyph->run.fontSize-30.f)<0.02f);
+      }
+  CHECK(found);
 }

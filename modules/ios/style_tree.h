@@ -42,7 +42,8 @@ namespace ladybyte::ui::ios_detail {
       void setThemeTokens(std::optional<ThemeTokens> tokens) { themeTokens_ = std::move(tokens); }
       void add(int handle, Type);
       void remove(int handle);
-      bool place(int handle, int parent);
+      bool place(int handle, int parent, std::optional<size_t> index = {});
+      bool requiresSiblingRefresh() const { return siblingRulesSeen_; }
       bool identity(int handle, const std::string&);
       bool classes(int handle, const std::string&);
       void validateInline(std::string_view);
@@ -53,7 +54,7 @@ namespace ladybyte::ui::ios_detail {
       bool global(const std::string&);
       void setDocumentStyles(const std::vector<document::StyleSheet>&);
       BasicCssStyle resolve(int handle, State state = {}) const;
-      core::RichText::Resolver richResolver(int handle, detail::RichFontBase base) const;
+      core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich) const;
       core::InlineStyle richInitial(int handle) const;
       void warn(std::string);
     private:
@@ -72,6 +73,7 @@ namespace ladybyte::ui::ios_detail {
           Type type;
           std::optional<Direction> direction;
           int parent{};
+          std::vector<int> children;
           std::string id, declarations;
           std::vector<std::string> classes;
           Declarations local;
@@ -79,6 +81,7 @@ namespace ladybyte::ui::ios_detail {
           Sheets scopes;
       };
       BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
+      detail::SelectorNode selectorNode(const Node&,bool siblings=true) const;
       Declarations declarations(const css::Node&);
       Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);
@@ -91,5 +94,7 @@ namespace ladybyte::ui::ios_detail {
       std::map<int, Node> nodes_;
       Direction direction_ = Direction::LeftToRight;
       std::optional<ThemeTokens> themeTokens_;
+      // Conservative, monotonic flag also covers cached/reused stylesheets.
+      bool siblingRulesSeen_{};
   };
 }

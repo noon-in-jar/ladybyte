@@ -13,6 +13,7 @@ namespace ladybyte::ui {
   class LB_UI_API Panel : public Element, public detail::ChildOwner<Panel, Element> {
       friend class detail::ChildOwner<Panel, Element>;
       friend class Context;
+      friend class Element;
       friend class FocusManager;
       friend class RadioButton;
       friend class Tooltip;

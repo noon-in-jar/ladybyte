@@ -278,11 +278,14 @@ namespace @NAMESPACE@ {
         <Style>
           Button.selector-sample, #unmatched { color: #810100; }
           .selector-sample.active { color: #006600; }
-          Button#selector-demo.selector-sample { border-radius: 12px; }
+          :scope > Button#selector-demo.selector-sample { border-radius: 12px; }
+          Button.selector-sample + Label.selector-neighbor { color: #810100; }
+          Button.selector-sample.active + Label.selector-neighbor { color: #006600; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
           onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle selector class (red / green)</Button>
+        <Label id="selector-neighbor" class="selector-neighbor">Adjacent label follows the button state</Label>
         <Button ref={overlayAnchor} onClick={[this]{popoverOpen.set(true);}}>Open anchored popover</Button>
         <Popover anchor={overlayAnchor} bind:open={popoverOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
           <Label>Popup alias, retained content</Label><Button onClick={[this]{popoverOpen.set(false);}}>Close</Button>

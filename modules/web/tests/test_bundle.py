@@ -100,8 +100,18 @@ include = ["hidden/**"]
         self.assertIn('button:where([data-lb="button" i]).hot',css)
         self.assertIn('div:where([data-lb="panel" i]).player',css)
         scoped=result["scoped"]["app://main.css"]
-        self.assertIn('button:where([data-lb="button" i]):where(:scope, *).hot',scoped)
-        self.assertIn(':where(:scope, *)#never',scoped)
+        self.assertIn('button:where([data-lb="button" i]):where(:scope, :scope *):where([data-lb], [data-lb-inline]).hot',scoped)
+        self.assertIn(':where(:scope, :scope *):where([data-lb], [data-lb-inline])#never',scoped)
+
+    def test_relationship_selectors(self):
+        result = self.build("Panel.group > Button.hot + Label, Window > Body > Panel, .host > Button {color:red}")
+        css=result["css"]["app://main.css"]
+        self.assertIn('div:where([data-lb="panel" i]).group > button:where([data-lb="button" i]).hot + label:where([data-lb="label" i])',css)
+        self.assertIn('Body:where(body[data-lb="Body" i]) > :where([data-lb-document-host]) > div:where([data-lb="panel" i])',css)
+        self.assertIn('.host:where(body[data-lb="Body" i]) > :where([data-lb-document-host]) > button:where([data-lb="button" i])',css)
+        scoped=result["scoped"]["app://main.css"]
+        self.assertIn('):where(:scope, :scope *):where([data-lb], [data-lb-inline]).group > button',scoped)
+        self.assertIn(':where([data-lb-document-host])',scoped)
 
     def test_picture_selector(self):
         result = self.build("Picture { width: 120px }")

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <map>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -711,14 +712,22 @@ namespace ladybyte::ui {
       const auto& ts=*tokens;
       CssSelector rule;
       size_t i=0;
-      auto trivia=[&](size_t& pos){while(ts[pos].kind==K::Comment||ts[pos].kind==K::Whitespace)++pos;};
+      auto trivia=[&](size_t& pos){
+        bool whitespace=false;
+        while(ts[pos].kind==K::Comment||ts[pos].kind==K::Whitespace) {
+          whitespace |= ts[pos].kind==K::Whitespace;
+          ++pos;
+        }
+        return whitespace;
+      };
       auto comments=[&]{while(ts[i].kind==K::Comment)++i;};
-      auto reject=[&]{throw std::invalid_argument("Unsupported or malformed compound selector: "+std::string(selector));};
+      auto reject=[&]{throw std::invalid_argument("Unsupported or malformed selector: "+std::string(selector));};
       auto identifier=[&](std::string_view raw) {
         auto decoded=css::identifierName(raw);
         if(!decoded)reject();
         return *decoded;
       };
+      ComplexSelector chain;
       while(true) {
         trivia(i);
         CompoundSelector arm;
@@ -744,7 +753,7 @@ namespace ladybyte::ui {
             if(ts[i].kind!=K::Identifier)reject();
             auto pseudo=identifier(ts[i++].text);
             for(auto& c:pseudo)if(c>='A'&&c<='Z')c+='a'-'A';
-            if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within")reject();
+            if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope")reject();
             arm.pseudos.push_back(std::move(pseudo));
             ++arm.rank[1];
           } else break;
@@ -752,12 +761,24 @@ namespace ladybyte::ui {
           if(++count>256)throw std::invalid_argument("Too many simple selectors");
         }
         if(!present)reject();
-        trivia(i);
-        rule.arms.push_back(std::move(arm));
-        if(rule.arms.size()>256)throw std::invalid_argument("Too many selectors in list");
-        if(ts[i].kind==K::End)break;
-        if(ts[i].kind!=K::Comma)reject(); // combinators and functions are a later stage
-        ++i;
+        const bool whitespace=trivia(i);
+        for(size_t n=0;n<chain.rank.size();++n) chain.rank[n]+=arm.rank[n];
+        chain.compounds.push_back(std::move(arm));
+        if(chain.compounds.size()>64)throw std::invalid_argument("Too many selector compounds");
+        if(ts[i].kind==K::End || ts[i].kind==K::Comma) {
+          rule.arms.push_back(std::move(chain));
+          if(rule.arms.size()>256)throw std::invalid_argument("Too many selectors in list");
+          if(ts[i].kind==K::End)break;
+          chain={};
+          ++i;
+          continue;
+        }
+        if(ts[i].kind==K::Delimiter && (ts[i].text==">" || ts[i].text=="+" || ts[i].text=="~")) {
+          chain.combinators.push_back(ts[i].text==">"?Combinator::Child:
+            ts[i].text=="+"?Combinator::AdjacentSibling:Combinator::SubsequentSibling);
+          ++i;
+        } else if(whitespace) chain.combinators.push_back(Combinator::Descendant);
+        else reject();
       }
       return rule;
     }
@@ -769,10 +790,11 @@ namespace ladybyte::ui {
     }
 
     bool CompoundSelector::matches(Type kind,std::string_view id,const std::vector<std::string>& classes,
-      bool root,State state) const {
+      bool root,State state,bool scope) const {
       if((inlineType&&!type)||(typeName=="html"&&!root)||(type&&*type!=kind)||!namesMatch(*this,id,classes))return false;
       for(const auto& pseudo:pseudos) {
         if(pseudo=="root"&&!root)return false;
+        if(pseudo=="scope"&&!scope)return false;
         if(pseudo=="focus"&&!state.focused)return false;
         if(pseudo=="focus-visible"&&!state.focusVisible)return false;
         if(pseudo=="focus-within"&&!state.focusWithin)return false;
@@ -780,20 +802,83 @@ namespace ladybyte::ui {
       return true;
     }
     std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
-      const std::vector<std::string>& classes,bool root,State state) const {
+      const std::vector<std::string>& classes,bool root,State state,std::optional<bool> scope) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.matches(kind,id,classes,root,state)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
+    }
+    std::optional<Specificity> CssSelector::matchingTreeRank(SelectorKey target,
+      const SelectorLookup& lookup, SelectorKey scope) const {
+      if(!target)return {};
+      const auto targetNode=lookup(target);
+      auto matches=[&](const CompoundSelector& compound, const SelectorNode& node,SelectorKey key) {
+        return node.inlineTag?compound.matchesInline(*node.inlineTag,node.id,node.classes):
+          compound.matches(node.type,node.id,node.classes,node.root,node.state,scope?key==scope:node.root);
+      };
+      std::optional<Specificity> rank;
+      for(const auto& arm:arms) {
+        if(rank&&arm.rank<=*rank)continue;
+        if(arm.compounds.size()==1) {
+          if(matches(arm.compounds.front(),targetNode,target))rank=arm.rank;
+          continue;
+        }
+        // Cache each (compound, node) decision: a descendant or general
+        // sibling search can revisit the same candidate via different paths.
+        std::vector<std::map<SelectorKey,bool,std::less<SelectorKey>>> memo(arm.compounds.size());
+        auto match=[&](auto&& self, size_t i, SelectorKey key)->bool {
+          if(!key)return false;
+          auto& cached=memo[i];
+          if(auto found=cached.find(key);found!=cached.end())return found->second;
+          const auto node=key==target?targetNode:lookup(key);
+          bool yes=matches(arm.compounds[i],node,key);
+          if(yes&&i) {
+            yes=false;
+            if(key!=scope) {
+              switch(arm.combinators[i-1]) {
+                case Combinator::Child: yes=self(self,i-1,node.parent); break;
+                case Combinator::AdjacentSibling: yes=self(self,i-1,node.previousSibling); break;
+                case Combinator::Descendant:
+                  for(auto parent=node.parent;parent;parent=lookup(parent).parent) {
+                    if(self(self,i-1,parent)){yes=true;break;}
+                    if(parent==scope)break;
+                  }
+                  break;
+                case Combinator::SubsequentSibling:
+                  for(auto sibling=node.previousSibling;sibling;sibling=lookup(sibling).previousSibling) {
+                    if(self(self,i-1,sibling)){yes=true;break;}
+                    if(sibling==scope)break;
+                  }
+                  break;
+              }
+            }
+          }
+          cached.emplace(key,yes);
+          return yes;
+        };
+        if(!arm.compounds.empty()&&match(match,arm.compounds.size()-1,target)&&(!rank||arm.rank>*rank))
+          rank=arm.rank;
+      }
+      return rank;
+    }
+    bool CssSelector::hasCombinators() const {
+      return std::ranges::any_of(arms,[](const auto& arm){return !arm.combinators.empty();});
+    }
+    bool CssSelector::hasSiblingCombinators() const {
+      return std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.combinators,[](auto relation){
+          return relation==Combinator::AdjacentSibling||relation==Combinator::SubsequentSibling;});});
     }
     bool CssSelector::hasStatePseudo() const {
       return std::ranges::any_of(arms,[](const auto& arm){
-        return std::ranges::any_of(arm.pseudos,[](const auto& pseudo){return pseudo!="root";});});
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){
+          return std::ranges::any_of(compound.pseudos,[](const auto& pseudo){
+            return pseudo!="root"&&pseudo!="scope";});});});
     }
   }
 }

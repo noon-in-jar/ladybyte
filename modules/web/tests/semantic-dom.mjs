@@ -90,6 +90,33 @@ try {
   expect(getComputedStyle(scopedButton).borderRadius!=="8px", "scope removal");
   expect(panel.firstElementChild===scopedButton, "scope update retained identity");
   for (const id of [71,73,72,70,74]) adapter.apply(id,"remove","",0);
+  // Relationship selectors use authored order, not visual layout.
+  {
+  root.classList.add("outside");
+  make(80,0); adapter.apply(80,"classes","group",0);
+  make(81,3,80,0);adapter.apply(81,"classes","trigger",0);
+  make(82,2,80,1);make(83,0,80,2);make(84,3,83,0);
+  const group=root.firstElementChild, trigger=group.children[0],
+    following=group.children[1], nested=group.children[2], target=nested.firstElementChild;
+  adapter.apply(80,"boundary","",1);
+  adapter.apply(80,"scopeInline",":scope > Button {padding:7px;} Panel.group Button {color:blue;} Button.trigger + Label {background:red;} Button.trigger ~ Panel > Button {margin:4px;} .outside Button {color:red;}",0);
+  adapter.apply(80,"finishScope","",0);
+  expect(getComputedStyle(trigger).paddingLeft==="7px","scope root child selector");
+  expect(getComputedStyle(target).color==="rgb(0, 0, 255)","descendant alias and scope cutoff");
+  expect(getComputedStyle(following).backgroundColor==="rgb(255, 0, 0)","adjacent sibling");
+  expect(getComputedStyle(target).marginLeft==="4px","general sibling and child chain");
+  adapter.apply(81,"classes","other",0);
+  expect(getComputedStyle(following).backgroundColor!=="rgb(255, 0, 0)","sibling class invalidation");
+  adapter.apply(81,"classes","trigger",0);
+  adapter.apply(81,"place","80",2);
+  expect(group.children[2]===trigger && getComputedStyle(following).backgroundColor!=="rgb(255, 0, 0)" && getComputedStyle(target).marginLeft!=="4px","keyed sibling reorder");
+  adapter.apply(81,"place","80",0);
+  expect(getComputedStyle(target).marginLeft==="4px","sibling restore");
+  adapter.apply(81,"remove","",0);
+  expect(getComputedStyle(target).marginLeft!=="4px","sibling removal");
+  for(const id of [84,83,82,80]) adapter.apply(id,"remove","",0);
+  root.classList.remove("outside");
+  }
   // Explicit Window projects onto the one existing document root.
   const realHtml = document.documentElement, realBody = document.body;
   realHtml.lang = "en";
@@ -110,6 +137,13 @@ try {
   expect(root.children[0].textContent==="Text" && root.children[9].textContent==="", "text and void elements");
   adapter.apply(44,"text","New",0);
   expect(root.children[0].textContent==="New", "heading updates");
+  // The internal safe-area host is transparent to Body child selectors.
+  adapter.apply(43,"boundary","",1);
+  adapter.apply(43,"scopeInline",":scope > H1 {margin-left:9px;} Body.body-test > H2 {color:red;}",0);
+  adapter.apply(43,"finishScope","",0);
+  expect(getComputedStyle(root.children[0]).marginLeft==="9px","Body child through safe-area host");
+  expect(getComputedStyle(root.children[1]).color==="rgb(255, 0, 0)","Body type/class child");
+  adapter.apply(43,"boundary","",0);
   // Imperative replacement creates the new root before destroying old one.
   make(60,0,0,0);
   for (let i=0;i<blocks.length;i++) adapter.apply(44+i,"remove","",0);
@@ -293,7 +327,7 @@ try {
   expect(rich.querySelector("mark").textContent==="<script>" && !rich.querySelector("script"), "safe text");
   expect(getComputedStyle(rich.querySelector("strong")).fontWeight === "700", "native HTML bold");
   adapter.apply(90,"boundary","",1);
-  adapter.apply(90,"scopeInline","p {--ink:#345678} strong {font-size:21px;color:red} span {text-decoration:underline} .word {color:var(--ink)} #word {color:blue}",0);
+  adapter.apply(90,"scopeInline","p {--ink:#345678} p > strong {font-size:21px;color:red} p strong > span {text-decoration:underline} .word {color:var(--ink)} #word {color:blue}",0);
   adapter.apply(90,"finishScope","",0);
   adapter.apply(90,"richBegin","",0);
   adapter.apply(90,"richOpen","strong",0);

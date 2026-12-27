@@ -360,7 +360,7 @@ namespace {
     auto rich = RichText::mark(InlineTag::Strong,
       RichText::mark(InlineTag::Span, RichText::text("word"),
         {{"class","word"},{"id","vocab"},{"style","color:var(--ink);font-weight:normal;background-color:#abcdef;text-decoration:line-through"}}));
-    auto runs = rich.runs(true, styles.richResolver(2, {16.f, false, false}), styles.richInitial(2));
+    auto runs = rich.runs(true, styles.richResolver(2, {16.f, false, false},rich), styles.richInitial(2));
     CHECK(runs.size() == 1);
     CHECK((runs[0].style.foreground == core::InlineColor{0x34,0x56,0x78,255}));
     CHECK((runs[0].style.background == core::InlineColor{0xab,0xcd,0xef,255}));
@@ -368,7 +368,7 @@ namespace {
     CHECK(runs[0].style.boldOverride == false);
     CHECK(runs[0].style.strike);
     CHECK(styles.boundary(1, false));
-    runs = rich.runs(true, styles.richResolver(2,{16.f,false,false}));
+    runs = rich.runs(true, styles.richResolver(2,{16.f,false,false},rich));
     CHECK((runs[0].style.foreground == core::InlineColor{0,0,255,255}));
     CHECK(throws([] { (void)detail::parseRichDeclarations("background-color:url(https://example.com/a)"); }));
   }
@@ -1429,7 +1429,87 @@ namespace {
     style.classes(2,"hot");
     CHECK(style.resolve(2).foreground==(Color{0,0,255}));
     CHECK(throws([]{detail::parseSelector("Button,");}));
-    CHECK(throws([]{detail::parseSelector("Button .hot");}));
+    CHECK(throws([]{detail::parseSelector("Button > + .hot");}));
+  }
+
+  void cssTreeSelectorMatching() {
+    using namespace ladybyte::ui::detail;
+    SelectorNode root{.type=Type::Panel,.id="root",.root=true};
+    SelectorNode scope{.type=Type::Panel,.classes={"scope"},.parent=&root};
+    SelectorNode first{.type=Type::Button,.classes={"trigger"},.parent=&scope};
+    SelectorNode middle{.type=Type::Label,.parent=&scope,.previousSibling=&first};
+    SelectorNode panel{.type=Type::Panel,.parent=&scope,.previousSibling=&middle};
+    SelectorNode button{.type=Type::Button,.id="save",.classes={"hot"},.parent=&panel};
+    SelectorNode span{.inlineTag=ladybyte::core::InlineTag::Span,.classes={"mark"},.parent=&button};
+    SelectorLookup lookup=[](SelectorKey key){return *static_cast<const SelectorNode*>(key);};
+    auto match=[&](std::string_view selector, SelectorKey target, SelectorKey boundary=nullptr){
+      return parseSelector(selector).matchingTreeRank(target,lookup,boundary);
+    };
+    CHECK(match("Panel.scope Button.hot",&button)==Specificity({0,2,2}));
+    CHECK(!match("Panel.scope > Button.hot",&button));
+    CHECK(match(".scope > Panel > Button#save",&button)==Specificity({1,1,2}));
+    CHECK(match("Button.trigger + Label",&middle)==Specificity({0,1,2}));
+    CHECK(!match("Button.trigger + Panel",&panel));
+    CHECK(match("Button.trigger ~ Panel > Button",&button)==Specificity({0,1,3}));
+    CHECK(match("Panel.scope > Panel Button > span.mark",&span)==Specificity({0,2,4}));
+    // Backtrack to an earlier matching ancestor when the nearest
+    // candidate cannot satisfy the child selector on its left.
+    SelectorNode far{.type=Type::Panel,.classes={"candidate"},.parent=&scope};
+    SelectorNode intervening{.type=Type::Panel,.parent=&far};
+    SelectorNode near{.type=Type::Panel,.classes={"candidate"},.parent=&intervening};
+    SelectorNode leaf{.type=Type::Button,.parent=&near};
+    CHECK(match(".scope > .candidate Button",&leaf)==Specificity({0,2,1}));
+    CHECK(!match(".scope > .candidate > Button",&leaf));
+    CHECK(!match("#root Button",&leaf,&scope));
+
+    CHECK(!match("#root Button",&button,&scope));
+    CHECK(match(":scope Button",&button,&scope)==Specificity({0,1,1}));
+    CHECK(match("#missing Button, .scope Button.hot",&button)==Specificity({0,2,1}));
+    CHECK(match("#root Button, .scope Button.hot",&button)==Specificity({1,0,1}));
+    CHECK(!match("Button.trigger + Label",&panel));
+    panel.previousSibling=&first;
+    CHECK(match("Button.trigger + Panel",&panel));
+    CHECK(!match("Button.trigger + Label",&panel));
+    for (auto invalid: {"> Button", "Button >", "Button + + Panel", "Button,,Label", "Button||Label", "Button/**/Label", "Button:has(.x)"}) {
+      bool rejected=false;try{(void)parseSelector(invalid);}catch(const std::invalid_argument&){rejected=true;}CHECK(rejected);
+    }
+  }
+
+  void cssTreeStyleProjection() {
+    using namespace ladybyte;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel.group > Button {padding:7px;} Panel.group Button {color:blue;}"
+             ".trigger + Label {background:red;} .trigger ~ Panel > Button {margin:4px;}"
+             "Panel.group > p strong + span.word {color:#123456;font-size:30px;}";
+    }, {}, {"app://selectors.css"});
+    style.add(1,Type::Panel);style.identity(1,"outer");
+    style.add(2,Type::Panel);style.classes(2,"group");style.place(2,1,0);
+    style.add(3,Type::Button);style.classes(3,"trigger");style.place(3,2,0);
+    style.add(4,Type::Label);style.place(4,2,1);
+    style.add(5,Type::Panel);style.place(5,2,2);
+    style.add(6,Type::Button);style.identity(6,"target");style.place(6,5,0);
+    CHECK(style.resolve(3).resolvedPadding().left==7);
+    CHECK(style.resolve(4).background==(Color{255,0,0}));
+    CHECK(style.resolve(6).resolvedMargin().left==4);
+    CHECK(style.requiresSiblingRefresh());
+    style.boundary(2,true);
+    style.scopedInline(2,":scope Button {border-radius:12px;} #outer #target {color:red;}");
+    CHECK(style.resolve(6).frame.corners[0]==12.f);
+    CHECK(style.resolve(6).foreground==(Color{0,0,255}));
+    style.classes(3,"other");CHECK(!style.resolve(4).background);
+    CHECK(style.resolve(6).resolvedMargin().left==0);
+    style.classes(3,"trigger");style.place(3,2,2);
+    CHECK(!style.resolve(4).background);
+    CHECK(style.resolve(6).resolvedMargin().left==0);
+    style.place(3,2,0);CHECK(style.resolve(4).background==(Color{255,0,0}));
+    style.remove(3);CHECK(!style.resolve(4).background);
+    style.add(7,Type::P);style.place(7,2,2);
+    using core::RichText;using core::InlineTag;
+    const auto rich=RichText::join(RichText::mark(InlineTag::Strong,RichText::text("prior")),
+      " text ",RichText::mark(InlineTag::Span,RichText::text("target"),{{"class","word"}}));
+    const auto runs=rich.runs(true,style.richResolver(7,{14.f,false,false},rich));
+    CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
+    CHECK(runs.back().style.scale==30.f/14.f);
   }
 
   void cssCustomProperties() {
@@ -2016,6 +2096,8 @@ int main() try {
   cssProjection();
   cssColorProjection();
   cssSelectorLists();
+  cssTreeSelectorMatching();
+  cssTreeStyleProjection();
   cssCustomProperties();
   cssLogicalProperties();
   appkitCore();

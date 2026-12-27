@@ -19,6 +19,7 @@ namespace ladybyte::ui {
   namespace detail {
     struct Sheet;
     struct InlineCss;
+    struct SelectorNode;
   }  // namespace detail
   class Context;
   class Portal;
@@ -156,6 +157,11 @@ namespace ladybyte::ui {
 
       /// Resolve the theme with local overrides.
       Style style() const;
+
+    private:
+      detail::SelectorNode selectorNode(bool siblings = true) const;
+
+    public:
       /// Set layout limits and placement. Invalid limits throw std::invalid_argument.
       void setBox(Box) override;
       /// Override inner spacing and invalidate layout.

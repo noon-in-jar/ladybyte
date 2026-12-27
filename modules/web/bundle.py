@@ -83,22 +83,43 @@ def identifier(value):
     return re.sub(r"\\(?:([0-9a-fA-F]{1,6})\s?|(.))", decode, value).lower()
 
 
-def selector(parts, scoped):
+def _project_selector(parts, scoped):
+    if scoped:
+        # Project each top-level compound independently to prevent a
+        # scoped selector from testing ancestors outside its component.
+        result, compound = [], []
+        depth = 0
+        def flush():
+            if not compound:
+                return
+            # Keep the qualifier before pseudo-elements and after an
+            # optional type selector to preserve valid selector grammar.
+            qualifier = ':where(:scope, :scope *):where([data-lb], [data-lb-inline])'
+            first = next((i for i, (kind, _) in enumerate(compound) if kind != "comment"), None)
+            if first is None:
+                result.extend(raw for _, raw in compound)
+            elif compound[first][0] in ("name", "*"):
+                result.append(_project_selector(compound[:first+1], False) + qualifier
+                              + _project_selector(compound[first+1:], False))
+            else:
+                result.append(qualifier + _project_selector(compound, False))
+            compound.clear()
+        for kind, raw in parts:
+            if not depth and kind in ("space", ">", "+", "~", ","):
+                flush()
+                result.append(raw)
+            else:
+                compound.append((kind, raw))
+                if kind in ("[", "("):
+                    depth += 1
+                elif kind in ("]", ")"):
+                    depth -= 1
+        flush()
+        return "".join(result)
     result = []
     previous = ""
-    bracket = 0
     attribute = 0
-    first = scoped
     for kind, raw in parts:
-        # An implicit descendant selector inside @scope excludes the scope root.
-        # Mention it explicitly without adding specificity or changing type position.
-        if first and kind not in ("comment", "space", "name", "*"):
-            result.append(":where(:scope, *)")
-            first = False
-        if kind in ("[", "("):
-            bracket += 1
-        if kind in ("]", ")"):
-            bracket -= 1
         if kind == "[":
             attribute += 1
         if kind == "]":
@@ -109,14 +130,59 @@ def selector(parts, scoped):
             # A real type selector carries the original specificity.
             raw = TAGS[name] + ':where([data-lb="' + ("listmenu" if name == "menu" else "popup" if name == "popover" else name) + '" i]' + (',[data-lb-inline]' if name in ("span", "br") else "") + ')'
         result.append(raw)
-        if first and kind in ("name", "*"):
-            result.append(":where(:scope, *)")
-            first = False
-        if not bracket and kind == ",":
-            first = scoped
         if kind != "comment":
             previous = kind
     return "".join(result)
+
+
+def selector(parts, scoped):
+    projected = _project_selector(parts, scoped)
+    # Body is the real document body, but its authored children are
+    # mounted in a safe-area host. Add an exact zero-specificity wrapper
+    # hop only when a child combinator might have Body on its left.
+    arms, arm, depth = [], [], 0
+    for kind, raw in tokens(projected):
+        if not depth and kind == ",":
+            arms.append(arm)
+            arm = []
+            continue
+        if kind in ("[", "("):
+            depth += 1
+        elif kind in ("]", ")"):
+            depth -= 1
+        arm.append((kind, raw))
+    arms.append(arm)
+    result = []
+    for arm in arms:
+        result.append("".join(raw for _, raw in arm))
+        depth, compound_start, last = 0, 0, None
+        for i, (kind, raw) in enumerate(arm):
+            if not depth and kind in ("space", ">", "+", "~"):
+                if kind == ">" and last is not None:
+                    # Whitespace preceding an explicit combinator does
+                    # not start a new compound.
+                    first = next((token for token in arm[compound_start:last+1]
+                                  if token[0] != "comment"), ("", ""))
+                    if first[0] != "name" or identifier(first[1]) == "body":
+                        before = "".join(t[1] for t in arm[:last+1])
+                        after = "".join(t[1] for t in arm[i+1:])
+                        result.append(before + ':where(body[data-lb="Body" i])'
+                                      + ' > :where([data-lb-document-host]) > ' + after.lstrip())
+                # A non-whitespace separator ends the previous compound.
+                if kind != "space":
+                    last = None
+                continue
+            if not depth and kind != "comment":
+                if last is None or any(t[0] == "space" for t in arm[last+1:i]):
+                    compound_start = i
+                last = i
+            if kind in ("[", "("):
+                depth += 1
+            elif kind in ("]", ")"):
+                depth -= 1
+                if not depth:
+                    last = i
+    return ",".join(result)
 
 
 def translate(css, uri, assets, load, scoped=False):

@@ -963,18 +963,63 @@ function bridge(root, status, bundle) {
       }
       arms.push(rule.selectorText.slice(start).trim());
       const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-      const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|focus|focus-visible|focus-within))*)$","i");
+      const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within))*)$","i");
+      // CSSOM serializes the selectors. Split top-level combinators only;
+      // never split an escaped identifier, string, bracket or function.
       const selector=arms.map(arm=>{
-        if(scoped&&(!arm||!compound.test(arm)))throw Error("Expected a compound scoped CSS selector");
-        let projected=arm.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i,(match,name)=>{
-          const target=name.toLowerCase()==="menu"?"listmenu":name.toLowerCase()==="popover"?"popup":name.toLowerCase();
-          const kind=names.findIndex(value=>value?.toLowerCase()===target);
-          return kind<0||name.toLowerCase()==="body"?match:tags[kind]+':where([data-lb="'+names[kind]+'" i]'+(["span","br"].includes(name.toLowerCase())?',[data-lb-inline]':'')+')';
+        const parts=[];
+        let start=0,depth=0,quote="";
+        const flush=end=>{if(end>start)parts.push({compound:arm.slice(start,end)});};
+        for(let i=0;i<arm.length;++i) {
+          const c=arm[i];
+          if(c==="\\") {
+            if(/[0-9a-f]/i.test(arm[i+1]||"")) {
+              let n=0;
+              while(n<6 && /[0-9a-f]/i.test(arm[i+1]||"")) {++i;++n;}
+              if(/\s/.test(arm[i+1]||""))++i;
+            } else ++i;
+            continue;
+          }
+          if(quote){if(c===quote)quote="";continue;}
+          if(c==='"'||c==="'"){quote=c;continue;}
+          if(c==="("||c==="["){++depth;continue;}
+          if(c===")"||c==="]"){--depth;continue;}
+          if(!depth&&(/[>+~\s]/.test(c))) {
+            flush(i);
+            let end=i+1;
+            while(end<arm.length&&/[>+~\s]/.test(arm[end]))++end;
+            parts.push({separator:arm.slice(i,end)});
+            start=end;i=end-1;
+          }
+        }
+        flush(arm.length);
+        const projectedParts=parts.map(part=>{
+          if(part.separator!==undefined)return part.separator;
+          if(scoped&&(!part.compound||!compound.test(part.compound)))
+            throw Error("Expected supported scoped CSS selector");
+          let projected=part.compound.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i,(match,name)=>{
+            const target=name.toLowerCase()==="menu"?"listmenu":name.toLowerCase()==="popover"?"popup":name.toLowerCase();
+            const kind=names.findIndex(value=>value?.toLowerCase()===target);
+            return kind<0||name.toLowerCase()==="body"?match:tags[kind]+':where([data-lb="'+names[kind]+'" i]'+(["span","br"].includes(name.toLowerCase())?', [data-lb-inline]':'')+')';
+          });
+          // Restrict *every* compound to the inclusive component scope, not
+          // only the subject. Neither condition changes CSS specificity.
+          if(scoped)projected+=":where(:scope, :scope *):where([data-lb], [data-lb-inline])";
+          return projected;
         });
-        // Scope qualifiers have zero specificity and apply to every arm,
-        // including the scope root, not merely the last selector in a list.
-        if(scoped)projected+=":where(:scope, *):where([data-lb], [data-lb-inline])";
-        return projected;
+        // The real Body's authored children live in the framework's
+        // safe-area host. Treat that one internal wrapper as transparent.
+        const alternatives=[projectedParts.join("")];
+        for(let i=1;i+1<parts.length;++i) {
+          if(!parts[i].separator?.includes(">")||!parts[i-1].compound)continue;
+          const type=parts[i-1].compound.match(/^[a-z][a-z0-9_-]*/i)?.[0];
+          if(type&&type.toLowerCase()!=="body")continue;
+          const variant=[...projectedParts];
+          variant[i-1]+=':where(body[data-lb="Body" i])';
+          variant[i]=' > :where([data-lb-document-host]) > ';
+          alternatives.push(variant.join(""));
+        }
+        return alternatives.join(", ");
       }).join(", ");
       return selector + " {" + rule.style.cssText + "}";
     }).join("\n");

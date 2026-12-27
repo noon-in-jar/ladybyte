@@ -534,7 +534,7 @@ namespace ladybyte::ui::portable_detail {
           : rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
         label.textAlignment = paragraph.alignment;
         label.attributedText = v.rich ? attributedRichText(*v.rich, label.font, label.textColor, paragraph,
-          styles->richResolver(v.styleHandle, richFontBase(label.font)), styles->richInitial(v.styleHandle))
+          styles->richResolver(v.styleHandle, richFontBase(label.font), *v.rich), styles->richInitial(v.styleHandle))
           : [[NSAttributedString alloc] initWithString:stringValue(v.text)
             attributes:@{NSParagraphStyleAttributeName:paragraph,
               NSFontAttributeName:label.font, NSForegroundColorAttributeName:label.textColor}];
@@ -585,7 +585,10 @@ namespace ladybyte::ui::portable_detail {
       for (auto& [handle, v] : views) {
         if (subtree) {
           int parent = handle;
-          while (parent && parent != subtree) parent = record(parent).parent;
+          while(parent && parent!=subtree) {
+            auto found=views.find(parent);
+            parent=found==views.end()?0:found->second->parent;
+          }
           if (!parent) continue;
         }
         refreshStyle(handle, *v);
@@ -955,7 +958,7 @@ namespace ladybyte::ui::portable_detail {
         auto parent = found->second->parent;
         detach(*found->second);
         views.erase(found);
-        if (styles) styles->remove(id);
+        if (styles) { styles->remove(id); if(parent&&styles->requiresSiblingRefresh())refreshStyles(parent); }
         updateListNumbers(parent);
         updateTable(parent);
       }
@@ -1106,8 +1109,13 @@ namespace ladybyte::ui::portable_detail {
         throw std::invalid_argument("Invalid UIKit placement index");
       const int parent = std::stoi(data);
       const bool wasRoot = sceneRoot == &v;
-      place(v, parent, static_cast<NSUInteger>(number));
-      if (styles->place(id, parent)) refreshStyles(id);
+      const int oldParent=v.parent;
+      place(v,parent,static_cast<NSUInteger>(number));
+      if(styles->place(id,parent,static_cast<size_t>(number))) {
+        const bool siblings=styles->requiresSiblingRefresh();
+        if(siblings&&oldParent&&oldParent!=parent)refreshStyles(oldParent);
+        refreshStyles(siblings&&parent?parent:id);
+      }
       // Root placement can change without changing the computed CSS (a
       // newly created node is initially parentless). Sync the paint target.
       if (wasRoot != (sceneRoot == &v)) applyAppearance(v);
@@ -1115,7 +1123,7 @@ namespace ladybyte::ui::portable_detail {
       return;
     }
     if (op == "css") { if (styles->inlineStyle(id, data)) refreshStyles(id); }
-    else if (op == "classes") { if (styles->classes(id, data)) refreshStyles(id); }
+    else if (op == "classes") { if (styles->classes(id, data)) refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id); }
     else if (op == "boundary") { if (styles->boundary(id, number != 0)) refreshStyles(id); }
     else if (op == "scope") { if (styles->scoped(id, data)) refreshStyles(id); }
     else if (op == "scopeInline") { if (styles->scopedInline(id, data)) refreshStyles(id); }
@@ -1123,7 +1131,7 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "global") { if (styles->global(data)) refreshStyles(); }
     else if (op == "id") {
       accessibilityView(v).accessibilityIdentifier = stringValue(data);
-      if (styles->identity(id, data)) refreshStyles(id);
+      if (styles->identity(id, data)) refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
     }
     else if (op == "formName" || op == "buttonRole") {}
     else if (op == "formFocus") {

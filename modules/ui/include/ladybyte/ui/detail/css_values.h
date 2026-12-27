@@ -6,6 +6,7 @@ namespace ladybyte::css { struct Node; }
 #include <ladybyte/ui/widget_types.h>
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -89,12 +90,36 @@ namespace ladybyte::ui {
         Specificity rank{};
         bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes) const;
         bool matches(Type, std::string_view id, const std::vector<std::string>& classes,
-          bool root, State state={}) const;
+          bool root, State state={}, bool scope=false) const;
     };
+    enum class Combinator { Descendant, Child, AdjacentSibling, SubsequentSibling };
+    struct ComplexSelector {
+        // Source order: combinators[i] joins compounds[i] to compounds[i+1].
+        std::vector<CompoundSelector> compounds;
+        std::vector<Combinator> combinators;
+        Specificity rank{};
+    };
+    // Opaque keys are borrowed for a single matching operation; the
+    // renderer supplies links in its retained logical tree, not paint order.
+    using SelectorKey = const void*;
+    struct SelectorNode {
+        Type type{};
+        std::optional<core::InlineTag> inlineTag;
+        std::string_view id;
+        std::vector<std::string> classes;
+        SelectorKey parent{}, previousSibling{};
+        bool root{};
+        State state{};
+    };
+    using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {
-        std::vector<CompoundSelector> arms;
+        std::vector<ComplexSelector> arms;
+        // A non-null scope is the inclusive limit of the selector walk.
+        std::optional<Specificity> matchingTreeRank(SelectorKey, const SelectorLookup&,
+          SelectorKey scope = nullptr) const;
         std::optional<Specificity> matchingRank(Type, std::string_view id,
-          const std::vector<std::string>& classes,bool root,State state={}) const;
+          const std::vector<std::string>& classes,bool root,State state={},
+          std::optional<bool> scope={}) const;
         std::optional<Specificity> matchingInlineRank(core::InlineTag,std::string_view id,
           const std::vector<std::string>& classes) const;
         bool matches(Type kind,std::string_view id,const std::vector<std::string>& classes,
@@ -103,6 +128,8 @@ namespace ladybyte::ui {
           return matchingInlineRank(tag,id,classes).has_value();
         }
         bool hasStatePseudo() const;
+        bool hasCombinators() const;
+        bool hasSiblingCombinators() const;
     };
     CssSelector parseSelector(std::string_view);
   }

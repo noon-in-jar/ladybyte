@@ -51,7 +51,8 @@ when tests establish its actual grammar and projection.
 | Stage | Work and completion boundary | Status |
 | --- | --- | --- |
 | 01A | Compound type/class/ID/universal selectors, escaped identifiers in packaged CSS; comma-separated compound lists; exact lexicographic specificity using only the best matching arm; retained rich text and scoped Web | Implemented and tested |
-| 01B | Descendant, child, adjacent and subsequent siblings; explicit scope; retained tree/inline ancestry and sibling order; first/last/only/nth child and type, empty; reparenting, keyed reorder, bounded invalidation; column combinator depends on table/grid semantics | Next |
+| 01B-1 | Descendant, child, adjacent and subsequent siblings; explicit scope; retained tree/inline ancestry and sibling order; reparenting, keyed reorder and invalidation | Implemented and tested |
+| 01B-2 | Structural pseudo-classes first/last/only/nth child and type, empty; column combinator depends on table/grid semantics | Next |
 | 01C | Attribute existence/equality/token/prefix/suffix/substring/case flags; :is, :where, :not, :has, scoped relative selectors; direction/lang and UI interaction, focus, checked/disabled, validation/open/read-only states with invalidation; document/media-specific states follow when their host semantics exist | Backlog |
 | 01D | Generated pseudo-elements and paint/interaction overlays: before/after, marker, placeholder, selection, first-letter/line, backdrop, picker/file control parts; define native lifetime, accessibility and event behavior | Backlog |
 | 02 | Cascade correctness: ordinary important priority, declaration/shorthand competition, CSS-wide inherit/initial/unset/revert/revert-layer, custom properties and registered properties, nesting, layer ordering, standard scope and imports | Backlog |

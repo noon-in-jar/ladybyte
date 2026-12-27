@@ -58,6 +58,28 @@ namespace ladybyte::ui::detail {
     return result;
   }
 
+  // The actual retained phrasing tree, excluding plain text nodes from
+  // sibling combinators. Borrowed identities are valid during one rich run.
+  inline SelectorLookup richSelectorLookup(const core::RichText& rich,
+      SelectorKey host, SelectorLookup widgetLookup) {
+    std::map<SelectorKey,SelectorNode,std::less<SelectorKey>> nodes;
+    auto visit=[&](auto&& self,const auto& items,SelectorKey parent)->void {
+      SelectorKey previous=nullptr;
+      for(const auto& item:items) {
+        if(item.tag==core::InlineTag::Text)continue;
+        nodes.emplace(&item,SelectorNode{.inlineTag=item.tag,.id=item.attribute("id"),
+          .classes=richClasses(item),.parent=parent,.previousSibling=previous});
+        self(self,item.children,&item);
+        previous=&item;
+      }
+    };
+    visit(visit,rich.nodes(),host);
+    return [nodes=std::move(nodes),widgetLookup=std::move(widgetLookup)](SelectorKey key) {
+      auto found=nodes.find(key);
+      return found==nodes.end()?widgetLookup(key):found->second;
+    };
+  }
+
   inline core::InlineColor inlineColor(Color color) { return {color.red, color.green, color.blue, color.alpha}; }
   inline Color graphicsColor(core::InlineColor color) { return {color.red, color.green, color.blue, color.alpha}; }
 

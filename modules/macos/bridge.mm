@@ -493,7 +493,7 @@ namespace ladybyte::ui::portable_detail {
           paragraph.alignment = v.caption.alignment;
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
           v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
-            styles->richResolver(id, richFontBase(v.caption.font)), styles->richInitial(id));
+            styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id));
         }
       }
       if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
@@ -906,8 +906,9 @@ namespace ladybyte::ui::portable_detail {
       for (auto& [id, v] : views) {
         if (subtree) {
           int p = id;
-          while (p && p != subtree) {
-            p = record(p).parent;
+          while(p && p!=subtree) {
+            auto found=views.find(p);
+            p=found==views.end()?0:found->second->parent;
           }
           if (!p) {
             continue;
@@ -935,6 +936,7 @@ namespace ladybyte::ui::portable_detail {
 
     void place(int id, int parent, std::size_t index) {
       auto& v = record(id);
+      const int oldParent=v.parent;
       if (parent) {
         auto& p = record(parent);
         if (!panel(p.type)) {
@@ -951,6 +953,7 @@ namespace ladybyte::ui::portable_detail {
               // editor/button and its first responder during a keyed move.
               p.children.erase(found);
               p.children.insert(p.children.begin() + index, id);
+              if(styles->place(id,parent,index))refreshStyles(styles->requiresSiblingRefresh()?parent:id);
               queueLayout();
             }
             return;
@@ -976,8 +979,10 @@ namespace ladybyte::ui::portable_detail {
         [document addSubview:v.container];
         sceneRoot = id;
       }
-      if (styles->place(id, parent)) {
-        refreshStyles(id);
+      if(styles->place(id,parent,index)) {
+        const bool siblings=styles->requiresSiblingRefresh();
+        if(siblings&&oldParent&&oldParent!=parent)refreshStyles(oldParent);
+        refreshStyles(siblings&&parent?parent:id);
       }
       // Placement also determines the system toolbar bezel; sync even when CSS is equal.
       applyAppearance(id, v);
@@ -1289,10 +1294,12 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       disconnect(*found->second);
-      detach(id, *found->second);
+      const int parent=found->second->parent;
+      detach(id,*found->second);
       views.erase(found);
-      if (styles) {
+      if(styles) {
         styles->remove(id);
+        if(parent&&styles->requiresSiblingRefresh())refreshStyles(parent);
       }
     } catch (...) {
     }
@@ -1460,7 +1467,7 @@ namespace ladybyte::ui::portable_detail {
       }
     } else if (op == "classes") {
       if (styles->classes(id, data)) {
-        refreshStyles(id);
+        refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
       }
     } else if (op == "boundary") {
       if (styles->boundary(id, number != 0)) {
@@ -1482,7 +1489,7 @@ namespace ladybyte::ui::portable_detail {
       [v.container setAccessibilityIdentifier:stringValue(data)];
       [accessibilityView(v) setAccessibilityIdentifier:stringValue(data)];
       if (styles->identity(id, data)) {
-        refreshStyles(id);
+        refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
       }
     } else if (op == "formName" || op == "buttonRole") {
       // Form metadata and routing live in the shared C++ control.

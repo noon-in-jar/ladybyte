@@ -41,7 +41,7 @@ throw `std::invalid_argument` and preserve the previous layer.
 
 `html` and `:root` match the native Context document root. The Web uses the actual HTML root. [Semantic element types](SemanticElements.md) also have their own distinct lowercase selectors.
 
-A rule can contain one compound selector or a comma-separated selector list. Choose `*`, `element`, `label`,
+A rule can contain a compound or complex selector, or a comma-separated selector list. Choose `*`, `element`, `label`,
 `button`, `panel`, `toolbar`, `checkbox`, `radiobutton`, `switch`, `slider`,
 `spinbox`, `combobox`, `select`, `colorpicker`, `datepicker`,
 `progressbar` or `separator`. Types match exactly. In-window overlays
@@ -62,10 +62,34 @@ than any number of classes. The same rules apply to retained inline text
 (e.g. `span.highlight#word`) where its text properties are supported.
 Invalid SDL selector lists reject an entire stylesheet replacement. Apple packaged sheets retain the existing warning-and-skip policy for unsupported rules; invalid inline scope/document rules reject the edit.
 Runtime scoped Web styles apply their zero-specificity scope restriction to
-every selector arm. Native Apple state-dependent focus selectors remain a
+every compound of every selector arm. Native Apple state-dependent focus selectors remain a
 separate parity task; non-state arms in the same list still apply.
 
-Combinators, attribute selectors, structural/functional pseudo-classes,
+Relationship combinators match authored parent and sibling order, not
+visual order, focus order, or implementation-owned scrollbar/picker parts:
+```css
+Panel.settings Button { color: blue; }       /* any descendant */
+Panel.settings > Button { padding: 8px; }    /* direct child */
+Button.active + Label { color: green; }      /* next sibling */
+Button.active ~ Label { font-weight: bold; } /* any later sibling */
+:scope > Button { border-radius: 12px; }     /* direct child of scope root */
+p strong > span.word { color: red; }          /* retained inline text */
+```
+Each complex arm sums its compounds' specificity. The shared matcher
+walks right-to-left and memoizes repeated candidate decisions. A scoped
+sheet matches its root and descendants only: its combinators cannot
+climb above the nearest component boundary. Global rules may cross those
+boundaries; inherited values still flow normally. Class/ID changes,
+reparenting and sibling reordering update computed styles without
+recreating controls. Apple projections use ordered retained placement
+and refresh affected sibling styles; dynamic focus matching remains
+staged. Web uses actual CSS combinators with widget aliases and a
+zero-specificity transparent hop for Body's safe-area host. Web-specific
+document/implementation elements and dynamic state may differ from
+native semantics. Rich inline siblings skip plain text nodes; only
+supported rich text properties are projected natively.
+
+Column combinator, attribute selectors, structural/functional pseudo-classes,
 generated pseudo-elements, nested native rules, native at-rule evaluation
 and ordinary-declaration `!important` remain staged work. Custom-property
 priority is supported. See [CSS parity roadmap](../css/ParityRoadmap.md).

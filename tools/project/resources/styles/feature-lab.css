@@ -1,3 +1,4 @@
 .lab-shell { gap: 8px; }
 .lab-card { background-color: white; border: 1px solid #CEBEC0; border-radius: 8px; padding: 10px; gap: 8px; }
 .transition-sample { padding: 8px; transition-property: background-color; transition-duration: 200ms; }
+Section.lab-card > Button#selector-demo + Label.selector-neighbor { margin-left: 9px; }
