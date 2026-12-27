@@ -64,6 +64,26 @@ try {
   adapter.apply(20,"remove","",0);
   for (let i=1;i<=tags.length;i++) adapter.apply(i,"remove","",0);
   expect(root.children.length===0 && document.documentElement.matches(":root"), "root ownership");
+  // Raw CSS attaches to the nearest retained boundary, including the root.
+  make(70,0); make(71,3,70); make(72,0,70,1);
+  make(73,3,72); make(74,3,0,1);
+  const panel = root.firstElementChild, scopedButton = panel.firstElementChild;
+  const innerButton = panel.children[1].firstElementChild, peer = root.children[1];
+  adapter.apply(70,"classes","player",0);
+  adapter.apply(70,"boundary","",1);
+  adapter.apply(70,"scopeInline","/* plain CSS */ .player { padding: 16px; } Button { border-radius: 8px; }",0);
+  adapter.apply(70,"finishScope","",0);
+  adapter.apply(72,"boundary","",1);
+  adapter.apply(72,"scopeInline","Button { border-radius: 3px; }",0);
+  adapter.apply(72,"finishScope","",0);
+  expect(getComputedStyle(panel).paddingLeft==="16px", "scope root");
+  expect(getComputedStyle(scopedButton).borderRadius==="8px", "scope descendant");
+  expect(getComputedStyle(innerButton).borderRadius==="3px", "nearest boundary");
+  expect(getComputedStyle(peer).borderRadius!=="8px", "scope sibling leak");
+  adapter.apply(70,"boundary","",0);
+  expect(getComputedStyle(scopedButton).borderRadius!=="8px", "scope removal");
+  expect(panel.firstElementChild===scopedButton, "scope update retained identity");
+  for (const id of [71,73,72,70,74]) adapter.apply(id,"remove","",0);
   // Explicit Window projects onto the one existing document root.
   const realHtml = document.documentElement, realBody = document.body;
   realHtml.lang = "en";

@@ -236,7 +236,11 @@ namespace ladybyte::ui::declarative {
             }
             if (d.scoped && !d.scoped->empty()) {
               for (auto& uri : *d.scoped) {
-                apply(id, "scope", uri);
+                if (document::isInlineStyleSource(uri)) {
+                  auto css = document::inlineStyleText(uri);
+                  document::validateRuntimeStyle(css);
+                  apply(id, "scopeInline", std::string(css));
+                } else apply(id, "scope", uri);
               }
               apply(id, "finishScope");
             }

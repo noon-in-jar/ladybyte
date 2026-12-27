@@ -19,7 +19,7 @@ void mountPage(ladybyte::ui::Context& context) {
     <Meta name="description" content="A Ladybyte application"/>
     <Base href="app://styles/"/>
     <Link rel="stylesheet" href="theme.css"/>
-    <Style>{R"(main { padding: 12px; color: red; })"}</Style>
+    <Style>main { padding: 12px; color: red; }</Style>
     <Link rel="icon" href="app://images/icon.png"/>
   </Head>);
   setContent(context, <Window><Body><Main><H1>Welcome</H1></Main></Body></Window>);
@@ -65,8 +65,9 @@ global manifest/LBX styles and before scoped and inline element styles.
 It uses each backend's existing [CSS subset](Styles.md); not every CSS
 property or selector is implemented on native. For resource-dependent
 CSS (images, font faces, imports, at-rules) use a packaged Link stylesheet
-rather than the initial runtime Style text subset. C++ raw string
-expressions preserve CSS punctuation in LBX.
+rather than the initial runtime Style text subset. LBX Style now captures literal CSS, and the previous braced C++ raw
+string expression remains supported in Head. A Style in Head is global;
+a literal Style nested in a visual component is scoped to its parent.
 
 ## Resource and metadata policy
 
@@ -84,7 +85,7 @@ keeps `base-uri 'none'`. Native application configuration and browser
 security boundaries are not changed by metadata.
 
 Runtime Style is resource-free (no imports, URL-producing functions,
-at-rules or escaped resource names); the ordinary packaged stylesheet
+at-rules or escaped resource names; ordinary CSS comments are allowed); the ordinary packaged stylesheet
 path performs resource substitution. Metadata is written as DOM text and
 attributes, never interpreted as application-provided HTML. The Web adapter
 removes its own head nodes and restores the original title on reset. It

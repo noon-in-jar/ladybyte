@@ -302,3 +302,42 @@ ordinary controls let AppKit select their appearance. The current CSS subset
 cannot change the Liquid Glass material, add custom glass surfaces or perform
 responsive media-query layout. Unsupported CSS is diagnosed as in UIKit.
 See [macOS AppKit projects](../application/Projects.md#native-macos-appkit-applications-experimental).
+
+
+## Scoped inline LBX styles
+
+Place literal CSS in a built-in visual root returned by your component,
+not directly inside an opaque custom component invocation. Its Style child does not create
+a widget or take up layout space:
+
+```xml
+<Panel class="player">
+  <Style>
+    /* Shared scoped rules */
+    .player { padding: 16px; }
+    Button { border-radius: 8px; }
+  </Style>
+  <Label>Now playing</Label>
+  <Button>Play</Button>
+</Panel>
+```
+
+The root can match its own rules; nested Style and custom component
+boundaries prevent direct selector matches from leaking across
+components. Standard inherited text properties can still flow through
+the ancestry. Outside siblings are unaffected. Multiple blocks follow
+source order, after lexical scoped sheets; global and author stylesheet
+specificity and per-element declarations follow the existing cascade.
+
+Inline Style uses the supported flat, resource-free runtime CSS subset.
+Ordinary CSS comments and braces are literal (not C++ interpolation).
+Use packaged `@style scoped` styles for imports, URLs, fonts and other
+resource-dependent rules. Runtime at-rules and escaped resource names
+are rejected. Selector/property support remains backend-specific as
+documented above; Web uses actual CSS scope rules, while SDL and Apple's
+backends use their shared cascade. A Style inside Head remains document-wide.
+
+The shared C++ declarative equivalent is
+`withStyles(Panel(Button("Play")), {}, {inlineStyleSource("Button { border-radius: 8px; }")})`.
+Inline sheets are attached to a retained description, replaced with it
+on reconciliation, and removed when the scope is removed.

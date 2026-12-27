@@ -632,6 +632,7 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "classes") { if (styles->classes(id, data)) refreshStyles(id); }
     else if (op == "boundary") { if (styles->boundary(id, number != 0)) refreshStyles(id); }
     else if (op == "scope") { if (styles->scoped(id, data)) refreshStyles(id); }
+    else if (op == "scopeInline") { if (styles->scopedInline(id, data)) refreshStyles(id); }
     else if (op == "finishScope") {}
     else if (op == "global") { if (styles->global(data)) refreshStyles(); }
     else if (op == "id") {

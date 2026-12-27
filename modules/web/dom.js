@@ -97,6 +97,7 @@ function bridge(root, status, bundle) {
       const token = prefix + "s" + styles.size;
       const style = document.createElement("style");
       const css = uris.map(uri => {
+        if (typeof uri === "object") return runtimeStyle(uri.inline, true);
         if (!Object.hasOwn(bundle.css, uri)) throw Error("Unknown stylesheet " + uri);
         if (scoped && !Object.hasOwn(bundle.scoped, uri))
           throw Error("Move keyframes, font faces and registered properties to a global sheet: " + uri);
@@ -295,7 +296,7 @@ function bridge(root, status, bundle) {
     documentHeadOwner = null;
   }
 
-  function runtimeStyle(text) {
+  function runtimeStyle(text, scoped = false) {
     // The portable model forbids external resources and at-rules. Use
     // browser CSS parsing; preserve the shared simple widget selectors.
     const sheet = new CSSStyleSheet();
@@ -303,10 +304,19 @@ function bridge(root, status, bundle) {
     if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
     return [...sheet.cssRules].map(rule => {
       if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
-      const selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
+      if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
+      let selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
         const kind = names.findIndex(value => value.toLowerCase() === name.toLowerCase());
         return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i])';
       });
+      if (scoped) {
+        // Runtime scoped CSS uses the same simple selector subset as native.
+        // Match the root itself and Ladybyte elements only, never host chrome.
+        if (!/^(?:[a-z][a-z0-9_-]*|\*|[.#][a-z_-][a-z0-9_-]*)?(?::(?:root|focus|focus-visible|focus-within))?$/i.test(rule.selectorText))
+          throw Error("Expected a simple scoped CSS selector");
+        // Native :root is the actual document root, not every scope root.
+        selector += ":where(:scope, *):where([data-lb])";
+      }
       return selector + " {" + rule.style.cssText + "}";
     }).join("\n");
   }
@@ -558,6 +568,7 @@ function bridge(root, status, bundle) {
       case "global": sheet([text], false); break;
       case "boundary": el.toggleAttribute("data-boundary", !!n); delete el.dataset.scope; break;
       case "scope": scopedSheets.push(text); break;
+      case "scopeInline": scopedSheets.push({inline:text}); break;
       case "finishScope": el.dataset.scope = sheet(scopedSheets.splice(0), true); break;
       default: throw Error("Unknown DOM operation");
     }

@@ -49,6 +49,43 @@ namespace ladybyte::ui::document {
       std::string value;
   };
 
+  /// Inline runtime styles deliberately share the flat, resource-free subset
+  /// of document styles. Comments are removed for the security check only;
+  /// the CSS parser still receives the original source.
+  inline void validateRuntimeStyle(std::string_view source) {
+    if (source.contains('\0') || source.size() > 1024 * 1024)
+      throw std::invalid_argument("Invalid or oversized runtime stylesheet");
+    std::string text;
+    char quote{};
+    for (std::size_t i = 0; i < source.size(); ++i) {
+      auto c = source[i];
+      if (!quote && source.substr(i).starts_with("/*")) {
+        const auto end = source.find("*/", i + 2);
+        if (end == source.npos) throw std::invalid_argument("Unterminated CSS comment");
+        i = end + 1;
+        continue;
+      }
+      if (c == '\'' || c == '"') {
+        if (!quote) quote = c;
+        else if (quote == c) quote = 0;
+      }
+      if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\f')
+        text += c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
+    }
+    for (auto forbidden : {"@", "\\", "url(", "src(", "image-set(", "image(", "paint(", "element("})
+      if (text.contains(forbidden)) throw std::invalid_argument("Use a packaged stylesheet for resource CSS");
+  }
+
+  /// Internal tagged source in the existing scoped stylesheet list. A URI
+  /// always uses ://, so this tag cannot collide with a packaged sheet.
+  inline constexpr std::string_view InlineStylePrefix = "inline-css:";
+  inline bool isInlineStyleSource(std::string_view value) {
+    return value.starts_with(InlineStylePrefix);
+  }
+  inline std::string_view inlineStyleText(std::string_view value) {
+    return value.substr(InlineStylePrefix.size());
+  }
+
   /// Document metadata belongs to the context, not its visible widget tree.
   /// URI resolution is deliberately restricted to public package resources.
   class Head {
@@ -133,14 +170,7 @@ namespace ladybyte::ui::document {
         for (auto& c : result) if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
         return result;
       }
-      static void validateStyle(std::string_view source) {
-        // Runtime inline sheets are flat and resource-free. Packaged Link
-        // sheets use the existing complete resource validation pipeline.
-        auto text = lower(source);
-        std::erase_if(text, [](char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f'; });
-        for (auto forbidden : {"@", "\\", "/*", "url(", "src(", "image-set(", "image(", "paint(", "element("})
-          if (text.contains(forbidden)) throw std::invalid_argument("Use a packaged Link stylesheet for resource CSS");
-      }
+      static void validateStyle(std::string_view source) { validateRuntimeStyle(source); }
 
       std::optional<std::string> title_, icon_;
       std::string base_ = "app://";
@@ -154,6 +184,12 @@ namespace ladybyte::ui::document {
 }
 
 namespace ladybyte::ui::declarative {
+  /// Carry a validated inline stylesheet as a scoped style source.
+  inline std::string inlineStyleSource(std::string css) {
+    document::validateRuntimeStyle(css);
+    return std::string(document::InlineStylePrefix) + css;
+  }
+
   using document::Title;
   using document::Meta;
   using document::Link;

@@ -400,6 +400,15 @@ namespace ladybyte::ui {
     decltype(scoped_) next;
     if (context_) {
       for (auto& uri : uris) {
+        if (document::isInlineStyleSource(uri)) {
+          const auto css = document::inlineStyleText(uri);
+          document::validateRuntimeStyle(css);
+          auto parsed = css::parse(css);
+          if (!parsed) throw std::invalid_argument(parsed.error().message);
+          next.push_back(std::make_shared<detail::Sheet>(Context::StyleSource{
+            std::make_shared<css::Stylesheet>(std::move(*parsed))}));
+          continue;
+        }
         if (context_->identity_) {
           uri = context_->identity_(uri);
         }

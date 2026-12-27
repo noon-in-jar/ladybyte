@@ -183,6 +183,20 @@ namespace ladybyte::ui::ios_detail {
   }
   bool StyleTree::scoped(int handle, const std::string& uri) { return append(nodes_.at(handle).scopes, uri); }
 
+  bool StyleTree::scopedInline(int handle, const std::string& source) {
+    document::validateRuntimeStyle(source);
+    auto parsed = css::parse(source);
+    if (!parsed) throw std::invalid_argument(parsed.error().message);
+    auto sheet = std::make_shared<Sheet>();
+    for (const auto& rule : parsed->rules) {
+      if (rule.kind != css::NodeKind::StyleRule)
+        throw std::invalid_argument("Expected flat scoped style rule");
+      sheet->push_back({detail::parseSelector(rule.name), declarations(rule)});
+    }
+    nodes_.at(handle).scopes.emplace_back("", std::move(sheet));
+    return true;
+  }
+
   BasicCssStyle StyleTree::resolve(int handle) const {
     std::vector<const Node*> ancestors;
     for (int id = handle; id;) {

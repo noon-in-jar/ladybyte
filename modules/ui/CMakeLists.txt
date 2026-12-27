@@ -199,6 +199,14 @@ if(BUILD_TESTING)
             DEPENDS tests/selection_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
         target_sources(ladybyte-ui-tests PRIVATE tests/selection_form.cc "${selection_form}")
         target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/selection-form")
+        set(scoped_form "${CMAKE_CURRENT_BINARY_DIR}/scoped-form/scoped_form.h")
+        add_custom_command(OUTPUT "${scoped_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/scoped-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/scoped_form.lbxh"
+                --profile ladybyte -o "${scoped_form}"
+            DEPENDS tests/scoped_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/scoped_form.cc "${scoped_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/scoped-form")
     endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

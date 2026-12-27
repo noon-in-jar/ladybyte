@@ -43,6 +43,7 @@ namespace ladybyte::ui::ios_detail {
       bool inlineStyle(int handle, std::string_view);
       bool boundary(int handle, bool);
       bool scoped(int handle, const std::string&);
+      bool scopedInline(int handle, const std::string&);
       bool global(const std::string&);
       void setDocumentStyles(const std::vector<document::StyleSheet>&);
       BasicCssStyle resolve(int handle) const;

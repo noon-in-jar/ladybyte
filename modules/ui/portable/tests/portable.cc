@@ -10,6 +10,7 @@
 #include "semantic_form.h"
 #include "document_elements.h"
 #include "document_head.h"
+#include "scoped_form.h"
 #include "../../../ios/picker_projection.h"
 #include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
@@ -268,6 +269,43 @@ namespace {
       CHECK(named("document_heading") == h1 && views.at(h1).strings.at("text") == "Two");
     }
     CHECK(views.empty());
+  }
+
+  void scopedInlineStyle() {
+    {
+      Context context;
+      ScopedForm form;
+      declarative::mount<ScopedForm>(context, form);
+      const auto root = named("scoped_player"), action = named("scoped_action");
+      const auto nested = named("scoped_inner"), custom = named("scoped_custom");
+      const auto conditional = named("scoped_conditional");
+      CHECK(views.at(root).strings.at("scopeInline").contains("border-radius: 8px"));
+      CHECK(views.at(root).numbers.at("boundary") == 1);
+      CHECK(views.at(action).numbers.at("boundary") == 0);
+      CHECK(views.at(nested).strings.at("scopeInline").contains("border-radius: 3px"));
+      CHECK(views.at(custom).numbers.at("boundary") == 1);
+      CHECK(views.at(named("scoped_peer")).numbers.at("boundary") == 0);
+      form.alternate.set(true); context.update();
+      CHECK(named("scoped_conditional") == conditional);
+      CHECK(views.at(conditional).strings.at("scopeInline").contains("padding: 23px"));
+      form.alternate.set(false); context.update();
+      CHECK(named("scoped_conditional") == conditional);
+      CHECK(views.at(conditional).numbers.at("boundary") == 0);
+    }
+    CHECK(views.empty());
+    using namespace ladybyte::ui::ios_detail;
+    StyleTree style({}, {}, {});
+    style.add(1, Type::Panel); style.add(2, Type::Button);
+    style.add(3, Type::Button); style.add(4, Type::Button);
+    style.place(2,1); style.place(3,1);
+    style.boundary(1, true); style.boundary(3, true);
+    style.scopedInline(1, "/* comment */ Button { width: 120px; }");
+    CHECK(style.resolve(2).width == 120);
+    CHECK(!style.resolve(3).width && !style.resolve(4).width);
+    CHECK(throws([&] { style.scopedInline(1, "Button { background: u/**/rl(x); }"); }));
+    CHECK(style.resolve(2).width == 120);
+    style.boundary(1, false);
+    CHECK(!style.resolve(2).width);
   }
 
   void semanticContainers() {
@@ -1235,6 +1273,7 @@ int main() try {
   imperative();
   semanticContainers();
   documentElements();
+  scopedInlineStyle();
   documentMetadata();
   declarativeRoot();
   imperativeToggles();

@@ -1,0 +1,48 @@
+#include "scoped_form.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+TEST_CASE("LBX literal Style scopes widget root and nearest descendants") {
+  using namespace ladybyte::ui;
+  Context context;
+  ScopedForm form;
+  declarative::mount<ScopedForm>(context, form);
+  context.resize({400, 300});
+  context.layout();
+  auto next = [&] {
+    REQUIRE(context.focusManager().focusNext());
+    auto* button = dynamic_cast<Button*>(context.focusManager().focused());
+    REQUIRE(button);
+    return button;
+  };
+  auto* action = next();
+  REQUIRE(action->id() == "scoped_action");
+  auto* player = action->parent();
+  REQUIRE(player);
+  REQUIRE(player->id() == "scoped_player");
+  CHECK(player->style().padding.left == 16);
+  CHECK(action->style().radius == 8);
+  auto* inner = next();
+  REQUIRE(inner->id() == "scoped_internal");
+  CHECK(inner->style().radius == 3);
+  auto* custom = next();
+  REQUIRE(custom->id() == "scoped_custom");
+  CHECK(custom->style().radius != 8);
+  auto* conditional = next();
+  REQUIRE(conditional->id() == "scoped_conditional");
+  auto life = conditional->lifetime();
+  const auto originalPadding = conditional->style().padding.left;
+  form.alternate.set(true);
+  context.update();
+  REQUIRE_FALSE(life.expired());
+  CHECK(context.focusManager().focused() == conditional);
+  CHECK(conditional->style().padding.left == 23);
+  form.alternate.set(false);
+  context.update();
+  REQUIRE_FALSE(life.expired());
+  CHECK(conditional->style().padding.left == originalPadding);
+  CHECK(conditional->style().radius == 8);
+  auto* peer = next();
+  REQUIRE(peer->id() == "scoped_peer");
+  CHECK(peer->style().radius != 8);
+}

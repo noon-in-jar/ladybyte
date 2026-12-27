@@ -1093,6 +1093,8 @@ namespace ladybyte::ui::portable_detail {
       if (styles->scoped(id, data)) {
         refreshStyles(id);
       }
+    } else if (op == "scopeInline") {
+      if (styles->scopedInline(id, data)) refreshStyles(id);
     } else if (op == "global") {
       if (styles->global(data)) {
         refreshStyles();
