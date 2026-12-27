@@ -13,6 +13,7 @@ namespace ladybyte::ui::appkit_detail {
       case Type::Button:
       case Type::FileInput:
       case Type::Summary:
+      case Type::Canvas:
       case Type::Image:
       case Type::CheckBox:
       case Type::RadioButton:

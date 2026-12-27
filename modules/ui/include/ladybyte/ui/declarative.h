@@ -22,6 +22,7 @@ namespace ladybyte::ui::declarative {
   using ui::ImageFit;
   using ui::Placement;
   using ui::PlacementAlignment;
+  using ui::Input;
   using ui::PointerDown;
   using ui::PointerMove;
   using ui::PointerUp;

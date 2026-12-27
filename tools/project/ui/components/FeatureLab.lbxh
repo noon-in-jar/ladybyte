@@ -28,7 +28,7 @@ namespace @NAMESPACE@ {
     probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"}, lastLink{"none"};
     static constexpr std::array titles{
       "Overview", "Layout and semantics", "Text input", "Toggles",
-      "Ranges", "Selection and resources", "CSS and state", "Native extras"
+      "Ranges", "Selection and resources", "CSS and state", "Native extras", "Canvas tile map"
     };
     std::vector<std::string> options;
     probe::State<int> listOffset{0};
@@ -294,6 +294,73 @@ namespace @NAMESPACE@ {
       </Section>;
     }
 
+    probe::State<int> tileX{2},tileY{2};
+    probe::ElementRef<u::Canvas> tileCanvas;
+    static constexpr int tileColumns=8,tileRows=5;
+    static ladybyte::graphics::ImageResource traveler() {
+      using namespace ladybyte::graphics;
+      static const auto image=std::make_shared<const ImageData>(ladybyte::core::Size<int>{4,4},
+        std::vector<std::uint32_t>{0,0xffdcb98a,0xffdcb98a,0,
+          0,0xfff0dfc2,0xfff0dfc2,0,0xff755b91,0xff755b91,0xff755b91,0xff755b91,
+          0,0xff422f4c,0xff422f4c,0});
+      return image;
+    }
+    void moveTile(int x,int y) {
+      tileX.set(std::clamp(x,0,tileColumns-1));tileY.set(std::clamp(y,0,tileRows-1));
+    }
+    auto mapPage() {
+      using namespace probe;
+      namespace g=ladybyte::graphics;
+      const auto x=tileX.get(),y=tileY.get();
+      return <Section class="lab-card">
+        <Label>Portable Canvas: sprite sampling, shapes, clipping, transforms and pointer input.</Label>
+        <Label>{std::to_string(x)+", "+std::to_string(y)}</Label>
+        <Canvas id="tile-map" ref={tileCanvas} css="height:220px;background-color:#EDEBDD"
+          onMeasure={[](u::Size available){return u::Size{std::min(320.f,available.width),220};}}
+          onPaint={[this,x,y](g::Canvas& pen,u::Size size){
+            mapPaintWidth_=size.width;mapPaintHeight_=size.height;
+            const auto t=std::min(size.width/tileColumns,size.height/tileRows);
+            if(t<=0)return;
+            pen.save();pen.clipRect({0,0,size.width,size.height});
+            for(int row=0;row<tileRows;++row)for(int col=0;col<tileColumns;++col){
+              g::Color ground=row==0||col==7?g::Color{80,139,145}:
+                (row+col)%3==0?g::Color{135,157,110}:g::Color{178,190,137};
+              pen.drawRect({col*t,row*t,t,t},{ground});
+              if(row>0&&col<7&&(col+2*row)%5==0) {
+                pen.drawRect({col*t+t*.4f,row*t+t*.5f,t*.16f,t*.35f},{{119,86,63}});
+                pen.drawRect({col*t+t*.24f,row*t+t*.2f,t*.48f,t*.5f},{{67,112,81}});
+              }
+            }
+            pen.drawRoundedRect({t*4.12f,t*2.15f,t*.76f,t*.7f},t*.06f,{{224,179,128}});
+            pen.drawImage(traveler(),{0,0,4,4},{x*t,y*t,t,t},1,g::Filter::Nearest);
+            pen.restore();
+          }}
+          on:PointerDown={[this](const u::PointerDown& event){
+            if(auto* canvas=tileCanvas.get()){
+              const auto p=canvas->globalToLocal(event.position);
+              // The paint callback receives the actual content size; keyboard
+              // and buttons use the same persistent tile coordinates.
+              const auto t=std::min(mapPaintWidth_/tileColumns,mapPaintHeight_/tileRows);
+              if(t>0&&p.x>=0&&p.y>=0&&p.x<t*tileColumns&&p.y<t*tileRows)moveTile(int(p.x/t),int(p.y/t));
+            }
+          }}
+          on:Input={[this](const u::Input& event){
+            if(event.action!=u::Action::KeyDown)return;
+            if(event.key==1073741903u)moveTile(tileX.get()+1,tileY.get());
+            if(event.key==1073741904u)moveTile(tileX.get()-1,tileY.get());
+            if(event.key==1073741905u)moveTile(tileX.get(),tileY.get()+1);
+            if(event.key==1073741906u)moveTile(tileX.get(),tileY.get()-1);
+          }}/>
+        <Toolbar>
+          <Button onClick={[this]{moveTile(tileX.get()-1,tileY.get());}}>Left</Button>
+          <Button onClick={[this]{moveTile(tileX.get()+1,tileY.get());}}>Right</Button>
+          <Button onClick={[this]{moveTile(tileX.get(),tileY.get()-1);}}>Up</Button>
+          <Button onClick={[this]{moveTile(tileX.get(),tileY.get()+1);}}>Down</Button>
+        </Toolbar>
+      </Section>;
+    }
+    float mapPaintWidth_{},mapPaintHeight_{};
+
     probe::Description body() {
       using namespace probe;
       switch (page.get()) {
@@ -303,13 +370,14 @@ namespace @NAMESPACE@ {
         case 4:return ranges();
         case 5:return selections();
         case 6:return styles();
+        case 8:return mapPage();
         case 7:
 #if defined(LADYBYTE_PROBE_SDL)
           return Component<NativeLab>(context);
 #else
           return <Section class="lab-card"><Label>SDL-only controls</Label>
-            <Label>Canvas, ScrollBar, MenuBar, FocusScope, Portal, Popup, Dialog, Tooltip, Overlay and NavigationController are not implemented on this backend yet.</Label>
-            <Label>The other seven pages exercise the portable UI API.</Label>
+            <Label>ScrollBar, MenuBar, custom FocusScope, Tooltip, and NavigationController remain backend-specific.</Label>
+            <Label>The other eight pages exercise the portable UI API.</Label>
           </Section>;
 #endif
         default:return overview();

@@ -22,6 +22,10 @@ namespace ladybyte::ui {
   class Context;
   namespace declarative {
     using ui::ImageFit;
+    using ui::Input;
+    using ui::PointerDown;
+    using ui::PointerMove;
+    using ui::PointerUp;
     using ui::Placement;
     using ui::PlacementAlignment;
     template<std::derived_from<ui::Element> T>

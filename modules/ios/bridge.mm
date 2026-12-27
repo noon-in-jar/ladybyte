@@ -4,6 +4,7 @@
 #import "uikit_dropdown.h"
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
+#include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -886,6 +887,11 @@ namespace ladybyte::ui::portable_detail {
       v->content.userInteractionEnabled = NO;
       v->content.isAccessibilityElement = NO;
       v->orientation = Orientation::Horizontal;
+    } else if (type == Type::Canvas) {
+      LBCanvasView* canvas = [[LBCanvasView alloc] init];
+      canvas.canvasId = id;
+      canvas.contentMode=UIViewContentModeRedraw;canvas.opaque=NO;canvas.clipsToBounds=YES;
+      v->content=canvas;
     } else if (type == Type::Image) {
       UIImageView* image = [[UIImageView alloc] init];
       image.clipsToBounds = YES;
@@ -1053,6 +1059,13 @@ namespace ladybyte::ui::portable_detail {
       throw std::logic_error("Unknown UIKit root operation");
     }
     auto& v = record(id);
+    if(v.type==Type::Canvas) {
+      auto* canvas=(LBCanvasView*)v.content;
+      if(op=="canvasInvalidate"){[canvas lbInvalidate];return;}
+      if(op=="canvasLayout"){[canvas lbLayout];return;}
+      if(op=="canvasCapture"){[canvas lbCapture];return;}
+      if(op=="canvasRelease"){[canvas lbRelease];return;}
+    }
     if(v.type==Type::FileInput){
       if(op=="fileAccept"){v.fileOptions.accept=data;return;}
       if(op=="fileMultiple"){v.fileOptions.multiple=number!=0;return;}

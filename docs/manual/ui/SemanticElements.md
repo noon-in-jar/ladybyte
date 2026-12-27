@@ -392,7 +392,7 @@ implemented. Existing controls can be reused rather than duplicated.
 | Tables | table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td |
 | Interactive | details, summary, dialog; shared focus, keyboard, overlays; experimental geolocation control is permission-gated |
 | Media | img, picture, source, map, area, audio, video, track |
-| Graphics and embedded | canvas, svg, math; object, embed, iframe require an explicit resource and security model |
+| Graphics and embedded | [Canvas](Canvas.md) shared recorder and real browser canvas; SVG and MathML remain; object, embed, iframe require an explicit resource and security model |
 | Templates/runtime | template, slot, script, noscript are nonvisual or runtime/document constructs; portable application logic remains C++/WASM |
 | Legacy | Obsolete HTML tags are recorded as deprecated, not new recommended widgets |
 

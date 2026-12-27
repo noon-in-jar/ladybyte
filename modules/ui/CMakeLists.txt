@@ -163,6 +163,14 @@ if(BUILD_TESTING)
     # Optional host compiler: compile the exact LBX fixture used by Web.
     set(LADYBYTE_TEST_LBXC "" CACHE FILEPATH "Native LBX compiler for shared UI regression tests")
     if(LADYBYTE_TEST_LBXC)
+        set(canvas_form "${CMAKE_CURRENT_BINARY_DIR}/canvas-form/canvas_form.h")
+        add_custom_command(OUTPUT "${canvas_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/canvas-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/canvas_form.lbxh"
+                --profile ladybyte -o "${canvas_form}"
+            DEPENDS tests/canvas_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/canvas_form.cc "${canvas_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/canvas-form")
         set(text_form "${CMAKE_CURRENT_BINARY_DIR}/text-form/text_form.h")
         add_custom_command(OUTPUT "${text_form}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/text-form"

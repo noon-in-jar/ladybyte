@@ -597,20 +597,25 @@ function bridge(root, status, bundle) {
       const [color,opacity,mode,style,strokeWidth,cap,join,dashOffset,dashes,gradient]=p;
       ctx.save();
       ctx.globalAlpha=Math.max(0,Math.min(1,opacity));
-      // Canvas "copy" clears outside the drawn shape. Clip the paint to the
-      // shape for source replacement where possible; source-over/add map directly.
-      ctx.globalCompositeOperation=mode===2?"lighter":mode===1?"copy":"source-over";
+      // Canvas "copy" clears outside the shape, unlike Cairo SOURCE.
+      // Erase only the painted shape and then paint the new source.
+      ctx.globalCompositeOperation=mode===2?"lighter":"source-over";
       let paint=rgba(color);
       if(gradient){
         const [type,x,y,a,b,stops]=gradient;
         paint=type===1?ctx.createLinearGradient(x,y,a,b):ctx.createRadialGradient(x,y,0,x,y,Math.max(0,a));
         for(const [offset,c] of type===1?stops:b)paint.addColorStop(Math.max(0,Math.min(1,offset)),rgba(c));
       }
-      if(style===0){ctx.fillStyle=paint;ctx.fill();}
-      else if(strokeWidth>0){
-        ctx.strokeStyle=paint;ctx.lineWidth=strokeWidth;ctx.lineCap=["butt","round","square"][cap];
-        ctx.lineJoin=["miter","round","bevel"][join];ctx.setLineDash(dashes);ctx.lineDashOffset=dashOffset;ctx.stroke();
+      if(style!==0 && strokeWidth>0){
+        ctx.lineWidth=strokeWidth;ctx.lineCap=["butt","round","square"][cap];
+        ctx.lineJoin=["miter","round","bevel"][join];ctx.setLineDash(dashes);ctx.lineDashOffset=dashOffset;
       }
+      const draw=brush=>{if(style===0){ctx.fillStyle=brush;ctx.fill();}else if(strokeWidth>0){ctx.strokeStyle=brush;ctx.stroke();}};
+      if(mode===1){
+        ctx.globalAlpha=1;ctx.globalCompositeOperation="destination-out";draw("#000");
+        ctx.globalAlpha=Math.max(0,Math.min(1,opacity));ctx.globalCompositeOperation="source-over";
+      }
+      draw(paint);
       ctx.restore();
     }
     let depth=0;
@@ -987,7 +992,7 @@ function bridge(root, status, bundle) {
         for (const uri of bundle.global) sheet([uri], false);
         break;
       case "remove":
-        if(canvasViews.has(id)){const v=canvasViews.get(id);v.observer.disconnect();cancelAnimationFrame(v.frame);canvasViews.delete(id);}
+        if(canvasViews.has(id)){const v=canvasViews.get(id);v.observer.disconnect();cancelAnimationFrame(v.frame);v.pointer=null;canvasViews.delete(id);}
         if(overlays.has(id)){const o=overlays.get(id);o.requested=false;syncOverlay(id,o);overlays.delete(id);removeOrder(id);}
         if (el === documentWindow) clearDocumentWindow();
         if (el === documentBody) clearDocumentBody();

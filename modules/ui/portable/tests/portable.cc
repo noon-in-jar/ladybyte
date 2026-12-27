@@ -19,6 +19,8 @@
 #include "../../../macos/projection.h"
 #include "../../../macos/layout_projection.h"
 #include "../../../macos/spin_projection.h"
+#include "../../../web/canvas_frame.h"
+#include "canvas_form.h"
 
 #include <algorithm>
 #include <iostream>
@@ -86,7 +88,7 @@ namespace ladybyte::ui::portable_detail {
         && type != Type::TextInput && type != Type::TextArea
         && type != Type::Slider && type != Type::ProgressBar && type != Type::Meter && type != Type::SpinBox && type != Type::Separator
         && type != Type::ComboBox && type != Type::Select
-        && type != Type::ColorPicker && type != Type::DatePicker && type != Type::FileInput)
+        && type != Type::ColorPicker && type != Type::DatePicker && type != Type::FileInput && type != Type::Canvas)
       throw std::invalid_argument("Unsupported test UIKit widget");
 #endif
     const int id = ++serial;
@@ -1530,8 +1532,7 @@ namespace {
     declarative::unmount(context);
 #ifdef LB_UI_APPKIT
     CHECK(appkit_detail::supports(Type::SpinBox));
-    CHECK(!appkit_detail::supports(Type::Canvas));
-    CHECK(throws([] { portable_detail::createWidget(Type::Canvas); }));
+    CHECK(appkit_detail::supports(Type::Canvas));
 #endif
     setContent(context, declarative::Image().id("mac_image").source("app://images/cover.png").fit(ImageFit::Cover));
     CHECK(views.at(named("mac_image")).numbers.at("imageFit") == int(ImageFit::Cover));
@@ -1848,6 +1849,52 @@ void disclosureOverlayParity() {
   CHECK(!popup.isOpen());
   c.setRoot({});
 }
+void canvasParity() {
+  using namespace ladybyte;
+  using namespace ladybyte::ui::declarative;
+  Context context;
+  auto& canvas=context.createElement<ui::Canvas>();
+  canvas.setId("draw");
+  canvas.setMeasure([](ui::Size a){return ui::Size{a.width/2,80};});
+  const auto sprite=std::make_shared<const graphics::ImageData>(core::Size<int>{2,1},
+    std::vector<std::uint32_t>{0xffff0000,0xff00ff00});
+  canvas.setPainter([sprite](graphics::Canvas& pen,ui::Size size) {
+    pen.save();pen.clipRect({0,0,size.width,size.height});pen.translate({2,3});
+    pen.drawRect({0,0,20,20},{{10,20,30}});pen.drawImage(sprite,{0,0,2,1},{5,5,20,10},1,graphics::Filter::Nearest);
+    pen.drawImage(sprite,{0,0,1,1},{0,0,5,5},1,graphics::Filter::Nearest);pen.restore();
+  });
+  const int id=named("draw");
+  CHECK(portable_detail::canvasMeasure(id,{320,200})==(ui::Size{160,80}));
+  auto list=portable_detail::canvasRecord(id,{160,80},{10,20});
+  CHECK(list.commands().size()==7);
+  CHECK(canvas.globalToLocal({15,27})==(ui::Vec2{5,7}));
+  auto json=web_detail::canvasFrame(list);
+  CHECK(json.find("[[2,1,\"ffff0000ff00ff00\"]]")!=std::string::npos);
+  CHECK(json.find("[8,0,0,0,2,1,5,5,20,10,1,0]")!=std::string::npos);
+  int down=0,all=0;
+  auto conn=canvas.events.subscribe<PointerDown>([&](const auto& e){
+    ++down;CHECK(canvas.globalToLocal(e.position)==(ui::Vec2{3,4}));
+  });
+  auto any=canvas.events.subscribe<Input>([&](const auto&){++all;});
+  portable_detail::canvasInput(id,Input{Action::Down,{33,44}},{30,40});
+  CHECK(down==1);CHECK(all==1);
+  canvas.setEnabled(false);
+  portable_detail::canvasInput(id,Input{Action::Down,{33,44}},{30,40});
+  CHECK(down==1);
+  context.setRoot({});
+  CHECK(portable_detail::canvasRecord(id,{100,100},{}).empty());
+  int presses=0;
+  declarative::setContent(context,canvas_form::drawForm(presses));
+  int mounted=named("lbx-canvas");
+  CHECK(portable_detail::canvasMeasure(mounted,{200,200})==(ui::Size{120,60}));
+  CHECK(!portable_detail::canvasRecord(mounted,{120,60},{}).empty());
+  portable_detail::canvasInput(mounted,Input{Action::Down,{3,4}},{});
+  CHECK(presses==1);
+  declarative::unmount();
+  CHECK(views.empty());
+  graphics::DisplayList invalid;graphics::Canvas pen(invalid);pen.restore();
+  CHECK(throws([&]{web_detail::canvasFrame(invalid);}));
+}
 void fileInputParity() {
   Context c;
   FileInputProbe probe;
@@ -1874,6 +1921,7 @@ void fileInputParity() {
 }
 int main() try {
   fileInputParity();
+  canvasParity();
   disclosureOverlayParity();
   disclosureParity();
   overlayParity();

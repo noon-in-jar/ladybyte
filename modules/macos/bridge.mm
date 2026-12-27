@@ -1,4 +1,5 @@
 #include "../ui/portable/bridge.h"
+#include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -671,6 +672,8 @@ namespace ladybyte::ui::portable_detail {
       } else if (panel(v.type)) {
         std::vector<int> ids;
         natural = stackSize(cells(v, inner, ids), v.orientation, v.style.gap.value_or(v.spacing));
+      } else if(v.type==Type::Canvas) {
+        natural=apple_canvas::measure(((LBCanvasView*)v.content).canvasId,{inner,unbounded});
       } else {
         NSSize n = v.editor        ? v.editor.preferredSize
           : v.spin                 ? v.spin.preferredSize
@@ -1237,6 +1240,10 @@ namespace ladybyte::ui::portable_detail {
       NSBox* separator = [[NSBox alloc] init];
       separator.boxType = NSBoxSeparator;
       v->content = separator;
+    } else if (type == Type::Canvas) {
+      LBCanvasView* canvas = [[LBCanvasView alloc] init];
+      canvas.canvasId = id;
+      v->content=canvas;
     } else if (type == Type::Image) {
       LBMacImage* image = [[LBMacImage alloc] init];
       image.imageScaling = NSImageScaleProportionallyUpOrDown;
@@ -1403,6 +1410,13 @@ namespace ladybyte::ui::portable_detail {
       return;
     }
     auto& v = record(id);
+    if(v.type==Type::Canvas) {
+      auto* canvas=(LBCanvasView*)v.content;
+      if(op=="canvasInvalidate"){[canvas lbInvalidate];return;}
+      if(op=="canvasLayout"){[canvas lbLayout];queueLayout();return;}
+      if(op=="canvasCapture"){[canvas lbCapture];return;}
+      if(op=="canvasRelease"){[canvas lbRelease];return;}
+    }
     if(v.type==Type::FileInput){
       if(op=="fileAccept"){v.fileOptions.accept=data;return;}
       if(op=="fileMultiple"){v.fileOptions.multiple=number!=0;return;}
