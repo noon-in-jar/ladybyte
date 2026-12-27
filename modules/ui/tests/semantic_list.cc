@@ -346,18 +346,18 @@ TEST_CASE("Details collapses retained children and Summary toggles once") {
   CHECK_THROWS_AS(details.createElement<Summary>("Duplicate"),std::invalid_argument);
   CHECK_THROWS_AS(details.moveChild(body,0),std::invalid_argument);
   c.resize({360,320});c.layout();
-  CHECK(!details.isOpen() && !input.effectivelyVisible());
+  CHECK((!details.isOpen() && !input.effectivelyVisible()));
   CHECK(input.ownVisible());CHECK(!input.requestFocus());
   const auto closedHeight=details.desired().height;
   summary.activateButton();c.layout();
-  CHECK(details.isOpen() && changes==1);
+  CHECK((details.isOpen() && changes==1));
   CHECK(details.desired().height>closedHeight);CHECK(input.requestFocus());
   details.setOpen(false);c.layout();
-  CHECK(changes==1 && !input.effectivelyVisible());
+  CHECK((changes==1 && !input.effectivelyVisible()));
   CHECK(c.focusManager().focused()==&summary);
-  CHECK(input.value()=="Retained" && input.ownVisible() && !hidden.ownVisible());
-  summary.activateButton();CHECK(changes==2 && details.isOpen());
-  CHECK(input.effectivelyVisible() && !hidden.effectivelyVisible());
+  CHECK((input.value()=="Retained" && input.ownVisible() && !hidden.ownVisible()));
+  summary.activateButton();CHECK((changes==2 && details.isOpen()));
+  CHECK((input.effectivelyVisible() && !hidden.effectivelyVisible()));
 }
 
 TEST_CASE("LBX Details bound state and user toggles share retained model") {
@@ -371,9 +371,9 @@ TEST_CASE("LBX Details bound state and user toggles share retained model") {
   auto* body=root->childElements()[1];
   REQUIRE(summary);
   summary->activateButton();c.update();
-  CHECK(probe.open.get() && probe.toggles.get()==1);
-  CHECK(root->childElements()[1]==body && body->effectivelyVisible());
+  CHECK((probe.open.get() && probe.toggles.get()==1));
+  CHECK((root->childElements()[1]==body && body->effectivelyVisible()));
   probe.open.set(false);c.update();
-  CHECK(probe.toggles.get()==1 && !body->effectivelyVisible());
+  CHECK((probe.toggles.get()==1 && !body->effectivelyVisible()));
   declarative::unmount(c);
 }
