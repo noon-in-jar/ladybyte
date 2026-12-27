@@ -11,7 +11,8 @@ TAGS = dict(panel="div", toolbar="div", label="span", button="button",
             checkbox="button", radiobutton="button", switch="button", combobox="select", select="select",
             image="img", slider="input", progressbar="progress", spinbox="div", separator="div",
             div="div", span="span", address="address", article="article", aside="aside", footer="footer", header="header", hgroup="hgroup", main="main", nav="nav", section="section", search="search", figure="figure", figcaption="figcaption",
-            window="html", h1="h1", h2="h2", h3="h3", h4="h4", h5="h5", h6="h6", p="p", pre="pre", blockquote="blockquote", br="br", hr="hr")
+            window="html", h1="h1", h2="h2", h3="h3", h4="h4", h5="h5", h6="h6", p="p", pre="pre", blockquote="blockquote", br="br", hr="hr",
+            ul="ul", ol="ol", li="li", listmenu="menu", menu="menu", dl="dl", dt="dt", dd="dd")
 IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8", ".jpeg": b"\xff\xd8",
           ".webp": b"RIFF", ".gif": b"GIF8"}
 FONTS = {".woff": b"wOFF", ".woff2": b"wOF2", ".ttf": b"\0\1\0\0", ".otf": b"OTTO"}
@@ -104,7 +105,7 @@ def selector(parts, scoped):
         if not attribute and kind == "name" and name in TAGS and previous in (
                 "", "space", ",", ">", "+", "~", "("):
             # A real type selector carries the original specificity.
-            raw = TAGS[name] + ':where([data-lb="' + name + '" i]' + (',[data-lb-inline]' if name in ("span", "br") else "") + ')'
+            raw = TAGS[name] + ':where([data-lb="' + ("listmenu" if name == "menu" else name) + '" i]' + (',[data-lb-inline]' if name in ("span", "br") else "") + ')'
         result.append(raw)
         if first and kind in ("name", "*"):
             result.append(":where(:scope, *)")

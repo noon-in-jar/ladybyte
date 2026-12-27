@@ -9,6 +9,8 @@
 #include "selection_form.h"
 #include "semantic_form.h"
 #include "document_elements.h"
+#include "semantic_list_form.h"
+#include <ladybyte/ui/detail/list_marker.h>
 #include "document_head.h"
 #include "scoped_form.h"
 #include "../../../ios/picker_projection.h"
@@ -534,6 +536,37 @@ namespace {
     CHECK(style.resolve(2).width == 120);
     style.boundary(1, false);
     CHECK(!style.resolve(2).width);
+  }
+
+  void semanticLists() {
+    {
+      Context context;
+      auto& list = context.createElement<Ol>();
+      auto& first = list.createElement<Li>();
+      first.createElement<Label>("First");
+      CHECK(throws([&] { list.createElement<Label>("bad"); }));
+      CHECK(throws([&] { first.createElement<Li>(); }));
+    }
+    CHECK(views.empty());
+    {
+      Context context;
+      SemanticListForm form;
+      declarative::mount<SemanticListForm>(context, form);
+      auto id1 = named("1"), id2 = named("2"), parent = named("numbered");
+      CHECK(views.at(parent).type == Type::Ol);
+      CHECK(views.at(id1).type == Type::Li && views.at(id1).parent == parent);
+      CHECK(views.at(id1).index == 0 && views.at(id2).index == 1);
+      CHECK(views.at(named("actions")).type == Type::ListMenu);
+      CHECK(views.at(named("terms")).type == Type::Dl);
+      form.reverse.set(true); context.update();
+      CHECK(named("1") == id1 && named("2") == id2);
+      CHECK(views.at(id1).index == 1 && views.at(id2).index == 0);
+    }
+    CHECK(views.empty());
+    ios_detail::StyleTree tree({}, {}, {});
+    tree.add(1, Type::Ol); tree.add(2, Type::Li); tree.place(2,1);
+    tree.inlineStyle(1, "--marker: upper-alpha;list-style-type:var(--marker)");
+    CHECK(tree.resolve(2).listStyleType == ListStyle::UpperAlpha);
   }
 
   void semanticContainers() {
@@ -1619,6 +1652,7 @@ int main() try {
   themeCascade();
   imperative();
   semanticContainers();
+  semanticLists();
   documentElements();
   scopedInlineStyle();
   richInline();

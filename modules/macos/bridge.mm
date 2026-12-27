@@ -1,4 +1,5 @@
 #include "../ui/portable/bridge.h"
+#include <ladybyte/ui/detail/list_marker.h>
 #include "../ui/portable/apple_inline_links.h"
 
 #include <ladybyte/ui/declarative.h>
@@ -137,6 +138,8 @@ namespace ladybyte::ui::portable_detail {
         NSView* content;
         NSControl* control = nil;
         NSTextField* caption = nil;
+        NSTextField* listMarker = nil;
+        std::size_t markerOrdinal{}, markerCount{};
         LBMacAction* action = nil;
         LBMacEditor* editor = nil;
         LBMacDropdown* dropdown = nil;
@@ -518,8 +521,29 @@ namespace ladybyte::ui::portable_detail {
       return box;
     }
 
-    Insets innerInsets(const View& v) {
+    float listInset(View& v) {
+      const auto em = v.style.fontSize.value_or(float(NSFont.systemFontSize));
+      if (v.type == Type::Dd) return 1.5f * em;
+      if (!v.listMarker || !v.parent) return 0;
+      const auto parent = record(v.parent).type;
+      auto marker = detail::listMarker(parent, v.style.listStyleType, v.markerOrdinal);
+      v.listMarker.stringValue = stringValue(marker);
+      v.listMarker.hidden = marker.empty();
+      if (marker.empty()) return 0;
+      v.listMarker.font = styledFont([NSFont systemFontOfSize:NSFont.systemFontSize], v.style);
+      v.listMarker.textColor = v.style.foreground ? color(*v.style.foreground) : NSColor.labelColor;
+      const bool rtl = v.style.direction == Direction::RightToLeft;
+      v.listMarker.alignment = rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
+      v.listMarker.baseWritingDirection = NSWritingDirectionLeftToRight;
+      return std::max(float(v.listMarker.intrinsicContentSize.width) + em * .4f,
+        detail::listMarkerEms(parent, v.style.listStyleType, v.markerCount) * em);
+    }
+
+    Insets innerInsets(View& v) {
       auto edges = v.style.resolvedPadding();
+      auto inset = listInset(v);
+      if (v.style.direction == Direction::RightToLeft) edges.right += inset;
+      else edges.left += inset;
       edges.left += v.border.width;
       edges.right += v.border.width;
       edges.top += v.border.width;
@@ -536,10 +560,18 @@ namespace ladybyte::ui::portable_detail {
     std::vector<StackItem> cells(View& v, float width, std::vector<int>& ids) {
       ids.clear();
       std::vector<StackItem> items;
+      const auto count = isList(v.type) ? std::ranges::count_if(v.children, [](int id) {
+        return record(id).visible;
+      }) : 0;
+      std::size_t ordinal = 0;
       for (int id : v.children) {
         auto& child = record(id);
         if (!child.visible) {
           continue;
+        }
+        if (isList(v.type)) {
+          child.markerOrdinal = ++ordinal;
+          child.markerCount = static_cast<std::size_t>(count);
         }
         auto margin = child.style.resolvedMargin(child.box.margin);
         auto box = projectedBox(child);
@@ -618,6 +650,15 @@ namespace ladybyte::ui::portable_detail {
       const Size size{std::max(0.f, frame.width - e.left - e.right),
         std::max(0.f, frame.height - e.top - e.bottom)};
       v.content.frame = NSMakeRect(e.left, e.top, size.width, size.height);
+      if (v.listMarker && !v.listMarker.hidden) {
+        const auto gutter = listInset(v);
+        const auto em = v.style.fontSize.value_or(float(NSFont.systemFontSize));
+        const auto markerWidth = std::max(0.f, gutter - em * .3f);
+        const auto x = v.style.direction == Direction::RightToLeft
+          ? e.left + size.width + em * .3f : e.left - gutter;
+        v.listMarker.frame = NSMakeRect(x, e.top, markerWidth,
+          std::min(float(v.listMarker.intrinsicContentSize.height), size.height));
+      }
       if (v.spin) [v.spin layout];
       if (!panel(v.type)) {
         return;
@@ -1020,6 +1061,13 @@ namespace ladybyte::ui::portable_detail {
     }
     [v->container addSubview:v->surface];
     [v->surface addSubview:v->content];
+    if (type == Type::Li) {
+      v->listMarker = [NSTextField labelWithString:@""];
+      [v->listMarker setAccessibilityElement:NO];
+      v->listMarker.hidden = YES;
+      [v->surface addSubview:v->listMarker];
+    }
+    if (isList(type) || type == Type::Dl) [v->content setAccessibilityRole:NSAccessibilityListRole];
     auto& result = *v;
     views.emplace(id, std::move(v));
     styles->add(id, type);

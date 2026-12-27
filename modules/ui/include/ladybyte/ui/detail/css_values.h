@@ -50,6 +50,7 @@ namespace ladybyte::ui {
         Constraints resolvedConstraints(Constraints fallback = {}) const;
         std::optional<bool> bold, italic, underline, strike;
         std::optional<Direction> direction;
+        std::optional<ListStyle> listStyleType;
         std::optional<Align> alignSelf;
         bool alignSelfSet{};
         // Resolved only by the portable Apple projection, not a CSS declaration.

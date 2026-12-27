@@ -32,6 +32,15 @@ namespace ladybyte::ui {
   using Window = SemanticContainer<Type::Window>;
   using Body = SemanticContainer<Type::Body>;
 
+  using Ul = SemanticContainer<Type::Ul>;
+  using Ol = SemanticContainer<Type::Ol>;
+  using Li = SemanticContainer<Type::Li>;
+  // Menu is already the native command-menu API; ListMenu represents HTML menu.
+  using ListMenu = SemanticContainer<Type::ListMenu>;
+  using Dl = SemanticContainer<Type::Dl>;
+  using Dt = SemanticContainer<Type::Dt>;
+  using Dd = SemanticContainer<Type::Dd>;
+
   template <Type K> requires (isSemanticText(K))
   class TextBlock final : public Label {
     public:

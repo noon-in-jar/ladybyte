@@ -93,6 +93,7 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/context.h
     modules/ui/include/ladybyte/ui/panel.h
     modules/ui/include/ladybyte/ui/semantic.h
+    modules/ui/include/ladybyte/ui/list.h
     modules/ui/include/ladybyte/ui/document.h
     modules/ui/include/ladybyte/ui/label.h
     modules/ui/include/ladybyte/ui/button.h
@@ -102,7 +103,9 @@ install(FILES modules/ui/include/ladybyte/ui/contract.h
     modules/ui/include/ladybyte/ui/widget_events.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui" COMPONENT LadybytePortableSource)
-install(FILES modules/ui/include/ladybyte/ui/detail/portable_widgets.h
+install(FILES modules/ui/include/ladybyte/ui/detail/list_marker.h
+    modules/ui/include/ladybyte/ui/detail/virtual_rows.h
+    modules/ui/include/ladybyte/ui/detail/portable_widgets.h
     modules/ui/include/ladybyte/ui/detail/portable_declarative.h DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/include/ladybyte/ui/declarative/state.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/declarative" COMPONENT LadybytePortableSource)

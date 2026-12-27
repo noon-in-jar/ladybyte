@@ -1230,6 +1230,34 @@ namespace ladybyte::ui::declarative {
     return Element<ui::Body>(semanticChild(std::forward<decltype(children)>(children))...);
   }
 
+  inline auto Ul(auto&&... children) {
+    return Element<ui::Ul>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Ol(auto&&... children) {
+    return Element<ui::Ol>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Li(auto&&... children) {
+    return Element<ui::Li>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto ListMenu(auto&&... children) {
+    return Element<ui::ListMenu>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Dl(auto&&... children) {
+    return Element<ui::Dl>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Dt(auto&&... children) {
+    return Element<ui::Dt>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
+  inline auto Dd(auto&&... children) {
+    return Element<ui::Dd>(semanticChild(std::forward<decltype(children)>(children))...);
+  }
+
   inline auto H1() { return Element<ui::H1>(); }
   inline auto H1(std::string_view text) { return H1().text(text); }
 

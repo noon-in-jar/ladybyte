@@ -1,0 +1,19 @@
+#pragma once
+#include <ladybyte/ui/declarative.h>
+
+struct SemanticListForm {
+  ladybyte::ui::declarative::State<bool> reverse{false};
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    return <Main>
+      <Ol id="numbered" css="list-style-type:upper-alpha">
+        {ForEach(reverse.get() ? std::vector<int>{2,1} : std::vector<int>{1,2}, [](int i) {
+          return <Li key={i} id={std::to_string(i)}><Label>{"Item " + std::to_string(i)}</Label></Li>;
+        })}
+      </Ol>
+      <Ul id="nested"><Li>Outer<Ul><Li>Inner</Li></Ul></Li></Ul>
+      <Menu id="actions"><Li>Copy</Li><Li>Paste</Li></Menu>
+      <Dl id="terms"><Dt>Apple</Dt><Dt>Apfel</Dt><Dd>Fruit</Dd><Dd>Food</Dd></Dl>
+    </Main>;
+  }
+};

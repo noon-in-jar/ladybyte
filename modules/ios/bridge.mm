@@ -4,6 +4,7 @@
 #import "uikit_dropdown.h"
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
+#include <ladybyte/ui/detail/list_marker.h>
 #include "../ui/portable/apple_inline_links.h"
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/image_model.h>
@@ -62,6 +63,8 @@ namespace ladybyte::ui::portable_detail {
         LBUIKitNumber* numeric = nil;
         LBUIKitDropdown* dropdown = nil;
         UILabel* switchLabel = nil;
+        UILabel* listMarker = nil;
+        std::size_t markerOrdinal{}, markerCount{};
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
         Type type;
@@ -297,8 +300,30 @@ namespace ladybyte::ui::portable_detail {
       // separates margin from the padded widget content.
       const auto padding = v.style.resolvedPadding();
       const float border = v.border.width;
-      add([v.content.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border], preferred);
-      add([v.content.rightAnchor constraintEqualToAnchor:content.rightAnchor constant:-padding.right - border], preferred);
+      const bool markerRtl = v.style.direction == Direction::RightToLeft;
+      const float em = v.style.fontSize.value_or(float([UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize));
+      float gutter = v.type == Type::Dd ? 1.5f * em : 0.f;
+      if (v.listMarker) {
+        const auto parentType = v.parent ? record(v.parent).type : Type::Element;
+        auto marker = detail::listMarker(parentType, v.style.listStyleType, v.markerOrdinal);
+        v.listMarker.text = stringValue(marker);
+        v.listMarker.hidden = marker.empty();
+        if (!marker.empty()) {
+          gutter = std::max(float(v.listMarker.intrinsicContentSize.width) + em * .4f,
+            detail::listMarkerEms(parentType, v.style.listStyleType, v.markerCount) * em);
+          v.listMarker.textAlignment = markerRtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
+          const float markerWidth = std::max(0.f, gutter - em * .3f);
+          add([v.listMarker.widthAnchor constraintEqualToConstant:markerWidth], preferred);
+          add([v.listMarker.topAnchor constraintEqualToAnchor:content.topAnchor constant:padding.top + border], preferred);
+          add([v.listMarker.bottomAnchor constraintLessThanOrEqualToAnchor:content.bottomAnchor constant:-padding.bottom - border], preferred);
+          if (markerRtl)
+            add([v.listMarker.rightAnchor constraintEqualToAnchor:content.rightAnchor constant:-padding.right - border], preferred);
+          else
+            add([v.listMarker.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border], preferred);
+        }
+      }
+      add([v.content.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border + (markerRtl ? 0 : gutter)], preferred);
+      add([v.content.rightAnchor constraintEqualToAnchor:content.rightAnchor constant:-padding.right - border - (markerRtl ? gutter : 0)], preferred);
       add([v.content.topAnchor constraintEqualToAnchor:content.topAnchor constant:padding.top + border], preferred);
       add([v.content.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-padding.bottom - border], preferred);
       auto sizes = [&](NSLayoutDimension* dimension, float min, float max) {
@@ -329,6 +354,25 @@ namespace ladybyte::ui::portable_detail {
       [NSLayoutConstraint activateConstraints:c];
       if (v.rootConstraints)
         v.rootConstraints.lastObject.priority = v.box.expand ? UILayoutPriorityDefaultHigh : 1;
+    }
+
+    // Number visible direct children once after placement or visibility changes.
+    void updateListNumbers(int parent) {
+      auto found = views.find(parent);
+      if (found == views.end() || !isList(found->second->type)) return;
+      UIStackView* stack = (UIStackView*)found->second->content;
+      std::size_t count = 0, ordinal = 0;
+      for (UIView* child in stack.arrangedSubviews) if (!child.hidden) ++count;
+      for (UIView* child in stack.arrangedSubviews) {
+        auto it = views.find(int(child.tag));
+        if (it == views.end()) continue;
+        auto& row = *it->second;
+        auto number = child.hidden ? 0 : ++ordinal;
+        if (row.markerOrdinal == number && row.markerCount == count) continue;
+        row.markerOrdinal = number;
+        row.markerCount = count;
+        layout(row);
+      }
     }
 
     void applyLabelDirection(View& v) {
@@ -408,6 +452,7 @@ namespace ladybyte::ui::portable_detail {
     void place(View& v, int parent, NSUInteger index) {
       UIView* root = host;
       if (!root) throw std::logic_error("UIKit scene is not connected");
+      const auto oldParent = v.parent;
       if (parent) {
         auto& p = record(parent);
         if (!isPanel(p.type)) throw std::logic_error("Expected a UIKit panel parent");
@@ -437,6 +482,8 @@ namespace ladybyte::ui::portable_detail {
         ];
         [NSLayoutConstraint activateConstraints:v.rootConstraints];
       }
+      updateListNumbers(oldParent);
+      if (parent != oldParent) updateListNumbers(parent);
       layout(v);
       updateEnabled();
     }
@@ -589,6 +636,7 @@ namespace ladybyte::ui::portable_detail {
       throw std::invalid_argument("This widget is not implemented by the UIKit backend yet");
     }
     v->container = [[UIView alloc] init];
+    v->container.tag = id;
     v->container.translatesAutoresizingMaskIntoConstraints = NO;
     v->surface = [[UIView alloc] init];
     v->surface.translatesAutoresizingMaskIntoConstraints = NO;
@@ -596,6 +644,19 @@ namespace ladybyte::ui::portable_detail {
     [v->container addSubview:v->surface];
     [v->surface addSubview:v->content];
     v->appearance.emplace_back(v->content, true);
+    if (type == Type::Li) {
+      UILabel* marker = [[UILabel alloc] init];
+      marker.translatesAutoresizingMaskIntoConstraints = NO;
+      marker.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+      marker.semanticContentAttribute = UISemanticContentAttributeForceLeftToRight;
+      marker.isAccessibilityElement = NO;
+      marker.hidden = YES;
+      v->listMarker = marker;
+      [v->surface addSubview:marker];
+      v->appearance.emplace_back(marker);
+    }
+    if (isList(type) || type == Type::Dl)
+      v->content.accessibilityContainerType = UIAccessibilityContainerTypeList;
     if (v->switchLabel) {
       v->appearance.emplace_back(v->switchLabel);
       v->appearance.emplace_back(v->control);
@@ -622,9 +683,11 @@ namespace ladybyte::ui::portable_detail {
         [found->second->editor disconnect];
         [found->second->numeric disconnect];
         [found->second->dropdown disconnect];
+        auto parent = found->second->parent;
         detach(*found->second);
         views.erase(found);
         if (styles) styles->remove(id);
+        updateListNumbers(parent);
       }
     } catch (...) {}
   }
@@ -776,6 +839,7 @@ namespace ladybyte::ui::portable_detail {
       if (v.visible != (number != 0)) {
         v.visible = number != 0;
         v.container.hidden = !v.visible;
+        updateListNumbers(v.parent);
         if (sceneRoot == &v) refreshHostBackground();
         updateEnabled();
       }

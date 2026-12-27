@@ -53,7 +53,8 @@ namespace ladybyte::ui {
     Pre,
     Blockquote,
     Br,
-    Hr
+    Hr,
+    Ul, Ol, Li, ListMenu, Dl, Dt, Dd
   };
 
   /// Semantic containers retain distinct identity while reusing panel layout.
@@ -86,6 +87,13 @@ namespace ladybyte::ui {
       case Type::Blockquote: return "blockquote";
       case Type::Br: return "br";
       case Type::Hr: return "hr";
+      case Type::Ul: return "ul";
+      case Type::Ol: return "ol";
+      case Type::Li: return "li";
+      case Type::ListMenu: return "menu";
+      case Type::Dl: return "dl";
+      case Type::Dt: return "dt";
+      case Type::Dd: return "dd";
       default: return {};
     }
   }
@@ -94,13 +102,22 @@ namespace ladybyte::ui {
   constexpr bool isHeading(Type type) { return type >= Type::H1 && type <= Type::H6; }
   constexpr bool isTextBlock(Type type) { return isSemanticText(type) || type == Type::Br; }
   constexpr bool isRuleType(Type type) { return type == Type::Separator || type == Type::Hr; }
-  constexpr bool isSemanticContainer(Type type) { return type >= Type::Div && type <= Type::Body; }
+  constexpr bool isList(Type type) { return type == Type::Ul || type == Type::Ol || type == Type::ListMenu; }
+  constexpr bool isListMember(Type type) { return type == Type::Li || type == Type::Dt || type == Type::Dd; }
+  constexpr bool isSemanticContainer(Type type) {
+    return (type >= Type::Div && type <= Type::Body) || isList(type) || isListMember(type) || type == Type::Dl;
+  }
+  constexpr bool requiresDocumentParent(Type type) { return type == Type::Body || isListMember(type); }
+  /// CSS list-style-type values supported by all renderers.
+  enum class ListStyle { None, Disc, Circle, Square, Decimal, DecimalLeadingZero, LowerAlpha, UpperAlpha, LowerRoman, UpperRoman };
 
   // Document root ownership is shared by the adapters.
   constexpr bool allowsChild(Type parent, Type child, std::size_t index) {
     if (child == Type::Window) return false;
     if (parent == Type::Window) return child == Type::Body && index == 0;
-    return child != Type::Body;
+    if (isList(parent)) return child == Type::Li;
+    if (parent == Type::Dl) return child == Type::Dt || child == Type::Dd;
+    return !requiresDocumentParent(child);
   }
   constexpr float headingScale(Type type) {
     switch (type) {

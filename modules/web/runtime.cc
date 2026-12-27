@@ -170,6 +170,13 @@ namespace ladybyte::ui::portable_detail {
         case Type::Blockquote: return 41;
         case Type::Br: return 42;
         case Type::Hr: return 43;
+        case Type::Ul: return 44;
+        case Type::Ol: return 45;
+        case Type::Li: return 46;
+        case Type::ListMenu: return 47;
+        case Type::Dl: return 48;
+        case Type::Dt: return 49;
+        case Type::Dd: return 50;
         default: throw std::invalid_argument("Widget is not implemented by Web");
       }
     }

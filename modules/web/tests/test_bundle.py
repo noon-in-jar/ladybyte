@@ -58,6 +58,14 @@ include = ["hidden/**"]
         for tag in ("main", "section", "div", "span"):
             self.assertIn(tag + ':where([data-lb="' + tag + '" i]' + (',[data-lb-inline]' if tag in ("span", "br") else "") + ')', css)
 
+    def test_semantic_list_selectors(self):
+        result = self.build("ul, ol, li, menu, ListMenu, dl, dt, dd { color: red }")
+        css = result["css"]["app://main.css"]
+        for tag in ("ul", "ol", "li", "dl", "dt", "dd"):
+            self.assertIn(tag + ':where([data-lb="' + tag + '" i])', css)
+        self.assertIn('menu:where([data-lb="listmenu" i])', css)
+        self.assertNotIn('[data-lb="menu" i]', css)
+
     def test_document_selectors(self):
         result = self.build("Window, html, :root, body, h1, p, pre, blockquote, br, hr { color: red }")
         css = result["css"]["app://main.css"]

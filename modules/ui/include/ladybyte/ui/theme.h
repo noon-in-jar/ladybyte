@@ -42,6 +42,7 @@ namespace ladybyte::ui {
       ScrollbarWidth scrollbarWidth = ScrollbarWidth::Auto;
       /// Zero selects the auto/thin default; positive values are logical pixels.
       float scrollbarSize{};
+      std::optional<ListStyle> listStyleType;
       Direction direction = Direction::LeftToRight;
       /// Explicit inherited text direction, absent for content-based detection.
       std::optional<Direction> textDirection;

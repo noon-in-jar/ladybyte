@@ -180,7 +180,7 @@ namespace ladybyte::ui {
         std::optional<ImageValue> image;
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
-        std::optional<Direction> direction, Direction fallback) {
+        std::optional<Direction> direction, Direction fallback, Type type) {
       Computed result;
       css::CustomPropertyCascade cascade;
       for (const auto& d : declarations) if (d.node) cascade.add(*d.node);
@@ -188,6 +188,8 @@ namespace ladybyte::ui {
       detail::CssStyle inherited;
       inherited.inheritText(parent.style);
       result.style = inherited;
+      // HTML user-agent list defaults distinguish nested list kinds.
+      if (isList(type)) result.style.listStyleType = type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (direction) result.style.direction = direction;
       // Logical mapping must use the final direction, even when declared later.
       auto computedDirection = result.style;
@@ -235,6 +237,7 @@ namespace ladybyte::ui {
       s.direction = *direction;
       s.textDirection = direction;
     }
+    if (listStyleType) s.listStyleType = listStyleType;
     if (property) {
       s.transition.property = *property;
     }
@@ -345,7 +348,7 @@ namespace ladybyte::ui {
     for (auto e : ancestors | std::views::reverse) {
       std::vector<Declaration> declarations;
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      result = compute(result,declarations,e->direction_,style.direction);
+      result = compute(result,declarations,e->direction_,style.direction,e->type_);
     }
     result.style.apply(style);
   }
@@ -601,7 +604,7 @@ namespace ladybyte::ui {
         else declarations.push_back({.staticStyle=&match.rule->style});
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      computed = compute(computed,declarations,e->direction_,direction_);
+      computed = compute(computed,declarations,e->direction_,direction_,e->type_);
     }
     if (rich) {
       rich->properties = std::move(computed.variables);
@@ -694,7 +697,7 @@ namespace ladybyte::ui {
       for (auto e : ancestors | std::views::reverse) {
         std::vector<Declaration> declarations;
         if (e->inlineCss_) e->inlineCss_->append(declarations);
-        computed = compute(computed, declarations, e->direction_, style.direction);
+        computed = compute(computed, declarations, e->direction_, style.direction, e->type_);
       }
       rich.properties = std::move(computed.variables);
       rich.paragraph = computed.style;

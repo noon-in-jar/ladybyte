@@ -165,8 +165,8 @@ namespace ladybyte::ui {
   void Element::placeBackend(Panel* parent, std::size_t index) {
     if (!handle_ || (parent && !parent->handle_))
       throw std::logic_error("Expected mounted backend widgets");
-    if (parent ? !allowsChild(parent->type_, type_, index) : type_ == Type::Body)
-      throw std::invalid_argument("Window must be a root and Body its only direct child");
+    if (parent ? !allowsChild(parent->type_, type_, index) : requiresDocumentParent(type_))
+      throw std::invalid_argument("Invalid semantic parent/child relationship");
     apply(handle_, "place", std::to_string(parent ? parent->handle_ : 0), index);
     const bool changed = parent_ != parent;
     parent_ = parent;
@@ -488,7 +488,7 @@ namespace ladybyte::ui {
     if (!child || child->parent_ || child->context_)
       throw std::invalid_argument("Expected detached child");
     if (!allowsChild(type_, child->type_, children_.size()))
-      throw std::invalid_argument("Window must be a root and Body its only direct child");
+      throw std::invalid_argument("Invalid semantic parent/child relationship");
     for (const Element* p = this; p; p = p->parent_)
       if (p == child) throw std::invalid_argument("Tree cycle");
   }
@@ -609,8 +609,8 @@ namespace ladybyte::ui {
 
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
-    if (root && root->type_ == Type::Body)
-      throw std::invalid_argument("Body requires a Window parent");
+    if (root && requiresDocumentParent(root->type_))
+      throw std::invalid_argument("This semantic element requires a document parent");
     if (root && (root->parent_ || root->context_))
       throw std::invalid_argument("Expected detached root");
     if (root && ((activeContext && activeContext != this) || portable_detail::hasDeclarativeRoot()))

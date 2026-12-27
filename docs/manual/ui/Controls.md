@@ -37,6 +37,7 @@ Native means the shared SDL UI renderer for Windows, macOS, Linux and Android. U
 | --- | --- | --- | --- | --- |
 | [Panel](Panel.md) | Yes | Yes | Yes | Yes |
 | [Semantic containers](SemanticElements.md) | Yes | Real HTML tags | Native container views | Native container views |
+| [Semantic lists](Lists.md) | Yes | Real HTML tags | Native stack + markers | Native stack + markers |
 | [Toolbar](Toolbar.md) | Yes | Yes | Yes | Yes |
 | [Label](Label.md), [Button](Button.md) | Yes | Yes | Yes | Yes |
 | [Element](Element.md) | Yes | Imperative base only; no generic declarative factory | Imperative base only | Imperative base only |

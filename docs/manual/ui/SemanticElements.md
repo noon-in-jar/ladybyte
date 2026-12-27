@@ -387,7 +387,7 @@ implemented. Existing controls can be reused rather than duplicated.
 | Sections | h1–h6 text widgets and contextual rich text implemented; full native accessibility remains |
 | Text | p, blockquote, pre, retained inline formatting, hyperlinks, ruby and CSS implemented; remaining native accessibility and mixed-widget flow |
 | Forms | form, fieldset, legend, label, input (all supported standard types), select, option, optgroup, datalist, textarea, button, output, meter, progress, selectedcontent (experimental capability tracked separately) |
-| Lists | ul, ol, li, menu, dl, dt, dd; reusable virtualized native rows |
+| Lists | [Ul, Ol, Li, Menu, Dl, Dt, Dd](Lists.md), markers and reusable data-driven visible-window model |
 | Tables | table, caption, colgroup, col, thead, tbody, tfoot, tr, th, td |
 | Interactive | details, summary, dialog; shared focus, keyboard, overlays; experimental geolocation control is permission-gated |
 | Media | img, picture, source, map, area, audio, video, track |

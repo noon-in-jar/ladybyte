@@ -70,8 +70,8 @@ function bridge(root, status, bundle) {
     node.setAttribute(name, value);
   }
 
-  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr"];
-  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr"];
+  const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr", "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd"];
+  const tags = ["div", "div", "span", "button", "img", "input", "progress", "div", "input", "textarea", "button", "button", "button", "select", "select", "div", "div", "div", "span", "address", "article", "aside", "footer", "header", "hgroup", "main", "nav", "section", "search", "figure", "figcaption", "html", "body", "h1", "h2", "h3", "h4", "h5", "h6", "p", "pre", "blockquote", "br", "hr", "ul", "ol", "li", "menu", "dl", "dt", "dd"];
   // The actual html/body belong to the browser. Logical document widgets
   // are detached proxies; their attributes project onto the real elements.
   // Body's visual descendants stay inside the safe-area host.
@@ -324,7 +324,7 @@ function bridge(root, status, bundle) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
-    if (kind >= 17 && kind <= 30) node.dataset.lbContainer = "";
+    if ((kind >= 17 && kind <= 30) || (kind >= 44 && kind <= 50)) node.dataset.lbContainer = "";
     if (kind === 1) node.role = "toolbar";
     if (kind === 15) createSpin(id, node);
     if (kind === 16) node.role = "separator";
@@ -490,7 +490,8 @@ function bridge(root, status, bundle) {
       if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
       if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
       let selector = rule.selectorText.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i, (match, name) => {
-        const kind = names.findIndex(value => value.toLowerCase() === name.toLowerCase());
+        const target = name.toLowerCase() === "menu" ? "listmenu" : name.toLowerCase();
+        const kind = names.findIndex(value => value.toLowerCase() === target);
         return kind < 0 || name.toLowerCase() === "body" ? match : tags[kind] + ':where([data-lb="' + names[kind] + '" i]' + (["span","br"].includes(name.toLowerCase()) ? ',[data-lb-inline]' : '') + ')';
       });
       if (scoped) {
@@ -619,6 +620,12 @@ function bridge(root, status, bundle) {
         } else if (logicalParent.dataset.lb === "Window") {
           throw Error("Window only accepts Body");
         }
+        const p = logicalParent.dataset.lb, childKind = el.dataset.lb;
+        const list = ["Ul","Ol","ListMenu"].includes(p);
+        if ((list && childKind !== "Li") || (childKind === "Li" && !list)
+          || (p === "Dl" && !["Dt","Dd"].includes(childKind))
+          || (["Dt","Dd"].includes(childKind) && p !== "Dl"))
+          throw Error("Invalid semantic list member");
         const parent = logicalParent === documentBody ? root : logicalParent;
         const peers = logicalParent === documentBody
           ? [...root.children].filter(child => bodyChildren.has(child))

@@ -361,6 +361,7 @@ namespace ladybyte::ui {
       if (src.bold) bold = src.bold;
       if (src.italic) italic = src.italic;
       if (src.direction) direction = src.direction;
+      if (src.listStyleType) listStyleType = src.listStyleType;
     }
 
     void BasicCssStyle::merge(const BasicCssStyle& src) {
@@ -397,6 +398,20 @@ namespace ladybyte::ui {
         else if (word != "inherit" && word != "initial" && word != "unset")
           throw std::invalid_argument("Expected direction: ltr or rtl");
         // CSS-wide values are resolved in the cascade using the parent.
+      } else if (key == "list-style-type" || key == "list-style") {
+        std::string word = value;
+        for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (word == "none") style.listStyleType = ListStyle::None;
+        else if (word == "disc") style.listStyleType = ListStyle::Disc;
+        else if (word == "circle") style.listStyleType = ListStyle::Circle;
+        else if (word == "square") style.listStyleType = ListStyle::Square;
+        else if (word == "decimal") style.listStyleType = ListStyle::Decimal;
+        else if (word == "decimal-leading-zero") style.listStyleType = ListStyle::DecimalLeadingZero;
+        else if (word == "lower-alpha" || word == "lower-latin") style.listStyleType = ListStyle::LowerAlpha;
+        else if (word == "upper-alpha" || word == "upper-latin") style.listStyleType = ListStyle::UpperAlpha;
+        else if (word == "lower-roman") style.listStyleType = ListStyle::LowerRoman;
+        else if (word == "upper-roman") style.listStyleType = ListStyle::UpperRoman;
+        else return false;
       } else if (key == "font-family") style.family = value;
       else if (key == "color") style.foreground = color(value);
       else if (key == "placeholder-color") style.placeholder = color(value);
@@ -458,7 +473,7 @@ namespace ladybyte::ui {
     }
 
     bool supportsBasicDeclaration(std::string_view key) {
-      constexpr std::string_view properties[] = {"direction", "align-self", "font-family", "color", "placeholder-color",
+      constexpr std::string_view properties[] = {"direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
         "background-color", "background", "gap", "padding", "margin", "width", "height",
         "font-size", "font-weight", "font-style", "text-decoration", "text-decoration-line", "outline", "outline-width", "outline-color",
         "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
@@ -478,6 +493,7 @@ namespace ladybyte::ui {
     void resetBasicDeclaration(BasicCssStyle& dest, const BasicCssStyle& base, std::string_view key) {
       if (key == "direction") dest.direction = base.direction;
       else if (key == "font-family") dest.family = base.family;
+      else if (key == "list-style-type" || key == "list-style") dest.listStyleType = base.listStyleType;
       else if (key == "color") dest.foreground = base.foreground;
       else if (key == "placeholder-color") dest.placeholder = base.placeholder;
       else if (key == "background" || key == "background-color") dest.background = base.background;
@@ -545,6 +561,7 @@ namespace ladybyte::ui {
       initial.italic = false;
       initial.underline = initial.strike = false;
       initial.direction = Direction::LeftToRight;
+      initial.listStyleType = ListStyle::Disc;
       Line line{3.f,BorderStyle::None,{},true};
       initial.frame.sides.fill(line);
       initial.frame.corners.fill(0.f);
@@ -558,6 +575,7 @@ namespace ladybyte::ui {
       unset.bold = inheritedText.bold;
       unset.italic = inheritedText.italic;
       unset.direction = parent.direction;
+      unset.listStyleType = inheritedText.listStyleType;
       if (value) {
         std::string word = *value;
         for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
@@ -661,7 +679,8 @@ namespace ladybyte::ui {
       {"pre", Type::Pre},
       {"blockquote", Type::Blockquote},
       {"br", Type::Br},
-      {"hr", Type::Hr}};
+      {"hr", Type::Hr}, {"ul", Type::Ul}, {"ol", Type::Ol}, {"li", Type::Li},
+      {"menu", Type::ListMenu}, {"listmenu", Type::ListMenu}, {"dl", Type::Dl}, {"dt", Type::Dt}, {"dd", Type::Dd}};
       CssSelector rule;
       auto colon = selector.find(':');
       rule.selector = std::string(selector.substr(0, colon));

@@ -55,6 +55,13 @@ namespace ladybyte::ui::declarative {
               case Type::Figcaption: widget = std::make_unique<ui::Figcaption>(); break;
               case Type::Window: widget = std::make_unique<ui::Window>(); break;
               case Type::Body: widget = std::make_unique<ui::Body>(); break;
+              case Type::Ul: widget = std::make_unique<ui::Ul>(); break;
+              case Type::Ol: widget = std::make_unique<ui::Ol>(); break;
+              case Type::Li: widget = std::make_unique<ui::Li>(); break;
+              case Type::ListMenu: widget = std::make_unique<ui::ListMenu>(); break;
+              case Type::Dl: widget = std::make_unique<ui::Dl>(); break;
+              case Type::Dt: widget = std::make_unique<ui::Dt>(); break;
+              case Type::Dd: widget = std::make_unique<ui::Dd>(); break;
               case Type::H1: widget = std::make_unique<ui::H1>(); break;
               case Type::H2: widget = std::make_unique<ui::H2>(); break;
               case Type::H3: widget = std::make_unique<ui::H3>(); break;

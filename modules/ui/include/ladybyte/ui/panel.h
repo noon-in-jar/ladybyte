@@ -55,6 +55,9 @@ namespace ladybyte::ui {
       Size measureChildren(Size, text::TextLayoutEngine&);
       ScrollLayout scrollLayout(Size extent, Rect full, Rect trackArea, const Style&) const;
       Size gutters_{};
+      std::size_t markerOrdinal_{}, markerCount_{};
+      float listGutter_{};
+      text::TextLayout markerLayout_;
 
       std::unique_ptr<ScrollBar> autoHorizontal_, autoVertical_;
       ScrollBar* automaticBar(Orientation);

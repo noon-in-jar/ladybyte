@@ -81,7 +81,7 @@ namespace ladybyte::ui {
 
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
-    if (root && root->type_ == Type::Body) throw std::invalid_argument("Body requires a Window parent");
+    if (root && requiresDocumentParent(root->type_)) throw std::invalid_argument("This semantic element requires a document parent");
     if (!updating_) {
       driver_.reset();
     }

@@ -294,6 +294,7 @@ namespace ladybyte::ui::ios_detail {
       inherited.inheritText(parent);
       result = node == ancestors.front() ? defaults : BasicCssStyle{};
       result.inheritText(inherited);
+      if (isList(node->type)) result.listStyleType = node->type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (node->direction) result.direction = node->direction;
       auto computedDirection = result;
       for (auto group : declarations) for (const auto& d : group->raw)

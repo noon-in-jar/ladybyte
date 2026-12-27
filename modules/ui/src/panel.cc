@@ -1,6 +1,7 @@
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/panel.h>
 #include <ladybyte/ui/scroll_bar.h>
+#include <ladybyte/ui/detail/list_marker.h>
 
 #include <algorithm>
 
@@ -84,7 +85,7 @@ namespace ladybyte::ui {
       throw std::invalid_argument("Expected detached child");
     }
     if (!allowsChild(type_, child->type_, children_.size()))
-      throw std::invalid_argument("Window must be a root and Body its only direct child");
+      throw std::invalid_argument("Invalid semantic parent/child relationship");
     for (const Element* p = this; p; p = p->parent_) {
       if (p == child) {
         throw std::invalid_argument("Tree cycle");
@@ -147,7 +148,25 @@ namespace ladybyte::ui {
   }
 
   Size Panel::measureContent(Size max, text::TextLayoutEngine& text) {
-    auto extent = measureChildren(max, text);
+    // Marker text is independent of the retained widget tree; numbering is
+    // assigned in one pass by the parent, including visibility and reorders.
+    const auto resolved = style();
+    markerLayout_ = {};
+    listGutter_ = type_ == Type::Dd ? 1.5f * resolved.font.size : 0.f;
+    if (type_ == Type::Li && parent_ && isList(parent_->type_)) {
+      const auto marker = listMarker(parent_->type_, resolved.listStyleType, markerOrdinal_);
+      if (!marker.empty()) {
+        auto font = resolved.font;
+        font.rightToLeft = false; // punctuation stays with the ordinal
+        markerLayout_ = text.layout(marker, font);
+        listGutter_ = std::max(markerLayout_.size.width + font.size * .4f,
+          listMarkerEms(parent_->type_, resolved.listStyleType, markerCount_) * font.size);
+      }
+    }
+    listGutter_ = std::min(max.width, listGutter_);
+    auto extent = measureChildren({inner(max.width, listGutter_), max.height}, text);
+    extent.width += listGutter_;
+    extent.height = std::max(extent.height, markerLayout_.size.height);
     if (!windowRoot() || !scrolling_) return extent;
 
     // Measure against the real usable width/height, not a viewport that
@@ -156,7 +175,6 @@ namespace ladybyte::ui {
     const auto viewport = context_->viewport();
     const Rect frame{0, 0, viewport.width, viewport.height};
     const auto full = contentBox(frame);
-    const auto resolved = style();
     Size measuredGutters{};
     for (int pass = 0; pass < 3; ++pass) {
       const auto required = scrollLayout(extent, full, frame, resolved).gutters;
@@ -174,9 +192,19 @@ namespace ladybyte::ui {
     auto heading = Element::measureContent(max, text);
     Size total{};
     bool first = true;
+    const auto count = isList(type_) ? std::ranges::count_if(children_, [](const auto& c) {
+      return c->visible_ && c->type_ == Type::Li;
+    }) : 0;
+    std::size_t ordinal = 0;
     for (auto& child : children_) {
       if (!child->visible_ || dynamic_cast<Portal*>(child.get())) {
         continue;
+      }
+      if (isList(type_) && child->type_ == Type::Li) {
+        if (auto* item = dynamic_cast<Panel*>(child.get())) {
+          item->markerOrdinal_ = ++ordinal;
+          item->markerCount_ = static_cast<std::size_t>(count);
+        }
       }
       auto margin = child->style().margin.value_or(child->box_.margin);
       auto size = axes(outer(child->measure({{}, inset(max, margin)}, text), margin));
@@ -195,6 +223,9 @@ namespace ladybyte::ui {
     auto view = Element::content();
     view.width = inner(view.width, gutters_.width);
     view.height = inner(view.height, gutters_.height);
+    const auto leading = std::min(view.width, listGutter_);
+    if (style().direction != Direction::RightToLeft) view.x += leading;
+    view.width = inner(view.width, leading);
     return view;
   }
 
@@ -275,6 +306,10 @@ namespace ladybyte::ui {
     if (width > 0) vertical->arrange(vTrack);
     if (height > 0) horizontal->arrange(hTrack);
     Element::arrange(r);
+    if (listGutter_ > 0) {
+      limit_.x = inner(limit_.x, listGutter_);
+      scroll_.x = std::min(scroll_.x, limit_.x);
+    }
     Axes axes{orientation_};
     const auto resolved = style();
     const bool rtl = resolved.direction == Direction::RightToLeft;
@@ -332,6 +367,18 @@ namespace ladybyte::ui {
 
   void Panel::paint(graphics::Canvas& c) const {
     Element::paint(c);
+    if (!markerLayout_.runs.empty() && listGutter_ > 0) {
+      const auto resolved = style();
+      auto box = Element::content();
+      const auto gap = resolved.font.size * .3f;
+      const auto x = resolved.direction == Direction::RightToLeft
+        ? box.x + box.width - listGutter_ + gap
+        : box.x + listGutter_ - markerLayout_.size.width - gap;
+      c.save();
+      c.clipRect(box);
+      c.drawText(markerLayout_, {x, box.y}, resolved.foreground);
+      c.restore();
+    }
     c.save();
     c.clipRect(content());
     for (auto& child : children_) {

@@ -82,6 +82,8 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/element.h
     include/ladybyte/ui/panel.h
     include/ladybyte/ui/semantic.h
+    include/ladybyte/ui/list.h
+    include/ladybyte/ui/detail/list_marker.h
     include/ladybyte/ui/document.h
     include/ladybyte/ui/toolbar.h
     include/ladybyte/ui/label.h
@@ -209,6 +211,14 @@ if(BUILD_TESTING)
             DEPENDS tests/scoped_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
         target_sources(ladybyte-ui-tests PRIVATE tests/scoped_form.cc "${scoped_form}")
         target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/scoped-form")
+        set(semantic_list_form "${CMAKE_CURRENT_BINARY_DIR}/semantic-list-form/semantic_list_form.h")
+        add_custom_command(OUTPUT "${semantic_list_form}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/semantic-list-form"
+            COMMAND "${LADYBYTE_TEST_LBXC}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/semantic_list_form.lbxh"
+                --profile ladybyte -o "${semantic_list_form}"
+            DEPENDS tests/semantic_list_form.lbxh "${LADYBYTE_TEST_LBXC}" VERBATIM)
+        target_sources(ladybyte-ui-tests PRIVATE tests/semantic_list.cc "${semantic_list_form}")
+        target_include_directories(ladybyte-ui-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/semantic-list-form")
     endif()
     catch_discover_tests(ladybyte-ui-tests TEST_PREFIX "ui.")
 endif()

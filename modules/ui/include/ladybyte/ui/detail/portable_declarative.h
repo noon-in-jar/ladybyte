@@ -612,6 +612,34 @@ namespace ladybyte::ui {
       return semantic<Type::Body>(std::forward<decltype(children)>(children)...);
     }
 
+    inline auto Ul(auto&&... children) {
+      return semantic<Type::Ul>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Ol(auto&&... children) {
+      return semantic<Type::Ol>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Li(auto&&... children) {
+      return semantic<Type::Li>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto ListMenu(auto&&... children) {
+      return semantic<Type::ListMenu>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Dl(auto&&... children) {
+      return semantic<Type::Dl>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Dt(auto&&... children) {
+      return semantic<Type::Dt>(std::forward<decltype(children)>(children)...);
+    }
+
+    inline auto Dd(auto&&... children) {
+      return semantic<Type::Dd>(std::forward<decltype(children)>(children)...);
+    }
+
     inline auto H1(std::string_view text = {}) { return Builder<Type::H1>().text(text); }
     inline auto H2(std::string_view text = {}) { return Builder<Type::H2>().text(text); }
     inline auto H3(std::string_view text = {}) { return Builder<Type::H3>().text(text); }

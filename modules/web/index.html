@@ -31,6 +31,13 @@ body { margin:0 }
   :where([data-lb=Panel],[data-lb=Toolbar],[data-lb-container]) { display:flex }
   :where([data-lb-container]) { flex-direction:var(--lb-orientation,column); gap:var(--lb-spacing,0px) }
   :where([data-lb=Span]) { display:inline-flex }
+  :where([data-lb=Ul],[data-lb=Ol],[data-lb=ListMenu],[data-lb=Dl]) { margin:0 }
+  :where([data-lb=Ul],[data-lb=Ol],[data-lb=ListMenu]) { padding-inline-start:1.75em }
+  :where([data-lb=Ul],[data-lb=ListMenu]) { list-style-type:disc }
+  :where([data-lb=Ol]) { list-style-type:decimal }
+  :where([data-lb=Li]) { display:list-item }
+  :where([data-lb=Li]) > :where([data-lb=Label]) { display:block }
+  :where([data-lb=Dd]) { margin:0; padding-inline-start:1.5em }
   :where([data-lb=Figure]) { margin:0 }
   /* Explicit Body still uses the safe-area host for content. Root
      attributes and author CSS target the real document elements. */
