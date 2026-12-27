@@ -65,7 +65,7 @@ target_sources(ladybyte-platform
     src/backends/sdl3/context.cc
     src/backends/sdl3/context.h
     src/backends/sdl3/events.cc
-    src/backends/sdl3/file.cc
+    src/files/file.cc
     src/backends/sdl3/window.cc
     src/backends/sdl3/decoration.cc
     src/backends/sdl3/window.h
@@ -89,7 +89,16 @@ target_sources(ladybyte-platform
     include/ladybyte/platform/window_descriptor.h
 )
 
-if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+# SDL provides the window/event backend. Standard file operations are
+# shared, and iOS must resolve its sandbox through Foundation rather than
+# using the desktop/unix fallback, even when SDL is the window backend.
+if(IOS OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    enable_language(OBJCXX)
+    target_sources(ladybyte-platform PRIVATE src/files/file_ios.mm)
+    set_target_properties(ladybyte-platform PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
+    target_compile_options(ladybyte-platform PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+    target_link_libraries(ladybyte-platform PRIVATE "-framework Foundation")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     enable_language(OBJCXX)
     target_sources(ladybyte-platform PRIVATE src/backends/sdl3/cocoa.mm src/backends/sdl3/file_cocoa.mm)
     set_target_properties(ladybyte-platform PROPERTIES OBJCXX_STANDARD 23)

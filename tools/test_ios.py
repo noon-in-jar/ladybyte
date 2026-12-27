@@ -30,10 +30,17 @@ def exercise(cli, root):
 #include "selection_form.lbxh"
 #include "components/Badge.lbxh"
 #include <ladybyte/ui.h>
+#include <ladybyte/platform/file.h>
 #include <cstdlib>
+#include <stdexcept>
 
 namespace project_NativeProbe {
   void mountApplication(ladybyte::ui::Context& context) {
+    // Force the installed ios-files target and public headers to compile/link.
+    const auto files = ladybyte::platform::files::File::directory(
+      ladybyte::platform::files::Directory::Temporary);
+    if (!files || !files->path().is_absolute()) throw std::runtime_error("Missing iOS sandbox");
+
     if (std::getenv("LADYBYTE_TEST_IMPERATIVE")) {
       using namespace ladybyte::ui;
       auto& panel = context.createElement<Panel>(Orientation::Horizontal, 8);

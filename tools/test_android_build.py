@@ -52,8 +52,11 @@ namespace project_AndroidProbe {{
     # Keep both the imperative and the LBX entry points in one consumer.
     application = root / "src/application.cpp"
     code = application.read_text()
-    code = code.replace('#include "application.h"', '#include "application.h"\n#include <ladybyte/ui.h>\n#include <cstdlib>')
-    code = code.replace('    mountApplication(context);', '''    if (std::getenv("LADYBYTE_TEST_IMPERATIVE")) {
+    code = code.replace('#include "application.h"', '#include "application.h"\n#include <ladybyte/ui.h>\n#include <ladybyte/platform/file.h>\n#include <cstdlib>\n#include <stdexcept>')
+    code = code.replace('    mountApplication(context);', '''    const auto files = ladybyte::platform::files::File::directory(
+      ladybyte::platform::files::Directory::Temporary);
+    if (!files || !files->path().is_absolute()) throw std::runtime_error("Missing Android sandbox");
+    if (std::getenv("LADYBYTE_TEST_IMPERATIVE")) {
       using namespace ladybyte::ui;
       auto& panel = context.createElement<Panel>(Orientation::Vertical, 8);
       panel.createElement<Label>("Android shared UI");

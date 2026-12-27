@@ -1,4 +1,4 @@
-#include "file_backend.h"
+#include "../../files/file_backend.h"
 
 #include <cstdlib>
 #include <fstream>
@@ -52,7 +52,7 @@ namespace ladybyte::platform::files::detail {
       CoTaskMemFree(raw);
       return result;
     }
-#else
+#elif !defined(__ANDROID__)
     std::string env(const char* name) {
       const char* value = std::getenv(name);
       return value ? value : "";
@@ -133,9 +133,11 @@ namespace ladybyte::platform::files::detail {
       if (!path) return error(SDL_GetError());
       return fs::path(path);
     }
-#endif
-
-#ifdef _WIN32
+    // Never fall through to HOME/XDG directories on Android. Shared public
+    // storage and document providers require a separate user-authorized API.
+    return std::unexpected(Error{ErrorCode::UnsupportedOperation,
+      "The requested directory is not available in the Android app sandbox; use a document picker"});
+#elif defined(_WIN32)
     switch (kind) {
       case Directory::User: return knownFolder(FOLDERID_Profile);
       case Directory::Documents: return knownFolder(FOLDERID_Documents);

@@ -65,6 +65,28 @@ int main() {
         run(root / "build" / ("MyApp.exe" if os.name == "nt" else "MyApp"))
 
 
+def assert_mobile_sources(prefix):
+    # Both mobile builds are independent cross-compiles, not consumers of
+    # the desktop platform archive. Verify their installed source closures.
+    configs = list(prefix.rglob("LadybyteConfig.cmake"))
+    assert len(configs) == 1, configs
+    sdk = configs[0].parent
+    source = Path(__file__).resolve().parents[1]
+    shared = ("platform/src/files/file.cc", "platform/src/files/file_backend.h",
+              "platform/src/files/file_ios.mm", "platform/include/ladybyte/platform/file.h",
+              "platform/include/ladybyte/platform/error.h")
+    for relative in shared:
+        original = (source / "modules" / relative).read_bytes()
+        for modules in (sdk / "modules", sdk / "android-source/modules"):
+            installed = modules / relative
+            assert installed.is_file(), f"Missing mobile file source: {installed}"
+            assert installed.read_bytes() == original, installed
+    for relative in ("platform/CMakeLists.txt", "platform/src/backends/sdl3/file_native.cc"):
+        installed = sdk / "android-source/modules" / relative
+        assert installed.read_bytes() == (source / "modules" / relative).read_bytes(), installed
+    assert (sdk / "modules/ios/CMakeLists.txt").read_bytes() == (source / "modules/ios/CMakeLists.txt").read_bytes()
+
+
 def exercise(root, args):
     stage = root / "stage"
     run("cmake", "--install", args.build, "--prefix", stage, "--config", "Release")
@@ -76,8 +98,10 @@ def exercise(root, args):
             assert_pe_architecture(dll, args.windows_arch)
     if "SDL3_BINARY_DIR:STATIC=" in (args.build / "CMakeCache.txt").read_text():
         assert any(stage.rglob("SDL3Config.cmake")), "SDK is missing the fetched SDL3 package"
+    assert_mobile_sources(stage)
     consumer(root / "plain", stage)
     prefix = stage.rename(root / "moved sdk")
+    assert_mobile_sources(prefix)
     consumer(root / "moved", prefix)
     consumer(root / "module", prefix, "core")
     consumer(root / "unknown", prefix, "unknown", fail=True)

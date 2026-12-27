@@ -5,12 +5,14 @@ if(NOT IOS)
 endif()
 set(modules "${CMAKE_CURRENT_SOURCE_DIR}/..")
 include(GenerateExportHeader)
-add_library(ios-files STATIC "${modules}/platform/src/backends/sdl3/file.cc" file_ios.mm)
+add_library(ios-files STATIC
+    "${modules}/platform/src/files/file.cc"
+    "${modules}/platform/src/files/file_ios.mm")
 target_compile_features(ios-files PUBLIC cxx_std_23)
 set_target_properties(ios-files PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
 target_compile_options(ios-files PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
 target_include_directories(ios-files PUBLIC "${modules}/platform/include" "${CMAKE_CURRENT_BINARY_DIR}"
-    "${modules}/core/include" PRIVATE "${modules}/platform/src/backends/sdl3")
+    "${modules}/core/include")
 target_compile_definitions(ios-files PUBLIC LB_PLATFORM_STATIC)
 generate_export_header(ios-files EXPORT_MACRO_NAME LB_PLATFORM_API STATIC_DEFINE LB_PLATFORM_STATIC
     EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/platform/export.h")

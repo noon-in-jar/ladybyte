@@ -62,6 +62,16 @@ install(FILES modules/ui/include/ladybyte/ui/detail/css_values.h
     DESTINATION "${sdk}/modules/ui/include/ladybyte/ui/detail" COMPONENT LadybytePortableSource)
 install(FILES modules/ui/src/css_values.cc
     DESTINATION "${sdk}/modules/ui/src" COMPONENT LadybytePortableSource)
+# UIKit cross-compiles the same file implementation as the SDL platform
+# target. The installed portable source payload must be self-contained;
+# host headers/libraries in the SDK prefix cannot replace target headers.
+install(FILES modules/platform/src/files/file.cc
+    modules/platform/src/files/file_backend.h
+    modules/platform/src/files/file_ios.mm
+    DESTINATION "${sdk}/modules/platform/src/files" COMPONENT LadybytePortableSource)
+install(FILES modules/platform/include/ladybyte/platform/file.h
+    modules/platform/include/ladybyte/platform/error.h
+    DESTINATION "${sdk}/modules/platform/include/ladybyte/platform" COMPONENT LadybytePortableSource)
 install(DIRECTORY modules/ios DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN __pycache__ EXCLUDE)
 install(DIRECTORY modules/macos DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
 install(DIRECTORY modules/web DESTINATION "${sdk}/modules" COMPONENT LadybytePortableSource

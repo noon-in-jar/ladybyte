@@ -56,12 +56,17 @@ Android supports private application storage, app cache, temporary storage and
 the app-private user directory. The packaged application assets are not
 exposed as a native path; continue to use the assets/resource APIs. General
 Documents, Desktop and Downloads access requires a user-authorized document
-provider and is not included yet.
+provider and is not included yet. Unsupported directory requests return
+`UnsupportedOperation` rather than a desktop HOME/XDG path.
 
 iOS supports the bundle resource directory, sandboxed application storage,
 cache, temporary storage, the sandbox home and Documents. Desktop and Downloads
 are unsupported because iOS has no general user-visible locations; a native
 document picker is a separate capability that is not included yet.
+The shared file implementation is installed as source with the UIKit SDK;
+the SDL platform target on iOS selects the same Foundation sandbox adapter.
+Android cross-compiles the shared implementation and its SDL3 Android
+resolver from the installed Android source payload. No host binary is reused.
 
 Desktop Windows, macOS and Linux support all listed directories. Web browser
 storage and user-authorized file selection are not implemented by this API.
