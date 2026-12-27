@@ -563,6 +563,25 @@ namespace {
       CHECK(views.at(id1).index == 1 && views.at(id2).index == 0);
     }
     CHECK(views.empty());
+    {
+      Context context;
+      NestedInlineListForm form;
+      declarative::mount<NestedInlineListForm>(context, form);
+      auto paragraph = named("nested_inline");
+      CHECK(views.at(paragraph).parent == named("inner_row"));
+      CHECK(views.at(named("inner_row")).parent == named("nested_unordered"));
+      CHECK(views.at(named("nested_unordered")).parent == named("outer_row"));
+      CHECK(views.at(paragraph).rich && views.at(paragraph).rich->links().size() == 1);
+      auto rich = views.at(paragraph).rich->runs();
+      CHECK(std::ranges::any_of(rich, [](const auto& run) { return run.ruby != nullptr; }));
+      portable_detail::handleEvent(paragraph,10,0);
+      CHECK(form.chosen.get() == "/lesson");
+      form.target.set("/next"); context.update();
+      CHECK(named("nested_inline") == paragraph);
+      portable_detail::handleEvent(paragraph,10,0);
+      CHECK(form.chosen.get() == "/next");
+    }
+    CHECK(views.empty());
     ios_detail::StyleTree tree({}, {}, {});
     tree.add(1, Type::Ol); tree.add(2, Type::Li); tree.place(2,1);
     tree.inlineStyle(1, "--marker: upper-alpha;list-style-type:var(--marker)");

@@ -54,6 +54,39 @@ try {
   rejected=false;
   try { make(112,46); } catch { rejected=true; }
   expect(rejected,"orphan li rejected");
+  // The actual browser DOM retains markers, CSS, Ruby and interactive
+  // anchors together inside a nested semantic list.
+  adapter.apply(101,"boundary","",1);
+  adapter.apply(101,"scopeInline","ol {list-style-type:decimal} ul {list-style-type:square} a {color:green;font-size:28px} rt {color:blue}",0);
+  adapter.apply(101,"finishScope","",0);
+  adapter.apply(101,"css","direction:rtl",0);
+  make(113,39,105,0);
+  const activations = [];
+  adapter.attach({_lb_event:(...args)=>activations.push(args),_lb_flush:()=>{},_lb_viewport:()=>{}});
+  adapter.apply(113,"richBegin","",0);
+  adapter.apply(113,"richOpen","a",0);
+  adapter.apply(113,"richAttr","href\\n/lesson",0);
+  adapter.apply(113,"richAttr","style\\n--reading:#123456",0);
+  adapter.apply(113,"richOpen","ruby",0);
+  adapter.apply(113,"richText","漢",0);
+  adapter.apply(113,"richOpen","rt",0);
+  adapter.apply(113,"richAttr","style\\nfont-size:12px;color:var(--reading)",0);
+  adapter.apply(113,"richText","かん",0);
+  adapter.apply(113,"richClose","",0);
+  adapter.apply(113,"richClose","",0);
+  adapter.apply(113,"richClose","",0);
+  adapter.apply(113,"richCommit","",0);
+  const inlineLink = ol.querySelector("li ul li p a"), annotation = inlineLink.querySelector("ruby rt");
+  expect(getComputedStyle(ol.querySelector("ul li")).listStyleType==="square","nested styled marker");
+  expect(getComputedStyle(inlineLink).color==="rgb(0, 128, 0)" && getComputedStyle(inlineLink).fontSize==="28px","scoped anchor style");
+  expect(getComputedStyle(annotation).color==="rgb(18, 52, 86)" && getComputedStyle(annotation).fontSize==="12px","inline reading style");
+  const rubyBounds = inlineLink.querySelector("ruby").getBoundingClientRect();
+  const rtBounds = annotation.getBoundingClientRect();
+  expect(rubyBounds.width>0 && rtBounds.width>0 && rtBounds.y<=rubyBounds.y,"actual ruby layout");
+  inlineLink.focus();
+  expect(document.activeElement===inlineLink,"nested link keyboard focus");
+  annotation.dispatchEvent(new MouseEvent("click",{bubbles:true,cancelable:true}));
+  expect(JSON.stringify(activations)==="[[113,10,0]]","nested reading activates link");
   document.getElementById("result").textContent="LIST_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

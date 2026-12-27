@@ -50,6 +50,19 @@ The LBX `Menu` with literal `Li` children becomes the semantic list;
 dynamic list content. Existing `MenuBar`, title-bearing or expression-only
 `Menu`, `MenuItem` and submenus retain command menu behavior.
 
+Lists can host the [rich inline text](SemanticElements.md#rich-inline-text)
+features inside a text block, including interactive anchors and Ruby
+pronunciation annotations. The anchor stays inside the paragraph and can
+receive keyboard focus; the marker remains outside the inline text layout:
+
+```cpp
+return <Ul><Li>
+  <P onLinkActivated={[&](const ladybyte::ui::LinkActivated& e) { openLesson(e.href); }}>
+    <A href="/lesson" style="--reading:#123456"><Ruby>漢<Rt style="color:var(--reading)">かん</Rt></Ruby></A>
+  </P>
+</Li></Ul>;
+```
+
 ## Markers and CSS
 
 Ordered lists count visible item nodes in retained child order; nested lists

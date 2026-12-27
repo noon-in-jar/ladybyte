@@ -666,7 +666,7 @@ namespace ladybyte::ui {
         auto& s = rule.style;
         if (rule.pseudo.starts_with(":focus")
           && (rule.dynamic || s.padding || s.margin || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
-            || s.bold || s.italic || s.family
+            || s.bold || s.italic || s.family || s.listStyleType
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;
                }))) {

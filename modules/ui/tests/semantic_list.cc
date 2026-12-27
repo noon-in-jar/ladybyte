@@ -103,3 +103,72 @@ TEST_CASE("Generated LBX semantic list retains keyed rows during reorder") {
   c.layout();
   declarative::unmount(c);
 }
+
+TEST_CASE("Nested LBX lists preserve marker gutters, styled ruby layout and link activation") {
+  using namespace ui;
+  Context context;
+  NestedInlineListForm form;
+  declarative::mount<NestedInlineListForm>(context, form);
+  context.resize({360,240});
+  context.layout();
+  auto* paragraph = form.paragraph.get();
+  REQUIRE(paragraph);
+  auto* inner = dynamic_cast<Li*>(paragraph->parent());
+  REQUIRE(inner);
+  auto* nested = dynamic_cast<Ul*>(inner->parent());
+  REQUIRE(nested);
+  auto* outer = dynamic_cast<Li*>(nested->parent());
+  REQUIRE(outer);
+  CHECK(inner->style().listStyleType == ListStyle::Square);
+  CHECK(outer->style().listStyleType == ListStyle::Decimal);
+  CHECK(paragraph->bounds().x > inner->bounds().x);
+  CHECK(nested->bounds().x > outer->bounds().x);
+  CHECK_FALSE(inner->focusable());
+  CHECK_FALSE(outer->focusable());
+
+  graphics::DisplayList drawing;
+  graphics::Canvas canvas(drawing);
+  context.paint(canvas);
+  std::optional<ui::Vec2> readingPoint;
+  std::optional<float> baseY, readingY, outerMarkerX, nestedMarkerX;
+  for (auto& command : drawing.commands()) if (auto* glyph = std::get_if<graphics::DrawGlyphRun>(&command)) {
+    const auto& b = glyph->run.logicalBounds;
+    if (glyph->run.foreground == core::InlineColor{0,128,0,255}) {
+      CHECK(glyph->run.fontSize == 28.f);
+      baseY = glyph->position.y + b.y;
+    }
+    if (glyph->run.foreground == core::InlineColor{0x12,0x34,0x56,255}) {
+      CHECK(glyph->run.fontSize == 12.f);
+      readingY = glyph->position.y + b.y;
+      readingPoint = ui::Vec2{glyph->position.x + b.x + b.width/2, glyph->position.y + b.y + b.height/2};
+    }
+    if (!glyph->run.foreground && glyph->color == graphics::Color{176,0,0}) outerMarkerX = glyph->position.x + b.x;
+    if (!glyph->run.foreground && glyph->color == graphics::Color{0,64,128}) nestedMarkerX = glyph->position.x + b.x;
+  }
+  REQUIRE(baseY);
+  REQUIRE(readingY);
+  REQUIRE(outerMarkerX);
+  REQUIRE(nestedMarkerX);
+  CHECK(*readingY < *baseY);
+  CHECK(*outerMarkerX < *nestedMarkerX);
+  CHECK(*nestedMarkerX < paragraph->bounds().x);
+  REQUIRE(readingPoint);
+  context.dispatchEvent(Input{Action::Down,*readingPoint});
+  context.dispatchEvent(Input{Action::Up,*readingPoint});
+  CHECK(form.chosen.get() == "/lesson");
+  REQUIRE(paragraph->isFocused());
+  form.target.set("/next");
+  context.update();
+  REQUIRE(form.paragraph.get() == paragraph);
+  CHECK(paragraph->isFocused());
+  CHECK(context.dispatchEvent(Input{Action::KeyDown,{},13}));
+  CHECK(context.dispatchEvent(Input{Action::KeyUp,{},13}));
+  CHECK(form.chosen.get() == "/next");
+
+  context.setDirection(Direction::RightToLeft);
+  context.update();
+  context.layout();
+  const auto right = [](auto* widget) { const auto b = widget->bounds(); return b.x + b.width; };
+  CHECK(right(paragraph) < right(inner));
+  CHECK(right(nested) < right(outer));
+}

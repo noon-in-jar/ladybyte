@@ -17,3 +17,31 @@ struct SemanticListForm {
     </Main>;
   }
 };
+
+struct NestedInlineListForm {
+  ladybyte::ui::declarative::State<std::string> target{"/lesson"};
+  ladybyte::ui::declarative::State<std::string> chosen{""};
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+  ladybyte::ui::declarative::ElementRef<ladybyte::ui::P> paragraph;
+#endif
+  auto render() {
+    using namespace ladybyte::ui::declarative;
+    auto child = <P id="nested_inline" key="nested-inline"
+          onLinkActivated={[this](const ladybyte::ui::LinkActivated& e){ chosen.set(e.href); }}><A href={target.get()} style="--reading:#123456"><Ruby>漢<Rt style="font-size:12px;color:var(--reading)">かん</Rt></Ruby></A></P>;
+#if !defined(LB_UI_IOS) && !defined(LB_UI_APPKIT) && !defined(LB_UI_WEB)
+    auto body = std::move(child).ref(paragraph);
+#else
+    auto body = std::move(child);
+#endif
+    return <Main>
+      <Style>
+        ol {color:#b00000;list-style-type:decimal;}
+        ul {color:#004080;list-style-type:square;}
+        a {color:green;font-size:28px;}
+        rt {color:blue;}
+      </Style>
+      <Ol id="outer_numbered"><Li id="outer_row"><Ul id="nested_unordered"><Li id="inner_row">{std::move(body)}</Li></Ul></Li></Ol>
+      <Label id="nested_choice">{chosen.get()}</Label>
+    </Main>;
+  }
+};
