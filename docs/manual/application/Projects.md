@@ -398,8 +398,7 @@ localization are not yet available through the CLI.
 
 Supported: Element (imperative base), Panel, Toolbar, Label, Button, Image,
 CheckBox, RadioButton, Switch, Slider, ProgressBar, SpinBox, Separator,
-TextInput, TextArea, ComboBox and Select. Unsupported widgets (such as
-ColorPicker and DatePicker) fail explicitly. Larger forms that use unsupported widgets still need SDL.
+TextInput, TextArea, ComboBox, Select, ColorPicker, DatePicker, semantic forms, fieldsets, legends, outputs and meters. Unsupported widgets still fail explicitly; see the [controls reference](../ui/Controls.md) for platform support.
 A generated sample is available via `tools/test_macos.py <path-to-ladybyte>
 --run` on a Mac. It exercises native buttons, determinate zero progress, sliders,
 fractional SpinBox steps, decimal input, silent programmatic resets, disabling
