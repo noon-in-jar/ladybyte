@@ -45,7 +45,9 @@ An explicit submit button or submission by Enter produces an ordered snapshot of
 named enabled controls, including repeated names. Unchecked toggles and unselected or disabled choices are omitted.
 Choices submit their explicit option value, falling back to the display label. Typed dates
 submit ISO civil dates (YYYY-MM-DD), and typed colors submit lowercase RGB hex, with
-alpha appended when non-opaque. Programmatic `form.submit()` uses the same contract; invalid
+alpha appended when non-opaque. Slider and SpinBox values submit locale-independent
+decimal strings that round-trip to the original numeric value, including on iOS 15.
+Programmatic `form.submit()` uses the same contract; invalid
 fields emit `FormInvalid` instead. Reset emits `FormReset`; the application restores
 its states, so bindings and native controls cannot diverge. There is no implicit
 network request, browser navigation or automatic DOM reset. Ordinary Button retains

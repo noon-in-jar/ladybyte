@@ -2016,6 +2016,34 @@ namespace {
   }
 }
 
+void portableNumericFormValues() {
+  using namespace ladybyte::ui::detail;
+  CHECK(numberString(0)=="0");
+  CHECK(numberString(-0.)=="-0");
+  CHECK(numberString(100)=="100");
+  CHECK(numberString(10000)=="10000");
+  CHECK(numberString(0.1)=="0.1");
+  CHECK(numberString(-3.125)=="-3.125");
+  CHECK(numberString(7.5)=="7.5");
+  struct Comma : std::numpunct<char> {
+    char do_decimal_point() const override { return ','; }
+  };
+  struct RestoreLocale {
+    std::locale old=std::locale();
+    ~RestoreLocale(){std::locale::global(old);}
+  } restore;
+  std::locale::global(std::locale(std::locale::classic(),new Comma));
+  CHECK(numberString(1.25)=="1.25");
+  for(double value:{1e-20,1e20,0.12345678901234567,
+      std::numeric_limits<double>::max(),std::numeric_limits<double>::min(),
+      std::numeric_limits<double>::denorm_min()}) {
+    auto encoded=numberString(value);
+    std::istringstream input(encoded);input.imbue(std::locale::classic());
+    double parsed{};input>>parsed;
+    CHECK(!input.fail()&&input.eof()&&parsed==value);
+  }
+}
+
 void formParity() {
   Context c;
   FormParityProbe probe;
@@ -2029,7 +2057,7 @@ void formParity() {
   CHECK(views.at(named("formparity-editor")).numbers.contains("formFocus"));
   portable_detail::dispatchWidgetEvent(named("formparity-submit"),0,0);
   CHECK(probe.submitted.get() == 1);
-  CHECK((probe.fields.get() == std::vector<std::pair<std::string,std::string>>{{"username","hello"}}));
+  CHECK((probe.fields.get() == std::vector<std::pair<std::string,std::string>>{{"username","hello"},{"level","0.125"},{"count","1000"}}));
   portable_detail::dispatchWidgetEvent(named("formparity-reset"),0,0);
   CHECK(probe.reset.get() == 1);
   CHECK(views.at(named("meter")).type == Type::Meter);
@@ -2189,6 +2217,7 @@ int main() try {
   disclosureParity();
   overlayParity();
   tableParity();
+  portableNumericFormValues();
   formParity();
   themeSelection();
   themeCascade();

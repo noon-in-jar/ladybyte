@@ -22,9 +22,7 @@ namespace ladybyte::ui {
           value.remove_prefix(1);
         }
         double n{};
-        auto end = value.data() + value.size();
-        auto [p, ec] = std::from_chars(value.data(), end, n);
-        if (ec == std::errc{} && p == end && std::isfinite(n) && (!duration || n >= 0)) {
+        if (css::detail::number(value,n) && (!duration || n >= 0)) {
           return animation::Seconds(ms ? n / 1000 : n);
         }
       }

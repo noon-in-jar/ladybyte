@@ -5,7 +5,7 @@
 #include <ladybyte/ui/spin_box.h>
 
 #include <algorithm>
-#include <charconv>
+#include <ladybyte/css/detail/number.h>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -258,9 +258,8 @@ namespace ladybyte::ui {
       }
       if (e.key == 13 || e.key == 27) {
         double number{};
-        auto end = draft_.data() + draft_.size();
-        auto parsed = std::from_chars(draft_.data(), end, number, std::chars_format::fixed);
-        bool commit = e.key == 13 && parsed.ec == std::errc{} && parsed.ptr == end;
+        bool commit = e.key == 13 && draft_.find_first_of("eE")==std::string::npos
+          && css::detail::number(draft_,number);
         cancelEdit();
         if (commit) {
           change(number);

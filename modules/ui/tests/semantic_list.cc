@@ -198,11 +198,15 @@ TEST_CASE("Form reuses controls, associated label focus, shared submission and r
   meter.setValue(.4);
   CHECK(meter.value() == .4);
   CHECK_FALSE(meter.focusable());
+  auto& level = form.createElement<Slider>();
+  level.setRange(0,1,0.125);level.setValue(0.125);level.setFormName("level");
+  auto& count = form.createElement<SpinBox>();
+  count.setRange(0,10000,1);count.setValue(1000);count.setFormName("count");
   auto& submit = form.createElement<Button>("Submit");
   submit.setRole(ButtonRole::Submit);
   int submitted = 0, reset = 0;
   auto registered = form.events.subscribe<FormSubmitted>([&](const FormSubmitted& event) {
-    CHECK((event.fields == std::vector<std::pair<std::string,std::string>>{{"username","Caspian"},{"remember","on"}}));
+    CHECK((event.fields == std::vector<std::pair<std::string,std::string>>{{"username","Caspian"},{"remember","on"},{"level","0.125"},{"count","1000"}}));
     ++submitted;
   });
   auto resets = form.events.subscribe<FormReset>([&](const FormReset&) { ++reset; input.setValue("initial"); });

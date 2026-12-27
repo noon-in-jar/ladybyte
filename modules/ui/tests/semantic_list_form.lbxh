@@ -63,6 +63,8 @@ struct FormParityProbe {
         <Output id="formparity-output" bind:text={value}/>
       </Fieldset>
       <Meter id="meter" range={Range{0,10,1}} value={5.0}/>
+      <Slider id="formparity-slider" name="level" range={Range{0,1,0.125}} value={0.125}/>
+      <SpinBox id="formparity-spin" name="count" range={Range{0,10000,1}} value={1000.0}/>
       <Button id="formparity-submit" role={ButtonRole::Submit}>Submit</Button>
       <Button id="formparity-reset" role={ButtonRole::Reset}>Reset</Button>
     </Form>;

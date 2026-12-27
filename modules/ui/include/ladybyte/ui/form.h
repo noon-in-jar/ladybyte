@@ -7,7 +7,11 @@
 #include <ladybyte/ui/range.h>
 #include <ladybyte/ui/color_picker.h>
 #include <ladybyte/ui/date_picker.h>
-#include <charconv>
+#include <cmath>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <functional>
 
 namespace ladybyte::ui {
@@ -90,10 +94,40 @@ namespace ladybyte::ui {
       else return true; // Older text control API, supplied validation on edit.
     }
     inline std::string numberString(double n) {
-      char buffer[64];
-      auto converted = std::to_chars(buffer, buffer + sizeof buffer, n);
-      if (converted.ec != std::errc{}) throw std::runtime_error("Cannot represent numeric form value");
-      return std::string(buffer, converted.ptr);
+      // Floating-point to_chars on Apple libc++ requires iOS 16.3.
+      // Form submission is infrequent; find a short round-trip decimal
+      // with the classic locale instead of changing the deployment floor.
+      std::ostringstream output;
+      output.imbue(std::locale::classic());
+      std::string encoded;
+      for(int precision=1;precision<=std::numeric_limits<double>::max_digits10;++precision) {
+        output.str(std::string{});output.clear();
+        output << std::setprecision(precision) << n;
+        if(!output)throw std::runtime_error("Cannot represent numeric form value");
+        encoded=output.str();
+        if(!std::isfinite(n))return encoded;
+        std::istringstream input(encoded);
+        input.imbue(std::locale::classic());
+        double parsed{};
+        input >> std::noskipws >> parsed;
+        if(input.eof()&&!input.fail()&&parsed==n&&std::signbit(parsed)==std::signbit(n))break;
+      }
+      // Match the ordinary integer/fraction spelling when it is shorter
+      // than scientific notation (or ties). No locale-dependent separators.
+      const auto exponent=encoded.find_first_of("eE");
+      if(exponent!=std::string::npos) {
+        const bool negative=encoded.starts_with('-');
+        auto digits=encoded.substr(negative?1:0,exponent-(negative?1:0));
+        auto dot=digits.find('.');
+        int decimal=int(dot==std::string::npos?digits.size():dot)+std::stoi(encoded.substr(exponent+1));
+        if(dot!=std::string::npos)digits.erase(dot,1);
+        std::string fixed=negative?"-":"";
+        if(decimal<=0)fixed+="0."+std::string(size_t(-decimal),'0')+digits;
+        else if(size_t(decimal)>=digits.size())fixed+=digits+std::string(size_t(decimal)-digits.size(),'0');
+        else {digits.insert(size_t(decimal),1,'.');fixed+=digits;}
+        if(fixed.size()<=encoded.size())encoded=std::move(fixed);
+      }
+      return encoded;
     }
     inline std::string formDateString(std::chrono::year_month_day value) {
       std::string digits = std::to_string(dateNumber(value));
