@@ -43,7 +43,7 @@ The host applies safe-area layout automatically. Do not add these insets as
 padding a second time. SDL lays out and clips the retained tree in safe-local
 coordinates, translates native pointers, and paints the root's surface color
 into the unsafe strips. Its popups and menus use the same safe bounds.
-UIKit/AppKit constrain the mounted root to the native safe-area layout guide.
+UIKit constrains the mounted root to its native safe-area layout guide. AppKit frames a scrolling document inside the window safe area without imposing content constraints on its resizable NSWindow.
 Web reserves the browser's CSS `env(safe-area-inset-*)` space in its host
 and measures the layout viewport (excluding scrollbars).
 

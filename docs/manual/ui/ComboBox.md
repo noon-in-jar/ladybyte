@@ -2,7 +2,7 @@
 
 [ComboBox](api:ui::ComboBox) is a single-choice dropdown over owned
 string labels. It is not an editable text field. [Select](Select.md) has
-the same behavior with a separate CSS selector. SDL native, Web and UIKit are supported.
+the same behavior with a separate CSS selector. SDL native, Web, UIKit and AppKit are supported.
 
 ## Imperative C++
 
@@ -85,3 +85,14 @@ without rebuilding options, and replacement dismisses the old picker.
 UIKit supports [basic CSS](Styles.md#uikit-css-foundation) on the closed control; popup rows use system typography. The portable tests exercise a 25,000-item
 projection and geometry, but actual native cell allocation, scrolling,
 focus and accessibility require simulator or device testing.
+
+
+## AppKit
+
+The macOS AppKit adapter uses a native transient NSPopover anchored to the
+closed button. Its fixed-height NSTableView shows at most eight rows, obtains
+labels on demand from the shared selection projection and reuses row views.
+Opening the picker overlays the other controls, never changes their layout.
+Click a row or use keyboard navigation and Return to commit; Escape or an
+outside click cancels. Selecting and replacing options programmatically remain
+silent. Actual macOS focus, cell reuse and visual behavior require device testing.

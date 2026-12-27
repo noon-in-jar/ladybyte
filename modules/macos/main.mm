@@ -1,11 +1,11 @@
 #include <ladybyte/ui.h>
 
+#import <dispatch/dispatch.h>
 #include <memory>
 
-#import "appkit_host.h"
-#import <dispatch/dispatch.h>
-#include "application.h"
 #include "../ui/portable/bridge.h"
+#import "appkit_host.h"
+#include "application.h"
 
 @interface LBMacApplication : NSObject <NSApplicationDelegate, NSWindowDelegate> {
   std::unique_ptr<ladybyte::ui::Context> _context;
@@ -56,6 +56,7 @@
     [self syncViewport];
     LB_PROJECT::mountApplication(*_context);
     _context->update();
+    ladybyte::ui::appkit_detail::resizeHost();
   } catch (const std::exception& e) {
     _context.reset();
     // Even a missing bundled resource must have a visible explanation.
@@ -84,22 +85,30 @@
   auto* view = _window.contentView;
   const NSSize size = view.bounds.size;
   const NSEdgeInsets insets = view.safeAreaInsets;
-  return ladybyte::ui::portable_detail::publishViewport(
-    {{float(size.width), float(size.height)},
-     {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}});
+  return ladybyte::ui::portable_detail::publishViewport({{float(size.width), float(size.height)},
+    {float(insets.left), float(insets.top), float(insets.right), float(insets.bottom)}});
 }
 
 - (void)queueViewport {
-  if (!_context || _viewportQueued) return;
+  if (!_context || _viewportQueued) {
+    return;
+  }
   _viewportQueued = true;
   __weak LBMacApplication* weakSelf = self;
   dispatch_async(dispatch_get_main_queue(), ^{
     LBMacApplication* application = weakSelf;
-    if (!application) return;
+    if (!application) {
+      return;
+    }
     application->_viewportQueued = false;
-    if (!application->_context) return;
+    if (!application->_context) {
+      return;
+    }
     try {
-      if ([application syncViewport]) application->_context->update();
+      if ([application syncViewport]) {
+        application->_context->update();
+        ladybyte::ui::appkit_detail::resizeHost();
+      }
     } catch (const std::exception& e) {
       ladybyte::ui::appkit_detail::showError(e.what());
     }

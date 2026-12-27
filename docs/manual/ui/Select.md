@@ -2,7 +2,7 @@
 
 [Select](api:ui::Select) is a single-choice dropdown. It inherits
 the [ComboBox](ComboBox.md) API, but uses the `select` native CSS selector
-rather than `combobox`. SDL native, Web and UIKit are supported.
+rather than `combobox`. SDL native, Web, UIKit and AppKit are supported.
 
 ## Imperative C++
 
@@ -43,3 +43,14 @@ Ladybyte CSS type selector from ComboBox. See [ComboBox](ComboBox.md)
 for popup placement and the limits of the Web open-state query.
 
 SDL native and UIKit Select use the same anchored popup and bounded visible-row recycling as [ComboBox](ComboBox.md#large-lists-on-native-platforms). UIKit uses system styling and a reused native table; basic CSS is supported on the closed control, and actual device validation remains pending.
+
+
+## AppKit
+
+The macOS AppKit adapter uses a native transient NSPopover anchored to the
+closed button. Its fixed-height NSTableView shows at most eight rows, obtains
+labels on demand from the shared selection projection and reuses row views.
+Opening the picker overlays the other controls, never changes their layout.
+Click a row or use keyboard navigation and Return to commit; Escape or an
+outside click cancels. Selecting and replacing options programmatically remain
+silent. Actual macOS focus, cell reuse and visual behavior require device testing.

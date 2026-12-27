@@ -11,6 +11,7 @@
 #include "../../../ios/style_tree.h"
 #include "../../../ios/numeric_projection.h"
 #include "../../../macos/projection.h"
+#include "../../../macos/layout_projection.h"
 
 #include <algorithm>
 #include <iostream>
@@ -847,8 +848,8 @@ namespace {
     using namespace ladybyte::ui::declarative;
     CHECK(appkit_detail::supports(Type::ProgressBar));
     CHECK(appkit_detail::supports(Type::Button));
-    CHECK(!appkit_detail::supports(Type::TextArea));
-    CHECK(!appkit_detail::supports(Type::ComboBox));
+    CHECK(appkit_detail::supports(Type::TextArea));
+    CHECK(appkit_detail::supports(Type::ComboBox));
     Context context;
     declarative::State<double> value{0.0};
     int edits = 0;
@@ -868,7 +869,7 @@ namespace {
     CHECK(views.at(progress).numbers.at("value") == 100);
     declarative::unmount(context);
 #ifdef LB_UI_APPKIT
-    setContent(context, declarative::TextInput());
+    setContent(context, declarative::SpinBox());
     CHECK(views.empty() && error.find("Unsupported test AppKit widget") != std::string::npos);
 #endif
     setContent(context, declarative::Image().id("mac_image").source("app://images/cover.png").fit(ImageFit::Cover));
@@ -957,25 +958,60 @@ namespace {
   }
 }
 
+namespace {
+  void appkitLayout() {
+    using namespace ladybyte::ui::appkit_detail;
+    // The screenshot failure: a toolbar of three buttons must stay compact
+    // inside a tall root, while the actual expanding content gets extra room.
+    std::vector<StackItem> toolbar(3);
+    for (auto& b : toolbar) { b.desired={70,24}; b.stretchCross=false; }
+    CHECK(stackSize(toolbar,Orientation::Horizontal,8)==(Size{226,24}));
+    auto row=stackFrames(toolbar,{400,240},Orientation::Horizontal,8);
+    CHECK(row.size()==3 && row[0].height==24 && row[1].height==24);
+    CHECK(row[1].x==78 && row[2].x==156);
+    std::vector<StackItem> page(3);
+    page[0].desired={226,24};
+    page[1].desired={90,20};
+    page[2].desired={200,100}; page[2].box.expand=true;
+    auto frames=stackFrames(page,{800,600},Orientation::Vertical,8);
+    CHECK(frames[0].height==24 && frames[1].height==20);
+    CHECK(frames[2].height==540);
+    CHECK(frames[0].width==800 && frames[2].y==60);
+    auto narrow=stackFrames(toolbar,{120,24},Orientation::Horizontal,8);
+    CHECK(narrow[2].x+narrow[2].width<=120.01f);
+    CHECK(narrow[0].height==24);
+    auto tall=stackSize(page,Orientation::Vertical,8);
+    CHECK(tall.height==160); // host scrolls when the window is shorter
+    StackItem inset{{100,20},{10,4,10,6},{}};
+    inset.box.align=Align::End;
+    auto aligned=stackFrames({inset},{320,40},Orientation::Vertical,0);
+    CHECK(aligned[0].x==210 && aligned[0].y==4 && aligned[0].height==20);
+    page[2].box.limits.max.height=240;
+    frames=stackFrames(page,{800,600},Orientation::Vertical,8);
+    CHECK(frames[2].height==240);
+  }
+}
+
 int main() try {
   imperative();
   declarativeRoot();
   imperativeToggles();
   declarativeToggles();
   numericProjection();
-#ifndef LB_UI_APPKIT
   imperativeText();
   declarativeText();
+#ifndef LB_UI_APPKIT
   imperativeRanges();
   declarativeRanges();
+#endif
   pickerProjection();
   imperativeSelection();
   declarativeSelection();
   failuresAndImages();
-#endif
   cssProjection();
   cssColorProjection();
   appkitCore();
+  appkitLayout();
   viewportContract();
   CHECK(views.empty());
 #ifdef LB_UI_APPKIT

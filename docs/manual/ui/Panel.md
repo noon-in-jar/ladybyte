@@ -76,3 +76,10 @@ clips by default. Enable [scrolling](Element.md) with `setScrollable(true)`. Pan
 AppKit projects a native NSStackView with independent child surfaces, constraints, margins and gap. The root adapts to the resizable window safe area. Responsive media rules and general scrolling are not yet implemented. Apple runtime validation is pending.
 
 [API Reference · ui::Panel](api:ui::Panel)
+
+
+On AppKit the host measures native control intrinsic sizes and arranges
+logical top-left frames within the window safe area. Non-expanding toolbars
+and their native controls keep their natural height; expanding panels receive
+available space. Content taller than the window can scroll. Neither a large
+label nor a narrow panel constrains the window's horizontal resize.

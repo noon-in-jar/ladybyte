@@ -374,16 +374,16 @@ Direct root CMake presets still select the existing SDL backend; AppKit is
 selected through the CLI during this stage. AppKit packaging and native
 localization are not yet available through the CLI.
 
-Supported in this initial slice: Element (imperative base), Panel, Toolbar,
-Label, Button, Image, CheckBox, RadioButton, Switch, Slider, ProgressBar and
-Separator. Unsupported widgets fail explicitly, so use a core-control test
-app rather than a larger form containing text editors, SpinBox, or dropdowns.
+Supported: Element (imperative base), Panel, Toolbar, Label, Button, Image,
+CheckBox, RadioButton, Switch, Slider, ProgressBar, Separator, TextInput,
+TextArea, ComboBox and Select. Unsupported widgets (including SpinBox)
+fail explicitly. Larger forms that use unsupported widgets still need SDL.
 A generated sample is available via `tools/test_macos.py <path-to-ladybyte>
 --run` on a Mac. It exercises native buttons, determinate zero progress, sliders,
-toggles, keyed reordering, visibility and authored CSS. The native window
-is resizable; Auto Layout uses its actual safe area and control intrinsic
-sizes, not a fixed phone aspect ratio. Native CSS media queries, navigation,
-general scrolling, focus scopes and
+toggles, keyed reordering, visibility and authored CSS. The native window is resizable in both axes; a frame-based, scrollable safe-area
+host measures real AppKit control intrinsic sizes to avoid oversized toolbars,
+clipped headings or child constraints locking the window width. Native CSS media queries, navigation,
+nested portable scrolling APIs, focus scopes and
 glass material CSS remain future stages. Shared [viewport metrics and safe areas](../ui/Context.md#responsive-viewport-and-safe-areas) are supported. See [AppKit CSS](../ui/Styles.md#appkit-css-foundation).
 
 On macOS 26+ with the supporting SDK, buttons inside a Toolbar use the
