@@ -11,6 +11,24 @@ namespace ladybyte::ui {
     using portable_detail::apply;
     Context* activeContext{};
     std::unordered_map<int, Element*> liveWidgets;
+    // Close retained popup sessions when their logical ancestors become hidden.
+    // Snapshot handles and re-resolve them after arbitrary close callbacks.
+    void dismissSuppressedDescendants(Element* root) {
+      std::vector<int> descendants;
+      for(const auto& [id,e]:liveWidgets) {
+        auto* popup=dynamic_cast<Popup*>(e);
+        if(!popup || !popup->isOpen() || e->effectivelyVisible()) continue;
+        for(auto* p=e->parent();p;p=p->parent())
+          if(p==root){descendants.push_back(id);break;}
+      }
+      for(auto id:descendants) {
+        auto it=liveWidgets.find(id);
+        if(it!=liveWidgets.end())
+          if(auto* popup=dynamic_cast<Popup*>(it->second);popup && !popup->effectivelyVisible())
+            popup->dismiss(DismissReason::ParentClosed);
+      }
+    }
+
 
     std::string classString(const std::vector<std::string>& values) {
       std::string result;
@@ -69,21 +87,7 @@ namespace ladybyte::ui {
     if(disclosureOpen_==value) return;
     disclosureOpen_=value;
     if(handle_) apply(handle_,"disclosureOpen",{},value);
-    if(!value) {
-      // The disclosure gate hides logical body descendants, even when their
-      // presentation is on a native or browser top layer. End their popup
-      // sessions rather than resurrecting them when the summary reopens.
-      std::vector<int> descendants;
-      for(const auto& [id,e]:liveWidgets) {
-        if(!dynamic_cast<Popup*>(e) || e->effectivelyVisible()) continue;
-        for(auto* p=e->parent();p;p=p->parent())
-          if(p==this){descendants.push_back(id);break;}
-      }
-      for(auto id:descendants) {
-        auto it=liveWidgets.find(id);
-        if(it!=liveWidgets.end()) static_cast<Popup*>(it->second)->dismiss(DismissReason::ParentClosed);
-      }
-    }
+    if(!value) dismissSuppressedDescendants(this);
   }
   bool Element::requestFormFocus() {
     if (!handle_ || !effectivelyEnabled() || !detail::formVisible(*this)) return false;
@@ -147,18 +151,6 @@ namespace ladybyte::ui {
   void Portal::setVisible(bool value) {
     if (visible_ == value) return;
     Element::setVisible(value);
-    if (!value) {
-      // Snapshot handles: callbacks may remove/reorder any descendant.
-      std::vector<int> descendants;
-      for (const auto& [id, e] : liveWidgets) {
-        if (e == this || !dynamic_cast<Popup*>(e)) continue;
-        for (auto* p=e->parent(); p; p=p->parent())
-          if (p==this) { descendants.push_back(id); break; }
-      }
-      for (auto id : descendants)
-        if (auto it=liveWidgets.find(id); it!=liveWidgets.end())
-          static_cast<Popup*>(it->second)->dismiss(DismissReason::ParentClosed);
-    }
   }
   void Portal::setDestination(std::string value) {
     if (!value.empty()) throw std::invalid_argument("Named portal destinations require SDL");
@@ -262,7 +254,9 @@ namespace ladybyte::ui {
 
   void Element::setVisible(bool value) {
     if (handle_) apply(handle_, "visible", {}, value);
+    const bool changed=visible_!=value;
     visible_ = value;
+    if(changed&&!value) dismissSuppressedDescendants(this);
   }
 
   void Element::setEnabled(bool value) {

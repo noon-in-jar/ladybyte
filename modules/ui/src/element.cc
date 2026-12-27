@@ -441,9 +441,10 @@ namespace ladybyte::ui {
         for(auto* p=context_->focus_.focused();p;p=p->parent())
           if(p==child) {focusedBody=true;break;}
         context_->forget(child);
-        context_->dismissChildren(*child,DismissReason::ParentClosed);
         if(alive.expired()) return;
       }
+      context_->dismissChildren(*this,DismissReason::ParentClosed);
+      if(alive.expired()) return;
       if(focusedBody && summary) summary->requestFocus();
       if(alive.expired()) return;
       context_->focus_.refresh();

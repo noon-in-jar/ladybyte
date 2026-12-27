@@ -392,3 +392,22 @@ TEST_CASE("Popup and Popover reuse the same native overlay contract") {
   probe.dialogOpen.set(false);c.update();
   declarative::unmount(c);
 }
+
+TEST_CASE("Collapsing Details dismisses its direct retained popup") {
+  using namespace ui;
+  Context c;
+  auto& root=c.createElement<Panel>();
+  auto& details=root.createElement<Details>(true);
+  details.createElement<Summary>("Disclosure");
+  auto& popup=details.createElement<Popup>();
+  popup.createElement<Button>("Inside");
+  std::optional<DismissReason> reason;
+  auto connection=popup.events.subscribe<Closed>([&](const Closed& e){reason=e.reason;});
+  popup.setOpen(true);
+  CHECK(popup.isOpen());
+  details.setOpen(false);
+  CHECK_FALSE(popup.isOpen());
+  CHECK(reason==DismissReason::ParentClosed);
+  details.setOpen(true);
+  CHECK_FALSE(popup.isOpen());
+}

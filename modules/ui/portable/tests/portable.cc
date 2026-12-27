@@ -1825,7 +1825,29 @@ void overlayParity() {
   declarative::update();CHECK(!views.at(dialog).visible && !probe.dialogOpen.get());
   declarative::unmount(c);
 }
+void disclosureOverlayParity() {
+  using namespace ladybyte::ui;
+  Context c;
+  auto& root=c.createElement<Panel>();
+  auto& details=root.createElement<Details>(true);
+  details.createElement<Summary>("Disclosure");
+  auto& popup=details.createElement<Popup>();
+  popup.createElement<Button>("Inside");
+  std::optional<DismissReason> reason;
+  auto connection=popup.events.subscribe<Closed>([&](const Closed& e){reason=e.reason;});
+  popup.setOpen(true);
+  CHECK(popup.isOpen());
+  details.setOpen(false);
+  CHECK(!popup.isOpen() && reason==DismissReason::ParentClosed);
+  details.setOpen(true);
+  CHECK(!popup.isOpen());
+  popup.setOpen(true);
+  root.setVisible(false);
+  CHECK(!popup.isOpen());
+  c.setRoot({});
+}
 int main() try {
+  disclosureOverlayParity();
   disclosureParity();
   overlayParity();
   tableParity();
