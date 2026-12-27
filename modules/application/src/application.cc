@@ -2,6 +2,12 @@
 #include <ladybyte/platform/clipboard.h>
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_dialog.h>
+#include <SDL3/SDL_thread.h>
+#include <filesystem>
+#include <fstream>
+#include <mutex>
+#include <limits>
 #include <SDL3/SDL_gamepad.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_keyboard.h>
@@ -12,6 +18,65 @@
 
 namespace ladybyte::application {
   using namespace platform;
+
+  namespace {
+    struct NativeFile {
+      explicit NativeFile(const std::filesystem::path& path) : stream(path,std::ios::binary) {}
+      std::ifstream stream;
+      std::mutex mutex;
+    };
+    ui::SelectedFile nativeFileGrant(const char* path) {
+      auto source=std::filesystem::u8path(path);
+      if (!std::filesystem::is_regular_file(source))
+        throw std::runtime_error("The selected item is not a regular file");
+      auto file=std::make_shared<NativeFile>(source);
+      if(!file->stream)throw std::runtime_error("Unable to open the selected file");
+      const auto bytes=std::filesystem::file_size(source);
+      auto name=source.filename().u8string();
+      return ui::SelectedFile({std::string(name.begin(),name.end()),{},bytes},
+        [file](std::uint64_t offset,std::size_t count,ui::SelectedFile::Completion done){
+          ui::SelectedFile::ReadResult result=std::unexpected("Unable to read selected file");
+          {
+            std::lock_guard lock(file->mutex);
+            if(offset<=std::uint64_t(std::numeric_limits<std::streamoff>::max())){
+              file->stream.clear();
+              file->stream.seekg(static_cast<std::streamoff>(offset));
+              if(file->stream){
+                ui::SelectedFile::Bytes bytes(count);
+                file->stream.read(reinterpret_cast<char*>(bytes.data()),static_cast<std::streamsize>(count));
+                if(!file->stream.bad()){
+                  bytes.resize(static_cast<std::size_t>(file->stream.gcount()));result=std::move(bytes);
+                }
+              }
+            }
+          }
+          done(std::move(result));
+        });
+    }
+    struct DialogRequest {
+      ui::FileSelectionCompletion callback;
+      std::string pattern;
+      SDL_DialogFileFilter filter{};
+      ui::FileSelectionResult result=std::optional<ui::SelectedFiles>{};
+    };
+    void SDLCALL deliverDialog(void* raw) {
+      std::unique_ptr<DialogRequest> req(static_cast<DialogRequest*>(raw));
+      req->callback(std::move(req->result));
+    }
+    void SDLCALL selectedDialog(void* raw,const char* const* filelist,int) {
+      std::unique_ptr<DialogRequest> req(static_cast<DialogRequest*>(raw));
+      if (!filelist) req->result=std::unexpected("Platform file chooser failed");
+      else if (*filelist) {
+        try {
+          ui::SelectedFiles files;
+          for(auto list=filelist;*list;++list)files.push_back(nativeFileGrant(*list));
+          req->result=std::optional<ui::SelectedFiles>(std::move(files));
+        } catch(const std::exception&){req->result=std::unexpected("Unable to acquire a read-only selected file grant");}
+      }
+      auto* release=req.release();
+      if (!SDL_RunOnMainThread(deliverDialog,release,false)) delete release;
+    }
+  }
 
   GamepadNavigation::GamepadNavigation()
     : buttons{{SDL_GAMEPAD_BUTTON_SOUTH, SDLK_RETURN},
@@ -95,6 +160,37 @@ namespace ladybyte::application {
     };
     ui_.readClipboard = [] {
       return clipboard::readText().value_or(std::string{});
+    };
+    ui_.chooseFiles=[id=id_, alive=lifetime()](ui::FileSelectionOptions options,ui::FileSelectionCompletion completion){
+      if(alive.expired())return;
+#ifdef __ANDROID__
+      // Android document providers return opaque content:// grants. Do not treat
+      // those as filesystem paths or request broader storage permissions.
+      completion(std::unexpected("Android document picker integration is unavailable"));
+#else
+      auto* window=SDL_GetWindowFromID(static_cast<SDL_WindowID>(id.value));
+      if(!window){completion(std::unexpected("Window is no longer available"));return;}
+      auto req=std::make_unique<DialogRequest>();
+      req->callback=std::move(completion);
+      // SDL supports extension patterns, not MIME types. Do not narrow a mixed
+      // filter: accept is only a chooser hint, not a content validation rule.
+      bool unsupported=false;
+      for(std::size_t pos=0;pos<options.accept.size();){
+        auto next=options.accept.find(',',pos);
+        auto token=options.accept.substr(pos,next==std::string::npos?next:next-pos);
+        token.erase(0,token.find_first_not_of(" \t"));
+        if(auto end=token.find_last_not_of(" \t");end!=std::string::npos)token.resize(end+1);
+        if(token.size()<2||token[0]!='.'||token.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")!=std::string::npos){unsupported=true;break;}
+        if(!req->pattern.empty())req->pattern+=';';
+        req->pattern+=token.substr(1);
+        if(next==std::string::npos)break;
+        pos=next+1;
+      }
+      bool filtered=!unsupported&&!req->pattern.empty();
+      req->filter={"Accepted files",req->pattern.c_str()};
+      auto* raw=req.release();
+      SDL_ShowOpenFileDialog(selectedDialog,raw,window,filtered?&raw->filter:nullptr,filtered?1:0,nullptr,options.multiple);
+#endif
     };
     syncSize();
   }
