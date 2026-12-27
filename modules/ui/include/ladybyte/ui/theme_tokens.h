@@ -106,7 +106,7 @@ namespace ladybyte::ui {
     const bool action = type == Type::Button || type == Type::Summary;
     const bool range = type == Type::Slider;
     const bool interactive = action || field || toggle || range || type == Type::ScrollBar;
-    if (type == Type::Panel) a.background = t.surface;
+    if (type == Type::Panel || isOverlayType(type)) a.background = t.surface;
     if (type == Type::Toolbar || type == Type::MenuBar) {
       a.background = t.surfaceContainer;
       a.padding = {t.spacing, t.spacing * .75f, t.spacing, t.spacing * .75f};

@@ -843,7 +843,7 @@ namespace ladybyte::ui::portable_detail {
       }
       auto& root = record(sceneRoot);
       if (!root.visible) {
-        return;
+        presentOverlays(area);return;
       }
       const auto margin = root.style.resolvedMargin(root.box.margin);
       const auto box = projectedBox(root);

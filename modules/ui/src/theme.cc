@@ -44,7 +44,7 @@ namespace ladybyte::ui {
       || type == Type::Switch || type == Type::ComboBox || type == Type::Slider
       || type == Type::SpinBox || type == Type::Select || type == Type::ColorPicker
       || type == Type::DatePicker;
-    auto style = type == Type::Panel                     ? panel
+    auto style = (type == Type::Panel || isOverlayType(type)) ? panel
       : (type == Type::Toolbar || type == Type::MenuBar) ? toolbar
       : control                                          ? button
                                                          : label;

@@ -359,17 +359,31 @@ function bridge(root, status, bundle) {
   // open/close transition. Logical DOM ancestry and widget handles stay stable.
   const overlays = new Map(), overlayOrder = [];
   let overlayScheduled = false;
+  function clearProjectedSizes(node,o){
+    if(!o.sizes)return;
+    for(const [key,{prior,projected}] of Object.entries(o.sizes))if(node.style[key]===projected)node.style[key]=prior;
+    o.sizes={};
+  }
+  function projectSize(node,o,key,value){
+    o.sizes??={};
+    const prior=o.sizes[key]?.prior??node.style[key];
+    node.style[key]=value;
+    o.sizes[key]={prior,projected:node.style[key]};
+  }
   function overlayGeometry(node, o) {
     const [placement,align,dx,dy,padding,x,y,w,h,anchorId,flip,shift,matchWidth,matchHeight,fit] = o.values;
     let a = anchorId ? elements.get(anchorId)?.getBoundingClientRect() : {x,y,width:w,height:h};
     if (!a) return;
+    clearProjectedSizes(node,o);
     const viewport={width:window.innerWidth,height:window.innerHeight};
     const inset=Math.min(padding, viewport.width/2,viewport.height/2);
     const vw=Math.max(0,viewport.width-2*inset),vh=Math.max(0,viewport.height-2*inset);
     node.style.position="fixed";node.style.margin="0";node.style.inset="auto";
-    node.style.maxWidth=vw+"px";node.style.maxHeight=vh+"px";
-    if(matchWidth)node.style.width=Math.min(a.width,vw)+"px";
-    if(matchHeight)node.style.height=Math.min(a.height,vh)+"px";
+    const authored=getComputedStyle(node);
+    const maxW=Math.min(vw,parseFloat(authored.maxWidth)||Infinity),maxH=Math.min(vh,parseFloat(authored.maxHeight)||Infinity);
+    projectSize(node,o,"maxWidth",maxW+"px");projectSize(node,o,"maxHeight",maxH+"px");
+    if(matchWidth)projectSize(node,o,"width",Math.min(a.width,maxW)+"px");
+    if(matchHeight)projectSize(node,o,"height",Math.min(a.height,maxH)+"px");
     const rtl=getComputedStyle(node).direction==="rtl";
     let size=node.getBoundingClientRect(),width=size.width,height=size.height;
     const available = p=>p===0?viewport.height-inset-a.y-a.height-dy:p===1?a.y-inset-dy:p===2?a.x-inset-dy:p===3?viewport.width-inset-a.x-a.width-dy:Infinity;
@@ -380,8 +394,8 @@ function bridge(root, status, bundle) {
       for(const p of candidates)if(p!==undefined&&available(p)>available(side)){side=p;if(available(p)>=(p<2?height:width))break;}
     }
     if(fit&&side<4){
-      if(side<2)node.style.maxHeight=Math.min(vh,Math.max(0,available(side)))+"px";
-      else node.style.maxWidth=Math.min(vw,Math.max(0,available(side)))+"px";
+      if(side<2)projectSize(node,o,"maxHeight",Math.min(maxH,Math.max(0,available(side)))+"px");
+      else projectSize(node,o,"maxWidth",Math.min(maxW,Math.max(0,available(side)))+"px");
       size=node.getBoundingClientRect();width=size.width;height=size.height;
     }
     const cross=(start,extent,length,reverse)=>start+(align===1?(extent-length)/2:((align===0)!==reverse)?0:extent-length);
@@ -1171,6 +1185,7 @@ function bridge(root, status, bundle) {
       case "validateCss": validateCss(text); break;
       case "css":
         validateCss(text);
+        if(overlays.has(id))clearProjectedSizes(el,overlays.get(id));
         el.style.cssText = text;
         annotateDirection(el.style);
         updateAutoText(el);
