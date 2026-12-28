@@ -300,7 +300,11 @@ Install:
 - Meson, pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
   build-time generators. Initialize the host compiler environment first.
 
-Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) and, if needed, `ANDROID_NDK_HOME`.
+Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) for a custom SDK location.
+Otherwise the CLI checks standard Android Studio SDK locations (including
+`~/Library/Android/sdk` on macOS) and installed command-line tools.
+Set `ANDROID_NDK_HOME` only if you need to choose a particular compatible NDK.
+Missing SDK errors list the paths and platform directories actually inspected.
 The CLI uses `LBX_HOST_COMPILER` and `LADYBYTE_HOST_LBPACK` if explicitly
 provided; otherwise it finds the host SDK tools or searches PATH.
 Set `LADYBYTE_LBX_SOURCE_DIR` when using a source-tree lbxc without installed
@@ -322,9 +326,11 @@ separate under `build/android/<config>/<abi>`. Gradle packages the staged
 native targets and the Java sources of the same SDL 3.2.0 checkout. The
 default minimum is Android API 28 (Android 9), because the text stack uses
 Android's built-in iconv. The CLI discovers the newest installed complete
-integer Android SDK platform at API 35 or higher, and the newest installed
+Android SDK platform at API 35 or higher, including major/minor directory
+names such as `android-37.0` and `android-36.1`, and the newest installed
 NDK at r30 or higher (unless `ANDROID_NDK_HOME` explicitly selects one).
-An SDK containing only API 36 or 37 does not need API 35 installed.
+An SDK containing only API 36 or 37.0 does not need API 35 installed.
+Nonzero minor releases use the expanded Gradle compile SDK DSL.
 It selects the latest compatible installed build-tools, including zipalign,
 and uses that same selection for APK verification. Partially installed
 platforms, preview codenames and incomplete NDK/build-tools directories are
@@ -335,8 +341,9 @@ The compile SDK follows the selected platform; the app's target SDK remains
 35 to avoid implicitly changing Android runtime behavior and permissions.
 Depending on the installed Gradle and API, the CLI selects an appropriate
 Android Gradle Plugin version. API 35 works with Gradle 8.9+, API 36 requires
-at least Gradle 8.11.1, and API 37 requires Gradle 9.3.1+ and build-tools
-36.0.0+. These are minimums, not exact installation requirements. Newer SDKs
+at least Gradle 8.11.1, API 36.1 needs Gradle 8.13+, and API 37.0 requires
+Gradle 9.3.1+ and build-tools 36.0.0+. API 37.1 needs Gradle 9.5+; API
+37.2 needs Gradle 9.6+. These are minimums, not exact installation requirements. Newer SDKs
 are discovered without a hard maximum, but Android may require a newer
 plugin as platforms evolve. See the [official compatibility matrix](https://developer.android.com/build/releases/about-agp).
 

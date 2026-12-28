@@ -6,6 +6,7 @@ import re
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import zipfile
 
@@ -95,22 +96,57 @@ def package_revision(path):
     return None
 
 
-def compile_api(sdk):
-    # Ignore preview codenames and folders that are only partly installed.
-    candidates = [int(p.name.removeprefix("android-")) for p in (sdk / "platforms").glob("android-*")
-                  if re.fullmatch(r"android-\d+", p.name) and (p / "android.jar").is_file()]
-    api = max(candidates, default=0)
-    if api < MIN_COMPILE_API:
-        raise ValueError(f"Set ANDROID_HOME to an Android SDK with API {MIN_COMPILE_API} or newer")
-    return api
+def api_name(api):
+    major, minor = api
+    return f"{major}.{minor}" if minor else str(major)
+
+
+def sdk_platforms(sdk):
+    # Modern SDK Manager installs e.g. android-37.0, not android-37.
+    # Compare numeric major/minor components, not directory names or floats.
+    result = []
+    for path in (sdk / "platforms").glob("android-*"):
+        match = re.fullmatch(r"android-(\d+)(?:\.(\d+))?", path.name)
+        if match and (path / "android.jar").is_file():
+            result.append((int(match[1]), int(match[2] or 0)))
+    return result
+
+
+def discover_sdk():
+    candidates = []
+    for variable in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        if value := os.getenv(variable):
+            candidates.append(Path(value).expanduser())
+    if sys.platform == "darwin":
+        candidates.append(Path.home() / "Library/Android/sdk")
+    elif sys.platform == "win32":
+        candidates.append(Path(os.getenv("LOCALAPPDATA") or Path.home() / "AppData/Local") / "Android/Sdk")
+    else:
+        candidates.extend((Path.home() / "Android/Sdk", Path.home() / "Android/sdk"))
+    # Recognize existing command-line tools when installed outside the defaults.
+    for name in ("adb", "sdkmanager"):
+        if executable := shutil.which(name):
+            for path in Path(executable).resolve().parents:
+                if (path / "platforms").is_dir():
+                    candidates.append(path)
+                    break
+    checked = {}
+    for path in candidates:
+        sdk = path.resolve()
+        if sdk in checked:
+            continue
+        platforms = sdk_platforms(sdk)
+        if platforms and (api := max(platforms))[0] >= MIN_COMPILE_API:
+            return sdk, api
+        names = sorted(p.name for p in (sdk / "platforms").glob("android-*"))
+        checked[sdk] = ", ".join(names) or "no platforms"
+    locations = "; ".join(f"{path} ({names})" for path, names in checked.items())
+    raise ValueError(f"No Android SDK with a complete API {MIN_COMPILE_API} or newer platform found. "
+                     f"Checked: {locations or 'no SDK paths'}. Set ANDROID_HOME to the SDK root.")
 
 
 def toolchain():
-    sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
-    if not sdk:
-        raise ValueError(f"Set ANDROID_HOME to an Android SDK with API {MIN_COMPILE_API} or newer")
-    sdk = Path(sdk).resolve()
-    api = compile_api(sdk)
+    sdk, api = discover_sdk()
     explicit = os.getenv("ANDROID_NDK_HOME")
     def revision(path):
         if not (path / "build/cmake/android.toolchain.cmake").is_file():
@@ -134,19 +170,35 @@ def gradle_plugin(api, gradle_version):
     https://developer.android.com/build/releases/about-agp
     Keep the installed SDK independent of the app's target API behavior.
     """
-    if api >= 37 or gradle_version >= (9, 3, 1):
+    major, minor = api
+    if api >= (37, 2):
+        plugin, minimum, tools = "9.4.0", (9, 6, 0), (36, 0, 0)
+    elif api >= (37, 1):
+        plugin, minimum, tools = "9.3.1", (9, 5, 0), (36, 0, 0)
+    elif major >= 37 or gradle_version >= (9, 3, 1):
         plugin, minimum, tools = "9.1.1", (9, 3, 1), (36, 0, 0)
     elif gradle_version >= (9, 1, 0):
         plugin, minimum, tools = "9.0.1", (9, 1, 0), (36, 0, 0)
-    elif api >= 36:
+    elif minor:
+        plugin, minimum, tools = "8.13.0", (8, 13, 0), (35, 0, 0)
+    elif major >= 36:
         plugin, minimum, tools = "8.9.1", (8, 11, 1), (35, 0, 0)
     else:
         plugin, minimum, tools = "8.7.3", (8, 9, 0), (35, 0, 0)
     if gradle_version < minimum or ((9, 0, 0) <= gradle_version < (9, 1, 0)):
-        needed = (9, 3, 1) if api >= 37 else max(minimum, (9, 1, 0)) if gradle_version >= (9, 0, 0) else minimum
+        needed = max(minimum, (9, 1, 0)) if gradle_version >= (9, 0, 0) else minimum
         raise ValueError("Install Gradle " + ".".join(map(str, needed)) +
-                         f" or newer for Android SDK API {api}")
+                         f" or newer for Android SDK API {api_name(api)}")
     return plugin, tools
+
+
+def compile_sdk_declaration(api):
+    major, minor = api
+    # Android 17 documentation uses compileSdk = 37 for platform android-37.0.
+    # Nonzero minor versions need the expanded AGP 8.13+ DSL.
+    if not minor:
+        return f"compileSdk = {major}"
+    return f"compileSdk {{ version = release({major}) {{ minorApiLevel = {minor} }} }}"
 
 
 def installed_build_tools(sdk, minimum):
@@ -211,7 +263,7 @@ def stage_android_project(template, stage, identifier, target, version, compile_
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((template / name).read_text().replace("@ID@", identifier)
                         .replace("@NAME@", target).replace("@VERSION@", version)
-                        .replace("@COMPILE_SDK@", str(compile_sdk)).replace("@AGP@", agp)
+                        .replace("@COMPILE_SDK@", compile_sdk_declaration(compile_sdk)).replace("@AGP@", agp)
                         .replace("@BUILD_TOOLS@", build_tools), encoding="utf-8")
     shutil.copytree(template / "src/main/java", stage / "src/main/java")
 
@@ -253,7 +305,8 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         if not shutil.which("javac") and not (javac and javac.is_file()):
             raise ValueError("Install JDK 17+ and set JAVA_HOME or put javac on PATH")
         agp, build_tools = packaging_tools(gradle, android_sdk, compile_sdk)
-        print(f"Android compile SDK {compile_sdk}, build-tools {build_tools.name}, AGP {agp}; NDK {ndk.name}", flush=True)
+        print(f"Android SDK {android_sdk} (compile API {api_name(compile_sdk)}), "
+              f"build-tools {build_tools.name}, AGP {agp}; NDK {ndk.name}", flush=True)
     compiler = checked_tool("lbxc", "LBX_HOST_COMPILER", sdk)
     packer = checked_tool("lbpack", "LADYBYTE_HOST_LBPACK", sdk)
     helper = lbx_functions(compiler)

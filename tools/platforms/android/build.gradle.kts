@@ -11,7 +11,7 @@ val ndkProperties = Properties().apply {
 
 android {
     namespace = "@ID@"
-    compileSdk = @COMPILE_SDK@
+    @COMPILE_SDK@
     buildToolsVersion = "@BUILD_TOOLS@"
     ndkPath = selectedNdk.absolutePath
     ndkVersion = ndkProperties.getProperty("Pkg.Revision")
