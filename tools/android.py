@@ -76,6 +76,21 @@ def verify_load_alignment(data, abi, name):
         raise ValueError(f"{name} has no ELF load segments")
 
 
+def verify_android_entry(library, ndk, env):
+    """SDLActivity resolves SDL_main by name, not merely an ELF main symbol."""
+    host = {"linux": "linux-x86_64", "darwin": "darwin-x86_64", "win32": "windows-x86_64"}[sys.platform]
+    suffix = ".exe" if os.name == "nt" else ""
+    nm = ndk / "toolchains/llvm/prebuilt" / host / "bin" / ("llvm-nm" + suffix)
+    if not nm.is_file():
+        raise ValueError(f"Missing NDK symbol tool: {nm}")
+    result = subprocess.run([nm, "--dynamic", "--defined-only", "--extern-only",
+                             "--format=posix", library], env=env, check=True,
+                            capture_output=True, text=True)
+    if not any(line.split()[:2] == ["SDL_main", "T"] for line in result.stdout.splitlines()):
+        raise ValueError(f"{library} does not export SDL_main; use ladybyte_configure_project "
+                         "with a valid Android application.entry")
+
+
 def verify_apk(apk, abis):
     with zipfile.ZipFile(apk) as archive:
         paths = set(archive.namelist())
@@ -506,6 +521,8 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
                 if not library.is_file():
                     raise ValueError(f"Missing native dependency: {library}")
                 verify_load_alignment(library.read_bytes(), abi, str(library))
+                if name == "libmain.so":
+                    verify_android_entry(library, ndk, host_env)
             # The three native objects embed the same catalog; external packages
             # must be identical across the ABI builds as well.
             resources = stage / "bin/resources"

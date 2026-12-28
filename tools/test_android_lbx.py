@@ -87,6 +87,9 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/generated-dir.txt" "${{generated}}")
     if configured.returncode:
         raise RuntimeError(configured.stdout + configured.stderr)
     generated = Path((build / "generated-dir.txt").read_text())
+    wrapper = build / "AndroidLbxProbe-android-entry.cpp"
+    assert wrapper.is_file(), wrapper
+    assert (generated / "src/main.cpp").as_posix() in wrapper.read_text(), wrapper
     output = generated / "ui/App.lbx.cc"
     subprocess.run(["cmake", "--build", build, "--target", output.relative_to(build).as_posix()], check=True, env=env)
     assert "return 42" in output.read_text(), output

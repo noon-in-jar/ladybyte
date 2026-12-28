@@ -322,6 +322,15 @@ and shared SDL targets for the selected ABI itself. New templates use the
 same idempotent `ladybyte_prepare_android()` helper; no desktop archives are
 linked into Android.
 
+The manifest's native C++ `application.entry` is adapted to SDLActivity's
+exported `SDL_main(int, char**)` after LBX mirroring. Both `int main()` and
+`int main(int, char**)` (or an existing `SDL_main`) are accepted; explicitly
+return an integer, as required by SDL's renamed entry convention. This
+also fixes older projects whose C++ main did not include SDL_main.h.
+The CLI checks the dynamic symbol table of each ABI's libmain.so with the
+NDK's llvm-nm before packaging, rather than installing an app that exits
+because SDL cannot locate its entry point.
+
 ```sh
 ladybyte create AndroidProbe
 cd AndroidProbe

@@ -112,6 +112,25 @@ class Android(unittest.TestCase):
         with self.assertRaises(ValueError):
             android.verify_elf(b"not an executable", android.ABIS[0], "libmain.so")
 
+    def test_android_entry_symbol_validation(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            host = {"linux": "linux-x86_64", "darwin": "darwin-x86_64", "win32": "windows-x86_64"}[sys.platform]
+            nm = root / "toolchains/llvm/prebuilt" / host / "bin" / ("llvm-nm.exe" if os.name == "nt" else "llvm-nm")
+            nm.parent.mkdir(parents=True)
+            nm.touch()
+            library = root / "libmain.so"
+            for output, valid in (("SDL_main T 100 8\n", True), ("main T 100 8\n", False),
+                                  ("SDL_main U 0 0\n", False), ("SDL_main t 100 8\n", False)):
+                with patch.object(android.subprocess, "run", return_value=subprocess.CompletedProcess(
+                        [], 0, output, "")) as run:
+                    if valid:
+                        android.verify_android_entry(library, root, {})
+                    else:
+                        with self.assertRaisesRegex(ValueError, "does not export SDL_main"):
+                            android.verify_android_entry(library, root, {})
+                    self.assertIn("--dynamic", run.call_args.args[0])
+
     def test_alignment(self):
         for abi in android.ABIS[1:]:
             data = elf(abi)

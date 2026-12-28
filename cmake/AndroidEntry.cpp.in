@@ -1,0 +1,31 @@
+// Generated only for Android applications by LadybyteProject.cmake.
+// SDLActivity looks up the unmangled, exported SDL_main symbol in libmain.so.
+// Include the original (or LBX-mirrored) translation unit with its entry
+// renamed, so both standard C++ main signatures and existing SDL_main
+// implementations can be called without relying on hidden linker aliases.
+#define SDL_MAIN_HANDLED 1
+#include <SDL3/SDL_main.h>
+#include <type_traits>
+#undef main
+#define main ladybyte_android_user_main
+#define SDL_main ladybyte_android_user_main
+#include "@entry_source@"
+#undef SDL_main
+#undef main
+
+namespace {
+  template<class Function>
+  int invokeAndroidMain(Function entry, int argc, char** argv) {
+    if constexpr (std::is_invocable_r_v<int, Function, int, char**>)
+      return entry(argc, argv);
+    else {
+      static_assert(std::is_invocable_r_v<int, Function>,
+        "Android application entry must be int main() or int main(int, char**)");
+      return entry();
+    }
+  }
+}
+
+extern "C" SDL_DECLSPEC int SDLCALL SDL_main(int argc, char** argv) {
+  return invokeAndroidMain(&ladybyte_android_user_main, argc, argv);
+}
