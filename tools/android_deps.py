@@ -1,11 +1,57 @@
 """Build the Android text stack from pinned, checksummed Meson wraps."""
 import hashlib
-import importlib.util
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tempfile
+from urllib.request import urlopen
+import zipfile
+
+# Meson is a pure Python host tool. Obtain the exact official wheel without
+# pip, a virtual environment, or changes to the host's Python installation.
+MESON_VERSION = "1.10.1"
+MESON_WHEEL_URL = "https://files.pythonhosted.org/packages/9c/d5/582789135863eec7c8c1fa31fbde401b3d5d82dbbb4a0973351a1698f738/meson-1.10.1-py3-none-any.whl"
+MESON_WHEEL_SHA256 = "fe43d1cc2e6de146fbea78f3a062194bcc0e779efc8a0f0d7c35544dfb86731f"
+
+
+def meson_command(base):
+    cache = base.resolve() / "host-tools"
+    destination = cache / f"meson-{MESON_VERSION}-{MESON_WHEEL_SHA256[:12]}"
+    launcher = destination / "meson.py"
+    if not launcher.is_file():
+        cache.mkdir(parents=True, exist_ok=True)
+        print(f"Downloading Meson {MESON_VERSION} for Android source builds", flush=True)
+        with tempfile.TemporaryDirectory(prefix="meson-", dir=cache) as work:
+            staging = Path(work) / "meson"
+            try:
+                with urlopen(MESON_WHEEL_URL, timeout=60) as response:
+                    data = response.read()
+            except OSError as error:
+                raise ValueError(f"Unable to download Meson {MESON_VERSION}: {error}") from error
+            if hashlib.sha256(data).hexdigest() != MESON_WHEEL_SHA256:
+                raise ValueError(f"Meson {MESON_VERSION} download failed SHA-256 verification")
+            wheel = Path(work) / "meson.whl"
+            wheel.write_bytes(data)
+            # The pinned wheel contains Python source, data files and its
+            # Apache license. Extract it intact; Meson needs filesystem paths
+            # for the scripts invoked later by Ninja.
+            with zipfile.ZipFile(wheel) as archive:
+                archive.extractall(staging)
+            (staging / "meson.py").write_text(
+                "from mesonbuild.mesonmain import main\n"
+                "if __name__ == '__main__':\n"
+                "    raise SystemExit(main())\n", encoding="utf-8")
+            try:
+                staging.rename(destination)
+            except OSError:
+                # A concurrent build may have published the same verified
+                # tool while we downloaded it. Never replace that directory.
+                if not launcher.is_file():
+                    raise
+    return [sys.executable, str(launcher)]
+
 
 TARGETS = {
     "armeabi-v7a": ("armv7a-linux-androideabi", "arm", "armv7a"),
@@ -76,22 +122,19 @@ def source_dependencies(base, ndk, abis, api):
     source = root / "source"
     if not source.exists():
         shutil.copytree(recipe, source)
-    meson = shutil.which("meson")
-    if meson:
-        command = [meson]
-    elif importlib.util.find_spec("mesonbuild"):
-        command = [sys.executable, "-m", "mesonbuild.mesonmain"]
-    else:
-        raise ValueError("Install Meson (python -m pip install meson) to build the Android text stack")
-    pkgconfig = shutil.which("pkg-config") or shutil.which("pkgconf")
-    if not pkgconfig or not shutil.which("gperf") or not shutil.which("ninja"):
-        raise ValueError("Android source dependencies require host pkg-config, gperf and Ninja on PATH")
+    command = None
+    pkgconfig = None
     for abi in abis:
         prefix = root / abi
         marker = prefix / ".ladybyte-text-ready"
         required = ("pangocairo.pc", "pangoft2.pc", "harfbuzz.pc", "freetype2.pc", "fontconfig.pc")
         if marker.is_file() and all((prefix / "lib/pkgconfig" / name).is_file() for name in required):
             continue
+        if command is None:
+            pkgconfig = shutil.which("pkg-config") or shutil.which("pkgconf")
+            if not pkgconfig or not shutil.which("gperf") or not shutil.which("ninja"):
+                raise ValueError("Android source dependencies require host pkg-config, gperf and Ninja on PATH")
+            command = meson_command(base)
         cross = root / (abi + ".ini")
         cross.write_text(cross_file(ndk, abi, api, prefix, pkgconfig), encoding="utf-8")
         build = root / ("build-" + abi)

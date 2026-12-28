@@ -1,6 +1,7 @@
 """Host-side regression tests; an actual NDK/Gradle/device run is separate."""
 import os
 import hashlib
+import io
 from pathlib import Path
 import struct
 import subprocess
@@ -11,6 +12,7 @@ from unittest.mock import patch
 import zipfile
 
 import android
+import android_deps
 
 CLI = Path(__file__).with_name("ladybyte")
 
@@ -29,6 +31,39 @@ def elf(abi):
 
 
 class Android(unittest.TestCase):
+    def test_meson_bootstrap_without_system_install(self):
+        # A tiny wheel-shaped fixture tests the download/cache path; a real
+        # Meson setup/compile/install is exercised separately.
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("mesonbuild/__init__.py", "")
+            archive.writestr("mesonbuild/mesonmain.py", "def main(): return 0\n")
+            archive.writestr("meson.dist-info/licenses/COPYING", "fixture license")
+        data = buffer.getvalue()
+        with tempfile.TemporaryDirectory() as work, patch.object(
+            android_deps, "MESON_WHEEL_SHA256", hashlib.sha256(data).hexdigest()
+        ), patch.object(android_deps, "urlopen", return_value=io.BytesIO(data)) as download:
+            base = Path(work) / "build with spaces"
+            command = android_deps.meson_command(base)
+            self.assertEqual(command[0], sys.executable)
+            self.assertTrue(Path(command[1]).is_file())
+            self.assertTrue((Path(command[1]).parent / "meson.dist-info/licenses/COPYING").is_file())
+            subprocess.run(command, check=True)
+            self.assertEqual(android_deps.meson_command(base), command)
+            download.assert_called_once_with(android_deps.MESON_WHEEL_URL, timeout=60)
+
+    def test_meson_rejects_corruption_and_retries(self):
+        with tempfile.TemporaryDirectory() as work:
+            base = Path(work)
+            with patch.object(android_deps, "urlopen", return_value=io.BytesIO(b"corrupt")):
+                with self.assertRaisesRegex(ValueError, "SHA-256"):
+                    android_deps.meson_command(base)
+            self.assertEqual(list((base / "host-tools").iterdir()), [])
+            with patch.object(android_deps, "urlopen", side_effect=OSError("offline")):
+                with self.assertRaisesRegex(ValueError, "Unable to download Meson"):
+                    android_deps.meson_command(base)
+            self.assertEqual(list((base / "host-tools").iterdir()), [])
+
     def test_abis(self):
         self.assertEqual(android.selected_abis(None), list(android.ABIS))
         self.assertEqual(android.selected_abis(["arm64-v8a"]), ["arm64-v8a"])

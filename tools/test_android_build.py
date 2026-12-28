@@ -1,7 +1,7 @@
 """Build the same LBX and imperative UI used by the desktop backend.
 
-Requires a real installed host SDK, Android SDK/NDK, Gradle and the Android
-text stack prerequisites. Does not launch an emulator or certify rendering.
+Requires a real installed host SDK, Android SDK/NDK, JDK and the Android
+text stack host prerequisites. Meson and Gradle are provisioned by the CLI. Does not launch an emulator or certify rendering.
 """
 import argparse
 from pathlib import Path

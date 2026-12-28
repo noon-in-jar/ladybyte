@@ -297,7 +297,7 @@ Install:
   for AGP 9), and platform-tools for device deployment.
 - NDK r30 or newer, CMake 4.0+, Ninja, Python 3.11+, and JDK 17 or 21
   (a JDK supported by the selected Gradle version). No global Gradle installation is required.
-- Meson, pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
+- pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
   build-time generators. Initialize the host compiler environment first.
 
 Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) for a custom SDK location.
@@ -365,6 +365,12 @@ and [Gradle Wrapper documentation](https://docs.gradle.org/current/userguide/gra
 The initial build compiles the target Pango/Cairo, GLib, HarfBuzz, Fontconfig,
 FreeType and their transitive libraries from pinned, checksummed Meson wraps
 under `build/android/dependencies`, with separate prefixes per ABI.
+The SDK provides a Meson bootstrap: it downloads the official, pinned
+Meson 1.10.1 Python wheel, verifies its SHA-256, preserves its license and
+extracts it under `build/android/dependencies/host-tools`. Later builds
+reuse that private cache. No system Meson or `pip install meson` is needed;
+the first download needs internet access to [PyPI](https://pypi.org/project/meson/1.10.1/).
+The Android target libraries are still built from source.
 It also builds SDL, libuv and Zstandard from source; host tools are not
 cross-compiled. The Meson recipe requires a development machine with native
 C/C++ build tools and gperf for code generators, even though its libraries use
