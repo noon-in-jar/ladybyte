@@ -5,8 +5,8 @@
 #include <ladybyte/ui/range.h>
 
 namespace ladybyte::ui {
-  /// Determinate read-only horizontal progress indicator.
-  class ProgressBar final : public RangeControl {
+  /// Passive progress indicator; unknown progress is explicitly opt-in.
+  class LB_UI_API ProgressBar final : public RangeControl {
     public:
       ProgressBar()
         : RangeControl(Type::ProgressBar) {
@@ -16,14 +16,16 @@ namespace ladybyte::ui {
         return false;
       }
 
-      void paint(graphics::Canvas& c) const override {
-        paintTrack(c, false);
-      }
+      bool indeterminate() const { return indeterminate_; }
+      void setIndeterminate(bool);
+      void paint(graphics::Canvas&) const override;
 
     protected:
       Size measureContent(Size, text::TextLayoutEngine&) override {
         return {140, 10};
       }
+    private:
+      bool indeterminate_{};
   };
 }  // namespace ladybyte::ui
 #endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

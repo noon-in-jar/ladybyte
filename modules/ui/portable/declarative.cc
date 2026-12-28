@@ -289,14 +289,17 @@ namespace ladybyte::ui::declarative {
               lastChecked.reset();
             }
           }
-          if(auto* check=dynamic_cast<ui::CheckBox*>(widget.get())) {
+          auto projectIndeterminate=[&](auto* control) {
+            if(!control)return;
             if(d.readIndeterminate) {
               const auto value=d.readIndeterminate();
               if(!lastIndeterminate||*lastIndeterminate!=value) {
-                check->setIndeterminate(value);lastIndeterminate=value;
+                control->setIndeterminate(value);lastIndeterminate=value;
               }
-            } else if(lastIndeterminate) {check->setIndeterminate(false);lastIndeterminate.reset();}
-          }
+            } else if(lastIndeterminate) {control->setIndeterminate(false);lastIndeterminate.reset();}
+          };
+          projectIndeterminate(dynamic_cast<ui::CheckBox*>(widget.get()));
+          projectIndeterminate(dynamic_cast<ui::ProgressBar*>(widget.get()));
           if (choice) {
             if (d.readSelection) {
               const auto index = d.readSelection();

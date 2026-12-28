@@ -611,6 +611,17 @@ namespace ladybyte::ui {
     apply(handle_, "value", {}, type_ == Type::ProgressBar ? value() - range().minimum : value());
   }
 
+  void ProgressBar::configureLayout() {
+    RangeControl::configureLayout();
+    apply(handle_,"indeterminate",{},indeterminate_);
+  }
+
+  void ProgressBar::setIndeterminate(bool value) {
+    if(indeterminate_==value)return;
+    indeterminate_=value;
+    if(handle_)apply(handle_,"indeterminate",{},value);
+  }
+
   void Slider::receiveValue(int event, double candidate) {
     const auto [minimum, maximum, step] = range();
     if (event < 1 || event > 3 || !effectivelyEnabled() || !std::isfinite(candidate)

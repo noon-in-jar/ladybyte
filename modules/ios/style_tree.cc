@@ -215,7 +215,7 @@ namespace ladybyte::ui::ios_detail {
     if(flag=="enabled")current=&node.enabled;
     else if(flag=="visible")current=&node.visible;
     else if(flag=="checked")current=&node.checked;
-    else if(flag=="indeterminate"&&node.type==Type::CheckBox)current=&node.indeterminate;
+    else if(flag=="indeterminate"&&(node.type==Type::CheckBox||node.type==Type::ProgressBar))current=&node.indeterminate;
     else if(flag=="open")current=&node.open;
     else if(flag=="pickerOpen")current=&node.pickerOpen;
     else if(flag=="modal")current=&node.modal;

@@ -1,6 +1,7 @@
 #include <ladybyte/ui/declarative.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <ranges>
 using namespace ladybyte;
 using namespace ladybyte::ui;
 
@@ -238,6 +239,67 @@ TEST_CASE("Progress and divider are passive, styled elements") {
   bar.setValue(50);
   CHECK(context.needsRedraw());
   CHECK_FALSE(context.needsLayout());
+}
+
+TEST_CASE("Unknown progress is explicit, passive and schedules only presented frames") {
+  Context context;
+  auto& root=context.createElement<Panel>();
+  auto& progress=root.createElement<ProgressBar>();
+  auto& meter=root.createElement<Meter>();
+  context.setStyleSheet("ProgressBar:indeterminate {border-radius:19px} "
+    "Panel:has(> ProgressBar:indeterminate) {padding:8px} Meter:indeterminate {border-radius:99px}");
+  context.resize({240,180});
+  const auto now=Context::AnimationClock::time_point{}+std::chrono::seconds(1);
+  context.advanceAnimations(now);
+  paint(context);
+  CHECK(progress.value()==0);CHECK_FALSE(progress.indeterminate());
+  CHECK(context.animationDeadline()==Context::AnimationClock::time_point::max());
+  int events=0;
+  auto connection=progress.events.subscribe<ValueChanged>([&](const auto&){++events;});
+  progress.setIndeterminate(true);
+  CHECK(progress.state().indeterminate);CHECK(progress.style().radius==19);
+  CHECK(root.style().padding.left==8);
+  CHECK(meter.style().radius!=99);
+  progress.setValue(60);progress.setRange(10,110);
+  CHECK(progress.value()==60);CHECK(progress.indeterminate());CHECK(events==0);
+  auto segment=[&] {
+    graphics::DisplayList list;graphics::Canvas canvas(list);
+    context.paint(canvas);
+    list.clear();progress.paint(canvas);
+    const auto foreground=progress.style().foreground;
+    // The final foreground rectangle is the moving segment.
+    for(const auto& command:list.commands() | std::views::reverse)
+      if(auto* rect=std::get_if<graphics::DrawRect>(&command);
+         rect&&rect->paint.color==foreground)
+        return rect->rect;
+    FAIL("No activity segment drawn");
+    return Rect{};
+  };
+  const auto before=segment();
+  CHECK(context.animationDeadline()>now);
+  CHECK(context.animationDeadline()!=Context::AnimationClock::time_point::max());
+  context.advanceAnimations(context.animationDeadline());CHECK(context.needsRedraw());
+  const auto after=segment();
+  CHECK(before.x!=after.x);CHECK(before.width==after.width);
+  progress.setVisible(false);paint(context);
+  CHECK(context.animationDeadline()==Context::AnimationClock::time_point::max());
+  progress.setVisible(true);paint(context);
+  CHECK(context.animationDeadline()!=Context::AnimationClock::time_point::max());
+  progress.setIndeterminate(false);paint(context);
+  CHECK(progress.value()==60);CHECK_FALSE(progress.state().indeterminate);
+  CHECK(root.style().padding.left!=8);
+  CHECK(context.animationDeadline()==Context::AnimationClock::time_point::max());
+  progress.setIndeterminate(true);paint(context);
+  root.remove(progress);paint(context);
+  CHECK(context.animationDeadline()==Context::AnimationClock::time_point::max());
+  namespace d=ui::declarative;
+  Context reactive;
+  d::State<bool> unknown{true};d::State<double> value{40};d::ElementRef<ProgressBar> ref;
+  d::setContent(reactive,d::Panel(d::ProgressBar().bindIndeterminate(unknown).bindValue(value).ref(ref)));
+  CHECK(ref.get()->indeterminate());value.set(55);reactive.update();
+  CHECK(ref.get()->value()==55);CHECK(ref.get()->indeterminate());
+  unknown.set(false);reactive.update();CHECK_FALSE(ref.get()->indeterminate());
+  CHECK(ref.get()->value()==55);
 }
 
 TEST_CASE("Declarative controls apply constraints first and detach reactive subscriptions") {

@@ -138,7 +138,7 @@ namespace ladybyte::ui::portable_detail {
       view.rich.reset();
       view.strings[name] = data;
     } else if(op=="indeterminate") {
-      CHECK(view.type==Type::CheckBox);CHECK(number==0||number==1);view.numbers[name]=number;
+      CHECK((view.type==Type::CheckBox||view.type==Type::ProgressBar));CHECK(number==0||number==1);view.numbers[name]=number;
     } else if (op == "checked") {
       CHECK(view.type == Type::CheckBox || view.type == Type::RadioButton || view.type == Type::Switch);
       CHECK(number == 0 || number == 1);
@@ -1063,6 +1063,16 @@ namespace {
     CHECK(views.at(pid).numbers.at("max") == 100);
     progress.setValue(-10);
     CHECK(views.at(pid).numbers.at("value") == 0);
+    CHECK(!progress.indeterminate()&&views.at(pid).numbers.at("indeterminate")==0);
+    progress.setIndeterminate(true);progress.setValue(30);
+    CHECK(progress.indeterminate()&&views.at(pid).numbers.at("indeterminate")==1);
+    CHECK(views.at(pid).numbers.at("value")==40);
+    progress.setRange(-20,80);
+    CHECK(views.at(pid).numbers.at("value")==50&&views.at(pid).numbers.at("indeterminate")==1);
+    progress.setRange(-10,90);progress.setIndeterminate(false);
+    CHECK(progress.value()==30&&views.at(pid).numbers.at("indeterminate")==0);
+    progress.setValue(-10);
+    CHECK(views.at(pid).numbers.at("value")==0);
     CHECK(views.at(sepId).numbers.at("separatorAxis") == int(Orientation::Vertical));
     sep.setOrientation(Orientation::Horizontal);
     CHECK(views.at(sepId).numbers.at("separatorAxis") == int(Orientation::Horizontal));
@@ -1785,6 +1795,23 @@ namespace {
     style.attributeFlag(2,"checked",true);CHECK(style.resolve(2).resolvedPadding().left==29);
     CHECK(style.resolve(3).resolvedPadding().left!=99);
     style.attributeFlag(2,"indeterminate",false);CHECK(style.resolve(2).resolvedPadding().left!=19);
+    CHECK(style.resolve(1).frame.corners[0]!=23);
+  }
+
+  void cssUnknownProgress() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return "ProgressBar:indeterminate {padding:19px;} "
+        "Panel:has(> ProgressBar:indeterminate) {border-radius:23px;} Meter:indeterminate {padding:99px;}";
+    },{},{"app://unknown.css"});
+    style.add(1,Type::Panel);style.add(2,Type::ProgressBar);style.add(3,Type::Meter);
+    style.place(2,1);style.place(3,1);
+    CHECK(style.resolve(2).resolvedPadding().left!=19);
+    CHECK(style.attributeFlag(2,"indeterminate",true));
+    CHECK(style.resolve(2).resolvedPadding().left==19);
+    CHECK(style.resolve(1).frame.corners[0]==23);
+    CHECK(style.resolve(3).resolvedPadding().left!=99);
+    style.attributeFlag(2,"indeterminate",false);
+    CHECK(style.resolve(2).resolvedPadding().left!=19);
     CHECK(style.resolve(1).frame.corners[0]!=23);
   }
 
@@ -3000,6 +3027,7 @@ int main() try {
   cssHyperlinkSelectors();
   cssAuthoredInlinePointer();
   cssMixedCheckbox();
+  cssUnknownProgress();
   cssFormChoiceSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();

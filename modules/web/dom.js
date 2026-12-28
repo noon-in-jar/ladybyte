@@ -1078,6 +1078,8 @@ function bridge(root, status, bundle) {
       if(kind===11)node.setAttribute("data-lb-indeterminate","");
     }
     if (kind === 5) { node.type = "range"; node.dataset.lbRangeState="in-range"; }
+    // HTML treats a missing value as unknown, not as zero.
+    if (kind === 6) { node.lbProgressValue=0; node.setAttribute("value","0"); }
     if (kind === 8) node.type = "text";
     if (kind === 78) {
       node.type="file";
@@ -1476,7 +1478,7 @@ function bridge(root, status, bundle) {
   const checkedControls=["CheckBox","RadioButton","Switch"];
   function projectControlState(name) {
     if(name==="default"||name==="indeterminate") {
-      const types=name==="default"?["Button"]:["RadioButton","CheckBox"];
+      const types=name==="default"?["Button"]:["RadioButton","CheckBox","ProgressBar"];
       const guard=types.map(type=>'[data-lb="'+type+'" i]').join(", ");
       return ':is(:where('+guard+')[data-lb-'+name+'], :where(:not([data-lb], [data-lb-inline])):'+name+')';
     }
@@ -2067,7 +2069,13 @@ function bridge(root, status, bundle) {
         break;
       }
       case "indeterminate":
-        if(el.dataset.lb!=="CheckBox")throw Error("Expected CheckBox");
+        if(el.dataset.lb==="ProgressBar") {
+          el.toggleAttribute("data-lb-indeterminate",!!n);
+          if(n)el.removeAttribute("value");
+          else el.setAttribute("value",String(el.lbProgressValue));
+          break;
+        }
+        if(el.dataset.lb!=="CheckBox")throw Error("Expected CheckBox or ProgressBar");
         el.toggleAttribute("data-lb-indeterminate",!!n);
         el.setAttribute("aria-checked",n?"mixed":el.hasAttribute("data-lb-a-checked")?"true":"false");
         break;
@@ -2163,10 +2171,11 @@ function bridge(root, status, bundle) {
             spin.input.setAttribute("aria-valuenow", n);
             restoreSpin(spin);
           }
-        } else if (String(el[op]) !== String(n)
-          || (op === "value" && el.tagName === "PROGRESS" && !el.hasAttribute("value"))) {
-          // A missing progress value reflects as 0 but means indeterminate.
-          // Always install the attribute for determinate progress, even at zero.
+        } else if (el.dataset.lb==="ProgressBar" && op==="value") {
+          el.lbProgressValue=n;
+          // Keep the stored fraction independent of explicit unknown mode.
+          if(!el.hasAttribute("data-lb-indeterminate"))el.setAttribute("value",String(n));
+        } else if (String(el[op]) !== String(n)) {
           el[op] = n;
         }
         break;

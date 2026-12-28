@@ -71,6 +71,26 @@ using namespace ladybyte::ui;
 
 @end
 
+// Native progress animation follows the actual view presentation.
+@interface LBMacProgress : NSProgressIndicator
+- (void)refreshAnimation;
+@end
+@implementation LBMacProgress {
+  BOOL _running;
+}
+- (void)refreshAnimation {
+  const BOOL running=self.indeterminate && self.window && ![self isHiddenOrHasHiddenAncestor];
+  if(running==_running)return;
+  _running=running;
+  if(running)[self startAnimation:nil];else [self stopAnimation:nil];
+}
+- (void)viewDidMoveToWindow {
+  [super viewDidMoveToWindow];[self refreshAnimation];
+}
+- (void)viewDidHide { [super viewDidHide];[self refreshAnimation]; }
+- (void)viewDidUnhide { [super viewDidUnhide];[self refreshAnimation]; }
+@end
+
 // NSImageView handles natural/contain/stretch. Cover crops the image using
 // its original proportions instead of stretching it to the window aspect.
 @interface LBMacImage : NSImageView
@@ -1224,7 +1244,16 @@ namespace ladybyte::ui::portable_detail {
           gauge.minValue = v.range.minimum;
           gauge.maxValue = v.range.maximum;
           gauge.doubleValue = v.value;
-        } else ((NSProgressIndicator*)v.content).doubleValue = fraction;
+        } else {
+          auto* progress=(LBMacProgress*)v.content;
+          // Stop the existing animation before changing the native mode.
+          if(progress.indeterminate!=v.indeterminate) {
+            if(!v.indeterminate)[progress stopAnimation:nil];
+            progress.indeterminate=v.indeterminate;
+          }
+          if(!v.indeterminate)progress.doubleValue=fraction;
+          [progress refreshAnimation];
+        }
       }
     }
 
@@ -1399,7 +1428,7 @@ namespace ladybyte::ui::portable_detail {
       meter.criticalValue = 1;
       v->content = meter;
     } else if (type == Type::ProgressBar) {
-      NSProgressIndicator* progress = [[NSProgressIndicator alloc] init];
+      NSProgressIndicator* progress = [[LBMacProgress alloc] init];
       progress.style = NSProgressIndicatorStyleBar;
       progress.indeterminate = NO;
       progress.minValue = 0;
@@ -1799,6 +1828,11 @@ namespace ladybyte::ui::portable_detail {
       const bool changed=styles->attributeFlag(id,"indeterminate",v.indeterminate);
       refreshStyles(changed&&styles->requiresControlStateRefresh()?0:id);
       projectToggle(v);
+    } else if(op=="indeterminate"&&v.type==Type::ProgressBar) {
+      v.indeterminate=number!=0;
+      const bool changed=styles->attributeFlag(id,"indeterminate",v.indeterminate);
+      projectRange(v);
+      if(changed&&styles->requiresControlStateRefresh())refreshStyles();
     } else if (op == "columnSpan") {
       detail::validateTableSpan(static_cast<int>(number));
       v.columnSpan=static_cast<int>(number);

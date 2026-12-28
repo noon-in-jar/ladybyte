@@ -1,5 +1,7 @@
 #include <ladybyte/ui/detail/numeric_range.h>
 #include <ladybyte/ui/panel.h>
+#include <ladybyte/ui/context.h>
+#include <ladybyte/ui/progress_bar.h>
 #include <ladybyte/ui/radio_button.h>
 #include <ladybyte/ui/separator.h>
 #include <ladybyte/ui/slider.h>
@@ -191,6 +193,35 @@ namespace ladybyte::ui {
         radius,
         {s.foreground});
     }
+  }
+
+  void ProgressBar::setIndeterminate(bool value) {
+    if(indeterminate_==value)return;
+    indeterminate_=value;
+    invalidateAttributeChange();
+  }
+
+  void ProgressBar::paint(graphics::Canvas& canvas) const {
+    if(!indeterminate_) { paintTrack(canvas,false);return; }
+    paintFrame(canvas);
+    const auto r=content();
+    if(r.empty())return;
+    const auto s=style();
+    const float h=std::min(s.widgetTheme?4.f:10.f,r.height);
+    const float y=r.y+(r.height-h)/2;
+    canvas.drawRoundedRect({r.x,y,r.width,h},h/2,{s.border});
+    // A travelling segment denotes activity, not a completion fraction.
+    // Use the existing host clock; detached/hidden bars do not renew frames.
+    float phase=0;
+    if(context_) {
+      const auto now=context_->frameTime_;
+      const auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
+      phase=float(ms%1600)/800.f;
+      if(phase>1)phase=2-phase;
+      context_->progressFrame_=std::min(context_->progressFrame_,now+std::chrono::milliseconds(32));
+    }
+    const float segment=r.width/3;
+    canvas.drawRoundedRect({r.x+(r.width-segment)*phase,y,segment,h},h/2,{s.foreground});
   }
 
   bool Slider::onEvent(const Input& e) {

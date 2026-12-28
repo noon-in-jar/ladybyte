@@ -316,6 +316,12 @@ namespace ladybyte::ui {
   class ProgressBar final : public RangeControl {
     public:
       ProgressBar() : RangeControl(Type::ProgressBar) {}
+      bool indeterminate() const { return indeterminate_; }
+      void setIndeterminate(bool);
+    protected:
+      void configureLayout() override;
+    private:
+      bool indeterminate_{};
   };
 
   /// Civil date picker backed by the platform calendar.

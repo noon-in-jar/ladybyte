@@ -52,6 +52,50 @@ namespace {
 - (void)cancel:(UIKeyCommand*)sender { if (self.command) self.command(0, 0); }
 @end
 
+// UIKit has separate native controls for known and unknown progress.
+// Keep a single accessible wrapper and use the native activity indicator
+// only when the application explicitly requests unknown progress.
+@interface LBUIKitProgressHost : UIView
+@property(nonatomic, readonly) UIProgressView* progress;
+@property(nonatomic, readonly) UIActivityIndicatorView* activity;
+@property(nonatomic) BOOL unknown;
+@property(nonatomic) BOOL presented;
+- (void)refreshAnimation;
+@end
+@implementation LBUIKitProgressHost
+- (instancetype)init {
+  if(!(self=[super initWithFrame:CGRectZero]))return nil;
+  _progress=[[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+  _activity=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+  _activity.hidesWhenStopped=NO;
+  _progress.isAccessibilityElement=NO;_activity.isAccessibilityElement=NO;
+  _progress.translatesAutoresizingMaskIntoConstraints=NO;_activity.translatesAutoresizingMaskIntoConstraints=NO;
+  [self addSubview:_progress];[self addSubview:_activity];
+  [NSLayoutConstraint activateConstraints:@[
+    [_progress.leadingAnchor constraintEqualToAnchor:self.leadingAnchor],
+    [_progress.trailingAnchor constraintEqualToAnchor:self.trailingAnchor],
+    [_progress.centerYAnchor constraintEqualToAnchor:self.centerYAnchor],
+    [_activity.centerXAnchor constraintEqualToAnchor:self.centerXAnchor],
+    [_activity.centerYAnchor constraintEqualToAnchor:self.centerYAnchor]]];
+  self.isAccessibilityElement=YES;self.userInteractionEnabled=NO;self.clipsToBounds=YES;
+  [self refreshAnimation];
+  return self;
+}
+- (CGSize)intrinsicContentSize {
+  CGSize p=_progress.intrinsicContentSize;
+  return CGSizeMake(MAX(100,p.width),MAX(p.height,_activity.intrinsicContentSize.height));
+}
+- (void)setUnknown:(BOOL)unknown { _unknown=unknown;[self refreshAnimation]; }
+- (void)setPresented:(BOOL)presented { _presented=presented;[self refreshAnimation]; }
+- (void)didMoveToWindow { [super didMoveToWindow];[self refreshAnimation]; }
+- (void)refreshAnimation {
+  _progress.hidden=_unknown;_activity.hidden=!_unknown;
+  const BOOL running=_unknown&&_presented&&self.window;
+  if(running&&!_activity.isAnimating)[_activity startAnimating];
+  else if(!running&&_activity.isAnimating)[_activity stopAnimating];
+}
+@end
+
 @interface LBUIKitNumber ()
 - (void)updateRangeState;
 @end
@@ -64,6 +108,8 @@ namespace {
   UIView* _view;
   UISlider* _slider;
   UIProgressView* _progress;
+  LBUIKitProgressHost* _progressHost;
+  BOOL _indeterminate;
   LBSpinField* _field;
   UIButton* _minus;
   UIButton* _plus;
@@ -104,9 +150,15 @@ namespace {
     _view = _slider;
   } else if (type == Type::ProgressBar || type == Type::Meter) {
     _meter = type == Type::Meter;
-    _progress = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
-    _progress.userInteractionEnabled = NO;
-    _view = _progress;
+    if(!_meter) {
+      _progressHost=[[LBUIKitProgressHost alloc] init];
+      _progress=_progressHost.progress;
+      _view=_progressHost;
+    } else {
+      _progress = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
+      _progress.userInteractionEnabled = NO;
+      _view = _progress;
+    }
   } else if (type == Type::SpinBox) {
     _field = [[LBSpinField alloc] init];
     _field.delegate = self;
@@ -178,8 +230,14 @@ namespace {
     _slider.accessibilityValue = display(_value);
   }
   if (_progress) {
-    // UIProgressView is always determinate, including at the minimum/zero.
-    [_progress setProgress:static_cast<float>(ios_detail::fraction(_range, _value)) animated:NO];
+    // The value remains determinate in the model even while hidden.
+    const float fraction=static_cast<float>(ios_detail::fraction(_range,_value));
+    [_progress setProgress:fraction animated:NO];
+    if(_progressHost) {
+      _progressHost.unknown=_indeterminate;
+      _progressHost.accessibilityValue=_indeterminate?NSLocalizedString(@"In progress",nil):
+        [NSNumberFormatter localizedStringFromNumber:@(fraction) numberStyle:NSNumberFormatterPercentStyle];
+    }
     if (_meter) {
       _progress.accessibilityValue = display(_value);
       _progress.isAccessibilityElement = YES;
@@ -263,7 +321,8 @@ namespace {
     const bool changed = _value != number;
     _value = number;
     if (_field && changed) [self restoreSpin];
-  } else if (op == "spinRestore" && _field) [self restoreSpin];
+  } else if(op=="indeterminate"&&_progressHost) _indeterminate=number!=0;
+  else if (op == "spinRestore" && _field) [self restoreSpin];
   else throw std::logic_error("Unsupported UIKit numeric operation");
   [self project];
   [self updateRangeState];
@@ -285,7 +344,10 @@ namespace {
   }
 }
 
+- (void)setPresented:(BOOL)presented { _progressHost.presented=presented; }
+
 - (void)disconnect {
+  _progressHost.presented=NO;
   _action = nil;
   _rangeStateAction = nil;
   _field.command = nil;

@@ -237,7 +237,7 @@ CHECKED_CONTROLS = ("CheckBox", "RadioButton", "Switch")
 
 def project_control_state(name):
     if name in ("default", "indeterminate"):
-        kinds = ("Button",) if name == "default" else ("RadioButton", "CheckBox")
+        kinds = ("Button",) if name == "default" else ("RadioButton", "CheckBox", "ProgressBar")
         guard = ", ".join(f'[data-lb="{kind}" i]' for kind in kinds)
         return f':is(:where({guard})[data-lb-{name}], {NON_WIDGET}:{name})'
 

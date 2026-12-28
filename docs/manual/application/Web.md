@@ -127,7 +127,7 @@ keep the returned module separate. Global CSS shares the document.
 | ComboBox, Select | Native HTML single-choice pickers; shared items, selected index and committed SelectionChanged |
 | TextInput, TextArea | Native browser input/textarea, committed UTF-8 string value, placeholder, bind:value, onChange and onSubmit |
 | Slider | Range input with `range={ladybyte::ui::Range{0,100,1}}`, value, bind:value and onChange |
-| ProgressBar | Determinate progress normalized to the supplied range; explicit zero is empty |
+| ProgressBar | Progress normalized to the supplied range; explicit zero is empty; unknown mode is opt-in |
 | SpinBox | Shared numeric range and committed decimal input, minus/plus buttons, ValueChanged |
 | Separator | Passive horizontal or vertical rule with accessible separator role |
 | Image | Shared public resource URI, alternative text and ImageFit; native also accepts a decoded resource |
@@ -143,7 +143,7 @@ clamping, and one-way numeric `bind:value` (write state explicitly in
 `onChange` if desired). Both native and Web publish typed user changes
 on mutation. Web uses an HTML range input for Slider and a normalized
 HTML progress element for ProgressBar (value minus minimum), with the
-value attribute set even at zero. SpinBox uses an HTML text field with
+value attribute set even at zero; it is absent only during explicitly requested indeterminate mode. SpinBox uses an HTML text field with
 spinbutton semantics and button steppers; Separator uses a passive rule. The Web
 range input snaps its visual/user value to HTML step constraints; native
 pointer motion can be continuous and native keyboard steps use the same

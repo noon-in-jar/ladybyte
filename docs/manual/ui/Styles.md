@@ -530,13 +530,13 @@ mixed and toggles the underlying checkedness. Following
 `:indeterminate` takes precedence over `:checked` on a mixed checkbox,
 including when its underlying checkedness is true. The authored
 `[checked]` flag still reflects that stored boolean. Switch remains
-binary; initial-value snapshots for other controls and an indeterminate
-ProgressBar are separate work. Determinate zero remains zero.
+binary. ProgressBar matches `:indeterminate` only with explicit unknown mode; determinate zero remains zero. Initial-value snapshots for other controls are separate work.
 
 ```css
 Button:default { border-radius: 17px; }
 RadioButton:indeterminate { border-radius: 19px; }
 CheckBox:indeterminate { border-radius: 21px; }
+ProgressBar:indeterminate { border-radius: 19px; }
 Panel:has(> RadioButton:indeterminate) { padding: 8px; }
 ```
 

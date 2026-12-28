@@ -123,7 +123,7 @@ try {
   make(201,51);make(202,0,201,0);make(203,3,202,0);make(204,3,201,1);
   adapter.apply(203,"buttonRole","",1);adapter.apply(204,"buttonRole","",1);
   adapter.apply(201,"boundary","",1);
-  adapter.apply(201,"scopeInline","Button:default {padding:17px} RadioButton:indeterminate {padding:19px} CheckBox:indeterminate {padding:21px} CheckBox[checked]:indeterminate {padding:29px} CheckBox:checked:indeterminate {padding:99px}",0);
+  adapter.apply(201,"scopeInline","Button:default {padding:17px} RadioButton:indeterminate {padding:19px} CheckBox:indeterminate {padding:21px} CheckBox[checked]:indeterminate {padding:29px} CheckBox:checked:indeterminate {padding:99px} ProgressBar:indeterminate {padding:25px} Meter:indeterminate {padding:99px}",0);
   adapter.apply(201,"finishScope","",0);
   const choiceForm=[...root.querySelectorAll("form")].find(f=>f.querySelector("[data-lb-default]")&&f!==form);
   let [first,second]=choiceForm.querySelectorAll("button");
@@ -148,6 +148,17 @@ try {
   expect(getComputedStyle(r1).paddingLeft!=="19px"&&getComputedStyle(r2).paddingLeft!=="19px"&&getComputedStyle(r3).paddingLeft==="19px","radio group isolation");
   adapter.apply(206,"radioGroup","two",0);
   expect(getComputedStyle(r2).paddingLeft==="19px"&&getComputedStyle(r3).paddingLeft!=="19px","regroup checked radio");
+  make(210,6,205,4);
+  const progress=choiceForm.querySelector("progress");
+  expect(progress.hasAttribute("value")&&progress.position===0,"fresh progress determinate zero");
+  adapter.apply(210,"max","",100);adapter.apply(210,"indeterminate","",1);
+  expect(!progress.hasAttribute("value")&&progress.position===-1&&getComputedStyle(progress).paddingLeft==="25px","explicit unknown and CSS");
+  adapter.apply(210,"value","",30);adapter.apply(210,"max","",60);
+  expect(!progress.hasAttribute("value")&&progress.position===-1,"unknown survives range/value update");
+  adapter.apply(210,"indeterminate","",0);
+  expect(progress.position===0.5&&getComputedStyle(progress).paddingLeft!=="25px","restore retained value");
+  adapter.apply(210,"indeterminate","",1);adapter.apply(210,"value","",0);adapter.apply(210,"indeterminate","",0);
+  expect(progress.hasAttribute("value")&&progress.position===0,"restore explicit minimum");
   document.getElementById("result").textContent="FORM_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

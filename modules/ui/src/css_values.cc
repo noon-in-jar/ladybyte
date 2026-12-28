@@ -1302,7 +1302,7 @@ namespace ladybyte::ui {
         if(pseudo=="active"&&!state.cssActive)return false;
         if(pseudo=="any-link"||pseudo=="link"||pseudo=="visited")return false;
         if(pseudo=="default"&&(kind!=Type::Button||!state.defaultControl))return false;
-        if(pseudo=="indeterminate"&&((kind!=Type::RadioButton&&kind!=Type::CheckBox)||!state.indeterminate))return false;
+        if(pseudo=="indeterminate"&&((kind!=Type::RadioButton&&kind!=Type::CheckBox&&kind!=Type::ProgressBar)||!state.indeterminate))return false;
         if(pseudo=="enabled"&&(!hasEnabledState(kind)||state.disabled))return false;
         if(pseudo=="disabled"&&(!hasEnabledState(kind)||!state.disabled))return false;
         if(pseudo=="checked"&&(!hasCheckedState(kind)||!state.checked||(kind==Type::CheckBox&&state.indeterminate)))return false;

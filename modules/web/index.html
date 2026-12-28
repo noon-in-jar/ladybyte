@@ -179,6 +179,8 @@ body { margin:0 }
     :where([data-lb=ProgressBar])::-webkit-progress-bar { background-color:var(--lb-theme-outline-variant); border-radius:2px; }
     :where([data-lb=ProgressBar])::-webkit-progress-value { background-color:currentColor; border-radius:2px; }
     :where([data-lb=ProgressBar])::-moz-progress-bar { background-color:currentColor; border-radius:2px; }
+    /* Leave unknown progress animation to the browser's real progress control. */
+    :where([data-lb=ProgressBar]:indeterminate) { appearance:auto; accent-color:currentColor; }
     :where([data-lb=SpinBox]) > :where(button) { border-radius:var(--lb-theme-radius-small); }
     :where([data-lb=SpinBox]) > :where(button:hover:not(:disabled)) {
       background:color-mix(in srgb,var(--lb-theme-surface),var(--lb-theme-on-surface) var(--lb-theme-hover-opacity));

@@ -122,6 +122,12 @@ try {
     assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Ranges");
     await evaluate("document.querySelector('#lab-full').click()");
     assert.equal(await evaluate("document.querySelector('#lab-progress').value"), 100);
+    await evaluate("document.querySelector('#lab-unknown').click()");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-progress');return e.position===-1&&!e.hasAttribute('value')&&getComputedStyle(e).borderTopLeftRadius==='19px'})()"),true);
+    await evaluate("document.querySelector('#lab-zero').click()");
+    assert.equal(await evaluate("document.querySelector('#lab-progress').position"),-1);
+    await evaluate("document.querySelector('#lab-unknown').click()");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-progress');return e.position===0&&e.hasAttribute('value')})()"),true);
     await evaluate("document.querySelector('#lab-home').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {

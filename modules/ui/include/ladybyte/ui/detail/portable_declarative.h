@@ -382,10 +382,10 @@ namespace ladybyte::ui {
           return std::move(*this);
         }
 
-        Builder&& indeterminate(bool value) && requires(K == Type::CheckBox) {
+        Builder&& indeterminate(bool value) && requires(K == Type::CheckBox || K == Type::ProgressBar) {
           readIndeterminate=[value]{return value;};return std::move(*this);
         }
-        Builder&& bindIndeterminate(State<bool> value) && requires(K == Type::CheckBox) {
+        Builder&& bindIndeterminate(State<bool> value) && requires(K == Type::CheckBox || K == Type::ProgressBar) {
           readIndeterminate=[value]{return value.get();};return std::move(*this);
         }
 

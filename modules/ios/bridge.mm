@@ -307,7 +307,10 @@ namespace ladybyte::ui::portable_detail {
         if ((v->type == Type::Label || isTextBlock(v->type)))
           [(LBLinkLabel*)v->content setLinksEnabled:active && visible(*v)];
         if (v->editor) [v->editor setEnabled:active && visible(*v)];
-        if (v->numeric) [v->numeric setEnabled:active && visible(*v)];
+        if (v->numeric) {
+          [v->numeric setEnabled:active && visible(*v)];
+          [v->numeric setPresented:visible(*v)];
+        }
         if (v->dropdown) [v->dropdown setEnabled:active && visible(*v)];
         if (styles) refreshStyle(id, *v);
       }
@@ -1463,6 +1466,11 @@ namespace ladybyte::ui::portable_detail {
       if(changed&&styles->requiresControlStateRefresh())refreshStyles();
       else refreshStyle(id,v);
       updateToggle(v);
+    } else if(op=="indeterminate"&&v.type==Type::ProgressBar) {
+      v.indeterminate=number!=0;
+      [v.numeric apply:op number:number];
+      const bool changed=styles->attributeFlag(id,"indeterminate",v.indeterminate);
+      if(changed&&styles->requiresControlStateRefresh())refreshStyles();
     } else if (op == "columnSpan") {
       detail::validateTableSpan(static_cast<int>(number));
       v.columnSpan=static_cast<int>(number);

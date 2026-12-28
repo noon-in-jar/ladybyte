@@ -36,6 +36,7 @@ namespace ladybyte::ui {
       friend class Panel;
       friend class FocusManager;
       friend class FocusScope;
+      friend class ProgressBar;
 
     public:
       Context() = default;
@@ -248,6 +249,8 @@ namespace ladybyte::ui {
       ImageLookup imageLoader_;
       StyleIdentity identity_;
       AnimationClock::time_point frameTime_{};
+      // Renewed only when an animated progress bar is actually presented.
+      AnimationClock::time_point progressFrame_ = AnimationClock::time_point::max();
       std::vector<std::weak_ptr<detail::Transitions>> animations_;
       size_t revision_ = 1;
       std::shared_ptr<detail::Sheet> acquire(const std::string&);

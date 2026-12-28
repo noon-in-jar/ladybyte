@@ -141,7 +141,7 @@ namespace ladybyte::ui {
   }
 
   Context::AnimationClock::time_point Context::animationDeadline() const {
-    auto next = AnimationClock::time_point::max();
+    auto next = progressFrame_;
     for (auto& weak : animations_) {
       if (auto active = weak.lock()) {
         next = std::min(next, active->next);
@@ -152,6 +152,10 @@ namespace ladybyte::ui {
 
   void Context::advanceAnimations(AnimationClock::time_point now) {
     frameTime_ = std::max(frameTime_, now);
+    if(progressFrame_!=AnimationClock::time_point::max()&&progressFrame_<=frameTime_) {
+      progressFrame_=AnimationClock::time_point::max();
+      invalidatePaint();
+    }
     // Consumed requests are renewed only by styles still presented in the next frame.
     std::erase_if(animations_, [&](auto& weak) {
       auto active = weak.lock();

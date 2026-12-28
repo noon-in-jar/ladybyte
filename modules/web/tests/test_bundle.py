@@ -185,7 +185,7 @@ include = ["hidden/**"]
             self.assertIn(':has(', css)
 
     def test_form_choice_selectors(self):
-        result = self.build('Button:default, RadioButton:indeterminate, CheckBox:indeterminate:checked {padding:19px}')
+        result = self.build('Button:default, RadioButton:indeterminate, ProgressBar:indeterminate, CheckBox:indeterminate:checked {padding:19px}')
         for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
             self.assertIn('[data-lb-default]', css)
             self.assertIn('[data-lb-indeterminate]', css)

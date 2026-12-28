@@ -158,7 +158,7 @@ a native NSStepper; its field editor and accessibility actions use the
 same shared numeric model. See [SpinBox](SpinBox.md).
 
 ProgressBar displays the filled fraction, including an empty determinate
-track at its minimum on Web. [Separator](api:ui::Separator)
+track at its minimum on Web. Explicit `setIndeterminate(true)` shows activity and leaves the stored numeric value intact. [Separator](api:ui::Separator)
 draws a one-unit rule. Its default orientation is horizontal. Pass
 `ui::Orientation::Vertical` to separate toolbar children. Both controls
 are passive and take no pointer focus.

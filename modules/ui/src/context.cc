@@ -212,6 +212,7 @@ namespace ladybyte::ui {
       throw std::logic_error("Recursive overlay presentation");
     }
     layout();
+    progressFrame_=AnimationClock::time_point::max();
     PresentationGuard guard(presenting_);
     const auto metrics = viewportMetrics();
     const auto& insets = metrics.safeArea;

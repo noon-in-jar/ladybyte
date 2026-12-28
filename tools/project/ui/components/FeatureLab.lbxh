@@ -22,6 +22,7 @@ namespace @NAMESPACE@ {
     probe::State<bool> show{true}, reverse{false}, checked{false}, power{false}, cssOn{false},
       horizontal{true}, disabled{false}, mixed{true}, mixedChecked{false};
     probe::State<double> progress{0}, quantity{2.5};
+    probe::State<bool> unknownProgress{false};
     probe::State<std::string> email{"learner@example.org"}, query{"Ladybyte"}, appointment{"2026-12-27T14:30"};
     probe::State<u::Color> ink{{129,1,0}};
     probe::State<std::chrono::year_month_day> chosenDay{std::chrono::year{2026}/12/27};
@@ -237,18 +238,20 @@ namespace @NAMESPACE@ {
           SpinBox#lab-spin:focus { padding: 8px; }
           SpinBox#lab-spin:focus-visible { border-radius: 20px; }
           :scope:focus-within { border: 2px solid #17479a; }
+          ProgressBar:indeterminate { border-radius: 19px; }
           Label#lab-progress-value:hover { border-radius: 13px; }
           Label#lab-progress-value:active { border-radius: 21px; }
           :scope:has(> Label#lab-progress-value:hover) { padding: 8px; }
         </Style>
-        <Label>Slider and determinate ProgressBar</Label>
+        <Label>Slider and explicit unknown ProgressBar</Label>
         <Slider id="lab-slider" range={u::Range{0,100,5}} bind:value={progress}
           onChange={[this](const u::ValueChanged& e){progress.set(e.value);}}/>
-        <ProgressBar id="lab-progress" bind:value={progress}/>
+        <ProgressBar id="lab-progress" bind:value={progress} indeterminate={unknownProgress.get()}/>
         <Label id="lab-progress-value" bind:text={progress}/>
         <Toolbar>
           <Button id="lab-zero" onClick={[this]{progress.set(0);}}>Zero</Button>
           <Button id="lab-full" onClick={[this]{progress.set(100);}}>Full</Button>
+          <Button id="lab-unknown" onClick={[this]{unknownProgress.set(!unknownProgress.get());}}>Toggle unknown</Button>
         </Toolbar>
         <Separator/>
         <SpinBox id="lab-spin" range={u::Range{-10,10,.5}} bind:value={quantity}
