@@ -44,9 +44,9 @@ namespace ladybyte::ui::ios_detail {
       void add(int handle, Type);
       void remove(int handle);
       bool place(int handle, int parent, std::optional<size_t> index = {});
-      bool requiresFunctionalRefresh() const { return functionalRulesSeen_; }
+      bool requiresFunctionalRefresh() const { return functionalRulesSeen_||validationRulesSeen_; }
       bool richText(int handle,const core::RichText*);
-      bool requiresSiblingRefresh() const { return siblingRulesSeen_||structuralRulesSeen_; }
+      bool requiresSiblingRefresh() const { return siblingRulesSeen_||structuralRulesSeen_||validationRulesSeen_; }
       bool requiresStructuralRefresh() const { return structuralRulesSeen_; }
       bool authoredText(int handle,bool nonempty);
       bool directionText(int handle,std::string_view text);
@@ -90,6 +90,7 @@ namespace ladybyte::ui::ios_detail {
           std::optional<std::string> language;
           std::optional<Direction> textDirection;
           bool password{},readOnly{},required{},placeholder{},valueEmpty=true;
+          ValidationState validation=ValidationState::Valid;
           int parent{};
           std::vector<int> children;
           std::string id, declarations;
@@ -120,6 +121,6 @@ namespace ladybyte::ui::ios_detail {
       std::string language_;
       std::optional<ThemeTokens> themeTokens_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
-      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{};
+      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{};
   };
 }

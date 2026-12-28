@@ -58,6 +58,7 @@ namespace ladybyte::ui {
         auto normalized = value();
         normalizeSingleLine(normalized);
         if (normalized != value()) setValue(std::move(normalized));
+        else refreshValidation();
         refresh();
       }
 
@@ -80,6 +81,8 @@ namespace ladybyte::ui {
       }
 
       void requiredChanged() override { invalidateLayout(); }
+      void validityChanged() const override { const_cast<TextInput*>(this)->invalidateLayout(); }
+      std::weak_ptr<void> validationLifetime() const override { return const_cast<TextInput*>(this)->lifetime(); }
       Size measureContent(Size, text::TextLayoutEngine&) override;
       std::size_t graphemeCount() const override { return text::graphemes(value()).size() - 1; }
 
@@ -99,7 +102,7 @@ namespace ladybyte::ui {
       int suggestionRows_{};
       void refresh();
       void blink();
-      void notify(bool changed);
+      void notify(bool changed, bool acceptedEdit = false);
       void insert(std::string value);
       std::size_t displayOffset(std::size_t) const;
       std::size_t logicalOffset(std::size_t) const;

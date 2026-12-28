@@ -72,6 +72,12 @@ Supported kinds: `Text`, `Search`, `Email`, `Url`, `Telephone`,
 `validInputValue(kind, value, required)` performs renderer-independent
 syntax checking; a field's `checkValidity()` also checks its custom
 validator and grapheme limit. A required field must be nonempty.
+The CSS `:valid` and `:invalid` selectors reflect these committed constraints
+while the field is enabled and editable. With a custom validator, call
+`checkValidity()` after silent programmatic assignment (or external predicate
+state changes) to refresh the CSS snapshot; accepted user edits already do so.
+See [Validity selectors](Styles.md#validity-selectors).
+
 Email checks syntax, not deliverability; URL checks absolute URI syntax,
 not a network or safe-navigation check. Telephone accepts unrestricted text.
 

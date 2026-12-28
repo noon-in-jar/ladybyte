@@ -1605,6 +1605,93 @@ namespace {
     CHECK(style.resolve(7).frame.corners[0]!=23);
   }
 
+  void cssValiditySelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "TextInput:valid {padding:7px;} TextInput:invalid {padding:9px;}"
+             "TextInput:invalid + Label {padding:17px;} Panel:has(> TextInput:invalid) {padding:19px;}"
+             "Label:valid, Label:invalid {border-radius:99px;}";
+    },{},{ "app://validity.css"});
+    style.add(1,Type::Panel);style.add(2,Type::TextInput);style.add(3,Type::Label);
+    style.place(2,1,0);style.place(3,1,1);
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.editorState(2,"validationState","",static_cast<int>(ValidationState::Invalid)));
+    CHECK(style.resolve(2).resolvedPadding().left==9);
+    CHECK(style.resolve(3).resolvedPadding().left==17);
+    CHECK(style.resolve(1).resolvedPadding().left==19);
+    CHECK(style.resolve(3).frame.corners[0]!=99);
+    style.attributeFlag(1,"enabled",false);
+    CHECK(style.resolve(2).resolvedPadding().left!=9);
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    style.attributeFlag(1,"enabled",true);
+    style.editorState(2,"readOnly","",1);
+    CHECK(style.resolve(2).resolvedPadding().left!=9);
+    style.editorState(2,"readOnly","",0);
+    CHECK(style.resolve(2).resolvedPadding().left==9);
+    style.editorState(2,"validationState","",static_cast<int>(ValidationState::Unknown));
+    CHECK(style.resolve(2).resolvedPadding().left!=9);
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    ios_detail::StyleTree aggregate([](const std::string&) {
+      return "Form:valid {padding:7px;} Form:invalid {padding:9px;}"
+             "Fieldset:valid {border-radius:11px;} Fieldset:invalid {border-radius:13px;}";
+    },{},{"app://aggregate.css"});
+    aggregate.add(1,Type::Panel);aggregate.add(2,Type::Form);aggregate.add(3,Type::Fieldset);
+    aggregate.add(4,Type::TextInput);aggregate.add(5,Type::TextArea);
+    aggregate.place(2,1);aggregate.place(3,2);aggregate.place(4,3);aggregate.place(5,2);
+    CHECK(aggregate.requiresSiblingRefresh()&&aggregate.requiresFunctionalRefresh());
+    aggregate.editorState(4,"validationState","",static_cast<int>(ValidationState::Invalid));
+    CHECK(aggregate.resolve(2).resolvedPadding().left==9);
+    CHECK(aggregate.resolve(3).frame.corners[0]==13);
+    aggregate.editorState(5,"validationState","",static_cast<int>(ValidationState::Unknown));
+    CHECK(aggregate.resolve(2).resolvedPadding().left==9);
+    aggregate.attributeFlag(3,"enabled",false);
+    CHECK(aggregate.resolve(3).frame.corners[0]==11);
+    CHECK(aggregate.resolve(2).resolvedPadding().left!=9);
+    CHECK(aggregate.resolve(2).resolvedPadding().left!=7);
+    aggregate.attributeFlag(3,"enabled",true);
+    aggregate.place(4,1);
+    CHECK(aggregate.resolve(3).frame.corners[0]==11);
+    aggregate.editorState(5,"validationState","",static_cast<int>(ValidationState::Valid));
+    CHECK(aggregate.resolve(2).resolvedPadding().left==7);
+    aggregate.place(4,3);
+    CHECK(aggregate.resolve(2).resolvedPadding().left==9);
+    aggregate.remove(4);
+    CHECK(aggregate.resolve(2).resolvedPadding().left==7);
+    Context context;
+    auto& root=context.createElement<Panel>();
+    auto& input=root.createElement<TextInput>();input.setId("validity-field");
+    auto projected=[&]{return views.at(named("validity-field")).numbers.at("validationState");};
+    CHECK(projected()==static_cast<int>(ValidationState::Valid));
+    input.setRequired(true);
+    CHECK(projected()==static_cast<int>(ValidationState::Invalid));
+    input.setInputKind(InputKind::Email);
+    input.setValue("learner@example.org");
+    CHECK(projected()==static_cast<int>(ValidationState::Valid));
+    input.setMaxLength(2);
+    CHECK(projected()==static_cast<int>(ValidationState::Invalid));
+    input.setMaxLength(0);
+    int calls=0;bool allowed=false;
+    input.setValidator([&](std::string_view){++calls;return allowed;});
+    CHECK(calls==0);
+    CHECK(projected()==static_cast<int>(ValidationState::Unknown));
+    CHECK(!input.checkValidity());
+    CHECK(calls==1);
+    CHECK(projected()==static_cast<int>(ValidationState::Invalid));
+    allowed=true;
+    auto id=named("validity-field");
+    views.at(id).editorText="next@example.org";
+    portable_detail::handleEvent(id,4,0);
+    CHECK(calls==2);
+    CHECK(projected()==static_cast<int>(ValidationState::Valid));
+    input.setValue("bad");
+    CHECK(projected()==static_cast<int>(ValidationState::Invalid));
+    CHECK(calls==2);
+    input.setValue("other@example.org");
+    CHECK(projected()==static_cast<int>(ValidationState::Unknown));
+    CHECK(input.checkValidity()&&calls==3);
+    CHECK(projected()==static_cast<int>(ValidationState::Valid));
+  }
+
   void cssEditorSelectors() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2526,6 +2613,7 @@ int main() try {
   cssLanguageSelectors();
   cssDirectionSelectors();
   cssEditorSelectors();
+  cssValiditySelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();

@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <string_view>
 
 namespace ladybyte::ui::detail {
@@ -30,21 +32,61 @@ namespace ladybyte::ui::detail {
       bool readOnly() const { return readOnly_; }
       bool hasPlaceholder() const { return !placeholder_.empty(); }
       InputKind inputKind() const { return kind_; }
-      void setRequired(bool required) { if(required_ != required) { required_ = required; requiredChanged(); } }
+      void setRequired(bool required) { if(required_ != required) { required_ = required; refreshValidation(); requiredChanged(); } }
       bool required() const { return required_; }
       /// Current value validation, independent of edit filtering and presentation.
       bool checkValidity() const {
-        return validInputValue(kind_, value(), required_)
-          && (!limitLength_ || graphemeCount() <= limitLength_)
-          && (!validate_ || validate_(value()));
+        if (!builtInValid_) return false;
+        if (!validate_) return true;
+        // Only explicit validation and accepted edits run application code.
+        // A callback that changes the field must not publish a stale result.
+        auto alive = validationLifetime();
+        const auto revision = validationRevision_;
+        const auto result = validate_(value());
+        if (!alive.expired() && validationRevision_ == revision) {
+          const auto before = validationState();
+          customValid_ = result;
+          if (before != validationState()) validityChanged();
+        }
+        return result;
+      }
+      /// Read-only, callback-free snapshot used by CSS on every renderer.
+      ValidationState validationState() const {
+        if (!builtInValid_) return ValidationState::Invalid;
+        if (!validate_) return ValidationState::Valid;
+        if (!customValid_) return ValidationState::Unknown;
+        return *customValid_ ? ValidationState::Valid : ValidationState::Invalid;
       }
       const Datalist& suggestions() const { return suggestions_; }
-      void setMaxLength(std::size_t limit) { limitLength_ = limit; }
-      void setValidator(Validator validate) { validate_ = std::move(validate); }
+      void setMaxLength(std::size_t limit) {
+        if (limitLength_ == limit) return;
+        limitLength_ = limit; refreshValidation();
+      }
+      void setValidator(Validator validate) {
+        // Preserve the established rule that configuring or assigning a
+        // field does not run arbitrary application validation callbacks.
+        const auto before = validationState();
+        validate_ = std::move(validate);
+        customValid_.reset(); ++validationRevision_;
+        if (before != validationState()) validityChanged();
+      }
 
     protected:
       explicit TextControlModel(bool multiline) : multiline_(multiline), enter_(multiline) {}
       virtual void requiredChanged() {}
+      virtual void validityChanged() const = 0;
+      virtual std::weak_ptr<void> validationLifetime() const = 0;
+      std::size_t validationRevision() const { return validationRevision_; }
+      /// Called after a committed value or constraint change. An accepted
+      /// edit already evaluated the custom predicate, so no repeat call.
+      void refreshValidation(bool acceptedEdit = false) {
+        const auto before = validationState();
+        ++validationRevision_;
+        builtInValid_ = validInputValue(kind_, value(), required_)
+          && (!limitLength_ || graphemeCount() <= limitLength_);
+        customValid_ = acceptedEdit && validate_ ? std::optional<bool>{true} : std::nullopt;
+        if (before != validationState()) validityChanged();
+      }
       virtual std::size_t graphemeCount() const = 0;
       void validateKind(InputKind kind) const {
         if (inputKindName(kind).empty() || (multiline_ && kind != InputKind::Text))
@@ -81,6 +123,10 @@ namespace ladybyte::ui::detail {
       Validator validate_;
       std::size_t limitLength_{};
       bool readOnly_{}, password_{};
+    private:
+      bool builtInValid_ = true;
+      mutable std::optional<bool> customValid_;
+      std::size_t validationRevision_{};
   };
 
   /// Shared multiline editor settings, with renderer-specific layout updates.

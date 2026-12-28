@@ -1711,6 +1711,145 @@ TEST_CASE("Editor pseudo-classes follow editable state, requiredness and placeho
   CHECK_FALSE(parseSelector(":read-write").matchesInline(core::InlineTag::Span,"",{}));
 }
 
+TEST_CASE("Editor validity selectors use committed constraints without render callbacks") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& input=root.createElement<ui::TextInput>();
+  auto& neighbor=root.createElement<ui::Label>("Validity");
+  auto& area=root.createElement<ui::TextArea>();
+  root.setStyleScope({ui::declarative::inlineStyleSource(
+    "TextInput:valid {padding:7px;} TextInput:invalid {padding:9px;}"
+    "TextInput:invalid + Label {padding:17px;} Panel:has(> TextInput:invalid) {padding:19px;}"
+    "TextArea:valid {border-radius:11px;} TextArea:invalid {border-radius:13px;}"
+    "Label:valid, Label:invalid {border-radius:99px;}")});
+  CHECK(input.style().padding.left==7);
+  input.setRequired(true);
+  CHECK(input.style().padding.left==9);
+  CHECK(neighbor.style().padding.left==17);
+  CHECK(root.style().padding.left==19);
+  input.setInputKind(ui::InputKind::Email);
+  input.setValue("invalid-email");
+  CHECK(input.style().padding.left==9);
+  input.setValue("learner@example.org");
+  CHECK(input.style().padding.left==7);
+  CHECK(neighbor.style().padding.left!=17);
+  input.setMaxLength(3);
+  CHECK(input.style().padding.left==9);
+  CHECK_FALSE(input.checkValidity());
+  input.setMaxLength(0);
+  CHECK(input.style().padding.left==7);
+  int calls=0;
+  bool allowed=false;
+  input.setValidator([&](std::string_view){++calls;return allowed;});
+  CHECK(calls==0);
+  CHECK(input.style().padding.left!=9);
+  CHECK(input.style().padding.left!=7);
+  context.resize({400,400});context.layout();
+  CHECK(calls==0);
+  CHECK_FALSE(input.checkValidity());
+  CHECK(calls==1);
+  CHECK(context.needsLayout());
+  CHECK(input.style().padding.left==9);
+  CHECK(root.style().padding.left==19);
+  CHECK(calls==1);
+  allowed=true;
+  CHECK(input.checkValidity());
+  CHECK(input.style().padding.left==7);
+  CHECK(calls==2);
+  input.setValue("updated@example.org");
+  CHECK(input.style().padding.left!=7);
+  CHECK(calls==2);
+  input.setValidator({});
+  CHECK(input.style().padding.left==7);
+  input.setReadOnly(true);
+  CHECK(input.style().padding.left!=7);
+  input.setReadOnly(false);
+  root.setEnabled(false);
+  CHECK(input.style().padding.left!=7);
+  CHECK(input.style().padding.left!=9);
+  root.setEnabled(true);
+  CHECK(input.style().padding.left==7);
+  area.setRequired(true);
+  CHECK(area.style().radius==13);
+  area.setValue("é");
+  area.setMaxLength(1);
+  CHECK(area.style().radius==11);
+  area.setValue("é🙂");
+  CHECK(area.style().radius==13);
+  CHECK(neighbor.style().radius!=99);
+  // Accepted edits reuse the existing predicate result. Rejected edits
+  // preserve the committed snapshot; undo requires explicit reevaluation.
+  input.setInputKind(ui::InputKind::Text);
+  input.setValue("A");
+  int filterCalls=0;
+  input.setValidator([&](std::string_view value){++filterCalls;return !value.contains('!');});
+  ui::Input typed(ui::Action::Text);typed.text="B";
+  input.select(1,1);
+  CHECK(input.onEvent(typed));
+  CHECK(input.value()=="AB");
+  CHECK(input.style().padding.left==7);
+  CHECK(filterCalls==1);
+  typed.text="!";
+  CHECK(input.onEvent(typed));
+  CHECK(input.value()=="AB");
+  CHECK(input.style().padding.left==7);
+  CHECK(filterCalls==2);
+  CHECK(input.onEvent(ui::Input(ui::Action::KeyDown,{},'z',false,{.ctrl=true})));
+  CHECK(input.value()=="A");
+  CHECK(input.validationState()==ui::ValidationState::Unknown);
+  CHECK(input.checkValidity());
+  CHECK(filterCalls==3);
+  // A reentrant explicit validation may change the committed value, but
+  // its result must never mark the new value as validated.
+  input.setValidator([&](std::string_view){input.setValue("new@example.org");return true;});
+  CHECK(input.checkValidity());
+  CHECK(input.validationState()==ui::ValidationState::Unknown);
+  CHECK(ui::detail::parseSelector(":has(> TextInput:invalid)").hasControlStatePseudo());
+  CHECK(ui::detail::parseSelector("TextInput:valid").matchingRank(ui::Type::TextInput,"",{},false,
+    {.validation=ui::ValidationState::Valid})==ui::detail::Specificity({0,1,1}));
+}
+
+TEST_CASE("Form and fieldset validity aggregate retained eligible editors") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& form=root.createElement<ui::Form>();
+  auto& fieldset=form.createElement<ui::Fieldset>();
+  auto& input=fieldset.createElement<ui::TextInput>();
+  auto& area=form.createElement<ui::TextArea>();
+  auto& outside=root.createElement<ui::Panel>();
+  root.setStyleScope({ui::declarative::inlineStyleSource(
+    "Form:valid {padding:7px;} Form:invalid {padding:9px;}"
+    "Fieldset:valid {border-radius:11px;} Fieldset:invalid {border-radius:13px;}"
+    "Panel:has(> Form:invalid) {padding:17px;}")});
+  CHECK(form.style().padding.left==7);
+  CHECK(fieldset.style().radius==11);
+  input.setRequired(true);
+  CHECK(form.style().padding.left==9);
+  CHECK(fieldset.style().radius==13);
+  CHECK(root.style().padding.left==17);
+  input.setReadOnly(true);
+  CHECK(form.style().padding.left==7);
+  CHECK(fieldset.style().radius==11);
+  input.setReadOnly(false);
+  fieldset.setEnabled(false);
+  CHECK(form.style().padding.left==7);
+  fieldset.setEnabled(true);
+  CHECK(form.style().padding.left==9);
+  area.setValidator([](std::string_view){return true;});
+  CHECK(form.style().padding.left==9); // Known invalid beats unknown.
+  auto child=fieldset.remove(input);
+  CHECK(fieldset.style().radius==11);
+  CHECK(form.style().padding.left!=7);
+  CHECK(form.style().padding.left!=9);
+  outside.add(std::move(child));
+  CHECK(area.checkValidity());
+  CHECK(form.style().padding.left==7);
+  fieldset.add(outside.remove(input));
+  CHECK(form.style().padding.left==9);
+}
+
 TEST_CASE("Direction selectors follow semantic direction rather than CSS layout") {
   using namespace ladybyte;
   using ui::Direction;

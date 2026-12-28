@@ -1302,6 +1302,9 @@ namespace ladybyte::ui::portable_detail {
       [v.numeric apply:op number:number];
     else if (v.dropdown && (op == "optionsBegin" || op == "option" || op == "optionValue" || op == "optionsGroup" || op == "optionsGroupEnd" || op == "optionsCommit" || op == "selectedIndex"))
       [v.dropdown apply:op data:data number:number];
+    else if (op == "validationState" && v.editor) {
+      if(styles->editorState(id,op,data,number)&&styles->requiresControlStateRefresh())refreshStyles();
+    }
     else if (v.editor && (op == "suggestionsBegin" || op == "suggestion" || op == "suggestionLabel" || op == "suggestionsCommit" || op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"
         || op == "cancelComposition" || op == "placeholder" || op == "readOnly" || op == "password"
         || op == "inputKind" || op == "required"

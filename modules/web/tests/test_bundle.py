@@ -175,6 +175,15 @@ include = ["hidden/**"]
             self.assertIn('[data-lb-a-open]', css)
             self.assertIn(':has(', css)
 
+    def test_validity_selectors(self):
+        result = self.build('TextInput:valid, TextArea:invalid + Label, '
+                            'Panel:has(> TextInput:invalid) {padding:8px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb-validation="valid"]', css)
+            self.assertIn('[data-lb-validation="invalid"]', css)
+            self.assertIn(':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))', css)
+            self.assertIn(':has(', css)
+
     def test_editor_state_selectors(self):
         result = self.build('TextInput:required, TextArea:optional, Panel:has(> TextInput:read-only), '
                             'SpinBox:read-write, TextInput:placeholder-shown + Label {padding:8px} '

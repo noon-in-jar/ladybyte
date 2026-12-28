@@ -323,7 +323,24 @@ namespace ladybyte::ui {
     if(auto* input=dynamic_cast<const TextInput*>(this)) {
       result.readOnly=input->readOnly();
       result.required=input->required();
+      result.validation=input->validationState();
       result.placeholderShown=input->hasPlaceholder()&&input->value().empty()&&input->editor().preedit().empty();
+    }
+    if(type_==Type::Form||type_==Type::Fieldset) {
+      // Aggregate authored controls, including nested component scopes.
+      // No style lookup or custom validation callbacks during this walk.
+      auto collect=[&](auto&& self,const Element& node)->ValidationState {
+        if(!node.ownEnabled())return ValidationState::Valid;
+        if(auto* input=dynamic_cast<const TextInput*>(&node))
+          return input->readOnly()?ValidationState::Valid:input->validationState();
+        auto combined=ValidationState::Valid;
+        if(auto* panel=dynamic_cast<const Panel*>(&node))for(const auto& child:panel->children_) {
+          combined=combineValidity(combined,self(self,*child));
+          if(combined==ValidationState::Invalid)break;
+        }
+        return combined;
+      };
+      result.validation=disabled?ValidationState::Valid:collect(collect,*this);
     }
     if(type_==Type::Details)result.open=disclosureOpen_;
     else if(auto* combo=dynamic_cast<const ComboBox*>(this))

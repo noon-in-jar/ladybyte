@@ -724,9 +724,12 @@ namespace ladybyte::ui {
     if (option.inactive) return;
     auto candidate = option.submittedValue();
     if (isTemporalInput(kind_) && !validInputValue(kind_, candidate)) return;
+    const auto revision=validationRevision();
     if ((limitLength_ && portable_detail::countGraphemes(candidate) > limitLength_) ||
         (validate_ && !validate_(candidate)) || candidate == value_) return;
+    const bool accepted=revision==validationRevision();
     setValue(std::move(candidate));
+    refreshValidation(accepted);
     events.publish(TextChanged{value_});
   }
 
@@ -745,6 +748,7 @@ namespace ladybyte::ui {
     if (handle_) apply(handle_, "textValue", value);
     value_ = std::move(value);
     selection_.reset();
+    refreshValidation();
   }
 
   void TextInput::select(std::size_t anchor, std::size_t caret) {
@@ -790,6 +794,11 @@ namespace ladybyte::ui {
       value_ = std::move(normalized);
       selection_.reset();
     }
+    refreshValidation();
+  }
+
+  void TextInput::validityChanged() const {
+    if (handle_) apply(handle_, "validationState", {}, static_cast<int>(validationState()));
   }
 
   void TextInput::requiredChanged() {
@@ -810,6 +819,7 @@ namespace ladybyte::ui {
     apply(handle_, "inputKind", std::string(inputKindName(kind_)));
     apply(handle_, "password", {}, password_);
     requiredChanged();
+    validityChanged();
     updateTextOptions();
     // textValue is applied only when different, so ordinary style/box updates
     // do not reset selection or composition.
@@ -828,6 +838,7 @@ namespace ladybyte::ui {
       apply(handle_, "restoreTextValue", value_);
       return;
     }
+    const auto revision=validationRevision();
     if (!editable() || (limitLength_ && count > limitLength_) || (validate_ && !validate_(candidate))) {
       apply(handle_, "restoreTextValue", value_);
       return;
@@ -835,8 +846,10 @@ namespace ladybyte::ui {
     // Update the projection's committed snapshot, including normalized
     // input. On Web this is a no-op for an ordinary accepted edit.
     apply(handle_, "syncTextValue", candidate);
-    if (candidate == value_) return;
+    const bool accepted=revision==validationRevision();
+    if (candidate == value_) { refreshValidation(accepted); return; }
     value_ = std::move(candidate);
+    refreshValidation(accepted);
     events.publish(TextChanged{value_});
   }
 

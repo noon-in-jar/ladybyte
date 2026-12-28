@@ -177,6 +177,14 @@ namespace ladybyte::ui {
     return type == Type::Panel || type == Type::Toolbar || isSemanticContainer(type) || isOverlayType(type);
   }
 
+  /// Constraint snapshot. Unknown means a custom validator has not been evaluated.
+  enum class ValidationState { None, Unknown, Valid, Invalid };
+  constexpr ValidationState combineValidity(ValidationState a, ValidationState b) {
+    if(a==ValidationState::Invalid||b==ValidationState::Invalid)return ValidationState::Invalid;
+    if(a==ValidationState::Unknown||b==ValidationState::Unknown)return ValidationState::Unknown;
+    return ValidationState::Valid;
+  }
+
   /// Transient visual state for theme lookup.
   struct State {
       bool hovered{}, pressed{}, focused{}, disabled{}, checked{};
@@ -186,6 +194,7 @@ namespace ladybyte::ui {
       bool readOnly{}, required{}, placeholderShown{};
       /// Retained open, popover and modal presentation state.
       bool open{}, popoverOpen{}, modal{};
+      ValidationState validation{};
   };
 
   enum class ButtonRole { Action, Submit, Reset };

@@ -125,6 +125,11 @@ namespace ladybyte::ui::ios_detail {
   bool StyleTree::editorState(int handle,std::string_view operation,std::string_view data,double number) {
     auto& node=nodes_.at(handle);
     if(node.type!=Type::TextInput&&node.type!=Type::TextArea)return false;
+    if(operation=="validationState") {
+      const auto next=static_cast<ValidationState>(static_cast<int>(number));
+      if(node.validation==next)return false;
+      node.validation=next;return true;
+    }
     bool* current=nullptr;
     bool value=false;
     if(operation=="readOnly"){current=&node.readOnly;value=number!=0;}
@@ -167,7 +172,7 @@ namespace ladybyte::ui::ios_detail {
   }
   State StyleTree::selectorState(const Node& node) const {
     State state{.checked=node.checked,.readOnly=node.readOnly,.required=node.required,
-      .placeholderShown=node.placeholder&&node.valueEmpty};
+      .placeholderShown=node.placeholder&&node.valueEmpty,.validation=node.validation};
     bool visible=true;
     for(auto* current=&node;current;) {
       state.disabled|=!current->enabled;
@@ -176,6 +181,20 @@ namespace ladybyte::ui::ios_detail {
       if(parent&&parent->type==Type::Details&&!parent->open&&current->type!=Type::Summary)
         visible=false;
       current=parent;
+    }
+    if(node.type==Type::Form||node.type==Type::Fieldset) {
+      const auto collect=[&](auto&& self,const Node& candidate)->ValidationState {
+        if(!candidate.enabled)return ValidationState::Valid;
+        if(candidate.type==Type::TextInput||candidate.type==Type::TextArea)
+          return candidate.readOnly?ValidationState::Valid:candidate.validation;
+        auto combined=ValidationState::Valid;
+        for(auto child:candidate.children) {
+          combined=combineValidity(combined,self(self,nodes_.at(child)));
+          if(combined==ValidationState::Invalid)break;
+        }
+        return combined;
+      };
+      state.validation=state.disabled?ValidationState::Valid:collect(collect,node);
     }
     if(node.type==Type::Details)state.open=node.open;
     else if(node.type==Type::ComboBox||node.type==Type::Select)state.open=node.pickerOpen&&!state.disabled&&visible;
@@ -189,6 +208,7 @@ namespace ladybyte::ui::ios_detail {
     attributeRulesSeen_|=selector.hasAttributeTests();
     functionalRulesSeen_|=selector.hasFunctionalTests();
     controlStateRulesSeen_|=selector.hasControlStatePseudo();
+    validationRulesSeen_|=selector.hasValidationStatePseudo();
     directionRulesSeen_|=selector.hasDirectionTests();
     if(selector.hasFocusStatePseudo())
       warn("Apple UI CSS skips focus-dependent selector arms in "+std::string(source));

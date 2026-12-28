@@ -45,9 +45,10 @@ namespace ladybyte::ui {
     auto anchor = editor_.anchor(), caret = editor_.caret();
     editor_.select(0, value().size());
     if (candidate == value()) { editor_.select(candidate.size(), candidate.size()); refresh(); return; }
+    const auto revision=validationRevision();
     auto changed = editor_.replace(candidate, limitLength_, validate_);
     if (!changed) editor_.select(anchor, caret);
-    notify(changed);
+    notify(changed, revision==validationRevision());
   }
 
   bool TextInput::suggestionEvent(const Input& e) {
@@ -128,6 +129,7 @@ namespace ladybyte::ui {
     if (value != editor_.value()) {
       validateAssignedValue(value);
       editor_.reset(std::move(value));
+      refreshValidation();
       refresh();
     }
   }
@@ -166,9 +168,10 @@ namespace ladybyte::ui {
     });
   }
 
-  void TextInput::notify(bool changed) {
+  void TextInput::notify(bool changed, bool acceptedEdit) {
     refresh();
     if (changed) {
+      refreshValidation(acceptedEdit);
       events.publish(TextChanged{value()});
     }
   }
@@ -179,7 +182,9 @@ namespace ladybyte::ui {
     }
     normalizeSingleLine(text);
     editor_.compose({});
-    notify(editor_.replace(text, limitLength_, validate_));
+    const auto revision=validationRevision();
+    const auto changed=editor_.replace(text, limitLength_, validate_);
+    notify(changed, revision==validationRevision());
   }
 
   Size TextInput::measureContent(Size max, text::TextLayoutEngine& engine) {

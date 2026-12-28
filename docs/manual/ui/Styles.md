@@ -351,7 +351,42 @@ native temporal picker does not show a text placeholder. SDL and the browser
 track live editing. Apple adapters project displayed text emptiness,
 including marked text, without exposing its contents. Actual Apple IME,
 selection and rendering still require device verification. None of these selectors calls a user-supplied
-validator: `:valid` and `:invalid` are a separate validation stage.
+validator.
+
+### Validity selectors
+
+`:valid` and `:invalid` use the shared committed-value constraint snapshot,
+not a platform's private editor or a callback during style resolution.
+TextInput and TextArea evaluate requiredness, typed syntax and grapheme limits.
+Disabled and read-only editors are not candidates for these CSS selectors.
+Form and Fieldset aggregate the eligible authored descendant editors (including
+nested component scopes). Any known invalid editor makes the group invalid;
+if none is invalid but any is unknown, the group matches neither state.
+An empty group is valid. These are CSS states, not a change to the existing
+application-local submission API.
+
+```css
+TextInput:invalid { border: 2px solid #810100; }
+TextInput:valid { border: 2px solid #006600; }
+Form:invalid { border-color: #810100; }
+Panel:has(> TextInput:invalid) { padding: 12px; }
+```
+
+Custom validators remain edit filters. Configuring a predicate or assigning
+a value never invokes it. When built-in constraints pass but a custom predicate
+has not been evaluated for the current snapshot, neither validity selector
+matches. An accepted edit or explicit `checkValidity()` publishes the result;
+after a programmatic value or constraint change, call `checkValidity()` to
+refresh a custom predicate. Call it again when the predicate's external state
+changes. Rejected edits and uncommitted IME text do not replace the committed
+snapshot. Undo/redo in SDL invalidates the custom result until checked again.
+
+Web uses the same WASM-derived snapshot rather than different browser email,
+grapheme-length or custom validation rules; raw non-Ladybyte elements retain
+browser CSS behavior. UIKit and AppKit receive only the state, not the
+predicate or a new copy of the input text. Device testing remains outstanding.
+Range and user-interaction validity selectors and validation contracts for
+other control types remain separate stages.
 
 ### Control state pseudo-classes
 

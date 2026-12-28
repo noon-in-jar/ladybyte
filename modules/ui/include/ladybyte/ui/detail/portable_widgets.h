@@ -361,6 +361,8 @@ namespace ladybyte::ui {
       void configureLayout() override;
       void updateTextOptions();
       void requiredChanged() override;
+      void validityChanged() const override;
+      std::weak_ptr<void> validationLifetime() const override { return const_cast<TextInput*>(this)->lifetime(); }
       std::size_t graphemeCount() const override;
 
     private:

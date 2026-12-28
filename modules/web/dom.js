@@ -224,6 +224,39 @@ function bridge(root, status, bundle) {
     if(node===documentWindow){projectAttributes(node,document.documentElement);refreshDocumentLanguage();}
     if(node===documentBody)projectAttributes(node,document.body);
   }
+  function isValidationContainer(node) {
+    return node?.dataset.lb==="Form"||node?.dataset.lb==="Fieldset";
+  }
+  function updateFormValidity(node) {
+    function visit(current) {
+      if(current.hasAttribute("data-lb-a-disabled"))return "valid";
+      if(editors.has(current))return current.hasAttribute("data-lb-a-readonly")
+        ? "valid" : (current.dataset.lbValidation||"valid");
+      let result="valid";
+      for(const child of authoredChildren.get(current)||[]) {
+        const value=visit(child);
+        if(value==="invalid")return value;
+        if(value==="unknown")result=value;
+      }
+      return result;
+    }
+    for(let ancestor=authoredParent.get(node);ancestor;ancestor=authoredParent.get(ancestor)) {
+      if(ancestor.hasAttribute("data-lb-a-disabled")) {
+        node.dataset.lbValidation="valid";
+        return;
+      }
+    }
+    node.dataset.lbValidation=visit(node);
+  }
+  function refreshValidityAncestors(node) {
+    for(let current=node;current;current=authoredParent.get(current))
+      if(isValidationContainer(current))updateFormValidity(current);
+  }
+  function refreshValiditySubtree(node) {
+    if(isValidationContainer(node))updateFormValidity(node);
+    // Native top-layer dialogs remain part of the authored tree.
+    for(const child of authoredChildren.get(node)||[])refreshValiditySubtree(child);
+  }
   function trackPlacement(node,parent) {
     const former=authoredParent.get(node);
     if(former===parent)return;
@@ -237,6 +270,9 @@ function bridge(root, status, bundle) {
       authoredChildren.get(parent).add(node);
       updateEmpty(parent);
     } else authoredParent.delete(node);
+    refreshValidityAncestors(former);
+    refreshValidityAncestors(parent);
+    refreshValiditySubtree(node);
   }
   function trackText(node,nonempty) {
     if(nonempty)authoredText.add(node);else authoredText.delete(node);
@@ -916,6 +952,7 @@ function bridge(root, status, bundle) {
     const node = document.createElement(tags[kind]);
     elements.set(id, node);
     node.dataset.lb = names[kind];
+    if(isValidationContainer(node)||kind===8||kind===9)node.dataset.lbValidation="valid";
     updateEmpty(node);
     if (kind === 79) setupCanvas(id,node);
     if(kind===80) {
@@ -1345,6 +1382,11 @@ function bridge(root, status, bundle) {
       return ":is("+guard+":"+name+", "+nonWidget+":"+name+")";
     }
     const editors=':where([data-lb="TextInput" i], [data-lb="TextArea" i])';
+    if(name==="valid"||name==="invalid") {
+      const candidate=':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))';
+      const containers=':where([data-lb="Form" i], [data-lb="Fieldset" i])';
+      return ':is('+editors+candidate+'[data-lb-validation="'+name+'"], '+containers+'[data-lb-validation="'+name+'"], '+nonWidget+':'+name+')';
+    }
     if(name==="required"||name==="optional") {
       const state=name==="required"?"[data-lb-a-required]":":not([data-lb-a-required])";
       return ":is("+editors+state+", "+nonWidget+":"+name+")";
@@ -1374,7 +1416,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1431,7 +1473,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{
@@ -1937,7 +1979,8 @@ function bridge(root, status, bundle) {
         break;
       }
       case "selectedIndex": if (el.selectedIndex !== n) el.selectedIndex = n; break;
-      case "enabled":
+      case "enabled": {
+        const changed=el.hasAttribute("data-lb-a-disabled")===!!n;
         el.toggleAttribute("data-lb-a-disabled",!n);
         el.inert = !n;
         if ("disabled" in el) el.disabled = !n;
@@ -1947,7 +1990,12 @@ function bridge(root, status, bundle) {
           for (const button of spin.buttons) button.disabled = !n;
           if (!n) restoreSpin(spin);
         }
+        if(changed) {
+          refreshValidityAncestors(el);
+          refreshValiditySubtree(el);
+        }
         break;
+      }
       case "alt": (pictures.get(id)?.img ?? el).alt = text; break;
       case "pictureSources": projectPicture(id,text); break;
       case "source":
@@ -2015,7 +2063,12 @@ function bridge(root, status, bundle) {
         break;
       }
       case "placeholder": el.placeholder = text; break;
-      case "readOnly": el.readOnly = !!n; el.toggleAttribute("data-lb-a-readonly",!!n); break;
+      case "readOnly": {
+        const changed=el.hasAttribute("data-lb-a-readonly")!==!!n;
+        el.readOnly = !!n; el.toggleAttribute("data-lb-a-readonly",!!n);
+        if(changed)refreshValidityAncestors(el);
+        break;
+      }
       case "inputKind":
         if (!["text","search","email","url","tel","date","time","month","week","datetime-local"].includes(text))
           throw Error("Unknown text input kind");
@@ -2024,6 +2077,15 @@ function bridge(root, status, bundle) {
         refreshDatalist(el);
         updateAutoText(el);
         break;
+      case "validationState": {
+        const states=["none","unknown","valid","invalid"];
+        if(!editors.has(el)||!states[n])throw Error("Invalid editor validation state");
+        if(el.dataset.lbValidation!==states[n]) {
+          el.dataset.lbValidation=states[n];
+          refreshValidityAncestors(el);
+        }
+        break;
+      }
       case "required": el.required = !!n; el.toggleAttribute("data-lb-a-required",!!n); break;
       case "password":
         editors.get(el).password = !!n;

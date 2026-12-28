@@ -230,6 +230,7 @@ namespace ladybyte::ui {
         }
         bool hasStatePseudo() const;
         bool hasControlStatePseudo() const;
+        bool hasValidationStatePseudo() const;
         bool hasFocusStatePseudo() const;
         bool hasCombinators() const;
         bool hasStructuralTests() const;

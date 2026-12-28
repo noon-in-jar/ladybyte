@@ -297,6 +297,10 @@ namespace @NAMESPACE@ {
           TextInput#css-editor:read-write { border-radius: 8px; }
           TextInput#css-editor:read-only { border-radius: 16px; }
           TextInput#css-editor:placeholder-shown { color: #810100; }
+          TextInput#css-validity:valid { border: 2px solid #006600; }
+          TextInput#css-validity:invalid { border: 2px solid #810100; }
+          Form#css-validity-form:valid { border: 2px solid #006600; }
+          Form#css-validity-form:invalid { border: 2px solid #810100; }
           ComboBox#css-open-combo:open { border-radius: 16px; }
           Details#css-open-details:open { border: 2px solid #006600; }
           Popover#css-popover:popover-open { border: 2px solid #006600; }
@@ -317,6 +321,9 @@ namespace @NAMESPACE@ {
         </Panel>
         <Label id="css-direction">{cssOn.get()?std::string("فارسی"):std::string("English")}</Label>
         <TextInput id="css-editor" bind:value={cssEditor} required={cssOn.get()} readOnly={cssOn.get()} placeholder="Optional / required editor"/>
+        <Form id="css-validity-form">
+          <TextInput id="css-validity" required inputKind={u::InputKind::Email} placeholder="Enter a valid email address"/>
+        </Form>
         <Panel id="css-state-group" enabled={!disabled.get()}>
           <Button id="css-state-button">This button follows its parent</Button>
         </Panel>
