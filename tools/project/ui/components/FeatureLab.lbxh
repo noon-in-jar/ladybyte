@@ -344,6 +344,11 @@ namespace @NAMESPACE@ {
           Label#lab-generated::before { content: '['; color: #006600; }
           Label#lab-generated::after { content: ']'; color: #810100; }
           Label#lab-generated.active::after { content: ' ✓'; color: #006600; }
+          Panel#lab-generated-panel::before { content: ''; padding: 6px; background-color: #123456; }
+          Panel#lab-generated-panel::after { content: 'Generated footer'; padding: 3px; background-color: #006600; color: white; }
+          Panel#lab-generated-panel.active::before { content: 'Generated header'; }
+          Panel#lab-generated-panel > Label:only-child { border-radius: 17px; }
+
           TextInput#css-editor:optional { padding: 6px; }
           TextInput#css-editor:required { padding: 12px; }
           TextInput#css-editor:read-write { border-radius: 8px; }
@@ -363,6 +368,9 @@ namespace @NAMESPACE@ {
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>
+        <Panel id="lab-generated-panel" class={cssOn.get()?"active":""} css="gap:4px">
+          <Label id="lab-generated-child" text="Only authored child"/>
+        </Panel>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
           onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle selector class (red / green)</Button>
         <Label id="selector-neighbor" class="selector-neighbor">Adjacent label follows the button state</Label>

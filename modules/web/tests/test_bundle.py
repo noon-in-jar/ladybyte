@@ -60,6 +60,14 @@ include = ["hidden/**"]
             self.assertNotIn('::before:where',css)
             self.assertNotIn('::after:where',css)
 
+    def test_generated_stack_boxes(self):
+        result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            self.assertIn('::before',css)
+            self.assertIn('padding:6px',css.replace(" ",""))
+            self.assertIn('background-color:#123456',css.replace(" ",""))
+            self.assertNotIn('::before:where',css)
+
     def test_semantic_element_selectors(self):
         result = self.build("html, :root { color: red } main, section, div, span { padding: 2px }")
         css = result["css"]["app://main.css"]

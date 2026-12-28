@@ -240,10 +240,32 @@ namespace ladybyte::ui {
       return {std::isfinite(max.width)?max.width:unit*tableTracks_,height};
     }
     Axes axes{orientation_};
-    const float spacing = style().gap.value_or(spacing_);
+    const auto resolved=style();
+    const float spacing = resolved.gap.value_or(spacing_);
     auto heading = Element::measureContent(max, text);
     Size total{};
     bool first = true;
+    auto appendSize=[&](Size size) {
+      size=axes(size);
+      total.width+=size.width+(first?0:spacing);
+      total.height=std::max(total.height,size.height);
+      first=false;
+    };
+    auto measureGenerated=[&](std::size_t index) {
+      auto& box=generatedBoxes_[index];
+      const auto& spec=resolved.generatedText[index];
+      box={};
+      if(!generatedContainerHost(type_)||!spec.present)return;
+      box.present=true;
+      auto innerSize=inset(max,spec.padding);
+      if(!spec.text.empty())box.layout=text.layout(spec.text,resolved.font,
+        innerSize.width==unbounded?-1:innerSize.width);
+      box.desired=outer(box.layout.size,spec.padding);
+      box.desired.width=std::min(max.width,box.desired.width);
+      box.desired.height=std::min(max.height,box.desired.height);
+      appendSize(box.desired);
+    };
+    measureGenerated(0);
     const auto count = isList(type_) ? std::ranges::count_if(children_, [](const auto& c) {
       return c->locallyVisible() && c->type_ == Type::Li;
     }) : 0;
@@ -259,14 +281,13 @@ namespace ladybyte::ui {
         }
       }
       auto margin = child->style().margin.value_or(child->box_.margin);
-      auto size = axes(outer(child->measure({{}, inset(max, margin)}, text), margin));
+      auto size = outer(child->measure({{}, inset(max, margin)}, text), margin);
       if (dynamic_cast<ScrollBar*>(child.get())) {
         continue;
       }
-      total.width += size.width + (first ? 0 : spacing);
-      total.height = std::max(total.height, size.height);
-      first = false;
+      appendSize(size);
     }
+    measureGenerated(1);
     auto body = axes(total);
     return {std::max(body.width, heading.width), body.height + heading.height};
   }
@@ -388,6 +409,10 @@ namespace ladybyte::ui {
     auto available = axes({w + limit_.x, inner(h + limit_.y, layout_.size.height)});
     float remaining = available.width;
     int expand = 0, count = 0;
+    for(const auto& box:generatedBoxes_)if(box.present) {
+      remaining-=axes(box.desired).width;
+      if(count++)remaining-=spacing;
+    }
     for (auto& child : children_) {
       if (!child->locallyVisible() || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
         continue;
@@ -401,15 +426,11 @@ namespace ladybyte::ui {
       }
     }
     float cursor = 0;
-    for (auto& child : children_) {
-      if (!child->locallyVisible() || isTableMetadata(child->type_) || dynamic_cast<Portal*>(child.get()) || dynamic_cast<ScrollBar*>(child.get())) {
-        continue;
-      }
-      auto box = child->arrangedBox_;
+    auto arrangeOne=[&](Box box,Size desired) {
       // Mirror the horizontal axis, not the logical children or physical margins.
       if (rtl) std::swap(box.margin.left, box.margin.right);
       auto margin = axes.edges(box.margin);
-      auto size = axes(child->desired_);
+      auto size = axes(desired);
       auto maximum = axes(box.limits.max);
       if (box.expand) {
         float extra =
@@ -428,9 +449,23 @@ namespace ladybyte::ui {
       auto pos = axes({cursor, margin.top + offset});
       auto physical = axes(size);
       if (rtl) pos.width = w + limit_.x - pos.width - physical.width;
-      child->arrange({x + pos.width, y + pos.height, physical.width, physical.height});
+      Rect frame{x+pos.width,y+pos.height,physical.width,physical.height};
       cursor += size.width + margin.right + spacing;
+      return frame;
+    };
+    auto arrangeGenerated=[&](std::size_t index) {
+      auto& box=generatedBoxes_[index];
+      if(!box.present)return;
+      box.bounds=arrangeOne(Box{},box.desired);
+      box.layout=box.layout.aligned(inner(box.bounds.width,
+        resolved.generatedText[index].padding.left+resolved.generatedText[index].padding.right));
+    };
+    arrangeGenerated(0);
+    for(auto& child:children_) {
+      if(!child->locallyVisible()||isTableMetadata(child->type_)||dynamic_cast<Portal*>(child.get())||dynamic_cast<ScrollBar*>(child.get()))continue;
+      child->arrange(arrangeOne(child->arrangedBox_,child->desired_));
     }
+    arrangeGenerated(1);
   }
 
   void Panel::paint(graphics::Canvas& c) const {
@@ -450,11 +485,27 @@ namespace ladybyte::ui {
     }
     c.save();
     c.clipRect(content());
+    const auto resolved=style();
+    auto paintGenerated=[&](std::size_t index) {
+      const auto& box=generatedBoxes_[index];
+      if(!box.present||box.bounds.empty())return;
+      const auto& spec=resolved.generatedText[index];
+      if(spec.background)c.drawRect(box.bounds,{*spec.background});
+      const auto& padding=spec.padding;
+      const Rect innerBox{box.bounds.x+padding.left,box.bounds.y+padding.top,
+        inner(box.bounds.width,padding.left+padding.right),inner(box.bounds.height,padding.top+padding.bottom)};
+      c.save();c.clipRect(innerBox);
+      c.drawText(box.layout,{innerBox.x,innerBox.y+inner(innerBox.height,box.layout.size.height)/2},
+        spec.color.value_or(resolved.foreground));
+      c.restore();
+    };
+    paintGenerated(0);
     for (auto& child : children_) {
       if (child->locallyVisible() && !isTableMetadata(child->type_) && !dynamic_cast<Portal*>(child.get()) && !dynamic_cast<ScrollBar*>(child.get())) {
         child->paint(c);
       }
     }
+    paintGenerated(1);
     c.restore();
     for (auto& child : children_) {
       if (child->locallyVisible() && dynamic_cast<ScrollBar*>(child.get())) child->paint(c);

@@ -62,6 +62,14 @@ namespace ladybyte::ui {
       std::size_t markerOrdinal_{}, markerCount_{};
       float listGutter_{};
       text::TextLayout markerLayout_;
+      // Measured presentation boxes, never added to children_ or FocusManager.
+      struct GeneratedBox {
+          text::TextLayout layout;
+          Size desired{};
+          Rect bounds{};
+          bool present{};
+      };
+      std::array<GeneratedBox,2> generatedBoxes_;
 
       std::unique_ptr<ScrollBar> autoHorizontal_, autoVertical_;
       ScrollBar* automaticBar(Orientation);

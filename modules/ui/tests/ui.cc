@@ -2524,7 +2524,7 @@ TEST_CASE("Generated before and after text is scoped and independent of authored
   context.layout();CHECK(label.style().generatedText[0].text.empty());CHECK(label.style().generatedText[1].text.empty());
   CHECK(label.desired().width<original);CHECK(empty.desired().width==0);
   CHECK_THROWS(context.setStyleSheet("Label::before {content:url('x');}"));
-  CHECK_THROWS(context.setStyleSheet("Panel::before {content:'pending';}"));
+  CHECK_THROWS(context.setStyleSheet("Button::before {content:'pending';}"));
   CHECK_THROWS(context.setStyleSheet("Label::before {content:'x';width:10px;}"));
   CHECK(label.style().generatedText[0].text.empty());
   label.setStyleScope({ui::declarative::inlineStyleSource(":scope::before {content:'Scoped';color:#123456;}")});
@@ -2534,4 +2534,100 @@ TEST_CASE("Generated before and after text is scoped and independent of authored
   context.layout();CHECK(label.style().generatedText[0].text.empty());
   label.setText("Middle");context.layout();CHECK(label.style().generatedText[0].text=="Scoped");
   label.clearStyleScope();context.layout();CHECK(label.style().generatedText[0].text.empty());
+}
+
+TEST_CASE("Generated stack boxes reserve intrinsic space without becoming authored children") {
+  using namespace ui;
+  Context context;
+  auto& root=context.createElement<Panel>();
+  root.setId("generated-panel");root.setOrientation(Orientation::Vertical);
+  auto& button=root.createElement<Button>("Real");button.setId("real");
+  context.resize({240,180});
+  context.setStyleSheet("Panel#generated-panel {gap:4px} "
+    "Panel::before {content:'';padding:6px;background-color:#123456} "
+    "Panel::after {content:'Footer';padding:3px;background-color:#005500;color:white} "
+    "Panel > Button:only-child {border-radius:19px} "
+    "Panel.has-before::before {content:'Title'} "
+    "Panel.no-generated::before,Panel.no-generated::after {content:none}");
+  context.layout();
+  CHECK(root.childElements().size()==1);CHECK(root.childElements().front()==&button);
+  CHECK(button.style().radius==19);
+  CHECK(root.style().generatedText[0].present);
+  CHECK(root.style().generatedText[0].text.empty());
+  CHECK(root.style().generatedText[0].padding.top==6);
+  const auto withEmpty=button.bounds();
+  CHECK(withEmpty.y>=16);
+  graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  auto boxFor=[&](graphics::Color color)->std::optional<Rect> {
+    for(const auto& command:list.commands())
+      if(auto* rect=std::get_if<graphics::DrawRect>(&command);rect&&rect->paint.color==color)
+        return rect->rect;
+    return {};
+  };
+  auto before=boxFor({0x12,0x34,0x56});auto after=boxFor({0,0x55,0});
+  REQUIRE(before);REQUIRE(after);
+  CHECK(before->height==12);
+  CHECK(withEmpty.y>=before->y+before->height+4);
+  CHECK(after->y>=withEmpty.y+withEmpty.height+4);
+  root.setClasses({"has-before"});context.layout();
+  CHECK(button.bounds().y>withEmpty.y);
+  CHECK(root.childElements().size()==1);
+  // A decorative box does not give the parent a focusable child or a click
+  // handler. User input only activates the actual authored button.
+  int clicks=0;auto connection=button.events.subscribe<Clicked>([&](const auto&){++clicks;});
+  context.dispatchEvent(Input{Action::Down,{5,5}});context.dispatchEvent(Input{Action::Up,{5,5}});
+  CHECK(clicks==0);
+  root.setClasses({"no-generated"});context.layout();
+  CHECK_FALSE(root.style().generatedText[0].present);
+  CHECK(button.bounds().y<withEmpty.y);CHECK(button.style().radius==19);
+  root.setClasses({});root.setOrientation(Orientation::Horizontal);context.layout();
+  const auto ltr=button.bounds();CHECK(ltr.x>=16);
+  context.setDirection(Direction::RightToLeft);context.layout();
+  list.clear();context.paint(canvas);
+  auto rtlBefore=boxFor({0x12,0x34,0x56});auto rtlAfter=boxFor({0,0x55,0});
+  REQUIRE(rtlBefore);REQUIRE(rtlAfter);
+  CHECK(rtlBefore->x>button.bounds().x);
+  CHECK(rtlAfter->x<button.bounds().x);
+  CHECK(root.childElements().size()==1);
+  CHECK_THROWS(context.setStyleSheet("Label::before {content:'x';padding:4px;}"));
+  CHECK_THROWS(context.setStyleSheet(".unknown::before {content:'x';padding:4px;}"));
+}
+
+TEST_CASE("Generated boxes do not make a logically empty stack nonempty") {
+  using namespace ui;
+  Context context;
+  auto& stack=context.createElement<Panel>();
+  context.resize({200,100});
+  context.setStyleSheet("Panel:empty {border-radius:19px} Panel:empty::before {content:'Decorative';padding:4px;}");
+  context.layout();
+  CHECK(stack.childElements().empty());CHECK(stack.text().empty());
+  CHECK(stack.style().radius==19);CHECK(stack.style().generatedText[0].present);
+  CHECK(stack.desired().height>8);
+}
+
+TEST_CASE("Generated boxes participate in overflow and do not disrupt reordered focus") {
+  using namespace ui;
+  Context context;
+  auto& stack=context.createElement<Panel>();
+  auto& a=stack.createElement<Button>("A");
+  auto& b=stack.createElement<Button>("B");
+  stack.setScrollable(true);
+  context.resize({220,100});
+  context.setStyleSheet("Panel::before {content:'';padding:40px 0;} "
+    "Panel::after {content:'';padding:30px 0;} "
+    "Panel.hide::before,Panel.hide::after {content:none;}");
+  context.layout();
+  CHECK(a.bounds().y>=80);
+  const auto initial=a.bounds().y;
+  REQUIRE(stack.scrollTo({0,50}));
+  context.layout();
+  CHECK(stack.scrollOffset().y>0);CHECK(a.bounds().y<initial);
+  REQUIRE(a.requestFocus());
+  stack.moveChild(a,1);context.layout();
+  CHECK((stack.childElements()==std::vector<Element*>{&b,&a}));
+  CHECK(a.isFocused());CHECK(a.bounds().y>b.bounds().y);
+  stack.setClasses({"hide"});context.layout();
+  CHECK_FALSE(stack.style().generatedText[0].present);
+  CHECK(a.isFocused());CHECK(stack.childElements().size()==2);
+  CHECK(stack.scrollOffset().y==0);
 }

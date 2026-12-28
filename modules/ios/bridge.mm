@@ -102,6 +102,10 @@ namespace ladybyte::ui::portable_detail {
         LBUIKitDropdown* dropdown = nil;
         UILabel* switchLabel = nil;
         UILabel* listMarker = nil;
+        UIStackView* generatedBox[2]{};
+        UILabel* generatedLabel[2]{};
+        NSLayoutConstraint* generatedMinWidth[2]{};
+        NSLayoutConstraint* generatedMinHeight[2]{};
         std::size_t markerOrdinal{}, markerCount{};
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
@@ -580,6 +584,73 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    // Generated boxes are presentation-only arranged subviews. Authored
+    // child handles and semantic/focus ownership remain unchanged.
+    NSUInteger generatedLeading(const View& v) {
+      return v.generatedBox[0]&&v.generatedBox[0].superview==v.content?1:0;
+    }
+
+    void updateGeneratedBoxes(View& v) {
+      if(!detail::generatedContainerHost(v.type))return;
+      auto* stack=(UIStackView*)v.content;
+      for(std::size_t i=0;i<2;++i) {
+        const auto& spec=v.style.generatedText[i];
+        if(!spec.present) {
+          if(v.generatedBox[i]) {
+            [stack removeArrangedSubview:v.generatedBox[i]];
+            [v.generatedBox[i] removeFromSuperview];
+            v.generatedBox[i]=nil;v.generatedLabel[i]=nil;
+            v.generatedMinWidth[i]=nil;v.generatedMinHeight[i]=nil;
+          }
+          continue;
+        }
+        if(!v.generatedBox[i]) {
+          UILabel* label=[[UILabel alloc] init];
+          label.numberOfLines=0;label.userInteractionEnabled=NO;
+          label.isAccessibilityElement=NO;
+          UIStackView* box=[[UIStackView alloc] initWithArrangedSubviews:@[label]];
+          box.axis=UILayoutConstraintAxisHorizontal;
+          box.alignment=UIStackViewAlignmentCenter;
+          box.distribution=UIStackViewDistributionFill;
+          box.layoutMarginsRelativeArrangement=YES;
+          box.insetsLayoutMarginsFromSafeArea=NO;
+          box.preservesSuperviewLayoutMargins=NO;
+          box.userInteractionEnabled=NO;
+          box.accessibilityElementsHidden=YES;
+          box.clipsToBounds=YES;
+          box.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
+          v.generatedBox[i]=box;v.generatedLabel[i]=label;
+          [stack insertArrangedSubview:box atIndex:i==0?0:stack.arrangedSubviews.count];
+          v.generatedMinWidth[i]=[box.widthAnchor constraintGreaterThanOrEqualToConstant:0];
+          v.generatedMinHeight[i]=[box.heightAnchor constraintGreaterThanOrEqualToConstant:0];
+          v.generatedMinWidth[i].priority=UILayoutPriorityDefaultHigh;
+          v.generatedMinHeight[i].priority=UILayoutPriorityDefaultHigh;
+          [NSLayoutConstraint activateConstraints:@[v.generatedMinWidth[i],v.generatedMinHeight[i]]];
+        }
+        auto* box=v.generatedBox[i];auto* label=v.generatedLabel[i];
+        label.font=[UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+        label.textColor=UIColor.labelColor;
+        label.adjustsFontForContentSizeCategory=YES;
+        ios_detail::BasicCssStyle textStyle;
+        textStyle.inheritText(v.style);
+        if(spec.color)textStyle.foreground=spec.color;
+        ios_detail::StyleTarget(label).apply(textStyle,false,true,*styles);
+        label.semanticContentAttribute=v.style.direction==Direction::RightToLeft
+          ?UISemanticContentAttributeForceRightToLeft:UISemanticContentAttributeForceLeftToRight;
+        label.textAlignment=NSTextAlignmentNatural;
+        label.text=stringValue(spec.text);
+        // Keep a present empty string as a zero-intrinsic-size box with its
+        // physical padding, rather than adding a spurious text line.
+        label.hidden=spec.text.empty();
+        box.layoutMargins=UIEdgeInsetsMake(spec.padding.top,spec.padding.left,spec.padding.bottom,spec.padding.right);
+        // An empty string is still a box; do not let an all-hidden stack
+        // discard its authored padding.
+        v.generatedMinWidth[i].constant=spec.padding.left+spec.padding.right;
+        v.generatedMinHeight[i].constant=spec.padding.top+spec.padding.bottom;
+        box.backgroundColor=spec.background?ios_detail::uiColor(*spec.background):UIColor.clearColor;
+      }
+    }
+
     void applyAppearance(View& v) {
       const auto& style = v.style;
       const auto semantic = style.direction == Direction::RightToLeft
@@ -608,6 +679,7 @@ namespace ladybyte::ui::portable_detail {
         v.content.backgroundColor = style.foreground ? ios_detail::uiColor(*style.foreground) : UIColor.separatorColor;
       if (isToggleButton(v.type)) updateToggle(v);
       if (isPanel(v.type)) ((UIStackView*)v.content).spacing = v.type==Type::Tr ? 0 : style.gap.value_or(v.spacing);
+      updateGeneratedBoxes(v);
     }
 
     void refreshStyle(int handle, View& v) {
@@ -904,7 +976,7 @@ namespace ladybyte::ui::portable_detail {
           if(oldParent)std::erase(record(oldParent).children,v.styleHandle);
           if(index>p.children.size())throw std::logic_error("Invalid UIKit overlay index");
           p.children.insert(p.children.begin()+index,v.styleHandle);
-          [(UIStackView*)p.content insertArrangedSubview:v.overlaySlot atIndex:index];
+          [(UIStackView*)p.content insertArrangedSubview:v.overlaySlot atIndex:index+generatedLeading(p)];
           v.parent=parent;
         }else v.parent=0;
         if(v.container.superview!=root)[root addSubview:v.container];
@@ -917,7 +989,7 @@ namespace ladybyte::ui::portable_detail {
         UIStackView* stack = (UIStackView*)p.content;
         if (v.parent == parent) {
           const NSUInteger current = [stack.arrangedSubviews indexOfObjectIdenticalTo:v.container];
-          if (current == index) return;
+          if (current == index+generatedLeading(p)) return;
           if (p.tableConstraints) {
             [NSLayoutConstraint deactivateConstraints:p.tableConstraints];
             p.tableConstraints=nil;
@@ -925,8 +997,8 @@ namespace ladybyte::ui::portable_detail {
           [stack removeArrangedSubview:v.container];
           std::erase(p.children,v.styleHandle);
         } else detach(v);
-        if (index > stack.arrangedSubviews.count) throw std::logic_error("Invalid UIKit child index");
-        [stack insertArrangedSubview:v.container atIndex:index];
+        if (index > p.children.size()) throw std::logic_error("Invalid UIKit child index");
+        [stack insertArrangedSubview:v.container atIndex:index+generatedLeading(p)];
         p.children.insert(p.children.begin()+index,v.styleHandle);
         v.parent = parent;
       } else {

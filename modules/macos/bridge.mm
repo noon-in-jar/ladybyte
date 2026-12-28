@@ -179,6 +179,8 @@ namespace ladybyte::ui::portable_detail {
         NSControl* control = nil;
         NSTextField* caption = nil;
         NSTextField* listMarker = nil;
+        NSView* generatedBox[2]{};
+        NSTextField* generatedLabel[2]{};
         std::size_t markerOrdinal{}, markerCount{};
         LBMacAction* action = nil;
         LBMacEditor* editor = nil;
@@ -477,6 +479,36 @@ namespace ladybyte::ui::portable_detail {
       return font ?: original;
     }
 
+    void updateGeneratedBoxes(View& v) {
+      if(!detail::generatedContainerHost(v.type))return;
+      for(std::size_t i=0;i<2;++i) {
+        const auto& spec=v.style.generatedText[i];
+        if(!spec.present) {
+          [v.generatedBox[i] removeFromSuperview];
+          v.generatedBox[i]=nil;v.generatedLabel[i]=nil;
+          continue;
+        }
+        if(!v.generatedBox[i]) {
+          auto* box=[[LBMacFlippedView alloc] init];
+          auto* label=[NSTextField wrappingLabelWithString:@""];
+          label.selectable=NO;label.editable=NO;label.maximumNumberOfLines=0;
+          [label setAccessibilityElement:NO];[box setAccessibilityElement:NO];
+          box.wantsLayer=YES;box.layer.masksToBounds=YES;
+          [box addSubview:label];[v.content addSubview:box];
+          v.generatedBox[i]=box;v.generatedLabel[i]=label;
+        }
+        auto* box=v.generatedBox[i];auto* label=v.generatedLabel[i];
+        label.stringValue=stringValue(spec.text);
+        label.font=styledFont([NSFont systemFontOfSize:NSFont.systemFontSize],v.style);
+        label.textColor=spec.color?color(*spec.color):
+          v.style.foreground?color(*v.style.foreground):NSColor.labelColor;
+        label.alignment=NSTextAlignmentNatural;
+        label.baseWritingDirection=!v.style.textDirection?NSWritingDirectionNatural:
+          *v.style.textDirection==Direction::RightToLeft?NSWritingDirectionRightToLeft:NSWritingDirectionLeftToRight;
+        box.layer.backgroundColor=spec.background?color(*spec.background).CGColor:nullptr;
+      }
+    }
+
     void applyAppearance(int id, View& v) {
       const auto& s = v.style;
       auto forced=s.colorScheme?s.colorScheme->forcedDark():std::nullopt;
@@ -611,6 +643,7 @@ namespace ladybyte::ui::portable_detail {
         }
       }
       // NSProgressIndicator controls its own native bar tint.
+      updateGeneratedBoxes(v);
     }
 
     using appkit_detail::Frame;
@@ -661,13 +694,37 @@ namespace ladybyte::ui::portable_detail {
 
     Size measure(View& v, float width);
 
-    std::vector<StackItem> cells(View& v, float width, std::vector<int>& ids) {
+    // Stack cells may designate an internal generated box without inventing
+    // an authored handle. Its origin is the enclosing View.
+    struct StackRef { int child{};std::size_t generated{}; };
+    Size measureGenerated(View& v,std::size_t index,float width) {
+      const auto& spec=v.style.generatedText[index];
+      auto* label=v.generatedLabel[index];
+      Size natural{};
+      const float innerWidth=std::max(0.f,width-spec.padding.left-spec.padding.right);
+      if(!spec.text.empty()) {
+        label.preferredMaxLayoutWidth=std::max(1.f,innerWidth);
+        auto size=label.intrinsicContentSize;
+        natural={std::min(innerWidth,float(std::max<CGFloat>(0,size.width))),
+                 float(std::max<CGFloat>(0,size.height))};
+      }
+      return {std::min(width,natural.width+spec.padding.left+spec.padding.right),
+        natural.height+spec.padding.top+spec.padding.bottom};
+    }
+
+    std::vector<StackItem> cells(View& v, float width, std::vector<StackRef>& ids) {
       ids.clear();
       std::vector<StackItem> items;
       const auto count = isList(v.type) ? std::ranges::count_if(v.children, [](int id) {
         return record(id).visible;
       }) : 0;
       std::size_t ordinal = 0;
+      auto appendGenerated=[&](std::size_t index) {
+        if(!v.generatedBox[index])return;
+        items.push_back({measureGenerated(v,index,width),{},Box{},true});
+        ids.push_back({0,index});
+      };
+      appendGenerated(0);
       for (int id : v.children) {
         auto& child = record(id);
         if (!localVisible(child) || isTableMetadata(child.type) || isOverlayType(child.type)) {
@@ -684,8 +741,9 @@ namespace ladybyte::ui::portable_detail {
         bool stretch = v.orientation == Orientation::Vertical || panel(child.type)
           || child.type == Type::Element || isRuleType(child.type);
         items.push_back({size, margin, box, stretch});
-        ids.push_back(id);
+        ids.push_back({id,0});
       }
+      appendGenerated(1);
       if (v.orientation == Orientation::Horizontal) {
         // Re-measure wrapped labels and nested vertical groups using allocated widths.
         auto frames = stackFrames(items,
@@ -693,7 +751,8 @@ namespace ladybyte::ui::portable_detail {
           v.orientation,
           v.style.gap.value_or(v.spacing));
         for (std::size_t i = 0; i < items.size(); ++i) {
-          items[i].desired = measure(record(ids[i]), frames[i].width);
+          items[i].desired = ids[i].child?measure(record(ids[i].child),frames[i].width):
+            measureGenerated(v,ids[i].generated,frames[i].width);
           // Keep the allocated row width; only remeasure the intrinsic height.
           // Otherwise the second size pass can undo compression or expansion.
           items[i].desired.width = frames[i].width;
@@ -732,7 +791,7 @@ namespace ladybyte::ui::portable_detail {
           natural.height=std::max(natural.height,measure(cell,std::max(0.f,track-m.left-m.right)).height+m.top+m.bottom);
         }
       } else if (panel(v.type)) {
-        std::vector<int> ids;
+        std::vector<StackRef> ids;
         natural = stackSize(cells(v, inner, ids), v.orientation, v.style.gap.value_or(v.spacing));
       } else if(v.type==Type::Canvas) {
         natural=apple_canvas::measure(((LBCanvasView*)v.content).canvasId,{inner,unbounded});
@@ -800,12 +859,23 @@ namespace ladybyte::ui::portable_detail {
         }
         return;
       }
-      std::vector<int> ids;
+      std::vector<StackRef> ids;
       auto items = cells(v, size.width, ids);
       auto frames = stackFrames(items, size, v.orientation, v.style.gap.value_or(v.spacing),
         v.style.direction.value_or(Direction::LeftToRight));
       for (std::size_t i = 0; i < frames.size(); ++i) {
-        arrangeFrame(record(ids[i]), frames[i]);
+        if(ids[i].child)arrangeFrame(record(ids[i].child),frames[i]);
+        else {
+          const auto index=ids[i].generated;
+          const auto& frame=frames[i];const auto& spec=v.style.generatedText[index];
+          auto* box=v.generatedBox[index];auto* label=v.generatedLabel[index];
+          box.frame=nsFrame(frame);
+          const float w=std::max(0.f,frame.width-spec.padding.left-spec.padding.right);
+          const float h=std::max(0.f,frame.height-spec.padding.top-spec.padding.bottom);
+          label.preferredMaxLayoutWidth=std::max(1.f,w);
+          const float labelHeight=spec.text.empty()?0:std::min(h,float(std::max<CGFloat>(0,label.intrinsicContentSize.height)));
+          label.frame=NSMakeRect(spec.padding.left,spec.padding.top+(h-labelHeight)/2,w,labelHeight);
+        }
       }
     }
 

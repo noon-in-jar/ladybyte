@@ -140,8 +140,14 @@ try {
     assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-progress');return e.position===0&&e.hasAttribute('value')})()"),true);
     for(let i=0;i<2;i++) {await evaluate("document.querySelector('#lab-next').click()");await evaluate("Promise.resolve()");}
     assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-generated');return e.textContent==='Authored text'&&e.childElementCount===0&&getComputedStyle(e,'::before').color==='rgb(0, 102, 0)'&&getComputedStyle(e,'::after').color==='rgb(129, 1, 0)'})()"),true);
+    const generatedChildOffset="(()=>{const panel=document.querySelector('#lab-generated-panel'),child=document.querySelector('#lab-generated-child');return child.getBoundingClientRect().top-panel.getBoundingClientRect().top})()";
+    const emptyBoxOffset=await evaluate(generatedChildOffset);
+    assert(emptyBoxOffset>=16);
+    assert.equal(await evaluate("(()=>{const panel=document.querySelector('#lab-generated-panel'),child=document.querySelector('#lab-generated-child');return panel.childElementCount===1&&getComputedStyle(panel,'::before').paddingTop==='6px'&&getComputedStyle(child).borderTopLeftRadius==='17px'})()"),true);
     await evaluate("document.querySelector('#selector-demo').click()");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('#lab-generated'),'::after').color"),"rgb(0, 102, 0)");
+    assert((await evaluate(generatedChildOffset))>emptyBoxOffset);
+    assert.equal(await evaluate("document.querySelector('#lab-generated-panel').childElementCount"),1);
     await evaluate("document.querySelector('#lab-home').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {

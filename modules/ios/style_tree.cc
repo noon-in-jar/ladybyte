@@ -428,9 +428,13 @@ namespace ladybyte::ui::ios_detail {
           for(const auto& arm:origin.arms) {
             const auto& subject=arm.compounds.back();
             if(subject.inlineType||(subject.type&&!detail::generatedTextHost(*subject.type)))
-              throw std::invalid_argument("Generated text currently supports plain Label and semantic text hosts");
+              throw std::invalid_argument("Generated text currently supports plain text and ordinary stack containers");
           }
-          detail::validateGeneratedDeclarations(node);
+          const bool boxes=std::ranges::all_of(origin.arms,[](const auto& arm){
+            const auto& subject=arm.compounds.back();
+            return subject.type&&detail::generatedContainerHost(*subject.type);
+          });
+          detail::validateGeneratedDeclarations(node,boxes);
         }
         catch(const std::invalid_argument&) {
           if(!warnUnsupportedGenerated)throw;

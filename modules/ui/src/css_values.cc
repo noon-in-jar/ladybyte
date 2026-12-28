@@ -1255,7 +1255,7 @@ namespace ladybyte::ui {
     CssSelector parseSelector(std::string_view selector) { return parseSelectorImpl(selector,0,false); }
 
     namespace {
-      std::string generatedString(std::string_view value) {
+      std::optional<std::string> generatedString(std::string_view value) {
         auto tokens=css::lex(value);
         if(!tokens)throw std::invalid_argument("Invalid generated content");
         std::string text;bool found=false;
@@ -1277,20 +1277,29 @@ namespace ladybyte::ui {
           core::validateInlineUtf8(*decoded);text+=*decoded;found=true;
         }
         if(!found)throw std::invalid_argument("Missing generated content");
-        return text;
+        return std::optional(std::move(text));
+      }
+      bool generatedBoxProperty(std::string_view name) {
+        return name=="background-color"||name=="padding"||name=="padding-top"||
+          name=="padding-right"||name=="padding-bottom"||name=="padding-left";
       }
     }
 
-    void validateGeneratedDeclarations(const css::Node& rule) {
+    void validateGeneratedDeclarations(const css::Node& rule,bool boxStyles) {
       for(const auto& d:rule.children) {
         if(d.kind!=css::NodeKind::Declaration||d.important)
           throw std::invalid_argument("Generated text requires simple declarations without priority");
-        if(d.name!="content"&&d.name!="color"&&!css::customPropertyName(d.name))
+        if(d.name!="content"&&d.name!="color"&&!css::customPropertyName(d.name)&&
+           !(boxStyles&&generatedBoxProperty(d.name)))
           throw std::invalid_argument("Unsupported generated-text declaration: "+d.name);
         if(!css::validVarSyntax(d.value))throw std::invalid_argument("Invalid generated content var()");
         if(css::customPropertyName(d.name)||css::hasVar(d.value))continue;
         if(d.name=="content") (void)generatedString(d.value);
-        else if(asciiLower(d.value)!="currentcolor"&&d.value!="inherit"&&d.value!="unset") {
+        else if(generatedBoxProperty(d.name)) {
+          BasicCssStyle probe;
+          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d))
+            throw std::invalid_argument("Unsupported generated box value");
+        } else if(asciiLower(d.value)!="currentcolor"&&d.value!="inherit"&&d.value!="unset") {
           if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");
           BasicCssStyle color;
           if(!applyBasicDeclaration(color,d))throw std::invalid_argument("Unsupported generated-text color");
@@ -1304,14 +1313,22 @@ namespace ladybyte::ui {
       for(auto* d:declarations)vars.add(*d);
       const auto properties=vars.compute(inherited);
       GeneratedText result;
+      BasicCssStyle boxStyle;
       for(auto* d:declarations) {
-        if(d->name!="content"&&d->name!="color")continue;
+        if(d->name!="content"&&d->name!="color"&&!generatedBoxProperty(d->name))continue;
         auto value=css::hasVar(d->value)?css::substituteVars(d->value,properties):std::optional(d->value);
         // An invalid computed value resets content to normal and color to inherited.
         if(d->name=="content") {
-          result.text.clear();
-          try { if(value&&!cssWideValue(*value))result.text=generatedString(*value); }
-          catch(const std::invalid_argument&) {}
+          result.text.clear();result.present=false;
+          try {
+            if(value&&!cssWideValue(*value))if(auto text=generatedString(*value)) {
+              result.text=std::move(*text);result.present=true;
+            }
+          } catch(const std::invalid_argument&) {}
+        } else if(generatedBoxProperty(d->name)) {
+          // Box decoration has no inherited frame. A winning invalid value
+          // resets only the affected declaration or longhand to its default.
+          applyComputedBasicDeclaration(boxStyle,{}, {},*d,std::move(value));
         } else {
           result.color.reset();
           if(!value||asciiLower(*value)=="currentcolor"||cssWideValue(*value))continue;
@@ -1321,6 +1338,8 @@ namespace ladybyte::ui {
           } catch(const std::invalid_argument&) {}
         }
       }
+      result.background=boxStyle.background;
+      result.padding=boxStyle.resolvedPadding();
       return result;
     }
 

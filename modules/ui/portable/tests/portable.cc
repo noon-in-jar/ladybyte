@@ -1853,7 +1853,27 @@ namespace {
     CHECK(style.resolve(2).generatedText[0].text.empty());
     style.richText(2,nullptr);CHECK(style.resolve(2).generatedText[0].text=="Open ");
     CHECK(throws([&]{style.scopedInline(2,"Label::before {content:counter(x);}");}));
-    CHECK(throws([&]{style.scopedInline(2,"Panel::before {content:'pending';}");}));
+    CHECK(throws([&]{style.scopedInline(2,"Button::before {content:'pending';}");}));
+  }
+
+  void cssGeneratedStackBoxes() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel:empty {border-radius:19px;} Panel::before {content:'';padding:6px;background-color:#123456;} "
+        "Panel::after {content:'Footer';padding:3px;color:#005500;} Panel.hide::before,Panel.hide::after {content:none;}"
+        "Panel > Button:only-child {padding:7px;}";
+    },{},{"app://generated-box.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);
+    auto box=style.resolve(1);
+    CHECK(box.generatedText[0].present&&box.generatedText[0].text.empty());
+    CHECK(box.generatedText[0].padding.left==6);
+    CHECK(box.generatedText[0].background==std::optional(ladybyte::graphics::Color{0x12,0x34,0x56}));
+    CHECK(box.frame.corners[0]==19);
+    style.place(2,1);
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(1).generatedText[1].text=="Footer");
+    style.classes(1,"hide");CHECK(!style.resolve(1).generatedText[0].present);
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(throws([&]{style.scopedInline(1,"Label::before {content:'x';padding:1px;}");}));
   }
 
   void cssUnknownProgress() {
@@ -3087,6 +3107,7 @@ int main() try {
   cssMixedCheckbox();
   cssUnknownProgress();
   cssGeneratedPlainText();
+  cssGeneratedStackBoxes();
   cssDefaultCheckedness();
   cssFormChoiceSelectors();
   cssOpenSelectors();

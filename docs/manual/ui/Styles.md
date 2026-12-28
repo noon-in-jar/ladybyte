@@ -533,15 +533,38 @@ The browser uses real pseudo-elements, with scoped qualifiers on the
 originating element. Default text and explicitly set accessibility names
 remain owned by the originating widget.
 
-The native subset is literal strings and color (including inherited
-color); generated content is not yet a full CSS box. Native panel/control
-chrome, rich inline/ruby owners and independently styled pseudo-element
-boxes, font/spacing/background and positioning, images, `attr()`,
-counters, quotes and accessibility alternative text are later stages;
-explicit unsupported native origin types and declarations are rejected (packaged
-Apple rules retain their warning/skip behavior). Type-less selectors only generate text on supported plain hosts. Web's browser capabilities
-are broader than this portable subset. Do not rely on those extras for
-native parity yet.
+Plain text hosts support literal strings and color (including inherited
+color). Ordinary stack containers (Panel, Toolbar, Form, and semantic
+containers Div through Figcaption except Span) additionally own two
+separate presentation boxes in their stacking direction:
+
+```css
+Panel.card::before { content: ""; padding: 6px; background-color: #123456; }
+Panel.card::after { content: "Footer"; padding: 3px; color: white; background-color: #006600; }
+```
+
+Even an empty string creates a box with its padding; `none` or
+`normal` removes the box and its spacing. Stack gaps, intrinsic text
+size, RTL, scroll extents and authored children use ordinary stack
+layout. These are first/last items of the existing child stack, not a
+replacement for general CSS normal flow or the separate legacy panel
+heading area. Generated boxes are decorative presentation objects, never
+focusable authored children: native accessibility traversal continues
+to address the authored widgets. UIKit uses native arranged views;
+AppKit uses native labels in the existing stack layout; SDL records
+box background and text drawing. Native Apple runtime remains pending.
+Physical padding and background-color are supported on explicitly typed
+ordinary container selectors; type-less selectors can use content and
+color but not box-only declarations. This avoids applying an unsupported
+frame style to a plain text host.
+
+Other control chrome, root/window and specialized table/list/disclosure
+containers, rich inline/Ruby hosts, explicit dimensions, font overrides,
+borders, positioning, images, `attr()`, counters, quotes and accessibility
+alternative text are later stages. Explicit unsupported native origin
+types and declarations are rejected (packaged Apple rules retain their
+warning/skip behavior). The browser already offers broader CSS behavior;
+those extras do not yet imply native parity.
 
 ### Form choice selectors
 

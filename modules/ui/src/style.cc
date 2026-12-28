@@ -433,9 +433,13 @@ namespace ladybyte::ui {
               for(const auto& arm:rule.arms) {
                 const auto& subject=arm.compounds.back();
                 if(subject.inlineType||(subject.type&&!generatedTextHost(*subject.type)))
-                  throw std::invalid_argument("Generated text currently supports plain Label and semantic text hosts");
+                  throw std::invalid_argument("Generated text currently supports plain text and ordinary stack containers");
               }
-              validateGeneratedDeclarations(node);
+              const bool boxes=std::ranges::all_of(rule.arms,[](const auto& arm){
+                const auto& subject=arm.compounds.back();
+                return subject.type&&generatedContainerHost(*subject.type);
+              });
+              validateGeneratedDeclarations(node,boxes);
               // Generated content can change intrinsic text size on state changes.
               rule.dynamic=rule.raw=true;
             }

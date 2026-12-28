@@ -54,17 +54,28 @@ namespace ladybyte::ui {
     ColorScheme parseColorScheme(std::string_view);
 
     enum class PseudoElement { None, Before, After };
-    // Not authored tree nodes: these decorate their originating plain text host.
+    // Presentation-only content attached to an originating authored node.
+    // Present is independent of text: an empty CSS string still creates a box.
     struct GeneratedText {
         std::string text;
-        std::optional<Color> color;
+        std::optional<Color> color, background;
+        Insets padding{};
+        bool present{};
         bool operator==(const GeneratedText&) const = default;
     };
     using GeneratedTextPair = std::array<GeneratedText,2>;
-    constexpr bool generatedTextHost(Type type) {
+    constexpr bool generatedInlineTextHost(Type type) {
       return type==Type::Label||isSemanticText(type);
     }
-    void validateGeneratedDeclarations(const css::Node&);
+    constexpr bool generatedContainerHost(Type type) {
+      // Ordinary stack containers only, not table/list/disclosure/root models.
+      return type==Type::Panel||type==Type::Toolbar||type==Type::Form||
+        (type>=Type::Div&&type<=Type::Figcaption&&type!=Type::Span);
+    }
+    constexpr bool generatedTextHost(Type type) {
+      return generatedInlineTextHost(type)||generatedContainerHost(type);
+    }
+    void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     GeneratedText resolveGeneratedText(const std::vector<const css::Node*>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited);
 

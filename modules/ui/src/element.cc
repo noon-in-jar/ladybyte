@@ -574,7 +574,8 @@ namespace ladybyte::ui {
     inlineFragments_.reset();
     bounds_ = r;
     auto view = content();
-    if ((type_ == Type::Label || type_ == Type::Summary || type_ == Type::Element || isPanelType(type_) || isSemanticText(type_)) && !text_.empty())
+    const bool generated=generatedInlineTextHost(type_)&&!layout_.runs.empty();
+    if ((type_ == Type::Label || type_ == Type::Summary || type_ == Type::Element || isPanelType(type_) || isSemanticText(type_)) && (!text_.empty()||generated))
       layout_ = layout_.aligned(view.width);
     limit_ = {scrollsHorizontally() ? inner(extent_.width, view.width) : 0.f,
       scrollsVertically() ? inner(extent_.height, view.height) : 0.f};
@@ -637,7 +638,8 @@ namespace ladybyte::ui {
   void Element::paint(graphics::Canvas& canvas) const {
     paintFrame(canvas);
     auto s = style();
-    if (!text_.empty()||!s.generatedText[0].text.empty()||!s.generatedText[1].text.empty()) {
+    if (!text_.empty()||(generatedInlineTextHost(type_)&&
+       (!s.generatedText[0].text.empty()||!s.generatedText[1].text.empty()))) {
       auto r = content();
       float dx = type_ == Type::Button ? inner(r.width, layout_.size.width) / 2 : 0;
       float dy = isPanelType(type_)
@@ -884,13 +886,14 @@ namespace ladybyte::ui {
     auto resolved=style();
     const auto& before=resolved.generatedText[0];
     const auto& after=resolved.generatedText[1];
-    if (text_.empty()&&before.text.empty()&&after.text.empty()) {
+    const bool generated=generatedInlineTextHost(type_)&&(!before.text.empty()||!after.text.empty());
+    if (text_.empty()&&!generated) {
       layout_ = {};
       return {};
     }
     const auto width = max.width == unbounded ? -1 : max.width;
     if(richText_)layout_=engine.layout(styledRichRuns(resolved),resolved.font,width);
-    else if(!before.text.empty()||!after.text.empty()) {
+    else if(generated) {
       std::vector<core::RichText::Run> runs;
       auto append=[&](const std::string& text,std::optional<Color> color={}) {
         if(text.empty())return;
