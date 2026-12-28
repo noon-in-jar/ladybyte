@@ -163,6 +163,11 @@ namespace ladybyte::ui {
         FunctionalKind kind;
         std::shared_ptr<const CssSelector> selector;
     };
+    // First strong Unicode scalar (L, R or AL), independent of visual shaping.
+    std::optional<Direction> firstStrongDirection(std::string_view);
+    constexpr bool autoTextDirection(Type type) {
+      return type==Type::Label||type==Type::TextInput||type==Type::TextArea||isSemanticText(type);
+    }
     struct CompoundSelector {
         std::string typeName;
         std::optional<Type> type;
@@ -173,6 +178,7 @@ namespace ladybyte::ui {
         std::vector<FunctionalTest> functions;
         // Each :lang() is a list of alternative language ranges.
         std::vector<std::vector<std::string>> languages;
+        std::vector<std::string> directions;
         bool matchesAttributes(const SelectorAttributes&) const;
         bool matchesStructure(const StructuralPosition&) const;
         Specificity rank{};
@@ -203,6 +209,8 @@ namespace ladybyte::ui {
         SelectorAttributes attributes;
         std::vector<SelectorKey> children;
         std::string defaultLanguage;
+        Direction defaultDirection=Direction::LeftToRight;
+        std::optional<Direction> autoDirection;
     };
     using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {
@@ -226,6 +234,7 @@ namespace ladybyte::ui {
         bool hasCombinators() const;
         bool hasStructuralTests() const;
         bool hasAttributeTests() const;
+        bool hasDirectionTests() const;
         bool hasFunctionalTests() const;
         bool requiresTree() const { return hasCombinators() || hasStructuralTests() || hasAttributeTests(); }
         bool hasSiblingCombinators() const;

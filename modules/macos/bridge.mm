@@ -1530,7 +1530,8 @@ namespace ladybyte::ui::portable_detail {
         v.text = v.rich->plain();
         const bool richChanged=styles->richText(id,&*v.rich);
         const bool textChanged=styles->authoredText(id,!v.rich->nodes().empty());
-        if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
+        if(richChanged&&styles->requiresDirectionRefresh())refreshStyles();
+        else if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
           refreshStyles(v.parent?v.parent:id);
         applyAppearance(id, v);
         accessibility(v);
@@ -1541,7 +1542,9 @@ namespace ladybyte::ui::portable_detail {
       v.rich.reset();
       v.text = data;
       const bool textChanged=styles->authoredText(id,!data.empty());
-      if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
+      const bool directionChanged=styles->directionText(id,data);
+      if((richChanged||directionChanged)&&styles->requiresDirectionRefresh())refreshStyles();
+      else if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
         refreshStyles(v.parent?v.parent:id);
       if (v.caption) {
         v.caption.stringValue = stringValue(data);
@@ -1671,6 +1674,11 @@ namespace ladybyte::ui::portable_detail {
         || op == "inputKind" || op == "required"
         || op == "wrap" || op == "acceptTab" || op == "acceptEnter" || op == "selection")) {
       [v.editor apply:op data:data number:number];
+      bool directionChanged=false;
+      if(op=="textValue"||op=="syncTextValue"||op=="restoreTextValue")
+        directionChanged=styles->directionText(id,data);
+      else if(op=="password")directionChanged=styles->directionPassword(id,number!=0);
+      if(directionChanged&&styles->requiresDirectionRefresh())refreshStyles();
       if (op == "placeholder") {
         v.placeholder = data;
         accessibility(v);

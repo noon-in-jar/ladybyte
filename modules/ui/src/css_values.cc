@@ -1139,6 +1139,18 @@ namespace ladybyte::ui {
               }
               if(expectRange||ranges.empty())reject();
               arm.languages.push_back(std::move(ranges));++arm.rank[1];
+            } else if(pseudo=="dir") {
+              auto args=css::lex(argument());
+              if(!args)reject();
+              std::optional<std::string> direction;
+              for(const auto& token:*args) {
+                if(token.kind==K::Whitespace||token.kind==K::Comment)continue;
+                if(token.kind==K::End)break;
+                if(direction||token.kind!=K::Identifier)reject();
+                direction=asciiLower(identifier(token.text));
+              }
+              if(!direction)reject();
+              arm.directions.push_back(*direction);++arm.rank[1];
             } else if(auto kind=structuralKind(pseudo)) {
               StructuralTest test{*kind};
               if(functionalStructure(*kind)) {
@@ -1197,6 +1209,35 @@ namespace ladybyte::ui {
     }
     } // namespace
 
+    std::optional<Direction> firstStrongDirection(std::string_view text) {
+      struct Range { uint32_t last; uint8_t kind; };
+      static constexpr Range ranges[]={
+#include "bidi_ranges.inc"
+      };
+      for(size_t i=0;i<text.size();) {
+        const auto lead=static_cast<unsigned char>(text[i++]);
+        uint32_t cp=lead;
+        if(lead>=128) {
+          unsigned count=lead>=0xc2&&lead<=0xdf?1:lead>=0xe0&&lead<=0xef?2:lead>=0xf0&&lead<=0xf4?3:0;
+          if(!count||i+count>text.size())continue;
+          cp=lead&(0x7f>>(count+1));
+          bool valid=true;
+          for(unsigned j=0;j<count;++j) {
+            const auto c=static_cast<unsigned char>(text[i+j]);
+            if((c&0xc0)!=0x80){valid=false;break;}
+            cp=(cp<<6)|(c&0x3f);
+          }
+          if(!valid)continue;
+          i+=count;
+          if(cp<(count==1?0x80u:count==2?0x800u:0x10000u)||(cp>=0xd800&&cp<=0xdfff)||cp>0x10ffff)continue;
+        }
+        const auto found=std::ranges::lower_bound(ranges,cp,{},&Range::last);
+        if(found->kind==1)return Direction::LeftToRight;
+        if(found->kind==2)return Direction::RightToLeft;
+      }
+      return {};
+    }
+
     CssSelector parseSelector(std::string_view selector) { return parseSelectorImpl(selector,0,false); }
 
     bool CompoundSelector::matchesInline(core::InlineTag tag,std::string_view id,
@@ -1241,13 +1282,13 @@ namespace ladybyte::ui {
     std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
       const std::vector<std::string>& classes,bool root,State state,std::optional<bool> scope) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().directions.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().directions.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     namespace {
@@ -1329,6 +1370,34 @@ namespace ladybyte::ui {
         }
         return {};
       }
+      Direction direction(SelectorKey key) {
+        const auto& original=node(key);
+        auto own=std::ranges::find(original.attributes,std::string("dir"),&SelectorAttributes::value_type::first);
+        if(own!=original.attributes.end()) {
+          if(own->second=="rtl")return Direction::RightToLeft;
+          if(own->second=="ltr")return Direction::LeftToRight;
+        }
+        // Inline isolates resolve their own text independently. Ordinary
+        // inline children inherit the semantic direction of the text host.
+        if(original.inlineTag==core::InlineTag::Bdi)
+          return original.autoDirection.value_or(Direction::LeftToRight);
+        if(original.inlineTag)
+          return original.parent?direction(original.parent):original.defaultDirection;
+        // An explicitly directed widget subtree suppresses text auto mode.
+        auto ancestor=key;
+        while(ancestor) {
+          spend();
+          const auto& value=node(ancestor);
+          auto attr=std::ranges::find(value.attributes,std::string("dir"),&SelectorAttributes::value_type::first);
+          if(attr!=value.attributes.end()) {
+            if(attr->second=="rtl")return Direction::RightToLeft;
+            if(attr->second=="ltr")return Direction::LeftToRight;
+          }
+          if(!value.parent)return original.autoDirection.value_or(value.defaultDirection);
+          ancestor=value.parent;
+        }
+        return original.defaultDirection;
+      }
       bool compound(const CompoundSelector& selector,SelectorKey key) {
         spend();
         const auto& value=node(key);
@@ -1339,6 +1408,10 @@ namespace ladybyte::ui {
           const auto tag=language(key);
           for(const auto& ranges:selector.languages)
             if(!std::ranges::any_of(ranges,[&](const auto& range){return languageMatches(tag,range);}))return false;
+        }
+        if(!selector.directions.empty()) {
+          const auto actual=direction(key)==Direction::RightToLeft?"rtl":"ltr";
+          if(!std::ranges::all_of(selector.directions,[&](const auto& expected){return expected==actual;}))return false;
         }
         for(const auto& structure:selector.structural)
           if(structure.filter&&!filtered(structure,key,value))return false;
@@ -1451,7 +1524,16 @@ namespace ladybyte::ui {
     }
     bool CssSelector::hasAttributeTests() const {
       return hasFunctionalTests()||std::ranges::any_of(arms,[](const auto& arm){
-        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.attributes.empty()||!compound.languages.empty();});});
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.attributes.empty()||!compound.languages.empty()||!compound.directions.empty();});});
+    }
+    bool CssSelector::hasDirectionTests() const {
+      return std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){
+          return !compound.directions.empty()||
+            std::ranges::any_of(compound.functions,[](const auto& fn){return fn.selector->hasDirectionTests();})||
+            std::ranges::any_of(compound.structural,[](const auto& t){return t.filter&&t.filter->hasDirectionTests();});
+        });
+      });
     }
     bool CssSelector::hasStructuralTests() const {
       return hasFunctionalTests()||std::ranges::any_of(arms,[](const auto& arm){

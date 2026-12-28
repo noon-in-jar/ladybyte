@@ -245,7 +245,40 @@ wildcards and lists. The public HTML `lang` attribute remains available for
 accessibility. Rich inline C++ nodes can author `lang` through their
 attribute list; LBX inline-node attributes require a separate compiler
 update. This does not change direction or the per-paragraph first-strong
-text algorithm; `:dir()` is a separate stage.
+text algorithm.
+
+### Semantic direction pseudo-class
+
+Following [Selectors Level 4](https://www.w3.org/TR/selectors-4/#the-dir-pseudo),
+`:dir(ltr)` and `:dir(rtl)` match the semantic direction, not the computed CSS
+`direction` property. They carry one pseudo-class specificity weight and
+can be used in relational, scoped and functional selectors.
+
+```lbx
+<Panel>
+  <Label>فارسی</Label>
+  <TextInput placeholder="Type in either direction"/>
+</Panel>
+```
+
+```css
+Label:dir(rtl) { color: green; }
+TextInput:dir(rtl) { padding: 8px; }
+Panel:has(> TextInput:dir(rtl)) { border-color: green; }
+```
+
+The context direction follows localization via `bindDirection`. Widget
+`setDirection` / LBX `dir` overrides the authored subtree. Otherwise Label,
+semantic text and text editors use the first strong Unicode scalar (L, R
+or AL); neutral text inherits the context. Password editors never expose the
+direction of their secret value to selectors. Rich inline BDI isolates
+resolve their own direction, and ruby annotations do not determine their
+text host’s direction. Native uses a generated Unicode 17 Bidi_Class table
+([UCD](https://www.unicode.org/Public/17.0.0/ucd/extracted/DerivedBidiClass.txt));
+Web projects the same logical semantics using its browser Unicode data.
+CSS direction overrides affect rendering only, and the per-paragraph bidi
+layout algorithm remains independent of this element-level selector. Browser
+Unicode-version differences may affect scripts newly assigned in Unicode 17.
 
 ### Control state pseudo-classes
 

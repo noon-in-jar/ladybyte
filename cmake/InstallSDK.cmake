@@ -70,7 +70,9 @@ install(FILES modules/graphics/include/ladybyte/graphics/color.h
     modules/graphics/include/ladybyte/graphics/image.h
     DESTINATION "${sdk}/modules/graphics/include/ladybyte/graphics" COMPONENT LadybytePortableSource)
 install(DIRECTORY modules/text/include/ DESTINATION "${sdk}/modules/text/include" COMPONENT LadybytePortableSource)
-install(FILES modules/ui/src/css_values.cc
+install(FILES modules/ui/licenses/Unicode.txt DESTINATION "${notices}/unicode")
+install(FILES modules/ui/licenses/Unicode.txt DESTINATION "${sdk}/modules/ui/licenses" COMPONENT LadybytePortableSource)
+install(FILES modules/ui/src/css_values.cc modules/ui/src/bidi_ranges.inc
     DESTINATION "${sdk}/modules/ui/src" COMPONENT LadybytePortableSource)
 # UIKit cross-compiles the same file implementation as the SDL platform
 # target. The installed portable source payload must be self-contained;

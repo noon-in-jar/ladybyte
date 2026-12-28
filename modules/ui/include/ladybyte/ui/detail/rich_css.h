@@ -58,6 +58,18 @@ namespace ladybyte::ui::detail {
     return result;
   }
 
+  // Ignore independent direction isolates and ruby annotations when detecting
+  // a text host's direction. They can still resolve their own inline selectors.
+  inline std::optional<Direction> firstStrongRichDirection(const std::vector<core::RichText::Node>& nodes) {
+    for(const auto& item:nodes) {
+      if(item.tag==core::InlineTag::Bdi||item.tag==core::InlineTag::Bdo||
+        item.tag==core::InlineTag::Rt||item.tag==core::InlineTag::Rp||!item.attribute("dir").empty())continue;
+      auto direction=item.tag==core::InlineTag::Text?firstStrongDirection(item.text):firstStrongRichDirection(item.children);
+      if(direction)return direction;
+    }
+    return {};
+  }
+
   // The actual retained phrasing tree, excluding plain text nodes from
   // sibling combinators. Borrowed identities are valid during one lookup.
   using RichProvider = std::function<const core::RichText*(SelectorKey)>;
@@ -83,7 +95,7 @@ namespace ladybyte::ui::detail {
               return child.tag!=core::InlineTag::Text||!child.text.empty();});
             SelectorNode inlineNode{.inlineTag=item.tag,.id=item.attribute("id"),
               .classes=richClasses(item),.parent=parent,.previousSibling=previous,
-              .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes};
+              .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes, .autoDirection=item.tag==core::InlineTag::Bdi?firstStrongRichDirection(item.children):std::nullopt};
             self(self,item.children,&item,inlineNode.children);
             nodes.emplace(&item,std::move(inlineNode));
             children.push_back(&item);

@@ -110,6 +110,18 @@ namespace ladybyte::ui::ios_detail {
     if(next==node.hasAuthoredText)return false;
     node.hasAuthoredText=next;return true;
   }
+  bool StyleTree::directionText(int handle,std::string_view text) {
+    auto& node=nodes_.at(handle);
+    if(!detail::autoTextDirection(node.type))return false;
+    auto next=detail::firstStrongDirection(text);
+    if(node.textDirection==next)return false;
+    node.textDirection=next;return true;
+  }
+  bool StyleTree::directionPassword(int handle,bool password) {
+    auto& node=nodes_.at(handle);
+    if(node.password==password)return false;
+    node.password=password;return true;
+  }
   bool StyleTree::dataAttributes(int handle,DataAttributes value) {
     auto& current=nodes_.at(handle).dataAttributes;
     if(current==value)return false;
@@ -150,6 +162,7 @@ namespace ladybyte::ui::ios_detail {
     attributeRulesSeen_|=selector.hasAttributeTests();
     functionalRulesSeen_|=selector.hasFunctionalTests();
     controlStateRulesSeen_|=selector.hasControlStatePseudo();
+    directionRulesSeen_|=selector.hasDirectionTests();
     if(selector.hasFocusStatePseudo())
       warn("Apple UI CSS skips focus-dependent selector arms in "+std::string(source));
   }
@@ -172,7 +185,9 @@ namespace ladybyte::ui::ios_detail {
     detail::SelectorNode result{.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
       .previousSibling=previous,.root=!node.parent,.state=selectorState(node),.structure=position,
       .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.open,node.dataAttributes,node.language):detail::SelectorAttributes{},
-      .defaultLanguage=language_};
+      .defaultLanguage=language_,.defaultDirection=direction_};
+    if(attributes&&detail::autoTextDirection(node.type)&&!node.password)
+      result.autoDirection=node.rich?detail::firstStrongRichDirection(node.rich->nodes()):node.textDirection;
     if(functional)for(auto child:node.children)result.children.push_back(&nodes_.at(child));
     return result;
   }

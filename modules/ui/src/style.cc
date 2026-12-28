@@ -1,6 +1,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/ui/context.h>
+#include <ladybyte/ui/text_input.h>
 #include <ladybyte/ui/detail/rich_css.h>
 
 #include <algorithm>
@@ -605,7 +606,13 @@ namespace ladybyte::ui {
     detail::SelectorNode result{.type=type_,.id=id_,.classes=classes_,.parent=parent_,
       .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position,
       .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),disclosureOpen_,dataAttributes_,language_):detail::SelectorAttributes{},
-      .defaultLanguage=context_?context_->language():std::string{}};
+      .defaultLanguage=context_?context_->language():std::string{},
+      .defaultDirection=context_?context_->direction():Direction::LeftToRight};
+    if(attributes&&detail::autoTextDirection(type_)) {
+      if(auto* input=dynamic_cast<const TextInput*>(this)) {
+        if(!input->password())result.autoDirection=detail::firstStrongDirection(input->value());
+      } else result.autoDirection=richText_?detail::firstStrongRichDirection(richText_->nodes()):detail::firstStrongDirection(text_);
+    }
     if(functional)if(auto* panel=dynamic_cast<const Panel*>(this))
       for(const auto& child:panel->children_)result.children.push_back(child.get());
     return result;

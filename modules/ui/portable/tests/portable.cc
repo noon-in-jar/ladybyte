@@ -1564,6 +1564,52 @@ namespace {
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
   }
 
+  void cssDirectionSelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Label:dir(future) {padding:99px;} Label:dir(rtl) {padding:7px;direction:ltr;}"
+             "TextInput:dir(rtl) {padding:11px;}"
+             "TextInput[dir=rtl] {border-radius:19px;}"
+             "Panel:has(> TextInput:dir(rtl)) {padding:23px;}";
+    },{},{ "app://direction.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Label);style.add(3,Type::TextInput);
+    style.place(2,1,0);style.place(3,1,1);
+    CHECK(style.requiresDirectionRefresh());
+    CHECK(style.resolve(2).resolvedPadding().left!=99);
+    CHECK(style.directionText(2,"فارسی"));
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(2).direction==Direction::LeftToRight);
+    CHECK(style.directionText(3,"123 שלום"));
+    CHECK(style.resolve(3).resolvedPadding().left==11);
+    CHECK(style.resolve(1).resolvedPadding().left==23);
+    CHECK(style.resolve(3).frame.corners[0]!=19);
+    CHECK(style.directionText(3,"English"));
+    CHECK(style.resolve(3).resolvedPadding().left!=11);
+    CHECK(style.resolve(1).resolvedPadding().left!=23);
+    style.direction(0,Direction::RightToLeft);
+    CHECK(style.resolve(3).resolvedPadding().left!=11);
+    style.directionText(3,"123");CHECK(style.resolve(3).resolvedPadding().left==11);
+    style.direction(1,Direction::LeftToRight);
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    style.direction(3,Direction::RightToLeft);CHECK(style.resolve(3).frame.corners[0]==19);
+    style.direction(3,std::nullopt);style.direction(1,std::nullopt);style.direction(0,Direction::LeftToRight);
+    style.directionText(3,"שלום");CHECK(style.resolve(3).resolvedPadding().left==11);
+    CHECK(style.directionPassword(3,true));CHECK(style.resolve(3).resolvedPadding().left!=11);
+    CHECK(style.directionPassword(3,false));CHECK(style.resolve(3).resolvedPadding().left==11);
+    using namespace ladybyte;
+    style.add(4,Type::P);style.place(4,1,2);
+    style.boundary(1,true);
+    style.scopedInline(1,"P:dir(ltr) {padding:17px;} bdi:dir(rtl) {color:#123456;} span:dir(ltr) {color:#654321;}");
+    auto rich=core::RichText::join(core::RichText::mark(core::InlineTag::Bdi,core::RichText::text("שלום")),
+      core::RichText::mark(core::InlineTag::Span,core::RichText::text("English")));
+    style.richText(4,&rich);
+    CHECK(style.resolve(4).resolvedPadding().left==17);
+    auto runs=rich.runs(true,style.richResolver(4,{14.f,false,false},rich));
+    CHECK(std::ranges::any_of(runs,[](const auto& run){return run.style.foreground==core::InlineColor{0x12,0x34,0x56,255};}));
+    CHECK(std::ranges::any_of(runs,[](const auto& run){return run.style.foreground==core::InlineColor{0x65,0x43,0x21,255};}));
+
+  }
+
   void cssLanguageSelectors() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2390,6 +2436,7 @@ int main() try {
   cssStructuralSelectors();
   cssAttributeSelectors();
   cssLanguageSelectors();
+  cssDirectionSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();
   cssColorScheme();

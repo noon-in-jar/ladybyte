@@ -49,6 +49,9 @@ namespace ladybyte::ui::ios_detail {
       bool requiresSiblingRefresh() const { return siblingRulesSeen_||structuralRulesSeen_; }
       bool requiresStructuralRefresh() const { return structuralRulesSeen_; }
       bool authoredText(int handle,bool nonempty);
+      bool directionText(int handle,std::string_view text);
+      bool directionPassword(int handle,bool password);
+      bool requiresDirectionRefresh() const { return directionRulesSeen_; }
       bool dataAttributes(int handle,DataAttributes);
       bool formName(int handle,const std::string&);
       bool attributeFlag(int handle,std::string_view flag,bool value);
@@ -83,6 +86,8 @@ namespace ladybyte::ui::ios_detail {
           Type type;
           std::optional<Direction> direction;
           std::optional<std::string> language;
+          std::optional<Direction> textDirection;
+          bool password{};
           int parent{};
           std::vector<int> children;
           std::string id, declarations;
@@ -113,6 +118,6 @@ namespace ladybyte::ui::ios_detail {
       std::string language_;
       std::optional<ThemeTokens> themeTokens_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
-      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{};
+      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{};
   };
 }

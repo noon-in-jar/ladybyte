@@ -26,6 +26,7 @@ namespace ladybyte::ui::detail {
       virtual void setPassword(bool) = 0;
       /// Single-line semantic kind. Editors still permit incomplete drafts.
       virtual void setInputKind(InputKind) = 0;
+      bool password() const { return password_; }
       InputKind inputKind() const { return kind_; }
       void setRequired(bool required) { required_ = required; requiredChanged(); }
       bool required() const { return required_; }

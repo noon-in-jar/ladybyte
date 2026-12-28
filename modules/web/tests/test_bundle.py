@@ -164,6 +164,15 @@ include = ["hidden/**"]
             self.assertIn(':nth-child(2 of ', css)
             self.assertIn('[data-name=":checked"]', css)
 
+    def test_direction_selectors(self):
+        result = self.build('Label:dir(rtl), Panel:has(> TextInput:dir(LTR)) {color:red} Label:dir(future) {padding:99px} [dir=rtl] {padding:1px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb-semantic-dir="rtl"]', css)
+            self.assertIn('[data-lb-semantic-dir="ltr"]', css)
+            self.assertIn('[data-lb-semantic-dir="never"]', css)
+            self.assertIn('[data-lb-a-dir=rtl', css)
+            self.assertIn(':has(', css)
+
     def test_language_selectors(self):
         result = self.build('Label:lang(de-DE, "fr-*"), Span:lang("*-Latn"), '
                             'Panel:has(> Label:lang("")) {color:red} '

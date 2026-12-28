@@ -291,6 +291,7 @@ namespace @NAMESPACE@ {
           Button#css-state-button:enabled { color: #006600; padding: 6px; }
           Button#css-state-button:disabled { color: #810100; padding: 12px; }
           Label#css-language:lang(de-DE, "fr-*") { color: #006600; padding: 8px; }
+          Label#css-direction:dir(rtl) { color: #006600; padding: 8px; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
@@ -304,6 +305,7 @@ namespace @NAMESPACE@ {
         <Panel lang={cssOn.get()?std::optional<std::string>{"de-Latn-DE"}:std::optional<std::string>{"en-US"}}>
           <Label id="css-language">Inherited language changes CSS</Label>
         </Panel>
+        <Label id="css-direction">{cssOn.get()?std::string("فارسی"):std::string("English")}</Label>
         <Panel id="css-state-group" enabled={!disabled.get()}>
           <Button id="css-state-button">This button follows its parent</Button>
         </Panel>

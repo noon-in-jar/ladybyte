@@ -11,6 +11,8 @@ function bridge(root, status, bundle) {
   const originalDirection = directionRoot.getAttribute("dir");
   const originalLanguage = directionRoot.getAttribute("lang");
   let contextLanguage;
+  let contextDirection=originalDirection==="rtl"?"rtl":"ltr";
+  let directionSelectors=false;
   function refreshDocumentLanguage() {
     const value = documentWindow?.hasAttribute("lang") ? documentWindow.getAttribute("lang") : contextLanguage;
     if(value===undefined)return; // preserve the host when no language was supplied
@@ -163,6 +165,10 @@ function bridge(root, status, bundle) {
     refreshDocumentLanguage();
   }
   function registerLanguageRanges(css) {
+    if(!directionSelectors&&css.includes("[data-lb-semantic-dir=")) {
+      directionSelectors=true;
+      refreshSemanticDirection();
+    }
     let added=false;
     for(const match of css.matchAll(/\[data-lb-lang-match\s*~=\s*["'](x(?:[a-f0-9]{2})*)["']\]/g)) {
       const token=match[1];
@@ -283,6 +289,7 @@ function bridge(root, status, bundle) {
     delete root.dataset.lbDocumentHost;
     if (documentWindowOwner === prefix) documentWindowOwner = null;
     refreshLanguageMatches();
+    refreshSemanticDirection();
   }
   function projectDocumentWindow(node) {
     if (documentWindowOwner && documentWindowOwner !== prefix)
@@ -340,6 +347,59 @@ function bridge(root, status, bundle) {
   // the actual label/editor, selection, clipboard or IME composition.
   const directionProbe = document.createElement("bdi");
   directionProbe.dir = "auto";
+  function firstStrongDirection(value) {
+    directionProbe.textContent = value + "A";
+    const ltr = directionProbe.matches(":dir(ltr)");
+    directionProbe.textContent = value + "א";
+    const rtl = directionProbe.matches(":dir(rtl)");
+    directionProbe.textContent = "";
+    return ltr && rtl ? "" : rtl ? "rtl" : "ltr";
+  }
+  function directionText(node) {
+    if(editors.has(node))return editors.get(node).password?"":node.value;
+    const visibleText = child => {
+      if (["rt","rp","bdi","bdo"].includes(child.localName)||child.hasAttribute?.("dir")) return "";
+      if (child.nodeType === Node.TEXT_NODE) return child.data;
+      return Array.from(child.childNodes, visibleText).join("");
+    };
+    return Array.from(node.childNodes,visibleText).join("");
+  }
+  function semanticDirection(node) {
+    if(node.hasAttribute("data-lb-inline")) {
+      const explicit=node.getAttribute("dir");
+      if(explicit==="ltr"||explicit==="rtl")return explicit;
+      if(node.localName==="bdi")return firstStrongDirection(directionText(node))||"ltr";
+      return node.parentElement?semanticDirection(node.parentElement):contextDirection;
+    }
+    for(let current=node;current;current=authoredParent.get(current)||current.parentElement) {
+      const explicit=current.getAttribute("data-lb-a-dir");
+      if(explicit==="ltr"||explicit==="rtl")return explicit;
+    }
+    return (node.hasAttribute("data-lb-auto-text")?firstStrongDirection(directionText(node)):"")||contextDirection;
+  }
+  function refreshSemanticDirection(node=root) {
+    if(!directionSelectors)return;
+    const seen=new Set();
+    function visit(current) {
+      if(!current||seen.has(current))return;
+      seen.add(current);
+      if(current===root||current===directionRoot||current.hasAttribute("data-lb")||current.hasAttribute("data-lb-inline")) {
+        const direction=semanticDirection(current);
+        if(current.getAttribute("data-lb-semantic-dir")!==direction)
+          current.setAttribute("data-lb-semantic-dir",direction);
+      }
+      for(const child of authoredChildren.get(current)||[])visit(child);
+      if(richMounted.has(current))
+        for(const child of current.querySelectorAll("[data-lb-inline]"))visit(child);
+    }
+    visit(node);
+    if(node===root) {
+      if(!documentWindow)visit(directionRoot);
+      for(const current of elements.values())visit(current);
+    }
+    if(documentWindow&&seen.has(documentWindow))projectAttributes(documentWindow,document.documentElement);
+    if(documentBody&&seen.has(documentBody))projectAttributes(documentBody,document.body);
+  }
   function updateAutoText(node) {
     if (!node.hasAttribute("data-lb-auto-text")) return;
     const value = node.type === "password" ? "" :
@@ -370,6 +430,7 @@ function bridge(root, status, bundle) {
       if (bidi) node.style.setProperty("--lb-auto-text-bidi", bidi);
       else node.style.removeProperty("--lb-auto-text-bidi");
     }
+    refreshSemanticDirection(node);
   }
 
   // Keep the author's CSS direction cascade. The companion inherited values
@@ -1217,6 +1278,18 @@ function bridge(root, status, bundle) {
         if(end<0)throw Error("Unterminated CSS comment");
         output+=source.slice(i,end+2);i=end+1;continue;
       }
+      if(!depth&&c===":"&&source.slice(i).match(/^:dir\(/i)) {
+        const opening=i+4,end=functionalEnd(source,opening);
+        const raw=source.slice(opening+1,end).replace(/\/\*[\s\S]*?\*\//g," ").trim();
+        const ident=/^(?:[-_a-z\u0080-\uFFFF]|\\(?:[0-9a-f]{1,6}\s?|[^\r\n\f]))(?:[-_a-z0-9\u0080-\uFFFF]|\\(?:[0-9a-f]{1,6}\s?|[^\r\n\f]))*$/i;
+        if(!ident.test(raw))throw Error("Expected one :dir() identifier");
+        const direction=raw.replace(/\\(?:([0-9a-f]{1,6})\s?|([^\r\n\f]))/gi,(_,hex,char)=>{
+          const code=hex?parseInt(hex,16):0;
+          return hex?(code>0&&code<=0x10ffff?String.fromCodePoint(code):"\uFFFD"):char;
+        }).toLowerCase();
+        output+='[data-lb-semantic-dir="'+(direction==="rtl"||direction==="ltr"?direction:"never")+'"]';
+        i=end;continue;
+      }
       if(!depth&&c===":"&&source.slice(i).match(/^:lang\(/i)) {
         const opening=i+5,end=functionalEnd(source,opening);
         output+=projectLanguageRanges(source.slice(opening+1,end));
@@ -1295,6 +1368,13 @@ function bridge(root, status, bundle) {
           const inner=compound.slice(opening+1,end);
           if(["is","where","not","has"].includes(name)) {
             projected+=":"+name+"("+projectRuntimeSelector(inner,scoped,true,name==="has",level+1,name==="is"||name==="where")+")";
+            i=end+1;continue;
+          }
+          // CSSOM may canonicalize an escaped pseudo-class name after the
+          // pre-parser. Preserve the same logical marker for that spelling.
+          if(name==="dir") {
+            const direction=inner.trim().toLowerCase();
+            projected+='[data-lb-semantic-dir="'+(direction==="rtl"||direction==="ltr"?direction:"never")+'"]';
             i=end+1;continue;
           }
           // CSSOM already validated the language-range argument. Keep the
@@ -1492,6 +1572,8 @@ function bridge(root, status, bundle) {
         else if (target.hasAttribute("data-lb-auto-text")) target.dir = "auto";
         else target.removeAttribute("dir");
         if (id) updateAutoText(target);
+        else contextDirection=text==="rtl"?"rtl":"ltr";
+        refreshSemanticDirection(id?el:root);
         break;
       }
       case "reset":
@@ -1501,8 +1583,10 @@ function bridge(root, status, bundle) {
         clearHead();
         clearDocumentWindow();
         languageRanges.clear();
-        for(const node of [directionRoot,root,document.body])node.removeAttribute("data-lb-lang-match");
+        for(const node of [directionRoot,root,document.body]) {node.removeAttribute("data-lb-lang-match");node.removeAttribute("data-lb-semantic-dir");}
         contextLanguage=undefined;
+        contextDirection=originalDirection==="rtl"?"rtl":"ltr";
+        directionSelectors=false;
         if(originalLanguage===null)directionRoot.removeAttribute("lang");
         else directionRoot.setAttribute("lang",originalLanguage);
         if (originalDirection === null) directionRoot.removeAttribute("dir");
@@ -1564,6 +1648,7 @@ function bridge(root, status, bundle) {
         if (el.dataset.lb === "Window") {
           if (logicalParent !== root) throw Error("Window must be the document root");
           projectDocumentWindow(el);
+          trackPlacement(el,root);
           break;
         }
         if (el.dataset.lb === "Body") {
@@ -1964,6 +2049,7 @@ function bridge(root, status, bundle) {
     }
     if (el === documentWindow) {projectAttributes(el, document.documentElement);refreshDocumentLanguage();}
     if (el === documentBody) projectAttributes(el, document.body);
+    if(op==="place"&&el)refreshSemanticDirection(el);
     if(op==="language"&&!id)refreshLanguageMatches();
     else if(["place","language","richCommit"].includes(op)&&el)
       refreshLanguageMatches(el);

@@ -1611,6 +1611,70 @@ TEST_CASE("Control state selectors distinguish effective enabled state and autho
   CHECK(toggle.style().padding.left==27);
 }
 
+TEST_CASE("Direction selectors follow semantic direction rather than CSS layout") {
+  using namespace ladybyte;
+  using ui::Direction;
+  using ui::detail::firstStrongDirection;
+  CHECK(firstStrongDirection(" 123 — ")==std::nullopt);
+  CHECK(firstStrongDirection("123 فارسی English")==Direction::RightToLeft);
+  CHECK(firstStrongDirection("English שלום")==Direction::LeftToRight);
+  CHECK(firstStrongDirection("42 𐤀")==Direction::RightToLeft); // Phoenician
+  CHECK(firstStrongDirection("🚀 日本語")==Direction::LeftToRight);
+  CHECK(firstStrongDirection("٠١٢٣") == std::nullopt);
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& group=root.createElement<ui::Panel>();
+  auto& label=group.createElement<ui::Label>("فارسی");
+  auto& input=group.createElement<ui::TextInput>();
+  auto& neighbor=group.createElement<ui::Button>("Save");
+  group.setStyleScope({ui::declarative::inlineStyleSource(
+    "Label:dir(rtl) {padding:7px; direction:ltr;}"
+    "TextInput:dir(rtl) {padding:11px;}"
+    "TextInput[dir=rtl] {border-radius:19px;}"
+    "Panel:has(> TextInput:dir(rtl)) {padding:23px;}"
+    "TextInput:dir(rtl) + Button {padding:13px;}")});
+  CHECK(label.style().padding.left==7);
+  CHECK(label.style().direction==Direction::LeftToRight);
+  input.setValue(" 123 שלום");CHECK(input.style().padding.left==11);
+  CHECK(input.style().radius!=19);
+  CHECK(neighbor.style().padding.left==13);
+  CHECK(group.style().padding.left==23);
+  context.resize({400,400});context.layout();CHECK(!context.needsLayout());
+  input.setValue("English");CHECK(context.needsLayout());CHECK(input.style().padding.left!=11);
+  CHECK(group.style().padding.left!=23);
+  context.setDirection(Direction::RightToLeft);
+  CHECK(input.style().padding.left!=11);
+  input.setValue("123");CHECK(input.style().padding.left==11);
+  root.setDirection(Direction::LeftToRight);CHECK(label.style().padding.left!=7);
+  CHECK(input.style().padding.left!=11);
+  input.setDirection(Direction::RightToLeft);CHECK(input.style().radius==19);
+  root.setDirection(std::nullopt);input.setDirection(std::nullopt);
+  context.setDirection(Direction::LeftToRight);input.setValue("שלום");
+  CHECK(input.style().padding.left==11);
+  input.setPassword(true);CHECK(input.style().padding.left!=11);
+  input.setPassword(false);CHECK(input.style().padding.left==11);
+  using ui::detail::parseSelector;
+  CHECK_THROWS(parseSelector(":dir()"));
+  CHECK_THROWS(parseSelector(":dir(\"rtl\")"));
+  CHECK_THROWS(parseSelector(":dir(rtl,ltr)"));
+  CHECK(parseSelector(":has(> Label:dir(RTL))").hasDirectionTests());
+  CHECK(parseSelector(":dir(future)").requiresTree());
+  auto& paragraph=group.createElement<ui::P>();
+  paragraph.setRichText(core::RichText::join(
+    core::RichText::mark(core::InlineTag::Bdi,core::RichText::text("שלום")),
+    core::RichText::mark(core::InlineTag::Span,core::RichText::text("English"))));
+  context.setStyleSheet("P:dir(ltr) {padding:17px;} P:dir(future) {padding:99px;}"
+                        "bdi:dir(rtl) {color:#123456;} span:dir(ltr) {color:#654321;}");
+  CHECK(paragraph.style().padding.left==17);
+  context.layout();graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  bool rtl=false,ltr=false;
+  for(const auto& command:list.commands())if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command)) {
+    rtl|=glyph->run.foreground==core::InlineColor{0x12,0x34,0x56,255};
+    ltr|=glyph->run.foreground==core::InlineColor{0x65,0x43,0x21,255};
+  }
+  CHECK(rtl);CHECK(ltr);
+
+}
 TEST_CASE("Language selectors follow authored language and retained document inheritance") {
   using namespace ladybyte;
   ui::Context context;

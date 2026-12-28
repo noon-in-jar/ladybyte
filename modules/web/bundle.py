@@ -174,6 +174,13 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
                 inner = parts[i+3:closing]
                 if name == "lang":
                     result.append(project_language_ranges(inner))
+                elif name == "dir":
+                    significant = [(kind, raw) for kind, raw in inner if kind not in ("space", "comment")]
+                    if len(significant) != 1 or significant[0][0] != "name":
+                        raise ValueError("Expected one :dir() identifier")
+                    direction = identifier(significant[0][1])
+                    direction = direction if direction in ("ltr", "rtl") else "never"
+                    result.append(f'[data-lb-semantic-dir="{direction}"]')
                 elif name in ("is", "where", "not", "has"):
                     value = selector(inner, nested_scope, logical=True, relative=name=="has")
                     result.append(":"+name+"("+value+")")
