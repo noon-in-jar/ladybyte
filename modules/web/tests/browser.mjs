@@ -158,6 +158,7 @@ try {
     assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-generated-button');return originalDecoratedButton===e&&e.textContent==='Decorated action'&&getComputedStyle(e,'::before').content.includes('Review:')})()"),true);
     await evaluate("document.querySelector('#lab-generated-button').click()");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('#css-editor'),'::placeholder').color"),"rgb(17, 102, 85)");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-important'),s=getComputedStyle(e);return s.color==='rgb(17, 102, 85)'&&s.paddingLeft==='8px'&&getComputedStyle(e,'::before').color==='rgb(18, 52, 86)'})()"),true);
     const generatedChildOffset="(()=>{const panel=document.querySelector('#lab-generated-panel'),child=document.querySelector('#lab-generated-child');return child.getBoundingClientRect().top-panel.getBoundingClientRect().top})()";
     const emptyBoxOffset=await evaluate(generatedChildOffset);
     assert(emptyBoxOffset>=16);

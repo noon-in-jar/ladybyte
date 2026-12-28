@@ -94,6 +94,13 @@ include = ["hidden/**"]
             self.assertNotIn('::backdrop:where',css)
             self.assertIn('background-color:#12345680',css.replace(" ",""))
 
+    def test_ordinary_important_priority(self):
+        result=self.build('Button {color:#116655 !important; padding:8px !important} Button::before {content:"[" !important;color:red !important}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            self.assertEqual(css.count("!important"),4)
+            self.assertIn('button:where([data-lb="button" i])',css.lower())
+            self.assertIn('::before',css)
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

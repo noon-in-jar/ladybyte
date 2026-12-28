@@ -867,10 +867,35 @@ LBX:
 </Panel>
 ```
 
-Column combinator,
-generated pseudo-elements, nested native rules, native at-rule evaluation
-and ordinary-declaration `!important` remain staged work. Custom-property
-priority is supported. See [CSS parity roadmap](../css/ParityRoadmap.md).
+The column combinator, remaining generated pseudo-elements, nested native
+rules and native at-rule evaluation remain staged work. Ordinary and
+custom-property !important priority now works within the existing native
+author cascade. See [CSS parity roadmap](../css/ParityRoadmap.md).
+
+### Author declaration importance
+
+Within Ladybyte's current single author origin and layer, an important
+declaration wins over normal declarations before specificity and source
+order are compared. An important inline declaration wins over important
+stylesheet declarations; a normal inline declaration does not. Shorthands
+compete with their supported longhands in the same order, including logical
+properties mapped using the final direction. The inherited computed value
+does not retain importance on a child.
+
+    Button { padding: 8px !important; color: #116655 !important; }
+    Button#save { padding-left: 32px; color: #810100; }
+    Button#save.active { padding-inline-start: 13px !important; }
+
+Here the normal ID rule cannot override the important padding/color.
+The active important logical longhand can override the corresponding
+important shorthand side. The same ordering applies to supported rich
+inline declarations, generated captions, placeholder and marker colors,
+and modal backdrop color. A winning invalid var() value still computes
+to its inheritance/default rather than reviving a losing declaration.
+Web uses CSSOM's native priority; native adapters retain the normal-rule
+fast path. Multiple author layers, user/UA stylesheet origins and
+remaining CSS-wide reset behavior are separate work. See
+[MDN's importance reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/important).
 
 | Properties | Values |
 | --- | --- |
@@ -1167,8 +1192,7 @@ styles off to check restoration, and inspect the scene edges and safe area.
 This is not full SDL or browser CSS parity. Mixed-side borders, dashed
 and dotted strokes, mixed corner radii, outlines,
 media queries, transition/animation,
-overflow/layout extensions, `!important` on ordinary declarations,
-CSS background images, and bundled `@font-face` are not projected yet.
+overflow/layout extensions, CSS background images, and bundled `@font-face` are not projected yet.
 Unsupported selectors/declarations are skipped with a deduplicated
 diagnostic in the UIKit log; malformed CSS and invalid values for
 supported properties throw (inline replacement validates first).

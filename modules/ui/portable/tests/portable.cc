@@ -1965,6 +1965,50 @@ namespace {
     CHECK(throws([&]{style.scopedInline(3,"Popup::backdrop {background-color:red}");}));
   }
 
+  void cssImportantPriority() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using ladybyte::core::RichText;using ladybyte::core::InlineTag;using ladybyte::core::InlineColor;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel {color:green !important} Label {color:blue} "
+        "Button {color:#116655 !important;padding:8px !important;direction:rtl !important;border:2px solid red !important} "
+        "#target {color:#123456;padding-left:99px;direction:ltr;border-left-color:blue} "
+        "#target.hot {color:#992233 !important;padding-inline-start:13px !important} "
+        "Button::before {content:'A' !important;color:red !important} #target::before {content:'B';color:blue} "
+        "Strong {color:#116655 !important} Strong#word {color:blue}";
+    },{},{ "app://important.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.add(3,Type::Label);style.add(4,Type::P);
+    style.place(2,1);style.place(3,1);style.place(4,1);style.identity(2,"target");
+    style.inlineStyle(2,"color:#810100;padding-left:77px;direction:ltr");
+    auto result=style.resolve(2);
+    CHECK(result.foreground==std::optional(Color{0x11,0x66,0x55}));
+    CHECK(result.resolvedPadding().left==8&&result.resolvedPadding().right==8);
+    CHECK(result.direction==Direction::RightToLeft);
+    CHECK(result.frame.sides[0].color==std::optional(Color{255,0,0}));
+    CHECK(result.generatedText[0].text=="A");CHECK(result.generatedText[0].color==std::optional(Color{255,0,0}));
+    CHECK(style.resolve(3).foreground==std::optional(Color{0,0,255}));
+    style.classes(2,"hot");result=style.resolve(2);
+    CHECK(result.foreground==std::optional(Color{0x99,0x22,0x33}));
+    CHECK(result.resolvedPadding().left==8&&result.resolvedPadding().right==13);
+    style.boundary(2,true);style.scopedInline(2,":scope#target.hot {color:#345678 !important}");
+    CHECK(style.resolve(2).foreground==std::optional(Color{0x34,0x56,0x78}));
+    style.inlineStyle(2,"color:#abcdef !important;padding-left:17px !important;direction:ltr !important;border-left-color:#123456 !important");
+    result=style.resolve(2);
+    CHECK(result.foreground==std::optional(Color{0xab,0xcd,0xef}));
+    CHECK(result.direction==Direction::LeftToRight);
+    CHECK(result.resolvedPadding().left==17&&result.resolvedPadding().right==8);
+    CHECK(result.frame.sides[3].color==std::optional(Color{0x12,0x34,0x56}));
+    style.inlineStyle(2,"color:var(--missing) !important;color:red");
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,128,0}));
+    auto rich=RichText::mark(InlineTag::Strong,RichText::text("Word"),{{"id","word"},{"style","color:red"}});
+    style.richText(4,&rich);
+    auto runs=rich.runs(true,style.richResolver(4,{14.f,false,false},rich));
+    CHECK(!runs.empty());
+    CHECK(runs.front().style.foreground==std::optional(InlineColor{0x11,0x66,0x55,255}));
+    auto local=RichText::mark(InlineTag::Strong,RichText::text("Word"),{{"id","word"},{"style","color:red !important;color:blue"}});
+    style.richText(4,&local);runs=local.runs(true,style.richResolver(4,{14.f,false,false},local));
+    CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
+  }
+
   void cssGeneratedStackBoxes() {
     ios_detail::StyleTree style([](const std::string&) {
       return "Panel:empty {border-radius:19px;} Panel::before {content:'';padding:6px;background-color:#123456;} "
@@ -3246,6 +3290,7 @@ int main() try {
   cssPlaceholderColor();
   cssListMarkerColor();
   cssModalBackdrop();
+  cssImportantPriority();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

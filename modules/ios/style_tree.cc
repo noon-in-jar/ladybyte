@@ -378,7 +378,7 @@ namespace ladybyte::ui::ios_detail {
         if (!css::validVarSyntax(declaration.value)) throw std::invalid_argument("Invalid custom property var()");
         result.raw.push_back(declaration);
         result.dynamic = true;
-      } else if (declaration.kind != css::NodeKind::Declaration || declaration.important
+      } else if (declaration.kind != css::NodeKind::Declaration
           || declaration.name == "border-image" || declaration.name.starts_with("border-image-")) {
         warn("Apple UI CSS skips " + declaration.name);
       } else if (css::hasVar(declaration.value)) {
@@ -393,7 +393,7 @@ namespace ladybyte::ui::ios_detail {
       } else {
         if (detail::applyBasicDeclaration(result.simple, declaration)) {
           result.raw.push_back(declaration);
-          if (declaration.name == "direction" || detail::logicalDeclaration(declaration.name)) result.dynamic = true;
+          if (declaration.important || declaration.name == "direction" || detail::logicalDeclaration(declaration.name)) result.dynamic = true;
         }
         else warn("Apple UI CSS skips " + declaration.name);
       }
@@ -610,6 +610,16 @@ namespace ladybyte::ui::ios_detail {
       for (auto group : declarations) if (group->dynamic)
         for (const auto& d : group->raw) cascade.add(d);
       properties = cascade.compute(properties);
+      // Keep the existing compiled normal-rule fast path. Important rules
+      // retain their raw declarations and are processed after normal rules
+      // without changing their relative specificity/source/inline order.
+      struct Ordered { const BasicCssStyle* simple{};const css::Node* node{}; };
+      std::vector<Ordered> ordered;
+      for(auto group:declarations) {
+        if(!group->dynamic)ordered.push_back({.simple=&group->simple});
+        else for(const auto& declaration:group->raw)ordered.push_back({.node=&declaration});
+      }
+      std::stable_partition(ordered.begin(),ordered.end(),[](const auto& d){return !d.node||!d.node->important;});
       BasicCssStyle parent = std::move(result), inherited;
       inherited.inheritText(parent);
       result = node == ancestors.front() ? defaults : BasicCssStyle{};
@@ -617,21 +627,23 @@ namespace ladybyte::ui::ios_detail {
       if (isList(node->type)) result.listStyleType = node->type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (node->direction) result.direction = node->direction;
       auto computedDirection = result;
-      for (auto group : declarations) for (const auto& d : group->raw)
+      for (const auto& declaration : ordered) {
+        if(!declaration.node)continue;
+        const auto& d=*declaration.node;
         if (d.name=="direction") detail::applyComputedBasicDeclaration(computedDirection,inherited,parent,d,
           css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value));
+      }
       auto resolvedDirection=computedDirection.direction.value_or(direction_);
-      for (auto group : declarations) {
-        if (!group->dynamic) { result.merge(group->simple); continue; }
-        for (const auto& d : group->raw) {
-          if (css::customPropertyName(d.name)) continue;
-          if (detail::logicalDeclaration(d.name)) detail::applyLogicalDeclaration(result,inherited,parent,d,
-              css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),resolvedDirection);
-          else if (css::hasVar(d.value) || d.name == "direction" || detail::cssWideValue(d.value))
-            detail::applyComputedBasicDeclaration(result,inherited,parent,d,
-              css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value));
-          else detail::applyBasicDeclaration(result,d);
-        }
+      for (const auto& declaration : ordered) {
+        if(declaration.simple){result.merge(*declaration.simple);continue;}
+        const auto& d=*declaration.node;
+        if (css::customPropertyName(d.name)) continue;
+        if (detail::logicalDeclaration(d.name)) detail::applyLogicalDeclaration(result,inherited,parent,d,
+            css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),resolvedDirection);
+        else if (css::hasVar(d.value) || d.name == "direction" || detail::cssWideValue(d.value))
+          detail::applyComputedBasicDeclaration(result,inherited,parent,d,
+            css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value));
+        else detail::applyBasicDeclaration(result,d);
       }
 
     }

@@ -4,6 +4,7 @@
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/ui/document.h>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <map>
@@ -31,7 +32,7 @@ namespace ladybyte::ui::detail {
         if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline custom property");
         continue;
       }
-      if (!supportsRichDeclaration(d.name) || d.important)
+      if (!supportsRichDeclaration(d.name))
         throw std::invalid_argument("Unsupported rich inline declaration: " + d.name);
       if (css::hasVar(d.value)) {
         if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline var()");
@@ -176,6 +177,7 @@ namespace ladybyte::ui::detail {
       const auto& parentVariables = ancestor ? inheritedVariables.at(ancestor) : properties;
       auto variables = cascade.compute(parentVariables);
       inheritedVariables.insert_or_assign(&node, variables);
+      std::stable_partition(matches.begin(),matches.end(),[](const auto* d){return !d->important;});
 
       BasicCssStyle parent, next;
       auto color = inherited.foreground ? inherited.foreground : base.foreground;

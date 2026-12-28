@@ -2899,3 +2899,69 @@ TEST_CASE("Modal dialog backdrop paints the viewport without changing blocking a
   CHECK_THROWS(c.setStyleSheet("Dialog::backdrop {content:'x'}"));
   CHECK_THROWS(c.setStyleSheet("Dialog::backdrop {width:20px}"));
 }
+
+
+TEST_CASE("Ordinary important priority beats normal specificity and inline styles across supported shorthands") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& button=root.createElement<Button>("Apply");
+  button.setId("target");
+  auto& label=root.createElement<Label>("Own normal");
+  c.setStyleSheet("Panel {color:green !important} Label {color:blue} "
+    "Button {color:#116655 !important; padding:8px !important; direction:rtl !important; "
+    "border:2px solid red !important} "
+    "#target {color:#123456; padding-left:99px; direction:ltr; border-left-color:blue} "
+    "#target.hot {color:#992233 !important; padding-inline-start:13px !important} "
+    "Button::before {content:'A' !important;color:red !important} #target::before {content:'B';color:blue} "
+    "Button.hot::before {color:#abcdef !important}");
+  button.setCss("color:#810100; padding-left:77px; direction:ltr");
+  CHECK(button.style().foreground==(graphics::Color{0x11,0x66,0x55}));
+  CHECK(button.style().padding.left==8);CHECK(button.style().padding.right==8);
+  CHECK(button.style().direction==Direction::RightToLeft);
+  CHECK(button.style().border==(graphics::Color{255,0,0}));CHECK(button.style().borderWidth==2);
+  CHECK(label.style().foreground==(graphics::Color{0,0,255})); // inherited important is only a value
+  CHECK(button.style().generatedText[0].text=="A");
+  CHECK(button.style().generatedText[0].color==std::optional(graphics::Color{255,0,0}));
+  button.setClasses({"hot"});
+  CHECK(button.style().foreground==(graphics::Color{0x99,0x22,0x33}));
+  CHECK(button.style().padding.left==8);CHECK(button.style().padding.right==13);
+  CHECK(button.style().generatedText[0].color==std::optional(graphics::Color{0xab,0xcd,0xef}));
+  button.setStyleScope({declarative::inlineStyleSource(":scope#target.hot {color:#345678 !important}")});
+  CHECK(button.style().foreground==(graphics::Color{0x34,0x56,0x78}));
+  button.setCss("color:#abcdef !important; padding-left:17px !important; direction:ltr !important; border-left-color:#123456 !important");
+  CHECK(button.style().foreground==(graphics::Color{0xab,0xcd,0xef}));
+  CHECK(button.style().direction==Direction::LeftToRight);
+  CHECK(button.style().padding.left==17);CHECK(button.style().padding.right==8);
+  CHECK(button.style().frame.sides[3].color==std::optional(graphics::Color{0x12,0x34,0x56}));
+  button.setCss("color:var(--missing) !important; color:red");
+  CHECK(button.style().foreground==(graphics::Color{0,128,0})); // winning invalid computed color inherits
+  CHECK_THROWS(button.setCss("padding:invalid !important"));
+  CHECK(button.style().foreground==(graphics::Color{0,128,0}));
+  Element isolated;
+  isolated.setCss("color:red !important; color:blue");
+  CHECK(isolated.style().foreground==(graphics::Color{255,0,0}));
+}
+
+TEST_CASE("Important rich inline declarations and pseudo-element variables keep author priority") {
+  using namespace ui;using core::RichText;using core::InlineTag;
+  Context c;auto& stack=c.createElement<Panel>();auto& paragraph=stack.createElement<P>();
+  auto& input=stack.createElement<TextInput>();input.setPlaceholder("Hint");
+  c.setStyleSheet("Strong {color:#116655 !important} Strong#word {color:blue} "
+    "TextInput::placeholder {--ink:#123456 !important;--ink:red;color:var(--ink) !important} "
+    "TextInput#hint::placeholder {color:blue}");
+  input.setId("hint");
+  CHECK(input.style().placeholder==(graphics::Color{0x12,0x34,0x56}));
+  const auto rich=[](std::string value) {
+    return RichText::mark(InlineTag::Strong,RichText::text("Word"),{{"id","word"},{"style",std::move(value)}});
+  };
+  paragraph.setRichText(rich("color:red"));
+  c.resize({400,160});c.layout();
+  const auto ink=[&](core::InlineColor tint) {
+    c.layout();graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command) {
+      auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);return glyph&&glyph->run.foreground==tint;
+    });
+  };
+  CHECK(ink({0x11,0x66,0x55,255}));CHECK_FALSE(ink({255,0,0,255}));
+  paragraph.setRichText(rich("color:red !important;color:blue"));
+  CHECK(ink({255,0,0,255}));CHECK_FALSE(ink({0x11,0x66,0x55,255}));
+}

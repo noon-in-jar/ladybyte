@@ -130,8 +130,8 @@ namespace ladybyte::ui {
           if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid custom property var()");
           continue;
         }
-        if (d.kind != css::NodeKind::Declaration || d.important)
-          throw std::invalid_argument("Expected simple CSS declarations without priority");
+        if (d.kind != css::NodeKind::Declaration)
+          throw std::invalid_argument("Expected simple CSS declarations");
         if (css::hasVar(d.value)) {
           if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid var() syntax");
           if (!supportsDeclaration(d.name)) throw std::invalid_argument("Unsupported CSS declaration: " + d.name);
@@ -150,7 +150,7 @@ namespace ladybyte::ui {
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value);
+        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -186,6 +186,16 @@ namespace ladybyte::ui {
       css::CustomPropertyCascade cascade;
       for (const auto& d : declarations) if (d.node) cascade.add(*d.node);
       result.variables = cascade.compute(parent.variables);
+      // The collection is already ordered by matching specificity and
+      // source order (inline last). Importance is a higher-priority
+      // partition, and a static compiled rule is always normal.
+      const auto normal=[](const auto& d){return !d.node||!d.node->important;};
+      std::vector<Declaration> reordered;
+      if(!std::is_partitioned(declarations.begin(),declarations.end(),normal)) {
+        reordered=declarations;
+        std::stable_partition(reordered.begin(),reordered.end(),normal);
+      }
+      const auto& ordered=reordered.empty()?declarations:reordered;
       detail::CssStyle inherited;
       inherited.inheritText(parent.style);
       result.style = inherited;
@@ -194,11 +204,11 @@ namespace ladybyte::ui {
       if (direction) result.style.direction = direction;
       // Logical mapping must use the final direction, even when declared later.
       auto computedDirection = result.style;
-      for (const auto& d : declarations) if (d.node && d.node->name=="direction")
+      for (const auto& d : ordered) if (d.node && d.node->name=="direction")
         detail::applyComputedBasicDeclaration(computedDirection,inherited,parent.style,*d.node,
           css::hasVar(d.node->value)?css::substituteVars(d.node->value,result.variables):std::optional(d.node->value));
       auto resolvedDirection = computedDirection.direction.value_or(fallback);
-      for (const auto& d : declarations) {
+      for (const auto& d : ordered) {
         if (d.staticStyle) { mergeStyle(result.style,*d.staticStyle); continue; }
         const auto& node = *d.node;
         if (css::customPropertyName(node.name)) continue;

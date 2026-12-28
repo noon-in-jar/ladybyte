@@ -352,6 +352,8 @@ namespace @NAMESPACE@ {
           Button#css-state-button:disabled { color: #810100; padding: 12px; }
           Label#css-language:lang(de-DE, "fr-*") { color: #006600; padding: 8px; }
           Label#css-direction:dir(rtl) { color: #006600; padding: 8px; }
+          Button#lab-important { color: #116655 !important; padding: 8px !important; }
+          Button#lab-important::before { content: '[ '; color: #123456 !important; }
           Button#lab-generated-button::before { content: '[ '; color: #116655; }
           Button#lab-generated-button::after { content: ' ✓'; color: #123456; }
           Button#lab-generated-button.active::before { content: 'Review: '; }
@@ -389,6 +391,7 @@ namespace @NAMESPACE@ {
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="lab-generated-button" class={cssOn.get()?"active":""}
           onClick={[this]{cssOn.set(!cssOn.get());}}>Decorated action</Button>
+        <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>
         <Panel id="lab-generated-panel" class={cssOn.get()?"active":""} css="gap:4px">
           <Label id="lab-generated-child" text="Only authored child"/>

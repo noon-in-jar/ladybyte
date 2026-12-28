@@ -1246,7 +1246,8 @@ function bridge(root, status, bundle) {
       const name = declaration.slice(0,colon).trim().toLowerCase();
       let value = declaration.slice(colon+1).trim();
       const custom = name.startsWith("--");
-      if (custom) value = value.replace(/!\s*important$/i,"").trim() || " ";
+      value = value.replace(/!\s*important$/i,"").trim();
+      if(custom&&!value)value=" ";
       if (colon < 1 || (!custom && !allowed.has(name)) || value.includes("!") || !CSS.supports(name,value))
         throw Error("Invalid rich inline declaration: " + declaration);
       if (custom || /var\s*\(/i.test(value) || /^(inherit|initial|unset)$/i.test(value)) continue;
@@ -1272,8 +1273,9 @@ function bridge(root, status, bundle) {
       const name = declaration.slice(0,colon).trim();
       let value = declaration.slice(colon+1).trim();
       // CSS.supports expects a value without priority. CSSOM applies the
-      // custom property's priority when assigning the original cssText.
-      if (name.startsWith("--")) value = value.replace(/!\s*important$/i, "").trim() || " ";
+      // declaration's priority when assigning the original cssText.
+      value = value.replace(/!\s*important$/i, "").trim();
+      if(name.startsWith("--")&&!value)value=" ";
       if (colon < 1 || value.includes("!") || !CSS.supports(name, value))
         throw Error("Invalid inline CSS declaration: " + declaration);
     }

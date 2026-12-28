@@ -1292,8 +1292,8 @@ namespace ladybyte::ui {
 
     void validateGeneratedDeclarations(const css::Node& rule,bool boxStyles) {
       for(const auto& d:rule.children) {
-        if(d.kind!=css::NodeKind::Declaration||d.important)
-          throw std::invalid_argument("Generated text requires simple declarations without priority");
+        if(d.kind!=css::NodeKind::Declaration)
+          throw std::invalid_argument("Generated text requires simple declarations");
         if(d.name!="content"&&d.name!="color"&&!css::customPropertyName(d.name)&&
            !(boxStyles&&generatedBoxProperty(d.name)))
           throw std::invalid_argument("Unsupported generated-text declaration: "+d.name);
@@ -1317,9 +1317,11 @@ namespace ladybyte::ui {
       css::CustomPropertyCascade vars;
       for(auto* d:declarations)vars.add(*d);
       const auto properties=vars.compute(inherited);
+      auto ordered=declarations;
+      std::stable_partition(ordered.begin(),ordered.end(),[](const auto* d){return !d->important;});
       GeneratedText result;
       BasicCssStyle boxStyle;
-      for(auto* d:declarations) {
+      for(auto* d:ordered) {
         if(d->name!="content"&&d->name!="color"&&!generatedBoxProperty(d->name))continue;
         auto value=css::hasVar(d->value)?css::substituteVars(d->value,properties):std::optional(d->value);
         // An invalid computed value resets content to normal and color to inherited.
