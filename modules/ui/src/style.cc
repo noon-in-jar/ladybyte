@@ -390,6 +390,7 @@ namespace ladybyte::ui {
           CssStyle style;
           css::Node declarations;
           bool dynamic{}, raw{};
+          PseudoElement pseudo=PseudoElement::None;
       };
 
       Context::StyleSource source;
@@ -417,13 +418,29 @@ namespace ladybyte::ui {
           if (node.kind != css::NodeKind::StyleRule) {
             throw std::invalid_argument("Expected CSS style rule");
           }
-          Rule rule;
-          static_cast<CssSelector&>(rule) = parseSelector(node.name);
-          rule.declarations = node;
-          validateRule(node,rule.style,false,validateImages);
-          rule.dynamic = dynamicRule(node);
-          rule.raw = rule.dynamic || imageRule(node);
-          rules.push_back(std::move(rule));
+          auto selector=parseSelector(node.name);
+          for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After}) {
+            Rule rule;
+            static_cast<CssSelector&>(rule)=selector.forPseudo(pseudo);
+            if(rule.arms.empty())continue;
+            rule.pseudo=pseudo;
+            rule.declarations=node;
+            if(pseudo==PseudoElement::None) {
+              validateRule(node,rule.style,false,validateImages);
+              rule.dynamic=dynamicRule(node);
+              rule.raw=rule.dynamic||imageRule(node);
+            } else {
+              for(const auto& arm:rule.arms) {
+                const auto& subject=arm.compounds.back();
+                if(subject.inlineType||(subject.type&&!generatedTextHost(*subject.type)))
+                  throw std::invalid_argument("Generated text currently supports plain Label and semantic text hosts");
+              }
+              validateGeneratedDeclarations(node);
+              // Generated content can change intrinsic text size on state changes.
+              rule.dynamic=rule.raw=true;
+            }
+            rules.push_back(std::move(rule));
+          }
         }
         if (images) lookup = [images,cached](const std::string& value) {
           auto found = cached->find(value);
@@ -642,6 +659,7 @@ namespace ladybyte::ui {
     Computed computed;
     struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::Specificity rank; };
     std::vector<Match> matches;
+    std::array<std::vector<Match>,2> generatedMatches;
     for (auto e : ancestors | std::views::reverse) {
       if (e->scope_) scope = e;
       matches.clear();
@@ -649,6 +667,7 @@ namespace ladybyte::ui {
       const bool root=e==root_.get();
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
         for(auto& rule:sheet->rules) {
+          if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::generatedTextHost(target.type_)||target.richText_))continue;
           auto rank=rule.requiresTree()
             ?rule.matchingTreeRank(e,detail::retainedSelectorLookup(
               [siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests(),attributes=rule.hasAttributeTests(),functional=rule.hasFunctionalTests()](detail::SelectorKey key) {
@@ -662,7 +681,10 @@ namespace ladybyte::ui {
                   .activeInline=key==cssActive_?cssActiveInline_:0};
               }),boundary)
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
-          if(rank)matches.push_back({&rule,&sheet->lookup,*rank});
+          if(rank) {
+            if(rule.pseudo==detail::PseudoElement::None)matches.push_back({&rule,&sheet->lookup,*rank});
+            else generatedMatches[rule.pseudo==detail::PseudoElement::Before?0:1].push_back({&rule,&sheet->lookup,*rank});
+          }
         }
       };
       if (local_) collect(local_);
@@ -706,6 +728,15 @@ namespace ladybyte::ui {
       }
     }
     computed.style.apply(style);
+    for(size_t i=0;i<generatedMatches.size();++i) {
+      auto& rules=generatedMatches[i];
+      if(rules.empty())continue;
+      std::ranges::stable_sort(rules,{},&Match::rank);
+      std::vector<const css::Node*> declarations;
+      for(const auto& match:rules)
+        for(const auto& declaration:match.rule->declarations.children)declarations.push_back(&declaration);
+      style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables);
+    }
     if (computed.image) {
       auto& image = *computed.image;
       auto& declaration = *image.declaration.node;
@@ -822,7 +853,7 @@ namespace ladybyte::ui {
       std::vector<std::pair<detail::Specificity,const detail::Sheet::Rule*>> matched;
       for(size_t i=0;i<sheets.size();++i)
         for(const auto& rule:sheets[i]->rules)
-          if(auto rank=rule.matchingTreeRank(&node,lookup,i<globalSheets?nullptr:scope))
+          if(rule.pseudo==detail::PseudoElement::None)if(auto rank=rule.matchingTreeRank(&node,lookup,i<globalSheets?nullptr:scope))
             matched.emplace_back(*rank,&rule);
       std::ranges::stable_sort(matched, {}, [](const auto& match) { return match.first; });
       std::vector<const css::Node*> declarations;

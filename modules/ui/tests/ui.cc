@@ -2479,3 +2479,59 @@ TEST_CASE("Default submit and indeterminate radio selectors follow retained form
   auto& progress=root.createElement<ProgressBar>();progress.setValue(0);
   CHECK(progress.style().padding.left!=19);
 }
+
+
+TEST_CASE("Generated before and after text is scoped and independent of authored labels") {
+  using namespace ui::detail;
+  auto selector=parseSelector("Label, .hot::before, #id::after");
+  CHECK(selector.matchingRank(ui::Type::Label,"id",{"hot"},false)==Specificity({0,0,1}));
+  auto before=selector.forPseudo(PseudoElement::Before);
+  auto after=selector.forPseudo(PseudoElement::After);
+  CHECK(before.matchingRank(ui::Type::Label,"id",{"hot"},false)==Specificity({0,1,1}));
+  CHECK(after.matchingRank(ui::Type::Label,"id",{"hot"},false)==Specificity({1,0,1}));
+  CHECK_THROWS(parseSelector("Label::before > Label"));
+  CHECK_THROWS(parseSelector("Label::before:hover"));
+  CHECK_THROWS(parseSelector(":has(Label::before)"));
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& empty=root.createElement<ui::Label>("");
+  auto& label=root.createElement<ui::Label>("Middle");label.setId("decorated");
+  context.resize({460,180});
+  context.setStyleSheet("Panel {--prefix: 'Open ';} Label::before {content: var(--prefix);color:#006600;} "
+    "Label::after {content:' close';color:#123456;} Label:empty::before {content:'Empty';} "
+    "#decorated.hot::after {content:'!';} "
+    "Label:empty {border-radius:17px;} Label::before, Label::after {--reserved: 'x';}");
+  context.layout();
+  CHECK(empty.text().empty());CHECK(empty.style().radius==17);
+  CHECK(empty.style().generatedText[0].text=="Empty");
+  CHECK(label.style().generatedText[0].text=="Open ");
+  CHECK(label.style().generatedText[1].text==" close");
+  CHECK(label.text()=="Middle");CHECK((label.style().foreground!=graphics::Color{0,102,0}));
+  CHECK(label.style().generatedText[0].color==std::optional(graphics::Color{0,102,0}));
+  graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  auto paintedColor=[&](graphics::Color color) {
+    return std::ranges::any_of(list.commands(),[&](const auto& command){
+      auto* run=std::get_if<graphics::DrawGlyphRun>(&command);
+      return run&&run->run.foreground==std::optional(core::InlineColor{color.red,color.green,color.blue,color.alpha});
+    });
+  };
+  CHECK(paintedColor({0,102,0}));CHECK(paintedColor({0x12,0x34,0x56}));
+  CHECK(empty.desired().width>0);
+  label.setClasses({"hot"});context.layout();
+  CHECK(label.style().generatedText[1].text=="!");
+  auto original=label.desired().width;
+  context.setStyleSheet("Label::before, Label::after {content:none;}");
+  context.layout();CHECK(label.style().generatedText[0].text.empty());CHECK(label.style().generatedText[1].text.empty());
+  CHECK(label.desired().width<original);CHECK(empty.desired().width==0);
+  CHECK_THROWS(context.setStyleSheet("Label::before {content:url('x');}"));
+  CHECK_THROWS(context.setStyleSheet("Panel::before {content:'pending';}"));
+  CHECK_THROWS(context.setStyleSheet("Label::before {content:'x';width:10px;}"));
+  CHECK(label.style().generatedText[0].text.empty());
+  label.setStyleScope({ui::declarative::inlineStyleSource(":scope::before {content:'Scoped';color:#123456;}")});
+  context.layout();CHECK(label.style().generatedText[0].text=="Scoped");
+  CHECK(empty.style().generatedText[0].text.empty());
+  label.setRichText(core::RichText::text("rich"));
+  context.layout();CHECK(label.style().generatedText[0].text.empty());
+  label.setText("Middle");context.layout();CHECK(label.style().generatedText[0].text=="Scoped");
+  label.clearStyleScope();context.layout();CHECK(label.style().generatedText[0].text.empty());
+}

@@ -341,6 +341,9 @@ namespace @NAMESPACE@ {
           Button#css-state-button:disabled { color: #810100; padding: 12px; }
           Label#css-language:lang(de-DE, "fr-*") { color: #006600; padding: 8px; }
           Label#css-direction:dir(rtl) { color: #006600; padding: 8px; }
+          Label#lab-generated::before { content: '['; color: #006600; }
+          Label#lab-generated::after { content: ']'; color: #810100; }
+          Label#lab-generated.active::after { content: ' ✓'; color: #006600; }
           TextInput#css-editor:optional { padding: 6px; }
           TextInput#css-editor:required { padding: 12px; }
           TextInput#css-editor:read-write { border-radius: 8px; }
@@ -359,6 +362,7 @@ namespace @NAMESPACE@ {
           Dialog#css-dialog:modal { border: 2px solid #810100; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
+        <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
           onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle selector class (red / green)</Button>
         <Label id="selector-neighbor" class="selector-neighbor">Adjacent label follows the button state</Label>

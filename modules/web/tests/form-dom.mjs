@@ -172,6 +172,16 @@ try {
   expect(progress.position===0.5&&getComputedStyle(progress).paddingLeft!=="25px","restore retained value");
   adapter.apply(210,"indeterminate","",1);adapter.apply(210,"value","",0);adapter.apply(210,"indeterminate","",0);
   expect(progress.hasAttribute("value")&&progress.position===0,"restore explicit minimum");
+  make(212,2,205,5);adapter.apply(212,"id","generated",0);adapter.apply(212,"text","Authored",0);
+  adapter.apply(205,"boundary","",1);
+  adapter.apply(205,"scopeInline",'Label#generated::before {content:"["; color:green} Label#generated::after {content:"]"} Label#generated.active::after {content:"!"}',0);
+  adapter.apply(205,"finishScope","",0);
+  const generated=choiceForm.querySelector("#generated");
+  expect(generated.textContent==="Authored"&&generated.childElementCount===0,"generated text not an authored child");
+  expect(getComputedStyle(generated,"::before").content==='"["'&&getComputedStyle(generated,"::before").color==="rgb(0, 128, 0)","real scoped before");
+  expect(getComputedStyle(generated,"::after").content==='"]"',"real scoped after");
+  adapter.apply(212,"classes","active",0);
+  expect(getComputedStyle(generated,"::after").content==='"!"',"retained class changes generated content");
   document.getElementById("result").textContent="FORM_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

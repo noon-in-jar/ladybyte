@@ -10,6 +10,7 @@ namespace ladybyte::css { struct Node; }
 #include <cstdint>
 #include <optional>
 #include <memory>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -52,10 +53,26 @@ namespace ladybyte::ui {
     };
     ColorScheme parseColorScheme(std::string_view);
 
+    enum class PseudoElement { None, Before, After };
+    // Not authored tree nodes: these decorate their originating plain text host.
+    struct GeneratedText {
+        std::string text;
+        std::optional<Color> color;
+        bool operator==(const GeneratedText&) const = default;
+    };
+    using GeneratedTextPair = std::array<GeneratedText,2>;
+    constexpr bool generatedTextHost(Type type) {
+      return type==Type::Label||isSemanticText(type);
+    }
+    void validateGeneratedDeclarations(const css::Node&);
+    GeneratedText resolveGeneratedText(const std::vector<const css::Node*>&,
+      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited);
+
     // Specified properties only. Native drawing and UIKit choose their
     // own defaults and projections; dimensions and colors have one grammar.
     struct BasicCssStyle {
         std::optional<Color> foreground, background, placeholder;
+        GeneratedTextPair generatedText;
         // Backend token projection, not CSS declarations or inherited text.
         std::optional<Color> themeIndicator, themeOnIndicator, themeTrack;
         std::optional<float> themeMinimumHeight;
@@ -194,6 +211,7 @@ namespace ladybyte::ui {
         std::vector<Combinator> combinators;
         Specificity rank{};
         Combinator leading=Combinator::Descendant; // relative selector initial relation
+        PseudoElement pseudo=PseudoElement::None;
     };
     // Opaque keys are borrowed for a single matching operation; the
     // renderer supplies links in its retained logical tree, not paint order.
@@ -218,6 +236,9 @@ namespace ladybyte::ui {
     using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {
         std::vector<ComplexSelector> arms;
+        // Transfer one originating-element selector subset into a separate
+        // pseudo-element cascade; specificity retains the pseudo type weight.
+        CssSelector forPseudo(PseudoElement) const;
         // A non-null scope is the inclusive limit of the selector walk.
         std::optional<Specificity> matchingTreeRank(SelectorKey, const SelectorLookup&,
           SelectorKey scope = nullptr) const;

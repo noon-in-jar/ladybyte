@@ -637,7 +637,7 @@ namespace ladybyte::ui {
   void Element::paint(graphics::Canvas& canvas) const {
     paintFrame(canvas);
     auto s = style();
-    if (!text_.empty()) {
+    if (!text_.empty()||!s.generatedText[0].text.empty()||!s.generatedText[1].text.empty()) {
       auto r = content();
       float dx = type_ == Type::Button ? inner(r.width, layout_.size.width) / 2 : 0;
       float dy = isPanelType(type_)
@@ -881,14 +881,26 @@ namespace ladybyte::ui {
 
   Size Element::measureContent(Size max, text::TextLayoutEngine& engine) {
     inlineFragments_.reset();
-    if (text_.empty()) {
+    auto resolved=style();
+    const auto& before=resolved.generatedText[0];
+    const auto& after=resolved.generatedText[1];
+    if (text_.empty()&&before.text.empty()&&after.text.empty()) {
       layout_ = {};
       return {};
     }
     const auto width = max.width == unbounded ? -1 : max.width;
-    auto resolved = style();
-    layout_ = richText_ ? engine.layout(styledRichRuns(resolved), resolved.font, width)
-                        : engine.layout(text_, resolved.font, width);
+    if(richText_)layout_=engine.layout(styledRichRuns(resolved),resolved.font,width);
+    else if(!before.text.empty()||!after.text.empty()) {
+      std::vector<core::RichText::Run> runs;
+      auto append=[&](const std::string& text,std::optional<Color> color={}) {
+        if(text.empty())return;
+        core::InlineStyle style;
+        if(color)style.foreground=core::InlineColor{color->red,color->green,color->blue,color->alpha};
+        runs.push_back({text,std::move(style),{}});
+      };
+      append(before.text,before.color);append(text_);append(after.text,after.color);
+      layout_=engine.layout(runs,resolved.font,width);
+    } else layout_=engine.layout(text_,resolved.font,width);
     return layout_.size;
   }
 }  // namespace ladybyte::ui

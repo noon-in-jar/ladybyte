@@ -1623,9 +1623,14 @@ function bridge(root, status, bundle) {
         }
       }
       flush(arm.length);
-      const projectedParts=parts.map(part=>{
+      const projectedParts=parts.map((part,index)=>{
         if(part.separator!==undefined)return part.separator;
-        const functions=projectFunctions(part.compound,scoped,level);
+        // A scope qualifier belongs to the originating element, never
+        // after its pseudo-element. CSSOM canonicalizes legacy :before/:after.
+        const pseudo=part.compound.match(/::?(before|after)$/i);
+        if(pseudo&&(index!==parts.length-1||relative||level))throw Error("Generated pseudo-element must be a terminal selector");
+        const origin=pseudo?part.compound.slice(0,-pseudo[0].length)||"*":part.compound;
+        const functions=projectFunctions(origin,scoped,level);
         if(scoped&&(!part.compound||!compound.test(projectStructural(functions.validation,true))))
           throw Error("Expected supported scoped CSS selector");
         let projected=functions.projected.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i,(match,name)=>{
@@ -1638,6 +1643,7 @@ function bridge(root, status, bundle) {
         projected=projectStructural(projected,false);
         if(scoped)projected+=":where(:scope, :scope *)";
         if(scoped||logical)projected+=authoredElement;
+        if(pseudo)projected+="::"+pseudo[1].toLowerCase();
         return projected;
       });
       // The real Body's authored children live in the framework's

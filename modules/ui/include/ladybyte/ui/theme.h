@@ -35,6 +35,7 @@ namespace ladybyte::ui {
       std::optional<Insets> margin{};
       std::optional<float> gap{};
       Color placeholder{116, 121, 130};
+      detail::GeneratedTextPair generatedText;
       graphics::ImageResource backgroundImage{};
       Transition transition{};
       detail::Frame frame{};

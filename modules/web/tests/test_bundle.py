@@ -51,6 +51,15 @@ include = ["hidden/**"]
             self.assertIn(token, css)
         self.assertNotIn("app://main.css", result["scoped"])
 
+    def test_generated_pseudo_elements(self):
+        result=self.build('Label::before, Label.active::after {content:"x";color:green}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            self.assertIn('label:where([data-lb="label" i])',css.lower())
+            self.assertIn('::before',css)
+            self.assertIn('::after',css)
+            self.assertNotIn('::before:where',css)
+            self.assertNotIn('::after:where',css)
+
     def test_semantic_element_selectors(self):
         result = self.build("html, :root { color: red } main, section, div, span { padding: 2px }")
         css = result["css"]["app://main.css"]

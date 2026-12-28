@@ -1828,6 +1828,34 @@ namespace {
     CHECK(!radio.checked()&&!radio.defaultChecked()&&views.at(rid).numbers.at("defaultChecked")==0);
   }
 
+  void cssGeneratedPlainText() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel {--prefix:'Open ';} Label::before {content:var(--prefix);color:#006600;} "
+        "Label::after {content:' close';} Label:empty::before {content:'Empty';} "
+        "Label:empty {border-radius:17px;}";
+    },{},{"app://generated.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Label);style.add(3,Type::Panel);
+    style.place(2,1);style.place(3,1);
+    auto result=style.resolve(2);
+    CHECK(result.generatedText[0].text=="Empty");
+    CHECK(result.generatedText[1].text==" close");
+    CHECK(result.generatedText[0].color==std::optional(ladybyte::graphics::Color{0,102,0}));
+    CHECK(result.frame.corners[0]==17);
+    style.authoredText(2,true);
+    CHECK(style.resolve(2).generatedText[0].text=="Open ");
+    CHECK(style.resolve(3).generatedText[0].text.empty());
+    // Declare the boundary first; boundary changes replace previous sheets.
+    style.boundary(2,true);
+    style.scopedInline(2,"Label::after {content:none;}");
+    CHECK(style.resolve(2).generatedText[1].text.empty());
+    auto rich=ladybyte::core::RichText::text("authored rich");
+    style.richText(2,&rich);
+    CHECK(style.resolve(2).generatedText[0].text.empty());
+    style.richText(2,nullptr);CHECK(style.resolve(2).generatedText[0].text=="Open ");
+    CHECK(throws([&]{style.scopedInline(2,"Label::before {content:counter(x);}");}));
+    CHECK(throws([&]{style.scopedInline(2,"Panel::before {content:'pending';}");}));
+  }
+
   void cssUnknownProgress() {
     ios_detail::StyleTree style([](const std::string&) {
       return "ProgressBar:indeterminate {padding:19px;} "
@@ -3058,6 +3086,7 @@ int main() try {
   cssAuthoredInlinePointer();
   cssMixedCheckbox();
   cssUnknownProgress();
+  cssGeneratedPlainText();
   cssDefaultCheckedness();
   cssFormChoiceSelectors();
   cssOpenSelectors();

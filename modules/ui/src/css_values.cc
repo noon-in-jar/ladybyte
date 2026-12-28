@@ -1107,9 +1107,17 @@ namespace ladybyte::ui {
             ++i;arm.attributes.push_back(std::move(test));++arm.rank[1];
           } else if(ts[i].kind==K::Colon) {
             ++i;comments();
+            const bool doubleColon=ts[i].kind==K::Colon;
+            if(doubleColon){++i;comments();}
             if(ts[i].kind!=K::Identifier)reject();
             auto pseudo=identifier(ts[i++].text);
             for(auto& c:pseudo)if(c>='A'&&c<='Z')c+='a'-'A';
+            if(pseudo=="before"||pseudo=="after") {
+              if(depth||relative||chain.pseudo!=PseudoElement::None)reject();
+              chain.pseudo=pseudo=="before"?PseudoElement::Before:PseudoElement::After;
+              ++arm.rank[2];present=true;comments();break;
+            }
+            if(doubleColon)reject();
             if(pseudo=="is"||pseudo=="where"||pseudo=="not"||pseudo=="has") {
               const auto raw=argument();
               const auto kind=pseudo=="is"?FunctionalKind::Is:pseudo=="where"?FunctionalKind::Where:
@@ -1195,6 +1203,7 @@ namespace ladybyte::ui {
         for(size_t n=0;n<chain.rank.size();++n) chain.rank[n]+=arm.rank[n];
         chain.compounds.push_back(std::move(arm));
         if(chain.compounds.size()>64)throw std::invalid_argument("Too many selector compounds");
+        if(chain.pseudo!=PseudoElement::None&&ts[i].kind!=K::End&&ts[i].kind!=K::Comma)reject();
         if(ts[i].kind==K::End || ts[i].kind==K::Comma) {
           rule.arms.push_back(std::move(chain));
           if(rule.arms.size()>256)throw std::invalid_argument("Too many selectors in list");
@@ -1244,6 +1253,85 @@ namespace ladybyte::ui {
     }
 
     CssSelector parseSelector(std::string_view selector) { return parseSelectorImpl(selector,0,false); }
+
+    namespace {
+      std::string generatedString(std::string_view value) {
+        auto tokens=css::lex(value);
+        if(!tokens)throw std::invalid_argument("Invalid generated content");
+        std::string text;bool found=false;
+        for(const auto& t:*tokens) {
+          using K=css::TokenKind;
+          if(t.kind==K::Whitespace||t.kind==K::Comment||t.kind==K::End)continue;
+          if(t.kind==K::Identifier&&!found) {
+            const auto keyword=css::identifierName(t.text);
+            if(keyword&&(asciiLower(*keyword)=="normal"||asciiLower(*keyword)=="none")) {
+              // No additional tokens may accompany a suppressing keyword.
+              if(std::ranges::count_if(*tokens,[](const auto& tok){
+                return tok.kind!=K::Whitespace&&tok.kind!=K::Comment&&tok.kind!=K::End;
+              })==1)return {};
+            }
+          }
+          if(t.kind!=K::String)throw std::invalid_argument("Generated content currently requires CSS strings or none/normal");
+          auto decoded=css::stringValue(t.text);
+          if(!decoded)throw std::invalid_argument("Invalid generated content string");
+          core::validateInlineUtf8(*decoded);text+=*decoded;found=true;
+        }
+        if(!found)throw std::invalid_argument("Missing generated content");
+        return text;
+      }
+    }
+
+    void validateGeneratedDeclarations(const css::Node& rule) {
+      for(const auto& d:rule.children) {
+        if(d.kind!=css::NodeKind::Declaration||d.important)
+          throw std::invalid_argument("Generated text requires simple declarations without priority");
+        if(d.name!="content"&&d.name!="color"&&!css::customPropertyName(d.name))
+          throw std::invalid_argument("Unsupported generated-text declaration: "+d.name);
+        if(!css::validVarSyntax(d.value))throw std::invalid_argument("Invalid generated content var()");
+        if(css::customPropertyName(d.name)||css::hasVar(d.value))continue;
+        if(d.name=="content") (void)generatedString(d.value);
+        else if(asciiLower(d.value)!="currentcolor"&&d.value!="inherit"&&d.value!="unset") {
+          if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");
+          BasicCssStyle color;
+          if(!applyBasicDeclaration(color,d))throw std::invalid_argument("Unsupported generated-text color");
+        }
+      }
+    }
+
+    GeneratedText resolveGeneratedText(const std::vector<const css::Node*>& declarations,
+      const css::CustomProperties& inherited) {
+      css::CustomPropertyCascade vars;
+      for(auto* d:declarations)vars.add(*d);
+      const auto properties=vars.compute(inherited);
+      GeneratedText result;
+      for(auto* d:declarations) {
+        if(d->name!="content"&&d->name!="color")continue;
+        auto value=css::hasVar(d->value)?css::substituteVars(d->value,properties):std::optional(d->value);
+        // An invalid computed value resets content to normal and color to inherited.
+        if(d->name=="content") {
+          result.text.clear();
+          try { if(value&&!cssWideValue(*value))result.text=generatedString(*value); }
+          catch(const std::invalid_argument&) {}
+        } else {
+          result.color.reset();
+          if(!value||asciiLower(*value)=="currentcolor"||cssWideValue(*value))continue;
+          try {
+            auto resolved=*d;resolved.value=*value;BasicCssStyle color;
+            if(applyBasicDeclaration(color,resolved))result.color=color.foreground;
+          } catch(const std::invalid_argument&) {}
+        }
+      }
+      return result;
+    }
+
+    CssSelector CssSelector::forPseudo(PseudoElement kind) const {
+      CssSelector result;
+      for(auto arm:arms)if(arm.pseudo==kind) {
+        arm.pseudo=PseudoElement::None;
+        result.arms.push_back(std::move(arm));
+      }
+      return result;
+    }
 
     bool CompoundSelector::matchesInline(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes,const SelectorAttributes& attributes,State state) const {
@@ -1335,13 +1423,13 @@ namespace ladybyte::ui {
     std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
       const std::vector<std::string>& classes,bool root,State state,std::optional<bool> scope) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().directions.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.pseudo==PseudoElement::None&&arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().directions.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().directions.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.pseudo==PseudoElement::None&&arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().directions.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     namespace {
@@ -1585,7 +1673,7 @@ namespace ladybyte::ui {
         if(auto found=cached.find(key);found!=cached.end())return found->second;
         std::optional<Specificity> result;
         for(const auto& arm:selector.arms)
-          if((!result||arm.rank>*result)&&absolute(arm,key))result=arm.rank;
+          if(arm.pseudo==PseudoElement::None&&(!result||arm.rank>*result)&&absolute(arm,key))result=arm.rank;
         cached.emplace(key,result);
         return result;
       }

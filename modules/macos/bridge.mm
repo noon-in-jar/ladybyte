@@ -540,6 +540,22 @@ namespace ladybyte::ui::portable_detail {
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
           v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
             styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id), styles->requiresPointerRefresh());
+        } else if(detail::generatedTextHost(v.type)) {
+          const auto& before=s.generatedText[0]; const auto& after=s.generatedText[1];
+          if(before.text.empty()&&after.text.empty())v.caption.stringValue=stringValue(v.text);
+          else {
+            auto* paragraph=[[NSMutableParagraphStyle alloc] init];
+            paragraph.alignment=v.caption.alignment;paragraph.baseWritingDirection=v.caption.baseWritingDirection;
+            auto* attributed=[[NSMutableAttributedString alloc] init];
+            auto append=[&](const std::string& text,std::optional<graphics::Color> ink={}) {
+              if(text.empty())return;
+              [attributed appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text)
+                attributes:@{NSParagraphStyleAttributeName:paragraph,NSFontAttributeName:v.caption.font,
+                  NSForegroundColorAttributeName:ink?color(*ink):v.caption.textColor}]];
+            };
+            append(before.text,before.color);append(v.text);append(after.text,after.color);
+            v.caption.attributedStringValue=attributed;
+          }
         }
       }
       if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
@@ -1791,6 +1807,7 @@ namespace ladybyte::ui::portable_detail {
         if(richChanged&&styles->requiresDirectionRefresh())refreshStyles();
         else if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
           refreshStyles(v.parent?v.parent:id);
+        if(richChanged)refreshStyles(id);
         applyAppearance(id, v);
         accessibility(v);
         layout(v);
@@ -1808,6 +1825,7 @@ namespace ladybyte::ui::portable_detail {
       if((richChanged||directionChanged)&&styles->requiresDirectionRefresh())refreshStyles();
       else if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
         refreshStyles(v.parent?v.parent:id);
+      if(richChanged)refreshStyles(id);
       if (v.caption) {
         v.caption.stringValue = stringValue(data);
         if (v.type == Type::Switch) {

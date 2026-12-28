@@ -507,6 +507,42 @@ Native hyperlink fragment designation is covered below. Arbitrary non-link
 inline fragments, native system picker interaction and additional
 document-specific interaction states remain separate work.
 
+### Basic generated text pseudo-elements
+
+The first generated-content implementation supports `::before` and
+`::after` on plain Label and semantic text blocks (H1–H6, P, Pre,
+Blockquote and the other semantic text types). On these native text hosts
+a CSS string is shaped with the actual caption, inherits the caption font
+and can have an independent color:
+
+```css
+Label.status::before { content: "["; color: #006600; }
+Label.status::after { content: "]"; }
+Label.status.active::after { content: " ✓"; color: #006600; }
+```
+
+Consecutive CSS strings concatenate. Custom properties and `var()` may
+supply strings or color. `content: none` and `normal` remove the
+decoration. Specificity includes the pseudo-element type weight; scoped,
+attribute, structural and state rules match the originating element, not
+a fake authored widget. Generated text does not change `text()`,
+`:empty`, child indexing, form values or focus identity. SDL shapes the
+presentation together with the caption; UIKit and AppKit project native
+attributed captions (actual Apple device verification pending).
+The browser uses real pseudo-elements, with scoped qualifiers on the
+originating element. Default text and explicitly set accessibility names
+remain owned by the originating widget.
+
+The native subset is literal strings and color (including inherited
+color); generated content is not yet a full CSS box. Native panel/control
+chrome, rich inline/ruby owners and independently styled pseudo-element
+boxes, font/spacing/background and positioning, images, `attr()`,
+counters, quotes and accessibility alternative text are later stages;
+explicit unsupported native origin types and declarations are rejected (packaged
+Apple rules retain their warning/skip behavior). Type-less selectors only generate text on supported plain hosts. Web's browser capabilities
+are broader than this portable subset. Do not rely on those extras for
+native parity yet.
+
 ### Form choice selectors
 
 `:default` matches the first authored submit-role Button in a Form's

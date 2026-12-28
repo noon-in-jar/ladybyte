@@ -550,7 +550,9 @@ namespace ladybyte::ui::portable_detail {
     void applyLabelDirection(View& v) {
       auto* label = (UILabel*)v.content;
       const auto direction = v.style.textDirection;
-      if (!direction && !v.rich) {
+      const auto& before=v.style.generatedText[0];
+      const auto& after=v.style.generatedText[1];
+      if (!direction && !v.rich && before.text.empty() && after.text.empty()) {
         label.attributedText = nil;
         label.text = stringValue(v.text);
         label.textAlignment = NSTextAlignmentNatural;
@@ -562,11 +564,19 @@ namespace ladybyte::ui::portable_detail {
         paragraph.alignment = !direction ? NSTextAlignmentNatural
           : rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
         label.textAlignment = paragraph.alignment;
-        label.attributedText = v.rich ? attributedRichText(*v.rich, label.font, label.textColor, paragraph,
-          styles->richResolver(v.styleHandle, richFontBase(label.font), *v.rich), styles->richInitial(v.styleHandle), styles->requiresPointerRefresh())
-          : [[NSAttributedString alloc] initWithString:stringValue(v.text)
-            attributes:@{NSParagraphStyleAttributeName:paragraph,
-              NSFontAttributeName:label.font, NSForegroundColorAttributeName:label.textColor}];
+        if(v.rich)label.attributedText=attributedRichText(*v.rich,label.font,label.textColor,paragraph,
+          styles->richResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richInitial(v.styleHandle),styles->requiresPointerRefresh());
+        else {
+          auto* attributed=[[NSMutableAttributedString alloc] init];
+          auto append=[&](const std::string& text,std::optional<graphics::Color> color={}) {
+            if(text.empty())return;
+            [attributed appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text)
+              attributes:@{NSParagraphStyleAttributeName:paragraph,NSFontAttributeName:label.font,
+                NSForegroundColorAttributeName:color?ios_detail::uiColor(*color):label.textColor}]];
+          };
+          append(before.text,before.color);append(v.text);append(after.text,after.color);
+          label.attributedText=attributed;
+        }
       }
     }
 
@@ -1422,6 +1432,7 @@ namespace ladybyte::ui::portable_detail {
         if(richChanged&&styles->requiresDirectionRefresh())refreshStyles();
         else if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
           refreshStyles(v.parent?v.parent:id);
+        if(richChanged)refreshStyle(id,v);
         applyLabelDirection(v);
         updateAccessibility(v);
         layout(v);
@@ -1434,7 +1445,11 @@ namespace ladybyte::ui::portable_detail {
         if(pointerHoverOwner==id){pointerHoverLink=pointerHoverInline=0;pointerDirty=true;}
       }
       v.rich.reset();
-      if ((v.type == Type::Label || isTextBlock(v.type))) { v.text = data; applyLabelDirection(v); }
+      if ((v.type == Type::Label || isTextBlock(v.type))) {
+        v.text=data;
+        if(richChanged)refreshStyle(id,v);
+        applyLabelDirection(v);
+      }
       else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }
       else if (v.type == Type::Switch) {
         v.text = data;
