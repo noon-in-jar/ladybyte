@@ -75,11 +75,13 @@ when tests establish its actual grammar and projection.
 | 01C-3B2B2B3B2C2B2B2B1 | Explicit mixed CheckBox state and CSS :indeterminate precedence over :checked; silent assignment, actual user activation, native/Web projection and LBX | Implemented and tested; Apple Xcode/device runtime pending |
 | 01C-3B2B2B3B2C2B2B2B2A | Explicit unknown ProgressBar with retained determinate value, real browser progress, native activity, CSS indeterminate and no zero regression | Implemented and tested; Apple Xcode/device runtime pending |
 | 01C-3B2B2B3B2C2B2B2B2B1 | Authored default checkedness for CheckBox/RadioButton; independent live/default/mixed state and retained CSS matching | Implemented and tested; Apple Xcode/device runtime pending |
-| 01C-3B2B2B3B2C2B2B2B2B2 | Specialized selector applicability and explicit host prerequisites; preserve actual widget contracts | Next |
+| 01C-3B2B2B3B2C2B2B2B2B2 | Audit remaining selector rows against implemented widget/host contracts; allocate genuine deferred prerequisites without marking them supported | Audit complete, outstanding host cases listed below |
 | 01D | Generated pseudo-elements and paint/interaction overlays: before/after, marker, placeholder, selection, first-letter/line, backdrop, picker/file control parts; define native lifetime, accessibility and event behavior | Backlog |
+| 01D-PickerRows | Authored Option/Optgroup identity in the shared logical choice tree; default/selected state independent of selection, styled recycled popup rows, real Web option projection, native picker limitations | Backlog / picker projection dependency |
 | 02 | Cascade correctness: ordinary important priority, declaration/shorthand competition, CSS-wide inherit/initial/unset/revert/revert-layer, custom properties and registered properties, nesting, layer ordering, standard scope and imports | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
+| 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |
 | 04-Ruby | Independent UIKit/AppKit attributed annotation rows and hit geometry; preserve native typography, wrapping, bidi and atomic logical selection; verify real Xcode/device rendering | Backlog / Apple renderer dependency |
 | 05 | Paint and surfaces: all border/outline styles, radii, images, background shorthand/layers/position/size/repeat, gradients, shadows, opacity, object fit, filters, masks and blend modes; use shared graphics, native fallbacks and theme overrides | Backlog |
 | 06 | Interaction and scrolling: visibility, caret/accent, cursor, selection, pointer events, appearance, scrollbars, overflow, scroll snap/overscroll and touch policies; geometry-dependent behavior must be validated on the existing layout engine | Backlog |
@@ -91,6 +93,9 @@ when tests establish its actual grammar and projection.
 | 12 | Grid: track sizing/repeat/minmax, areas, item placement, auto flow, spans/subgrid, alignment and RTL | **Deferred: layout** |
 | 13 | Remaining layout: table sizing/collapse and column combinator, multicol, fragmentation, writing modes, float/shape and anchors | **Deferred: layout** |
 | 14 | SVG/MathML styling, print/paged/speech and specialized document/media/runtime states; implement after the relevant Ladybyte content model, with an explicit scope decision | Backlog / dependency |
+| 14-Forms | Actual native and browser autofill provenance, system picker lifecycle, extra constraint models (choice, radio, file, date and numeric controls); explicit interaction/reset state | Backlog / host dependency |
+| 14-Print | Real paginated document/print host, @page :first/:left/:right/:blank selectors and page-rule rendering | Backlog / host dependency |
+| 14-Media | Real playback/timeline and cue identity (including :current/:past/:future); media and WebVTT state selectors and pseudo-elements | Backlog / host dependency |
 | 15 | Experimental, nonstandard, vendor-prefixed and obsolete compatibility entries; evaluate standards relevance and portable equivalents (including standardized prefixed compatibility names) individually | Scope decision |
 
 Layout-related property names remain in the inventory rather than being
@@ -99,6 +104,59 @@ independent CSS foundations before introducing Flexbox and Grid. Browser
 document/history/Shadow DOM, media playback, print and SVG-specific
 features require the corresponding Ladybyte host or content model;
 avoid silently emulating a feature with no equivalent native semantics.
+
+## Stage 01C completion boundary and outstanding dependencies
+
+The ordinary selector foundation for existing authored widgets and retained
+rich text is implemented. The final audit classifies remaining MDN selector
+entries; it does **not** make an unsupported selector supported. Keep the
+following work open in its designated stage, with real host behavior:
+
+- **01D-PickerRows:** `:default` and `:checked` on contextual Option
+  rows need distinct declarative default/selected semantics and identity
+  through recycled rows. Option is currently a contextual value rather
+  than an authored native selector node. Do not equate Select's current
+  selectedIndex with its default or invent native row styling.
+- **14-Forms:** `:autofill` must distinguish actual automatic filling
+  from application assignment, paste, and user keystrokes. Add a real,
+  consent-respecting platform provider and prove provenance, clearing on
+  editing, scoped/relational matching and keyboard behavior. The remaining
+  :open system-picker lifecycle, required/optional, valid/invalid,
+  user-valid/user-invalid, and range cases require actual constraints
+  and native presentation APIs on those controls. Existing editor and
+  numeric contracts remain supported. FormReset stays application-owned.
+- **14-Print:** page pseudo-classes :first, :left, :right and :blank
+  select actual printed pages within @page, not ordinary widget
+  children. Experimental blank-field semantics are a different proposal
+  and belong to stage 15.
+- **14-Media:** :current, :past and :future are defined relative to an
+  actual host-defined timeline; captions and time-based content need a
+  real media model. They are not aliases for selected, hovered or
+  current-clock widgets.
+- **04-Language:** registry aliases and rich inline authored language;
+  **04-Ruby:** Apple annotation rows need independent shaping and hit
+  geometry. Keep both out of the completed selector foundation scope.
+- **14/15:** document/history, user agent, Shadow DOM, fullscreen,
+  custom-state, view-transition, XR and other specialized selectors
+  remain listed in the inventory. No script runtime is implied. Assess
+  applicability to Ladybyte's actual content model before implementing.
+
+The MDN "Pseudo-classes" entry is a category page rather than syntax
+that could match an element. It is included for inventory integrity,
+not as an implemented selector. Consult
+[Selectors Level 4](https://drafts.csswg.org/selectors-4/),
+[Selectors Level 5](https://drafts.csswg.org/selectors-5/),
+[HTML's matching semantics](https://html.spec.whatwg.org/multipage/semantics-other.html)
+and [CSS Paged Media](https://drafts.csswg.org/css-page-3/) when completing
+the host-specific work.
+
+The next independent implementation stage is 01D. Begin with a narrow
+generated pseudo-element contract (originating authored element, style
+cascade, lifecycle, accessibility and event ownership). Distinguish
+renderable boxes from native system-control parts; implement content and
+painting together rather than accepting selectors that never render.
+Full counters, advanced generated text and layout-dependent behavior are
+still tracked in their respective later stages.
 
 ## Stage 01A acceptance
 
