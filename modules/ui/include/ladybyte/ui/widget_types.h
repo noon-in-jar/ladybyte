@@ -179,6 +179,7 @@ namespace ladybyte::ui {
 
   /// Constraint snapshot. Unknown means a custom validator has not been evaluated.
   enum class ValidationState { None, Unknown, Valid, Invalid };
+  enum class RangeConstraintState { None, InRange, OutOfRange };
   constexpr ValidationState combineValidity(ValidationState a, ValidationState b) {
     if(a==ValidationState::Invalid||b==ValidationState::Invalid)return ValidationState::Invalid;
     if(a==ValidationState::Unknown||b==ValidationState::Unknown)return ValidationState::Unknown;
@@ -196,6 +197,7 @@ namespace ladybyte::ui {
       bool open{}, popoverOpen{}, modal{};
       ValidationState validation{};
       bool validationInteracted{};
+      RangeConstraintState rangeConstraint{};
   };
 
   enum class ButtonRole { Action, Submit, Reset };

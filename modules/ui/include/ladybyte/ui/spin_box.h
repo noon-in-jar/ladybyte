@@ -3,6 +3,7 @@
   #include <ladybyte/ui/detail/portable_widgets.h>
 #else
 #include <ladybyte/ui/range.h>
+#include <optional>
 
 namespace ladybyte::ui {
   /// Numeric stepper with decrement and increment buttons.
@@ -16,14 +17,17 @@ namespace ladybyte::ui {
 
       void paint(graphics::Canvas&) const override;
       bool onEvent(const Input&) override;
+      RangeConstraintState rangeConstraintState() const;
 
     protected:
       Size measureContent(Size, text::TextLayoutEngine&) override;
 
     private:
+      friend class RangeControl;
       int direction(Vec2) const;
       void cancelEdit();
       std::string draft_;
+      std::optional<double> draftValue_;
       int pressed_{};
   };
 }  // namespace ladybyte::ui

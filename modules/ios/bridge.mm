@@ -894,6 +894,11 @@ namespace ladybyte::ui::portable_detail {
         handleEvent(id, event, value);
         declarative::update();
       }];
+      if(type==Type::SpinBox)[v->numeric setRangeStateAction:^(RangeConstraintState state) {
+        if(!styles||!views.contains(id))return;
+        if(styles->rangeState(id,state)&&styles->requiresControlStateRefresh())
+          dispatch_async(dispatch_get_main_queue(),^{if(styles)refreshStyles();});
+      }];
       v->content = v->numeric.view;
     } else if (type == Type::ComboBox || type == Type::Select) {
       v->dropdown = [[LBUIKitDropdown alloc] initWithHost:host action:^(int index) {

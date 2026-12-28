@@ -199,6 +199,11 @@ namespace @NAMESPACE@ {
     auto ranges() {
       using namespace probe;
       return <Section class="lab-card">
+        <Style>
+          Slider#lab-slider:in-range { border-radius: 12px; }
+          SpinBox#lab-spin:in-range { border: 2px solid #006600; }
+          SpinBox#lab-spin:out-of-range { border: 2px solid #810100; }
+        </Style>
         <Label>Slider and determinate ProgressBar</Label>
         <Slider id="lab-slider" range={u::Range{0,100,5}} bind:value={progress}
           onChange={[this](const u::ValueChanged& e){progress.set(e.value);}}/>
@@ -209,9 +214,9 @@ namespace @NAMESPACE@ {
           <Button id="lab-full" onClick={[this]{progress.set(100);}}>Full</Button>
         </Toolbar>
         <Separator/>
-        <SpinBox range={u::Range{-10,10,.5}} bind:value={quantity}
+        <SpinBox id="lab-spin" range={u::Range{-10,10,.5}} bind:value={quantity}
           onChange={[this](const u::ValueChanged& e){quantity.set(e.value);}}/>
-        <Label bind:text={quantity}/>
+        <Label id="lab-spin-value" bind:text={quantity}/>
         <Button onClick={[this]{quantity.set(2.5);}}>Reset SpinBox silently</Button>
       </Section>;
     }

@@ -9,6 +9,7 @@
 @property(nonatomic, readonly) UIView* view;
 @property(nonatomic, readonly) UIView* controlView;
 - (void)apply:(std::string_view)operation number:(double)number;
+- (void)setRangeStateAction:(void (^)(ladybyte::ui::RangeConstraintState))action;
 - (void)setEnabled:(BOOL)enabled;
 - (void)disconnect;
 @end

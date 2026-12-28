@@ -47,6 +47,7 @@ namespace {
 - (NSString*)text;
 - (BOOL)hasDraft;
 - (void)restore;
+- (void)updateRangeState;
 - (BOOL)send:(int)event value:(double)value;
 - (void)commitDraft;
 - (void)step:(NSStepper*)sender;
@@ -60,15 +61,19 @@ namespace {
   NSColor* _defaultColor;
   NSString* _committed;
   double _value;
+  Range _range;
+  RangeConstraintState _rangeState;
   BOOL _enabled;
   BOOL _projecting;
   void (^_action)(int, double);
+  void (^_rangeStateAction)(RangeConstraintState);
 }
 
 - (instancetype)initWithAction:(void (^)(int, double))action {
   if (!(self = [super init])) return nil;
   _action = [action copy];
   _enabled = YES;
+  _rangeState = RangeConstraintState::InRange;
 
   _view = [[NSView alloc] init];
   _field = [[NSTextField alloc] init];
@@ -145,6 +150,23 @@ namespace {
 }
 
 - (BOOL)hasDraft { return ![[self text] isEqualToString:_committed]; }
+- (void)setRangeStateAction:(void (^)(RangeConstraintState))action {
+  _rangeStateAction = [action copy];
+}
+- (void)updateRangeState {
+  auto state=RangeConstraintState::None;
+  if (![self editingView].hasMarkedText) {
+    if (![self hasDraft]) state=detail::classifyRange(_range,_value);
+    else {
+      NSData* data=[[self text] dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+      if(data.length) state=detail::classifyRange(_range,detail::parseSpinDecimal(
+        std::string_view(static_cast<const char*>(data.bytes),data.length)));
+    }
+  }
+  if(_rangeState==state)return;
+  _rangeState=state;
+  if(_rangeStateAction)_rangeStateAction(state);
+}
 
 - (void)restore {
   NSString* committed = display(_value);
@@ -165,6 +187,7 @@ namespace {
   const bool changedValue = ![_stepper.modelValue isEqualToNumber:@(_value)];
   _stepper.modelValue = @(_value);
   _projecting = NO;
+  [self updateRangeState];
   if (changedValue && _stepper.window) {
     NSAccessibilityPostNotification(_stepper, NSAccessibilityValueChangedNotification);
   }
@@ -202,6 +225,10 @@ namespace {
 
 - (void)controlTextDidBeginEditing:(NSNotification*)note {
   if (!_projecting) [[self editingView] selectAll:nil];
+}
+
+- (void)controlTextDidChange:(NSNotification*)note {
+  if (!_projecting) [self updateRangeState];
 }
 
 - (void)controlTextDidEndEditing:(NSNotification*)note {
@@ -253,10 +280,13 @@ namespace {
     if (changed) [self restore];
   } else if (op == "spinRestore") {
     [self restore];
-  } else if (op != "min" && op != "max" && op != "step") {
-    throw std::logic_error("Unsupported AppKit SpinBox operation");
-  }
-  // Bounds and step are consumed by the C++ model, not by the direction control.
+  } else if (op == "min") _range.minimum=number;
+  else if (op == "max") _range.maximum=number;
+  else if (op == "step") _range.step=number;
+  else throw std::logic_error("Unsupported AppKit SpinBox operation");
+  // The committed value and step policy still belong to the C++ model.
+  // Local bounds only classify the displayed draft.
+  [self updateRangeState];
 }
 
 - (void)setEnabled:(BOOL)enabled {
@@ -274,6 +304,7 @@ namespace {
 
 - (void)disconnect {
   _action = nil;
+  _rangeStateAction = nil;
   _field.delegate = nil;
   _stepper.target = nil;
   _stepper.adjust = nil;

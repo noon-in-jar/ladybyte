@@ -1904,6 +1904,75 @@ TEST_CASE("User validity follows committed interaction and form attempts, not si
     {.validation=ui::ValidationState::Valid,.validationInteracted=true})==ui::detail::Specificity({0,1,1}));
 }
 
+TEST_CASE("Range selectors track live numeric drafts without committing values") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& spin=root.createElement<ui::SpinBox>();
+  auto& label=root.createElement<ui::Label>("Range");
+  auto& slider=root.createElement<ui::Slider>();
+  auto& progress=root.createElement<ui::ProgressBar>();
+  auto& meter=root.createElement<ui::Meter>();
+  spin.setRange(-10,10,.5);
+  spin.setValue(2.5);
+  root.setStyleScope({ui::declarative::inlineStyleSource(
+    "SpinBox:in-range {padding:7px;} SpinBox:out-of-range {padding:9px;}"
+    "SpinBox:out-of-range + Label {padding:17px;} Panel:has(> SpinBox:out-of-range) {padding:19px;}"
+    "Slider:in-range {border-radius:11px;} Slider:out-of-range {border-radius:13px;}"
+    "ProgressBar:in-range, Meter:in-range, Label:in-range {border-radius:99px;}")});
+  CHECK(spin.style().padding.left==7);
+  CHECK(slider.style().radius==11);
+  CHECK(progress.style().radius!=99);
+  CHECK(meter.style().radius!=99);
+  CHECK(label.style().radius!=99);
+  int changes=0;
+  auto sub=spin.events.subscribe<ui::ValueChanged>([&](const auto&){++changes;});
+  auto type=[&](std::string_view text) {
+    for(char ch:text)CHECK(spin.onEvent(ui::Input(ui::Action::KeyDown,{},static_cast<unsigned char>(ch))));
+  };
+  type("-");
+  CHECK(spin.style().padding.left!=7);
+  CHECK(spin.style().padding.left!=9);
+  type("1");
+  CHECK(spin.style().padding.left==7);
+  type("9");
+  CHECK(spin.style().padding.left==9);
+  CHECK(label.style().padding.left==17);
+  CHECK(root.style().padding.left==19);
+  CHECK(spin.value()==2.5);
+  CHECK(changes==0);
+  context.resize({400,400});context.layout();
+  spin.setRange(-20,20,.5); // Same committed value; different draft bounds.
+  CHECK(context.needsLayout());
+  CHECK(spin.style().padding.left==7);
+  spin.setRange(-10,10,.5);
+  CHECK(spin.style().padding.left==9);
+  type("\r");
+  CHECK(spin.value()==-10);
+  CHECK(changes==1);
+  CHECK(spin.style().padding.left==7);
+  CHECK(label.style().padding.left!=17);
+  type("99");
+  CHECK(spin.style().padding.left==9);
+  type("\033");
+  CHECK(spin.style().padding.left==7);
+  CHECK(spin.value()==-10);
+  type("99");
+  spin.setValue(1.25);
+  CHECK(spin.style().padding.left==7);
+  CHECK(changes==1);
+  type("99");
+  root.setEnabled(false);
+  CHECK(spin.style().padding.left!=9);
+  CHECK(slider.style().radius!=11);
+  root.setEnabled(true);
+  spin.onEvent(ui::Input(ui::Action::Blur));
+  CHECK(spin.style().padding.left==7);
+  CHECK(ui::detail::parseSelector(":has(SpinBox:out-of-range)").hasControlStatePseudo());
+  CHECK(ui::detail::parseSelector("SpinBox:out-of-range").matchingRank(ui::Type::SpinBox,"",{},false,
+    {.rangeConstraint=ui::RangeConstraintState::OutOfRange})==ui::detail::Specificity({0,1,1}));
+}
+
 TEST_CASE("Direction selectors follow semantic direction rather than CSS layout") {
   using namespace ladybyte;
   using ui::Direction;

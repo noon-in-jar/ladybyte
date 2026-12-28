@@ -53,6 +53,7 @@ namespace ladybyte::ui::ios_detail {
       bool directionPassword(int handle,bool password);
       // Editor projection tracks displayed value emptiness, never its contents.
       bool editorState(int handle,std::string_view operation,std::string_view data,double number);
+      bool rangeState(int handle, RangeConstraintState state);
       bool requiresDirectionRefresh() const { return directionRulesSeen_; }
       bool dataAttributes(int handle,DataAttributes);
       bool formName(int handle,const std::string&);
@@ -92,6 +93,7 @@ namespace ladybyte::ui::ios_detail {
           bool password{},readOnly{},required{},placeholder{},valueEmpty=true;
           ValidationState validation=ValidationState::Valid;
           bool validationInteracted{};
+          RangeConstraintState rangeConstraint=RangeConstraintState::InRange;
           int parent{};
           std::vector<int> children;
           std::string id, declarations;

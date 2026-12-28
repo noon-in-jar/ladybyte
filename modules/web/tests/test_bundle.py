@@ -184,6 +184,15 @@ include = ["hidden/**"]
             self.assertIn(':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))', css)
             self.assertIn(':has(', css)
 
+    def test_range_selectors(self):
+        result = self.build('SpinBox:out-of-range + Label, Slider:in-range, '
+                            'Panel:has(> SpinBox:out-of-range) {padding:8px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb-range-state="in-range"]', css)
+            self.assertIn('[data-lb-range-state="out-of-range"]', css)
+            self.assertIn('[data-lb="SpinBox" i]', css)
+            self.assertIn(':has(', css)
+
     def test_user_validity_selectors(self):
         result = self.build('TextInput:user-valid, TextArea:user-invalid + Label, '
                             'Panel:has(> TextInput:user-invalid) {padding:8px}')

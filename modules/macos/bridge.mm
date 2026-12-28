@@ -1205,6 +1205,11 @@ namespace ladybyte::ui::portable_detail {
         declarative::update();
         queueLayout();
       }];
+      [v->spin setRangeStateAction:^(RangeConstraintState state) {
+        if(!styles||!views.contains(id))return;
+        if(styles->rangeState(id,state)&&styles->requiresControlStateRefresh())
+          dispatch_async(dispatch_get_main_queue(),^{if(styles)refreshStyles();});
+      }];
       v->content = v->spin.view;
     } else if (type == Type::ColorPicker) {
       NSColorWell* picker = [[NSColorWell alloc] init];

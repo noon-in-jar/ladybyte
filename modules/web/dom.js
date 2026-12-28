@@ -549,8 +549,23 @@ function bridge(root, status, bundle) {
     }
   }
 
+  // Same ASCII finite decimal grammar as the native numeric editor.
+  function parseSpinDecimal(text) {
+    if(!/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text))return null;
+    const value=Number(text);
+    return Number.isFinite(value)&&!(value===0&&/[1-9]/.test(text))?value:null;
+  }
+  function refreshSpinRangeState(spin) {
+    const text=spin.input.value;
+    const value=spin.composing?null:text===String(spin.value??0)?(spin.value??0):parseSpinDecimal(text);
+    const state=value===null||!(spin.minimum<spin.maximum)||!Number.isFinite(spin.maximum-spin.minimum)?"none":
+      value<spin.minimum||value>spin.maximum?"out-of-range":"in-range";
+    if(spin.node.dataset.lbRangeState!==state)spin.node.dataset.lbRangeState=state;
+  }
   function restoreSpin(spin) {
     spin.input.value = String(spin.value ?? 0);
+    spin.composing=false;
+    refreshSpinRangeState(spin);
   }
 
   function createSpin(id, node) {
@@ -559,7 +574,7 @@ function bridge(root, status, bundle) {
     input.inputMode = "decimal";
     input.setAttribute("role", "spinbutton");
     input.setAttribute("aria-label", "Value");
-    const spin = {input, value:undefined, buttons:[]};
+    const spin = {node,input, value:undefined, minimum:0, maximum:100, composing:false, buttons:[]};
     spinners.set(node, spin);
     const button = (label, direction, symbol) => {
       const el = document.createElement("button");
@@ -577,6 +592,15 @@ function bridge(root, status, bundle) {
       return el;
     };
     node.append(button("Decrease value", -1, "−"), input, button("Increase value", 1, "+"));
+    restoreSpin(spin);
+    input.oninput = event => {
+      if(event.isComposing)spin.composing=true;
+      refreshSpinRangeState(spin);
+    };
+    spin.compositionStart = () => { spin.composing=true; refreshSpinRangeState(spin); };
+    spin.compositionEnd = () => { spin.composing=false; refreshSpinRangeState(spin); };
+    input.addEventListener("compositionstart",spin.compositionStart);
+    input.addEventListener("compositionend",spin.compositionEnd);
     input.onfocus = () => input.select();
     input.onblur = () => restoreSpin(spin);
     input.onkeydown = event => {
@@ -586,9 +610,8 @@ function bridge(root, status, bundle) {
       if (key === "Enter") {
         event.preventDefault();
         // The native editor accepts decimal text, not exponent notation.
-        const number = Number(input.value);
-        if (/^-?(?:\d+(?:\.\d*)?|\.\d+)$/.test(input.value) && Number.isFinite(number))
-          notify(id, 7, number);
+        const number = parseSpinDecimal(input.value);
+        if (number!==null) notify(id, 7, number);
         else restoreSpin(spin);
       } else if (key === "Escape") {
         event.preventDefault();
@@ -978,7 +1001,7 @@ function bridge(root, status, bundle) {
       node.role = ["checkbox", "radio", "switch"][kind - 10];
       node.setAttribute("aria-checked", "false");
     }
-    if (kind === 5) node.type = "range";
+    if (kind === 5) { node.type = "range"; node.dataset.lbRangeState="in-range"; }
     if (kind === 8) node.type = "text";
     if (kind === 78) {
       node.type="file";
@@ -1382,6 +1405,10 @@ function bridge(root, status, bundle) {
       return ":is("+guard+":"+name+", "+nonWidget+":"+name+")";
     }
     const editors=':where([data-lb="TextInput" i], [data-lb="TextArea" i])';
+    if(name==="in-range"||name==="out-of-range") {
+      const guard=':where([data-lb="Slider" i], [data-lb="SpinBox" i]):where(:not([data-lb-a-disabled], [data-lb-a-disabled] *))';
+      return ':is('+guard+'[data-lb-range-state="'+name+'"], '+nonWidget+':'+name+')';
+    }
     if(name==="user-valid"||name==="user-invalid") {
       const candidate=':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly])[data-lb-validation-interacted])';
       return ':is('+editors+candidate+'[data-lb-validation="'+name.slice(5)+'"], '+nonWidget+':'+name+')';
@@ -1420,7 +1447,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid","in-range","out-of-range"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1477,7 +1504,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid|in-range|out-of-range)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{
@@ -1692,7 +1719,9 @@ function bridge(root, status, bundle) {
         richPending.delete(el);
         const spin = spinners.get(el);
         if (spin) {
-          spin.input.onkeydown = spin.input.onfocus = spin.input.onblur = null;
+          spin.input.onkeydown = spin.input.onfocus = spin.input.onblur = spin.input.oninput = null;
+          spin.input.removeEventListener("compositionstart",spin.compositionStart);
+          spin.input.removeEventListener("compositionend",spin.compositionEnd);
           for (const button of spin.buttons) button.onclick = button.onpointerdown = null;
           spinners.delete(el);
         }
@@ -2015,7 +2044,11 @@ function bridge(root, status, bundle) {
       case "min": case "max": case "step": case "value": {
         const spin = spinners.get(el);
         if (spin) {
-          if (op === "min" || op === "max") spin.input.setAttribute("aria-value" + op, n);
+          if (op === "min" || op === "max") {
+            spin.input.setAttribute("aria-value" + op, n);
+            if(op==="min")spin.minimum=n;else spin.maximum=n;
+            refreshSpinRangeState(spin);
+          }
           if (op === "value" && spin.value !== n) {
             spin.value = n;
             spin.input.setAttribute("aria-valuenow", n);

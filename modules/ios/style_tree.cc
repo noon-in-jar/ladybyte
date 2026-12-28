@@ -141,6 +141,11 @@ namespace ladybyte::ui::ios_detail {
     if(*current==value)return false;
     *current=value;return true;
   }
+  bool StyleTree::rangeState(int handle,RangeConstraintState state) {
+    auto& node=nodes_.at(handle);
+    if(node.type!=Type::SpinBox||node.rangeConstraint==state)return false;
+    node.rangeConstraint=state;return true;
+  }
   bool StyleTree::dataAttributes(int handle,DataAttributes value) {
     auto& current=nodes_.at(handle).dataAttributes;
     if(current==value)return false;
@@ -183,6 +188,7 @@ namespace ladybyte::ui::ios_detail {
         visible=false;
       current=parent;
     }
+    if(node.type==Type::Slider||node.type==Type::SpinBox)state.rangeConstraint=node.rangeConstraint;
     if(node.type==Type::Form||node.type==Type::Fieldset) {
       const auto collect=[&](auto&& self,const Node& candidate)->ValidationState {
         if(!candidate.enabled)return ValidationState::Valid;

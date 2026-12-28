@@ -1180,7 +1180,8 @@ namespace ladybyte::ui {
                  &&pseudo!="enabled"&&pseudo!="disabled"&&pseudo!="checked"
                  &&pseudo!="required"&&pseudo!="optional"&&pseudo!="read-only"&&pseudo!="read-write"
                  &&pseudo!="placeholder-shown"&&pseudo!="open"&&pseudo!="popover-open"&&pseudo!="modal"
-                 &&pseudo!="valid"&&pseudo!="invalid"&&pseudo!="user-valid"&&pseudo!="user-invalid")reject();
+                 &&pseudo!="valid"&&pseudo!="invalid"&&pseudo!="user-valid"&&pseudo!="user-invalid"
+                 &&pseudo!="in-range"&&pseudo!="out-of-range")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1290,6 +1291,11 @@ namespace ladybyte::ui {
         if(pseudo=="read-write"&&!isWritable(kind,state))return false;
         if(pseudo=="read-only"&&isWritable(kind,state))return false;
         if(pseudo=="placeholder-shown"&&(!isTextEditor(kind)||!state.placeholderShown))return false;
+        if(pseudo=="in-range"||pseudo=="out-of-range") {
+          if((kind!=Type::Slider&&kind!=Type::SpinBox)||state.disabled||
+             state.rangeConstraint!=(pseudo=="in-range"?RangeConstraintState::InRange:RangeConstraintState::OutOfRange))
+            return false;
+        }
         if(pseudo=="user-valid"||pseudo=="user-invalid") {
           if(!isTextEditor(kind)||state.disabled||state.readOnly||!state.validationInteracted||
              state.validation!=(pseudo=="user-valid"?ValidationState::Valid:ValidationState::Invalid))return false;
@@ -1592,7 +1598,7 @@ namespace ladybyte::ui {
     bool CssSelector::hasControlStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="enabled"||pseudo=="disabled"||pseudo=="checked"||
         pseudo=="required"||pseudo=="optional"||pseudo=="read-only"||pseudo=="read-write"||pseudo=="placeholder-shown"||
-        pseudo=="open"||pseudo=="popover-open"||pseudo=="modal"||pseudo=="valid"||pseudo=="invalid"||pseudo=="user-valid"||pseudo=="user-invalid";});
+        pseudo=="open"||pseudo=="popover-open"||pseudo=="modal"||pseudo=="valid"||pseudo=="invalid"||pseudo=="user-valid"||pseudo=="user-invalid"||pseudo=="in-range"||pseudo=="out-of-range";});
     }
     bool CssSelector::hasValidationStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="valid"||pseudo=="invalid";});

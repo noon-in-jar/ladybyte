@@ -1,3 +1,4 @@
+#include <ladybyte/ui/detail/numeric_range.h>
 #include <ladybyte/ui/panel.h>
 #include <ladybyte/ui/radio_button.h>
 #include <ladybyte/ui/separator.h>
@@ -5,7 +6,6 @@
 #include <ladybyte/ui/spin_box.h>
 
 #include <algorithm>
-#include <ladybyte/css/detail/number.h>
 #include <cmath>
 #include <format>
 #include <numbers>
@@ -125,12 +125,17 @@ namespace ladybyte::ui {
 
   void RangeControl::rangeChanged(bool changed) {
     if (changed) valueChanged();
-    invalidatePaint();
+    // A changed bound can change the range selector even when the
+    // committed value did not move (an active SpinBox draft may be outside).
+    if (type_ == Type::SpinBox) invalidateLayout();
+    else invalidatePaint();
   }
 
   void RangeControl::valueChanged() {
-    if (type_ == Type::SpinBox) invalidateLayout();
-    else invalidatePaint();
+    if (auto* spin=dynamic_cast<SpinBox*>(this)) {
+      spin->cancelEdit();
+      invalidateLayout();
+    } else invalidatePaint();
   }
 
   void RangeControl::change(double next) {
@@ -198,6 +203,11 @@ namespace ladybyte::ui {
     return adjust(e);
   }
 
+  RangeConstraintState SpinBox::rangeConstraintState() const {
+    return detail::classifyRange(range(),draft_.empty()
+      ? std::optional<double>{value()} : draftValue_);
+  }
+
   Size SpinBox::measureContent(Size, text::TextLayoutEngine& engine) {
     layout_ =
       engine.layout(draft_.empty() ? std::format("{:.12g}", value()) : draft_, style().font);
@@ -219,6 +229,7 @@ namespace ladybyte::ui {
   void SpinBox::cancelEdit() {
     if (!draft_.empty()) {
       draft_.clear();
+      draftValue_.reset();
       invalidateLayout();
     }
   }
@@ -247,23 +258,21 @@ namespace ladybyte::ui {
     if ((e.key >= '0' && e.key <= '9') || (e.key == '-' && draft_.empty())
       || (e.key == '.' && !draft_.contains('.'))) {
       draft_ += static_cast<char>(e.key);
+      draftValue_=detail::parseSpinDecimal(draft_);
       invalidateLayout();
       return true;
     }
     if (!draft_.empty()) {
       if (e.key == 8) {
         draft_.pop_back();
+        draftValue_=detail::parseSpinDecimal(draft_);
         invalidateLayout();
         return true;
       }
       if (e.key == 13 || e.key == 27) {
-        double number{};
-        bool commit = e.key == 13 && draft_.find_first_of("eE")==std::string::npos
-          && css::detail::number(draft_,number);
+        const auto candidate = e.key == 13 ? draftValue_ : std::nullopt;
         cancelEdit();
-        if (commit) {
-          change(number);
-        }
+        if (candidate) change(*candidate);
         return true;
       }
     }

@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/ui/contract.h>
+#include <ladybyte/ui/detail/numeric_range.h>
 
 #include <algorithm>
 #include <cmath>
@@ -74,21 +75,7 @@ namespace ladybyte::ui::ios_detail {
   // stepper. Floating-point charconv needs iOS 16.3; classic-locale streams
   // work on the existing iOS 15 deployment target.
   inline std::optional<double> parseDecimal(std::string_view text) {
-    const auto original = text;
-    if (text.starts_with('-')) text.remove_prefix(1);
-    bool dot = false, digit = false, nonzero = false;
-    for (char c : text) {
-      if (c >= '0' && c <= '9') { digit = true; nonzero |= c != '0'; }
-      else if (c == '.' && !dot) dot = true;
-      else return {};
-    }
-    if (!digit) return {};
-    std::istringstream input{std::string(original)};
-    input.imbue(std::locale::classic());
-    double number{};
-    input >> std::noskipws >> number;
-    if (input.fail() || !input.eof() || !std::isfinite(number) || (number == 0 && nonzero)) return {};
-    return number;
+    return detail::parseSpinDecimal(text);
   }
 
   // Use the SDL display precision. Unchanged display text is never

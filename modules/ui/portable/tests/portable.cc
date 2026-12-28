@@ -1739,6 +1739,48 @@ namespace {
     CHECK(touched(id)&&touched(aid));
   }
 
+  void cssRangeSelectors() {
+    using namespace ladybyte::ui;
+    const Range range{-10,10,.5};
+    using detail::classifyRange;
+    using detail::parseSpinDecimal;
+    CHECK(classifyRange(range,parseSpinDecimal("10"))==RangeConstraintState::InRange);
+    CHECK(classifyRange(range,parseSpinDecimal("-10"))==RangeConstraintState::InRange);
+    CHECK(classifyRange(range,parseSpinDecimal("2.25"))==RangeConstraintState::InRange);
+    CHECK(classifyRange(range,parseSpinDecimal("10.0001"))==RangeConstraintState::OutOfRange);
+    CHECK(classifyRange(range,parseSpinDecimal("-19"))==RangeConstraintState::OutOfRange);
+    CHECK(classifyRange(range,parseSpinDecimal("-."))==RangeConstraintState::None);
+    CHECK(classifyRange(range,parseSpinDecimal(std::string(400,'9')))==RangeConstraintState::None);
+    ios_detail::StyleTree style([](const std::string&) {
+      return "SpinBox:in-range {padding:7px;} SpinBox:out-of-range {padding:9px;}"
+             "SpinBox:out-of-range + Label {padding:17px;} Panel:has(> SpinBox:out-of-range) {padding:19px;}"
+             "Slider:in-range {border-radius:11px;} ProgressBar:in-range, Meter:in-range {border-radius:99px;}";
+    },{},{"app://range.css"});
+    style.add(1,Type::Panel);style.add(2,Type::SpinBox);style.add(3,Type::Label);
+    style.add(4,Type::Slider);style.add(5,Type::ProgressBar);style.add(6,Type::Meter);
+    for(int id=2;id<=6;++id)style.place(id,1);
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(4).frame.corners[0]==11);
+    CHECK(style.resolve(5).frame.corners[0]!=99);
+    CHECK(style.resolve(6).frame.corners[0]!=99);
+    CHECK(style.rangeState(2,RangeConstraintState::OutOfRange));
+    CHECK(style.resolve(2).resolvedPadding().left==9);
+    CHECK(style.resolve(3).resolvedPadding().left==17);
+    CHECK(style.resolve(1).resolvedPadding().left==19);
+    CHECK(!style.rangeState(2,RangeConstraintState::OutOfRange));
+    style.attributeFlag(1,"enabled",false);
+    CHECK(style.resolve(2).resolvedPadding().left!=9);
+    CHECK(style.resolve(4).frame.corners[0]!=11);
+    style.attributeFlag(1,"enabled",true);
+    CHECK(style.resolve(2).resolvedPadding().left==9);
+    style.rangeState(2,RangeConstraintState::None);
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    CHECK(style.resolve(2).resolvedPadding().left!=9);
+    style.rangeState(2,RangeConstraintState::InRange);
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(3).resolvedPadding().left!=17);
+  }
+
   void cssEditorSelectors() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2662,6 +2704,7 @@ int main() try {
   cssEditorSelectors();
   cssValiditySelectors();
   cssUserValiditySelectors();
+  cssRangeSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();

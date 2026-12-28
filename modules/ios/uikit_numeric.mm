@@ -52,6 +52,10 @@ namespace {
 - (void)cancel:(UIKeyCommand*)sender { if (self.command) self.command(0, 0); }
 @end
 
+@interface LBUIKitNumber ()
+- (void)updateRangeState;
+@end
+
 @implementation LBUIKitNumber {
   Range _range;
   double _value;
@@ -66,12 +70,15 @@ namespace {
   NSString* _committed;
   ios_detail::SliderGesture _gesture;
   void (^_action)(int, double);
+  void (^_rangeStateAction)(RangeConstraintState);
+  RangeConstraintState _rangeState;
 }
 
 - (instancetype)initWithType:(Type)type action:(void (^)(int, double))action {
   if (!(self = [super init])) return nil;
   _action = [action copy];
   _enabled = YES;
+  _rangeState = RangeConstraintState::InRange;
   __weak LBUIKitNumber* weakSelf = self;
   if (type == Type::Slider) {
     _slider = [[UISlider alloc] init];
@@ -103,6 +110,10 @@ namespace {
   } else if (type == Type::SpinBox) {
     _field = [[LBSpinField alloc] init];
     _field.delegate = self;
+    [_field addAction:[UIAction actionWithHandler:^(UIAction*) {
+      LBUIKitNumber* number = weakSelf;
+      [number updateRangeState];
+    }] forControlEvents:UIControlEventEditingChanged];
     _field.borderStyle = UITextBorderStyleRoundedRect;
     _field.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     _field.adjustsFontForContentSizeCategory = YES;
@@ -193,11 +204,29 @@ namespace {
 - (void)endDrag { [self sendSlider:YES]; }
 
 - (BOOL)hasDraft { return ![_field.text isEqualToString:_committed]; }
+- (void)setRangeStateAction:(void (^)(RangeConstraintState))action {
+  _rangeStateAction = [action copy];
+}
+- (void)updateRangeState {
+  if (!_field) return;
+  auto state=RangeConstraintState::None;
+  if (!_field.markedTextRange) {
+    if (![self hasDraft]) state=detail::classifyRange(_range,_value);
+    else {
+      NSData* data=[_field.text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
+      if(data.length) state=detail::classifyRange(_range,detail::parseSpinDecimal(
+        std::string_view(static_cast<const char*>(data.bytes),data.length)));
+    }
+  }
+  if(_rangeState==state)return;
+  _rangeState=state;
+  if(_rangeStateAction)_rangeStateAction(state);
+}
 - (void)restoreSpin {
   _committed = display(_value);
   if (_field.markedTextRange) [_field unmarkText];
-  if ([_field.text isEqualToString:_committed]) return;
-  _field.text = _committed;
+  if (![_field.text isEqualToString:_committed]) _field.text = _committed;
+  [self updateRangeState];
 }
 - (void)spinCommand:(int)event value:(double)value {
   __attribute__((objc_precise_lifetime)) LBUIKitNumber* keepAlive = self;
@@ -237,6 +266,7 @@ namespace {
   } else if (op == "spinRestore" && _field) [self restoreSpin];
   else throw std::logic_error("Unsupported UIKit numeric operation");
   [self project];
+  [self updateRangeState];
 }
 
 - (void)setEnabled:(BOOL)enabled {
@@ -257,6 +287,7 @@ namespace {
 
 - (void)disconnect {
   _action = nil;
+  _rangeStateAction = nil;
   _field.command = nil;
   _field.hasDraft = nil;
   _field.delegate = nil;

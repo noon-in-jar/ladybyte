@@ -385,8 +385,7 @@ Web uses the same WASM-derived snapshot rather than different browser email,
 grapheme-length or custom validation rules; raw non-Ladybyte elements retain
 browser CSS behavior. UIKit and AppKit receive only the state, not the
 predicate or a new copy of the input text. Device testing remains outstanding.
-Range selectors and validation contracts for other control types remain
-separate stages.
+Validation contracts for other control types remain separate stages.
 
 `:user-valid` and `:user-invalid` additionally require significant interaction
 with TextInput or TextArea (not Form or Fieldset). Ladybyte records a committed
@@ -404,6 +403,33 @@ Disabled/read-only editors match neither user validity state.
 TextInput:user-invalid { border: 2px solid #810100; }
 TextInput:user-valid { border: 2px solid #006600; }
 ```
+
+### Numeric range selectors
+
+Following [Selectors Level 4](https://www.w3.org/TR/selectors-4/#range-pseudos),
+`:in-range` and `:out-of-range` apply to enabled Slider and SpinBox controls.
+Slider values always clamp to their finite bounds. In SpinBox, the displayed
+uncommitted decimal draft is compared against the inclusive bounds. A finite
+value beyond either bound is out-of-range; an incomplete, malformed,
+unrepresentable or marked-composition draft matches neither. These are numeric
+bounds, not step-grid or custom form validity checks. ProgressBar, Meter and
+controls without a numeric range contract match neither.
+
+```css
+SpinBox:in-range { border: 2px solid #006600; }
+SpinBox:out-of-range { border: 2px solid #810100; }
+Panel:has(SpinBox:out-of-range) { padding: 8px; }
+```
+
+Draft state changes do not emit ValueChanged or alter the bound value. Return
+commits and clamps a finite decimal, Escape or lost focus restores the
+committed value, and a changed programmatic value replaces the draft.
+Changing only the bounds reclassifies the current draft. Native SDL's empty
+draft restores the committed display; native text fields and Web can display
+an empty draft. Apple adapters project only the range classification and
+retain native input/IME behavior; actual device interaction remains pending.
+Date/time editor ranges and additional form constraint APIs are deferred until
+their shared contracts exist.
 
 ### Control state pseudo-classes
 

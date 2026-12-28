@@ -36,6 +36,11 @@ value. Home/End select limits. A finite decimal commits on Enter and
 clamps to the range, including values that do not fall on a step grid.
 Escape and focus loss discard an uncommitted draft. Programmatic setters
 clamp silently; only a changed committed value emits ValueChanged.
+Use `:in-range` or `:out-of-range` in a stylesheet for live feedback on a
+finite decimal draft without committing it. An incomplete or malformed draft
+matches neither. A changed bound reclassifies the draft; a changed committed
+value restores the numeric display. See [Numeric range selectors](Styles.md#numeric-range-selectors).
+
 
 Native uses a custom-drawn stepper and a simple append/backspace draft.
 Web uses an accessible spinbutton text field with two HTML buttons and
