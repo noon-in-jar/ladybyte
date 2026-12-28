@@ -164,6 +164,20 @@ include = ["hidden/**"]
             self.assertIn(':nth-child(2 of ', css)
             self.assertIn('[data-name=":checked"]', css)
 
+    def test_language_selectors(self):
+        result = self.build('Label:lang(de-DE, "fr-*"), Span:lang("*-Latn"), '
+                            'Panel:has(> Label:lang("")) {color:red} '
+                            'Label[lang="DE-de"] {padding:8px} '
+                            'Label[lang="DE-de" s] {margin:9px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb-lang-match~="x64652d6465"]', css)
+            self.assertIn('[data-lb-lang-match~="x66722d2a"]', css)
+            self.assertIn('[data-lb-lang-match~="x2a2d6c61746e"]', css)
+            self.assertIn('[data-lb-lang-match~="x"]', css)
+            self.assertIn('[data-lb-a-lang="DE-de" i]', css)
+            self.assertIn('[data-lb-a-lang="DE-de"]', css)
+            self.assertNotIn(':lang(', css)
+
     def test_picture_selector(self):
         result = self.build("Picture { width: 120px }")
         self.assertIn('picture:where([data-lb="picture" i])', result["css"]["app://main.css"])

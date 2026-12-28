@@ -897,7 +897,7 @@ namespace ladybyte::ui {
     SelectorAttributes widgetSelectorAttributes(Type type,std::string_view id,
       const std::vector<std::string>& classes,std::string_view formName,
       std::optional<Direction> direction,bool enabled,bool visible,bool checked,bool open,
-      const DataAttributes& custom) {
+      const DataAttributes& custom,const std::optional<std::string>& language) {
       auto fields=custom;
       if(!id.empty())fields.emplace_back("id",id);
       if(!classes.empty()) {
@@ -910,6 +910,7 @@ namespace ladybyte::ui {
       }
       if(!formName.empty())fields.emplace_back("name",formName);
       if(direction)fields.emplace_back("dir",*direction==Direction::RightToLeft?"rtl":"ltr");
+      if(language)fields.emplace_back("lang",*language);
       if(!enabled)fields.emplace_back("disabled","");
       if(!visible)fields.emplace_back("hidden","");
       if(checked&&(type==Type::CheckBox||type==Type::RadioButton||type==Type::Switch))
@@ -1119,6 +1120,25 @@ namespace ladybyte::ui {
                 :parseSelectorImpl(raw,depth+1,inHas||kind==FunctionalKind::Has,kind==FunctionalKind::Has);
               if(kind!=FunctionalKind::Where)addRank(arm.rank,maximumRank(nested));
               arm.functions.push_back({kind,std::make_shared<CssSelector>(std::move(nested))});
+            } else if(pseudo=="lang") {
+              auto args=css::lex(argument());
+              if(!args)reject();
+              std::vector<std::string> ranges;
+              bool expectRange=true;
+              for(const auto& token:*args) {
+                if(token.kind==K::Whitespace||token.kind==K::Comment)continue;
+                if(token.kind==K::End)break;
+                if(expectRange) {
+                  if(token.kind==K::Identifier)ranges.push_back(identifier(token.text));
+                  else if(token.kind==K::String) {
+                    auto value=css::stringValue(token.text);if(!value)reject();
+                    ranges.push_back(std::move(*value));
+                  } else reject();
+                } else if(token.kind!=K::Comma)reject();
+                expectRange=!expectRange;
+              }
+              if(expectRange||ranges.empty())reject();
+              arm.languages.push_back(std::move(ranges));++arm.rank[1];
             } else if(auto kind=structuralKind(pseudo)) {
               StructuralTest test{*kind};
               if(functionalStructure(*kind)) {
@@ -1221,18 +1241,49 @@ namespace ladybyte::ui {
     std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
       const std::vector<std::string>& classes,bool root,State state,std::optional<bool> scope) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().languages.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     namespace {
     // All nested selector evaluations share one lookup cache and work budget.
     // Relative selectors walk forward from their anchor, never outside scope.
+    // RFC 4647 extended filtering for authored BCP 47 subtags. The caller
+    // supplies canonical tags; no locale registry is needed by the UI.
+    bool languageMatches(std::string_view language,std::string_view range) {
+      if(language.empty()||range.empty())return language.empty()&&range.empty();
+      auto split=[](std::string_view text) {
+        std::vector<std::string> subtags;
+        while(true) {
+          const auto end=text.find('-');
+          const auto token=text.substr(0,end);
+          if(token.empty()||(token!="*"&&!std::ranges::all_of(token,[](char c){
+            return (c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9');
+          })))return std::vector<std::string>{};
+          subtags.push_back(asciiLower(token));
+          if(end==text.npos)return subtags;
+          text.remove_prefix(end+1);
+        }
+      };
+      const auto actual=split(language),wanted=split(range);
+      if(actual.empty()||wanted.empty()||std::ranges::find(actual,"*")!=actual.end()||
+         (wanted[0]!="*"&&wanted[0]!=actual[0]))return false;
+      size_t i=1,j=1;
+      while(i<wanted.size()) {
+        if(wanted[i]=="*") {++i;continue;}
+        if(j==actual.size())return false;
+        if(wanted[i]==actual[j]) {++i;++j;continue;}
+        if(actual[j].size()==1)return false; // extension singleton stops filtering
+        ++j;
+      }
+      return true;
+    }
+
     class TreeMatcher {
       const SelectorLookup& lookup_;
       SelectorKey scope_;
@@ -1267,12 +1318,28 @@ namespace ladybyte::ui {
         }
         return false;
       }
+      std::string language(SelectorKey key) {
+        while(key) {
+          spend();
+          const auto& value=node(key);
+          auto attr=std::ranges::find(value.attributes,std::string("lang"),&SelectorAttributes::value_type::first);
+          if(attr!=value.attributes.end())return attr->second;
+          if(!value.parent)return value.defaultLanguage;
+          key=value.parent;
+        }
+        return {};
+      }
       bool compound(const CompoundSelector& selector,SelectorKey key) {
         spend();
         const auto& value=node(key);
         if(!selector.matchesStructure(value.structure)||!selector.matchesAttributes(value.attributes))return false;
         if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes):
           selector.matches(value.type,value.id,value.classes,value.root,value.state,scope_?key==scope_:value.root)))return false;
+        if(!selector.languages.empty()) {
+          const auto tag=language(key);
+          for(const auto& ranges:selector.languages)
+            if(!std::ranges::any_of(ranges,[&](const auto& range){return languageMatches(tag,range);}))return false;
+        }
         for(const auto& structure:selector.structural)
           if(structure.filter&&!filtered(structure,key,value))return false;
         for(const auto& fn:selector.functions) {
@@ -1384,7 +1451,7 @@ namespace ladybyte::ui {
     }
     bool CssSelector::hasAttributeTests() const {
       return hasFunctionalTests()||std::ranges::any_of(arms,[](const auto& arm){
-        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.attributes.empty();});});
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.attributes.empty()||!compound.languages.empty();});});
     }
     bool CssSelector::hasStructuralTests() const {
       return hasFunctionalTests()||std::ranges::any_of(arms,[](const auto& arm){

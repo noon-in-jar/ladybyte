@@ -96,6 +96,9 @@ namespace ladybyte::ui {
       /// Default inherited direction. Explicit widget direction and CSS may override it.
       void setDirection(Direction);
       Direction direction() const { return direction_; }
+      /// Default content language of the logical document. Empty means unknown.
+      void setLanguage(std::string);
+      const std::string& language() const { return language_; }
 
       void setRoot(std::unique_ptr<Element>);
 
@@ -252,6 +255,7 @@ namespace ladybyte::ui {
       FocusManager focus_{*this};
       Element *hover_{}, *capture_{};
       Direction direction_ = Direction::LeftToRight;
+      std::string language_;
       std::unique_ptr<Element> root_;
       bool updating_{};
       std::unique_ptr<UpdateDriver> driver_;

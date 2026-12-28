@@ -69,8 +69,9 @@ when translation preferences change, include
 auto direction = ui::declarative::bindDirection(context, translator);
 ```
 
-The binding applies the initial preference, listens for TextDirectionChanged
-and updates the same mounted tree. A manually selected language-specific
+The binding applies the initial language and direction, listens for LocaleChanged,
+and updates the same mounted tree even when the new language has the same direction.
+Language is also available to CSS `:lang()` selectors. A manually selected language-specific
 `Preferences::rightToLeft` overrides locale detection. Declare the connection
 after both objects (or disconnect it before either is destroyed). Perform
 all updates on their owning UI thread. The UI direction API is also available

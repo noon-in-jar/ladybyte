@@ -1564,6 +1564,35 @@ namespace {
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
   }
 
+  void cssLanguageSelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return std::string(R"(Button:lang(de-DE, "fr-*") {padding:7px;}
+        Button:lang("*-Latn") {border-radius:11px;}
+        Button[lang="DE-de"] {margin:9px;}
+        Button:lang("") {padding:17px;}
+        Panel:has(> Button:lang(ar)) {padding:19px;})");
+    },{},{"app://language.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1,0);
+    CHECK(style.language(0,"de-Latn-DE"));
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(2).frame.corners[0]==11);
+    CHECK(style.language(2,"de-DE"));
+    CHECK(style.resolve(2).margin&&style.resolve(2).margin->left==9);
+    CHECK(style.language(2,""));
+    CHECK(style.resolve(2).resolvedPadding().left==17);
+    CHECK(style.language(2,std::nullopt));
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.language(1,"ar-EG"));
+    CHECK(style.resolve(1).resolvedPadding().left==19);
+    CHECK(style.language(1,std::nullopt));
+    CHECK(style.resolve(1).resolvedPadding().left!=19);
+    CHECK(style.language(0,"fr-CA"));
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.language(0,"ja-JP"));
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+  }
+
   void cssAttributeSelectors() {
     using namespace ladybyte;
     using namespace detail;
@@ -2360,6 +2389,7 @@ int main() try {
   cssTreeStyleProjection();
   cssStructuralSelectors();
   cssAttributeSelectors();
+  cssLanguageSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();
   cssColorScheme();

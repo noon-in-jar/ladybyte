@@ -89,7 +89,7 @@ namespace ladybyte::core {
 
   using InlineAttributes = std::vector<std::pair<std::string, std::string>>;
   inline bool inlineAttributeAllowed(InlineTag tag, std::string_view name) {
-    return name == "id" || name == "class" || name == "style" || (tag == InlineTag::A && name == "href") ||
+    return name == "id" || name == "class" || name == "style" || name == "lang" || (tag == InlineTag::A && name == "href") ||
       (tag == InlineTag::Abbr && name == "title") ||
       (tag == InlineTag::Data && name == "value") ||
       ((tag == InlineTag::Time || tag == InlineTag::Ins || tag == InlineTag::Del) && name == "datetime") ||

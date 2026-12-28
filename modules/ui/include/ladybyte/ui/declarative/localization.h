@@ -4,17 +4,18 @@
 #include <ladybyte/ui/declarative/state.h>
 
 namespace ladybyte::ui::declarative {
-  /// Follow translation preferences (including an explicit direction override).
+  /// Follow translation language and direction (including an explicit direction override).
   /// Own the returned connection inside the same lifetime as both objects.
   /// Configure the Translator on the UI thread, and disconnect before either
   /// object is destroyed. No localization dependency is needed for manual direction.
   inline core::EventConnection bindDirection(ui::Context& context, l10n::Translator& translator) {
     auto apply = [&] {
+      context.setLanguage(translator.preferences().language.tag());
       context.setDirection(translator.preferences().rtl()
         ? Direction::RightToLeft : Direction::LeftToRight);
     };
     apply();
-    return translator.events.subscribe<l10n::TextDirectionChanged>(
+    return translator.events.subscribe<l10n::LocaleChanged>(
       [apply](auto&) { apply(); });
   }
 

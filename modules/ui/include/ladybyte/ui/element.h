@@ -81,6 +81,7 @@ namespace ladybyte::ui {
       bool focusWithin() const;
       /// Replace inline declarations. Unsupported CSS throws std::invalid_argument.
       void setDirection(std::optional<Direction>) override;
+      void setLanguage(std::optional<std::string>) override;
       void setCss(std::string_view declarations) override;
       /// Set inline declarations with an explicit virtual document URI.
       void setCssFrom(std::string_view declarations, std::string baseUri);

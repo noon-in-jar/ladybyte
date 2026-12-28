@@ -131,6 +131,32 @@ try {
     adapter.apply(76,"classes","",0);expect(!trigger.hasAttribute("class"),"absent class after removal");
     for(const id of [78,77,76,75])adapter.apply(id,"remove","",0);
   }
+  // Language lives in real HTML; authored [lang] is separate from inheritance.
+  {
+    make(75,0);make(76,0,75);make(77,3,76);
+    const outer=root.firstElementChild,group=outer.firstElementChild,button=group.firstElementChild;
+    adapter.apply(76,"boundary","",1);
+    adapter.apply(76,"scopeInline",'Button:lang(de-DE, "fr-*") {padding:7px;} Button:lang("*-Latn") {border-radius:11px;} Button[lang="DE-de"] {margin:9px;} Button:lang("") {padding:17px;} :scope:has(> Button:lang(ar)) {padding:19px;}',0);
+    adapter.apply(76,"finishScope","",0);
+    adapter.apply(0,"language","de-Latn-DE",1);
+    expect(getComputedStyle(button).paddingLeft==="7px"&&getComputedStyle(button).borderRadius==="11px","context language");
+    expect(getComputedStyle(button).marginLeft!=="9px","inherited language is not authored");
+    adapter.apply(77,"language","de-DE",1);
+    expect(getComputedStyle(button).marginLeft==="9px","authored language case folding");
+    adapter.apply(77,"language","",1);
+    expect(getComputedStyle(button).paddingLeft==="17px","explicit unknown language");
+    adapter.apply(77,"language","",0);
+    expect(getComputedStyle(button).paddingLeft==="7px","language inheritance restored");
+    adapter.apply(75,"language","ar-EG",1);
+    expect(getComputedStyle(group).paddingLeft==="19px","language inherits beyond scope");
+    adapter.apply(75,"language","",0);
+    adapter.apply(0,"language","fr-CA",1);
+    expect(getComputedStyle(button).paddingLeft==="7px","language change reflected");
+    adapter.apply(0,"language","en-US",1);
+    expect(getComputedStyle(button).paddingLeft!=="7px","nonmatching language");
+    adapter.apply(0,"language","",0);
+    for(const id of [77,76,75])adapter.apply(id,"remove","",0);
+  }
   // Control pseudo-classes project effective state, even for logical
   // button-backed toggles and containers with no HTML disabled attribute.
   {

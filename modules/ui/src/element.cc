@@ -361,6 +361,12 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
+  void Element::setLanguage(std::optional<std::string> value) {
+    if (language_ == value) return;
+    language_ = std::move(value);
+    invalidateLayout();
+  }
+
   void Element::setId(std::string id) {
     id_ = std::move(id);
     invalidateLayout();

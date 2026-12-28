@@ -1044,6 +1044,11 @@ namespace ladybyte::ui::portable_detail {
   void apply(int id, const char* operation, const std::string& data, double number) {
     mainThread();
     const std::string_view op(operation);
+    if (op == "language") {
+      if(styles->language(id,number ? std::optional<std::string>{data} : std::nullopt))
+        refreshStyles();
+      return;
+    }
     if (op == "direction") {
       auto value = data.empty() ? std::optional<Direction>{} : std::optional(
         data == "rtl" ? Direction::RightToLeft : Direction::LeftToRight);

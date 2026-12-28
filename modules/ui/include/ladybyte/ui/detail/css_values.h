@@ -148,7 +148,8 @@ namespace ladybyte::ui {
     using SelectorAttributes = std::vector<std::pair<std::string,std::string>>;
     SelectorAttributes widgetSelectorAttributes(Type,std::string_view id,
       const std::vector<std::string>& classes,std::string_view formName,
-      std::optional<Direction>,bool enabled,bool visible,bool checked,bool open,const DataAttributes&);
+      std::optional<Direction>,bool enabled,bool visible,bool checked,bool open,const DataAttributes&,
+      const std::optional<std::string>& language = {});
     enum class AttributeOperator { Exists, Equal, Word, Dash, Prefix, Suffix, Substring };
     enum class AttributeCase { Default, Sensitive, Insensitive };
     struct AttributeTest {
@@ -170,6 +171,8 @@ namespace ladybyte::ui {
         std::vector<StructuralTest> structural;
         std::vector<AttributeTest> attributes;
         std::vector<FunctionalTest> functions;
+        // Each :lang() is a list of alternative language ranges.
+        std::vector<std::vector<std::string>> languages;
         bool matchesAttributes(const SelectorAttributes&) const;
         bool matchesStructure(const StructuralPosition&) const;
         Specificity rank{};
@@ -199,6 +202,7 @@ namespace ladybyte::ui {
         StructuralPosition structure;
         SelectorAttributes attributes;
         std::vector<SelectorKey> children;
+        std::string defaultLanguage;
     };
     using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {

@@ -327,6 +327,12 @@ namespace ladybyte::ui {
     direction_ = value;
   }
 
+  void Element::setLanguage(std::optional<std::string> value) {
+    if (language_ == value) return;
+    if (handle_) apply(handle_, "language", value.value_or(""), value.has_value());
+    language_ = std::move(value);
+  }
+
   void Element::setCss(std::string_view value) {
     // Validate before storing, including detached widgets.
     apply(0, "validateCss", std::string(value));
@@ -382,6 +388,7 @@ namespace ladybyte::ui {
     try {
       liveWidgets.emplace(id, this);
       apply(id, "id", id_);
+      if(language_)apply(id, "language", *language_, 1);
       if(!dataAttributes_.empty())apply(id,"dataAttributes",detail::encodeDataAttributes(dataAttributes_));
       if (!formName_.empty()) apply(id, "formName", formName_);
       if (isTableCell(type_) || isTableMetadata(type_)) apply(id,"columnSpan",{},columnSpan_);
@@ -1015,6 +1022,13 @@ namespace ladybyte::ui {
     direction_ = value;
   }
 
+  void Context::setLanguage(std::string value) {
+    if (language_ == value) return;
+    if (activeContext == this || portable_detail::ownsDeclarativeRoot(this))
+      apply(0, "language", value, 1);
+    language_ = std::move(value);
+  }
+
   void Context::setRoot(std::unique_ptr<Element> root) {
     checkMutation();
     if (root && requiresDocumentParent(root->type_))
@@ -1039,6 +1053,7 @@ namespace ladybyte::ui {
         apply(0, "start");
         portable_detail::applyDocumentHead(this);
         apply(0, "direction", directionName(direction_));
+        apply(0, "language", language_, 1);
         portable_detail::projectTheme(activeTheme_.get());
       }
       root->attach(this);

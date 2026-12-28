@@ -1005,6 +1005,12 @@ namespace ladybyte::ui::declarative {
       }
 
 
+      /// Set the authored language; nullopt restores inheritance.
+      Builder&& lang(std::optional<std::string> value) && {
+        return std::move(*this).template property<&ui::Element::setLanguage>(
+          std::move(value), std::optional<std::string>{});
+      }
+
       /// Set inline runs without creating any child widgets.
       Builder&& richText(core::RichText value) && requires std::derived_from<T, ui::Label> {
         return std::move(*this).template property<&ui::Element::setRichText>(std::move(value), core::RichText{});

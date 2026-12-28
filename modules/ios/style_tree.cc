@@ -50,7 +50,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; documentStyles_.clear(); themeTokens_.reset(); }
+  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
       auto next = value.value_or(Direction::LeftToRight);
@@ -60,6 +60,18 @@ namespace ladybyte::ui::ios_detail {
       auto& current = nodes_.at(handle).direction;
       if (current == value) return false;
       current = value;
+    }
+    return true;
+  }
+  bool StyleTree::language(int handle,std::optional<std::string> value) {
+    if(!handle) {
+      auto next=value.value_or("");
+      if(language_==next)return false;
+      language_=std::move(next);
+    } else {
+      auto& current=nodes_.at(handle).language;
+      if(current==value)return false;
+      current=std::move(value);
     }
     return true;
   }
@@ -159,7 +171,8 @@ namespace ladybyte::ui::ios_detail {
     }
     detail::SelectorNode result{.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
       .previousSibling=previous,.root=!node.parent,.state=selectorState(node),.structure=position,
-      .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.open,node.dataAttributes):detail::SelectorAttributes{}};
+      .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.open,node.dataAttributes,node.language):detail::SelectorAttributes{},
+      .defaultLanguage=language_};
     if(functional)for(auto child:node.children)result.children.push_back(&nodes_.at(child));
     return result;
   }

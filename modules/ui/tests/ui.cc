@@ -1611,6 +1611,57 @@ TEST_CASE("Control state selectors distinguish effective enabled state and autho
   CHECK(toggle.style().padding.left==27);
 }
 
+TEST_CASE("Language selectors follow authored language and retained document inheritance") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& group=root.createElement<ui::Panel>();
+  auto& button=group.createElement<ui::Button>("Save");
+  group.setStyleScope({ui::declarative::inlineStyleSource(
+    R"(Button:lang(de-DE, "fr-*") {padding:7px;}
+       Button:lang("*-Latn") {border-radius:11px;}
+       Button[lang="DE-de"] {margin:9px;}
+       Button:lang("") {padding:17px;}
+       :scope:has(> Button:lang(ar)) {padding:19px;})")});
+  context.setLanguage("de-Latn-DE");
+  CHECK(button.style().padding.left==7);
+  CHECK(button.style().radius==11);
+  CHECK((!button.style().margin||button.style().margin->left!=9));
+  context.resize({400,400});context.layout();CHECK(!context.needsLayout());
+  button.setLanguage("de-DE");
+  CHECK(context.needsLayout());
+  REQUIRE(button.style().margin);CHECK(button.style().margin->left==9);
+  button.setLanguage("");CHECK(button.style().padding.left==17);
+  button.setLanguage(std::nullopt);CHECK(button.style().padding.left==7);
+  root.setLanguage("ar-EG");CHECK(group.style().padding.left==19);
+  root.setLanguage(std::nullopt);CHECK(group.style().padding.left!=19);
+  context.setLanguage("fr-CA");CHECK(button.style().padding.left==7);
+  context.setLanguage("ja-JP");CHECK(button.style().padding.left!=7);
+  context.setLanguage("de-x-DE");CHECK(button.style().padding.left!=7);
+  context.setLanguage("DE-latn-de");CHECK(button.style().padding.left==7);
+  context.setLanguage("");CHECK(button.style().padding.left==17);
+  using ui::detail::parseSelector;
+  CHECK_THROWS(parseSelector(":lang()"));
+  CHECK_THROWS(parseSelector(":lang(en,)"));
+  CHECK_THROWS(parseSelector(":lang(*)")); // wildcard ranges must be quoted
+  CHECK(parseSelector(":lang(en):lang(en-US)").requiresTree());
+  // Language metadata on rich runs is independent of the paragraph's language.
+  auto& paragraph=group.createElement<ui::P>();
+  paragraph.setLanguage("fr-CA");
+  paragraph.setRichText(core::RichText::join(
+    core::RichText::mark(core::InlineTag::Span,core::RichText::text("Bonjour")),
+    core::RichText::mark(core::InlineTag::Span,core::RichText::text("مرحبا"),{{"lang","ar"}})));
+  context.setStyleSheet("span:lang(fr) {color:#123456;} span:lang(ar) {color:#654321;}");
+  context.layout();graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  bool french=false,arabic=false;
+  for(const auto& command:list.commands())if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command)) {
+    french|=glyph->run.foreground==core::InlineColor{0x12,0x34,0x56,255};
+    arabic|=glyph->run.foreground==core::InlineColor{0x65,0x43,0x21,255};
+  }
+  CHECK(french);CHECK(arabic);
+
+}
+
 TEST_CASE("Color scheme accepts Linguora startup CSS and inherits without overriding author colors") {
   using namespace ladybyte;
   ui::Context context;

@@ -206,6 +206,47 @@ Panel > :nth-last-child(odd of Button, Label.active) { margin: 4px; }
   selector arms beyond the native subset; runtime scoped rules restrict
   nested arguments to the portable grammar.
 
+### Language selectors
+
+The logical document has a default content language, and each authored
+widget can override or inherit it. Match [language ranges](https://www.w3.org/TR/selectors-4/#the-lang-pseudo)
+in CSS, including comma-separated alternatives, case-insensitive subtags,
+quoted extended wildcards, and the empty string for unknown language.
+The matcher uses [RFC 4647 extended filtering](https://www.rfc-editor.org/rfc/rfc4647#section-3.3.2)
+on supplied BCP 47 tags. Supply canonical tags; registry-based alias/extlang
+canonicalization is not performed.
+
+```cpp
+context.setLanguage("de-Latn-DE");
+element.setLanguage("fr-CA");
+element.setLanguage(std::nullopt); // inherit
+element.setLanguage("");          // authored unknown language
+```
+
+```lbx
+<Panel lang="de-Latn-DE">
+  <Label lang="fr-CA">Bonjour</Label>
+  <Label>Guten Tag</Label>
+</Panel>
+```
+
+```css
+Label:lang(de-DE, "fr-*") { color: green; }
+Label:lang("*-Latn") { font-size: 15px; }
+Label:lang("") { color: gray; }
+Label[lang="fr-CA"] { padding: 8px; }
+```
+
+Language inherits across scoped-style boundaries and retained reparenting.
+`[lang]` matches only authored attributes, not inherited language.
+The Web backend projects the same extended language filter using internal
+selector metadata; it does not depend on browser support for Selectors 4
+wildcards and lists. The public HTML `lang` attribute remains available for
+accessibility. Rich inline C++ nodes can author `lang` through their
+attribute list; LBX inline-node attributes require a separate compiler
+update. This does not change direction or the per-paragraph first-strong
+text algorithm; `:dir()` is a separate stage.
+
 ### Control state pseudo-classes
 
 Following the [CSS enabled/disabled](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:disabled)

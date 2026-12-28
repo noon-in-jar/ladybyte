@@ -53,6 +53,7 @@ namespace ladybyte::ui {
         ButtonRole buttonRole = ButtonRole::Action;
         Box layout;
         std::optional<Direction> presentationDirection;
+        std::optional<std::string> contentLanguage;
         std::shared_ptr<ui::Element*> referenceSlot;
         std::function<bool()> readOpen;
         std::vector<std::function<void(const Opened&)>> opened;
@@ -261,6 +262,11 @@ namespace ladybyte::ui {
         Builder&& presentation(ui::Portal::Presentation value) && requires(isOverlayType(K)) { overlayPresentation=std::move(value); return std::move(*this); }
         Builder&& direction(std::optional<Direction> value) && {
           presentationDirection = value;
+          return std::move(*this);
+        }
+
+        Builder&& lang(std::optional<std::string> value) && {
+          contentLanguage = std::move(value);
           return std::move(*this);
         }
 

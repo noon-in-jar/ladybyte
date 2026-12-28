@@ -39,6 +39,7 @@ namespace ladybyte::ui::ios_detail {
       StyleTree(Loader, Warning, const std::vector<std::string>& manifest);
       void reset();
       bool direction(int handle, std::optional<Direction>);
+      bool language(int handle,std::optional<std::string>);
       void setThemeTokens(std::optional<ThemeTokens> tokens) { themeTokens_ = std::move(tokens); }
       void add(int handle, Type);
       void remove(int handle);
@@ -81,6 +82,7 @@ namespace ladybyte::ui::ios_detail {
       struct Node {
           Type type;
           std::optional<Direction> direction;
+          std::optional<std::string> language;
           int parent{};
           std::vector<int> children;
           std::string id, declarations;
@@ -108,6 +110,7 @@ namespace ladybyte::ui::ios_detail {
       Sheets manifest_, globals_, documentStyles_;
       std::map<int, Node> nodes_;
       Direction direction_ = Direction::LeftToRight;
+      std::string language_;
       std::optional<ThemeTokens> themeTokens_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{};

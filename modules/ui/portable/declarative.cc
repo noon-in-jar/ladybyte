@@ -388,6 +388,7 @@ namespace ladybyte::ui::declarative {
           }
           widget->setClasses(std::move(classes));
           widget->setDirection(d.presentationDirection);
+          widget->setLanguage(d.contentLanguage);
           if (!previous || previous->declarations != d.declarations || previous->layout != d.layout) {
             widget->setCss(d.declarations);
             widget->setBox(d.layout);
@@ -546,6 +547,7 @@ namespace ladybyte::ui::declarative {
       apply(0, "start");
       portable_detail::applyDocumentHead(context);
       apply(0, "direction", context && context->direction() == Direction::RightToLeft ? "rtl" : "ltr");
+      apply(0, "language", context ? context->language() : std::string{}, 1);
       portable_detail::projectTheme(theme);
       root = std::make_unique<Node>(std::move(value), nullptr);
       root->refresh(true);

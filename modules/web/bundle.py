@@ -110,6 +110,30 @@ def _nth_filter(parts):
     return None
 
 
+def project_language_ranges(parts):
+    """Project Selectors 4 language ranges (including unsupported browser forms).
+
+    Matching uses an authored semantic marker, never the translated CSS text.
+    Each alternative has one attribute's specificity, like :lang().
+    """
+    ranges, expect_range = [], True
+    for kind, raw in parts:
+        if kind in ("space", "comment"):
+            continue
+        if expect_range:
+            if kind not in ("name", "string"):
+                raise ValueError("Invalid :lang() language range")
+            value = identifier(raw[1:-1] if kind == "string" else raw)
+            ranges.append('x' + value.encode("utf-8").hex())
+        elif kind != ",":
+            raise ValueError("Invalid :lang() language list")
+        expect_range = not expect_range
+    if expect_range or not ranges:
+        raise ValueError("Empty :lang() language list")
+    arms = [f'[data-lb-lang-match~="{token}"]' for token in ranges]
+    return arms[0] if len(arms) == 1 else ":is(" + ", ".join(arms) + ")"
+
+
 def _project_selector(parts, scoped, logical=False, nested_scope=False):
     if scoped or logical:
         # Guard each authored compound, including inside selector functions.
@@ -148,7 +172,9 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
             closing = _matching_close(parts, i+2)
             if closing is not None:
                 inner = parts[i+3:closing]
-                if name in ("is", "where", "not", "has"):
+                if name == "lang":
+                    result.append(project_language_ranges(inner))
+                elif name in ("is", "where", "not", "has"):
                     value = selector(inner, nested_scope, logical=True, relative=name=="has")
                     result.append(":"+name+"("+value+")")
                 elif name in ("nth-child", "nth-last-child") and (filtered := _nth_filter(inner)):
@@ -306,7 +332,7 @@ def project_structural(selector):
 
 
 
-PROJECTED_ATTRIBUTES = {"dir", "disabled", "hidden", "checked", "open"}
+PROJECTED_ATTRIBUTES = {"dir", "lang", "disabled", "hidden", "checked", "open"}
 SENSITIVE_ATTRIBUTES = {"id", "class", "name", "href", "title", "value", "datetime", "cite", "style"}
 
 
@@ -344,7 +370,7 @@ def project_attribute(parts):
     if name in PROJECTED_ATTRIBUTES:
         if operator is None:
             return "data-lb-a-"+name
-        fold = flag == "i" or (flag is None and name == "dir")
+        fold = flag == "i" or (flag is None and name in ("dir", "lang"))
         return "data-lb-a-"+name+operator+value+(" i" if fold else "")
     if flag == "s" and (name in SENSITIVE_ATTRIBUTES or name.startswith("data-")):
         return significant[0][1]+operator+value

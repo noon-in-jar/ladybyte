@@ -11,6 +11,11 @@ namespace ladybyte::ui {
     direction_ = value;
     layoutDirty_ = paintDirty_ = true;
   }
+  void Context::setLanguage(std::string value) {
+    if (language_ == value) return;
+    language_ = std::move(value);
+    layoutDirty_ = paintDirty_ = true;
+  }
   namespace {
     // Keep borrowed nodes alive during layout, drawing and cancellation callbacks.
     struct PresentationGuard {

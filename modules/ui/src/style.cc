@@ -604,7 +604,8 @@ namespace ladybyte::ui {
     }
     detail::SelectorNode result{.type=type_,.id=id_,.classes=classes_,.parent=parent_,
       .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position,
-      .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),disclosureOpen_,dataAttributes_):detail::SelectorAttributes{}};
+      .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),disclosureOpen_,dataAttributes_,language_):detail::SelectorAttributes{},
+      .defaultLanguage=context_?context_->language():std::string{}};
     if(functional)if(auto* panel=dynamic_cast<const Panel*>(this))
       for(const auto& child:panel->children_)result.children.push_back(child.get());
     return result;

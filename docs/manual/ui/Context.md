@@ -79,7 +79,11 @@ uses native/Pango caret, selection, hit-testing and IME behavior.
 
 To follow a Translator automatically on platforms with the optional
 localization module, retain the connection from `declarative::bindDirection`.
-See [localization](../localization/Localization.md). Manual direction works
+The binding also propagates the Translator's content language, including
+changes that do not alter direction. Use `Context::setLanguage("en-US")`
+without localization, or override a widget with `setLanguage("fa-IR")`
+(`std::nullopt` restores inheritance). See [language selectors](Styles.md#language-selectors)
+and [localization](../localization/Localization.md). Manual direction works
 independently of localization.
 
 This foundation does not add Flexbox, Grid, CSS logical box properties,

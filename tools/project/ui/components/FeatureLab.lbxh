@@ -290,6 +290,7 @@ namespace @NAMESPACE@ {
           CheckBox#css-checked:checked + Label { color: #006600; padding: 8px; }
           Button#css-state-button:enabled { color: #006600; padding: 6px; }
           Button#css-state-button:disabled { color: #810100; padding: 12px; }
+          Label#css-language:lang(de-DE, "fr-*") { color: #006600; padding: 8px; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
@@ -300,6 +301,9 @@ namespace @NAMESPACE@ {
         <CheckBox id="css-checked" bind:checked={checked}>Control state: checked</CheckBox>
         <Label id="css-checked-label">Color and padding follow the checked state</Label>
         <Button id="css-state-toggle" onClick={[this]{disabled.set(!disabled.get());}}>Toggle parent enabled state</Button>
+        <Panel lang={cssOn.get()?std::optional<std::string>{"de-Latn-DE"}:std::optional<std::string>{"en-US"}}>
+          <Label id="css-language">Inherited language changes CSS</Label>
+        </Panel>
         <Panel id="css-state-group" enabled={!disabled.get()}>
           <Button id="css-state-button">This button follows its parent</Button>
         </Panel>

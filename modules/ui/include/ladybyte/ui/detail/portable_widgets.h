@@ -51,6 +51,7 @@ namespace ladybyte::ui {
       void setClasses(std::vector<std::string>) override;
       void setBox(Box) override;
       void setDirection(std::optional<Direction>) override;
+      void setLanguage(std::optional<std::string>) override;
       void setCss(std::string_view) override;
       void setVisible(bool) override;
       void setEnabled(bool) override;
@@ -396,6 +397,9 @@ namespace ladybyte::ui {
       /// Default inherited direction. Explicit widget direction and CSS may override it.
       void setDirection(Direction);
       Direction direction() const { return direction_; }
+      /// Default content language of the logical document. Empty means unknown.
+      void setLanguage(std::string);
+      const std::string& language() const { return language_; }
 
       void setRoot(std::unique_ptr<Element>);
       void setHead(document::Head);
@@ -418,6 +422,7 @@ namespace ladybyte::ui {
       void checkMutation() const;
       document::Head head_;
       Direction direction_ = Direction::LeftToRight;
+      std::string language_;
       std::unique_ptr<Element> root_;
       std::shared_ptr<const Theme> activeTheme_;
   };

@@ -9,6 +9,14 @@ function bridge(root, status, bundle) {
   const elements = new Map([[0, root]]);
   const directionRoot = root.id === "app" ? document.documentElement : root;
   const originalDirection = directionRoot.getAttribute("dir");
+  const originalLanguage = directionRoot.getAttribute("lang");
+  let contextLanguage;
+  function refreshDocumentLanguage() {
+    const value = documentWindow?.hasAttribute("lang") ? documentWindow.getAttribute("lang") : contextLanguage;
+    if(value===undefined)return; // preserve the host when no language was supplied
+    if(value===null)directionRoot.removeAttribute("lang");
+    else directionRoot.setAttribute("lang",value);
+  }
   const styles = new Map();
   const richPending = new Map(), richMounted = new WeakSet();
   const inlineTags = new Set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr ruby rt rp a".split(" "));
@@ -58,7 +66,7 @@ function bridge(root, status, bundle) {
   }
   function richAttribute(node, name, value) {
     const tag = node.localName;
-    const valid = ["class","id","style"].includes(name) || (tag === "a" && name === "href" && safeInlineHref(value)) ||
+    const valid = ["class","id","style","lang"].includes(name) || (tag === "a" && name === "href" && safeInlineHref(value)) ||
       (tag === "abbr" && name === "title") ||
       (tag === "data" && name === "value") ||
       (["time","ins","del"].includes(tag) && name === "datetime") ||
@@ -68,6 +76,7 @@ function bridge(root, status, bundle) {
     if (!valid || node.hasAttribute(name)) throw Error("Invalid inline attribute");
     if (name === "style") validateRichCss(value);
     node.setAttribute(name, value);
+    if(name==="lang")node.setAttribute("data-lb-a-lang",value);
   }
 
   const names = ["Panel", "Toolbar", "Label", "Button", "Image", "Slider", "ProgressBar", "Element", "TextInput", "TextArea", "CheckBox", "RadioButton", "Switch", "ComboBox", "Select", "SpinBox", "Separator", "Div", "Span", "Address", "Article", "Aside", "Footer", "Header", "Hgroup", "Main", "Nav", "Section", "Search", "Figure", "Figcaption", "Window", "Body", "H1", "H2", "H3", "H4", "H5", "H6", "P", "Pre", "Blockquote", "Br", "Hr", "Ul", "Ol", "Li", "ListMenu", "Dl", "Dt", "Dd", "Form", "Fieldset", "Legend", "Output", "Meter"];
@@ -99,10 +108,114 @@ function bridge(root, status, bundle) {
   const projected = new Map();
   const bodyChildren = new Set();
   const authoredChildren=new Map(), authoredParent=new Map(), authoredText=new Set();
+  // The installed Chromium/browser may support only Selectors 3 :lang.
+  // Cache the language ranges actually mentioned by active stylesheets,
+  // then annotate authored nodes using the same extended filter as native.
+  const languageRanges=new Map();
+  function matchesLanguage(tag,range) {
+    if(!tag||!range)return !tag&&!range;
+    const valid=s=>s==="*"||/^[a-z0-9]+$/i.test(s);
+    const actual=tag.toLowerCase().split("-"), wanted=range.toLowerCase().split("-");
+    if(actual.includes("*")||!actual.every(valid)||!wanted.every(valid)||
+       (wanted[0]!=="*"&&wanted[0]!==actual[0]))return false;
+    let i=1,j=1;
+    while(i<wanted.length) {
+      if(wanted[i]==="*"){++i;continue;}
+      if(j===actual.length)return false;
+      if(wanted[i]===actual[j]){++i;++j;continue;}
+      if(actual[j].length===1)return false;
+      ++j;
+    }
+    return true;
+  }
+  function contentLanguage(node) {
+    for(let current=node;current;) {
+      if(current.hasAttribute("lang"))return current.getAttribute("lang");
+      // Portals and the document Body's visual children may be physically
+      // reparented. Language inherits along the authored C++ tree.
+      current=authoredParent.get(current)||current.parentElement;
+    }
+    return contextLanguage??directionRoot.getAttribute("lang")??"";
+  }
+  function refreshLanguageMatches(changed=null) {
+    if(!languageRanges.size)return;
+    const nodes=new Set();
+    function collect(node) {
+      if(!node||nodes.has(node))return;
+      nodes.add(node);
+      for(const child of authoredChildren.get(node)||[])collect(child);
+      if(richMounted.has(node))
+        for(const child of node.querySelectorAll("[data-lb-inline]"))nodes.add(child);
+    }
+    if(changed)collect(changed);
+    else {
+      for(const node of [directionRoot,root,...elements.values()])collect(node);
+      if(directionRoot===document.documentElement)collect(document.body);
+    }
+    for(const node of nodes) {
+      const tag=contentLanguage(node);
+      const matching=[...languageRanges].filter(([,range])=>matchesLanguage(tag,range)).map(([token])=>token).join(" ");
+      if(matching)node.setAttribute("data-lb-lang-match",matching);
+      else node.removeAttribute("data-lb-lang-match");
+    }
+    if(documentWindow&&nodes.has(documentWindow))projectAttributes(documentWindow,document.documentElement);
+    if(documentBody&&nodes.has(documentBody))projectAttributes(documentBody,document.body);
+    refreshDocumentLanguage();
+  }
+  function registerLanguageRanges(css) {
+    let added=false;
+    for(const match of css.matchAll(/\[data-lb-lang-match\s*~=\s*["'](x(?:[a-f0-9]{2})*)["']\]/g)) {
+      const token=match[1];
+      if(languageRanges.has(token))continue;
+      if(languageRanges.size>=1024)throw Error("Too many CSS language ranges");
+      const bytes=Uint8Array.from(token.slice(1).match(/../g)||[],value=>parseInt(value,16));
+      languageRanges.set(token,new TextDecoder().decode(bytes));added=true;
+    }
+    if(added)refreshLanguageMatches();
+  }
+  function projectLanguageRanges(raw) {
+    // Split only top-level commas outside strings and CSS escapes/comments.
+    const ranges=[];let text="",quote="";
+    const flush=()=>{ranges.push(text.trim());text="";};
+    for(let i=0;i<raw.length;++i) {
+      const c=raw[i];
+      if(c==="\\") {
+        const escape=raw.slice(i).match(/^\\(?:[0-9a-f]{1,6}\s?|[^\r\n\f])/i);
+        if(!escape)throw Error("Invalid CSS language escape");
+        text+=escape[0];i+=escape[0].length-1;continue;
+      }
+      if(quote) {text+=c;if(c===quote)quote="";continue;}
+      if(c==="'"||c==='"'){quote=c;text+=c;continue;}
+      if(raw.startsWith("/*",i)) {
+        const end=raw.indexOf("*/",i+2);
+        if(end<0)throw Error("Unterminated CSS language comment");
+        text+=" ";i=end+1;continue;
+      }
+      if(c===",")flush();else text+=c;
+    }
+    if(quote)throw Error("Unterminated CSS language string");
+    flush();
+    function decode(value) {
+      const string=value.match(/^(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')$/s);
+      if(string)value=value.slice(1,-1);
+      else if(!/^[-_a-z\u0080-\uFFFF](?:[-_a-z0-9\u0080-\uFFFF]|\\(?:[0-9a-f]{1,6}\s?|[^\r\n\f]))*$/i.test(value)&&!value.startsWith("\\"))
+        throw Error("Invalid CSS language range");
+      return value.replace(/\\(?:([0-9a-f]{1,6})\s?|([^\r\n\f]))/gi,(_,hex,char)=>{
+        const code=hex?parseInt(hex,16):0;
+        return hex?(code>0&&code<=0x10ffff?String.fromCodePoint(code):"\uFFFD"):char;
+      }).toLowerCase();
+    }
+    const arms=ranges.map(range=>{
+      const token="x"+Array.from(new TextEncoder().encode(decode(range)),b=>b.toString(16).padStart(2,"0")).join("");
+      return '[data-lb-lang-match~="'+token+'"]';
+    });
+    return arms.length===1?arms[0]:":is("+arms.join(", ")+")";
+  }
+
   function updateEmpty(node) {
     if(!node?.hasAttribute("data-lb"))return;
     node.toggleAttribute("data-lb-empty",!authoredChildren.get(node)?.size&&!authoredText.has(node));
-    if(node===documentWindow)projectAttributes(node,document.documentElement);
+    if(node===documentWindow){projectAttributes(node,document.documentElement);refreshDocumentLanguage();}
     if(node===documentBody)projectAttributes(node,document.body);
   }
   function trackPlacement(node,parent) {
@@ -166,8 +279,10 @@ function bridge(root, status, bundle) {
     clearDocumentBody();
     restoreAttributes(documentWindow);
     documentWindow = null;
+    refreshDocumentLanguage();
     delete root.dataset.lbDocumentHost;
     if (documentWindowOwner === prefix) documentWindowOwner = null;
+    refreshLanguageMatches();
   }
   function projectDocumentWindow(node) {
     if (documentWindowOwner && documentWindowOwner !== prefix)
@@ -179,6 +294,7 @@ function bridge(root, status, bundle) {
       documentWindowOwner = prefix;
     }
     projectAttributes(node, document.documentElement);
+    refreshDocumentLanguage();
     const body = node.firstElementChild;
     if (body !== documentBody) {
       clearDocumentBody();
@@ -321,6 +437,7 @@ function bridge(root, status, bundle) {
       if (!scoped && firstHeadSheet) document.head.insertBefore(style, firstHeadSheet);
       else document.head.append(style);
       annotateDirectionRules(style.sheet.cssRules);
+      registerLanguageRanges(css);
       styles.set(key, {token, style});
     }
     return styles.get(key).token;
@@ -1030,7 +1147,7 @@ function bridge(root, status, bundle) {
   // browser-owned markup. These private markers expose authored semantics
   // without changing HTML behavior, and provide case-sensitive matching
   // even in Chromium versions without the CSS 's' modifier.
-  const projectedAttributeNames=new Set(["dir","disabled","hidden","checked","open"]);
+  const projectedAttributeNames=new Set(["dir","lang","disabled","hidden","checked","open"]);
   const sensitiveAttributeNames=new Set(["id","class","name","href","title","value","datetime","cite","style"]);
   const attributeIdent=String.raw`[-_a-z\u0080-\uFFFF][-_a-z0-9\u0080-\uFFFF]*`;
   const attributeString=String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`;
@@ -1099,6 +1216,11 @@ function bridge(root, status, bundle) {
         const end=source.indexOf("*/",i+2);
         if(end<0)throw Error("Unterminated CSS comment");
         output+=source.slice(i,end+2);i=end+1;continue;
+      }
+      if(!depth&&c===":"&&source.slice(i).match(/^:lang\(/i)) {
+        const opening=i+5,end=functionalEnd(source,opening);
+        output+=projectLanguageRanges(source.slice(opening+1,end));
+        i=end;continue;
       }
       if(!depth&&c==="[") {
         let q="",end=i+1;
@@ -1174,6 +1296,11 @@ function bridge(root, status, bundle) {
           if(["is","where","not","has"].includes(name)) {
             projected+=":"+name+"("+projectRuntimeSelector(inner,scoped,true,name==="has",level+1,name==="is"||name==="where")+")";
             i=end+1;continue;
+          }
+          // CSSOM already validated the language-range argument. Keep the
+          // browser's native :lang() matching and one pseudo-class weight.
+          if(name==="lang") {
+            projected+=compound.slice(i,end+1);i=end+1;continue;
           }
           if(name==="nth-child"||name==="nth-last-child") {
             // An+B cannot contain nested functions; locate its separator
@@ -1325,7 +1452,7 @@ function bridge(root, status, bundle) {
     headNodes = nodes;
     for (const node of nodes) {
       document.head.append(node);
-      if (node.tagName === "STYLE") annotateDirectionRules(node.sheet.cssRules);
+      if (node.tagName === "STYLE") {annotateDirectionRules(node.sheet.cssRules);registerLanguageRanges(node.textContent);}
     }
     if (title !== undefined) document.title = title;
   }
@@ -1341,6 +1468,20 @@ function bridge(root, status, bundle) {
         pendingHead.push([op, text]);
         break;
       case "headCommit": commitHead(); break;
+      case "language": {
+        if(id) {
+          if(n) {el.setAttribute("lang",text);el.setAttribute("data-lb-a-lang",text);}
+          else {el.removeAttribute("lang");el.removeAttribute("data-lb-a-lang");}
+        } else {
+          contextLanguage=n?text:undefined;
+          if(!n&&!documentWindow?.hasAttribute("lang")) {
+            if(originalLanguage===null)directionRoot.removeAttribute("lang");
+            else directionRoot.setAttribute("lang",originalLanguage);
+          }
+          refreshDocumentLanguage();
+        }
+        break;
+      }
       case "direction": {
         const target = id ? el : directionRoot;
         if (id) {
@@ -1359,6 +1500,11 @@ function bridge(root, status, bundle) {
         richPending.clear();
         clearHead();
         clearDocumentWindow();
+        languageRanges.clear();
+        for(const node of [directionRoot,root,document.body])node.removeAttribute("data-lb-lang-match");
+        contextLanguage=undefined;
+        if(originalLanguage===null)directionRoot.removeAttribute("lang");
+        else directionRoot.setAttribute("lang",originalLanguage);
         if (originalDirection === null) directionRoot.removeAttribute("dir");
         else directionRoot.setAttribute("dir", originalDirection);
         theme("");
@@ -1816,8 +1962,11 @@ function bridge(root, status, bundle) {
       case "finishScope": el.dataset.scope = sheet(scopedSheets.splice(0), true); break;
       default: throw Error("Unknown DOM operation");
     }
-    if (el === documentWindow) projectAttributes(el, document.documentElement);
+    if (el === documentWindow) {projectAttributes(el, document.documentElement);refreshDocumentLanguage();}
     if (el === documentBody) projectAttributes(el, document.body);
+    if(op==="language"&&!id)refreshLanguageMatches();
+    else if(["place","language","richCommit"].includes(op)&&el)
+      refreshLanguageMatches(el);
     if (op==="place"||op==="css"||op==="text") queueOverlays();
     if(canvasViews.has(id) && ["place","css","visible","enabled","minWidth","minHeight","maxWidth","maxHeight","expand","align"].includes(op))queueCanvas(id,true);
   }
