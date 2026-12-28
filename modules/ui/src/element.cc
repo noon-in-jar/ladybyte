@@ -755,7 +755,13 @@ namespace ladybyte::ui {
     point.y-=view.y+inner(view.height,layout_.size.height)/2-scroll_.y;
     if(!inlineFragments_) {
       inlineFragments_.emplace();
-      for(const auto& range:richText_->inlineRanges())
+      const auto geometry=richText_->inlineGeometry();
+      // Ruby's nested authored nodes take precedence over its outer
+      // group, just as ordinary inline descendants precede ancestors.
+      for(const auto& row:geometry.rubyRows)
+        for(auto rect:layout_.rubyRowSelection(row.objectStart,row.annotation,row.range.start,row.range.end))
+          if(!rect.empty())inlineFragments_->emplace_back(row.range.ordinal,rect);
+      for(const auto& range:geometry.outer)
         for(auto rect:layout_.selection(range.start,range.end))
           if(!rect.empty())inlineFragments_->emplace_back(range.ordinal,rect);
     }

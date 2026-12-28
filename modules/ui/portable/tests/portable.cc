@@ -1786,6 +1786,15 @@ namespace {
     const std::vector<std::size_t> adjacentOwners{1,2};
     CHECK(inlineUtf16Owners("ab",adjacent.inlineRanges())==adjacentOwners);
     CHECK(inlineUtf16Owners("😀",{{1,1,4}}).empty()); // reject a split scalar
+    auto ruby=RichText::mark(InlineTag::Ruby,RichText::join(
+      RichText::mark(InlineTag::Strong,RichText::text("漢")),
+      RichText::mark(InlineTag::Rt,RichText::mark(InlineTag::Em,RichText::text("かん"))),
+      RichText::mark(InlineTag::Span,RichText::text("😀")),
+      RichText::mark(InlineTag::Rt,RichText::text("reading"))));
+    auto rubyRanges=ruby.inlineBaseRanges();
+    const std::vector<std::size_t> rubyOwners{2,5,5};
+    CHECK(inlineUtf16Owners("漢😀",rubyRanges)==rubyOwners); // glyphs in the base, never the reading
+
 
     ios_detail::StyleTree style([](const std::string&) {
       return "Strong:hover {color:#116655;} Strong:active {color:#992233;}"
@@ -1823,6 +1832,12 @@ namespace {
     CHECK(style.pointerState(2,2,0,0,1,1));
     style.remove(2);
     CHECK(!style.pointerState(0,0));
+    style.add(3,Type::P);style.place(3,1);style.richText(3,&ruby);
+    CHECK(style.pointerState(3,0,0,0,2));
+    CHECK(style.resolve(3).frame.corners[0]==19);
+    CHECK(style.pointerState(3,0,0,0,4)); // annotation child has no Apple glyph index
+    CHECK(style.resolve(3).frame.corners[0]!=19);
+
   }
 
   void cssHyperlinkSelectors() {

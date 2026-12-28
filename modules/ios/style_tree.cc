@@ -227,7 +227,7 @@ namespace ladybyte::ui::ios_detail {
     if(rich&&current&&*current==*rich)return false;
     if(!rich&&!current)return false;
     if(rich)current=*rich;else current.reset();
-    nodes_.at(handle).inlineRanges=rich?rich->inlineRanges():std::vector<core::RichText::InlineRange>{};
+    nodes_.at(handle).inlineRanges=rich?rich->inlineBaseRanges():std::vector<core::RichText::InlineRange>{};
     // Ordinals belong to this exact retained rich tree, never its replacement.
     if(handle==hoveredHandle_)hoveredLink_=hoveredInline_=0;
     if(handle==activeHandle_)activeLink_=activeInline_=0;

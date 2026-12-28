@@ -128,6 +128,18 @@ namespace ladybyte::core {
         std::size_t ordinal{}, start{}, end{};
         bool operator==(const InlineRange&) const = default;
       };
+      // Ruby row offsets are local to the independently shaped base or
+      // annotation string, not to the paragraph's logical caret string.
+      struct RubyInlineRange {
+        std::size_t objectStart{};
+        bool annotation{};
+        InlineRange range;
+        bool operator==(const RubyInlineRange&) const = default;
+      };
+      struct InlineGeometry {
+        std::vector<InlineRange> outer;
+        std::vector<RubyInlineRange> rubyRows;
+      };
       struct Link {
         std::string href;
         std::size_t start{}, end{}; // Byte range in the shaped text with bidi controls.
@@ -204,24 +216,37 @@ namespace ladybyte::core {
         }
         return result;
       }
-      // Use the same flattening as the text layout, including generated quotes
-      // and bidi controls. Ruby groups are one atomic outer layout object;
-      // their independently shaped rows are intentionally not traced here.
-      std::vector<InlineRange> inlineRanges() const {
-        Trace trace;
+      // Use precisely the same flattening as the text layout, including
+      // generated quotes and bidi controls. Ruby keeps one atomic outer
+      // caret/selection range and separate row-local authored identities.
+      InlineGeometry inlineGeometry() const {
+        std::unordered_map<const Node*,std::size_t> ordinals;
         auto number=[&](auto&& self,const std::vector<Node>& nodes)->void {
           for(const auto& node:nodes) {
             if(node.tag==InlineTag::Text)continue;
-            const auto ordinal=trace.ordinals.size()+1;
-            trace.ordinals.emplace(&node,ordinal);
+            const auto ordinal=ordinals.size()+1;
+            ordinals.emplace(&node,ordinal);
             self(self,node.children);
           }
         };
         number(number,nodes_);
+        Trace trace{ordinals};
         std::vector<Run> runs;
         std::size_t linkCount=0;
         flatten(nodes_,{},runs,true,0,linkCount,{},nullptr,&trace);
-        return std::move(trace.ranges);
+        return {std::move(trace.ranges),std::move(trace.rubyRows)};
+      }
+      std::vector<InlineRange> inlineRanges() const { return inlineGeometry().outer; }
+      // Core Text's backing string includes each base, not its reading.
+      // Preserve postorder so descendant base ownership overrides Ruby
+      // and its ancestors without introducing new character attributes.
+      std::vector<InlineRange> inlineBaseRanges() const {
+        auto geometry=inlineGeometry();
+        std::vector<InlineRange> result;
+        for(const auto& row:geometry.rubyRows)if(!row.annotation)
+          result.push_back({row.range.ordinal,row.objectStart+row.range.start,row.objectStart+row.range.end});
+        result.insert(result.end(),geometry.outer.begin(),geometry.outer.end());
+        return result;
       }
       bool hasLinks() const { return containsTag(nodes_, InlineTag::A); }
       std::string plain() const {
@@ -309,8 +334,9 @@ namespace ladybyte::core {
         return groups;
       }
       struct Trace {
-        std::unordered_map<const Node*,std::size_t> ordinals;
+        const std::unordered_map<const Node*,std::size_t>& ordinals;
         std::vector<InlineRange> ranges;
+        std::vector<RubyInlineRange> rubyRows;
         std::size_t offset{};
         void finish(const Node& node,std::size_t start) {
           if(start!=offset)ranges.push_back({ordinals.at(&node),start,offset});
@@ -356,18 +382,32 @@ namespace ladybyte::core {
                 continue;
               }
               auto ruby = std::make_shared<RubyRun>();
-              flatten(group.base, next, ruby->base, controls, quoteDepth, linkCount, resolver, &node);
+              // Each reading uses its own shaped UTF-8 string. A local
+              // trace references the same authored ordinal map.
+              std::optional<Trace> baseTrace,annotationTrace;
+              if(trace) {
+                baseTrace.emplace(trace->ordinals);
+                annotationTrace.emplace(trace->ordinals);
+              }
+              flatten(group.base, next, ruby->base, controls, quoteDepth, linkCount, resolver, &node,
+                baseTrace?&*baseTrace:nullptr);
               auto small = next;
               // Inherit phrasing emphasis but no outer baseline shift on the
               // annotation; its independent row is positioned above the base.
               small.scale *= .5f;
               small.rise = 0;
               if (resolver) small = resolver(*group.annotation, &node, next, small);
-              flatten(group.annotation->children, small, ruby->annotation, controls, quoteDepth, linkCount, resolver, group.annotation);
+              flatten(group.annotation->children, small, ruby->annotation, controls, quoteDepth, linkCount, resolver, group.annotation,
+                annotationTrace?&*annotationTrace:nullptr);
+              if(annotationTrace)annotationTrace->finish(*group.annotation,0);
               std::string base;
               for (const auto& run : ruby->base) base += run.text;
               if (!base.empty()) {
-                if(trace)trace->offset+=base.size();
+                if(trace) {
+                  for(const auto& range:baseTrace->ranges)trace->rubyRows.push_back({trace->offset,false,range});
+                  for(const auto& range:annotationTrace->ranges)trace->rubyRows.push_back({trace->offset,true,range});
+                  trace->offset+=base.size();
+                }
                 out.push_back({std::move(base), next, std::move(ruby)});
               }
             }

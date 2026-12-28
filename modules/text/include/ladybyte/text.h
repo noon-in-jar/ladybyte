@@ -63,6 +63,10 @@ namespace ladybyte::text {
       std::size_t visual(std::size_t offset, bool right) const;
       /// Visual rectangles for a logical byte range, including disjoint bidi runs.
       std::vector<core::Rect<float>> selection(std::size_t start, std::size_t end) const;
+      /// Row-local shaped rectangles for a Ruby object, positioned within
+      /// this layout. Caret/selection still treat the complete group atomically.
+      std::vector<core::Rect<float>> rubyRowSelection(std::size_t objectStart, bool annotation,
+        std::size_t start, std::size_t end) const;
       /// Opaque shared layout retained for position queries.
       struct Positions;
       std::shared_ptr<const Positions> positions{};

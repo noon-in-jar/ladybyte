@@ -590,8 +590,13 @@ never coalesce the authored identities. Shaped rectangles are cached for
 the arranged layout; a pointer over a nested word designates that word
 and its containing inline elements, not adjacent words. Wrapped and
 bidirectional ranges use the actual text layout selection fragments.
-A ruby group is currently one atomic hit target; its independently
-shaped base/annotation rows are not individually designated.
+A ruby group remains one atomic caret/selection unit. Pointer designation
+also uses row-local authored ranges for the independently shaped base
+and reading. The rectangles use the same centered row origins as the
+drawn glyphs. Nested formatting in a reading receives pointer state
+before the containing Rt and Ruby; native fallback Rp delimiters are
+not painted or hit targets. Separate groups, wrapped lines and RTL
+glyph order retain their own positions.
 
 ```css
 Strong:hover { color: #116655; }
@@ -613,13 +618,27 @@ carry independent authored ordinals; replacement and removal clear them.
 For ordinary rich text without pointer-state rules the previous drawing
 path remains unchanged.
 
-Apple's Core Text adapter maps the visible base glyphs of an atomic ruby
-group, not individual annotation/base-row children. Individual ruby-row
-hit testing and additional form-specific interaction states remain
-separate work. UTF-16 ownership and the retained Apple selector evaluator
-are tested; actually compiling and exercising the native Objective-C++
-adapters requires Xcode/device verification. No synthetic browser history
-or generic layout engine is introduced.
+For example:
+
+```css
+Ruby Strong:hover { color: #116655; }
+Rt:hover { color: #713abc; }
+Rt:active { color: #992233; }
+P:has(Rt:hover) { border-radius: 17px; }
+```
+
+SDL and the browser designate individual reading and base-row children.
+Apple uses each base child's UTF-16 ownership and bounds its glyph
+rectangles to the base font metrics when a ruby annotation is present.
+Apple's [native ruby API](https://developer.apple.com/documentation/coretext/ctrubyannotationcreatewithattributes%28_%3A_%3A_%3A_%3A_%3A%29)
+accepts a uniformly attributed reading string, not an independently
+retained attributed row. We do not infer reading-child hit rectangles
+from the base or claim that all of the reading's own styles are drawn.
+Independent Apple annotation layout, typography and hit geometry remain
+explicitly scheduled for Stage 04. UTF-16 ownership and the retained
+Apple evaluator are tested; the actual Objective-C++ adapters require
+Xcode/device verification. No synthetic browser history or generic
+layout engine is introduced.
 
 ### Control state pseudo-classes
 

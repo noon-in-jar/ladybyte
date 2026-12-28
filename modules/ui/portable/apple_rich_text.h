@@ -141,7 +141,7 @@ namespace ladybyte::ui::portable_detail {
       core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}, bool trackInline=false) {
     auto* text=attributedRichRuns(rich.runs(true, std::move(resolver), initial), base, color, paragraph);
     if(!trackInline||!text.length)return text;
-    auto ranges=rich.inlineRanges();
+    auto ranges=rich.inlineBaseRanges();
     if(ranges.empty())return text;
     NSData* bytes=[text.string dataUsingEncoding:NSUTF8StringEncoding];
     if(!bytes.length)return text;

@@ -2327,6 +2327,66 @@ TEST_CASE("Native rich inline pointer designation follows wrapped nested and adj
   c.dispatchEvent(ui::Input{Cancel});
 }
 
+TEST_CASE("Ruby row pointer geometry preserves nested identity across groups and RTL") {
+  using core::RichText;using core::InlineTag;
+  auto m=[](InlineTag tag,std::string_view text){return RichText::mark(tag,RichText::text(text));};
+  auto rich=RichText::join("x ",RichText::mark(InlineTag::Ruby,RichText::join(
+    m(InlineTag::Strong,"AB"),m(InlineTag::Rp,"("),
+    RichText::mark(InlineTag::Rt,RichText::join(m(InlineTag::Em,"one")," two")),m(InlineTag::Rp,")"),
+    m(InlineTag::Span,"שלום"),m(InlineTag::Rt,"shalom")))," tail");
+  const auto geometry=rich.inlineGeometry();
+  const std::vector<RichText::RubyInlineRange> expected{
+    {2,false,{2,0,2}},{2,true,{5,0,3}},{2,true,{4,0,7}},
+    {4,false,{7,0,8}},{4,true,{8,0,6}}};
+  CHECK(geometry.rubyRows==expected);
+  CHECK(geometry.outer==std::vector<RichText::InlineRange>{{1,2,12}});
+  const std::vector<RichText::InlineRange> baseRanges{{2,2,4},{7,4,12},{1,2,12}};
+  CHECK(rich.inlineBaseRanges()==baseRanges);
+  CHECK(rich.plain()=="x ABשלום tail");
+
+  ui::Context c;
+  c.setStyleSheet("P:has(Ruby:hover) {border-radius:11px} "
+    "P:has(Ruby Strong:hover) {border-radius:13px} P:has(Rt:hover) {border-radius:17px} "
+    "P:has(Rt Em:hover) {border-radius:19px} P:has(Ruby Span:hover) {border-radius:23px} "
+    "P:has(Ruby Rt:active) {border-radius:29px} Rt Em:hover {color:#116655} Rt Em:active {color:#992233}");
+  auto& stack=c.createElement<ui::Panel>();auto& p=stack.createElement<ui::P>();
+  p.setCss("padding:0px; border-width:0px; width:100px; font-size:22px;");
+  p.setRichText(rich);c.resize({140,420});c.layout();
+  const auto bounds=p.bounds();
+  const auto layout=text::TextLayoutEngine{}.layout(rich,p.style().font,bounds.width).aligned(bounds.width);
+  auto rect=[&](std::size_t obj,bool reading,std::size_t start,std::size_t end){
+    auto rects=layout.rubyRowSelection(obj,reading,start,end);
+    std::erase_if(rects,[](const auto& r){return r.empty();});
+    REQUIRE_FALSE(rects.empty());return rects.front();
+  };
+  auto base=rect(2,false,0,2),em=rect(2,true,0,3),rest=rect(2,true,4,7);
+  auto hebrew=rect(4,false,0,8),reading=rect(4,true,0,6);
+  CHECK(em.y+em.height<=base.y);
+  CHECK(reading.y+reading.height<=hebrew.y);
+  CHECK(layout.rubyRowSelection(0,true,0,1).empty());
+  auto point=[&](auto r){return ui::Vec2{bounds.x+r.x+r.width/2,
+    bounds.y+(bounds.height-layout.size.height)/2+r.y+r.height/2};};
+  using enum ui::Action;
+  auto hover=[&](auto r,int radius){c.dispatchEvent(ui::Input{Move,point(r)});CHECK(p.style().radius==radius);};
+  hover(base,13);hover(em,19);hover(rest,17);hover(hebrew,23);hover(reading,17);
+  hover(em,19);
+  auto ink=[&](core::InlineColor color){
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    return std::ranges::any_of(list.commands(),[&](const auto& cmd){
+      const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&cmd);
+      return glyph&&glyph->run.foreground==color;
+    });
+  };
+  CHECK(ink({0x11,0x66,0x55,255}));
+  c.dispatchEvent(ui::Input{Down,point(em)});CHECK(p.style().radius==29);
+  CHECK(ink({0x99,0x22,0x33,255}));
+  c.dispatchEvent(ui::Input{Move,point(hebrew)});CHECK(p.style().radius==29);
+  c.dispatchEvent(ui::Input{Up,point(hebrew)});CHECK(p.style().radius==23);
+  hover(em,19);c.dispatchEvent(ui::Input{Down,point(em)});
+  p.setText("replacement");CHECK(p.style().radius!=29);
+  c.dispatchEvent(ui::Input{Cancel});
+}
+
 TEST_CASE("Rich inline focus follows keyboard and pointer selection without focusing the text host in CSS") {
   using core::RichText;using core::InlineTag;
   auto link=[](std::string_view text,std::string href) {

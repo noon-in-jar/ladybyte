@@ -155,6 +155,11 @@ namespace @NAMESPACE@ {
           #lab-rich-inline Strong:hover { color: #116655; }
           #lab-rich-inline Strong:active { color: #992233; }
           #lab-rich-inline:has(Strong:hover) { border-radius: 19px; }
+          #lab-ruby Strong:hover { color: #116655; }
+          #lab-ruby Rt:hover { color: #713abc; }
+          #lab-ruby Rt:active { color: #992233; }
+          #lab-ruby:has(Rt:hover) { border-radius: 17px; }
+          #lab-ruby:has(Rt:active) { border-radius: 29px; }
         </Style>
         <Label>TextInput (two-way), submit, password and TextArea</Label>
         <Form id="lab-form" onSubmit={[this](const u::FormSubmitted&){submissions.set(submissions.get()+1);}}
@@ -174,7 +179,7 @@ namespace @NAMESPACE@ {
           onSubmit={[this](const u::Submitted&){submissions.set(submissions.get()+1);}}/>
         <Label bind:text={input}/>
         <P id="lab-rich-inline">Typed: <Strong>{input.get()}</Strong> / <Em>live formatting</Em>.<Br/><Code>H</Code><Sub>2</Sub>O, x<Sup>2</Sup>, <Mark>highlight</Mark>, <U>underline</U>, <Del>deleted</Del>.<Br/><Bdi dir="rtl">שלום</Bdi> / <Bdi dir="rtl">سلام</Bdi> / <Abbr title="International Phonetic Alphabet">IPA</Abbr></P>
-        <P id="lab-ruby">Reading: <Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby>, <Ruby>中文<Rt>zhōng wén</Rt></Ruby>, <Ruby>سلام<Rt>salaam</Rt></Ruby></P>
+        <P id="lab-ruby">Reading: <Ruby><Strong>漢</Strong><Rp>(</Rp><Rt><Em>かん</Em></Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby>, <Ruby>中文<Rt>zhōng wén</Rt></Ruby>, <Ruby>سلام<Rt>salaam</Rt></Ruby></P>
         <P id="lab-link-demo" onLinkActivated={[this](const u::LinkActivated& e){lastLink.set(e.href);}}>
           Try <A href="/learn"><Strong>lesson</Strong></A> or <A href="#review">review</A>.
         </P>

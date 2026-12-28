@@ -238,6 +238,23 @@ namespace ladybyte::text {
     return result;
   }
 
+  std::vector<core::Rect<float>> TextLayout::rubyRowSelection(std::size_t objectStart,
+      bool annotation, std::size_t start, std::size_t end) const {
+    if(!positions||!positions->ruby)return {};
+    const auto& objects=positions->ruby->objects;
+    const auto object=std::ranges::lower_bound(objects,objectStart,{},&RubyObject::logicalStart);
+    if(object==objects.end()||object->logicalStart!=objectStart)return {};
+    const auto hit=std::ranges::find(positions->rubyHits,objectStart,&Positions::RubyHit::start);
+    if(hit==positions->rubyHits.end())return {};
+    const auto& row=annotation?object->annotation:object->base;
+    // Exactly the same origins used by collectLayout when it emits glyphs.
+    const auto dx=hit->rect.x+(object->width-row.size.width)/2;
+    const auto dy=hit->rect.y+(annotation?0.f:object->annotation.size.height+object->gap);
+    auto rects=row.selection(start,end);
+    for(auto& rect:rects){rect.x+=dx;rect.y+=dy;}
+    return rects;
+  }
+
   struct TextLayoutEngine::Fonts {
 #if defined(__APPLE__) || defined(__ANDROID__)
       PangoFontMap* map = createFontMap();

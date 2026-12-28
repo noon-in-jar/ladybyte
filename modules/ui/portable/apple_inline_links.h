@@ -51,7 +51,20 @@ namespace ladybyte::ui::portable_detail {
         // Use the glyph's original logical character index, not its visual
         // order. A ligature/combining cluster remains indivisible and uses
         // its originating scalar. No extra attributes split styled runs.
-        if(inlineGeometry) {
+        // A ruby run may reserve extra typographic height for its reading.
+        // Do not assign that extra area to its base child. Core Text gives
+        // us the real base font metrics, but no independently shaped
+        // annotation string indices.
+        CGFloat glyphAscent=ascent,glyphDescent=descent;
+        bool mappedBase=true;
+        if(attrs[(__bridge NSString*)kCTRubyAnnotationAttributeName]) {
+          auto font=(__bridge CFTypeRef)attrs[(__bridge NSString*)kCTFontAttributeName];
+          if(font&&CFGetTypeID(font)==CTFontGetTypeID()) {
+            glyphAscent=std::min(ascent,CTFontGetAscent((CTFontRef)font));
+            glyphDescent=std::min(descent,CTFontGetDescent((CTFontRef)font));
+          } else mappedBase=false;
+        }
+        if(inlineGeometry&&mappedBase) {
           std::vector<CFIndex> indices(glyphs);
           CTRunGetStringIndices(run,CFRangeMake(0,glyphs),indices.data());
           for(CFIndex glyph=0;glyph<glyphs;++glyph) {
@@ -61,10 +74,10 @@ namespace ladybyte::ui::portable_detail {
             const auto width=advances[glyph].width;
             if(!ordinal||width==0)continue;
             const auto left=std::min(positions[glyph].x,positions[glyph].x+width);
-            auto y=origins[i].y+positions[glyph].y-descent;
-            if(flipped)y=textRect.size.height-y-ascent-descent;
+            auto y=origins[i].y+positions[glyph].y-glyphDescent;
+            if(flipped)y=textRect.size.height-y-glyphAscent-glyphDescent;
             auto rect=CGRectIntersection(CGRectMake(textRect.origin.x+origins[i].x+left,
-              textRect.origin.y+y,std::abs(width),ascent+descent),textRect);
+              textRect.origin.y+y,std::abs(width),glyphAscent+glyphDescent),textRect);
             if(!CGRectIsEmpty(rect))inlineFragments.push_back({ordinal,rect});
           }
         }
