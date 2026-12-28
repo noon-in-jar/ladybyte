@@ -1208,7 +1208,7 @@ function bridge(root, status, bundle) {
   // browser-owned markup. These private markers expose authored semantics
   // without changing HTML behavior, and provide case-sensitive matching
   // even in Chromium versions without the CSS 's' modifier.
-  const projectedAttributeNames=new Set(["dir","lang","disabled","hidden","checked","open"]);
+  const projectedAttributeNames=new Set(["dir","lang","disabled","hidden","checked","open","required","readonly"]);
   const sensitiveAttributeNames=new Set(["id","class","name","href","title","value","datetime","cite","style"]);
   const attributeIdent=String.raw`[-_a-z\u0080-\uFFFF][-_a-z0-9\u0080-\uFFFF]*`;
   const attributeString=String.raw`(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`;
@@ -1339,6 +1339,18 @@ function bridge(root, status, bundle) {
     "ComboBox","Select","TextInput","TextArea","ColorPicker","DatePicker","FileInput","Fieldset"];
   const checkedControls=["CheckBox","RadioButton","Switch"];
   function projectControlState(name) {
+    const editors=':where([data-lb="TextInput" i], [data-lb="TextArea" i])';
+    if(name==="required"||name==="optional") {
+      const state=name==="required"?"[data-lb-a-required]":":not([data-lb-a-required])";
+      return ":is("+editors+state+", "+nonWidget+":"+name+")";
+    }
+    if(name==="placeholder-shown")
+      return ':is('+editors+':where([placeholder]:not([placeholder=""])):placeholder-shown, '+nonWidget+':placeholder-shown)';
+    if(name==="read-only"||name==="read-write") {
+      const writable=':where([data-lb="TextInput" i], [data-lb="TextArea" i], [data-lb="SpinBox" i]):not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly])';
+      const state=name==="read-write"?writable:authoredElement+":not("+writable+")";
+      return ":is("+state+", "+nonWidget+":"+name+")";
+    }
     const types=name==="checked"?checkedControls:enabledControls;
     const guard=":where("+types.map(kind=>'[data-lb="'+kind+'" i]').join(", ")+")";
     const condition="[data-lb-a-disabled], [data-lb-a-disabled] *";
@@ -1357,7 +1369,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1414,7 +1426,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{
@@ -1998,7 +2010,7 @@ function bridge(root, status, bundle) {
         break;
       }
       case "placeholder": el.placeholder = text; break;
-      case "readOnly": el.readOnly = !!n; break;
+      case "readOnly": el.readOnly = !!n; el.toggleAttribute("data-lb-a-readonly",!!n); break;
       case "inputKind":
         if (!["text","search","email","url","tel","date","time","month","week","datetime-local"].includes(text))
           throw Error("Unknown text input kind");
@@ -2007,7 +2019,7 @@ function bridge(root, status, bundle) {
         refreshDatalist(el);
         updateAutoText(el);
         break;
-      case "required": el.required = !!n; break;
+      case "required": el.required = !!n; el.toggleAttribute("data-lb-a-required",!!n); break;
       case "password":
         editors.get(el).password = !!n;
         setEditorKind(el);

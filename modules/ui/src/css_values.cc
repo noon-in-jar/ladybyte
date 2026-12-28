@@ -1177,7 +1177,9 @@ namespace ladybyte::ui {
               ++arm.rank[1];
             } else {
               if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope"
-                 &&pseudo!="enabled"&&pseudo!="disabled"&&pseudo!="checked")reject();
+                 &&pseudo!="enabled"&&pseudo!="disabled"&&pseudo!="checked"
+                 &&pseudo!="required"&&pseudo!="optional"&&pseudo!="read-only"&&pseudo!="read-write"
+                 &&pseudo!="placeholder-shown")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1242,7 +1244,7 @@ namespace ladybyte::ui {
 
     bool CompoundSelector::matchesInline(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
-      return pseudos.empty() && (typeName.empty() || (inlineType && typeName==core::inlineTagName(tag)))
+      return std::ranges::all_of(pseudos,[](const auto& pseudo){return pseudo=="read-only";}) && (typeName.empty() || (inlineType && typeName==core::inlineTagName(tag)))
         && namesMatch(*this,id,classes);
     }
 
@@ -1258,6 +1260,12 @@ namespace ladybyte::ui {
         case Type::FileInput: case Type::Fieldset: return true;
         default: return false;
       }
+    }
+    constexpr bool isTextEditor(Type type) {
+      return type==Type::TextInput||type==Type::TextArea;
+    }
+    constexpr bool isWritable(Type type,State state) {
+      return (isTextEditor(type)||type==Type::SpinBox)&&!state.disabled&&!state.readOnly;
     }
     constexpr bool hasCheckedState(Type type) {
       return type==Type::CheckBox||type==Type::RadioButton||type==Type::Switch;
@@ -1276,6 +1284,11 @@ namespace ladybyte::ui {
         if(pseudo=="enabled"&&(!hasEnabledState(kind)||state.disabled))return false;
         if(pseudo=="disabled"&&(!hasEnabledState(kind)||!state.disabled))return false;
         if(pseudo=="checked"&&(!hasCheckedState(kind)||!state.checked))return false;
+        if(pseudo=="required"&&(!isTextEditor(kind)||!state.required))return false;
+        if(pseudo=="optional"&&(!isTextEditor(kind)||state.required))return false;
+        if(pseudo=="read-write"&&!isWritable(kind,state))return false;
+        if(pseudo=="read-only"&&isWritable(kind,state))return false;
+        if(pseudo=="placeholder-shown"&&(!isTextEditor(kind)||!state.placeholderShown))return false;
       }
       return true;
     }
@@ -1563,7 +1576,8 @@ namespace ladybyte::ui {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo!="root"&&pseudo!="scope";});
     }
     bool CssSelector::hasControlStatePseudo() const {
-      return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="enabled"||pseudo=="disabled"||pseudo=="checked";});
+      return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="enabled"||pseudo=="disabled"||pseudo=="checked"||
+        pseudo=="required"||pseudo=="optional"||pseudo=="read-only"||pseudo=="read-write"||pseudo=="placeholder-shown";});
     }
     bool CssSelector::hasFocusStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="focus"||pseudo=="focus-visible"||pseudo=="focus-within";});

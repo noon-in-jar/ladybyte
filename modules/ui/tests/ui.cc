@@ -1611,6 +1611,58 @@ TEST_CASE("Control state selectors distinguish effective enabled state and autho
   CHECK(toggle.style().padding.left==27);
 }
 
+TEST_CASE("Editor pseudo-classes follow editable state, requiredness and placeholder visibility") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& group=root.createElement<ui::Panel>();
+  auto& input=group.createElement<ui::TextInput>();
+  auto& area=group.createElement<ui::TextArea>();
+  auto& spin=group.createElement<ui::SpinBox>();
+  auto& label=group.createElement<ui::Label>("Static");
+  group.setStyleScope({ui::declarative::inlineStyleSource(
+    "TextInput:required {padding:7px;}"
+    "TextInput:optional {padding:9px;}"
+    "TextInput:read-write {border-radius:11px;}"
+    "TextInput:read-only {border-radius:13px;}"
+    "TextInput[readonly] {margin:19px;}"
+    "TextInput[required] {font-size:21px;}"
+    "TextInput:placeholder-shown + TextArea {padding:23px;}"
+    "Panel:has(> TextInput:required) {padding:17px;}"
+    "SpinBox:read-write {padding:15px;}"
+    "Label:read-only {padding:27px;} Label:optional {padding:99px;}"
+    "TextArea:optional {border-radius:29px;}")});
+  CHECK(input.style().padding.left==9);
+  CHECK(input.style().radius==11);
+  CHECK(spin.style().padding.left==15);
+  CHECK(label.style().padding.left==27);
+  CHECK(area.style().radius==29);
+  input.setPlaceholder("Username");
+  CHECK(area.style().padding.left==23);
+  context.resize({400,400});context.layout();CHECK(!context.needsLayout());
+  input.setRequired(true);CHECK(context.needsLayout());
+  CHECK(input.style().padding.left==7);
+  CHECK(group.style().padding.left==17);
+  input.setValue("Alice");CHECK(area.style().padding.left!=23);
+  input.setReadOnly(true);CHECK(input.style().radius==13);
+  REQUIRE(input.style().margin);CHECK(input.style().margin->left==19);
+  input.setReadOnly(false);CHECK(input.style().radius==11);
+  root.setEnabled(false);CHECK(input.style().radius==13);
+  CHECK(input.style().padding.left==7);CHECK(spin.style().padding.left!=15);
+  CHECK((!input.style().margin||input.style().margin->left!=19));
+  root.setEnabled(true);CHECK(input.style().radius==11);
+  input.setValue("");CHECK(area.style().padding.left==23);
+  input.setPlaceholder("");CHECK(area.style().padding.left!=23);
+  input.setRequired(false);CHECK(input.style().padding.left==9);
+  CHECK(group.style().padding.left!=17);
+  using ui::detail::parseSelector;
+  CHECK(parseSelector(":has(> TextInput:required)").hasControlStatePseudo());
+  CHECK(parseSelector("TextInput:read-write").matchingRank(ui::Type::TextInput,"",{},false)==ui::detail::Specificity({0,1,1}));
+  CHECK_THROWS(parseSelector(":required(1)"));
+  CHECK(parseSelector(":read-only").matchesInline(core::InlineTag::Span,"",{}));
+  CHECK_FALSE(parseSelector(":read-write").matchesInline(core::InlineTag::Span,"",{}));
+}
+
 TEST_CASE("Direction selectors follow semantic direction rather than CSS layout") {
   using namespace ladybyte;
   using ui::Direction;

@@ -12,6 +12,9 @@
 @property (nonatomic, readonly) NSColor* defaultColor;
 - (void)styleFont:(NSFont*)font color:(NSColor*)color placeholderColor:(NSColor*)placeholder;
 - (void)setSuggestionAction:(void (^)(int))action;
+// Observe only displayed emptiness, including marked text; no value exposure.
+- (BOOL)displayedValueEmpty;
+- (void)setDisplayedEmptyAction:(void (^)(BOOL))action;
 - (std::string)readText;
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number;
 - (void)setEnabled:(BOOL)enabled;

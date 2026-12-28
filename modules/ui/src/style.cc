@@ -608,6 +608,10 @@ namespace ladybyte::ui {
       .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),disclosureOpen_,dataAttributes_,language_):detail::SelectorAttributes{},
       .defaultLanguage=context_?context_->language():std::string{},
       .defaultDirection=context_?context_->direction():Direction::LeftToRight};
+    if(attributes&&(type_==Type::TextInput||type_==Type::TextArea)) {
+      if(result.state.required)result.attributes.emplace_back("required","");
+      if(result.state.readOnly)result.attributes.emplace_back("readonly","");
+    }
     if(attributes&&detail::autoTextDirection(type_)) {
       if(auto* input=dynamic_cast<const TextInput*>(this)) {
         if(!input->password())result.autoDirection=detail::firstStrongDirection(input->value());

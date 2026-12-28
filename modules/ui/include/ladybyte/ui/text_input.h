@@ -79,6 +79,7 @@ namespace ladybyte::ui {
         suggestionsPopup_.draw = [this](graphics::Canvas& c) { paintSuggestions(c); };
       }
 
+      void requiredChanged() override { invalidateLayout(); }
       Size measureContent(Size, text::TextLayoutEngine&) override;
       std::size_t graphemeCount() const override { return text::graphemes(value()).size() - 1; }
 

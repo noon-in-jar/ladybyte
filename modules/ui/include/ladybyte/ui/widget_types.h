@@ -182,6 +182,8 @@ namespace ladybyte::ui {
       bool hovered{}, pressed{}, focused{}, disabled{}, checked{};
       /// Computed indicator and inclusive subtree states.
       bool focusVisible{}, focusWithin{};
+      /// Authored editor semantics, independent of focus or validation callbacks.
+      bool readOnly{}, required{}, placeholderShown{};
   };
 
   enum class ButtonRole { Action, Submit, Reset };

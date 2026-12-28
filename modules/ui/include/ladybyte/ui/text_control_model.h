@@ -27,8 +27,10 @@ namespace ladybyte::ui::detail {
       /// Single-line semantic kind. Editors still permit incomplete drafts.
       virtual void setInputKind(InputKind) = 0;
       bool password() const { return password_; }
+      bool readOnly() const { return readOnly_; }
+      bool hasPlaceholder() const { return !placeholder_.empty(); }
       InputKind inputKind() const { return kind_; }
-      void setRequired(bool required) { required_ = required; requiredChanged(); }
+      void setRequired(bool required) { if(required_ != required) { required_ = required; requiredChanged(); } }
       bool required() const { return required_; }
       /// Current value validation, independent of edit filtering and presentation.
       bool checkValidity() const {

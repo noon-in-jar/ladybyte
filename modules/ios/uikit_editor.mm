@@ -114,6 +114,7 @@ namespace {
   UILabel* _placeholder;
   UIView* _view;
   void (^_action)(int);
+  void (^_displayedEmptyAction)(BOOL);
   NSString* _committed;
   NSRange _snapshot, _pendingSelection;
   BOOL _enabled, _readOnly, _acceptEnter, _projecting, _composing, _wrapConfigured, _wrap;
@@ -196,6 +197,14 @@ namespace {
 - (void)refreshPlaceholder {
   _placeholder.hidden = self.text.length != 0;
 }
+- (BOOL)displayedValueEmpty { return self.text.length == 0; }
+- (void)setDisplayedEmptyAction:(void (^)(BOOL))action {
+  _displayedEmptyAction = [action copy];
+}
+- (void)notifyDisplayedEmpty {
+  if (_displayedEmptyAction) _displayedEmptyAction(self.displayedValueEmpty);
+}
+
 - (std::string)readText {
   NSData* bytes = [self.text dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
   if (!bytes) throw std::invalid_argument("Invalid UIKit editor text");
@@ -253,13 +262,14 @@ namespace {
   __attribute__((objc_precise_lifetime)) LBUIKitEditor* keepAlive = self;
   [self refreshPlaceholder];
   if (_projecting) return;
-  if (!_enabled || _readOnly) { [self restore]; return; }
-  if (self.input.markedTextRange) { _composing = YES; return; }
+  if (!_enabled || _readOnly) { [self restore]; [self notifyDisplayedEmpty]; return; }
+  if (self.input.markedTextRange) { _composing = YES; [self notifyDisplayedEmpty]; return; }
   _composing = NO;
   [self updateTextDirection];
   void (^action)(int) = _action;
   if (![self.text isEqualToString:_committed] && action) action(4);
   // Validation can restore the snapshot or replace the root synchronously.
+  [self notifyDisplayedEmpty];
   _snapshot = NSMakeRange(NSNotFound, 0);
 }
 
@@ -455,6 +465,7 @@ namespace {
 
 - (void)disconnect {
   _action = nil;
+  _displayedEmptyAction = nil;
   _suggestionAction = nil;
   [_suggestionPicker disconnect];
   _field.showSuggestions = nil;

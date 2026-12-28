@@ -1564,6 +1564,53 @@ namespace {
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
   }
 
+  void cssEditorSelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "TextInput:required {padding:7px;} TextInput:optional {padding:9px;}"
+             "TextInput:read-write {border-radius:11px;} TextInput:read-only {border-radius:13px;}"
+             "TextInput[readonly] {margin:19px;} TextInput:placeholder-shown + TextArea {padding:23px;}"
+             "Panel:has(> TextInput:required) {padding:17px;}"
+             "SpinBox:read-write {padding:15px;} Label:read-only {padding:27px;} Label:optional {padding:99px;}";
+    },{},{"app://editor-state.css"});
+    style.add(1,Type::Panel);style.add(2,Type::TextInput);style.add(3,Type::TextArea);
+    style.add(4,Type::SpinBox);style.add(5,Type::Label);
+    for(int id=2;id<=5;++id)style.place(id,1,id-2);
+    CHECK(style.requiresControlStateRefresh());
+    CHECK(style.resolve(2).resolvedPadding().left==9);
+    CHECK(style.resolve(2).frame.corners[0]==11);
+    CHECK(style.resolve(4).resolvedPadding().left==15);
+    CHECK(style.resolve(5).resolvedPadding().left==27);
+    CHECK(style.editorState(2,"placeholder","Username",0));
+    CHECK(style.resolve(3).resolvedPadding().left==23);
+    CHECK(style.editorState(2,"displayedEmpty","",0));
+    CHECK(style.resolve(3).resolvedPadding().left!=23);
+    CHECK(style.editorState(2,"displayedEmpty","",1));
+    CHECK(style.resolve(3).resolvedPadding().left==23);
+    CHECK(style.editorState(2,"required","",1));
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(1).resolvedPadding().left==17);
+    CHECK(style.editorState(2,"displayedEmpty","",0));
+    CHECK(style.resolve(3).resolvedPadding().left!=23);
+    CHECK(style.editorState(2,"readOnly","",1));
+    CHECK(style.resolve(2).frame.corners[0]==13);
+    CHECK(style.resolve(2).resolvedMargin().left==19);
+    CHECK(style.editorState(2,"readOnly","",0));
+    style.attributeFlag(1,"enabled",false);
+    CHECK(style.resolve(2).frame.corners[0]==13);
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(4).resolvedPadding().left!=15);
+    CHECK(style.resolve(2).resolvedMargin().left!=19);
+    style.attributeFlag(1,"enabled",true);
+    CHECK(style.resolve(2).frame.corners[0]==11);
+    CHECK(style.editorState(2,"displayedEmpty","",1));
+    CHECK(style.resolve(3).resolvedPadding().left==23);
+    CHECK(style.editorState(2,"placeholder","",0));
+    CHECK(style.resolve(3).resolvedPadding().left!=23);
+    CHECK(style.editorState(2,"required","",0));
+    CHECK(style.resolve(1).resolvedPadding().left!=17);
+  }
+
   void cssDirectionSelectors() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2437,6 +2484,7 @@ int main() try {
   cssAttributeSelectors();
   cssLanguageSelectors();
   cssDirectionSelectors();
+  cssEditorSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();
   cssColorScheme();

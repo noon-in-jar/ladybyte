@@ -103,6 +103,7 @@ namespace {
   NSInteger _direction;
   BOOL _directionPending;
   void (^_action)(int);
+  void (^_displayedEmptyAction)(BOOL);
   id _selectionObserver;
 }
 
@@ -195,6 +196,14 @@ namespace {
 - (NSString*)text {
   NSTextView* editor = [self editingView];
   return editor ? editor.string : _field.stringValue ?: @"";
+}
+
+- (BOOL)displayedValueEmpty { return self.text.length == 0; }
+- (void)setDisplayedEmptyAction:(void (^)(BOOL))action {
+  _displayedEmptyAction = [action copy];
+}
+- (void)notifyDisplayedEmpty {
+  if (_displayedEmptyAction) _displayedEmptyAction(self.displayedValueEmpty);
 }
 
 - (std::string)readText {
@@ -388,6 +397,8 @@ namespace {
   }
   if ([self editingView].hasMarkedText) {
     _composing = YES;
+    [_area setNeedsDisplay:YES];
+    [self notifyDisplayedEmpty];
     return;
   }
   _composing = NO;
@@ -395,6 +406,7 @@ namespace {
   [_area setNeedsDisplay:YES];
   if (![self canEdit]) {
     [self write:_committed selection:_snapshot];
+    [self notifyDisplayedEmpty];
     return;
   }
   __attribute__((objc_precise_lifetime)) LBMacEditor* keepAlive = self;
@@ -402,6 +414,7 @@ namespace {
   if (action) {
     action(4);
   }
+  [self notifyDisplayedEmpty];
 }
 
 - (void)submit {
@@ -573,6 +586,7 @@ namespace {
 
 - (void)disconnect {
   _action = nil;
+  _displayedEmptyAction = nil;
   _suggestionAction = nil;
   [_suggestionPicker disconnect];
   _area.submitAction = nil;

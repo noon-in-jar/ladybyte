@@ -164,6 +164,18 @@ include = ["hidden/**"]
             self.assertIn(':nth-child(2 of ', css)
             self.assertIn('[data-name=":checked"]', css)
 
+    def test_editor_state_selectors(self):
+        result = self.build('TextInput:required, TextArea:optional, Panel:has(> TextInput:read-only), '
+                            'SpinBox:read-write, TextInput:placeholder-shown + Label {padding:8px} '
+                            'TextInput[required][readonly] {color:red}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb-a-required]', css)
+            self.assertIn(':not([data-lb-a-required])', css)
+            self.assertIn('[data-lb-a-readonly]', css)
+            self.assertIn('[data-lb="SpinBox" i]', css)
+            self.assertIn(':placeholder-shown', css)
+            self.assertIn(':has(', css)
+
     def test_direction_selectors(self):
         result = self.build('Label:dir(rtl), Panel:has(> TextInput:dir(LTR)) {color:red} Label:dir(future) {padding:99px} [dir=rtl] {padding:1px}')
         for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):

@@ -1,5 +1,6 @@
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/element.h>
+#include <ladybyte/ui/text_input.h>
 #include <ladybyte/ui/detail/rich_css.h>
 
 #include <algorithm>
@@ -310,13 +311,19 @@ namespace ladybyte::ui {
     for (auto* p = this; p; p = p->parent_) {
       disabled |= !p->enabled_;
     }
-    return {context_ && context_->hover_ == this,
+    State result{context_ && context_->hover_ == this,
       context_ && context_->capture_ == this,
       isFocused(),
       disabled,
       checked(),
       focusVisible(),
       focusWithin()};
+    if(auto* input=dynamic_cast<const TextInput*>(this)) {
+      result.readOnly=input->readOnly();
+      result.required=input->required();
+      result.placeholderShown=input->hasPlaceholder()&&input->value().empty()&&input->editor().preedit().empty();
+    }
+    return result;
   }
 
   Style Element::style() const {

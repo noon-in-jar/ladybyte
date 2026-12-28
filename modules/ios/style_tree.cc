@@ -122,6 +122,19 @@ namespace ladybyte::ui::ios_detail {
     if(node.password==password)return false;
     node.password=password;return true;
   }
+  bool StyleTree::editorState(int handle,std::string_view operation,std::string_view data,double number) {
+    auto& node=nodes_.at(handle);
+    if(node.type!=Type::TextInput&&node.type!=Type::TextArea)return false;
+    bool* current=nullptr;
+    bool value=false;
+    if(operation=="readOnly"){current=&node.readOnly;value=number!=0;}
+    else if(operation=="required"){current=&node.required;value=number!=0;}
+    else if(operation=="placeholder"){current=&node.placeholder;value=!data.empty();}
+    else if(operation=="displayedEmpty"){current=&node.valueEmpty;value=number!=0;}
+    else return false;
+    if(*current==value)return false;
+    *current=value;return true;
+  }
   bool StyleTree::dataAttributes(int handle,DataAttributes value) {
     auto& current=nodes_.at(handle).dataAttributes;
     if(current==value)return false;
@@ -151,7 +164,8 @@ namespace ladybyte::ui::ios_detail {
     return true;
   }
   State StyleTree::selectorState(const Node& node) const {
-    State state{.checked=node.checked};
+    State state{.checked=node.checked,.readOnly=node.readOnly,.required=node.required,
+      .placeholderShown=node.placeholder&&node.valueEmpty};
     for(auto* current=&node;current;current=current->parent?&nodes_.at(current->parent):nullptr)
       state.disabled|=!current->enabled;
     return state;
@@ -186,6 +200,10 @@ namespace ladybyte::ui::ios_detail {
       .previousSibling=previous,.root=!node.parent,.state=selectorState(node),.structure=position,
       .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.open,node.dataAttributes,node.language):detail::SelectorAttributes{},
       .defaultLanguage=language_,.defaultDirection=direction_};
+    if(attributes&&(node.type==Type::TextInput||node.type==Type::TextArea)) {
+      if(node.required)result.attributes.emplace_back("required","");
+      if(node.readOnly)result.attributes.emplace_back("readonly","");
+    }
     if(attributes&&detail::autoTextDirection(node.type)&&!node.password)
       result.autoDirection=node.rich?detail::firstStrongRichDirection(node.rich->nodes()):node.textDirection;
     if(functional)for(auto child:node.children)result.children.push_back(&nodes_.at(child));

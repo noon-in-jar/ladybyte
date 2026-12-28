@@ -1236,6 +1236,11 @@ namespace ladybyte::ui::portable_detail {
         declarative::update();
         queueLayout();
       }];
+      [v->editor setDisplayedEmptyAction:^(BOOL empty) {
+        if(!styles||!views.contains(id))return;
+        if(styles->editorState(id,"displayedEmpty",{},empty)&&styles->requiresControlStateRefresh())
+          dispatch_async(dispatch_get_main_queue(),^{if(styles)refreshStyles();});
+      }];
       v->content = v->editor.view;
     } else if (type == Type::ComboBox || type == Type::Select) {
       v->dropdown = [[LBMacDropdown alloc] initWithAction:^(int index) {
@@ -1678,7 +1683,13 @@ namespace ladybyte::ui::portable_detail {
       if(op=="textValue"||op=="syncTextValue"||op=="restoreTextValue")
         directionChanged=styles->directionText(id,data);
       else if(op=="password")directionChanged=styles->directionPassword(id,number!=0);
-      if(directionChanged&&styles->requiresDirectionRefresh())refreshStyles();
+      const bool authoredEditorChanged=styles->editorState(id,op,data,number);
+      // The native editor can ignore a committed snapshot during IME; use
+      // the actual displayed emptiness, including marked text.
+      const bool displayedChanged=styles->editorState(id,"displayedEmpty",{},v.editor.displayedValueEmpty);
+      const bool editorChanged=authoredEditorChanged||displayedChanged;
+      if((directionChanged&&styles->requiresDirectionRefresh())||
+         (editorChanged&&(styles->requiresControlStateRefresh()||styles->requiresAttributeRefresh())))refreshStyles();
       if (op == "placeholder") {
         v.placeholder = data;
         accessibility(v);

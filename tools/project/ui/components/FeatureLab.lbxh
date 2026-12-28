@@ -25,7 +25,7 @@ namespace @NAMESPACE@ {
     probe::State<std::string> email{"learner@example.org"}, query{"Ladybyte"}, appointment{"2026-12-27T14:30"};
     probe::State<u::Color> ink{{129,1,0}};
     probe::State<std::chrono::year_month_day> chosenDay{std::chrono::year{2026}/12/27};
-    probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"}, lastLink{"none"};
+    probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"}, lastLink{"none"}, cssEditor{""};
     static constexpr std::array titles{
       "Overview", "Layout and semantics", "Text input", "Toggles",
       "Ranges", "Selection and resources", "CSS and state", "Native extras", "Canvas tile map"
@@ -292,6 +292,11 @@ namespace @NAMESPACE@ {
           Button#css-state-button:disabled { color: #810100; padding: 12px; }
           Label#css-language:lang(de-DE, "fr-*") { color: #006600; padding: 8px; }
           Label#css-direction:dir(rtl) { color: #006600; padding: 8px; }
+          TextInput#css-editor:optional { padding: 6px; }
+          TextInput#css-editor:required { padding: 12px; }
+          TextInput#css-editor:read-write { border-radius: 8px; }
+          TextInput#css-editor:read-only { border-radius: 16px; }
+          TextInput#css-editor:placeholder-shown { color: #810100; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
@@ -306,6 +311,7 @@ namespace @NAMESPACE@ {
           <Label id="css-language">Inherited language changes CSS</Label>
         </Panel>
         <Label id="css-direction">{cssOn.get()?std::string("فارسی"):std::string("English")}</Label>
+        <TextInput id="css-editor" bind:value={cssEditor} required={cssOn.get()} readOnly={cssOn.get()} placeholder="Optional / required editor"/>
         <Panel id="css-state-group" enabled={!disabled.get()}>
           <Button id="css-state-button">This button follows its parent</Button>
         </Panel>

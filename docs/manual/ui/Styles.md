@@ -280,6 +280,41 @@ CSS direction overrides affect rendering only, and the per-paragraph bidi
 layout algorithm remains independent of this element-level selector. Browser
 Unicode-version differences may affect scripts newly assigned in Unicode 17.
 
+### Editor state pseudo-classes
+
+Following [Selectors Level 4](https://www.w3.org/TR/selectors-4/#input-pseudos),
+`:required` and `:optional` apply to Ladybyte TextInput and TextArea, which
+expose the shared required flag. A disabled or read-only editor retains its
+authored required state; other widgets with no required API match neither.
+
+```lbx
+<TextInput required placeholder="Username"/>
+<TextArea readOnly value="Review notes"/>
+```
+
+```css
+TextInput:required { padding: 8px; }
+TextInput:optional { padding: 6px; }
+TextInput:read-only { background-color: #eeeeee; }
+TextInput:read-write { border-radius: 8px; }
+TextInput:placeholder-shown { color: #777777; }
+Panel:has(> TextInput:required) { border-color: #006600; }
+```
+
+TextInput, TextArea and SpinBox are read-write when effective enabled state
+allows editing and the authored read-only flag (where available) is false.
+Other retained widgets and rich inline nodes are read-only. The boolean
+attribute selectors `[required]` and `[readonly]` match only authored
+editor flags, not ancestor disablement.
+
+`:placeholder-shown` follows a nonempty hint and empty displayed editor
+value. Native temporal text editors can display a hint, while a browser's
+native temporal picker does not show a text placeholder. SDL and the browser
+track live editing. Apple adapters project displayed text emptiness,
+including marked text, without exposing its contents. Actual Apple IME,
+selection and rendering still require device verification. None of these selectors calls a user-supplied
+validator: `:valid` and `:invalid` are a separate validation stage.
+
 ### Control state pseudo-classes
 
 Following the [CSS enabled/disabled](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:disabled)
