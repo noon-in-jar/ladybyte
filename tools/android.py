@@ -345,12 +345,14 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
     packer = checked_tool("lbpack", "LADYBYTE_HOST_LBPACK", sdk)
     helper = lbx_functions(compiler)
     deps = os.getenv("LADYBYTE_ANDROID_DEPS_ROOT")
+    from android_host_tools import host_tools
+    base = safe_path(project.root, build.parent / "dependencies")
+    ninja, pkgconfig, host_env = host_tools(base, require_gperf=not deps)
     if deps:
         deps = Path(deps).resolve()
     else:
         from android_deps import source_dependencies
-        base = safe_path(project.root, build.parent / "dependencies")
-        deps = source_dependencies(base, ndk, abis, MIN_API)
+        deps = source_dependencies(base, ndk, abis, MIN_API, pkgconfig, host_env)
     for abi in abis:
         if not (deps / abi / "lib/pkgconfig/pangocairo.pc").is_file():
             raise ValueError(f"Missing target text stack: {deps / abi}")
@@ -361,19 +363,20 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
     if "LADYBYTE_ANDROID_SDL_SOURCE" not in os.environ:
         safe_path(project.root, build.parent / "SDL3")
     sdl = sdl_source(build.parent)
-    pkgconfig = shutil.which("pkg-config") or shutil.which("pkgconf")
-    if not pkgconfig:
-        raise ValueError("Install host pkg-config or pkgconf")
     for abi in abis:
         native = native_dir(abi)
         toolchain_file = ndk / "build/cmake/android.toolchain.cmake"
         cache = native / "CMakeCache.txt"
         fresh = []
         if cache.is_file():
-            cached = re.search(r"^CMAKE_TOOLCHAIN_FILE:[^=]+=(.*)$", cache.read_text(), re.M)
-            if cached and Path(cached.group(1)).resolve() != toolchain_file.resolve():
-                fresh = ["--fresh"]
+            cache_text = cache.read_text()
+            for name, actual in (("CMAKE_TOOLCHAIN_FILE", toolchain_file), ("CMAKE_MAKE_PROGRAM", ninja)):
+                cached = re.search(rf"^{name}:[^=]+=(.*)$", cache_text, re.M)
+                if cached and Path(cached.group(1)).resolve() != actual.resolve():
+                    fresh = ["--fresh"]
+                    break
         subprocess.run(["cmake", *fresh, "-S", project.root, "-B", native, "-G", "Ninja",
+                        f"-DCMAKE_MAKE_PROGRAM={ninja}",
                         f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
                         f"-DANDROID_ABI={abi}", f"-DANDROID_PLATFORM=android-{MIN_API}",
                         "-DANDROID_STL=c++_shared", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
@@ -382,7 +385,7 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
                         f"-DLADYBYTE_HOST_LBPACK={packer}", f"-DLADYBYTE_LBX_FUNCTIONS={helper}",
                         f"-DLADYBYTE_ANDROID_DEPS_ROOT={deps}", f"-DLADYBYTE_ANDROID_SDL_SOURCE={sdl}",
                         f"-DPKG_CONFIG_EXECUTABLE={pkgconfig}"],
-                       check=True)
+                       env=host_env, check=True)
     if command == "configure":
         print(build)
         return
@@ -395,9 +398,9 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         previous_resources = None
         for abi in abis:
             native = native_dir(abi)
-            subprocess.run(["cmake", "--build", native, "--target", project.target], check=True)
+            subprocess.run(["cmake", "--build", native, "--target", project.target], env=host_env, check=True)
             subprocess.run(["cmake", "--install", native, "--prefix", stage,
-                            "--component", "LadybyteAndroid"], check=True)
+                            "--component", "LadybyteAndroid"], env=host_env, check=True)
             for name in LIBRARIES:
                 library = stage / "lib" / abi / name
                 if not library.is_file():
@@ -435,7 +438,7 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
             shutil.copytree(external_notices, notices / "external")
         stage_android_project(template, stage, identifier, project.target, version,
                               compile_sdk, agp, build_tools.name, gradle)
-        env = dict(os.environ, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
+        env = dict(host_env, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
         subprocess.run(wrapper_command(java, stage, "--project-dir", stage, f"-PsdlSource={sdl}",
                         f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config),
                        cwd=stage, env=env, check=True)

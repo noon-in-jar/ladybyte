@@ -109,9 +109,10 @@ cpp_args = ['-fPIC']
 """
 
 
-def source_dependencies(base, ndk, abis, api):
+def source_dependencies(base, ndk, abis, api, pkgconfig, host_env):
     recipe = Path(__file__).resolve().parent / "android_text"
     digest = hashlib.sha256(Path(__file__).read_bytes())
+    digest.update(Path(__file__).with_name("android_host_tools.py").read_bytes())
     for file in sorted(recipe.rglob("*")):
         if file.is_file():
             digest.update(file.relative_to(recipe).as_posix().encode())
@@ -123,7 +124,6 @@ def source_dependencies(base, ndk, abis, api):
     if not source.exists():
         shutil.copytree(recipe, source)
     command = None
-    pkgconfig = None
     for abi in abis:
         prefix = root / abi
         marker = prefix / ".ladybyte-text-ready"
@@ -131,9 +131,6 @@ def source_dependencies(base, ndk, abis, api):
         if marker.is_file() and all((prefix / "lib/pkgconfig" / name).is_file() for name in required):
             continue
         if command is None:
-            pkgconfig = shutil.which("pkg-config") or shutil.which("pkgconf")
-            if not pkgconfig or not shutil.which("gperf") or not shutil.which("ninja"):
-                raise ValueError("Android source dependencies require host pkg-config, gperf and Ninja on PATH")
             command = meson_command(base)
         cross = root / (abi + ".ini")
         cross.write_text(cross_file(ndk, abi, api, prefix, pkgconfig), encoding="utf-8")
@@ -141,7 +138,7 @@ def source_dependencies(base, ndk, abis, api):
         flags = ["--reconfigure"] if (build / "meson-private/coredata.dat").is_file() else []
         # Meson cross configuration uses only the target prefix. Native build
         # utilities (gperf, Python, compiler for generated tables) run on the host.
-        env = dict(os.environ, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(prefix / "lib/pkgconfig"),
+        env = dict(host_env, PKG_CONFIG_PATH="", PKG_CONFIG_LIBDIR=str(prefix / "lib/pkgconfig"),
                    PKG_CONFIG_SYSROOT_DIR="")
         print(f"Building Android text dependencies for {abi}", flush=True)
         subprocess.run([*command, "setup", *flags, build, source,

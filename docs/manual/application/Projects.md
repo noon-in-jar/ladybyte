@@ -295,10 +295,11 @@ Install:
 
 - Android SDK API 35 or newer, build-tools 35.0.0 or newer (36.0.0+
   for AGP 9), and platform-tools for device deployment.
-- NDK r30 or newer, CMake 4.0+, Ninja, Python 3.11+, and JDK 17 or 21
+- NDK r30 or newer, CMake 4.0+, Python 3.11+, and JDK 17 or 21
   (a JDK supported by the selected Gradle version). No global Gradle installation is required.
-- pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
-  build-time generators. Initialize the host compiler environment first.
+- Git and a native C/C++ toolchain for build-time generators. Initialize the
+  host compiler environment first (including its make utility on macOS/Linux).
+  Ninja, pkg-config/pkgconf and gperf on PATH are optional.
 
 Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) for a custom SDK location.
 Otherwise the CLI checks standard Android Studio SDK locations (including
@@ -370,10 +371,18 @@ Meson 1.10.1 Python wheel, verifies its SHA-256, preserves its license and
 extracts it under `build/android/dependencies/host-tools`. Later builds
 reuse that private cache. No system Meson or `pip install meson` is needed;
 the first download needs internet access to [PyPI](https://pypi.org/project/meson/1.10.1/).
-The Android target libraries are still built from source.
+The Android CLI also provisions missing host tools under the same cache.
+It downloads the official Ninja 1.13.1 executable for the host, builds
+pkgconf 2.5.1 and GNU gperf 3.3 from verified upstream source on macOS and Linux,
+or downloads the native Windows x64 host tools and their required runtime DLLs
+from the official MSYS2 package repository (no MSYS2 installation).
+Downloads have pinned SHA-256 hashes and license notices are retained.
+The CLI passes these exact tools to Meson and CMake and adjusts only the
+child processes' PATH. Existing PATH tools are reused. The Android target
+libraries are still built from source; host tools never enter the APK.
 It also builds SDL, libuv and Zstandard from source; host tools are not
 cross-compiled. The Meson recipe requires a development machine with native
-C/C++ build tools and gperf for code generators, even though its libraries use
+C/C++ build tools for code generators, even though its libraries use
 the NDK. Override with `LADYBYTE_ANDROID_DEPS_ROOT` only if you have already
 source-built all selected ABI prefixes, containing PIC static libraries and
 `<abi>/lib/pkgconfig/pangocairo.pc` (Pango 1.56+), pangoft2, harfbuzz,

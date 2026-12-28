@@ -116,5 +116,5 @@ foreach(module core resources animation css platform text graphics ui applicatio
 endforeach()
 install(FILES tools/ladybyte tools/localization.py tools/catalog.po
     DESTINATION "${android_source}/tools" COMPONENT LadybyteAndroidSource)
-install(FILES tools/android.py tools/android_deps.py DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
+install(FILES tools/android.py tools/android_deps.py tools/android_host_tools.py DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
 install(DIRECTORY tools/android_text DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
