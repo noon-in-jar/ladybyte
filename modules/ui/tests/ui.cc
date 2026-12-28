@@ -2191,3 +2191,56 @@ TEST_CASE("CSS pointer selectors designate noninteractive authored boxes without
   c.layout();
   CHECK_FALSE(root->state().cssActive);
 }
+
+TEST_CASE("Retained safe hyperlinks expose privacy-safe link and exact anchor pointer selectors") {
+  using core::RichText;using core::InlineTag;
+  auto link=[](std::string_view text,std::string href) {
+    return RichText::mark(InlineTag::A,RichText::text(text),{{"href",std::move(href)}});
+  };
+  auto rich=RichText::join("Plain ",RichText::mark(InlineTag::Span,link("wrapped lesson words","/lesson")),
+                          " next ",link("review","#review"));
+  ui::Context c;
+  c.setStyleSheet("a:any-link {color:#123456} a:link {color:#234567} a:visited {color:#ff0000} "
+                  "Panel:has(> P a:any-link) {border-radius:11px} "
+                  "P:has(span:hover) {border-radius:13px} P:has(a:active) {border-radius:17px}");
+  auto& root=c.createElement<ui::Panel>();
+  root.setStyleScope({ui::declarative::inlineStyleSource("a:hover {color:#345678} a:active {color:#456789}")});
+  auto& paragraph=root.createElement<ui::P>();
+  paragraph.setCss("padding:0px; border-width:0px; width:110px; font-size:16px;");
+  paragraph.setRichText(rich);c.resize({200,350});c.layout();
+  CHECK(root.style().radius==11);
+  auto bounds=paragraph.bounds();
+  auto layout=text::TextLayoutEngine{}.layout(rich,paragraph.style().font,bounds.width).aligned(bounds.width);
+  auto links=rich.links();REQUIRE(links.size()==2);
+  auto fragments=layout.selection(links[0].start,links[0].end);
+  REQUIRE(fragments.size()>=2);
+  auto point=[&](core::Rect<float> rect){return ui::Vec2{bounds.x+rect.x+rect.width/2,bounds.y+(bounds.height-layout.size.height)/2+rect.y+rect.height/2};};
+  auto ink=[&](core::InlineColor color) {
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    return std::ranges::any_of(list.commands(),[&](const auto& command) {
+      auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color;
+    });
+  };
+  CHECK(ink({0x23,0x45,0x67,255}));CHECK_FALSE(ink({255,0,0,255}));
+  using enum ui::Action;
+  auto p=point(fragments.back());
+  c.dispatchEvent(ui::Input{Move,p});
+  CHECK(paragraph.style().radius==13);
+  CHECK(ink({0x34,0x56,0x78,255}));CHECK(ink({0x23,0x45,0x67,255}));
+  c.dispatchEvent(ui::Input{Down,p});
+  CHECK(paragraph.style().radius==17);
+  CHECK(ink({0x45,0x67,0x89,255}));
+  c.dispatchEvent(ui::Input{Move,point(layout.selection(0,5).front())});
+  CHECK(paragraph.style().radius==17);
+  CHECK_FALSE(ink({0x34,0x56,0x78,255}));
+  c.dispatchEvent(ui::Input{Up,p});
+  CHECK(paragraph.style().radius!=17);
+  c.dispatchEvent(ui::Input{Down,p});
+  CHECK(paragraph.style().radius==17);
+  paragraph.setRichText(RichText::join("replacement ",link("new link","/new")));
+  CHECK(paragraph.style().radius!=17); // old anchor ordinal cannot target replacement
+  c.dispatchEvent(ui::Input{Cancel});
+  paragraph.setText("Plain");
+  CHECK(root.style().radius!=11);
+}

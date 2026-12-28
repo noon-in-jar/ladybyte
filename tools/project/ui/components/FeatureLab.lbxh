@@ -141,6 +141,14 @@ namespace @NAMESPACE@ {
     auto textPage() {
       using namespace probe;
       return <Section class="lab-card">
+        <Style>
+          A:any-link { color: #123456; }
+          A:link { color: #234567; }
+          A:visited { color: #ff0000; }
+          A:hover { color: #345678; }
+          A:active { color: #456789; }
+          P:has(A:hover) { border-radius: 13px; }
+        </Style>
         <Label>TextInput (two-way), submit, password and TextArea</Label>
         <Form id="lab-form" onSubmit={[this](const u::FormSubmitted&){submissions.set(submissions.get()+1);}}
           onReset={[this](const u::FormReset&){input.set("Hello");}}>
@@ -159,7 +167,7 @@ namespace @NAMESPACE@ {
         <Label bind:text={input}/>
         <P id="lab-rich-inline">Typed: <Strong>{input.get()}</Strong> / <Em>live formatting</Em>.<Br/><Code>H</Code><Sub>2</Sub>O, x<Sup>2</Sup>, <Mark>highlight</Mark>, <U>underline</U>, <Del>deleted</Del>.<Br/><Bdi dir="rtl">שלום</Bdi> / <Bdi dir="rtl">سلام</Bdi> / <Abbr title="International Phonetic Alphabet">IPA</Abbr></P>
         <P id="lab-ruby">Reading: <Ruby>漢<Rp>(</Rp><Rt>かん</Rt><Rp>)</Rp>字<Rt>じ</Rt></Ruby>, <Ruby>中文<Rt>zhōng wén</Rt></Ruby>, <Ruby>سلام<Rt>salaam</Rt></Ruby></P>
-        <P onLinkActivated={[this](const u::LinkActivated& e){lastLink.set(e.href);}}>
+        <P id="lab-link-demo" onLinkActivated={[this](const u::LinkActivated& e){lastLink.set(e.href);}}>
           Try <A href="/learn"><Strong>lesson</Strong></A> or <A href="#review">review</A>.
         </P>
         <Label>{"Activated link: " + lastLink.get()}</Label>

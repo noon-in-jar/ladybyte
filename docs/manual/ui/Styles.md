@@ -503,9 +503,47 @@ Apple evaluator has tested inclusive ancestry, reparenting, top-layer
 boundaries and teardown. Actual Xcode builds, iPad pointer hover, iPhone touch
 and AppKit native interaction still require device verification.
 
-Native hit-testing of individual retained inline text fragments (rather
-than the containing widget), native system picker interaction and additional
+Native hyperlink fragment designation is covered below. Arbitrary non-link
+inline fragments, native system picker interaction and additional
 document-specific interaction states remain separate work.
+
+### Hyperlink selectors and pointer fragments
+
+A validated rich-inline `A` is an application-owned navigation request. The
+[Selectors 4 link pseudo-classes](https://www.w3.org/TR/selectors-4/#the-any-link-pseudo)
+match its actual safe `href`. Ladybyte intentionally treats every authored
+link as unvisited: `:any-link` and `:link` match the same retained anchor,
+and `:visited` does not match it. This is the privacy-preserving behavior
+allowed by Selectors 4; no browsing history is queried, saved or inferred.
+Web uses the real browser anchor while projecting authored `:link` to
+`:any-link` and excluding authored anchors from `:visited`. Link
+activation still emits `LinkActivated`, never an implicit navigation.
+
+```css
+A:any-link { color: #123456; }
+A:link { color: #234567; }
+A:hover { color: #345678; }
+A:active { color: #456789; }
+P:has(A:hover) { border-radius: 13px; }
+```
+
+SDL designates individual anchors using the same shaped UTF-8 selection
+fragments as link activation, including wrapped lines and bidirectional
+text. UIKit/AppKit use the existing native CoreText link-button fragments
+rather than the enclosing bounding union. The shared retained selector
+tree marks the designated anchor and its containing inline elements,
+not neighboring anchors. Press remains latched to that exact anchor until
+release/cancellation; replacing the rich tree clears the old ordinal.
+Scope boundaries, relational selectors and actual browser hover/press
+are supported. The Apple native bridge source uses actual native view
+fragments; portable evaluator tests pass, actual Xcode/device testing
+remains pending.
+
+This substage covers hyperlinks and their containing inline nodes.
+Arbitrary non-link inline fragment designation, individual keyboard focus
+selectors on anchors and additional form-specific interaction states
+remain separate. No synthetic browser history or generic layout engine
+is introduced.
 
 ### Control state pseudo-classes
 

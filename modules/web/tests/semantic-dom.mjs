@@ -584,6 +584,10 @@ try {
   anchors();
   let links = rich.querySelectorAll("a[href]");
   expect(links.length===2 && links[0].querySelector("strong"),"actual nested HTML anchors");
+  adapter.apply(90,"scopeInline","a:any-link {color:#123456} a:link {color:#234567} a:visited {color:red} :scope:has(a:link) {border-radius:13px}",0);
+  adapter.apply(90,"finishScope","",0);
+  expect([...links].every(a=>getComputedStyle(a).color==="rgb(35, 69, 103)")&&
+    getComputedStyle(rich).borderTopLeftRadius==="13px","privacy-safe authored link selectors in scoped CSS");
   let click = new MouseEvent("click",{bubbles:true,cancelable:true});
   links[0].dispatchEvent(click);
   expect(click.defaultPrevented && JSON.stringify(activations)==="[[90,10,0]]","explicit host-mediated link activation");

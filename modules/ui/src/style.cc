@@ -649,7 +649,9 @@ namespace ladybyte::ui {
                 return static_cast<const Element*>(key)->selectorNode(siblings,structure,attributes,functional);
               },rule.hasFunctionalTests()?detail::RichProvider([](detail::SelectorKey key)->const core::RichText* {
                 const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
-              }):detail::RichProvider{}),boundary)
+              }):detail::RichProvider{},[this](detail::SelectorKey key)->detail::InlinePointerState {
+                return {key==cssHover_?cssHoverLink_:0,key==cssActive_?cssActiveLink_:0};
+              }),boundary)
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
           if(rank)matches.push_back({&rule,&sheet->lookup,*rank});
         }
@@ -798,6 +800,11 @@ namespace ladybyte::ui {
       return static_cast<const Element*>(key)->selectorNode();
     },[](detail::SelectorKey key)->const core::RichText*{
       const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
+    },[](detail::SelectorKey key)->detail::InlinePointerState {
+      const auto* element=static_cast<const Element*>(key);
+      if(auto* ctx=element->context_)
+        return {key==ctx->cssHover_?ctx->cssHoverLink_:0,key==ctx->cssActive_?ctx->cssActiveLink_:0};
+      return {};
     });
     auto collect = [sheets=rich.sheets,lookup=std::move(lookup),scope=rich.scope,
                     globalSheets=rich.globalSheets](const core::RichText::Node& node) {

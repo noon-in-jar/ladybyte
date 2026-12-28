@@ -1415,6 +1415,8 @@ function bridge(root, status, bundle) {
     "ComboBox","Select","TextInput","TextArea","ColorPicker","DatePicker","FileInput","Fieldset"];
   const checkedControls=["CheckBox","RadioButton","Switch"];
   function projectControlState(name) {
+    if(name==="link")return ':is(:where([data-lb-inline]):any-link, :where(:not([data-lb-inline])):link)';
+    if(name==="visited")return ':where(:not([data-lb-inline])):visited';
     if(["open","popover-open","modal"].includes(name)) {
       const types={"open":["Details","Dialog","ComboBox","Select"],"popover-open":["Popup"],"modal":["Dialog"]}[name];
       const guard=":where("+types.map(kind=>'[data-lb="'+kind+'" i]').join(", ")+")";
@@ -1467,7 +1469,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid","in-range","out-of-range","focus","focus-visible"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid","in-range","out-of-range","focus","focus-visible","link","visited"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1524,7 +1526,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|hover|active|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid|in-range|out-of-range)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|hover|active|any-link|link|visited|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid|in-range|out-of-range)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{

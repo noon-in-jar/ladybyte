@@ -207,6 +207,7 @@ namespace ladybyte::ui::portable_detail {
     LBMacPointerTracking* pointerTrackingTarget=nil;
     NSTrackingArea* pointerTrackingArea=nil;
     int primaryPointerOwner{},pointerHoverOwner{};
+    std::size_t primaryPointerLink{},pointerHoverLink{};
     bool pointerDirty=true,pointerStyleLayout=false;
     NSPoint lastPointerPosition{};
     bool lastPointerPresent=false;
@@ -400,7 +401,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void reset() {
-      primaryPointerOwner=pointerHoverOwner=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
+      primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
       if(overlayMonitor){[NSEvent removeMonitor:overlayMonitor];overlayMonitor=nil;}
       // Retire handles and callbacks together; parent records remain valid
       // through all detach operations during exceptional teardown.
@@ -992,6 +993,15 @@ namespace ladybyte::ui::portable_detail {
     // receive events. visibleRect incorporates NSClipView scroll clipping.
     NSView* pointerBox(NSView* v,NSPoint windowPoint) {
       if(!v||v.hidden||!NSPointInRect([v convertPoint:windowPoint fromView:nil],v.visibleRect))return nil;
+      if([v isKindOfClass:LBInlineLinkButton.class]) {
+        // An anchor can wrap into disjoint lines; its bounding union is
+        // not a hit region. Use the same CoreText fragments as activation.
+        const auto local=[v convertPoint:windowPoint fromView:nil];
+        bool hit=false;
+        for(NSValue* fragment in ((LBInlineLinkButton*)v).fragments)
+          if(NSPointInRect(local,fragment.rectValue)){hit=true;break;}
+        if(!hit)return nil;
+      }
       if([v isKindOfClass:LBMacFlippedView.class]) {
         auto found=views.find(((LBMacFlippedView*)v).ladybyteHandle);
         if(found!=views.end()&&found->second->container==v&&isOverlayType(found->second->type)&&
@@ -1002,8 +1012,11 @@ namespace ladybyte::ui::portable_detail {
       return v;
     }
 
-    int pointerOwnerAt(NSPoint point) {
+    int pointerOwnerAt(NSPoint point,std::size_t& link) {
+      link=0;
       for(auto* candidate=pointerBox(host,point);candidate;candidate=candidate.superview) {
+        if([candidate isKindOfClass:LBInlineLinkButton.class])
+          link=std::size_t(((LBInlineLinkButton*)candidate).tag)+1;
         if([candidate isKindOfClass:LBMacFlippedView.class]) {
           const int handle=((LBMacFlippedView*)candidate).ladybyteHandle;
           const auto found=views.find(handle);
@@ -1032,11 +1045,13 @@ namespace ladybyte::ui::portable_detail {
       lastPointerPresent=present;lastPointerPosition=position;
       if(pointerDirty) {
         pointerDirty=false;
-        pointerHoverOwner=present?pointerOwnerAt(position):0;
+        pointerHoverOwner=present?pointerOwnerAt(position,pointerHoverLink):0;
       }
       auto found=views.find(pointerHoverOwner);
       if(!present||found==views.end()||!pointerPresented(*found->second))pointerHoverOwner=0;
-      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner)) {
+      if(!pointerHoverOwner)pointerHoverLink=0;
+      if(!primaryPointerOwner)primaryPointerLink=0;
+      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner,pointerHoverLink,primaryPointerLink)) {
         pointerStyleLayout=true;
         try {refreshStyles();}
         catch(...) {pointerStyleLayout=false;throw;}
@@ -1081,7 +1096,7 @@ namespace ladybyte::ui::portable_detail {
       pointerTrackingArea=nil;pointerTrackingTarget=nil;
       if(focusObserver){CFRunLoopObserverInvalidate(focusObserver);CFRelease(focusObserver);focusObserver=nullptr;}
       keyboardFocusOrigin=true;
-      primaryPointerOwner=pointerHoverOwner=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
+      primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
     }
     void startFocusObservation() {
       stopFocusObservation();
@@ -1101,7 +1116,7 @@ namespace ladybyte::ui::portable_detail {
               case NSEventTypeLeftMouseDown:
                 keyboardFocusOrigin=false;pointerDirty=true;
                 if(styles&&styles->requiresPointerRefresh()) {
-                  try {primaryPointerOwner=pointerOwnerAt(event.locationInWindow);}
+                  try {primaryPointerOwner=pointerOwnerAt(event.locationInWindow,primaryPointerLink);}
                   catch(...) {primaryPointerOwner=0;}
                 }
                 break;
@@ -1729,6 +1744,10 @@ namespace ladybyte::ui::portable_detail {
       if (op == "richCommit") {
         v.text = v.rich->plain();
         const bool richChanged=styles->richText(id,&*v.rich);
+        if(richChanged) {
+          if(primaryPointerOwner==id)primaryPointerLink=0;
+          if(pointerHoverOwner==id){pointerHoverLink=0;pointerDirty=true;}
+        }
         const bool textChanged=styles->authoredText(id,!v.rich->nodes().empty());
         if(richChanged&&styles->requiresDirectionRefresh())refreshStyles();
         else if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
@@ -1739,6 +1758,10 @@ namespace ladybyte::ui::portable_detail {
       }
     } else if (op == "text") {
       const bool richChanged=styles->richText(id,nullptr);
+      if(richChanged) {
+        if(primaryPointerOwner==id)primaryPointerLink=0;
+        if(pointerHoverOwner==id){pointerHoverLink=0;pointerDirty=true;}
+      }
       v.rich.reset();
       v.text = data;
       const bool textChanged=styles->authoredText(id,!data.empty());

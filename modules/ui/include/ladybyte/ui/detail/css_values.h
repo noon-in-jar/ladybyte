@@ -182,7 +182,8 @@ namespace ladybyte::ui {
         bool matchesAttributes(const SelectorAttributes&) const;
         bool matchesStructure(const StructuralPosition&) const;
         Specificity rank{};
-        bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes) const;
+        bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes,
+          const SelectorAttributes& attributes = {}, State state = {}) const;
         bool matches(Type, std::string_view id, const std::vector<std::string>& classes,
           bool root, State state={}, bool scope=false) const;
     };

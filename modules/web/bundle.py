@@ -206,7 +206,7 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
                 end = j+1
                 while end < len(parts) and parts[end][0] == "comment":
                     end += 1
-                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "focus", "focus-visible") and (end == len(parts) or parts[end][0] != "("):
+                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "focus", "focus-visible", "link", "visited") and (end == len(parts) or parts[end][0] != "("):
                     result.append(project_control_state(pseudo))
                     previous = ")"
                     i = j+1
@@ -236,6 +236,12 @@ CHECKED_CONTROLS = ("CheckBox", "RadioButton", "Switch")
 
 
 def project_control_state(name):
+    # Authored A elements dispatch application navigation requests instead
+    # of using the browser's history. Never expose browser visited state.
+    if name == "link":
+        return ':is(:where([data-lb-inline]):any-link, :where(:not([data-lb-inline])):link)'
+    if name == "visited":
+        return ':where(:not([data-lb-inline])):visited'
     if name in ("open", "popover-open", "modal"):
         types = {"open": ("Details", "Dialog", "ComboBox", "Select"),
                  "popover-open": ("Popup",), "modal": ("Dialog",)}[name]

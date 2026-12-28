@@ -73,13 +73,18 @@ namespace ladybyte::ui::detail {
   // The actual retained phrasing tree, excluding plain text nodes from
   // sibling combinators. Borrowed identities are valid during one lookup.
   using RichProvider = std::function<const core::RichText*(SelectorKey)>;
-  inline SelectorLookup retainedSelectorLookup(SelectorLookup widgetLookup, RichProvider richProvider={}) {
+  struct InlinePointerState { std::size_t hovered{},active{}; }; // one-based A ordinal, zero for none
+  using RichPointerProvider=std::function<InlinePointerState(SelectorKey)>;
+  inline SelectorLookup retainedSelectorLookup(SelectorLookup widgetLookup, RichProvider richProvider={},
+      RichPointerProvider pointerProvider={}) {
     if(!richProvider)return widgetLookup;
     return [nodes=std::map<SelectorKey,SelectorNode,std::less<SelectorKey>>{},
-            widgetLookup=std::move(widgetLookup),richProvider=std::move(richProvider)](SelectorKey key) mutable {
+            widgetLookup=std::move(widgetLookup),richProvider=std::move(richProvider),pointerProvider=std::move(pointerProvider)](SelectorKey key) mutable {
       if(auto found=nodes.find(key);found!=nodes.end())return found->second;
       auto value=widgetLookup(key);
       if(richProvider)if(const auto* rich=richProvider(key)) {
+        const auto pointer=pointerProvider?pointerProvider(key):InlinePointerState{};
+        std::size_t ordinal=0;
         auto visit=[&](auto&& self,const auto& items,SelectorKey parent,
                        std::vector<SelectorKey>& children)->void {
           SelectorKey previous=nullptr;
@@ -96,7 +101,19 @@ namespace ladybyte::ui::detail {
             SelectorNode inlineNode{.inlineTag=item.tag,.id=item.attribute("id"),
               .classes=richClasses(item),.parent=parent,.previousSibling=previous,
               .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes, .autoDirection=item.tag==core::InlineTag::Bdi?firstStrongRichDirection(item.children):std::nullopt};
+            if(item.tag==core::InlineTag::A) {
+              ++ordinal;
+              inlineNode.state.cssHovered=ordinal==pointer.hovered;
+              inlineNode.state.cssActive=ordinal==pointer.active;
+            }
             self(self,item.children,&item,inlineNode.children);
+            // The designated hyperlink also designates its containing inline
+            // elements, not unrelated descendants or neighboring anchors.
+            for(auto child:inlineNode.children) {
+              const auto& state=nodes.at(child).state;
+              inlineNode.state.cssHovered|=state.cssHovered;
+              inlineNode.state.cssActive|=state.cssActive;
+            }
             nodes.emplace(&item,std::move(inlineNode));
             children.push_back(&item);
             previous=&item;
@@ -109,11 +126,11 @@ namespace ladybyte::ui::detail {
     };
   }
   inline SelectorLookup richSelectorLookup(const core::RichText& rich,
-      SelectorKey host,SelectorLookup widgetLookup,RichProvider provider={}) {
+      SelectorKey host,SelectorLookup widgetLookup,RichProvider provider={},RichPointerProvider pointerProvider={}) {
     auto lookup=retainedSelectorLookup(std::move(widgetLookup),
       [host,&rich,provider=std::move(provider)](SelectorKey key)->const core::RichText*{
         return key==host?&rich:provider?provider(key):nullptr;
-      });
+      }, std::move(pointerProvider));
     // The rich resolver's first requested key is an inline node.
     lookup(host);
     return lookup;

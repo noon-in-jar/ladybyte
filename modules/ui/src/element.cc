@@ -796,6 +796,7 @@ namespace ladybyte::ui {
 
   void Element::setText(std::string s) {
     const bool oldLinks = hasInlineLinks();
+    if(oldLinks&&context_)context_->clearInlinePointer(this);
     richText_.reset();
     pressedLink_.reset();
     linkKeyDown_ = false;
@@ -817,6 +818,7 @@ namespace ladybyte::ui {
     pressedLink_.reset(); linkKeyDown_ = false;
     if (focusedLink_ >= oldLinks.size() || focusedLink_ >= links.size()
       || oldLinks[focusedLink_].href != links[focusedLink_].href) focusedLink_ = 0;
+    if(context_)context_->clearInlinePointer(this);
     text_ = std::move(plain);
     richText_ = std::move(value);
     invalidateLayout();

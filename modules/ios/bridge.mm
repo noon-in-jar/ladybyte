@@ -150,6 +150,7 @@ namespace ladybyte::ui::portable_detail {
     UIHoverGestureRecognizer* hoverGesture=nil;
     __weak UITouch* primaryTouch=nil;
     int primaryPointerOwner{},pointerHoverOwner{};
+    std::size_t primaryPointerLink{},pointerHoverLink{};
     CGPoint hoverPoint{};
     bool hoverPresent=false,pointerDirty=true,pointerStyleLayout=false,pointerStyleOverlay=false;
     void queueOverlayLayout();
@@ -232,7 +233,7 @@ namespace ladybyte::ui::portable_detail {
 
     void reset() {
       rememberedResponder=nil;rescanResponder=true;
-      primaryTouch=nil;primaryPointerOwner=pointerHoverOwner=0;
+      primaryTouch=nil;primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=0;
       hoverPresent=false;pointerDirty=true;pointerStyleLayout=false;pointerStyleOverlay=false;
       for (auto& [id, v] : views) {
         [v->editor disconnect];
@@ -658,6 +659,13 @@ namespace ladybyte::ui::portable_detail {
     // input. The UIWindow's hit test guards system-owned presentations.
     UIView* pointerBox(UIView* v,CGPoint windowPoint) {
       if(!v||v.hidden||v.alpha<=0.01||!CGRectContainsPoint(v.bounds,[v convertPoint:windowPoint fromView:nil]))return nil;
+      if([v isKindOfClass:LBInlineLinkButton.class]) {
+        const auto local=[v convertPoint:windowPoint fromView:nil];
+        bool hit=false;
+        for(NSValue* fragment in ((LBInlineLinkButton*)v).fragments)
+          if(CGRectContainsPoint(fragment.CGRectValue,local)){hit=true;break;}
+        if(!hit)return nil;
+      }
       auto found=views.find(static_cast<int>(v.tag));
       if(found!=views.end()&&found->second->container==v&&isOverlayType(found->second->type)&&
          !found->second->overlay.interactive)return nil;
@@ -666,13 +674,16 @@ namespace ladybyte::ui::portable_detail {
       return v;
     }
 
-    int pointerOwnerAt(CGPoint windowPoint,UIEvent* event=nil) {
+    int pointerOwnerAt(CGPoint windowPoint,std::size_t& link,UIEvent* event=nil) {
+      link=0;
       UIView* root=host;
       UIWindow* window=root.window;
       if(!window)return 0;
       UIView* hit=[window hitTest:windowPoint withEvent:event];
       if(!hit||(hit!=root&&![hit isDescendantOfView:root]))return 0;
       for(auto* candidate=pointerBox(root,windowPoint);candidate;candidate=candidate.superview) {
+        if([candidate isKindOfClass:LBInlineLinkButton.class])
+          link=std::size_t(candidate.tag)+1;
         const auto found=views.find(static_cast<int>(candidate.tag));
         if(found!=views.end()&&found->second->container==candidate)
           return pointerPresented(*found->second)?found->first:0;
@@ -699,7 +710,7 @@ namespace ladybyte::ui::portable_detail {
         if((touch.type==UITouchTypeIndirectPointer||event.buttonMask!=0)&&
           !(event.buttonMask&UIEventButtonMaskPrimary))continue;
         if(touch.type!=UITouchTypeIndirectPointer) {hoverPresent=false;pointerDirty=true;}
-        const int owner=pointerOwnerAt([touch locationInView:root.window],event);
+        const int owner=pointerOwnerAt([touch locationInView:root.window],primaryPointerLink,event);
         if(owner) {primaryTouch=touch;primaryPointerOwner=owner;break;}
       }
     }
@@ -720,11 +731,13 @@ namespace ladybyte::ui::portable_detail {
       }
       if(pointerDirty) {
         pointerDirty=false;
-        pointerHoverOwner=hoverPresent?pointerOwnerAt(hoverPoint):0;
+        pointerHoverOwner=hoverPresent?pointerOwnerAt(hoverPoint,pointerHoverLink):0;
       }
       auto found=views.find(pointerHoverOwner);
       if(!hoverPresent||found==views.end()||!pointerPresented(*found->second))pointerHoverOwner=0;
-      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner)) {
+      if(!pointerHoverOwner)pointerHoverLink=0;
+      if(!primaryPointerOwner)primaryPointerLink=0;
+      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner,pointerHoverLink,primaryPointerLink)) {
         pointerStyleLayout=true;
         try {refreshStyles();[root layoutIfNeeded];}
         catch(...) {pointerStyleLayout=false;throw;}
@@ -765,7 +778,7 @@ namespace ladybyte::ui::portable_detail {
       for(id token in focusNotifications)[NSNotificationCenter.defaultCenter removeObserver:token];
       focusNotifications=nil;rememberedResponder=nil;rescanResponder=true;
       if(hoverGesture)[host removeGestureRecognizer:hoverGesture];
-      hoverGesture=nil;hoverTarget=nil;primaryTouch=nil;primaryPointerOwner=pointerHoverOwner=0;
+      hoverGesture=nil;hoverTarget=nil;primaryTouch=nil;primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=0;
       hoverPresent=false;pointerDirty=true;pointerStyleLayout=false;pointerStyleOverlay=false;
     }
 
@@ -1387,6 +1400,10 @@ namespace ladybyte::ui::portable_detail {
       if (op == "richCommit") {
         v.text = v.rich->plain();
         const bool richChanged=styles->richText(id,&*v.rich);
+        if(richChanged) {
+          if(primaryPointerOwner==id)primaryPointerLink=0;
+          if(pointerHoverOwner==id){pointerHoverLink=0;pointerDirty=true;}
+        }
         const bool textChanged=styles->authoredText(id,!v.rich->nodes().empty());
         if(richChanged&&styles->requiresDirectionRefresh())refreshStyles();
         else if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
@@ -1398,6 +1415,10 @@ namespace ladybyte::ui::portable_detail {
     }
     else if (op == "text") {
       const bool richChanged=styles->richText(id,nullptr);
+      if(richChanged) {
+        if(primaryPointerOwner==id)primaryPointerLink=0;
+        if(pointerHoverOwner==id){pointerHoverLink=0;pointerDirty=true;}
+      }
       v.rich.reset();
       if ((v.type == Type::Label || isTextBlock(v.type))) { v.text = data; applyLabelDirection(v); }
       else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }

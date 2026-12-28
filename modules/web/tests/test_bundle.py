@@ -184,6 +184,14 @@ include = ["hidden/**"]
             self.assertIn(':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))', css)
             self.assertIn(':has(', css)
 
+    def test_hyperlink_selectors(self):
+        result = self.build('a:any-link {color:green} a:link {color:blue} '
+                            'a:visited {color:red} P:has(a:is(:link,:hover)) {padding:8px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn(':where([data-lb-inline]):any-link', css)
+            self.assertIn(':where(:not([data-lb-inline])):visited', css)
+            self.assertIn(':has(', css)
+
     def test_pointer_selectors(self):
         result = self.build('Label:hover + Button, Panel:has(> Label:active), '
                             'Panel:hover {padding:8px}')

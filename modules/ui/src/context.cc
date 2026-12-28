@@ -99,6 +99,7 @@ namespace ladybyte::ui {
       focus_.forget(*root_);
     }
     hover_ = capture_ = cssHover_ = cssActive_ = nullptr;
+    cssHoverLink_=cssActiveLink_=0;
     root_ = std::move(root);
     if (root_) {
       root_->attach(this);
@@ -180,7 +181,11 @@ namespace ladybyte::ui {
       // Latch the result for this layout transaction; a :hover rule that moves
       // its own box must not produce an unbounded hover/layout feedback loop.
       if(pass==0) {
-        if(pointerInside_)setCssPointer(cssHover_,cssPointerHit(pointerPosition_));
+        if(pointerInside_) {
+          auto* target=cssPointerHit(pointerPosition_);
+          auto link=target?target->inlineLinkAt(pointerPosition_):std::nullopt;
+          setCssPointer(cssHover_,target,link?*link+1:0);
+        }
         if(cssActive_) {
           bool allowed=cssActive_->effectivelyVisible();
           Portal* blocking=nullptr;
@@ -284,10 +289,18 @@ namespace ladybyte::ui {
     return false;
   }
 
-  void Context::setCssPointer(Element*& slot,Element* target) {
-    if(slot==target)return;
+  void Context::setCssPointer(Element*& slot,Element* target,std::size_t link) {
+    auto& ordinal=&slot==&cssHover_?cssHoverLink_:cssActiveLink_;
+    if(!target)link=0;
+    if(slot==target&&ordinal==link)return;
+    ordinal=link;
     const auto* previous=std::exchange(slot,target);
     if(pointerAffectsStyle(previous,target))layoutDirty_=paintDirty_=true;
+  }
+
+  void Context::clearInlinePointer(Element* owner) {
+    if(cssHover_==owner)setCssPointer(cssHover_,owner);
+    if(cssActive_==owner)setCssPointer(cssActive_,owner);
   }
 
   bool Context::shortcut(Element* node, const Input& e) {
@@ -408,8 +421,9 @@ namespace ladybyte::ui {
       pointerPosition_=e.position;
       pointerInside_=!e.touchPointer&&Rect{0,0,size_.width,size_.height}.contains(e.position);
       auto* cssHit=cssPointerHit(e.position);
-      setCssPointer(cssHover_,pointerInside_?cssHit:nullptr);
-      if(e.action==Action::Down)setCssPointer(cssActive_,cssHit);
+      auto link=cssHit?cssHit->inlineLinkAt(e.position):std::nullopt;
+      setCssPointer(cssHover_,pointerInside_?cssHit:nullptr,link?*link+1:0);
+      if(e.action==Action::Down)setCssPointer(cssActive_,cssHit,link?*link+1:0);
       else if(e.action==Action::Up)setCssPointer(cssActive_,nullptr);
       Element* hit = nullptr;
       for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {

@@ -1181,7 +1181,8 @@ namespace ladybyte::ui {
                  &&pseudo!="required"&&pseudo!="optional"&&pseudo!="read-only"&&pseudo!="read-write"
                  &&pseudo!="placeholder-shown"&&pseudo!="open"&&pseudo!="popover-open"&&pseudo!="modal"
                  &&pseudo!="valid"&&pseudo!="invalid"&&pseudo!="user-valid"&&pseudo!="user-invalid"
-                 &&pseudo!="in-range"&&pseudo!="out-of-range"&&pseudo!="hover"&&pseudo!="active")reject();
+                 &&pseudo!="in-range"&&pseudo!="out-of-range"&&pseudo!="hover"&&pseudo!="active"
+                 &&pseudo!="any-link"&&pseudo!="link"&&pseudo!="visited")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1245,9 +1246,20 @@ namespace ladybyte::ui {
     CssSelector parseSelector(std::string_view selector) { return parseSelectorImpl(selector,0,false); }
 
     bool CompoundSelector::matchesInline(core::InlineTag tag,std::string_view id,
-      const std::vector<std::string>& classes) const {
-      return std::ranges::all_of(pseudos,[](const auto& pseudo){return pseudo=="read-only";}) && (typeName.empty() || (inlineType && typeName==core::inlineTagName(tag)))
-        && namesMatch(*this,id,classes);
+      const std::vector<std::string>& classes,const SelectorAttributes& attributes,State state) const {
+      if(!(typeName.empty()||(inlineType&&typeName==core::inlineTagName(tag)))||!namesMatch(*this,id,classes))return false;
+      for(const auto& pseudo:pseudos) {
+        if(pseudo=="read-only")continue;
+        if(pseudo=="hover"&&state.cssHovered)continue;
+        if(pseudo=="active"&&state.cssActive)continue;
+        // Ladybyte's A requests navigation through an application callback.
+        // Match only the actual safe href; do not observe or persist history.
+        // Selectors 4 permits treating every hyperlink as unvisited.
+        if((pseudo=="any-link"||pseudo=="link")&&tag==core::InlineTag::A&&
+          std::ranges::any_of(attributes,[](const auto& entry){return entry.first=="href"&&core::safeInlineHref(entry.second);}))continue;
+        return false;
+      }
+      return true;
     }
 
     namespace {
@@ -1285,6 +1297,7 @@ namespace ladybyte::ui {
         if(pseudo=="focus-within"&&!state.focusWithin)return false;
         if(pseudo=="hover"&&!state.cssHovered)return false;
         if(pseudo=="active"&&!state.cssActive)return false;
+        if(pseudo=="any-link"||pseudo=="link"||pseudo=="visited")return false;
         if(pseudo=="enabled"&&(!hasEnabledState(kind)||state.disabled))return false;
         if(pseudo=="disabled"&&(!hasEnabledState(kind)||!state.disabled))return false;
         if(pseudo=="checked"&&(!hasCheckedState(kind)||!state.checked))return false;
@@ -1437,7 +1450,7 @@ namespace ladybyte::ui {
         spend();
         const auto& value=node(key);
         if(!selector.matchesStructure(value.structure)||!selector.matchesAttributes(value.attributes))return false;
-        if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes):
+        if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes,value.attributes,value.state):
           selector.matches(value.type,value.id,value.classes,value.root,value.state,scope_?key==scope_:value.root)))return false;
         if(!selector.languages.empty()) {
           const auto tag=language(key);

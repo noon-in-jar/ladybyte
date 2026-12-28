@@ -1739,6 +1739,50 @@ namespace {
     CHECK(touched(id)&&touched(aid));
   }
 
+  void cssHyperlinkSelectors() {
+    using namespace ladybyte::ui;
+    using ladybyte::core::RichText;using ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "a:any-link {color:#123456;} a:link {color:#234567;} a:visited {color:red;}"
+             "Panel:has(> P a:any-link) {border-radius:11px;} P:has(span:hover) {border-radius:13px;}"
+             "P:has(a:active) {border-radius:17px;} a:hover {color:#345678;} a:active {color:#456789;}";
+    },{},{ "app://links.css" });
+    style.add(1,Type::Panel);style.add(2,Type::P);style.place(2,1);
+    auto link=[](const char* text,const char* href) {
+      return RichText::mark(InlineTag::A,RichText::text(text),{{"href",href}});
+    };
+    auto rich=RichText::join("plain ",RichText::mark(InlineTag::Span,link("one","/one"))," ",link("two","#two"));
+    style.richText(2,&rich);
+    CHECK(style.resolve(1).frame.corners[0]==11);
+    auto color=[&](std::size_t linkIndex) {
+      auto runs=rich.runs(true,style.richResolver(2,{14.f,false,false},rich));
+      auto found=std::ranges::find_if(runs,[&](const auto& run){return run.style.link==linkIndex;});
+      CHECK(found!=runs.end());
+      return found->style.foreground;
+    };
+    using ladybyte::core::InlineColor;
+    CHECK(color(1)==(InlineColor{0x23,0x45,0x67,255}));CHECK(color(2)==color(1));
+    CHECK(style.pointerState(2,0,1));
+    CHECK(style.resolve(2).frame.corners[0]==13);
+    CHECK(color(1)==(InlineColor{0x34,0x56,0x78,255}));CHECK(color(2)==(InlineColor{0x23,0x45,0x67,255}));
+    CHECK(style.pointerState(2,2,2,1));
+    CHECK(style.resolve(2).frame.corners[0]==17);
+    CHECK(color(1)==(InlineColor{0x45,0x67,0x89,255}));CHECK(color(2)==(InlineColor{0x34,0x56,0x78,255}));
+    auto replacement=link("new","/new");
+    style.richText(2,&replacement);rich=replacement;
+    CHECK(style.resolve(2).frame.corners[0]!=17);
+    CHECK(color(1)==(InlineColor{0x23,0x45,0x67,255}));
+    style.richText(2,nullptr);CHECK(style.resolve(1).frame.corners[0]!=11);
+    detail::SelectorNode malformed{.inlineTag=InlineTag::A};
+    auto lookup=[](detail::SelectorKey key){return *static_cast<const detail::SelectorNode*>(key);};
+    CHECK(!detail::parseSelector(":any-link").matchingTreeRank(&malformed,lookup));
+    malformed.attributes={{"href","javascript:unsafe"}};
+    CHECK(!detail::parseSelector(":any-link").matchingTreeRank(&malformed,lookup));
+    malformed.attributes={{"href","#safe"}};
+    CHECK(detail::parseSelector(":link").matchingTreeRank(&malformed,lookup)==detail::Specificity({0,1,0}));
+    CHECK(!detail::parseSelector(":visited").matchingTreeRank(&malformed,lookup));
+  }
+
   void cssNativePointerSelectors() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2802,6 +2846,7 @@ int main() try {
   cssRangeSelectors();
   cssNativeFocusSelectors();
   cssNativePointerSelectors();
+  cssHyperlinkSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();
