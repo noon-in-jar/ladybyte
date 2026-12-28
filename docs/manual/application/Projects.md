@@ -295,8 +295,8 @@ Install:
 
 - Android SDK API 35 or newer, build-tools 35.0.0 or newer (36.0.0+
   for AGP 9), and platform-tools for device deployment.
-- NDK r30 or newer, CMake 4.0+, Python 3.11+, and JDK 17 or 21
-  (a JDK supported by the selected Gradle version). No global Gradle installation is required.
+- NDK r30 or newer, CMake 4.0+, Python 3.11+, and JDK 17–27
+  (the CLI selects a Gradle version compatible with the detected JDK). No global Gradle installation is required.
 - Git and a native C/C++ toolchain for build-time generators. Initialize the
   host compiler environment first (including its make utility on macOS/Linux).
   Ninja, pkg-config/pkgconf and gperf on PATH are optional.
@@ -361,7 +361,7 @@ The installed Ladybyte SDK includes the official Gradle Wrapper bootstrap,
 `gradlew`, `gradlew.bat`, and its license. The CLI uses the wrapper in the
 staged packaging project, independent of any globally installed Gradle.
 It selects the compatible, pinned Gradle distribution and Android Gradle
-Plugin for the detected API:
+Plugin for the detected API. Baseline versions for JDK 17–22:
 
 | Compile SDK | Gradle Wrapper | Android Gradle Plugin |
 | --- | --- | --- |
@@ -371,6 +371,15 @@ Plugin for the detected API:
 | 37.0 | 9.3.1 | 9.1.1 |
 | 37.1 | 9.5.0 | 9.3.1 |
 | 37.2 | 9.6.0 | 9.4.0 |
+
+The CLI detects the Java runtime selected by `JAVA_HOME` or PATH and raises
+the pinned Gradle version when necessary (Java 23: at least 8.13;
+Java 24: 8.14.9 or later; Java 25: 9.3.1 or later; Java 26: 9.5.0 or later;
+Java 27: 9.9.4). Java 25–27 with an older compile SDK selects AGP 9.1.1
+and requires build-tools 36.0.0 or newer rather than running AGP 8 on
+Gradle 9. The minimum app API and target API stay unchanged.
+See the [Gradle Java compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html).
+Java 28+ is rejected until a supported Gradle release is selected.
 
 The wrapper verifies the downloaded distribution's published SHA-256 checksum
 and caches it in Gradle User Home. The first build needs an internet

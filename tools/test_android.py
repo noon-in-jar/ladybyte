@@ -278,13 +278,52 @@ class Android(unittest.TestCase):
                 self.assertRegex(android.GRADLE_CHECKSUMS[version], r"^[a-f0-9]{64}$")
                 self.assertIn(f"gradle-{version}-bin.zip", android.wrapper_properties(version))
 
+    def test_gradle_selection_for_actual_java_runtime(self):
+        for api in ((35, 0), (36, 0), (36, 1), (37, 0), (37, 1), (37, 2)):
+            with self.subTest(api=api):
+                agp, version, minimum = android.gradle_plugin(api, 27)
+                self.assertEqual(version, "9.9.4")
+                self.assertTrue(agp.startswith("9."))
+                self.assertEqual(minimum, (36, 0, 0))
+                self.assertIn("distributionSha256Sum=" + android.GRADLE_CHECKSUMS[version],
+                              android.wrapper_properties(version))
+        self.assertEqual(android.gradle_plugin((37, 0), 27), ("9.1.1", "9.9.4", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((37, 0), 26), ("9.1.1", "9.5.0", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((35, 0), 25), ("9.1.1", "9.3.1", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((35, 0), 24), ("8.7.3", "8.14.9", (35, 0, 0)))
+        self.assertEqual(android.gradle_plugin((35, 0), 23), ("8.7.3", "8.13", (35, 0, 0)))
+        self.assertEqual(android.gradle_plugin((35, 0), 21), android.gradle_plugin((35, 0)))
+        for major in (8, 16, 28):
+            with self.assertRaisesRegex(ValueError, f"Java {major}"):
+                android.gradle_plugin((37, 0), major)
+
+    def test_java_version_detection(self):
+        with tempfile.TemporaryDirectory() as work:
+            home = Path(work)
+            (home / "bin").mkdir()
+            java = home / "bin/java"
+            java.touch()
+            (home / "release").write_text('JAVA_VERSION="27.0.1"\n')
+            self.assertEqual(android.java_runtime_major(java), 27)
+            (home / "release").unlink()
+            # A macOS launcher may not have a JDK release file next to it.
+            with patch.object(android.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, "", "Property settings:\n    java.specification.version = 27\n")) as run:
+                self.assertEqual(android.java_runtime_major(java), 27)
+                self.assertEqual(run.call_args.args[0], [java, "-XshowSettings:properties", "-version"])
+            with patch.object(android.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "", "")):
+                with self.assertRaisesRegex(ValueError, "Unable to determine Java version"):
+                    android.java_runtime_major(java)
+
     def test_cli_rejects_wrong_platform_and_missing_sdk(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
-            def run(*args, fail=False, env=None):
+            def run(*args, fail=False, env=None, stdout_contains=None):
                 result = subprocess.run([sys.executable, CLI, *args], cwd=root,
                                         capture_output=True, text=True, env=env)
                 self.assertEqual(result.returncode != 0, fail, result.stderr)
+                if stdout_contains:
+                    self.assertIn(stdout_contains, result.stdout)
                 return result.stderr
             run("init", "--name", "AndroidProbe")
             run("add", "--platforms", "android,web")
@@ -319,10 +358,12 @@ class Android(unittest.TestCase):
             (java_home / "bin").mkdir(parents=True)
             for name in ("java", "javac"):
                 (java_home / "bin" / (name + suffix)).touch()
+            (java_home / "release").write_text('JAVA_VERSION="27.0.1"\n')
             env.update(JAVA_HOME=str(java_home), PATH=str(java_home / "bin"),
                        ANDROID_NDK_HOME=str(ndk), LBX_HOST_COMPILER=str(root / "absent-lbxc"))
             self.assertIn("LBX_HOST_COMPILER", run("build", "--manifest", "ladybyte.toml",
-                                                "--platform", "android", "--config", "Debug", fail=True, env=env))
+                                                "--platform", "android", "--config", "Debug", fail=True, env=env,
+                                                stdout_contains="AGP 9.1.1, Gradle Wrapper 9.9.4, Java 27"))
             run("clean", "--platform", "android")
 
 if __name__ == "__main__":

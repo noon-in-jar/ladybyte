@@ -32,9 +32,11 @@ GRADLE_CHECKSUMS = {
     "8.9": "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab",
     "8.11.1": "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6",
     "8.13": "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78",
+    "8.14.9": "a74b0d619ee5e00f660528209c00d653b176ff2bdd98f449573c5817c74cb8ff",
     "9.3.1": "b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06",
     "9.5.0": "553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746",
     "9.6.0": "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01",
+    "9.9.4": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
 }
 
 
@@ -184,7 +186,7 @@ def toolchain():
     return sdk, ndk.resolve(), api
 
 
-def gradle_plugin(api):
+def sdk_gradle_plugin(api):
     """Select a pinned Gradle distribution compatible with the detected SDK.
     https://developer.android.com/build/releases/about-agp
     A global Gradle installation is never consulted.
@@ -201,6 +203,33 @@ def gradle_plugin(api):
     if major >= 36:
         return "8.9.1", "8.11.1", (35, 0, 0)
     return "8.7.3", "8.9", (35, 0, 0)
+
+
+def gradle_plugin(api, java_major=17):
+    """Choose for both the compile SDK and the actual Gradle runtime JDK.
+
+    https://docs.gradle.org/current/userguide/compatibility.html
+    Keep the SDK's AGP unless moving from Gradle 8 to 9 requires AGP 9.
+    """
+    if not 17 <= java_major <= 27:
+        raise ValueError(f"Java {java_major} is not supported by the Android Gradle toolchain; "
+                         "use JDK 17–27")
+    agp, gradle, minimum = sdk_gradle_plugin(api)
+    if java_major >= 25 and gradle.startswith("8."):
+        agp, gradle, minimum = "9.1.1", "9.3.1", (36, 0, 0)
+    # Pinned releases meeting the documented minimum JVM versions. In
+    # particular, Java 27 requires Gradle 9.8 or later.
+    required = ("9.9.4" if java_major >= 27 else
+                "9.5.0" if java_major >= 26 else
+                "9.3.1" if java_major >= 25 else
+                "8.14.9" if java_major >= 24 else
+                "8.13" if java_major >= 23 else
+                "8.9")
+    def version_tuple(value):
+        return tuple(map(int, value.split(".")))
+    if version_tuple(gradle) < version_tuple(required):
+        gradle = required
+    return agp, gradle, minimum
 
 
 def wrapper_properties(version):
@@ -226,6 +255,27 @@ def java_executable():
     if not java or not javac or not Path(java).is_file() or not Path(javac).is_file():
         raise ValueError("Install JDK 17+ and set JAVA_HOME or put java and javac on PATH")
     return Path(java).absolute()
+
+
+def java_runtime_major(java):
+    # JDKs publish their version in the release file. Resolve symlinks so
+    # PATH installations work; on macOS /usr/bin/java is a launcher, so
+    # fall back to asking the selected JVM itself.
+    release = Path(java).resolve().parent.parent / "release"
+    if release.is_file():
+        match = re.search(r'^JAVA_VERSION="(?:1\.)?(\d+)(?:[.\-+][^"]*)?"$', release.read_text(), re.M)
+        if match:
+            return int(match.group(1))
+    try:
+        result = subprocess.run([java, "-XshowSettings:properties", "-version"],
+                                check=True, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError(f"Unable to determine Java version from {java}: {error}") from error
+    match = re.search(r"^\s*java\.specification\.version\s*=\s*(?:1\.)?(\d+)\s*$",
+                      result.stdout + "\n" + result.stderr, re.M)
+    if not match:
+        raise ValueError(f"Unable to determine Java version from {java}")
+    return int(match.group(1))
 
 
 def wrapper_command(java, stage, *args):
@@ -262,8 +312,8 @@ def installed_build_tools(sdk, minimum):
     return selected[1]
 
 
-def packaging_tools(sdk, api):
-    agp, gradle, minimum = gradle_plugin(api)
+def packaging_tools(sdk, api, java_major=17):
+    agp, gradle, minimum = gradle_plugin(api, java_major)
     return agp, gradle, installed_build_tools(sdk, minimum)
 
 
@@ -379,9 +429,10 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
     android_sdk, ndk, compile_sdk = toolchain()
     if command != "configure":
         java = java_executable()
-        agp, gradle, build_tools = packaging_tools(android_sdk, compile_sdk)
+        java_major = java_runtime_major(java)
+        agp, gradle, build_tools = packaging_tools(android_sdk, compile_sdk, java_major)
         print(f"Android SDK {android_sdk} (compile API {api_name(compile_sdk)}), "
-              f"build-tools {build_tools.name}, AGP {agp}, Gradle Wrapper {gradle}; NDK {ndk.name}", flush=True)
+              f"build-tools {build_tools.name}, AGP {agp}, Gradle Wrapper {gradle}, Java {java_major}; NDK {ndk.name}", flush=True)
     compiler = checked_tool("lbxc", "LBX_HOST_COMPILER", sdk)
     packer = checked_tool("lbpack", "LADYBYTE_HOST_LBPACK", sdk)
     helper = lbx_functions(compiler)
