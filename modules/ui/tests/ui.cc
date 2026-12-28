@@ -2531,7 +2531,7 @@ TEST_CASE("Generated before and after text is scoped and independent of authored
   context.layout();CHECK(label.style().generatedText[0].text=="Scoped");
   CHECK(empty.style().generatedText[0].text.empty());
   label.setRichText(core::RichText::text("rich"));
-  context.layout();CHECK(label.style().generatedText[0].text.empty());
+  context.layout();CHECK(label.style().generatedText[0].text=="Scoped");
   label.setText("Middle");context.layout();CHECK(label.style().generatedText[0].text=="Scoped");
   label.clearStyleScope();context.layout();CHECK(label.style().generatedText[0].text.empty());
 }
@@ -2670,4 +2670,46 @@ TEST_CASE("Generated stack dimensions use independent border-box constraints and
   CHECK(stack.childElements().size()==1);
   CHECK_THROWS(context.setStyleSheet("Panel::before {content:'x';border-radius:2px 6px;}"));
   CHECK_THROWS(context.setStyleSheet("Label::before {content:'x';width:10px;}"));
+}
+
+
+TEST_CASE("Generated rich text preserves authored link and Ruby pointer ownership") {
+  using core::RichText;using core::InlineTag;
+  auto link=RichText::mark(InlineTag::A,RichText::text("learn"),{{"href","/learn"}});
+  auto ruby=RichText::mark(InlineTag::Ruby,RichText::join("漢",
+    RichText::mark(InlineTag::Rt,RichText::text("かん"))));
+  auto rich=RichText::join(link," ",ruby);
+  ui::Context c;
+  c.setStyleSheet("P::before {content:'🦉 שלום ';color:#116655} "
+    "P::after {content:' ✓';color:#123456} P.changed::before {content:'Review: '} "
+    "P.hide::before,P.hide::after {content:none} A {color:#806020} Rt {color:#713abc} "
+    "P:has(Rt:hover) {border-radius:17px} P:has(A:hover) {border-radius:23px}");
+  auto& stack=c.createElement<ui::Panel>();auto& p=stack.createElement<ui::P>();
+  p.setCss("padding:0px; border-width:0px; font-size:22px; width:300px;");
+  p.setRichText(rich);c.resize({340,220});c.layout();
+  std::vector<std::string> activations;
+  auto connection=p.events.subscribe<ui::LinkActivated>([&](const auto& event){activations.push_back(event.href);});
+  auto point=[&](core::InlineColor ink) {
+    c.layout();graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    for(const auto& command:list.commands())if(const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      glyph&&glyph->run.foreground==ink) {
+      auto b=glyph->run.logicalBounds;
+      if(b.width>0&&b.height>0)return ui::Vec2{glyph->position.x+b.x+b.width/2,glyph->position.y+b.y+b.height/2};
+    }
+    FAIL("Expected colored rich text glyph");
+    return ui::Vec2{};
+  };
+  using enum ui::Action;
+  auto click=[&](ui::Vec2 at){c.dispatchEvent(ui::Input{Down,at});c.dispatchEvent(ui::Input{Up,at});};
+  CHECK(p.text()==rich.plain());CHECK(p.style().generatedText[0].text=="🦉 שלום ");
+  click(point({0x11,0x66,0x55,255}));CHECK(activations.empty());
+  click(point({0x80,0x60,0x20,255}));CHECK(activations==std::vector<std::string>{"/learn"});
+  c.dispatchEvent(ui::Input{Move,point({0x71,0x3a,0xbc,255})});CHECK(p.style().radius==17);
+  p.setClasses({"changed"});c.layout();CHECK(p.style().generatedText[0].text=="Review: ");
+  click(point({0x80,0x60,0x20,255}));REQUIRE(activations.size()==2);CHECK(activations.back()=="/learn");
+  p.setClasses({"hide"});c.layout();CHECK(p.style().generatedText[0].text.empty());
+  click(point({0x80,0x60,0x20,255}));REQUIRE(activations.size()==3);
+  CHECK(c.dispatchEvent(ui::Input{KeyDown,{},13}));CHECK(c.dispatchEvent(ui::Input{KeyUp,{},13}));
+  REQUIRE(activations.size()==4);CHECK(activations.back()=="/learn");
+  CHECK(p.text()==rich.plain());
 }

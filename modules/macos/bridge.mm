@@ -572,7 +572,7 @@ namespace ladybyte::ui::portable_detail {
           paragraph.alignment = v.caption.alignment;
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
           v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
-            styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id), styles->requiresPointerRefresh());
+            styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id), styles->requiresPointerRefresh(),v.style.generatedText);
         } else if(detail::generatedTextHost(v.type)) {
           const auto& before=s.generatedText[0]; const auto& after=s.generatedText[1];
           if(before.text.empty()&&after.text.empty())v.caption.stringValue=stringValue(v.text);

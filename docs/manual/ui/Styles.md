@@ -510,7 +510,7 @@ document-specific interaction states remain separate work.
 ### Basic generated text pseudo-elements
 
 The first generated-content implementation supports `::before` and
-`::after` on plain Label and semantic text blocks (H1–H6, P, Pre,
+`::after` on Label and semantic text blocks (H1–H6, P, Pre,
 Blockquote and the other semantic text types). On these native text hosts
 a CSS string is shaped with the actual caption, inherits the caption font
 and can have an independent color:
@@ -533,8 +533,17 @@ The browser uses real pseudo-elements, with scoped qualifiers on the
 originating element. Default text and explicitly set accessibility names
 remain owned by the originating widget.
 
-Plain text hosts support literal strings and color (including inherited
-color). Ordinary stack containers (Panel, Toolbar, Form, and semantic
+Plain and rich text hosts support literal strings and color (including
+inherited color). A decoration around a rich paragraph is shaped with its
+authored runs, including Ruby base/reading objects. Its measured UTF-8
+prefix length is added to native link and inline hit ranges; the Apple
+UTF-16 ownership map reserves unowned entries for the generated prefix
+and suffix. Authored link indices, text, inline ordinals and Ruby local
+row offsets remain unchanged. This covers decorations around the rich
+host; generating on an individual inline child such as Strong or Rt is
+separate work.
+
+Ordinary stack containers (Panel, Toolbar, Form, and semantic
 containers Div through Figcaption except Span) additionally own two
 separate presentation boxes in their stacking direction:
 
@@ -562,7 +571,8 @@ color but not box-only declarations. This avoids applying an unsupported
 frame style to a plain text host.
 
 Other control chrome, root/window and specialized table/list/disclosure
-containers, rich inline/Ruby hosts, font overrides, nonuniform corners,
+containers, independently generated inline children and Ruby annotations,
+font overrides, nonuniform corners,
 borders, positioning, images, `attr()`, counters, quotes and accessibility
 alternative text are later stages. Explicit unsupported native origin
 types and declarations are rejected (packaged Apple rules retain their

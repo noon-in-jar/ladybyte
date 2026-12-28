@@ -9,9 +9,11 @@ namespace ladybyte::ui::portable_detail {
   // string (including generated bidi controls and quotes), not plain text.
   // Leave the shaped string untouched: adjacent equal-style nodes may
   // share a run, and neither ligatures nor bidi ordering should be split
-  // solely to carry pointer metadata.
+  // solely to carry pointer metadata. An optional generated prefix shifts
+  // authored byte ranges forward; prefix and suffix UTF-16 slots remain
+  // zero (owned only by the originating text host).
   inline std::vector<std::size_t> inlineUtf16Owners(std::string_view text,
-      const std::vector<core::RichText::InlineRange>& ranges) {
+      const std::vector<core::RichText::InlineRange>& ranges,std::size_t prefixBytes=0) {
     constexpr auto missing=std::numeric_limits<std::size_t>::max();
     std::vector<std::size_t> boundary(text.size()+1,missing);
     std::size_t units=0;
@@ -25,13 +27,15 @@ namespace ladybyte::ui::portable_detail {
       i+=bytes;units+=bytes==4?2:1;
     }
     boundary.back()=units;
+    if(prefixBytes>text.size()||boundary[prefixBytes]==missing)return {};
     std::vector<std::size_t> result(units);
     // Ranges are postorder: parent first, then overwrite with the
     // innermost child. A surrogate pair is owned as one scalar.
     for(auto it=ranges.rbegin();it!=ranges.rend();++it) {
-      if(it->start>it->end||it->end>text.size()||
-          boundary[it->start]==missing||boundary[it->end]==missing)return {};
-      std::fill(result.begin()+boundary[it->start],result.begin()+boundary[it->end],it->ordinal);
+      if(it->start>it->end||it->end>text.size()-prefixBytes)return {};
+      const auto start=prefixBytes+it->start,end=prefixBytes+it->end;
+      if(boundary[start]==missing||boundary[end]==missing)return {};
+      std::fill(result.begin()+boundary[start],result.begin()+boundary[end],it->ordinal);
     }
     return result;
   }

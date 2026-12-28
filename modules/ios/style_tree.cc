@@ -428,7 +428,7 @@ namespace ladybyte::ui::ios_detail {
           for(const auto& arm:origin.arms) {
             const auto& subject=arm.compounds.back();
             if(subject.inlineType||(subject.type&&!detail::generatedTextHost(*subject.type)))
-              throw std::invalid_argument("Generated text currently supports plain text and ordinary stack containers");
+              throw std::invalid_argument("Generated text currently supports Label, semantic text and ordinary stack containers");
           }
           const bool boxes=std::ranges::all_of(origin.arms,[](const auto& arm){
             const auto& subject=arm.compounds.back();
@@ -582,7 +582,7 @@ namespace ladybyte::ui::ios_detail {
         for(auto& [uri,sheet]:sheets)
           for(auto& rule:*sheet) {
             if(rule.pseudo!=detail::PseudoElement::None&&
-               (node!=ancestors.front()||!detail::generatedTextHost(node->type)||node->rich))continue;
+               (node!=ancestors.front()||!detail::generatedTextHost(node->type)))continue;
             auto rank=rule.selector.requiresTree()
               ?rule.selector.matchingTreeRank(node,detail::retainedSelectorLookup(
                 [this,siblings=rule.selector.hasSiblingCombinators(),structure=rule.selector.hasStructuralTests(),attributes=rule.selector.hasAttributeTests(),functional=rule.selector.hasFunctionalTests()](detail::SelectorKey key) {

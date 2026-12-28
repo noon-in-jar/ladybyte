@@ -249,6 +249,8 @@ namespace ladybyte::ui {
       // Cached shaped fragments in deepest-first authored order; invalidated
       // when the rich text or its arranged text layout changes.
       mutable std::optional<std::vector<std::pair<std::size_t,Rect>>> inlineFragments_;
+      // Measured presentation prefix length, not an authored text offset.
+      std::size_t generatedPrefixBytes_{};
       bool moveInlineLink(bool reverse);
       void selectInlineLink(bool last);
       void setFocusedInlineLink(std::size_t index);

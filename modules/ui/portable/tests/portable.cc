@@ -1850,7 +1850,7 @@ namespace {
     CHECK(style.resolve(2).generatedText[1].text.empty());
     auto rich=ladybyte::core::RichText::text("authored rich");
     style.richText(2,&rich);
-    CHECK(style.resolve(2).generatedText[0].text.empty());
+    CHECK(style.resolve(2).generatedText[0].text=="Open ");
     style.richText(2,nullptr);CHECK(style.resolve(2).generatedText[0].text=="Open ");
     CHECK(throws([&]{style.scopedInline(2,"Label::before {content:counter(x);}");}));
     CHECK(throws([&]{style.scopedInline(2,"Button::before {content:'pending';}");}));
@@ -1927,6 +1927,12 @@ namespace {
     auto owners=inlineUtf16Owners(shaped,rich.inlineRanges());
     const std::vector<std::size_t> expected{0,2,2,2,2,3,4,3,0};
     CHECK(owners==expected);
+    auto decoratedOwners=inlineUtf16Owners("🦉 "+shaped+" ✓",rich.inlineRanges(),5);
+    std::vector<std::size_t> decoratedExpected{0,0,0};
+    decoratedExpected.insert(decoratedExpected.end(),expected.begin(),expected.end());
+    decoratedExpected.insert(decoratedExpected.end(),{0,0});
+    CHECK(decoratedOwners==decoratedExpected);
+    CHECK(inlineUtf16Owners("🦉 "+shaped,rich.inlineRanges(),1).empty());
     const auto adjacent=RichText::join(RichText::mark(InlineTag::Span,RichText::text("a")),
       RichText::mark(InlineTag::Span,RichText::text("b")));
     CHECK(adjacent.runs(true).size()==1);
@@ -1940,6 +1946,7 @@ namespace {
       RichText::mark(InlineTag::Rt,RichText::text("reading"))));
     auto rubyRanges=ruby.inlineBaseRanges();
     const std::vector<std::size_t> rubyOwners{2,5,5};
+    CHECK(inlineUtf16Owners("🦉 漢😀 ✓",rubyRanges,5)==(std::vector<std::size_t>{0,0,0,2,5,5,0,0}));
     CHECK(inlineUtf16Owners("漢😀",rubyRanges)==rubyOwners); // glyphs in the base, never the reading
 
 

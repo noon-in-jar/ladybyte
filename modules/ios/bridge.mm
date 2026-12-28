@@ -571,7 +571,7 @@ namespace ladybyte::ui::portable_detail {
           : rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
         label.textAlignment = paragraph.alignment;
         if(v.rich)label.attributedText=attributedRichText(*v.rich,label.font,label.textColor,paragraph,
-          styles->richResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richInitial(v.styleHandle),styles->requiresPointerRefresh());
+          styles->richResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richInitial(v.styleHandle),styles->requiresPointerRefresh(),v.style.generatedText);
         else {
           auto* attributed=[[NSMutableAttributedString alloc] init];
           auto append=[&](const std::string& text,std::optional<graphics::Color> color={}) {

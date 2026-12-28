@@ -115,10 +115,21 @@ try {
     await evaluate("document.querySelector('#increment').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
     assert.equal(await evaluate("document.title.endsWith('Feature Lab')"), true);
-    for (let i=0;i<3;i++) {
+    for (let i=0;i<2;i++) {
       await evaluate("document.querySelector('#lab-next').click()");
       await evaluate("Promise.resolve()");
     }
+    assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Text input");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-link-demo');window.originalRichLink=e.querySelector('a');return e.querySelectorAll('a').length===2&&getComputedStyle(e,'::before').color==='rgb(17, 102, 85)'})()"),true);
+    await evaluate("document.querySelector('#lab-link-demo a').click()");
+    assert.equal(await evaluate("document.body.innerText.includes('Activated link: /learn')"),true);
+    await evaluate("document.querySelector('#lab-rich-decoration-toggle').click()");
+    assert.equal(await evaluate("window.originalRichLink===document.querySelector('#lab-link-demo a')"),true);
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#lab-link-demo'),'::before').content.includes('Review:')"),true);
+    await evaluate("document.querySelectorAll('#lab-link-demo a')[1].click()");
+    assert.equal(await evaluate("document.body.innerText.includes('Activated link: #review')"),true);
+    await evaluate("document.querySelector('#lab-next').click()");
+    await evaluate("Promise.resolve()");
     assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Toggles");
     assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-default-check');return e.hasAttribute('data-lb-default')&&e.getAttribute('aria-checked')==='false'&&getComputedStyle(e).borderTopLeftRadius==='17px'})()"),true);
     await evaluate("document.querySelector('#lab-default-check').click()");

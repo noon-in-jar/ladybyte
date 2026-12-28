@@ -433,7 +433,7 @@ namespace ladybyte::ui {
               for(const auto& arm:rule.arms) {
                 const auto& subject=arm.compounds.back();
                 if(subject.inlineType||(subject.type&&!generatedTextHost(*subject.type)))
-                  throw std::invalid_argument("Generated text currently supports plain text and ordinary stack containers");
+                  throw std::invalid_argument("Generated text currently supports Label, semantic text and ordinary stack containers");
               }
               const bool boxes=std::ranges::all_of(rule.arms,[](const auto& arm){
                 const auto& subject=arm.compounds.back();
@@ -671,7 +671,7 @@ namespace ladybyte::ui {
       const bool root=e==root_.get();
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
         for(auto& rule:sheet->rules) {
-          if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::generatedTextHost(target.type_)||target.richText_))continue;
+          if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::generatedTextHost(target.type_)))continue;
           auto rank=rule.requiresTree()
             ?rule.matchingTreeRank(e,detail::retainedSelectorLookup(
               [siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests(),attributes=rule.hasAttributeTests(),functional=rule.hasFunctionalTests()](detail::SelectorKey key) {
@@ -888,7 +888,7 @@ namespace ladybyte::ui {
       }
     };
     applyFonts(applyFonts, runs);
-    return runs;
+    return detail::decorateRichRuns(std::move(runs),style.generatedText,initial);
   }
 
 }  // namespace ladybyte::ui

@@ -652,7 +652,7 @@ namespace ladybyte::ui {
         auto links = richText_->links();
         if (focusedLink_ < links.size()) {
           const auto& link = links[focusedLink_];
-          for (auto rect : layout_.selection(link.start, link.end)) {
+          for (auto rect : layout_.selection(generatedPrefixBytes_+link.start,generatedPrefixBytes_+link.end)) {
             // A focus ring surrounds each visual fragment of a wrapped link.
             rect.x += origin.x; rect.y += origin.y;
             constexpr float line = 1.f;
@@ -753,7 +753,7 @@ namespace ladybyte::ui {
     point.y -= view.y + inner(view.height, layout_.size.height) / 2 - scroll_.y;
     auto links = richText_->links();
     for (std::size_t i = 0; i < links.size(); ++i)
-      for (auto rect : layout_.selection(links[i].start, links[i].end))
+      for (auto rect : layout_.selection(generatedPrefixBytes_+links[i].start,generatedPrefixBytes_+links[i].end))
         if (rect.contains(point)) return i;
     return {};
   }
@@ -770,10 +770,10 @@ namespace ladybyte::ui {
       // Ruby's nested authored nodes take precedence over its outer
       // group, just as ordinary inline descendants precede ancestors.
       for(const auto& row:geometry.rubyRows)
-        for(auto rect:layout_.rubyRowSelection(row.objectStart,row.annotation,row.range.start,row.range.end))
+        for(auto rect:layout_.rubyRowSelection(generatedPrefixBytes_+row.objectStart,row.annotation,row.range.start,row.range.end))
           if(!rect.empty())inlineFragments_->emplace_back(row.range.ordinal,rect);
       for(const auto& range:geometry.outer)
-        for(auto rect:layout_.selection(range.start,range.end))
+        for(auto rect:layout_.selection(generatedPrefixBytes_+range.start,generatedPrefixBytes_+range.end))
           if(!rect.empty())inlineFragments_->emplace_back(range.ordinal,rect);
     }
     for(const auto& [ordinal,rect]:*inlineFragments_)
@@ -883,6 +883,7 @@ namespace ladybyte::ui {
 
   Size Element::measureContent(Size max, text::TextLayoutEngine& engine) {
     inlineFragments_.reset();
+    generatedPrefixBytes_=0;
     auto resolved=style();
     const auto& before=resolved.generatedText[0];
     const auto& after=resolved.generatedText[1];
@@ -892,17 +893,13 @@ namespace ladybyte::ui {
       return {};
     }
     const auto width = max.width == unbounded ? -1 : max.width;
-    if(richText_)layout_=engine.layout(styledRichRuns(resolved),resolved.font,width);
-    else if(generated) {
+    if(richText_) {
+      generatedPrefixBytes_=before.text.size();
+      layout_=engine.layout(styledRichRuns(resolved),resolved.font,width);
+    } else if(generated) {
       std::vector<core::RichText::Run> runs;
-      auto append=[&](const std::string& text,std::optional<Color> color={}) {
-        if(text.empty())return;
-        core::InlineStyle style;
-        if(color)style.foreground=core::InlineColor{color->red,color->green,color->blue,color->alpha};
-        runs.push_back({text,std::move(style),{}});
-      };
-      append(before.text,before.color);append(text_);append(after.text,after.color);
-      layout_=engine.layout(runs,resolved.font,width);
+      if(!text_.empty())runs.push_back({text_,{},{}});
+      layout_=engine.layout(decorateRichRuns(std::move(runs),resolved.generatedText),resolved.font,width);
     } else layout_=engine.layout(text_,resolved.font,width);
     return layout_.size;
   }

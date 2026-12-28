@@ -138,14 +138,16 @@ namespace ladybyte::ui::portable_detail {
 
   inline NSAttributedString* attributedRichText(const core::RichText& rich,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph,
-      core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}, bool trackInline=false) {
-    auto* text=attributedRichRuns(rich.runs(true, std::move(resolver), initial), base, color, paragraph);
+      core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}, bool trackInline=false,
+      const detail::GeneratedTextPair& generated={}) {
+    auto runs=detail::decorateRichRuns(rich.runs(true,std::move(resolver),initial),generated,initial);
+    auto* text=attributedRichRuns(runs,base,color,paragraph);
     if(!trackInline||!text.length)return text;
     auto ranges=rich.inlineBaseRanges();
     if(ranges.empty())return text;
     NSData* bytes=[text.string dataUsingEncoding:NSUTF8StringEncoding];
     if(!bytes.length)return text;
-    auto owners=inlineUtf16Owners(std::string_view(static_cast<const char*>(bytes.bytes),bytes.length),ranges);
+    auto owners=inlineUtf16Owners(std::string_view(static_cast<const char*>(bytes.bytes),bytes.length),ranges,generated[0].text.size());
     if(owners.size()!=text.length)return text;
     NSMutableAttributedString* result=[text mutableCopy];
     [result addAttribute:LBInlineNodeOwners

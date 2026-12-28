@@ -66,6 +66,20 @@ namespace ladybyte::ui {
         bool operator==(const GeneratedText&) const = default;
     };
     using GeneratedTextPair = std::array<GeneratedText,2>;
+    // Prefix/suffix runs are shaped with the rich paragraph but have no
+    // authored link or inline-node identity. The originating host owns them.
+    inline std::vector<core::RichText::Run> decorateRichRuns(
+        std::vector<core::RichText::Run> runs,const GeneratedTextPair& generated,
+        core::InlineStyle initial={}) {
+      auto makeRun=[&](const GeneratedText& text) {
+        auto style=initial;style.link=0;
+        if(text.color)style.foreground=core::InlineColor{text.color->red,text.color->green,text.color->blue,text.color->alpha};
+        return core::RichText::Run{text.text,std::move(style),{}};
+      };
+      if(!generated[0].text.empty())runs.insert(runs.begin(),makeRun(generated[0]));
+      if(!generated[1].text.empty())runs.push_back(makeRun(generated[1]));
+      return runs;
+    }
     constexpr bool generatedInlineTextHost(Type type) {
       return type==Type::Label||isSemanticText(type);
     }
