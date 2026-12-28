@@ -417,7 +417,7 @@ namespace ladybyte::ui::ios_detail {
     return true;
   }
   void StyleTree::appendRules(Sheet& sheet,const css::Node& node,detail::CssSelector selector,bool warnUnsupportedGenerated) {
-    for(auto pseudo:{detail::PseudoElement::None,detail::PseudoElement::Before,detail::PseudoElement::After,detail::PseudoElement::Placeholder}) {
+    for(auto pseudo:{detail::PseudoElement::None,detail::PseudoElement::Before,detail::PseudoElement::After,detail::PseudoElement::Placeholder,detail::PseudoElement::Marker}) {
       auto origin=selector.forPseudo(pseudo);
       if(origin.arms.empty())continue;
       observeSelector(origin,node.name);
@@ -434,7 +434,7 @@ namespace ladybyte::ui::ios_detail {
             const auto& subject=arm.compounds.back();
             return subject.type&&detail::generatedContainerHost(*subject.type);
           });
-          if(pseudo==detail::PseudoElement::Placeholder)detail::validatePlaceholderDeclarations(node);
+          if(pseudo==detail::PseudoElement::Placeholder||pseudo==detail::PseudoElement::Marker)detail::validateColorPseudoDeclarations(node);
           else detail::validateGeneratedDeclarations(node,boxes);
         }
         catch(const std::invalid_argument&) {
@@ -574,7 +574,7 @@ namespace ladybyte::ui::ios_detail {
 
     }
     const Node* scope = nullptr;
-    std::array<std::vector<std::pair<detail::Specificity,const Rule*>>,3> generatedMatches;
+    std::array<std::vector<std::pair<detail::Specificity,const Rule*>>,4> generatedMatches;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;
       if (node->boundary) scope = node;
@@ -642,11 +642,14 @@ namespace ladybyte::ui::ios_detail {
       for(const auto& [rank,rule]:rules)
         for(const auto& declaration:rule->declarations.raw)declarations.push_back(&declaration);
       if(i==2) {
-        const auto color=detail::resolvePlaceholderColor(declarations,properties);
+        const auto color=detail::resolvePseudoColor(declarations,properties);
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
         }
+      } else if(i==3) {
+        const auto color=detail::resolvePseudoColor(declarations,properties);
+        if(color.specified)result.markerColor=color.color;
       } else result.generatedText[i]=detail::resolveGeneratedText(declarations,properties);
     }
     if (out) *out = properties;

@@ -1911,6 +1911,31 @@ namespace {
     CHECK(throws([&]{style.scopedInline(3,"Label::placeholder {color:red}");}));
   }
 
+  void cssListMarkerColor() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Ol {--ink:#116655;list-style-type:decimal;color:#123456} "
+        "Li::marker {color:var(--ink)} Li:first-child::marker {color:#992233} "
+        "Li.active::marker {color:currentColor} Li.invalid::marker {color:var(--missing)}";
+    },{},{ "app://marker.css" });
+    style.add(1,Type::Ol);style.add(2,Type::Li);style.add(3,Type::Li);style.add(4,Type::Label);
+    style.place(2,1,0);style.place(3,1,1);style.place(4,2,0);
+    CHECK(style.resolve(2).markerColor==std::optional(Color{0x99,0x22,0x33}));
+    CHECK(style.resolve(3).markerColor==std::optional(Color{0x11,0x66,0x55}));
+    CHECK(style.resolve(4).foreground==std::optional(Color{0x12,0x34,0x56}));
+    CHECK(!style.resolve(4).markerColor);
+    style.place(3,1,0);
+    CHECK(style.resolve(3).markerColor==std::optional(Color{0x99,0x22,0x33}));
+    CHECK(style.resolve(2).markerColor==std::optional(Color{0x11,0x66,0x55}));
+    style.classes(2,"active");CHECK(!style.resolve(2).markerColor);
+    style.classes(2,"invalid");CHECK(!style.resolve(2).markerColor);
+    style.classes(2,"");CHECK(style.resolve(2).markerColor==std::optional(Color{0x11,0x66,0x55}));
+    style.boundary(2,true);style.scopedInline(2,":scope::marker {color:#123987}");
+    CHECK(style.resolve(2).markerColor==std::optional(Color{0x12,0x39,0x87}));
+    CHECK(style.resolve(3).markerColor==std::optional(Color{0x99,0x22,0x33}));
+    CHECK(throws([&]{style.scopedInline(2,"Li::marker {content:'x'}");}));
+  }
+
   void cssGeneratedStackBoxes() {
     ios_detail::StyleTree style([](const std::string&) {
       return "Panel:empty {border-radius:19px;} Panel::before {content:'';padding:6px;background-color:#123456;} "
@@ -3190,6 +3215,7 @@ int main() try {
   cssGeneratedPlainText();
   cssGeneratedButtonCaption();
   cssPlaceholderColor();
+  cssListMarkerColor();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

@@ -431,6 +431,8 @@ namespace ladybyte::ui::portable_detail {
         const auto parentType = v.parent ? record(v.parent).type : Type::Element;
         auto marker = detail::listMarker(parentType, v.style.listStyleType, v.markerOrdinal);
         v.listMarker.text = stringValue(marker);
+        const auto ink=v.style.markerColor?v.style.markerColor:v.style.foreground;
+        v.listMarker.textColor=ink?ios_detail::uiColor(*ink):UIColor.labelColor;
         v.listMarker.hidden = marker.empty();
         if (!marker.empty()) {
           gutter = std::max(float(v.listMarker.intrinsicContentSize.width) + em * .4f,

@@ -53,7 +53,7 @@ namespace ladybyte::ui {
     };
     ColorScheme parseColorScheme(std::string_view);
 
-    enum class PseudoElement { None, Before, After, Placeholder };
+    enum class PseudoElement { None, Before, After, Placeholder, Marker };
     // Presentation-only content attached to an originating authored node.
     // Present is independent of text: an empty CSS string still creates a box.
     struct GeneratedText {
@@ -95,10 +95,12 @@ namespace ladybyte::ui {
       return type==Type::TextInput||type==Type::TextArea;
     }
     constexpr bool presentationHost(PseudoElement pseudo,Type type) {
-      return pseudo==PseudoElement::Placeholder?placeholderHost(type):generatedTextHost(type);
+      if(pseudo==PseudoElement::Placeholder)return placeholderHost(type);
+      if(pseudo==PseudoElement::Marker)return type==Type::Li;
+      return generatedTextHost(type);
     }
     constexpr std::size_t presentationIndex(PseudoElement pseudo) {
-      return pseudo==PseudoElement::Before?0:pseudo==PseudoElement::After?1:2;
+      return pseudo==PseudoElement::Before?0:pseudo==PseudoElement::After?1:pseudo==PseudoElement::Placeholder?2:3;
     }
     // A matched color declaration with no literal color means computed
     // inheritance from the originating editor, including currentColor.
@@ -106,8 +108,8 @@ namespace ladybyte::ui {
       bool specified{};
       std::optional<Color> color;
     };
-    void validatePlaceholderDeclarations(const css::Node&);
-    PseudoColor resolvePlaceholderColor(const std::vector<const css::Node*>&,
+    void validateColorPseudoDeclarations(const css::Node&);
+    PseudoColor resolvePseudoColor(const std::vector<const css::Node*>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited);
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     GeneratedText resolveGeneratedText(const std::vector<const css::Node*>&,
@@ -118,6 +120,7 @@ namespace ladybyte::ui {
     struct BasicCssStyle {
         std::optional<Color> foreground, background, placeholder;
         bool placeholderFromText{};
+        std::optional<Color> markerColor;
         GeneratedTextPair generatedText;
         // Backend token projection, not CSS declarations or inherited text.
         std::optional<Color> themeIndicator, themeOnIndicator, themeTrack;

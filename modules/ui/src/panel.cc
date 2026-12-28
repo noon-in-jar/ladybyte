@@ -480,7 +480,7 @@ namespace ladybyte::ui {
         : box.x + listGutter_ - markerLayout_.size.width - gap;
       c.save();
       c.clipRect(box);
-      c.drawText(markerLayout_, {x, box.y}, resolved.foreground);
+      c.drawText(markerLayout_, {x, box.y}, resolved.markerColor.value_or(resolved.foreground));
       c.restore();
     }
     c.save();

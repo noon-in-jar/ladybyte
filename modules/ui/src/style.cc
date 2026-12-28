@@ -419,7 +419,7 @@ namespace ladybyte::ui {
             throw std::invalid_argument("Expected CSS style rule");
           }
           auto selector=parseSelector(node.name);
-          for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After,PseudoElement::Placeholder}) {
+          for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After,PseudoElement::Placeholder,PseudoElement::Marker}) {
             Rule rule;
             static_cast<CssSelector&>(rule)=selector.forPseudo(pseudo);
             if(rule.arms.empty())continue;
@@ -439,7 +439,7 @@ namespace ladybyte::ui {
                 const auto& subject=arm.compounds.back();
                 return subject.type&&generatedContainerHost(*subject.type);
               });
-              if(pseudo==PseudoElement::Placeholder)validatePlaceholderDeclarations(node);
+              if(pseudo==PseudoElement::Placeholder||pseudo==PseudoElement::Marker)validateColorPseudoDeclarations(node);
               else validateGeneratedDeclarations(node,boxes);
               // Generated content can change intrinsic text size on state changes.
               rule.dynamic=rule.raw=true;
@@ -664,7 +664,7 @@ namespace ladybyte::ui {
     Computed computed;
     struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::Specificity rank; };
     std::vector<Match> matches;
-    std::array<std::vector<Match>,3> generatedMatches;
+    std::array<std::vector<Match>,4> generatedMatches;
     for (auto e : ancestors | std::views::reverse) {
       if (e->scope_) scope = e;
       matches.clear();
@@ -741,8 +741,11 @@ namespace ladybyte::ui {
       for(const auto& match:rules)
         for(const auto& declaration:match.rule->declarations.children)declarations.push_back(&declaration);
       if(i==2) {
-        const auto color=detail::resolvePlaceholderColor(declarations,computed.variables);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables);
         if(color.specified)style.placeholder=color.color.value_or(style.foreground);
+      } else if(i==3) {
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables);
+        if(color.specified)style.markerColor=color.color;
       } else style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables);
     }
     if (computed.image) {

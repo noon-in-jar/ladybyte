@@ -1627,7 +1627,7 @@ function bridge(root, status, bundle) {
         if(part.separator!==undefined)return part.separator;
         // A scope qualifier belongs to the originating element, never
         // after its pseudo-element. CSSOM canonicalizes legacy :before/:after.
-        const pseudo=part.compound.match(/::?(before|after)$|::(placeholder)$/i);
+        const pseudo=part.compound.match(/::?(before|after)$|::(placeholder|marker)$/i);
         if(pseudo&&(index!==parts.length-1||relative||level))throw Error("Generated pseudo-element must be a terminal selector");
         const origin=pseudo?part.compound.slice(0,-pseudo[0].length)||"*":part.compound;
         const functions=projectFunctions(origin,scoped,level);

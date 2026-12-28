@@ -84,6 +84,10 @@ namespace @NAMESPACE@ {
       tableWindow.scrollTo(listOffset.get()*20);
       auto tableRows = tableWindow.visible();
       return <Section class="lab-card">
+        <Style>
+          Li#lab-marker-first { color: #123456; }
+          Li#lab-marker-first::marker { color: #116655; }
+        </Style>
         <Header><Hgroup><Label>Semantic header / heading group</Label></Hgroup></Header>
         <Nav><Label>Navigation landmark</Label></Nav>
         <Article css="gap:6px;padding:6px">
@@ -102,7 +106,7 @@ namespace @NAMESPACE@ {
         <Button onClick={[this]{show.set(!show.get());}}>Toggle visibility</Button>
         <H2>Semantic lists</H2>
         <Ol css="list-style-type:lower-alpha;gap:4px">
-          <Li>First<Ul css="list-style-type:square"><Li>Nested</Li><Li>Second nested</Li></Ul></Li>
+          <Li id="lab-marker-first">First<Ul css="list-style-type:square"><Li>Nested</Li><Li>Second nested</Li></Ul></Li>
           <Li>Second</Li>
         </Ol>
         <Menu css="list-style-type:circle"><Li>Copy</Li><Li>Paste</Li></Menu>

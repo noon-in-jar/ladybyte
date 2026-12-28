@@ -581,6 +581,26 @@ Apple device verification is pending. Keep a separate accessible label
 for the input and sufficient hint contrast; see
 [MDN's placeholder reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::placeholder).
 
+### List marker color
+
+The native marker of Li inside Ol, Ul and Menu can be styled independently
+of its authored text, with the standard ::marker selector:
+
+    Ol > Li::marker { color: #116655; }
+    Ol > Li:first-child::marker { color: var(--accent, #992233); }
+
+SDL paints the existing measured marker with the resolved color; UIKit
+and AppKit color their native marker labels. Reordering, hidden rows,
+RTL and list-style-type continue to use the original numbering and
+gutter behavior. The marker is not a child, focus target or replacement
+for the authored label. A currentColor or inherited result uses the
+originating list item's color; list-style-type:none still suppresses
+the marker. The Web target keeps the real browser list marker and
+scoped CSS selector. Custom marker strings/counters, font-specific
+marker metrics and Summary disclosure marker styling remain separate
+work, as does actual Apple device verification. See
+[MDN's marker reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::marker).
+
 Ordinary stack containers (Panel, Toolbar, Form, and semantic
 containers Div through Figcaption except Span) additionally own two
 separate presentation boxes in their stacking direction:

@@ -118,6 +118,7 @@ try {
     for (let i=0;i<2;i++) {
       await evaluate("document.querySelector('#lab-next').click()");
       await evaluate("Promise.resolve()");
+      if(i===0)assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-marker-first');return e.tagName==='LI'&&getComputedStyle(e,'::marker').color==='rgb(17, 102, 85)'&&getComputedStyle(e).color==='rgb(18, 52, 86)'})()"),true);
     }
     assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Text input");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('#lab-notes'),'::placeholder').color"),"rgb(18, 52, 86)");

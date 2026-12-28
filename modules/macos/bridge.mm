@@ -682,7 +682,8 @@ namespace ladybyte::ui::portable_detail {
       v.listMarker.hidden = marker.empty();
       if (marker.empty()) return 0;
       v.listMarker.font = styledFont([NSFont systemFontOfSize:NSFont.systemFontSize], v.style);
-      v.listMarker.textColor = v.style.foreground ? color(*v.style.foreground) : NSColor.labelColor;
+      const auto ink=v.style.markerColor?v.style.markerColor:v.style.foreground;
+      v.listMarker.textColor=ink?color(*ink):NSColor.labelColor;
       const bool rtl = v.style.direction == Direction::RightToLeft;
       v.listMarker.alignment = rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
       v.listMarker.baseWritingDirection = NSWritingDirectionLeftToRight;

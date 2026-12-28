@@ -78,6 +78,14 @@ include = ["hidden/**"]
             self.assertNotIn('::placeholder:where',css)
             self.assertIn('color:currentColor',css.replace(" ",""))
 
+    def test_marker_pseudo_element(self):
+        result=self.build('Ol > Li:first-child::marker {color:#116655} Li::marker {color:currentColor}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            self.assertIn('li:where([data-lb="li" i])',css.lower())
+            self.assertIn('::marker',css)
+            self.assertNotIn('::marker:where',css)
+            self.assertIn('color:currentColor',css.replace(" ",""))
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

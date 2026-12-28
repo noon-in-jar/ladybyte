@@ -2802,3 +2802,47 @@ TEST_CASE("Placeholder pseudo-element colors the hint without changing an editor
   CHECK_THROWS(c.setStyleSheet("TextInput::placeholder {font-size:20px}"));
   CHECK(input.style().placeholder==(graphics::Color{0x77,0x88,0x99}));
 }
+
+
+TEST_CASE("List marker pseudo-element colors the actual ordinal without changing list item text or numbering") {
+  using namespace ui;
+  using detail::parseSelector;using detail::PseudoElement;
+  CHECK(parseSelector("Ol > Li::marker").forPseudo(PseudoElement::Marker).arms.size()==1);
+  CHECK_THROWS(parseSelector("Li:marker"));
+  CHECK_THROWS(parseSelector("Li::marker > Label"));
+  CHECK_THROWS(parseSelector("Panel:has(Li::marker)"));
+  Context c;
+  c.setStyleSheet("Ol {--ink:#116655;list-style-type:decimal;color:#123456} "
+    "Li::marker {color:var(--ink)} Li:first-child::marker {color:#992233} "
+    "Li.active::marker {color:currentColor} Li.invalid::marker {color:var(--missing)}");
+  auto& list=c.createElement<Ol>();auto& a=list.createElement<Li>();auto& b=list.createElement<Li>();
+  auto& alpha=a.createElement<Label>("Alpha");b.createElement<Label>("Beta");
+  c.resize({320,220});c.layout();
+  CHECK(a.style().markerColor==std::optional(graphics::Color{0x99,0x22,0x33}));
+  CHECK(b.style().markerColor==std::optional(graphics::Color{0x11,0x66,0x55}));
+  CHECK(alpha.style().foreground==(graphics::Color{0x12,0x34,0x56}));
+  const auto glyphs=[&](Li& row) {
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);row.paint(canvas);
+    std::vector<std::pair<graphics::Color,std::uint32_t>> found;
+    for(const auto& command:paints.commands())if(const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      glyph&&!glyph->run.glyphs.empty())found.emplace_back(glyph->color,glyph->run.glyphs.front().id);
+    return found;
+  };
+  auto first=glyphs(a),second=glyphs(b);REQUIRE(first.size()>=2);REQUIRE(second.size()>=2);
+  CHECK(first.front().first==(graphics::Color{0x99,0x22,0x33}));
+  CHECK(second.front().first==(graphics::Color{0x11,0x66,0x55}));
+  CHECK(first.front().second!=second.front().second);
+  CHECK(first.back().first==(graphics::Color{0x12,0x34,0x56}));
+  list.moveChild(b,0);c.layout();
+  CHECK(glyphs(b).front()==first.front());CHECK(glyphs(a).front()==second.front());
+  a.setClasses({"active"});c.layout();CHECK(!a.style().markerColor);
+  CHECK(glyphs(a).front().first==alpha.style().foreground);
+  a.setClasses({"invalid"});c.layout();CHECK(!a.style().markerColor);
+  a.setClasses({});c.layout();CHECK(glyphs(a).front()==second.front());
+  c.setDirection(Direction::RightToLeft);c.layout();CHECK(glyphs(a).front()==second.front());
+  a.setCss("list-style-type:none");c.layout();auto hidden=glyphs(a);REQUIRE(!hidden.empty());
+  CHECK(std::ranges::none_of(hidden,[](const auto& glyph){return glyph.first==graphics::Color{0x11,0x66,0x55};}));
+  CHECK(alpha.text()=="Alpha");CHECK(a.childElements().size()==1);CHECK(!a.focusable());
+  CHECK_THROWS(c.setStyleSheet("Label::marker {color:red}"));
+  CHECK_THROWS(c.setStyleSheet("Li::marker {content:'x'}"));
+}
