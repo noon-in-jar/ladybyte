@@ -161,6 +161,7 @@ namespace @NAMESPACE@ {
           #lab-link-demo.active::before { content: "Review: "; }
           #lab-ruby::before { content: "Read: "; color: #116655; }
           #lab-ruby::after { content: " ✓"; }
+          TextArea#lab-notes::placeholder { color: #123456; }
           #lab-ruby Strong:hover { color: #116655; }
           #lab-ruby Rt:hover { color: #713abc; }
           #lab-ruby Rt:active { color: #992233; }
@@ -202,7 +203,7 @@ namespace @NAMESPACE@ {
         <TextInput id="lab-datetime" inputKind={u::InputKind::LocalDateTime} bind:value={appointment}/>
         <DatePicker bind:value={chosenDay} onChange={[this](const u::DateChanged& event){chosenDay.set(event.value);}}/>
         <ColorPicker bind:value={ink} onChange={[this](const u::ColorChanged& event){ink.set(event.value);}}/>
-        <TextArea bind:value={notes} placeholder="Notes" wrap css="height:90px"/>
+        <TextArea id="lab-notes" bind:value={notes} placeholder="Notes" wrap css="height:90px"/>
         <Button onClick={[this]{input.set("Hello");notes.set("Edit me");password.set("sample");}}>Reset text</Button>
       </Section>;
     }
@@ -366,6 +367,8 @@ namespace @NAMESPACE@ {
           TextInput#css-editor:read-write { border-radius: 8px; }
           TextInput#css-editor:read-only { border-radius: 16px; }
           TextInput#css-editor:placeholder-shown { color: #810100; }
+          TextInput#css-editor::placeholder { color: #116655; }
+          TextInput#css-editor:read-only::placeholder { color: currentColor; }
           TextInput#css-validity:valid { border: 2px solid #006600; }
           TextInput#css-validity:invalid { border: 2px solid #810100; }
           TextInput#css-validity:user-valid { border-radius: 12px; }

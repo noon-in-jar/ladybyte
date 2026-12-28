@@ -550,7 +550,7 @@ namespace ladybyte::ui::portable_detail {
       if (v.editor) {
         [v.editor styleFont:styledFont(v.editor.defaultFont, s)
                       color:foreground
-           placeholderColor:s.placeholder ? color(*s.placeholder) : nil];
+           placeholderColor:s.placeholderFromText ? (foreground ?: v.editor.defaultColor) : s.placeholder ? color(*s.placeholder) : nil];
         [v.editor setTextDirection:s.textDirection ?
           (*s.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
       } else if (v.spin) {

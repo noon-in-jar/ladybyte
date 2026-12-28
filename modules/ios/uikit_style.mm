@@ -75,6 +75,8 @@ namespace ladybyte::ui::ios_detail {
   void StyleTarget::apply(const BasicCssStyle& style, bool customFrame, bool suppressBackground, StyleTree& tree) {
     const auto selectedColor = placeholder ? style.placeholder : style.foreground;
     UIColor* foreground = selectedColor ? uiColor(*selectedColor) : nil;
+    if(placeholder&&style.placeholderFromText)
+      foreground=style.foreground?uiColor(*style.foreground):UIColor.labelColor;
     const bool customFont = style.fontSize || style.family || style.bold || style.italic;
     UIFont* nextFont = customFont && (font || button) ? fontFor(font, style, tree) : font;
     // The UIKit tint is a control accent, not the inherited CSS text color.
@@ -92,9 +94,11 @@ namespace ladybyte::ui::ios_detail {
       field.adjustsFontForContentSizeCategory = !customFont && dynamicType;
       field.borderStyle = root && customFrame ? UITextBorderStyleNone : fieldBorder;
       NSString* value = field.placeholder;
-      if (style.placeholder && value.length) {
+      UIColor* hint=style.placeholderFromText?(field.textColor?:UIColor.labelColor)
+        :style.placeholder?uiColor(*style.placeholder):nil;
+      if (hint && value.length) {
         field.attributedPlaceholder = [[NSAttributedString alloc] initWithString:value
-          attributes:@{NSForegroundColorAttributeName: uiColor(*style.placeholder)}];
+          attributes:@{NSForegroundColorAttributeName: hint}];
         placeholderStyled = true;
       } else if (placeholderStyled) {
         field.placeholder = value;

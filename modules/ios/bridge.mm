@@ -1735,7 +1735,7 @@ namespace ladybyte::ui::portable_detail {
       if (op == "placeholder") {
         v.placeholder = data;
         updateAccessibility(v);
-        if (v.style.placeholder) applyAppearance(v);
+        if (v.style.placeholder||v.style.placeholderFromText) applyAppearance(v);
       }
     } else {
       const auto before = v.box;

@@ -419,7 +419,7 @@ namespace ladybyte::ui {
             throw std::invalid_argument("Expected CSS style rule");
           }
           auto selector=parseSelector(node.name);
-          for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After}) {
+          for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After,PseudoElement::Placeholder}) {
             Rule rule;
             static_cast<CssSelector&>(rule)=selector.forPseudo(pseudo);
             if(rule.arms.empty())continue;
@@ -432,14 +432,15 @@ namespace ladybyte::ui {
             } else {
               for(const auto& arm:rule.arms) {
                 const auto& subject=arm.compounds.back();
-                if(subject.inlineType||(subject.type&&!generatedTextHost(*subject.type)))
-                  throw std::invalid_argument("Generated text currently supports Label, Button, semantic text and ordinary stack containers");
+                if(subject.inlineType||(subject.type&&!presentationHost(pseudo,*subject.type)))
+                  throw std::invalid_argument("Unsupported originating widget for presentation pseudo-element");
               }
               const bool boxes=std::ranges::all_of(rule.arms,[](const auto& arm){
                 const auto& subject=arm.compounds.back();
                 return subject.type&&generatedContainerHost(*subject.type);
               });
-              validateGeneratedDeclarations(node,boxes);
+              if(pseudo==PseudoElement::Placeholder)validatePlaceholderDeclarations(node);
+              else validateGeneratedDeclarations(node,boxes);
               // Generated content can change intrinsic text size on state changes.
               rule.dynamic=rule.raw=true;
             }
@@ -663,7 +664,7 @@ namespace ladybyte::ui {
     Computed computed;
     struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::Specificity rank; };
     std::vector<Match> matches;
-    std::array<std::vector<Match>,2> generatedMatches;
+    std::array<std::vector<Match>,3> generatedMatches;
     for (auto e : ancestors | std::views::reverse) {
       if (e->scope_) scope = e;
       matches.clear();
@@ -671,7 +672,7 @@ namespace ladybyte::ui {
       const bool root=e==root_.get();
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
         for(auto& rule:sheet->rules) {
-          if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::generatedTextHost(target.type_)))continue;
+          if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::presentationHost(rule.pseudo,target.type_)))continue;
           auto rank=rule.requiresTree()
             ?rule.matchingTreeRank(e,detail::retainedSelectorLookup(
               [siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests(),attributes=rule.hasAttributeTests(),functional=rule.hasFunctionalTests()](detail::SelectorKey key) {
@@ -687,7 +688,7 @@ namespace ladybyte::ui {
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
           if(rank) {
             if(rule.pseudo==detail::PseudoElement::None)matches.push_back({&rule,&sheet->lookup,*rank});
-            else generatedMatches[rule.pseudo==detail::PseudoElement::Before?0:1].push_back({&rule,&sheet->lookup,*rank});
+            else generatedMatches[detail::presentationIndex(rule.pseudo)].push_back({&rule,&sheet->lookup,*rank});
           }
         }
       };
@@ -739,7 +740,10 @@ namespace ladybyte::ui {
       std::vector<const css::Node*> declarations;
       for(const auto& match:rules)
         for(const auto& declaration:match.rule->declarations.children)declarations.push_back(&declaration);
-      style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables);
+      if(i==2) {
+        const auto color=detail::resolvePlaceholderColor(declarations,computed.variables);
+        if(color.specified)style.placeholder=color.color.value_or(style.foreground);
+      } else style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables);
     }
     if (computed.image) {
       auto& image = *computed.image;

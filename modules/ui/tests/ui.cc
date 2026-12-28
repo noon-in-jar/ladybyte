@@ -2750,3 +2750,55 @@ TEST_CASE("Generated button captions preserve a single authored focus and activa
   button.setEnabled(false);c.layout();click(point({0x12,0x34,0x56,255}));CHECK(clicks==4);
   CHECK(stack.childElements().size()==1);
 }
+
+
+TEST_CASE("Placeholder pseudo-element colors the hint without changing an editor value or text color") {
+  using namespace ui;
+  using detail::parseSelector;using detail::PseudoElement;
+  auto selector=parseSelector("TextInput, TextInput#hint:placeholder-shown::placeholder");
+  CHECK(selector.forPseudo(PseudoElement::Placeholder).matchingRank(Type::TextInput,"hint",{},false,
+    {.placeholderShown=true})==detail::Specificity({1,1,2}));
+  CHECK_THROWS(parseSelector("TextInput:placeholder"));
+  CHECK_THROWS(parseSelector("TextInput::placeholder > Label"));
+  CHECK_THROWS(parseSelector("TextInput::placeholder:hover"));
+  CHECK_THROWS(parseSelector("Panel:has(TextInput::placeholder)"));
+  Context c;
+  c.setStyleSheet("Panel {--hint:#116655} TextInput,TextArea {color:#123456;placeholder-color:#778899} "
+    "TextInput::placeholder {color:var(--hint)} TextArea::placeholder {color:#806020} "
+    "TextInput#hint:placeholder-shown::placeholder {color:#992233} "
+    "TextInput#hint.active::placeholder {color:currentColor} "
+    "TextInput#hint.invalid::placeholder {color:var(--missing)}");
+  auto& stack=c.createElement<Panel>();auto& input=stack.createElement<TextInput>();input.setId("hint");
+  auto& area=stack.createElement<TextArea>();auto& label=stack.createElement<Label>("Authored");
+  input.setPlaceholder("Username");area.setPlaceholder("Notes");c.resize({360,220});c.layout();
+  CHECK(input.style().placeholder==(graphics::Color{0x99,0x22,0x33}));
+  CHECK(input.style().foreground==(graphics::Color{0x12,0x34,0x56}));
+  CHECK(area.style().placeholder==(graphics::Color{0x80,0x60,0x20}));
+  const auto painted=[&](graphics::Color color) {
+    c.layout();graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    return std::ranges::any_of(list.commands(),[&](const auto& command) {
+      auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);return glyph&&glyph->color==color;
+    });
+  };
+  CHECK(painted({0x99,0x22,0x33}));CHECK(painted({0x80,0x60,0x20}));
+  input.setValue("Alice");CHECK(input.value()=="Alice");
+  CHECK(input.style().placeholder==(graphics::Color{0x11,0x66,0x55}));
+  CHECK_FALSE(painted({0x11,0x66,0x55}));CHECK_FALSE(painted({0x99,0x22,0x33}));
+  CHECK(painted({0x12,0x34,0x56}));
+  input.setValue("");input.setClasses({"active"});
+  CHECK(input.style().placeholder==input.style().foreground);
+  input.setClasses({"invalid"});CHECK(input.style().placeholder==input.style().foreground);
+  input.setClasses({});CHECK(input.style().placeholder==(graphics::Color{0x99,0x22,0x33}));
+  area.setStyleScope({declarative::inlineStyleSource(":scope::placeholder {--hint:#123987;color:var(--hint)}")});
+  CHECK(area.style().placeholder==(graphics::Color{0x12,0x39,0x87}));
+  CHECK(input.style().placeholder==(graphics::Color{0x99,0x22,0x33}));
+  // A higher-ranked custom-property-only pseudo rule does not overwrite the
+  // color; the legacy declaration remains when no pseudo color was specified.
+  c.setStyleSheet("TextInput {placeholder-color:#778899} ::placeholder {--hint:green}");
+  CHECK(input.style().placeholder==(graphics::Color{0x77,0x88,0x99}));
+  CHECK(label.style().generatedText[0].text.empty());
+  CHECK_THROWS(c.setStyleSheet("Label::placeholder {color:red}"));
+  CHECK_THROWS(c.setStyleSheet("TextInput::placeholder {content:'x'}"));
+  CHECK_THROWS(c.setStyleSheet("TextInput::placeholder {font-size:20px}"));
+  CHECK(input.style().placeholder==(graphics::Color{0x77,0x88,0x99}));
+}

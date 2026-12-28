@@ -69,6 +69,15 @@ include = ["hidden/**"]
             self.assertNotIn('::before:where',css)
             self.assertNotIn('::after:where',css)
 
+    def test_placeholder_pseudo_element(self):
+        result=self.build('TextInput:placeholder-shown::placeholder {color:#116655} TextArea::placeholder {color:currentColor}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            self.assertIn('input:where([data-lb="textinput" i])',css.lower())
+            self.assertIn('textarea:where([data-lb="textarea" i])',css.lower())
+            self.assertIn('::placeholder',css)
+            self.assertNotIn('::placeholder:where',css)
+            self.assertIn('color:currentColor',css.replace(" ",""))
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

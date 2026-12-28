@@ -1881,6 +1881,36 @@ namespace {
     CHECK(throws([&]{style.scopedInline(2,"Button::before {content:'x';width:10px;}");}));
   }
 
+  void cssPlaceholderColor() {
+    using namespace ladybyte::ui;
+    using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel {--hint:#116655} TextInput,TextArea {color:#123456;placeholder-color:#778899} "
+        "TextInput::placeholder {color:var(--hint)} TextArea::placeholder {color:#806020} "
+        "TextInput:placeholder-shown::placeholder {color:#992233} "
+        "TextInput.active::placeholder {color:currentColor} TextInput.invalid::placeholder {color:var(--missing)}";
+    },{},{ "app://placeholder.css" });
+    style.add(1,Type::Panel);style.add(2,Type::TextInput);style.add(3,Type::TextArea);style.place(2,1);style.place(3,1);
+    style.editorState(2,"placeholder","Username",0);
+    CHECK(style.resolve(2).placeholder==std::optional(Color{0x99,0x22,0x33}));
+    CHECK(style.resolve(2).foreground==std::optional(Color{0x12,0x34,0x56}));
+    CHECK(!style.resolve(2).placeholderFromText);
+    CHECK(style.resolve(3).placeholder==std::optional(Color{0x80,0x60,0x20}));
+    style.editorState(2,"displayedEmpty","",0);
+    CHECK(style.resolve(2).placeholder==std::optional(Color{0x11,0x66,0x55}));
+    style.classes(2,"active");
+    CHECK(style.resolve(2).placeholderFromText);
+    CHECK(!style.resolve(2).placeholder);
+    CHECK(style.resolve(2).foreground==std::optional(Color{0x12,0x34,0x56}));
+    style.classes(2,"invalid");CHECK(style.resolve(2).placeholderFromText);
+    style.classes(2,"");CHECK(!style.resolve(2).placeholderFromText);
+    style.boundary(3,true);style.scopedInline(3,":scope::placeholder {color:#123987}");
+    CHECK(style.resolve(3).placeholder==std::optional(Color{0x12,0x39,0x87}));
+    CHECK(style.resolve(2).placeholder==std::optional(Color{0x11,0x66,0x55}));
+    CHECK(throws([&]{style.scopedInline(3,"TextArea::placeholder {content:'x'}");}));
+    CHECK(throws([&]{style.scopedInline(3,"Label::placeholder {color:red}");}));
+  }
+
   void cssGeneratedStackBoxes() {
     ios_detail::StyleTree style([](const std::string&) {
       return "Panel:empty {border-radius:19px;} Panel::before {content:'';padding:6px;background-color:#123456;} "
@@ -3159,6 +3189,7 @@ int main() try {
   cssUnknownProgress();
   cssGeneratedPlainText();
   cssGeneratedButtonCaption();
+  cssPlaceholderColor();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

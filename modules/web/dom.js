@@ -1627,7 +1627,7 @@ function bridge(root, status, bundle) {
         if(part.separator!==undefined)return part.separator;
         // A scope qualifier belongs to the originating element, never
         // after its pseudo-element. CSSOM canonicalizes legacy :before/:after.
-        const pseudo=part.compound.match(/::?(before|after)$/i);
+        const pseudo=part.compound.match(/::?(before|after)$|::(placeholder)$/i);
         if(pseudo&&(index!==parts.length-1||relative||level))throw Error("Generated pseudo-element must be a terminal selector");
         const origin=pseudo?part.compound.slice(0,-pseudo[0].length)||"*":part.compound;
         const functions=projectFunctions(origin,scoped,level);
@@ -1643,7 +1643,7 @@ function bridge(root, status, bundle) {
         projected=projectStructural(projected,false);
         if(scoped)projected+=":where(:scope, :scope *)";
         if(scoped||logical)projected+=authoredElement;
-        if(pseudo)projected+="::"+pseudo[1].toLowerCase();
+        if(pseudo)projected+="::"+(pseudo[1]||pseudo[2]).toLowerCase();
         return projected;
       });
       // The real Body's authored children live in the framework's

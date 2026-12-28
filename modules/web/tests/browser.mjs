@@ -120,6 +120,7 @@ try {
       await evaluate("Promise.resolve()");
     }
     assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Text input");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#lab-notes'),'::placeholder').color"),"rgb(18, 52, 86)");
     assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-link-demo');window.originalRichLink=e.querySelector('a');return e.querySelectorAll('a').length===2&&getComputedStyle(e,'::before').color==='rgb(17, 102, 85)'})()"),true);
     await evaluate("document.querySelector('#lab-link-demo a').click()");
     assert.equal(await evaluate("document.body.innerText.includes('Activated link: /learn')"),true);
@@ -155,6 +156,7 @@ try {
     await evaluate("document.querySelector('#lab-generated-button').click()");
     assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-generated-button');return originalDecoratedButton===e&&e.textContent==='Decorated action'&&getComputedStyle(e,'::before').content.includes('Review:')})()"),true);
     await evaluate("document.querySelector('#lab-generated-button').click()");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#css-editor'),'::placeholder').color"),"rgb(17, 102, 85)");
     const generatedChildOffset="(()=>{const panel=document.querySelector('#lab-generated-panel'),child=document.querySelector('#lab-generated-child');return child.getBoundingClientRect().top-panel.getBoundingClientRect().top})()";
     const emptyBoxOffset=await evaluate(generatedChildOffset);
     assert(emptyBoxOffset>=16);
@@ -163,6 +165,7 @@ try {
     assert.deepEqual(await evaluate(sizedGenerated),["border-box","60px","20px","6px","5px"]);
     await evaluate("document.querySelector('#selector-demo').click()");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('#lab-generated'),'::after').color"),"rgb(0, 102, 0)");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#css-editor'),'::placeholder').color===getComputedStyle(document.querySelector('#css-editor')).color"),true);
     assert((await evaluate(generatedChildOffset))>emptyBoxOffset);
     assert.equal(await evaluate("document.querySelector('#lab-generated-panel').childElementCount"),1);
     const autoSize=await evaluate(sizedGenerated);

@@ -1112,9 +1112,9 @@ namespace ladybyte::ui {
             if(ts[i].kind!=K::Identifier)reject();
             auto pseudo=identifier(ts[i++].text);
             for(auto& c:pseudo)if(c>='A'&&c<='Z')c+='a'-'A';
-            if(pseudo=="before"||pseudo=="after") {
+            if(pseudo=="before"||pseudo=="after"||(pseudo=="placeholder"&&doubleColon)) {
               if(depth||relative||chain.pseudo!=PseudoElement::None)reject();
-              chain.pseudo=pseudo=="before"?PseudoElement::Before:PseudoElement::After;
+              chain.pseudo=pseudo=="before"?PseudoElement::Before:pseudo=="after"?PseudoElement::After:PseudoElement::Placeholder;
               ++arm.rank[2];present=true;comments();break;
             }
             if(doubleColon)reject();
@@ -1348,6 +1348,18 @@ namespace ladybyte::ui {
       result.limits=boxStyle.resolvedConstraints();
       if(uniformGeneratedRadius(boxStyle))result.radius=boxStyle.frame.corners.front().value_or(0);
       return result;
+    }
+
+    void validatePlaceholderDeclarations(const css::Node& rule) {
+      validateGeneratedDeclarations(rule);
+      for(const auto& declaration:rule.children)
+        if(declaration.name!="color"&&!css::customPropertyName(declaration.name))
+          throw std::invalid_argument("Placeholder pseudo-element currently supports color only");
+    }
+    PseudoColor resolvePlaceholderColor(const std::vector<const css::Node*>& declarations,
+      const css::CustomProperties& inherited) {
+      const auto specified=std::ranges::any_of(declarations,[](const auto* d){return d->name=="color";});
+      return {specified,resolveGeneratedText(declarations,inherited).color};
     }
 
     CssSelector CssSelector::forPseudo(PseudoElement kind) const {

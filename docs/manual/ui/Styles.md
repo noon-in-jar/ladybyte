@@ -558,6 +558,29 @@ box geometry and custom control indicators (checkbox/radio/switch) are
 not part of this caption slice; actual Apple runtime verification is
 pending.
 
+### Placeholder text color
+
+TextInput and TextArea accept ::placeholder with an independent color:
+
+    TextInput::placeholder { color: #116655; }
+    TextArea::placeholder { color: var(--muted, #777777); }
+    TextInput:read-only::placeholder { color: currentColor; }
+
+This styles the hint, not the editor's entered text, IME composition,
+selection, or value. Selector specificity and scoped stylesheet guards
+apply to the originating editor. The pseudo-element color overrides
+Ladybyte's existing native placeholder-color declaration; when no pseudo
+color is specified that property and the theme defaults are unchanged.
+Literal colors, custom properties, currentColor, inherit and unset are
+supported; invalid computed colors inherit the editor's color instead
+of resurrecting an earlier pseudo declaration. Full cascade-wide
+keywords, priority, font-specific placeholder formatting and opacity
+remain separate stages. SDL paints the hint layout, Apple uses its
+native placeholder presentation and Web uses the browser pseudo-element.
+Apple device verification is pending. Keep a separate accessible label
+for the input and sufficient hint contrast; see
+[MDN's placeholder reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::placeholder).
+
 Ordinary stack containers (Panel, Toolbar, Form, and semantic
 containers Div through Figcaption except Span) additionally own two
 separate presentation boxes in their stacking direction:
