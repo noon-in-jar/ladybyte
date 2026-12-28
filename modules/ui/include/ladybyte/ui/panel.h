@@ -41,6 +41,7 @@ namespace ladybyte::ui {
     protected:
       Size measureContent(Size, text::TextLayoutEngine&) override;
       Element* hit(Vec2) override;
+      Element* cssHit(Vec2) override;
       Rect content() const override;
       void attach(Context*) override;
 

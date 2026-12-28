@@ -736,6 +736,19 @@ namespace ladybyte::ui {
     }
   }
 
+  bool Context::pointerAffectsStyle(const Element* previous,const Element* target) const {
+    auto has=[](const auto& sheet) {
+      return std::ranges::any_of(sheet->rules,[](const auto& rule){return rule.hasPointerStatePseudo();});
+    };
+    if((local_&&has(local_))||std::ranges::any_of(attached_,has)||std::ranges::any_of(documentStyles_,has))return true;
+    // Scoped sheets only evaluate within their retained scope, including
+    // relative selector arms. The affected scope must own one of the targets.
+    for(const auto* owner:{previous,target})
+      for(auto* p=owner;p;p=p->parent_)
+        if(std::ranges::any_of(p->scoped_,has))return true;
+    return false;
+  }
+
   bool Context::focusAffectsLayout(const Element* e) const {
     if (!e) {
       return false;

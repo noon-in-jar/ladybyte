@@ -50,7 +50,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { focusedHandle_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
+  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
       auto next = value.value_or(Direction::LeftToRight);
@@ -83,6 +83,9 @@ namespace ladybyte::ui::ios_detail {
       if(current==handle){focusedHandle_=0;focusVisible_=false;break;}
       current=nodes_.at(current).parent;
     }
+    for(auto* slot:{&hoveredHandle_,&activeHandle_})
+      for(int current=*slot;current;current=nodes_.at(current).parent)
+        if(current==handle){*slot=0;break;}
     auto& node=found->second;
     if(node.parent)std::erase(nodes_.at(node.parent).children,handle);
     for(auto child:node.children)nodes_.at(child).parent=0;
@@ -151,6 +154,11 @@ namespace ladybyte::ui::ios_detail {
     if(focusedHandle_==handle&&focusVisible_==visible)return false;
     focusedHandle_=handle;focusVisible_=visible;return true;
   }
+  bool StyleTree::pointerState(int hovered,int active) {
+    if((hovered&&!nodes_.contains(hovered))||(active&&!nodes_.contains(active)))return false;
+    if(hoveredHandle_==hovered&&activeHandle_==active)return false;
+    hoveredHandle_=hovered;activeHandle_=active;return true;
+  }
   bool StyleTree::rangeState(int handle,RangeConstraintState state) {
     auto& node=nodes_.at(handle);
     if(node.type!=Type::SpinBox||node.rangeConstraint==state)return false;
@@ -213,6 +221,21 @@ namespace ladybyte::ui::ios_detail {
       state.focusVisible=state.focused&&focusVisible_;
       state.focusWithin=eligible&&within;
     }
+    auto designated=[&](int handle) {
+      if(!handle)return false;
+      bool within=false,topLayer=false;
+      for(auto* current=&nodes_.at(handle);current;) {
+        if(!topLayer)within|=current==&node;
+        if(!current->visible)return false;
+        if(isOverlayType(current->type))topLayer=true;
+        const auto* parent=current->parent?&nodes_.at(current->parent):nullptr;
+        if(parent&&parent->type==Type::Details&&!parent->open&&current->type!=Type::Summary)return false;
+        current=parent;
+      }
+      return within;
+    };
+    state.cssHovered=designated(hoveredHandle_);
+    state.cssActive=designated(activeHandle_);
     if(node.type==Type::Slider||node.type==Type::SpinBox)state.rangeConstraint=node.rangeConstraint;
     if(node.type==Type::Form||node.type==Type::Fieldset) {
       const auto collect=[&](auto&& self,const Node& candidate)->ValidationState {
@@ -243,6 +266,7 @@ namespace ladybyte::ui::ios_detail {
     validationRulesSeen_|=selector.hasValidationStatePseudo();
     directionRulesSeen_|=selector.hasDirectionTests();
     focusRulesSeen_|=selector.hasFocusStatePseudo();
+    pointerRulesSeen_|=selector.hasPointerStatePseudo();
   }
 
   detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings,bool structure,bool attributes,bool functional) const {

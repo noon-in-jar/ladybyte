@@ -114,6 +114,8 @@ namespace ladybyte::ui {
           return parent()->bounds().contains(p) || row ? parent() : nullptr;
         }
 
+        Element* cssHit(Vec2 p) override { return hit(p); }
+
         void dismiss(DismissReason reason) override {
           if (!isOpen()) {
             return;

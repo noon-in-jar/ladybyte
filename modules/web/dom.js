@@ -1524,7 +1524,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid|in-range|out-of-range)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|hover|active|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid|in-range|out-of-range)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{

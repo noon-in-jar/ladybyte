@@ -215,6 +215,7 @@ namespace ladybyte::ui {
       Rect contentBox(Rect) const;
       virtual Rect content() const;
       virtual Element* hit(Vec2);
+      virtual Element* cssHit(Vec2);
 
       /// Optional private presentation child of a leaf control.
       virtual Portal* controlPopup() {

@@ -463,6 +463,22 @@ namespace ladybyte::ui {
     if (autoVertical_) autoVertical_->paint(c);
   }
 
+  Element* Panel::cssHit(Vec2 p) {
+    if(!effectivelyVisible())return nullptr;
+    // Private automatic scrollbars belong to the authored panel, not its children.
+    if(autoVertical_&&autoVertical_->cssHit(p))return this;
+    if(autoHorizontal_&&autoHorizontal_->cssHit(p))return this;
+    for(auto& child:children_)
+      if(dynamic_cast<ScrollBar*>(child.get()))
+        if(auto* target=child->cssHit(p))return target;
+    if(content().contains(p))
+      for(auto it=children_.rbegin();it!=children_.rend();++it) {
+        if(!(*it)->locallyVisible()||isTableMetadata((*it)->type_)||dynamic_cast<Portal*>(it->get())||dynamic_cast<ScrollBar*>(it->get()))continue;
+        if(auto* target=(*it)->cssHit(p))return target;
+      }
+    return Element::cssHit(p);
+  }
+
   Element* Panel::hit(Vec2 p) {
     if (visible_ && enabled_) {
       if (autoVertical_) if (auto* target = autoVertical_->hit(p)) return target;

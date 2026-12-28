@@ -184,6 +184,14 @@ include = ["hidden/**"]
             self.assertIn(':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))', css)
             self.assertIn(':has(', css)
 
+    def test_pointer_selectors(self):
+        result = self.build('Label:hover + Button, Panel:has(> Label:active), '
+                            'Panel:hover {padding:8px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn(':hover', css)
+            self.assertIn(':active', css)
+            self.assertIn(':has(', css)
+
     def test_composite_focus_selectors(self):
         result = self.build('SpinBox:focus, SpinBox:focus-visible, '
                             'Panel:has(> SpinBox:focus) {padding:8px} '

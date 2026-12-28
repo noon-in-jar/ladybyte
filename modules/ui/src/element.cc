@@ -321,6 +321,10 @@ namespace ladybyte::ui {
       checked(),
       focusVisible(),
       focusWithin()};
+    if(context_) {
+      result.cssHovered=context_->cssPointerWithin(this,context_->cssHover_);
+      result.cssActive=context_->cssPointerWithin(this,context_->cssActive_);
+    }
     if(auto* input=dynamic_cast<const TextInput*>(this)) {
       result.readOnly=input->readOnly();
       result.required=input->required();
@@ -723,6 +727,10 @@ namespace ladybyte::ui {
 
   Element* Element::hit(Vec2 p) {
     return effectivelyVisible() && enabled_ && interactive() && bounds_.contains(p) ? this : nullptr;
+  }
+
+  Element* Element::cssHit(Vec2 p) {
+    return effectivelyVisible()&&!isTableMetadata(type_)&&bounds_.contains(p) ? this : nullptr;
   }
 
   std::optional<std::size_t> Element::inlineLinkAt(Vec2 point) const {

@@ -300,15 +300,17 @@ namespace ladybyte::application {
       const auto safe = ui_.viewportMetrics().safeArea;
       math::Vec2 p{mouse->x * toLogical_.x - safe.left,
         mouse->y * toLogical_.y - safe.top};
+      const bool touch=mouse->mouseId==SDL_TOUCH_MOUSEID;
+      auto pointer=[&](ui::Input input) {input.touchPointer=touch;ui_.dispatchEvent(input);};
       if (auto* wheel = dynamic_cast<const MouseWheelEvent*>(mouse)) {
         constexpr float step = 36;
-        ui_.dispatchEvent(
+        pointer(
           ui::Input{Action::Wheel, p, 0, false, {}, {wheel->deltaX * step, -wheel->deltaY * step}});
       } else if (dynamic_cast<const MouseMoveEvent*>(mouse)) {
-        ui_.dispatchEvent(ui::Input{Action::Move, p});
+        pointer(ui::Input{Action::Move, p});
       } else if (auto* button = dynamic_cast<const MouseButtonEvent*>(mouse);
         button && button->button == SDL_BUTTON_LEFT) {
-        ui_.dispatchEvent(
+        pointer(
           ui::Input{dynamic_cast<const MouseButtonPressEvent*>(button) ? Action::Down : Action::Up,
             p});
       }

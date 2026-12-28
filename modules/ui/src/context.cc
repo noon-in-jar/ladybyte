@@ -41,6 +41,9 @@ namespace ladybyte::ui {
 
   void Context::forget(Element* subtree) {
     PresentationGuard guard(presenting_);
+    for(auto slot:{&cssHover_,&cssActive_})
+      for(auto* p=*slot;p;p=p->parent_)
+        if(p==subtree) {setCssPointer(*slot,nullptr);break;}
     for (auto slot : {&hover_, &capture_}) {
       for (auto* p = *slot; p; p = p->parent_) {
         if (p == subtree) {
@@ -95,7 +98,7 @@ namespace ladybyte::ui {
       dismissChildren(*root_, DismissReason::Detached);
       focus_.forget(*root_);
     }
-    hover_ = capture_ = nullptr;
+    hover_ = capture_ = cssHover_ = cssActive_ = nullptr;
     root_ = std::move(root);
     if (root_) {
       root_->attach(this);
@@ -173,6 +176,25 @@ namespace ladybyte::ui {
         throw;
       }
       focus_.reveal();
+      // Re-evaluate the stationary pointer after external geometry/tree changes.
+      // Latch the result for this layout transaction; a :hover rule that moves
+      // its own box must not produce an unbounded hover/layout feedback loop.
+      if(pass==0) {
+        if(pointerInside_)setCssPointer(cssHover_,cssPointerHit(pointerPosition_));
+        if(cssActive_) {
+          bool allowed=cssActive_->effectivelyVisible();
+          Portal* blocking=nullptr;
+          for(auto* layer:layers_)if(layer->modal()&&layer->acceptsInput())blocking=layer;
+          bool inBlocking=!blocking,inOverlay=!overlay_;
+          for(auto* p=cssActive_;p;p=p->parent_) {
+            inBlocking|=p==blocking;
+            inOverlay|=p==overlay_.get();
+            if(auto* layer=dynamic_cast<Portal*>(p))allowed&=layer->acceptsPointer();
+          }
+          allowed&=inBlocking&&(blocking||inOverlay);
+          if(!allowed)setCssPointer(cssActive_,nullptr);
+        }
+      }
       if (!layoutDirty_) {
         return;
       }
@@ -242,6 +264,32 @@ namespace ladybyte::ui {
     }
   }
 
+  Element* Context::cssPointerHit(Vec2 position) {
+    if(!Rect{0,0,size_.width,size_.height}.contains(position))return nullptr;
+    for(auto it=layers_.rbegin();it!=layers_.rend();++it) {
+      auto* layer=*it;
+      if(!layer->acceptsPointer())continue;
+      if(auto* target=static_cast<Element*>(layer)->cssHit(position))return target;
+      if(layer->modal()||layer==overlay_.get())return nullptr;
+    }
+    return !overlay_&&root_&&!dynamic_cast<Portal*>(root_.get())?root_->cssHit(position):nullptr;
+  }
+
+  bool Context::cssPointerWithin(const Element* element,const Element* target) const {
+    // A native portal is a presentation top layer: designation stops there.
+    for(auto* p=target;p;p=p->parent_) {
+      if(p==element)return true;
+      if(dynamic_cast<const Portal*>(p))break;
+    }
+    return false;
+  }
+
+  void Context::setCssPointer(Element*& slot,Element* target) {
+    if(slot==target)return;
+    const auto* previous=std::exchange(slot,target);
+    if(pointerAffectsStyle(previous,target))layoutDirty_=paintDirty_=true;
+  }
+
   bool Context::shortcut(Element* node, const Input& e) {
     if (!node || !node->locallyVisible() || !node->enabled_) {
       return false;
@@ -287,6 +335,9 @@ namespace ladybyte::ui {
   bool Context::routeInput(const Input& e, bool forwarded) {
     layout();
     if (e.action == Action::Cancel || e.action == Action::Leave) {
+      pointerInside_=false;
+      setCssPointer(cssHover_,nullptr);
+      if(e.action==Action::Cancel)setCssPointer(cssActive_,nullptr);
       change(hover_, nullptr, Action::Leave, Action::Enter);
       if (e.action == Action::Cancel) {
         change(capture_, nullptr, Action::Cancel, Action::Down);
@@ -354,6 +405,12 @@ namespace ladybyte::ui {
     Element* target = focus_.focused();
     if (e.action == Action::Wheel || e.action == Action::Move || e.action == Action::Down
       || e.action == Action::Up) {
+      pointerPosition_=e.position;
+      pointerInside_=!e.touchPointer&&Rect{0,0,size_.width,size_.height}.contains(e.position);
+      auto* cssHit=cssPointerHit(e.position);
+      setCssPointer(cssHover_,pointerInside_?cssHit:nullptr);
+      if(e.action==Action::Down)setCssPointer(cssActive_,cssHit);
+      else if(e.action==Action::Up)setCssPointer(cssActive_,nullptr);
       Element* hit = nullptr;
       for (auto it = layers_.rbegin(); it != layers_.rend(); ++it) {
         auto* layer = *it;

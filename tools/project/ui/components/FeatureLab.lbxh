@@ -206,6 +206,9 @@ namespace @NAMESPACE@ {
           SpinBox#lab-spin:focus { padding: 8px; }
           SpinBox#lab-spin:focus-visible { border-radius: 20px; }
           :scope:focus-within { border: 2px solid #17479a; }
+          Label#lab-progress-value:hover { border-radius: 13px; }
+          Label#lab-progress-value:active { border-radius: 21px; }
+          :scope:has(> Label#lab-progress-value:hover) { padding: 8px; }
         </Style>
         <Label>Slider and determinate ProgressBar</Label>
         <Slider id="lab-slider" range={u::Range{0,100,5}} bind:value={progress}

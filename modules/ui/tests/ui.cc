@@ -2125,3 +2125,69 @@ TEST_CASE("Color scheme accepts Linguora startup CSS and inherits without overri
   CHECK(detached.style().colorScheme->usedDark(true)==true);
   CHECK(detached.style().colorScheme->usedDark(false)==false);
 }
+
+TEST_CASE("CSS pointer selectors designate noninteractive authored boxes without changing input routing") {
+  ui::Context c;
+  c.setStyleSheet("ProgressBar:hover {border-radius:11px} ProgressBar:active {border-radius:21px} "
+                  "Panel:has(> ProgressBar:hover) {border-radius:31px} "
+                  "ProgressBar:hover + Button {padding:17px} Panel:active {border-radius:25px} "
+                  "Button:active {border-radius:41px}");
+  auto panel=std::make_unique<ui::Panel>();
+  auto& progress=panel->add(std::make_unique<ui::ProgressBar>());
+  auto& button=panel->add(std::make_unique<ui::Button>("Click"));
+  auto* root=panel.get();
+  c.setRoot(std::move(panel));c.resize({300,300});c.layout();
+  auto mid=[](const ui::Element& e){const auto b=e.bounds();return ui::Vec2{b.x+b.width/2,b.y+b.height/2};};
+  using enum ui::Action;
+  c.dispatchEvent(ui::Input{Move,mid(progress)});
+  CHECK(progress.state().cssHovered);CHECK_FALSE(progress.state().hovered);
+  CHECK(root->state().cssHovered);CHECK_FALSE(button.state().cssHovered);
+  CHECK(progress.style().frame.corners[0].value_or(progress.style().radius)==11);
+  CHECK(root->style().frame.corners[0].value_or(root->style().radius)==31);
+  CHECK(button.style().padding.left==17);
+  CHECK(c.needsLayout());
+  c.layout();
+  c.dispatchEvent(ui::Input{Down,mid(progress)});
+  CHECK(progress.state().cssActive);CHECK_FALSE(progress.state().pressed);
+  CHECK(root->state().cssActive);
+  CHECK(progress.style().frame.corners[0].value_or(progress.style().radius)==21);
+  c.dispatchEvent(ui::Input{Move,mid(button)});
+  CHECK(progress.state().cssActive);CHECK_FALSE(progress.state().cssHovered);
+  CHECK(button.state().cssHovered);CHECK_FALSE(button.state().cssActive);
+  c.dispatchEvent(ui::Input{Up,mid(button)});
+  CHECK_FALSE(progress.state().cssActive);CHECK_FALSE(root->state().cssActive);
+  c.dispatchEvent(ui::Input{Down,mid(button)});
+  CHECK(button.style().frame.corners[0].value_or(button.style().radius)==41);
+  c.dispatchEvent(ui::Input{Leave});
+  CHECK_FALSE(button.state().cssHovered);CHECK(button.state().cssActive);
+  c.dispatchEvent(ui::Input{Cancel});
+  CHECK_FALSE(button.state().cssActive);
+  ui::Input touch{Down,mid(progress)};touch.touchPointer=true;
+  c.dispatchEvent(touch);
+  CHECK(progress.state().cssActive);CHECK_FALSE(progress.state().cssHovered);
+  touch.action=Up;c.dispatchEvent(touch);
+  CHECK_FALSE(progress.state().cssActive);CHECK_FALSE(progress.state().cssHovered);
+  c.dispatchEvent(ui::Input{Move,mid(progress)});
+  CHECK(progress.state().cssHovered);
+  progress.setVisible(false);
+  c.layout();CHECK_FALSE(progress.state().cssHovered);
+  CHECK_FALSE(progress.state().cssActive);
+  auto removed=root->remove(progress);
+  CHECK_FALSE(removed->state().cssHovered);
+  c.layout();
+  c.dispatchEvent(ui::Input{Down,mid(button)});
+  CHECK(button.state().cssActive);
+  auto& modal=c.openOverlay(ui::OverlayKind::Modal,{120,120,100,100});
+  c.layout();
+  CHECK_FALSE(button.state().cssActive);
+  CHECK_FALSE(root->state().cssHovered);
+  c.dispatchEvent(ui::Input{Move,{150,150}});
+  CHECK(modal.state().cssHovered);
+  CHECK_FALSE(root->state().cssHovered);
+  c.dispatchEvent(ui::Input{Down,{150,150}});
+  CHECK(modal.state().cssActive);
+  CHECK_FALSE(root->state().cssActive);
+  c.closeOverlay();
+  c.layout();
+  CHECK_FALSE(root->state().cssActive);
+}

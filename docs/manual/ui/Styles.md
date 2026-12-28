@@ -462,6 +462,37 @@ SpinBox:focus-visible { border-radius: 12px; }
 Panel:focus-within { border-color: #17479a; }
 ```
 
+### Pointer interaction selectors
+
+The [Selectors Level 4 user-action selectors](https://www.w3.org/TR/selectors-4/#useraction-pseudos)
+distinguish designation from primary press. SDL and Web now support
+`:hover` and `:active` on authored widget boxes, including noninteractive
+boxes such as ProgressBar. Inclusive ancestors match up to the presentation
+top layer. Scoped CSS, sibling tests, and relational selectors use the same
+state.
+
+```css
+Label:hover { border-radius: 13px; }
+Label:active { border-radius: 21px; }
+Panel:has(> Label:hover) { padding: 8px; }
+```
+
+SDL keeps the CSS hit target separate from control event routing and theme
+capture. The primary press retains its authored target until release,
+cancellation, removal, or a blocking presentation. Hover respects the
+visible/clipped layout and is re-evaluated after layout changes; each layout
+transaction latches its observation so a geometry-changing rule cannot cause
+an unbounded feedback loop. SDL3 touch-generated mouse events provide active
+state without persistent hover; keyboard presses do not simulate pointing
+device input. Web uses actual browser pseudo-classes for packaged and scoped
+CSS.
+
+The Apple shared style evaluator accepts these states and has verified
+logical tree matching; real UIKit/AppKit event-to-owner projection is the
+next substage and is not yet available. Native hit-testing of individual
+retained inline text fragments (rather than the containing widget) and
+platform-specific system picker interaction remain separate work.
+
 ### Control state pseudo-classes
 
 Following the [CSS enabled/disabled](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:disabled)

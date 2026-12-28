@@ -1181,7 +1181,7 @@ namespace ladybyte::ui {
                  &&pseudo!="required"&&pseudo!="optional"&&pseudo!="read-only"&&pseudo!="read-write"
                  &&pseudo!="placeholder-shown"&&pseudo!="open"&&pseudo!="popover-open"&&pseudo!="modal"
                  &&pseudo!="valid"&&pseudo!="invalid"&&pseudo!="user-valid"&&pseudo!="user-invalid"
-                 &&pseudo!="in-range"&&pseudo!="out-of-range")reject();
+                 &&pseudo!="in-range"&&pseudo!="out-of-range"&&pseudo!="hover"&&pseudo!="active")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1283,6 +1283,8 @@ namespace ladybyte::ui {
         if(pseudo=="focus"&&!state.focused)return false;
         if(pseudo=="focus-visible"&&!state.focusVisible)return false;
         if(pseudo=="focus-within"&&!state.focusWithin)return false;
+        if(pseudo=="hover"&&!state.cssHovered)return false;
+        if(pseudo=="active"&&!state.cssActive)return false;
         if(pseudo=="enabled"&&(!hasEnabledState(kind)||state.disabled))return false;
         if(pseudo=="disabled"&&(!hasEnabledState(kind)||!state.disabled))return false;
         if(pseudo=="checked"&&(!hasCheckedState(kind)||!state.checked))return false;
@@ -1602,6 +1604,9 @@ namespace ladybyte::ui {
     }
     bool CssSelector::hasValidationStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="valid"||pseudo=="invalid";});
+    }
+    bool CssSelector::hasPointerStatePseudo() const {
+      return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="hover"||pseudo=="active";});
     }
     bool CssSelector::hasFocusStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="focus"||pseudo=="focus-visible"||pseudo=="focus-within";});

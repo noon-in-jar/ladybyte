@@ -44,9 +44,9 @@ namespace ladybyte::ui::ios_detail {
       void add(int handle, Type);
       void remove(int handle);
       bool place(int handle, int parent, std::optional<size_t> index = {});
-      bool requiresFunctionalRefresh() const { return functionalRulesSeen_||validationRulesSeen_||focusRulesSeen_; }
+      bool requiresFunctionalRefresh() const { return functionalRulesSeen_||validationRulesSeen_||focusRulesSeen_||pointerRulesSeen_; }
       bool richText(int handle,const core::RichText*);
-      bool requiresSiblingRefresh() const { return siblingRulesSeen_||structuralRulesSeen_||validationRulesSeen_||focusRulesSeen_; }
+      bool requiresSiblingRefresh() const { return siblingRulesSeen_||structuralRulesSeen_||validationRulesSeen_||focusRulesSeen_||pointerRulesSeen_; }
       bool requiresStructuralRefresh() const { return structuralRulesSeen_; }
       bool authoredText(int handle,bool nonempty);
       bool directionText(int handle,std::string_view text);
@@ -58,12 +58,14 @@ namespace ladybyte::ui::ios_detail {
       // not a request to change native focus.
       bool focus(int handle,bool visible);
       bool requiresFocusRefresh() const { return focusRulesSeen_; }
+      bool pointerState(int hovered,int active);
+      bool requiresPointerRefresh() const { return pointerRulesSeen_; }
       bool requiresDirectionRefresh() const { return directionRulesSeen_; }
       bool dataAttributes(int handle,DataAttributes);
       bool formName(int handle,const std::string&);
       bool attributeFlag(int handle,std::string_view flag,bool value);
       bool requiresAttributeRefresh() const { return attributeRulesSeen_; }
-      bool requiresControlStateRefresh() const { return controlStateRulesSeen_||focusRulesSeen_; }
+      bool requiresControlStateRefresh() const { return controlStateRulesSeen_||focusRulesSeen_||pointerRulesSeen_; }
       bool identity(int handle, const std::string&);
       bool classes(int handle, const std::string&);
       void validateInline(std::string_view);
@@ -128,8 +130,8 @@ namespace ladybyte::ui::ios_detail {
       std::string language_;
       std::optional<ThemeTokens> themeTokens_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
-      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{};
-      int focusedHandle_{};
+      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
+      int focusedHandle_{},hoveredHandle_{},activeHandle_{};
       bool focusVisible_{};
   };
 }

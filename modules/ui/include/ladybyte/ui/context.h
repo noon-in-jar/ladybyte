@@ -222,6 +222,10 @@ namespace ladybyte::ui {
       void dismissChildren(Element&, DismissReason);
       bool routeInput(const Input&, bool forwarded = false);
       bool shortcut(Element*, const Input&);
+      Element* cssPointerHit(Vec2);
+      void setCssPointer(Element*&, Element*);
+      bool pointerAffectsStyle(const Element*, const Element*) const;
+      bool cssPointerWithin(const Element*, const Element*) const;
       void forget(Element*);
       void change(Element*&, Element*, Action, Action);
       void checkMutation() const;
@@ -254,6 +258,9 @@ namespace ladybyte::ui {
       bool layoutDirty_ = true, paintDirty_ = true, dispatching_{};
       FocusManager focus_{*this};
       Element *hover_{}, *capture_{};
+      Element *cssHover_{}, *cssActive_{};
+      Vec2 pointerPosition_{};
+      bool pointerInside_{};
       Direction direction_ = Direction::LeftToRight;
       std::string language_;
       std::unique_ptr<Element> root_;

@@ -198,6 +198,8 @@ namespace ladybyte::ui {
       ValidationState validation{};
       bool validationInteracted{};
       RangeConstraintState rangeConstraint{};
+      /// Inclusive CSS pointer designation/activation, not theme hover/capture.
+      bool cssHovered{}, cssActive{};
   };
 
   enum class ButtonRole { Action, Submit, Reset };

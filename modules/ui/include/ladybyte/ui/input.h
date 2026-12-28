@@ -62,6 +62,8 @@ namespace ladybyte::ui {
       Vec2 delta;
       /// Committed or preedit UTF-8 for Text and Composition actions.
       std::string text;
+      /// True for a touch-generated primary pointer (no persistent hover).
+      bool touchPointer{};
   };
 
   /// Typed projection of a routed input notification.

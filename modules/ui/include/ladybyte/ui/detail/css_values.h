@@ -232,6 +232,7 @@ namespace ladybyte::ui {
         bool hasControlStatePseudo() const;
         bool hasValidationStatePseudo() const;
         bool hasFocusStatePseudo() const;
+        bool hasPointerStatePseudo() const;
         bool hasCombinators() const;
         bool hasStructuralTests() const;
         bool hasAttributeTests() const;

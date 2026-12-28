@@ -1390,7 +1390,7 @@ namespace {
     CHECK(throws([&] { style.global("app://styles/cycle.css"); }));
     CHECK(throws([&] { style.global("app://styles/unsafe.css"); }));
     CHECK(throws([&] { style.global("app://styles/invalid.css"); }));
-    CHECK(warnings.size() >= 3); // Media, hover and image; custom properties are supported.
+    CHECK(warnings.size() >= 2); // Media and image; pointer selectors parse in the shared evaluator.
     style.reset();
     style.add(4, Type::Label);
     CHECK(style.resolve(4).foreground == (Color{27,23,23}));
@@ -1737,6 +1737,37 @@ namespace {
     CHECK(!touched(id));
     portable_detail::handleEvent(id,5,0);
     CHECK(touched(id)&&touched(aid));
+  }
+
+  void cssNativePointerSelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Label:hover {padding:7px;} Label:active {border-radius:11px;}"
+             "Panel:has(> Label:hover) {padding:19px;} Label:active + Button {padding:17px;}"
+             "Panel:active {border-radius:23px;}";
+    },{},{ "app://pointer.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Label);style.add(3,Type::Button);
+    style.add(4,Type::Panel);style.place(2,1);style.place(3,1);style.place(4,1);
+    CHECK(style.requiresPointerRefresh()&&style.requiresSiblingRefresh()&&style.requiresFunctionalRefresh());
+    CHECK(style.pointerState(2,2));
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(style.resolve(2).frame.corners[0]==11);
+    CHECK(style.resolve(1).resolvedPadding().left==19);
+    CHECK(style.resolve(1).frame.corners[0]==23);
+    CHECK(style.resolve(3).resolvedPadding().left==17);
+    CHECK(style.pointerState(3,2));
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    CHECK(style.resolve(2).frame.corners[0]==11);
+    style.place(2,4);
+    CHECK(style.resolve(4).frame.corners[0]==23);
+    CHECK(style.resolve(3).resolvedPadding().left!=17);
+    style.attributeFlag(4,"visible",false);
+    CHECK(style.resolve(2).frame.corners[0]!=11);
+    style.attributeFlag(4,"visible",true);
+    style.remove(4);
+    CHECK(style.resolve(2).frame.corners[0]!=11);
+    CHECK(!style.pointerState(99,0));
+    CHECK(style.pointerState(0,0));
   }
 
   void cssNativeFocusSelectors() {
@@ -2755,6 +2786,7 @@ int main() try {
   cssUserValiditySelectors();
   cssRangeSelectors();
   cssNativeFocusSelectors();
+  cssNativePointerSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();
