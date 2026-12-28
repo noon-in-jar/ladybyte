@@ -1,8 +1,9 @@
 """Reproduce an older Android project using host LBX without a target package.
 
-This is a real CMake configuration and LBX translation regression. The
-fixture isolates source registration from NDK/SDL/resource linking; it is
-not an APK or Android ABI test.
+This is a real CMake configuration, LBX translation and resource packing
+regression. Only the target libraries are isolated from NDK/SDL linking;
+the actual project helpers and native tools are used. It is not an APK
+or Android ABI test.
 """
 import argparse
 import os
@@ -14,13 +15,13 @@ import tempfile
 ENGINE = Path(__file__).resolve().parents[1]
 
 
-def exercise(root, lbxc, helper, project_helper):
+def exercise(root, lbxc, helper, lbpack, project_helper):
     project = root / "AndroidLbxProbe"
     cli = [sys.executable, ENGINE / "tools/ladybyte"]
     subprocess.run([*cli, "create", project], check=True)
     subprocess.run([*cli, "add", "--platforms", "android"], cwd=project, check=True)
     # The user's pre-existing project did not include LBXFunctions.cmake.
-    # Exercise exactly that entry point using only the two CLI cache paths.
+    # Exercise exactly that entry point using the CLI's host-tool cache paths.
     (project / "ui/App.lbx").write_text("int answer() { return 42; }\n")
     sysroot = root / "target-root"
     lib = sysroot / "usr/lib/probe-abi/libc++_shared.so"
@@ -39,11 +40,10 @@ set(CMAKE_FIND_ROOT_PATH "{sysroot.as_posix()}")
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 add_library(ladybyte::ladybyte INTERFACE IMPORTED)
+add_library(ladybyte::resources INTERFACE IMPORTED)
 add_library(SDL3::SDL3 SHARED IMPORTED)
 set_target_properties(SDL3::SDL3 PROPERTIES IMPORTED_LOCATION "{lib.as_posix()}"
     IMPORTED_IMPLIB "{lib.as_posix()}")
-function(ladybyte_add_resources)
-endfunction()
 include("{project_helper.as_posix()}")
 add_library(AndroidLbxProbe SHARED src/application.cpp)
 ladybyte_configure_project(TARGET AndroidLbxProbe MANIFEST ladybyte.toml)
@@ -59,7 +59,7 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/generated-dir.txt" "${{generated}}")
     env.pop("CMAKE_PREFIX_PATH", None)
     build = root / "build"
     args = ["cmake", "-S", project, "-B", build, "-G", "Ninja",
-            f"-DLBX_HOST_COMPILER={lbxc}", f"-DLADYBYTE_HOST_LBPACK={lbxc}",
+            f"-DLBX_HOST_COMPILER={lbxc}", f"-DLADYBYTE_HOST_LBPACK={lbpack}",
             f"-DLADYBYTE_LBX_FUNCTIONS={helper}"]
     configured = subprocess.run(args, env=env, text=True, capture_output=True)
     if configured.returncode:
@@ -68,6 +68,16 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/generated-dir.txt" "${{generated}}")
     output = generated / "ui/App.lbx.cc"
     subprocess.run(["cmake", "--build", build, "--target", output.relative_to(build).as_posix()], check=True, env=env)
     assert "return 42" in output.read_text(), output
+    subprocess.run(["cmake", "--build", build, "--target", "AndroidLbxProbe-resources"],
+                   check=True, env=env)
+    resources = build / "resources"
+    for filename in ("resources.cpp", "resources.lbc", "styles.lbp", "install-resources.cmake"):
+        assert (resources / filename).stat().st_size > 0, resources / filename
+    stage = root / "resource-install"
+    subprocess.run(["cmake", f"-DCMAKE_INSTALL_PREFIX={stage}", "-P", resources / "install-resources.cmake"],
+                   check=True, env=env)
+    for filename in ("resources.lbc", "styles.lbp"):
+        assert (stage / "bin/resources" / filename).read_bytes() == (resources / filename).read_bytes()
 
     # Incorrect explicit paths must explain that the host helper is missing
     # rather than falling back to a package search through the target sysroot.
@@ -79,15 +89,16 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/generated-dir.txt" "${{generated}}")
     result = subprocess.run(no_helper, env=env, text=True, capture_output=True)
     assert result.returncode and "Cross-compiled Ladybyte projects require host LBX" in result.stderr, result.stdout + result.stderr
     assert "LBXConfig.cmake" not in result.stderr, result.stderr
-    print("Android host LBX CMake configuration and translation passed")
+    print("Android host LBX configuration, translation, resource packing and resource installation passed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lbxc", type=Path)
     parser.add_argument("lbx_functions", type=Path)
+    parser.add_argument("lbpack", type=Path)
     parser.add_argument("--project-helper", type=Path, default=ENGINE / "cmake/LadybyteProject.cmake")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="Ladybyte-Android-LBX-") as work:
         exercise(Path(work).resolve(), args.lbxc.resolve(), args.lbx_functions.resolve(),
-                 args.project_helper.resolve())
+                 args.lbpack.resolve(), args.project_helper.resolve())

@@ -160,9 +160,11 @@ if(BUILD_TESTING AND LADYBYTE_TEST_PROJECTS AND NOT CMAKE_CROSSCOMPILING)
         add_test(NAME project.ui_sources COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_ui_sources.py" "$<TARGET_FILE:lbxc>"
             "${LADYBYTE_LBX_SOURCE_DIR}/cmake/LBXFunctions.cmake")
-        add_test(NAME project.android_lbx COMMAND "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_android_lbx.py" "$<TARGET_FILE:lbxc>"
-            "${LADYBYTE_LBX_SOURCE_DIR}/cmake/LBXFunctions.cmake")
+        if(TARGET lbpack)
+            add_test(NAME project.android_lbx COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_android_lbx.py" "$<TARGET_FILE:lbxc>"
+                "${LADYBYTE_LBX_SOURCE_DIR}/cmake/LBXFunctions.cmake" "$<TARGET_FILE:lbpack>")
+        endif()
     endif()
 endif()
 

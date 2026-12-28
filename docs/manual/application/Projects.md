@@ -314,6 +314,8 @@ For Android the CLI passes the native compiler and its exact
 `LADYBYTE_LBX_FUNCTIONS` path to the SDK project helper, which loads the
 host helper directly. No target LBX package or Android LBX library is
 needed, including for projects generated with earlier CMake templates.
+The project helper also loads the SDK's resource CMake helper directly and
+uses the installed native `lbpack` to build resources for the APK.
 
 ```sh
 ladybyte create AndroidProbe

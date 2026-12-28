@@ -342,6 +342,22 @@ function(ladybyte_configure_project)
             message(FATAL_ERROR "Set LADYBYTE_HOST_LBPACK to the native lbpack executable")
         endif()
     endif()
+    # The source SDK contains the real resource module helper, whereas the
+    # installed desktop SDK stores it beside LadybyteProject.cmake. Resolve
+    # it here instead of depending on a consuming project's include order.
+    if(NOT COMMAND ladybyte_add_resources)
+        foreach(helper IN ITEMS
+                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LadybyteResources.cmake"
+                "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../modules/resources/cmake/LadybyteResources.cmake")
+            if(EXISTS "${helper}")
+                include("${helper}")
+                break()
+            endif()
+        endforeach()
+        if(NOT COMMAND ladybyte_add_resources)
+            message(FATAL_ERROR "The Ladybyte SDK is missing LadybyteResources.cmake; reinstall the complete SDK")
+        endif()
+    endif()
     ladybyte_add_resources(TARGET ${target} CONFIG "${config}" HOST_TOOL "${P_HOST_TOOL}" ${package_options})
     if(ANDROID)
         install(TARGETS ${target} LIBRARY DESTINATION "lib/${ANDROID_ABI}" COMPONENT LadybyteAndroid)
