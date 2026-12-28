@@ -102,10 +102,12 @@ namespace ladybyte::ui::portable_detail {
         LBUIKitDropdown* dropdown = nil;
         UILabel* switchLabel = nil;
         UILabel* listMarker = nil;
+        UIView* generatedOuter[2]{};
         UIStackView* generatedBox[2]{};
         UILabel* generatedLabel[2]{};
         NSLayoutConstraint* generatedMinWidth[2]{};
         NSLayoutConstraint* generatedMinHeight[2]{};
+        NSArray<NSLayoutConstraint*>* generatedConstraints[2]{};
         std::size_t markerOrdinal{}, markerCount{};
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
@@ -587,7 +589,7 @@ namespace ladybyte::ui::portable_detail {
     // Generated boxes are presentation-only arranged subviews. Authored
     // child handles and semantic/focus ownership remain unchanged.
     NSUInteger generatedLeading(const View& v) {
-      return v.generatedBox[0]&&v.generatedBox[0].superview==v.content?1:0;
+      return v.generatedOuter[0]&&v.generatedOuter[0].superview==v.content?1:0;
     }
 
     void updateGeneratedBoxes(View& v) {
@@ -597,10 +599,11 @@ namespace ladybyte::ui::portable_detail {
         const auto& spec=v.style.generatedText[i];
         if(!spec.present) {
           if(v.generatedBox[i]) {
-            [stack removeArrangedSubview:v.generatedBox[i]];
-            [v.generatedBox[i] removeFromSuperview];
-            v.generatedBox[i]=nil;v.generatedLabel[i]=nil;
-            v.generatedMinWidth[i]=nil;v.generatedMinHeight[i]=nil;
+            [NSLayoutConstraint deactivateConstraints:v.generatedConstraints[i]];
+            [stack removeArrangedSubview:v.generatedOuter[i]];
+            [v.generatedOuter[i] removeFromSuperview];
+            v.generatedOuter[i]=nil;v.generatedBox[i]=nil;v.generatedLabel[i]=nil;
+            v.generatedMinWidth[i]=nil;v.generatedMinHeight[i]=nil;v.generatedConstraints[i]=nil;
           }
           continue;
         }
@@ -619,8 +622,12 @@ namespace ladybyte::ui::portable_detail {
           box.accessibilityElementsHidden=YES;
           box.clipsToBounds=YES;
           box.semanticContentAttribute=UISemanticContentAttributeForceLeftToRight;
-          v.generatedBox[i]=box;v.generatedLabel[i]=label;
-          [stack insertArrangedSubview:box atIndex:i==0?0:stack.arrangedSubviews.count];
+          UIView* outer=[[UIView alloc] init];
+          outer.userInteractionEnabled=NO;outer.accessibilityElementsHidden=YES;
+          outer.clipsToBounds=YES;box.translatesAutoresizingMaskIntoConstraints=NO;
+          [outer addSubview:box];
+          v.generatedOuter[i]=outer;v.generatedBox[i]=box;v.generatedLabel[i]=label;
+          [stack insertArrangedSubview:outer atIndex:i==0?0:stack.arrangedSubviews.count];
           v.generatedMinWidth[i]=[box.widthAnchor constraintGreaterThanOrEqualToConstant:0];
           v.generatedMinHeight[i]=[box.heightAnchor constraintGreaterThanOrEqualToConstant:0];
           v.generatedMinWidth[i].priority=UILayoutPriorityDefaultHigh;
@@ -648,6 +655,47 @@ namespace ladybyte::ui::portable_detail {
         v.generatedMinWidth[i].constant=spec.padding.left+spec.padding.right;
         v.generatedMinHeight[i].constant=spec.padding.top+spec.padding.bottom;
         box.backgroundColor=spec.background?ios_detail::uiColor(*spec.background):UIColor.clearColor;
+        box.layer.cornerRadius=spec.radius;
+        // The outer stack item fills the cross axis; its inner painted box
+        // follows the same preferred fixed/min/max dimensions as other UI.
+        // Anchor physically to the logical start edge and use a stretch constraint
+        // just below the size bounds so a specified cross size can reduce the box.
+        [NSLayoutConstraint deactivateConstraints:v.generatedConstraints[i]?:@[]];
+        auto* outer=v.generatedOuter[i];
+        NSMutableArray<NSLayoutConstraint*>* constraints=[NSMutableArray array];
+        auto add=[&](NSLayoutConstraint* c,UILayoutPriority priority=UILayoutPriorityRequired) {
+          c.priority=priority;[constraints addObject:c];
+        };
+        if(v.orientation==Orientation::Vertical) {
+          add([box.topAnchor constraintEqualToAnchor:outer.topAnchor]);
+          add([box.bottomAnchor constraintEqualToAnchor:outer.bottomAnchor]);
+          if(v.style.direction==Direction::RightToLeft) {
+            add([box.rightAnchor constraintEqualToAnchor:outer.rightAnchor]);
+            add([box.leftAnchor constraintGreaterThanOrEqualToAnchor:outer.leftAnchor]);
+            add([box.leftAnchor constraintEqualToAnchor:outer.leftAnchor],998);
+          } else {
+            add([box.leftAnchor constraintEqualToAnchor:outer.leftAnchor]);
+            add([box.rightAnchor constraintLessThanOrEqualToAnchor:outer.rightAnchor]);
+            add([box.rightAnchor constraintEqualToAnchor:outer.rightAnchor],998);
+          }
+        } else {
+          add([box.leftAnchor constraintEqualToAnchor:outer.leftAnchor]);
+          add([box.rightAnchor constraintEqualToAnchor:outer.rightAnchor]);
+          add([box.topAnchor constraintEqualToAnchor:outer.topAnchor]);
+          add([box.bottomAnchor constraintLessThanOrEqualToAnchor:outer.bottomAnchor]);
+          add([box.bottomAnchor constraintEqualToAnchor:outer.bottomAnchor],998);
+        }
+        auto sizes=[&](NSLayoutDimension* dimension,float min,float max) {
+          if(min>0)add([dimension constraintGreaterThanOrEqualToConstant:min],999);
+          if(std::isfinite(max))add([dimension constraintLessThanOrEqualToConstant:max],999);
+        };
+        sizes(box.widthAnchor,spec.limits.min.width,spec.limits.max.width);
+        sizes(box.heightAnchor,spec.limits.min.height,spec.limits.max.height);
+        const auto axis=v.orientation==Orientation::Vertical?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;
+        [box setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:axis];
+        [label setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:axis];
+        v.generatedConstraints[i]=constraints;
+        [NSLayoutConstraint activateConstraints:constraints];
       }
     }
 
@@ -1617,6 +1665,7 @@ namespace ladybyte::ui::portable_detail {
       ((UIStackView*)v.content).axis = v.orientation == Orientation::Vertical
         ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
       for (auto& [childId, child] : views) if (child->parent == id) layout(*child);
+      updateGeneratedBoxes(v);
     } else if (op == "spacing" && isPanel(v.type)) {
       v.spacing = dimension(number);
       ((UIStackView*)v.content).spacing = v.type == Type::Tr ? 0 : v.style.gap.value_or(v.spacing);

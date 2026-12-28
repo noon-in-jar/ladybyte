@@ -196,6 +196,15 @@ try {
   expect(oldY>=16,"empty pseudo box consumes flow space");
   adapter.apply(213,"classes","active",0);
   expect(child.getBoundingClientRect().top-stack.getBoundingClientRect().top>oldY,"header text grows box");
+  make(215,0,205,7);adapter.apply(215,"id","sized-box",0);
+  make(216,2,215,0);adapter.apply(216,"text","Size child",0);
+  adapter.apply(215,"boundary","",1);
+  adapter.apply(215,"scopeInline",'Panel::before {content:"";width:60px;height:20px;padding:6px;border-radius:5px;background-color:#810100} Panel.active::before {width:auto;height:auto}',0);
+  adapter.apply(215,"finishScope","",0);
+  const sized=choiceForm.querySelector("#sized-box"),pseudo=()=>getComputedStyle(sized,"::before");
+  expect(pseudo().boxSizing==="border-box"&&pseudo().width==="60px"&&pseudo().height==="20px"&&pseudo().borderTopLeftRadius==="5px","generated explicit border-box size and radius");
+  adapter.apply(215,"classes","active",0);
+  expect(pseudo().height==="12px"&&pseudo().borderTopLeftRadius==="5px","auto dimensions retain padding and radius");
   document.getElementById("result").textContent="FORM_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

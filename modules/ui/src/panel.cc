@@ -257,12 +257,10 @@ namespace ladybyte::ui {
       box={};
       if(!generatedContainerHost(type_)||!spec.present)return;
       box.present=true;
-      auto innerSize=inset(max,spec.padding);
+      auto innerSize=inset(constrain(max,spec.limits),spec.padding);
       if(!spec.text.empty())box.layout=text.layout(spec.text,resolved.font,
         innerSize.width==unbounded?-1:innerSize.width);
-      box.desired=outer(box.layout.size,spec.padding);
-      box.desired.width=std::min(max.width,box.desired.width);
-      box.desired.height=std::min(max.height,box.desired.height);
+      box.desired=constrain(constrain(outer(box.layout.size,spec.padding),spec.limits),{{},max});
       appendSize(box.desired);
     };
     measureGenerated(0);
@@ -456,7 +454,9 @@ namespace ladybyte::ui {
     auto arrangeGenerated=[&](std::size_t index) {
       auto& box=generatedBoxes_[index];
       if(!box.present)return;
-      box.bounds=arrangeOne(Box{},box.desired);
+      Box limits;
+      limits.limits=resolved.generatedText[index].limits;
+      box.bounds=arrangeOne(limits,box.desired);
       box.layout=box.layout.aligned(inner(box.bounds.width,
         resolved.generatedText[index].padding.left+resolved.generatedText[index].padding.right));
     };
@@ -490,7 +490,7 @@ namespace ladybyte::ui {
       const auto& box=generatedBoxes_[index];
       if(!box.present||box.bounds.empty())return;
       const auto& spec=resolved.generatedText[index];
-      if(spec.background)c.drawRect(box.bounds,{*spec.background});
+      if(spec.background)c.drawRoundedRect(box.bounds,spec.radius,{*spec.background});
       const auto& padding=spec.padding;
       const Rect innerBox{box.bounds.x+padding.left,box.bounds.y+padding.top,
         inner(box.bounds.width,padding.left+padding.right),inner(box.bounds.height,padding.top+padding.bottom)};

@@ -553,13 +553,16 @@ focusable authored children: native accessibility traversal continues
 to address the authored widgets. UIKit uses native arranged views;
 AppKit uses native labels in the existing stack layout; SDL records
 box background and text drawing. Native Apple runtime remains pending.
-Physical padding and background-color are supported on explicitly typed
-ordinary container selectors; type-less selectors can use content and
+Physical padding, background-color, width/height and min/max width/height
+(using the existing pixel/auto sizing grammar), and uniform border-radius
+are supported on explicitly typed ordinary container selectors. Dimensions
+use the Ladybyte border-box convention; zero/empty content retains its
+specified size and padding. Type-less selectors can use content and
 color but not box-only declarations. This avoids applying an unsupported
 frame style to a plain text host.
 
 Other control chrome, root/window and specialized table/list/disclosure
-containers, rich inline/Ruby hosts, explicit dimensions, font overrides,
+containers, rich inline/Ruby hosts, font overrides, nonuniform corners,
 borders, positioning, images, `attr()`, counters, quotes and accessibility
 alternative text are later stages. Explicit unsupported native origin
 types and declarations are rejected (packaged Apple rules retain their

@@ -506,6 +506,7 @@ namespace ladybyte::ui::portable_detail {
         label.baseWritingDirection=!v.style.textDirection?NSWritingDirectionNatural:
           *v.style.textDirection==Direction::RightToLeft?NSWritingDirectionRightToLeft:NSWritingDirectionLeftToRight;
         box.layer.backgroundColor=spec.background?color(*spec.background).CGColor:nullptr;
+        box.layer.cornerRadius=spec.radius;
       }
     }
 
@@ -701,6 +702,7 @@ namespace ladybyte::ui::portable_detail {
       const auto& spec=v.style.generatedText[index];
       auto* label=v.generatedLabel[index];
       Size natural{};
+      width=std::min(std::max(0.f,width),spec.limits.max.width);
       const float innerWidth=std::max(0.f,width-spec.padding.left-spec.padding.right);
       if(!spec.text.empty()) {
         label.preferredMaxLayoutWidth=std::max(1.f,innerWidth);
@@ -708,8 +710,8 @@ namespace ladybyte::ui::portable_detail {
         natural={std::min(innerWidth,float(std::max<CGFloat>(0,size.width))),
                  float(std::max<CGFloat>(0,size.height))};
       }
-      return {std::min(width,natural.width+spec.padding.left+spec.padding.right),
-        natural.height+spec.padding.top+spec.padding.bottom};
+      return {std::clamp(std::min(width,natural.width+spec.padding.left+spec.padding.right),spec.limits.min.width,spec.limits.max.width),
+        std::clamp(natural.height+spec.padding.top+spec.padding.bottom,spec.limits.min.height,spec.limits.max.height)};
     }
 
     std::vector<StackItem> cells(View& v, float width, std::vector<StackRef>& ids) {
@@ -721,7 +723,9 @@ namespace ladybyte::ui::portable_detail {
       std::size_t ordinal = 0;
       auto appendGenerated=[&](std::size_t index) {
         if(!v.generatedBox[index])return;
-        items.push_back({measureGenerated(v,index,width),{},Box{},true});
+        Box box;
+        box.limits=v.style.generatedText[index].limits;
+        items.push_back({measureGenerated(v,index,width),{},box,true});
         ids.push_back({0,index});
       };
       appendGenerated(0);

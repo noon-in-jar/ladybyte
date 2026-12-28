@@ -144,10 +144,14 @@ try {
     const emptyBoxOffset=await evaluate(generatedChildOffset);
     assert(emptyBoxOffset>=16);
     assert.equal(await evaluate("(()=>{const panel=document.querySelector('#lab-generated-panel'),child=document.querySelector('#lab-generated-child');return panel.childElementCount===1&&getComputedStyle(panel,'::before').paddingTop==='6px'&&getComputedStyle(child).borderTopLeftRadius==='17px'})()"),true);
+    const sizedGenerated="(()=>{const s=getComputedStyle(document.querySelector('#lab-sized-generated'),'::before');return [s.boxSizing,s.width,s.height,s.paddingTop,s.borderTopLeftRadius]})()";
+    assert.deepEqual(await evaluate(sizedGenerated),["border-box","60px","20px","6px","5px"]);
     await evaluate("document.querySelector('#selector-demo').click()");
     assert.equal(await evaluate("getComputedStyle(document.querySelector('#lab-generated'),'::after').color"),"rgb(0, 102, 0)");
     assert((await evaluate(generatedChildOffset))>emptyBoxOffset);
     assert.equal(await evaluate("document.querySelector('#lab-generated-panel').childElementCount"),1);
+    const autoSize=await evaluate(sizedGenerated);
+    assert.notEqual(autoSize[1],"60px");assert.deepEqual(autoSize.slice(2),["12px","6px","5px"]);
     await evaluate("document.querySelector('#lab-home').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {

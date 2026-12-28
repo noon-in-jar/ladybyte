@@ -2631,3 +2631,43 @@ TEST_CASE("Generated boxes participate in overflow and do not disrupt reordered 
   CHECK(a.isFocused());CHECK(stack.childElements().size()==2);
   CHECK(stack.scrollOffset().y==0);
 }
+
+TEST_CASE("Generated stack dimensions use independent border-box constraints and uniform rounding") {
+  using namespace ui;
+  Context context;
+  auto& stack=context.createElement<Panel>();
+  auto& child=stack.createElement<Label>("Authored");
+  context.resize({240,200});
+  context.setStyleSheet("Panel {--size:60px;gap:4px} "
+    "Panel::before {content:'';width:var(--size);height:20px;padding:6px;border-radius:5px;background-color:#123456} "
+    "Panel::after {content:'footer';width:90px;max-width:70px;min-width:40px;height:24px;padding:3px;background-color:#005500} "
+    "Panel.invalid {--size:bad} Panel.invalid::before {height:auto}");
+  context.layout();
+  CHECK(stack.style().generatedText[0].limits.min.width==60);
+  CHECK(stack.style().generatedText[0].limits.max.width==60);
+  CHECK(stack.style().generatedText[1].limits.min.width==70);
+  CHECK(stack.style().generatedText[0].radius==5);
+  graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  auto boxFor=[&](graphics::Color color)->std::optional<graphics::DrawRect> {
+    for(const auto& command:list.commands())
+      if(auto* rect=std::get_if<graphics::DrawRect>(&command);rect&&rect->paint.color==color)
+        return *rect;
+    return {};
+  };
+  auto before=boxFor({0x12,0x34,0x56});auto after=boxFor({0,0x55,0});
+  REQUIRE(before);REQUIRE(after);
+  CHECK(before->rect.width==60);CHECK(before->rect.height==20);CHECK(before->radius==5);
+  CHECK(after->rect.width==70);CHECK(after->rect.height==24);
+  CHECK(child.bounds().y>=24);
+  context.setDirection(Direction::RightToLeft);
+  context.layout();list.clear();context.paint(canvas);
+  before=boxFor({0x12,0x34,0x56});REQUIRE(before);
+  CHECK(before->rect.x==180);CHECK(before->rect.width==60);
+  stack.setClasses({"invalid"});context.layout();list.clear();context.paint(canvas);
+  before=boxFor({0x12,0x34,0x56});REQUIRE(before);
+  CHECK(before->rect.width==240);CHECK(before->rect.height==12);
+  CHECK(before->radius==5);
+  CHECK(stack.childElements().size()==1);
+  CHECK_THROWS(context.setStyleSheet("Panel::before {content:'x';border-radius:2px 6px;}"));
+  CHECK_THROWS(context.setStyleSheet("Label::before {content:'x';width:10px;}"));
+}

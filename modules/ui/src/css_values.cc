@@ -1281,7 +1281,12 @@ namespace ladybyte::ui {
       }
       bool generatedBoxProperty(std::string_view name) {
         return name=="background-color"||name=="padding"||name=="padding-top"||
-          name=="padding-right"||name=="padding-bottom"||name=="padding-left";
+          name=="padding-right"||name=="padding-bottom"||name=="padding-left"||
+          name=="width"||name=="height"||name=="min-width"||name=="min-height"||
+          name=="max-width"||name=="max-height"||name=="border-radius";
+      }
+      bool uniformGeneratedRadius(const BasicCssStyle& style) {
+        return std::ranges::all_of(style.frame.corners,[&](auto r){return r==style.frame.corners.front();});
       }
     }
 
@@ -1297,8 +1302,8 @@ namespace ladybyte::ui {
         if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
-          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d))
-            throw std::invalid_argument("Unsupported generated box value");
+          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d)||!uniformGeneratedRadius(probe))
+            throw std::invalid_argument("Unsupported generated box value (radius must be uniform)");
         } else if(asciiLower(d.value)!="currentcolor"&&d.value!="inherit"&&d.value!="unset") {
           if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");
           BasicCssStyle color;
@@ -1340,6 +1345,8 @@ namespace ladybyte::ui {
       }
       result.background=boxStyle.background;
       result.padding=boxStyle.resolvedPadding();
+      result.limits=boxStyle.resolvedConstraints();
+      if(uniformGeneratedRadius(boxStyle))result.radius=boxStyle.frame.corners.front().value_or(0);
       return result;
     }
 

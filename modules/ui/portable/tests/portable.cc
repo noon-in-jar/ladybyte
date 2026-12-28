@@ -1876,6 +1876,25 @@ namespace {
     CHECK(throws([&]{style.scopedInline(1,"Label::before {content:'x';padding:1px;}");}));
   }
 
+  void cssGeneratedBoxDimensions() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel {--w:60px;} Panel::before {content:'';width:var(--w);height:20px;padding:6px;border-radius:5px;} "
+        "Panel::after {content:'Footer';width:90px;min-width:40px;max-width:70px;} "
+        "Panel.auto {--w:invalid;} Panel.auto::before {height:auto;}";
+    },{},{"app://generated-size.css"});
+    style.add(1,Type::Panel);
+    auto box=style.resolve(1);
+    CHECK(box.generatedText[0].limits.min.width==60&&box.generatedText[0].limits.max.width==60);
+    CHECK(box.generatedText[0].limits.min.height==20&&box.generatedText[0].limits.max.height==20);
+    CHECK(box.generatedText[0].radius==5);
+    CHECK(box.generatedText[1].limits.min.width==70);
+    style.classes(1,"auto");box=style.resolve(1);
+    CHECK(box.generatedText[0].limits.max.width==unbounded);
+    CHECK(box.generatedText[0].limits.max.height==unbounded);
+    CHECK(box.generatedText[0].padding.top==6);
+    CHECK(throws([&]{style.scopedInline(1,"Panel::before {content:'x';border-radius:2px 4px;}");}));
+  }
+
   void cssUnknownProgress() {
     ios_detail::StyleTree style([](const std::string&) {
       return "ProgressBar:indeterminate {padding:19px;} "
@@ -3108,6 +3127,7 @@ int main() try {
   cssUnknownProgress();
   cssGeneratedPlainText();
   cssGeneratedStackBoxes();
+  cssGeneratedBoxDimensions();
   cssDefaultCheckedness();
   cssFormChoiceSelectors();
   cssOpenSelectors();

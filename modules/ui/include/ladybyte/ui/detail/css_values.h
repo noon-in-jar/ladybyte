@@ -60,6 +60,8 @@ namespace ladybyte::ui {
         std::string text;
         std::optional<Color> color, background;
         Insets padding{};
+        Constraints limits{};
+        float radius{};
         bool present{};
         bool operator==(const GeneratedText&) const = default;
     };
