@@ -195,6 +195,7 @@ namespace ladybyte::ui {
       /// Retained open, popover and modal presentation state.
       bool open{}, popoverOpen{}, modal{};
       ValidationState validation{};
+      bool validationInteracted{};
   };
 
   enum class ButtonRole { Action, Submit, Reset };

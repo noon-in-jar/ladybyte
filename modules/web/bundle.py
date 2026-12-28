@@ -206,7 +206,7 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
                 end = j+1
                 while end < len(parts) and parts[end][0] == "comment":
                     end += 1
-                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid") and (end == len(parts) or parts[end][0] != "("):
+                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid", "user-valid", "user-invalid") and (end == len(parts) or parts[end][0] != "("):
                     result.append(project_control_state(pseudo))
                     previous = ")"
                     i = j+1
@@ -242,6 +242,9 @@ def project_control_state(name):
         guard = ":where(" + ", ".join(f'[data-lb="{kind}" i]' for kind in types) + ")"
         return f":is({guard}:{name}, {NON_WIDGET}:{name})"
     editors = ':where([data-lb="TextInput" i], [data-lb="TextArea" i])'
+    if name in ("user-valid", "user-invalid"):
+        candidate = ':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly])[data-lb-validation-interacted])'
+        return f':is({editors}{candidate}[data-lb-validation="{name[5:]}"], {NON_WIDGET}:{name})'
     if name in ("valid", "invalid"):
         candidate = ':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))'
         containers = ':where([data-lb="Form" i], [data-lb="Fieldset" i])'

@@ -385,8 +385,25 @@ Web uses the same WASM-derived snapshot rather than different browser email,
 grapheme-length or custom validation rules; raw non-Ladybyte elements retain
 browser CSS behavior. UIKit and AppKit receive only the state, not the
 predicate or a new copy of the input text. Device testing remains outstanding.
-Range and user-interaction validity selectors and validation contracts for
-other control types remain separate stages.
+Range selectors and validation contracts for other control types remain
+separate stages.
+
+`:user-valid` and `:user-invalid` additionally require significant interaction
+with TextInput or TextArea (not Form or Fieldset). Ladybyte records a committed
+user edit, Enter submission or application-local form submission attempt.
+After an attempt all eligible editors are marked, even if submission stops at
+the first invalid field. Uncommitted IME text, a rejected edit, initial state,
+silent assignment and explicit `checkValidity()` alone do not mark interaction.
+A touched editor remains touched across programmatic modifications, including
+an unknown custom validation snapshot. Form reset clears the flag before
+publishing the existing FormReset event; it does not overwrite app-owned
+values. Calling `setValidationInteracted(false)` explicitly resets one editor.
+Disabled/read-only editors match neither user validity state.
+
+```css
+TextInput:user-invalid { border: 2px solid #810100; }
+TextInput:user-valid { border: 2px solid #006600; }
+```
 
 ### Control state pseudo-classes
 

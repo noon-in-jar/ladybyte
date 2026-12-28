@@ -86,11 +86,17 @@ try {
   expect(style(label).paddingLeft!=="23px","browser temporal picker does not display text hint");
   adapter.apply(104,"inputKind","text",0);
   expect(style(label).paddingLeft==="23px","text input kind restores hint");
-  adapter.apply(102,"scopeInline","TextInput:valid {padding:31px} TextInput:invalid {padding:32px} TextInput:invalid + Label {padding:33px} :scope:has(> TextInput:invalid) {padding:34px} Label:valid, Label:invalid {color:red} :scope:valid {border-radius:21px} :scope:invalid {border-radius:22px}",0);
+  adapter.apply(102,"scopeInline","TextInput:valid {padding:31px} TextInput:invalid {padding:32px} TextInput:invalid + Label {padding:33px} :scope:has(> TextInput:invalid) {padding:34px} Label:valid, Label:invalid {color:red} :scope:valid {border-radius:21px} :scope:invalid {border-radius:22px} TextInput:user-valid {border-radius:41px} TextInput:user-invalid {border-radius:42px}",0);
   adapter.apply(102,"finishScope","",0);
   adapter.apply(104,"validationState","",2);
   expect(style(input).paddingLeft==="31px"&&style(fieldset).borderRadius==="21px","shared valid snapshot");
+  expect(style(input).borderRadius!=="41px","valid before interaction");
+  adapter.apply(104,"validationInteracted","",1);
+  expect(style(input).borderRadius==="41px","user valid projection");
   adapter.apply(104,"validationState","",3);
+  expect(style(input).borderRadius==="42px","user invalid projection");
+  adapter.apply(104,"validationInteracted","",0);
+  expect(style(input).borderRadius!=="42px","reset interaction hides user error");
   expect(style(input).paddingLeft==="32px"&&style(label).paddingLeft==="33px"&&style(fieldset).paddingLeft==="34px"&&style(fieldset).borderRadius==="22px"&&form.dataset.lbValidation==="invalid","invalid snapshot and aggregate refresh");
   expect(style(label).color!=="rgb(255, 0, 0)","nonvalidatable label");
   adapter.apply(104,"readOnly","",1);

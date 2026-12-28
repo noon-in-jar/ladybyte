@@ -1692,6 +1692,53 @@ namespace {
     CHECK(projected()==static_cast<int>(ValidationState::Valid));
   }
 
+  void cssUserValiditySelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "TextInput:user-valid {padding:7px;} TextInput:user-invalid {padding:9px;}"
+             "Panel:has(> TextInput:user-invalid) {padding:19px;}";
+    },{},{"app://user-validity.css"});
+    style.add(1,Type::Panel);style.add(2,Type::TextInput);style.place(2,1);
+    style.editorState(2,"validationState","",static_cast<int>(ValidationState::Invalid));
+    CHECK(style.resolve(2).resolvedPadding().left!=9);
+    style.editorState(2,"validationInteracted","",1);
+    CHECK(style.resolve(2).resolvedPadding().left==9);
+    CHECK(style.resolve(1).resolvedPadding().left==19);
+    style.editorState(2,"validationState","",static_cast<int>(ValidationState::Valid));
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    style.attributeFlag(1,"enabled",false);
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    style.attributeFlag(1,"enabled",true);
+    style.editorState(2,"readOnly","",1);
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    style.editorState(2,"readOnly","",0);
+    style.editorState(2,"validationInteracted","",0);
+    CHECK(style.resolve(2).resolvedPadding().left!=7);
+    Context context;
+    auto& form=context.createElement<Form>();
+    auto& input=form.createElement<TextInput>();input.setId("user-validity");
+    auto& area=form.createElement<TextArea>();area.setId("user-area");
+    input.setRequired(true);area.setRequired(true);
+    int id=named("user-validity"),aid=named("user-area");
+    auto touched=[&](int handle){return views.at(handle).numbers.at("validationInteracted")!=0;};
+    CHECK(!touched(id)&&!touched(aid));
+    CHECK(!input.checkValidity());
+    CHECK(!touched(id));
+    CHECK(!form.submit());
+    CHECK(touched(id)&&touched(aid));
+    input.setValue("silent");
+    CHECK(touched(id));
+    form.reset();
+    CHECK(!touched(id)&&!touched(aid));
+    views.at(id).editorText="committed";
+    portable_detail::handleEvent(id,4,0);
+    CHECK(touched(id)&&!touched(aid));
+    form.reset();
+    CHECK(!touched(id));
+    portable_detail::handleEvent(id,5,0);
+    CHECK(touched(id)&&touched(aid));
+  }
+
   void cssEditorSelectors() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2614,6 +2661,7 @@ int main() try {
   cssDirectionSelectors();
   cssEditorSelectors();
   cssValiditySelectors();
+  cssUserValiditySelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();

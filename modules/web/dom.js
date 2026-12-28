@@ -1382,6 +1382,10 @@ function bridge(root, status, bundle) {
       return ":is("+guard+":"+name+", "+nonWidget+":"+name+")";
     }
     const editors=':where([data-lb="TextInput" i], [data-lb="TextArea" i])';
+    if(name==="user-valid"||name==="user-invalid") {
+      const candidate=':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly])[data-lb-validation-interacted])';
+      return ':is('+editors+candidate+'[data-lb-validation="'+name.slice(5)+'"], '+nonWidget+':'+name+')';
+    }
     if(name==="valid"||name==="invalid") {
       const candidate=':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))';
       const containers=':where([data-lb="Form" i], [data-lb="Fieldset" i])';
@@ -1416,7 +1420,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1473,7 +1477,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{
@@ -2076,6 +2080,10 @@ function bridge(root, status, bundle) {
         setEditorKind(el);
         refreshDatalist(el);
         updateAutoText(el);
+        break;
+      case "validationInteracted":
+        if(!editors.has(el))throw Error("Invalid editor interaction state");
+        el.toggleAttribute("data-lb-validation-interacted",!!n);
         break;
       case "validationState": {
         const states=["none","unknown","valid","invalid"];

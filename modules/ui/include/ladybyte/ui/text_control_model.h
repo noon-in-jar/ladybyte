@@ -57,6 +57,15 @@ namespace ladybyte::ui::detail {
         if (!customValid_) return ValidationState::Unknown;
         return *customValid_ ? ValidationState::Valid : ValidationState::Invalid;
       }
+      /// True after a committed user edit or submission attempt, until
+      /// reset. Silent model assignments and explicit checkValidity do not
+      /// set this flag.
+      bool validationInteracted() const { return validationInteracted_; }
+      void setValidationInteracted(bool interacted) {
+        if(validationInteracted_==interacted)return;
+        validationInteracted_=interacted;
+        validityChanged();
+      }
       const Datalist& suggestions() const { return suggestions_; }
       void setMaxLength(std::size_t limit) {
         if (limitLength_ == limit) return;
@@ -124,7 +133,7 @@ namespace ladybyte::ui::detail {
       std::size_t limitLength_{};
       bool readOnly_{}, password_{};
     private:
-      bool builtInValid_ = true;
+      bool builtInValid_ = true, validationInteracted_{};
       mutable std::optional<bool> customValid_;
       std::size_t validationRevision_{};
   };

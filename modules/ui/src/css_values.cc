@@ -1180,7 +1180,7 @@ namespace ladybyte::ui {
                  &&pseudo!="enabled"&&pseudo!="disabled"&&pseudo!="checked"
                  &&pseudo!="required"&&pseudo!="optional"&&pseudo!="read-only"&&pseudo!="read-write"
                  &&pseudo!="placeholder-shown"&&pseudo!="open"&&pseudo!="popover-open"&&pseudo!="modal"
-                 &&pseudo!="valid"&&pseudo!="invalid")reject();
+                 &&pseudo!="valid"&&pseudo!="invalid"&&pseudo!="user-valid"&&pseudo!="user-invalid")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1290,6 +1290,10 @@ namespace ladybyte::ui {
         if(pseudo=="read-write"&&!isWritable(kind,state))return false;
         if(pseudo=="read-only"&&isWritable(kind,state))return false;
         if(pseudo=="placeholder-shown"&&(!isTextEditor(kind)||!state.placeholderShown))return false;
+        if(pseudo=="user-valid"||pseudo=="user-invalid") {
+          if(!isTextEditor(kind)||state.disabled||state.readOnly||!state.validationInteracted||
+             state.validation!=(pseudo=="user-valid"?ValidationState::Valid:ValidationState::Invalid))return false;
+        }
         if(pseudo=="valid"||pseudo=="invalid") {
           const bool applicable=(isTextEditor(kind)&&!state.disabled&&!state.readOnly)
             ||kind==Type::Form||kind==Type::Fieldset;
@@ -1588,7 +1592,7 @@ namespace ladybyte::ui {
     bool CssSelector::hasControlStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="enabled"||pseudo=="disabled"||pseudo=="checked"||
         pseudo=="required"||pseudo=="optional"||pseudo=="read-only"||pseudo=="read-write"||pseudo=="placeholder-shown"||
-        pseudo=="open"||pseudo=="popover-open"||pseudo=="modal"||pseudo=="valid"||pseudo=="invalid";});
+        pseudo=="open"||pseudo=="popover-open"||pseudo=="modal"||pseudo=="valid"||pseudo=="invalid"||pseudo=="user-valid"||pseudo=="user-invalid";});
     }
     bool CssSelector::hasValidationStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="valid"||pseudo=="invalid";});

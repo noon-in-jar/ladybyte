@@ -76,7 +76,10 @@ The CSS `:valid` and `:invalid` selectors reflect these committed constraints
 while the field is enabled and editable. With a custom validator, call
 `checkValidity()` after silent programmatic assignment (or external predicate
 state changes) to refresh the CSS snapshot; accepted user edits already do so.
-See [Validity selectors](Styles.md#validity-selectors).
+Use `:user-invalid` or `:user-valid` to delay feedback until a committed
+edit or submission attempt. `setValidationInteracted(false)` clears that
+interaction flag without altering the value; a containing Form reset does
+the same. See [Validity selectors](Styles.md#validity-selectors).
 
 Email checks syntax, not deliverability; URL checks absolute URI syntax,
 not a network or safe-navigation check. Telephone accepts unrestricted text.

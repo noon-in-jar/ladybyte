@@ -324,6 +324,7 @@ namespace ladybyte::ui {
       result.readOnly=input->readOnly();
       result.required=input->required();
       result.validation=input->validationState();
+      result.validationInteracted=input->validationInteracted();
       result.placeholderShown=input->hasPlaceholder()&&input->value().empty()&&input->editor().preedit().empty();
     }
     if(type_==Type::Form||type_==Type::Fieldset) {

@@ -50,7 +50,13 @@ decimal strings that round-trip to the original numeric value, including on iOS 
 Programmatic `form.submit()` uses the same contract; invalid
 fields emit `FormInvalid` instead. Reset emits `FormReset`; the application restores
 its states, so bindings and native controls cannot diverge. There is no implicit
-network request, browser navigation or automatic DOM reset. Ordinary Button retains
+network request, browser navigation or automatic DOM reset. Submission also
+marks every enabled, editable TextInput/TextArea as having interacted for
+CSS `:user-valid` and `:user-invalid`, including fields after the first
+invalid one. Reset clears that interaction state before emitting
+`FormReset`; neither operation evaluates extra custom predicates or
+changes the binding-owned values. See [Validity selectors](Styles.md#validity-selectors).
+Ordinary Button retains
 its action-only default. Nested forms are invalid, Legend is first in its Fieldset,
 and disabling a fieldset disables its descendant interactive controls. Legend is
 text-only, not an interactive child container.

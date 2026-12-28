@@ -730,6 +730,7 @@ namespace ladybyte::ui {
     const bool accepted=revision==validationRevision();
     setValue(std::move(candidate));
     refreshValidation(accepted);
+    setValidationInteracted(true);
     events.publish(TextChanged{value_});
   }
 
@@ -798,7 +799,10 @@ namespace ladybyte::ui {
   }
 
   void TextInput::validityChanged() const {
-    if (handle_) apply(handle_, "validationState", {}, static_cast<int>(validationState()));
+    if (handle_) {
+      apply(handle_, "validationState", {}, static_cast<int>(validationState()));
+      apply(handle_, "validationInteracted", {}, validationInteracted());
+    }
   }
 
   void TextInput::requiredChanged() {
@@ -850,11 +854,13 @@ namespace ladybyte::ui {
     if (candidate == value_) { refreshValidation(accepted); return; }
     value_ = std::move(candidate);
     refreshValidation(accepted);
+    setValidationInteracted(true);
     events.publish(TextChanged{value_});
   }
 
   std::size_t TextInput::graphemeCount() const { return portable_detail::countGraphemes(value_); }
   void TextInput::receiveSubmit() {
+    if(editable())setValidationInteracted(true);
     auto alive = lifetime();
     if (validInputValue(kind_, value_, required_)) events.publish(Submitted{value_});
     if (!alive.expired()) detail::submitContainingForm(*this);

@@ -91,6 +91,7 @@ namespace ladybyte::ui::ios_detail {
           std::optional<Direction> textDirection;
           bool password{},readOnly{},required{},placeholder{},valueEmpty=true;
           ValidationState validation=ValidationState::Valid;
+          bool validationInteracted{};
           int parent{};
           std::vector<int> children;
           std::string id, declarations;

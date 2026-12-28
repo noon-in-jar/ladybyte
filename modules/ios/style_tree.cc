@@ -132,7 +132,8 @@ namespace ladybyte::ui::ios_detail {
     }
     bool* current=nullptr;
     bool value=false;
-    if(operation=="readOnly"){current=&node.readOnly;value=number!=0;}
+    if(operation=="validationInteracted"){current=&node.validationInteracted;value=number!=0;}
+    else if(operation=="readOnly"){current=&node.readOnly;value=number!=0;}
     else if(operation=="required"){current=&node.required;value=number!=0;}
     else if(operation=="placeholder"){current=&node.placeholder;value=!data.empty();}
     else if(operation=="displayedEmpty"){current=&node.valueEmpty;value=number!=0;}
@@ -172,7 +173,7 @@ namespace ladybyte::ui::ios_detail {
   }
   State StyleTree::selectorState(const Node& node) const {
     State state{.checked=node.checked,.readOnly=node.readOnly,.required=node.required,
-      .placeholderShown=node.placeholder&&node.valueEmpty,.validation=node.validation};
+      .placeholderShown=node.placeholder&&node.valueEmpty,.validation=node.validation,.validationInteracted=node.validationInteracted};
     bool visible=true;
     for(auto* current=&node;current;) {
       state.disabled|=!current->enabled;

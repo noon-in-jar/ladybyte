@@ -159,11 +159,24 @@ namespace ladybyte::ui {
   }
 
   inline void Form::reset() {
-    if (detail::formEnabled(*this)) events.publish(FormReset{});
+    if (!detail::formEnabled(*this)) return;
+    detail::visitFormTree(*this, [](Element& e) {
+      if(auto* input=dynamic_cast<TextInput*>(&e))input->setValidationInteracted(false);
+      return true;
+    });
+    events.publish(FormReset{});
   }
 
   inline bool Form::submit() {
     if (!detail::formEnabled(*this)) return false;
+    // Mark all eligible fields before the existing first-invalid submission
+    // walk. This exposes built-in errors even after the first invalid field
+    // without evaluating extra application predicates.
+    detail::visitFormTree(*this, [](Element& e) {
+      if(auto* input=dynamic_cast<TextInput*>(&e);input&&input->editable())
+        input->setValidationInteracted(true);
+      return true;
+    });
     std::vector<std::pair<std::string,std::string>> fields;
     std::optional<std::string> invalid;
     detail::visitFormTree(*this, [&](Element& e) {

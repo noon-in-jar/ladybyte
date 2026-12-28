@@ -1681,7 +1681,7 @@ namespace ladybyte::ui::portable_detail {
       if (op == "optionsCommit" || op == "selectedIndex") {
         layout(v);
       }
-    } else if (op == "validationState" && v.editor) {
+    } else if ((op == "validationState" || op == "validationInteracted") && v.editor) {
       if(styles->editorState(id,op,data,number)&&styles->requiresControlStateRefresh())refreshStyles();
     } else if (v.editor
       && (op == "suggestionsBegin" || op == "suggestion" || op == "suggestionLabel" || op == "suggestionsCommit" || op == "textValue" || op == "syncTextValue" || op == "restoreTextValue"

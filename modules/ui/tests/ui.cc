@@ -1850,6 +1850,60 @@ TEST_CASE("Form and fieldset validity aggregate retained eligible editors") {
   CHECK(form.style().padding.left==9);
 }
 
+TEST_CASE("User validity follows committed interaction and form attempts, not silent assignment") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& form=root.createElement<ui::Form>();
+  auto& input=form.createElement<ui::TextInput>();
+  auto& area=form.createElement<ui::TextArea>();
+  auto& other=form.createElement<ui::TextInput>();
+  auto& label=root.createElement<ui::Label>("State");
+  root.setStyleScope({ui::declarative::inlineStyleSource(
+    "TextInput:user-valid {padding:7px;} TextInput:user-invalid {padding:9px;}"
+    "TextArea:user-invalid {border-radius:13px;} Panel:has(TextInput:user-invalid) {padding:19px;}"
+    "Form:user-valid, Form:user-invalid, Label:user-valid {border-radius:99px;}")});
+  input.setRequired(true);area.setRequired(true);
+  other.setReadOnly(true);other.setRequired(true);
+  CHECK(input.style().padding.left!=9);
+  CHECK(area.style().radius!=13);
+  CHECK_FALSE(input.checkValidity());
+  CHECK_FALSE(input.validationInteracted());
+  CHECK(!form.submit());
+  CHECK(input.style().padding.left==9);
+  CHECK(area.style().radius==13); // Also marked after the first invalid field.
+  CHECK(!other.validationInteracted()); // Read-only candidate excluded.
+  CHECK(root.style().padding.left==19);
+  CHECK(form.style().radius!=99);
+  CHECK(label.style().radius!=99);
+  input.setValue("programmatic");
+  CHECK(input.style().padding.left==7); // A touched field remains touched.
+  form.reset();
+  CHECK(input.style().padding.left!=7);
+  CHECK(area.style().radius!=13);
+  CHECK(input.value()=="programmatic"); // Reset event preserves application-owned values.
+  input.select(0,input.value().size());
+  ui::Input typed(ui::Action::Text);typed.text="learner";
+  CHECK(input.onEvent(typed));
+  CHECK(input.style().padding.left==7);
+  input.setReadOnly(true);
+  CHECK(input.style().padding.left!=7);
+  input.setReadOnly(false);
+  root.setEnabled(false);
+  CHECK(input.style().padding.left!=7);
+  root.setEnabled(true);
+  CHECK(input.style().padding.left==7);
+  input.setValidationInteracted(false);
+  CHECK(input.style().padding.left!=7);
+  input.setValue("");
+  CHECK(!input.validationInteracted());
+  CHECK(input.onEvent(ui::Input(ui::Action::KeyDown,{},13)));
+  CHECK(input.style().padding.left==9);
+  CHECK(ui::detail::parseSelector(":has(TextInput:user-invalid)").hasControlStatePseudo());
+  CHECK(ui::detail::parseSelector("TextInput:user-valid").matchingRank(ui::Type::TextInput,"",{},false,
+    {.validation=ui::ValidationState::Valid,.validationInteracted=true})==ui::detail::Specificity({0,1,1}));
+}
+
 TEST_CASE("Direction selectors follow semantic direction rather than CSS layout") {
   using namespace ladybyte;
   using ui::Direction;

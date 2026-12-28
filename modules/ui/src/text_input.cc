@@ -172,6 +172,7 @@ namespace ladybyte::ui {
     refresh();
     if (changed) {
       refreshValidation(acceptedEdit);
+      setValidationInteracted(true);
       events.publish(TextChanged{value()});
     }
   }
@@ -430,6 +431,7 @@ namespace ladybyte::ui {
         if (enter_ && !command) {
           insert("\n");
         } else {
+          if(editable())setValidationInteracted(true);
           auto alive = lifetime();
           if (validInputValue(kind_, value(), required_)) events.publish(Submitted{value()});
           if (!alive.expired()) detail::submitContainingForm(*this);
