@@ -215,6 +215,7 @@ namespace ladybyte::ui::ios_detail {
     if(flag=="enabled")current=&node.enabled;
     else if(flag=="visible")current=&node.visible;
     else if(flag=="checked")current=&node.checked;
+    else if(flag=="indeterminate"&&node.type==Type::CheckBox)current=&node.indeterminate;
     else if(flag=="open")current=&node.open;
     else if(flag=="pickerOpen")current=&node.pickerOpen;
     else if(flag=="modal")current=&node.modal;
@@ -248,7 +249,8 @@ namespace ladybyte::ui::ios_detail {
 
   State StyleTree::selectorState(const Node& node) const {
     State state{.checked=node.checked,.readOnly=node.readOnly,.required=node.required,
-      .placeholderShown=node.placeholder&&node.valueEmpty,.validation=node.validation,.validationInteracted=node.validationInteracted};
+      .placeholderShown=node.placeholder&&node.valueEmpty,.validation=node.validation,.validationInteracted=node.validationInteracted,
+      .indeterminate=node.indeterminate};
     bool visible=true;
     for(auto* current=&node;current;) {
       state.disabled|=!current->enabled;
@@ -518,6 +520,7 @@ namespace ladybyte::ui::ios_detail {
     if (themeTokens_) {
       const auto& tokens = *themeTokens_;
       const auto type = ancestors.front()->type;
+      state.indeterminate=ancestors.front()->indeterminate;
       const auto a = widgetTheme(tokens, type, state);
       // The control's own drawing is native where possible. Its shared
       // foreground, border, surface and sizing defaults remain CSS-overridable.

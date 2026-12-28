@@ -70,7 +70,9 @@ Imperative snippets assume `#include <ladybyte/ui.h>` and
   optional caption and initial boolean. Release over the control, or
   press Space or Enter while focused. Read `checked()` and call
   `setChecked(bool)`. [CheckedChanged](api:ui::CheckedChanged) contains
-  `checked`.
+  `checked`. CheckBox alone also supports a mixed indicator with
+  `setIndeterminate(bool)`; neither programmatic setter emits a user
+  event, and actual activation clears mixed before toggling checkedness.
 - [RadioButton](api:ui::RadioButton) uses the same API. A checked radio
   stays selected when activated again. Direct siblings with equal group
   names are exclusive, including the default empty name. Set the group

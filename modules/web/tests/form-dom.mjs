@@ -123,7 +123,7 @@ try {
   make(201,51);make(202,0,201,0);make(203,3,202,0);make(204,3,201,1);
   adapter.apply(203,"buttonRole","",1);adapter.apply(204,"buttonRole","",1);
   adapter.apply(201,"boundary","",1);
-  adapter.apply(201,"scopeInline","Button:default {padding:17px} RadioButton:indeterminate {padding:19px}",0);
+  adapter.apply(201,"scopeInline","Button:default {padding:17px} RadioButton:indeterminate {padding:19px} CheckBox:indeterminate {padding:21px} CheckBox[checked]:indeterminate {padding:29px} CheckBox:checked:indeterminate {padding:99px}",0);
   adapter.apply(201,"finishScope","",0);
   const choiceForm=[...root.querySelectorAll("form")].find(f=>f.querySelector("[data-lb-default]")&&f!==form);
   let [first,second]=choiceForm.querySelectorAll("button");
@@ -136,6 +136,14 @@ try {
   adapter.apply(206,"radioGroup","one",0);adapter.apply(207,"radioGroup","one",0);adapter.apply(208,"radioGroup","two",0);
   let [r1,r2,r3]=choiceForm.querySelectorAll("[data-lb=RadioButton]");
   expect([r1,r2,r3].every(r=>getComputedStyle(r).paddingLeft==="19px"),"unchecked direct radio groups");
+  make(209,10,205,3);
+  const mixed=choiceForm.querySelector("[data-lb=CheckBox]");
+  adapter.apply(209,"indeterminate","",1);
+  expect(mixed.getAttribute("aria-checked")==="mixed"&&getComputedStyle(mixed).paddingLeft==="21px","mixed unchecked");
+  adapter.apply(209,"checked","",1);
+  expect(mixed.getAttribute("aria-checked")==="mixed"&&getComputedStyle(mixed).paddingLeft==="29px","mixed plus checked");
+  adapter.apply(209,"indeterminate","",0);
+  expect(mixed.getAttribute("aria-checked")==="true"&&getComputedStyle(mixed).paddingLeft!=="29px","clear mixed");
   adapter.apply(206,"checked","",1);
   expect(getComputedStyle(r1).paddingLeft!=="19px"&&getComputedStyle(r2).paddingLeft!=="19px"&&getComputedStyle(r3).paddingLeft==="19px","radio group isolation");
   adapter.apply(206,"radioGroup","two",0);

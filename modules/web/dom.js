@@ -1476,8 +1476,9 @@ function bridge(root, status, bundle) {
   const checkedControls=["CheckBox","RadioButton","Switch"];
   function projectControlState(name) {
     if(name==="default"||name==="indeterminate") {
-      const type=name==="default"?"Button":"RadioButton";
-      return ':is(:where([data-lb="'+type+'" i])[data-lb-'+name+'], :where(:not([data-lb], [data-lb-inline])):'+name+')';
+      const types=name==="default"?["Button"]:["RadioButton","CheckBox"];
+      const guard=types.map(type=>'[data-lb="'+type+'" i]').join(", ");
+      return ':is(:where('+guard+')[data-lb-'+name+'], :where(:not([data-lb], [data-lb-inline])):'+name+')';
     }
     if(name==="link")return ':is(:where([data-lb-inline]):any-link, :where(:not([data-lb-inline])):link)';
     if(name==="visited")return ':where(:not([data-lb-inline])):visited';
@@ -1518,7 +1519,7 @@ function bridge(root, status, bundle) {
     const types=name==="checked"?checkedControls:enabledControls;
     const guard=":where("+types.map(kind=>'[data-lb="'+kind+'" i]').join(", ")+")";
     const condition="[data-lb-a-disabled], [data-lb-a-disabled] *";
-    const state=name==="checked"?"[data-lb-a-checked]":
+    const state=name==="checked"?"[data-lb-a-checked]:where(:not([data-lb-indeterminate]))":
       (name==="enabled"?":not(":":is(")+condition+")";
     return ":is("+guard+state+", :where(:not([data-lb], [data-lb-inline])):"+name+")";
   }
@@ -2060,10 +2061,16 @@ function bridge(root, status, bundle) {
       }
       case "checked": {
         const changed=el.hasAttribute("data-lb-a-checked")!==!!n;
-        el.setAttribute("aria-checked",n?"true":"false");el.toggleAttribute("data-lb-a-checked",!!n);
+        el.toggleAttribute("data-lb-a-checked",!!n);
+        el.setAttribute("aria-checked",el.dataset.lb==="CheckBox"&&el.hasAttribute("data-lb-indeterminate")?"mixed":n?"true":"false");
         if(changed&&el.dataset.lb==="RadioButton")refreshRadioPeers(authoredParent.get(el),el);
         break;
       }
+      case "indeterminate":
+        if(el.dataset.lb!=="CheckBox")throw Error("Expected CheckBox");
+        el.toggleAttribute("data-lb-indeterminate",!!n);
+        el.setAttribute("aria-checked",n?"mixed":el.hasAttribute("data-lb-a-checked")?"true":"false");
+        break;
       case "suggestionsBegin": pendingSuggestions.set(el, document.createElement("datalist")); break;
       case "suggestion": {
         const option = document.createElement("option");

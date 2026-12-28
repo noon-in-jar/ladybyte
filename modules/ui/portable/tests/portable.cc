@@ -137,6 +137,8 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "text") {
       view.rich.reset();
       view.strings[name] = data;
+    } else if(op=="indeterminate") {
+      CHECK(view.type==Type::CheckBox);CHECK(number==0||number==1);view.numbers[name]=number;
     } else if (op == "checked") {
       CHECK(view.type == Type::CheckBox || view.type == Type::RadioButton || view.type == Type::Switch);
       CHECK(number == 0 || number == 1);
@@ -775,9 +777,15 @@ namespace {
     check.setChecked(true);
     power.setChecked(false);
     CHECK(checked(cid) && !checked(pid) && checkEvents == 0 && powerEvents == 0);
+    check.setIndeterminate(true);
+    CHECK(check.indeterminate()&&checked(cid)&&views.at(cid).numbers.at("indeterminate")==1);
+    CHECK(checkEvents==0);
+
     portable_detail::handleEvent(cid, 0, 0);
     portable_detail::handleEvent(pid, 0, 0);
     CHECK(!checked(cid) && checked(pid) && checkEvents == 1 && powerEvents == 1);
+    CHECK(!check.indeterminate()&&views.at(cid).numbers.at("indeterminate")==0);
+
     portable_detail::handleEvent(sid, 0, 0);
     CHECK(!checked(fid) && checked(sid) && checked(iid));
     CHECK(radioEvents == 1 && peerEvents == 0);
@@ -1763,6 +1771,21 @@ namespace {
     CHECK(style.resolve(8).resolvedPadding().left==19);
     style.radioGroup(6,"two");CHECK(style.resolve(7).resolvedPadding().left==19);CHECK(style.resolve(8).resolvedPadding().left!=19);
     style.remove(6);CHECK(style.resolve(8).resolvedPadding().left==19);
+  }
+
+  void cssMixedCheckbox() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return "CheckBox:indeterminate {padding:19px;} CheckBox[checked]:indeterminate {padding:29px;} CheckBox:checked:indeterminate {padding:99px;}"
+             "Panel:has(> CheckBox:indeterminate) {border-radius:23px;} Switch:indeterminate {padding:99px;}";
+    },{},{"app://mixed.css"});
+    style.add(1,Type::Panel);style.add(2,Type::CheckBox);style.add(3,Type::Switch);
+    style.place(2,1);style.place(3,1);
+    CHECK(style.attributeFlag(2,"indeterminate",true));
+    CHECK(style.resolve(2).resolvedPadding().left==19);CHECK(style.resolve(1).frame.corners[0]==23);
+    style.attributeFlag(2,"checked",true);CHECK(style.resolve(2).resolvedPadding().left==29);
+    CHECK(style.resolve(3).resolvedPadding().left!=99);
+    style.attributeFlag(2,"indeterminate",false);CHECK(style.resolve(2).resolvedPadding().left!=19);
+    CHECK(style.resolve(1).frame.corners[0]!=23);
   }
 
   void cssAuthoredInlinePointer() {
@@ -2976,6 +2999,7 @@ int main() try {
   cssNativePointerSelectors();
   cssHyperlinkSelectors();
   cssAuthoredInlinePointer();
+  cssMixedCheckbox();
   cssFormChoiceSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();

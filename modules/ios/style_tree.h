@@ -111,7 +111,7 @@ namespace ladybyte::ui::ios_detail {
           std::vector<std::string> classes;
           Declarations local;
           bool boundary{},hasAuthoredText{};
-          bool enabled=true,visible=true,checked{},open{},pickerOpen{},modal{};
+          bool enabled=true,visible=true,checked{},indeterminate{},open{},pickerOpen{},modal{};
           std::string formName;
           DataAttributes dataAttributes;
           std::optional<core::RichText> rich;

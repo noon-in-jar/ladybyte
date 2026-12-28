@@ -123,7 +123,7 @@ namespace ladybyte::ui::portable_detail {
         int columnSpan=1;
         NSArray<NSLayoutConstraint*>* tableConstraints;
         UIView* tableSpacer = nil;
-        bool enabled = true, visible = true, checked = false, disclosureOpen=false;
+        bool enabled = true, visible = true, checked = false, indeterminate=false, disclosureOpen=false;
         Box box;
         Orientation orientation = Orientation::Vertical;
         std::string source, alt, accessible, text, placeholder;
@@ -329,7 +329,7 @@ namespace ladybyte::ui::portable_detail {
       } else {
         UIButton* button = (UIButton*)v.control;
         NSString* symbol = v.type == Type::CheckBox
-          ? (v.checked ? @"checkmark.square.fill" : @"square")
+          ? (v.indeterminate ? @"minus.square.fill" : v.checked ? @"checkmark.square.fill" : @"square")
           : (v.checked ? @"largecircle.fill.circle" : @"circle");
         UIButtonConfiguration* configuration = button.configuration;
         UIImage* image = [UIImage systemImageNamed:symbol];
@@ -339,9 +339,10 @@ namespace ladybyte::ui::portable_detail {
         configuration.image = image;
         button.configuration = configuration;
         auto traits = button.accessibilityTraits;
-        if (v.checked) traits |= UIAccessibilityTraitSelected;
+        if (v.checked&&!v.indeterminate) traits |= UIAccessibilityTraitSelected;
         else traits &= ~UIAccessibilityTraitSelected;
         button.accessibilityTraits = traits;
+        if(v.type==Type::CheckBox)button.accessibilityValue=v.indeterminate?NSLocalizedString(@"Mixed",nil):nil;
       }
     }
 
@@ -1454,6 +1455,12 @@ namespace ladybyte::ui::portable_detail {
       if(changed&&styles->requiresControlStateRefresh())refreshStyles();
       else if(changed&&styles->requiresAttributeRefresh()&&styles->requiresSiblingRefresh())
         refreshStyles(v.parent?v.parent:id);
+      else refreshStyle(id,v);
+      updateToggle(v);
+    } else if(op=="indeterminate"&&v.type==Type::CheckBox) {
+      v.indeterminate=number!=0;
+      const bool changed=styles->attributeFlag(id,"indeterminate",v.indeterminate);
+      if(changed&&styles->requiresControlStateRefresh())refreshStyles();
       else refreshStyle(id,v);
       updateToggle(v);
     } else if (op == "columnSpan") {

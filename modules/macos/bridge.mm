@@ -184,7 +184,7 @@ namespace ladybyte::ui::portable_detail {
 
         int columnSpan=1;
         std::size_t tableTracks=1;
-        bool visible = true, enabled = true, checked = false, disclosureOpen=false;
+        bool visible = true, enabled = true, checked = false, indeterminate=false, disclosureOpen=false;
         Range range;
         double value{};
         ios_detail::SliderGesture gesture;
@@ -1207,7 +1207,10 @@ namespace ladybyte::ui::portable_detail {
       if (v.type == Type::Switch) {
         ((NSSwitch*)v.control).state = v.checked ? NSControlStateValueOn : NSControlStateValueOff;
       } else {
-        ((NSButton*)v.control).state = v.checked ? NSControlStateValueOn : NSControlStateValueOff;
+        auto* button=(NSButton*)v.control;
+        if(v.type==Type::CheckBox)button.allowsMixedState=v.indeterminate;
+        button.state=v.indeterminate?NSControlStateValueMixed:
+          v.checked?NSControlStateValueOn:NSControlStateValueOff;
       }
     }
 
@@ -1790,6 +1793,11 @@ namespace ladybyte::ui::portable_detail {
       const bool changed=styles->attributeFlag(id,"checked",v.checked);
       if(changed&&styles->requiresControlStateRefresh())refreshStyles();
       else refreshStyles(changed&&styles->requiresAttributeRefresh()&&styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
+      projectToggle(v);
+    } else if(op=="indeterminate"&&v.type==Type::CheckBox) {
+      v.indeterminate=number!=0;
+      const bool changed=styles->attributeFlag(id,"indeterminate",v.indeterminate);
+      refreshStyles(changed&&styles->requiresControlStateRefresh()?0:id);
       projectToggle(v);
     } else if (op == "columnSpan") {
       detail::validateTableSpan(static_cast<int>(number));

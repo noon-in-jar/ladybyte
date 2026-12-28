@@ -20,7 +20,7 @@ namespace @NAMESPACE@ {
     u::Context* context;
     probe::State<int> page{0}, count{0}, submissions{0}, selection{-1}, mode{0};
     probe::State<bool> show{true}, reverse{false}, checked{false}, power{false}, cssOn{false},
-      horizontal{true}, disabled{false};
+      horizontal{true}, disabled{false}, mixed{true}, mixedChecked{false};
     probe::State<double> progress{0}, quantity{2.5};
     probe::State<std::string> email{"learner@example.org"}, query{"Ladybyte"}, appointment{"2026-12-27T14:30"};
     probe::State<u::Color> ink{{129,1,0}};
@@ -203,8 +203,16 @@ namespace @NAMESPACE@ {
     auto toggles() {
       using namespace probe;
       return <Section class="lab-card">
-        <Style>RadioButton:indeterminate { border-radius: 19px; }</Style>
+        <Style>
+          RadioButton:indeterminate { border-radius: 19px; }
+          CheckBox:indeterminate { border-radius: 21px; }
+          CheckBox[checked]:indeterminate { border-radius: 29px; }
+          CheckBox:checked:indeterminate { border-radius: 99px; }
+        </Style>
         <CheckBox bind:checked={checked} onChange={[this](const u::CheckedChanged& e){checked.set(e.checked);}}>Remember</CheckBox>
+        <CheckBox id="lab-mixed-checkbox" bind:checked={mixedChecked} indeterminate={mixed.get()}
+          onChange={[this](const u::CheckedChanged& e){mixed.set(false);mixedChecked.set(e.checked);}}>Mixed choice</CheckBox>
+        <Button id="lab-mixed-reset" onClick={[this]{mixed.set(true);}}>Set mixed</Button>
         <Switch bind:checked={power} onChange={[this](const u::CheckedChanged& e){power.set(e.checked);}}>Power</Switch>
         <Panel>
           <RadioButton id="lab-radio-left" group="probe-mode" checked={mode.get()==0}

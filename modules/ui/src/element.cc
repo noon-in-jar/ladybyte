@@ -3,6 +3,7 @@
 #include <ladybyte/ui/text_input.h>
 #include <ladybyte/ui/spin_box.h>
 #include <ladybyte/ui/combo_box.h>
+#include <ladybyte/ui/check_box.h>
 #include <ladybyte/ui/dialog.h>
 #include <ladybyte/ui/detail/rich_css.h>
 
@@ -332,6 +333,7 @@ namespace ladybyte::ui {
       result.validationInteracted=input->validationInteracted();
       result.placeholderShown=input->hasPlaceholder()&&input->value().empty()&&input->editor().preedit().empty();
     }
+    if(auto* check=dynamic_cast<const CheckBox*>(this))result.indeterminate=check->indeterminate();
     if(type_==Type::Slider)result.rangeConstraint=RangeConstraintState::InRange;
     else if(auto* spin=dynamic_cast<const SpinBox*>(this))result.rangeConstraint=spin->rangeConstraintState();
     if(type_==Type::Form||type_==Type::Fieldset) {

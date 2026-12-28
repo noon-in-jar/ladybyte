@@ -200,7 +200,7 @@ namespace ladybyte::ui {
       RangeConstraintState rangeConstraint{};
       /// Inclusive CSS pointer designation/activation, not theme hover/capture.
       bool cssHovered{}, cssActive{};
-      /// Evaluated from authored form order and exclusive radio peers.
+      /// Default form order, exclusive radio peers or explicit mixed checkbox.
       bool defaultControl{}, indeterminate{};
   };
 

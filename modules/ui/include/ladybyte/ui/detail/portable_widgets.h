@@ -186,6 +186,7 @@ namespace ladybyte::ui {
       void configureLayout() override;
     private:
       friend bool portable_detail_dispatch_toggle(Element&);
+      friend class Label;
       void checkedChanged() override;
       void receiveActivation();
   };
@@ -194,6 +195,9 @@ namespace ladybyte::ui {
     public:
       explicit CheckBox(std::string text = {}, bool checked = false)
         : Toggle(Type::CheckBox, std::move(text), checked) {}
+      /// Independent mixed presentation; checkedness remains observable.
+      bool indeterminate() const { return mixed(); }
+      void setIndeterminate(bool value) { setMixed(value); }
   };
 
   class Switch final : public Toggle {

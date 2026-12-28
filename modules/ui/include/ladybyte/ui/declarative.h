@@ -416,6 +416,14 @@ namespace ladybyte::ui::declarative {
           false);
       }
 
+      Builder&& indeterminate(bool value) && requires std::same_as<T, ui::CheckBox> {
+        return std::move(*this).template property<&ui::CheckBox::setIndeterminate>(value, false);
+      }
+
+      Builder&& bindIndeterminate(State<bool> value) && requires std::same_as<T, ui::CheckBox> {
+        return std::move(*this).template bind<&ui::CheckBox::setIndeterminate>([value]{return value.get();},false);
+      }
+
       /// Select a sibling-local radio group before setting its checked state.
       Builder&& group(std::string name) &&
         requires std::same_as<T, ui::RadioButton>

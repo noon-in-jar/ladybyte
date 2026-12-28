@@ -169,13 +169,7 @@ namespace ladybyte::ui {
     if (!target) return false;
     auto focused = target->requestFormFocus();
     if (auto* button = dynamic_cast<Button*>(target)) button->activateButton();
-    else if (auto* toggle = dynamic_cast<Toggle*>(target)) {
-      const auto next = toggle->widgetType() == Type::RadioButton || !toggle->checked();
-      if (next != toggle->checked()) {
-        toggle->setChecked(next);
-        toggle->events.publish(CheckedChanged(next));
-      }
-    }
+    else if (auto* toggle = dynamic_cast<Toggle*>(target)) toggle->receiveActivation();
     return focused;
   }
   void Button::setRole(ButtonRole role) {
@@ -435,6 +429,7 @@ namespace ladybyte::ui {
   void Toggle::configureLayout() {
     if(auto* radio=dynamic_cast<RadioButton*>(this))apply(handle_,"radioGroup",radio->group());
     apply(handle_, "checked", {}, checked());
+    if(type_==Type::CheckBox)apply(handle_,"indeterminate",{},mixed());
   }
 
   void Toggle::checkedChanged() {

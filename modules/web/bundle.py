@@ -237,8 +237,9 @@ CHECKED_CONTROLS = ("CheckBox", "RadioButton", "Switch")
 
 def project_control_state(name):
     if name in ("default", "indeterminate"):
-        kind = "Button" if name == "default" else "RadioButton"
-        return f':is(:where([data-lb="{kind}" i])[data-lb-{name}], {NON_WIDGET}:{name})'
+        kinds = ("Button",) if name == "default" else ("RadioButton", "CheckBox")
+        guard = ", ".join(f'[data-lb="{kind}" i]' for kind in kinds)
+        return f':is(:where({guard})[data-lb-{name}], {NON_WIDGET}:{name})'
 
     # Authored A elements dispatch application navigation requests instead
     # of using the browser's history. Never expose browser visited state.
@@ -278,7 +279,7 @@ def project_control_state(name):
     types = CHECKED_CONTROLS if name == "checked" else ENABLED_CONTROLS
     guard = ":where(" + ", ".join(f'[data-lb="{kind}" i]' for kind in types) + ")"
     if name == "checked":
-        state = "[data-lb-a-checked]"
+        state = "[data-lb-a-checked]:where(:not([data-lb-indeterminate]))"
     else:
         # Effective disabled state inherits from any authored ancestor. Keep
         # the type guard at zero weight; the state has one pseudo-class weight.

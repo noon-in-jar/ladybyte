@@ -73,6 +73,7 @@ namespace ladybyte::ui {
     c.clipRect(r);
     bool radio = type_ == Type::RadioButton;
     bool toggle = type_ == Type::Switch;
+    const bool indeterminate=type_==Type::CheckBox&&mixed();
     if (s.widgetTheme) {
       const auto& a = *s.widgetTheme;
       if (toggle) {
@@ -84,9 +85,10 @@ namespace ladybyte::ui {
           {checked() ? a.onIndicator : a.indicator});
       } else {
         const Rect icon{x + 1, y + 1, 16, 16};
-        if (!radio && checked()) c.drawRoundedRect(icon, 3, {a.indicator});
+        if (!radio && (checked()||indeterminate)) c.drawRoundedRect(icon, 3, {a.indicator});
         else c.drawRoundedRect(icon, radio ? 8 : 3, {a.indicator, 2, graphics::PaintStyle::Stroke});
-        if (checked()) {
+        if (indeterminate) c.drawRoundedRect({x+4,y+8,10,2},1,{a.onIndicator});
+        else if (checked()) {
           if (radio) c.drawRoundedRect({x + 4, y + 4, 10, 10}, 5, {a.indicator});
           else {
             c.save();
@@ -104,7 +106,8 @@ namespace ladybyte::ui {
       c.drawRoundedRect({x + 1, y + 1, 16, 16},
         radio ? 8 : 3,
         {s.foreground, 2, graphics::PaintStyle::Stroke});
-      if (checked()) {
+      if (indeterminate) c.drawRoundedRect({x+4,y+8,10,2},1,{s.foreground});
+      else if (checked()) {
         if (radio) {
           c.drawRoundedRect({x + 4, y + 4, 10, 10}, 5, {s.foreground});
         } else {

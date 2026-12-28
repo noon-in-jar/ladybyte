@@ -128,7 +128,7 @@ namespace ladybyte::ui {
       a.radius = t.radiusLarge;
       a.padding = {t.spacing, t.spacing * .5f, t.spacing, t.spacing * .5f};
       a.minimumHeight = t.controlHeight;
-      if (!state.checked) {
+      if (!state.checked && !(type==Type::CheckBox&&state.indeterminate)) {
         a.indicator = t.onSurfaceVariant;
         a.onIndicator = t.surface;
       }

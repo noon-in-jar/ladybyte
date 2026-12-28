@@ -60,6 +60,46 @@ TEST_CASE("Toggles activate on release or keyboard and respect cancellation and 
   CHECK(check.checked());
 }
 
+TEST_CASE("Mixed checkbox state is independent of checkedness and clears on genuine activation") {
+  Context context;
+  auto& root=context.createElement<Panel>();
+  auto& check=root.createElement<CheckBox>("Mixed");
+  check.setId("mixed");
+  auto& label=root.createElement<Label>("Associated");
+  label.setLabelFor("mixed");
+  auto& ordinary=root.createElement<Switch>("Ordinary");
+  context.setStyleSheet("CheckBox:indeterminate {border-radius:19px} "
+    "Panel:has(> CheckBox:indeterminate) {border-radius:23px} "
+    "CheckBox[checked]:indeterminate {border-radius:29px} CheckBox:checked:indeterminate {border-radius:99px} Switch:indeterminate {border-radius:99px}");
+  context.resize({240,300});context.layout();
+  int events=0;
+  auto connection=check.events.subscribe<CheckedChanged>([&](const auto& event){
+    CHECK(event.checked==check.checked());CHECK_FALSE(check.indeterminate());++events;
+  });
+  check.setIndeterminate(true);
+  CHECK(check.state().indeterminate);CHECK_FALSE(check.checked());CHECK(events==0);
+  CHECK(check.style().radius==19);CHECK(root.style().radius==23);
+  CHECK(ordinary.style().radius!=99);
+  check.setChecked(true);
+  CHECK(check.indeterminate());CHECK(check.style().radius==29);CHECK(events==0);
+  paint(context);
+  click(context,center(check));CHECK_FALSE(check.checked());CHECK_FALSE(check.indeterminate());CHECK(events==1);
+  CHECK(check.style().radius!=19);CHECK(root.style().radius!=23);
+  check.setIndeterminate(true);check.setEnabled(false);context.layout();
+  click(context,center(check));CHECK(check.indeterminate());CHECK(events==1);
+  check.setEnabled(true);context.layout();
+  click(context,center(label));CHECK(check.checked());CHECK_FALSE(check.indeterminate());CHECK(events==2);
+  check.setIndeterminate(true);REQUIRE(check.requestFocus());
+  context.dispatchEvent(Input{Action::KeyDown,{},32,true});CHECK(check.indeterminate());CHECK(events==2);
+  context.dispatchEvent(Input{Action::KeyDown,{},32});CHECK_FALSE(check.indeterminate());CHECK(events==3);
+
+  namespace d=ui::declarative;
+  Context reactive;
+  d::State<bool> mixed{true};d::ElementRef<CheckBox> ref;
+  d::setContent(reactive,d::Panel(d::CheckBox("Bound").bindIndeterminate(mixed).ref(ref)));
+  CHECK(ref.get()->indeterminate());mixed.set(false);reactive.update();CHECK_FALSE(ref.get()->indeterminate());
+}
+
 TEST_CASE("Radio groups are exclusive among siblings and survive reparenting") {
   Context context;
   auto& root = context.createElement<Panel>();

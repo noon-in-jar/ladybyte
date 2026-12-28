@@ -1,13 +1,14 @@
 # CheckBox
 
 [CheckBox](api:ui::CheckBox) is an independent binary choice with an
-optional caption. Available in SDL native, Web and UIKit UI.
+optional caption and mixed presentation. Available in SDL native, Web, UIKit and AppKit.
 
 ## Imperative C++
 
 ```cpp
 auto& check = panel.createElement<ui::CheckBox>("Remember me", false);
 check.setChecked(true);
+check.setIndeterminate(true);  // show the mixed marker without changing checked()
 auto connection = check.events.subscribe<ui::CheckedChanged>(
   [](const ui::CheckedChanged& event) { /* use event.checked */ });
 ```
@@ -30,14 +31,33 @@ inline auto RememberField(State<bool> remember) {
 ## Behavior and constraints
 
 Click/release over the control or press Space/Enter while focused to
-toggle. Read `checked()`; `setChecked(bool)` is silent. The typed
-change event carries the new boolean. See [Switch](Switch.md) for
+toggle. Read `checked()`; `setChecked(bool)` and
+`setIndeterminate(bool)` are silent. The mixed flag is independent:
+setting checkedness does not clear it. A genuine activation clears the
+flag and toggles checkedness once, emitting one typed boolean change
+event. Disabled controls do not activate. Mixed presentation matches
+CSS `:indeterminate` instead of `:checked`, even when `checked()`
+is true. Form serialization still uses the stored boolean.
+
+Declarative C++ supports `.indeterminate(true)` and
+`.bindIndeterminate(mixedState)`. LBX may use a literal or a reactive
+expression, e.g.:
+
+```cpp
+<CheckBox checked={selected.get()} indeterminate={mixed.get()}
+  onChange={[selected,mixed](const ladybyte::ui::CheckedChanged& e) {
+    selected.set(e.checked); mixed.set(false);
+  }}>Select all</CheckBox>
+```
+
+The binding is one-way; clear the application's bound mixed state in the
+change handler if it is the source of truth. See [Switch](Switch.md) for
 an alternative presentation and [RadioButton](RadioButton.md) for
 exclusive selection.
 
-Web uses a keyboard-activatable button with checkbox role and aria-checked.
+Web uses a keyboard-activatable button with checkbox role and aria-checked (including mixed).
 The shared model owns the value; a programmatic update never emits CheckedChanged.
 
-UIKit projects a UIButton caption and square/checkmark system symbols, with the selected accessibility trait reflecting checked state. Touch activation uses the same model and event. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); hardware keyboard traversal and device/VoiceOver verification remain pending.
+UIKit projects a UIButton caption and square/checkmark/minus system symbols, with selected or mixed accessibility state. Touch activation uses the same model and event. UIKit supports [basic CSS](Styles.md#uikit-css-foundation); hardware keyboard traversal and device/VoiceOver verification remain pending.
 
-AppKit uses a native NSButton checkbox with the same silent programmatic state and typed user change events. Apple runtime validation is pending.
+AppKit uses an NSButton checkbox with its native mixed state when enabled by the shared model, silent programmatic updates and typed user change events. Apple runtime validation is pending.

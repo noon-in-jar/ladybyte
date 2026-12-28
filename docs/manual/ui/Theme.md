@@ -82,7 +82,7 @@ control minimum heights derive from shared roles.
 | Panel, Toolbar, semantic containers, Element | Surface and surface-container roles; non-root semantic containers stay transparent |
 | Label, Image, Canvas | Body foreground; image and canvas content are not recolored |
 | Button | Primary fill, on-primary label, large shape, hover/pressed/disabled layers and focus ring |
-| CheckBox, RadioButton, Switch | Independent checked and unchecked indicator roles, on-surface label, disabled state, interaction layer |
+| CheckBox, RadioButton, Switch | Independent checked and unchecked indicator roles, mixed checkbox uses the selected indicator with a dash, on-surface label, disabled state, interaction layer |
 | TextInput, TextArea | Surface, outline, placeholder, selection and focus treatment |
 | ComboBox, Select, SpinBox, ColorPicker, DatePicker | Outlined control, surface and content colors; SDL selection and picker popups use surface-container |
 | Slider, ProgressBar, Separator, ScrollBar | Primary fill/indicator, outline-variant track and separator, outline scrollbar thumb |

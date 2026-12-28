@@ -31,12 +31,15 @@ namespace ladybyte::ui {
       }
   };
 
-  /// Independent binary choice.
+  /// Independent binary choice with optional mixed presentation.
   class CheckBox final : public Toggle {
     public:
       explicit CheckBox(std::string text = {}, bool checked = false)
         : Toggle(Type::CheckBox, std::move(text), checked) {
       }
+      /// Independent mixed presentation; checkedness remains observable.
+      bool indeterminate() const { return mixed(); }
+      void setIndeterminate(bool value) { setMixed(value); }
   };
 }  // namespace ladybyte::ui
 #endif  // LB_UI_WEB || LB_UI_IOS || LB_UI_APPKIT

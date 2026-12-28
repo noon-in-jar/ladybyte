@@ -519,13 +519,24 @@ direct logical siblings in the same Ladybyte radio group are checked.
 Groups remain scoped to their direct parent; changing a checked peer's
 group, value or parent recomputes affected peers without emitting extra
 change events. Disabled checked radios still count as checked. An
-unselected stand-alone radio has an indeterminate group. This does not add
-a third checkbox value, initial-value snapshots for other controls or an
-indeterminate ProgressBar; determinate zero remains zero.
+unselected stand-alone radio has an indeterminate group.
+
+CheckBox also has an explicit independent mixed presentation
+(`setIndeterminate(bool)`, `indeterminate()`). This is not a third
+boolean value: checkedness remains stored and programmatic setters are
+silent. Genuine pointer, keyboard or associated-label activation clears
+mixed and toggles the underlying checkedness. Following
+[Selectors Level 4](https://drafts.csswg.org/selectors-4/#checked-pseudo),
+`:indeterminate` takes precedence over `:checked` on a mixed checkbox,
+including when its underlying checkedness is true. The authored
+`[checked]` flag still reflects that stored boolean. Switch remains
+binary; initial-value snapshots for other controls and an indeterminate
+ProgressBar are separate work. Determinate zero remains zero.
 
 ```css
 Button:default { border-radius: 17px; }
 RadioButton:indeterminate { border-radius: 19px; }
+CheckBox:indeterminate { border-radius: 21px; }
 Panel:has(> RadioButton:indeterminate) { padding: 8px; }
 ```
 
