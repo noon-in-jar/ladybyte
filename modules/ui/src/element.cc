@@ -562,6 +562,7 @@ namespace ladybyte::ui {
   }
 
   void Element::arrange(Rect r) {
+    inlineFragments_.reset();
     bounds_ = r;
     auto view = content();
     if ((type_ == Type::Label || type_ == Type::Summary || type_ == Type::Element || isPanelType(type_) || isSemanticText(type_)) && !text_.empty())
@@ -746,6 +747,23 @@ namespace ladybyte::ui {
     return {};
   }
 
+  std::size_t Element::inlineNodeAt(Vec2 point) const {
+    if(!richText_||!context_||!context_->pointerAffectsStyle(this,this))return 0;
+    auto view=content();
+    if(!view.contains(point))return 0;
+    point.x-=view.x-scroll_.x;
+    point.y-=view.y+inner(view.height,layout_.size.height)/2-scroll_.y;
+    if(!inlineFragments_) {
+      inlineFragments_.emplace();
+      for(const auto& range:richText_->inlineRanges())
+        for(auto rect:layout_.selection(range.start,range.end))
+          if(!rect.empty())inlineFragments_->emplace_back(range.ordinal,rect);
+    }
+    for(const auto& [ordinal,rect]:*inlineFragments_)
+      if(rect.contains(point))return ordinal;
+    return 0;
+  }
+
   void Element::setFocusedInlineLink(std::size_t index) {
     if(focusedLink_==index)return;
     focusedLink_=index;
@@ -810,7 +828,8 @@ namespace ladybyte::ui {
 
   void Element::setText(std::string s) {
     const bool oldLinks = hasInlineLinks();
-    if(oldLinks&&context_)context_->clearInlinePointer(this);
+    if(richText_&&context_)context_->clearInlinePointer(this);
+    inlineFragments_.reset();
     richText_.reset();
     pressedLink_.reset();
     linkKeyDown_ = false;
@@ -833,6 +852,7 @@ namespace ladybyte::ui {
     if (focusedLink_ >= oldLinks.size() || focusedLink_ >= links.size()
       || oldLinks[focusedLink_].href != links[focusedLink_].href) focusedLink_ = 0;
     if(context_)context_->clearInlinePointer(this);
+    inlineFragments_.reset();
     text_ = std::move(plain);
     richText_ = std::move(value);
     invalidateLayout();
@@ -845,6 +865,7 @@ namespace ladybyte::ui {
   }
 
   Size Element::measureContent(Size max, text::TextLayoutEngine& engine) {
+    inlineFragments_.reset();
     if (text_.empty()) {
       layout_ = {};
       return {};

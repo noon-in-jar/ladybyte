@@ -73,7 +73,11 @@ namespace ladybyte::ui::detail {
   // The actual retained phrasing tree, excluding plain text nodes from
   // sibling combinators. Borrowed identities are valid during one lookup.
   using RichProvider = std::function<const core::RichText*(SelectorKey)>;
-  struct InlineInteractionState { std::size_t hovered{},active{},focused{}; bool focusVisible{}; }; // one-based A ordinal, zero for none
+  struct InlineInteractionState {
+    std::size_t hovered{},active{},focused{}; // one-based A ordinal (native link controls)
+    bool focusVisible{};
+    std::size_t hoveredInline{},activeInline{}; // one-based authored inline preorder ordinal
+  };
   using RichInteractionProvider=std::function<InlineInteractionState(SelectorKey)>;
   inline SelectorLookup retainedSelectorLookup(SelectorLookup widgetLookup, RichProvider richProvider={},
       RichInteractionProvider interactionProvider={}) {
@@ -84,7 +88,7 @@ namespace ladybyte::ui::detail {
       auto value=widgetLookup(key);
       if(richProvider)if(const auto* rich=richProvider(key)) {
         const auto interaction=interactionProvider?interactionProvider(key):InlineInteractionState{};
-        std::size_t ordinal=0;
+        std::size_t ordinal=0,inlineOrdinal=0;
         auto visit=[&](auto&& self,const auto& items,SelectorKey parent,
                        std::vector<SelectorKey>& children)->void {
           SelectorKey previous=nullptr;
@@ -95,16 +99,19 @@ namespace ladybyte::ui::detail {
           }
           for(const auto& item:items) {
             if(item.tag==core::InlineTag::Text)continue;
+            const auto inlineIndex=++inlineOrdinal;
             const auto typed=++seen[item.tag];++index;
             const bool empty=std::ranges::none_of(item.children,[](const auto& child){
               return child.tag!=core::InlineTag::Text||!child.text.empty();});
             SelectorNode inlineNode{.inlineTag=item.tag,.id=item.attribute("id"),
               .classes=richClasses(item),.parent=parent,.previousSibling=previous,
               .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes, .autoDirection=item.tag==core::InlineTag::Bdi?firstStrongRichDirection(item.children):std::nullopt};
+            inlineNode.state.cssHovered=inlineIndex==interaction.hoveredInline;
+            inlineNode.state.cssActive=inlineIndex==interaction.activeInline;
             if(item.tag==core::InlineTag::A) {
               ++ordinal;
-              inlineNode.state.cssHovered=ordinal==interaction.hovered;
-              inlineNode.state.cssActive=ordinal==interaction.active;
+              inlineNode.state.cssHovered|=ordinal==interaction.hovered;
+              inlineNode.state.cssActive|=ordinal==interaction.active;
               inlineNode.state.focused=ordinal==interaction.focused;
               inlineNode.state.focusVisible=inlineNode.state.focused&&interaction.focusVisible;
               inlineNode.state.focusWithin=inlineNode.state.focused;

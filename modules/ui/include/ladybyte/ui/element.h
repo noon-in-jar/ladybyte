@@ -245,6 +245,10 @@ namespace ladybyte::ui {
       bool deliver(const Input&);
       bool handleInlineLink(const Input&);
       std::optional<std::size_t> inlineLinkAt(Vec2) const;
+      std::size_t inlineNodeAt(Vec2) const;
+      // Cached shaped fragments in deepest-first authored order; invalidated
+      // when the rich text or its arranged text layout changes.
+      mutable std::optional<std::vector<std::pair<std::size_t,Rect>>> inlineFragments_;
       bool moveInlineLink(bool reverse);
       void selectInlineLink(bool last);
       void setFocusedInlineLink(std::size_t index);

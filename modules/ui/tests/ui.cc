@@ -2245,6 +2245,88 @@ TEST_CASE("Retained safe hyperlinks expose privacy-safe link and exact anchor po
   CHECK(root.style().radius!=11);
 }
 
+TEST_CASE("Inline ranges follow shaped UTF-8 bytes and identify deepest retained nodes") {
+  using core::RichText;using core::InlineTag;
+  auto quoted=RichText::mark(InlineTag::Q,RichText::mark(InlineTag::Bdi,
+    RichText::mark(InlineTag::Em,RichText::text("שלום")),{{"dir","rtl"}}));
+  auto ruby=RichText::mark(InlineTag::Ruby,RichText::join("漢",
+    RichText::mark(InlineTag::Rt,RichText::text("かん"))));
+  auto rich=RichText::join("x",quoted," ",ruby,RichText::mark(InlineTag::Span,RichText::text("y")));
+  auto ranges=rich.inlineRanges();
+  REQUIRE(ranges.size()==5);
+  CHECK(ranges[0]==(RichText::InlineRange{3,7,15})); // quotes + bidi initiator
+  CHECK(ranges[1]==(RichText::InlineRange{2,4,18}));
+  CHECK(ranges[2]==(RichText::InlineRange{1,1,21}));
+  CHECK(ranges[3]==(RichText::InlineRange{4,22,25})); // whole ruby, not Rt
+  CHECK(ranges[4]==(RichText::InlineRange{6,25,26})); // Rt still consumes an ordinal
+  std::size_t bytes=0;for(auto& run:rich.runs())bytes+=run.text.size();
+  CHECK(bytes==26);
+  auto adjacent=RichText::join(RichText::mark(InlineTag::Span,RichText::text("a")),
+    RichText::mark(InlineTag::Span,RichText::text("b")));
+  REQUIRE(adjacent.runs().size()==1); // coalesced paint style must not merge identities
+  CHECK(adjacent.inlineRanges()==std::vector<RichText::InlineRange>{{1,0,1},{2,1,2}});
+}
+
+TEST_CASE("Native rich inline pointer designation follows wrapped nested and adjacent glyph ranges") {
+  using core::RichText;using core::InlineTag;
+  auto rich=RichText::join("Plain ",RichText::mark(InlineTag::Span,
+    RichText::join(RichText::mark(InlineTag::Strong,RichText::text("wrapped words across a line"))," tail")),
+    " gap ",RichText::mark(InlineTag::Code,RichText::text("code")), " ",
+    RichText::mark(InlineTag::Bdi,RichText::mark(InlineTag::Em,RichText::text("שלום")),{{"dir","rtl"}}), " ",
+    RichText::mark(InlineTag::Ruby,RichText::join("漢",RichText::mark(InlineTag::Rt,RichText::text("かん")))), " ",
+    RichText::mark(InlineTag::A,RichText::mark(InlineTag::Strong,RichText::text("link")),{{"href","#link"}}));
+  ui::Context c;
+  c.setStyleSheet("P:has(span:hover) {border-radius:11px} P:has(strong:hover) {border-radius:13px} "
+    "P:has(code:hover) {border-radius:17px} P:has(em:hover) {border-radius:19px} "
+    "P:has(ruby:hover) {border-radius:23px} P:has(a strong:hover) {border-radius:25px} "
+    "P:has(span:active) {border-radius:29px} strong:hover {color:#123456}");
+  auto& stack=c.createElement<ui::Panel>();
+  auto& paragraph=stack.createElement<ui::P>();
+  paragraph.setCss("padding:0px; border-width:0px; width:120px; font-size:16px;");
+  paragraph.setRichText(rich);c.resize({200,450});c.layout();
+  auto bounds=paragraph.bounds();
+  auto layout=text::TextLayoutEngine{}.layout(rich,paragraph.style().font,bounds.width).aligned(bounds.width);
+  auto ranges=rich.inlineRanges();
+  auto point=[&](core::Rect<float> rect) {
+    return ui::Vec2{bounds.x+rect.x+rect.width/2,bounds.y+(bounds.height-layout.size.height)/2+rect.y+rect.height/2};
+  };
+  auto fragment=[&](std::size_t ordinal) {
+    auto entry=std::ranges::find(ranges,ordinal,&RichText::InlineRange::ordinal);
+    REQUIRE(entry!=ranges.end());
+    auto boxes=layout.selection(entry->start,entry->end);
+    std::erase_if(boxes,[](auto rect){return rect.empty();});
+    REQUIRE_FALSE(boxes.empty());return boxes;
+  };
+  auto strong=fragment(2);REQUIRE(strong.size()>=2);
+  using enum ui::Action;
+  auto hover=[&](ui::Vec2 p,int radius) {c.dispatchEvent(ui::Input{Move,p});CHECK(paragraph.style().radius==radius);};
+  hover(point(strong.back()),13);
+  {
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    CHECK(std::ranges::any_of(list.commands(),[](const auto& command) {
+      auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==core::InlineColor{0x12,0x34,0x56,255};
+    }));
+  }
+  c.dispatchEvent(ui::Input{Down,point(strong.back())});
+  CHECK(paragraph.style().radius==29);
+  c.dispatchEvent(ui::Input{Move,point(fragment(3).front())});
+  CHECK(paragraph.style().radius==29); // press stays on original inline subtree
+  c.dispatchEvent(ui::Input{Up,point(fragment(3).front())});
+  CHECK(paragraph.style().radius==17);
+  hover(point(fragment(5).front()),19);
+  hover(point(fragment(6).front()),23);
+  hover(point(fragment(9).front()),25);
+  c.dispatchEvent(ui::Input{Move,point(layout.selection(0,5).front())});
+  CHECK(paragraph.style().radius!=13);
+  hover(point(strong.front()),13);
+  c.dispatchEvent(ui::Input{Down,point(strong.front())});
+  CHECK(paragraph.style().radius==29);
+  paragraph.setText("Plain replacement");
+  CHECK(paragraph.style().radius!=29);
+  c.dispatchEvent(ui::Input{Cancel});
+}
+
 TEST_CASE("Rich inline focus follows keyboard and pointer selection without focusing the text host in CSS") {
   using core::RichText;using core::InlineTag;
   auto link=[](std::string_view text,std::string href) {

@@ -657,8 +657,9 @@ namespace ladybyte::ui {
                 const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
               }):detail::RichProvider{},[this](detail::SelectorKey key)->detail::InlineInteractionState {
                 const auto* element=static_cast<const Element*>(key);
-                return {key==cssHover_?cssHoverLink_:0,key==cssActive_?cssActiveLink_:0,
-                  element->isFocused()&&element->hasInlineLinks()?element->focusedLink_+1:0,element->focusVisible()};
+                return {.focused=element->isFocused()&&element->hasInlineLinks()?element->focusedLink_+1:0,
+                  .focusVisible=element->focusVisible(),.hoveredInline=key==cssHover_?cssHoverInline_:0,
+                  .activeInline=key==cssActive_?cssActiveInline_:0};
               }),boundary)
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
           if(rank)matches.push_back({&rule,&sheet->lookup,*rank});
@@ -811,8 +812,9 @@ namespace ladybyte::ui {
     },[](detail::SelectorKey key)->detail::InlineInteractionState {
       const auto* element=static_cast<const Element*>(key);
       if(auto* ctx=element->context_)
-        return {key==ctx->cssHover_?ctx->cssHoverLink_:0,key==ctx->cssActive_?ctx->cssActiveLink_:0,
-          element->isFocused()&&element->hasInlineLinks()?element->focusedLink_+1:0,element->focusVisible()};
+        return {.focused=element->isFocused()&&element->hasInlineLinks()?element->focusedLink_+1:0,
+          .focusVisible=element->focusVisible(),.hoveredInline=key==ctx->cssHover_?ctx->cssHoverInline_:0,
+          .activeInline=key==ctx->cssActive_?ctx->cssActiveInline_:0};
       return {};
     });
     auto collect = [sheets=rich.sheets,lookup=std::move(lookup),scope=rich.scope,

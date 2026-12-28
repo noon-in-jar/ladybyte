@@ -1790,6 +1790,15 @@ namespace {
     };
     using ladybyte::core::InlineColor;
     CHECK(color(1)==(InlineColor{0x23,0x45,0x67,255}));CHECK(color(2)==color(1));
+    auto logical=detail::retainedSelectorLookup(
+      [](detail::SelectorKey key){return *static_cast<const detail::SelectorNode*>(key);},
+      [&](detail::SelectorKey){return &rich;},
+      [](detail::SelectorKey){return detail::InlineInteractionState{.hoveredInline=1};});
+    detail::SelectorNode host{.type=Type::P};
+    auto root=logical(&host);
+    CHECK(root.children.size()==2);
+    CHECK(logical(root.children[0]).state.cssHovered);
+    CHECK(!logical(logical(root.children[0]).children[0]).state.cssHovered);
     CHECK(style.pointerState(2,0,1));
     CHECK(style.resolve(2).frame.corners[0]==13);
     CHECK(color(1)==(InlineColor{0x34,0x56,0x78,255}));CHECK(color(2)==(InlineColor{0x23,0x45,0x67,255}));

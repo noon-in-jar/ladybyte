@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 namespace ladybyte::core {
@@ -121,6 +122,12 @@ namespace ladybyte::core {
         std::shared_ptr<const RubyRun> ruby;
       };
       struct RubyRun { std::vector<Run> base, annotation; };
+      // Postorder ranges identify the innermost retained inline node first.
+      // Ordinals count non-text authored nodes in preorder; zero is the host.
+      struct InlineRange {
+        std::size_t ordinal{}, start{}, end{};
+        bool operator==(const InlineRange&) const = default;
+      };
       struct Link {
         std::string href;
         std::size_t start{}, end{}; // Byte range in the shaped text with bidi controls.
@@ -196,6 +203,25 @@ namespace ladybyte::core {
           offset += run.text.size();
         }
         return result;
+      }
+      // Use the same flattening as the text layout, including generated quotes
+      // and bidi controls. Ruby groups are one atomic outer layout object;
+      // their independently shaped rows are intentionally not traced here.
+      std::vector<InlineRange> inlineRanges() const {
+        Trace trace;
+        auto number=[&](auto&& self,const std::vector<Node>& nodes)->void {
+          for(const auto& node:nodes) {
+            if(node.tag==InlineTag::Text)continue;
+            const auto ordinal=trace.ordinals.size()+1;
+            trace.ordinals.emplace(&node,ordinal);
+            self(self,node.children);
+          }
+        };
+        number(number,nodes_);
+        std::vector<Run> runs;
+        std::size_t linkCount=0;
+        flatten(nodes_,{},runs,true,0,linkCount,{},nullptr,&trace);
+        return std::move(trace.ranges);
       }
       bool hasLinks() const { return containsTag(nodes_, InlineTag::A); }
       std::string plain() const {
@@ -282,19 +308,29 @@ namespace ladybyte::core {
         if (!pending.base.empty()) groups.push_back(std::move(pending));
         return groups;
       }
-      static void add(std::vector<Run>& out, std::string_view text, InlineStyle style) {
+      struct Trace {
+        std::unordered_map<const Node*,std::size_t> ordinals;
+        std::vector<InlineRange> ranges;
+        std::size_t offset{};
+        void finish(const Node& node,std::size_t start) {
+          if(start!=offset)ranges.push_back({ordinals.at(&node),start,offset});
+        }
+      };
+      static void add(std::vector<Run>& out, std::string_view text, InlineStyle style,Trace* trace=nullptr) {
         if (text.empty()) return;
+        if(trace)trace->offset+=text.size();
         if (!out.empty() && !out.back().ruby && out.back().style == style) out.back().text += text;
         else out.push_back({std::string(text), style});
       }
       template<class Nodes>
       static void flatten(const Nodes& nodes, InlineStyle style,
-        std::vector<Run>& out, bool controls, unsigned quoteDepth, std::size_t& linkCount, const Resolver& resolver, const Node* parent) {
+        std::vector<Run>& out, bool controls, unsigned quoteDepth, std::size_t& linkCount, const Resolver& resolver, const Node* parent,Trace* trace=nullptr) {
         for (const auto& item : nodes) {
           const auto& node = actualNode(item);
-          if (node.tag == InlineTag::Text) { add(out, node.text, style); continue; }
-          if (node.tag == InlineTag::Br) { add(out, "\n", style); continue; }
-          if (node.tag == InlineTag::Wbr) { if (controls) add(out, "\xe2\x80\x8b", style); continue; }
+          if (node.tag == InlineTag::Text) { add(out, node.text, style,trace); continue; }
+          if (node.tag == InlineTag::Br) { add(out, "\n", style,trace); continue; }
+          if (node.tag == InlineTag::Wbr) { if (controls) add(out, "\xe2\x80\x8b", style,trace); continue; }
+          const auto start=trace?trace->offset:0;
           if (node.tag == InlineTag::Rt || node.tag == InlineTag::Rp)
             throw std::invalid_argument("Rt and Rp are direct children of Ruby");
           auto next = style;
@@ -316,7 +352,7 @@ namespace ladybyte::core {
           if (node.tag == InlineTag::Ruby) {
             for (const auto& group : rubyGroups(node.children)) {
               if (!controls || !group.annotation || group.annotation->children.empty()) {
-                flatten(group.base, next, out, controls, quoteDepth, linkCount, resolver, &node);
+                flatten(group.base, next, out, controls, quoteDepth, linkCount, resolver, &node,trace);
                 continue;
               }
               auto ruby = std::make_shared<RubyRun>();
@@ -330,21 +366,26 @@ namespace ladybyte::core {
               flatten(group.annotation->children, small, ruby->annotation, controls, quoteDepth, linkCount, resolver, group.annotation);
               std::string base;
               for (const auto& run : ruby->base) base += run.text;
-              if (!base.empty()) out.push_back({std::move(base), next, std::move(ruby)});
+              if (!base.empty()) {
+                if(trace)trace->offset+=base.size();
+                out.push_back({std::move(base), next, std::move(ruby)});
+              }
             }
+            if(trace)trace->finish(node,start);
             continue;
           }
           if (node.tag == InlineTag::Bdi && controls) {
             auto dir = node.attribute("dir");
-            add(out, dir == "ltr" ? "\xe2\x81\xa6" : dir == "rtl" ? "\xe2\x81\xa7" : "\xe2\x81\xa8", next);
+            add(out, dir == "ltr" ? "\xe2\x81\xa6" : dir == "rtl" ? "\xe2\x81\xa7" : "\xe2\x81\xa8", next,trace);
           }
           if (node.tag == InlineTag::Bdo && controls)
-            add(out, node.attribute("dir") == "rtl" ? "\xe2\x80\xae" : "\xe2\x80\xad", next);
-          if (node.tag == InlineTag::Q) add(out, quoteDepth % 2 ? "\xe2\x80\x98" : "\xe2\x80\x9c", next);
-          flatten(node.children, next, out, controls, quoteDepth + (node.tag == InlineTag::Q), linkCount, resolver, &node);
-          if (node.tag == InlineTag::Q) add(out, quoteDepth % 2 ? "\xe2\x80\x99" : "\xe2\x80\x9d", next);
-          if (node.tag == InlineTag::Bdi && controls) add(out, "\xe2\x81\xa9", next);
-          if (node.tag == InlineTag::Bdo && controls) add(out, "\xe2\x80\xac", next);
+            add(out, node.attribute("dir") == "rtl" ? "\xe2\x80\xae" : "\xe2\x80\xad", next,trace);
+          if (node.tag == InlineTag::Q) add(out, quoteDepth % 2 ? "\xe2\x80\x98" : "\xe2\x80\x9c", next,trace);
+          flatten(node.children, next, out, controls, quoteDepth + (node.tag == InlineTag::Q), linkCount, resolver, &node,trace);
+          if (node.tag == InlineTag::Q) add(out, quoteDepth % 2 ? "\xe2\x80\x99" : "\xe2\x80\x9d", next,trace);
+          if (node.tag == InlineTag::Bdi && controls) add(out, "\xe2\x81\xa9", next,trace);
+          if (node.tag == InlineTag::Bdo && controls) add(out, "\xe2\x80\xac", next,trace);
+          if(trace)trace->finish(node,start);
         }
       }
       std::vector<Node> nodes_;

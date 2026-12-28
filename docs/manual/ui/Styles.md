@@ -583,9 +583,27 @@ A:focus-visible { color: #713abc; }
 P:has(A:focus-visible) { border-radius: 21px; }
 ```
 
-Arbitrary non-link inline fragment designation and additional
-form-specific interaction states remain separate. Apple portable focus
-tests do not establish native Xcode/device behavior. No synthetic
+SDL also designates non-link inline nodes, using retained preorder
+identities and postorder UTF-8 ranges traced by the same rich-text
+flattening used for layout. Equal paint styles may coalesce text runs but
+never coalesce the authored identities. Shaped rectangles are cached for
+the arranged layout; a pointer over a nested word designates that word
+and its containing inline elements, not adjacent words. Wrapped and
+bidirectional ranges use the actual text layout selection fragments.
+A ruby group is currently one atomic hit target; its independently
+shaped base/annotation rows are not individually designated.
+
+```css
+Strong:hover { color: #116655; }
+Strong:active { color: #992233; }
+P:has(Strong:hover) { border-radius: 19px; }
+```
+
+Web uses real browser inline boxes. The shared Apple selector evaluator
+accepts the same inline identities, but native non-link CoreText fragment
+projection and individual ruby-row hit testing remain separate work.
+Additional form-specific interaction states also remain pending. Apple
+portable tests do not establish native Xcode/device behavior. No synthetic
 browser history or generic layout engine is introduced.
 
 ### Control state pseudo-classes
