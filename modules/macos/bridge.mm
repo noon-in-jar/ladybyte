@@ -207,7 +207,7 @@ namespace ladybyte::ui::portable_detail {
     LBMacPointerTracking* pointerTrackingTarget=nil;
     NSTrackingArea* pointerTrackingArea=nil;
     int primaryPointerOwner{},pointerHoverOwner{};
-    std::size_t primaryPointerLink{},pointerHoverLink{};
+    std::size_t primaryPointerLink{},pointerHoverLink{},primaryPointerInline{},pointerHoverInline{};
     bool pointerDirty=true,pointerStyleLayout=false;
     NSPoint lastPointerPosition{};
     bool lastPointerPresent=false;
@@ -401,7 +401,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void reset() {
-      primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
+      primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=primaryPointerInline=pointerHoverInline=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
       if(overlayMonitor){[NSEvent removeMonitor:overlayMonitor];overlayMonitor=nil;}
       // Retire handles and callbacks together; parent records remain valid
       // through all detach operations during exceptional teardown.
@@ -519,7 +519,7 @@ namespace ladybyte::ui::portable_detail {
           paragraph.alignment = v.caption.alignment;
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
           v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
-            styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id));
+            styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id), styles->requiresPointerRefresh());
         }
       }
       if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
@@ -1014,9 +1014,11 @@ namespace ladybyte::ui::portable_detail {
       return v;
     }
 
-    int pointerOwnerAt(NSPoint point,std::size_t& link) {
-      link=0;
+    int pointerOwnerAt(NSPoint point,std::size_t& link,std::size_t& inlineNode) {
+      link=inlineNode=0;
       for(auto* candidate=pointerBox(host,point);candidate;candidate=candidate.superview) {
+        if([candidate isKindOfClass:LBLinkTextField.class])
+          inlineNode=[(LBLinkTextField*)candidate inlineNodeAt:[candidate convertPoint:point fromView:nil]];
         if([candidate isKindOfClass:LBInlineLinkButton.class])
           link=std::size_t(((LBInlineLinkButton*)candidate).tag)+1;
         if([candidate isKindOfClass:LBMacFlippedView.class]) {
@@ -1047,13 +1049,13 @@ namespace ladybyte::ui::portable_detail {
       lastPointerPresent=present;lastPointerPosition=position;
       if(pointerDirty) {
         pointerDirty=false;
-        pointerHoverOwner=present?pointerOwnerAt(position,pointerHoverLink):0;
+        pointerHoverOwner=present?pointerOwnerAt(position,pointerHoverLink,pointerHoverInline):0;
       }
       auto found=views.find(pointerHoverOwner);
       if(!present||found==views.end()||!pointerPresented(*found->second))pointerHoverOwner=0;
-      if(!pointerHoverOwner)pointerHoverLink=0;
-      if(!primaryPointerOwner)primaryPointerLink=0;
-      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner,pointerHoverLink,primaryPointerLink)) {
+      if(!pointerHoverOwner)pointerHoverLink=pointerHoverInline=0;
+      if(!primaryPointerOwner)primaryPointerLink=primaryPointerInline=0;
+      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner,pointerHoverLink,primaryPointerLink,pointerHoverInline,primaryPointerInline)) {
         pointerStyleLayout=true;
         try {refreshStyles();}
         catch(...) {pointerStyleLayout=false;throw;}
@@ -1099,7 +1101,7 @@ namespace ladybyte::ui::portable_detail {
       pointerTrackingArea=nil;pointerTrackingTarget=nil;
       if(focusObserver){CFRunLoopObserverInvalidate(focusObserver);CFRelease(focusObserver);focusObserver=nullptr;}
       keyboardFocusOrigin=true;
-      primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
+      primaryPointerOwner=pointerHoverOwner=0;primaryPointerLink=pointerHoverLink=primaryPointerInline=pointerHoverInline=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
     }
     void startFocusObservation() {
       stopFocusObservation();
@@ -1119,7 +1121,7 @@ namespace ladybyte::ui::portable_detail {
               case NSEventTypeLeftMouseDown:
                 keyboardFocusOrigin=false;pointerDirty=true;
                 if(styles&&styles->requiresPointerRefresh()) {
-                  try {primaryPointerOwner=pointerOwnerAt(event.locationInWindow,primaryPointerLink);}
+                  try {primaryPointerOwner=pointerOwnerAt(event.locationInWindow,primaryPointerLink,primaryPointerInline);}
                   catch(...) {primaryPointerOwner=0;}
                 }
                 break;
@@ -1750,8 +1752,8 @@ namespace ladybyte::ui::portable_detail {
         v.text = v.rich->plain();
         const bool richChanged=styles->richText(id,&*v.rich);
         if(richChanged) {
-          if(primaryPointerOwner==id)primaryPointerLink=0;
-          if(pointerHoverOwner==id){pointerHoverLink=0;pointerDirty=true;}
+          if(primaryPointerOwner==id)primaryPointerLink=primaryPointerInline=0;
+          if(pointerHoverOwner==id){pointerHoverLink=pointerHoverInline=0;pointerDirty=true;}
         }
         const bool textChanged=styles->authoredText(id,!v.rich->nodes().empty());
         if(richChanged&&styles->requiresDirectionRefresh())refreshStyles();
@@ -1764,8 +1766,8 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "text") {
       const bool richChanged=styles->richText(id,nullptr);
       if(richChanged) {
-        if(primaryPointerOwner==id)primaryPointerLink=0;
-        if(pointerHoverOwner==id){pointerHoverLink=0;pointerDirty=true;}
+        if(primaryPointerOwner==id)primaryPointerLink=primaryPointerInline=0;
+        if(pointerHoverOwner==id){pointerHoverLink=pointerHoverInline=0;pointerDirty=true;}
       }
       v.rich.reset();
       v.text = data;

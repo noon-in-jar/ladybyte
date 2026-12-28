@@ -13,10 +13,16 @@ namespace ladybyte::ui::portable_detail {
     std::string label;
   };
 
+  struct AppleInlineFragment { std::size_t ordinal; CGRect rect; };
+
   inline std::map<NSInteger, AppleLinkGeometry> appleInlineLinks(NSAttributedString* text,
-      CGRect textRect, bool flipped) {
+      CGRect textRect, bool flipped, std::vector<AppleInlineFragment>& inlineFragments) {
     std::map<NSInteger, AppleLinkGeometry> result;
-    if (!text.length || CGRectIsEmpty(textRect) || !hasInlineLink(text)) return result;
+    inlineFragments.clear();
+    NSData* owners=inlineNodeOwners(text);
+    const bool inlineGeometry=owners && owners.length/sizeof(std::size_t)==text.length &&
+      owners.length%sizeof(std::size_t)==0;
+    if (!text.length || CGRectIsEmpty(textRect) || (!inlineGeometry && !hasInlineLink(text))) return result;
     const auto height = std::min(textRect.size.height, rubyTextSize(text,textRect.size.width).height);
     textRect.origin.y += (textRect.size.height-height)/2;
     textRect.size.height = height;
@@ -34,7 +40,7 @@ namespace ladybyte::ui::portable_detail {
         auto run = (CTRunRef)CFArrayGetValueAtIndex(runs,j);
         NSDictionary* attrs = (__bridge NSDictionary*)CTRunGetAttributes(run);
         NSNumber* index = attrs[LBInlineLinkIndex];
-        if (!index || !CTRunGetGlyphCount(run)) continue;
+        if ((!index && !inlineGeometry) || !CTRunGetGlyphCount(run)) continue;
         CGFloat ascent=0, descent=0;
         CTRunGetTypographicBounds(run, CFRangeMake(0,0), &ascent, &descent, nullptr);
         auto glyphs = CTRunGetGlyphCount(run);
@@ -42,6 +48,27 @@ namespace ladybyte::ui::portable_detail {
         std::vector<CGSize> advances(glyphs);
         CTRunGetPositions(run, CFRangeMake(0,glyphs), positions.data());
         CTRunGetAdvances(run, CFRangeMake(0,glyphs), advances.data());
+        // Use the glyph's original logical character index, not its visual
+        // order. A ligature/combining cluster remains indivisible and uses
+        // its originating scalar. No extra attributes split styled runs.
+        if(inlineGeometry) {
+          std::vector<CFIndex> indices(glyphs);
+          CTRunGetStringIndices(run,CFRangeMake(0,glyphs),indices.data());
+          for(CFIndex glyph=0;glyph<glyphs;++glyph) {
+            if(indices[glyph]<0||static_cast<NSUInteger>(indices[glyph])>=text.length)continue;
+            std::size_t ordinal=0;
+            [owners getBytes:&ordinal range:NSMakeRange(static_cast<NSUInteger>(indices[glyph])*sizeof ordinal,sizeof ordinal)];
+            const auto width=advances[glyph].width;
+            if(!ordinal||width==0)continue;
+            const auto left=std::min(positions[glyph].x,positions[glyph].x+width);
+            auto y=origins[i].y+positions[glyph].y-descent;
+            if(flipped)y=textRect.size.height-y-ascent-descent;
+            auto rect=CGRectIntersection(CGRectMake(textRect.origin.x+origins[i].x+left,
+              textRect.origin.y+y,std::abs(width),ascent+descent),textRect);
+            if(!CGRectIsEmpty(rect))inlineFragments.push_back({ordinal,rect});
+          }
+        }
+        if(!index)continue;
         CGFloat left = positions.front().x, right = left;
         for (CFIndex glyph = 0; glyph < glyphs; ++glyph) {
           left = std::min({left, positions[glyph].x, positions[glyph].x + advances[glyph].width});
@@ -105,17 +132,38 @@ namespace ladybyte::ui::portable_detail {
 @property(nonatomic) BOOL previousAccessibilityElement;
 @property(nonatomic) BOOL linkAccessibility;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber*,LBInlineLinkButton*>* linkButtons;
+- (NSUInteger)inlineNodeAt:(CGPoint)point;
 @end
-@implementation LBLinkLabel
+@implementation LBLinkLabel {
+  std::vector<ladybyte::ui::portable_detail::AppleInlineFragment> _inlineFragments;
+  CGRect _inlineBounds;
+  BOOL _inlineGeometryValid;
+}
+- (NSUInteger)inlineNodeAt:(CGPoint)point {
+  // Native events can arrive before a scheduled layout pass. Rebuild only
+  // the read-only geometry, without changing link controls or responders.
+  if(!_inlineGeometryValid||!CGRectEqualToRect(_inlineBounds,self.bounds)) {
+    _inlineBounds=self.bounds;
+    ladybyte::ui::portable_detail::appleInlineLinks(self.attributedText,_inlineBounds,true,_inlineFragments);
+    _inlineGeometryValid=YES;
+  }
+  for(const auto& fragment:_inlineFragments)
+    if(CGRectContainsPoint(fragment.rect,point))return fragment.ordinal;
+  return 0;
+}
 - (void)touchesEnded:(NSSet<UITouch*>*)touches withEvent:(UIEvent*)event {
   if (self.associationAction && self.linksEnabled) self.associationAction();
   else [super touchesEnded:touches withEvent:event];
 }
 - (void)setAttributedText:(NSAttributedString*)text {
+  _inlineFragments.clear();
+  _inlineGeometryValid=NO;
   [super setAttributedText:text];
   [self setNeedsLayout];
 }
 - (void)setText:(NSString*)text {
+  _inlineFragments.clear();
+  _inlineGeometryValid=NO;
   [super setText:text];
   [self setNeedsLayout];
 }
@@ -130,7 +178,8 @@ namespace ladybyte::ui::portable_detail {
   [super layoutSubviews];
   using namespace ladybyte::ui::portable_detail;
   auto rect = self.bounds;
-  auto geometry = appleInlineLinks(self.attributedText,rect,true);
+  auto geometry = appleInlineLinks(self.attributedText,rect,true,_inlineFragments);
+  _inlineBounds=rect;_inlineGeometryValid=YES;
   if (!self.linkButtons) self.linkButtons = [NSMutableDictionary dictionary];
   for (NSNumber* key in [self.linkButtons.allKeys copy]) {
     if (!geometry.contains(key.integerValue) || geometry[key.integerValue].rects.empty()) {
@@ -196,8 +245,25 @@ namespace ladybyte::ui::portable_detail {
 @property(nonatomic) BOOL previousAccessibilityElement;
 @property(nonatomic) BOOL linkAccessibility;
 @property(nonatomic,strong) NSMutableDictionary<NSNumber*,LBInlineLinkButton*>* linkButtons;
+- (NSUInteger)inlineNodeAt:(NSPoint)point;
 @end
-@implementation LBLinkTextField
+@implementation LBLinkTextField {
+  std::vector<ladybyte::ui::portable_detail::AppleInlineFragment> _inlineFragments;
+  CGRect _inlineBounds;
+  BOOL _inlineGeometryValid;
+}
+- (NSUInteger)inlineNodeAt:(NSPoint)point {
+  // Native events can arrive before a scheduled layout pass. Rebuild only
+  // the read-only geometry, without changing link controls or responders.
+  if(!_inlineGeometryValid||!CGRectEqualToRect(_inlineBounds,self.bounds)) {
+    _inlineBounds=self.bounds;
+    ladybyte::ui::portable_detail::appleInlineLinks(self.attributedStringValue,_inlineBounds,self.isFlipped,_inlineFragments);
+    _inlineGeometryValid=YES;
+  }
+  for(const auto& fragment:_inlineFragments)
+    if(CGRectContainsPoint(fragment.rect,point))return fragment.ordinal;
+  return 0;
+}
 - (void)mouseDown:(NSEvent*)event {
   if (self.associationAction && self.linksEnabled) self.associationAction();
   else [super mouseDown:event];
@@ -210,10 +276,14 @@ namespace ladybyte::ui::portable_detail {
   return hit;
 }
 - (void)setAttributedStringValue:(NSAttributedString*)text {
+  _inlineFragments.clear();
+  _inlineGeometryValid=NO;
   [super setAttributedStringValue:text];
   self.needsLayout = YES;
 }
 - (void)setStringValue:(NSString*)text {
+  _inlineFragments.clear();
+  _inlineGeometryValid=NO;
   [super setStringValue:text];
   self.needsLayout = YES;
 }
@@ -228,7 +298,8 @@ namespace ladybyte::ui::portable_detail {
   [super layout];
   using namespace ladybyte::ui::portable_detail;
   auto rect = self.bounds;
-  auto geometry = appleInlineLinks(self.attributedStringValue,rect,self.isFlipped);
+  auto geometry = appleInlineLinks(self.attributedStringValue,rect,self.isFlipped,_inlineFragments);
+  _inlineBounds=rect;_inlineGeometryValid=YES;
   if (!self.linkButtons) self.linkButtons = [NSMutableDictionary dictionary];
   bool changed = false;
   for (NSNumber* key in [self.linkButtons.allKeys copy]) {

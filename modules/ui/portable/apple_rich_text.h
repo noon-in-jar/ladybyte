@@ -1,6 +1,7 @@
 #pragma once
 // Only included from the Objective-C++ AppKit and UIKit bridges.
 #include <ladybyte/core/rich_text.h>
+#include "inline_utf16.h"
 #include <ladybyte/ui/detail/rich_css.h>
 #include <optional>
 #include <cmath>
@@ -37,6 +38,9 @@ namespace ladybyte::ui::portable_detail {
   }
 
   inline NSString* const LBInlineLinkIndex = @"LadybyteInlineLinkIndex";
+  // A single, uniform attribute preserves the original shaping runs.
+  // Its payload indexes the entire backing UTF-16 string, not a glyph run.
+  inline NSString* const LBInlineNodeOwners = @"LadybyteInlineNodeOwners";
   inline NSAttributedString* attributedRichRuns(const std::vector<core::RichText::Run>& runs,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
     NSMutableAttributedString* result = [[NSMutableAttributedString alloc] init];
@@ -134,8 +138,20 @@ namespace ladybyte::ui::portable_detail {
 
   inline NSAttributedString* attributedRichText(const core::RichText& rich,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph,
-      core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}) {
-    return attributedRichRuns(rich.runs(true, std::move(resolver), initial), base, color, paragraph);
+      core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}, bool trackInline=false) {
+    auto* text=attributedRichRuns(rich.runs(true, std::move(resolver), initial), base, color, paragraph);
+    if(!trackInline||!text.length)return text;
+    auto ranges=rich.inlineRanges();
+    if(ranges.empty())return text;
+    NSData* bytes=[text.string dataUsingEncoding:NSUTF8StringEncoding];
+    if(!bytes.length)return text;
+    auto owners=inlineUtf16Owners(std::string_view(static_cast<const char*>(bytes.bytes),bytes.length),ranges);
+    if(owners.size()!=text.length)return text;
+    NSMutableAttributedString* result=[text mutableCopy];
+    [result addAttribute:LBInlineNodeOwners
+      value:[NSData dataWithBytes:owners.data() length:owners.size()*sizeof(std::size_t)]
+      range:NSMakeRange(0,result.length)];
+    return result;
   }
 
   // TextKit's ordinary UILabel/NSTextField drawing is not relied on for
@@ -159,7 +175,12 @@ namespace ladybyte::ui::portable_detail {
     }
     return false;
   }
-  inline bool needsRichCoreText(NSAttributedString* text) { return hasRuby(text) || hasInlineLink(text); }
+  inline NSData* inlineNodeOwners(NSAttributedString* text) {
+    return text.length?[text attribute:LBInlineNodeOwners atIndex:0 effectiveRange:nullptr]:nil;
+  }
+  inline bool needsRichCoreText(NSAttributedString* text) {
+    return inlineNodeOwners(text) || hasRuby(text) || hasInlineLink(text);
+  }
 
   inline CGSize rubyTextSize(NSAttributedString* text, CGFloat width) {
     if (!text.length) return CGSizeZero;

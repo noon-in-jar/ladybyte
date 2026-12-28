@@ -50,7 +50,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
+  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=hoveredInline_=activeInline_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
       auto next = value.value_or(Direction::LeftToRight);
@@ -86,8 +86,8 @@ namespace ladybyte::ui::ios_detail {
     for(auto* slot:{&hoveredHandle_,&activeHandle_})
       for(int current=*slot;current;current=nodes_.at(current).parent)
         if(current==handle){*slot=0;break;}
-    if(!hoveredHandle_)hoveredLink_=0;
-    if(!activeHandle_)activeLink_=0;
+    if(!hoveredHandle_)hoveredLink_=hoveredInline_=0;
+    if(!activeHandle_)activeLink_=activeInline_=0;
     auto& node=found->second;
     if(node.parent)std::erase(nodes_.at(node.parent).children,handle);
     for(auto child:node.children)nodes_.at(child).parent=0;
@@ -158,18 +158,31 @@ namespace ladybyte::ui::ios_detail {
     if(link&&(!nodes_.at(handle).rich||link>nodes_.at(handle).rich->links().size()))return false;
     focusedHandle_=handle;focusVisible_=visible;focusedLink_=link;return true;
   }
-  bool StyleTree::pointerState(int hovered,int active,std::size_t hoverLink,std::size_t activeLink) {
+  bool StyleTree::pointerState(int hovered,int active,std::size_t hoverLink,std::size_t activeLink,
+      std::size_t hoverInline,std::size_t activeInline) {
     if((hovered&&!nodes_.contains(hovered))||(active&&!nodes_.contains(active)))return false;
-    if(!hovered)hoverLink=0;
-    if(!active)activeLink=0;
-    if(hoveredHandle_==hovered&&activeHandle_==active&&hoveredLink_==hoverLink&&activeLink_==activeLink)return false;
+    if(!hovered)hoverLink=hoverInline=0;
+    if(!active)activeLink=activeInline=0;
+    if(hoveredHandle_==hovered&&activeHandle_==active&&hoveredLink_==hoverLink&&activeLink_==activeLink&&
+        hoveredInline_==hoverInline&&activeInline_==activeInline)return false;
     auto valid=[&](int owner,std::size_t ordinal) {
       return !ordinal||(nodes_.at(owner).rich&&ordinal<=nodes_.at(owner).rich->links().size());
     };
     if(!valid(hovered,hoverLink))hoverLink=0;
     if(!valid(active,activeLink))activeLink=0;
-    if(hoveredHandle_==hovered&&activeHandle_==active&&hoveredLink_==hoverLink&&activeLink_==activeLink)return false;
-    hoveredHandle_=hovered;activeHandle_=active;hoveredLink_=hoverLink;activeLink_=activeLink;return true;
+    auto validInline=[&](int owner,std::size_t ordinal) {
+      return !ordinal||std::ranges::any_of(nodes_.at(owner).inlineRanges,
+        [ordinal](const auto& range){return range.ordinal==ordinal;});
+    };
+    if(!validInline(hovered,hoverInline))hoverInline=0;
+    if(!validInline(active,activeInline))activeInline=0;
+    // The deeper authored identity already carries inclusive anchor
+    // ancestry. Only fall back to the link button if no glyph was mapped.
+    if(hoverInline)hoverLink=0;
+    if(activeInline)activeLink=0;
+    if(hoveredHandle_==hovered&&activeHandle_==active&&hoveredLink_==hoverLink&&activeLink_==activeLink&&
+        hoveredInline_==hoverInline&&activeInline_==activeInline)return false;
+    hoveredHandle_=hovered;activeHandle_=active;hoveredLink_=hoverLink;activeLink_=activeLink;hoveredInline_=hoverInline;activeInline_=activeInline;return true;
   }
   bool StyleTree::rangeState(int handle,RangeConstraintState state) {
     auto& node=nodes_.at(handle);
@@ -214,21 +227,23 @@ namespace ladybyte::ui::ios_detail {
     if(rich&&current&&*current==*rich)return false;
     if(!rich&&!current)return false;
     if(rich)current=*rich;else current.reset();
+    nodes_.at(handle).inlineRanges=rich?rich->inlineRanges():std::vector<core::RichText::InlineRange>{};
     // Ordinals belong to this exact retained rich tree, never its replacement.
-    if(handle==hoveredHandle_)hoveredLink_=0;
-    if(handle==activeHandle_)activeLink_=0;
+    if(handle==hoveredHandle_)hoveredLink_=hoveredInline_=0;
+    if(handle==activeHandle_)activeLink_=activeInline_=0;
     if(handle==focusedHandle_&&focusedLink_) {focusedHandle_=0;focusedLink_=0;focusVisible_=false;}
     return true;
   }
   detail::InlineInteractionState StyleTree::inlineInteraction(const Node& node) const {
     // The host may be hidden or its presentation closed after designation.
-    const bool hover=hoveredLink_&&hoveredHandle_ && &nodes_.at(hoveredHandle_)==&node;
-    const bool active=activeLink_&&activeHandle_ && &nodes_.at(activeHandle_)==&node;
+    const bool hover=(hoveredLink_||hoveredInline_)&&hoveredHandle_ && &nodes_.at(hoveredHandle_)==&node;
+    const bool active=(activeLink_||activeInline_)&&activeHandle_ && &nodes_.at(activeHandle_)==&node;
     const bool focus=focusedLink_&&focusedHandle_&& &nodes_.at(focusedHandle_)==&node;
     if(!hover&&!active&&!focus)return {};
     const auto state=selectorState(node);
     return {hover&&state.cssHovered?hoveredLink_:0,active&&state.cssActive?activeLink_:0,
-      focus&&state.focusWithin?focusedLink_:0,focusVisible_};
+      focus&&state.focusWithin?focusedLink_:0,focusVisible_,
+      hover&&state.cssHovered?hoveredInline_:0,active&&state.cssActive?activeInline_:0};
   }
 
   State StyleTree::selectorState(const Node& node) const {

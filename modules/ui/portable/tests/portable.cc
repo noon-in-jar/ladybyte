@@ -3,6 +3,7 @@
 #include <ladybyte/ui/declarative.h>
 
 #include "../bridge.h"
+#include "../inline_utf16.h"
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
@@ -1764,6 +1765,66 @@ namespace {
     style.remove(6);CHECK(style.resolve(8).resolvedPadding().left==19);
   }
 
+  void cssAuthoredInlinePointer() {
+    using namespace ladybyte::ui;
+    using ladybyte::core::RichText;using ladybyte::core::InlineTag;
+    using portable_detail::inlineUtf16Owners;
+    // Two equal-style spans may occupy a single glyph run. UTF-16 indices
+    // must still identify the authored node, including a surrogate pair,
+    // combining mark, Hebrew scalar and the generated bidi isolate controls.
+    auto rich=RichText::join("L",RichText::mark(InlineTag::Span,RichText::join(
+      RichText::mark(InlineTag::Strong,RichText::text("😀é")),
+      RichText::mark(InlineTag::Bdi,RichText::mark(InlineTag::Em,RichText::text("א")),{{"dir","rtl"}}))),"Z");
+    std::string shaped;
+    for(const auto& run:rich.runs(true))shaped+=run.text;
+    auto owners=inlineUtf16Owners(shaped,rich.inlineRanges());
+    const std::vector<std::size_t> expected{0,2,2,2,2,3,4,3,0};
+    CHECK(owners==expected);
+    const auto adjacent=RichText::join(RichText::mark(InlineTag::Span,RichText::text("a")),
+      RichText::mark(InlineTag::Span,RichText::text("b")));
+    CHECK(adjacent.runs(true).size()==1);
+    const std::vector<std::size_t> adjacentOwners{1,2};
+    CHECK(inlineUtf16Owners("ab",adjacent.inlineRanges())==adjacentOwners);
+    CHECK(inlineUtf16Owners("😀",{{1,1,4}}).empty()); // reject a split scalar
+
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Strong:hover {color:#116655;} Strong:active {color:#992233;}"
+             "P:has(Strong:hover) {border-radius:19px;}"
+             "P:has(Strong:active) {padding:17px;} P:has(Em:hover) {border-radius:23px;}";
+    },{},{"app://inline.css"});
+    style.add(1,Type::Panel);style.add(2,Type::P);style.place(2,1);
+    style.richText(2,&rich);
+    using ladybyte::core::InlineColor;
+    auto strongColor=[&] {
+      auto runs=rich.runs(true,style.richResolver(2,{14.f,false,false},rich));
+      auto it=std::ranges::find_if(runs,[](const auto& run){return run.style.bold;});
+      CHECK(it!=runs.end());return it->style.foreground;
+    };
+    auto base=strongColor();
+    CHECK(style.pointerState(2,0,0,0,2));
+    CHECK(strongColor()==(InlineColor{0x11,0x66,0x55,255}));
+    CHECK(style.resolve(2).frame.corners[0]==19);
+    CHECK(style.pointerState(2,2,0,0,4,2));
+    CHECK(strongColor()==(InlineColor{0x99,0x22,0x33,255}));
+    CHECK(style.resolve(2).resolvedPadding().left==17);
+    CHECK(style.resolve(2).frame.corners[0]==23);
+    CHECK(style.pointerState(2,0,0,0,4));
+    CHECK(strongColor()==base);
+    CHECK(!style.pointerState(2,0,0,0,4));
+    style.attributeFlag(1,"visible",false);
+    CHECK(strongColor()==base);
+    style.attributeFlag(1,"visible",true);
+    CHECK(style.pointerState(2,2,0,0,2,2));
+    CHECK(style.richText(2,&adjacent));
+    CHECK(style.resolve(2).resolvedPadding().left!=17);
+    CHECK(style.resolve(2).frame.corners[0]!=19);
+    CHECK(!style.pointerState(2,2,0,0,99,99)); // nonexistent ordinal
+    CHECK(style.pointerState(0,0));
+    CHECK(style.pointerState(2,2,0,0,1,1));
+    style.remove(2);
+    CHECK(!style.pointerState(0,0));
+  }
+
   void cssHyperlinkSelectors() {
     using namespace ladybyte::ui;
     using ladybyte::core::RichText;using ladybyte::core::InlineTag;
@@ -2899,6 +2960,7 @@ int main() try {
   cssNativeFocusSelectors();
   cssNativePointerSelectors();
   cssHyperlinkSelectors();
+  cssAuthoredInlinePointer();
   cssFormChoiceSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();

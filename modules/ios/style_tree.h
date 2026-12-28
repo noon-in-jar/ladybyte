@@ -58,7 +58,8 @@ namespace ladybyte::ui::ios_detail {
       // not a request to change native focus.
       bool focus(int handle,bool visible,std::size_t link=0);
       bool requiresFocusRefresh() const { return focusRulesSeen_; }
-      bool pointerState(int hovered,int active,std::size_t hoverLink=0,std::size_t activeLink=0);
+      bool pointerState(int hovered,int active,std::size_t hoverLink=0,std::size_t activeLink=0,
+        std::size_t hoverInline=0,std::size_t activeInline=0);
       bool requiresPointerRefresh() const { return pointerRulesSeen_; }
       bool requiresDirectionRefresh() const { return directionRulesSeen_; }
       bool dataAttributes(int handle,DataAttributes);
@@ -114,6 +115,7 @@ namespace ladybyte::ui::ios_detail {
           std::string formName;
           DataAttributes dataAttributes;
           std::optional<core::RichText> rich;
+          std::vector<core::RichText::InlineRange> inlineRanges;
           Sheets scopes;
       };
       BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
@@ -138,7 +140,7 @@ namespace ladybyte::ui::ios_detail {
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
       int focusedHandle_{},hoveredHandle_{},activeHandle_{};
       std::size_t focusedLink_{};
-      std::size_t hoveredLink_{},activeLink_{};
+      std::size_t hoveredLink_{},activeLink_{},hoveredInline_{},activeInline_{};
       bool focusVisible_{};
   };
 }

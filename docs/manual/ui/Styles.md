@@ -599,12 +599,27 @@ Strong:active { color: #992233; }
 P:has(Strong:hover) { border-radius: 19px; }
 ```
 
-Web uses real browser inline boxes. The shared Apple selector evaluator
-accepts the same inline identities, but native non-link CoreText fragment
-projection and individual ruby-row hit testing remain separate work.
-Additional form-specific interaction states also remain pending. Apple
-portable tests do not establish native Xcode/device behavior. No synthetic
-browser history or generic layout engine is introduced.
+Web uses real browser inline boxes. When pointer-state rules are present,
+UIKit and AppKit map the shared UTF-8 ranges to UTF-16 indices and retain
+that ownership as one uniform attributed-string metadata value, without
+splitting equal-style runs. Rich text with authored ranges uses the same
+Core Text frame constraints for measurement, drawing and pointer geometry.
+[Core Text's original glyph string indices](https://developer.apple.com/documentation/coretext/ctrungetstringindices%28_%3A_%3A_%3A%29)
+identify the innermost retained inline node. Per-glyph advance rectangles
+are clipped to the text bounds and cached; a ligature or combining cluster
+remains indivisible and uses its originating character. Anchor controls
+still own native activation and focus. Hover and a latched primary press
+carry independent authored ordinals; replacement and removal clear them.
+For ordinary rich text without pointer-state rules the previous drawing
+path remains unchanged.
+
+Apple's Core Text adapter maps the visible base glyphs of an atomic ruby
+group, not individual annotation/base-row children. Individual ruby-row
+hit testing and additional form-specific interaction states remain
+separate work. UTF-16 ownership and the retained Apple selector evaluator
+are tested; actually compiling and exercising the native Objective-C++
+adapters requires Xcode/device verification. No synthetic browser history
+or generic layout engine is introduced.
 
 ### Control state pseudo-classes
 
