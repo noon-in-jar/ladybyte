@@ -2524,7 +2524,7 @@ TEST_CASE("Generated before and after text is scoped and independent of authored
   context.layout();CHECK(label.style().generatedText[0].text.empty());CHECK(label.style().generatedText[1].text.empty());
   CHECK(label.desired().width<original);CHECK(empty.desired().width==0);
   CHECK_THROWS(context.setStyleSheet("Label::before {content:url('x');}"));
-  CHECK_THROWS(context.setStyleSheet("Button::before {content:'pending';}"));
+  CHECK_THROWS(context.setStyleSheet("CheckBox::before {content:'pending';}"));
   CHECK_THROWS(context.setStyleSheet("Label::before {content:'x';width:10px;}"));
   CHECK(label.style().generatedText[0].text.empty());
   label.setStyleScope({ui::declarative::inlineStyleSource(":scope::before {content:'Scoped';color:#123456;}")});
@@ -2574,7 +2574,7 @@ TEST_CASE("Generated stack boxes reserve intrinsic space without becoming author
   CHECK(root.childElements().size()==1);
   // A decorative box does not give the parent a focusable child or a click
   // handler. User input only activates the actual authored button.
-  int clicks=0;auto connection=button.events.subscribe<Clicked>([&](const auto&){++clicks;});
+  int clicks=0;auto connection=button.clicked.subscribe<Clicked>([&](const auto&){++clicks;});
   context.dispatchEvent(Input{Action::Down,{5,5}});context.dispatchEvent(Input{Action::Up,{5,5}});
   CHECK(clicks==0);
   root.setClasses({"no-generated"});context.layout();
@@ -2712,4 +2712,41 @@ TEST_CASE("Generated rich text preserves authored link and Ruby pointer ownershi
   CHECK(c.dispatchEvent(ui::Input{KeyDown,{},13}));CHECK(c.dispatchEvent(ui::Input{KeyUp,{},13}));
   REQUIRE(activations.size()==4);CHECK(activations.back()=="/learn");
   CHECK(p.text()==rich.plain());
+}
+
+
+TEST_CASE("Generated button captions preserve a single authored focus and activation owner") {
+  using namespace ui;
+  Context c;
+  c.setStyleSheet("Button::before {content:'[ ';color:#116655} Button::after {content:' ✓';color:#123456} "
+    "Button.changed::before {content:'Review: '} Button.clear::before,Button.clear::after {content:none} "
+    "Button:empty {border-radius:17px} Panel > Button:only-child {padding:7px}");
+  auto& stack=c.createElement<Panel>();auto& button=stack.createElement<Button>("Apply");
+  c.resize({320,160});c.layout();
+  CHECK(button.text()=="Apply");CHECK(button.style().generatedText[0].text=="[ ");
+  CHECK(button.style().padding.left==7);CHECK(stack.childElements().size()==1);
+  CHECK(button.style().generatedText[0].color==std::optional(graphics::Color{0x11,0x66,0x55}));
+  auto point=[&](core::InlineColor ink) {
+    c.layout();graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    for(const auto& command:list.commands())if(const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      glyph&&glyph->run.foreground==ink) {
+      auto b=glyph->run.logicalBounds;
+      if(b.width>0&&b.height>0)return Vec2{glyph->position.x+b.x+b.width/2,glyph->position.y+b.y+b.height/2};
+    }
+    FAIL("Expected colored button decoration");return Vec2{};
+  };
+  int clicks=0;auto conn=button.clicked.subscribe<Clicked>([&](const auto&){++clicks;});
+  auto click=[&](Vec2 p){c.dispatchEvent(Input{Action::Down,p});c.dispatchEvent(Input{Action::Up,p});};
+  click(point({0x11,0x66,0x55,255}));CHECK(clicks==1);CHECK(button.isFocused());
+  click(point({0x12,0x34,0x56,255}));CHECK(clicks==2);
+  REQUIRE(button.requestFocus());CHECK(c.dispatchEvent(Input{Action::KeyDown,{},13}));
+  CHECK(c.dispatchEvent(Input{Action::KeyUp,{},13}));CHECK(clicks==3);
+  auto width=button.desired().width;
+  button.setClasses({"changed"});c.layout();CHECK(button.desired().width>width);CHECK(button.text()=="Apply");
+  button.setClasses({"clear"});c.layout();CHECK(button.desired().width<width);
+  CHECK(button.style().generatedText[0].text.empty());CHECK(button.isFocused());
+  button.setClasses({});button.setText("");c.layout();CHECK(button.text().empty());CHECK(button.style().radius==17);
+  click(point({0x11,0x66,0x55,255}));CHECK(clicks==4);
+  button.setEnabled(false);c.layout();click(point({0x12,0x34,0x56,255}));CHECK(clicks==4);
+  CHECK(stack.childElements().size()==1);
 }

@@ -620,7 +620,20 @@ namespace ladybyte::ui::portable_detail {
           title=s.direction==Direction::RightToLeft?[NSString stringWithFormat:@"%@ %@",title,symbol]:[NSString stringWithFormat:@"%@ %@",symbol,title];
           button.accessibilityValue=details.disclosureOpen?@"Expanded":@"Collapsed";
         }
-        if (foreground) {
+        const auto& before=s.generatedText[0];
+        const auto& after=s.generatedText[1];
+        if(v.type==Type::Button&&(!before.text.empty()||!after.text.empty())) {
+          auto* attributed=[[NSMutableAttributedString alloc] init];
+          auto append=[&](const std::string& text,std::optional<graphics::Color> ink={}) {
+            if(text.empty())return;
+            auto* attributes=[NSMutableDictionary dictionary];
+            if(font)attributes[NSFontAttributeName]=font;
+            if(auto* resolved=ink?color(*ink):foreground)attributes[NSForegroundColorAttributeName]=resolved;
+            [attributed appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text) attributes:attributes]];
+          };
+          append(before.text,before.color);append(v.text);append(after.text,after.color);
+          button.attributedTitle=attributed;
+        } else if (foreground) {
           NSMutableDictionary* attributes = [NSMutableDictionary dictionary];
           attributes[NSForegroundColorAttributeName] = foreground;
           if (font) {

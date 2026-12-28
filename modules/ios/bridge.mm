@@ -323,7 +323,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void updateAccessibility(View& v) {
-      const auto& fallback = v.editor ? v.placeholder : (v.type == Type::Switch || v.numeric || v.dropdown ? v.text : v.alt);
+      const auto& fallback = v.editor ? v.placeholder : (v.type == Type::Switch || v.type == Type::Button || v.numeric || v.dropdown ? v.text : v.alt);
       const auto& name = v.accessible.empty() ? fallback : v.accessible;
       accessibilityView(v).accessibilityLabel = name.empty()
         ? (v.type == Type::SpinBox ? @"Value" : (v.dropdown ? @"Select" : nil)) : stringValue(name);
@@ -586,6 +586,31 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    // Keep the native button, configuration, target and authored label.
+    // Decorations are caption runs, not independent interactive views.
+    void projectButtonTitle(View& v) {
+      auto* button=(UIButton*)v.control;
+      auto* configuration=button.configuration;
+      const auto& before=v.style.generatedText[0];
+      const auto& after=v.style.generatedText[1];
+      if(before.text.empty()&&after.text.empty()) {
+        configuration.attributedTitle=nil;
+        configuration.title=stringValue(v.text);
+      } else {
+        auto* title=[[NSMutableAttributedString alloc] init];
+        auto append=[&](const std::string& text,std::optional<graphics::Color> color={}) {
+          if(text.empty())return;
+          NSDictionary* attributes=color?@{NSForegroundColorAttributeName:ios_detail::uiColor(*color)}:@{};
+          [title appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text) attributes:attributes]];
+        };
+        append(before.text,before.color);append(v.text);append(after.text,after.color);
+        configuration.title=nil;
+        configuration.attributedTitle=title;
+      }
+      button.configuration=configuration;
+      updateAccessibility(v);
+    }
+
     // Generated boxes are presentation-only arranged subviews. Authored
     // child handles and semantic/focus ownership remain unchanged.
     NSUInteger generatedLeading(const View& v) {
@@ -721,6 +746,7 @@ namespace ladybyte::ui::portable_detail {
       for (auto& target : v.appearance)
         target.apply(style, customFrame || customRadius, paint.suppressNative, *styles);
       if ((v.type == Type::Label || isTextBlock(v.type))) applyLabelDirection(v);
+      if(v.type==Type::Button)projectButtonTitle(v);
       if (v.editor) [v.editor setTextDirection:style.textDirection ?
         (*style.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
       if (isRuleType(v.type))
@@ -1576,7 +1602,11 @@ namespace ladybyte::ui::portable_detail {
         v.switchLabel.text = stringValue(data);
         v.switchLabel.hidden = data.empty();
         updateAccessibility(v);
-      } else if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || isToggleButton(v.type)) {
+      } else if(v.type==Type::Button) {
+        v.text=data;
+        projectButtonTitle(v);
+        layout(v);
+      } else if (v.type == Type::FileInput || v.type==Type::Summary || isToggleButton(v.type)) {
         UIButton* button = (UIButton*)v.control;
         UIButtonConfiguration* configuration = button.configuration;
         configuration.title = stringValue(data);

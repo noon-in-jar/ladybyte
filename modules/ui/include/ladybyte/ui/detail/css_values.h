@@ -81,7 +81,7 @@ namespace ladybyte::ui {
       return runs;
     }
     constexpr bool generatedInlineTextHost(Type type) {
-      return type==Type::Label||isSemanticText(type);
+      return type==Type::Label||type==Type::Button||isSemanticText(type);
     }
     constexpr bool generatedContainerHost(Type type) {
       // Ordinary stack containers only, not table/list/disclosure/root models.

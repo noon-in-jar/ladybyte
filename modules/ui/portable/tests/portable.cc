@@ -1853,7 +1853,32 @@ namespace {
     CHECK(style.resolve(2).generatedText[0].text=="Open ");
     style.richText(2,nullptr);CHECK(style.resolve(2).generatedText[0].text=="Open ");
     CHECK(throws([&]{style.scopedInline(2,"Label::before {content:counter(x);}");}));
-    CHECK(throws([&]{style.scopedInline(2,"Button::before {content:'pending';}");}));
+    CHECK(throws([&]{style.scopedInline(2,"CheckBox::before {content:'pending';}");}));
+  }
+
+  void cssGeneratedButtonCaption() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Button::before {content:'[ ';color:#116655} Button::after {content:' ✓'} "
+        "Button.changed::before {content:'Review: '} Button.clear::before,Button.clear::after {content:none} "
+        "Button:empty {border-radius:17px} Panel > Button:only-child {padding:7px}";
+    },{},{ "app://generated-button.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1);
+    auto result=style.resolve(2);
+    CHECK(result.generatedText[0].text=="[ ");
+    CHECK(result.generatedText[0].color==std::optional(ladybyte::graphics::Color{0x11,0x66,0x55}));
+    CHECK(result.generatedText[1].text==" ✓");
+    CHECK(result.frame.corners[0]==17);
+    CHECK(result.resolvedPadding().left==7);
+    style.authoredText(2,true);
+    CHECK(style.resolve(2).frame.corners[0]!=17);
+    style.classes(2,"changed");
+    CHECK(style.resolve(2).generatedText[0].text=="Review: ");
+    style.classes(2,"clear");
+    CHECK(!style.resolve(2).generatedText[0].present);
+    CHECK(!style.resolve(2).generatedText[1].present);
+    CHECK(style.resolve(2).resolvedPadding().left==7);
+    CHECK(throws([&]{style.scopedInline(2,"Button::before {content:'x';width:10px;}");}));
   }
 
   void cssGeneratedStackBoxes() {
@@ -3133,6 +3158,7 @@ int main() try {
   cssMixedCheckbox();
   cssUnknownProgress();
   cssGeneratedPlainText();
+  cssGeneratedButtonCaption();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

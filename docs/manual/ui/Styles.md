@@ -543,6 +543,21 @@ row offsets remain unchanged. This covers decorations around the rich
 host; generating on an individual inline child such as Strong or Rt is
 separate work.
 
+Button captions also accept ::before and ::after strings and color:
+
+    Button.save::before { content: "[ "; color: #116655; }
+    Button.save::after { content: " ✓"; color: #123456; }
+
+SDL shapes and paints the combined caption in the existing button.
+UIKit and AppKit project the caption onto the existing native button
+configuration/title, preserving its bezel, enabled state, explicit
+accessibility name and single activation target. A generated caption
+never changes the authored button label, role, child index or click
+handler. The browser uses its standard button pseudo-elements. Independent
+box geometry and custom control indicators (checkbox/radio/switch) are
+not part of this caption slice; actual Apple runtime verification is
+pending.
+
 Ordinary stack containers (Panel, Toolbar, Form, and semantic
 containers Div through Figcaption except Span) additionally own two
 separate presentation boxes in their stacking direction:

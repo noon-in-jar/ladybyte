@@ -428,7 +428,7 @@ namespace ladybyte::ui::ios_detail {
           for(const auto& arm:origin.arms) {
             const auto& subject=arm.compounds.back();
             if(subject.inlineType||(subject.type&&!detail::generatedTextHost(*subject.type)))
-              throw std::invalid_argument("Generated text currently supports Label, semantic text and ordinary stack containers");
+              throw std::invalid_argument("Generated text currently supports Label, Button, semantic text and ordinary stack containers");
           }
           const bool boxes=std::ranges::all_of(origin.arms,[](const auto& arm){
             const auto& subject=arm.compounds.back();
