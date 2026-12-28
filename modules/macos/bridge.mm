@@ -905,6 +905,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void refreshStyles(int subtree) {
+      if(styles->requiresFunctionalRefresh())subtree=0;
       for (auto& [id, v] : views) {
         if (subtree) {
           int p = id;
@@ -1522,16 +1523,20 @@ namespace ladybyte::ui::portable_detail {
       if (!receiveRichText(v.richReceiver, op, data, v.rich)) throw std::invalid_argument("Unknown rich text operation");
       if (op == "richCommit") {
         v.text = v.rich->plain();
-        if(styles->authoredText(id,!v.rich->nodes().empty())&&styles->requiresStructuralRefresh())
+        const bool richChanged=styles->richText(id,&*v.rich);
+        const bool textChanged=styles->authoredText(id,!v.rich->nodes().empty());
+        if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
           refreshStyles(v.parent?v.parent:id);
         applyAppearance(id, v);
         accessibility(v);
         layout(v);
       }
     } else if (op == "text") {
+      const bool richChanged=styles->richText(id,nullptr);
       v.rich.reset();
       v.text = data;
-      if(styles->authoredText(id,!data.empty())&&styles->requiresStructuralRefresh())
+      const bool textChanged=styles->authoredText(id,!data.empty());
+      if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
         refreshStyles(v.parent?v.parent:id);
       if (v.caption) {
         v.caption.stringValue = stringValue(data);

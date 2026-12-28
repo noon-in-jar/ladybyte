@@ -1368,7 +1368,7 @@ TEST_CASE("Compound selector lists cascade using only the best matching specific
   CHECK(button.style().foreground==graphics::Color{255,0,0});
   // A malformed list rejects the entire sheet, preserving the previous cascade.
   for(const auto* sheet: {"Button, {color:blue;}","Button,,.hot {color:blue;}",
-      "Button > {color:blue;}","Button + + Label {color:blue;}","Button:has(.x) {color:blue;}"}) {
+      "Button > {color:blue;}","Button + + Label {color:blue;}","Button:has(>) {color:blue;}"}) {
     CHECK_THROWS_AS(context.setStyleSheet(sheet),std::invalid_argument);
     CHECK(button.style().foreground==graphics::Color{255,0,0});
   }
@@ -1525,6 +1525,37 @@ TEST_CASE("Attribute selectors match authored metadata and update retained contr
   CHECK_THROWS_AS(button.setDataAttribute("data-lb-private","x"),std::invalid_argument);
   CHECK_THROWS_AS(button.setDataAttributes({{"data-duplicate","a"},{"DATA-DUPLICATE","b"}}),std::invalid_argument);
   CHECK(button.dataAttributes()==attrs);
+}
+
+TEST_CASE("Functional selectors match nested lists, relative relations, and filtered positions") {
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& first=root.createElement<ui::Button>("First");first.setClasses({"hot"});
+  auto& label=root.createElement<ui::Label>("Middle");
+  auto& second=root.createElement<ui::Button>("Second");second.setClasses({"hot"});
+  auto& paragraph=root.createElement<ui::P>();
+  context.setStyleSheet("Panel:has(> Button[data-state=ready]) {padding:9px;}"
+     "Button:nth-child(2 of Button.hot) {color:red;}"
+     "Button:is(.hot,#absent) {margin:8px;}"
+     "Button:where(.hot) {border-radius:7px;}"
+     "Button:not(.cold):has(+ Label) {background:blue;}"
+     "Panel:has(> p a[href]) {border-radius:11px;}");
+  CHECK(second.style().foreground==graphics::Color{255,0,0});
+  CHECK(first.style().background==graphics::Color{0,0,255});
+  CHECK(first.style().radius==7);
+  REQUIRE(first.style().margin);CHECK(first.style().margin->left==8);
+  first.setDataAttribute("data-state","ready");CHECK(root.style().padding.left==9);
+  first.setDataAttribute("data-state",std::nullopt);CHECK(root.style().padding.left!=9);
+  first.setClasses({"cold"});CHECK(second.style().foreground!=graphics::Color{255,0,0});
+  CHECK(first.style().background!=graphics::Color{0,0,255});
+  first.setClasses({"hot"});
+  root.moveChild(second,0);CHECK(first.style().foreground==graphics::Color{255,0,0});
+  paragraph.setRichText(core::RichText::mark(core::InlineTag::A,core::RichText::text("Read"),{{"href","https://example.com"}}));
+  CHECK(root.style().radius==11);
+  paragraph.setText("Plain text");CHECK(root.style().radius!=11);
+  root.setStyleScope({ui::declarative::inlineStyleSource(":scope:has(> Button.hot) {padding:13px;}")});
+  CHECK(root.style().padding.left==13);
+  (void)label;
 }
 
 TEST_CASE("Color scheme accepts Linguora startup CSS and inherits without overriding author colors") {

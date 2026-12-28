@@ -582,7 +582,7 @@ namespace ladybyte::ui {
     invalidatePaint();
   }
 
-  detail::SelectorNode Element::selectorNode(bool siblings,bool structure,bool attributes) const {
+  detail::SelectorNode Element::selectorNode(bool siblings,bool structure,bool attributes,bool functional) const {
     const Element* previous=nullptr;
     detail::StructuralPosition position;
     if(siblings||structure) {
@@ -602,9 +602,12 @@ namespace ladybyte::ui {
           &&(!richText_||richText_->nodes().empty());
       }
     }
-    return {.type=type_,.id=id_,.classes=classes_,.parent=parent_,
+    detail::SelectorNode result{.type=type_,.id=id_,.classes=classes_,.parent=parent_,
       .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position,
       .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),disclosureOpen_,dataAttributes_):detail::SelectorAttributes{}};
+    if(functional)if(auto* panel=dynamic_cast<const Panel*>(this))
+      for(const auto& child:panel->children_)result.children.push_back(child.get());
+    return result;
   }
 
   void Context::cascade(const Element& target, Style& style, detail::RichCascade* rich) const {
@@ -629,9 +632,12 @@ namespace ladybyte::ui {
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
         for(auto& rule:sheet->rules) {
           auto rank=rule.requiresTree()
-            ?rule.matchingTreeRank(e,[siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests(),attributes=rule.hasAttributeTests()](detail::SelectorKey key) {
-                return static_cast<const Element*>(key)->selectorNode(siblings,structure,attributes);
-              },boundary)
+            ?rule.matchingTreeRank(e,detail::retainedSelectorLookup(
+              [siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests(),attributes=rule.hasAttributeTests(),functional=rule.hasFunctionalTests()](detail::SelectorKey key) {
+                return static_cast<const Element*>(key)->selectorNode(siblings,structure,attributes,functional);
+              },rule.hasFunctionalTests()?detail::RichProvider([](detail::SelectorKey key)->const core::RichText* {
+                const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
+              }):detail::RichProvider{}),boundary)
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
           if(rank)matches.push_back({&rule,&sheet->lookup,*rank});
         }
@@ -765,6 +771,8 @@ namespace ladybyte::ui {
     }
     auto lookup=detail::richSelectorLookup(*richText_,this,[](detail::SelectorKey key) {
       return static_cast<const Element*>(key)->selectorNode();
+    },[](detail::SelectorKey key)->const core::RichText*{
+      const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
     });
     auto collect = [sheets=rich.sheets,lookup=std::move(lookup),scope=rich.scope,
                     globalSheets=rich.globalSheets](const core::RichText::Node& node) {

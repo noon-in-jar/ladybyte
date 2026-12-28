@@ -85,26 +85,48 @@ def identifier(value):
     return re.sub(r"\\(?:([0-9a-fA-F]{1,6})\s?|(.))", decode, value).lower()
 
 
-def _project_selector(parts, scoped):
-    if scoped:
-        # Project each top-level compound independently to prevent a
-        # scoped selector from testing ancestors outside its component.
+def _matching_close(parts, start):
+    nesting = 0
+    for i in range(start, len(parts)):
+        kind = parts[i][0]
+        if kind in ("[", "("):
+            nesting += 1
+        elif kind in ("]", ")"):
+            nesting -= 1
+            if nesting == 0:
+                return i
+    return None
+
+
+def _nth_filter(parts):
+    depth = 0
+    for i, (kind, raw) in enumerate(parts):
+        if kind in ("[", "("):
+            depth += 1
+        elif kind in ("]", ")"):
+            depth -= 1
+        elif not depth and kind == "name" and identifier(raw) == "of":
+            return parts[:i], parts[i+1:]
+    return None
+
+
+def _project_selector(parts, scoped, logical=False, nested_scope=False):
+    if scoped or logical:
+        # Guard each authored compound, including inside selector functions.
         result, compound = [], []
         depth = 0
         def flush():
             if not compound:
                 return
-            # Keep the qualifier before pseudo-elements and after an
-            # optional type selector to preserve valid selector grammar.
-            qualifier = ':where(:scope, :scope *):where([data-lb], [data-lb-inline])'
+            qualifier = (':where(:scope, :scope *)' if scoped else '') + AUTHORED
             first = next((i for i, (kind, _) in enumerate(compound) if kind != "comment"), None)
             if first is None:
                 result.extend(raw for _, raw in compound)
             elif compound[first][0] in ("name", "*"):
-                result.append(_project_selector(compound[:first+1], False) + qualifier
-                              + _project_selector(compound[first+1:], False))
+                result.append(_project_selector(compound[:first+1], False, nested_scope=scoped) + qualifier
+                              + _project_selector(compound[first+1:], False, nested_scope=scoped))
             else:
-                result.append(qualifier + _project_selector(compound, False))
+                result.append(qualifier + _project_selector(compound, False, nested_scope=scoped))
             compound.clear()
         for kind, raw in parts:
             if not depth and kind in ("space", ">", "+", "~", ","):
@@ -118,10 +140,30 @@ def _project_selector(parts, scoped):
                     depth -= 1
         flush()
         return "".join(result)
-    result = []
-    previous = ""
-    attribute = 0
-    for kind, raw in parts:
+    result, previous, attribute, i = [], "", 0, 0
+    while i < len(parts):
+        kind, raw = parts[i]
+        if not attribute and kind == ":" and i+2 < len(parts) and parts[i+1][0] == "name" and parts[i+2][0] == "(":
+            name = identifier(parts[i+1][1])
+            closing = _matching_close(parts, i+2)
+            if closing is not None:
+                inner = parts[i+3:closing]
+                if name in ("is", "where", "not", "has"):
+                    value = selector(inner, nested_scope, logical=True, relative=name=="has")
+                    result.append(":"+name+"("+value+")")
+                elif name in ("nth-child", "nth-last-child") and (filtered := _nth_filter(inner)):
+                    formula, filter_parts = filtered
+                    # Keep the An+B grammar separate from the selector grammar.
+                    normalized = normalize_nth_formula(formula)
+                    if normalized and AN_PLUS_B.fullmatch(normalized):
+                        result.append(":"+name+"("+normalized+" of "+selector(filter_parts, nested_scope, logical=True)+")")
+                    else:
+                        result.extend(raw for _, raw in parts[i:closing+1])
+                else:
+                    result.extend(raw for _, raw in parts[i:closing+1])
+                previous = ")"
+                i = closing+1
+                continue
         if kind == "[":
             attribute += 1
         if kind == "]":
@@ -129,11 +171,11 @@ def _project_selector(parts, scoped):
         name = identifier(raw)
         if not attribute and kind == "name" and name in TAGS and previous in (
                 "", "space", ",", ">", "+", "~", "("):
-            # A real type selector carries the original specificity.
             raw = TAGS[name] + ':where([data-lb="' + ("listmenu" if name == "menu" else "popup" if name == "popover" else name) + '" i]' + (',[data-lb-inline]' if name in ("span", "br") else "") + ')'
         result.append(raw)
         if kind != "comment":
             previous = kind
+        i += 1
     return "".join(result)
 
 
@@ -293,8 +335,8 @@ def project_attributes(parts):
         i += 1
     return result
 
-def selector(parts, scoped):
-    projected = _project_selector(project_attributes(parts), scoped)
+def selector(parts, scoped, logical=False, relative=False):
+    projected = _project_selector(project_attributes(parts), scoped, logical)
     # Body is the real document body, but its authored children are
     # mounted in a safe-area host. Add an exact zero-specificity wrapper
     # hop only when a child combinator might have Body on its left.
@@ -312,7 +354,10 @@ def selector(parts, scoped):
     arms.append(arm)
     result = []
     for arm in arms:
-        result.append("".join(raw for _, raw in arm))
+        raw_arm = "".join(raw for _, raw in arm)
+        result.append(raw_arm)
+        if relative and raw_arm.lstrip().startswith(">"):
+            result.append(" > :where([data-lb-document-host]) > "+raw_arm.lstrip()[1:].lstrip())
         depth, compound_start, last = 0, 0, None
         for i, (kind, raw) in enumerate(arm):
             if not depth and kind in ("space", ">", "+", "~"):

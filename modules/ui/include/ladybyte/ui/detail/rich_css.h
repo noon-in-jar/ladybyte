@@ -59,34 +59,52 @@ namespace ladybyte::ui::detail {
   }
 
   // The actual retained phrasing tree, excluding plain text nodes from
-  // sibling combinators. Borrowed identities are valid during one rich run.
+  // sibling combinators. Borrowed identities are valid during one lookup.
+  using RichProvider = std::function<const core::RichText*(SelectorKey)>;
+  inline SelectorLookup retainedSelectorLookup(SelectorLookup widgetLookup, RichProvider richProvider={}) {
+    if(!richProvider)return widgetLookup;
+    return [nodes=std::map<SelectorKey,SelectorNode,std::less<SelectorKey>>{},
+            widgetLookup=std::move(widgetLookup),richProvider=std::move(richProvider)](SelectorKey key) mutable {
+      if(auto found=nodes.find(key);found!=nodes.end())return found->second;
+      auto value=widgetLookup(key);
+      if(richProvider)if(const auto* rich=richProvider(key)) {
+        auto visit=[&](auto&& self,const auto& items,SelectorKey parent,
+                       std::vector<SelectorKey>& children)->void {
+          SelectorKey previous=nullptr;
+          std::map<core::InlineTag,size_t> totals,seen;
+          size_t count=0,index=0;
+          for(const auto& item:items)if(item.tag!=core::InlineTag::Text) {
+            ++totals[item.tag];++count;
+          }
+          for(const auto& item:items) {
+            if(item.tag==core::InlineTag::Text)continue;
+            const auto typed=++seen[item.tag];++index;
+            const bool empty=std::ranges::none_of(item.children,[](const auto& child){
+              return child.tag!=core::InlineTag::Text||!child.text.empty();});
+            SelectorNode inlineNode{.inlineTag=item.tag,.id=item.attribute("id"),
+              .classes=richClasses(item),.parent=parent,.previousSibling=previous,
+              .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes};
+            self(self,item.children,&item,inlineNode.children);
+            nodes.emplace(&item,std::move(inlineNode));
+            children.push_back(&item);
+            previous=&item;
+          }
+        };
+        visit(visit,rich->nodes(),key,value.children);
+      }
+      nodes.emplace(key,value);
+      return value;
+    };
+  }
   inline SelectorLookup richSelectorLookup(const core::RichText& rich,
-      SelectorKey host, SelectorLookup widgetLookup) {
-    std::map<SelectorKey,SelectorNode,std::less<SelectorKey>> nodes;
-    auto visit=[&](auto&& self,const auto& items,SelectorKey parent)->void {
-      SelectorKey previous=nullptr;
-      std::map<core::InlineTag,size_t> totals,seen;
-      size_t count=0,index=0;
-      for(const auto& item:items)if(item.tag!=core::InlineTag::Text) {
-        ++totals[item.tag];++count;
-      }
-      for(const auto& item:items) {
-        if(item.tag==core::InlineTag::Text)continue;
-        const auto typed=++seen[item.tag];++index;
-        const bool empty=std::ranges::none_of(item.children,[](const auto& child){
-          return child.tag!=core::InlineTag::Text||!child.text.empty();});
-        nodes.emplace(&item,SelectorNode{.inlineTag=item.tag,.id=item.attribute("id"),
-          .classes=richClasses(item),.parent=parent,.previousSibling=previous,
-          .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes});
-        self(self,item.children,&item);
-        previous=&item;
-      }
-    };
-    visit(visit,rich.nodes(),host);
-    return [nodes=std::move(nodes),widgetLookup=std::move(widgetLookup)](SelectorKey key) {
-      auto found=nodes.find(key);
-      return found==nodes.end()?widgetLookup(key):found->second;
-    };
+      SelectorKey host,SelectorLookup widgetLookup,RichProvider provider={}) {
+    auto lookup=retainedSelectorLookup(std::move(widgetLookup),
+      [host,&rich,provider=std::move(provider)](SelectorKey key)->const core::RichText*{
+        return key==host?&rich:provider?provider(key):nullptr;
+      });
+    // The rich resolver's first requested key is an inline node.
+    lookup(host);
+    return lookup;
   }
 
   inline core::InlineColor inlineColor(Color color) { return {color.red, color.green, color.blue, color.alpha}; }

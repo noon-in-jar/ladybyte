@@ -274,11 +274,13 @@ namespace @NAMESPACE@ {
     auto styles() {
       using namespace probe;
       auto order = reverse.get() ? std::array{2,1} : std::array{1,2};
-      return <Section class="lab-card">
+      return <Section id="functional-scope" class="lab-card">
         <Style>
           Button.selector-sample, #unmatched { color: #810100; }
           .selector-sample.active { color: #006600; }
           :scope > Button#selector-demo.selector-sample { border-radius: 12px; }
+          :scope:has(> Button#attribute-demo[data-state="Ready"]) { padding: 18px; }
+          Button:is(#selector-demo, #attribute-demo):where(:not(.ignored)) { margin: 3px; }
           Button.selector-sample + Label.selector-neighbor { color: #810100; }
           Button.selector-sample.active + Label.selector-neighbor { color: #006600; }
           Panel.structural-sample > :nth-child(even) { padding: 8px; }

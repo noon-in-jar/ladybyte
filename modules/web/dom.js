@@ -1124,90 +1124,149 @@ function bridge(root, status, bundle) {
     return output;
   }
 
+  function functionalEnd(text,start) {
+    let depth=0,quote="";
+    for(let i=start;i<text.length;++i) {
+      const c=text[i];
+      if(c==="\\"){++i;continue;}
+      if(quote){if(c===quote)quote="";continue;}
+      if(c==='"'||c==="'"){quote=c;continue;}
+      if(c==="("||c==="[")++depth;
+      else if(c===")"||c==="]") {
+        if(--depth===0)return i;
+      }
+    }
+    throw Error("Unbalanced selector function");
+  }
+  function projectFunctions(compound,scoped,level) {
+    let projected="",validation="",quote="",brackets=0;
+    for(let i=0;i<compound.length;) {
+      const c=compound[i];
+      if(c==="\\"){const raw=compound.slice(i,i+2);projected+=raw;validation+=raw;i+=2;continue;}
+      if(quote){projected+=c;validation+=c;if(c===quote)quote="";++i;continue;}
+      if(c==='"'||c==="'"){quote=c;projected+=c;validation+=c;++i;continue;}
+      if(c==="[")++brackets;
+      else if(c==="]")--brackets;
+      if(!brackets&&c===":"&&compound[i+1]!==":") {
+        const part=compound.slice(i).match(/^:([a-z-]+)\(/i);
+        if(part) {
+          const name=part[1].toLowerCase(),opening=i+part[0].length-1,end=functionalEnd(compound,opening);
+          const inner=compound.slice(opening+1,end);
+          if(["is","where","not","has"].includes(name)) {
+            projected+=":"+name+"("+projectRuntimeSelector(inner,scoped,true,name==="has",level+1,name==="is"||name==="where")+")";
+            i=end+1;continue;
+          }
+          if(name==="nth-child"||name==="nth-last-child") {
+            // An+B cannot contain nested functions; locate its separator
+            // before projecting the independent selector-list grammar.
+            const filtered=inner.match(/^\s*(.*?)\s+of\s+([\s\S]+)$/i);
+            if(filtered&&anPlusB.test(filtered[1].trim())) {
+              projected+=":"+name+"("+filtered[1].trim()+" of "+projectRuntimeSelector(filtered[2],scoped,true,false,level+1)+")";
+              i=end+1;continue;
+            }
+          }
+          const raw=compound.slice(i,end+1);projected+=raw;validation+=raw;i=end+1;continue;
+        }
+      }
+      projected+=c;validation+=c;++i;
+    }
+    return {projected,validation};
+  }
+  function projectRuntimeSelector(selectorText,scoped=false,logical=false,relative=false,level=0,forgiving=false) {
+    if(level>16)throw Error("CSS selector nesting exceeds 16 levels");
+    if(!selectorText.trim())return "";
+    const arms=[];
+    let start=0,depth=0,quote="";
+    for(let i=0;i<selectorText.length;++i) {
+      const c=selectorText[i];
+      if(c==="\\"){++i;continue;}
+      if(quote){if(c===quote)quote="";continue;}
+      if(c==='"'||c==="'"){quote=c;continue;}
+      if(c==="("||c==="[")++depth;
+      else if(c===")"||c==="]")--depth;
+      else if(c===","&&!depth){arms.push(selectorText.slice(start,i).trim());start=i+1;}
+    }
+    arms.push(selectorText.slice(start).trim());
+    const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within)|"+attributeGrammar+")*)$","i");
+    // CSSOM serializes the selectors. Split top-level combinators only;
+    // never split an escaped identifier, string, bracket or function.
+    const projectArm=arm=>{
+      const parts=[];
+      let start=0,depth=0,quote="";
+      const flush=end=>{if(end>start)parts.push({compound:arm.slice(start,end)});};
+      for(let i=0;i<arm.length;++i) {
+        const c=arm[i];
+        if(c==="\\") {
+          if(/[0-9a-f]/i.test(arm[i+1]||"")) {
+            let n=0;
+            while(n<6 && /[0-9a-f]/i.test(arm[i+1]||"")) {++i;++n;}
+            if(/\s/.test(arm[i+1]||""))++i;
+          } else ++i;
+          continue;
+        }
+        if(quote){if(c===quote)quote="";continue;}
+        if(c==='"'||c==="'"){quote=c;continue;}
+        if(c==="("||c==="["){++depth;continue;}
+        if(c===")"||c==="]"){--depth;continue;}
+        if(!depth&&(/[>+~\s]/.test(c))) {
+          flush(i);
+          let end=i+1;
+          while(end<arm.length&&/[>+~\s]/.test(arm[end]))++end;
+          parts.push({separator:arm.slice(i,end)});
+          start=end;i=end-1;
+        }
+      }
+      flush(arm.length);
+      const projectedParts=parts.map(part=>{
+        if(part.separator!==undefined)return part.separator;
+        const functions=projectFunctions(part.compound,scoped,level);
+        if(scoped&&(!part.compound||!compound.test(projectStructural(functions.validation,true))))
+          throw Error("Expected supported scoped CSS selector");
+        let projected=functions.projected.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i,(match,name)=>{
+          const target=name.toLowerCase()==="menu"?"listmenu":name.toLowerCase()==="popover"?"popup":name.toLowerCase();
+          const kind=names.findIndex(value=>value?.toLowerCase()===target);
+          return kind<0||name.toLowerCase()==="body"?match:tags[kind]+':where([data-lb="'+names[kind]+'" i]'+(["span","br"].includes(name.toLowerCase())?', [data-lb-inline]':'')+')';
+        });
+        // Restrict *every* compound to the inclusive component scope, not
+        // only the subject. Neither condition changes CSS specificity.
+        projected=projectStructural(projected,false);
+        if(scoped)projected+=":where(:scope, :scope *)";
+        if(scoped||logical)projected+=authoredElement;
+        return projected;
+      });
+      // The real Body's authored children live in the framework's
+      // safe-area host. Treat that one internal wrapper as transparent.
+      const alternatives=[projectedParts.join("")];
+      if(relative&&parts[0]?.separator?.includes(">"))
+        alternatives.push(" > :where([data-lb-document-host]) > "+projectedParts.slice(1).join("").trimStart());
+      for(let i=1;i+1<parts.length;++i) {
+        if(!parts[i].separator?.includes(">")||!parts[i-1].compound)continue;
+        const type=parts[i-1].compound.match(/^[a-z][a-z0-9_-]*/i)?.[0];
+        if(type&&type.toLowerCase()!=="body")continue;
+        const variant=[...projectedParts];
+        variant[i-1]+=':where(body[data-lb="Body" i])';
+        variant[i]=' > :where([data-lb-document-host]) > ';
+        alternatives.push(variant.join(""));
+      }
+      return alternatives.join(", ");
+    };
+    const result=[];
+    for(const arm of arms) {
+      try { result.push(projectArm(arm)); }
+      catch(error) { if(!forgiving)throw error; }
+    }
+    return result.join(", ");
+  }
+
   function runtimeStyle(text, scoped = false) {
-    // The portable model forbids external resources and at-rules. Use
-    // browser CSS parsing; preserve the shared simple widget selectors.
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(projectRuntimeAttributes(text));
     if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
     return [...sheet.cssRules].map(rule => {
       if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
       if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
-      // Split only top-level commas: unscoped document CSS can already
-      // contain functional pseudo-classes or attribute strings with commas.
-      const arms=[];
-      let start=0,depth=0,quote="";
-      for(let i=0;i<rule.selectorText.length;++i) {
-        const c=rule.selectorText[i];
-        if(c==="\\"){++i;continue;}
-        if(quote){if(c===quote)quote="";continue;}
-        if(c==='"'||c==="'"){quote=c;continue;}
-        if(c==="("||c==="[")++depth;
-        else if(c===")"||c==="]")--depth;
-        else if(c===","&&!depth){arms.push(rule.selectorText.slice(start,i).trim());start=i+1;}
-      }
-      arms.push(rule.selectorText.slice(start).trim());
-      const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-      const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within)|"+attributeGrammar+")*)$","i");
-      // CSSOM serializes the selectors. Split top-level combinators only;
-      // never split an escaped identifier, string, bracket or function.
-      const selector=arms.map(arm=>{
-        const parts=[];
-        let start=0,depth=0,quote="";
-        const flush=end=>{if(end>start)parts.push({compound:arm.slice(start,end)});};
-        for(let i=0;i<arm.length;++i) {
-          const c=arm[i];
-          if(c==="\\") {
-            if(/[0-9a-f]/i.test(arm[i+1]||"")) {
-              let n=0;
-              while(n<6 && /[0-9a-f]/i.test(arm[i+1]||"")) {++i;++n;}
-              if(/\s/.test(arm[i+1]||""))++i;
-            } else ++i;
-            continue;
-          }
-          if(quote){if(c===quote)quote="";continue;}
-          if(c==='"'||c==="'"){quote=c;continue;}
-          if(c==="("||c==="["){++depth;continue;}
-          if(c===")"||c==="]"){--depth;continue;}
-          if(!depth&&(/[>+~\s]/.test(c))) {
-            flush(i);
-            let end=i+1;
-            while(end<arm.length&&/[>+~\s]/.test(arm[end]))++end;
-            parts.push({separator:arm.slice(i,end)});
-            start=end;i=end-1;
-          }
-        }
-        flush(arm.length);
-        const projectedParts=parts.map(part=>{
-          if(part.separator!==undefined)return part.separator;
-          if(scoped&&(!part.compound||!compound.test(projectStructural(part.compound,true))))
-            throw Error("Expected supported scoped CSS selector");
-          let projected=part.compound.replace(/^([a-z][a-z0-9_-]*)(?=[:.#\[]|$)/i,(match,name)=>{
-            const target=name.toLowerCase()==="menu"?"listmenu":name.toLowerCase()==="popover"?"popup":name.toLowerCase();
-            const kind=names.findIndex(value=>value?.toLowerCase()===target);
-            return kind<0||name.toLowerCase()==="body"?match:tags[kind]+':where([data-lb="'+names[kind]+'" i]'+(["span","br"].includes(name.toLowerCase())?', [data-lb-inline]':'')+')';
-          });
-          // Restrict *every* compound to the inclusive component scope, not
-          // only the subject. Neither condition changes CSS specificity.
-          projected=projectStructural(projected,false);
-          if(scoped)projected+=":where(:scope, :scope *):where([data-lb], [data-lb-inline])";
-          return projected;
-        });
-        // The real Body's authored children live in the framework's
-        // safe-area host. Treat that one internal wrapper as transparent.
-        const alternatives=[projectedParts.join("")];
-        for(let i=1;i+1<parts.length;++i) {
-          if(!parts[i].separator?.includes(">")||!parts[i-1].compound)continue;
-          const type=parts[i-1].compound.match(/^[a-z][a-z0-9_-]*/i)?.[0];
-          if(type&&type.toLowerCase()!=="body")continue;
-          const variant=[...projectedParts];
-          variant[i-1]+=':where(body[data-lb="Body" i])';
-          variant[i]=' > :where([data-lb-document-host]) > ';
-          alternatives.push(variant.join(""));
-        }
-        return alternatives.join(", ");
-      }).join(", ");
-      return selector + " {" + rule.style.cssText + "}";
+      return projectRuntimeSelector(rule.selectorText,scoped) + " {" + rule.style.cssText + "}";
     }).join("\n");
   }
 

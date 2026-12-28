@@ -8,6 +8,7 @@
 #include <charconv>
 #include <cmath>
 #include <map>
+#include <ranges>
 #include <limits>
 #include <span>
 #include <sstream>
@@ -863,6 +864,7 @@ namespace ladybyte::ui {
     bool CompoundSelector::matchesStructure(const StructuralPosition& pos) const {
       return std::ranges::all_of(structural,[&](const auto& test) {
         using K=StructuralKind;
+        if(test.filter)return true; // evaluated against the logical sibling list
         switch(test.kind) {
           case K::Empty:return pos.empty;
           case K::First:return pos.first==1;
@@ -953,7 +955,44 @@ namespace ladybyte::ui {
       return std::ranges::all_of(attributes,[&](const auto& test){return test.matches(fields);});
     }
 
-    CssSelector parseSelector(std::string_view selector) {
+    namespace {
+    Specificity maximumRank(const CssSelector& selector) {
+      Specificity rank{};
+      for(const auto& arm:selector.arms)rank=std::max(rank,arm.rank);
+      return rank;
+    }
+    void addRank(Specificity& a,const Specificity& b) {
+      for(size_t n=0;n<a.size();++n)a[n]+=b[n];
+    }
+    CssSelector parseSelectorImpl(std::string_view selector,unsigned depth,bool inHas,bool relative=false);
+    CssSelector parseForgiving(std::string_view text,unsigned depth,bool inHas) {
+      CssSelector result;
+      auto lexed=css::lex(text);
+      if(!lexed)throw std::invalid_argument(lexed.error().message);
+      using K=css::TokenKind;
+      size_t start=0;
+      unsigned nesting=0;
+      for(const auto& token:*lexed) {
+        if(token.kind==K::OpenBracket||token.kind==K::OpenParen)++nesting;
+        else if(token.kind==K::CloseBracket||token.kind==K::CloseParen) {
+          if(nesting)--nesting;
+        }
+        if((!nesting&&token.kind==K::Comma)||token.kind==K::End) {
+          const auto end=token.kind==K::End?text.size():size_t(token.text.data()-text.data());
+          try {
+            auto arm=parseSelectorImpl(text.substr(start,end-start),depth,inHas);
+            for(auto& chain:arm.arms)result.arms.emplace_back(std::move(chain));
+          } catch(const std::invalid_argument&) {
+            // Invalid arms in :is/:where are ignored, including their specificity.
+          }
+          if(result.arms.size()>256)throw std::invalid_argument("Too many selectors in list");
+          start=end+1;
+        }
+      }
+      return result;
+    }
+    CssSelector parseSelectorImpl(std::string_view selector,unsigned depth,bool inHas,bool relative) {
+      if(depth>16)throw std::invalid_argument("CSS selector nesting exceeds 16 levels");
       if(selector.size()>65536)throw std::invalid_argument("CSS selector too long");
       auto tokens=css::lex(selector);
       if(!tokens)throw std::invalid_argument(tokens.error().message);
@@ -976,9 +1015,39 @@ namespace ladybyte::ui {
         if(!decoded)reject();
         return *decoded;
       };
+      auto relation=[](std::string_view text){
+        return text==">"?Combinator::Child:text=="+"?Combinator::AdjacentSibling:Combinator::SubsequentSibling;
+      };
+      auto explicitRelation=[&]{return ts[i].kind==K::Delimiter&&(ts[i].text==">"||ts[i].text=="+"||ts[i].text=="~");};
+      auto argument=[&]() {
+        if(ts[i].kind!=K::OpenParen)reject();
+        const auto* start=ts[i++].text.data()+1;
+        std::vector<K> nesting;
+        while(ts[i].kind!=K::End) {
+          const auto kind=ts[i].kind;
+          if(kind==K::OpenParen) nesting.push_back(K::CloseParen);
+          else if(kind==K::OpenBracket) nesting.push_back(K::CloseBracket);
+          else if(kind==K::CloseParen||kind==K::CloseBracket) {
+            if(nesting.empty()) {
+              if(kind!=K::CloseParen)reject();
+              std::string_view result(start,size_t(ts[i++].text.data()-start));
+              return result;
+            }
+            if(nesting.back()!=kind)reject();
+            nesting.pop_back();
+          }
+          ++i;
+        }
+        reject();
+        return std::string_view{};
+      };
       ComplexSelector chain;
       while(true) {
         trivia(i);
+        if(relative&&chain.compounds.empty()&&explicitRelation()) {
+          chain.leading=relation(ts[i++].text);
+          trivia(i);
+        }
         CompoundSelector arm;
         bool present=false;
         if(ts[i].kind==K::Identifier) {
@@ -1040,25 +1109,45 @@ namespace ladybyte::ui {
             if(ts[i].kind!=K::Identifier)reject();
             auto pseudo=identifier(ts[i++].text);
             for(auto& c:pseudo)if(c>='A'&&c<='Z')c+='a'-'A';
-            if(auto kind=structuralKind(pseudo)) {
+            if(pseudo=="is"||pseudo=="where"||pseudo=="not"||pseudo=="has") {
+              const auto raw=argument();
+              const auto kind=pseudo=="is"?FunctionalKind::Is:pseudo=="where"?FunctionalKind::Where:
+                pseudo=="not"?FunctionalKind::Not:FunctionalKind::Has;
+              if(kind==FunctionalKind::Has&&inHas)reject();
+              auto nested=(kind==FunctionalKind::Is||kind==FunctionalKind::Where)
+                ?parseForgiving(raw,depth+1,inHas)
+                :parseSelectorImpl(raw,depth+1,inHas||kind==FunctionalKind::Has,kind==FunctionalKind::Has);
+              if(kind!=FunctionalKind::Where)addRank(arm.rank,maximumRank(nested));
+              arm.functions.push_back({kind,std::make_shared<CssSelector>(std::move(nested))});
+            } else if(auto kind=structuralKind(pseudo)) {
               StructuralTest test{*kind};
               if(functionalStructure(*kind)) {
-                if(ts[i].kind!=K::OpenParen)reject();
-                const auto* start=ts[i++].text.data()+1;
-                while(ts[i].kind!=K::CloseParen&&ts[i].kind!=K::End) {
-                  if(ts[i].kind==K::OpenParen)reject();
-                  ++i;
+                auto raw=argument();
+                auto args=css::lex(raw);
+                if(!args)reject();
+                const char* of=nullptr;
+                size_t after=0;
+                for(size_t n=0;n<args->size();++n) {
+                  const auto& token=(*args)[n];
+                  if(token.kind==K::Identifier&&asciiLower(identifier(token.text))=="of") {
+                    of=token.text.data();after=size_t(of-raw.data())+token.text.size();break;
+                  }
                 }
-                if(ts[i].kind!=K::CloseParen)reject();
-                test.pattern=parseFormula({start,size_t(ts[i].text.data()-start)});
-                ++i;
+                if(of) {
+                  if(*kind!=StructuralKind::Nth&&*kind!=StructuralKind::NthLast)reject();
+                  test.pattern=parseFormula(raw.substr(0,size_t(of-raw.data())));
+                  auto nested=parseSelectorImpl(raw.substr(after),depth+1,inHas);
+                  addRank(arm.rank,maximumRank(nested));
+                  test.filter=std::make_shared<CssSelector>(std::move(nested));
+                } else test.pattern=parseFormula(raw);
               }
-              arm.structural.push_back(test);
+              arm.structural.push_back(std::move(test));
+              ++arm.rank[1];
             } else {
               if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope")reject();
               arm.pseudos.push_back(std::move(pseudo));
+              ++arm.rank[1];
             }
-            ++arm.rank[1];
           } else break;
           present=true;comments();
           if(++count>256)throw std::invalid_argument("Too many simple selectors");
@@ -1085,6 +1174,9 @@ namespace ladybyte::ui {
       }
       return rule;
     }
+    } // namespace
+
+    CssSelector parseSelector(std::string_view selector) { return parseSelectorImpl(selector,0,false); }
 
     bool CompoundSelector::matchesInline(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
@@ -1107,84 +1199,180 @@ namespace ladybyte::ui {
     std::optional<Specificity> CssSelector::matchingRank(Type kind,std::string_view id,
       const std::vector<std::string>& classes,bool root,State state,std::optional<bool> scope) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matches(kind,id,classes,root,state,scope.value_or(root))&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
     std::optional<Specificity> CssSelector::matchingInlineRank(core::InlineTag tag,std::string_view id,
       const std::vector<std::string>& classes) const {
       std::optional<Specificity> rank;
-      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
+      for(const auto& arm:arms)if(arm.compounds.size()==1&&arm.compounds.front().structural.empty()&&arm.compounds.front().attributes.empty()&&arm.compounds.front().functions.empty()&&arm.compounds.front().matchesInline(tag,id,classes)&&(!rank||arm.rank>*rank))rank=arm.rank;
       return rank;
     }
-    std::optional<Specificity> CssSelector::matchingTreeRank(SelectorKey target,
-      const SelectorLookup& lookup, SelectorKey scope) const {
-      if(!target)return {};
-      const auto targetNode=lookup(target);
-      auto matches=[&](const CompoundSelector& compound, const SelectorNode& node,SelectorKey key) {
-        return compound.matchesStructure(node.structure)&&compound.matchesAttributes(node.attributes)&&(node.inlineTag
-          ?compound.matchesInline(*node.inlineTag,node.id,node.classes)
-          :compound.matches(node.type,node.id,node.classes,node.root,node.state,scope?key==scope:node.root));
-      };
-      std::optional<Specificity> rank;
-      for(const auto& arm:arms) {
-        if(rank&&arm.rank<=*rank)continue;
-        if(arm.compounds.size()==1) {
-          if(matches(arm.compounds.front(),targetNode,target))rank=arm.rank;
-          continue;
+    namespace {
+    // All nested selector evaluations share one lookup cache and work budget.
+    // Relative selectors walk forward from their anchor, never outside scope.
+    class TreeMatcher {
+      const SelectorLookup& lookup_;
+      SelectorKey scope_;
+      size_t work_{};
+      std::map<SelectorKey,SelectorNode,std::less<SelectorKey>> nodes_;
+      std::map<const CssSelector*,std::map<SelectorKey,std::optional<Specificity>,std::less<SelectorKey>>,std::less<const CssSelector*>> ranks_;
+      const SelectorNode& node(SelectorKey key) {
+        auto it=nodes_.find(key);
+        if(it==nodes_.end())it=nodes_.emplace(key,lookup_(key)).first;
+        return it->second;
+      }
+      void spend() {
+        if(++work_>1000000)throw std::length_error("CSS selector matching work limit");
+      }
+      bool filtered(const StructuralTest& test,SelectorKey key,const SelectorNode& value) {
+        if(!rank(*test.filter,key))return false;
+        if(!value.parent||key==scope_)return test.pattern.matches(1);
+        const auto& all=node(value.parent).children;
+        size_t position=0;
+        if(test.kind==StructuralKind::Nth) {
+          for(auto sibling:all) {
+            spend();
+            if(rank(*test.filter,sibling))++position;
+            if(sibling==key)return test.pattern.matches(position);
+          }
+        } else {
+          for(auto sibling:all|std::views::reverse) {
+            spend();
+            if(rank(*test.filter,sibling))++position;
+            if(sibling==key)return test.pattern.matches(position);
+          }
         }
-        // Cache each (compound, node) decision: a descendant or general
-        // sibling search can revisit the same candidate via different paths.
+        return false;
+      }
+      bool compound(const CompoundSelector& selector,SelectorKey key) {
+        spend();
+        const auto& value=node(key);
+        if(!selector.matchesStructure(value.structure)||!selector.matchesAttributes(value.attributes))return false;
+        if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes):
+          selector.matches(value.type,value.id,value.classes,value.root,value.state,scope_?key==scope_:value.root)))return false;
+        for(const auto& structure:selector.structural)
+          if(structure.filter&&!filtered(structure,key,value))return false;
+        for(const auto& fn:selector.functions) {
+          if(fn.kind==FunctionalKind::Has) {
+            bool yes=false;
+            for(const auto& arm:fn.selector->arms)
+              if(relative(arm,key)){yes=true;break;}
+            if(!yes)return false;
+          } else {
+            const bool yes=rank(*fn.selector,key).has_value();
+            if(yes==(fn.kind==FunctionalKind::Not))return false;
+          }
+        }
+        return true;
+      }
+      template<class Visit>
+      bool forward(SelectorKey key,Combinator relation,Visit visit) {
+        const auto& value=node(key);
+        if(relation==Combinator::Child) {
+          for(auto child:value.children){spend();if(visit(child))return true;}
+        } else if(relation==Combinator::Descendant) {
+          std::vector<SelectorKey> pending(value.children.rbegin(),value.children.rend());
+          while(!pending.empty()) {
+            spend();auto child=pending.back();pending.pop_back();
+            if(visit(child))return true;
+            const auto& children=node(child).children;
+            pending.insert(pending.end(),children.rbegin(),children.rend());
+          }
+        } else if(key!=scope_&&value.parent) {
+          const auto& children=node(value.parent).children;
+          auto i=std::ranges::find(children,key);
+          if(i==children.end())return false;
+          for(++i;i!=children.end();++i) {
+            spend();if(visit(*i))return true;
+            if(relation==Combinator::AdjacentSibling)break;
+          }
+        }
+        return false;
+      }
+      bool relative(const ComplexSelector& arm,SelectorKey anchor) {
+        if(arm.compounds.empty())return false;
         std::vector<std::map<SelectorKey,bool,std::less<SelectorKey>>> memo(arm.compounds.size());
-        auto match=[&](auto&& self, size_t i, SelectorKey key)->bool {
+        auto walk=[&](auto&& self,size_t index,SelectorKey key)->bool {
+          auto& cached=memo[index];
+          if(auto i=cached.find(key);i!=cached.end())return i->second;
+          const bool yes=compound(arm.compounds[index],key)&&
+            (index+1==arm.compounds.size()||forward(key,arm.combinators[index],[&](auto child){return self(self,index+1,child);}));
+          cached.emplace(key,yes);return yes;
+        };
+        return forward(anchor,arm.leading,[&](auto candidate){return walk(walk,0,candidate);});
+      }
+      bool absolute(const ComplexSelector& arm,SelectorKey target) {
+        if(arm.compounds.empty())return false;
+        std::vector<std::map<SelectorKey,bool,std::less<SelectorKey>>> memo(arm.compounds.size());
+        auto match=[&](auto&& self,size_t i,SelectorKey key)->bool {
           if(!key)return false;
           auto& cached=memo[i];
           if(auto found=cached.find(key);found!=cached.end())return found->second;
-          const auto node=key==target?targetNode:lookup(key);
-          bool yes=matches(arm.compounds[i],node,key);
+          const auto& value=node(key);
+          bool yes=compound(arm.compounds[i],key);
           if(yes&&i) {
             yes=false;
-            if(key!=scope) {
-              switch(arm.combinators[i-1]) {
-                case Combinator::Child: yes=self(self,i-1,node.parent); break;
-                case Combinator::AdjacentSibling: yes=self(self,i-1,node.previousSibling); break;
-                case Combinator::Descendant:
-                  for(auto parent=node.parent;parent;parent=lookup(parent).parent) {
-                    if(self(self,i-1,parent)){yes=true;break;}
-                    if(parent==scope)break;
-                  }
-                  break;
-                case Combinator::SubsequentSibling:
-                  for(auto sibling=node.previousSibling;sibling;sibling=lookup(sibling).previousSibling) {
-                    if(self(self,i-1,sibling)){yes=true;break;}
-                    if(sibling==scope)break;
-                  }
-                  break;
-              }
+            if(key!=scope_) switch(arm.combinators[i-1]) {
+              case Combinator::Child:yes=self(self,i-1,value.parent);break;
+              case Combinator::AdjacentSibling:yes=self(self,i-1,value.previousSibling);break;
+              case Combinator::Descendant:
+                for(auto parent=value.parent;parent;parent=node(parent).parent) {
+                  spend();if(self(self,i-1,parent)){yes=true;break;}
+                  if(parent==scope_)break;
+                }break;
+              case Combinator::SubsequentSibling:
+                for(auto sibling=value.previousSibling;sibling;sibling=node(sibling).previousSibling) {
+                  spend();if(self(self,i-1,sibling)){yes=true;break;}
+                  if(sibling==scope_)break;
+                }break;
             }
           }
-          cached.emplace(key,yes);
-          return yes;
+          cached.emplace(key,yes);return yes;
         };
-        if(!arm.compounds.empty()&&match(match,arm.compounds.size()-1,target)&&(!rank||arm.rank>*rank))
-          rank=arm.rank;
+        return match(match,arm.compounds.size()-1,target);
       }
-      return rank;
+    public:
+      TreeMatcher(const SelectorLookup& lookup,SelectorKey scope):lookup_(lookup),scope_(scope){}
+      std::optional<Specificity> rank(const CssSelector& selector,SelectorKey key) {
+        if(!key)return {};
+        auto& cached=ranks_[&selector];
+        if(auto found=cached.find(key);found!=cached.end())return found->second;
+        std::optional<Specificity> result;
+        for(const auto& arm:selector.arms)
+          if((!result||arm.rank>*result)&&absolute(arm,key))result=arm.rank;
+        cached.emplace(key,result);
+        return result;
+      }
+    };
+    } // namespace
+
+    std::optional<Specificity> CssSelector::matchingTreeRank(SelectorKey target,
+      const SelectorLookup& lookup,SelectorKey scope) const {
+      // Pathological relative queries must not terminate the host UI.
+      try { return TreeMatcher(lookup,scope).rank(*this,target); }
+      catch(const std::length_error&) { return {}; }
+    }
+    bool CssSelector::hasFunctionalTests() const {
+      return std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){
+          return !compound.functions.empty()||std::ranges::any_of(compound.structural,[](const auto& t){return bool(t.filter);});
+        });
+      });
     }
     bool CssSelector::hasAttributeTests() const {
-      return std::ranges::any_of(arms,[](const auto& arm){
-        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.attributes.empty();});
-      });
+      return hasFunctionalTests()||std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.attributes.empty();});});
     }
     bool CssSelector::hasStructuralTests() const {
-      return std::ranges::any_of(arms,[](const auto& arm){
-        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.structural.empty();});
-      });
+      return hasFunctionalTests()||std::ranges::any_of(arms,[](const auto& arm){
+        return std::ranges::any_of(arm.compounds,[](const auto& compound){return !compound.structural.empty();});});
     }
     bool CssSelector::hasCombinators() const {
       return std::ranges::any_of(arms,[](const auto& arm){return !arm.combinators.empty();});
     }
     bool CssSelector::hasSiblingCombinators() const {
-      return std::ranges::any_of(arms,[](const auto& arm){
+      return hasFunctionalTests()||std::ranges::any_of(arms,[](const auto& arm){
         return std::ranges::any_of(arm.combinators,[](auto relation){
           return relation==Combinator::AdjacentSibling||relation==Combinator::SubsequentSibling;});});
     }
@@ -1192,7 +1380,9 @@ namespace ladybyte::ui {
       return std::ranges::any_of(arms,[](const auto& arm){
         return std::ranges::any_of(arm.compounds,[](const auto& compound){
           return std::ranges::any_of(compound.pseudos,[](const auto& pseudo){
-            return pseudo!="root"&&pseudo!="scope";});});});
+            return pseudo!="root"&&pseudo!="scope";})||
+            std::ranges::any_of(compound.functions,[](const auto& fn){return fn.selector->hasStatePseudo();})||
+            std::ranges::any_of(compound.structural,[](const auto& test){return test.filter&&test.filter->hasStatePseudo();});});});
     }
   }
 }

@@ -9,6 +9,7 @@ namespace ladybyte::css { struct Node; }
 #include <functional>
 #include <cstdint>
 #include <optional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -108,9 +109,11 @@ namespace ladybyte::ui {
     };
     enum class StructuralKind { Empty, First, Last, Only, FirstOfType, LastOfType, OnlyOfType,
       Nth, NthLast, NthOfType, NthLastOfType };
+    struct CssSelector;
     struct StructuralTest {
         StructuralKind kind;
         NthPattern pattern{};
+        std::shared_ptr<const CssSelector> filter;
     };
     // These are one-based positions among authored element siblings.
     // Zero denotes an implementation-owned node outside the logical tree.
@@ -154,6 +157,11 @@ namespace ladybyte::ui {
         AttributeCase casing=AttributeCase::Default;
         bool matches(const SelectorAttributes&) const;
     };
+    enum class FunctionalKind { Is, Where, Not, Has };
+    struct FunctionalTest {
+        FunctionalKind kind;
+        std::shared_ptr<const CssSelector> selector;
+    };
     struct CompoundSelector {
         std::string typeName;
         std::optional<Type> type;
@@ -161,6 +169,7 @@ namespace ladybyte::ui {
         std::vector<std::string> ids, classes, pseudos;
         std::vector<StructuralTest> structural;
         std::vector<AttributeTest> attributes;
+        std::vector<FunctionalTest> functions;
         bool matchesAttributes(const SelectorAttributes&) const;
         bool matchesStructure(const StructuralPosition&) const;
         Specificity rank{};
@@ -174,6 +183,7 @@ namespace ladybyte::ui {
         std::vector<CompoundSelector> compounds;
         std::vector<Combinator> combinators;
         Specificity rank{};
+        Combinator leading=Combinator::Descendant; // relative selector initial relation
     };
     // Opaque keys are borrowed for a single matching operation; the
     // renderer supplies links in its retained logical tree, not paint order.
@@ -188,6 +198,7 @@ namespace ladybyte::ui {
         State state{};
         StructuralPosition structure;
         SelectorAttributes attributes;
+        std::vector<SelectorKey> children;
     };
     using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {
@@ -209,6 +220,7 @@ namespace ladybyte::ui {
         bool hasCombinators() const;
         bool hasStructuralTests() const;
         bool hasAttributeTests() const;
+        bool hasFunctionalTests() const;
         bool requiresTree() const { return hasCombinators() || hasStructuralTests() || hasAttributeTests(); }
         bool hasSiblingCombinators() const;
     };

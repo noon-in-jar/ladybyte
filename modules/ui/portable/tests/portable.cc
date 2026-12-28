@@ -1470,7 +1470,7 @@ namespace {
     panel.previousSibling=&first;
     CHECK(match("Button.trigger + Panel",&panel));
     CHECK(!match("Button.trigger + Label",&panel));
-    for (auto invalid: {"> Button", "Button >", "Button + + Panel", "Button,,Label", "Button||Label", "Button/**/Label", "Button:has(.x)"}) {
+    for (auto invalid: {"> Button", "Button >", "Button + + Panel", "Button,,Label", "Button||Label", "Button/**/Label", "Button:has(>)"}) {
       bool rejected=false;try{(void)parseSelector(invalid);}catch(const std::invalid_argument&){rejected=true;}CHECK(rejected);
     }
   }
@@ -1529,7 +1529,7 @@ namespace {
       CHECK(!match(selector));
     for(auto selector: {"Button:nth-child()","Button:nth-child(n + -1)","Button:nth-child(2 n)",
         "Button:nth-child(2/**/n)","Button:nth-child(1.0)","Button:nth-child(1e2)","Button:nth-child(+-1)",
-        "Button:nth-child(n 1)","Button:nth-child(2147483648)","Button:nth-child(odd of .x)",
+        "Button:nth-child(n 1)","Button:nth-child(2147483648)","Button:nth-of-type(odd of .x)",
         "Button:first-child()","Button:empty(1)","Button:nth-child(2n+1","Button:nth-child (2n+1)","Button:nth-child(+/**/2)","Button:nth-child(\\32 n)","Button:nth-child(n\\2b 1)"})
       CHECK(throws([&]{parseSelector(selector);}));
     CHECK(match("Button:nth-child(3),#absent")==Specificity({0,1,1}));
@@ -1611,6 +1611,60 @@ namespace {
     auto rich=core::RichText::mark(core::InlineTag::A,core::RichText::text("Read"),{{"href","https://example.com"}});
     auto runs=rich.runs(true,style.richResolver(6,{14.f,false,false},rich));
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
+  }
+
+  void cssFunctionalSelectors() {
+    using namespace ladybyte;
+    using namespace detail;
+    SelectorNode panel{.type=Type::Panel,.classes={"group"},.root=true};
+    SelectorNode a{.type=Type::Button,.id="save",.classes={"hot"},.parent=&panel};
+    SelectorNode b{.type=Type::Label,.classes={"hot"},.parent=&panel,.previousSibling=&a};
+    SelectorNode c{.type=Type::Button,.classes={"hot"},.parent=&panel,.previousSibling=&b};
+    panel.children={&a,&b,&c};
+    SelectorLookup lookup=[](SelectorKey key){return *static_cast<const SelectorNode*>(key);};
+    auto match=[&](std::string_view selector,const SelectorNode& node){return parseSelector(selector).matchingTreeRank(&node,lookup);};
+    CHECK(match("Button:is(.hot,#absent)",a)==Specificity({1,0,1}));
+    CHECK(match("Button:where(.hot,#save)",a)==Specificity({0,0,1}));
+    CHECK(match("Button:not(#absent,.cold)",a)==Specificity({1,0,1}));
+    CHECK(!match("Button:not(.hot,#absent)",a));
+    CHECK(match("Button:is(:bad-pseudo,.hot)",a)==Specificity({0,1,1}));
+    CHECK(!match("Button:is(:bad-pseudo)",a));
+    CHECK(match("Panel:has(> Button.hot + Label)",panel)==Specificity({0,1,3}));
+    CHECK(match("Button:has(+ Label ~ Button)",a)==Specificity({0,0,3}));
+    CHECK(!match("Button:has(+ Button)",a));
+    CHECK(match("Button:nth-child(2 of Button.hot)",c)==Specificity({0,2,2}));
+    CHECK(!match("Button:nth-child(2 of Button.hot)",a));
+    CHECK(match("Button:nth-last-child(2 of :is(Button, Label))",a)==std::nullopt);
+    CHECK(match("Button:nth-last-child(2 of Button)",a));
+    CHECK(match("Button:is(Panel > :not(.cold))",a));
+    CHECK(!parseSelector("Button:is(Panel Button)").matchingTreeRank(&a,lookup,&a));
+    CHECK(!parseSelector("Button:has(+ Label)").matchingTreeRank(&a,lookup,&a));
+    for(auto invalid:{"Button:not(:bogus)","Button:has(:has(Button))","Button:has(>)",
+          "Button:nth-child(2 of)","Button:nth-of-type(2 of Button)","Button:is(.hot"})
+      CHECK(throws([&]{parseSelector(invalid);}));
+
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel:has(> Button[data-state=ready]) {padding:9px;}"
+             "Button:nth-child(2 of Button.hot) {color:red;}"
+             "Panel:has(> p a[href]) {border-radius:11px;}";
+    },{},{"app://functional.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1,0);
+    style.add(3,Type::Label);style.place(3,1,1);
+    style.add(4,Type::Button);style.place(4,1,2);
+    style.classes(2,"hot");style.classes(4,"hot");
+    CHECK(style.resolve(4).foreground==(Color{255,0,0}));
+    style.dataAttributes(2,{{"data-state","ready"}});
+    CHECK(style.resolve(1).resolvedPadding().left==9);
+    style.dataAttributes(2,{});
+    CHECK(style.resolve(1).resolvedPadding().left!=9);
+    style.classes(2,"cold");CHECK(!style.resolve(4).foreground);
+    style.classes(2,"hot");style.place(4,1,0);CHECK(style.resolve(2).foreground==(Color{255,0,0}));
+    style.add(5,Type::P);style.place(5,1,3);
+    auto rich=core::RichText::mark(core::InlineTag::A,core::RichText::text("Read"),{{"href","https://example.com"}});
+    style.richText(5,&rich);style.authoredText(5,true);
+    CHECK(style.resolve(1).frame.corners[0]==11);
+    style.richText(5,nullptr);CHECK(style.resolve(1).frame.corners[0]!=11);
+    CHECK(style.requiresFunctionalRefresh());
   }
 
   void cssColorScheme() {
@@ -2253,6 +2307,7 @@ int main() try {
   cssTreeStyleProjection();
   cssStructuralSelectors();
   cssAttributeSelectors();
+  cssFunctionalSelectors();
   cssColorScheme();
   cssCustomProperties();
   cssLogicalProperties();

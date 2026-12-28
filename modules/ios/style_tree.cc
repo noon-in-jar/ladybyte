@@ -119,7 +119,14 @@ namespace ladybyte::ui::ios_detail {
     if(*current==value)return false;
     *current=value;return true;
   }
-  detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings,bool structure,bool attributes) const {
+  bool StyleTree::richText(int handle,const core::RichText* rich) {
+    auto& current=nodes_.at(handle).rich;
+    if(rich&&current&&*current==*rich)return false;
+    if(!rich&&!current)return false;
+    if(rich)current=*rich;else current.reset();
+    return true;
+  }
+  detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings,bool structure,bool attributes,bool functional) const {
     const Node* parent=node.parent?&nodes_.at(node.parent):nullptr;
     const Node* previous=nullptr;
     if(siblings&&parent)for(auto child:parent->children) {
@@ -134,9 +141,11 @@ namespace ladybyte::ui::ios_detail {
         [&](int child){return nodes_.at(child).type==node.type;}):detail::StructuralPosition{1,1,1,1};
       position.empty=node.children.empty()&&!node.hasAuthoredText;
     }
-    return {.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
+    detail::SelectorNode result{.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
       .previousSibling=previous,.root=!node.parent,.structure=position,
       .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.open,node.dataAttributes):detail::SelectorAttributes{}};
+    if(functional)for(auto child:node.children)result.children.push_back(&nodes_.at(child));
+    return result;
   }
   bool StyleTree::identity(int handle, const std::string& id) {
     auto& value = nodes_.at(handle).id;
@@ -228,6 +237,7 @@ namespace ladybyte::ui::ios_detail {
           siblingRulesSeen_|=selector->hasSiblingCombinators();
           structuralRulesSeen_|=selector->hasStructuralTests();
           attributeRulesSeen_|=selector->hasAttributeTests();
+          functionalRulesSeen_|=selector->hasFunctionalTests();
           if (selector->hasStatePseudo())
             warn("Apple UI CSS skips state-dependent selector arms in " + node.name);
           if (sheet->size() >= 100000) throw std::invalid_argument("Stylesheet rule limit");
@@ -256,6 +266,7 @@ namespace ladybyte::ui::ios_detail {
         siblingRulesSeen_|=selector.hasSiblingCombinators();
         structuralRulesSeen_|=selector.hasStructuralTests();
         attributeRulesSeen_|=selector.hasAttributeTests();
+        functionalRulesSeen_|=selector.hasFunctionalTests();
         sheet->push_back({std::move(selector),declarations(rule)});
       }
       next.emplace_back("", std::move(sheet));
@@ -290,6 +301,7 @@ namespace ladybyte::ui::ios_detail {
       siblingRulesSeen_|=selector.hasSiblingCombinators();
         structuralRulesSeen_|=selector.hasStructuralTests();
         attributeRulesSeen_|=selector.hasAttributeTests();
+      functionalRulesSeen_|=selector.hasFunctionalTests();
       sheet->push_back({std::move(selector),declarations(rule)});
     }
     nodes_.at(handle).scopes.emplace_back("", std::move(sheet));
@@ -348,9 +360,12 @@ namespace ladybyte::ui::ios_detail {
         for(auto& [uri,sheet]:sheets)
           for(auto& rule:*sheet) {
             auto rank=rule.selector.requiresTree()
-              ?rule.selector.matchingTreeRank(node,[this,siblings=rule.selector.hasSiblingCombinators(),structure=rule.selector.hasStructuralTests(),attributes=rule.selector.hasAttributeTests()](detail::SelectorKey key) {
-                  return selectorNode(*static_cast<const Node*>(key),siblings,structure,attributes);
-                },boundary)
+              ?rule.selector.matchingTreeRank(node,detail::retainedSelectorLookup(
+                [this,siblings=rule.selector.hasSiblingCombinators(),structure=rule.selector.hasStructuralTests(),attributes=rule.selector.hasAttributeTests(),functional=rule.selector.hasFunctionalTests()](detail::SelectorKey key) {
+                  return selectorNode(*static_cast<const Node*>(key),siblings,structure,attributes,functional);
+                },rule.selector.hasFunctionalTests()?detail::RichProvider([](detail::SelectorKey key)->const core::RichText*{
+                  const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
+                }):detail::RichProvider{}),boundary)
               :rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,{},boundary?node==boundary:!node->parent);
             if(rank)matches.emplace_back(*rank,&rule);
           }
@@ -417,6 +432,8 @@ namespace ladybyte::ui::ios_detail {
     if (scope) layers.insert(layers.end(),scope->scopes.begin(),scope->scopes.end());
     auto lookup=detail::richSelectorLookup(rich,&nodes_.at(handle),[this](detail::SelectorKey key) {
       return selectorNode(*static_cast<const Node*>(key));
+    },[](detail::SelectorKey key)->const core::RichText*{
+      const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
     });
     auto collect=[layers=std::move(layers),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
       std::vector<std::pair<detail::Specificity,const Rule*>> matches;

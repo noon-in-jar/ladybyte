@@ -161,7 +161,7 @@ namespace ladybyte::ui {
       Style style() const;
 
     private:
-      detail::SelectorNode selectorNode(bool siblings = true,bool structure = true,bool attributes = true) const;
+      detail::SelectorNode selectorNode(bool siblings = true,bool structure = true,bool attributes = true,bool functional = true) const;
 
     public:
       /// Set layout limits and placement. Invalid limits throw std::invalid_argument.

@@ -139,6 +139,18 @@ include = ["hidden/**"]
         invalid=self.build('Button[dir^ =RTL] {color:red}')
         self.assertNotIn('[data-lb-a-dir^=RTL',invalid["css"]["app://main.css"])
 
+    def test_functional_selectors(self):
+        result=self.build('Panel:has(> Button[data-state=ready] + Label), Button:is(.hot,#absent):not(:where(.cold)), Button:nth-child(2 of Button.hot, Label.active), Panel:has(> Button:nth-child(odd of Button.hot)) {color:red}')
+        css=result["css"]["app://main.css"]
+        self.assertIn(':has(> button:where([data-lb="button" i]):where([data-lb], [data-lb-inline])[data-state=ready]',css)
+        self.assertIn(':is(:where([data-lb], [data-lb-inline]).hot,:where([data-lb], [data-lb-inline])#absent)',css)
+        self.assertIn(':not(:where([data-lb], [data-lb-inline]):where(',css)
+        self.assertIn(':nth-child(2 of  button:where([data-lb="button" i])',css)
+        self.assertIn(':nth-child(odd of  button:where([data-lb="button" i])',css)
+        scoped=result["scoped"]["app://main.css"]
+        self.assertIn(':has(> button:where([data-lb="button" i]):where(:scope, :scope *):where([data-lb], [data-lb-inline])',scoped)
+        self.assertIn('> :where([data-lb-document-host]) >',scoped)
+
     def test_picture_selector(self):
         result = self.build("Picture { width: 120px }")
         self.assertIn('picture:where([data-lb="picture" i])', result["css"]["app://main.css"])

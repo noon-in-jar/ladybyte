@@ -113,8 +113,8 @@ authored widget children and nonempty text/rich content; values,
 placeholders, option/source metadata and internal picker/stepper/picture parts do not count.
 Whitespace text is nonempty to match deployed browser behavior; the
 Selectors 4 whitespace-only change is not enabled. The optional
-`of <selector-list>` form of nth-child is deferred to functional
-selectors. Browser-specific rules outside the portable subset may
+`of <selector-list>` form of nth-child and nth-last-child filters
+the authored siblings before counting. Browser-specific rules outside the portable subset may
 differ from native. Changes in retained order and content recompute
 styles; Apple portable projections apply ordered placement and affected
 subtree invalidation, with actual device rendering still to validate.
@@ -168,7 +168,45 @@ browser-owned state, and normalizes explicit `s` for known case-sensitive
 attributes for browsers without the modifier. Native styles are recomputed
 when retained metadata changes.
 
-Column combinator, functional pseudo-classes,
+### Functional pseudo-classes
+
+Following [Selectors Level 4](https://www.w3.org/TR/selectors-4/), native and
+Web share nested selector lists, exact specificity and logical tree relationships.
+
+```css
+Button:is(.primary, #save) { color: green; }
+Button:where(.compact, .primary) { padding: 8px; }
+Button:not(.muted) { border-radius: 6px; }
+Panel:has(> Button[data-state="Ready"]) { padding: 18px; }
+Button:has(+ Label.warning) { color: red; }
+Panel > Button:nth-child(2 of Button.active) { color: blue; }
+Panel > :nth-last-child(odd of Button, Label.active) { margin: 4px; }
+```
+
+- `:is()`, `:not()` and `:has()` contribute the maximum specificity of
+  their argument list, even if a different argument matches. `:where()`
+  contributes zero. A filtered nth-child contributes one class-weight plus
+  the maximum specificity of its filter.
+- `:is()` and `:where()` ignore invalid selector arms; `:not()`,
+  `:has()` and nth-child filters are strict. Nested `:has()` and
+  pseudo-elements in these arguments are unsupported. Portable selector
+  nesting is limited to 16 levels.
+- `:has()` evaluates descendant, child, next-sibling and later-sibling
+  relative selectors from the retained anchor, including rich inline content.
+  Scoped rules cannot inspect ancestors or siblings outside the component.
+  Web projects nested widget types and logical authored children without
+  adding specificity; the Body safe-area host is transparent.
+- Native matching caches node lookups and nested results within a query.
+  Pathological queries exceeding the bounded one-million-decision budget
+  do not match instead of crashing the UI. Apple portable projections use
+  conservative whole-tree refresh for potentially relational changes.
+  Actual Apple device rendering remains to be verified.
+- Dynamic state pseudo-classes and browser-only document/content features
+  remain separate stages. Packaged Web CSS can recognize browser-specific
+  selector arms beyond the native subset; runtime scoped rules restrict
+  nested arguments to the portable grammar.
+
+Column combinator,
 generated pseudo-elements, nested native rules, native at-rule evaluation
 and ordinary-declaration `!important` remain staged work. Custom-property
 priority is supported. See [CSS parity roadmap](../css/ParityRoadmap.md).

@@ -43,6 +43,8 @@ namespace ladybyte::ui::ios_detail {
       void add(int handle, Type);
       void remove(int handle);
       bool place(int handle, int parent, std::optional<size_t> index = {});
+      bool requiresFunctionalRefresh() const { return functionalRulesSeen_; }
+      bool richText(int handle,const core::RichText*);
       bool requiresSiblingRefresh() const { return siblingRulesSeen_||structuralRulesSeen_; }
       bool requiresStructuralRefresh() const { return structuralRulesSeen_; }
       bool authoredText(int handle,bool nonempty);
@@ -87,10 +89,11 @@ namespace ladybyte::ui::ios_detail {
           bool enabled=true,visible=true,checked{},open{};
           std::string formName;
           DataAttributes dataAttributes;
+          std::optional<core::RichText> rich;
           Sheets scopes;
       };
       BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
-      detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true,bool attributes=true) const;
+      detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true,bool attributes=true,bool functional=true) const;
       Declarations declarations(const css::Node&);
       Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);
@@ -104,6 +107,6 @@ namespace ladybyte::ui::ios_detail {
       Direction direction_ = Direction::LeftToRight;
       std::optional<ThemeTokens> themeTokens_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
-      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{};
+      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{};
   };
 }

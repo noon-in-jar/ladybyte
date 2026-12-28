@@ -585,6 +585,7 @@ namespace ladybyte::ui::portable_detail {
 
     void refreshStyles(int subtree = 0) {
       if (!styles) return;
+      if(styles->requiresFunctionalRefresh())subtree=0;
       for (auto& [handle, v] : views) {
         if (subtree) {
           int parent = handle;
@@ -1173,7 +1174,9 @@ namespace ladybyte::ui::portable_detail {
       if (!receiveRichText(v.richReceiver, op, data, v.rich)) throw std::invalid_argument("Unknown rich text operation");
       if (op == "richCommit") {
         v.text = v.rich->plain();
-        if(styles->authoredText(id,!v.rich->nodes().empty())&&styles->requiresStructuralRefresh())
+        const bool richChanged=styles->richText(id,&*v.rich);
+        const bool textChanged=styles->authoredText(id,!v.rich->nodes().empty());
+        if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
           refreshStyles(v.parent?v.parent:id);
         applyLabelDirection(v);
         updateAccessibility(v);
@@ -1181,6 +1184,7 @@ namespace ladybyte::ui::portable_detail {
       }
     }
     else if (op == "text") {
+      const bool richChanged=styles->richText(id,nullptr);
       v.rich.reset();
       if ((v.type == Type::Label || isTextBlock(v.type))) { v.text = data; applyLabelDirection(v); }
       else if (v.numeric || v.dropdown) { v.text = data; updateAccessibility(v); }
@@ -1195,12 +1199,13 @@ namespace ladybyte::ui::portable_detail {
         configuration.title = stringValue(data);
         button.configuration = configuration;
       }
-      if(styles->authoredText(id,!data.empty())&&styles->requiresStructuralRefresh())
+      const bool textChanged=styles->authoredText(id,!data.empty());
+      if((richChanged&&styles->requiresFunctionalRefresh())||(textChanged&&styles->requiresStructuralRefresh()))
         refreshStyles(v.parent?v.parent:id);
     } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
       v.checked = number != 0;
       if(styles->attributeFlag(id,"checked",v.checked)&&styles->requiresAttributeRefresh()
-         &&styles->requiresSiblingRefresh()&&v.parent)refreshStyles(v.parent);
+         &&styles->requiresSiblingRefresh())refreshStyles(v.parent?v.parent:id);
       else refreshStyle(id,v);
       updateToggle(v);
     } else if (op == "columnSpan") {

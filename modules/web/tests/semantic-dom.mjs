@@ -131,6 +131,40 @@ try {
     adapter.apply(76,"classes","",0);expect(!trigger.hasAttribute("class"),"absent class after removal");
     for(const id of [78,77,76,75])adapter.apply(id,"remove","",0);
   }
+  // Nested functions retain the logical widget vocabulary and scope in
+  // every argument, with CSS specificity and live browser invalidation.
+  {
+    root.classList.add("outside-function");
+    make(75,0);make(76,3,75,0);make(77,10,75,1);make(78,2,75,2);make(79,3,75,3);make(80,2,0,1);make(81,39,75,4);
+    const group=root.firstElementChild, [first,toggle,label,second,paragraph]=group.children;
+    adapter.apply(76,"classes","hot",0);adapter.apply(79,"classes","hot",0);
+    adapter.apply(77,"classes","hot",0);adapter.apply(80,"classes","outside-function-peer",0);
+    adapter.apply(75,"boundary","",1);
+    adapter.apply(75,"scopeInline",'Panel:has(> Button[data-state=ready]) {padding:9px;} Button:nth-child(2 of Button.hot) {color:red;} Button:is(.hot,#absent) {margin:8px;} Button.hot.hot {margin:3px;} Button:where(.hot,#absent) {border-radius:7px;} Button:not(.cold):has(+ CheckBox) {background:blue;} Button:is(.outside-function Button) {border-width:17px;} :scope:has(+ .outside-function-peer) {padding:33px;} Panel:has(> P a[href]) {border-radius:11px;} Button:is(:hover,.hot) {min-height:21px;}',0);
+    adapter.apply(75,"finishScope","",0);
+    expect(getComputedStyle(group).paddingLeft!=="33px","relative selector cannot escape scope");
+    expect(getComputedStyle(second).color==="rgb(255, 0, 0)" && getComputedStyle(first).color!=="rgb(255, 0, 0)","filtered logical positions ignore toggle with same tag");
+    expect(getComputedStyle(first).marginLeft==="8px","is uses strongest argument even if unmatched");
+    expect(getComputedStyle(first).borderRadius==="7px","where has zero specificity");
+    expect(getComputedStyle(first).backgroundColor==="rgb(0, 0, 255)","relative has matches adjacent widget");
+    expect(getComputedStyle(first).borderWidth!=="17px","nested ancestor cannot escape scope");
+    adapter.apply(76,"dataAttributes","data-state=7265616479\\n",0);
+    expect(getComputedStyle(group).paddingLeft==="9px","has reacts to metadata change");
+    adapter.apply(76,"dataAttributes","",0);
+    expect(getComputedStyle(group).paddingLeft!=="9px","has resets after attribute removal");
+    adapter.apply(76,"classes","cold",0);
+    expect(getComputedStyle(second).color!=="rgb(255, 0, 0)" && getComputedStyle(first).backgroundColor!=="rgb(0, 0, 255)","filtered and relational selectors react to classes");
+    adapter.apply(76,"classes","hot",0);adapter.apply(79,"place","75",0);
+    expect(getComputedStyle(first).color==="rgb(255, 0, 0)" && group.firstElementChild===second,"filtered nth-child reacts to retained reorder");
+    expect(getComputedStyle(first).minHeight==="21px","forgiving scoped selector list");
+    adapter.apply(81,"richBegin","",0);adapter.apply(81,"richOpen","a",0);
+    adapter.apply(81,"richAttr","href\\nhttps://example.com",0);
+    adapter.apply(81,"richText","Read",0);adapter.apply(81,"richClose","",0);adapter.apply(81,"richCommit","",0);
+    expect(paragraph.querySelector("a")&&getComputedStyle(group).borderRadius==="11px","has sees rich inline authored content");
+    adapter.apply(81,"text","Plain",0);expect(getComputedStyle(group).borderRadius!=="11px","has follows rich removal");
+    for(const id of [81,80,79,78,77,76,75])adapter.apply(id,"remove","",0);
+    root.classList.remove("outside-function");
+  }
   // Relationship selectors use authored order, not visual layout.
   {
   root.classList.add("outside");
@@ -201,10 +235,11 @@ try {
   expect(root.children[0].textContent==="New", "heading updates");
   // The internal safe-area host is transparent to Body child selectors.
   adapter.apply(43,"boundary","",1);
-  adapter.apply(43,"scopeInline",":scope > H1 {margin-left:9px;} Body.body-test > H2 {color:red;}",0);
+  adapter.apply(43,"scopeInline",":scope > H1 {margin-left:9px;} Body.body-test > H2 {color:red;} :scope:has(> H1) {border-radius:11px;}",0);
   adapter.apply(43,"finishScope","",0);
   expect(getComputedStyle(root.children[0]).marginLeft==="9px","Body child through safe-area host");
   expect(getComputedStyle(root.children[1]).color==="rgb(255, 0, 0)","Body type/class child");
+  expect(getComputedStyle(realBody).borderRadius==="11px","Body relative has through safe-area host");
   adapter.apply(43,"boundary","",0);
   // Imperative replacement creates the new root before destroying old one.
   make(60,0,0,0);
