@@ -1182,7 +1182,7 @@ namespace ladybyte::ui {
                  &&pseudo!="placeholder-shown"&&pseudo!="open"&&pseudo!="popover-open"&&pseudo!="modal"
                  &&pseudo!="valid"&&pseudo!="invalid"&&pseudo!="user-valid"&&pseudo!="user-invalid"
                  &&pseudo!="in-range"&&pseudo!="out-of-range"&&pseudo!="hover"&&pseudo!="active"
-                 &&pseudo!="any-link"&&pseudo!="link"&&pseudo!="visited")reject();
+                 &&pseudo!="any-link"&&pseudo!="link"&&pseudo!="visited"&&pseudo!="default"&&pseudo!="indeterminate")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1298,6 +1298,8 @@ namespace ladybyte::ui {
         if(pseudo=="hover"&&!state.cssHovered)return false;
         if(pseudo=="active"&&!state.cssActive)return false;
         if(pseudo=="any-link"||pseudo=="link"||pseudo=="visited")return false;
+        if(pseudo=="default"&&(kind!=Type::Button||!state.defaultControl))return false;
+        if(pseudo=="indeterminate"&&(kind!=Type::RadioButton||!state.indeterminate))return false;
         if(pseudo=="enabled"&&(!hasEnabledState(kind)||state.disabled))return false;
         if(pseudo=="disabled"&&(!hasEnabledState(kind)||!state.disabled))return false;
         if(pseudo=="checked"&&(!hasCheckedState(kind)||!state.checked))return false;
@@ -1446,12 +1448,42 @@ namespace ladybyte::ui {
         }
         return original.defaultDirection;
       }
+      bool defaultSubmit(SelectorKey key,const SelectorNode& value) {
+        if(value.inlineTag||value.type!=Type::Button||value.buttonRole!=ButtonRole::Submit)return false;
+        auto form=value.parent;
+        while(form&&node(form).type!=Type::Form){spend();form=node(form).parent;}
+        if(!form)return false;
+        // The first authored submit button owns :default, regardless of
+        // disabled/hidden state. Styling does not change submission dispatch.
+        std::vector<SelectorKey> pending;
+        for(auto child:node(form).children|std::views::reverse)pending.push_back(child);
+        while(!pending.empty()) {
+          spend();const auto next=pending.back();pending.pop_back();
+          const auto& candidate=node(next);
+          if(candidate.type==Type::Form)continue;
+          if(!candidate.inlineTag&&candidate.type==Type::Button&&candidate.buttonRole==ButtonRole::Submit)return next==key;
+          for(auto child:candidate.children|std::views::reverse)pending.push_back(child);
+        }
+        return false;
+      }
+      bool radioIndeterminate(const SelectorNode& value) {
+        if(value.inlineTag||value.type!=Type::RadioButton||value.state.checked)return false;
+        if(!value.parent)return true;
+        for(auto sibling:node(value.parent).children) {
+          spend();const auto& peer=node(sibling);
+          if(!peer.inlineTag&&peer.type==Type::RadioButton&&peer.radioGroup==value.radioGroup&&peer.state.checked)return false;
+        }
+        return true;
+      }
       bool compound(const CompoundSelector& selector,SelectorKey key) {
         spend();
         const auto& value=node(key);
         if(!selector.matchesStructure(value.structure)||!selector.matchesAttributes(value.attributes))return false;
-        if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes,value.attributes,value.state):
-          selector.matches(value.type,value.id,value.classes,value.root,value.state,scope_?key==scope_:value.root)))return false;
+        auto state=value.state;
+        if(std::ranges::find(selector.pseudos,"default")!=selector.pseudos.end())state.defaultControl=defaultSubmit(key,value);
+        if(std::ranges::find(selector.pseudos,"indeterminate")!=selector.pseudos.end())state.indeterminate=radioIndeterminate(value);
+        if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes,value.attributes,state):
+          selector.matches(value.type,value.id,value.classes,value.root,state,scope_?key==scope_:value.root)))return false;
         if(!selector.languages.empty()) {
           const auto tag=language(key);
           for(const auto& ranges:selector.languages)
@@ -1566,7 +1598,10 @@ namespace ladybyte::ui {
     bool CssSelector::hasFunctionalTests() const {
       return std::ranges::any_of(arms,[](const auto& arm){
         return std::ranges::any_of(arm.compounds,[](const auto& compound){
-          return !compound.functions.empty()||std::ranges::any_of(compound.structural,[](const auto& t){return bool(t.filter);});
+          // Even nonfunctional form pseudo-classes require a retained tree
+          // to discover authored form order and actual direct radio peers.
+          return !compound.functions.empty()||std::ranges::any_of(compound.structural,[](const auto& t){return bool(t.filter);})||
+            std::ranges::any_of(compound.pseudos,[](const auto& p){return p=="default"||p=="indeterminate";});
         });
       });
     }
@@ -1613,7 +1648,7 @@ namespace ladybyte::ui {
     bool CssSelector::hasControlStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="enabled"||pseudo=="disabled"||pseudo=="checked"||
         pseudo=="required"||pseudo=="optional"||pseudo=="read-only"||pseudo=="read-write"||pseudo=="placeholder-shown"||
-        pseudo=="open"||pseudo=="popover-open"||pseudo=="modal"||pseudo=="valid"||pseudo=="invalid"||pseudo=="user-valid"||pseudo=="user-invalid"||pseudo=="in-range"||pseudo=="out-of-range";});
+        pseudo=="open"||pseudo=="popover-open"||pseudo=="modal"||pseudo=="valid"||pseudo=="invalid"||pseudo=="user-valid"||pseudo=="user-invalid"||pseudo=="in-range"||pseudo=="out-of-range"||pseudo=="default"||pseudo=="indeterminate";});
     }
     bool CssSelector::hasValidationStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="valid"||pseudo=="invalid";});

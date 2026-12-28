@@ -212,6 +212,8 @@ namespace ladybyte::ui {
         std::string defaultLanguage;
         Direction defaultDirection=Direction::LeftToRight;
         std::optional<Direction> autoDirection;
+        ButtonRole buttonRole=ButtonRole::Action;
+        std::string radioGroup;
     };
     using SelectorLookup = std::function<SelectorNode(SelectorKey)>;
     struct CssSelector {

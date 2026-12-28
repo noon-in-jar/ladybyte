@@ -18,7 +18,7 @@ namespace ladybyte::ui {
       }
 
       bool onEvent(const Input&) override;
-      void setRole(ButtonRole role) { role_ = role; }
+      void setRole(ButtonRole role) { if(role_!=role){role_=role;invalidateLayout();} }
       ButtonRole role() const { return role_; }
       virtual void activateButton();
     private:

@@ -63,6 +63,8 @@ namespace ladybyte::ui::ios_detail {
       bool requiresDirectionRefresh() const { return directionRulesSeen_; }
       bool dataAttributes(int handle,DataAttributes);
       bool formName(int handle,const std::string&);
+      bool buttonRole(int handle,ButtonRole role);
+      bool radioGroup(int handle,const std::string& group);
       bool attributeFlag(int handle,std::string_view flag,bool value);
       bool requiresAttributeRefresh() const { return attributeRulesSeen_; }
       bool requiresControlStateRefresh() const { return controlStateRulesSeen_||focusRulesSeen_||pointerRulesSeen_; }
@@ -93,6 +95,8 @@ namespace ladybyte::ui::ios_detail {
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {
           Type type;
+          ButtonRole buttonRole=ButtonRole::Action;
+          std::string radioGroup;
           std::optional<Direction> direction;
           std::optional<std::string> language;
           std::optional<Direction> textDirection;

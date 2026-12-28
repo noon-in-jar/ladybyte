@@ -432,7 +432,10 @@ namespace ladybyte::ui {
   Toggle::Toggle(Type type, std::string text, bool checked)
     : Element(type), detail::ToggleModel(checked) { setText(std::move(text)); }
 
-  void Toggle::configureLayout() { apply(handle_, "checked", {}, checked()); }
+  void Toggle::configureLayout() {
+    if(auto* radio=dynamic_cast<RadioButton*>(this))apply(handle_,"radioGroup",radio->group());
+    apply(handle_, "checked", {}, checked());
+  }
 
   void Toggle::checkedChanged() {
     if (handle_) configureLayout();
@@ -451,7 +454,7 @@ namespace ladybyte::ui {
   }
 
   void RadioButton::parentChanged() { if (checked()) excludePeers(); }
-  void RadioButton::groupChanged() { if (checked()) excludePeers(); }
+  void RadioButton::groupChanged() { if (checked()) excludePeers(); if(handle_)configureLayout(); }
   void RadioButton::excludePeers() {
     auto* panel = dynamic_cast<Panel*>(parent_);
     if (!panel) return;

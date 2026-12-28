@@ -507,6 +507,34 @@ Native hyperlink fragment designation is covered below. Arbitrary non-link
 inline fragments, native system picker interaction and additional
 document-specific interaction states remain separate work.
 
+### Form choice selectors
+
+`:default` matches the first authored submit-role Button in a Form's
+logical tree order, including disabled or hidden buttons. Reordering,
+role changes and removal update that selection. It does not change
+Ladybyte's existing direct Form submission/validation event contract.
+
+`:indeterminate` matches an unchecked RadioButton only when none of its
+direct logical siblings in the same Ladybyte radio group are checked.
+Groups remain scoped to their direct parent; changing a checked peer's
+group, value or parent recomputes affected peers without emitting extra
+change events. Disabled checked radios still count as checked. An
+unselected stand-alone radio has an indeterminate group. This does not add
+a third checkbox value, initial-value snapshots for other controls or an
+indeterminate ProgressBar; determinate zero remains zero.
+
+```css
+Button:default { border-radius: 17px; }
+RadioButton:indeterminate { border-radius: 19px; }
+Panel:has(> RadioButton:indeterminate) { padding: 8px; }
+```
+
+SDL and the shared Apple evaluator resolve these selectors against the
+authored tree. Web mirrors that tree's form order and direct radio groups
+rather than adopting incorrect browser-global radio grouping or using
+the generated DOM placement of portals. Native Apple-device verification
+remains pending.
+
 ### Hyperlink selectors and pointer fragments
 
 A validated rich-inline `A` is an application-owned navigation request. The

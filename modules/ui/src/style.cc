@@ -2,6 +2,8 @@
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/text_input.h>
+#include <ladybyte/ui/button.h>
+#include <ladybyte/ui/radio_button.h>
 #include <ladybyte/ui/detail/rich_css.h>
 
 #include <algorithm>
@@ -616,6 +618,10 @@ namespace ladybyte::ui {
       if(auto* input=dynamic_cast<const TextInput*>(this)) {
         if(!input->password())result.autoDirection=detail::firstStrongDirection(input->value());
       } else result.autoDirection=richText_?detail::firstStrongRichDirection(richText_->nodes()):detail::firstStrongDirection(text_);
+    }
+    if(functional) {
+      if(auto* button=dynamic_cast<const Button*>(this))result.buttonRole=button->role();
+      if(auto* radio=dynamic_cast<const RadioButton*>(this))result.radioGroup=radio->group();
     }
     if(functional)if(auto* panel=dynamic_cast<const Panel*>(this))
       for(const auto& child:panel->children_)result.children.push_back(child.get());

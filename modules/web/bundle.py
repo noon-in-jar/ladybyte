@@ -206,7 +206,7 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
                 end = j+1
                 while end < len(parts) and parts[end][0] == "comment":
                     end += 1
-                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "focus", "focus-visible", "link", "visited") and (end == len(parts) or parts[end][0] != "("):
+                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "focus", "focus-visible", "link", "visited", "default", "indeterminate") and (end == len(parts) or parts[end][0] != "("):
                     result.append(project_control_state(pseudo))
                     previous = ")"
                     i = j+1
@@ -236,6 +236,10 @@ CHECKED_CONTROLS = ("CheckBox", "RadioButton", "Switch")
 
 
 def project_control_state(name):
+    if name in ("default", "indeterminate"):
+        kind = "Button" if name == "default" else "RadioButton"
+        return f':is(:where([data-lb="{kind}" i])[data-lb-{name}], {NON_WIDGET}:{name})'
+
     # Authored A elements dispatch application navigation requests instead
     # of using the browser's history. Never expose browser visited state.
     if name == "link":

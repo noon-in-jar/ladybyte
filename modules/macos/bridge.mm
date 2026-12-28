@@ -1727,7 +1727,9 @@ namespace ladybyte::ui::portable_detail {
       if(styles->formName(id,data)&&styles->requiresAttributeRefresh())
         refreshStyles(styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
     } else if(op=="buttonRole") {
-      // Form routing lives in the shared C++ control.
+      if(styles->buttonRole(id,static_cast<ButtonRole>(int(number)))&&styles->requiresControlStateRefresh())refreshStyles();
+    } else if(op=="radioGroup") {
+      if(styles->radioGroup(id,data)&&styles->requiresControlStateRefresh())refreshStyles();
     } else if (op == "formFocus") {
       NSView* target = accessibilityView(v);
       [target.window makeFirstResponder:target];

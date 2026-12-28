@@ -257,22 +257,81 @@ function bridge(root, status, bundle) {
     // Native top-layer dialogs remain part of the authored tree.
     for(const child of authoredChildren.get(node)||[])refreshValiditySubtree(child);
   }
-  function trackPlacement(node,parent) {
+  const formDefaults=new WeakMap(), radioGroups=new WeakMap();
+  function authoredForm(node) {
+    for(let current=node;current;current=authoredParent.get(current))
+      if(current.dataset.lb==="Form")return current;
+    return null;
+  }
+  function refreshFormDefault(form) {
+    if(!form)return;
+    const pending=[...(authoredChildren.get(form)||[])].reverse();
+    let next=null;
+    while(pending.length) {
+      const current=pending.pop();
+      if(current.dataset.lb==="Form")continue;
+      if(current.dataset.lb==="Button"&&current.type==="submit"){next=current;break;}
+      for(const child of [...(authoredChildren.get(current)||[])].reverse())pending.push(child);
+    }
+    const previous=formDefaults.get(form);
+    if(previous!==next) {
+      previous?.removeAttribute("data-lb-default");
+      if(next){next.setAttribute("data-lb-default","");formDefaults.set(form,next);}
+      else formDefaults.delete(form);
+    }
+  }
+  function refreshRadioPeers(parent,orphan=null) {
+    const groups=new Map();
+    for(const node of parent?(authoredChildren.get(parent)||[]):orphan?[orphan]:[]) {
+      if(node.dataset.lb!=="RadioButton")continue;
+      const name=radioGroups.get(node)||"";
+      if(!groups.has(name))groups.set(name,{nodes:[],checked:false});
+      const group=groups.get(name);
+      group.nodes.push(node);group.checked||=node.hasAttribute("data-lb-a-checked");
+    }
+    for(const group of groups.values())
+      for(const node of group.nodes)node.toggleAttribute("data-lb-indeterminate",!group.checked);
+  }
+  function containsSubmit(node) {
+    const pending=[node];
+    while(pending.length) {
+      const current=pending.pop();
+      if(current.dataset.lb==="Form")continue;
+      if(current.dataset.lb==="Button"&&current.type==="submit")return true;
+      for(const child of authoredChildren.get(current)||[])pending.push(child);
+    }
+    return false;
+  }
+  function trackPlacement(node,parent,index) {
     const former=authoredParent.get(node);
-    if(former===parent)return;
+    const owner=parent?.hasAttribute("data-lb")?parent:undefined;
+    const same=former===owner;
+    if(same&&(index===undefined||!owner||[...(authoredChildren.get(owner)||[])][index]===node))return;
+    const formerForm=authoredForm(node);
     if(former) {
       authoredChildren.get(former)?.delete(node);
       updateEmpty(former);
     }
-    if(parent?.hasAttribute("data-lb")) {
-      authoredParent.set(node,parent);
-      if(!authoredChildren.has(parent))authoredChildren.set(parent,new Set());
-      authoredChildren.get(parent).add(node);
-      updateEmpty(parent);
+    if(owner) {
+      authoredParent.set(node,owner);
+      const children=[...(authoredChildren.get(owner)||[])];
+      // Retain authored order, including same-parent keyed reordering.
+      children.splice(index===undefined?children.length:index,0,node);
+      authoredChildren.set(owner,new Set(children));
+      updateEmpty(owner);
     } else authoredParent.delete(node);
     refreshValidityAncestors(former);
-    refreshValidityAncestors(parent);
+    refreshValidityAncestors(owner);
     refreshValiditySubtree(node);
+    const nextForm=authoredForm(node);
+    if((formerForm||nextForm)&&containsSubmit(node)) {
+      refreshFormDefault(formerForm);
+      if(nextForm!==formerForm)refreshFormDefault(nextForm);
+    }
+    if(node.dataset.lb==="RadioButton") {
+      refreshRadioPeers(former);
+      refreshRadioPeers(owner,node);
+    }
   }
   function trackText(node,nonempty) {
     if(nonempty)authoredText.add(node);else authoredText.delete(node);
@@ -1016,6 +1075,7 @@ function bridge(root, status, bundle) {
     if (toggle) {
       node.role = ["checkbox", "radio", "switch"][kind - 10];
       node.setAttribute("aria-checked", "false");
+      if(kind===11)node.setAttribute("data-lb-indeterminate","");
     }
     if (kind === 5) { node.type = "range"; node.dataset.lbRangeState="in-range"; }
     if (kind === 8) node.type = "text";
@@ -1415,6 +1475,10 @@ function bridge(root, status, bundle) {
     "ComboBox","Select","TextInput","TextArea","ColorPicker","DatePicker","FileInput","Fieldset"];
   const checkedControls=["CheckBox","RadioButton","Switch"];
   function projectControlState(name) {
+    if(name==="default"||name==="indeterminate") {
+      const type=name==="default"?"Button":"RadioButton";
+      return ':is(:where([data-lb="'+type+'" i])[data-lb-'+name+'], :where(:not([data-lb], [data-lb-inline])):'+name+')';
+    }
     if(name==="link")return ':is(:where([data-lb-inline]):any-link, :where(:not([data-lb-inline])):link)';
     if(name==="visited")return ':where(:not([data-lb-inline])):visited';
     if(["open","popover-open","modal"].includes(name)) {
@@ -1469,7 +1533,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid","in-range","out-of-range","focus","focus-visible","link","visited"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid","in-range","out-of-range","focus","focus-visible","link","visited","default","indeterminate"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1526,7 +1590,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|hover|active|any-link|link|visited|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid|in-range|out-of-range)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|hover|active|any-link|link|visited|default|indeterminate|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal|valid|invalid|user-valid|user-invalid|in-range|out-of-range)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{
@@ -1799,7 +1863,7 @@ function bridge(root, status, bundle) {
           : [...parent.children];
         if (logicalParent === documentBody) bodyChildren.add(el);
         else bodyChildren.delete(el);
-        if(el.parentElement===parent&&peers[n]===el){trackPlacement(el,logicalParent);break;}
+        if(el.parentElement===parent&&peers[n]===el){trackPlacement(el,logicalParent,n);break;}
         // Placement uses final sibling indices, including moves towards the end.
         const before = peers.filter(child => child !== el)[n] || null;
         const priorGroup=el.parentElement?.matches("colgroup") ? el.parentElement : null;
@@ -1811,7 +1875,7 @@ function bridge(root, status, bundle) {
           if (restore) focus.focus({preventScroll:true});
         }
         if (logicalParent === documentWindow) projectDocumentWindow(documentWindow);
-        trackPlacement(el,logicalParent);
+        trackPlacement(el,logicalParent,n);
         if (logicalParent.matches("colgroup") && logicalParent.children.length) logicalParent.removeAttribute("span");
         if (priorGroup && !priorGroup.children.length) {
           const declared=Number(priorGroup.dataset.lbColumnSpan||1);
@@ -1950,7 +2014,18 @@ function bridge(root, status, bundle) {
         break;
       case "formName": if (text) el.setAttribute("name", text); else el.removeAttribute("name"); break;
       case "labelFor": if (text) el.htmlFor = text; else el.removeAttribute("for"); break;
-      case "buttonRole": el.type = ["button", "submit", "reset"][n] || "button"; break;
+      case "buttonRole": {
+        const previous=el.type;
+        el.type=["button","submit","reset"][n]||"button";
+        if(previous!==el.type&&(previous==="submit"||el.type==="submit"))refreshFormDefault(authoredForm(el));
+        break;
+      }
+      case "radioGroup":
+        if((radioGroups.get(el)||"")!==text){
+          radioGroups.set(el,text);
+          refreshRadioPeers(authoredParent.get(el),el);
+        }
+        break;
       case "formFocus": (spinners.get(el)?.input || el).focus({preventScroll:true}); break;
       case "disclosureOpen": {
         if (el.tagName!=="DETAILS") throw Error("Expected details");
@@ -1983,7 +2058,12 @@ function bridge(root, status, bundle) {
         else {el.hidden=!n;queueOverlays();}
         break;
       }
-      case "checked": el.setAttribute("aria-checked", n ? "true" : "false");el.toggleAttribute("data-lb-a-checked",!!n);break;
+      case "checked": {
+        const changed=el.hasAttribute("data-lb-a-checked")!==!!n;
+        el.setAttribute("aria-checked",n?"true":"false");el.toggleAttribute("data-lb-a-checked",!!n);
+        if(changed&&el.dataset.lb==="RadioButton")refreshRadioPeers(authoredParent.get(el),el);
+        break;
+      }
       case "suggestionsBegin": pendingSuggestions.set(el, document.createElement("datalist")); break;
       case "suggestion": {
         const option = document.createElement("option");

@@ -24,7 +24,11 @@ namespace ladybyte::ui {
       Size measureContent(Size, text::TextLayoutEngine&) override;
 
     private:
-      void checkedChanged() override { invalidateAttributeChange(); }
+      void checkedChanged() override {
+        // Radio-group state may affect a peer in a different component scope.
+        if(widgetType()==Type::RadioButton)invalidateLayout();
+        else invalidateAttributeChange();
+      }
   };
 
   /// Independent binary choice.

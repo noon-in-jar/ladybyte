@@ -120,6 +120,26 @@ try {
   rejected=false;
   try { make(111,53,102,4); } catch { rejected=true; }
   expect(rejected,"late legend");
+  make(201,51);make(202,0,201,0);make(203,3,202,0);make(204,3,201,1);
+  adapter.apply(203,"buttonRole","",1);adapter.apply(204,"buttonRole","",1);
+  adapter.apply(201,"boundary","",1);
+  adapter.apply(201,"scopeInline","Button:default {padding:17px} RadioButton:indeterminate {padding:19px}",0);
+  adapter.apply(201,"finishScope","",0);
+  const choiceForm=[...root.querySelectorAll("form")].find(f=>f.querySelector("[data-lb-default]")&&f!==form);
+  let [first,second]=choiceForm.querySelectorAll("button");
+  expect(getComputedStyle(first).paddingLeft==="17px"&&getComputedStyle(second).paddingLeft!=="17px","default authored first submit");
+  adapter.apply(204,"place","201",0);
+  expect(getComputedStyle(second).paddingLeft==="17px"&&getComputedStyle(first).paddingLeft!=="17px","default after keyed reorder");
+  adapter.apply(204,"buttonRole","",0);
+  expect(getComputedStyle(first).paddingLeft==="17px","default role change");
+  make(205,0,201,2);make(206,11,205,0);make(207,11,205,1);make(208,11,205,2);
+  adapter.apply(206,"radioGroup","one",0);adapter.apply(207,"radioGroup","one",0);adapter.apply(208,"radioGroup","two",0);
+  let [r1,r2,r3]=choiceForm.querySelectorAll("[data-lb=RadioButton]");
+  expect([r1,r2,r3].every(r=>getComputedStyle(r).paddingLeft==="19px"),"unchecked direct radio groups");
+  adapter.apply(206,"checked","",1);
+  expect(getComputedStyle(r1).paddingLeft!=="19px"&&getComputedStyle(r2).paddingLeft!=="19px"&&getComputedStyle(r3).paddingLeft==="19px","radio group isolation");
+  adapter.apply(206,"radioGroup","two",0);
+  expect(getComputedStyle(r2).paddingLeft==="19px"&&getComputedStyle(r3).paddingLeft!=="19px","regroup checked radio");
   document.getElementById("result").textContent="FORM_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

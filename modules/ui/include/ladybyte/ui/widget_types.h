@@ -200,6 +200,8 @@ namespace ladybyte::ui {
       RangeConstraintState rangeConstraint{};
       /// Inclusive CSS pointer designation/activation, not theme hover/capture.
       bool cssHovered{}, cssActive{};
+      /// Evaluated from authored form order and exclusive radio peers.
+      bool defaultControl{}, indeterminate{};
   };
 
   enum class ButtonRole { Action, Submit, Reset };

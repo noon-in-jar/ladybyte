@@ -2244,3 +2244,33 @@ TEST_CASE("Retained safe hyperlinks expose privacy-safe link and exact anchor po
   paragraph.setText("Plain");
   CHECK(root.style().radius!=11);
 }
+
+TEST_CASE("Default submit and indeterminate radio selectors follow retained form and direct groups") {
+  using namespace ui;
+  Context c;
+  c.setStyleSheet("Button:default {padding:17px} RadioButton:indeterminate {padding:19px} "
+                  "Panel:has(> RadioButton:indeterminate) {border-radius:23px}");
+  auto& root=c.createElement<Panel>();
+  auto& form=root.createElement<Form>();
+  auto& nested=form.createElement<Panel>();
+  auto& first=nested.createElement<Button>("First");
+  auto& second=form.createElement<Button>("Second");
+  first.setRole(ButtonRole::Submit);second.setRole(ButtonRole::Submit);
+  auto& outside=root.createElement<Button>("Outside");outside.setRole(ButtonRole::Submit);
+  CHECK(first.style().padding.left==17);CHECK(second.style().padding.left!=17);
+  CHECK(outside.style().padding.left!=17);
+  first.setEnabled(false);CHECK(first.style().padding.left==17);
+  form.moveChild(second,0);CHECK(second.style().padding.left==17);CHECK(first.style().padding.left!=17);
+  second.setRole(ButtonRole::Action);CHECK(first.style().padding.left==17);
+  auto& group=root.createElement<Panel>();
+  auto& a=group.createElement<RadioButton>("A"),&b=group.createElement<RadioButton>("B"),&other=group.createElement<RadioButton>("C");
+  a.setGroup("one");b.setGroup("one");other.setGroup("two");
+  CHECK(a.style().padding.left==19);CHECK(b.style().padding.left==19);CHECK(other.style().padding.left==19);
+  CHECK(group.style().radius==23);
+  a.setChecked(true);CHECK(a.style().padding.left!=19);CHECK(b.style().padding.left!=19);CHECK(other.style().padding.left==19);
+  a.setEnabled(false);CHECK(b.style().padding.left!=19);
+  a.setGroup("two");CHECK(b.style().padding.left==19);CHECK(other.style().padding.left!=19);
+  a.setChecked(false);CHECK(other.style().padding.left==19);
+  auto& progress=root.createElement<ProgressBar>();progress.setValue(0);
+  CHECK(progress.style().padding.left!=19);
+}

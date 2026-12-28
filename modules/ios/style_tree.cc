@@ -179,6 +179,16 @@ namespace ladybyte::ui::ios_detail {
     if(current==value)return false;
     current=std::move(value);return true;
   }
+  bool StyleTree::buttonRole(int handle,ButtonRole role) {
+    auto& node=nodes_.at(handle);
+    if(node.type!=Type::Button||node.buttonRole==role)return false;
+    node.buttonRole=role;return true;
+  }
+  bool StyleTree::radioGroup(int handle,const std::string& group) {
+    auto& node=nodes_.at(handle);
+    if(node.type!=Type::RadioButton||node.radioGroup==group)return false;
+    node.radioGroup=group;return true;
+  }
   bool StyleTree::formName(int handle,const std::string& value) {
     auto& current=nodes_.at(handle).formName;
     if(current==value)return false;
@@ -316,6 +326,7 @@ namespace ladybyte::ui::ios_detail {
     }
     if(attributes&&detail::autoTextDirection(node.type)&&!node.password)
       result.autoDirection=node.rich?detail::firstStrongRichDirection(node.rich->nodes()):node.textDirection;
+    if(functional){result.buttonRole=node.buttonRole;result.radioGroup=node.radioGroup;}
     if(functional)for(auto child:node.children)result.children.push_back(&nodes_.at(child));
     return result;
   }

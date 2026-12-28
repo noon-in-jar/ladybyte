@@ -1739,6 +1739,31 @@ namespace {
     CHECK(touched(id)&&touched(aid));
   }
 
+  void cssFormChoiceSelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Button:default {padding:17px;} RadioButton:indeterminate {padding:19px;} Panel:has(> RadioButton:indeterminate) {border-radius:23px;}";
+    },{},{ "app://form-choice.css" });
+    style.add(1,Type::Form);style.add(2,Type::Panel);style.add(3,Type::Button);style.add(4,Type::Button);
+    style.place(2,1);style.place(3,2);style.place(4,1);
+    style.buttonRole(3,ButtonRole::Submit);style.buttonRole(4,ButtonRole::Submit);
+    CHECK(style.resolve(3).resolvedPadding().left==17);
+    CHECK(style.resolve(4).resolvedPadding().left!=17);
+    style.attributeFlag(3,"enabled",false);CHECK(style.resolve(3).resolvedPadding().left==17);
+    style.place(4,1,0);CHECK(style.resolve(4).resolvedPadding().left==17);
+    style.buttonRole(4,ButtonRole::Action);CHECK(style.resolve(3).resolvedPadding().left==17);
+    style.add(5,Type::Panel);style.add(6,Type::RadioButton);style.add(7,Type::RadioButton);style.add(8,Type::RadioButton);
+    style.place(6,5);style.place(7,5);style.place(8,5);
+    style.radioGroup(6,"one");style.radioGroup(7,"one");style.radioGroup(8,"two");
+    CHECK(style.resolve(6).resolvedPadding().left==19);
+    CHECK(style.resolve(5).frame.corners[0]==23);
+    style.attributeFlag(6,"checked",true);
+    CHECK(style.resolve(7).resolvedPadding().left!=19);
+    CHECK(style.resolve(8).resolvedPadding().left==19);
+    style.radioGroup(6,"two");CHECK(style.resolve(7).resolvedPadding().left==19);CHECK(style.resolve(8).resolvedPadding().left!=19);
+    style.remove(6);CHECK(style.resolve(8).resolvedPadding().left==19);
+  }
+
   void cssHyperlinkSelectors() {
     using namespace ladybyte::ui;
     using ladybyte::core::RichText;using ladybyte::core::InlineTag;
@@ -2847,6 +2872,7 @@ int main() try {
   cssNativeFocusSelectors();
   cssNativePointerSelectors();
   cssHyperlinkSelectors();
+  cssFormChoiceSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();

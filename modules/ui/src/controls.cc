@@ -29,6 +29,7 @@ namespace ladybyte::ui {
   }
 
   void RadioButton::groupChanged() {
+    invalidateLayout();
     if (checked()) {
       excludePeers();
     }

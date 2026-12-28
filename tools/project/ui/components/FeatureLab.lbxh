@@ -142,6 +142,7 @@ namespace @NAMESPACE@ {
       using namespace probe;
       return <Section class="lab-card">
         <Style>
+          Button:default { border-radius: 17px; }
           A:any-link { color: #123456; }
           A:link { color: #234567; }
           A:visited { color: #ff0000; }
@@ -159,7 +160,8 @@ namespace @NAMESPACE@ {
             <Output bind:text={input}/>
           </Fieldset>
           <Meter range={u::Range{0,100,1}} value={50.0}/>
-          <Button role={u::ButtonRole::Submit}>Submit form</Button>
+          <Button id="lab-submit-default" role={u::ButtonRole::Submit}>Submit form</Button>
+          <Button id="lab-submit-secondary" role={u::ButtonRole::Submit}>Submit alternative</Button>
           <Button role={u::ButtonRole::Reset}>Reset form</Button>
         </Form>
         <TextInput id="lab-input" bind:value={input} placeholder="Username" maxLength={24}
@@ -190,14 +192,16 @@ namespace @NAMESPACE@ {
     auto toggles() {
       using namespace probe;
       return <Section class="lab-card">
+        <Style>RadioButton:indeterminate { border-radius: 19px; }</Style>
         <CheckBox bind:checked={checked} onChange={[this](const u::CheckedChanged& e){checked.set(e.checked);}}>Remember</CheckBox>
         <Switch bind:checked={power} onChange={[this](const u::CheckedChanged& e){power.set(e.checked);}}>Power</Switch>
         <Panel>
-          <RadioButton group="probe-mode" checked={mode.get()==0}
+          <RadioButton id="lab-radio-left" group="probe-mode" checked={mode.get()==0}
             onChange={[this](const u::CheckedChanged& e){if(e.checked) mode.set(0);}}>Left</RadioButton>
-          <RadioButton group="probe-mode" checked={mode.get()==1}
+          <RadioButton id="lab-radio-right" group="probe-mode" checked={mode.get()==1}
             onChange={[this](const u::CheckedChanged& e){if(e.checked) mode.set(1);}}>Right</RadioButton>
         </Panel>
+        <Button id="lab-radio-clear" onClick={[this]{mode.set(-1);}}>Clear mode</Button>
         <Label>{std::string("Remember: ")+(checked.get()?"yes":"no")+" | power: "+(power.get()?"on":"off")+" | mode: "+std::to_string(mode.get())}</Label>
         <Button enabled={!disabled.get()}>Enabled/disabled sample</Button>
         <Button onClick={[this]{disabled.set(!disabled.get());}}>Toggle disabled</Button>
