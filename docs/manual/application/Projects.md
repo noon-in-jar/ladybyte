@@ -310,6 +310,10 @@ The CLI uses `LBX_HOST_COMPILER` and `LADYBYTE_HOST_LBPACK` if explicitly
 provided; otherwise it finds the host SDK tools or searches PATH.
 Set `LADYBYTE_LBX_SOURCE_DIR` when using a source-tree lbxc without installed
 LBX CMake helpers. On a source checkout set `LADYBYTE_SOURCE_DIR` to its root.
+For Android the CLI passes the native compiler and its exact
+`LADYBYTE_LBX_FUNCTIONS` path to the SDK project helper, which loads the
+host helper directly. No target LBX package or Android LBX library is
+needed, including for projects generated with earlier CMake templates.
 
 ```sh
 ladybyte create AndroidProbe

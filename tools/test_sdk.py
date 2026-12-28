@@ -72,6 +72,8 @@ def assert_mobile_sources(prefix):
     assert len(configs) == 1, configs
     sdk = configs[0].parent
     source = Path(__file__).resolve().parents[1]
+    android_project = sdk / "android-source/cmake/LadybyteProject.cmake"
+    assert android_project.read_bytes() == (source / "cmake/LadybyteProject.cmake").read_bytes()
     for name in ("android.py", "android_deps.py", "android_host_tools.py"):
         assert (sdk / "tools" / name).read_bytes() == (source / "tools" / name).read_bytes()
     for relative in ("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar",
