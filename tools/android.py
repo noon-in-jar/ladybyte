@@ -14,6 +14,8 @@ ELF = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86_64": (2, 62)}
 LIBRARIES = ("libmain.so", "libSDL3.so", "libc++_shared.so")
 SDL_TAG = "release-3.2.0"
 MIN_API = 28
+MIN_COMPILE_API = 35
+MIN_NDK_MAJOR = 30
 
 
 def selected_abis(values):
@@ -79,26 +81,98 @@ def checked_tool(name, override, sdk):
     return Path(path).resolve()
 
 
+def package_revision(path):
+    """Read the actual installed revision, not the directory's spelling."""
+    props = path / "source.properties"
+    if props.is_file():
+        try:
+            revision = re.search(r"^Pkg.Revision\s*=\s*(\d+(?:\.\d+)*)(?:\s*(?:-?rc|beta)\s*\d+)?\s*$",
+                                 props.read_text(encoding="utf-8"), re.M | re.I)
+        except (OSError, UnicodeError):
+            return None
+        if revision:
+            return tuple(map(int, revision.group(1).split(".")))
+    return None
+
+
+def compile_api(sdk):
+    # Ignore preview codenames and folders that are only partly installed.
+    candidates = [int(p.name.removeprefix("android-")) for p in (sdk / "platforms").glob("android-*")
+                  if re.fullmatch(r"android-\d+", p.name) and (p / "android.jar").is_file()]
+    api = max(candidates, default=0)
+    if api < MIN_COMPILE_API:
+        raise ValueError(f"Set ANDROID_HOME to an Android SDK with API {MIN_COMPILE_API} or newer")
+    return api
+
+
 def toolchain():
     sdk = os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT")
-    if not sdk or not (Path(sdk) / "platforms/android-35/android.jar").is_file():
-        raise ValueError("Set ANDROID_HOME to an Android SDK with API 35")
+    if not sdk:
+        raise ValueError(f"Set ANDROID_HOME to an Android SDK with API {MIN_COMPILE_API} or newer")
     sdk = Path(sdk).resolve()
-    ndk = os.getenv("ANDROID_NDK_HOME")
-    if ndk:
-        ndk = Path(ndk).resolve()
+    api = compile_api(sdk)
+    explicit = os.getenv("ANDROID_NDK_HOME")
+    def revision(path):
+        if not (path / "build/cmake/android.toolchain.cmake").is_file():
+            return None
+        version = package_revision(path)
+        return version if version and version[0] >= MIN_NDK_MAJOR else None
+    if explicit:
+        ndk = Path(explicit).resolve()
+        if not revision(ndk):
+            raise ValueError(f"ANDROID_NDK_HOME must point to an installed NDK r{MIN_NDK_MAJOR} or newer")
     else:
-        candidates = [p for p in (sdk / "ndk").glob("*")
-                      if (p / "build/cmake/android.toolchain.cmake").is_file()
-                      and re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", p.name)]
-        ndk = max(candidates, key=lambda p: tuple(map(int, p.name.split("."))), default=None)
-    if not ndk or not (ndk / "build/cmake/android.toolchain.cmake").is_file():
-        raise ValueError("Install an Android NDK or set ANDROID_NDK_HOME")
-    props = ndk / "source.properties"
-    revision = re.search(r"^Pkg.Revision\s*=\s*(\d+)", props.read_text(), re.M) if props.is_file() else None
-    if not revision or int(revision.group(1)) < 30:
-        raise ValueError("Ladybyte Android requires NDK r30 or newer for its C++23 standard library")
-    return sdk, ndk
+        candidates = [(v, p) for p in (sdk / "ndk").glob("*") if (v := revision(p))]
+        ndk = max(candidates, key=lambda pair: pair[0], default=(None, None))[1]
+        if ndk is None:
+            raise ValueError(f"Install Android NDK r{MIN_NDK_MAJOR} or newer or set ANDROID_NDK_HOME")
+    return sdk, ndk.resolve(), api
+
+
+def gradle_plugin(api, gradle_version):
+    """Known compatible AGP/Gradle pairs from Android's official table.
+    https://developer.android.com/build/releases/about-agp
+    Keep the installed SDK independent of the app's target API behavior.
+    """
+    if api >= 37 or gradle_version >= (9, 3, 1):
+        plugin, minimum, tools = "9.1.1", (9, 3, 1), (36, 0, 0)
+    elif gradle_version >= (9, 1, 0):
+        plugin, minimum, tools = "9.0.1", (9, 1, 0), (36, 0, 0)
+    elif api >= 36:
+        plugin, minimum, tools = "8.9.1", (8, 11, 1), (35, 0, 0)
+    else:
+        plugin, minimum, tools = "8.7.3", (8, 9, 0), (35, 0, 0)
+    if gradle_version < minimum or ((9, 0, 0) <= gradle_version < (9, 1, 0)):
+        needed = (9, 3, 1) if api >= 37 else max(minimum, (9, 1, 0)) if gradle_version >= (9, 0, 0) else minimum
+        raise ValueError("Install Gradle " + ".".join(map(str, needed)) +
+                         f" or newer for Android SDK API {api}")
+    return plugin, tools
+
+
+def installed_build_tools(sdk, minimum):
+    candidates = []
+    executable = "zipalign.exe" if os.name == "nt" else "zipalign"
+    for path in (sdk / "build-tools").glob("*"):
+        if not re.fullmatch(r"\d+\.\d+\.\d+", path.name):
+            continue
+        version = tuple(map(int, path.name.split(".")))
+        if version >= minimum and package_revision(path) == version and (path / executable).is_file():
+            candidates.append((version, path))
+    selected = max(candidates, key=lambda pair: pair[0], default=None)
+    if not selected:
+        raise ValueError("Install Android SDK build-tools " + ".".join(map(str, minimum)) + " or newer")
+    return selected[1]
+
+
+def packaging_tools(gradle, sdk, api):
+    output = subprocess.run([gradle, "--version"], check=True, capture_output=True, text=True).stdout
+    match = re.search(r"^Gradle (\d+(?:\.\d+){1,2})(?:[^\n]*)$", output, re.M)
+    if not match:
+        raise ValueError("Could not determine installed Gradle version")
+    version = tuple(map(int, match.group(1).split(".")))
+    version += (0,) * (3 - len(version))
+    agp, minimum = gradle_plugin(api, version)
+    return agp, installed_build_tools(sdk, minimum)
 
 
 def sdl_source(build):
@@ -131,12 +205,14 @@ def lbx_functions(compiler):
     return helper.resolve()
 
 
-def stage_android_project(template, stage, identifier, target, version):
+def stage_android_project(template, stage, identifier, target, version, compile_sdk, agp, build_tools):
     for name in ("settings.gradle.kts", "build.gradle.kts", "src/main/AndroidManifest.xml"):
         path = stage / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text((template / name).read_text().replace("@ID@", identifier)
-                        .replace("@NAME@", target).replace("@VERSION@", version), encoding="utf-8")
+                        .replace("@NAME@", target).replace("@VERSION@", version)
+                        .replace("@COMPILE_SDK@", str(compile_sdk)).replace("@AGP@", agp)
+                        .replace("@BUILD_TOOLS@", build_tools), encoding="utf-8")
     shutil.copytree(template / "src/main/java", stage / "src/main/java")
 
 
@@ -167,17 +243,17 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         safe_path(project.root, build / (project.target + ".apk")).unlink(missing_ok=True)
         return
 
-    android_sdk, ndk = toolchain()
+    android_sdk, ndk, compile_sdk = toolchain()
     gradle = shutil.which("gradle")
     if command != "configure":
         if not gradle:
-            raise ValueError("Install Gradle 8.9 to package the Android application")
+            raise ValueError("Install Gradle 8.9 or newer to package the Android application")
         java_home = os.getenv("JAVA_HOME")
         javac = Path(java_home) / "bin" / ("javac.exe" if os.name == "nt" else "javac") if java_home else None
         if not shutil.which("javac") and not (javac and javac.is_file()):
             raise ValueError("Install JDK 17+ and set JAVA_HOME or put javac on PATH")
-        if not (android_sdk / "build-tools/35.0.0" / "source.properties").is_file():
-            raise ValueError("Install Android SDK build-tools 35.0.0")
+        agp, build_tools = packaging_tools(gradle, android_sdk, compile_sdk)
+        print(f"Android compile SDK {compile_sdk}, build-tools {build_tools.name}, AGP {agp}; NDK {ndk.name}", flush=True)
     compiler = checked_tool("lbxc", "LBX_HOST_COMPILER", sdk)
     packer = checked_tool("lbpack", "LADYBYTE_HOST_LBPACK", sdk)
     helper = lbx_functions(compiler)
@@ -203,7 +279,14 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         raise ValueError("Install host pkg-config or pkgconf")
     for abi in abis:
         native = native_dir(abi)
-        subprocess.run(["cmake", "-S", project.root, "-B", native, "-G", "Ninja",
+        toolchain_file = ndk / "build/cmake/android.toolchain.cmake"
+        cache = native / "CMakeCache.txt"
+        fresh = []
+        if cache.is_file():
+            cached = re.search(r"^CMAKE_TOOLCHAIN_FILE:[^=]+=(.*)$", cache.read_text(), re.M)
+            if cached and Path(cached.group(1)).resolve() != toolchain_file.resolve():
+                fresh = ["--fresh"]
+        subprocess.run(["cmake", *fresh, "-S", project.root, "-B", native, "-G", "Ninja",
                         f"-DCMAKE_TOOLCHAIN_FILE={ndk / 'build/cmake/android.toolchain.cmake'}",
                         f"-DANDROID_ABI={abi}", f"-DANDROID_PLATFORM=android-{MIN_API}",
                         "-DANDROID_STL=c++_shared", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
@@ -263,7 +346,8 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         external_notices = deps / abis[0] / "share/licenses"
         if external_notices.is_dir():
             shutil.copytree(external_notices, notices / "external")
-        stage_android_project(template, stage, identifier, project.target, version)
+        stage_android_project(template, stage, identifier, project.target, version,
+                              compile_sdk, agp, build_tools.name)
         env = dict(os.environ, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
         subprocess.run([gradle, "--project-dir", stage, f"-PsdlSource={sdl}",
                         f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config], env=env, check=True)
@@ -271,9 +355,9 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         if len(paths) != 1:
             raise ValueError("Expected one APK from Gradle")
         verify_apk(paths[0], abis)
-        zipalign = android_sdk / "build-tools/35.0.0" / ("zipalign.exe" if os.name == "nt" else "zipalign")
+        zipalign = build_tools / ("zipalign.exe" if os.name == "nt" else "zipalign")
         if not zipalign.is_file():
-            raise ValueError("Install Android SDK build-tools 35.0.0")
+            raise ValueError(f"Missing zipalign in selected Android SDK build-tools {build_tools.name}")
         subprocess.run([zipalign, "-c", "-P", "16", "4", paths[0]], check=True)
         output = safe_path(project.root, build / (project.target + ".apk"))
         shutil.copyfile(paths[0], output)

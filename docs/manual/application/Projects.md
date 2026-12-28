@@ -293,8 +293,10 @@ installed alongside the desktop archives, not the desktop archives themselves.
 
 Install:
 
-- Android SDK API 35, build-tools 35.0.0, and platform-tools for device deployment.
-- NDK r30 (or newer), CMake 4.0+, Ninja, Python 3.11+, JDK 17+ and Gradle 8.9.
+- Android SDK API 35 or newer, build-tools 35.0.0 or newer (36.0.0+
+  for AGP 9), and platform-tools for device deployment.
+- NDK r30 or newer, CMake 4.0+, Ninja, Python 3.11+, JDK 17+, and Gradle
+  compatible with the installed Android SDK (see below).
 - Meson, pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
   build-time generators. Initialize the host compiler environment first.
 
@@ -319,7 +321,24 @@ All three ABIs are built by default: `armeabi-v7a`, `arm64-v8a`, and
 separate under `build/android/<config>/<abi>`. Gradle packages the staged
 native targets and the Java sources of the same SDL 3.2.0 checkout. The
 default minimum is Android API 28 (Android 9), because the text stack uses
-Android's built-in iconv. The compile and target SDK remain API 35.
+Android's built-in iconv. The CLI discovers the newest installed complete
+integer Android SDK platform at API 35 or higher, and the newest installed
+NDK at r30 or higher (unless `ANDROID_NDK_HOME` explicitly selects one).
+An SDK containing only API 36 or 37 does not need API 35 installed.
+It selects the latest compatible installed build-tools, including zipalign,
+and uses that same selection for APK verification. Partially installed
+platforms, preview codenames and incomplete NDK/build-tools directories are
+not selected. Gradle stages the detected NDK revision, not a pinned NDK
+version. Native CMake reconfigures its compiler when the selected NDK changes.
+
+The compile SDK follows the selected platform; the app's target SDK remains
+35 to avoid implicitly changing Android runtime behavior and permissions.
+Depending on the installed Gradle and API, the CLI selects an appropriate
+Android Gradle Plugin version. API 35 works with Gradle 8.9+, API 36 requires
+at least Gradle 8.11.1, and API 37 requires Gradle 9.3.1+ and build-tools
+36.0.0+. These are minimums, not exact installation requirements. Newer SDKs
+are discovered without a hard maximum, but Android may require a newer
+plugin as platforms evolve. See the [official compatibility matrix](https://developer.android.com/build/releases/about-agp).
 
 The initial build compiles the target Pango/Cairo, GLib, HarfBuzz, Fontconfig,
 FreeType and their transitive libraries from pinned, checksummed Meson wraps

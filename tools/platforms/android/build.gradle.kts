@@ -1,7 +1,7 @@
 import java.util.Properties
 
 plugins {
-    id("com.android.application") version "8.7.3"
+    id("com.android.application") version "@AGP@"
 }
 
 val selectedNdk = file(providers.gradleProperty("ndkPath").get())
@@ -11,8 +11,8 @@ val ndkProperties = Properties().apply {
 
 android {
     namespace = "@ID@"
-    compileSdk = 35
-    buildToolsVersion = "35.0.0"
+    compileSdk = @COMPILE_SDK@
+    buildToolsVersion = "@BUILD_TOOLS@"
     ndkPath = selectedNdk.absolutePath
     ndkVersion = ndkProperties.getProperty("Pkg.Revision")
     defaultConfig {

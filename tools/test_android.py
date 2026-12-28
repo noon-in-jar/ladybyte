@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 import android
@@ -77,7 +78,8 @@ class Android(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             stage = Path(work)
             template = CLI.parent / "platforms/android"
-            android.stage_android_project(template, stage, "org.example.probe", "Probe", "1.0.0")
+            android.stage_android_project(template, stage, "org.example.probe", "Probe", "1.0.0",
+                                          37, "9.1.1", "37.0.0")
             activity = ET.parse(stage / "src/main/AndroidManifest.xml").find("./application/activity")
             self.assertEqual(activity.attrib["{http://schemas.android.com/apk/res/android}name"],
                              "org.ladybyte.LadybyteActivity")
@@ -85,7 +87,95 @@ class Android(unittest.TestCase):
             self.assertTrue(java.is_file())
             self.assertEqual(java.read_bytes(),
                              (template / "src/main/java/org/ladybyte/LadybyteActivity.java").read_bytes())
-            self.assertIn("minSdk = 28", (stage / "build.gradle.kts").read_text())
+            gradle = (stage / "build.gradle.kts").read_text()
+            self.assertIn("minSdk = 28", gradle)
+            self.assertIn("targetSdk = 35", gradle)
+            self.assertIn("compileSdk = 37", gradle)
+            self.assertIn('buildToolsVersion = "37.0.0"', gradle)
+            self.assertIn('version "9.1.1"', gradle)
+            self.assertNotIn("@COMPILE_SDK@", gradle)
+            self.assertIn('ndkVersion = ndkProperties.getProperty("Pkg.Revision")', gradle)
+
+    def test_select_latest_complete_sdk_and_ndk(self):
+        with tempfile.TemporaryDirectory() as work:
+            sdk = Path(work)
+            def platform(name, complete=True):
+                path = sdk / "platforms" / name
+                path.mkdir(parents=True)
+                if complete:
+                    (path / "android.jar").touch()
+            def ndk(name, revision, complete=True):
+                path = sdk / "ndk" / name
+                path.mkdir(parents=True)
+                if complete:
+                    toolchain = path / "build/cmake/android.toolchain.cmake"
+                    toolchain.parent.mkdir(parents=True)
+                    toolchain.touch()
+                (path / "source.properties").write_text(f"Pkg.Revision = {revision}\n")
+                return path
+            # API 35 is intentionally absent.
+            platform("android-36")
+            platform("android-37")
+            platform("android-38", False)
+            platform("android-Preview")
+            old = ndk("29.9.9", "29.9.9")
+            lower = ndk("30.0.100", "30.0.100")
+            newest = ndk("31.0.10", "31.0.10")
+            ndk("99.0.0", "29.0.0") # trust metadata, not folder name
+            ndk("32.0.0", "32.0.0", False)
+            with patch.dict(os.environ, {"ANDROID_HOME": str(sdk)}, clear=True):
+                self.assertEqual(android.toolchain(), (sdk.resolve(), newest.resolve(), 37))
+                with patch.dict(os.environ, {"ANDROID_NDK_HOME": str(lower)}):
+                    self.assertEqual(android.toolchain()[1], lower.resolve())
+                with patch.dict(os.environ, {"ANDROID_NDK_HOME": str(old)}):
+                    with self.assertRaisesRegex(ValueError, "r30 or newer"):
+                        android.toolchain()
+            with patch.dict(os.environ, {"ANDROID_SDK_ROOT": str(sdk)}, clear=True):
+                self.assertEqual(android.toolchain()[2], 37)
+
+    def test_minimum_sdk_and_ndk(self):
+        with tempfile.TemporaryDirectory() as work:
+            sdk = Path(work)
+            p = sdk / "platforms/android-34"
+            p.mkdir(parents=True)
+            (p / "android.jar").touch()
+            with patch.dict(os.environ, {"ANDROID_HOME": str(sdk)}, clear=True):
+                with self.assertRaisesRegex(ValueError, "API 35 or newer"):
+                    android.toolchain()
+                (p.parent / "android-35").mkdir()
+                (p.parent / "android-35/android.jar").touch()
+                with self.assertRaisesRegex(ValueError, "NDK r30 or newer"):
+                    android.toolchain()
+
+    def test_build_tools_and_gradle_selection(self):
+        with tempfile.TemporaryDirectory() as work:
+            sdk = Path(work)
+            def tools(version, complete=True):
+                p = sdk / "build-tools" / version
+                p.mkdir(parents=True)
+                (p / "source.properties").write_text("Pkg.Revision = " + version + "\n")
+                if complete:
+                    (p / ("zipalign.exe" if os.name == "nt" else "zipalign")).touch()
+                return p
+            tools("34.0.0")
+            selected = tools("36.0.0")
+            tools("37.0.0", False)
+            self.assertEqual(android.installed_build_tools(sdk, (35, 0, 0)), selected)
+            self.assertEqual(android.installed_build_tools(sdk, (36, 0, 0)), selected)
+            with self.assertRaisesRegex(ValueError, "37.0.0 or newer"):
+                android.installed_build_tools(sdk, (37, 0, 0))
+            self.assertEqual(android.gradle_plugin(35, (8, 9, 0)), ("8.7.3", (35, 0, 0)))
+            self.assertEqual(android.gradle_plugin(36, (8, 11, 1)), ("8.9.1", (35, 0, 0)))
+            self.assertEqual(android.gradle_plugin(37, (9, 3, 1)), ("9.1.1", (36, 0, 0)))
+            self.assertEqual(android.gradle_plugin(36, (9, 1, 0)), ("9.0.1", (36, 0, 0)))
+            self.assertEqual(android.gradle_plugin(35, (9, 6, 0))[0], "9.1.1")
+            with self.assertRaisesRegex(ValueError, "Gradle 8.11.1"):
+                android.gradle_plugin(36, (8, 9, 0))
+            with self.assertRaisesRegex(ValueError, "Gradle 9.3.1"):
+                android.gradle_plugin(37, (8, 11, 1))
+            output = subprocess.CompletedProcess([], 0, stdout="Gradle 9.3.1\n", stderr="")
+            with patch("android.subprocess.run", return_value=output):
+                self.assertEqual(android.packaging_tools("gradle", sdk, 37), ("9.1.1", selected))
 
     def test_cli_rejects_wrong_platform_and_missing_sdk(self):
         with tempfile.TemporaryDirectory() as work:
