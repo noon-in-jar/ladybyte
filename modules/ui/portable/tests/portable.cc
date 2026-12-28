@@ -1768,6 +1768,21 @@ namespace {
     CHECK(style.resolve(2).frame.corners[0]!=11);
     CHECK(!style.pointerState(99,0));
     CHECK(style.pointerState(0,0));
+    // A native presentation top layer stops inclusive designation; closing
+    // or deleting it must not leak pointer state into the underlying tree.
+    style.add(5,Type::Popup);style.add(6,Type::Panel);style.add(7,Type::Label);
+    style.place(5,1);style.place(6,5);style.place(7,6);
+    style.attributeFlag(5,"visible",true);
+    CHECK(style.pointerState(7,7));
+    CHECK(style.resolve(7).frame.corners[0]==11);
+    CHECK(style.resolve(6).frame.corners[0]==23);
+    CHECK(style.resolve(1).frame.corners[0]!=23);
+    style.attributeFlag(5,"visible",false);
+    CHECK(style.resolve(7).frame.corners[0]!=11);
+    style.remove(5);
+    CHECK(style.resolve(7).frame.corners[0]!=11);
+    style.reset();style.add(9,Type::Label);
+    CHECK(style.resolve(9).frame.corners[0]!=11);
   }
 
   void cssNativeFocusSelectors() {

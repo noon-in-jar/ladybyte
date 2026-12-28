@@ -76,6 +76,16 @@
 }
 @end
 
+// Observes pointer hover only; native controls retain all their normal
+// touch/scroll/accessibility recognizers and target actions.
+@interface LBPointerHover : NSObject
+@property(nonatomic,copy) void (^changed)(UIHoverGestureRecognizer*);
+- (void)hover:(UIHoverGestureRecognizer*)gesture;
+@end
+@implementation LBPointerHover
+- (void)hover:(UIHoverGestureRecognizer*)gesture { if(self.changed)self.changed(gesture); }
+@end
+
 namespace ladybyte::ui::portable_detail {
   namespace {
     struct View {
@@ -136,6 +146,12 @@ namespace ladybyte::ui::portable_detail {
     NSArray* focusNotifications=nil;
     __weak UIResponder* rememberedResponder=nil;
     bool rescanResponder=true;
+    LBPointerHover* hoverTarget=nil;
+    UIHoverGestureRecognizer* hoverGesture=nil;
+    __weak UITouch* primaryTouch=nil;
+    int primaryPointerOwner{},pointerHoverOwner{};
+    CGPoint hoverPoint{};
+    bool hoverPresent=false,pointerDirty=true,pointerStyleLayout=false,pointerStyleOverlay=false;
     void queueOverlayLayout();
 
     void mainThread() {
@@ -216,6 +232,8 @@ namespace ladybyte::ui::portable_detail {
 
     void reset() {
       rememberedResponder=nil;rescanResponder=true;
+      primaryTouch=nil;primaryPointerOwner=pointerHoverOwner=0;
+      hoverPresent=false;pointerDirty=true;pointerStyleLayout=false;pointerStyleOverlay=false;
       for (auto& [id, v] : views) {
         [v->editor disconnect];
         [v->numeric disconnect];
@@ -628,6 +646,93 @@ namespace ladybyte::ui::portable_detail {
       return 0;
     }
 
+    bool pointerPresented(const View& v) {
+      if(!visible(v)||!insideModal(v)||!v.container.window)return false;
+      for(auto* p=&v;p;p=p->parent? &record(p->parent):nullptr)
+        if(isOverlayType(p->type)&&(!p->overlayShown||!p->overlay.interactive))return false;
+      return true;
+    }
+
+    // Walk painted UIKit view boxes in front-to-back order, including disabled
+    // and noninteractive native controls. Do not enable them or synthesize
+    // input. The UIWindow's hit test guards system-owned presentations.
+    UIView* pointerBox(UIView* v,CGPoint windowPoint) {
+      if(!v||v.hidden||v.alpha<=0.01||!CGRectContainsPoint(v.bounds,[v convertPoint:windowPoint fromView:nil]))return nil;
+      auto found=views.find(static_cast<int>(v.tag));
+      if(found!=views.end()&&found->second->container==v&&isOverlayType(found->second->type)&&
+         !found->second->overlay.interactive)return nil;
+      for(UIView* child in v.subviews.reverseObjectEnumerator)
+        if(auto* hit=pointerBox(child,windowPoint))return hit;
+      return v;
+    }
+
+    int pointerOwnerAt(CGPoint windowPoint,UIEvent* event=nil) {
+      UIView* root=host;
+      UIWindow* window=root.window;
+      if(!window)return 0;
+      UIView* hit=[window hitTest:windowPoint withEvent:event];
+      if(!hit||(hit!=root&&![hit isDescendantOfView:root]))return 0;
+      for(auto* candidate=pointerBox(root,windowPoint);candidate;candidate=candidate.superview) {
+        const auto found=views.find(static_cast<int>(candidate.tag));
+        if(found!=views.end()&&found->second->container==candidate)
+          return pointerPresented(*found->second)?found->first:0;
+        if(candidate==root)break;
+      }
+      return 0;
+    }
+
+    void observeNativePointer(UIEvent* event) {
+      UIView* root=host;
+      if(!root.window||!styles||!styles->requiresPointerRefresh()||event.type!=UIEventTypeTouches)return;
+      // Track one primary contact from the actual application event stream.
+      // This runs before dispatch and only records state; UI changes run at
+      // the native event-loop boundary after UIKit has handled the event.
+      UITouch* tracked=primaryTouch;
+      for(UITouch* touch in event.allTouches) {
+        if(touch==tracked&&(touch.phase==UITouchPhaseEnded||touch.phase==UITouchPhaseCancelled)) {
+          primaryTouch=nil;primaryPointerOwner=0;tracked=nil;
+        }
+      }
+      if(tracked)return;
+      for(UITouch* touch in event.allTouches) {
+        if(touch.window!=root.window||touch.phase!=UITouchPhaseBegan)continue;
+        if((touch.type==UITouchTypeIndirectPointer||event.buttonMask!=0)&&
+          !(event.buttonMask&UIEventButtonMaskPrimary))continue;
+        if(touch.type!=UITouchTypeIndirectPointer) {hoverPresent=false;pointerDirty=true;}
+        const int owner=pointerOwnerAt([touch locationInView:root.window],event);
+        if(owner) {primaryTouch=touch;primaryPointerOwner=owner;break;}
+      }
+    }
+
+    void updateNativePointer() {
+      UIView* root=host;
+      if(!root||!styles||!styles->requiresPointerRefresh())return;
+      if(!root.window.isKeyWindow) {
+        primaryTouch=nil;primaryPointerOwner=0;hoverPresent=false;pointerDirty=true;
+      }
+      UITouch* tracked=primaryTouch;
+      if(!tracked||tracked.phase==UITouchPhaseEnded||tracked.phase==UITouchPhaseCancelled) {
+        primaryTouch=nil;primaryPointerOwner=0;
+      }
+      if(primaryPointerOwner) {
+        const auto found=views.find(primaryPointerOwner);
+        if(found==views.end()||!pointerPresented(*found->second)) {primaryTouch=nil;primaryPointerOwner=0;}
+      }
+      if(pointerDirty) {
+        pointerDirty=false;
+        pointerHoverOwner=hoverPresent?pointerOwnerAt(hoverPoint):0;
+      }
+      auto found=views.find(pointerHoverOwner);
+      if(!hoverPresent||found==views.end()||!pointerPresented(*found->second))pointerHoverOwner=0;
+      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner)) {
+        pointerStyleLayout=true;
+        try {refreshStyles();[root layoutIfNeeded];}
+        catch(...) {pointerStyleLayout=false;throw;}
+        pointerStyleLayout=false;
+        pointerStyleOverlay|=overlayQueued;
+      }
+    }
+
     void updateNativeFocus() {
       UIView* root=host;
       if(!root||!styles||!styles->requiresFocusRefresh()){rescanResponder=true;return;}
@@ -659,6 +764,9 @@ namespace ladybyte::ui::portable_detail {
       if(focusObserver){CFRunLoopObserverInvalidate(focusObserver);CFRelease(focusObserver);focusObserver=nullptr;}
       for(id token in focusNotifications)[NSNotificationCenter.defaultCenter removeObserver:token];
       focusNotifications=nil;rememberedResponder=nil;rescanResponder=true;
+      if(hoverGesture)[host removeGestureRecognizer:hoverGesture];
+      hoverGesture=nil;hoverTarget=nil;primaryTouch=nil;primaryPointerOwner=pointerHoverOwner=0;
+      hoverPresent=false;pointerDirty=true;pointerStyleLayout=false;pointerStyleOverlay=false;
     }
 
     void startFocusObservation() {
@@ -672,10 +780,20 @@ namespace ladybyte::ui::portable_detail {
           usingBlock:^(NSNotification*){rescanResponder=true;}]];
       }
       focusNotifications=tokens;
+      hoverTarget=[[LBPointerHover alloc] init];
+      hoverTarget.changed=^(UIHoverGestureRecognizer* recognizer) {
+        UIView* root=host;
+        if(!root.window||!styles||!styles->requiresPointerRefresh())return;
+        hoverPresent=recognizer.state==UIGestureRecognizerStateBegan||recognizer.state==UIGestureRecognizerStateChanged;
+        hoverPoint=[recognizer locationInView:root.window];pointerDirty=true;
+      };
+      hoverGesture=[[UIHoverGestureRecognizer alloc] initWithTarget:hoverTarget action:@selector(hover:)];
+      hoverGesture.cancelsTouchesInView=NO;hoverGesture.delaysTouchesBegan=NO;hoverGesture.delaysTouchesEnded=NO;
+      [host addGestureRecognizer:hoverGesture];
       focusObserver=CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault,kCFRunLoopBeforeWaiting,true,0,
         ^(CFRunLoopObserverRef,CFRunLoopActivity){
-          try {updateNativeFocus();}
-          catch(const std::exception& e){NSLog(@"Ladybyte focus: %s",e.what());}
+          try {updateNativeFocus();updateNativePointer();}
+          catch(const std::exception& e){NSLog(@"Ladybyte input style: %s",e.what());}
         });
       if(focusObserver)CFRunLoopAddObserver(CFRunLoopGetMain(),focusObserver,kCFRunLoopCommonModes);
     }
@@ -736,6 +854,7 @@ namespace ladybyte::ui::portable_detail {
         }
         // Native control actions and accessibility follow the active modal.
         updateEnabled();
+        if(!std::exchange(pointerStyleOverlay,false))pointerDirty=true;
       });
     }
 
@@ -1423,6 +1542,20 @@ namespace ladybyte::ui::portable_detail {
 }
 
 namespace ladybyte::ui::ios_detail {
+  void observePointerEvent(UIEvent* event) noexcept {
+    try {portable_detail::observeNativePointer(event);}
+    catch(const std::exception& e){NSLog(@"Ladybyte pointer: %s",e.what());}
+    catch(...){NSLog(@"Ladybyte pointer observation failed");}
+  }
+  void pointerLayoutChanged() noexcept {
+    if(!portable_detail::pointerStyleLayout)portable_detail::pointerDirty=true;
+  }
+  void cancelPointer() noexcept {
+    portable_detail::primaryTouch=nil;
+    portable_detail::primaryPointerOwner=0;
+    portable_detail::hoverPresent=false;
+    portable_detail::pointerDirty=true;
+  }
   void bindHost(UIView* view, NSDictionary* paths, NSArray<NSString*>* globals) {
     portable_detail::mainThread();
     if (portable_detail::host && portable_detail::host != view)

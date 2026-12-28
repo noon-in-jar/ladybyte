@@ -38,6 +38,7 @@
                                           backing:NSBackingStoreBuffered
                                             defer:NO];
   _window.releasedWhenClosed = NO;
+  _window.acceptsMouseMovedEvents = YES;
   _window.delegate = self;
   _window.title = name;
   _window.contentMinSize = NSMakeSize(360, 280);

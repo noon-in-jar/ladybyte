@@ -133,6 +133,17 @@ using namespace ladybyte::ui;
 }
 @end
 
+// A tracking area supplies window-edge enter/exit notifications without
+// intercepting NSControl mouse handling or changing the responder chain.
+@interface LBMacPointerTracking : NSObject
+@property(nonatomic,copy) void (^changed)(void);
+@end
+@implementation LBMacPointerTracking
+- (void)mouseEntered:(NSEvent*)event {(void)event;if(self.changed)self.changed();}
+- (void)mouseExited:(NSEvent*)event {(void)event;if(self.changed)self.changed();}
+- (void)mouseMoved:(NSEvent*)event {(void)event;if(self.changed)self.changed();}
+@end
+
 namespace ladybyte::ui::portable_detail {
   namespace {
     using ios_detail::BasicCssStyle;
@@ -193,6 +204,12 @@ namespace ladybyte::ui::portable_detail {
     id focusInputMonitor=nil;
     CFRunLoopObserverRef focusObserver=nullptr;
     bool keyboardFocusOrigin=true;
+    LBMacPointerTracking* pointerTrackingTarget=nil;
+    NSTrackingArea* pointerTrackingArea=nil;
+    int primaryPointerOwner{},pointerHoverOwner{};
+    bool pointerDirty=true,pointerStyleLayout=false;
+    NSPoint lastPointerPosition{};
+    bool lastPointerPresent=false;
     int sceneRoot = 0;
     NSScrollView* rootScroll;
     LBMacFlippedView* document;
@@ -383,6 +400,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void reset() {
+      primaryPointerOwner=pointerHoverOwner=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
       if(overlayMonitor){[NSEvent removeMonitor:overlayMonitor];overlayMonitor=nil;}
       // Retire handles and callbacks together; parent records remain valid
       // through all detach operations during exceptional teardown.
@@ -888,6 +906,9 @@ namespace ladybyte::ui::portable_detail {
         [rootScroll reflectScrolledClipView:rootScroll.contentView];
       }
       presentOverlays(area);
+      // A geometry-changing hover rule must not repeatedly hit-test its own
+      // resulting layout. A subsequent real input or external layout can.
+      if(!std::exchange(pointerStyleLayout,false))pointerDirty=true;
       [host.window recalculateKeyViewLoop];
     }
 
@@ -955,6 +976,74 @@ namespace ladybyte::ui::portable_detail {
       return 0;
     }
 
+    bool pointerPresented(const View& v) {
+      if(!logicalVisible(v)||!v.container.window)return false;
+      const auto* modal=topModal();
+      bool inside=!modal;
+      for(auto* p=&v;p;p=p->parent?&record(p->parent):nullptr) {
+        inside|=p==modal;
+        if(isOverlayType(p->type)&&(!p->overlayShown||!p->overlay.interactive))return false;
+      }
+      return inside;
+    }
+
+    // Geometric designation is separate from AppKit's responder hit test.
+    // It includes native disabled/noninteractive boxes without making them
+    // receive events. visibleRect incorporates NSClipView scroll clipping.
+    NSView* pointerBox(NSView* v,NSPoint windowPoint) {
+      if(!v||v.hidden||!NSPointInRect([v convertPoint:windowPoint fromView:nil],v.visibleRect))return nil;
+      if([v isKindOfClass:LBMacFlippedView.class]) {
+        auto found=views.find(((LBMacFlippedView*)v).ladybyteHandle);
+        if(found!=views.end()&&found->second->container==v&&isOverlayType(found->second->type)&&
+           !found->second->overlay.interactive)return nil;
+      }
+      for(NSView* child in v.subviews.reverseObjectEnumerator)
+        if(auto* hit=pointerBox(child,windowPoint))return hit;
+      return v;
+    }
+
+    int pointerOwnerAt(NSPoint point) {
+      for(auto* candidate=pointerBox(host,point);candidate;candidate=candidate.superview) {
+        if([candidate isKindOfClass:LBMacFlippedView.class]) {
+          const int handle=((LBMacFlippedView*)candidate).ladybyteHandle;
+          const auto found=views.find(handle);
+          if(found!=views.end()&&found->second->container==candidate)
+            return pointerPresented(*found->second)?handle:0;
+        }
+        if(candidate==host)break;
+      }
+      return 0;
+    }
+
+    void updateNativePointer() {
+      NSView* root=host;
+      if(!root||!styles||!styles->requiresPointerRefresh())return;
+      NSWindow* window=root.window;
+      const NSPoint position=window?window.mouseLocationOutsideOfEventStream:NSZeroPoint;
+      const bool present=window.isKeyWindow&&NSPointInRect([root convertPoint:position fromView:nil],root.visibleRect);
+      if(!window.isKeyWindow||(NSEvent.pressedMouseButtons&1)==0)primaryPointerOwner=0;
+      if(primaryPointerOwner) {
+        auto found=views.find(primaryPointerOwner);
+        if(found==views.end()||!pointerPresented(*found->second))primaryPointerOwner=0;
+      }
+      // Also sample at event-loop boundaries: native controls can run their
+      // own tracking loop and consume mouse-up before a local monitor.
+      if(present!=lastPointerPresent||!NSEqualPoints(position,lastPointerPosition))pointerDirty=true;
+      lastPointerPresent=present;lastPointerPosition=position;
+      if(pointerDirty) {
+        pointerDirty=false;
+        pointerHoverOwner=present?pointerOwnerAt(position):0;
+      }
+      auto found=views.find(pointerHoverOwner);
+      if(!present||found==views.end()||!pointerPresented(*found->second))pointerHoverOwner=0;
+      if(styles->pointerState(pointerHoverOwner,primaryPointerOwner)) {
+        pointerStyleLayout=true;
+        try {refreshStyles();}
+        catch(...) {pointerStyleLayout=false;throw;}
+        if(!layoutQueued)pointerStyleLayout=false;
+      }
+    }
+
     void updateNativeFocus() {
       NSView* root=host;
       if(!root||!styles||!styles->requiresFocusRefresh())return;
@@ -988,21 +1077,46 @@ namespace ladybyte::ui::portable_detail {
 
     void stopFocusObservation() {
       if(focusInputMonitor){[NSEvent removeMonitor:focusInputMonitor];focusInputMonitor=nil;}
+      if(pointerTrackingArea)[host removeTrackingArea:pointerTrackingArea];
+      pointerTrackingArea=nil;pointerTrackingTarget=nil;
       if(focusObserver){CFRunLoopObserverInvalidate(focusObserver);CFRelease(focusObserver);focusObserver=nullptr;}
       keyboardFocusOrigin=true;
+      primaryPointerOwner=pointerHoverOwner=0;pointerDirty=true;lastPointerPresent=false;pointerStyleLayout=false;
     }
     void startFocusObservation() {
       stopFocusObservation();
+      pointerTrackingTarget=[[LBMacPointerTracking alloc] init];
+      pointerTrackingTarget.changed=^{pointerDirty=true;};
+      pointerTrackingArea=[[NSTrackingArea alloc] initWithRect:NSZeroRect
+        options:NSTrackingMouseEnteredAndExited|NSTrackingMouseMoved|NSTrackingActiveInKeyWindow|NSTrackingInVisibleRect
+        owner:pointerTrackingTarget userInfo:nil];
+      [host addTrackingArea:pointerTrackingArea];
       focusInputMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:
-        NSEventMaskKeyDown|NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskOtherMouseDown
+        NSEventMaskKeyDown|NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskOtherMouseDown|
+        NSEventMaskLeftMouseUp|NSEventMaskMouseMoved|NSEventMaskLeftMouseDragged|NSEventMaskScrollWheel
         handler:^NSEvent*(NSEvent* event){
-          if(event.window==host.window)keyboardFocusOrigin=event.type==NSEventTypeKeyDown;
+          if(event.window==host.window) {
+            switch(event.type) {
+              case NSEventTypeKeyDown:keyboardFocusOrigin=true;break;
+              case NSEventTypeLeftMouseDown:
+                keyboardFocusOrigin=false;pointerDirty=true;
+                if(styles&&styles->requiresPointerRefresh()) {
+                  try {primaryPointerOwner=pointerOwnerAt(event.locationInWindow);}
+                  catch(...) {primaryPointerOwner=0;}
+                }
+                break;
+              case NSEventTypeRightMouseDown:case NSEventTypeOtherMouseDown:
+                keyboardFocusOrigin=false;pointerDirty=true;break;
+              case NSEventTypeLeftMouseUp:primaryPointerOwner=0;pointerDirty=true;break;
+              default:pointerDirty=true;break;
+            }
+          }
           return event;
         }];
       focusObserver=CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault,kCFRunLoopBeforeWaiting,true,0,
         ^(CFRunLoopObserverRef,CFRunLoopActivity){
-          try {updateNativeFocus();}
-          catch(const std::exception& e){NSLog(@"Ladybyte focus: %s",e.what());}
+          try {updateNativeFocus();updateNativePointer();}
+          catch(const std::exception& e){NSLog(@"Ladybyte input style: %s",e.what());}
         });
       if(focusObserver)CFRunLoopAddObserver(CFRunLoopGetMain(),focusObserver,kCFRunLoopCommonModes);
     }

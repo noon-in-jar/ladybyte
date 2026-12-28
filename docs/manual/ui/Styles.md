@@ -487,11 +487,25 @@ state without persistent hover; keyboard presses do not simulate pointing
 device input. Web uses actual browser pseudo-classes for packaged and scoped
 CSS.
 
-The Apple shared style evaluator accepts these states and has verified
-logical tree matching; real UIKit/AppKit event-to-owner projection is the
-next substage and is not yet available. Native hit-testing of individual
-retained inline text fragments (rather than the containing widget) and
-platform-specific system picker interaction remain separate work.
+The UIKit application observes actual primary touch/indirect-pointer events
+before dispatch and leaves UIKit's original dispatch intact. A native
+hover recognizer supplies pointing-device movement independently of touch;
+touch alone does not leave a hover highlight. The generated iOS host opts
+into indirect input events on older supported iPadOS versions. AppKit observes
+local primary mouse events and native tracking-area notifications; it also
+checks the actual primary button state at event-loop boundaries because native
+controls can consume release events in tracking loops. Both adapters map
+visible native view boxes to retained authored owners without enabling
+disabled controls or intercepting their events. Style updates occur after
+native dispatch; lost window focus, cancellation, hidden/removed owners and
+blocking modal presentation clear the appropriate state. The portable shared
+Apple evaluator has tested inclusive ancestry, reparenting, top-layer
+boundaries and teardown. Actual Xcode builds, iPad pointer hover, iPhone touch
+and AppKit native interaction still require device verification.
+
+Native hit-testing of individual retained inline text fragments (rather
+than the containing widget), native system picker interaction and additional
+document-specific interaction states remain separate work.
 
 ### Control state pseudo-classes
 

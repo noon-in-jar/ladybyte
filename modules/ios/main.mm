@@ -43,6 +43,7 @@
 - (void)viewDidLayoutSubviews {
   [super viewDidLayoutSubviews];
   ladybyte::ui::ios_detail::layoutPopups();
+  ladybyte::ui::ios_detail::pointerLayoutChanged();
   [self queueViewport];
 }
 - (void)viewSafeAreaInsetsDidChange {
@@ -102,6 +103,7 @@
 }
 - (void)sceneWillResignActive:(UIScene*)scene {
   (void)scene;
+  ladybyte::ui::ios_detail::cancelPointer();
   ladybyte::ui::ios_detail::dismissPopups(self.window.rootViewController.viewIfLoaded);
 }
 - (void)sceneDidDisconnect:(UIScene*)scene {
@@ -115,6 +117,17 @@
 }
 @end
 
+// Observe native presses without a competing gesture recognizer; UIKit
+// still sees and dispatches every original event.
+@interface LBApplication : UIApplication
+@end
+@implementation LBApplication
+- (void)sendEvent:(UIEvent*)event {
+  ladybyte::ui::ios_detail::observePointerEvent(event);
+  [super sendEvent:event];
+}
+@end
+
 @interface LBApp : UIResponder <UIApplicationDelegate>
 @end
 @implementation LBApp
@@ -122,6 +135,6 @@
 
 int main(int argc, char** argv) {
   @autoreleasepool {
-    return UIApplicationMain(argc, argv, nil, NSStringFromClass(LBApp.class));
+    return UIApplicationMain(argc, argv, NSStringFromClass(LBApplication.class), NSStringFromClass(LBApp.class));
   }
 }
