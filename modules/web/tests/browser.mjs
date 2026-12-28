@@ -115,10 +115,20 @@ try {
     await evaluate("document.querySelector('#increment').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
     assert.equal(await evaluate("document.title.endsWith('Feature Lab')"), true);
-    for (let i=0;i<4;i++) {
+    for (let i=0;i<3;i++) {
       await evaluate("document.querySelector('#lab-next').click()");
       await evaluate("Promise.resolve()");
     }
+    assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Toggles");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-default-check');return e.hasAttribute('data-lb-default')&&e.getAttribute('aria-checked')==='false'&&getComputedStyle(e).borderTopLeftRadius==='17px'})()"),true);
+    await evaluate("document.querySelector('#lab-default-check').click()");
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('#lab-default-check')).borderTopLeftRadius"),"23px");
+    await evaluate("document.querySelector('#lab-default-toggle').click()");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-default-check');return !e.hasAttribute('data-lb-default')&&e.getAttribute('aria-checked')==='true'})()"),true);
+    await evaluate("document.querySelector('#lab-radio-right').click()");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#lab-radio-left');return e.hasAttribute('data-lb-default')&&e.getAttribute('aria-checked')==='false'&&getComputedStyle(e).paddingLeft==='11px'})()"),true);
+    await evaluate("document.querySelector('#lab-next').click()");
+    await evaluate("Promise.resolve()");
     assert.equal(await evaluate("document.querySelector('#lab-page').textContent"), "Ranges");
     await evaluate("document.querySelector('#lab-full').click()");
     assert.equal(await evaluate("document.querySelector('#lab-progress').value"), 100);

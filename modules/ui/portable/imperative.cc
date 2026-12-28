@@ -429,7 +429,11 @@ namespace ladybyte::ui {
   void Toggle::configureLayout() {
     if(auto* radio=dynamic_cast<RadioButton*>(this))apply(handle_,"radioGroup",radio->group());
     apply(handle_, "checked", {}, checked());
-    if(type_==Type::CheckBox)apply(handle_,"indeterminate",{},mixed());
+    if(auto* check=dynamic_cast<CheckBox*>(this)) {
+      apply(handle_,"defaultChecked",{},check->defaultChecked());
+      apply(handle_,"indeterminate",{},mixed());
+    }
+    if(auto* radio=dynamic_cast<RadioButton*>(this))apply(handle_,"defaultChecked",{},radio->defaultChecked());
   }
 
   void Toggle::checkedChanged() {

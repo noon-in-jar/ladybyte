@@ -416,6 +416,14 @@ namespace ladybyte::ui::declarative {
           false);
       }
 
+      Builder&& defaultChecked(bool value) && requires (std::same_as<T, ui::CheckBox> || std::same_as<T, ui::RadioButton>) {
+        return std::move(*this).template property<&T::setDefaultChecked>(value,false);
+      }
+
+      Builder&& bindDefaultChecked(State<bool> value) && requires (std::same_as<T, ui::CheckBox> || std::same_as<T, ui::RadioButton>) {
+        return std::move(*this).template bind<&T::setDefaultChecked>([value]{return value.get();},false);
+      }
+
       Builder&& indeterminate(bool value) && requires (std::same_as<T, ui::CheckBox> || std::same_as<T, ui::ProgressBar>) {
         return std::move(*this).template property<&T::setIndeterminate>(value, false);
       }

@@ -1460,6 +1460,8 @@ namespace ladybyte::ui::portable_detail {
         refreshStyles(v.parent?v.parent:id);
       else refreshStyle(id,v);
       updateToggle(v);
+    } else if(op=="defaultChecked"&&(v.type==Type::CheckBox||v.type==Type::RadioButton)) {
+      if(styles->attributeFlag(id,"defaultChecked",number!=0)&&styles->requiresControlStateRefresh())refreshStyles();
     } else if(op=="indeterminate"&&v.type==Type::CheckBox) {
       v.indeterminate=number!=0;
       const bool changed=styles->attributeFlag(id,"indeterminate",v.indeterminate);

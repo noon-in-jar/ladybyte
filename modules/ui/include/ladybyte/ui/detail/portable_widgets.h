@@ -195,6 +195,9 @@ namespace ladybyte::ui {
     public:
       explicit CheckBox(std::string text = {}, bool checked = false)
         : Toggle(Type::CheckBox, std::move(text), checked) {}
+      /// Authored default is independent of live checkedness and silent.
+      bool defaultChecked() const { return defaultChoice(); }
+      void setDefaultChecked(bool value) { setDefaultChoice(value); }
       /// Independent mixed presentation; checkedness remains observable.
       bool indeterminate() const { return mixed(); }
       void setIndeterminate(bool value) { setMixed(value); }
@@ -210,6 +213,9 @@ namespace ladybyte::ui {
     public:
       explicit RadioButton(std::string text = {}, bool checked = false)
         : Toggle(Type::RadioButton, std::move(text), checked) {}
+      /// Authored default is independent of live checkedness and silent.
+      bool defaultChecked() const { return defaultChoice(); }
+      void setDefaultChecked(bool value) { setDefaultChoice(value); }
     private:
       void parentChanged() override;
       void groupChanged() override;

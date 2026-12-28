@@ -20,7 +20,7 @@ namespace @NAMESPACE@ {
     u::Context* context;
     probe::State<int> page{0}, count{0}, submissions{0}, selection{-1}, mode{0};
     probe::State<bool> show{true}, reverse{false}, checked{false}, power{false}, cssOn{false},
-      horizontal{true}, disabled{false}, mixed{true}, mixedChecked{false};
+      horizontal{true}, disabled{false}, mixed{true}, mixedChecked{false}, defaultChoice{true};
     probe::State<double> progress{0}, quantity{2.5};
     probe::State<bool> unknownProgress{false};
     probe::State<std::string> email{"learner@example.org"}, query{"Ladybyte"}, appointment{"2026-12-27T14:30"};
@@ -206,17 +206,21 @@ namespace @NAMESPACE@ {
       return <Section class="lab-card">
         <Style>
           RadioButton:indeterminate { border-radius: 19px; }
+          RadioButton:default { padding: 11px; }
+          CheckBox:default { border-radius: 17px; }
+          CheckBox:default:checked { border-radius: 23px; }
           CheckBox:indeterminate { border-radius: 21px; }
           CheckBox[checked]:indeterminate { border-radius: 29px; }
           CheckBox:checked:indeterminate { border-radius: 99px; }
         </Style>
-        <CheckBox bind:checked={checked} onChange={[this](const u::CheckedChanged& e){checked.set(e.checked);}}>Remember</CheckBox>
+        <CheckBox id="lab-default-check" defaultChecked={defaultChoice.get()} bind:checked={checked} onChange={[this](const u::CheckedChanged& e){checked.set(e.checked);}}>Remember</CheckBox>
+        <Button id="lab-default-toggle" onClick={[this]{defaultChoice.set(!defaultChoice.get());}}>Toggle default only</Button>
         <CheckBox id="lab-mixed-checkbox" bind:checked={mixedChecked} indeterminate={mixed.get()}
           onChange={[this](const u::CheckedChanged& e){mixed.set(false);mixedChecked.set(e.checked);}}>Mixed choice</CheckBox>
         <Button id="lab-mixed-reset" onClick={[this]{mixed.set(true);}}>Set mixed</Button>
         <Switch bind:checked={power} onChange={[this](const u::CheckedChanged& e){power.set(e.checked);}}>Power</Switch>
         <Panel>
-          <RadioButton id="lab-radio-left" group="probe-mode" checked={mode.get()==0}
+          <RadioButton id="lab-radio-left" group="probe-mode" defaultChecked={true} checked={mode.get()==0}
             onChange={[this](const u::CheckedChanged& e){if(e.checked) mode.set(0);}}>Left</RadioButton>
           <RadioButton id="lab-radio-right" group="probe-mode" checked={mode.get()==1}
             onChange={[this](const u::CheckedChanged& e){if(e.checked) mode.set(1);}}>Right</RadioButton>

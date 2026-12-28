@@ -1301,7 +1301,7 @@ namespace ladybyte::ui {
         if(pseudo=="hover"&&!state.cssHovered)return false;
         if(pseudo=="active"&&!state.cssActive)return false;
         if(pseudo=="any-link"||pseudo=="link"||pseudo=="visited")return false;
-        if(pseudo=="default"&&(kind!=Type::Button||!state.defaultControl))return false;
+        if(pseudo=="default"&&((kind!=Type::Button&&kind!=Type::CheckBox&&kind!=Type::RadioButton)||!state.defaultControl))return false;
         if(pseudo=="indeterminate"&&((kind!=Type::RadioButton&&kind!=Type::CheckBox&&kind!=Type::ProgressBar)||!state.indeterminate))return false;
         if(pseudo=="enabled"&&(!hasEnabledState(kind)||state.disabled))return false;
         if(pseudo=="disabled"&&(!hasEnabledState(kind)||!state.disabled))return false;
@@ -1483,7 +1483,7 @@ namespace ladybyte::ui {
         const auto& value=node(key);
         if(!selector.matchesStructure(value.structure)||!selector.matchesAttributes(value.attributes))return false;
         auto state=value.state;
-        if(std::ranges::find(selector.pseudos,"default")!=selector.pseudos.end())state.defaultControl=defaultSubmit(key,value);
+        if(value.type==Type::Button&&std::ranges::find(selector.pseudos,"default")!=selector.pseudos.end())state.defaultControl=defaultSubmit(key,value);
         if(value.type==Type::RadioButton&&std::ranges::find(selector.pseudos,"indeterminate")!=selector.pseudos.end())state.indeterminate=radioIndeterminate(value);
         if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes,value.attributes,state):
           selector.matches(value.type,value.id,value.classes,value.root,state,scope_?key==scope_:value.root)))return false;

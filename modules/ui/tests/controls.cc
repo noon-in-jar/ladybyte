@@ -101,6 +101,44 @@ TEST_CASE("Mixed checkbox state is independent of checkedness and clears on genu
   CHECK(ref.get()->indeterminate());mixed.set(false);reactive.update();CHECK_FALSE(ref.get()->indeterminate());
 }
 
+TEST_CASE("Checkbox and radio defaults remain independent of live selections") {
+  Context context;
+  auto& root=context.createElement<Panel>();
+  auto& check=root.createElement<CheckBox>("Initial",true);
+  auto& radio=root.createElement<RadioButton>("Initial",true);
+  auto& other=root.createElement<RadioButton>("Other");
+  auto& toggle=root.createElement<Switch>("Not a default",true);
+  context.setStyleSheet("CheckBox:default {border-radius:17px} CheckBox:default:checked {border-radius:23px} "
+    "RadioButton:default {border-radius:19px} Panel:has(> RadioButton:default:checked) {padding:8px} Switch:default {border-radius:99px}");
+  context.resize({240,300});context.layout();
+  CHECK((check.defaultChecked()&&check.checked()));CHECK(check.style().radius==23);
+  CHECK((radio.defaultChecked()&&radio.checked()));CHECK(radio.style().radius==19);
+  CHECK(root.style().padding.left==8);CHECK(toggle.style().radius!=99);
+  int changes=0;
+  auto c=check.events.subscribe<CheckedChanged>([&](const auto&){++changes;});
+  click(context,center(check));CHECK((!check.checked()&&check.defaultChecked()));
+  CHECK(check.style().radius==17);CHECK(changes==1);
+  check.setIndeterminate(true);
+  CHECK((check.style().radius==17&&check.state().defaultControl));
+  check.setDefaultChecked(false);
+  CHECK((check.state().indeterminate&&!check.defaultChecked()));CHECK(changes==1);
+  CHECK(check.style().radius!=17);
+  context.layout();click(context,center(other));
+  CHECK((other.checked()&&!other.defaultChecked()));CHECK((!radio.checked()&&radio.defaultChecked()));
+  CHECK(radio.style().radius==19);CHECK(root.style().padding.left!=8);
+  other.setDefaultChecked(true);
+  CHECK((other.checked()&&other.defaultChecked()));CHECK(root.style().padding.left==8);
+  CHECK(radio.defaultChecked()); // an authored default never excludes a peer
+  radio.setDefaultChecked(false);CHECK((!radio.checked()&&!radio.defaultChecked()));
+  namespace d=ui::declarative;
+  Context reactive;
+  d::State<bool> initial{true},live{false};d::ElementRef<CheckBox> ref;
+  d::setContent(reactive,d::Panel(d::CheckBox("Bound").bindDefaultChecked(initial).bindChecked(live).ref(ref)));
+  CHECK((ref.get()->defaultChecked()&&!ref.get()->checked()));
+  live.set(true);reactive.update();CHECK((ref.get()->defaultChecked()&&ref.get()->checked()));
+  initial.set(false);reactive.update();CHECK((!ref.get()->defaultChecked()&&ref.get()->checked()));
+}
+
 TEST_CASE("Radio groups are exclusive among siblings and survive reparenting") {
   Context context;
   auto& root = context.createElement<Panel>();

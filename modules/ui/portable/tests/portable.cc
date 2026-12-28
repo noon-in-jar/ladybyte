@@ -137,6 +137,8 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "text") {
       view.rich.reset();
       view.strings[name] = data;
+    } else if(op=="defaultChecked") {
+      CHECK((view.type==Type::CheckBox||view.type==Type::RadioButton));CHECK(number==0||number==1);view.numbers[name]=number;
     } else if(op=="indeterminate") {
       CHECK((view.type==Type::CheckBox||view.type==Type::ProgressBar));CHECK(number==0||number==1);view.numbers[name]=number;
     } else if (op == "checked") {
@@ -1798,6 +1800,34 @@ namespace {
     CHECK(style.resolve(1).frame.corners[0]!=23);
   }
 
+  void cssDefaultCheckedness() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return "CheckBox:default {padding:17px;} CheckBox:default:checked {padding:23px;} "
+        "RadioButton:default {padding:19px;} Panel:has(> RadioButton:default:checked) {border-radius:27px;} Switch:default {padding:99px;}";
+    },{},{"app://defaults.css"});
+    style.add(1,Type::Panel);style.add(2,Type::CheckBox);style.add(3,Type::RadioButton);style.add(4,Type::Switch);
+    style.place(2,1);style.place(3,1);style.place(4,1);
+    style.attributeFlag(2,"defaultChecked",true);style.attributeFlag(2,"checked",true);
+    CHECK(style.resolve(2).resolvedPadding().left==23);
+    style.attributeFlag(2,"checked",false);CHECK(style.resolve(2).resolvedPadding().left==17);
+    style.attributeFlag(2,"indeterminate",true);CHECK(style.resolve(2).resolvedPadding().left==17);
+    style.attributeFlag(2,"defaultChecked",false);CHECK(style.resolve(2).resolvedPadding().left!=17);
+    style.attributeFlag(3,"defaultChecked",true);CHECK(style.resolve(3).resolvedPadding().left==19);
+    style.attributeFlag(3,"checked",true);CHECK(style.resolve(1).frame.corners[0]==27);
+    style.attributeFlag(3,"defaultChecked",false);CHECK(style.resolve(1).frame.corners[0]!=27);
+    CHECK(style.resolve(4).resolvedPadding().left!=99);
+    Context context;auto& panel=context.createElement<Panel>();
+    auto& check=panel.createElement<CheckBox>("Default",true);check.setId("default-check");
+    auto& radio=panel.createElement<RadioButton>("Default",true);radio.setId("default-radio");
+    auto cid=named("default-check"),rid=named("default-radio");
+    CHECK(views.at(cid).numbers.at("defaultChecked")==1&&views.at(rid).numbers.at("defaultChecked")==1);
+    portable_detail::handleEvent(cid,0,0);
+    CHECK(!check.checked()&&check.defaultChecked()&&views.at(cid).numbers.at("defaultChecked")==1);
+    radio.setChecked(false);CHECK(radio.defaultChecked()&&views.at(rid).numbers.at("defaultChecked")==1);
+    radio.setDefaultChecked(false);
+    CHECK(!radio.checked()&&!radio.defaultChecked()&&views.at(rid).numbers.at("defaultChecked")==0);
+  }
+
   void cssUnknownProgress() {
     ios_detail::StyleTree style([](const std::string&) {
       return "ProgressBar:indeterminate {padding:19px;} "
@@ -3028,6 +3058,7 @@ int main() try {
   cssAuthoredInlinePointer();
   cssMixedCheckbox();
   cssUnknownProgress();
+  cssDefaultCheckedness();
   cssFormChoiceSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();

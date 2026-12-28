@@ -123,7 +123,7 @@ try {
   make(201,51);make(202,0,201,0);make(203,3,202,0);make(204,3,201,1);
   adapter.apply(203,"buttonRole","",1);adapter.apply(204,"buttonRole","",1);
   adapter.apply(201,"boundary","",1);
-  adapter.apply(201,"scopeInline","Button:default {padding:17px} RadioButton:indeterminate {padding:19px} CheckBox:indeterminate {padding:21px} CheckBox[checked]:indeterminate {padding:29px} CheckBox:checked:indeterminate {padding:99px} ProgressBar:indeterminate {padding:25px} Meter:indeterminate {padding:99px}",0);
+  adapter.apply(201,"scopeInline","Button:default {padding:17px} RadioButton:indeterminate {padding:19px} CheckBox:indeterminate {padding:21px} CheckBox[checked]:indeterminate {padding:29px} CheckBox:checked:indeterminate {padding:99px} ProgressBar:indeterminate {padding:25px} Meter:indeterminate {padding:99px} CheckBox:default {border-radius:17px} RadioButton:default {border-radius:19px}",0);
   adapter.apply(201,"finishScope","",0);
   const choiceForm=[...root.querySelectorAll("form")].find(f=>f.querySelector("[data-lb-default]")&&f!==form);
   let [first,second]=choiceForm.querySelectorAll("button");
@@ -148,6 +148,19 @@ try {
   expect(getComputedStyle(r1).paddingLeft!=="19px"&&getComputedStyle(r2).paddingLeft!=="19px"&&getComputedStyle(r3).paddingLeft==="19px","radio group isolation");
   adapter.apply(206,"radioGroup","two",0);
   expect(getComputedStyle(r2).paddingLeft==="19px"&&getComputedStyle(r3).paddingLeft!=="19px","regroup checked radio");
+  adapter.apply(209,"defaultChecked","",1);
+  expect(mixed.hasAttribute("data-lb-default")&&getComputedStyle(mixed).borderTopLeftRadius==="17px","authored checkbox default");
+  adapter.apply(209,"checked","",0);
+  expect(mixed.getAttribute("aria-checked")==="false"&&getComputedStyle(mixed).borderTopLeftRadius==="17px","checkbox default survives unchecked");
+  adapter.apply(209,"indeterminate","",1);
+  expect(getComputedStyle(mixed).borderTopLeftRadius==="17px","default and mixed coexist");
+  adapter.apply(209,"defaultChecked","",0);
+  expect(!mixed.hasAttribute("data-lb-default")&&getComputedStyle(mixed).borderTopLeftRadius!=="17px","clear default only");
+  adapter.apply(207,"defaultChecked","",1);
+  expect(getComputedStyle(r2).borderTopLeftRadius==="19px"&&r2.getAttribute("aria-checked")==="false","radio default independent of selection");
+  adapter.apply(207,"checked","",1);
+  adapter.apply(207,"checked","",0);
+  expect(getComputedStyle(r2).borderTopLeftRadius==="19px","radio default survives live changes");
   make(210,6,205,4);
   const progress=choiceForm.querySelector("progress");
   expect(progress.hasAttribute("value")&&progress.position===0,"fresh progress determinate zero");

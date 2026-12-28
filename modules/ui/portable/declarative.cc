@@ -28,7 +28,7 @@ namespace ladybyte::ui::declarative {
         core::EventConnection disclosureChanged, clicked, textChanged, submitted, checkedChanged, selectionChanged, spinChanged, linkActivated, formSubmitted, formRejected, formReset;
         std::optional<std::string> lastStringValue;
         std::optional<double> lastRangeValue;
-        std::optional<bool> lastChecked, lastIndeterminate, lastDisclosureOpen;
+        std::optional<bool> lastChecked, lastDefaultChecked, lastIndeterminate, lastDisclosureOpen;
         std::optional<int> lastSelection;
         std::optional<ui::Color> lastColor;
         std::optional<std::chrono::year_month_day> lastDate;
@@ -289,6 +289,17 @@ namespace ladybyte::ui::declarative {
               lastChecked.reset();
             }
           }
+          auto projectDefault=[&](auto* control) {
+            if(!control)return;
+            if(d.readDefaultChecked) {
+              const auto value=d.readDefaultChecked();
+              if(!lastDefaultChecked||*lastDefaultChecked!=value) {
+                control->setDefaultChecked(value);lastDefaultChecked=value;
+              }
+            } else if(lastDefaultChecked) {control->setDefaultChecked(false);lastDefaultChecked.reset();}
+          };
+          projectDefault(dynamic_cast<ui::CheckBox*>(widget.get()));
+          projectDefault(dynamic_cast<ui::RadioButton*>(widget.get()));
           auto projectIndeterminate=[&](auto* control) {
             if(!control)return;
             if(d.readIndeterminate) {

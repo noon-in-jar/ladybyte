@@ -12,6 +12,10 @@ namespace ladybyte::ui {
         : Toggle(Type::RadioButton, std::move(text), checked) {
       }
 
+      /// Authored default is independent of live checkedness and silent.
+      bool defaultChecked() const { return defaultChoice(); }
+      void setDefaultChecked(bool value) { setDefaultChoice(value); }
+
     private:
       void attach(Context*) override;
       void excludePeers() override;

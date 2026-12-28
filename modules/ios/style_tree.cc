@@ -215,6 +215,7 @@ namespace ladybyte::ui::ios_detail {
     if(flag=="enabled")current=&node.enabled;
     else if(flag=="visible")current=&node.visible;
     else if(flag=="checked")current=&node.checked;
+    else if(flag=="defaultChecked"&&(node.type==Type::CheckBox||node.type==Type::RadioButton))current=&node.defaultChecked;
     else if(flag=="indeterminate"&&(node.type==Type::CheckBox||node.type==Type::ProgressBar))current=&node.indeterminate;
     else if(flag=="open")current=&node.open;
     else if(flag=="pickerOpen")current=&node.pickerOpen;
@@ -250,7 +251,7 @@ namespace ladybyte::ui::ios_detail {
   State StyleTree::selectorState(const Node& node) const {
     State state{.checked=node.checked,.readOnly=node.readOnly,.required=node.required,
       .placeholderShown=node.placeholder&&node.valueEmpty,.validation=node.validation,.validationInteracted=node.validationInteracted,
-      .indeterminate=node.indeterminate};
+      .defaultControl=node.defaultChecked,.indeterminate=node.indeterminate};
     bool visible=true;
     for(auto* current=&node;current;) {
       state.disabled|=!current->enabled;

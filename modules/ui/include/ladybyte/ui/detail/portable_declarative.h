@@ -78,7 +78,7 @@ namespace ladybyte::ui {
         ImageFit imageFit = ImageFit::Contain;
         std::function<std::string()> readText;
         std::function<core::RichText()> readRichText;
-        std::function<bool()> readVisible, readEnabled, readChecked, readIndeterminate, readDisclosureOpen;
+        std::function<bool()> readVisible, readEnabled, readChecked, readDefaultChecked, readIndeterminate, readDisclosureOpen;
         std::vector<std::function<void(const DisclosureChanged&)>> disclosureChanges;
         std::function<int()> readSelection;
         Choices choices;
@@ -380,6 +380,13 @@ namespace ladybyte::ui {
         Builder&& bindChecked(State<bool> value) && requires toggle {
           readChecked = [value] { return value.get(); };
           return std::move(*this);
+        }
+
+        Builder&& defaultChecked(bool value) && requires(K == Type::CheckBox || K == Type::RadioButton) {
+          readDefaultChecked=[value]{return value;};return std::move(*this);
+        }
+        Builder&& bindDefaultChecked(State<bool> value) && requires(K == Type::CheckBox || K == Type::RadioButton) {
+          readDefaultChecked=[value]{return value.get();};return std::move(*this);
         }
 
         Builder&& indeterminate(bool value) && requires(K == Type::CheckBox || K == Type::ProgressBar) {

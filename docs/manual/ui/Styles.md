@@ -513,6 +513,17 @@ document-specific interaction states remain separate work.
 logical tree order, including disabled or hidden buttons. Reordering,
 role changes and removal update that selection. It does not change
 Ladybyte's existing direct Form submission/validation event contract.
+For CheckBox and RadioButton, `:default` matches the authored default
+checkedness rather than the live value. A constructor's initial checked
+argument seeds this default. Change it with `setDefaultChecked(bool)`,
+or in C++ declarative UI with `.defaultChecked(true)` /
+`.bindDefaultChecked(state)`. In LBX, `defaultChecked={initial.get()}`
+is a normal reactive expression. Setting the default does not change
+checkedness, exclude radio peers, emit a change event, or alter the
+application-owned FormReset contract. `:default:checked` requires both
+states; a default can also be mixed or part of an indeterminate radio
+group. Contextual Option row defaults need an authored picker-row style
+model, tracked separately.
 
 `:indeterminate` matches an unchecked RadioButton only when none of its
 direct logical siblings in the same Ladybyte radio group are checked.
@@ -530,10 +541,12 @@ mixed and toggles the underlying checkedness. Following
 `:indeterminate` takes precedence over `:checked` on a mixed checkbox,
 including when its underlying checkedness is true. The authored
 `[checked]` flag still reflects that stored boolean. Switch remains
-binary. ProgressBar matches `:indeterminate` only with explicit unknown mode; determinate zero remains zero. Initial-value snapshots for other controls are separate work.
+binary. ProgressBar matches `:indeterminate` only with explicit unknown mode; determinate zero remains zero. Contextual option-row semantics are separate work.
 
 ```css
 Button:default { border-radius: 17px; }
+CheckBox:default:checked { border-radius: 23px; }
+RadioButton:default { padding: 11px; }
 RadioButton:indeterminate { border-radius: 19px; }
 CheckBox:indeterminate { border-radius: 21px; }
 ProgressBar:indeterminate { border-radius: 19px; }

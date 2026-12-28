@@ -1478,7 +1478,7 @@ function bridge(root, status, bundle) {
   const checkedControls=["CheckBox","RadioButton","Switch"];
   function projectControlState(name) {
     if(name==="default"||name==="indeterminate") {
-      const types=name==="default"?["Button"]:["RadioButton","CheckBox","ProgressBar"];
+      const types=name==="default"?["Button","CheckBox","RadioButton"]:["RadioButton","CheckBox","ProgressBar"];
       const guard=types.map(type=>'[data-lb="'+type+'" i]').join(", ");
       return ':is(:where('+guard+')[data-lb-'+name+'], :where(:not([data-lb], [data-lb-inline])):'+name+')';
     }
@@ -2068,6 +2068,10 @@ function bridge(root, status, bundle) {
         if(changed&&el.dataset.lb==="RadioButton")refreshRadioPeers(authoredParent.get(el),el);
         break;
       }
+      case "defaultChecked":
+        if(el.dataset.lb!=="CheckBox"&&el.dataset.lb!=="RadioButton")throw Error("Expected CheckBox or RadioButton");
+        el.toggleAttribute("data-lb-default",!!n);
+        break;
       case "indeterminate":
         if(el.dataset.lb==="ProgressBar") {
           el.toggleAttribute("data-lb-indeterminate",!!n);

@@ -31,6 +31,16 @@ inline auto ChannelOptions() {
 
 ## Behavior and constraints
 
+`defaultChecked()` reports the authored initial/default state used by
+CSS `:default`. The constructor's checked argument initializes both
+states. `setDefaultChecked(bool)` changes only the default; it is
+silent, leaves the live value intact, and does not reset a form.
+Declarative C++ supports `.defaultChecked(true)` and
+`.bindDefaultChecked(state)`; LBX uses the ordinary
+`defaultChecked={initial.get()}` expression. Set `checked` separately
+when both states should change.
+
+
 The default group name is empty; a group can initially have no selection.
 Set the group before checking a button. Activating a checked radio does
 not uncheck it. Selecting a different radio silently clears its peers;

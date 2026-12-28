@@ -18,7 +18,14 @@ namespace ladybyte::ui::detail {
       }
 
     protected:
-      explicit ToggleModel(bool checked = false) : checked_(checked) {}
+      explicit ToggleModel(bool checked = false) : checked_(checked),defaultChoice_(checked) {}
+      // Initial/default checkedness is independent of the live boolean.
+      bool defaultChoice() const { return defaultChoice_; }
+      void setDefaultChoice(bool value) {
+        if(defaultChoice_==value)return;
+        defaultChoice_=value;
+        checkedChanged();
+      }
       // Mixed is an independent presentation/form state on CheckBox.
       // Assigning checkedness is silent and does not clear it; genuine
       // activation clears mixed and toggles checkedness in one update.
@@ -40,7 +47,7 @@ namespace ladybyte::ui::detail {
       virtual void checkedChanged() = 0;
 
     private:
-      bool checked_{},mixed_{};
+      bool checked_{},mixed_{},defaultChoice_{};
   };
 
   /// Group names are scoped to direct logical siblings by the renderer.

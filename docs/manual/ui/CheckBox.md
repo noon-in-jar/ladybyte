@@ -30,6 +30,16 @@ inline auto RememberField(State<bool> remember) {
 
 ## Behavior and constraints
 
+`defaultChecked()` reports the authored initial/default state used by
+CSS `:default`. The constructor's checked argument initializes both
+states. `setDefaultChecked(bool)` changes only the default; it is
+silent, leaves the live value intact, and does not reset a form.
+Declarative C++ supports `.defaultChecked(true)` and
+`.bindDefaultChecked(state)`; LBX uses the ordinary
+`defaultChecked={initial.get()}` expression. Set `checked` separately
+when both states should change.
+
+
 Click/release over the control or press Space/Enter while focused to
 toggle. Read `checked()`; `setChecked(bool)` and
 `setIndeterminate(bool)` are silent. The mixed flag is independent:
