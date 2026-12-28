@@ -73,17 +73,17 @@ namespace ladybyte::ui::detail {
   // The actual retained phrasing tree, excluding plain text nodes from
   // sibling combinators. Borrowed identities are valid during one lookup.
   using RichProvider = std::function<const core::RichText*(SelectorKey)>;
-  struct InlinePointerState { std::size_t hovered{},active{}; }; // one-based A ordinal, zero for none
-  using RichPointerProvider=std::function<InlinePointerState(SelectorKey)>;
+  struct InlineInteractionState { std::size_t hovered{},active{},focused{}; bool focusVisible{}; }; // one-based A ordinal, zero for none
+  using RichInteractionProvider=std::function<InlineInteractionState(SelectorKey)>;
   inline SelectorLookup retainedSelectorLookup(SelectorLookup widgetLookup, RichProvider richProvider={},
-      RichPointerProvider pointerProvider={}) {
+      RichInteractionProvider interactionProvider={}) {
     if(!richProvider)return widgetLookup;
     return [nodes=std::map<SelectorKey,SelectorNode,std::less<SelectorKey>>{},
-            widgetLookup=std::move(widgetLookup),richProvider=std::move(richProvider),pointerProvider=std::move(pointerProvider)](SelectorKey key) mutable {
+            widgetLookup=std::move(widgetLookup),richProvider=std::move(richProvider),interactionProvider=std::move(interactionProvider)](SelectorKey key) mutable {
       if(auto found=nodes.find(key);found!=nodes.end())return found->second;
       auto value=widgetLookup(key);
       if(richProvider)if(const auto* rich=richProvider(key)) {
-        const auto pointer=pointerProvider?pointerProvider(key):InlinePointerState{};
+        const auto interaction=interactionProvider?interactionProvider(key):InlineInteractionState{};
         std::size_t ordinal=0;
         auto visit=[&](auto&& self,const auto& items,SelectorKey parent,
                        std::vector<SelectorKey>& children)->void {
@@ -103,16 +103,20 @@ namespace ladybyte::ui::detail {
               .structure={index,count-index+1,typed,totals[item.tag]-typed+1,empty},.attributes=item.attributes, .autoDirection=item.tag==core::InlineTag::Bdi?firstStrongRichDirection(item.children):std::nullopt};
             if(item.tag==core::InlineTag::A) {
               ++ordinal;
-              inlineNode.state.cssHovered=ordinal==pointer.hovered;
-              inlineNode.state.cssActive=ordinal==pointer.active;
+              inlineNode.state.cssHovered=ordinal==interaction.hovered;
+              inlineNode.state.cssActive=ordinal==interaction.active;
+              inlineNode.state.focused=ordinal==interaction.focused;
+              inlineNode.state.focusVisible=inlineNode.state.focused&&interaction.focusVisible;
+              inlineNode.state.focusWithin=inlineNode.state.focused;
             }
             self(self,item.children,&item,inlineNode.children);
-            // The designated hyperlink also designates its containing inline
-            // elements, not unrelated descendants or neighboring anchors.
+            // Pointer designation and focus-within include containing
+            // inline nodes; focus itself belongs only to the anchor.
             for(auto child:inlineNode.children) {
               const auto& state=nodes.at(child).state;
               inlineNode.state.cssHovered|=state.cssHovered;
               inlineNode.state.cssActive|=state.cssActive;
+              inlineNode.state.focusWithin|=state.focusWithin;
             }
             nodes.emplace(&item,std::move(inlineNode));
             children.push_back(&item);
@@ -126,11 +130,11 @@ namespace ladybyte::ui::detail {
     };
   }
   inline SelectorLookup richSelectorLookup(const core::RichText& rich,
-      SelectorKey host,SelectorLookup widgetLookup,RichProvider provider={},RichPointerProvider pointerProvider={}) {
+      SelectorKey host,SelectorLookup widgetLookup,RichProvider provider={},RichInteractionProvider interactionProvider={}) {
     auto lookup=retainedSelectorLookup(std::move(widgetLookup),
       [host,&rich,provider=std::move(provider)](SelectorKey key)->const core::RichText*{
         return key==host?&rich:provider?provider(key):nullptr;
-      }, std::move(pointerProvider));
+      }, std::move(interactionProvider));
     // The rich resolver's first requested key is an inline node.
     lookup(host);
     return lookup;

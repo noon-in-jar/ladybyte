@@ -247,6 +247,8 @@ namespace ladybyte::ui {
       std::optional<std::size_t> inlineLinkAt(Vec2) const;
       bool moveInlineLink(bool reverse);
       void selectInlineLink(bool last);
+      void setFocusedInlineLink(std::size_t index);
+      State cssSelectorState() const;
       std::size_t focusedLink_{};
       std::optional<std::size_t> pressedLink_;
       bool linkKeyDown_{};

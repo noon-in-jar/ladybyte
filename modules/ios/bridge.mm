@@ -637,8 +637,10 @@ namespace ladybyte::ui::portable_detail {
       for(UIView* child in view.subviews)if(auto* responder=firstResponder(child))return responder;
       return nil;
     }
-    int authoredFocusOwner(UIView* view) {
+    int authoredFocusOwner(UIView* view,std::size_t& link) {
+      link=0;
       for(auto* candidate=view;candidate;candidate=candidate.superview) {
+        if([candidate isKindOfClass:LBInlineLinkButton.class])link=std::size_t(candidate.tag)+1;
         const auto found=views.find(static_cast<int>(candidate.tag));
         if(found!=views.end()&&found->second->container==candidate)
           return interactive(found->first)?found->first:0;
@@ -762,15 +764,16 @@ namespace ladybyte::ui::portable_detail {
       id item=[UIFocusSystem focusSystemForEnvironment:root].focusedItem;
       UIView* engineView=[item isKindOfClass:UIView.class]?(UIView*)item:nil;
       UIView* responderView=[responder isKindOfClass:UIView.class]?(UIView*)responder:nil;
-      const int engineOwner=authoredFocusOwner(engineView);
-      const int responderOwner=authoredFocusOwner(responderView);
+      std::size_t engineLink=0,responderLink=0;
+      const int engineOwner=authoredFocusOwner(engineView,engineLink);
+      const int responderOwner=authoredFocusOwner(responderView,responderLink);
       const int owner=responderOwner?responderOwner:engineOwner;
       bool visible=owner&&engineOwner==owner;
       if(responderOwner) {
         const auto type=record(responderOwner).type;
         visible|=type==Type::TextInput||type==Type::TextArea||type==Type::SpinBox;
       }
-      if(styles->focus(owner,visible))refreshStyles();
+      if(styles->focus(owner,visible,responderOwner?responderLink:engineLink))refreshStyles();
     }
 
     void stopFocusObservation() {

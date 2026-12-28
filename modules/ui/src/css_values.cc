@@ -1252,6 +1252,9 @@ namespace ladybyte::ui {
         if(pseudo=="read-only")continue;
         if(pseudo=="hover"&&state.cssHovered)continue;
         if(pseudo=="active"&&state.cssActive)continue;
+        if(pseudo=="focus"&&state.focused)continue;
+        if(pseudo=="focus-visible"&&state.focusVisible)continue;
+        if(pseudo=="focus-within"&&state.focusWithin)continue;
         // Ladybyte's A requests navigation through an application callback.
         // Match only the actual safe href; do not observe or persist history.
         // Selectors 4 permits treating every hyperlink as unvisited.

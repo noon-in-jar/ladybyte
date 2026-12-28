@@ -2245,6 +2245,69 @@ TEST_CASE("Retained safe hyperlinks expose privacy-safe link and exact anchor po
   CHECK(root.style().radius!=11);
 }
 
+TEST_CASE("Rich inline focus follows keyboard and pointer selection without focusing the text host in CSS") {
+  using core::RichText;using core::InlineTag;
+  auto link=[](std::string_view text,std::string href) {
+    return RichText::mark(InlineTag::A,RichText::text(text),{{"href",std::move(href)}});
+  };
+  auto rich=RichText::join(RichText::mark(InlineTag::Span,link("first","/first"))," next ",link("second","#second"));
+  ui::Context c;
+  c.setStyleSheet("A {color:#123456} A:focus {color:#345678} A:focus-visible {color:#456789} "
+                  "P:focus {border-radius:11px} P:focus-within {border-radius:13px} "
+                  "Panel:has(P span:focus-within) {border-radius:17px} P:has(A:focus-visible) {padding:9px}");
+  auto& root=c.createElement<ui::Panel>();
+  auto& before=root.createElement<ui::Button>("before");
+  auto& paragraph=root.createElement<ui::P>();
+  paragraph.setCss("padding:0px; border-width:0px;");
+  paragraph.setRichText(rich);
+  auto& after=root.createElement<ui::Button>("after");
+  c.resize({400,300});c.layout();
+  const auto ink=[&](core::InlineColor color) {
+    c.layout();graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    return std::ranges::count_if(list.commands(),[&](const auto& command) {
+      auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color;
+    });
+  };
+  REQUIRE(before.requestFocus());
+  REQUIRE(c.focusManager().focusNext());
+  CHECK(paragraph.isFocused()); // platform focus owner is still the host
+  CHECK(paragraph.style().radius==13);
+  CHECK(root.style().radius==17);
+  CHECK(ink({0x45,0x67,0x89,255})==1);
+  CHECK(ink({0x12,0x34,0x56,255})==1);
+  REQUIRE(c.focusManager().focusNext());
+  CHECK(paragraph.isFocused());
+  CHECK(root.style().radius!=17);
+  CHECK(paragraph.style().radius==13);
+  CHECK(ink({0x45,0x67,0x89,255})==1);
+  REQUIRE(c.focusManager().focusNext());
+  CHECK(after.isFocused());
+  CHECK(paragraph.style().radius!=13);
+  CHECK(ink({0x45,0x67,0x89,255})==0);
+  REQUIRE(c.focusManager().focusPrevious());
+  CHECK(root.style().radius!=17);
+  REQUIRE(c.focusManager().focusPrevious());
+  CHECK(root.style().radius==17);
+  c.layout();
+  auto view=paragraph.bounds();
+  auto shaped=text::TextLayoutEngine{}.layout(rich,paragraph.style().font,view.width).aligned(view.width);
+  auto spans=rich.links();auto second=shaped.selection(spans[1].start,spans[1].end);
+  REQUIRE_FALSE(second.empty());
+  const auto box=second.front();
+  auto point=ui::Vec2{view.x+box.x+box.width/2,view.y+(view.height-shaped.size.height)/2+box.y+box.height/2};
+  c.dispatchEvent(ui::Input{ui::Action::Down,point});
+  c.dispatchEvent(ui::Input{ui::Action::Up,point});
+  CHECK(paragraph.isFocused());
+  CHECK_FALSE(paragraph.focusVisible());
+  CHECK(root.style().radius!=17);
+  CHECK(ink({0x34,0x56,0x78,255})==1);
+  CHECK(ink({0x45,0x67,0x89,255})==0);
+  paragraph.setText("Replacement");
+  CHECK_FALSE(paragraph.isFocused());
+  CHECK(paragraph.style().radius!=13);
+}
+
 TEST_CASE("Default submit and indeterminate radio selectors follow retained form and direct groups") {
   using namespace ui;
   Context c;

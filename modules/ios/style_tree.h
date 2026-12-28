@@ -56,7 +56,7 @@ namespace ladybyte::ui::ios_detail {
       bool rangeState(int handle, RangeConstraintState state);
       // The host supplies the actual authored owner of native focus,
       // not a request to change native focus.
-      bool focus(int handle,bool visible);
+      bool focus(int handle,bool visible,std::size_t link=0);
       bool requiresFocusRefresh() const { return focusRulesSeen_; }
       bool pointerState(int hovered,int active,std::size_t hoverLink=0,std::size_t activeLink=0);
       bool requiresPointerRefresh() const { return pointerRulesSeen_; }
@@ -118,7 +118,7 @@ namespace ladybyte::ui::ios_detail {
       };
       BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
       State selectorState(const Node&) const;
-      detail::InlinePointerState inlinePointer(const Node&) const;
+      detail::InlineInteractionState inlineInteraction(const Node&) const;
       void observeSelector(const detail::CssSelector&, std::string_view source);
       detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true,bool attributes=true,bool functional=true) const;
       Declarations declarations(const css::Node&);
@@ -137,6 +137,7 @@ namespace ladybyte::ui::ios_detail {
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
       int focusedHandle_{},hoveredHandle_{},activeHandle_{};
+      std::size_t focusedLink_{};
       std::size_t hoveredLink_{},activeLink_{};
       bool focusVisible_{};
   };

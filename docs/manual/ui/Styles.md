@@ -567,11 +567,26 @@ are supported. The Apple native bridge source uses actual native view
 fragments; portable evaluator tests pass, actual Xcode/device testing
 remains pending.
 
-This substage covers hyperlinks and their containing inline nodes.
-Arbitrary non-link inline fragment designation, individual keyboard focus
-selectors on anchors and additional form-specific interaction states
-remain separate. No synthetic browser history or generic layout engine
-is introduced.
+Keyboard traversal and pointer selection also designate the actual focused
+anchor. The [CSS focus selectors](https://www.w3.org/TR/selectors-4/#the-focus-pseudo)
+distinguish the anchor from its paragraph: the paragraph and containing
+inline nodes match `:focus-within`, not `:focus` merely because they contain
+a focused link. The existing native focus owner and default focus
+indicator remain unchanged. Tab and Shift+Tab between two links update
+scoped CSS and relational selectors without recreating the paragraph.
+UIKit/AppKit map the actual native link button's focus to its retained
+anchor ordinal; Web uses the real browser anchor.
+
+```css
+A:focus { color: #806020; }
+A:focus-visible { color: #713abc; }
+P:has(A:focus-visible) { border-radius: 21px; }
+```
+
+Arbitrary non-link inline fragment designation and additional
+form-specific interaction states remain separate. Apple portable focus
+tests do not establish native Xcode/device behavior. No synthetic
+browser history or generic layout engine is introduced.
 
 ### Control state pseudo-classes
 

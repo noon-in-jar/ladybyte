@@ -964,8 +964,10 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
-    int authoredFocusOwner(NSView* view) {
+    int authoredFocusOwner(NSView* view,std::size_t& link) {
+      link=0;
       for(auto* candidate=view;candidate;candidate=candidate.superview) {
+        if([candidate isKindOfClass:LBInlineLinkButton.class])link=std::size_t(((LBInlineLinkButton*)candidate).tag)+1;
         if([candidate isKindOfClass:LBMacFlippedView.class]) {
           const int handle=((LBMacFlippedView*)candidate).ladybyteHandle;
           const auto found=views.find(handle);
@@ -1069,6 +1071,7 @@ namespace ladybyte::ui::portable_detail {
       }
       NSResponder* responder=window.firstResponder;
       int owner=0;
+      std::size_t link=0;
       bool textEditing=false;
       if([responder isKindOfClass:NSTextView.class]&&((NSTextView*)responder).isFieldEditor) {
         // AppKit shares one field editor across NSTextFields; map it back
@@ -1080,14 +1083,14 @@ namespace ladybyte::ui::portable_detail {
           }
         }
       } else if([responder isKindOfClass:NSView.class]) {
-        owner=authoredFocusOwner((NSView*)responder);
+        owner=authoredFocusOwner((NSView*)responder,link);
         if(owner) {
           const auto type=record(owner).type;
           textEditing=type==Type::TextInput||type==Type::TextArea||
             (type==Type::SpinBox&&[responder isKindOfClass:NSTextField.class]);
         }
       }
-      if(styles->focus(owner,keyboardFocusOrigin||textEditing))refreshStyles();
+      if(styles->focus(owner,keyboardFocusOrigin||textEditing,link))refreshStyles();
     }
 
     void stopFocusObservation() {

@@ -50,7 +50,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
+  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
       auto next = value.value_or(Direction::LeftToRight);
@@ -80,7 +80,7 @@ namespace ladybyte::ui::ios_detail {
     auto found=nodes_.find(handle);
     if(found==nodes_.end())return;
     for(int current=focusedHandle_;current;) {
-      if(current==handle){focusedHandle_=0;focusVisible_=false;break;}
+      if(current==handle){focusedHandle_=0;focusedLink_=0;focusVisible_=false;break;}
       current=nodes_.at(current).parent;
     }
     for(auto* slot:{&hoveredHandle_,&activeHandle_})
@@ -150,11 +150,13 @@ namespace ladybyte::ui::ios_detail {
     if(*current==value)return false;
     *current=value;return true;
   }
-  bool StyleTree::focus(int handle,bool visible) {
+  bool StyleTree::focus(int handle,bool visible,std::size_t link) {
     if(handle&&!nodes_.contains(handle))handle=0;
+    if(!handle)link=0;
     visible=handle&&visible;
-    if(focusedHandle_==handle&&focusVisible_==visible)return false;
-    focusedHandle_=handle;focusVisible_=visible;return true;
+    if(focusedHandle_==handle&&focusVisible_==visible&&focusedLink_==link)return false;
+    if(link&&(!nodes_.at(handle).rich||link>nodes_.at(handle).rich->links().size()))return false;
+    focusedHandle_=handle;focusVisible_=visible;focusedLink_=link;return true;
   }
   bool StyleTree::pointerState(int hovered,int active,std::size_t hoverLink,std::size_t activeLink) {
     if((hovered&&!nodes_.contains(hovered))||(active&&!nodes_.contains(active)))return false;
@@ -215,15 +217,18 @@ namespace ladybyte::ui::ios_detail {
     // Ordinals belong to this exact retained rich tree, never its replacement.
     if(handle==hoveredHandle_)hoveredLink_=0;
     if(handle==activeHandle_)activeLink_=0;
+    if(handle==focusedHandle_&&focusedLink_) {focusedHandle_=0;focusedLink_=0;focusVisible_=false;}
     return true;
   }
-  detail::InlinePointerState StyleTree::inlinePointer(const Node& node) const {
+  detail::InlineInteractionState StyleTree::inlineInteraction(const Node& node) const {
     // The host may be hidden or its presentation closed after designation.
     const bool hover=hoveredLink_&&hoveredHandle_ && &nodes_.at(hoveredHandle_)==&node;
     const bool active=activeLink_&&activeHandle_ && &nodes_.at(activeHandle_)==&node;
-    if(!hover&&!active)return {};
+    const bool focus=focusedLink_&&focusedHandle_&& &nodes_.at(focusedHandle_)==&node;
+    if(!hover&&!active&&!focus)return {};
     const auto state=selectorState(node);
-    return {hover&&state.cssHovered?hoveredLink_:0,active&&state.cssActive?activeLink_:0};
+    return {hover&&state.cssHovered?hoveredLink_:0,active&&state.cssActive?activeLink_:0,
+      focus&&state.focusWithin?focusedLink_:0,focusVisible_};
   }
 
   State StyleTree::selectorState(const Node& node) const {
@@ -249,7 +254,7 @@ namespace ladybyte::ui::ios_detail {
           eligible=false;
         current=parent;
       }
-      state.focused=eligible&&owner==&node;
+      state.focused=eligible&&owner==&node&&!focusedLink_;
       state.focusVisible=state.focused&&focusVisible_;
       state.focusWithin=eligible&&within;
     }
@@ -537,7 +542,7 @@ namespace ladybyte::ui::ios_detail {
                   return selectorNode(*static_cast<const Node*>(key),siblings,structure,attributes,functional);
                 },rule.selector.hasFunctionalTests()?detail::RichProvider([](detail::SelectorKey key)->const core::RichText*{
                   const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
-                }):detail::RichProvider{},[this](detail::SelectorKey key){return inlinePointer(*static_cast<const Node*>(key));}),boundary)
+                }):detail::RichProvider{},[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));}),boundary)
               :rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,selectorState(*node),boundary?node==boundary:!node->parent);
             if(rank)matches.emplace_back(*rank,&rule);
           }
@@ -606,7 +611,7 @@ namespace ladybyte::ui::ios_detail {
       return selectorNode(*static_cast<const Node*>(key));
     },[](detail::SelectorKey key)->const core::RichText*{
       const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
-    },[this](detail::SelectorKey key){return inlinePointer(*static_cast<const Node*>(key));});
+    },[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));});
     auto collect=[layers=std::move(layers),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
       std::vector<std::pair<detail::Specificity,const Rule*>> matches;
       for(size_t i=0;i<layers.size();++i)

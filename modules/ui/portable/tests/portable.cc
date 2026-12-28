@@ -1770,7 +1770,10 @@ namespace {
     ios_detail::StyleTree style([](const std::string&) {
       return "a:any-link {color:#123456;} a:link {color:#234567;} a:visited {color:red;}"
              "Panel:has(> P a:any-link) {border-radius:11px;} P:has(span:hover) {border-radius:13px;}"
-             "P:has(a:active) {border-radius:17px;} a:hover {color:#345678;} a:active {color:#456789;}";
+             "P:has(a:active) {border-radius:17px;} a:hover {color:#345678;} a:active {color:#456789;}"
+             "P:focus {padding:21px;} P:focus-within {padding:23px;}"
+             "P:has(span:focus-within) {border-radius:25px;}"
+             "a:focus {color:#abcdef;} a:focus-visible {color:#fedcba;}";
     },{},{ "app://links.css" });
     style.add(1,Type::Panel);style.add(2,Type::P);style.place(2,1);
     auto link=[](const char* text,const char* href) {
@@ -1793,6 +1796,21 @@ namespace {
     CHECK(style.pointerState(2,2,2,1));
     CHECK(style.resolve(2).frame.corners[0]==17);
     CHECK(color(1)==(InlineColor{0x45,0x67,0x89,255}));CHECK(color(2)==(InlineColor{0x34,0x56,0x78,255}));
+    CHECK(style.pointerState(0,0));
+    CHECK(style.focus(2,true,1));
+    CHECK(style.resolve(2).resolvedPadding().left==23);
+    CHECK(style.resolve(2).frame.corners[0]==25);
+    CHECK(color(1)==(InlineColor{0xfe,0xdc,0xba,255}));
+    CHECK(color(2)==(InlineColor{0x23,0x45,0x67,255}));
+    CHECK(style.focus(2,true,2)); // same host, new anchor
+    CHECK(style.resolve(2).frame.corners[0]!=25);
+    CHECK(color(2)==(InlineColor{0xfe,0xdc,0xba,255}));
+    CHECK(style.focus(2,false,2));
+    CHECK(color(2)==(InlineColor{0xab,0xcd,0xef,255}));
+    CHECK(!style.focus(2,false,3));
+    style.attributeFlag(2,"enabled",false);
+    CHECK(color(2)==(InlineColor{0x23,0x45,0x67,255}));
+    style.attributeFlag(2,"enabled",true);
     auto replacement=link("new","/new");
     style.richText(2,&replacement);rich=replacement;
     CHECK(style.resolve(2).frame.corners[0]!=17);

@@ -606,7 +606,7 @@ namespace ladybyte::ui {
       }
     }
     detail::SelectorNode result{.type=type_,.id=id_,.classes=classes_,.parent=parent_,
-      .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position,
+      .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=cssSelectorState(),.structure=position,
       .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),type_==Type::Dialog?visible_:disclosureOpen_,dataAttributes_,language_):detail::SelectorAttributes{},
       .defaultLanguage=context_?context_->language():std::string{},
       .defaultDirection=context_?context_->direction():Direction::LeftToRight};
@@ -645,7 +645,7 @@ namespace ladybyte::ui {
     for (auto e : ancestors | std::views::reverse) {
       if (e->scope_) scope = e;
       matches.clear();
-      const auto state=e->state();
+      const auto state=e->cssSelectorState();
       const bool root=e==root_.get();
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
         for(auto& rule:sheet->rules) {
@@ -655,8 +655,10 @@ namespace ladybyte::ui {
                 return static_cast<const Element*>(key)->selectorNode(siblings,structure,attributes,functional);
               },rule.hasFunctionalTests()?detail::RichProvider([](detail::SelectorKey key)->const core::RichText* {
                 const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
-              }):detail::RichProvider{},[this](detail::SelectorKey key)->detail::InlinePointerState {
-                return {key==cssHover_?cssHoverLink_:0,key==cssActive_?cssActiveLink_:0};
+              }):detail::RichProvider{},[this](detail::SelectorKey key)->detail::InlineInteractionState {
+                const auto* element=static_cast<const Element*>(key);
+                return {key==cssHover_?cssHoverLink_:0,key==cssActive_?cssActiveLink_:0,
+                  element->isFocused()&&element->hasInlineLinks()?element->focusedLink_+1:0,element->focusVisible()};
               }),boundary)
             :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
           if(rank)matches.push_back({&rule,&sheet->lookup,*rank});
@@ -806,10 +808,11 @@ namespace ladybyte::ui {
       return static_cast<const Element*>(key)->selectorNode();
     },[](detail::SelectorKey key)->const core::RichText*{
       const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
-    },[](detail::SelectorKey key)->detail::InlinePointerState {
+    },[](detail::SelectorKey key)->detail::InlineInteractionState {
       const auto* element=static_cast<const Element*>(key);
       if(auto* ctx=element->context_)
-        return {key==ctx->cssHover_?ctx->cssHoverLink_:0,key==ctx->cssActive_?ctx->cssActiveLink_:0};
+        return {key==ctx->cssHover_?ctx->cssHoverLink_:0,key==ctx->cssActive_?ctx->cssActiveLink_:0,
+          element->isFocused()&&element->hasInlineLinks()?element->focusedLink_+1:0,element->focusVisible()};
       return {};
     });
     auto collect = [sheets=rich.sheets,lookup=std::move(lookup),scope=rich.scope,

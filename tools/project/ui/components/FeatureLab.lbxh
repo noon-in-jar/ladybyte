@@ -149,6 +149,9 @@ namespace @NAMESPACE@ {
           A:hover { color: #345678; }
           A:active { color: #456789; }
           P:has(A:hover) { border-radius: 13px; }
+          A:focus { color: #806020; }
+          A:focus-visible { color: #713abc; }
+          P:has(A:focus-visible) { border-radius: 21px; }
         </Style>
         <Label>TextInput (two-way), submit, password and TextArea</Label>
         <Form id="lab-form" onSubmit={[this](const u::FormSubmitted&){submissions.set(submissions.get()+1);}}

@@ -746,18 +746,32 @@ namespace ladybyte::ui {
     return {};
   }
 
+  void Element::setFocusedInlineLink(std::size_t index) {
+    if(focusedLink_==index)return;
+    focusedLink_=index;
+    if(context_&&context_->focusAffectsLayout(this))invalidateLayout();
+    else invalidatePaint();
+  }
+
+  // The host owns focus traversal and painting, but the selected link is the
+  // authored focus target. Only focus-within propagates to the host in CSS.
+  State Element::cssSelectorState() const {
+    auto result=state();
+    if(result.focused&&hasInlineLinks())result.focused=result.focusVisible=false;
+    return result;
+  }
+
   void Element::selectInlineLink(bool last) {
     if (!hasInlineLinks()) return;
     auto links = richText_->links();
-    focusedLink_ = last ? links.size() - 1 : 0;
-    invalidatePaint();
+    setFocusedInlineLink(last ? links.size() - 1 : 0);
   }
 
   bool Element::moveInlineLink(bool reverse) {
     if (!hasInlineLinks()) return false;
     auto count = richText_->links().size();
     if ((reverse && focusedLink_ == 0) || (!reverse && focusedLink_ + 1 >= count)) return false;
-    if (reverse) --focusedLink_; else ++focusedLink_;
+    setFocusedInlineLink(reverse ? focusedLink_-1 : focusedLink_+1);
     pressedLink_.reset(); linkKeyDown_ = false;
     invalidatePaint();
     return true;
@@ -771,7 +785,7 @@ namespace ladybyte::ui {
     }
     if (e.action == Action::Down) {
       pressedLink_ = inlineLinkAt(e.position);
-      if (pressedLink_) { focusedLink_ = *pressedLink_; invalidatePaint(); return true; }
+      if (pressedLink_) { setFocusedInlineLink(*pressedLink_); return true; }
     }
     auto activate = [&](std::size_t index) {
       auto links = richText_->links();
