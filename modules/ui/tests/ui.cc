@@ -1611,6 +1611,54 @@ TEST_CASE("Control state selectors distinguish effective enabled state and autho
   CHECK(toggle.style().padding.left==27);
 }
 
+TEST_CASE("Open and modal selectors track retained disclosures, dropdowns and overlays") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& combo=root.createElement<ui::ComboBox>(std::vector<std::string>{"One","Two"});
+  auto& label=root.createElement<ui::Label>("Next");
+  auto& select=root.createElement<ui::Select>(std::vector<std::string>{"One","Two"});
+  auto& details=root.createElement<ui::Details>();
+  details.createElement<ui::Summary>("Show");
+  auto& popup=details.createElement<ui::Popup>();
+  popup.createElement<ui::Label>("Popup");
+  auto& dialog=root.createElement<ui::Dialog>();
+  dialog.createElement<ui::Label>("Dialog");
+  auto& portal=root.createElement<ui::Portal>();
+  root.setStyleScope({ui::declarative::inlineStyleSource(
+    "ComboBox:open {border-radius:11px;} ComboBox:open + Label {padding:19px;}"
+    "Select:open {border-radius:13px;} Details:open {padding:7px;}"
+    "Popup:popover-open {padding:12px;} Popup:open {padding:99px;}"
+    "Dialog:open {padding:17px;} Dialog[open] {border-radius:21px;}"
+    "Dialog:modal {border-radius:23px;} Portal:popover-open {padding:99px;}")});
+  context.resize({450,650});context.layout();
+  CHECK(combo.style().radius!=11);CHECK(select.style().radius!=13);
+  CHECK(details.style().padding.left!=7);CHECK(popup.style().padding.left!=12);
+  CHECK(dialog.style().padding.left!=17);CHECK(portal.style().padding.left!=99);
+  REQUIRE(combo.requestFocus());
+  REQUIRE(context.dispatchEvent(ui::Input{ui::Action::KeyDown,{},32}));
+  REQUIRE(combo.isOpen());CHECK(context.needsLayout());
+  CHECK(combo.style().radius==11);CHECK(label.style().padding.left==19);
+  context.layout();context.dispatchEvent(ui::Input{ui::Action::KeyDown,{},27});
+  CHECK(!combo.isOpen());CHECK(combo.style().radius!=11);CHECK(label.style().padding.left!=19);
+  REQUIRE(select.requestFocus());
+  context.dispatchEvent(ui::Input{ui::Action::KeyDown,{},32});
+  REQUIRE(select.isOpen());CHECK(select.style().radius==13);
+  context.dispatchEvent(ui::Input{ui::Action::KeyDown,{},27});
+  CHECK(!select.isOpen());CHECK(select.style().radius!=13);
+  details.setOpen(true);CHECK(details.style().padding.left==7);
+  popup.setOpen(true);CHECK(popup.style().padding.left==12);
+  CHECK(popup.style().padding.left!=99);
+  details.setOpen(false);CHECK(!popup.isOpen());CHECK(popup.style().padding.left!=12);
+  dialog.setOpen(true);CHECK(dialog.style().padding.left==17);
+  CHECK(dialog.style().radius==21);dialog.setModal(true);CHECK(dialog.style().radius==23);
+  dialog.setOpen(false);CHECK(dialog.style().padding.left!=17);CHECK(dialog.style().radius!=23);
+  using ui::detail::parseSelector;
+  CHECK(parseSelector(":has(> ComboBox:open)").hasControlStatePseudo());
+  CHECK(parseSelector("Dialog:modal").matchingRank(ui::Type::Dialog,"",{},false,{.modal=true})==ui::detail::Specificity({0,1,1}));
+  CHECK_THROWS(parseSelector(":open(1)"));
+}
+
 TEST_CASE("Editor pseudo-classes follow editable state, requiredness and placeholder visibility") {
   using namespace ladybyte;
   ui::Context context;

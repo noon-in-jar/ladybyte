@@ -40,14 +40,19 @@ try {
   adapter.apply(102,"overlayOptions",opts(0,101,0,1,1,0),0);
   adapter.apply(104,"overlayOptions",opts(4,0,1,0,1,1),0);
   adapter.apply(102,"visible","",0);adapter.apply(104,"visible","",0);
+  adapter.apply(100,"boundary","",1);
+  adapter.apply(100,"scopeInline","Popup:popover-open {padding:12px} Popup:open {padding:99px} Dialog:open {padding:17px} Dialog[open] {border-radius:21px} Dialog:modal {border-radius:23px} :scope:has(> Popup:popover-open) {color:#123456}",0);
+  adapter.apply(100,"finishScope","",0);
   const normalHeight=root.firstElementChild.getBoundingClientRect().height;
   anchor.focus();adapter.apply(102,"visible","",1);
   queueMicrotask(()=>{
     expect(popup.matches(":popover-open"),"real top layer popover");
+    expect(getComputedStyle(popup).paddingLeft==="12px"&&getComputedStyle(root.firstElementChild).color==="rgb(18, 52, 86)","popover selector and relational state");
     expect(popup.getBoundingClientRect().top>=anchor.getBoundingClientRect().bottom-1,"anchored geometry");
     expect(root.firstElementChild.getBoundingClientRect().height===normalHeight,"no normal flow growth");
     document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
     expect(!popup.matches(":popover-open")&&events[0][2]===2,"Escape closes popup through C++");
+    expect(getComputedStyle(popup).paddingLeft!=="12px","closed popover style invalidated");
     expect(document.activeElement===anchor,"focus restored");
     adapter.apply(102,"visible","",1);
     queueMicrotask(()=>{
@@ -57,9 +62,11 @@ try {
       adapter.apply(104,"visible","",1);
       queueMicrotask(()=>{
         expect(dialog.open&&dialog.matches(":modal"),"real modal dialog");
+        expect(getComputedStyle(dialog).paddingLeft==="17px"&&getComputedStyle(dialog).borderRadius==="23px","dialog open and modal selectors");
         expect(dialog.contains(document.activeElement),"modal focus");
         document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
         expect(!dialog.open&&events[2][2]===2,"modal Escape");
+        expect(getComputedStyle(dialog).paddingLeft!=="17px"&&getComputedStyle(dialog).borderRadius!=="23px","dialog state invalidated");
         make(106,73,100,3);make(107,74,106,0);make(108,76,106,1);
         adapter.apply(108,"overlayOptions",opts(4,0,0,1,1,0),0);
         adapter.apply(108,"visible","",1);

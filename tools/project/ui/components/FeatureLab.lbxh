@@ -297,6 +297,11 @@ namespace @NAMESPACE@ {
           TextInput#css-editor:read-write { border-radius: 8px; }
           TextInput#css-editor:read-only { border-radius: 16px; }
           TextInput#css-editor:placeholder-shown { color: #810100; }
+          ComboBox#css-open-combo:open { border-radius: 16px; }
+          Details#css-open-details:open { border: 2px solid #006600; }
+          Popover#css-popover:popover-open { border: 2px solid #006600; }
+          Dialog#css-dialog:open { border-radius: 16px; }
+          Dialog#css-dialog:modal { border: 2px solid #810100; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
@@ -322,12 +327,14 @@ namespace @NAMESPACE@ {
           <Button id="structural-second">Second button</Button>
           <Label id="structural-empty">{cssOn.get()?std::string("Not empty"):std::string{}}</Label>
         </Panel>
-        <Button ref={overlayAnchor} onClick={[this]{popoverOpen.set(true);}}>Open anchored popover</Button>
-        <Popover anchor={overlayAnchor} bind:open={popoverOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
+        <ComboBox id="css-open-combo" items={std::vector<std::string>{"One","Two","Three"}}/>
+        <Details id="css-open-details" bind:open={disclosure}><Summary>Open state selector</Summary><Label>Disclosure is open</Label></Details>
+        <Button id="css-popover-trigger" ref={overlayAnchor} onClick={[this]{popoverOpen.set(true);}}>Open anchored popover</Button>
+        <Popover id="css-popover" anchor={overlayAnchor} bind:open={popoverOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
           <Label>Popup alias, retained content</Label><Button onClick={[this]{popoverOpen.set(false);}}>Close</Button>
         </Popover>
-        <Button onClick={[this]{dialogOpen.set(true);}}>Open modal dialog</Button>
-        <Dialog modal bind:open={dialogOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
+        <Button id="css-dialog-trigger" onClick={[this]{dialogOpen.set(true);}}>Open modal dialog</Button>
+        <Dialog id="css-dialog" modal bind:open={dialogOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
           <Label>Modal overlay</Label><Button onClick={[this]{dialogOpen.set(false);}}>Close</Button>
         </Dialog>
         <Button css={cssOn.get()?"background-color:#810100;color:white;border:1px solid #630000;border-radius:8px;padding:8px":""}>Styled or default</Button>

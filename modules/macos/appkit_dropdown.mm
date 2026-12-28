@@ -49,6 +49,7 @@ static __weak LBMacDropdown* activeDropdown;
   LBMacTable* _table;
   ladybyte::ui::ios_detail::PickerProjection _projection;
   void (^_action)(int);
+  void (^_openAction)(BOOL);
   BOOL _enabled, _suggestionMode;
   NSFont* _font;
   NSColor* _color;
@@ -129,6 +130,9 @@ static __weak LBMacDropdown* activeDropdown;
   }
 }
 
+- (void)setOpenAction:(void (^)(BOOL))action {
+  _openAction = [action copy];
+}
 - (void)setSuggestionMode {
   _suggestionMode = YES;
   _button.target = self;
@@ -208,6 +212,7 @@ static __weak LBMacDropdown* activeDropdown;
     [_table scrollRowToVisible:_projection.rowFor(index)];
   }
   [_table.window makeFirstResponder:_table];
+  if(self.open&&_openAction)_openAction(YES);
 }
 
 - (NSInteger)numberOfRowsInTableView:(NSTableView*)table {
@@ -263,6 +268,7 @@ static __weak LBMacDropdown* activeDropdown;
   _table = nil;
   popover.delegate = nil;
   [popover close];
+  if(_openAction)_openAction(NO);
   if (activeDropdown == self) {
     activeDropdown = nil;
   }
@@ -275,6 +281,9 @@ static __weak LBMacDropdown* activeDropdown;
   [self closeRestoringFocus:NO];
 }
 
+- (void)popoverDidShow:(NSNotification*)note {
+  if(note.object==_popover&&self.open&&_openAction)_openAction(YES);
+}
 - (void)popoverDidClose:(NSNotification*)note {
   if (note.object == _popover) {
     [self close];
@@ -283,6 +292,7 @@ static __weak LBMacDropdown* activeDropdown;
 
 - (void)disconnect {
   _action = nil;
+  _openAction = nil;
   [self close];
 }
 

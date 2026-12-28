@@ -184,6 +184,8 @@ namespace ladybyte::ui {
       bool focusVisible{}, focusWithin{};
       /// Authored editor semantics, independent of focus or validation callbacks.
       bool readOnly{}, required{}, placeholderShown{};
+      /// Retained open, popover and modal presentation state.
+      bool open{}, popoverOpen{}, modal{};
   };
 
   enum class ButtonRole { Action, Submit, Reset };

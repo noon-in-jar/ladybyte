@@ -9,6 +9,7 @@
 @property(nonatomic, readonly, getter=isOpen) BOOL open;
 - (void)apply:(std::string_view)operation data:(const std::string&)data number:(double)number;
 - (void)setSuggestionMode;
+- (void)setOpenAction:(void (^)(BOOL))action;
 - (void)setEnabled:(BOOL)enabled;
 - (void)close;
 - (void)disconnect;

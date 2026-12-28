@@ -915,7 +915,7 @@ namespace ladybyte::ui {
       if(!visible)fields.emplace_back("hidden","");
       if(checked&&(type==Type::CheckBox||type==Type::RadioButton||type==Type::Switch))
         fields.emplace_back("checked","");
-      if(open&&type==Type::Details)fields.emplace_back("open","");
+      if(open&&(type==Type::Details||type==Type::Dialog))fields.emplace_back("open","");
       return fields;
     }
 
@@ -1179,7 +1179,7 @@ namespace ladybyte::ui {
               if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope"
                  &&pseudo!="enabled"&&pseudo!="disabled"&&pseudo!="checked"
                  &&pseudo!="required"&&pseudo!="optional"&&pseudo!="read-only"&&pseudo!="read-write"
-                 &&pseudo!="placeholder-shown")reject();
+                 &&pseudo!="placeholder-shown"&&pseudo!="open"&&pseudo!="popover-open"&&pseudo!="modal")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1289,6 +1289,9 @@ namespace ladybyte::ui {
         if(pseudo=="read-write"&&!isWritable(kind,state))return false;
         if(pseudo=="read-only"&&isWritable(kind,state))return false;
         if(pseudo=="placeholder-shown"&&(!isTextEditor(kind)||!state.placeholderShown))return false;
+        if(pseudo=="open"&&(!state.open||(kind!=Type::Details&&kind!=Type::Dialog&&kind!=Type::ComboBox&&kind!=Type::Select)))return false;
+        if(pseudo=="popover-open"&&(kind!=Type::Popup||!state.popoverOpen))return false;
+        if(pseudo=="modal"&&(kind!=Type::Dialog||!state.modal))return false;
       }
       return true;
     }
@@ -1577,7 +1580,8 @@ namespace ladybyte::ui {
     }
     bool CssSelector::hasControlStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="enabled"||pseudo=="disabled"||pseudo=="checked"||
-        pseudo=="required"||pseudo=="optional"||pseudo=="read-only"||pseudo=="read-write"||pseudo=="placeholder-shown";});
+        pseudo=="required"||pseudo=="optional"||pseudo=="read-only"||pseudo=="read-write"||pseudo=="placeholder-shown"||
+        pseudo=="open"||pseudo=="popover-open"||pseudo=="modal";});
     }
     bool CssSelector::hasFocusStatePseudo() const {
       return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="focus"||pseudo=="focus-visible"||pseudo=="focus-within";});

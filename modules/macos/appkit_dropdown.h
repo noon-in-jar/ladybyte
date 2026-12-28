@@ -10,6 +10,7 @@
 - (void)styleFont:(NSFont*)font color:(NSColor*)color;
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number;
 - (void)setSuggestionMode;
+- (void)setOpenAction:(void (^)(BOOL))action;
 - (void)setEnabled:(BOOL)enabled;
 - (void)close;
 - (void)disconnect;

@@ -69,6 +69,7 @@ static __weak LBUIKitDropdown* activePicker;
   int _highlight;
   BOOL _enabled, _suggestionMode;
   void (^_action)(int);
+  void (^_openAction)(BOOL);
 }
 
 - (instancetype)initWithHost:(UIView*)host action:(void (^)(int))action {
@@ -193,7 +194,10 @@ static __weak LBUIKitDropdown* activePicker;
   [_table layoutIfNeeded];
   [self revealHighlight];
   [_overlay becomeFirstResponder];
-  if (self.isOpen) UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _table);
+  if (self.isOpen) {
+    UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification, _table);
+    if(_openAction)_openAction(YES);
+  }
 }
 
 - (void)toggle {
@@ -216,6 +220,7 @@ static __weak LBUIKitDropdown* activePicker;
   _highlight = -1;
   [overlay resignFirstResponder];
   [overlay removeFromSuperview];
+  if(_openAction)_openAction(NO);
   if (restore && _enabled && _button.window)
     UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, _button);
 }
@@ -320,6 +325,9 @@ static __weak LBUIKitDropdown* activePicker;
     }
   } else throw std::logic_error("Unsupported UIKit dropdown operation");
 }
+- (void)setOpenAction:(void (^)(BOOL))action {
+  _openAction = [action copy];
+}
 - (void)setSuggestionMode {
   _suggestionMode = YES;
   _button.accessibilityLabel = @"Suggestions";
@@ -332,6 +340,7 @@ static __weak LBUIKitDropdown* activePicker;
 }
 - (void)disconnect {
   _action = nil;
+  _openAction = nil;
   [self close];
   _host = nil;
 }

@@ -1254,6 +1254,11 @@ namespace ladybyte::ui::portable_detail {
       v->control = v->dropdown.view;
       v->defaultFont = v->dropdown.view.font;
       v->defaultBordered = v->dropdown.view.bordered;
+      [v->dropdown setOpenAction:^(BOOL open) {
+        if(!styles||!views.contains(id))return;
+        if(styles->attributeFlag(id,"pickerOpen",open)&&styles->requiresControlStateRefresh())
+          dispatch_async(dispatch_get_main_queue(),^{if(styles)refreshStyles();});
+      }];
       v->content = v->dropdown.view;
     } else if (isRuleType(type)) {
       NSBox* separator = [[NSBox alloc] init];
@@ -1585,7 +1590,10 @@ namespace ladybyte::ui::portable_detail {
       // The summary's indicator must refresh even if its computed CSS is unchanged.
       for(auto child:v.children)if(record(child).type==Type::Summary)applyAppearance(child,record(child));
       queueLayout();
-    } else if(op=="overlayOptions") {v.overlay=detail::decodeOverlay(data);queueLayout();
+    } else if(op=="overlayOptions") {
+      v.overlay=detail::decodeOverlay(data);
+      if(styles->attributeFlag(id,"modal",v.overlay.modal)&&styles->requiresControlStateRefresh())refreshStyles();
+      queueLayout();
     } else if(op=="overlayRaise") {v.overlayOrder=++overlaySerial;queueLayout();
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {

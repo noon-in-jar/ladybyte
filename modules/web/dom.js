@@ -1339,6 +1339,11 @@ function bridge(root, status, bundle) {
     "ComboBox","Select","TextInput","TextArea","ColorPicker","DatePicker","FileInput","Fieldset"];
   const checkedControls=["CheckBox","RadioButton","Switch"];
   function projectControlState(name) {
+    if(["open","popover-open","modal"].includes(name)) {
+      const types={"open":["Details","Dialog","ComboBox","Select"],"popover-open":["Popup"],"modal":["Dialog"]}[name];
+      const guard=":where("+types.map(kind=>'[data-lb="'+kind+'" i]').join(", ")+")";
+      return ":is("+guard+":"+name+", "+nonWidget+":"+name+")";
+    }
     const editors=':where([data-lb="TextInput" i], [data-lb="TextArea" i])';
     if(name==="required"||name==="optional") {
       const state=name==="required"?"[data-lb-a-required]":":not([data-lb-a-required])";
@@ -1369,7 +1374,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1426,7 +1431,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked|required|optional|read-only|read-write|placeholder-shown|open|popover-open|modal)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{
@@ -1877,7 +1882,7 @@ function bridge(root, status, bundle) {
       case "visible": {
         el.toggleAttribute("data-lb-a-hidden",!n);
         const o=overlays.get(id);
-        if(o){o.requested=!!n;if(!n)syncOverlay(id,o);else queueOverlays();}
+        if(o){o.requested=!!n;if(el.tagName==="DIALOG")el.toggleAttribute("data-lb-a-open",!!n);if(!n)syncOverlay(id,o);else queueOverlays();}
         else {el.hidden=!n;queueOverlays();}
         break;
       }

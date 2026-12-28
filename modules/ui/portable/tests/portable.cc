@@ -1564,6 +1564,47 @@ namespace {
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
   }
 
+  void cssOpenSelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "ComboBox:open {border-radius:11px;} ComboBox:open + Label {padding:19px;}"
+             "Select:open {border-radius:13px;} Details:open {padding:7px;}"
+             "Popup:popover-open {padding:12px;} Popup:open {padding:99px;}"
+             "Dialog:open {padding:17px;} Dialog[open] {border-radius:21px;}"
+             "Dialog:modal {border-radius:23px;} Portal:popover-open {padding:99px;}";
+    },{},{"app://open-state.css"});
+    style.add(1,Type::Panel);style.add(2,Type::ComboBox);style.add(3,Type::Label);
+    style.add(4,Type::Select);style.add(5,Type::Details);style.add(6,Type::Popup);
+    style.add(7,Type::Dialog);style.add(8,Type::Portal);
+    for(int id=2;id<=5;++id)style.place(id,1,id-2);
+    style.place(6,5,0);style.place(7,1,4);style.place(8,1,5);
+    style.attributeFlag(6,"visible",false);style.attributeFlag(7,"visible",false);
+    CHECK(style.requiresControlStateRefresh());
+    CHECK(style.resolve(2).frame.corners[0]!=11);
+    CHECK(style.resolve(5).resolvedPadding().left!=7);
+    CHECK(style.resolve(6).resolvedPadding().left!=12);
+    CHECK(style.resolve(7).resolvedPadding().left!=17);
+    CHECK(style.resolve(8).resolvedPadding().left!=99);
+    style.attributeFlag(2,"pickerOpen",true);
+    CHECK(style.resolve(2).frame.corners[0]==11);
+    CHECK(style.resolve(3).resolvedPadding().left==19);
+    style.attributeFlag(1,"enabled",false);
+    CHECK(style.resolve(2).frame.corners[0]!=11);
+    style.attributeFlag(2,"pickerOpen",false);style.attributeFlag(1,"enabled",true);
+    CHECK(style.resolve(3).resolvedPadding().left!=19);
+    style.attributeFlag(4,"pickerOpen",true);CHECK(style.resolve(4).frame.corners[0]==13);
+    style.attributeFlag(4,"pickerOpen",false);CHECK(style.resolve(4).frame.corners[0]!=13);
+    style.attributeFlag(5,"open",true);CHECK(style.resolve(5).resolvedPadding().left==7);
+    style.attributeFlag(6,"visible",true);CHECK(style.resolve(6).resolvedPadding().left==12);
+    style.attributeFlag(5,"open",false);CHECK(style.resolve(6).resolvedPadding().left!=12);
+    style.attributeFlag(6,"visible",false);
+    style.attributeFlag(7,"visible",true);CHECK(style.resolve(7).resolvedPadding().left==17);
+    CHECK(style.resolve(7).frame.corners[0]==21);
+    style.attributeFlag(7,"modal",true);CHECK(style.resolve(7).frame.corners[0]==23);
+    style.attributeFlag(7,"visible",false);CHECK(style.resolve(7).resolvedPadding().left!=17);
+    CHECK(style.resolve(7).frame.corners[0]!=23);
+  }
+
   void cssEditorSelectors() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -2485,6 +2526,7 @@ int main() try {
   cssLanguageSelectors();
   cssDirectionSelectors();
   cssEditorSelectors();
+  cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();
   cssColorScheme();

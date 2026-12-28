@@ -605,7 +605,7 @@ namespace ladybyte::ui {
     }
     detail::SelectorNode result{.type=type_,.id=id_,.classes=classes_,.parent=parent_,
       .previousSibling=previous,.root=context_&&context_->root_.get()==this,.state=state(),.structure=position,
-      .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),disclosureOpen_,dataAttributes_,language_):detail::SelectorAttributes{},
+      .attributes=attributes?detail::widgetSelectorAttributes(type_,id_,classes_,formName_,direction_,enabled_,visible_,checked(),type_==Type::Dialog?visible_:disclosureOpen_,dataAttributes_,language_):detail::SelectorAttributes{},
       .defaultLanguage=context_?context_->language():std::string{},
       .defaultDirection=context_?context_->direction():Direction::LeftToRight};
     if(attributes&&(type_==Type::TextInput||type_==Type::TextArea)) {

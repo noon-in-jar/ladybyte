@@ -1,6 +1,8 @@
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/element.h>
 #include <ladybyte/ui/text_input.h>
+#include <ladybyte/ui/combo_box.h>
+#include <ladybyte/ui/dialog.h>
 #include <ladybyte/ui/detail/rich_css.h>
 
 #include <algorithm>
@@ -323,6 +325,14 @@ namespace ladybyte::ui {
       result.required=input->required();
       result.placeholderShown=input->hasPlaceholder()&&input->value().empty()&&input->editor().preedit().empty();
     }
+    if(type_==Type::Details)result.open=disclosureOpen_;
+    else if(auto* combo=dynamic_cast<const ComboBox*>(this))
+      result.open=context_&&combo->isOpen()&&!disabled&&effectivelyVisible();
+    else if(auto* dialog=dynamic_cast<const Dialog*>(this)) {
+      result.open=context_&&dialog->isOpen()&&effectivelyVisible();
+      result.modal=result.open&&dialog->modal();
+    } else if(type_==Type::Popup&&!dynamic_cast<const detail::ControlPopup*>(this))
+      result.popoverOpen=context_&&visible_&&effectivelyVisible();
     return result;
   }
 

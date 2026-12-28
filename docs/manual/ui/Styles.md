@@ -280,6 +280,44 @@ CSS direction overrides affect rendering only, and the per-paragraph bidi
 layout algorithm remains independent of this element-level selector. Browser
 Unicode-version differences may affect scripts newly assigned in Unicode 17.
 
+### Open and modal state selectors
+
+Following [Selectors Level 4](https://www.w3.org/TR/selectors-4/) and the
+[HTML popover state](https://html.spec.whatwg.org/multipage/semantics-other.html#selector-popover-open),
+`:open` matches expanded Details, open Dialog, and an open ComboBox or
+Select picker. `:popover-open` matches the authored Popup/Popover contract,
+not a general Portal, a dialog, or a private picker implementation. `:modal`
+matches an open modal Dialog. These selectors carry one pseudo-class weight.
+
+```lbx
+<Details>
+  <Summary>Show explanation</Summary>
+  <Label>Retained content</Label>
+</Details>
+<ComboBox items={std::vector<std::string>{"One","Two"}}/>
+```
+
+```css
+Details:open { border-color: green; }
+ComboBox:open { border-radius: 12px; }
+Popover:popover-open { padding: 12px; }
+Dialog:modal { border: 2px solid #810100; }
+```
+
+The retained native contracts update style as disclosure or picker state
+changes. A closed ancestor suppresses a nested overlay; a deferred exit
+animation is not an open popover. Dialog[open] and Details[open] match the
+authored open flag, while `:popover-open` and `:modal` represent the
+mounted presentation. The native Apple picker adapters report the actual
+open/close transitions including OS dismissal. Web uses real browser
+`:open`, `:popover-open` and `:modal` with logical widget guards. Browser
+versions without the relevant pseudo-class are not certified.
+
+Platform-specific ColorPicker, DatePicker, FileInput and editor-suggestion
+popup state are intentionally deferred: their native system presentations
+do not yet expose a unified open lifecycle. Actual Apple device presentation
+and accessibility remain to be tested.
+
 ### Editor state pseudo-classes
 
 Following [Selectors Level 4](https://www.w3.org/TR/selectors-4/#input-pseudos),

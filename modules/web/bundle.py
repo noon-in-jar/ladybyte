@@ -206,7 +206,7 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
                 end = j+1
                 while end < len(parts) and parts[end][0] == "comment":
                     end += 1
-                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown") and (end == len(parts) or parts[end][0] != "("):
+                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal") and (end == len(parts) or parts[end][0] != "("):
                     result.append(project_control_state(pseudo))
                     previous = ")"
                     i = j+1
@@ -236,6 +236,11 @@ CHECKED_CONTROLS = ("CheckBox", "RadioButton", "Switch")
 
 
 def project_control_state(name):
+    if name in ("open", "popover-open", "modal"):
+        types = {"open": ("Details", "Dialog", "ComboBox", "Select"),
+                 "popover-open": ("Popup",), "modal": ("Dialog",)}[name]
+        guard = ":where(" + ", ".join(f'[data-lb="{kind}" i]' for kind in types) + ")"
+        return f":is({guard}:{name}, {NON_WIDGET}:{name})"
     editors = ':where([data-lb="TextInput" i], [data-lb="TextArea" i])'
     if name in ("required", "optional"):
         state = "[data-lb-a-required]" if name == "required" else ":not([data-lb-a-required])"

@@ -164,6 +164,17 @@ include = ["hidden/**"]
             self.assertIn(':nth-child(2 of ', css)
             self.assertIn('[data-name=":checked"]', css)
 
+    def test_open_state_selectors(self):
+        result = self.build('Details:open, Dialog:modal, ComboBox:open, Select:open, '
+                            'Panel:has(> Popover:popover-open) {color:red} Dialog[open] {padding:1px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb="Details" i]', css)
+            self.assertIn('[data-lb="Dialog" i]):modal', css)
+            self.assertIn('[data-lb="Popup" i]):popover-open', css)
+            self.assertIn('[data-lb="Select" i]):open', css)
+            self.assertIn('[data-lb-a-open]', css)
+            self.assertIn(':has(', css)
+
     def test_editor_state_selectors(self):
         result = self.build('TextInput:required, TextArea:optional, Panel:has(> TextInput:read-only), '
                             'SpinBox:read-write, TextInput:placeholder-shown + Label {padding:8px} '

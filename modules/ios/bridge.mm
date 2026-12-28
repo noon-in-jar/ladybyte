@@ -900,6 +900,11 @@ namespace ladybyte::ui::portable_detail {
         handleEvent(id, 6, index);
         declarative::update();
       }];
+      [v->dropdown setOpenAction:^(BOOL open) {
+        if(!styles||!views.contains(id))return;
+        if(styles->attributeFlag(id,"pickerOpen",open)&&styles->requiresControlStateRefresh())
+          dispatch_async(dispatch_get_main_queue(),^{if(styles)refreshStyles();});
+      }];
       v->content = v->dropdown.view;
     } else if (isRuleType(type)) {
       v->content = [[UIView alloc] init];
@@ -1236,7 +1241,10 @@ namespace ladybyte::ui::portable_detail {
       projectDisclosure(v);
       updateEnabled();
       queueOverlayLayout();
-    } else if(op=="overlayOptions") {v.overlay=detail::decodeOverlay(data);queueOverlayLayout();
+    } else if(op=="overlayOptions") {
+      v.overlay=detail::decodeOverlay(data);
+      if(styles->attributeFlag(id,"modal",v.overlay.modal)&&styles->requiresControlStateRefresh())refreshStyles();
+      queueOverlayLayout();
     } else if(op=="overlayRaise") {v.overlayOrder=++overlaySerial;queueOverlayLayout();
     } else if (op == "visible") {
       if (v.visible != (number != 0)) {

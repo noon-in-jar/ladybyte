@@ -152,6 +152,8 @@ namespace ladybyte::ui::ios_detail {
     else if(flag=="visible")current=&node.visible;
     else if(flag=="checked")current=&node.checked;
     else if(flag=="open")current=&node.open;
+    else if(flag=="pickerOpen")current=&node.pickerOpen;
+    else if(flag=="modal")current=&node.modal;
     else throw std::invalid_argument("Unknown selector attribute flag");
     if(*current==value)return false;
     *current=value;return true;
@@ -166,8 +168,19 @@ namespace ladybyte::ui::ios_detail {
   State StyleTree::selectorState(const Node& node) const {
     State state{.checked=node.checked,.readOnly=node.readOnly,.required=node.required,
       .placeholderShown=node.placeholder&&node.valueEmpty};
-    for(auto* current=&node;current;current=current->parent?&nodes_.at(current->parent):nullptr)
+    bool visible=true;
+    for(auto* current=&node;current;) {
       state.disabled|=!current->enabled;
+      visible&=current->visible;
+      auto* parent=current->parent?&nodes_.at(current->parent):nullptr;
+      if(parent&&parent->type==Type::Details&&!parent->open&&current->type!=Type::Summary)
+        visible=false;
+      current=parent;
+    }
+    if(node.type==Type::Details)state.open=node.open;
+    else if(node.type==Type::ComboBox||node.type==Type::Select)state.open=node.pickerOpen&&!state.disabled&&visible;
+    else if(node.type==Type::Dialog) {state.open=visible;state.modal=visible&&node.modal;}
+    else if(node.type==Type::Popup)state.popoverOpen=visible;
     return state;
   }
   void StyleTree::observeSelector(const detail::CssSelector& selector,std::string_view source) {
@@ -198,7 +211,7 @@ namespace ladybyte::ui::ios_detail {
     }
     detail::SelectorNode result{.type=node.type,.id=node.id,.classes=node.classes,.parent=parent,
       .previousSibling=previous,.root=!node.parent,.state=selectorState(node),.structure=position,
-      .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.open,node.dataAttributes,node.language):detail::SelectorAttributes{},
+      .attributes=attributes?detail::widgetSelectorAttributes(node.type,node.id,node.classes,node.formName,node.direction,node.enabled,node.visible,node.checked,node.type==Type::Dialog?node.visible:node.open,node.dataAttributes,node.language):detail::SelectorAttributes{},
       .defaultLanguage=language_,.defaultDirection=direction_};
     if(attributes&&(node.type==Type::TextInput||node.type==Type::TextArea)) {
       if(node.required)result.attributes.emplace_back("required","");
