@@ -316,6 +316,11 @@ host helper directly. No target LBX package or Android LBX library is
 needed, including for projects generated with earlier CMake templates.
 The project helper also loads the SDK's resource CMake helper directly and
 uses the installed native `lbpack` to build resources for the APK.
+If an earlier application template did not add Ladybyte's Android source
+tree, `ladybyte_configure_project` now prepares the native Ladybyte, resource
+and shared SDL targets for the selected ABI itself. New templates use the
+same idempotent `ladybyte_prepare_android()` helper; no desktop archives are
+linked into Android.
 
 ```sh
 ladybyte create AndroidProbe

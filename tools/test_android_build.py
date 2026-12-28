@@ -72,13 +72,27 @@ namespace project_AndroidProbe {{
     application.write_text(code, encoding="utf-8")
 
 
-def exercise(cli, root, abis):
+def legacy_cmake(root):
+    # Models existing SDL applications created before the Android template
+    # knew about source SDK registration. The installed helper must perform
+    # the complete setup itself; do not predefine or mock framework targets.
+    (root / "CMakeLists.txt").write_text('''cmake_minimum_required(VERSION 4.0)
+project(AndroidProbe LANGUAGES C CXX)
+include("${LADYBYTE_SOURCE_DIR}/cmake/LadybyteProject.cmake")
+add_library(AndroidProbe SHARED src/application.cpp)
+ladybyte_configure_project(TARGET AndroidProbe MANIFEST ladybyte.toml)
+''', encoding="utf-8")
+
+
+def exercise(cli, root, abis, legacy=False):
     def run(*args):
         subprocess.run([cli, *args], cwd=root, check=True)
 
     run("init", "--name", "AndroidProbe")
     run("add", "--platforms", "android,web")
     prepare_fixture(root)
+    if legacy:
+        legacy_cmake(root)
     options = [value for abi in abis for value in ("--abi", abi)]
     run("build", "--platform", "android", "--config", "Release", *options)
     apk = root / "build/android/Release/AndroidProbe.apk"
@@ -90,6 +104,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("cli", type=Path)
     parser.add_argument("--abi", choices=android.ABIS, action="append")
+    parser.add_argument("--legacy-cmake", action="store_true",
+                        help="Exercise an older project without explicit Android framework setup")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="Ladybyte-Android-") as work:
-        exercise(str(args.cli.resolve()), Path(work).resolve(), android.selected_abis(args.abi))
+        exercise(str(args.cli.resolve()), Path(work).resolve(), android.selected_abis(args.abi), args.legacy_cmake)

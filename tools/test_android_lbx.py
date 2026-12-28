@@ -27,6 +27,29 @@ def exercise(root, lbxc, helper, lbpack, project_helper):
     lib = sysroot / "usr/lib/probe-abi/libc++_shared.so"
     lib.parent.mkdir(parents=True)
     lib.touch()
+    fixture = root / "android-source-fixture"
+    (fixture / "cmake").mkdir(parents=True)
+    (fixture / "cmake/AndroidDependencies.cmake").touch()
+    sdl = root / "sdl-fixture"
+    sdl.mkdir()
+    (sdl / "CMakeLists.txt").touch()
+    # Isolate native library linking, but require the real SDK helper to
+    # configure the source tree with the Android-specific build options.
+    (fixture / "CMakeLists.txt").write_text(f'''if(NOT CMAKE_POSITION_INDEPENDENT_CODE OR BUILD_SHARED_LIBS
+   OR LADYBYTE_BUILD_LBX OR LADYBYTE_BUILD_LBPACK OR LADYBYTE_BUILD_I18N OR LADYBYTE_BUILD_L10N
+   OR NOT CMAKE_DISABLE_FIND_PACKAGE_SDL3 OR NOT CMAKE_DISABLE_FIND_PACKAGE_libuv
+   OR NOT CMAKE_DISABLE_FIND_PACKAGE_zstd
+   OR NOT FETCHCONTENT_SOURCE_DIR_SDL3 STREQUAL "{sdl.as_posix()}")
+    message(FATAL_ERROR "Android source settings were not initialized")
+endif()
+add_library(ladybyte-fixture INTERFACE)
+add_library(ladybyte::ladybyte ALIAS ladybyte-fixture)
+add_library(resources-fixture INTERFACE)
+add_library(ladybyte::resources ALIAS resources-fixture)
+add_library(SDL3::SDL3 SHARED IMPORTED GLOBAL)
+set_target_properties(SDL3::SDL3 PROPERTIES IMPORTED_LOCATION "{lib.as_posix()}"
+    IMPORTED_IMPLIB "{lib.as_posix()}")
+''')
     (project / "CMakeLists.txt").write_text(f'''cmake_minimum_required(VERSION 4.0)
 project(AndroidLbxProbe LANGUAGES CXX)
 # Model NDK find-root behavior after host compiler detection, so this test
@@ -39,14 +62,12 @@ set(CMAKE_LIBRARY_ARCHITECTURE probe-abi)
 set(CMAKE_FIND_ROOT_PATH "{sysroot.as_posix()}")
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-add_library(ladybyte::ladybyte INTERFACE IMPORTED)
-add_library(ladybyte::resources INTERFACE IMPORTED)
-add_library(SDL3::SDL3 SHARED IMPORTED)
-set_target_properties(SDL3::SDL3 PROPERTIES IMPORTED_LOCATION "{lib.as_posix()}"
-    IMPORTED_IMPLIB "{lib.as_posix()}")
 include("{project_helper.as_posix()}")
 add_library(AndroidLbxProbe SHARED src/application.cpp)
 ladybyte_configure_project(TARGET AndroidLbxProbe MANIFEST ladybyte.toml)
+# New templates can call this explicitly too; the source tree must not
+# be added twice when the project helper already prepared it.
+ladybyte_prepare_android()
 get_target_property(generated AndroidLbxProbe LBX_GENERATED_DIR)
 if(NOT generated)
     message(FATAL_ERROR "Host LBX did not register generated sources")
@@ -59,6 +80,7 @@ file(WRITE "${{CMAKE_BINARY_DIR}}/generated-dir.txt" "${{generated}}")
     env.pop("CMAKE_PREFIX_PATH", None)
     build = root / "build"
     args = ["cmake", "-S", project, "-B", build, "-G", "Ninja",
+            f"-DLADYBYTE_SOURCE_DIR={fixture}", f"-DLADYBYTE_ANDROID_SDL_SOURCE={sdl}",
             f"-DLBX_HOST_COMPILER={lbxc}", f"-DLADYBYTE_HOST_LBPACK={lbpack}",
             f"-DLADYBYTE_LBX_FUNCTIONS={helper}"]
     configured = subprocess.run(args, env=env, text=True, capture_output=True)
