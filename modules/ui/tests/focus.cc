@@ -203,6 +203,35 @@ TEST_CASE("Pointer and keyboard focus invalidate layout for CSS border geometry"
   CHECK_FALSE(p.state().focusWithin);
 }
 
+TEST_CASE("Focus selectors track sibling, relational and inclusive authored owners") {
+  Context c;
+  c.setStyleSheet("SpinBox:focus {padding:7px} SpinBox:focus-visible {border-radius:11px} "
+                  "Panel:focus-within {padding:19px} SpinBox:focus + Label {padding:17px} "
+                  "Panel:has(> SpinBox:focus-visible) {border-radius:23px}");
+  auto& root=c.createElement<Panel>();
+  auto& group=root.createElement<Panel>();
+  auto& spin=group.createElement<SpinBox>();
+  auto& label=group.createElement<Label>("Sibling");
+  auto& other=root.createElement<Button>("Other");
+  REQUIRE(c.focusManager().requestFocus(spin,FocusReason::Pointer));
+  CHECK(spin.style().padding.left==7);
+  CHECK(spin.style().radius!=11);
+  CHECK(root.style().padding.left==19);
+  CHECK(group.style().padding.left==19);
+  CHECK(label.style().padding.left==17);
+  REQUIRE(c.focusManager().requestFocus(spin,FocusReason::Keyboard));
+  CHECK(spin.style().radius==11);
+  CHECK(group.style().radius==23);
+  REQUIRE(other.requestFocus());
+  CHECK(spin.style().padding.left!=7);
+  CHECK(group.style().padding.left!=19);
+  CHECK(label.style().padding.left!=17);
+  REQUIRE(spin.requestFocus());
+  group.setEnabled(false);
+  CHECK(spin.style().padding.left!=7);
+  CHECK(group.style().padding.left!=19);
+}
+
 TEST_CASE("Spatial focus reveals the next row in a scrollable panel") {
   Context c;
   c.resize({200, 40});

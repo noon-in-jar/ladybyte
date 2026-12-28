@@ -1,4 +1,5 @@
 #import "uikit_host.h"
+#import <CoreFoundation/CoreFoundation.h>
 #import "uikit_editor.h"
 #import "uikit_numeric.h"
 #import "uikit_dropdown.h"
@@ -131,6 +132,10 @@ namespace ladybyte::ui::portable_detail {
     LBFilePickerDelegate* activeFilePicker=nil;
     unsigned long long overlaySerial=0;
     bool overlayQueued=false;
+    CFRunLoopObserverRef focusObserver=nullptr;
+    NSArray* focusNotifications=nil;
+    __weak UIResponder* rememberedResponder=nil;
+    bool rescanResponder=true;
     void queueOverlayLayout();
 
     void mainThread() {
@@ -210,6 +215,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void reset() {
+      rememberedResponder=nil;rescanResponder=true;
       for (auto& [id, v] : views) {
         [v->editor disconnect];
         [v->numeric disconnect];
@@ -612,6 +618,68 @@ namespace ladybyte::ui::portable_detail {
       for(UIView* child in view.subviews)if(auto* responder=firstResponder(child))return responder;
       return nil;
     }
+    int authoredFocusOwner(UIView* view) {
+      for(auto* candidate=view;candidate;candidate=candidate.superview) {
+        const auto found=views.find(static_cast<int>(candidate.tag));
+        if(found!=views.end()&&found->second->container==candidate)
+          return interactive(found->first)?found->first:0;
+        if(candidate==host)break;
+      }
+      return 0;
+    }
+
+    void updateNativeFocus() {
+      UIView* root=host;
+      if(!root||!styles||!styles->requiresFocusRefresh()){rescanResponder=true;return;}
+      if(!root.window.isKeyWindow) {
+        if(styles->focus(0,false))refreshStyles();
+        rescanResponder=true;return;
+      }
+      UIResponder* responder=rememberedResponder;
+      if(rescanResponder||(responder&&!responder.isFirstResponder)) {
+        responder=firstResponder(root);
+        rememberedResponder=responder;
+        rescanResponder=false;
+      }
+      id item=[UIFocusSystem focusSystemForEnvironment:root].focusedItem;
+      UIView* engineView=[item isKindOfClass:UIView.class]?(UIView*)item:nil;
+      UIView* responderView=[responder isKindOfClass:UIView.class]?(UIView*)responder:nil;
+      const int engineOwner=authoredFocusOwner(engineView);
+      const int responderOwner=authoredFocusOwner(responderView);
+      const int owner=responderOwner?responderOwner:engineOwner;
+      bool visible=owner&&engineOwner==owner;
+      if(responderOwner) {
+        const auto type=record(responderOwner).type;
+        visible|=type==Type::TextInput||type==Type::TextArea||type==Type::SpinBox;
+      }
+      if(styles->focus(owner,visible))refreshStyles();
+    }
+
+    void stopFocusObservation() {
+      if(focusObserver){CFRunLoopObserverInvalidate(focusObserver);CFRelease(focusObserver);focusObserver=nullptr;}
+      for(id token in focusNotifications)[NSNotificationCenter.defaultCenter removeObserver:token];
+      focusNotifications=nil;rememberedResponder=nil;rescanResponder=true;
+    }
+
+    void startFocusObservation() {
+      stopFocusObservation();
+      // Observe text responder transitions, then sample the actual native
+      // focus engine after the event. No timer or input-event simulation.
+      NSMutableArray* tokens=[NSMutableArray array];
+      for(NSString* name in @[UITextFieldTextDidBeginEditingNotification,UITextFieldTextDidEndEditingNotification,
+                              UITextViewTextDidBeginEditingNotification,UITextViewTextDidEndEditingNotification]) {
+        [tokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil
+          usingBlock:^(NSNotification*){rescanResponder=true;}]];
+      }
+      focusNotifications=tokens;
+      focusObserver=CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault,kCFRunLoopBeforeWaiting,true,0,
+        ^(CFRunLoopObserverRef,CFRunLoopActivity){
+          try {updateNativeFocus();}
+          catch(const std::exception& e){NSLog(@"Ladybyte focus: %s",e.what());}
+        });
+      if(focusObserver)CFRunLoopAddObserver(CFRunLoopGetMain(),focusObserver,kCFRunLoopCommonModes);
+    }
+
     void queueOverlayLayout() {
       if(overlayQueued||!host)return;
       overlayQueued=true;
@@ -627,12 +695,16 @@ namespace ladybyte::ui::portable_detail {
           v->container.hidden=!show;
           if(!show){
             if(v->overlayBackdrop){[v->overlayBackdrop removeFromSuperview];v->overlayBackdrop=nil;}
-            if(v->overlayShown&&v->overlay.restore&&[v->previousFocus canBecomeFirstResponder]) [v->previousFocus becomeFirstResponder];
+            if(v->overlayShown) {
+              rescanResponder=true;
+              if(v->overlay.restore&&[v->previousFocus canBecomeFirstResponder])[v->previousFocus becomeFirstResponder];
+            }
             v->overlayShown=false;
           }else if(!v->overlayShown){
             v->previousFocus=firstResponder(root);v->overlayOrder=++overlaySerial;v->overlayShown=true;
             if(v->overlay.interactive&&(v->overlay.focus||v->overlay.modal)){
               [root endEditing:YES];[v->container becomeFirstResponder];
+              rescanResponder=true;
               UIAccessibilityPostNotification(UIAccessibilityScreenChangedNotification,v->content);
             }
           }
@@ -1180,6 +1252,7 @@ namespace ladybyte::ui::portable_detail {
     else if (op == "formFocus") {
       auto* target = accessibilityView(v);
       [target becomeFirstResponder];
+      rescanResponder=true;
       UIAccessibilityPostNotification(UIAccessibilityLayoutChangedNotification, target);
     }
     else if (op == "labelFor" && v.type == Type::Label) {
@@ -1373,11 +1446,13 @@ namespace ladybyte::ui::ios_detail {
     portable_detail::host = view;
     portable_detail::assets = paths;
     portable_detail::styles = std::move(next);
+    portable_detail::startFocusObservation();
   }
 
   void releaseHost() noexcept {
     try {
       portable_detail::mainThread();
+      portable_detail::stopFocusObservation();
       portable_detail::reset();
       portable_detail::styles.reset();
       portable_detail::assets = nil;

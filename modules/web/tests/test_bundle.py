@@ -184,6 +184,16 @@ include = ["hidden/**"]
             self.assertIn(':where(:not([data-lb-a-disabled], [data-lb-a-disabled] *, [data-lb-a-readonly]))', css)
             self.assertIn(':has(', css)
 
+    def test_composite_focus_selectors(self):
+        result = self.build('SpinBox:focus, SpinBox:focus-visible, '
+                            'Panel:has(> SpinBox:focus) {padding:8px} '
+                            'Panel:focus-within {color:red}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb-focus]', css)
+            self.assertIn('[data-lb-focus-visible]', css)
+            self.assertIn(':has(', css)
+            self.assertIn(':focus-within', css)
+
     def test_range_selectors(self):
         result = self.build('SpinBox:out-of-range + Label, Slider:in-range, '
                             'Panel:has(> SpinBox:out-of-range) {padding:8px}')

@@ -50,7 +50,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
+  void StyleTree::reset() { focusedHandle_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
       auto next = value.value_or(Direction::LeftToRight);
@@ -79,6 +79,10 @@ namespace ladybyte::ui::ios_detail {
   void StyleTree::remove(int handle) {
     auto found=nodes_.find(handle);
     if(found==nodes_.end())return;
+    for(int current=focusedHandle_;current;) {
+      if(current==handle){focusedHandle_=0;focusVisible_=false;break;}
+      current=nodes_.at(current).parent;
+    }
     auto& node=found->second;
     if(node.parent)std::erase(nodes_.at(node.parent).children,handle);
     for(auto child:node.children)nodes_.at(child).parent=0;
@@ -141,6 +145,12 @@ namespace ladybyte::ui::ios_detail {
     if(*current==value)return false;
     *current=value;return true;
   }
+  bool StyleTree::focus(int handle,bool visible) {
+    if(handle&&!nodes_.contains(handle))handle=0;
+    visible=handle&&visible;
+    if(focusedHandle_==handle&&focusVisible_==visible)return false;
+    focusedHandle_=handle;focusVisible_=visible;return true;
+  }
   bool StyleTree::rangeState(int handle,RangeConstraintState state) {
     auto& node=nodes_.at(handle);
     if(node.type!=Type::SpinBox||node.rangeConstraint==state)return false;
@@ -188,6 +198,21 @@ namespace ladybyte::ui::ios_detail {
         visible=false;
       current=parent;
     }
+    if(focusedHandle_) {
+      const auto* owner=&nodes_.at(focusedHandle_);
+      bool eligible=true,within=false;
+      for(auto* current=owner;current;) {
+        within|=current==&node;
+        eligible&=current->enabled&&current->visible;
+        auto* parent=current->parent?&nodes_.at(current->parent):nullptr;
+        if(parent&&parent->type==Type::Details&&!parent->open&&current->type!=Type::Summary)
+          eligible=false;
+        current=parent;
+      }
+      state.focused=eligible&&owner==&node;
+      state.focusVisible=state.focused&&focusVisible_;
+      state.focusWithin=eligible&&within;
+    }
     if(node.type==Type::Slider||node.type==Type::SpinBox)state.rangeConstraint=node.rangeConstraint;
     if(node.type==Type::Form||node.type==Type::Fieldset) {
       const auto collect=[&](auto&& self,const Node& candidate)->ValidationState {
@@ -209,7 +234,7 @@ namespace ladybyte::ui::ios_detail {
     else if(node.type==Type::Popup)state.popoverOpen=visible;
     return state;
   }
-  void StyleTree::observeSelector(const detail::CssSelector& selector,std::string_view source) {
+  void StyleTree::observeSelector(const detail::CssSelector& selector,std::string_view) {
     siblingRulesSeen_|=selector.hasSiblingCombinators();
     structuralRulesSeen_|=selector.hasStructuralTests();
     attributeRulesSeen_|=selector.hasAttributeTests();
@@ -217,8 +242,7 @@ namespace ladybyte::ui::ios_detail {
     controlStateRulesSeen_|=selector.hasControlStatePseudo();
     validationRulesSeen_|=selector.hasValidationStatePseudo();
     directionRulesSeen_|=selector.hasDirectionTests();
-    if(selector.hasFocusStatePseudo())
-      warn("Apple UI CSS skips focus-dependent selector arms in "+std::string(source));
+    focusRulesSeen_|=selector.hasFocusStatePseudo();
   }
 
   detail::SelectorNode StyleTree::selectorNode(const Node& node,bool siblings,bool structure,bool attributes,bool functional) const {

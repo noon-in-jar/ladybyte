@@ -1739,6 +1739,54 @@ namespace {
     CHECK(touched(id)&&touched(aid));
   }
 
+  void cssNativeFocusSelectors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "SpinBox:focus {padding:7px;} SpinBox:focus-visible {border-radius:11px;}"
+             "Panel:focus-within {padding:19px;} SpinBox:focus + Label {padding:17px;}"
+             "Panel:has(> SpinBox:focus-visible) {border-radius:23px;}"
+             "Button:focus {padding:13px;}";
+    },{},{"app://focus.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::SpinBox);
+    style.add(4,Type::Label);style.add(5,Type::Button);style.add(6,Type::Panel);
+    style.place(2,1);style.place(3,2);style.place(4,2);style.place(5,1);style.place(6,1);
+    CHECK(style.requiresFocusRefresh()&&style.requiresSiblingRefresh()&&style.requiresFunctionalRefresh());
+    CHECK(style.resolve(3).resolvedPadding().left!=7);
+    CHECK(style.focus(3,false));
+    CHECK(style.resolve(3).resolvedPadding().left==7);
+    CHECK(style.resolve(3).frame.corners[0]!=11);
+    CHECK(style.resolve(2).resolvedPadding().left==19);
+    CHECK(style.resolve(1).resolvedPadding().left==19);
+    CHECK(style.resolve(4).resolvedPadding().left==17);
+    CHECK(!style.focus(3,false));
+    CHECK(style.focus(3,true));
+    CHECK(style.resolve(3).frame.corners[0]==11);
+    CHECK(style.resolve(2).frame.corners[0]==23);
+    style.place(3,6);
+    CHECK(style.resolve(6).resolvedPadding().left==19);
+    CHECK(style.resolve(2).resolvedPadding().left!=19);
+    CHECK(style.resolve(4).resolvedPadding().left!=17);
+    style.attributeFlag(6,"enabled",false);
+    CHECK(style.resolve(3).resolvedPadding().left!=7);
+    CHECK(style.resolve(1).resolvedPadding().left!=19);
+    style.attributeFlag(6,"enabled",true);
+    style.attributeFlag(6,"visible",false);
+    CHECK(style.resolve(3).resolvedPadding().left!=7);
+    style.attributeFlag(6,"visible",true);
+    CHECK(style.focus(5,true));
+    CHECK(style.resolve(5).resolvedPadding().left==13);
+    CHECK(style.resolve(3).resolvedPadding().left!=7);
+    style.remove(5);
+    CHECK(style.resolve(1).resolvedPadding().left!=19);
+    CHECK(!style.focus(999,true));
+    style.focus(3,true);
+    style.remove(6); // detach the focused subtree
+    CHECK(style.resolve(3).resolvedPadding().left!=7);
+    style.reset();
+    style.add(10,Type::SpinBox);
+    CHECK(style.resolve(10).resolvedPadding().left!=7);
+  }
+
   void cssRangeSelectors() {
     using namespace ladybyte::ui;
     const Range range{-10,10,.5};
@@ -2002,7 +2050,8 @@ namespace {
     style.attributeFlag(6,"checked",true);CHECK(style.resolve(6).foreground==(Color{255,0,0}));
     style.attributeFlag(7,"checked",true);CHECK(style.resolve(7).foreground==(Color{0,0,255}));
     style.scopedInline(2,"Button:focus {color:green;}");
-    CHECK(warnings.size()==1);
+    CHECK(warnings.empty());
+    CHECK(style.requiresFocusRefresh());
   }
 
   void cssFunctionalSelectors() {
@@ -2705,6 +2754,7 @@ int main() try {
   cssValiditySelectors();
   cssUserValiditySelectors();
   cssRangeSelectors();
+  cssNativeFocusSelectors();
   cssOpenSelectors();
   cssFunctionalSelectors();
   cssControlStateSelectors();

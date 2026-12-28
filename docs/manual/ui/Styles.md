@@ -62,8 +62,8 @@ than any number of classes. The same rules apply to retained inline text
 (e.g. `span.highlight#word`) where its text properties are supported.
 Invalid SDL selector lists reject an entire stylesheet replacement. Apple packaged sheets retain the existing warning-and-skip policy for unsupported rules; invalid inline scope/document rules reject the edit.
 Runtime scoped Web styles apply their zero-specificity scope restriction to
-every compound of every selector arm. Native Apple state-dependent focus selectors remain a
-separate parity task; non-state arms in the same list still apply.
+every compound of every selector arm. Native Apple focus selectors project actual native focus; non-state arms in
+the same list still apply.
 
 Relationship combinators match authored parent and sibling order, not
 visual order, focus order, or implementation-owned scrollbar/picker parts:
@@ -82,8 +82,7 @@ climb above the nearest component boundary. Global rules may cross those
 boundaries; inherited values still flow normally. Class/ID changes,
 reparenting and sibling reordering update computed styles without
 recreating controls. Apple projections use ordered retained placement
-and refresh affected sibling styles; dynamic focus matching remains
-staged. Web uses actual CSS combinators with widget aliases and a
+and refresh affected sibling styles, including native focus state. Web uses actual CSS combinators with widget aliases and a
 zero-specificity transparent hop for Body's safe-area host. Web-specific
 document/implementation elements and dynamic state may differ from
 native semantics. Rich inline siblings skip plain text nodes; only
@@ -431,6 +430,38 @@ retain native input/IME behavior; actual device interaction remains pending.
 Date/time editor ranges and additional form constraint APIs are deferred until
 their shared contracts exist.
 
+### Focus state selectors
+
+`:focus` matches the authored owner; `:focus-within` includes the owner and
+its logical ancestors. `:focus-visible` follows platform focus indication
+policy, including keyboard navigation. Composite SpinBox uses the native
+editable field's real focus, not a second focusable wrapper. Retained
+reordering, removal, disablement and modal/hidden subtree changes invalidate
+affected selectors.
+
+SDL uses the existing FocusManager and its origin-based focus-visible rule.
+UIKit maps the real first responder or UIKit focus-engine item to the
+nearest authored control after the native event loop processes input.
+Native text editing and focus-engine navigation request focus-visible
+styling. AppKit maps the key window's first responder (including its shared
+NSTextField field editor) to the authored control, with keyboard versus
+pointer modality and native text editing determining focus-visible.
+The observers run at native event-loop boundaries rather than a polling
+timer, and are removed with the host. Apple actual keyboard/pointer and
+device rendering tests are still required.
+
+Web retains the browser's real focus and focus-visible heuristic, projecting
+the internal SpinBox field onto the authored SpinBox for scoped and packaged
+CSS. Browser focus-within follows actual nested DOM views. These selectors
+do not by themselves add the full SDL FocusManager traversal API to portable
+backends.
+
+```css
+SpinBox:focus { padding: 8px; }
+SpinBox:focus-visible { border-radius: 12px; }
+Panel:focus-within { border-color: #17479a; }
+```
+
 ### Control state pseudo-classes
 
 Following the [CSS enabled/disabled](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:disabled)
@@ -460,7 +491,7 @@ Panel:has(> Switch:checked) { padding: 18px; }
   not match `Button[disabled]` unless explicitly disabled itself.
 - Changes to enabled or checked state invalidate related styles, including
   nested functions, sibling/ancestor dependencies and layout properties.
-  Native Apple focus/hover/active projection and other form/document
+  Native Apple hover/active projection and other form/document
   pseudo-classes are separate parity work; the shared Apple style projection
   has automated tests, but real UIKit/AppKit rendering remains unverified.
 
@@ -779,7 +810,7 @@ An `id="accent"` button should be maroon with white text, and an
 styles off to check restoration, and inspect the scene edges and safe area.
 
 This is not full SDL or browser CSS parity. Mixed-side borders, dashed
-and dotted strokes, mixed corner radii, outlines, focus pseudo-classes,
+and dotted strokes, mixed corner radii, outlines,
 media queries, transition/animation,
 overflow/layout extensions, `!important` on ordinary declarations,
 CSS background images, and bundled `@font-face` are not projected yet.

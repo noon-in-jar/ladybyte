@@ -203,6 +203,9 @@ namespace @NAMESPACE@ {
           Slider#lab-slider:in-range { border-radius: 12px; }
           SpinBox#lab-spin:in-range { border: 2px solid #006600; }
           SpinBox#lab-spin:out-of-range { border: 2px solid #810100; }
+          SpinBox#lab-spin:focus { padding: 8px; }
+          SpinBox#lab-spin:focus-visible { border-radius: 20px; }
+          :scope:focus-within { border: 2px solid #17479a; }
         </Style>
         <Label>Slider and determinate ProgressBar</Label>
         <Slider id="lab-slider" range={u::Range{0,100,5}} bind:value={progress}

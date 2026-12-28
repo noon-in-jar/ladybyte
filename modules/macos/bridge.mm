@@ -9,6 +9,7 @@
 #include <ladybyte/ui/declarative.h>
 
 #import <AvailabilityMacros.h>
+#import <CoreFoundation/CoreFoundation.h>
 #import <QuartzCore/QuartzCore.h>
 #include <algorithm>
 #include <cmath>
@@ -106,6 +107,7 @@ using namespace ladybyte::ui;
 // Manual, top-left logical frames insulate the resizable NSWindow from
 // internal control intrinsic sizes and required Auto Layout constraints.
 @interface LBMacFlippedView : NSView
+@property(nonatomic) int ladybyteHandle;
 @end
 @implementation LBMacFlippedView
 
@@ -188,6 +190,9 @@ namespace ladybyte::ui::portable_detail {
     int serial = 0;
     unsigned long long overlaySerial=0;
     id overlayMonitor=nil;
+    id focusInputMonitor=nil;
+    CFRunLoopObserverRef focusObserver=nullptr;
+    bool keyboardFocusOrigin=true;
     int sceneRoot = 0;
     NSScrollView* rootScroll;
     LBMacFlippedView* document;
@@ -937,6 +942,71 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    int authoredFocusOwner(NSView* view) {
+      for(auto* candidate=view;candidate;candidate=candidate.superview) {
+        if([candidate isKindOfClass:LBMacFlippedView.class]) {
+          const int handle=((LBMacFlippedView*)candidate).ladybyteHandle;
+          const auto found=views.find(handle);
+          if(found!=views.end()&&found->second->container==candidate)
+            return interactive(handle)?handle:0;
+        }
+        if(candidate==host)break;
+      }
+      return 0;
+    }
+
+    void updateNativeFocus() {
+      NSView* root=host;
+      if(!root||!styles||!styles->requiresFocusRefresh())return;
+      NSWindow* window=root.window;
+      if(!window.isKeyWindow) {
+        if(styles->focus(0,false))refreshStyles();
+        return;
+      }
+      NSResponder* responder=window.firstResponder;
+      int owner=0;
+      bool textEditing=false;
+      if([responder isKindOfClass:NSTextView.class]&&((NSTextView*)responder).isFieldEditor) {
+        // AppKit shares one field editor across NSTextFields; map it back
+        // to the current native control instead of its temporary superview.
+        for(auto& [id,v]:views) {
+          auto* control=accessibilityView(*v);
+          if([control isKindOfClass:NSControl.class]&&[(NSControl*)control currentEditor]==responder&&interactive(id)) {
+            owner=id;textEditing=true;break;
+          }
+        }
+      } else if([responder isKindOfClass:NSView.class]) {
+        owner=authoredFocusOwner((NSView*)responder);
+        if(owner) {
+          const auto type=record(owner).type;
+          textEditing=type==Type::TextInput||type==Type::TextArea||
+            (type==Type::SpinBox&&[responder isKindOfClass:NSTextField.class]);
+        }
+      }
+      if(styles->focus(owner,keyboardFocusOrigin||textEditing))refreshStyles();
+    }
+
+    void stopFocusObservation() {
+      if(focusInputMonitor){[NSEvent removeMonitor:focusInputMonitor];focusInputMonitor=nil;}
+      if(focusObserver){CFRunLoopObserverInvalidate(focusObserver);CFRelease(focusObserver);focusObserver=nullptr;}
+      keyboardFocusOrigin=true;
+    }
+    void startFocusObservation() {
+      stopFocusObservation();
+      focusInputMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:
+        NSEventMaskKeyDown|NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskOtherMouseDown
+        handler:^NSEvent*(NSEvent* event){
+          if(event.window==host.window)keyboardFocusOrigin=event.type==NSEventTypeKeyDown;
+          return event;
+        }];
+      focusObserver=CFRunLoopObserverCreateWithHandler(kCFAllocatorDefault,kCFRunLoopBeforeWaiting,true,0,
+        ^(CFRunLoopObserverRef,CFRunLoopActivity){
+          try {updateNativeFocus();}
+          catch(const std::exception& e){NSLog(@"Ladybyte focus: %s",e.what());}
+        });
+      if(focusObserver)CFRunLoopAddObserver(CFRunLoopGetMain(),focusObserver,kCFRunLoopCommonModes);
+    }
+
     int structuralRefreshRoot(int parent) {
       if(!styles->requiresStructuralRefresh())return parent;
       auto found=views.find(parent);
@@ -1116,6 +1186,7 @@ namespace ladybyte::ui::portable_detail {
     auto v = std::make_unique<View>();
     v->type = type;
     v->container = [[LBMacFlippedView alloc] init];
+    ((LBMacFlippedView*)v->container).ladybyteHandle=id;
     if (isTableMetadata(type)) v->container.hidden=YES;
     v->surface = [[LBMacFlippedView alloc] init];
     if (panel(type)) {
@@ -1808,12 +1879,14 @@ namespace ladybyte::ui::appkit_detail {
       view.layer.backgroundColor ? [NSColor colorWithCGColor:view.layer.backgroundColor] : nil;
     assets = paths;
     styles = std::move(next);
+    startFocusObservation();
   }
 
   void releaseHost() noexcept {
     using namespace portable_detail;
     try {
       mainThread();
+      stopFocusObservation();
       reset();
       if (clipFrameObserver) {
         [NSNotificationCenter.defaultCenter removeObserver:clipFrameObserver];

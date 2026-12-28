@@ -206,7 +206,7 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
                 end = j+1
                 while end < len(parts) and parts[end][0] == "comment":
                     end += 1
-                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range") and (end == len(parts) or parts[end][0] != "("):
+                if pseudo in ("enabled", "disabled", "checked", "required", "optional", "read-only", "read-write", "placeholder-shown", "open", "popover-open", "modal", "valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "focus", "focus-visible") and (end == len(parts) or parts[end][0] != "("):
                     result.append(project_control_state(pseudo))
                     previous = ")"
                     i = j+1
@@ -242,6 +242,10 @@ def project_control_state(name):
         guard = ":where(" + ", ".join(f'[data-lb="{kind}" i]' for kind in types) + ")"
         return f":is({guard}:{name}, {NON_WIDGET}:{name})"
     editors = ':where([data-lb="TextInput" i], [data-lb="TextArea" i])'
+    if name in ("focus", "focus-visible"):
+        spin = ':where([data-lb="SpinBox" i])'
+        other = ':where(:not([data-lb="SpinBox" i]))'
+        return f':is({spin}[data-lb-{name}], {other}:{name})'
     if name in ("in-range", "out-of-range"):
         guard = ':where([data-lb="Slider" i], [data-lb="SpinBox" i]):where(:not([data-lb-a-disabled], [data-lb-a-disabled] *))'
         return f':is({guard}[data-lb-range-state="{name}"], {NON_WIDGET}:{name})'

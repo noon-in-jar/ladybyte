@@ -63,7 +63,8 @@ when tests establish its actual grammar and projection.
 | 01C-3B2B2B1 | :valid/:invalid for TextInput, TextArea, Form and Fieldset, shared callback-free committed validity snapshots and logical aggregation | Implemented for editor constraints; Apple device runtime pending |
 | 01C-3B2B2B2 | :user-valid/:user-invalid for retained editors after committed edits or submission, reset interaction state without resetting app values | Implemented for editor constraints; Apple device runtime pending |
 | 01C-3B2B2B3A | :in-range/:out-of-range for enabled Slider and SpinBox; finite decimal drafts, cancellation and bound updates | Implemented for numeric controls; actual Apple device runtime pending |
-| 01C-3B2B2B3B | Remaining UI interaction and focus pseudo-classes with invalidation; platform-specific picker/open states require unified presentation lifecycle; document/media states follow when host semantics exist | Next |
+| 01C-3B2B2B3B1 | :focus/:focus-visible/:focus-within on native authored focus including composite SpinBox; native responder mapping and retained invalidation | Portable Apple evaluator and Web verified; actual Apple device runtime pending |
+| 01C-3B2B2B3B2 | Remaining hover/active and UI interaction pseudo-classes with invalidation; platform-specific picker/open states require unified presentation lifecycle; document/media states follow when host semantics exist | Next |
 | 01D | Generated pseudo-elements and paint/interaction overlays: before/after, marker, placeholder, selection, first-letter/line, backdrop, picker/file control parts; define native lifetime, accessibility and event behavior | Backlog |
 | 02 | Cascade correctness: ordinary important priority, declaration/shorthand competition, CSS-wide inherit/initial/unset/revert/revert-layer, custom properties and registered properties, nesting, layer ordering, standard scope and imports | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
@@ -102,7 +103,7 @@ matched arm once, an ID outranks arbitrarily many classes, and source
 order resolves ties. Update the classes or ID without recreating the
 widget. Check scoped and global sheets, retained inline text, and failure
 of malformed SDL selector lists (Apple packaged styles retain their warning-and-skip policy). Apple state-dependent focus selectors
-remain explicitly deferred to 01C.
+were deferred to 01C and are addressed by the native focus projection stage.
 
 ## Definition of done for each later stage
 

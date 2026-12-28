@@ -181,12 +181,15 @@ bool showRing = save.focusVisible();
 bool activePanel = panel.focusWithin();
 ```
 
-Focus matches the owner. Focus-visible matches it for all origins except
+On SDL, focus matches the owner. Focus-visible matches it for all origins except
 Pointer. Focus-within includes the owner and its ancestors. The theme
 uses a two-unit focus border by default. Matching focus rules follow
 ordinary selectors and precede inline declarations. Paint-only changes
 avoid layout. Geometry or font changes on affected paths request layout.
-See [styles](Styles.md) for supported declarations.
+See [styles](Styles.md) for supported declarations. UIKit, AppKit and Web
+project their native authored focus into the same CSS selectors; their
+platform focus-visible heuristics and the limits of the portable FocusManager
+API are described in [Focus state selectors](Styles.md#focus-state-selectors).
 
 ## Declarative UI and LBX
 

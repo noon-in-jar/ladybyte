@@ -654,6 +654,15 @@ try {
   adapter.apply(201,"enabled","",1);
   numberField.dispatchEvent(new Event("blur"));
   expect(rangeStyle(number).paddingLeft==="7px","blur discards draft");
+  adapter.apply(201,"scopeInline","SpinBox:focus {padding:31px} SpinBox:focus-visible {border-radius:21px} SpinBox:focus + Label {padding:33px} :scope:focus-within {padding:34px} :scope:has(> SpinBox:focus) {border-radius:35px} Slider:focus {padding:36px}",0);
+  adapter.apply(201,"finishScope","",0);
+  numberField.focus();
+  expect(rangeStyle(number).paddingLeft==="31px"&&rangeStyle(number).borderRadius==="21px","real native text focus maps to SpinBox");
+  expect(rangeStyle(rangeLabel).paddingLeft==="33px"&&rangeStyle(root.firstElementChild).paddingLeft==="34px"&&rangeStyle(root.firstElementChild).borderRadius==="35px","focus relational and within state");
+  rangeSlider.focus();
+  expect(rangeStyle(rangeSlider).paddingLeft==="36px"&&rangeStyle(number).paddingLeft!=="31px","focus transfer to ordinary native browser input");
+  rangeSlider.blur();
+  expect(rangeStyle(root.firstElementChild).paddingLeft!=="34px","blur clears inclusive focus");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

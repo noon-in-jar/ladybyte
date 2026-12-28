@@ -568,6 +568,12 @@ function bridge(root, status, bundle) {
     refreshSpinRangeState(spin);
   }
 
+  function refreshSpinFocus(spin) {
+    const focused=document.activeElement===spin.input;
+    spin.node.toggleAttribute("data-lb-focus",focused);
+    spin.node.toggleAttribute("data-lb-focus-visible",focused&&spin.input.matches(":focus-visible"));
+  }
+
   function createSpin(id, node) {
     const input = document.createElement("input");
     input.type = "text";
@@ -601,9 +607,19 @@ function bridge(root, status, bundle) {
     spin.compositionEnd = () => { spin.composing=false; refreshSpinRangeState(spin); };
     input.addEventListener("compositionstart",spin.compositionStart);
     input.addEventListener("compositionend",spin.compositionEnd);
-    input.onfocus = () => input.select();
-    input.onblur = () => restoreSpin(spin);
+    input.onfocus = () => {
+      input.select();
+      refreshSpinFocus(spin);
+      queueMicrotask(()=>refreshSpinFocus(spin));
+    };
+    input.onblur = () => {
+      spin.node.removeAttribute("data-lb-focus");
+      spin.node.removeAttribute("data-lb-focus-visible");
+      restoreSpin(spin);
+    };
+    input.onpointerdown = () => queueMicrotask(()=>refreshSpinFocus(spin));
     input.onkeydown = event => {
+      queueMicrotask(()=>refreshSpinFocus(spin));
       if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
       const draft = input.value !== String(spin.value);
       const key = event.key;
@@ -1405,6 +1421,10 @@ function bridge(root, status, bundle) {
       return ":is("+guard+":"+name+", "+nonWidget+":"+name+")";
     }
     const editors=':where([data-lb="TextInput" i], [data-lb="TextArea" i])';
+    if(name==="focus"||name==="focus-visible") {
+      const spin=':where([data-lb="SpinBox" i])',other=':where(:not([data-lb="SpinBox" i]))';
+      return ':is('+spin+'[data-lb-'+name+'], '+other+':'+name+')';
+    }
     if(name==="in-range"||name==="out-of-range") {
       const guard=':where([data-lb="Slider" i], [data-lb="SpinBox" i]):where(:not([data-lb-a-disabled], [data-lb-a-disabled] *))';
       return ':is('+guard+'[data-lb-range-state="'+name+'"], '+nonWidget+':'+name+')';
@@ -1447,7 +1467,7 @@ function bridge(root, status, bundle) {
       else if(c==="]")--brackets;
       if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
         const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
-        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid","in-range","out-of-range"].includes(simple[1].toLowerCase())&&
+        if(simple&&["enabled","disabled","checked","required","optional","read-only","read-write","placeholder-shown","open","popover-open","modal","valid","invalid","user-valid","user-invalid","in-range","out-of-range","focus","focus-visible"].includes(simple[1].toLowerCase())&&
            compound[i+simple[0].length]!=="(") {
           projected+=projectControlState(simple[1].toLowerCase());
           validation+=simple[0];i+=simple[0].length;continue;
@@ -1719,7 +1739,7 @@ function bridge(root, status, bundle) {
         richPending.delete(el);
         const spin = spinners.get(el);
         if (spin) {
-          spin.input.onkeydown = spin.input.onfocus = spin.input.onblur = spin.input.oninput = null;
+          spin.input.onkeydown = spin.input.onfocus = spin.input.onblur = spin.input.oninput = spin.input.onpointerdown = null;
           spin.input.removeEventListener("compositionstart",spin.compositionStart);
           spin.input.removeEventListener("compositionend",spin.compositionEnd);
           for (const button of spin.buttons) button.onclick = button.onpointerdown = null;
