@@ -375,9 +375,12 @@ Plugin for the detected API. Baseline versions for JDK 17–22:
 The CLI detects the Java runtime selected by `JAVA_HOME` or PATH and raises
 the pinned Gradle version when necessary (Java 23: at least 8.13;
 Java 24: 8.14.9 or later; Java 25: 9.3.1 or later; Java 26: 9.5.0 or later;
-Java 27: 9.9.4). Java 25–27 with an older compile SDK selects AGP 9.1.1
-and requires build-tools 36.0.0 or newer rather than running AGP 8 on
-Gradle 9. The minimum app API and target API stay unchanged.
+Java 27: 9.9.4). Java 25 with an older compile SDK selects AGP 9.1.1.
+Java 26–27 selects AGP 9.2.1 or later and requires build-tools 36.0.0 or
+newer. AGP 9.2 includes the upstream fix for the JDK 26+ Android system
+module image transform ([Google issue 486844145](https://issuetracker.google.com/issues/486844145));
+a newer Gradle alone cannot fix it. The CLI keeps the selected host JDK
+for both Gradle and Java compilation. The minimum app API and target API stay unchanged.
 See the [Gradle Java compatibility matrix](https://docs.gradle.org/current/userguide/compatibility.html).
 Java 28+ is rejected until a supported Gradle release is selected.
 

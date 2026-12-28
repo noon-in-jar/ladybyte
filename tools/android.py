@@ -217,6 +217,11 @@ def gradle_plugin(api, java_major=17):
     agp, gradle, minimum = sdk_gradle_plugin(api)
     if java_major >= 25 and gradle.startswith("8."):
         agp, gradle, minimum = "9.1.1", "9.3.1", (36, 0, 0)
+    # JDK 26+ jlink requires build signatures in java.base. AGP 9.2
+    # fixed the Android JDK-image transform (Google issue 486844145).
+    # Gradle's JVM compatibility alone cannot fix this Android-specific step.
+    if java_major >= 26 and tuple(map(int, agp.split("."))) < (9, 2, 1):
+        agp, minimum = "9.2.1", (36, 0, 0)
     # Pinned releases meeting the documented minimum JVM versions. In
     # particular, Java 27 requires Gradle 9.8 or later.
     required = ("9.9.4" if java_major >= 27 else

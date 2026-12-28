@@ -283,12 +283,15 @@ class Android(unittest.TestCase):
             with self.subTest(api=api):
                 agp, version, minimum = android.gradle_plugin(api, 27)
                 self.assertEqual(version, "9.9.4")
-                self.assertTrue(agp.startswith("9."))
+                self.assertGreaterEqual(tuple(map(int, agp.split("."))), (9, 2, 1))
                 self.assertEqual(minimum, (36, 0, 0))
                 self.assertIn("distributionSha256Sum=" + android.GRADLE_CHECKSUMS[version],
                               android.wrapper_properties(version))
-        self.assertEqual(android.gradle_plugin((37, 0), 27), ("9.1.1", "9.9.4", (36, 0, 0)))
-        self.assertEqual(android.gradle_plugin((37, 0), 26), ("9.1.1", "9.5.0", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((37, 0), 27), ("9.2.1", "9.9.4", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((37, 0), 26), ("9.2.1", "9.5.0", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((37, 1), 27), ("9.3.1", "9.9.4", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((37, 2), 27), ("9.4.0", "9.9.4", (36, 0, 0)))
+        self.assertEqual(android.gradle_plugin((37, 0), 25), ("9.1.1", "9.3.1", (36, 0, 0)))
         self.assertEqual(android.gradle_plugin((35, 0), 25), ("9.1.1", "9.3.1", (36, 0, 0)))
         self.assertEqual(android.gradle_plugin((35, 0), 24), ("8.7.3", "8.14.9", (35, 0, 0)))
         self.assertEqual(android.gradle_plugin((35, 0), 23), ("8.7.3", "8.13", (35, 0, 0)))
@@ -363,7 +366,7 @@ class Android(unittest.TestCase):
                        ANDROID_NDK_HOME=str(ndk), LBX_HOST_COMPILER=str(root / "absent-lbxc"))
             self.assertIn("LBX_HOST_COMPILER", run("build", "--manifest", "ladybyte.toml",
                                                 "--platform", "android", "--config", "Debug", fail=True, env=env,
-                                                stdout_contains="AGP 9.1.1, Gradle Wrapper 9.9.4, Java 27"))
+                                                stdout_contains="AGP 9.2.1, Gradle Wrapper 9.9.4, Java 27"))
             run("clean", "--platform", "android")
 
 if __name__ == "__main__":
