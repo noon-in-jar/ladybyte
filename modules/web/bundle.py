@@ -164,6 +164,20 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
                 previous = ")"
                 i = closing+1
                 continue
+        if not attribute and kind == ":" and previous != ":":
+            j = i+1
+            while j < len(parts) and parts[j][0] == "comment":
+                j += 1
+            if j < len(parts) and parts[j][0] == "name":
+                pseudo = identifier(parts[j][1])
+                end = j+1
+                while end < len(parts) and parts[end][0] == "comment":
+                    end += 1
+                if pseudo in ("enabled", "disabled", "checked") and (end == len(parts) or parts[end][0] != "("):
+                    result.append(project_control_state(pseudo))
+                    previous = ")"
+                    i = j+1
+                    continue
         if kind == "[":
             attribute += 1
         if kind == "]":
@@ -181,6 +195,25 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
 
 AUTHORED = ":where([data-lb], [data-lb-inline])"
 NON_WIDGET = ":where(:not([data-lb], [data-lb-inline]))"
+# Same control applicability as the shared C++ selector matcher.
+ENABLED_CONTROLS = ("Button", "CheckBox", "RadioButton", "Switch", "Slider", "SpinBox",
+                    "ComboBox", "Select", "TextInput", "TextArea", "ColorPicker", "DatePicker",
+                    "FileInput", "Fieldset")
+CHECKED_CONTROLS = ("CheckBox", "RadioButton", "Switch")
+
+
+def project_control_state(name):
+    types = CHECKED_CONTROLS if name == "checked" else ENABLED_CONTROLS
+    guard = ":where(" + ", ".join(f'[data-lb="{kind}" i]' for kind in types) + ")"
+    if name == "checked":
+        state = "[data-lb-a-checked]"
+    else:
+        # Effective disabled state inherits from any authored ancestor. Keep
+        # the type guard at zero weight; the state has one pseudo-class weight.
+        condition = "[data-lb-a-disabled], [data-lb-a-disabled] *"
+        state = (":not(" if name == "enabled" else ":is(") + condition + ")"
+    return f":is({guard}{state}, {NON_WIDGET}:{name})"
+
 STRUCTURAL = {"empty", "first-child", "last-child", "only-child", "first-of-type",
               "last-of-type", "only-of-type", "nth-child", "nth-last-child",
               "nth-of-type", "nth-last-of-type"}

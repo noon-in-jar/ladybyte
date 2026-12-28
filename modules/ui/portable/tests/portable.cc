@@ -1613,6 +1613,59 @@ namespace {
     CHECK(runs.back().style.foreground==(core::InlineColor{0x12,0x34,0x56,255}));
   }
 
+  void cssControlStateSelectors() {
+    using namespace ladybyte;
+    using namespace detail;
+    CHECK(parseSelector("Button:enabled").matchingRank(Type::Button,"",{},false)==Specificity({0,1,1}));
+    CHECK(!parseSelector(":enabled").matches(Type::Panel,"",{},false));
+    CHECK(!parseSelector(":disabled").matches(Type::Label,"",{},false,{.disabled=true}));
+    CHECK(!parseSelector(":checked").matches(Type::Button,"",{},false,{.checked=true}));
+    CHECK(parseSelector(":checked").matches(Type::Switch,"",{},false,{.checked=true}));
+    CHECK(parseSelector(":has(> :not(:enabled))").hasControlStatePseudo());
+    CHECK(parseSelector(":nth-child(2 of :checked)").hasControlStatePseudo());
+    CHECK(!parseSelector(":scope:focus-within").hasControlStatePseudo());
+    CHECK(parseSelector(":is(:focus,.cold)").hasFocusStatePseudo());
+    CHECK(throws([&]{parseSelector("Button:checked(1)");}));
+
+    std::vector<std::string> warnings;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Button:enabled {padding:7px;} Button:disabled {padding:12px;}"
+             "Button[disabled] {border-radius:11px;} Label:enabled {padding:99px;}"
+             "Panel:disabled {padding:97px;} CheckBox:checked + Label {padding:15px;}"
+             "Panel:has(> CheckBox:checked) {padding:18px;}"
+             "Switch:checked {color:red;} RadioButton:checked {color:blue;}";
+    },[&](const std::string& message){warnings.push_back(message);},{"app://states.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.place(2,1,0);
+    style.add(3,Type::Button);style.place(3,2,0);
+    style.add(4,Type::CheckBox);style.place(4,2,1);
+    style.add(5,Type::Label);style.place(5,2,2);
+    style.add(6,Type::Switch);style.place(6,2,3);
+    style.add(7,Type::RadioButton);style.place(7,2,4);
+    CHECK(warnings.empty());CHECK(style.requiresControlStateRefresh());
+    CHECK(style.resolve(3).resolvedPadding().left==7);
+    CHECK(style.resolve(5).resolvedPadding().left!=99);
+    style.boundary(2,true);
+    style.scopedInline(2,"Button:not(:enabled) {margin:9px;}");
+    style.attributeFlag(1,"enabled",false);
+    CHECK(style.resolve(3).resolvedPadding().left==12);
+    CHECK(style.resolve(3).frame.corners[0]!=11);
+    CHECK(style.resolve(3).resolvedMargin().left==9);
+    CHECK(style.resolve(2).resolvedPadding().left!=97);
+    style.attributeFlag(3,"enabled",false);CHECK(style.resolve(3).frame.corners[0]==11);
+    style.attributeFlag(1,"enabled",true);CHECK(style.resolve(3).resolvedPadding().left==12);
+    style.attributeFlag(3,"enabled",true);CHECK(style.resolve(3).resolvedPadding().left==7);
+    style.attributeFlag(4,"checked",true);
+    CHECK(style.resolve(5).resolvedPadding().left==15);
+    CHECK(style.resolve(2).resolvedPadding().left==18);
+    style.attributeFlag(4,"checked",false);
+    CHECK(style.resolve(5).resolvedPadding().left!=15);
+    CHECK(style.resolve(2).resolvedPadding().left!=18);
+    style.attributeFlag(6,"checked",true);CHECK(style.resolve(6).foreground==(Color{255,0,0}));
+    style.attributeFlag(7,"checked",true);CHECK(style.resolve(7).foreground==(Color{0,0,255}));
+    style.scopedInline(2,"Button:focus {color:green;}");
+    CHECK(warnings.size()==1);
+  }
+
   void cssFunctionalSelectors() {
     using namespace ladybyte;
     using namespace detail;
@@ -2308,6 +2361,7 @@ int main() try {
   cssStructuralSelectors();
   cssAttributeSelectors();
   cssFunctionalSelectors();
+  cssControlStateSelectors();
   cssColorScheme();
   cssCustomProperties();
   cssLogicalProperties();

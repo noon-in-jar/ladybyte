@@ -151,6 +151,19 @@ include = ["hidden/**"]
         self.assertIn(':has(> button:where([data-lb="button" i]):where(:scope, :scope *):where([data-lb], [data-lb-inline])',scoped)
         self.assertIn('> :where([data-lb-document-host]) >',scoped)
 
+    def test_control_state_selectors(self):
+        result = self.build('Button:enabled, SpinBox:disabled, CheckBox:checked + Label, '
+                            'Panel:has(> Switch:checked), :nth-child(2 of RadioButton:checked) '
+                            '{color:red} [data-name=":checked"] {padding:1px}')
+        for css in (result["css"]["app://main.css"], result["scoped"]["app://main.css"]):
+            self.assertIn('[data-lb="SpinBox" i]', css)
+            self.assertIn(':not([data-lb-a-disabled], [data-lb-a-disabled] *)', css)
+            self.assertIn(':is([data-lb-a-disabled], [data-lb-a-disabled] *)', css)
+            self.assertIn('[data-lb="Switch" i])[data-lb-a-checked]', css)
+            self.assertIn(':has(', css)
+            self.assertIn(':nth-child(2 of ', css)
+            self.assertIn('[data-name=":checked"]', css)
+
     def test_picture_selector(self):
         result = self.build("Picture { width: 120px }")
         self.assertIn('picture:where([data-lb="picture" i])', result["css"]["app://main.css"])

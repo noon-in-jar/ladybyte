@@ -1204,8 +1204,10 @@ namespace ladybyte::ui::portable_detail {
         refreshStyles(v.parent?v.parent:id);
     } else if (op == "checked" && (isToggleButton(v.type) || v.type == Type::Switch)) {
       v.checked = number != 0;
-      if(styles->attributeFlag(id,"checked",v.checked)&&styles->requiresAttributeRefresh()
-         &&styles->requiresSiblingRefresh())refreshStyles(v.parent?v.parent:id);
+      const bool changed=styles->attributeFlag(id,"checked",v.checked);
+      if(changed&&styles->requiresControlStateRefresh())refreshStyles();
+      else if(changed&&styles->requiresAttributeRefresh()&&styles->requiresSiblingRefresh())
+        refreshStyles(v.parent?v.parent:id);
       else refreshStyle(id,v);
       updateToggle(v);
     } else if (op == "columnSpan") {

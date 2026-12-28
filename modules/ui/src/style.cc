@@ -570,10 +570,10 @@ namespace ladybyte::ui {
   };
 
   void Element::invalidateAttributeChange() {
-    // Preserve the paint-only toggle path unless attribute rules may depend
-    // on this element or its position relative to another retained element.
+    // Preserve the paint-only toggle path unless attribute or control-state
+    // rules may change geometry here or on another retained element.
     auto affects=[](const auto& sheet){
-      return sheet&&std::ranges::any_of(sheet->rules,[](const auto& rule){return rule.hasAttributeTests();});
+      return sheet&&std::ranges::any_of(sheet->rules,[](const auto& rule){return rule.hasAttributeTests()||rule.hasControlStatePseudo();});
     };
     if(context_&&(affects(context_->local_)||std::ranges::any_of(context_->attached_,affects)
       ||std::ranges::any_of(context_->documentStyles_,affects))) {invalidateLayout();return;}
@@ -731,7 +731,7 @@ namespace ladybyte::ui {
     auto affects = [](auto& sheet) {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
-        if (rule.hasStatePseudo()
+        if (rule.hasFocusStatePseudo()
           && (rule.dynamic || s.padding || s.margin || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family || s.listStyleType
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {

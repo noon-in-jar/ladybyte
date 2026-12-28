@@ -52,6 +52,7 @@ namespace ladybyte::ui::ios_detail {
       bool formName(int handle,const std::string&);
       bool attributeFlag(int handle,std::string_view flag,bool value);
       bool requiresAttributeRefresh() const { return attributeRulesSeen_; }
+      bool requiresControlStateRefresh() const { return controlStateRulesSeen_; }
       bool identity(int handle, const std::string&);
       bool classes(int handle, const std::string&);
       void validateInline(std::string_view);
@@ -93,6 +94,8 @@ namespace ladybyte::ui::ios_detail {
           Sheets scopes;
       };
       BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
+      State selectorState(const Node&) const;
+      void observeSelector(const detail::CssSelector&, std::string_view source);
       detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true,bool attributes=true,bool functional=true) const;
       Declarations declarations(const css::Node&);
       Declarations parseInline(std::string_view);
@@ -107,6 +110,6 @@ namespace ladybyte::ui::ios_detail {
       Direction direction_ = Direction::LeftToRight;
       std::optional<ThemeTokens> themeTokens_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
-      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{};
+      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{};
   };
 }

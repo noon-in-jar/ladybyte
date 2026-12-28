@@ -1558,6 +1558,59 @@ TEST_CASE("Functional selectors match nested lists, relative relations, and filt
   (void)label;
 }
 
+TEST_CASE("Control state selectors distinguish effective enabled state and authored attributes") {
+  using namespace ladybyte;
+  ui::Context context;
+  auto& root=context.createElement<ui::Panel>();
+  auto& group=root.createElement<ui::Panel>();
+  auto& button=group.createElement<ui::Button>("Save");
+  auto& toggle=group.createElement<ui::CheckBox>();
+  auto& following=group.createElement<ui::Label>("Next");
+  auto& radioA=group.createElement<ui::RadioButton>("A");
+  auto& radioB=group.createElement<ui::RadioButton>("B");
+  auto& sw=group.createElement<ui::Switch>();
+  group.setStyleScope({ui::declarative::inlineStyleSource(
+    "Button:enabled {padding:7px;} Button:disabled {padding:12px;}"
+    "Button[disabled] {border-radius:11px;} Panel:disabled {padding:97px;}"
+    "Label:enabled {padding:98px;} Label:checked {padding:99px;}"
+    "CheckBox:checked + Label {padding:15px;}"
+    ":scope:has(> CheckBox:checked) {padding:18px;}"
+    "RadioButton:checked {border-radius:20px;}"
+    "Switch:checked {padding:16px;}"
+    "Button:not(:enabled) {margin:9px;}")});
+  CHECK(button.style().padding.left==7);
+  CHECK(following.style().padding.left!=98);
+  root.setEnabled(false); // disabled inheritance crosses the component boundary.
+  CHECK(button.style().padding.left==12);
+  CHECK(button.style().radius!=11);
+  CHECK(group.style().padding.left!=97);
+  REQUIRE(button.style().margin);CHECK(button.style().margin->left==9);
+  button.setEnabled(false);CHECK(button.style().radius==11);
+  root.setEnabled(true);CHECK(button.style().padding.left==12);
+  button.setEnabled(true);CHECK(button.style().padding.left==7);
+  context.resize({400,400});context.layout();CHECK(!context.needsLayout());
+  toggle.setChecked(true);
+  CHECK(context.needsLayout());
+  CHECK(following.style().padding.left==15);
+  CHECK(group.style().padding.left==18);
+  context.layout();toggle.setChecked(false);
+  CHECK(context.needsLayout());
+  CHECK(following.style().padding.left!=15);
+  CHECK(group.style().padding.left!=18);
+  radioA.setChecked(true);CHECK(radioA.style().radius==20);
+  radioB.setChecked(true);CHECK(!radioA.checked());CHECK(radioA.style().radius!=20);
+  CHECK(radioB.style().radius==20);
+  sw.setChecked(true);CHECK(sw.style().padding.left==16);
+  sw.setChecked(false);CHECK(sw.style().padding.left!=16);
+  // A standalone checked selector must dirty geometry even without a
+  // relational or attribute selector in any stylesheet.
+  group.clearStyleScope();
+  context.setStyleSheet("CheckBox:checked {padding:27px;}");
+  context.layout();CHECK(!context.needsLayout());
+  toggle.setChecked(true);CHECK(context.needsLayout());
+  CHECK(toggle.style().padding.left==27);
+}
+
 TEST_CASE("Color scheme accepts Linguora startup CSS and inherits without overriding author colors") {
   using namespace ladybyte;
   ui::Context context;

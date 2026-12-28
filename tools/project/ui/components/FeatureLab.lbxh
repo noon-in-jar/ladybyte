@@ -287,6 +287,9 @@ namespace @NAMESPACE@ {
           Button#attribute-demo[data-state="Ready" s][data-kind^="de" i] { color: #006600; }
           Button#attribute-demo[data-state="Idle"] { color: #810100; }
           #structural-empty:empty { background-color: #810100; min-height: 16px; }
+          CheckBox#css-checked:checked + Label { color: #006600; padding: 8px; }
+          Button#css-state-button:enabled { color: #006600; padding: 6px; }
+          Button#css-state-button:disabled { color: #810100; padding: 12px; }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="selector-demo" class={cssOn.get()?"selector-sample active":"selector-sample"}
@@ -294,6 +297,12 @@ namespace @NAMESPACE@ {
         <Label id="selector-neighbor" class="selector-neighbor">Adjacent label follows the button state</Label>
         <Button id="attribute-demo" dataAttributes={u::DataAttributes{{"data-state",cssOn.get()?"Ready":"Idle"},{"data-kind","Demo"}}}
           onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle data-state (red / green)</Button>
+        <CheckBox id="css-checked" bind:checked={checked}>Control state: checked</CheckBox>
+        <Label id="css-checked-label">Color and padding follow the checked state</Label>
+        <Button id="css-state-toggle" onClick={[this]{disabled.set(!disabled.get());}}>Toggle parent enabled state</Button>
+        <Panel id="css-state-group" enabled={!disabled.get()}>
+          <Button id="css-state-button">This button follows its parent</Button>
+        </Panel>
         <Panel class="structural-sample">
           <Label>Structural selectors: second Button by type, alternating positions</Label>
           <Button id="structural-first">First button</Button>

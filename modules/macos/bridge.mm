@@ -1550,7 +1550,8 @@ namespace ladybyte::ui::portable_detail {
     } else if (op == "checked" && toggle(v.type)) {
       v.checked = number != 0;
       const bool changed=styles->attributeFlag(id,"checked",v.checked);
-      refreshStyles(changed&&styles->requiresAttributeRefresh()&&styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
+      if(changed&&styles->requiresControlStateRefresh())refreshStyles();
+      else refreshStyles(changed&&styles->requiresAttributeRefresh()&&styles->requiresSiblingRefresh()&&v.parent?v.parent:id);
       projectToggle(v);
     } else if (op == "columnSpan") {
       detail::validateTableSpan(static_cast<int>(number));

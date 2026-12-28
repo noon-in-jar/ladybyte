@@ -217,6 +217,8 @@ namespace ladybyte::ui {
           return matchingInlineRank(tag,id,classes).has_value();
         }
         bool hasStatePseudo() const;
+        bool hasControlStatePseudo() const;
+        bool hasFocusStatePseudo() const;
         bool hasCombinators() const;
         bool hasStructuralTests() const;
         bool hasAttributeTests() const;

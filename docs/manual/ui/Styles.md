@@ -161,8 +161,8 @@ Shared selectors additionally expose authored `id`, `class`, `name`,
 explicit `dir`, `disabled`, `hidden`, toggle `checked`, and Details `open`.
 Rich inline elements expose their authored attributes. Boolean presence is
 based on the authored property, not inferred hidden/disabled ancestor state.
-Namespaced selectors, arbitrary HTML attributes and other dynamic
-pseudo-classes remain outside this portable subset. On Web, Ladybyte
+Namespaced selectors and arbitrary HTML attributes remain outside this
+portable attribute subset. See the control state selectors below. On Web, Ladybyte
 projects the shared boolean and direction attributes independently of
 browser-owned state, and normalizes explicit `s` for known case-sensitive
 attributes for browsers without the modifier. Native styles are recomputed
@@ -201,10 +201,60 @@ Panel > :nth-last-child(odd of Button, Label.active) { margin: 4px; }
   do not match instead of crashing the UI. Apple portable projections use
   conservative whole-tree refresh for potentially relational changes.
   Actual Apple device rendering remains to be verified.
-- Dynamic state pseudo-classes and browser-only document/content features
+- Other dynamic state pseudo-classes and browser-only document/content features
   remain separate stages. Packaged Web CSS can recognize browser-specific
   selector arms beyond the native subset; runtime scoped rules restrict
   nested arguments to the portable grammar.
+
+### Control state pseudo-classes
+
+Following the [CSS enabled/disabled](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:disabled)
+and [checked](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/:checked)
+selectors, SDL, the Apple shared style evaluator and Web support retained
+widget state with one pseudo-class specificity weight each.
+
+```css
+Button:enabled { color: green; }
+Button:disabled { color: maroon; padding: 12px; }
+CheckBox:checked + Label { color: green; }
+Panel:has(> Switch:checked) { padding: 18px; }
+```
+
+- `:enabled` and `:disabled` match Button, CheckBox, RadioButton, Switch,
+  Slider, SpinBox, ComboBox, Select, TextInput, TextArea, ColorPicker,
+  DatePicker, FileInput and Fieldset. An ordinary Panel or Label is not a
+  form control. A disabled Ladybyte container disables every descendant
+  control, including across component style boundaries. This follows the
+  shared widget model rather than HTML's fieldset/legend exception.
+- `:checked` follows the actual shared toggle value on CheckBox,
+  RadioButton and Switch. A native browser option is not a separate
+  authored Ladybyte widget. Web-specific raw selectors may still address
+  such browser-only elements.
+- `[disabled]` and `[checked]` remain authored attribute selectors.
+  A Button beneath a disabled Panel matches `Button:disabled`, but does
+  not match `Button[disabled]` unless explicitly disabled itself.
+- Changes to enabled or checked state invalidate related styles, including
+  nested functions, sibling/ancestor dependencies and layout properties.
+  Native Apple focus/hover/active projection and other form/document
+  pseudo-classes are separate parity work; the shared Apple style projection
+  has automated tests, but real UIKit/AppKit rendering remains unverified.
+
+Imperative C++:
+
+```cpp
+button.setEnabled(false);
+toggle.setChecked(true);
+```
+
+LBX:
+
+```html
+<Panel enabled={!disabled.get()}>
+  <Button>Save</Button>
+  <CheckBox bind:checked={remember}>Remember</CheckBox>
+  <Label>Preferences</Label>
+</Panel>
+```
 
 Column combinator,
 generated pseudo-elements, nested native rules, native at-rule evaluation
@@ -448,7 +498,8 @@ the portable root is replaced. The separate imperative
 `Context::setStyleSheet` API is SDL-only in this slice.
 
 Supported on UIKit:
-- Universal/type/class/ID selectors and `:root`, native specificity and
+- Compound, relationship, structural, attribute, nested functional and
+  enabled/disabled/checked state selectors, `:root`, native specificity and
   source order, nearest component scope boundary, inline overrides, and
   inherited color/font family, size, weight and style, plus custom-property
   inheritance and `var()` in these supported declarations.
@@ -504,7 +555,7 @@ styles off to check restoration, and inspect the scene edges and safe area.
 
 This is not full SDL or browser CSS parity. Mixed-side borders, dashed
 and dotted strokes, mixed corner radii, outlines, focus pseudo-classes,
-compound selectors, selector lists, media queries, transition/animation,
+media queries, transition/animation,
 overflow/layout extensions, `!important` on ordinary declarations,
 CSS background images, and bundled `@font-face` are not projected yet.
 Unsupported selectors/declarations are skipped with a deduplicated

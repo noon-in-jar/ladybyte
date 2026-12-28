@@ -1138,6 +1138,19 @@ function bridge(root, status, bundle) {
     }
     throw Error("Unbalanced selector function");
   }
+  // Keep the control applicability and specificity in sync with
+  // bundle.py and the shared native selector matcher.
+  const enabledControls=["Button","CheckBox","RadioButton","Switch","Slider","SpinBox",
+    "ComboBox","Select","TextInput","TextArea","ColorPicker","DatePicker","FileInput","Fieldset"];
+  const checkedControls=["CheckBox","RadioButton","Switch"];
+  function projectControlState(name) {
+    const types=name==="checked"?checkedControls:enabledControls;
+    const guard=":where("+types.map(kind=>'[data-lb="'+kind+'" i]').join(", ")+")";
+    const condition="[data-lb-a-disabled], [data-lb-a-disabled] *";
+    const state=name==="checked"?"[data-lb-a-checked]":
+      (name==="enabled"?":not(":":is(")+condition+")";
+    return ":is("+guard+state+", :where(:not([data-lb], [data-lb-inline])):"+name+")";
+  }
   function projectFunctions(compound,scoped,level) {
     let projected="",validation="",quote="",brackets=0;
     for(let i=0;i<compound.length;) {
@@ -1147,7 +1160,13 @@ function bridge(root, status, bundle) {
       if(c==='"'||c==="'"){quote=c;projected+=c;validation+=c;++i;continue;}
       if(c==="[")++brackets;
       else if(c==="]")--brackets;
-      if(!brackets&&c===":"&&compound[i+1]!==":") {
+      if(!brackets&&c===":"&&compound[i+1]!==":"&&compound[i-1]!==":") {
+        const simple=compound.slice(i).match(/^:([a-z0-9_-]+)(?![a-z0-9_-])/i);
+        if(simple&&["enabled","disabled","checked"].includes(simple[1].toLowerCase())&&
+           compound[i+simple[0].length]!=="(") {
+          projected+=projectControlState(simple[1].toLowerCase());
+          validation+=simple[0];i+=simple[0].length;continue;
+        }
         const part=compound.slice(i).match(/^:([a-z-]+)\(/i);
         if(part) {
           const name=part[1].toLowerCase(),opening=i+part[0].length-1,end=functionalEnd(compound,opening);
@@ -1188,7 +1207,7 @@ function bridge(root, status, bundle) {
     }
     arms.push(selectorText.slice(start).trim());
     const ident="[a-z_\u0080-\uFFFF-][a-z0-9_\u0080-\uFFFF-]*";
-    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within)|"+attributeGrammar+")*)$","i");
+    const compound=new RegExp("^(?:(?:"+ident+"|\\*)?(?:(?:[.#]"+ident+")|:(?:root|scope|focus|focus-visible|focus-within|enabled|disabled|checked)|"+attributeGrammar+")*)$","i");
     // CSSOM serializes the selectors. Split top-level combinators only;
     // never split an escaped identifier, string, bracket or function.
     const projectArm=arm=>{

@@ -131,6 +131,35 @@ try {
     adapter.apply(76,"classes","",0);expect(!trigger.hasAttribute("class"),"absent class after removal");
     for(const id of [78,77,76,75])adapter.apply(id,"remove","",0);
   }
+  // Control pseudo-classes project effective state, even for logical
+  // button-backed toggles and containers with no HTML disabled attribute.
+  {
+    make(75,0);make(76,0,75);make(77,3,76,0);make(78,10,76,1);
+    make(79,2,76,2);make(80,11,76,3);make(81,12,76,4);make(82,15,76,5);
+    const outer=root.firstElementChild,group=outer.firstElementChild,
+      [button,toggle,label,radio,sw,spin]=group.children;
+    adapter.apply(76,"boundary","",1);
+    adapter.apply(76,"scopeInline",'Button:enabled {padding:7px;} Button:disabled {padding:12px;} Button[disabled] {border-radius:11px;} Label:enabled {padding:99px;} Panel:disabled {padding:97px;} CheckBox:checked + Label {padding:15px;} :scope:has(> CheckBox:checked) {padding:18px;} RadioButton:checked {border-radius:20px;} Switch:checked {padding:16px;} SpinBox:disabled {padding:19px;} Button:not(:enabled) {margin:9px;}',0);
+    adapter.apply(76,"finishScope","",0);
+    expect(getComputedStyle(button).paddingLeft==="7px","enabled control");
+    expect(getComputedStyle(label).paddingLeft!=="99px","non-control never enabled");
+    adapter.apply(75,"enabled","",0);
+    expect(getComputedStyle(button).paddingLeft==="12px"&&getComputedStyle(button).marginLeft==="9px","disabled ancestor outside scope");
+    expect(getComputedStyle(button).borderRadius!=="11px","authored disabled attribute stays distinct");
+    expect(getComputedStyle(group).paddingLeft!=="97px","panel is not a form control");
+    expect(getComputedStyle(spin).paddingLeft==="19px","custom SpinBox disabled state");
+    adapter.apply(77,"enabled","",0);expect(getComputedStyle(button).borderRadius==="11px","authored disabled");
+    adapter.apply(75,"enabled","",1);expect(getComputedStyle(button).paddingLeft==="12px","child still disabled");
+    adapter.apply(77,"enabled","",1);expect(getComputedStyle(button).paddingLeft==="7px","child reenabled");
+    adapter.apply(78,"checked","",1);
+    expect(getComputedStyle(label).paddingLeft==="15px"&&getComputedStyle(group).paddingLeft==="18px","checked updates sibling and ancestor");
+    adapter.apply(78,"checked","",0);
+    expect(getComputedStyle(label).paddingLeft!=="15px"&&getComputedStyle(group).paddingLeft!=="18px","checked reset");
+    adapter.apply(80,"checked","",1);expect(getComputedStyle(radio).borderRadius==="20px","radio state");
+    adapter.apply(81,"checked","",1);expect(getComputedStyle(sw).paddingLeft==="16px","switch state");
+    expect(group.children[1]===toggle,"retained state mutation");
+    for(const id of [82,81,80,79,78,77,76,75])adapter.apply(id,"remove","",0);
+  }
   // Nested functions retain the logical widget vocabulary and scope in
   // every argument, with CSS specificity and live browser invalidation.
   {

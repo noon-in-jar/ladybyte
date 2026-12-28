@@ -1144,7 +1144,8 @@ namespace ladybyte::ui {
               arm.structural.push_back(std::move(test));
               ++arm.rank[1];
             } else {
-              if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope")reject();
+              if(pseudo!="root"&&pseudo!="focus"&&pseudo!="focus-visible"&&pseudo!="focus-within"&&pseudo!="scope"
+                 &&pseudo!="enabled"&&pseudo!="disabled"&&pseudo!="checked")reject();
               arm.pseudos.push_back(std::move(pseudo));
               ++arm.rank[1];
             }
@@ -1184,6 +1185,24 @@ namespace ladybyte::ui {
         && namesMatch(*this,id,classes);
     }
 
+    namespace {
+    // Match authored controls, not arbitrary disabled containers or their
+    // implementation-specific subviews. A disabled container still disables
+    // the controls below it through the shared effective enabled state.
+    constexpr bool hasEnabledState(Type type) {
+      switch(type) {
+        case Type::Button: case Type::CheckBox: case Type::RadioButton: case Type::Switch:
+        case Type::Slider: case Type::SpinBox: case Type::ComboBox: case Type::Select:
+        case Type::TextInput: case Type::TextArea: case Type::ColorPicker: case Type::DatePicker:
+        case Type::FileInput: case Type::Fieldset: return true;
+        default: return false;
+      }
+    }
+    constexpr bool hasCheckedState(Type type) {
+      return type==Type::CheckBox||type==Type::RadioButton||type==Type::Switch;
+    }
+    } // namespace
+
     bool CompoundSelector::matches(Type kind,std::string_view id,const std::vector<std::string>& classes,
       bool root,State state,bool scope) const {
       if((inlineType&&!type)||(typeName=="html"&&!root)||(type&&*type!=kind)||!namesMatch(*this,id,classes))return false;
@@ -1193,6 +1212,9 @@ namespace ladybyte::ui {
         if(pseudo=="focus"&&!state.focused)return false;
         if(pseudo=="focus-visible"&&!state.focusVisible)return false;
         if(pseudo=="focus-within"&&!state.focusWithin)return false;
+        if(pseudo=="enabled"&&(!hasEnabledState(kind)||state.disabled))return false;
+        if(pseudo=="disabled"&&(!hasEnabledState(kind)||!state.disabled))return false;
+        if(pseudo=="checked"&&(!hasCheckedState(kind)||!state.checked))return false;
       }
       return true;
     }
@@ -1376,13 +1398,26 @@ namespace ladybyte::ui {
         return std::ranges::any_of(arm.combinators,[](auto relation){
           return relation==Combinator::AdjacentSibling||relation==Combinator::SubsequentSibling;});});
     }
+    namespace {
+    template<class Predicate>
+    bool anyPseudo(const CssSelector& selector,Predicate predicate) {
+      return std::ranges::any_of(selector.arms,[&](const auto& arm){
+        return std::ranges::any_of(arm.compounds,[&](const auto& compound){
+          return std::ranges::any_of(compound.pseudos,predicate)||
+            std::ranges::any_of(compound.functions,[&](const auto& fn){return anyPseudo(*fn.selector,predicate);})||
+            std::ranges::any_of(compound.structural,[&](const auto& test){return test.filter&&anyPseudo(*test.filter,predicate);});
+        });
+      });
+    }
+    } // namespace
     bool CssSelector::hasStatePseudo() const {
-      return std::ranges::any_of(arms,[](const auto& arm){
-        return std::ranges::any_of(arm.compounds,[](const auto& compound){
-          return std::ranges::any_of(compound.pseudos,[](const auto& pseudo){
-            return pseudo!="root"&&pseudo!="scope";})||
-            std::ranges::any_of(compound.functions,[](const auto& fn){return fn.selector->hasStatePseudo();})||
-            std::ranges::any_of(compound.structural,[](const auto& test){return test.filter&&test.filter->hasStatePseudo();});});});
+      return anyPseudo(*this,[](std::string_view pseudo){return pseudo!="root"&&pseudo!="scope";});
+    }
+    bool CssSelector::hasControlStatePseudo() const {
+      return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="enabled"||pseudo=="disabled"||pseudo=="checked";});
+    }
+    bool CssSelector::hasFocusStatePseudo() const {
+      return anyPseudo(*this,[](std::string_view pseudo){return pseudo=="focus"||pseudo=="focus-visible"||pseudo=="focus-within";});
     }
   }
 }

@@ -6,3 +6,6 @@ Panel.structural-sample > Button:nth-of-type(2) { color: #810100; }
 
 /* Relational selector follows a retained LBX data attribute. */
 #functional-scope:has(> Button#attribute-demo[data-state="Ready"]) { border-radius: 17px; }
+
+/* Checked-state changes alter the enclosing section without replacing it. */
+#functional-scope:has(> CheckBox#css-checked:checked) { border-color: #006600; }
