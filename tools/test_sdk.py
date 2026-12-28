@@ -72,6 +72,12 @@ def assert_mobile_sources(prefix):
     assert len(configs) == 1, configs
     sdk = configs[0].parent
     source = Path(__file__).resolve().parents[1]
+    for relative in ("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar",
+                     "gradle/wrapper/gradle-wrapper.properties", "gradle/wrapper/LICENSE-Gradle.txt"):
+        installed = sdk / "tools/platforms/android" / relative
+        assert installed.read_bytes() == (source / "tools/platforms/android" / relative).read_bytes(), installed
+    if os.name != "nt":
+        assert os.access(sdk / "tools/platforms/android/gradlew", os.X_OK)
     shared = ("platform/src/files/file.cc", "platform/src/files/file_backend.h",
               "platform/src/files/file_ios.mm", "platform/include/ladybyte/platform/file.h",
               "platform/include/ladybyte/platform/error.h")

@@ -288,6 +288,7 @@ def manage(args, project):
     data = tomllib.loads(text)
     adding = args.command == "add"
     files = {}
+    executable_files = set()
     for table, choices in (("platforms", PLATFORMS), ("features", FEATURES)):
         raw = getattr(args, table)
         if not raw:
@@ -331,8 +332,14 @@ def manage(args, project):
                         identifier = project.project.get("id", "")
                         if not IDENTIFIER.fullmatch(identifier):
                             raise ValueError("Mobile scaffolds require a reverse-DNS project.id")
-                        files[dest] = (src.read_text().replace("@ID@", identifier).replace("@NAME@", project.target)
-                                       .replace("@VERSION@", project.project.get("version", "1.0.0")))
+                        relative = src.relative_to(template).as_posix()
+                        if platform == "android" and (relative in ("gradlew", "gradlew.bat") or relative.startswith("gradle/wrapper/")):
+                            files[dest] = src.read_bytes()
+                            if relative == "gradlew":
+                                executable_files.add(dest)
+                        else:
+                            files[dest] = (src.read_text().replace("@ID@", identifier).replace("@NAME@", project.target)
+                                           .replace("@VERSION@", project.project.get("version", "1.0.0")))
         if updated != current or table not in data:
             text = replace_enabled(text, table, updated)
     if text.encode() == original and not files:
@@ -353,9 +360,16 @@ def manage(args, project):
                 if not parent.exists():
                     parent.mkdir()
                     directories.append(parent)
-            with dest.open("x", encoding="utf8") as out:
-                created.append(dest)
-                out.write(content)
+            if isinstance(content, bytes):
+                with dest.open("xb") as out:
+                    created.append(dest)
+                    out.write(content)
+            else:
+                with dest.open("x", encoding="utf8") as out:
+                    created.append(dest)
+                    out.write(content)
+            if dest in executable_files and os.name != "nt":
+                dest.chmod(0o755)
         if path.read_bytes() != original:
             raise ValueError("Manifest changed during update")
         temp.replace(path)

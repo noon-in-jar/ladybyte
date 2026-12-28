@@ -1,6 +1,7 @@
 """Filesystem and manifest regressions, without requiring any target SDK."""
 from pathlib import Path
 import runpy
+import os
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,12 @@ class Management(unittest.TestCase):
         self.path.write_text("# project\n" + self.path.read_text().replace("enabled = []", "enabled = [] # kept"))
         self.command("add", "--platforms", "windows,mac,linux", "android", "ios,web")
         self.assertCountEqual(self.data()["platforms"]["enabled"], api["PLATFORMS"])
+        wrapper = self.root / "platforms/android"
+        for relative in ("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/gradle-wrapper.properties"):
+            self.assertEqual((wrapper / relative).read_bytes(),
+                             (cli.parent / "platforms/android" / relative).read_bytes())
+        if os.name != "nt":
+            self.assertTrue(os.access(wrapper / "gradlew", os.X_OK))
         custom = self.root / "platforms/android/build.gradle.kts"
         custom.write_text("// edited")
         shared = self.root / "ui/App.lbx"

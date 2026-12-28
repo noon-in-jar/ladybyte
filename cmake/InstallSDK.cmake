@@ -94,7 +94,8 @@ install(DIRECTORY modules/core DESTINATION "${sdk}/modules" COMPONENT LadybytePo
 # that all desktop-only APIs are implemented on mobile or Web.
 install(DIRECTORY modules/ui/include/ DESTINATION "${sdk}/modules/ui/include"
     COMPONENT LadybytePortableSource)
-install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools")
+install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools" PATTERN "gradlew" EXCLUDE)
+install(PROGRAMS tools/platforms/android/gradlew DESTINATION "${sdk}/tools/platforms/android")
 install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/macos.py tools/localization.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")
 configure_file(tools/launcher.in ladybyte @ONLY)

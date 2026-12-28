@@ -295,8 +295,8 @@ Install:
 
 - Android SDK API 35 or newer, build-tools 35.0.0 or newer (36.0.0+
   for AGP 9), and platform-tools for device deployment.
-- NDK r30 or newer, CMake 4.0+, Ninja, Python 3.11+, JDK 17+, and Gradle
-  compatible with the installed Android SDK (see below).
+- NDK r30 or newer, CMake 4.0+, Ninja, Python 3.11+, and JDK 17 or 21
+  (a JDK supported by the selected Gradle version). No global Gradle installation is required.
 - Meson, pkg-config or pkgconf, gperf, Git and a native C/C++ toolchain for
   build-time generators. Initialize the host compiler environment first.
 
@@ -339,13 +339,28 @@ version. Native CMake reconfigures its compiler when the selected NDK changes.
 
 The compile SDK follows the selected platform; the app's target SDK remains
 35 to avoid implicitly changing Android runtime behavior and permissions.
-Depending on the installed Gradle and API, the CLI selects an appropriate
-Android Gradle Plugin version. API 35 works with Gradle 8.9+, API 36 requires
-at least Gradle 8.11.1, API 36.1 needs Gradle 8.13+, and API 37.0 requires
-Gradle 9.3.1+ and build-tools 36.0.0+. API 37.1 needs Gradle 9.5+; API
-37.2 needs Gradle 9.6+. These are minimums, not exact installation requirements. Newer SDKs
-are discovered without a hard maximum, but Android may require a newer
-plugin as platforms evolve. See the [official compatibility matrix](https://developer.android.com/build/releases/about-agp).
+The installed Ladybyte SDK includes the official Gradle Wrapper bootstrap,
+`gradlew`, `gradlew.bat`, and its license. The CLI uses the wrapper in the
+staged packaging project, independent of any globally installed Gradle.
+It selects the compatible, pinned Gradle distribution and Android Gradle
+Plugin for the detected API:
+
+| Compile SDK | Gradle Wrapper | Android Gradle Plugin |
+| --- | --- | --- |
+| 35 | 8.9 | 8.7.3 |
+| 36.0 | 8.11.1 | 8.9.1 |
+| 36.1 | 8.13 | 8.13.0 |
+| 37.0 | 9.3.1 | 9.1.1 |
+| 37.1 | 9.5.0 | 9.3.1 |
+| 37.2 | 9.6.0 | 9.4.0 |
+
+The wrapper verifies the downloaded distribution's published SHA-256 checksum
+and caches it in Gradle User Home. The first build needs an internet
+connection; later builds reuse the cached distribution. No Gradle binary
+distribution is bundled in Ladybyte. Newer SDKs are discovered without a hard
+maximum, but future API levels may require updating this compatibility table.
+See the [official compatibility matrix](https://developer.android.com/build/releases/about-agp)
+and [Gradle Wrapper documentation](https://docs.gradle.org/current/userguide/gradle_wrapper.html).
 
 The initial build compiles the target Pango/Cairo, GLib, HarfBuzz, Fontconfig,
 FreeType and their transitive libraries from pinned, checksummed Meson wraps

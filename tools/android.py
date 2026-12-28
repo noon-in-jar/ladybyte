@@ -18,6 +18,18 @@ MIN_API = 28
 MIN_COMPILE_API = 35
 MIN_NDK_MAJOR = 30
 
+# Official SHA-256 values: https://gradle.org/release-checksums/
+# The wrapper bootstrap is Gradle 9.6.0; it can launch pinned distributions.
+WRAPPER_SHA256 = "497c8c2a7e5031f6aa847f88104aa80a93532ec32ee17bdb8d1d2f67a194a9c7"
+GRADLE_CHECKSUMS = {
+    "8.9": "d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab",
+    "8.11.1": "f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6",
+    "8.13": "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78",
+    "9.3.1": "b266d5ff6b90eada6dc3b20cb090e3731302e553a27c5d3e4df1f0d76beaff06",
+    "9.5.0": "553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746",
+    "9.6.0": "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01",
+}
+
 
 def selected_abis(values):
     result = values or list(ABIS)
@@ -165,31 +177,58 @@ def toolchain():
     return sdk, ndk.resolve(), api
 
 
-def gradle_plugin(api, gradle_version):
-    """Known compatible AGP/Gradle pairs from Android's official table.
+def gradle_plugin(api):
+    """Select a pinned Gradle distribution compatible with the detected SDK.
     https://developer.android.com/build/releases/about-agp
-    Keep the installed SDK independent of the app's target API behavior.
+    A global Gradle installation is never consulted.
     """
     major, minor = api
     if api >= (37, 2):
-        plugin, minimum, tools = "9.4.0", (9, 6, 0), (36, 0, 0)
-    elif api >= (37, 1):
-        plugin, minimum, tools = "9.3.1", (9, 5, 0), (36, 0, 0)
-    elif major >= 37 or gradle_version >= (9, 3, 1):
-        plugin, minimum, tools = "9.1.1", (9, 3, 1), (36, 0, 0)
-    elif gradle_version >= (9, 1, 0):
-        plugin, minimum, tools = "9.0.1", (9, 1, 0), (36, 0, 0)
-    elif minor:
-        plugin, minimum, tools = "8.13.0", (8, 13, 0), (35, 0, 0)
-    elif major >= 36:
-        plugin, minimum, tools = "8.9.1", (8, 11, 1), (35, 0, 0)
+        return "9.4.0", "9.6.0", (36, 0, 0)
+    if api >= (37, 1):
+        return "9.3.1", "9.5.0", (36, 0, 0)
+    if major >= 37:
+        return "9.1.1", "9.3.1", (36, 0, 0)
+    if minor:
+        return "8.13.0", "8.13", (35, 0, 0)
+    if major >= 36:
+        return "8.9.1", "8.11.1", (35, 0, 0)
+    return "8.7.3", "8.9", (35, 0, 0)
+
+
+def wrapper_properties(version):
+    checksum = GRADLE_CHECKSUMS[version]
+    return ("distributionBase=GRADLE_USER_HOME\n"
+            "distributionPath=wrapper/dists\n"
+            f"distributionUrl=https\\://services.gradle.org/distributions/gradle-{version}-bin.zip\n"
+            f"distributionSha256Sum={checksum}\n"
+            "networkTimeout=120000\n"
+            "validateDistributionUrl=true\n"
+            "zipStoreBase=GRADLE_USER_HOME\n"
+            "zipStorePath=wrapper/dists\n")
+
+
+def java_executable():
+    suffix = ".exe" if os.name == "nt" else ""
+    if home := os.getenv("JAVA_HOME"):
+        java = Path(home) / "bin" / ("java" + suffix)
+        javac = Path(home) / "bin" / ("javac" + suffix)
     else:
-        plugin, minimum, tools = "8.7.3", (8, 9, 0), (35, 0, 0)
-    if gradle_version < minimum or ((9, 0, 0) <= gradle_version < (9, 1, 0)):
-        needed = max(minimum, (9, 1, 0)) if gradle_version >= (9, 0, 0) else minimum
-        raise ValueError("Install Gradle " + ".".join(map(str, needed)) +
-                         f" or newer for Android SDK API {api_name(api)}")
-    return plugin, tools
+        java = shutil.which("java")
+        javac = shutil.which("javac")
+    if not java or not javac or not Path(java).is_file() or not Path(javac).is_file():
+        raise ValueError("Install JDK 17+ and set JAVA_HOME or put java and javac on PATH")
+    return Path(java).absolute()
+
+
+def wrapper_command(java, stage, *args):
+    jar = stage / "gradle/wrapper/gradle-wrapper.jar"
+    if not jar.is_file() or hashlib.sha256(jar.read_bytes()).hexdigest() != WRAPPER_SHA256:
+        raise ValueError("Missing or invalid bundled Gradle Wrapper; reinstall Ladybyte SDK")
+    # Invoke the same Java bootstrap as gradlew/gradlew.bat, without
+    # shell-dependent quoting of arbitrary project paths on Windows.
+    return [java, "-Dfile.encoding=UTF-8", "-Dorg.gradle.appname=gradlew",
+            "-jar", jar, *args]
 
 
 def compile_sdk_declaration(api):
@@ -216,15 +255,9 @@ def installed_build_tools(sdk, minimum):
     return selected[1]
 
 
-def packaging_tools(gradle, sdk, api):
-    output = subprocess.run([gradle, "--version"], check=True, capture_output=True, text=True).stdout
-    match = re.search(r"^Gradle (\d+(?:\.\d+){1,2})(?:[^\n]*)$", output, re.M)
-    if not match:
-        raise ValueError("Could not determine installed Gradle version")
-    version = tuple(map(int, match.group(1).split(".")))
-    version += (0,) * (3 - len(version))
-    agp, minimum = gradle_plugin(api, version)
-    return agp, installed_build_tools(sdk, minimum)
+def packaging_tools(sdk, api):
+    agp, gradle, minimum = gradle_plugin(api)
+    return agp, gradle, installed_build_tools(sdk, minimum)
 
 
 def sdl_source(build):
@@ -257,7 +290,7 @@ def lbx_functions(compiler):
     return helper.resolve()
 
 
-def stage_android_project(template, stage, identifier, target, version, compile_sdk, agp, build_tools):
+def stage_android_project(template, stage, identifier, target, version, compile_sdk, agp, build_tools, gradle):
     for name in ("settings.gradle.kts", "build.gradle.kts", "src/main/AndroidManifest.xml"):
         path = stage / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -266,6 +299,13 @@ def stage_android_project(template, stage, identifier, target, version, compile_
                         .replace("@COMPILE_SDK@", compile_sdk_declaration(compile_sdk)).replace("@AGP@", agp)
                         .replace("@BUILD_TOOLS@", build_tools), encoding="utf-8")
     shutil.copytree(template / "src/main/java", stage / "src/main/java")
+    for script in ("gradlew", "gradlew.bat"):
+        shutil.copy2(template / script, stage / script)
+    if os.name != "nt":
+        (stage / "gradlew").chmod(0o755)
+    shutil.copytree(template / "gradle", stage / "gradle")
+    (stage / "gradle/wrapper/gradle-wrapper.properties").write_text(
+        wrapper_properties(gradle), encoding="utf-8")
 
 
 def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
@@ -296,17 +336,11 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         return
 
     android_sdk, ndk, compile_sdk = toolchain()
-    gradle = shutil.which("gradle")
     if command != "configure":
-        if not gradle:
-            raise ValueError("Install Gradle 8.9 or newer to package the Android application")
-        java_home = os.getenv("JAVA_HOME")
-        javac = Path(java_home) / "bin" / ("javac.exe" if os.name == "nt" else "javac") if java_home else None
-        if not shutil.which("javac") and not (javac and javac.is_file()):
-            raise ValueError("Install JDK 17+ and set JAVA_HOME or put javac on PATH")
-        agp, build_tools = packaging_tools(gradle, android_sdk, compile_sdk)
+        java = java_executable()
+        agp, gradle, build_tools = packaging_tools(android_sdk, compile_sdk)
         print(f"Android SDK {android_sdk} (compile API {api_name(compile_sdk)}), "
-              f"build-tools {build_tools.name}, AGP {agp}; NDK {ndk.name}", flush=True)
+              f"build-tools {build_tools.name}, AGP {agp}, Gradle Wrapper {gradle}; NDK {ndk.name}", flush=True)
     compiler = checked_tool("lbxc", "LBX_HOST_COMPILER", sdk)
     packer = checked_tool("lbpack", "LADYBYTE_HOST_LBPACK", sdk)
     helper = lbx_functions(compiler)
@@ -400,10 +434,11 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         if external_notices.is_dir():
             shutil.copytree(external_notices, notices / "external")
         stage_android_project(template, stage, identifier, project.target, version,
-                              compile_sdk, agp, build_tools.name)
+                              compile_sdk, agp, build_tools.name, gradle)
         env = dict(os.environ, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
-        subprocess.run([gradle, "--project-dir", stage, f"-PsdlSource={sdl}",
-                        f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config], env=env, check=True)
+        subprocess.run(wrapper_command(java, stage, "--project-dir", stage, f"-PsdlSource={sdl}",
+                        f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config),
+                       cwd=stage, env=env, check=True)
         paths = list((stage / "build/outputs/apk" / config.lower()).glob("*.apk"))
         if len(paths) != 1:
             raise ValueError("Expected one APK from Gradle")

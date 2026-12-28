@@ -1,5 +1,6 @@
 """Host-side regression tests; an actual NDK/Gradle/device run is separate."""
 import os
+import hashlib
 from pathlib import Path
 import struct
 import subprocess
@@ -79,7 +80,7 @@ class Android(unittest.TestCase):
             stage = Path(work)
             template = CLI.parent / "platforms/android"
             android.stage_android_project(template, stage, "org.example.probe", "Probe", "1.0.0",
-                                          (37, 0), "9.1.1", "37.0.0")
+                                          (37, 0), "9.1.1", "37.0.0", "9.3.1")
             activity = ET.parse(stage / "src/main/AndroidManifest.xml").find("./application/activity")
             self.assertEqual(activity.attrib["{http://schemas.android.com/apk/res/android}name"],
                              "org.ladybyte.LadybyteActivity")
@@ -95,9 +96,24 @@ class Android(unittest.TestCase):
             self.assertIn('version "9.1.1"', gradle)
             self.assertNotIn("@COMPILE_SDK@", gradle)
             self.assertIn('ndkVersion = ndkProperties.getProperty("Pkg.Revision")', gradle)
+            for relative in ("gradlew", "gradlew.bat", "gradle/wrapper/gradle-wrapper.jar", "gradle/wrapper/LICENSE-Gradle.txt"):
+                self.assertEqual((stage / relative).read_bytes(), (template / relative).read_bytes())
+            jar = stage / "gradle/wrapper/gradle-wrapper.jar"
+            self.assertEqual(hashlib.sha256(jar.read_bytes()).hexdigest(), android.WRAPPER_SHA256)
+            properties = (stage / "gradle/wrapper/gradle-wrapper.properties").read_text()
+            self.assertIn("gradle-9.3.1-bin.zip", properties)
+            self.assertIn("distributionSha256Sum=" + android.GRADLE_CHECKSUMS["9.3.1"], properties)
+            self.assertEqual(android.wrapper_command("java", stage, "assembleDebug"),
+                             ["java", "-Dfile.encoding=UTF-8", "-Dorg.gradle.appname=gradlew",
+                              "-jar", jar, "assembleDebug"])
+            if os.name != "nt":
+                self.assertTrue(os.access(stage / "gradlew", os.X_OK))
+            jar.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "invalid bundled Gradle Wrapper"):
+                android.wrapper_command("java", stage, "assembleDebug")
             minor_stage = stage / "minor"
             android.stage_android_project(template, minor_stage, "org.example.probe", "Probe", "1.0.0",
-                                          (36, 1), "8.13.0", "35.0.0")
+                                          (36, 1), "8.13.0", "35.0.0", "8.13")
             self.assertIn("compileSdk { version = release(36) { minorApiLevel = 1 } }",
                           (minor_stage / "build.gradle.kts").read_text())
 
@@ -151,9 +167,9 @@ class Android(unittest.TestCase):
                 # A stale explicit path must not prevent use of a valid default.
                 with patch.dict(os.environ, {"ANDROID_HOME": str(home / "old-sdk")}):
                     self.assertEqual(android.discover_sdk(), (sdk.resolve(), (37, 10)))
-            self.assertEqual(android.gradle_plugin((36, 1), (8, 13, 0))[0], "8.13.0")
-            self.assertEqual(android.gradle_plugin((37, 1), (9, 5, 0))[0], "9.3.1")
-            self.assertEqual(android.gradle_plugin((37, 2), (9, 6, 0))[0], "9.4.0")
+            self.assertEqual(android.gradle_plugin((36, 1))[0], "8.13.0")
+            self.assertEqual(android.gradle_plugin((37, 1))[0], "9.3.1")
+            self.assertEqual(android.gradle_plugin((37, 2))[0], "9.4.0")
             self.assertEqual(android.compile_sdk_declaration((37, 0)), "compileSdk = 37")
 
     def test_minimum_sdk_and_ndk(self):
@@ -187,18 +203,14 @@ class Android(unittest.TestCase):
             self.assertEqual(android.installed_build_tools(sdk, (36, 0, 0)), selected)
             with self.assertRaisesRegex(ValueError, "37.0.0 or newer"):
                 android.installed_build_tools(sdk, (37, 0, 0))
-            self.assertEqual(android.gradle_plugin((35, 0), (8, 9, 0)), ("8.7.3", (35, 0, 0)))
-            self.assertEqual(android.gradle_plugin((36, 0), (8, 11, 1)), ("8.9.1", (35, 0, 0)))
-            self.assertEqual(android.gradle_plugin((37, 0), (9, 3, 1)), ("9.1.1", (36, 0, 0)))
-            self.assertEqual(android.gradle_plugin((36, 0), (9, 1, 0)), ("9.0.1", (36, 0, 0)))
-            self.assertEqual(android.gradle_plugin((35, 0), (9, 6, 0))[0], "9.1.1")
-            with self.assertRaisesRegex(ValueError, "Gradle 8.11.1"):
-                android.gradle_plugin((36, 0), (8, 9, 0))
-            with self.assertRaisesRegex(ValueError, "Gradle 9.3.1"):
-                android.gradle_plugin((37, 0), (8, 11, 1))
-            output = subprocess.CompletedProcess([], 0, stdout="Gradle 9.3.1\n", stderr="")
-            with patch("android.subprocess.run", return_value=output):
-                self.assertEqual(android.packaging_tools("gradle", sdk, (37, 0)), ("9.1.1", selected))
+            self.assertEqual(android.gradle_plugin((35, 0)), ("8.7.3", "8.9", (35, 0, 0)))
+            self.assertEqual(android.gradle_plugin((36, 0)), ("8.9.1", "8.11.1", (35, 0, 0)))
+            self.assertEqual(android.gradle_plugin((37, 0)), ("9.1.1", "9.3.1", (36, 0, 0)))
+            self.assertEqual(android.packaging_tools(sdk, (37, 0)), ("9.1.1", "9.3.1", selected))
+            for api in ((35, 0), (36, 0), (36, 1), (37, 0), (37, 1), (37, 2)):
+                agp, version, minimum = android.gradle_plugin(api)
+                self.assertRegex(android.GRADLE_CHECKSUMS[version], r"^[a-f0-9]{64}$")
+                self.assertIn(f"gradle-{version}-bin.zip", android.wrapper_properties(version))
 
     def test_cli_rejects_wrong_platform_and_missing_sdk(self):
         with tempfile.TemporaryDirectory() as work:
@@ -226,6 +238,25 @@ class Android(unittest.TestCase):
             self.assertIn("NDK r30 or newer", run("configure", "--platform", "android", fail=True, env=env))
             self.assertIn("NDK r30 or newer", run("build", "--manifest", "ladybyte.toml",
                                                  "--platform", "android", "--config", "Debug", fail=True, env=env))
+            # A build with Java and valid SDK metadata but no system Gradle
+            # advances to checking native LBX host tooling.
+            ndk = sdk / "ndk/31.0.0"
+            (ndk / "build/cmake").mkdir(parents=True)
+            (ndk / "build/cmake/android.toolchain.cmake").touch()
+            (ndk / "source.properties").write_text("Pkg.Revision = 31.0.0\n")
+            build_tools = sdk / "build-tools/37.0.0"
+            build_tools.mkdir(parents=True)
+            (build_tools / "source.properties").write_text("Pkg.Revision = 37.0.0\n")
+            suffix = ".exe" if os.name == "nt" else ""
+            (build_tools / ("zipalign" + suffix)).touch()
+            java_home = root / "jdk"
+            (java_home / "bin").mkdir(parents=True)
+            for name in ("java", "javac"):
+                (java_home / "bin" / (name + suffix)).touch()
+            env.update(JAVA_HOME=str(java_home), PATH=str(java_home / "bin"),
+                       ANDROID_NDK_HOME=str(ndk), LBX_HOST_COMPILER=str(root / "absent-lbxc"))
+            self.assertIn("LBX_HOST_COMPILER", run("build", "--manifest", "ladybyte.toml",
+                                                "--platform", "android", "--config", "Debug", fail=True, env=env))
             run("clean", "--platform", "android")
 
 if __name__ == "__main__":
