@@ -417,7 +417,7 @@ namespace ladybyte::ui::ios_detail {
     return true;
   }
   void StyleTree::appendRules(Sheet& sheet,const css::Node& node,detail::CssSelector selector,bool warnUnsupportedGenerated) {
-    for(auto pseudo:{detail::PseudoElement::None,detail::PseudoElement::Before,detail::PseudoElement::After,detail::PseudoElement::Placeholder,detail::PseudoElement::Marker}) {
+    for(auto pseudo:{detail::PseudoElement::None,detail::PseudoElement::Before,detail::PseudoElement::After,detail::PseudoElement::Placeholder,detail::PseudoElement::Marker,detail::PseudoElement::Backdrop}) {
       auto origin=selector.forPseudo(pseudo);
       if(origin.arms.empty())continue;
       observeSelector(origin,node.name);
@@ -435,6 +435,7 @@ namespace ladybyte::ui::ios_detail {
             return subject.type&&detail::generatedContainerHost(*subject.type);
           });
           if(pseudo==detail::PseudoElement::Placeholder||pseudo==detail::PseudoElement::Marker)detail::validateColorPseudoDeclarations(node);
+          else if(pseudo==detail::PseudoElement::Backdrop)detail::validateBackdropDeclarations(node);
           else detail::validateGeneratedDeclarations(node,boxes);
         }
         catch(const std::invalid_argument&) {
@@ -574,7 +575,7 @@ namespace ladybyte::ui::ios_detail {
 
     }
     const Node* scope = nullptr;
-    std::array<std::vector<std::pair<detail::Specificity,const Rule*>>,4> generatedMatches;
+    std::array<std::vector<std::pair<detail::Specificity,const Rule*>>,5> generatedMatches;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;
       if (node->boundary) scope = node;
@@ -650,6 +651,8 @@ namespace ladybyte::ui::ios_detail {
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,properties);
         if(color.specified)result.markerColor=color.color;
+      } else if(i==4) {
+        result.backdropColor=detail::resolveBackdropColor(declarations);
       } else result.generatedText[i]=detail::resolveGeneratedText(declarations,properties);
     }
     if (out) *out = properties;

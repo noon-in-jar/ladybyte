@@ -601,6 +601,29 @@ marker metrics and Summary disclosure marker styling remain separate
 work, as does actual Apple device verification. See
 [MDN's marker reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::marker).
 
+### Modal dialog backdrop color
+
+A modal Dialog supports the standard ::backdrop background color:
+
+    Dialog:modal::backdrop { background-color: #12345680; }
+    Dialog.confirm::backdrop { --scrim: #81010055; background-color: var(--scrim); }
+
+The backdrop is a viewport-sized paint immediately below its modal,
+including the display's safe-area strips. Each open modal owns a
+separate backdrop. The paint does not replace the dialog background,
+alter its focus trap, change outside-dismiss rules or become an authored
+child. Even a transparent backdrop preserves the existing modal input
+barrier. CSS applies when the Dialog is actually presented modally;
+a nonmodal Dialog paints no backdrop. SDL and UIKit keep their prior
+default modal dimming when there is no authored color; AppKit adds a
+passive native view for an authored backdrop without changing the prior
+default. Custom properties on the backdrop are independent of its
+originating widget, and an invalid computed background color is
+transparent. The browser uses its real top-layer modal dialog
+backdrop. Nonmodal popover/fullscreen backdrops, other backdrop paint
+and geometry, and actual Apple-device rendering remain separate work.
+See [MDN's backdrop reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::backdrop).
+
 Ordinary stack containers (Panel, Toolbar, Form, and semantic
 containers Div through Figcaption except Span) additionally own two
 separate presentation boxes in their stacking direction:

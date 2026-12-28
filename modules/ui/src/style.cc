@@ -419,7 +419,7 @@ namespace ladybyte::ui {
             throw std::invalid_argument("Expected CSS style rule");
           }
           auto selector=parseSelector(node.name);
-          for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After,PseudoElement::Placeholder,PseudoElement::Marker}) {
+          for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After,PseudoElement::Placeholder,PseudoElement::Marker,PseudoElement::Backdrop}) {
             Rule rule;
             static_cast<CssSelector&>(rule)=selector.forPseudo(pseudo);
             if(rule.arms.empty())continue;
@@ -440,6 +440,7 @@ namespace ladybyte::ui {
                 return subject.type&&generatedContainerHost(*subject.type);
               });
               if(pseudo==PseudoElement::Placeholder||pseudo==PseudoElement::Marker)validateColorPseudoDeclarations(node);
+              else if(pseudo==PseudoElement::Backdrop)validateBackdropDeclarations(node);
               else validateGeneratedDeclarations(node,boxes);
               // Generated content can change intrinsic text size on state changes.
               rule.dynamic=rule.raw=true;
@@ -664,7 +665,7 @@ namespace ladybyte::ui {
     Computed computed;
     struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::Specificity rank; };
     std::vector<Match> matches;
-    std::array<std::vector<Match>,4> generatedMatches;
+    std::array<std::vector<Match>,5> generatedMatches;
     for (auto e : ancestors | std::views::reverse) {
       if (e->scope_) scope = e;
       matches.clear();
@@ -746,6 +747,8 @@ namespace ladybyte::ui {
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables);
         if(color.specified)style.markerColor=color.color;
+      } else if(i==4) {
+        style.backdropColor=detail::resolveBackdropColor(declarations);
       } else style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables);
     }
     if (computed.image) {

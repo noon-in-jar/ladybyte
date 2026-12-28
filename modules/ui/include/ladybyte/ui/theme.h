@@ -53,7 +53,7 @@ namespace ladybyte::ui {
       /// Optional token-theme control details. Native legacy themes leave these unset.
       std::optional<WidgetTheme> widgetTheme;
       float minimumHeight{};
-      std::optional<Color> markerColor;
+      std::optional<Color> markerColor, backdropColor;
   };
 
   /// Base styles and interaction colors for one tree.

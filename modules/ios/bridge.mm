@@ -726,8 +726,14 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    UIColor* modalBackdropColor(const View& v) {
+      if(!v.overlay.modal)return UIColor.clearColor;
+      return v.style.backdropColor?ios_detail::uiColor(*v.style.backdropColor):[UIColor colorWithWhite:0 alpha:.4];
+    }
+
     void applyAppearance(View& v) {
       const auto& style = v.style;
+      if(v.overlayBackdrop)v.overlayBackdrop.backgroundColor=modalBackdropColor(v);
       const auto semantic = style.direction == Direction::RightToLeft
         ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
       v.container.semanticContentAttribute = v.surface.semanticContentAttribute =
@@ -1020,7 +1026,7 @@ namespace ladybyte::ui::portable_detail {
             }] forControlEvents:UIControlEventTouchDown];
             backdrop.isAccessibilityElement=NO;v->overlayBackdrop=backdrop;[root addSubview:backdrop];
           }else if(!shield&&v->overlayBackdrop){[v->overlayBackdrop removeFromSuperview];v->overlayBackdrop=nil;}
-          if(v->overlayBackdrop){v->overlayBackdrop.frame=bounds;v->overlayBackdrop.backgroundColor=o.modal?[UIColor colorWithWhite:0 alpha:.4]:UIColor.clearColor;[root bringSubviewToFront:v->overlayBackdrop];}
+          if(v->overlayBackdrop){v->overlayBackdrop.frame=bounds;v->overlayBackdrop.backgroundColor=modalBackdropColor(*v);[root bringSubviewToFront:v->overlayBackdrop];}
           v->container.accessibilityViewIsModal=o.modal;
           const int handle=v->styleHandle;
           if(o.escape)((LBPortalSurface*)v->container).escapeAction=^{handleEvent(handle,18,int(DismissReason::Escape));declarative::update();};

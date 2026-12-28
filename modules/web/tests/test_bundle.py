@@ -86,6 +86,14 @@ include = ["hidden/**"]
             self.assertNotIn('::marker:where',css)
             self.assertIn('color:currentColor',css.replace(" ",""))
 
+    def test_backdrop_pseudo_element(self):
+        result=self.build('Dialog:modal::backdrop {background-color:#12345680}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            self.assertIn('dialog:where([data-lb="dialog" i])',css.lower())
+            self.assertIn('::backdrop',css)
+            self.assertNotIn('::backdrop:where',css)
+            self.assertIn('background-color:#12345680',css.replace(" ",""))
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

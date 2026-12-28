@@ -171,6 +171,12 @@ try {
     assert.equal(await evaluate("document.querySelector('#lab-generated-panel').childElementCount"),1);
     const autoSize=await evaluate(sizedGenerated);
     assert.notEqual(autoSize[1],"60px");assert.deepEqual(autoSize.slice(2),["12px","6px","5px"]);
+    await evaluate("document.querySelector('#css-dialog-trigger').click()");
+    await evaluate("Promise.resolve()");
+    assert.equal(await evaluate("(()=>{const e=document.querySelector('#css-dialog'),sample=document.createElement('div');sample.style.backgroundColor='#12345680';return e.matches(':modal')&&getComputedStyle(e,'::backdrop').backgroundColor===sample.style.backgroundColor})()"),true);
+    await evaluate("document.querySelector('#css-dialog-close').click()");
+    await evaluate("Promise.resolve()");
+    assert.equal(await evaluate("document.querySelector('#css-dialog').matches(':modal')"),false);
     await evaluate("document.querySelector('#lab-home').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
   } else {

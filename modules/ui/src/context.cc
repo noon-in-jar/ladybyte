@@ -238,7 +238,16 @@ namespace ladybyte::ui {
     }
     for (auto* layer : layers_) {
       if (layer->modal()) {
-        canvas.drawRect({0, 0, size_.width, size_.height}, {{0, 0, 0, 90}});
+        // A modal backdrop covers the drawable viewport, including the
+        // safe-area strips. Restore the caller transform just for this
+        // paint, then resume the logical safe-area clip for the dialog.
+        if(inset)canvas.restore();
+        canvas.drawRect({0,0,metrics.size.width,metrics.size.height},
+          {layer->style().backdropColor.value_or(Color{0,0,0,90})});
+        if(inset) {
+          canvas.save();canvas.translate({insets.left,insets.top});
+          canvas.clipRect({0,0,size_.width,size_.height});
+        }
       }
       if (layer->presentation_) {
         canvas.save();

@@ -1936,6 +1936,35 @@ namespace {
     CHECK(throws([&]{style.scopedInline(2,"Li::marker {content:'x'}");}));
   }
 
+  void cssModalBackdrop() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel {--scrim:red} Dialog {background-color:#edebdd} "
+        "Dialog:modal::backdrop {--scrim:#12345680;background-color:var(--scrim)} "
+        "Dialog#second:modal::backdrop {background-color:#81010055} "
+        "Dialog.clear::backdrop {background-color:transparent}";
+    },{},{ "app://backdrop.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Dialog);style.add(3,Type::Dialog);style.place(2,1);style.place(3,1);
+    style.identity(3,"second");
+    CHECK(!style.resolve(2).backdropColor);
+    style.attributeFlag(2,"visible",true);style.attributeFlag(2,"modal",true);
+    CHECK(style.resolve(2).backdropColor==std::optional(Color{0x12,0x34,0x56,0x80}));
+    CHECK(style.resolve(2).background==std::optional(Color{0xed,0xeb,0xdd}));
+    CHECK(!style.resolve(3).backdropColor);
+    style.attributeFlag(3,"visible",true);style.attributeFlag(3,"modal",true);
+    CHECK(style.resolve(3).backdropColor==std::optional(Color{0x81,1,0,0x55}));
+    style.classes(2,"clear");
+    CHECK(style.resolve(2).backdropColor==std::optional(Color{0,0,0,0}));
+    style.classes(2,"");style.attributeFlag(2,"visible",false);
+    CHECK(!style.resolve(2).backdropColor);
+    style.boundary(3,true);style.scopedInline(3,":scope::backdrop {background-color:#abcdef}");
+    CHECK(style.resolve(3).backdropColor==std::optional(Color{0x81,1,0,0x55}));
+    style.scopedInline(3,":scope#second:modal::backdrop {background-color:#abcdef}");
+    CHECK(style.resolve(3).backdropColor==std::optional(Color{0xab,0xcd,0xef}));
+    CHECK(throws([&]{style.scopedInline(3,"Dialog::backdrop {width:20px}");}));
+    CHECK(throws([&]{style.scopedInline(3,"Popup::backdrop {background-color:red}");}));
+  }
+
   void cssGeneratedStackBoxes() {
     ios_detail::StyleTree style([](const std::string&) {
       return "Panel:empty {border-radius:19px;} Panel::before {content:'';padding:6px;background-color:#123456;} "
@@ -3216,6 +3245,7 @@ int main() try {
   cssGeneratedButtonCaption();
   cssPlaceholderColor();
   cssListMarkerColor();
+  cssModalBackdrop();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

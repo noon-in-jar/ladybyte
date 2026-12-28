@@ -2846,3 +2846,56 @@ TEST_CASE("List marker pseudo-element colors the actual ordinal without changing
   CHECK_THROWS(c.setStyleSheet("Label::marker {color:red}"));
   CHECK_THROWS(c.setStyleSheet("Li::marker {content:'x'}"));
 }
+
+
+TEST_CASE("Modal dialog backdrop paints the viewport without changing blocking and authored dialog surface") {
+  using namespace ui;
+  using detail::parseSelector;using detail::PseudoElement;
+  CHECK(parseSelector("Dialog:modal::backdrop").forPseudo(PseudoElement::Backdrop).arms.size()==1);
+  CHECK_THROWS(parseSelector("Dialog:backdrop"));
+  CHECK_THROWS(parseSelector("Dialog::backdrop > Label"));
+  Context c;
+  c.setViewportMetrics({{320,220},{10,20,10,5},1});
+  auto& stack=c.createElement<Panel>();auto& behind=stack.createElement<Button>("Behind");
+  auto& first=stack.createElement<Dialog>();first.setId("first");first.setModal(true);
+  first.createElement<Button>("First");
+  auto& second=stack.createElement<Dialog>();second.setId("second");second.setModal(true);
+  second.createElement<Button>("Second");
+  c.setStyleSheet("Panel {--scrim:red} Dialog {background-color:#edebdd} "
+    "Dialog:modal::backdrop {--scrim:#12345680;background-color:var(--scrim)} "
+    "Dialog#second:modal::backdrop {background-color:#81010055} "
+    "Dialog#first.clear::backdrop {background-color:transparent}");
+  const auto lower=graphics::Color{0x12,0x34,0x56,0x80},upper=graphics::Color{0x81,1,0,0x55};
+  auto paints=[&] {
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    std::vector<graphics::DrawRect> boxes;
+    for(const auto& command:list.commands())if(const auto* rect=std::get_if<graphics::DrawRect>(&command);
+      rect&&rect->rect.x==0&&rect->rect.y==0&&rect->rect.width==320&&rect->rect.height==220)boxes.push_back(*rect);
+    return boxes;
+  };
+  auto has=[&](graphics::Color ink) {
+    auto boxes=paints();return std::ranges::any_of(boxes,[&](const auto& b){return b.paint.color==ink;});
+  };
+  CHECK_FALSE(has(lower));CHECK_FALSE(has(upper));
+  first.setOpen(true);CHECK(has(lower));CHECK_FALSE(has(upper));
+  CHECK(first.style().background==(graphics::Color{0xed,0xeb,0xdd}));
+  CHECK(first.style().backdropColor==std::optional(lower));
+  second.setOpen(true);auto boxes=paints();
+  auto a=std::ranges::find_if(boxes,[&](const auto& box){return box.paint.color==lower;});
+  auto b=std::ranges::find_if(boxes,[&](const auto& box){return box.paint.color==upper;});
+  REQUIRE(a!=boxes.end());REQUIRE(b!=boxes.end());CHECK(a<b);
+  second.setOpen(false);CHECK(has(lower));CHECK_FALSE(has(upper));
+  first.setClasses({"clear"});CHECK_FALSE(has(lower));CHECK(has({0,0,0,0}));
+  int clicks=0;auto conn=behind.clicked.subscribe<Clicked>([&](const auto&){++clicks;});
+  auto target=behind.bounds();
+  auto at=Vec2{target.x+target.width/2,target.y+target.height/2};
+  c.dispatchEvent(Input{Action::Down,at});c.dispatchEvent(Input{Action::Up,at});
+  CHECK(clicks==0);CHECK(first.isOpen()); // transparency does not remove modal barrier
+  first.setOpen(false);CHECK_FALSE(has(lower));CHECK_FALSE(has(upper));
+  c.dispatchEvent(Input{Action::Down,at});c.dispatchEvent(Input{Action::Up,at});CHECK(clicks==1);
+  first.setClasses({});first.setModal(false);first.setOpen(true);CHECK_FALSE(has(lower));
+  first.setOpen(false);
+  CHECK_THROWS(c.setStyleSheet("Popup::backdrop {background-color:red}"));
+  CHECK_THROWS(c.setStyleSheet("Dialog::backdrop {content:'x'}"));
+  CHECK_THROWS(c.setStyleSheet("Dialog::backdrop {width:20px}"));
+}

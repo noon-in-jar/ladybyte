@@ -137,6 +137,13 @@ using namespace ladybyte::ui;
 
 @end
 
+// A visual-only backdrop must never become an authored event or focus target.
+@interface LBMacBackdrop : NSView
+@end
+@implementation LBMacBackdrop
+- (NSView*)hitTest:(NSPoint)point { (void)point; return nil; }
+@end
+
 @implementation LBRubyTextField
 - (NSSize)intrinsicContentSize {
   if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedStringValue))
@@ -200,6 +207,7 @@ namespace ladybyte::ui::portable_detail {
         int parent{};
         std::vector<int> children;
         detail::OverlayProjection overlay;
+        NSView* overlayBackdrop=nil;
         bool overlayShown{};
         unsigned long long overlayOrder{};
         __weak NSResponder* previousFocus=nil;
@@ -370,6 +378,7 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void removeArranged(View& v) {
+      if(v.overlayBackdrop){[v.overlayBackdrop removeFromSuperview];v.overlayBackdrop=nil;}
       [v.container removeFromSuperview];
     }
 
@@ -908,6 +917,7 @@ namespace ladybyte::ui::portable_detail {
       for(auto& [id,v]:views)if(isOverlayType(v->type)&&v->container.superview==host) {
         const bool show=logicalVisible(*v);v->container.hidden=!show;
         if(!show){
+          if(v->overlayBackdrop){[v->overlayBackdrop removeFromSuperview];v->overlayBackdrop=nil;}
           if(v->overlayShown&&v->overlay.restore&&v->previousFocus)[host.window makeFirstResponder:v->previousFocus];
           v->overlayShown=false;
         }else{
@@ -925,6 +935,18 @@ namespace ladybyte::ui::portable_detail {
         }}
         auto frame=detail::overlayFrame(o,viewport,measure(v,viewport.width),anchor,v.style.direction==Direction::RightToLeft);
         arrangeFrame(v,{float(area.origin.x)+frame.x,float([host isFlipped]?area.origin.y+frame.y:NSMaxY(area)-frame.y-frame.height),frame.width,frame.height});
+        if(o.modal&&v.style.backdropColor) {
+          if(!v.overlayBackdrop) {
+            v.overlayBackdrop=[[LBMacBackdrop alloc] initWithFrame:host.bounds];
+            v.overlayBackdrop.wantsLayer=YES;
+            [v.overlayBackdrop setAccessibilityElement:NO];
+          }
+          v.overlayBackdrop.frame=host.bounds;
+          v.overlayBackdrop.layer.backgroundColor=color(*v.style.backdropColor).CGColor;
+          [host addSubview:v.overlayBackdrop positioned:NSWindowAbove relativeTo:nil];
+        } else if(v.overlayBackdrop) {
+          [v.overlayBackdrop removeFromSuperview];v.overlayBackdrop=nil;
+        }
         [host addSubview:v.container positioned:NSWindowAbove relativeTo:nil];
       }
       if(!ordered.empty()&&!overlayMonitor)overlayMonitor=[NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown|NSEventMaskRightMouseDown|NSEventMaskKeyDown)

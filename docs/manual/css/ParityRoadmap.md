@@ -76,18 +76,21 @@ when tests establish its actual grammar and projection.
 | 01C-3B2B2B3B2C2B2B2B2A | Explicit unknown ProgressBar with retained determinate value, real browser progress, native activity, CSS indeterminate and no zero regression | Implemented and tested; Apple Xcode/device runtime pending |
 | 01C-3B2B2B3B2C2B2B2B2B1 | Authored default checkedness for CheckBox/RadioButton; independent live/default/mixed state and retained CSS matching | Implemented and tested; Apple Xcode/device runtime pending |
 | 01C-3B2B2B3B2C2B2B2B2B2 | Audit remaining selector rows against implemented widget/host contracts; allocate genuine deferred prerequisites without marking them supported | Audit complete, outstanding host cases listed below |
-| 01D | Generated pseudo-elements and paint/interaction overlays: before/after, marker, placeholder, selection, first-letter/line, backdrop, picker/file control parts; define native lifetime, accessibility and event behavior | Backlog |
+| 01D | Generated pseudo-elements and paint/interaction overlays: before/after, marker, placeholder, selection, first-letter/line, backdrop, picker/file control parts; define native lifetime, accessibility and event behavior | Foundation slices implemented; outstanding host-dependent work remains open |
 | 01D-1A | Basic before/after string content and color on plain text hosts; originating selector match, independent presentation text, scoped retention and real browser pseudo-elements | Implemented and tested; Apple device runtime pending |
 | 01D-1B1 | Generated presentation boxes in ordinary stacks, intrinsic size, padding/background, empty-string box lifetime, RTL and no authored child or focus mutation | Implemented and tested; Apple device runtime pending |
 | 01D-1B2A | Independent generated stack width/height/min/max and uniform corner rounding; same border-box convention on SDL/Web, native Apple constraints and frame projection | Implemented and tested; Apple device runtime pending |
 | 01D-1B2B1 | Before/after around rich text hosts and Ruby; independent generated runs, rebased shaped byte and Apple UTF-16 hit ownership, retained authored links and row geometry | Implemented and tested; Apple device runtime pending |
 | 01D-1B2B2A | Before/after string and color on Button captions; native button projection, authored title, single click/focus identity, no generated control children | Implemented and tested; Apple device runtime pending |
-| 01D-1B2B2B | Individual inline child generation, remaining control chrome and specialized containers; remaining paint and accessibility/event ownership | Next / generated box and content model |
+| 01D-1B2B2B | Individual inline child generation, remaining control chrome and specialized containers; remaining paint and accessibility/event ownership | Open: 04/06/09/10/13 host dependencies |
 | 01D-2A | TextInput/TextArea placeholder pseudo-element color; scoped selector matching, custom variables, currentColor and retained native hint projection | Implemented and tested; independent placeholder typography/opacity and device runtime pending |
 | 01D-2B | Remaining placeholder paint and typography; selection, marker, backdrop and related presentation pseudo-elements | In progress |
 | 01D-2B1 | List item marker-only color on actual SDL/UIKit/AppKit markers and real browser list elements; retained order/visibility and RTL | Implemented and tested; Apple device runtime pending |
-| 01D-2B2 | Selection, backdrop and other presentation pseudo-elements; remaining marker/placeholder typography and paint | Backlog |
+| 01D-2B2 | Selection, backdrop and other presentation pseudo-elements; remaining marker/placeholder typography and paint | In progress |
+| 01D-2B2A | Modal Dialog background-color backdrop, real viewport including safe areas, separate stacked modal paint, passive AppKit view and unchanged blocking | Implemented and tested; Apple device runtime pending |
+| 01D-2B2B | Selection, remaining backdrop hosts/paint and related presentation pseudo-elements | Open: 04/05/06/07/14 host dependencies |
 | 01D-PickerRows | Authored Option/Optgroup identity in the shared logical choice tree; default/selected state independent of selection, styled recycled popup rows, real Web option projection, native picker limitations | Backlog / picker projection dependency |
+| 01D-3 | Audit remaining pseudo-elements against real renderer/host contracts; allocate outstanding dependencies without claiming support | Audit complete; see boundary below |
 | 02 | Cascade correctness: ordinary important priority, declaration/shorthand competition, CSS-wide inherit/initial/unset/revert/revert-layer, custom properties and registered properties, nesting, layer ordering, standard scope and imports | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
@@ -114,6 +117,39 @@ independent CSS foundations before introducing Flexbox and Grid. Browser
 document/history/Shadow DOM, media playback, print and SVG-specific
 features require the corresponding Ladybyte host or content model;
 avoid silently emulating a feature with no equivalent native semantics.
+
+## Stage 01D foundation boundary and remaining work
+
+The shared selector machinery now projects generated host decorations,
+ordinary stack boxes, native Button captions, hint color, marker color
+and modal Dialog backdrops. These are deliberately bounded slices, not
+complete pseudo-element parity. Continue with declaration cascade and
+relative values before tackling properties that require them. The
+inventory retains every remaining row and its actual dependency:
+
+- **04 / 09:** independent inline child generation and Ruby reading
+  materialization need shaped fragment ownership and independent
+  typography. First-line/letter, spelling/grammar marks and the
+  marker/placeholder font metrics likewise need actual text layout.
+  Counter/quotes/generated marker content and disclosure body
+  presentation remain generated-content work.
+- **05 / 06 / 09:** remaining generated paint, placeholder opacity,
+  selection and named highlights need real paint/selection ranges,
+  including public platform editor APIs. File selector buttons, native
+  control chrome and indicators must remain actual independent parts;
+  do not replace the browser/theme's own check/radio indicators with
+  generated text. Scroll markers require an actual scrolling navigation
+  model. Picker rows and indicators remain open in 01D-PickerRows.
+- **10 / 13:** specialized table/list/root containers and independent
+  generated box margins, positioned flow and size resolution require
+  real layout contracts, not merely parsing declarations.
+- **07 / 14:** view-transition snapshots, fullscreen/popover backdrop
+  hosts, media cues, target-text, exposed parts and slots need the
+  associated presentation/host models. Do not introduce user-facing
+  JavaScript or Shadow DOM APIs to claim native support.
+
+No unimplemented entry has been checked off; move to Stage 02's cascade
+foundation next, with these dependencies still scheduled.
 
 ## Stage 01C completion boundary and outstanding dependencies
 
