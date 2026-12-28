@@ -64,6 +64,37 @@ class Android(unittest.TestCase):
                     android_deps.meson_command(base)
             self.assertEqual(list((base / "host-tools").iterdir()), [])
 
+    def test_native_source_cache_reused_without_clone(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            repo = root / "upstream"
+            repo.mkdir()
+            subprocess.run(["git", "init", "-q", repo], check=True)
+            (repo / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 4.0)\n")
+            subprocess.run(["git", "-C", repo, "add", "."], check=True)
+            subprocess.run(["git", "-C", repo, "-c", "user.name=Test",
+                            "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false",
+                            "commit", "-qm", "source"], check=True)
+            revision = subprocess.check_output(["git", "-C", repo, "rev-parse", "HEAD"], text=True).strip()
+            subprocess.run(["git", "-C", repo, "tag", "v1"], check=True)
+            with patch.object(android, "NATIVE_SOURCES",
+                              (("libuv", repo.as_uri(), "v1", revision, "CMakeLists.txt"),)):
+                cache = root / "build with spaces"
+                first = android.native_sources(cache, os.environ)
+                # Remove the upstream; the next configure must not contact it.
+                repo.rename(root / "offline")
+                self.assertEqual(android.native_sources(cache, os.environ), first)
+                (first["libuv"] / "CMakeLists.txt").unlink()
+                with self.assertRaisesRegex(ValueError, "Incomplete Android"):
+                    android.native_sources(cache, os.environ)
+
+    def test_native_source_pins_match_cmake(self):
+        root = CLI.parent.parent / "cmake"
+        for name, url, tag, _, _ in android.NATIVE_SOURCES:
+            file = root / ("LibuvDependency.cmake" if name == "libuv" else "ZstdDependency.cmake")
+            self.assertIn(f"GIT_REPOSITORY {url}", file.read_text())
+            self.assertIn(f"GIT_TAG {tag}", file.read_text())
+
     def test_abis(self):
         self.assertEqual(android.selected_abis(None), list(android.ABIS))
         self.assertEqual(android.selected_abis(["arm64-v8a"]), ["arm64-v8a"])

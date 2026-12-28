@@ -334,7 +334,13 @@ ladybyte package --platform android --config Release
 All three ABIs are built by default: `armeabi-v7a`, `arm64-v8a`, and
 `x86_64`. To develop or test one ABI, pass `--abi arm64-v8a`; repeat
 `--abi` to select more than one. NDK CMake trees and compile commands are
-separate under `build/android/<config>/<abi>`. Gradle packages the staged
+separate under `build/android/<config>/<abi>`. The CLI clones pinned libuv
+and zstd sources once into `build/android/dependencies/native-sources`,
+verifies the checked-out revisions, and passes those source paths to every
+ABI and configuration. CMake does not fetch or update those repositories
+during regeneration. Each ABI still compiles its own target libraries.
+The shared source cache survives normal clean and CMake reconfiguration.
+Gradle packages the staged
 native targets and the Java sources of the same SDL 3.2.0 checkout. The
 default minimum is Android API 28 (Android 9), because the text stack uses
 Android's built-in iconv. The CLI discovers the newest installed complete

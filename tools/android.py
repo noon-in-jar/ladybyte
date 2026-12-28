@@ -14,6 +14,13 @@ ABIS = ("armeabi-v7a", "arm64-v8a", "x86_64")
 ELF = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86_64": (2, 62)}
 LIBRARIES = ("libmain.so", "libSDL3.so", "libc++_shared.so")
 SDL_TAG = "release-3.2.0"
+# Keep these pins in sync with cmake/{Libuv,Zstd}Dependency.cmake.
+NATIVE_SOURCES = (
+    ("libuv", "https://github.com/libuv/libuv.git", "v1.51.0",
+     "5152db2cbfeb5582e9c27c5ea1dba2cd9e10759b", "CMakeLists.txt"),
+    ("zstd", "https://github.com/facebook/zstd.git", "v1.5.7",
+     "f8745da6ff1ad1e7bab384bd1f9d742439278e99", "build/cmake/CMakeLists.txt"),
+)
 MIN_API = 28
 MIN_COMPILE_API = 35
 MIN_NDK_MAJOR = 30
@@ -278,6 +285,40 @@ def sdl_source(build):
     return source
 
 
+def native_sources(base, env):
+    """Fetch once per project; each ABI builds in its own CMake binary tree."""
+    base.mkdir(parents=True, exist_ok=True)
+    sources = {}
+    for name, url, tag, revision, marker in NATIVE_SOURCES:
+        source = base / f"{name}-{tag}"
+
+        def validate(path):
+            if not (path / marker).is_file() or not (path / ".git").is_dir():
+                raise ValueError(f"Incomplete Android source checkout: {path}")
+            result = subprocess.run(["git", "-C", path, "rev-parse", "HEAD"],
+                                    env=env, check=True, capture_output=True, text=True)
+            if result.stdout.strip() != revision:
+                raise ValueError(f"Android {name} source revision mismatch: {path}")
+
+        if not source.exists():
+            print(f"Downloading Android {name} {tag} source (shared across ABIs)", flush=True)
+            # Do not expose a half-cloned tree after interruption/network failure.
+            with tempfile.TemporaryDirectory(prefix=f".{name}-", dir=base) as work:
+                staging = Path(work) / "source"
+                subprocess.run(["git", "clone", "--depth", "1", "--branch", tag, url, staging],
+                               env=env, check=True)
+                validate(staging)
+                try:
+                    staging.rename(source)
+                except OSError:
+                    # Another build may have published the same pinned checkout.
+                    if not source.is_dir():
+                        raise
+        validate(source)
+        sources[name] = source.resolve()
+    return sources
+
+
 def lbx_functions(compiler):
     source = os.getenv("LADYBYTE_LBX_SOURCE_DIR")
     candidates = [compiler.parent.parent / "lib/cmake/LBX/LBXFunctions.cmake",
@@ -363,6 +404,7 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
     if "LADYBYTE_ANDROID_SDL_SOURCE" not in os.environ:
         safe_path(project.root, build.parent / "SDL3")
     sdl = sdl_source(build.parent)
+    native_sources_cache = native_sources(safe_path(project.root, base / "native-sources"), host_env)
     for abi in abis:
         native = native_dir(abi)
         toolchain_file = ndk / "build/cmake/android.toolchain.cmake"
@@ -384,7 +426,9 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
                         f"-DLADYBYTE_MANIFEST={manifest.resolve()}", f"-DLBX_HOST_COMPILER={compiler}",
                         f"-DLADYBYTE_HOST_LBPACK={packer}", f"-DLADYBYTE_LBX_FUNCTIONS={helper}",
                         f"-DLADYBYTE_ANDROID_DEPS_ROOT={deps}", f"-DLADYBYTE_ANDROID_SDL_SOURCE={sdl}",
-                        f"-DPKG_CONFIG_EXECUTABLE={pkgconfig}"],
+                        f"-DPKG_CONFIG_EXECUTABLE={pkgconfig}",
+                        *[f"-DFETCHCONTENT_SOURCE_DIR_{name.upper()}={path}"
+                          for name, path in native_sources_cache.items()]],
                        env=host_env, check=True)
     if command == "configure":
         print(build)

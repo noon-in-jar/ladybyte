@@ -114,6 +114,7 @@ class HostTools(unittest.TestCase):
                      patch.object(android, "checked_tool", return_value=root/"tool"), \
                      patch.object(android, "lbx_functions", return_value=root/"helper"), \
                      patch.object(android, "sdl_source", return_value=root/"SDL3"), \
+                     patch.object(android, "native_sources", return_value={"libuv": root/"uv", "zstd": root/"zstd"}) as sources, \
                      patch.object(tools, "host_tools", return_value=(ninja, pkg, child)) as host, \
                      patch.object(android_deps, "source_dependencies", return_value=deps) as text, \
                      patch.object(android.subprocess, "run") as run:
@@ -124,9 +125,12 @@ class HostTools(unittest.TestCase):
                         text.assert_not_called()
                     else:
                         text.assert_called_once_with(build.parent/"dependencies", ndk, ["arm64-v8a"], 28, pkg, child)
+                    sources.assert_called_once_with(build.parent/"dependencies/native-sources", child)
                     run.assert_called_once()
                     self.assertIn(f"-DCMAKE_MAKE_PROGRAM={ninja}", run.call_args.args[0])
                     self.assertIn(f"-DPKG_CONFIG_EXECUTABLE={pkg}", run.call_args.args[0])
+                    self.assertIn(f"-DFETCHCONTENT_SOURCE_DIR_LIBUV={root/'uv'}", run.call_args.args[0])
+                    self.assertIn(f"-DFETCHCONTENT_SOURCE_DIR_ZSTD={root/'zstd'}", run.call_args.args[0])
                     self.assertEqual(run.call_args.kwargs["env"], child)
 
 
