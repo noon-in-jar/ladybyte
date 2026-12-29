@@ -432,7 +432,7 @@ namespace ladybyte::ui::portable_detail {
     float panelGap(const View& v) {
       if(v.type==Type::Tr)return 0;
       return v.style.resolvedGap(v.spacing,
-        v.style.spacingPercentages.gap?contentReference(v):SizeReference{},v.orientation);
+        v.style.spacingPercentages.relativeGap()?contentReference(v):SizeReference{},v.orientation);
     }
     RelativeLayout relativeLayout(const View& v) {
       const auto reference=containingReference(v);

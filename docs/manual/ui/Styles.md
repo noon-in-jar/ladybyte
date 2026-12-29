@@ -1199,11 +1199,40 @@ fallback, while a definite zero is evaluated as zero. Negative calculated
 sizes clamp to zero at layout time. Replacing a calculation with a literal,
 CSS-wide resets and layer rollback clear or restore the deferred value.
 
-**Remaining:** mixed length-percentage padding, margin and gap (03E2B),
-and mixed corner radii (03E2C), still require native layout-time projection.
-This stage does not implement typed dimensional division/products,
-non-finite math keywords, trigonometric or other advanced math functions.
-Actual Apple device and browser runtime remain unverified.
+### Layout-dependent spacing (Stage 03E2B)
+
+Mixed calculations now also work in ordinary and generated padding,
+ordinary margins, and the supported stack gap property, including
+logical edges and shorthands.
+
+```css
+:root { padding: calc(3% + 4px); }
+.card {
+  padding: calc(5% + 2px) min(10%, 20px);
+  margin-inline: calc(2% + .5em);
+  gap: calc(5% + 4px);
+}
+.card::before { content: ''; padding: calc(10% + 3px); }
+```
+
+All padding and margin edges use the containing block's inline width,
+including vertical edges. Stack gaps use independently definite
+content width in horizontal stacks or content height in vertical stacks.
+The same retained calculation is evaluated during measurement and
+arrangement, including after resize, font changes and RTL remapping.
+When a layout axis is indefinite, the current native cyclic spacing
+contract uses a zero contribution until a real basis is known; it does
+not substitute a made-up size or claim complete CSS intrinsic sizing.
+A definite zero is evaluated as a real zero basis and the fixed term
+is preserved. The current native nonnegative spacing contract clamps
+negative calculated values; signed margins and full independent
+row/column gap layout are separate future work.
+
+**Remaining:** mixed corner radii (03E2C) still require native layout-time
+projection against the border box. This stage does not implement typed
+dimensional division/products, non-finite math keywords, trigonometric
+or other advanced math functions. Actual Apple device and browser
+runtime remain unverified.
 
 ### Environment values and safe-area insets
 

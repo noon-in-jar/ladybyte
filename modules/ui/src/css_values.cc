@@ -62,6 +62,7 @@ namespace ladybyte::ui {
     struct SpacingLength {
       float absolute{};
       std::optional<double> percentage;
+      detail::RetainedLength math;
     };
     double percentageFraction(const css::detail::Length& parsed) {
       if(parsed.value<0)throw std::invalid_argument("Expected nonnegative CSS percentage");
@@ -73,19 +74,23 @@ namespace ladybyte::ui {
         throw std::invalid_argument("CSS percentage exceeds supported range");
       return fraction;
     }
-    SpacingLength spacingLength(std::string_view value,const css::detail::LengthContext& references) {
+    SpacingLength spacingLength(std::string_view value,const css::detail::LengthContext& references,bool retainMixed=false) {
       if(auto parsed=css::detail::parseLength(value);parsed&&parsed->unit==css::detail::LengthUnit::Percent) {
         return {0.f,percentageFraction(*parsed)};
       }
-      if(auto math=css::detail::evaluateMath(value,references);math&&math->kind==css::detail::MathKind::Percentage)
-        return {0.f,percentageFraction({std::max(0.0,math->value),css::detail::LengthUnit::Percent})};
+      if(auto math=css::detail::evaluateMath(value,references,retainMixed);math) {
+        if(!math->expression.instructions.empty())
+          return {0.f,{},detail::RetainedLength{std::make_shared<const css::detail::LengthExpression>(std::move(math->expression))}};
+        if(math->kind==css::detail::MathKind::Percentage)
+          return {0.f,percentageFraction({std::max(0.0,math->value),css::detail::LengthUnit::Percent})};
+      }
       return {length(value,references),{}};
     }
-    struct SpacingEdges {Insets absolute;detail::PercentageEdges percentages;};
+    struct SpacingEdges {Insets absolute;detail::PercentageEdges percentages;detail::RetainedEdges math;};
     SpacingEdges edges(const std::string& value, const css::detail::LengthContext& references) {
       std::vector<SpacingLength> parts;
       for (const auto& part:components(value)) {
-        parts.push_back(spacingLength(part,references));
+        parts.push_back(spacingLength(part,references,true));
       }
       if (parts.empty() || parts.size() > 4) {
         throw std::invalid_argument("Expected one to four CSS lengths");
@@ -93,7 +98,8 @@ namespace ladybyte::ui {
       const auto top=parts[0],right=parts.size()>1?parts[1]:top;
       const auto bottom=parts.size()>2?parts[2]:top,left=parts.size()==4?parts[3]:right;
       return {{left.absolute,top.absolute,right.absolute,bottom.absolute},
-        {left.percentage,top.percentage,right.percentage,bottom.percentage}};
+        {left.percentage,top.percentage,right.percentage,bottom.percentage},
+        {left.math,top.math,right.math,bottom.math}};
     }
 
     Color color(std::string_view value) {
@@ -349,48 +355,50 @@ namespace ladybyte::ui {
     namespace {
       constexpr float Insets::* edgeFields[] = {&Insets::left,&Insets::top,&Insets::right,&Insets::bottom};
       constexpr std::string_view edgeNames[] = {"left","top","right","bottom"};
-      void mergeEdges(std::optional<Insets>& dest, std::array<bool,4>& destSet,PercentageEdges& destPercent,
+      void mergeEdges(std::optional<Insets>& dest, std::array<bool,4>& destSet,PercentageEdges& destPercent,RetainedEdges& destMath,
                       const std::optional<Insets>& source, const std::array<bool,4>& sourceSet,
-                      const PercentageEdges& sourcePercent) {
+                      const PercentageEdges& sourcePercent,const RetainedEdges& sourceMath) {
         if (!source) return;
         if (!dest) dest = Insets{};
         for (size_t i=0;i<4;i++) if (sourceSet[i]) {
           (*dest).*edgeFields[i] = (*source).*edgeFields[i];
-          destPercent[i]=sourcePercent[i];
+          destPercent[i]=sourcePercent[i];destMath[i]=sourceMath[i];
           destSet[i] = true;
         }
       }
       Insets resolvedEdges(const std::optional<Insets>& value, const std::array<bool,4>& mask,
-          const PercentageEdges& percentages,Insets base,SizeReference containingBlock) {
+          const PercentageEdges& percentages,const RetainedEdges& math,Insets base,SizeReference containingBlock) {
         // CSS physical and logical margins/padding use the containing
         // inline size (width in horizontal-tb), including top/bottom.
         if (value) for (size_t i=0;i<4;i++) if (mask[i])
-          base.*edgeFields[i]=resolvePercentageSpacing((*value).*edgeFields[i],percentages[i],containingBlock.width);
+          base.*edgeFields[i]=resolvePercentageSpacing((*value).*edgeFields[i],percentages[i],containingBlock.width,math[i]);
         return base;
       }
     }
-    float resolvePercentageSpacing(float absolute,std::optional<double> fraction,std::optional<float> reference) {
+    float resolvePercentageSpacing(float absolute,std::optional<double> fraction,std::optional<float> reference,const RetainedLength& math) {
+      if(math)return math.resolve(reference).value_or(0.f);
       if(!fraction)return absolute;
       if(!reference)return 0.f;
       const double value=double(*fraction)*double(*reference);
       if(!std::isfinite(value)||value<0||value>std::numeric_limits<float>::max())return 0.f;
       return float(value);
     }
-    float resolvePanelGap(float absolute,std::optional<double> fraction,SizeReference content,Orientation orientation) {
-      return resolvePercentageSpacing(absolute,fraction,orientation==Orientation::Vertical?content.height:content.width);
+    float resolvePanelGap(float absolute,std::optional<double> fraction,SizeReference content,Orientation orientation,const RetainedLength& math) {
+      return resolvePercentageSpacing(absolute,fraction,orientation==Orientation::Vertical?content.height:content.width,math);
     }
     Insets BasicCssStyle::resolvedPadding(Insets base,SizeReference reference) const {
-      return resolvedEdges(padding,paddingSet,spacingPercentages.padding,base,reference);
+      return resolvedEdges(padding,paddingSet,spacingPercentages.padding,spacingPercentages.paddingMath,base,reference);
     }
     Insets BasicCssStyle::resolvedMargin(Insets base,SizeReference reference) const {
-      return resolvedEdges(margin,marginSet,spacingPercentages.margin,base,reference);
+      return resolvedEdges(margin,marginSet,spacingPercentages.margin,spacingPercentages.marginMath,base,reference);
     }
     float BasicCssStyle::resolvedGap(float fallback,SizeReference content,Orientation orientation) const {
-      return resolvePanelGap(gap.value_or(fallback),spacingPercentages.gap,content,orientation);
+      return resolvePanelGap(gap.value_or(fallback),spacingPercentages.gap,content,orientation,spacingPercentages.gapMath);
     }
     bool GeneratedText::relativeGeometry() const {
       return percentages.any() || std::ranges::any_of(paddingPercentages,
-        [](auto value){return value.has_value();});
+        [](auto value){return value.has_value();})||
+        std::ranges::any_of(paddingMath,[](const auto& value){return bool(value);});
     }
     Constraints GeneratedText::resolvedLimits(SizeReference reference) const {
       if(!percentages.any())return limits;
@@ -401,7 +409,7 @@ namespace ladybyte::ui {
     }
     Insets GeneratedText::resolvedPadding(SizeReference reference) const {
       BasicCssStyle raw;
-      raw.padding=padding;raw.paddingSet.fill(true);raw.spacingPercentages.padding=paddingPercentages;
+      raw.padding=padding;raw.paddingSet.fill(true);raw.spacingPercentages.padding=paddingPercentages;raw.spacingPercentages.paddingMath=paddingMath;
       return raw.resolvedPadding({},reference);
     }
     bool RetainedLength::operator==(const RetainedLength& other)const {
@@ -566,14 +574,14 @@ namespace ladybyte::ui {
       if (src.placeholder) placeholder = src.placeholder;
       if (src.widthSet || src.width || src.percentages.width || src.percentages.widthMath) { width=src.width; percentages.width=src.percentages.width; percentages.widthMath=src.percentages.widthMath; widthSet=true; }
       if (src.heightSet || src.height || src.percentages.height || src.percentages.heightMath) { height=src.height; percentages.height=src.percentages.height; percentages.heightMath=src.percentages.heightMath; heightSet=true; }
-      if (src.gap||src.spacingPercentages.gap) {gap=src.gap;spacingPercentages.gap=src.spacingPercentages.gap;}
+      if (src.gap||src.spacingPercentages.relativeGap()) {gap=src.gap;spacingPercentages.gap=src.spacingPercentages.gap;spacingPercentages.gapMath=src.spacingPercentages.gapMath;}
       if (src.alignSelfSet || src.alignSelf) { alignSelf=src.alignSelf; alignSelfSet=true; }
       if (src.minWidth || src.percentages.minWidth || src.percentages.minWidthMath) { minWidth=src.minWidth; percentages.minWidth=src.percentages.minWidth; percentages.minWidthMath=src.percentages.minWidthMath; }
       if (src.maxWidth || src.percentages.maxWidth || src.percentages.maxWidthMath) { maxWidth=src.maxWidth; percentages.maxWidth=src.percentages.maxWidth; percentages.maxWidthMath=src.percentages.maxWidthMath; }
       if (src.minHeight || src.percentages.minHeight || src.percentages.minHeightMath) { minHeight=src.minHeight; percentages.minHeight=src.percentages.minHeight; percentages.minHeightMath=src.percentages.minHeightMath; }
       if (src.maxHeight || src.percentages.maxHeight || src.percentages.maxHeightMath) { maxHeight=src.maxHeight; percentages.maxHeight=src.percentages.maxHeight; percentages.maxHeightMath=src.percentages.maxHeightMath; }
-      mergeEdges(padding,paddingSet,spacingPercentages.padding,src.padding,src.paddingSet,src.spacingPercentages.padding);
-      mergeEdges(margin,marginSet,spacingPercentages.margin,src.margin,src.marginSet,src.spacingPercentages.margin);
+      mergeEdges(padding,paddingSet,spacingPercentages.padding,spacingPercentages.paddingMath,src.padding,src.paddingSet,src.spacingPercentages.padding,src.spacingPercentages.paddingMath);
+      mergeEdges(margin,marginSet,spacingPercentages.margin,spacingPercentages.marginMath,src.margin,src.marginSet,src.spacingPercentages.margin,src.spacingPercentages.marginMath);
       mergeFrame(frame, src.frame);
     }
 
@@ -652,7 +660,7 @@ namespace ladybyte::ui {
       else if (key == "placeholder-color") style.placeholder = color(value);
       else if (key == "background-color" || key == "background") style.background = color(value);
       else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references);
-      else if (key == "gap") {auto parsed=spacingLength(value,references);style.gap=parsed.absolute;style.spacingPercentages.gap=parsed.percentage;}
+      else if (key == "gap") {auto parsed=spacingLength(value,references,true);style.gap=parsed.absolute;style.spacingPercentages.gap=parsed.percentage;style.spacingPercentages.gapMath=parsed.math;}
       else if (key == "align-self") {
         auto word=value;
         for(auto& c:word) if(c>='A' && c<='Z') c+='a'-'A';
@@ -664,8 +672,8 @@ namespace ladybyte::ui {
         else return false;
         style.alignSelfSet=true;
       }
-      else if (key == "padding") {auto parsed=edges(value,references);style.padding=parsed.absolute;style.spacingPercentages.padding=parsed.percentages;style.paddingSet.fill(true);}
-      else if (key == "margin") {auto parsed=edges(value,references);style.margin=parsed.absolute;style.spacingPercentages.margin=parsed.percentages;style.marginSet.fill(true);}
+      else if (key == "padding") {auto parsed=edges(value,references);style.padding=parsed.absolute;style.spacingPercentages.padding=parsed.percentages;style.spacingPercentages.paddingMath=parsed.math;style.paddingSet.fill(true);}
+      else if (key == "margin") {auto parsed=edges(value,references);style.margin=parsed.absolute;style.spacingPercentages.margin=parsed.percentages;style.spacingPercentages.marginMath=parsed.math;style.marginSet.fill(true);}
       else if (key.starts_with("padding-") || key.starts_with("margin-")) {
         const bool pad=key.starts_with("padding-");
         auto side=key.substr(pad?8:7);
@@ -675,9 +683,10 @@ namespace ladybyte::ui {
         auto& target=pad?style.padding:style.margin;
         auto& mask=pad?style.paddingSet:style.marginSet;
         if (!target) target=Insets{};
-        const auto parsed=spacingLength(value,references);
+        const auto parsed=spacingLength(value,references,true);
         (*target).*edgeFields[i]=parsed.absolute;
         (pad?style.spacingPercentages.padding:style.spacingPercentages.margin)[i]=parsed.percentage;
+        (pad?style.spacingPercentages.paddingMath:style.spacingPercentages.marginMath)[i]=parsed.math;
         mask[i]=true;
       }
       else if (key=="width"||key=="height"||key=="min-width"||key=="min-height"||key=="max-width"||key=="max-height") {
@@ -793,10 +802,10 @@ namespace ladybyte::ui {
       else if (key == "color") dest.foreground = base.foreground;
       else if (key == "placeholder-color") dest.placeholder = base.placeholder;
       else if (key == "background" || key == "background-color") dest.background = base.background;
-      else if (key == "gap") {dest.gap=base.gap;dest.spacingPercentages.gap=base.spacingPercentages.gap;}
+      else if (key == "gap") {dest.gap=base.gap;dest.spacingPercentages.gap=base.spacingPercentages.gap;dest.spacingPercentages.gapMath=base.spacingPercentages.gapMath;}
       else if (key == "align-self") {dest.alignSelf=base.alignSelf;dest.alignSelfSet=true;}
-      else if (key == "padding") {dest.padding=base.padding;dest.paddingSet=base.paddingSet;dest.spacingPercentages.padding=base.spacingPercentages.padding;}
-      else if (key == "margin") {dest.margin=base.margin;dest.marginSet=base.marginSet;dest.spacingPercentages.margin=base.spacingPercentages.margin;}
+      else if (key == "padding") {dest.padding=base.padding;dest.paddingSet=base.paddingSet;dest.spacingPercentages.padding=base.spacingPercentages.padding;dest.spacingPercentages.paddingMath=base.spacingPercentages.paddingMath;}
+      else if (key == "margin") {dest.margin=base.margin;dest.marginSet=base.marginSet;dest.spacingPercentages.margin=base.spacingPercentages.margin;dest.spacingPercentages.marginMath=base.spacingPercentages.marginMath;}
       else if (key.starts_with("padding-") || key.starts_with("margin-")) {
         const bool pad=key.starts_with("padding-"); auto side=key.substr(pad?8:7);
         auto it=std::ranges::find(edgeNames,side);
@@ -809,6 +818,8 @@ namespace ladybyte::ui {
         (*target).*edgeFields[i]=from.value_or(Insets{}).*edgeFields[i];
         (pad?dest.spacingPercentages.padding:dest.spacingPercentages.margin)[i]=
           (pad?base.spacingPercentages.padding:base.spacingPercentages.margin)[i];
+        (pad?dest.spacingPercentages.paddingMath:dest.spacingPercentages.marginMath)[i]=
+          (pad?base.spacingPercentages.paddingMath:base.spacingPercentages.marginMath)[i];
         mask[i]=true;
       }
       else if (key == "width") { dest.width=base.width; dest.percentages.width=base.percentages.width;dest.percentages.widthMath=base.percentages.widthMath; dest.widthSet=true; }
@@ -1676,7 +1687,7 @@ namespace ladybyte::ui {
       const auto& boxStyle=presentation.box;
       result.background=boxStyle.background;
       result.padding=boxStyle.padding.value_or(Insets{});
-      result.paddingPercentages=boxStyle.spacingPercentages.padding;
+      result.paddingPercentages=boxStyle.spacingPercentages.padding;result.paddingMath=boxStyle.spacingPercentages.paddingMath;
       result.limits=boxStyle.resolvedConstraints();
       result.width=boxStyle.width;result.height=boxStyle.height;
       result.minWidth=boxStyle.minWidth;result.maxWidth=boxStyle.maxWidth;

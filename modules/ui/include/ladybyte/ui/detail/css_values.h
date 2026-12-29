@@ -89,13 +89,19 @@ namespace ladybyte::ui {
     };
 
     using PercentageEdges=std::array<std::optional<double>,4>; // left, top, right, bottom
+    using RetainedEdges=std::array<RetainedLength,4>;
     struct PercentageSpacing {
         PercentageEdges padding{},margin{};
         std::optional<double> gap;
+        RetainedEdges paddingMath{},marginMath{};
+        RetainedLength gapMath;
+        bool relativeGap() const {return gap.has_value()||bool(gapMath);}
         bool any() const {
           for(const auto& edge:padding)if(edge)return true;
           for(const auto& edge:margin)if(edge)return true;
-          return gap.has_value();
+          for(const auto& edge:paddingMath)if(edge)return true;
+          for(const auto& edge:marginMath)if(edge)return true;
+          return relativeGap();
         }
         bool operator==(const PercentageSpacing&) const = default;
     };
@@ -114,6 +120,7 @@ namespace ladybyte::ui {
         std::optional<float> width,height,minWidth,maxWidth,minHeight,maxHeight;
         PercentageDimensions percentages;
         PercentageEdges paddingPercentages;
+        RetainedEdges paddingMath;
         std::optional<Frame> cornerShape;
         bool relativeGeometry() const;
         Constraints resolvedLimits(SizeReference) const;
@@ -193,9 +200,9 @@ namespace ladybyte::ui {
       const BasicCssStyle& origin, const FontLengthReferences& = {});
 
     float resolvePercentageSpacing(float absolute, std::optional<double> fraction,
-      std::optional<float> reference);
+      std::optional<float> reference,const RetainedLength& math={});
     float resolvePanelGap(float absolute, std::optional<double> fraction, SizeReference content,
-      Orientation orientation);
+      Orientation orientation,const RetainedLength& math={});
 
     // Specified properties only. Native drawing and UIKit choose their
     // own defaults and projections; dimensions and colors have one grammar.

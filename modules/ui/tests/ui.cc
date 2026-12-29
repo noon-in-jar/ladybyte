@@ -602,6 +602,11 @@ TEST_CASE("Percentage dimensions respect author cascade reset and window scroll 
   child.setCss("width:revert");c.layout();CHECK(!child.style().percentages.width);
   child.setCss("width:100%;padding:10%");c.layout();CHECK(child.bounds().width==390);CHECK(child.style().padding.left==39);
   root.setCss("scrollbar-width:none");c.layout();CHECK(child.bounds().width==400);CHECK(child.style().padding.left==40);
+  child.setCss("width:100%;padding:calc(10% + 2px)");
+  root.setCss("scrollbar-size:10px");c.layout();
+  CHECK(child.bounds().width==390);CHECK(child.style().padding.left==41);
+  root.setCss("scrollbar-width:none");c.layout();
+  CHECK(child.bounds().width==400);CHECK(child.style().padding.left==42);
 }
 
 TEST_CASE("Percentage padding margins and gap use their correct reference axes", "[css]") {
@@ -631,6 +636,80 @@ TEST_CASE("Percentage padding margins and gap use their correct reference axes",
   parent.setOrientation(Orientation::Horizontal);c.layout();
   // Same gap declaration now refers to the definite inner width, not height.
   CHECK(second.bounds().x-first.bounds().x-first.bounds().width==49.5f);
+}
+
+TEST_CASE("Mixed CSS spacing follows definite content axes and font changes", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& parent=root.createElement<Panel>();parent.setId("parent");
+  auto& first=parent.createElement<Panel>();first.setId("first");auto& second=parent.createElement<Panel>();second.setId("second");
+  c.setStyleSheet(R"css(:root {padding:0px;gap:0px;font-size:20px}
+    #parent {width:60%;height:50%;padding:calc(5% + 5px) calc(2.5% + 10px);gap:calc(10% + 2px)}
+    @layer base,theme;
+    @layer base {#first {width:50%;height:60px;padding:calc(10% + .1em);margin:calc(5% + 3px)}}
+    @layer theme {#first {padding-inline-start:2px;padding-inline-start:revert-layer}}
+    #second {width:50%;height:30px}
+  )css");
+  c.resize({400,500});c.layout();
+  CHECK(parent.style().padding==(Insets{20,25,20,25}));
+  CHECK(first.bounds().width==100);CHECK(first.style().padding==(Insets{22,22,22,22}));
+  CHECK(first.style().margin==(Insets{13,13,13,13}));
+  CHECK(second.bounds().y-first.bounds().y-first.bounds().height==35);
+  CHECK(parent.style().spacingPercentages.relativeGap());
+  c.resize({600,600});c.layout();
+  CHECK(parent.style().padding==(Insets{25,35,25,35}));
+  CHECK(first.bounds().width==155);CHECK(first.style().padding==(Insets{33,33,33,33}));
+  CHECK(first.style().margin==(Insets{18.5f,18.5f,18.5f,18.5f}));
+  CHECK(second.bounds().y-first.bounds().y-first.bounds().height==43.5f);
+  parent.setOrientation(Orientation::Horizontal);c.layout();
+  CHECK(second.bounds().x-first.bounds().x-first.bounds().width==51.5f);
+  root.setCss("font-size:30px;padding:0px");c.layout();CHECK(first.style().padding==(Insets{34,34,34,34}));
+  first.setCss("direction:rtl;padding-inline-start:calc(5% + 1px);margin:0px");
+  c.layout();CHECK(first.style().padding.right==16.5f);CHECK(!first.style().spacingPercentages.marginMath[0]);
+  first.setCss("padding:4px;margin:2px");c.layout();CHECK(first.style().padding==(Insets{4,4,4,4}));
+  CHECK(!first.style().spacingPercentages.any());
+  first.setCss("all:unset;padding:var(--missing);margin:0px");
+  c.layout();CHECK(first.style().padding==Insets{});CHECK(!first.style().spacingPercentages.any());
+  CHECK_THROWS(first.setCss("border-radius:calc(50% + 2px)")); // own border-box math follows
+}
+
+TEST_CASE("Mixed cyclic spacing does not invent an indefinite layout dimension", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& parent=root.createElement<Panel>();
+  auto& a=parent.createElement<Label>("A");auto& b=parent.createElement<Label>("B");
+  root.setCss("padding:0px");parent.setCss("align-self:start;padding:0px;gap:calc(10% + 2px)");
+  a.setCss("padding:calc(10% + 3px);margin:calc(5% + 1px);height:30px");b.setCss("height:20px");
+  c.resize({400,300});c.layout();
+  CHECK(a.style().padding==Insets{});CHECK(a.style().margin==Insets{});
+  CHECK(b.bounds().y-a.bounds().y-a.bounds().height==0);
+  parent.setCss("width:200px;height:100px;padding:0px;gap:calc(10% + 2px)");
+  c.layout();CHECK(a.style().padding==(Insets{23,23,23,23}));
+  CHECK(a.style().margin==(Insets{11,11,11,11}));
+  CHECK(b.bounds().y-a.bounds().y-a.bounds().height==23);
+  parent.setCss("width:200px;height:100px;padding:0px;gap:3px");
+  c.layout();CHECK(b.bounds().y-a.bounds().y-a.bounds().height==14);
+  CHECK(!parent.style().spacingPercentages.relativeGap());
+  parent.setCss("align-self:start;padding:0px;gap:calc(10% + 2px)");c.layout();
+  CHECK(a.style().padding==Insets{});CHECK(b.bounds().y-a.bounds().y-a.bounds().height==0);
+}
+
+TEST_CASE("Mixed generated padding and root spacing use their actual references", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& child=root.createElement<Label>("Text");
+  root.setCss("padding:calc(5% + 2px);gap:4px");
+  c.setStyleSheet("Panel::before {content:'';width:calc(100% - 24px);height:60px;padding:calc(10% + 3px);background-color:red}");
+  auto check=[&](float windowWidth) {
+    c.layout();
+    const float pad=windowWidth*.05f+2, w=windowWidth-2*pad, inner=w*.1f+3;
+    CHECK(root.style().padding==(Insets{pad,pad,pad,pad}));
+    const auto computed=root.style();const auto& spec=computed.generatedText[0];
+    CHECK(spec.relativeGeometry());CHECK(spec.resolvedPadding({w,100.f})==(Insets{inner,inner,inner,inner}));
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    bool found=false;for(auto& command:list.commands())if(auto r=std::get_if<graphics::DrawRect>(&command);r&&r->paint.color==graphics::Color{255,0,0}) {
+      found=true;CHECK(std::abs(r->rect.width-(w-24))<.001f);
+    }
+    CHECK(found);CHECK(child.bounds().y==pad+60+4);
+  };
+  c.resize({360,300});check(360);c.resize({560,400});check(560);
 }
 
 TEST_CASE("Percentage spacing survives RTL logical edges author resets and reparenting", "[css]") {

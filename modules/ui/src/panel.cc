@@ -245,8 +245,8 @@ namespace ladybyte::ui {
     Axes axes{orientation_};
     const auto resolved=style();
     const float spacing=detail::resolvePanelGap(resolved.gap.value_or(spacing_),
-      resolved.spacingPercentages.gap,reference,orientation_);
-    if(resolved.spacingPercentages.gap)measuredPercentGap_=spacing;
+      resolved.spacingPercentages.gap,reference,orientation_,resolved.spacingPercentages.gapMath);
+    if(resolved.spacingPercentages.relativeGap())measuredPercentGap_=spacing;
     auto heading = Element::measureContent(max, text);
     Size total{};
     bool first = true;
@@ -414,7 +414,7 @@ namespace ladybyte::ui {
     Axes axes{orientation_};
     const auto resolved = style();
     const bool rtl = resolved.direction == Direction::RightToLeft;
-    const float spacing=resolved.spacingPercentages.gap?measuredPercentGap_.value_or(0.f):resolved.gap.value_or(spacing_);
+    const float spacing=resolved.spacingPercentages.relativeGap()?measuredPercentGap_.value_or(0.f):resolved.gap.value_or(spacing_);
     auto [x, y, w, h] = content();
     x -= scroll_.x;
     y += layout_.size.height - scroll_.y;

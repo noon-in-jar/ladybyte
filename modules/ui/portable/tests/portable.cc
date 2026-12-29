@@ -1647,6 +1647,42 @@ namespace {
     CHECK(leaf.resolvedPadding({},ref)==Insets{} && leaf.resolvedMargin({},ref)==Insets{});
   }
 
+  void cssMixedLengthSpacing() {
+    using namespace ladybyte::ui::appkit_detail;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:20px}
+        #panel{width:60%;height:50%;padding:calc(5% + 5px) calc(2.5% + 10px);gap:calc(10% + 2px)}
+        @layer base,theme;
+        @layer base {#leaf{width:50%;height:60px;padding:calc(10% + .1em);margin:calc(5% + 3px)}}
+        @layer theme {#leaf{padding-inline-start:2px;padding-inline-start:revert-layer}}
+        Panel#panel::before{content:"";width:50%;height:60px;padding:calc(10% + 3px)}
+      )css";
+    },{},{ "app://mixed-spacing.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.add(3,Type::Label,16);
+    style.place(2,1);style.place(3,2);style.identity(2,"panel");style.identity(3,"leaf");
+    const SizeReference viewport{400.f,500.f};
+    auto p=style.resolve(2);
+    auto limits=p.resolvedConstraints({},viewport);
+    auto padding=p.resolvedPadding({},viewport);
+    CHECK(padding==(Insets{20,25,20,25}));
+    auto ref=detail::definiteContentReference(limits,{{},{400,500}},padding);
+    CHECK(ref.width==200&&ref.height==200);
+    CHECK(p.resolvedGap(0,ref,Orientation::Vertical)==22&&p.resolvedGap(0,ref,Orientation::Horizontal)==22);
+    CHECK(p.resolvedGap(0,{},Orientation::Vertical)==0);
+    CHECK(p.generatedText[0].resolvedPadding(ref)==(Insets{23,23,23,23}));
+    auto leaf=style.resolve(3);CHECK(leaf.resolvedPadding({},ref)==(Insets{22,22,22,22}));
+    CHECK(leaf.resolvedMargin({},ref)==(Insets{13,13,13,13}));
+    CHECK(leaf.resolvedPadding({}, {})==Insets{});
+    Box b;b.limits=leaf.resolvedConstraints({},ref);
+    auto frames=stackFrames({StackItem{{100,60},leaf.resolvedMargin({},ref),b,true},StackItem{{30,30},{},{},true}},
+      {200,200},Orientation::Vertical,p.resolvedGap(0,ref,Orientation::Vertical));
+    CHECK(frames.size()==2&&frames[1].y==108);
+    style.inlineStyle(3,"direction:rtl;padding-inline-start:max(10px,calc(5% + 1px));margin:0px");
+    leaf=style.resolve(3);CHECK(leaf.resolvedPadding({},ref).right==11);
+    CHECK(!leaf.spacingPercentages.marginMath[0]);
+    style.inlineStyle(3,"padding:unset;margin:0px");CHECK(!style.resolve(3).spacingPercentages.any());
+  }
+
   void cssPercentageDimensions() {
     using namespace ladybyte::ui;using namespace ladybyte::ui::appkit_detail;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3996,6 +4032,7 @@ int main() try {
   cssFontRelativeLengths();
   cssPercentageDimensions();
   cssPercentageSpacing();
+  cssMixedLengthSpacing();
   cssPercentageRadius();
   cssFontMeasurementFallbacks();
   cssMeasuredFontUnits();

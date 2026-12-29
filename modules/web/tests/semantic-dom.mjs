@@ -764,6 +764,12 @@ try {
   expect(getComputedStyle(percentChild).width==="160px"&&getComputedStyle(percentChild).height==="88px","mixed length-percentage calculations");
   adapter.apply(500,"css","width:200px;height:120px",0);
   expect(getComputedStyle(percentChild).width==="110px"&&getComputedStyle(percentChild).height==="48px","mixed values follow actual parent resize");
+  adapter.apply(500,"css","width:300px;height:200px;gap:calc(10% + 2px);direction:ltr",0);
+  adapter.apply(501,"css","width:100px;height:60px;padding:calc(10% + 2px);margin:calc(5% + 3px)",0);
+  expect(getComputedStyle(percentChild).paddingTop==="32px"&&getComputedStyle(percentChild).marginLeft==="18px","mixed edges use containing inline axis");
+  adapter.apply(500,"css","width:200px;height:120px;gap:calc(10% + 2px)",0);
+  expect(getComputedStyle(percentChild).paddingTop==="22px"&&getComputedStyle(percentChild).marginLeft==="13px","mixed spacing updates after resize");
+  expect(close(gapSecond.getBoundingClientRect().top-percentChild.getBoundingClientRect().bottom,27),"browser lays out mixed gap plus bottom margin");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");
