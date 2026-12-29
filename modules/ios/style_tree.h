@@ -79,6 +79,10 @@ namespace ladybyte::ui::ios_detail {
       bool scopedInline(int handle, const std::string&);
       bool global(const std::string&);
       void setDocumentStyles(const std::vector<document::StyleSheet>&);
+      bool viewport(SizeReference value) {
+        if(viewport_==value)return false;
+        viewport_=value;return true;
+      }
       BasicCssStyle resolve(int handle, State state = {}) const;
       core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich) const;
       core::InlineStyle richInitial(int handle) const;
@@ -147,6 +151,7 @@ namespace ladybyte::ui::ios_detail {
       std::string language_;
       std::optional<ThemeTokens> themeTokens_;
       float nativeDefaultFontSize_;
+      SizeReference viewport_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
       int focusedHandle_{},hoveredHandle_{},activeHandle_{};

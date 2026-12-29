@@ -1870,7 +1870,14 @@ namespace ladybyte::ui::ios_detail {
   }
   void pointerLayoutChanged() noexcept {
     if(!portable_detail::pointerStyleLayout)portable_detail::pointerDirty=true;
-    try {portable_detail::refreshPercentageLayouts();}
+    try {
+      using namespace portable_detail;
+      if(styles&&host) {
+        const auto size=host.bounds.size;
+        if(styles->viewport({float(size.width),float(size.height)}))refreshStyles();
+      }
+      refreshPercentageLayouts();
+    }
     catch(const std::exception& e){NSLog(@"Ladybyte percentage layout: %s",e.what());}
     catch(...){NSLog(@"Ladybyte percentage layout failed");}
   }
@@ -1902,6 +1909,7 @@ namespace ladybyte::ui::ios_detail {
     if (!portable_detail::host) portable_detail::hostBackground = view.backgroundColor;
     portable_detail::host = view;
     portable_detail::assets = paths;
+    next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)});
     portable_detail::styles = std::move(next);
     portable_detail::startFocusObservation();
   }

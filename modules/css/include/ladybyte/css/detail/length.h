@@ -3,18 +3,19 @@
 #include <ladybyte/css/lexer.h>
 
 #include <limits>
+#include <algorithm>
 #include <optional>
 
 namespace ladybyte::css::detail {
   // A length retains its unit until the caller supplies the reference
   // required by the property. Missing geometry is not the same as zero.
-  enum class LengthUnit { Px, Em, Rem, Percent };
+  enum class LengthUnit { Px, Em, Rem, Percent, Vw, Vh, Vi, Vb, Vmin, Vmax };
   struct Length {
     double value{};
     LengthUnit unit{LengthUnit::Px};
   };
   struct LengthContext {
-    std::optional<double> em, rem, percentage;
+    std::optional<double> em, rem, percentage, viewportWidth, viewportHeight;
   };
 
   inline std::optional<Length> parseLength(std::string_view input) {
@@ -42,6 +43,9 @@ namespace ladybyte::css::detail {
     // Absolute CSS units are defined relative to the CSS reference pixel,
     // independent of device-pixel density. Match rem before em.
     constexpr Unit units[] = {
+      {"vmin",LengthUnit::Vmin,1}, {"vmax",LengthUnit::Vmax,1},
+      {"vw",LengthUnit::Vw,1}, {"vh",LengthUnit::Vh,1},
+      {"vi",LengthUnit::Vi,1}, {"vb",LengthUnit::Vb,1},
       {"rem",LengthUnit::Rem,1}, {"em",LengthUnit::Em,1},
       {"%",LengthUnit::Percent,1}, {"px",LengthUnit::Px,1},
       {"in",LengthUnit::Px,96}, {"cm",LengthUnit::Px,96.0/2.54},
@@ -73,6 +77,18 @@ namespace ladybyte::css::detail {
       case LengthUnit::Em: if (!context.em) return {}; factor=*context.em; break;
       case LengthUnit::Rem: if (!context.rem) return {}; factor=*context.rem; break;
       case LengthUnit::Percent: if (!context.percentage) return {}; factor=*context.percentage/100; break;
+      // Ladybyte's current writing mode is horizontal-tb (including RTL).
+      // The inline/block viewport axes therefore map to width/height.
+      case LengthUnit::Vi: case LengthUnit::Vw:
+        if(!context.viewportWidth)return {};factor=*context.viewportWidth/100;break;
+      case LengthUnit::Vb: case LengthUnit::Vh:
+        if(!context.viewportHeight)return {};factor=*context.viewportHeight/100;break;
+      case LengthUnit::Vmin: case LengthUnit::Vmax:
+        if(!context.viewportWidth||!context.viewportHeight||
+          !std::isfinite(*context.viewportWidth)||*context.viewportWidth<0||
+          !std::isfinite(*context.viewportHeight)||*context.viewportHeight<0)return {};
+        factor=(length.unit==LengthUnit::Vmin?std::min(*context.viewportWidth,*context.viewportHeight):
+          std::max(*context.viewportWidth,*context.viewportHeight))/100;break;
     }
     const double result = length.value * factor;
     if (!std::isfinite(factor) || factor < 0 || !std::isfinite(result) ||

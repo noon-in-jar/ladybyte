@@ -1018,10 +1018,36 @@ interpolation and specialized flex/grid/table sizing remain
 follow-ups. Actual Apple device layout and browser regression runtime
 remain unverified. See [CSS Box Model](https://www.w3.org/TR/css-box-3/)
 and [CSS Box Alignment](https://www.w3.org/TR/css-align-3/#gaps).
-Viewport/font metric units and math functions are separate stages.
+Small/large/dynamic viewport variants, environment values, font metric units and math functions are separate stages.
 The custom SDL-only `scrollbar-size` extension remains unchanged.
 See [CSS Box Sizing Level 3](https://www.w3.org/TR/css-sizing-3/)
 and [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
+
+### Viewport-relative lengths
+
+Use `vw` and `vh` for one percent of the viewport's width and height,
+and `vmin`/`vmax` for the smaller/larger axis. In the current
+horizontal writing mode, `vi` and `vb` use the inline width and block
+height in both LTR and RTL. The viewport reference is the full logical
+host window or scene, not its safe content region, a containing box,
+or physical display pixels. Resizing and rotation recompute all supported
+ordinary, generated-box and rich-font lengths, including `font-size`
+and dependent `em`/`rem` values.
+
+```css
+.card { width: 50vw; height: 30vh; padding: 1vmin; gap: 1vmax; }
+.card > Label { font-size: 2vi; }
+```
+
+For an 800 × 600 logical viewport, the card requests 400 × 180 pixels,
+6px padding, 8px gap and a 16px label font. The actual layout still
+respects the parent's limits. Standalone native elements without a
+host reference cannot resolve viewport-dependent declarations yet.
+The browser uses its own CSS layout viewport; native hosts currently
+expose one full-window snapshot rather than browser chrome's distinct
+small/large/dynamic viewport sizes. Those variants and actual Apple
+device runtime verification remain follow-ups.
+See [MDN length units](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length).
 
 Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the

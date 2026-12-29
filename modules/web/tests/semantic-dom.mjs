@@ -719,6 +719,12 @@ try {
   adapter.apply(501,"css","width:50%;height:80px;border-radius:25% 10px / 10% 20px;direction:rtl;border-start-start-radius:20% 5px",0);
   expect(getComputedStyle(percentChild).borderTopLeftRadius==="25% 10%","elliptical corner axes survive CSS projection");
   expect(getComputedStyle(percentChild).borderTopRightRadius==="20% 5px","logical corner resolves under RTL");
+  adapter.apply(501,"css","width:25vw;height:10vh;padding:1vmin;border-radius:1vmax;direction:rtl",0);
+  const win=getComputedStyle(percentChild);
+  expect(close(parseFloat(win.width),innerWidth*.25)&&close(parseFloat(win.height),innerHeight*.1),"viewport lengths use window axes, not parent");
+  expect(close(parseFloat(win.paddingTop),Math.min(innerWidth,innerHeight)*.01)&&close(parseFloat(win.borderTopLeftRadius),Math.max(innerWidth,innerHeight)*.01),"viewport extrema");
+  adapter.apply(501,"css","inline-size:25vi;block-size:10vb;direction:rtl",0);
+  expect(close(parseFloat(getComputedStyle(percentChild).width),innerWidth*.25)&&close(parseFloat(getComputedStyle(percentChild).height),innerHeight*.1),"viewport logical axes in RTL");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

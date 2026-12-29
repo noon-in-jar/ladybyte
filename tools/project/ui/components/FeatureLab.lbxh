@@ -362,6 +362,8 @@ namespace @NAMESPACE@ {
           Panel#lab-percent-parent.active { width: 280px; }
           Panel#lab-percent-parent::before { content: ""; width: 50%; height: 20%; padding: 2%; border-radius: 50%; background-color: #810100; }
           Button#lab-percent-child { width: 50%; height: 50%; padding: 5%; margin: 2.5%; border-radius: 50% / 25%; }
+          Panel#lab-viewport { width: 50vw; height: 12vh; padding: 1vmin; gap: .5vmax; }
+          Label#lab-viewport-text { font-size: 2vi; }
           Button#lab-important { color: #116655 !important; padding: 8px !important; }
           Button#lab-revert { padding: 8px; color: red; }
           Button#lab-revert { padding-inline-start: revert; color: revert; }
@@ -421,6 +423,9 @@ namespace @NAMESPACE@ {
         <Panel id="lab-percent-parent" class={cssOn.get()?"active":""}>
           <Button id="lab-percent-child" onClick={[this]{cssOn.set(!cssOn.get());}}>50% box</Button>
           <Label>Percentage gap</Label>
+        </Panel>
+        <Panel id="lab-viewport">
+          <Label id="lab-viewport-text">Viewport units: resize the window</Label>
         </Panel>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>

@@ -1336,6 +1336,32 @@ namespace {
     CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
   }
 
+  void cssViewportLengths() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {font-size:2vw;--p:1vmin}
+        Panel#card {width:50vi;height:30vb;padding:var(--p);gap:1vmax}
+        Panel#card::before {content:"";width:20vw;height:5vh}
+        Button {font-size:3vmin;width:25vw;margin:1vh 2vw;border-radius:1vw}
+      )css";
+    },{},{ "app://viewport.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Button);
+    style.place(2,1);style.place(3,2);style.identity(2,"card");
+    CHECK(style.viewport({800,600}));
+    auto card=style.resolve(2),button=style.resolve(3);
+    CHECK(card.fontSize==16);CHECK(card.width==400&&card.height==180);
+    CHECK(card.resolvedPadding()==(Insets{6,6,6,6}));
+    CHECK(card.gap==8);CHECK(button.fontSize==18&&button.width==200);
+    CHECK(button.resolvedMargin()==(Insets{16,6,16,6}));
+    CHECK(card.generatedText[0].limits.min==(Size{160,30}));
+    CHECK(!style.viewport({800,600}));
+    CHECK(style.viewport({600,800}));
+    card=style.resolve(2);button=style.resolve(3);
+    CHECK(card.fontSize==12&&card.width==300&&card.height==240);
+    CHECK(button.width==150&&button.resolvedMargin()==(Insets{12,8,12,8}));
+    CHECK(card.generatedText[0].limits.min==(Size{120,40}));
+    style.direction(0,Direction::RightToLeft);CHECK(style.resolve(2).width==300);
+  }
+
   void cssPercentageRadius() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3759,6 +3785,7 @@ int main() try {
   cssPercentageDimensions();
   cssPercentageSpacing();
   cssPercentageRadius();
+  cssViewportLengths();
   cssColorProjection();
   cssSelectorLists();
   cssTreeSelectorMatching();

@@ -2205,6 +2205,7 @@ namespace ladybyte::ui::appkit_detail {
         NSLog(@"Ladybyte: %@", stringValue(warning));
       },
       uris,float(NSFont.systemFontSize));
+    next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)});
     host = view;
     rootScroll = [[NSScrollView alloc] initWithFrame:view.bounds];
     rootScroll.hasVerticalScroller = YES;
@@ -2256,7 +2257,12 @@ namespace ladybyte::ui::appkit_detail {
   }
 
   void resizeHost() {
-    portable_detail::layoutHost();
+    using namespace portable_detail;
+    if(styles&&host) {
+      const auto size=host.bounds.size;
+      if(styles->viewport({float(size.width),float(size.height)}))refreshStyles();
+    }
+    layoutHost();
   }
 
   void showError(const char* message) {

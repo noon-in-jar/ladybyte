@@ -547,7 +547,7 @@ namespace ladybyte::ui {
       mergeFrame(frame, src.frame);
     }
 
-    bool hasFontRelativeLength(std::string_view value) {
+    bool hasContextualLength(std::string_view value) {
       auto tokens=css::lex(value);
       if(!tokens)return false;
       for(const auto& token:*tokens) {
@@ -559,7 +559,7 @@ namespace ladybyte::ui {
 
     bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration,
         const FontLengthReferences& fonts) {
-      const css::detail::LengthContext references{fonts.element,fonts.root,{}};
+      const css::detail::LengthContext references{fonts.element,fonts.root,{},fonts.viewport.width,fonts.viewport.height};
       const auto& key = declaration.name;
       const auto& value = declaration.value;
       if (key=="all") {
@@ -653,7 +653,7 @@ namespace ladybyte::ui {
         if(key=="height")style.heightSet=true;
       }
       else if (key == "font-size") {
-        style.fontSize = length(value,{fonts.parent,fonts.root,fonts.parent});
+        style.fontSize = length(value,{fonts.parent,fonts.root,fonts.parent,fonts.viewport.width,fonts.viewport.height});
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";

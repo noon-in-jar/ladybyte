@@ -145,7 +145,7 @@ namespace ladybyte::ui {
           if (!url) throw std::invalid_argument(url.error().message);
           if (requireBase && !url->contains("://") && !d.sourceUri.contains("://"))
             throw std::invalid_argument("Relative background-image requires a base URI");
-        } else if (detail::hasFontRelativeLength(d.value)) {
+        } else if (detail::hasContextualLength(d.value)) {
           detail::CssStyle probe;
           applyDeclaration(probe,d,detail::validationFontLengths);
         } else applyDeclaration(staticStyle,d);
@@ -154,7 +154,7 @@ namespace ladybyte::ui {
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value) || detail::hasFontRelativeLength(d.value);
+        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value) || detail::hasContextualLength(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -189,7 +189,7 @@ namespace ladybyte::ui {
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
         std::optional<Direction> direction, Direction fallback, Type type, float defaultFont,
-        std::optional<float> imperativeFont) {
+        std::optional<float> imperativeFont,SizeReference viewport={}) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -224,10 +224,10 @@ namespace ladybyte::ui {
       const float parentFont=parent.effectiveFont.value_or(defaultFont);
       const float rootForFont=parent.rootFont.value_or(defaultFont);
       const auto fontSize=detail::cascadeFontSize(ordered,result.variables,rollback,
-        result.style.fontSize,parentFont,rootForFont,[](const Declaration& d){return d.staticStyle;});
+        result.style.fontSize,parentFont,rootForFont,[](const Declaration& d){return d.staticStyle;},viewport);
       result.effectiveFont=imperativeFont.value_or(fontSize.value_or(defaultFont));
       result.rootFont=parent.rootFont.value_or(*result.effectiveFont);
-      const detail::FontLengthReferences fonts{parentFont,result.rootFont,result.effectiveFont};
+      const detail::FontLengthReferences fonts{parentFont,result.rootFont,result.effectiveFont,viewport};
       struct Surface {
         detail::CssStyle style;
         std::optional<ImageValue> image;
@@ -269,7 +269,7 @@ namespace ladybyte::ui {
             detail::applyLogicalDeclaration(state.style,inherited,parent.style,node,std::move(value),resolvedDirection,&resetBase.style,fonts);
           else if(node.name=="direction"||((layerReset||detail::cssWideValue(node.value))&&detail::supportsBasicDeclaration(node.name)))
             detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style,fonts);
-          else if(!deferred&&!layerReset&&!detail::cssWideValue(node.value)&&!detail::hasFontRelativeLength(node.value))applyDeclaration(state.style,node,fonts);
+          else if(!deferred&&!layerReset&&!detail::cssWideValue(node.value)&&!detail::hasContextualLength(node.value))applyDeclaration(state.style,node,fonts);
           else if(detail::supportsBasicDeclaration(node.name))
             detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style,fonts);
           else if(value&&detail::cssWideValue(*value)) {
@@ -834,8 +834,10 @@ namespace ladybyte::ui {
         else declarations.push_back({.staticStyle=&match.rule->style,.layer=match.layer});
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
+      const auto viewport=viewportMetrics().size;
       computed = compute(computed,declarations,e->direction_,direction_,e->type_,
-        theme_.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt);
+        theme_.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt,
+        {viewport.width,viewport.height});
     }
     if (rich) {
       rich->properties = std::move(computed.variables);
@@ -899,7 +901,8 @@ namespace ladybyte::ui {
         for(size_t corner=0;corner<4;++corner)
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
         style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin,
-          {computed.effectiveFont,computed.rootFont,computed.effectiveFont});
+          {computed.effectiveFont,computed.rootFont,computed.effectiveFont,
+           {viewportMetrics().size.width,viewportMetrics().size.height}});
       }
     }
     if (computed.image) {
@@ -1031,6 +1034,10 @@ namespace ladybyte::ui {
     const auto family=font_?style.font.family:rich.paragraph.family.value_or(style.font.family);
     detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, family,
       std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false), rich.rootFont};
+    if(context_) {
+      const auto size=context_->viewportMetrics().size;
+      base.viewport={size.width,size.height};
+    }
     core::InlineStyle initial;
     initial.underline = base.underline;
     initial.strike = base.strike;

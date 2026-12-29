@@ -5,6 +5,34 @@
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
 
+TEST_CASE("Viewport CSS lengths use full native logical host dimensions and reflow on resize", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  auto& button=card.createElement<Button>("Viewport");card.setId("viewport");
+  c.setStyleSheet(R"css(:root {padding:0px;font-size:2vw;--edge:1vmin}
+    #viewport {width:50vw;height:30vh;padding:var(--edge);gap:1vmax}
+    Panel#viewport::before {content:"";width:20vi;height:5vb;background-color:#123456;border-radius:20%}
+    Button {font-size:3vmin;width:25vw;height:5vh;margin:1vh 2vw;border-radius:1vw}
+  )css");
+  c.setViewportMetrics({{800,600},{20,30,20,10},2});c.layout();
+  CHECK(root.style().font.size==16);CHECK(card.style().font.size==16);
+  CHECK(card.bounds().width==400);CHECK(card.bounds().height==180);
+  CHECK(card.style().padding==(Insets{6,6,6,6}));
+  CHECK(button.style().font.size==18);CHECK(button.bounds().width==200);
+  CHECK(button.style().margin==(Insets{16,6,16,6}));CHECK(button.style().radius==8);
+  CHECK(card.style().generatedText[0].limits.min==(Size{160,30}));
+  // Pixel ratio and safe areas do not change viewport-relative lengths.
+  c.setViewportMetrics({{800,600},{40,20,30,20},3});c.layout();
+  CHECK(card.bounds().width==400);CHECK(card.style().padding.left==6);
+  c.setViewportMetrics({{600,800},{10,20,10,20},2});c.layout();
+  CHECK(root.style().font.size==12);CHECK(card.bounds().width==300);
+  CHECK(card.bounds().height==240);CHECK(button.bounds().width==150);
+  CHECK(button.style().margin==(Insets{12,8,12,8}));CHECK(button.style().radius==6);
+  CHECK(card.style().generatedText[0].limits.min==(Size{120,40}));
+  c.setDirection(Direction::RightToLeft);c.layout();
+  CHECK(card.style().generatedText[0].limits.min==(Size{120,40}));
+}
+
 TEST_CASE("CSS border components cascade, reset and reject invalid input atomically", "[border]") {
   ui::Element box;
   box.setCss("border: 1px solid red");
@@ -140,6 +168,18 @@ TEST_CASE("Rich inline relative CSS values use inherited and root fonts", "[css]
       found=true;CHECK(glyph->run.fontSize==30.f);
     }
   CHECK(found);
+  p.setRichText(RichText::mark(InlineTag::Span,RichText::text("Viewport"),{{"style","font-size:10vw;color:red"}}));
+  auto checkViewportRun=[&](float font) {
+    c.layout();list.clear();c.paint(canvas);bool found=false;
+    for(const auto& command:list.commands())
+      if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.foreground==core::InlineColor{255,0,0,255}) {
+        found=true;CHECK(glyph->run.fontSize==font);
+      }
+    CHECK(found);
+  };
+  checkViewportRun(32);
+  c.resize({400,160});checkViewportRun(40);
+
 }
 
 TEST_CASE("Percentage CSS dimensions resolve against definite containing content boxes", "[css]") {

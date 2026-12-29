@@ -159,6 +159,7 @@ namespace ladybyte::ui::detail {
     std::optional<core::InlineColor> foreground;
     bool underline{}, strike{};
     std::optional<float> rootSize;
+    SizeReference viewport;
   };
 
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -219,7 +220,7 @@ namespace ladybyte::ui::detail {
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
-          {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize});
+          {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport});
       });
       auto result = semantic;
       result.boldOverride = next.bold;

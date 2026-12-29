@@ -426,6 +426,21 @@ TEST_CASE("Typed CSS lengths keep font and percentage references until resolutio
   CHECK_FALSE(resolveLength(*parseLength("1e39px")));
 }
 
+TEST_CASE("Viewport CSS units need the correct independent logical references") {
+  using namespace ladybyte::css::detail;
+  LengthContext context{.viewportWidth=800,.viewportHeight=600};
+  for(auto [input,expected]:{std::pair{"10vw",80.f},{"10vh",60.f},{"10vi",80.f},
+      {"10vb",60.f},{"10vmin",60.f},{"10VMAX",80.f}}) {
+    auto parsed=parseLength(input);REQUIRE(parsed);
+    CHECK_FALSE(resolveLength(*parsed));
+    CHECK(resolveLength(*parsed,context)==expected);
+  }
+  CHECK(resolveLength(*parseLength("25vw"),LengthContext{.viewportWidth=0})==0);
+  CHECK_FALSE(resolveLength(*parseLength("1vh"),LengthContext{.viewportWidth=800}));
+  CHECK_FALSE(resolveLength(*parseLength("1vmin"),LengthContext{.viewportWidth=800}));
+  CHECK_FALSE(resolveLength(*parseLength("1vmax"),LengthContext{.viewportWidth=-1,.viewportHeight=600}));
+}
+
 TEST_CASE("Absolute CSS units convert to reference pixels with strict token grammar") {
   using namespace ladybyte::css::detail;
   for (auto [input,expected] : {std::pair{"1in",96.f}, {"2.54cm",96.f},
@@ -438,6 +453,6 @@ TEST_CASE("Absolute CSS units convert to reference pixels with strict token gram
     CHECK(*resolveLength(*v)==Catch::Approx(expected));
   }
   for(auto input : {"", "px", "1", "1 px", "1/*x*/px", "1e+px", "2px 3px",
-                   "1px;", "nanpx", "1vw", "calc(2px)", "1e999px"})
+                   "1px;", "nanpx", "1svw", "calc(2px)", "1e999px"})
     CHECK_FALSE(parseLength(input));
 }
