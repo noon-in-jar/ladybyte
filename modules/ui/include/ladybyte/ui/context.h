@@ -6,6 +6,7 @@
 #include <ladybyte/ui/viewport.h>
 #include <ladybyte/ui/document.h>
 #include <ladybyte/ui/file_selection.h>
+#include <ladybyte/ui/native_actions.h>
 
 #include <chrono>
 #include <functional>
@@ -40,6 +41,10 @@ namespace ladybyte::ui {
 
     public:
       Context() = default;
+      /// Native back/close/quit requests and explicit confirmed exit.
+      NativeActions nativeActions;
+      /// Host-only: dismiss an overlay or navigate backward before offering exit.
+      bool handleNativeBack();
       using AnimationClock = std::chrono::steady_clock;
       /// Supply nondecreasing frame times on the UI thread, before resolving styles.
       void advanceAnimations(AnimationClock::time_point);

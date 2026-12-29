@@ -16,6 +16,7 @@ import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ImageView;
@@ -31,6 +32,7 @@ import org.libsdl.app.SDLSurface;
 public class LadybyteActivity extends SDLActivity {
     private static final int FILE_REQUEST = 0x4c46;
     private int pendingFiles = 0;
+    private Runnable unregisterBack;
     private static native void selectedFiles(int request, int status, byte[][] names,
                                              byte[][] types, long[] sizes, int[] descriptors);
 
@@ -40,6 +42,34 @@ public class LadybyteActivity extends SDLActivity {
         if (getResources().getIdentifier("LadybyteStartingTheme", "style", getPackageName()) != 0)
             setTheme(android.R.style.Theme_Material_NoActionBar);
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 33 && !mBrokenLibraries)
+            unregisterBack = BackApi33.register(this);
+    }
+
+    /** Legacy system Back (API 28–32) and committed predictive Back (33+).
+     * SDL's surface already forwards hardware key events. A system gesture
+     * has no key pair, so normalize it onto that same SDL event queue.
+     * Android's IME retains its own higher-priority Back handling. */
+    @Override public void onBackPressed() {
+        if (isFinishing()) return;
+        if (mBrokenLibraries || mSDLThread == null) {
+            finish();
+            return;
+        }
+        SDLActivity.onNativeKeyDown(KeyEvent.KEYCODE_BACK);
+        SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_BACK);
+    }
+
+    // Isolate references to API 33 types so older Android releases can load
+    // LadybyteActivity without resolving the newer classes.
+    private static final class BackApi33 {
+        static Runnable register(LadybyteActivity activity) {
+            android.window.OnBackInvokedCallback callback = activity::onBackPressed;
+            android.window.OnBackInvokedDispatcher dispatcher = activity.getOnBackInvokedDispatcher();
+            dispatcher.registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+        }
     }
 
     private FrameLayout startupOverlay;
@@ -215,6 +245,7 @@ public class LadybyteActivity extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
+        if (unregisterBack != null) { unregisterBack.run(); unregisterBack = null; }
         finishLadybyteSplash();
         if (pendingFiles != 0) {
             int request = pendingFiles;

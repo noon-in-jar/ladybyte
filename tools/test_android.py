@@ -95,6 +95,23 @@ class Android(unittest.TestCase):
             self.assertIn(f"GIT_REPOSITORY {url}", file.read_text())
             self.assertIn(f"GIT_TAG {tag}", file.read_text())
 
+    def test_generated_activity_enables_committed_system_back(self):
+        # The Java and manifest must travel together in a fresh staged app.
+        template = CLI.parent / "platforms/android"
+        import xml.etree.ElementTree as ET
+        with tempfile.TemporaryDirectory() as work:
+            stage = Path(work)
+            android.stage_android_project(template, stage, "org.example.probe",
+                "Probe", "0.1.0", "35", "9.1.1", "35.0.0", "9.3.1")
+            activity = ET.parse(stage / "src/main/AndroidManifest.xml").find(".//activity")
+            self.assertEqual(activity.attrib["{http://schemas.android.com/apk/res/android}enableOnBackInvokedCallback"],
+                "true")
+            java = (stage / "src/main/java/org/ladybyte/LadybyteActivity.java").read_text()
+            self.assertIn("Build.VERSION.SDK_INT >= 33", java)
+            self.assertIn("PRIORITY_DEFAULT, callback", java)
+            self.assertIn("SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_BACK)", java)
+            self.assertIn("unregisterBack.run()", java)
+
     def test_abis(self):
         self.assertEqual(android.selected_abis(None), list(android.ABIS))
         self.assertEqual(android.selected_abis(["arm64-v8a"]), ["arm64-v8a"])

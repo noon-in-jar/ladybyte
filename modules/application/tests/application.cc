@@ -1,5 +1,6 @@
 #include <ladybyte/application.h>
 #include <ladybyte/ui/declarative.h>
+#include <ladybyte/ui/navigation.h>
 #include <ladybyte/ui/menu/menu_bar.h>
 #include <ladybyte/application/splash.h>
 
@@ -780,4 +781,158 @@ TEST_CASE("Startup controller selects SDL only when native presentation is unava
   REQUIRE(host.renderIfNeeded().has_value());
   screen.finish();
   CHECK(host.ui().rootElement()==&label);
+}
+
+
+TEST_CASE("Native Back at the root publishes once and closes the last window") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window = app.createWindow();
+  REQUIRE(window);
+  auto& host = **window;
+  host.createElement<ui::Label>("Home");
+  int requests = 0;
+  auto listener = host.ui().nativeActions.events.subscribe<ui::NativeActionRequested>(
+    [&](const auto& event) { CHECK(event.action == ui::NativeAction::Back); ++requests; });
+  host.requestBack();
+  host.requestBack(); // Coalesce duplicate notifications in the same pass.
+  REQUIRE(app.run());
+  CHECK(requests == 1);
+  CHECK(app.windowCount() == 0);
+}
+
+TEST_CASE("Native Back gives overlays and nested navigation precedence over exit") {
+  namespace d = ui::declarative;
+  auto controller = std::make_shared<ui::NavigationController>();
+  auto factory = [](const ui::NavigationEntry& entry) { return d::Label(entry.destination); };
+  controller->add("home", {factory});
+  controller->add("details", {factory});
+  REQUIRE(controller->push("home"));
+  REQUIRE(controller->push("details"));
+  ui::Context context;
+  context.resize({320,480});
+  auto& root = context.createElement<ui::Panel>();
+  auto& region = root.createElement<ui::NavigationRegion>();
+  region.setController(controller);
+  region.createElement<ui::Label>("Details");
+  auto& modal = root.createElement<ui::Dialog>();
+  modal.createElement<ui::Label>("Confirmation");
+  modal.setModal(true);
+  modal.setOpen(true);
+  CHECK(context.handleNativeBack());
+  CHECK_FALSE(modal.isOpen());
+  CHECK(controller->current()->destination == "details");
+
+  controller->guard = [](auto, auto&) { return ui::NavigationDecision{"unsaved"}; };
+  CHECK(context.handleNativeBack()); // A failed navigation is still handled.
+  CHECK(controller->current()->destination == "details");
+  controller->guard = {};
+  CHECK(context.handleNativeBack());
+  CHECK(controller->current()->destination == "home");
+  CHECK_FALSE(context.handleNativeBack());
+}
+
+TEST_CASE("Cancelled native action can show a modal and explicitly exit later") {
+  using namespace std::chrono_literals;
+  namespace d = ui::declarative;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window = app.createWindow();
+  REQUIRE(window);
+  auto& host = **window;
+  auto& context = host.ui();
+  d::State<bool> confirm{false};
+  d::ElementRef<ui::Dialog> dialog;
+  d::setContent(context, d::Panel(d::Label("Home"),
+    d::Dialog(d::Label("Exit the app?"),
+      d::Button("Stay").onClick([confirm](const auto&) { confirm.set(false); }),
+      d::Button("Exit").onClick([&](const auto&) { context.nativeActions.exit(); }))
+      .ref(dialog).modal(true).bindOpen(confirm)));
+  int requests = 0;
+  auto listener = context.nativeActions.events.subscribe<ui::NativeActionRequested>(
+    [&](const auto& event) {
+      CHECK(event.action == ui::NativeAction::Back);
+      ++requests;
+      event.cancel();
+      confirm.set(true);
+    });
+  REQUIRE(context.nativeActions.canExit());
+  host.requestBack();
+  app.scheduleAfter(0ms, [&] {
+    CHECK(requests == 1);
+    CHECK(confirm.get());
+    context.update();
+    REQUIRE(dialog.get());
+    CHECK(dialog.get()->isOpen());
+    host.requestBack(); // Back dismisses the modal, not the application.
+    app.scheduleAfter(10ms, [&] {
+      CHECK(requests == 1);
+      CHECK_FALSE(confirm.get());
+      CHECK_FALSE(dialog.get()->isOpen());
+      host.requestBack();
+      app.scheduleAfter(10ms, [&] {
+        CHECK(requests == 2);
+        CHECK(confirm.get());
+        REQUIRE(context.nativeActions.exit());
+      });
+    });
+  });
+  app.scheduleAfter(1s, [&] { FAIL("Native action did not resolve"); });
+  REQUIRE(app.run());
+  CHECK(requests == 2); // Explicit exit never re-enters the veto.
+  CHECK(app.windowCount() == 1); // Graceful app quit leaves teardown to the owner.
+}
+
+TEST_CASE("Native desktop close and quit honor the same cancellation contract") {
+  using namespace std::chrono_literals;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window = app.createWindow();
+  REQUIRE(window);
+  auto id = (*window)->id();
+  auto& context = (*window)->ui();
+  auto action = ui::NativeAction::Close;
+  SECTION("window close") {}
+  SECTION("application quit") { action = ui::NativeAction::Quit; }
+  auto send = [&] {
+    SDL_Event event{};
+    if (action == ui::NativeAction::Close) {
+      event.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
+      event.window.windowID = static_cast<SDL_WindowID>(id.value);
+    } else event.type = SDL_EVENT_QUIT;
+    REQUIRE(SDL_PushEvent(&event));
+  };
+  int requests = 0;
+  auto listener = context.nativeActions.events.subscribe<ui::NativeActionRequested>(
+    [&](const auto& event) {
+      CHECK(event.action == action);
+      if (++requests == 1) event.cancel();
+    });
+  send();
+  app.scheduleAfter(0ms, [&] {
+    CHECK(requests == 1);
+    REQUIRE(app.getWindow(id));
+    send();
+  });
+  app.scheduleAfter(1s, [&] { FAIL("Native action did not resolve"); });
+  REQUIRE(app.run());
+  CHECK(requests == 2);
+  CHECK(app.windowCount() == (action == ui::NativeAction::Close ? 0 : 1));
+}
+
+TEST_CASE("Native action dispatch is reentrancy-safe and unsupported hosts cannot exit") {
+  ui::Context context;
+  auto& actions = context.nativeActions;
+  CHECK_FALSE(actions.canExit());
+  CHECK_FALSE(actions.exit());
+  int calls = 0;
+  auto listener = actions.events.subscribe<ui::NativeActionRequested>([&](const auto& event) {
+    ++calls;
+    CHECK_FALSE(actions.dispatch(event.action));
+    event.cancel();
+  });
+  CHECK_FALSE(actions.dispatch(ui::NativeAction::Back));
+  CHECK(calls == 1);
+  listener.disconnect();
+  CHECK(actions.dispatch(ui::NativeAction::Back));
 }

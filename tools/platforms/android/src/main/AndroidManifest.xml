@@ -3,6 +3,7 @@
         android:theme="@android:style/Theme.Material.NoActionBar" android:hardwareAccelerated="true">
         <activity android:name="org.ladybyte.LadybyteActivity"
             android:exported="true" android:launchMode="singleTask"
+            android:enableOnBackInvokedCallback="true"
             android:configChanges="layoutDirection|locale|fontScale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

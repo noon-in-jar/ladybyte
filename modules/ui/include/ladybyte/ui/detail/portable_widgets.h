@@ -1,4 +1,5 @@
 #pragma once
+#include <ladybyte/ui/native_actions.h>
 #include <ladybyte/ui/imperative_contract.h>
 #include <ladybyte/ui/input.h>
 #include <ladybyte/graphics/canvas.h>
@@ -410,6 +411,8 @@ namespace ladybyte::ui {
     public:
       Context();
       ~Context();
+      /// Native back/close/quit requests and explicit confirmed exit.
+      NativeActions nativeActions;
       Context(const Context&) = delete;
       Context& operator=(const Context&) = delete;
       /// Default inherited direction. Explicit widget direction and CSS may override it.

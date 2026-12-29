@@ -323,6 +323,14 @@ namespace ladybyte::application {
       input.text = editing->text;
       ui_.dispatchEvent(input);
     } else if (auto* key = dynamic_cast<const KeyEvent*>(&e)) {
+#ifdef __ANDROID__
+      // SDLActivity forwards hardware Back and the Android gesture as AC_BACK.
+      // Only a release commits the action; key repeat cannot close the app.
+      if (key->keyCode == SDLK_AC_BACK || key->scanCode == SDL_SCANCODE_AC_BACK) {
+        if (dynamic_cast<const KeyReleaseEvent*>(key) && !key->repeat) requestBack();
+        return;
+      }
+#endif
       ui_.dispatchEvent(
         ui::Input{dynamic_cast<const KeyPressEvent*>(key) ? Action::KeyDown : Action::KeyUp,
           {},
@@ -397,8 +405,9 @@ namespace ladybyte::application {
     windowEvents_ = manager_.getContext()->getEventDispatcher().subscribe<WindowEvent>(
       [this](const WindowEvent& event) {
         if (auto* close = dynamic_cast<const WindowCloseRequestedEvent*>(&event)) {
-          if (requestClose(event.windowId)) {
-            close->cancel();  // Defer native removal until the application checks all descendants.
+          if (auto* host = getWindow(event.windowId)) {
+            host->nativeCloseRequested_ = true;
+            close->cancel();  // Native action and descendant vetoes run after polling.
           }
         } else if (dynamic_cast<const WindowFocusGainedEvent*>(&event)) {
           active_ = event.windowId;
@@ -468,6 +477,7 @@ namespace ladybyte::application {
     }
     try {
       auto host = std::make_unique<WindowUiHost>(*context.getWindow(*id));
+      host->ui().nativeActions.setExitHandler([this] { requestQuit(); });
       host->ui().schedule = [this, owner = host->lifetime()](auto delay, auto callback) {
         loop_.scheduleAfter(delay, std::move(callback), owner);
       };
@@ -579,8 +589,14 @@ namespace ladybyte::application {
       return {};
     }
     auto& context = *manager_.getContext();
+    bool nativeQuit = false;
     auto connection = context.getEventDispatcher().subscribe<QuitEvent>([&](const auto&) {
+#ifdef __ANDROID__
+      // Android Activity destruction is an OS teardown, not a cancellable Back.
       requestQuit();
+#else
+      nativeQuit = true;
+#endif
     });
 
     // A native last-window close must not also quit a vetoed run.
@@ -618,6 +634,29 @@ namespace ladybyte::application {
       if (quitRequested_ || hosts_.empty()) {
         break;
       }
+      // Drain native requests outside the platform event dispatcher. User
+      // handlers may update retained state, show a modal or queue more work.
+      if (std::exchange(nativeQuit, false)) {
+        auto* host = activeWindow();
+        if (!host && !hosts_.empty()) host = hosts_.front().get();
+        if (!host || host->ui().nativeActions.dispatch(ui::NativeAction::Quit)) requestQuit();
+      }
+      if (quitRequested_) break;
+      for (auto id : windowIds()) {
+        auto* host = getWindow(id);
+        if (!host || quitRequested_) continue;
+        if (std::exchange(host->backRequested_, false) && !host->closeRequested_) {
+          if (!host->ui().handleNativeBack()
+              && host->ui().nativeActions.dispatch(ui::NativeAction::Back)) {
+            host->requestClose();
+          }
+        }
+        if (std::exchange(host->nativeCloseRequested_, false) && !host->closeRequested_
+            && host->ui().nativeActions.dispatch(ui::NativeAction::Close)) {
+          host->requestClose();
+        }
+      }
+      if (quitRequested_) break;
       auto now = Clock::now();
       if (auto* host = getWindow(gamepadTarget_)) {
         gamepad.tick(host->ui(), now);
@@ -675,7 +714,7 @@ namespace ladybyte::application {
         break;
       }
       if (std::ranges::any_of(hosts_, [](const auto& host) {
-            return host->closeRequested_;
+            return host->closeRequested_ || host->nativeCloseRequested_ || host->backRequested_;
           })) {
         continue;
       }

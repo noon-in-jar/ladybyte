@@ -1,6 +1,7 @@
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/popup.h>
+#include <ladybyte/ui/navigation.h>
 #include <ladybyte/ui/tooltip.h>
 
 #include <algorithm>
@@ -331,6 +332,44 @@ namespace ladybyte::ui {
       }
     }
     return false;
+  }
+
+  bool Context::handleNativeBack() {
+    update(); // Apply pending modal/navigation state before routing this request.
+    // Existing Escape routing gives the topmost popup/modal, focused control
+    // and navigation shortcuts first refusal. A vetoed navigation still
+    // consumes Back; it must never fall through to application exit.
+    if (dispatchEvent(Input{Action::KeyDown, {}, 27})) return true;
+
+    auto navigate = [](const std::shared_ptr<NavigationController>& controller) {
+      if (!controller || !controller->enabled || !controller->canGoBack()) return false;
+      controller->back();
+      return true;
+    };
+    for (auto* element = focus_.focused(); element; element = element->parent()) {
+      if (dynamic_cast<NavigationRegion*>(element)
+          && navigate(NavigationRegion::resolve(*element))) return true;
+    }
+
+    // With no focus in a navigation outlet (common on touch screens), a
+    // single visible controller can still own the Back action. Do not select
+    // an arbitrary one if multiple unrelated scopes are active.
+    std::shared_ptr<NavigationController> candidate;
+    bool ambiguous = false;
+    auto visit = [&](auto&& self, Element* element) -> void {
+      if (!element || !element->locallyVisible() || !element->ownEnabled()) return;
+      if (dynamic_cast<NavigationRegion*>(element)) {
+        auto controller = NavigationRegion::resolve(*element);
+        if (controller && controller->enabled && controller->canGoBack()) {
+          if (candidate && candidate != controller) ambiguous = true;
+          candidate = std::move(controller);
+        }
+      }
+      if (auto* panel = dynamic_cast<Panel*>(element))
+        for (auto* child : panel->childElements()) self(self, child);
+    };
+    visit(visit, root_.get());
+    return !ambiguous && navigate(candidate);
   }
 
   bool Context::dispatchEvent(const Input& e) {

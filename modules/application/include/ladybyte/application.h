@@ -67,6 +67,9 @@ namespace ladybyte::application {
         closeRequested_ = true;
       }
 
+      /// Queue one native Back request for the next event-loop pass.
+      void requestBack() noexcept { backRequested_ = true; }
+
       std::weak_ptr<void> lifetime() const {
         return lifetime_;
       }
@@ -86,7 +89,7 @@ namespace ladybyte::application {
       platform::WindowId id_;
       graphics::Surface surface_;
       ui::Context ui_;
-      bool closeRequested_{}, typing_{};
+      bool closeRequested_{}, nativeCloseRequested_{}, backRequested_{}, typing_{};
       float scale_ = 1;
       math::Vec2 toLogical_{1, 1};
       core::EventConnection connection_;

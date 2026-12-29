@@ -16,6 +16,8 @@
   NSWindow* _window;
   bool _ownsHost;
   bool _viewportQueued;
+  bool _confirmedTermination;
+  bool _windowClosed;
   LBStartupPanel* _startup;
 }
 - (bool)syncViewport;
@@ -81,6 +83,17 @@
     ladybyte::ui::appkit_detail::bindHost(host, paths, globals);
     _ownsHost = true;
     _context = std::make_unique<ladybyte::ui::Context>();
+    __weak LBMacApplication* weakSelf = self;
+    _context->nativeActions.setExitHandler([weakSelf] {
+      // A confirmation button may run within a widget callback. Terminate
+      // only after it returns, and do not deliver the same veto twice.
+      dispatch_async(dispatch_get_main_queue(), ^{
+        LBMacApplication* application = weakSelf;
+        if (!application) return;
+        application->_confirmedTermination = true;
+        [NSApp terminate:nil];
+      });
+    });
     NSWindow* window = _window;
     _context->onDocumentTitle = [window, name](const std::optional<std::string>& title) {
       window.title = title ? ([NSString stringWithUTF8String:title->c_str()] ?: name) : name;
@@ -173,6 +186,40 @@
 - (void)windowDidExitFullScreen:(NSNotification*)notification {
   (void)notification;
   [self queueViewport];
+}
+
+- (BOOL)allowNativeAction:(ladybyte::ui::NativeAction)action {
+  if (!_context || _confirmedTermination) return YES;
+  try {
+    if (_context->nativeActions.dispatch(action)) return YES;
+    // A listener can open an existing reactive confirmation dialog.
+    _context->update();
+    ladybyte::ui::appkit_detail::resizeHost();
+  } catch (const std::exception& e) {
+    NSLog(@"Ladybyte native action: %s", e.what());
+  } catch (...) {
+    NSLog(@"Ladybyte native action failed");
+  }
+  return NO;
+}
+
+- (BOOL)windowShouldClose:(NSWindow*)sender {
+  (void)sender;
+  return [self allowNativeAction:ladybyte::ui::NativeAction::Close];
+}
+
+- (void)windowWillClose:(NSNotification*)notification {
+  (void)notification;
+  _windowClosed = true;
+}
+
+- (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender {
+  (void)sender;
+  // A last-window Close has already passed the veto. AppKit follows it with
+  // a separate quit callback, which must not display a second confirmation.
+  if (_windowClosed || _confirmedTermination) return NSTerminateNow;
+  return [self allowNativeAction:ladybyte::ui::NativeAction::Quit]
+    ? NSTerminateNow : NSTerminateCancel;
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication*)sender {
