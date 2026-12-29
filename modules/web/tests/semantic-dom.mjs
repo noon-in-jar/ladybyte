@@ -725,6 +725,10 @@ try {
   expect(close(parseFloat(win.paddingTop),Math.min(innerWidth,innerHeight)*.01)&&close(parseFloat(win.borderTopLeftRadius),Math.max(innerWidth,innerHeight)*.01),"viewport extrema");
   adapter.apply(501,"css","inline-size:25vi;block-size:10vb;direction:rtl",0);
   expect(close(parseFloat(getComputedStyle(percentChild).width),innerWidth*.25)&&close(parseFloat(getComputedStyle(percentChild).height),innerHeight*.1),"viewport logical axes in RTL");
+  adapter.apply(501,"css","width:25dvw;height:10svh;padding:1lvmin;border-radius:1dvmax",0);
+  const variants=getComputedStyle(percentChild);
+  expect(close(parseFloat(variants.width),innerWidth*.25)&&close(parseFloat(variants.height),innerHeight*.1),"fixed desktop viewport variants");
+  expect(close(parseFloat(variants.paddingTop),Math.min(innerWidth,innerHeight)*.01)&&close(parseFloat(variants.borderTopLeftRadius),Math.max(innerWidth,innerHeight)*.01),"small large dynamic desktop axes");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

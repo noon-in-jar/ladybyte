@@ -9,13 +9,26 @@
 namespace ladybyte::css::detail {
   // A length retains its unit until the caller supplies the reference
   // required by the property. Missing geometry is not the same as zero.
-  enum class LengthUnit { Px, Em, Rem, Percent, Vw, Vh, Vi, Vb, Vmin, Vmax };
+  enum class LengthUnit {
+    Px, Em, Rem, Percent,
+    Vw, Vh, Vi, Vb, Vmin, Vmax,
+    Svw, Svh, Svi, Svb, Svmin, Svmax,
+    Lvw, Lvh, Lvi, Lvb, Lvmin, Lvmax,
+    Dvw, Dvh, Dvi, Dvb, Dvmin, Dvmax
+  };
+  static_assert(int(LengthUnit::Svw)==int(LengthUnit::Vw)+6 &&
+    int(LengthUnit::Lvw)==int(LengthUnit::Svw)+6 &&
+    int(LengthUnit::Dvw)==int(LengthUnit::Lvw)+6 &&
+    int(LengthUnit::Dvmax)==int(LengthUnit::Dvw)+5);
   struct Length {
     double value{};
     LengthUnit unit{LengthUnit::Px};
   };
   struct LengthContext {
+    // Classic (unprefixed) viewport units are defined by the large viewport.
     std::optional<double> em, rem, percentage, viewportWidth, viewportHeight;
+    std::optional<double> smallViewportWidth,smallViewportHeight;
+    std::optional<double> dynamicViewportWidth,dynamicViewportHeight;
   };
 
   inline std::optional<Length> parseLength(std::string_view input) {
@@ -43,6 +56,9 @@ namespace ladybyte::css::detail {
     // Absolute CSS units are defined relative to the CSS reference pixel,
     // independent of device-pixel density. Match rem before em.
     constexpr Unit units[] = {
+      {"svmin",LengthUnit::Svmin,1}, {"svmax",LengthUnit::Svmax,1}, {"svw",LengthUnit::Svw,1}, {"svh",LengthUnit::Svh,1}, {"svi",LengthUnit::Svi,1}, {"svb",LengthUnit::Svb,1},
+      {"lvmin",LengthUnit::Lvmin,1}, {"lvmax",LengthUnit::Lvmax,1}, {"lvw",LengthUnit::Lvw,1}, {"lvh",LengthUnit::Lvh,1}, {"lvi",LengthUnit::Lvi,1}, {"lvb",LengthUnit::Lvb,1},
+      {"dvmin",LengthUnit::Dvmin,1}, {"dvmax",LengthUnit::Dvmax,1}, {"dvw",LengthUnit::Dvw,1}, {"dvh",LengthUnit::Dvh,1}, {"dvi",LengthUnit::Dvi,1}, {"dvb",LengthUnit::Dvb,1},
       {"vmin",LengthUnit::Vmin,1}, {"vmax",LengthUnit::Vmax,1},
       {"vw",LengthUnit::Vw,1}, {"vh",LengthUnit::Vh,1},
       {"vi",LengthUnit::Vi,1}, {"vb",LengthUnit::Vb,1},
@@ -72,23 +88,36 @@ namespace ladybyte::css::detail {
 
   inline std::optional<float> resolveLength(Length length, const LengthContext& context = {}) {
     double factor = 1;
+    auto valid=[](std::optional<double> axis) {return axis&&std::isfinite(*axis)&&*axis>=0;};
+    auto viewportFactor=[&](int axis,std::optional<double> w,std::optional<double> h)->std::optional<double> {
+      // horizontal-tb (both LTR and RTL): inline width, block height.
+      if(axis==0||axis==2)return valid(w)?std::optional(*w/100):std::nullopt;
+      if(axis==1||axis==3)return valid(h)?std::optional(*h/100):std::nullopt;
+      if(!valid(w)||!valid(h))return {};
+      return (axis==4?std::min(*w,*h):std::max(*w,*h))/100;
+    };
     switch (length.unit) {
       case LengthUnit::Px: break;
       case LengthUnit::Em: if (!context.em) return {}; factor=*context.em; break;
       case LengthUnit::Rem: if (!context.rem) return {}; factor=*context.rem; break;
       case LengthUnit::Percent: if (!context.percentage) return {}; factor=*context.percentage/100; break;
-      // Ladybyte's current writing mode is horizontal-tb (including RTL).
-      // The inline/block viewport axes therefore map to width/height.
-      case LengthUnit::Vi: case LengthUnit::Vw:
-        if(!context.viewportWidth)return {};factor=*context.viewportWidth/100;break;
-      case LengthUnit::Vb: case LengthUnit::Vh:
-        if(!context.viewportHeight)return {};factor=*context.viewportHeight/100;break;
-      case LengthUnit::Vmin: case LengthUnit::Vmax:
-        if(!context.viewportWidth||!context.viewportHeight||
-          !std::isfinite(*context.viewportWidth)||*context.viewportWidth<0||
-          !std::isfinite(*context.viewportHeight)||*context.viewportHeight<0)return {};
-        factor=(length.unit==LengthUnit::Vmin?std::min(*context.viewportWidth,*context.viewportHeight):
-          std::max(*context.viewportWidth,*context.viewportHeight))/100;break;
+      default: {
+        // Each contiguous group follows the same six-axis order.
+        const int unit=static_cast<int>(length.unit);
+        const int group=(unit-static_cast<int>(LengthUnit::Vw))/6;
+        const int axis=(unit-static_cast<int>(LengthUnit::Vw))%6;
+        std::optional<double> w,h;
+        switch(group) {
+          case 0: case 2: w=context.viewportWidth;h=context.viewportHeight;break;
+          case 1: w=context.smallViewportWidth;h=context.smallViewportHeight;break;
+          case 3: w=context.dynamicViewportWidth;h=context.dynamicViewportHeight;break;
+          default:return {};
+        }
+        auto viewport=viewportFactor(axis,w,h);
+        if(!viewport)return {};
+        factor=*viewport;
+        break;
+      }
     }
     const double result = length.value * factor;
     if (!std::isfinite(factor) || factor < 0 || !std::isfinite(result) ||

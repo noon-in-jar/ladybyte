@@ -122,7 +122,7 @@ namespace ladybyte::ui::detail {
   std::optional<float> cascadeFontSize(const std::vector<D>& ordered,
       const css::CustomProperties& properties,bool rollback,
       std::optional<float> origin,float parentFont,float rootForFont,
-      CachedStyle cachedStyle,SizeReference viewport={}) {
+      CachedStyle cachedStyle,ViewportUnitReferences viewport={}) {
     auto size=origin;
     applyLayerCascade(size,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
       if(const auto* cached=cachedStyle(d)) {

@@ -1362,6 +1362,36 @@ namespace {
     style.direction(0,Direction::RightToLeft);CHECK(style.resolve(2).width==300);
   }
 
+  void cssViewportVariants() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {font-size:2lvw}
+        Panel#card {width:50dvw;height:30svh;padding:1dvmin;gap:1lvmax}
+        Panel#card::before {content:"";width:20svi;height:5dvb}
+        Button {font-size:3lvmin;margin:1vh 2dvw}
+      )css";
+    },{},{ "app://viewport-variants.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Button);
+    style.place(2,1);style.place(3,2);style.identity(2,"card");
+    CHECK(style.viewportUnits({{700,500},{800,700},{750,600}}));
+    auto card=style.resolve(2),button=style.resolve(3);
+    CHECK(card.fontSize==16&&card.width==375&&card.height==150);
+    CHECK(card.resolvedPadding()==(Insets{6,6,6,6}));
+    CHECK(card.gap==8);CHECK(button.fontSize==21);
+    CHECK(button.resolvedMargin()==(Insets{15,7,15,7}));
+    CHECK(card.generatedText[0].limits.min==(Size{140,30}));
+    CHECK(style.viewportUnits({{700,500},{800,700},{800,550}}));
+    card=style.resolve(2);button=style.resolve(3);
+    CHECK(card.width==400&&card.height==150);
+    CHECK(card.resolvedPadding()==(Insets{5.5f,5.5f,5.5f,5.5f}));
+    CHECK(card.generatedText[0].limits.min==(Size{140,27.5f}));
+    CHECK(style.viewport({800,600}));
+    card=style.resolve(2);
+    CHECK(card.width==400&&card.height==180);
+    CHECK(card.generatedText[0].limits.min==(Size{160,30}));
+    CHECK(style.viewportUnits({{},{800,600},{800,600}}));
+    card=style.resolve(2);CHECK(!card.height&&card.generatedText[0].limits.max.width==unbounded);
+  }
+
   void cssPercentageRadius() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3786,6 +3816,7 @@ int main() try {
   cssPercentageSpacing();
   cssPercentageRadius();
   cssViewportLengths();
+  cssViewportVariants();
   cssColorProjection();
   cssSelectorLists();
   cssTreeSelectorMatching();

@@ -189,7 +189,7 @@ namespace ladybyte::ui {
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
         std::optional<Direction> direction, Direction fallback, Type type, float defaultFont,
-        std::optional<float> imperativeFont,SizeReference viewport={}) {
+        std::optional<float> imperativeFont,ViewportUnitReferences viewport={}) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -834,10 +834,10 @@ namespace ladybyte::ui {
         else declarations.push_back({.staticStyle=&match.rule->style,.layer=match.layer});
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      const auto viewport=viewportMetrics().size;
+      const auto viewport=viewportMetrics().cssViewportReferences();
       computed = compute(computed,declarations,e->direction_,direction_,e->type_,
         theme_.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt,
-        {viewport.width,viewport.height});
+        viewport);
     }
     if (rich) {
       rich->properties = std::move(computed.variables);
@@ -902,7 +902,7 @@ namespace ladybyte::ui {
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
         style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin,
           {computed.effectiveFont,computed.rootFont,computed.effectiveFont,
-           {viewportMetrics().size.width,viewportMetrics().size.height}});
+           viewportMetrics().cssViewportReferences()});
       }
     }
     if (computed.image) {
@@ -1034,10 +1034,7 @@ namespace ladybyte::ui {
     const auto family=font_?style.font.family:rich.paragraph.family.value_or(style.font.family);
     detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, family,
       std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false), rich.rootFont};
-    if(context_) {
-      const auto size=context_->viewportMetrics().size;
-      base.viewport={size.width,size.height};
-    }
+    if(context_)base.viewport=context_->viewportMetrics().cssViewportReferences();
     core::InlineStyle initial;
     initial.underline = base.underline;
     initial.strike = base.strike;

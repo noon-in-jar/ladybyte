@@ -120,10 +120,10 @@ when tests establish its actual grammar and projection.
 | 03C3 | Percentage border radii and generated box geometry, remaining property-specific references | Implemented for supported ordinary/stack-generated boxes |
 | 03C3A | Ordinary box percentage and elliptical corner radii: separate axes, slash shorthand, logical longhands, used border box and overlap normalization | Native SDL and shared Apple projection tested; actual Apple device/browser runtime unverified; clipping/hit geometry and interpolation remain later work |
 | 03C3B | Generated box percentage dimensions, padding and corner geometry using actual layout references | Shared native layout and portable Apple tests; real Apple device/browser runtime pending; margins and specialized origins remain deferred |
-| 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | In progress; 03D1A implemented |
+| 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | In progress; 03D1A/B implemented; 03D2 next |
 | 03D1A | Classic viewport units vw/vh/vi/vb/vmin/vmax using actual full logical host dimensions; ordinary, generated and rich-font cascade | Native/portable tests; Apple device/browser runtime pending |
-| 03D1B | Small/large/dynamic viewport variants, distinct actual native metrics or explicitly equivalent fixed viewport hosts | Next |
-| 03D2 | Environment values e.g. safe-area insets from host metrics | Backlog |
+| 03D1B | Small/large/dynamic viewport variants, distinct actual native metrics or explicitly equivalent fixed viewport hosts | Implemented; explicit host variant snapshots and fixed native viewport fallback tested; actual Apple/browser runtime pending |
+| 03D2 | Environment values e.g. safe-area insets from host metrics | Next |
 | 03D3 | Font metric and root-font metric units, line height references | Backlog |
 | 03E | Typed calc/min/max/clamp and math, variable fallbacks, dimension checking and transactional invalid values | Backlog |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |

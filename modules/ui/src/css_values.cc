@@ -559,7 +559,9 @@ namespace ladybyte::ui {
 
     bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration,
         const FontLengthReferences& fonts) {
-      const css::detail::LengthContext references{fonts.element,fonts.root,{},fonts.viewport.width,fonts.viewport.height};
+      const auto& viewport=fonts.viewport;
+      const css::detail::LengthContext references{fonts.element,fonts.root,{},viewport.large.width,viewport.large.height,
+        viewport.small.width,viewport.small.height,viewport.dynamic.width,viewport.dynamic.height};
       const auto& key = declaration.name;
       const auto& value = declaration.value;
       if (key=="all") {
@@ -653,7 +655,8 @@ namespace ladybyte::ui {
         if(key=="height")style.heightSet=true;
       }
       else if (key == "font-size") {
-        style.fontSize = length(value,{fonts.parent,fonts.root,fonts.parent,fonts.viewport.width,fonts.viewport.height});
+        style.fontSize = length(value,{fonts.parent,fonts.root,fonts.parent,viewport.large.width,viewport.large.height,
+          viewport.small.width,viewport.small.height,viewport.dynamic.width,viewport.dynamic.height});
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";

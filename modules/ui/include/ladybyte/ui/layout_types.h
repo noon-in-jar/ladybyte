@@ -43,6 +43,15 @@ namespace ladybyte::ui {
       bool operator==(const SizeReference&) const = default;
   };
 
+  // Independently known viewport axes for CSS viewport-relative units.
+  // Large is the default classic viewport; a fixed native window supplies
+  // the same real logical bounds for all variants.
+  struct ViewportUnitReferences {
+      SizeReference small,large,dynamic;
+      static ViewportUnitReferences fixed(SizeReference value) {return {value,value,value};}
+      bool operator==(const ViewportUnitReferences&) const = default;
+  };
+
   namespace detail {
     inline SizeReference insetReference(SizeReference value, Insets edges) {
       if(value.width)value.width=std::max(0.f,*value.width-edges.left-edges.right);

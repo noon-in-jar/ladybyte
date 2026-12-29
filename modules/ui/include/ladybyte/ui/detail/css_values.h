@@ -166,10 +166,10 @@ namespace ladybyte::ui {
     // Font-size uses parent/root; other lengths use the final element/root.
     struct FontLengthReferences {
         std::optional<float> parent, root, element;
-        SizeReference viewport;
+        ViewportUnitReferences viewport;
     };
     // Grammar validation only: never cache or project these dummy lengths.
-    inline constexpr FontLengthReferences validationFontLengths{1.f,1.f,1.f,{1.f,1.f}};
+    inline constexpr FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}}};
     bool hasContextualLength(std::string_view);
 
     struct BasicCssStyle;

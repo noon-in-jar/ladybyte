@@ -441,6 +441,25 @@ TEST_CASE("Viewport CSS units need the correct independent logical references") 
   CHECK_FALSE(resolveLength(*parseLength("1vmax"),LengthContext{.viewportWidth=-1,.viewportHeight=600}));
 }
 
+TEST_CASE("Small large and dynamic viewport length families select distinct references") {
+  using namespace ladybyte::css::detail;
+  LengthContext context{.viewportWidth=800,.viewportHeight=700,
+    .smallViewportWidth=700,.smallViewportHeight=500,
+    .dynamicViewportWidth=750,.dynamicViewportHeight=600};
+  for(auto [input,expected]:{
+      std::pair{"10svw",70.f},{"10svh",50.f},{"10svi",70.f},{"10svb",50.f},{"10svmin",50.f},{"10svmax",70.f},
+      {"10lvw",80.f},{"10lvh",70.f},{"10lvi",80.f},{"10lvb",70.f},{"10lvmin",70.f},{"10lvmax",80.f},
+      {"10dvw",75.f},{"10dvh",60.f},{"10dvi",75.f},{"10dvb",60.f},{"10dvmin",60.f},{"10DVMAX",75.f}}) {
+    auto parsed=parseLength(input);REQUIRE(parsed);
+    CHECK_FALSE(resolveLength(*parsed));
+    CHECK(resolveLength(*parsed,context)==expected);
+  }
+  CHECK(resolveLength(*parseLength("10vh"),context)==resolveLength(*parseLength("10lvh"),context));
+  CHECK(resolveLength(*parseLength("20svw"),LengthContext{.smallViewportWidth=0})==0);
+  CHECK_FALSE(resolveLength(*parseLength("10svh"),LengthContext{.viewportHeight=600}));
+  CHECK_FALSE(resolveLength(*parseLength("10dvmin"),LengthContext{.dynamicViewportWidth=600}));
+}
+
 TEST_CASE("Absolute CSS units convert to reference pixels with strict token grammar") {
   using namespace ladybyte::css::detail;
   for (auto [input,expected] : {std::pair{"1in",96.f}, {"2.54cm",96.f},
@@ -453,6 +472,6 @@ TEST_CASE("Absolute CSS units convert to reference pixels with strict token gram
     CHECK(*resolveLength(*v)==Catch::Approx(expected));
   }
   for(auto input : {"", "px", "1", "1 px", "1/*x*/px", "1e+px", "2px 3px",
-                   "1px;", "nanpx", "1svw", "calc(2px)", "1e999px"})
+                   "1px;", "nanpx", "1qvw", "calc(2px)", "1e999px"})
     CHECK_FALSE(parseLength(input));
 }

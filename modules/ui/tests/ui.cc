@@ -33,6 +33,42 @@ TEST_CASE("Viewport CSS lengths use full native logical host dimensions and refl
   CHECK(card.style().generatedText[0].limits.min==(Size{120,40}));
 }
 
+TEST_CASE("Distinct viewport snapshots resolve small large and dynamic lengths across resize", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("card");
+  auto& button=card.createElement<Button>("Viewport variants");
+  c.setStyleSheet(R"css(:root {padding:0px;font-size:2lvw}
+    #card {width:50dvw;height:30svh;padding:1dvmin;gap:1lvmax}
+    Panel#card::before {content:"";width:20svi;height:5dvb;background-color:#123456}
+    Button {font-size:3lvmin;width:25lvw;height:5svh;margin:1vh 2dvw;border-radius:1svw}
+  )css");
+  ViewportMetrics metrics{{800,600},{20,30,20,10},2};
+  metrics.viewportVariants=ViewportVariants{Size{700,500},Size{800,700},Size{750,600}};
+  c.setViewportMetrics(metrics);c.layout();
+  CHECK(root.style().font.size==16);CHECK(card.bounds().width==375);CHECK(card.bounds().height==150);
+  CHECK(card.style().padding==(Insets{6,6,6,6}));
+  CHECK(button.style().font.size==21);CHECK(button.bounds().width==200);
+  CHECK(button.style().margin==(Insets{15,7,15,7}));CHECK(button.style().radius==7);
+  CHECK(card.style().generatedText[0].limits.min==(Size{140,30}));
+  metrics.viewportVariants->dynamic=Size{800,550};
+  c.setViewportMetrics(metrics);c.layout();
+  CHECK(card.bounds().width==400);CHECK(card.bounds().height==150);
+  CHECK(card.style().padding==(Insets{5.5f,5.5f,5.5f,5.5f}));
+  CHECK(button.style().margin==(Insets{16,7,16,7}));
+  CHECK(card.style().generatedText[0].limits.min==(Size{140,27.5f}));
+  // A fixed native window supplies the one known viewport to all variants.
+  metrics.viewportVariants.reset();c.setViewportMetrics(metrics);c.layout();
+  CHECK(card.bounds().width==400);CHECK(card.bounds().height==180);
+  CHECK(card.style().padding==(Insets{6,6,6,6}));
+  CHECK(card.style().generatedText[0].limits.min==(Size{160,30}));
+  // An explicit partial snapshot does not invent an unavailable small axis.
+  metrics.viewportVariants=ViewportVariants{std::nullopt,Size{800,600},Size{800,600}};
+  c.setViewportMetrics(metrics);c.layout();
+  CHECK(!card.style().height);
+  CHECK(card.style().generatedText[0].limits.max.width==unbounded);
+}
+
 TEST_CASE("CSS border components cascade, reset and reject invalid input atomically", "[border]") {
   ui::Element box;
   box.setCss("border: 1px solid red");

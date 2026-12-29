@@ -159,7 +159,7 @@ namespace ladybyte::ui::detail {
     std::optional<core::InlineColor> foreground;
     bool underline{}, strike{};
     std::optional<float> rootSize;
-    SizeReference viewport;
+    ViewportUnitReferences viewport;
   };
 
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;

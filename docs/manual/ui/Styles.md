@@ -1018,7 +1018,7 @@ interpolation and specialized flex/grid/table sizing remain
 follow-ups. Actual Apple device layout and browser regression runtime
 remain unverified. See [CSS Box Model](https://www.w3.org/TR/css-box-3/)
 and [CSS Box Alignment](https://www.w3.org/TR/css-align-3/#gaps).
-Small/large/dynamic viewport variants, environment values, font metric units and math functions are separate stages.
+Environment values, font metric units and math functions are separate stages.
 The custom SDL-only `scrollbar-size` extension remains unchanged.
 See [CSS Box Sizing Level 3](https://www.w3.org/TR/css-sizing-3/)
 and [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
@@ -1043,10 +1043,33 @@ For an 800 × 600 logical viewport, the card requests 400 × 180 pixels,
 6px padding, 8px gap and a 16px label font. The actual layout still
 respects the parent's limits. Standalone native elements without a
 host reference cannot resolve viewport-dependent declarations yet.
-The browser uses its own CSS layout viewport; native hosts currently
-expose one full-window snapshot rather than browser chrome's distinct
-small/large/dynamic viewport sizes. Those variants and actual Apple
-device runtime verification remain follow-ups.
+All 18 small (`sv*`), large (`lv*`) and dynamic (`dv*`)
+variants use their corresponding viewport snapshot. Classic `v*`
+units use the large reference. The browser uses its true viewport
+metrics. Current native window/scene hosts have no retracting browser
+chrome, so their default snapshot uses the same full logical host bounds
+for all three variants. Safe area and pixel ratio are independent.
+
+A native host that genuinely supplies different viewport dimensions can
+set the optional `ViewportMetrics::viewportVariants`, e.g.:
+
+```cpp
+ladybyte::ui::ViewportMetrics metrics{{800, 600}, {0, 20, 0, 10}, 2};
+metrics.viewportVariants = ladybyte::ui::ViewportVariants{
+  ladybyte::ui::Size{800, 500}, // small
+  ladybyte::ui::Size{800, 700}, // large
+  ladybyte::ui::Size{800, 600}  // dynamic
+};
+context.setViewportMetrics(metrics); // SDL host
+```
+
+Here, `10svh`, `10lvh` (or `10vh`), and `10dvh` resolve to
+50px, 70px and 60px respectively. Updating a variant, even without
+changing the main host size, recomputes affected styles. An explicit
+snapshot with a missing variant leaves that reference unresolved.
+No historical window extrema or safe-area deductions are invented.
+Current UIKit/AppKit hosts publish fixed window bounds, and their actual
+device runtime remains unverified; browser CSS handles dynamic chrome.
 See [MDN length units](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length).
 
 Width and height set the child's outer size
