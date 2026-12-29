@@ -153,7 +153,8 @@ namespace ladybyte::css::detail {
 
   /// Parse calc-sum/product/value using the CSS lexer (not a token split
   /// on punctuation). Supported types: number, length, percentage and angle;
-  /// dimensional products and dimensional divisors are not supported yet.
+  /// same-kind dimensional quotients are scalar; general compound
+  /// dimensional products/inverses remain outside this finite subset.
   /// Arbitrary nesting and argument counts are bounded before evaluation.
   inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false) {
     using K=TokenKind;using V=MathValue;using Kind=MathKind;
@@ -345,9 +346,19 @@ namespace ladybyte::css::detail {
           const bool divide=op("/");++i;
           auto b=atom(depth);if(!b)return {};
           if(divide) {
-            if(b->kind!=Kind::Number||(b->expression.instructions.empty()&&b->value==0))return {};
-            if(!b->expression.instructions.empty()&&a->kind==Kind::Percentage&&!toLength(*a))return {};
-            const auto kind=a->kind;
+            auto kind=a->kind;
+            if(b->kind!=Kind::Number) {
+              // Compatible dimensional quantities cancel to a scalar. A
+              // percentage represents a length here, including when both
+              // sides are percentages: a zero reference is still zero/zero.
+              if(a->kind==Kind::Number||!compatible(*a,*b))return {};
+              if(a->kind==Kind::Percentage&&(!toLength(*a)||!toLength(*b)))return {};
+              kind=Kind::Number;
+            } else if(!b->expression.instructions.empty()&&a->kind==Kind::Percentage) {
+              if(!toLength(*a))return {};
+              kind=a->kind;
+            }
+            if(b->expression.instructions.empty()&&b->value==0)return {};
             a=binary(std::move(*a),std::move(*b),kind,LengthOp::Divide);
           } else {
             if(a->kind!=Kind::Number&&b->kind!=Kind::Number)return {};

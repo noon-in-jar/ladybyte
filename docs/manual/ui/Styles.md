@@ -1166,7 +1166,8 @@ and length values where the reference is known at computed-value time.
 
 Calculations use CSS token grammar and normal operator precedence.
 Spaces are required around binary `+` and `-`. Numbers can multiply
-lengths or percentages; division by a nonzero number is supported.
+lengths or percentages; division by a nonzero number or compatible
+dimension is supported.
 Functions may nest, with bounded depth and argument counts. Source
 variables and environment values are substituted before evaluation.
 Nonnegative length properties clamp a negative mathematical result
@@ -1332,6 +1333,30 @@ implementation-dependent. Percentage-based operations retain their basis,
 including zero. Angle-valued properties (e.g. transform), general
 dimensional type algebra and nonfinite semantics are separate follow-ups.
 Actual Apple device/browser runtime remains unverified.
+
+### Finite dimensional ratios (Stage 03E3D1)
+
+Like dimensions divide to a unitless number. The same CSS may combine
+absolute, font-relative and viewport-relative lengths or angles in
+different units, then multiply the quotient by a length. Mixed
+length-percentage ratios and ratios of percentages in length-relative
+properties use the actual containing reference, retained until layout
+if necessary.
+
+```css
+.card {
+  width: calc(10px * ((50% + 10px) / 10px));
+  height: calc(40px * (.5turn / 90deg));
+  font-size: calc(1rem * (100vw / 400px));
+  line-height: calc(24px / 16px);
+}
+```
+
+A quotient is a number, not a length. Incompatible dimensions and zero
+divisors (including a zero resolved percentage divisor) are invalid
+under the finite calculation contract. General intermediate compound
+dimensions, nonfinite CSS results and angle-valued properties are
+tracked separately. Actual Apple device/browser runtime remains unverified.
 
 ### Environment values and safe-area insets
 

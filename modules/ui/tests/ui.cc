@@ -154,6 +154,30 @@ TEST_CASE("Trigonometric CSS calculations reflow native geometry", "[css]") {
   CHECK_THROWS(card.setCss("width:calc(1px * sin(1px))"));
   card.setCss("width:var(--unknown)");c.layout();CHECK(!card.style().percentages.widthMath);
 }
+TEST_CASE("Typed CSS dimensional ratios reflow native layout and font metrics", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("ratio");auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:16px}
+    #ratio {width:calc(10px * ((50% + 10px) / 10px));
+      height:calc(40px * (.5turn / 90deg));padding:calc(2px * (50% / 25%));
+      line-height:calc(24px / 16px)}
+    #ratio > Label {font-size:calc(1rem * (100vw / 200px))}
+  )css");
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==110);CHECK(card.bounds().height==80);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,1.5f}));
+  CHECK(card.style().padding.top==4);CHECK(label.style().font.size==16);
+  c.resize({400,300});c.layout();CHECK(card.bounds().width==210);CHECK(label.style().font.size==32);
+  card.setCss("width:calc(10px * (100px / 50%));padding:0px");c.layout();CHECK(card.bounds().width==5);
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==10);
+  CHECK_THROWS(card.setCss("width:calc(20px / 10px)"));
+  CHECK_THROWS(card.setCss("width:calc(10px * (1deg / 1px))"));
+  CHECK_THROWS(card.setCss("width:calc(10px * (1px / 0px))"));
+  card.setCss("width:calc(20px * (50% / (50% - 100px)))");c.layout();
+  CHECK(card.style().percentages.widthMath);CHECK(!card.style().percentages.widthMath.resolve(200));
+  c.resize({400,300});c.layout();CHECK(card.bounds().width==40);
+  card.setCss("width:42px");c.layout();CHECK(card.bounds().width==42);CHECK(!card.style().percentages.widthMath);
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};

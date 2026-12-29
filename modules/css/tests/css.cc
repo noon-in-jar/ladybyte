@@ -559,7 +559,7 @@ TEST_CASE("Typed CSS math uses token grammar and real contextual dimensions") {
   CHECK_FALSE(evaluatedLength("calc(0)",c));
   CHECK(evaluatedLength("calc(-10px + 1px)",c)==-9);
   for(auto invalid:{"calc(10px+2px)","calc(10px +2px)","calc(10px+ 2px)","calc(1px / 0)",
-    "calc(1px * 2px)","calc(2 + 1px)","calc(1px / 2px)","calc(1px + 0)",
+    "calc(1px * 2px)","calc(2 + 1px)","calc(1px + 0)",
     "calc(2px, 3px)","clamp(1px, 2px)","min()","max(1px,)","calc((1px)",
     "calc (1px)","calc(1px + 1qu)","calc(1px) 2px","calc(1e308 * 1e308)","calc(1px +/**/2px)"})
     CHECK_FALSE(evaluateMath(invalid,c));
@@ -726,7 +726,7 @@ TEST_CASE("CSS finite trigonometry preserves typed angles and deferred arguments
   for(auto invalid:{"sin()","sin(1px)","sin(20%)","cos(1,2)","tan(1deg,2deg)",
     "asin(2)","acos(-2)","asin(45deg)","atan(1px)","atan2(1)","atan2(1px,1)",
     "atan2(10deg,10px)","atan2(10deg,10%)","atan2(1,1,1)","calc(1deg + 1px)",
-    "calc(1deg + 1%)","min(1deg,1)","calc(1deg * 1deg)","calc(1deg / 1deg)",
+    "calc(1deg + 1%)","min(1deg,1)","calc(1deg * 1deg)",
     "pow(1deg,2)","sin(1foo)","sin(1e309deg)"})CHECK_FALSE(evaluateMath(invalid,c));
   auto retained=[](std::string_view input,MathKind type=MathKind::Length) {
     auto v=evaluateMath(input,{},true);REQUIRE(v);CHECK(v->kind==type);
@@ -742,4 +742,49 @@ TEST_CASE("CSS finite trigonometry preserves typed angles and deferred arguments
   auto inverse=r.resolve(400);REQUIRE(inverse);CHECK(*inverse==Catch::Approx(pi/2));
   r=retained("calc(10px * sin(asin(1 + sign(50% - 100px))))");
   CHECK(r.resolve(100)==0);CHECK(r.resolve(200)==10);CHECK_FALSE(r.resolve(300));
+}
+
+TEST_CASE("CSS compatible dimensional quotients produce typed scalars") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.em=20,.rem=16,.percentage=200,.viewportWidth=800,.viewportHeight=600};
+  auto scalar=[&](std::string_view input) {
+    auto result=evaluateMath(input,c);REQUIRE(result);CHECK(result->kind==MathKind::Number);
+    REQUIRE(result->expression.instructions.empty());return result->value;
+  };
+  CHECK(scalar("calc(1px / 2px)")==.5);
+  CHECK(scalar("calc(100vw / 1px)")==800);
+  CHECK(scalar("calc(1em / 1rem)")==1.25);
+  CHECK(scalar("calc(1in / 24px)")==4);
+  CHECK(scalar("calc(1deg / 1deg)")==1);
+  CHECK(scalar("calc(.5turn / 90deg)")==Catch::Approx(2));
+  CHECK(scalar("calc(100grad / 90deg)")==Catch::Approx(1));
+  CHECK(scalar("calc(50% / 25px)")==4);
+  CHECK(scalar("calc(50px / 25%)")==1);
+  CHECK(scalar("calc(25% / 50%)")==.5);
+  CHECK(scalar("calc((50% + 10px) / 10px)")==11);
+  CHECK(scalar("calc(1px / -2px)")==-.5);
+  CHECK(std::signbit(scalar("calc(-0px / 2px)")));
+  CHECK(scalar("pow(calc(2em / 10px),2)")==16);
+  CHECK(evaluatedLength("calc(1rem * (100vw / 400px))",c)==32);
+  CHECK(evaluatedLength("calc(1px * (50% / 25%))",c)==2);
+  CHECK_FALSE(evaluatedLength("calc(100vw / 1px)",c));
+  for(auto invalid:{"calc(1px / 0px)","calc(1deg / 0deg)","calc(1px / 0%)",
+    "calc(1px / 1deg)","calc(1deg / 1px)","calc(1deg / 1%)","calc(1 / 1px)",
+    "calc(1px * 1px)","calc(1px / 1px + 1px)","calc(1deg / 1deg + 1deg)"})CHECK_FALSE(evaluateMath(invalid,c));
+  CHECK_FALSE(evaluateMath("calc(25% / 50%)",LengthContext{.percentage=0}));
+  CHECK_FALSE(evaluateMath("calc(25% / 50%)"));
+  auto retained=[](std::string_view input,MathKind type=MathKind::Length) {
+    auto v=evaluateMath(input,{},true);REQUIRE(v);CHECK(v->kind==type);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("calc(20px * ((50% + 10px) / 10px))");
+  CHECK(r.resolve(0)==20);CHECK(r.resolve(100)==120);CHECK(r.resolve(200)==220);
+  r=retained("calc(10px * (100px / 50%))");
+  CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==20);CHECK(r.resolve(200)==10);
+  r=retained("calc(25% / 50%)",MathKind::Number);
+  CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==.5);CHECK(r.resolve(200)==.5);
+  r=retained("calc(50% / (100px / 50%))");
+  CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==25);CHECK(r.resolve(200)==100);
+  r=retained("calc(20px * (50% / (50% - 25px)))");
+  CHECK(r.resolve(0)==0);CHECK_FALSE(r.resolve(50));CHECK(r.resolve(100)==40);
 }

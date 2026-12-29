@@ -1456,6 +1456,28 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"font-size:atan(1)");}));
   }
 
+  void cssDimensionalRatios() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{width:calc(10px * ((50% + 10px) / 10px));height:calc(40px * (.5turn / 90deg));
+          padding:calc(2px * (50% / 25%));line-height:calc(24px / 16px);
+          font-size:calc(1rem * (100vw / 200px))}
+      )css";
+    },{},{ "app://math-ratios.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    style.viewport({200,300});auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {200.f,300.f}).min==(Size{110,80}));
+    CHECK(card.resolvedPadding({}, {200.f,300.f}).top==4&&card.fontSize==16);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,1.5f}));
+    style.viewport({400,300});card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {400.f,300.f}).min==(Size{210,80}));CHECK(card.fontSize==32);
+    CHECK(throws([&]{style.inlineStyle(2,"width:calc(20px / 10px)");}));
+    CHECK(throws([&]{style.inlineStyle(2,"width:calc(10px * (1deg / 1px))");}));
+    style.inlineStyle(2,"width:calc(20px * (50% / (50% - 100px)))");
+    card=style.resolve(2);CHECK(card.percentages.widthMath&&!card.percentages.widthMath.resolve(200));
+    CHECK(card.resolvedConstraints({}, {400.f,300.f}).min.width==40);
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4125,6 +4147,7 @@ int main() try {
   cssAdvancedFiniteMath();
   cssExponentialMath();
   cssTrigonometricMath();
+  cssDimensionalRatios();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

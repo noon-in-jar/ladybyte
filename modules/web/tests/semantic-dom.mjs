@@ -797,6 +797,13 @@ try {
   expect(Math.abs(parseFloat(getComputedStyle(percentChild).width)-70.71)<0.05,"trig retained scalar responds to parent resize");
   adapter.apply(501,"css","width:calc(20px * sin(asin(1)))",0);
   expect(getComputedStyle(percentChild).width==="20px","inverse nested angle");
+  adapter.apply(500,"css","width:200px;height:300px",0);
+  adapter.apply(501,"css","width:calc(10px * ((50% + 10px) / 10px));height:calc(40px * (.5turn / 90deg));font-size:calc(16px * (100vw / 200px));line-height:calc(24px / 16px);padding:calc(2px * (50% / 25%))",0);
+  const ratios=getComputedStyle(percentChild);
+  expect(ratios.width==="110px"&&ratios.height==="80px"&&ratios.paddingTop==="4px","dimensional quotients produce scalar factors");
+  expect(Math.abs(parseFloat(ratios.fontSize)-16*innerWidth/200)<.05,"viewport-length ratio drives font size");
+  adapter.apply(500,"css","width:400px;height:300px",0);
+  expect(getComputedStyle(percentChild).width==="210px","dimensional ratio follows parent resize");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");
