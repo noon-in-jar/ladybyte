@@ -1399,6 +1399,27 @@ namespace {
     style.inlineStyle(2,"width:var(--missing);height:20px");CHECK(!style.resolve(2).percentages.widthMath);
   }
 
+  void cssAdvancedFiniteMath() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:20px}
+        #card{width:round(up,calc(50% + 10px),20px);height:hypot(60px,80px);padding:mod(calc(10% + 3px),10px);
+          border-radius:abs(calc(20% - 25px));line-height:round(1.7)}
+      )css";
+    },{},{ "app://math-advanced.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {420.f,300.f}).min==(Size{220,100}));
+    CHECK(card.resolvedConstraints({}, {460.f,300.f}).min==(Size{240,100}));
+    CHECK(card.resolvedPadding({}, {420.f,300.f}).left==5);
+    CHECK(card.resolvedPadding({}, {460.f,300.f}).left==9);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,2}));
+    CHECK(detail::resolveCornerRadii(card.frame,{220,100})[0]==(detail::CornerRadius{19,5}));
+    style.inlineStyle(2,"width:calc(20px * (1 + sign(50% - 200px)));padding:0px");
+    card=style.resolve(2);CHECK(card.resolvedConstraints({}, {380.f,300.f}).min.width==0);
+    CHECK(card.resolvedConstraints({}, {460.f,300.f}).min.width==40);
+    CHECK(throws([&]{style.inlineStyle(2,"width:sign(50% - 2px)");}));
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4065,6 +4086,7 @@ int main() try {
   cssFontMeasurementFallbacks();
   cssMeasuredFontUnits();
   cssComputedLineHeights();
+  cssAdvancedFiniteMath();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

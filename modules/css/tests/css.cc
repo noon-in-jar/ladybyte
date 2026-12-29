@@ -587,3 +587,52 @@ TEST_CASE("Mixed CSS math retains exact nonlinear layout expressions") {
   CHECK_FALSE(evaluateMath("calc(50% + 2lh)",c,true)); // unknown nonpercentage reference
   CHECK_FALSE(evaluatedLength("calc(50% + 2px)",c));
 }
+
+TEST_CASE("CSS finite stepped and sign math functions preserve types and retained references") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.em=20,.percentage=100,.viewportWidth=800,.viewportHeight=600};
+  auto numberValue=[&](std::string_view input) {
+    auto result=evaluateMath(input,c);REQUIRE(result);CHECK(result->kind==MathKind::Number);return result->value;
+  };
+  CHECK(evaluatedLength("abs(-20px)",c)==20);
+  CHECK(evaluatedLength("hypot(3em,80px)",c)==100);
+  CHECK(evaluatedLength("hypot(3px,4px,12px)",c)==13);
+  CHECK(evaluatedLength("hypot(-8px)",c)==8);
+  CHECK(numberValue("sign(-2em)")==-1);
+  CHECK(numberValue("sign(0px)")==0);
+  CHECK(std::signbit(numberValue("sign(-0)")));
+  CHECK(numberValue("round(2.5)")==3);
+  CHECK(numberValue("round(-2.5)")==-2);
+  CHECK(numberValue("round(up, -2.2)")==-2);
+  CHECK(numberValue("round(down, -2.2)")==-3);
+  CHECK(numberValue("round(to-zero, -2.9)")==-2);
+  CHECK(numberValue("round(2.5,-1)")==3);
+  CHECK(numberValue("mod(-7,4)")==1);
+  CHECK(numberValue("mod(7,-4)")==-1);
+  CHECK(numberValue("rem(-7,4)")==-3);
+  CHECK(numberValue("rem(7,-4)")==3);
+  CHECK(evaluatedLength("round(52px, 10px)",c)==50);
+  CHECK(evaluatedLength("round(up, 52px, 10px)",c)==60);
+  auto percentMod=evaluatedLength("mod(53%, 10%)",c);REQUIRE(percentMod);CHECK(*percentMod==Catch::Approx(3));
+  CHECK(evaluatedLength("calc(1em * (2 + sign(-3px)))",c)==20);
+  for(auto invalid:{"abs()","abs(1px,2px)","sign(1px,2px)","hypot()","hypot(1,2px)",
+    "round(1px)","round(wrong,2px,1px)","round(2px,0px)","round(2px,1)",
+    "mod(2px,0px)","rem(2,0)","mod(1)","rem(1,2,3)","round(2px,1px,3px)"}) CHECK_FALSE(evaluateMath(invalid,c));
+  LengthContext unresolved{.em=20};
+  auto retained=[&](std::string_view input) {
+    auto v=evaluateMath(input,unresolved,true);REQUIRE(v);CHECK(v->kind==MathKind::Length);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("round(up, calc(50% + 1em), 10px)");
+  CHECK(r.resolve(101)==80);CHECK(r.resolve(160)==100);
+  r=retained("abs(calc(50% - 40px))");CHECK(r.resolve(40)==20);CHECK(r.resolve(120)==20);
+  r=retained("hypot(50%, 30px)");CHECK(r.resolve(80)==50);
+  r=retained("calc(20px * (1 + sign(50% - 20px)))");CHECK(r.resolve(20)==0);CHECK(r.resolve(60)==40);
+  r=retained("calc(20px / sign(50% - 20px))");CHECK(r.resolve(20)==-20);CHECK(r.resolve(60)==20);CHECK_FALSE(r.resolve(40));
+  r=retained("calc(50% * sign(50%))");CHECK(r.resolve(80)==40);CHECK(r.resolve(0)==0);
+  r=retained("round(55%, 10%)");CHECK(r.resolve(100)==60);CHECK_FALSE(r.resolve(0));
+  r=retained("mod(75%, 10%)");CHECK(r.resolve(100)==5);CHECK_FALSE(r.resolve(0));
+  r=retained("rem(calc(50% - 5px), 10px)");CHECK(r.resolve(0)==-5);CHECK(r.resolve(40)==5);
+  auto pureScalar=evaluateMath("sign(50% - 30px)",unresolved,true);
+  REQUIRE(pureScalar);CHECK(pureScalar->kind==MathKind::Number);CHECK(pureScalar->expression.resolve(40)==-1);
+}

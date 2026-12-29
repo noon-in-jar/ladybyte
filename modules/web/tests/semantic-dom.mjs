@@ -775,6 +775,12 @@ try {
   expect(corners.borderTopLeftRadius.includes("calc")&&corners.borderTopRightRadius.includes("0px"),"mixed elliptical and logical corner math");
   adapter.apply(501,"css","border-radius:3px",0);
   expect(getComputedStyle(percentChild).borderTopLeftRadius==="3px"&&getComputedStyle(percentChild).borderTopRightRadius==="3px","literal radius clears mixed expression");
+  adapter.apply(500,"css","width:420px;height:300px",0);
+  adapter.apply(501,"css","width:round(up,calc(50% + 10px),20px);height:hypot(60px,80px);padding:mod(calc(10% + 3px),10px);line-height:round(1.7);font-size:20px",0);
+  const advanced=getComputedStyle(percentChild);
+  expect(advanced.width==="220px"&&advanced.height==="100px"&&advanced.paddingTop==="5px"&&advanced.lineHeight==="40px","advanced finite CSS math");
+  adapter.apply(500,"css","width:460px;height:300px",0);
+  expect(getComputedStyle(percentChild).width==="240px"&&getComputedStyle(percentChild).paddingTop==="9px","advanced retained math updates with parent");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

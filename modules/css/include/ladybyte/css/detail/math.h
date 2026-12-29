@@ -12,7 +12,50 @@ namespace ladybyte::css::detail {
   enum class MathKind { Number, Length, Percentage };
   // Compact postorder program emitted only for genuinely mixed lengths.
   // Non-percentage leaves have already been resolved at computed-value time.
-  enum class LengthOp { Constant, Fraction, Add, Subtract, Multiply, Divide, Min, Max };
+  enum class LengthOp { Constant, Fraction, Add, Subtract, Multiply, Divide, Min, Max,
+    Abs, Sign, Hypot, RoundNearest, RoundUp, RoundDown, RoundZero, Mod, Rem };
+  inline bool unaryMathOp(LengthOp op) {return op==LengthOp::Abs||op==LengthOp::Sign;}
+  // Use one operation implementation for constant folding and the retained
+  // expression VM. Nonfinite outcomes remain invalid in the finite subset.
+  inline std::optional<double> mathOperation(LengthOp op,double a,double b=0) {
+    double value{};
+    switch(op) {
+      case LengthOp::Add:value=a+b;break;
+      case LengthOp::Subtract:value=a-b;break;
+      case LengthOp::Multiply:value=a*b;break;
+      case LengthOp::Divide:if(b==0)return {};value=a/b;break;
+      case LengthOp::Min:value=std::min(a,b);break;
+      case LengthOp::Max:value=std::max(a,b);break;
+      case LengthOp::Abs:value=std::abs(a);break;
+      case LengthOp::Sign:value=a==0?a:std::copysign(1.0,a);break;
+      case LengthOp::Hypot:value=std::hypot(a,b);break;
+      case LengthOp::Mod: case LengthOp::Rem:
+        if(b==0)return {};
+        value=std::fmod(a,b);
+        if(op==LengthOp::Mod) {
+          if(value==0)value=std::copysign(0.0,b);
+          else if(std::signbit(value)!=std::signbit(b))value+=b;
+        }
+        break;
+      case LengthOp::RoundNearest:case LengthOp::RoundUp:case LengthOp::RoundDown:case LengthOp::RoundZero: {
+        const double step=std::abs(b);
+        if(step==0)return {};
+        // Remainder avoids overflow from forming A/B at extreme scales.
+        const double remainder=std::fmod(a,step);
+        if(remainder==0)return a;
+        const double down=remainder>0?remainder:step+remainder;
+        const double up=remainder<0?-remainder:step-remainder;
+        bool chooseUpper=op==LengthOp::RoundUp||
+          (op==LengthOp::RoundZero&&a<0)||
+          (op==LengthOp::RoundNearest&&up<=down);
+        value=chooseUpper?a+up:a-down;
+        if(value==0)value=std::copysign(0.0,a);
+        break;
+      }
+      default:return {};
+    }
+    return std::isfinite(value)?std::optional(value):std::nullopt;
+  }
   struct LengthInstruction {
     LengthOp op{};
     double value{};
@@ -30,18 +73,13 @@ namespace ladybyte::css::detail {
         if(term.op==LengthOp::Constant)value=term.value;
         else if(term.op==LengthOp::Fraction)value=term.value*basis;
         else {
-          if(stack.size()<2)return {};
-          const auto b=stack.back();stack.pop_back();
+          const bool unary=unaryMathOp(term.op);
+          if(stack.size()<(unary?1u:2u))return {};
+          double b{};
+          if(!unary){b=stack.back();stack.pop_back();}
           const auto a=stack.back();stack.pop_back();
-          switch(term.op) {
-            case LengthOp::Add:value=a+b;break;
-            case LengthOp::Subtract:value=a-b;break;
-            case LengthOp::Multiply:value=a*b;break;
-            case LengthOp::Divide:if(b==0)return {};value=a/b;break;
-            case LengthOp::Min:value=std::min(a,b);break;
-            case LengthOp::Max:value=std::max(a,b);break;
-            default:return {};
-          }
+          const auto result=mathOperation(term.op,a,b);if(!result)return {};
+          value=*result;
         }
         if(!std::isfinite(value))return {};
         stack.push_back(value);
@@ -59,7 +97,9 @@ namespace ladybyte::css::detail {
     auto decoded=css::identifierName(name);
     if(!decoded)return false;
     for(char& c:*decoded)if(c>='A'&&c<='Z')c+='a'-'A';
-    return *decoded=="calc"||*decoded=="min"||*decoded=="max"||*decoded=="clamp";
+    return *decoded=="calc"||*decoded=="min"||*decoded=="max"||*decoded=="clamp"||
+      *decoded=="abs"||*decoded=="sign"||*decoded=="hypot"||*decoded=="round"||
+      *decoded=="mod"||*decoded=="rem";
   }
 
   /// Parse calc-sum/product/value using the CSS lexer (not a token split
@@ -90,23 +130,30 @@ namespace ladybyte::css::detail {
       static std::optional<V> checked(Kind kind,double value) {
         return std::isfinite(value)?std::optional(V{kind,value}):std::nullopt;
       }
+      bool toLength(V& v)const {
+        if(v.kind!=Kind::Percentage)return v.kind==Kind::Length;
+        v.kind=Kind::Length;
+        if(context.percentage) {
+          if(!std::isfinite(*context.percentage)||*context.percentage<0)return false;
+          v.value=v.value/100.0 * *context.percentage;
+        } else if(retainMixed) {
+          v.expression.instructions.push_back({LengthOp::Fraction,v.value/100.0});
+          v.value=0;
+        } else return false;
+        return std::isfinite(v.value);
+      }
       bool compatible(V& a,V& b)const {
         if(a.kind==b.kind)return true;
         if(a.kind==Kind::Number||b.kind==Kind::Number)return false;
-        auto convert=[&](V& v) {
-          if(v.kind==Kind::Percentage) {
-            v.kind=Kind::Length;
-            if(context.percentage) {
-              if(!std::isfinite(*context.percentage)||*context.percentage<0)return false;
-              v.value=v.value/100.0 * *context.percentage;
-            } else if(retainMixed) {
-              v.expression.instructions.push_back({LengthOp::Fraction,v.value/100.0});
-              v.value=0;
-            } else return false;
-          }
-          return std::isfinite(v.value);
-        };
-        return convert(a)&&convert(b);
+        return toLength(a)&&toLength(b);
+      }
+      static std::optional<V> unary(V a,Kind kind,LengthOp op) {
+        if(!a.expression.instructions.empty()) {
+          if(a.expression.instructions.size()>=4096)return {};
+          a.expression.instructions.push_back({op});a.kind=kind;a.value=0;return a;
+        }
+        const auto value=mathOperation(op,a.value);
+        return value?checked(kind,*value):std::nullopt;
       }
       static std::optional<V> binary(V a,V b,Kind kind,LengthOp op) {
         if(!a.expression.instructions.empty()||!b.expression.instructions.empty()) {
@@ -119,17 +166,8 @@ namespace ladybyte::css::detail {
           a.expression.instructions.push_back({op});
           a.kind=kind;a.value=0;return a;
         }
-        double value{};
-        switch(op) {
-          case LengthOp::Add:value=a.value+b.value;break;
-          case LengthOp::Subtract:value=a.value-b.value;break;
-          case LengthOp::Multiply:value=a.value*b.value;break;
-          case LengthOp::Divide:if(b.value==0)return {};value=a.value/b.value;break;
-          case LengthOp::Min:value=std::min(a.value,b.value);break;
-          case LengthOp::Max:value=std::max(a.value,b.value);break;
-          default:return {};
-        }
-        return checked(kind,value);
+        const auto value=mathOperation(op,a.value,b.value);
+        return value?checked(kind,*value):std::nullopt;
       }
       std::optional<V> atom(unsigned depth) {
         if(depth>64||++terms>1024)return {};
@@ -144,7 +182,42 @@ namespace ladybyte::css::detail {
           ++i;
           // Function name and opening '(' are adjacent CSS tokens.
           if(peek().token.range.begin.offset!=token.range.end.offset||!take(K::OpenParen))return {};
+          LengthOp rounding=LengthOp::RoundNearest;
+          if(*name=="round"&&peek().token.kind==K::Identifier) {
+            if(auto strategy=css::identifierName(peek().token.text)) {
+              for(char& c:*strategy)if(c>='A'&&c<='Z')c+='a'-'A';
+              if(*strategy=="nearest"||*strategy=="up"||*strategy=="down"||*strategy=="to-zero") {
+                rounding=*strategy=="up"?LengthOp::RoundUp:*strategy=="down"?LengthOp::RoundDown:
+                  *strategy=="to-zero"?LengthOp::RoundZero:LengthOp::RoundNearest;
+                ++i;if(!take(K::Comma))return {};
+              }
+            }
+          }
           auto result=sum(depth+1);if(!result)return {};
+          if(*name=="abs"||*name=="sign") {
+            if(!take(K::CloseParen))return {};
+            if(*name=="sign"&&result->kind==Kind::Percentage&&!toLength(*result))return {};
+            const auto kind=*name=="sign"?Kind::Number:result->kind;
+            return unary(std::move(*result),kind,*name=="sign"?LengthOp::Sign:LengthOp::Abs);
+          }
+          if(*name=="round"||*name=="mod"||*name=="rem") {
+            auto step=take(K::Comma)?sum(depth+1):
+              (*name=="round"&&result->kind==Kind::Number?std::optional(V{Kind::Number,1.0}):std::nullopt);
+            if(!step||!take(K::CloseParen)||!compatible(*result,*step))return {};
+            // A percentage step can become zero in a definite zero box.
+            // Retain both percentages rather than fold away that case.
+            if(result->kind==Kind::Percentage&&(!toLength(*result)||!toLength(*step)))return {};
+            if(step->expression.instructions.empty()&&step->value==0)return {};
+            const auto kind=result->kind;
+            return binary(std::move(*result),std::move(*step),kind,
+              *name=="round"?rounding:*name=="mod"?LengthOp::Mod:LengthOp::Rem);
+          }
+          if(*name=="hypot") {
+            // hypot with one operand is absolute value.
+            const auto kind=result->kind;
+            result=unary(std::move(*result),kind,LengthOp::Abs);
+            if(!result)return {};
+          }
           if(*name=="calc")return take(K::CloseParen)?result:std::nullopt;
           if(*name=="clamp") {
             if(!take(K::Comma))return {};
@@ -163,7 +236,7 @@ namespace ladybyte::css::detail {
             auto next=sum(depth+1);
             if(!next||!compatible(*result,*next))return {};
             const auto kind=result->kind;
-            result=binary(std::move(*result),std::move(*next),kind,*name=="min"?LengthOp::Min:LengthOp::Max);
+            result=binary(std::move(*result),std::move(*next),kind,*name=="hypot"?LengthOp::Hypot:*name=="min"?LengthOp::Min:LengthOp::Max);
             if(!result)return {};
           }
           return take(K::CloseParen)?result:std::nullopt;
@@ -185,11 +258,16 @@ namespace ladybyte::css::detail {
           const bool divide=op("/");++i;
           auto b=atom(depth);if(!b)return {};
           if(divide) {
-            if(b->kind!=Kind::Number||b->value==0)return {};
+            if(b->kind!=Kind::Number||(b->expression.instructions.empty()&&b->value==0))return {};
+            if(!b->expression.instructions.empty()&&a->kind==Kind::Percentage&&!toLength(*a))return {};
             const auto kind=a->kind;
             a=binary(std::move(*a),std::move(*b),kind,LengthOp::Divide);
           } else {
             if(a->kind!=Kind::Number&&b->kind!=Kind::Number)return {};
+            // A deferred scalar (e.g. sign of a mixed length) cannot leave
+            // an unscaled raw percentage inside the length expression.
+            if(!a->expression.instructions.empty()&&b->kind==Kind::Percentage&&!toLength(*b))return {};
+            if(!b->expression.instructions.empty()&&a->kind==Kind::Percentage&&!toLength(*a))return {};
             const auto kind=a->kind==Kind::Number?b->kind:a->kind;
             a=binary(std::move(*a),std::move(*b),kind,LengthOp::Multiply);
           }

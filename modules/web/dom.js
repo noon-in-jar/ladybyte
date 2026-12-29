@@ -1251,7 +1251,7 @@ function bridge(root, status, bundle) {
       if (colon < 1 || (!custom && !allowed.has(name)) || value.includes("!") || !CSS.supports(name,value))
         throw Error("Invalid rich inline declaration: " + declaration);
       if (custom || /(?:var|env)\s*\(/i.test(value) || /^(inherit|initial|unset|revert|revert-layer)$/i.test(value)) continue;
-      if (name === "font-size" && !/^(?:calc|min|max|clamp)\(/i.test(value) && (!/^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:px|in|cm|mm|q|pt|pc|em|rem|lh|rlh|ch|ex|cap|ic|rch|rex|rcap|ric|[sld]?v(?:w|h|i|b|min|max)|%)$/i.test(value) ||
+      if (name === "font-size" && !/^(?:calc|min|max|clamp|abs|sign|hypot|round|mod|rem)\(/i.test(value) && (!/^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:px|in|cm|mm|q|pt|pc|em|rem|lh|rlh|ch|ex|cap|ic|rch|rex|rcap|ric|[sld]?v(?:w|h|i|b|min|max)|%)$/i.test(value) ||
           !Number.isFinite(parseFloat(value)) || parseFloat(value) <= 0))
         throw Error("Expected positive CSS length or percentage for inline font-size");
       if (name === "font-weight" && !/^(normal|bold)$/i.test(value))

@@ -1254,10 +1254,42 @@ the same geometry resolver is used by SDL and Apple shape-layer paint.
 Clipping, hit-geometry and interpolation parity remain separate work.
 
 Stage 03E2's retained size, spacing and radius calculations are implemented
-for the existing native layout model. Remaining typed dimensional
-division/products, non-finite math keywords, trigonometric and other
-advanced math functions are tracked in 03E3. Actual Apple device and
+for the existing native layout model. Remaining dimensional arithmetic, nonfinite math keywords, trigonometric and advanced math functions are tracked in 03E3. Actual Apple device and
 browser runtime remain unverified.
+
+### Finite stepped and sign math (Stage 03E3A)
+
+The same shared calculation parser supports `abs()`, `sign()`,
+`hypot()`, `round()`, `mod()` and `rem()` with finite arguments.
+
+```css
+.card {
+  width: round(up, calc(50% + 10px), 20px);
+  height: hypot(60px, 80px);
+  padding: mod(calc(10% + 3px), 10px);
+  border-radius: abs(calc(20% - 25px));
+  line-height: round(1.7);
+}
+```
+
+`abs()` preserves its input type; `sign()` returns a scalar.
+`hypot()`, `round()`, `mod()`, and `rem()` require compatible
+argument types. Rounding accepts nearest (default, ties toward positive
+infinity), up, down and to-zero. Number-valued rounding defaults to a
+step of one; lengths and percentages require a compatible explicit step.
+A negative step is equivalent to its magnitude. Modulus uses the
+divisor's sign, whereas remainder uses the dividend's sign.
+Zero divisors/steps and nonfinite intermediate results are rejected under
+the current finite math contract. Mixed percentage calculations retain
+their actual basis through nonlinear operations and through a deferred
+scalar such as `sign()`; a definite zero basis is not a fabricated
+nonzero step. The same operations are used for constant and deferred
+evaluation.
+
+Angle/trigonometric functions, exponential functions and constants,
+general dimensional type algebra and full CSS nonfinite semantics are
+separate 03E3 follow-ups. Actual Apple device/browser runtime remains
+unverified.
 
 ### Environment values and safe-area insets
 

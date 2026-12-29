@@ -88,6 +88,30 @@ TEST_CASE("Mixed generated box sizes use the originating content reference", "[c
   c.resize({320,260});check(300,240);
 }
 
+TEST_CASE("Advanced CSS math retains stepped geometry and supports scalar font calculations", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();card.setId("advanced");
+  auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:20px}
+    #advanced {width:round(up,calc(50% + 10px),20px);height:hypot(60px,80px);padding:mod(calc(10% + 3px),10px);
+      border-radius:abs(calc(20% - 25px));line-height:round(1.7)}
+    #advanced > Label {font-size:round(up,calc(50% + 2px),5px)}
+  )css");
+  c.resize({420,300});c.layout();
+  CHECK(card.bounds().width==220);CHECK(card.bounds().height==100);
+  CHECK(card.style().padding.left==5);CHECK(label.style().font.size==15);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,2}));
+  auto radius=detail::resolveCornerRadii(card.style().frame,{220,100});
+  CHECK(radius[0]==(detail::CornerRadius{19,5}));
+  c.resize({460,300});c.layout();CHECK(card.bounds().width==240);CHECK(card.style().padding.left==9);
+  card.setCss("width:calc(20px * (1 + sign(50% - 200px)));padding:0px");
+  c.resize({380,300});c.layout();CHECK(card.bounds().width==0);
+  c.resize({460,300});c.layout();CHECK(card.bounds().width==40);
+  CHECK_THROWS(card.setCss("width:sign(50% - 2px)"));
+  CHECK_THROWS(card.setCss("padding:sign(50% - 2px)"));
+  CHECK_THROWS(card.setCss("width:round(10px,0px)"));
+  card.setCss("width:rem(var(--unknown),2px)");c.layout();CHECK(!card.style().percentages.widthMath);
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};

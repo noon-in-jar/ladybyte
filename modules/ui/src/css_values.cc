@@ -79,7 +79,7 @@ namespace ladybyte::ui {
         return {0.f,percentageFraction(*parsed)};
       }
       if(auto math=css::detail::evaluateMath(value,references,retainMixed);math) {
-        if(!math->expression.instructions.empty())
+        if(!math->expression.instructions.empty()&&math->kind==css::detail::MathKind::Length)
           return {0.f,{},detail::RetainedLength{std::make_shared<const css::detail::LengthExpression>(std::move(math->expression))}};
         if(math->kind==css::detail::MathKind::Percentage)
           return {0.f,percentageFraction({std::max(0.0,math->value),css::detail::LengthUnit::Percent})};
@@ -710,7 +710,7 @@ namespace ladybyte::ui {
         else if (value=="auto"&&key.starts_with("min-")) absolute=0.f;
         else if (value=="none"&&key.starts_with("max-")) absolute=unbounded;
         else if(auto parsed=css::detail::evaluateMath(value,references,true);
-                parsed&&!parsed->expression.instructions.empty()) {
+                parsed&&parsed->kind==css::detail::MathKind::Length&&!parsed->expression.instructions.empty()) {
           math.expression=std::make_shared<const css::detail::LengthExpression>(std::move(parsed->expression));
         } else {
           const auto computed=spacingLength(value,references);
