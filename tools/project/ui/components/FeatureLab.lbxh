@@ -374,6 +374,7 @@ namespace @NAMESPACE@ {
           #lab-named-colors.active { --ink:DarkGreen; background-color:HoneyDew; }
           #lab-current-color { color:Teal; background-color:currentColor; padding:8px; }
           #lab-named-colors.active #lab-current-color { color:Tomato; }
+          Panel#lab-current-color::before { content:""; background-color:inherit; color:Orchid; width:24px; height:8px; }
           #lab-zero-rich, #lab-zero-rich-recovery { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
           #lab-zero-plain.active #lab-zero-rich, #lab-zero-plain.active #lab-zero-rich-recovery { font-size:16px; }
           #lab-zero-caption { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
@@ -424,7 +425,7 @@ namespace @NAMESPACE@ {
           Popover#css-popover:popover-open { border: 2px solid #006600; }
           Dialog#css-dialog:open { border-radius: 16px; }
           Dialog#css-dialog:modal { border: 2px solid #810100; }
-          Dialog#css-dialog::backdrop { background-color: #12345680; }
+          Dialog#css-dialog::backdrop { background-color: currentColor; color: var(--lab-scrim); }
         </Style>
         <Label>Scoped stylesheet, author CSS and retained keyed children</Label>
         <Button id="lab-generated-button" class={cssOn.get()?"active":""}
@@ -506,7 +507,7 @@ namespace @NAMESPACE@ {
           <Label>Popup alias, retained content</Label><Button onClick={[this]{popoverOpen.set(false);}}>Close</Button>
         </Popover>
         <Button id="css-dialog-trigger" onClick={[this]{dialogOpen.set(true);}}>Open modal dialog</Button>
-        <Dialog id="css-dialog" modal bind:open={dialogOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717">
+        <Dialog id="css-dialog" modal bind:open={dialogOpen} css="padding:12px;background-color:#EDEBDD;color:#1B1717;--lab-scrim:#12345680">
           <Label>Modal overlay</Label><Button id="css-dialog-close" onClick={[this]{dialogOpen.set(false);}}>Close</Button>
         </Dialog>
         <Button css={cssOn.get()?"background-color:#810100;color:white;border:1px solid #630000;border-radius:8px;padding:8px":""}>Styled or default</Button>

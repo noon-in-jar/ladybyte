@@ -931,6 +931,7 @@ namespace ladybyte::ui {
         }
       }
     }
+    const auto initialForeground=style.foreground;
     computed.style.apply(style,containingBlock);
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
@@ -942,13 +943,16 @@ namespace ladybyte::ui {
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences());
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground);
         if(color.specified)style.placeholder=color.color.value_or(style.foreground);
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences());
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground);
         if(color.specified)style.markerColor=color.color;
       } else if(i==4) {
-        style.backdropColor=detail::resolveBackdropColor(declarations,viewportMetrics().cssViewportReferences());
+        detail::BasicCssStyle origin;
+        origin.foreground=style.foreground;origin.background=style.background;
+        origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
+        style.backdropColor=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground);
       } else {
         // Use computed CSS values and actual native theme fallbacks. Do not
         // read laid-out bounds: an automatic width must remain automatic.
@@ -968,7 +972,7 @@ namespace ladybyte::ui {
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
         style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin,
           {computed.effectiveFont,computed.rootFont,computed.effectiveFont,
-           viewportMetrics().cssViewportReferences(),computed.metric,computed.rootMetric,computed.metric,computed.lineMetric,computed.rootLineMetric,computed.lineMetric});
+           viewportMetrics().cssViewportReferences(),computed.metric,computed.rootMetric,computed.metric,computed.lineMetric,computed.rootLineMetric,computed.lineMetric},initialForeground);
       }
     }
     if (computed.image) {

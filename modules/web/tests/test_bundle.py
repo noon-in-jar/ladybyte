@@ -95,12 +95,14 @@ include = ["hidden/**"]
             self.assertIn('color:currentColor',css.replace(" ",""))
 
     def test_backdrop_pseudo_element(self):
-        result=self.build('Dialog:modal::backdrop {background-color:#12345680}')
+        result=self.build('Dialog {--scrim:#12345680;background-color:currentColor} Dialog:modal::backdrop {background-color:#12345680} Dialog.contextual::backdrop {background-color:currentColor;color:var(--scrim)} Dialog.inherited::backdrop {background-color:inherit;color:tomato}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
             self.assertIn('dialog:where([data-lb="dialog" i])',css.lower())
             self.assertIn('::backdrop',css)
             self.assertNotIn('::backdrop:where',css)
-            self.assertIn('background-color:#12345680',css.replace(" ",""))
+            normalized=css.replace(" ","")
+            for declaration in ("background-color:#12345680","--scrim:#12345680","background-color:currentColor","color:var(--scrim)","background-color:inherit"):
+                self.assertIn(declaration,normalized)
 
     def test_ordinary_important_priority(self):
         result=self.build('Button {color:#116655 !important; padding:8px !important} Button::before {content:"[" !important;color:red !important}')

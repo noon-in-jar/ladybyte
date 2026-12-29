@@ -747,17 +747,22 @@ namespace ladybyte::ui::ios_detail {
         for(const auto& declaration:match.rule->declarations.raw)ranked.push_back({&declaration,match.layer});
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
+      auto initialStyle=result;initialStyle.foreground.reset();initialStyle.foregroundCurrentColor=false;
+      const auto initialForeground=nativeForeground(handle,initialStyle);
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground);
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
         }
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground);
         if(color.specified)result.markerColor=color.color;
       } else if(i==4) {
-        result.backdropColor=detail::resolveBackdropColor(declarations,viewport_);
+        auto origin=result;
+        if(!origin.foreground)origin.foreground=nativeForeground(handle,result);
+        if(!origin.background)origin.background=Color{0,0,0,0};
+        result.backdropColor=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground);
       } else {
         auto origin=result;
         // An absent background is transparent and an unset edge is zero
@@ -768,7 +773,7 @@ namespace ladybyte::ui::ios_detail {
         origin.padding=result.padding.value_or(Insets{});origin.paddingSet.fill(true);
         origin.direction=result.direction.value_or(direction_);
         for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;
-        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine});
+        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine},initialForeground);
       }
     }
     if (out) *out = properties;

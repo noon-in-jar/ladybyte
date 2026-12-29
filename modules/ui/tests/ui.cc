@@ -89,6 +89,66 @@ TEST_CASE("Ordinary currentcolor resolves after cascade and inherits the actual 
   card.setCss("color:blue!important;background-color:currentcolor");CHECK(card.style().background==(Color{0,0,255}));
 }
 
+TEST_CASE("Pseudo currentcolor resolves final foreground and inherits modern backdrop context", "[css]") {
+  using namespace ui;using graphics::Color;
+  Context c;Theme theme;theme.panel.foreground={20,30,40};c.setTheme(theme);
+  auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("pseudo");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  const auto initialHint=input.style().foreground,initialMarker=item.style().foreground;
+  c.setStyleSheet(R"css(
+    #pseudo {color:teal;background-color:currentColor;--ink:tomato}
+    Panel#pseudo::before {content:"Before";background-color:inherit;color:var(--ink);padding:3px}
+    Panel#pseudo::after {content:"After";background-color:CURRENT\63 olor;color:currentColor}
+    Panel#pseudo.active::before {color:initial}
+    Panel#pseudo.active::after {color:var(--missing)}
+    TextInput::placeholder,Li::marker {color:CURRENT\63 olor}
+    TextInput.active::placeholder,Li.active::marker {color:var(--missing,initial)}
+    Dialog {--scrim:#12345680;color:orchid;background-color:currentColor}
+    Dialog:modal::backdrop {background-color:currentColor;color:var(--scrim)}
+    Dialog.inherited::backdrop {background-color:inherit;color:tomato}
+    Dialog.host::backdrop {color:currentColor}
+    Dialog.clear::backdrop {background-color:var(--missing)}
+    Dialog.reset::backdrop {background-color:revert}
+  )css");
+  c.resize({420,350});c.layout();
+  CHECK(box.style().generatedText[0].background==std::optional(Color{255,99,71}));
+  CHECK(box.style().generatedText[0].color==std::optional(Color{255,99,71}));
+  CHECK(box.style().generatedText[1].background==std::optional(Color{0,128,128}));
+  CHECK(input.style().placeholder==input.style().foreground);
+  CHECK(!item.style().markerColor);
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto r=std::get_if<graphics::DrawRect>(&command);return r&&r->paint.color==Color{255,99,71};
+  }));
+  box.setClasses({"active"});input.setClasses({"active"});item.setClasses({"active"});c.layout();
+  CHECK(box.style().generatedText[0].color==std::optional(Color{20,30,40}));
+  CHECK(box.style().generatedText[0].background==std::optional(Color{20,30,40}));
+  CHECK(input.style().placeholder==initialHint);
+  CHECK(item.style().markerColor==std::optional(initialMarker));
+  box.setCss("color:blue");CHECK(box.style().generatedText[1].background==std::optional(Color{0,0,255}));
+  dialog.setOpen(true);c.layout();
+  CHECK(dialog.style().backdropColor==std::optional(Color{0x12,0x34,0x56,0x80}));
+  auto scrimPaint=[&](Color color) {
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    return std::ranges::any_of(list.commands(),[&](const auto& command){
+      auto r=std::get_if<graphics::DrawRect>(&command);return r&&r->paint.color==color&&r->rect.width==420&&r->rect.height==350;
+    });
+  };
+  CHECK(scrimPaint({0x12,0x34,0x56,0x80}));
+  dialog.setClasses({"inherited"});c.layout();
+  CHECK(dialog.style().backdropColor==std::optional(Color{255,99,71}));
+  CHECK(scrimPaint({255,99,71}));
+  dialog.setCss("background-color:gold");
+  CHECK(dialog.style().backdropColor==std::optional(Color{255,215,0}));
+  dialog.setClasses({"host"});CHECK(dialog.style().backdropColor==std::optional(Color{218,112,214}));
+  dialog.setClasses({"clear"});CHECK(dialog.style().backdropColor==std::optional(Color{0,0,0,0}));
+  dialog.setClasses({"reset"});CHECK(!dialog.style().backdropColor);CHECK(dialog.isOpen());
+  c.setStyleSheet("@layer base {Dialog:modal::backdrop {background-color:currentColor;color:teal}} @layer later {Dialog:modal::backdrop {background-color:red;background-color:revert-layer;color:tomato}}");
+  CHECK(dialog.style().backdropColor==std::optional(Color{255,99,71}));
+}
+
 TEST_CASE("Rich inline currentcolor preserves computed background inheritance and actual host ink", "[css]") {
   using namespace ui;using core::RichText;using core::InlineTag;using core::InlineColor;using graphics::Color;
   auto span=[](std::string value,RichText content) {
@@ -4399,7 +4459,7 @@ TEST_CASE("Generated pseudo boxes inherit computed origin dimensions without usi
   CHECK(box.limits.max.width==unbounded);CHECK(box.radius==13);
   CHECK(target.childElements().size()==1);
   dialog.setOpen(true);
-  CHECK(dialog.style().backdropColor==std::optional(graphics::Color{0,0,0,0}));
+  CHECK(dialog.style().backdropColor==std::optional(graphics::Color{255,0,0}));
 }
 
 TEST_CASE("CSS all respects priority and resets standard native properties without direction or custom properties") {

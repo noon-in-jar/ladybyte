@@ -1603,6 +1603,18 @@ namespace ladybyte::ui {
         });
         return winner;
       }
+      std::optional<Color> pseudoForeground(const css::Node& declaration,
+        const std::optional<std::string>& value,std::optional<Color> initialForeground) {
+        if(!value)return {};
+        const auto keyword=css::detail::colorKeyword(*value);
+        if(keyword=="initial")return initialForeground;
+        if(keyword=="currentcolor"||keyword=="inherit"||keyword=="unset"||keyword=="revert")return {};
+        try {
+          auto resolved=declaration;resolved.value=*value;BasicCssStyle color;
+          if(applyBasicDeclaration(color,resolved))return color.foreground;
+        } catch(const std::invalid_argument&) {}
+        return {};
+      }
     }
 
     void validateGeneratedDeclarations(const css::Node& rule,bool boxStyles) {
@@ -1614,9 +1626,11 @@ namespace ladybyte::ui {
           throw std::invalid_argument("Unsupported generated-text declaration: "+d.name);
         if(!css::validSubstitutionSyntax(d.value))throw std::invalid_argument("Invalid generated content var()/env()");
         if(css::customPropertyName(d.name)||css::hasSubstitution(d.value))continue;
-        const auto keyword=asciiLower(d.value);
+        const auto keyword=(d.name=="color"||d.name=="background-color")?
+          css::detail::colorKeyword(d.value).value_or(asciiLower(d.value)):asciiLower(d.value);
         if(keyword=="revert" || layerRollbackKeyword(d.value) || (d.name=="content" && (keyword=="initial"||keyword=="unset"||keyword=="inherit")) ||
-           (generatedBoxProperty(d.name) && cssWideValue(d.value)))continue;
+           (generatedBoxProperty(d.name) && cssWideValue(keyword)) ||
+           (d.name=="color" && cssWideValue(keyword)))continue;
         if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
@@ -1632,7 +1646,8 @@ namespace ladybyte::ui {
     }
 
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>& declarations,
-      const css::CustomProperties& inherited,const BasicCssStyle& origin, const FontLengthReferences& fonts) {
+      const css::CustomProperties& inherited,const BasicCssStyle& origin, const FontLengthReferences& fonts,
+      std::optional<Color> initialForeground) {
       const auto environment=cssEnvironment(fonts.viewport);
       auto properties=computeLayerVariables(declarations,inherited,environment);
       const bool rollback=hasComputedLayerRollback(declarations,properties,environment);
@@ -1653,16 +1668,13 @@ namespace ladybyte::ui {
           } catch(const std::invalid_argument&) {}
         } else if(generatedBoxProperty(d->name)) {
           if(layerReset)value="revert";
+          else if(d->name=="background-color"&&value)
+            if(auto keyword=css::detail::colorKeyword(*value);keyword&&cssWideValue(*keyword))value=*keyword;
           applyLogicalDeclaration(state.box,{},origin,*d,std::move(value),
             origin.direction.value_or(Direction::LeftToRight),layerReset?&lower.box:&authorBase.box,fonts);
         } else {
           if(layerReset){state.result.color=lower.result.color;return;}
-          state.result.color.reset();
-          if(!value||asciiLower(*value)=="currentcolor"||cssWideValue(*value))return;
-          try {
-            auto resolved=*d;resolved.value=*value;BasicCssStyle color;
-            if(applyBasicDeclaration(color,resolved))state.result.color=color.foreground;
-          } catch(const std::invalid_argument&) {}
+          state.result.color=pseudoForeground(*d,value,initialForeground);
         }
       });
       auto& result=presentation.result;
@@ -1687,38 +1699,35 @@ namespace ladybyte::ui {
           throw std::invalid_argument("This presentation pseudo-element currently supports color only");
     }
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>& declarations,
-      const css::CustomProperties& inherited,const ViewportUnitReferences& viewport) {
+      const css::CustomProperties& inherited,const ViewportUnitReferences& viewport,std::optional<Color> initialForeground) {
       auto winner=winningPseudoValue(declarations,inherited,"color",viewport);
-      if(!winner.declaration || (winner.value&&asciiLower(*winner.value)=="revert"))return {};
+      if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
       // A reverted hint must use the native placeholder appearance, not
       // the originating editor's foreground. Marker rollback is analogous.
-      if(!winner.value || asciiLower(*winner.value)=="currentcolor" || cssWideValue(*winner.value))
-        return {true,{}};
-      try {
-        auto resolved=*winner.declaration;resolved.value=*winner.value;
-        BasicCssStyle color;
-        if(applyBasicDeclaration(color,resolved))return {true,color.foreground};
-      } catch(const std::invalid_argument&) {}
-      return {true,{}};
+      return {true,pseudoForeground(*winner.declaration,winner.value,initialForeground)};
     }
 
     void validateBackdropDeclarations(const css::Node& rule) {
       validateGeneratedDeclarations(rule,true);
       for(const auto& declaration:rule.children)
-        if(declaration.name!="background-color"&&!css::customPropertyName(declaration.name))
-          throw std::invalid_argument("Backdrop pseudo-element currently supports background-color only");
+        if(declaration.name!="background-color"&&declaration.name!="color"&&!css::customPropertyName(declaration.name))
+          throw std::invalid_argument("Backdrop pseudo-element currently supports color and background-color only");
     }
-    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>& declarations,const ViewportUnitReferences& viewport) {
-      auto winner=winningPseudoValue(declarations,{},"background-color",viewport);
-      if(!winner.declaration || (winner.value&&asciiLower(*winner.value)=="revert"))return {};
-      // The backdrop is an independent presentation box. An author rollback
-      // restores the native scrim; initial/unset/inherit (no inherited box)
-      // and invalid computed values use transparent.
-      if(winner.value&&!cssWideValue(*winner.value))try {
-        auto resolved=*winner.declaration;resolved.value=*winner.value;BasicCssStyle box;
-        if(applyBasicDeclaration(box,resolved)&&box.background)return box.background;
-      } catch(const std::invalid_argument&) {}
-      return Color{0,0,0,0};
+    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>& declarations,
+      const css::CustomProperties& inherited,const BasicCssStyle& origin,const ViewportUnitReferences& viewport,
+      std::optional<Color> initialForeground) {
+      // CSS Position 4 inherits from the originating element, including
+      // custom properties. The native UA scrim remains the author baseline.
+      auto winner=winningPseudoValue(declarations,inherited,"background-color",viewport);
+      if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
+      auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground).color;
+      if(!foreground)foreground=origin.foreground;
+      BasicCssStyle box;
+      auto value=winner.value;
+      if(value)if(auto keyword=css::detail::colorKeyword(*value);keyword&&cssWideValue(*keyword))value=*keyword;
+      applyComputedBasicDeclaration(box,{},origin,*winner.declaration,std::move(value));
+      const auto background=box.backgroundCurrentColor?foreground:box.background;
+      return background.value_or(Color{0,0,0,0});
     }
 
     CssSelector CssSelector::forPseudo(PseudoElement kind) const {

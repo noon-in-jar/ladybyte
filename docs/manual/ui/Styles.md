@@ -617,9 +617,9 @@ barrier. CSS applies when the Dialog is actually presented modally;
 a nonmodal Dialog paints no backdrop. SDL and UIKit keep their prior
 default modal dimming when there is no authored color; AppKit adds a
 passive native view for an authored backdrop without changing the prior
-default. Custom properties on the backdrop are independent of its
-originating widget, and an invalid computed background color is
-transparent. The browser uses its real top-layer modal dialog
+default. The backdrop inherits custom properties and foreground from its
+originating widget according to [CSS Positioned Layout 4](https://drafts.csswg.org/css-position-4/#backdrop). Explicit background inheritance copies the computed
+background token. An invalid computed background color is transparent. The browser uses its real top-layer modal dialog
 backdrop. Nonmodal popover/fullscreen backdrops, other backdrop paint
 and geometry, and actual Apple-device rendering remain separate work.
 See [MDN's backdrop reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::backdrop).
@@ -1599,11 +1599,33 @@ child's own foreground instead.
 
 The example uses the same LBX on native and Web. Native inline paint
 is flattened into glyph runs; full layered background compositing remains
-separate. Pseudo-element contextual inheritance, system colors and
-functional colors are tracked separately.
+separate. System colors and functional colors are tracked separately.
 
 Browser CSS handles its own rendering; actual Apple device/browser
 runtime is not verified by portable tests.
+
+### Generated and pseudo-element contextual colors (Stage 03F2A2B)
+
+Generated text and boxes, list markers and placeholders accept
+`color:currentColor` using their originating widget’s foreground.
+Explicit `color:initial` selects the native/theme initial foreground,
+not the widget’s authored color. On generated boxes and dialog
+backdrops, `background-color:currentColor` resolves after the pseudo’s
+own color cascade; explicit inheritance of a symbolic background uses
+the pseudo’s own final foreground.
+
+```css
+Panel.card { color:teal; background-color:currentColor; }
+Panel.card::before { content:""; background-color:inherit; color:orchid; width:24px; height:8px; }
+Dialog { --scrim:#12345680; }
+Dialog:modal::backdrop { background-color:currentColor; color:var(--scrim); }
+```
+
+The backdrop inherits custom properties from the originating dialog,
+while author rollback restores the native scrim and initial or invalid
+computed background values are transparent. Native SDL paint and shared
+Apple contracts are tested; real UIKit/AppKit and browser rendering
+remain to be verified on those runtimes.
 
 ### Environment values and safe-area insets
 
@@ -1704,8 +1726,8 @@ measured bounds for automatic sizing. For example:
 The generated box receives the host's computed values; declarations on
 the pseudo itself still compete independently. `content: inherit` suppresses
 generated content in this native subset (ordinary content replacement is
-not implemented); `background-color: inherit` on an independent modal
-backdrop selects transparent. System-text-color initial values and
+not implemented); `background-color: inherit` on a modal backdrop copies
+the originating dialog’s computed background (see contextual colors above). System-text-color initial values and
 computed font context remain tracked in the typed-value/typography stages,
 while layer rollback remains separate.
 

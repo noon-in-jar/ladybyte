@@ -41,7 +41,7 @@ try {
   adapter.apply(104,"overlayOptions",opts(4,0,1,0,1,1),0);
   adapter.apply(102,"visible","",0);adapter.apply(104,"visible","",0);
   adapter.apply(100,"boundary","",1);
-  adapter.apply(100,"scopeInline","Popup:popover-open {padding:12px} Popup:open {padding:99px} Dialog:open {padding:17px} Dialog[open] {border-radius:21px} Dialog:modal {border-radius:23px} :scope:has(> Popup:popover-open) {color:#123456}",0);
+  adapter.apply(100,"scopeInline","Popup:popover-open {padding:12px} Popup:open {padding:99px} Dialog:open {padding:17px} Dialog[open] {border-radius:21px} Dialog:modal {border-radius:23px; --scrim:#12345680;color:orchid;background-color:currentColor} Dialog:modal::backdrop {background-color:currentColor;color:var(--scrim)} Dialog.inherited::backdrop {background-color:inherit;color:tomato} :scope:has(> Popup:popover-open) {color:#123456}",0);
   adapter.apply(100,"finishScope","",0);
   const normalHeight=root.firstElementChild.getBoundingClientRect().height;
   anchor.focus();adapter.apply(102,"visible","",1);
@@ -64,6 +64,11 @@ try {
         expect(dialog.open&&dialog.matches(":modal"),"real modal dialog");
         expect(getComputedStyle(dialog).paddingLeft==="17px"&&getComputedStyle(dialog).borderRadius==="23px","dialog open and modal selectors");
         expect(dialog.contains(document.activeElement),"modal focus");
+        const scrim=document.createElement("div");scrim.style.color="#12345680";
+        expect(getComputedStyle(dialog,"::backdrop").backgroundColor===scrim.style.color,"backdrop inherits custom property and follows its own foreground");
+        adapter.apply(104,"classes","inherited",0);
+        expect(getComputedStyle(dialog,"::backdrop").backgroundColor==="rgb(255, 99, 71)","backdrop inherits symbolic computed background");
+        adapter.apply(104,"classes","",0);
         document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
         expect(!dialog.open&&events[2][2]===2,"modal Escape");
         expect(getComputedStyle(dialog).paddingLeft!=="17px"&&getComputedStyle(dialog).borderRadius!=="23px","dialog state invalidated");

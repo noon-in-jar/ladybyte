@@ -178,9 +178,12 @@ namespace ladybyte::ui {
     void validateColorPseudoDeclarations(const css::Node&);
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const ViewportUnitReferences& = {});
+      const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {});
+    struct BasicCssStyle;
     void validateBackdropDeclarations(const css::Node&);
-    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&,const ViewportUnitReferences& = {});
+    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&,
+      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
+      const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {});
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     // Context for font-relative lengths. A missing reference is not zero.
     // Font-size uses parent/root; other lengths use the final element/root.
@@ -200,7 +203,7 @@ namespace ladybyte::ui {
     struct BasicCssStyle;
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const BasicCssStyle& origin, const FontLengthReferences& = {});
+      const BasicCssStyle& origin, const FontLengthReferences& = {}, std::optional<Color> initialForeground = {});
 
     float resolvePercentageSpacing(float absolute, std::optional<double> fraction,
       std::optional<float> reference,const RetainedLength& math={});

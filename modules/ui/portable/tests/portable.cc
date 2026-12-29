@@ -3100,7 +3100,45 @@ namespace {
     CHECK(box.background==std::optional(Color{0,0,0,0}));
     CHECK(box.limits.max.width==unbounded && box.radius==13);
     style.attributeFlag(3,"visible",true);style.attributeFlag(3,"modal",true);
-    CHECK(style.resolve(3).backdropColor==std::optional(Color{0,0,0,0}));
+    CHECK(style.resolve(3).backdropColor==std::optional(Color{255,0,0}));
+  }
+
+  void cssPseudoCurrentColor() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        Panel#box {color:teal;background-color:currentcolor;--ink:tomato}
+        Panel#box::before {content:"Before";background-color:inherit;color:var(--ink)}
+        Panel#box::after {content:"After";background-color:CURRENT\63 olor;color:currentcolor}
+        Panel#box.active::before {color:initial}
+        TextInput::placeholder,Li::marker {color:CURRENT\63 olor}
+        TextInput.active::placeholder,Li.active::marker {color:initial}
+        Dialog {color:orchid;--scrim:#12345680;background-color:currentcolor}
+        Dialog:modal::backdrop {background-color:currentcolor;color:var(--scrim)}
+        Dialog.inherited::backdrop {background-color:inherit;color:tomato}
+        Dialog.host::backdrop {color:currentcolor}
+        Dialog.clear::backdrop {background-color:var(--missing)}
+        Dialog.reset::backdrop {background-color:revert}
+      )css";
+    },{},{ "app://pseudo-currentcolor.css" });
+    style.setForegroundLookup([](int,const ios_detail::BasicCssStyle&)->std::optional<Color>{return Color{20,30,40};});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"box");style.place(2,1);
+    style.add(3,Type::TextInput);style.place(3,2);style.add(4,Type::Li);style.place(4,2);
+    style.add(5,Type::Dialog);style.place(5,1);
+    CHECK(style.resolve(2).generatedText[0].background==std::optional(Color{255,99,71}));
+    CHECK(style.resolve(2).generatedText[1].background==std::optional(Color{0,128,128}));
+    CHECK(style.resolve(3).placeholderFromText);CHECK(!style.resolve(4).markerColor);
+    style.classes(2,"active");style.classes(3,"active");style.classes(4,"active");
+    CHECK(style.resolve(2).generatedText[0].background==std::optional(Color{20,30,40}));
+    CHECK(style.resolve(3).placeholder==std::optional(Color{20,30,40}));
+    CHECK(style.resolve(4).markerColor==std::optional(Color{20,30,40}));
+    style.attributeFlag(5,"visible",true);style.attributeFlag(5,"modal",true);
+    CHECK(style.resolve(5).backdropColor==std::optional(Color{0x12,0x34,0x56,0x80}));
+    style.classes(5,"inherited");CHECK(style.resolve(5).backdropColor==std::optional(Color{255,99,71}));
+    style.inlineStyle(5,"background-color:gold");CHECK(style.resolve(5).backdropColor==std::optional(Color{255,215,0}));
+    style.classes(5,"host");CHECK(style.resolve(5).backdropColor==std::optional(Color{218,112,214}));
+    style.classes(5,"clear");CHECK(style.resolve(5).backdropColor==std::optional(Color{0,0,0,0}));
+    style.classes(5,"reset");CHECK(!style.resolve(5).backdropColor);
   }
 
   void cssPseudoRevert() {
@@ -4491,6 +4529,7 @@ int main() try {
   cssAuthorRevert();
   cssPseudoRevert();
   cssPseudoOriginInheritance();
+  cssPseudoCurrentColor();
   cssAllReset();
   cssNativeLayers();
   cssLayeredImports();

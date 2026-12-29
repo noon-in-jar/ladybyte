@@ -164,12 +164,12 @@ when tests establish its actual grammar and projection.
 | 03F | Color functions, modern color spaces and remaining typed values | In progress |
 | 03F1 | All 148 named sRGB colors, transparent, escaped/case-insensitive keywords and hex tokens | Implemented; shared native and Apple portable contract, actual device/browser runtime pending |
 | 03F2 | Contextual currentcolor and system/theme colors | In progress |
-| 03F2A | Contextual currentcolor | In progress |
+| 03F2A | Contextual currentcolor | Implemented; native and portable contracts; actual Apple/browser runtime pending |
 | 03F2A1 | Ordinary foreground and background currentcolor, including inherited symbolic background and theme fallback | Implemented; SDL and Apple portable contract tests; actual Apple/browser runtime pending |
-| 03F2A2 | Rich inline text, generated content, markers, placeholder and backdrop contextual color | In progress |
+| 03F2A2 | Rich inline text, generated content, markers, placeholder and backdrop contextual color | Implemented; actual Apple/browser runtime pending |
 | 03F2A2A | Rich inline currentcolor, host color, explicit symbolic background inheritance and nested paint | Implemented; SDL glyph paint and Apple portable contract tested; actual Apple/browser runtime pending |
-| 03F2A2B | Generated content, marker, placeholder and backdrop contextual color | Next; preserve pseudo-element inheritance rules |
-| 03F2B | System colors mapped to actual host and selected theme palette | Pending |
+| 03F2A2B | Generated content, marker, placeholder and backdrop contextual color; modern backdrop inheritance | Implemented; SDL paint and Apple portable contract tested; actual Apple/browser runtime pending |
+| 03F2B | System colors mapped to actual host and selected theme palette | Next |
 | 03F3 | RGB/RGBA and HSL/HSLA functions, legacy/modern syntax, percentages and alpha | Pending |
 | 03F4 | HWB, Lab/LCH, Oklab/OkLCh and explicit color spaces/gamut mapping | Pending |
 | 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | Pending |

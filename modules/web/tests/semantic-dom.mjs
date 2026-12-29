@@ -848,6 +848,11 @@ try {
   expect(getComputedStyle(percentChild).backgroundColor==="rgb(255, 99, 71)","currentcolor follows final foreground");
   adapter.apply(501,"css","color:currentColor;background-color:currentColor",0);
   expect(getComputedStyle(percentChild).color==="rgb(0, 128, 128)"&&getComputedStyle(percentChild).backgroundColor==="rgb(0, 128, 128)","inherited currentcolor");
+  adapter.apply(500,"boundary","",1);
+  adapter.apply(501,"id","pseudo-current",0);
+  adapter.apply(500,"scopeInline",'Panel#pseudo-current::before {content:"Generated";background-color:inherit;color:tomato} Panel#pseudo-current::after {content:"After";background-color:currentColor;color:currentColor}',0);
+  adapter.apply(500,"finishScope","",0);
+  expect(getComputedStyle(percentChild,"::before").backgroundColor==="rgb(255, 99, 71)"&&getComputedStyle(percentChild,"::after").backgroundColor==="rgb(0, 128, 128)","generated contextual background inheritance");
   adapter.apply(90,"richBegin","",0);
   adapter.apply(90,"richOpen","span",0);
   adapter.apply(90,"richAttr","id\\nrich-current-parent",0);
