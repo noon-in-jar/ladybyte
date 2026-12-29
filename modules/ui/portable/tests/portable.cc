@@ -2009,6 +2009,34 @@ namespace {
     CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
   }
 
+  void cssAuthorRevert() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using ladybyte::core::RichText;using ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel {color:green;direction:ltr} "
+        "Button {padding:8px;color:red;direction:rtl;width:90px} "
+        "#target {padding-inline-start:var(--missing,revert);color:REVERT !important;direction:revert;width:revert} "
+        "Strong {font-weight:normal}";
+    },{},{ "app://revert.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.add(3,Type::P);
+    style.place(2,1);style.place(3,1);style.identity(2,"target");
+    auto result=style.resolve(2);
+    CHECK(result.foreground==std::optional(Color{0,128,0}));
+    CHECK(result.direction==Direction::LeftToRight);
+    CHECK(!result.paddingSet[0] && result.paddingSet[2]);
+    CHECK(!result.widthSet && !result.width);
+    style.inlineStyle(2,"padding:initial;color:blue");
+    CHECK(style.resolve(2).resolvedPadding().left==0);
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,128,0}));
+    style.inlineStyle(2,"padding:revert;color:inherit");
+    CHECK(!style.resolve(2).padding);
+    auto rich=RichText::mark(InlineTag::Strong,RichText::text("Word"),{{"style","font-weight:revert"}});
+    style.richText(3,&rich);
+    auto runs=rich.runs(true,style.richResolver(3,{14.f,false,false},rich));
+    CHECK(!runs.empty());
+    CHECK(runs.front().style.boldOverride==std::optional(true));
+  }
+
   void cssGeneratedStackBoxes() {
     ios_detail::StyleTree style([](const std::string&) {
       return "Panel:empty {border-radius:19px;} Panel::before {content:'';padding:6px;background-color:#123456;} "
@@ -3291,6 +3319,7 @@ int main() try {
   cssListMarkerColor();
   cssModalBackdrop();
   cssImportantPriority();
+  cssAuthorRevert();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

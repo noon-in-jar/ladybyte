@@ -162,11 +162,13 @@ namespace ladybyte::ui {
       std::optional<std::string> computedValue);
     bool cssWideValue(std::string_view);
     void applyLogicalDeclaration(BasicCssStyle&, const BasicCssStyle& inherited,
-      const BasicCssStyle& parent, const css::Node&, std::optional<std::string>, Direction);
+      const BasicCssStyle& parent, const css::Node&, std::optional<std::string>, Direction,
+      const BasicCssStyle* authorBase = nullptr);
     // Restore just the longhands affected by an invalid computed declaration.
     void resetBasicDeclaration(BasicCssStyle&, const BasicCssStyle& initial, std::string_view);
     void applyComputedBasicDeclaration(BasicCssStyle&, const BasicCssStyle& inheritedText,
-      const BasicCssStyle& parent, const css::Node&, std::optional<std::string> value);
+      const BasicCssStyle& parent, const css::Node&, std::optional<std::string> value,
+      const BasicCssStyle* authorBase = nullptr);
 
     // CSS specificity is a tuple, never a decimal-weight score. Ten
     // classes do not equal an ID, and a selector list uses only its best

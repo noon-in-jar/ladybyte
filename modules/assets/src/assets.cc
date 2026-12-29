@@ -129,9 +129,9 @@ namespace ladybyte::assets {
               throw ResourceError("Stylesheet import expansion limit exceeded");
             }
             sheet->imports.push_back(child);
-            sheet->styles.rules.append_range(child->styles.rules);
-            sheet->fonts.append_range(child->fonts);
-            sheet->images.append_range(child->images);
+            sheet->styles.rules.insert(sheet->styles.rules.end(),child->styles.rules.begin(),child->styles.rules.end());
+            sheet->fonts.insert(sheet->fonts.end(),child->fonts.begin(),child->fonts.end());
+            sheet->images.insert(sheet->images.end(),child->images.begin(),child->images.end());
           } else if (node.kind == css::NodeKind::AtRule && node.name == "font-face") {
             Stylesheet::Face face;
             for (auto& d : node.children) {
@@ -169,8 +169,13 @@ namespace ladybyte::assets {
             for (auto& d : node.children) {
               at = &d;
               d.sourceUri = ctx.uri;
-              if (d.name == "background-image" && d.value != "none" && !css::hasVar(d.value)) {
-                sheet->images.push_back(reference(d, d.value));
+              if (d.name == "background-image" && !css::hasVar(d.value)) {
+                auto word=d.value;
+                for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+                // CSS-wide resets do not identify a packaged resource.
+                if (word!="none" && word!="inherit" && word!="initial" &&
+                    word!="unset" && word!="revert")
+                  sheet->images.push_back(reference(d, d.value));
               } else if (d.name == "font-family" && !css::hasVar(d.value)) {
                 d.value = unquote(d.value.substr(0, d.value.find(',')));
               }

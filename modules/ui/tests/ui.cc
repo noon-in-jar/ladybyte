@@ -2965,3 +2965,44 @@ TEST_CASE("Important rich inline declarations and pseudo-element variables keep 
   paragraph.setRichText(rich("color:red !important;color:blue"));
   CHECK(ink({255,0,0,255}));CHECK_FALSE(ink({0x11,0x66,0x55,255}));
 }
+
+TEST_CASE("Author revert restores theme edges and inherited values without reviving losing declarations") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& button=root.createElement<Button>("Apply");
+  auto baseline=button.style().padding;
+  button.setId("target");
+  c.setStyleSheet("Panel {color:green; direction:ltr} "
+    "Button {padding:8px; color:red; direction:rtl; width:90px; overflow:hidden} "
+    "#target {padding-inline-start:var(--missing,revert); color:REVERT !important; direction:revert; width:revert }");
+  CHECK(button.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(button.style().direction==Direction::LeftToRight);
+  CHECK(button.style().padding.left==baseline.left);
+  CHECK(button.style().padding.right==8);
+  CHECK(button.style().padding.top==8);
+  button.setCss("padding:initial; color:blue");
+  CHECK(button.style().padding.left==0);
+  CHECK(button.style().foreground==(graphics::Color{0,128,0}));
+  button.setCss("padding:revert; color:inherit");
+  CHECK(button.style().padding.left==baseline.left);
+  CHECK(button.style().padding.right==baseline.right);
+  button.setCss("padding:5px; padding-right:unset");
+  CHECK(button.style().padding.left==5);
+  CHECK(button.style().padding.right==0);
+}
+
+TEST_CASE("SDL extended CSS reset values preserve independent overflow axes and default transition") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& child=root.createElement<Panel>();
+  child.setId("target");
+  const auto baseline=child.style();
+  c.setStyleSheet("Panel {overflow:scroll; scrollbar-width:thin;transition-duration:2s} "
+    "#target {overflow-x:revert;scrollbar-width:revert;transition-duration:REVERT;background-image:revert}");
+  CHECK(child.style().scrollX.value_or(child.style().scrollable)==baseline.scrollX.value_or(baseline.scrollable));
+  CHECK(child.style().scrollY==std::optional(true));
+  CHECK(child.style().scrollbarWidth==baseline.scrollbarWidth);
+  CHECK(child.style().transition.duration==baseline.transition.duration);
+  CHECK_FALSE(child.style().backgroundImage);
+  child.setCss("overflow-x:INHERIT; scrollbar-width:inherit");
+  CHECK(child.style().scrollX==std::optional(true));
+  CHECK(child.style().scrollbarWidth==ScrollbarWidth::Thin);
+}

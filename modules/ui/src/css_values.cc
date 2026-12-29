@@ -296,7 +296,7 @@ namespace ladybyte::ui {
     bool cssWideValue(std::string_view v) {
       std::string word(v);
       for (auto& c:word) if (c>='A' && c<='Z') c+='a'-'A';
-      return word=="inherit" || word=="initial" || word=="unset";
+      return word=="inherit" || word=="initial" || word=="unset" || word=="revert";
     }
     bool logicalDeclaration(std::string_view key) {
       constexpr std::string_view sizes[] = {"inline-size","block-size","min-inline-size","max-inline-size",
@@ -590,7 +590,8 @@ namespace ladybyte::ui {
     }
 
     void applyComputedBasicDeclaration(BasicCssStyle& style, const BasicCssStyle& inheritedText,
-        const BasicCssStyle& parent, const css::Node& declaration, std::optional<std::string> value) {
+        const BasicCssStyle& parent, const css::Node& declaration, std::optional<std::string> value,
+        const BasicCssStyle* authorBase) {
       BasicCssStyle initial;
       initial.background = Color{0,0,0,0};
       initial.padding = Insets{};
@@ -627,6 +628,31 @@ namespace ladybyte::ui {
         if (word == "initial") { resetBasicDeclaration(style, initial, declaration.name); return; }
         if (word == "inherit") { resetBasicDeclaration(style, parent, declaration.name); return; }
         if (word == "unset") { resetBasicDeclaration(style, unset, declaration.name); return; }
+        if (word == "revert") {
+          // Roll back the author origin to the
+          // inherited/theme baseline, not to an earlier author declaration.
+          const BasicCssStyle empty;
+          const auto& base = authorBase ? *authorBase : empty;
+          const auto& key = declaration.name;
+          resetBasicDeclaration(style,base,key);
+          // A missing author override is different from an explicit zero.
+          if (key == "width") style.widthSet=base.widthSet;
+          else if (key == "height") style.heightSet=base.heightSet;
+          else if (key == "align-self") style.alignSelfSet=base.alignSelfSet;
+          else if (key.starts_with("padding-") || key.starts_with("margin-")) {
+            bool pad=key.starts_with("padding-");
+            auto side=std::string_view(key).substr(pad?8:7);
+            auto it=std::ranges::find(edgeNames,side);
+            if(it!=std::end(edgeNames)) {
+              auto i=static_cast<size_t>(it-std::begin(edgeNames));
+              auto& mask=pad?style.paddingSet:style.marginSet;
+              auto& edges=pad?style.padding:style.margin;
+              mask[i]=(pad?base.paddingSet:base.marginSet)[i];
+              if(std::ranges::none_of(mask,[](bool set){return set;}))edges.reset();
+            }
+          }
+          return;
+        }
         if (!value->empty()) try {
           auto next = style;
           auto computed = declaration;
@@ -657,7 +683,7 @@ namespace ladybyte::ui {
 
     void applyLogicalDeclaration(BasicCssStyle& style, const BasicCssStyle& inherited,
         const BasicCssStyle& parent, const css::Node& node, std::optional<std::string> value,
-        Direction direction) {
+        Direction direction, const BasicCssStyle* authorBase) {
       // Validate the entire shorthand after var() substitution, so a malformed
       // second edge does not leave the first edge partially applied.
       std::vector<css::Node> mapped;
@@ -673,7 +699,7 @@ namespace ladybyte::ui {
         mapped=physicalDeclarations(node,direction,{});
       }
       for (auto& d : mapped)
-        applyComputedBasicDeclaration(style,inherited,parent,d,value?std::optional(d.value):std::nullopt);
+        applyComputedBasicDeclaration(style,inherited,parent,d,value?std::optional(d.value):std::nullopt,authorBase);
     }
 
     namespace {

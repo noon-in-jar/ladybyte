@@ -135,6 +135,8 @@ namespace ladybyte::ui {
         if (css::hasVar(d.value)) {
           if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid var() syntax");
           if (!supportsDeclaration(d.name)) throw std::invalid_argument("Unsupported CSS declaration: " + d.name);
+        } else if (detail::cssWideValue(d.value) && supportsDeclaration(d.name)) {
+          // CSS-wide values are resolved in cascade order.
         } else if (d.name == "background-image") {
           if (d.value == "none") continue;
           if (lookup) { (void)lookup(d.value); continue; }
@@ -142,8 +144,6 @@ namespace ladybyte::ui {
           if (!url) throw std::invalid_argument(url.error().message);
           if (requireBase && !url->contains("://") && !d.sourceUri.contains("://"))
             throw std::invalid_argument("Relative background-image requires a base URI");
-        } else if (detail::cssWideValue(d.value) && detail::supportsBasicDeclaration(d.name)) {
-          // Computed values are resolved against the parent.
         } else applyDeclaration(staticStyle,d);
       }
     }
@@ -203,10 +203,11 @@ namespace ladybyte::ui {
       if (isList(type)) result.style.listStyleType = type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (direction) result.style.direction = direction;
       // Logical mapping must use the final direction, even when declared later.
+      const auto authorBase = result.style;
       auto computedDirection = result.style;
       for (const auto& d : ordered) if (d.node && d.node->name=="direction")
         detail::applyComputedBasicDeclaration(computedDirection,inherited,parent.style,*d.node,
-          css::hasVar(d.node->value)?css::substituteVars(d.node->value,result.variables):std::optional(d.node->value));
+          css::hasVar(d.node->value)?css::substituteVars(d.node->value,result.variables):std::optional(d.node->value),&authorBase);
       auto resolvedDirection = computedDirection.direction.value_or(fallback);
       for (const auto& d : ordered) {
         if (d.staticStyle) { mergeStyle(result.style,*d.staticStyle); continue; }
@@ -215,21 +216,27 @@ namespace ladybyte::ui {
         const bool deferred = css::hasVar(node.value);
         auto value = deferred ? css::substituteVars(node.value,result.variables) : std::optional<std::string>(node.value);
         if (node.name == "background-image") {
-          if (deferred && value == "inherit") result.image = parent.image;
+          if (value && detail::cssWideValue(*value)) {
+            auto word=*value; for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+            if(word=="inherit")result.image=parent.image;else result.image.reset();
+          }
           else if (!value || value->empty() || *value == "none" || *value == "initial" || *value == "unset") result.image.reset();
           else if (d.lookup && *d.lookup) result.image = ImageValue{d,std::move(*value),deferred};
           else if (auto url = css::parseUrl(node,*value); url && (url->contains("://") || node.sourceUri.contains("://")))
             result.image = ImageValue{d,std::move(*value),deferred};
           else result.image.reset();
         } else if (detail::logicalDeclaration(node.name))
-          detail::applyLogicalDeclaration(result.style,inherited,parent.style,node,std::move(value),resolvedDirection);
+          detail::applyLogicalDeclaration(result.style,inherited,parent.style,node,std::move(value),resolvedDirection,&authorBase);
         else if (node.name == "direction" || (detail::cssWideValue(node.value) && detail::supportsBasicDeclaration(node.name)))
-          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value));
-        else if (!deferred) applyDeclaration(result.style,node);
+          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value),&authorBase);
+        else if (!deferred && !detail::cssWideValue(node.value)) applyDeclaration(result.style,node);
         else if (detail::supportsBasicDeclaration(node.name))
-          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value));
-        else if (value == "inherit") resetDeclaration(result.style,parent.style,node.name);
-        else if (value == "initial" || value == "unset" || !value || value->empty())
+          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value),&authorBase);
+        else if (value && detail::cssWideValue(*value)) {
+          auto word=*value; for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+          resetDeclaration(result.style,word=="inherit"?parent.style:
+            word=="revert"?authorBase:detail::CssStyle{},node.name);
+        } else if (!value || value->empty())
           resetDeclaration(result.style,inherited,node.name);
         else {
           auto next = result.style;
@@ -380,7 +387,7 @@ namespace ladybyte::ui {
           continue;
         }
         d.sourceUri = baseUri;
-        if (d.value != "none" && !css::hasVar(d.value)) {
+        if (d.value != "none" && !css::hasVar(d.value) && !detail::cssWideValue(d.value)) {
           if (!images_) throw std::invalid_argument("Bind a resource loader for background-image");
           auto url = css::parseUrl(d, d.value);
           if (!url) {

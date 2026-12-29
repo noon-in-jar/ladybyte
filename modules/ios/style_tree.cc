@@ -626,12 +626,13 @@ namespace ladybyte::ui::ios_detail {
       result.inheritText(inherited);
       if (isList(node->type)) result.listStyleType = node->type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (node->direction) result.direction = node->direction;
+      const auto authorBase = result;
       auto computedDirection = result;
       for (const auto& declaration : ordered) {
         if(!declaration.node)continue;
         const auto& d=*declaration.node;
         if (d.name=="direction") detail::applyComputedBasicDeclaration(computedDirection,inherited,parent,d,
-          css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value));
+          css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),&authorBase);
       }
       auto resolvedDirection=computedDirection.direction.value_or(direction_);
       for (const auto& declaration : ordered) {
@@ -639,10 +640,10 @@ namespace ladybyte::ui::ios_detail {
         const auto& d=*declaration.node;
         if (css::customPropertyName(d.name)) continue;
         if (detail::logicalDeclaration(d.name)) detail::applyLogicalDeclaration(result,inherited,parent,d,
-            css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),resolvedDirection);
+            css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),resolvedDirection,&authorBase);
         else if (css::hasVar(d.value) || d.name == "direction" || detail::cssWideValue(d.value))
           detail::applyComputedBasicDeclaration(result,inherited,parent,d,
-            css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value));
+            css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value),&authorBase);
         else detail::applyBasicDeclaration(result,d);
       }
 

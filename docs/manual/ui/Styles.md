@@ -943,6 +943,27 @@ substitution follow the shared cascade. Full system-preference event
 integration, forced-color policy and `light-dark()` remain separate
 CSS parity work. See the [MDN color-scheme reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme).
 
+### Author-origin rollback
+
+For supported ordinary native declarations, `revert` discards the author
+override on the element and restores the lower-precedence theme or native
+default, including inherited text and direction. An individual padding or
+margin edge rolls back independently, so the theme's edge is used instead of
+a forced zero. For shared rich inline content, semantic defaults such as
+the bold weight of Strong are restored.
+
+    Button { padding: 8px; color: red; }
+    Button.native { padding-inline-start: revert; color: revert; }
+
+A higher-priority author reset does not revive a lower-priority author
+declaration. Variable substitution can produce `revert`, and the same
+case-insensitive keyword applies to the SDL-specific supported scrollbar,
+overflow, background image and transition declarations. Web uses actual
+browser CSS rollback. Native named layers and the distinct
+`revert-layer` behavior (including inline important rules) remain Stage
+02C; independent pseudo-element resets and a final audit of native
+`initial` values are still pending. See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
+
 ## Custom properties and variables
 
 Use `--name` to define a reusable CSS value and `var(--name)` to consume

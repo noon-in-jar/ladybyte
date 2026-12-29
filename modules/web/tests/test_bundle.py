@@ -101,6 +101,13 @@ include = ["hidden/**"]
             self.assertIn('button:where([data-lb="button" i])',css.lower())
             self.assertIn('::before',css)
 
+    def test_author_origin_revert(self):
+        result=self.build('Panel {color:green} Button {padding:8px;color:red} Button.native {padding-inline-start:revert;color:revert !important}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            self.assertIn("padding-inline-start:revert",normalized)
+            self.assertIn("color:revert!important",normalized)
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

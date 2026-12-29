@@ -210,12 +210,13 @@ namespace ladybyte::ui::detail {
         next.foreground = graphicsColor(*semantic.foreground);
       if (semantic.background != inherited.background && semantic.background)
         next.background = graphicsColor(*semantic.background);
+      const auto authorBase = next;
       for (auto* declaration : matches) {
         if (!supportsRichDeclaration(declaration->name)) continue;
         auto value = css::hasVar(declaration->value)
           ? css::substituteVars(declaration->value, variables) : std::optional(declaration->value);
         // Keep CSS-wide values and invalid computed-value semantics shared.
-        applyComputedBasicDeclaration(next, parent, parent, *declaration, std::move(value));
+        applyComputedBasicDeclaration(next, parent, parent, *declaration, std::move(value), &authorBase);
       }
       auto result = semantic;
       result.boldOverride = next.bold;

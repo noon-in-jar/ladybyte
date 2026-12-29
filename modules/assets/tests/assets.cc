@@ -290,3 +290,20 @@ TEST_CASE("Inline CSS requires a relative base and respects manual policies") {
   CHECK_FALSE(label.style().backgroundImage);
   CHECK_FALSE(manager.mounted("blocked"));
 }
+
+TEST_CASE("Packaged background image resets are not resource URLs") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto source=std::string("Panel {background-image: REVERT} Label {background-image:inherit}");
+  manager.vfs.write("app://reset.css",std::as_bytes(std::span(source)));
+  auto sheet=manager.load<assets::Stylesheet>("app://reset.css");
+  REQUIRE(sheet);
+  CHECK(sheet->images.empty());
+  ui::Context context;
+  assets::bindStyles(context,manager);
+  context.attachStyleSheet(sheet->uri);
+  auto& root=context.createElement<ui::Panel>();
+  auto& child=root.createElement<ui::Label>();
+  CHECK_FALSE(child.style().backgroundImage);
+}
