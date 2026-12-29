@@ -200,7 +200,10 @@ static UIColor* LBStartupColor(NSString* value, UIColor* fallback) {
     controller->_viewportQueued = false;
     if (!controller->_context) return;
     try {
-      if ([controller syncViewport]) controller->_context->update();
+      if ([controller syncViewport]) {
+        if(controller->_ownsHost)ladybyte::ui::ios_detail::pointerLayoutChanged();
+        controller->_context->update();
+      }
     } catch (const std::exception& e) {
       ladybyte::ui::ios_detail::showError(e.what());
     }

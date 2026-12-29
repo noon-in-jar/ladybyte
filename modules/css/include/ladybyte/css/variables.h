@@ -11,6 +11,9 @@ namespace ladybyte::css {
   /// A null value is guaranteed-invalid; an engaged empty string is valid.
   using CustomProperties = std::map<std::string, std::optional<std::string>, std::less<>>;
 
+  /// Host-provided CSS environment variables, never process environment variables.
+  using EnvironmentValues = std::map<std::string,std::string,std::less<>>;
+
   /// Decode one valid CSS identifier, preserving case and Unicode escapes.
   LB_CSS_API std::optional<std::string> identifierName(std::string_view);
   /// Decode one valid CSS string token, including Unicode escapes and continuations.
@@ -25,6 +28,12 @@ namespace ladybyte::css {
   /// computed-value time; an explicit (possibly empty) fallback is supported.
   LB_CSS_API std::optional<std::string> substituteVars(std::string_view, const CustomProperties&);
 
+  /// Actual var() or env() function tokens, excluding strings and comments.
+  LB_CSS_API bool hasSubstitution(std::string_view);
+  LB_CSS_API bool validSubstitutionSyntax(std::string_view);
+  LB_CSS_API std::optional<std::string> substituteFunctions(std::string_view,
+    const CustomProperties&, const EnvironmentValues& = {});
+
   /// Feed matching declarations in ascending specificity/source order, then
   /// inline declarations. Important custom declarations win over non-important
   /// ones on this element. Inherited values have already been computed.
@@ -32,6 +41,7 @@ namespace ladybyte::css {
     public:
       bool add(const Node&);
       CustomProperties compute(const CustomProperties& inherited = {}) const;
+      CustomProperties compute(const CustomProperties& inherited, const EnvironmentValues&) const;
     private:
       struct Entry { std::string value; bool important{}; };
       std::map<std::string, Entry, std::less<>> entries_;

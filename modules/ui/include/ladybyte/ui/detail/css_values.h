@@ -158,9 +158,10 @@ namespace ladybyte::ui {
     struct RankedCssNode;
     void validateColorPseudoDeclarations(const css::Node&);
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
-      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited);
+      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
+      const ViewportUnitReferences& = {});
     void validateBackdropDeclarations(const css::Node&);
-    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&);
+    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&,const ViewportUnitReferences& = {});
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     // Context for font-relative lengths. A missing reference is not zero.
     // Font-size uses parent/root; other lengths use the final element/root.

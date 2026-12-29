@@ -128,13 +128,13 @@ namespace ladybyte::ui {
         const Context::ImageLookup& lookup = {}) {
       for (const auto& d : rule.children) {
         if (d.kind == css::NodeKind::Declaration && css::customPropertyName(d.name)) {
-          if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid custom property var()");
+          if (!css::validSubstitutionSyntax(d.value)) throw std::invalid_argument("Invalid custom property var()/env()");
           continue;
         }
         if (d.kind != css::NodeKind::Declaration)
           throw std::invalid_argument("Expected simple CSS declarations");
-        if (css::hasVar(d.value)) {
-          if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid var() syntax");
+        if (css::hasSubstitution(d.value)) {
+          if (!css::validSubstitutionSyntax(d.value)) throw std::invalid_argument("Invalid var()/env() syntax");
           if (!supportsDeclaration(d.name)) throw std::invalid_argument("Unsupported CSS declaration: " + d.name);
         } else if ((detail::cssWideValue(d.value)||detail::layerRollbackKeyword(d.value)) && supportsDeclaration(d.name)) {
           // CSS-wide values are resolved in cascade order.
@@ -154,7 +154,7 @@ namespace ladybyte::ui {
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value) || detail::hasContextualLength(d.value);
+        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasSubstitution(d.value) || detail::hasContextualLength(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -197,15 +197,16 @@ namespace ladybyte::ui {
         detail::orderAuthorDeclarations(reordered);
       }
       const auto& ordered=reordered.empty()?declarations:reordered;
-      result.variables=detail::computeLayerVariables(ordered,parent.variables);
-      const bool rollback=detail::hasComputedLayerRollback(ordered,result.variables);
+      const auto environment=detail::cssEnvironment(viewport);
+      result.variables=detail::computeLayerVariables(ordered,parent.variables,environment);
+      const bool rollback=detail::hasComputedLayerRollback(ordered,result.variables,environment);
       detail::CssStyle inherited;
       inherited.inheritText(parent.style);
       result.style = inherited;
       if (isList(type)) result.style.listStyleType = type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (direction) result.style.direction = direction;
       auto valueOf=[&](const css::Node& node) {
-        return css::hasVar(node.value)?css::substituteVars(node.value,result.variables):std::optional(node.value);
+        return css::hasSubstitution(node.value)?css::substituteFunctions(node.value,result.variables,environment):std::optional(node.value);
       };
       // Resolve direction with the same property-specific layer rollback,
       // before expanding physical axes in the ordinary declaration pass.
@@ -239,7 +240,7 @@ namespace ladybyte::ui {
           if(d.staticStyle){mergeStyle(state.style,*d.staticStyle);return;}
           const auto& node=*d.node;
           if(css::customPropertyName(node.name)||node.name=="font-size")return;
-          const bool deferred=css::hasVar(node.value);
+          const bool deferred=css::hasSubstitution(node.value);
           auto value=valueOf(node);
           const bool layerReset=value&&detail::layerRollbackKeyword(*value);
           if(layerReset)value="revert";
@@ -428,7 +429,7 @@ namespace ladybyte::ui {
         return;
       }
       node.sourceUri=baseUri;
-      if(node.name!="background-image" || node.value=="none" || css::hasVar(node.value) ||
+      if(node.name!="background-image" || node.value=="none" || css::hasSubstitution(node.value) ||
          (detail::cssWideValue(node.value)||detail::layerRollbackKeyword(node.value)))return;
       if(!images_)throw std::invalid_argument("Bind a resource loader for background-image");
       auto url=css::parseUrl(node,node.value);
@@ -877,13 +878,13 @@ namespace ladybyte::ui {
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences());
         if(color.specified)style.placeholder=color.color.value_or(style.foreground);
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences());
         if(color.specified)style.markerColor=color.color;
       } else if(i==4) {
-        style.backdropColor=detail::resolveBackdropColor(declarations);
+        style.backdropColor=detail::resolveBackdropColor(declarations,viewportMetrics().cssViewportReferences());
       } else {
         // Use computed CSS values and actual native theme fallbacks. Do not
         // read laid-out bounds: an automatic width must remain automatic.

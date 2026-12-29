@@ -1018,7 +1018,7 @@ interpolation and specialized flex/grid/table sizing remain
 follow-ups. Actual Apple device layout and browser regression runtime
 remain unverified. See [CSS Box Model](https://www.w3.org/TR/css-box-3/)
 and [CSS Box Alignment](https://www.w3.org/TR/css-align-3/#gaps).
-Environment values, font metric units and math functions are separate stages.
+Font metric units and math functions are separate stages.
 The custom SDL-only `scrollbar-size` extension remains unchanged.
 See [CSS Box Sizing Level 3](https://www.w3.org/TR/css-sizing-3/)
 and [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
@@ -1071,6 +1071,39 @@ No historical window extrema or safe-area deductions are invented.
 Current UIKit/AppKit hosts publish fixed window bounds, and their actual
 device runtime remains unverified; browser CSS handles dynamic chrome.
 See [MDN length units](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length).
+
+### Environment values and safe-area insets
+
+Use `env()` in supported declarations or custom properties:
+
+```css
+.card {
+  --safe-left: env(safe-area-inset-left, 0px);
+  padding-left: var(--safe-left);
+  padding-top: env(safe-area-inset-top, 0px);
+  gap: env(unknown-name, 8px);
+}
+```
+
+All four `safe-area-inset-*` names use actual host logical edge
+distances; physical left/right do not swap in RTL. A known zero
+does not select the fallback. Native host inset changes invalidate
+styles even when the viewport dimensions remain constant. Standalone
+elements without a host snapshot and unsupported environment names
+use the authored fallback; without one, the winning declaration is
+invalid at computed-value time. Nested `var()` and `env()` fallbacks
+work in the shared ordinary, generated and rich-text cascades.
+The browser evaluates its own environment values.
+
+Ladybyte's default host already lays interactive content out inside
+the safe region. Explicit CSS inset padding is **additional** padding;
+it does not disable that policy or need to be added to every root.
+Environment values never read the operating system's environment.
+Maximum safe-area insets, titlebar overlays, keyboard/viewport
+segments, text zoom, author-defined environments and SVG link
+parameters are not supplied by the native hosts in this slice.
+See [MDN env()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/env)
+and the [CSS Environment Variables draft](https://drafts.csswg.org/css-env-1/).
 
 Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the

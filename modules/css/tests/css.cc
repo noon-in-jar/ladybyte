@@ -222,6 +222,43 @@ TEST_CASE("Custom property dependency cycles include unused fallback references"
   CHECK_FALSE(substituteVars("var(--valid,var(not-custom))",values));
 }
 
+TEST_CASE("CSS environments resolve with custom properties and never manufacture tokens") {
+  const EnvironmentValues environment{{"safe-area-inset-top","23.5px"},{"safe-area-inset-left","0px"}};
+  auto parsed=parse(R"css(* {
+    --edge: env(safe-area-inset-top, 2px);
+    --missing: env(safe-area-max-inset-top);
+    --nested: env(unknown, var(--edge));
+    --cycle: env(safe-area-inset-top,var(--cycle));
+    --fallback: var(--missing, env(safe-area-inset-left, 9px));
+  })css");
+  REQUIRE(parsed);
+  CustomPropertyCascade cascade;
+  for(const auto& declaration:parsed->rules.front().children)CHECK(cascade.add(declaration));
+  const auto properties=cascade.compute({},environment);
+  CHECK(properties.at("--edge")=="23.5px");
+  CHECK(properties.at("--nested")=="23.5px");
+  CHECK(properties.at("--fallback")=="0px");
+  CHECK_FALSE(properties.at("--missing"));
+  CHECK_FALSE(properties.at("--cycle"));
+  CHECK(cascade.compute().at("--edge")=="2px");
+  CHECK(hasSubstitution("ENV(safe-area-inset-top)"));
+  CHECK_FALSE(hasVar("env(safe-area-inset-top)"));
+  CHECK_FALSE(hasSubstitution("'env(foo)' /* env(foo) */"));
+  CHECK(substituteFunctions("'env(foo)' /* env(foo) */",properties,environment)=="'env(foo)'");
+  CHECK(substituteFunctions("env(safe-area-inset-left, 8px)",properties,environment)=="0px");
+  CHECK(substituteFunctions("env(SAFE-AREA-INSET-LEFT, 8px)",properties,environment)=="8px");
+  CHECK(substituteFunctions("env(PATH, var(--edge))",properties,environment)=="23.5px");
+  CHECK(substituteFunctions("env(viewport-segment-width 0 1, 8px)",properties,environment)=="8px");
+  CHECK(substituteFunctions("env(unknown,)",properties,environment)=="");
+  CHECK_FALSE(substituteFunctions("env(PATH)",properties,environment));
+  CHECK_FALSE(validSubstitutionSyntax("env(123, 2px)"));
+  CHECK_FALSE(validSubstitutionSyntax("env(viewport-segment-width -1 0, 2px)"));
+  CHECK_FALSE(validSubstitutionSyntax("env(unknown, var(invalid))"));
+  CHECK(substituteFunctions("env(unknown,1)px",properties,environment)!="1px");
+  CustomPropertyCascade child;
+  CHECK(child.compute(properties,{}).at("--edge")=="23.5px");
+}
+
 TEST_CASE("Cascade layer registry orders reopened nested named and anonymous layers across sheets") {
   LayerRegistry registry;
   auto first=parse(R"css(

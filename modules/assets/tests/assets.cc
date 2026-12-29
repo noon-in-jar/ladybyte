@@ -213,7 +213,7 @@ TEST_CASE("Repeated imports retain source order and shared parses, scopes releas
   CHECK(label.style().font.size != 33);
 }
 
-TEST_CASE("Lazy custom URLs use the consuming sheet and refresh without re-parsing") {
+TEST_CASE("Lazy custom and environment fallback URLs use the consuming sheet and refresh without re-parsing") {
   ResourceManager manager;
   assets::registerLoaders(manager);
   manager.vfs.mount("app://", std::make_shared<MemoryMount>());
@@ -221,7 +221,7 @@ TEST_CASE("Lazy custom URLs use the consuming sheet and refresh without re-parsi
     manager.vfs.write("app://" + key, std::as_bytes(std::span(value)));
   };
   write("main.css", "@import 'sub/child.css'; :root{--logo:url(../image.png); --ink: red;}");
-  write("sub/child.css", "label{background-image:var(--missing,var(--logo)); color:var(--ink);}");
+  write("sub/child.css", "label{background-image:env(unknown,var(--missing,var(--logo))); color:env(unknown,var(--ink));}");
   write("image.png", "bad png");
   auto sheet = manager.load<assets::Stylesheet>("app://main.css");
   ui::Context context;

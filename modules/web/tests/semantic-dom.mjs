@@ -729,6 +729,9 @@ try {
   const variants=getComputedStyle(percentChild);
   expect(close(parseFloat(variants.width),innerWidth*.25)&&close(parseFloat(variants.height),innerHeight*.1),"fixed desktop viewport variants");
   expect(close(parseFloat(variants.paddingTop),Math.min(innerWidth,innerHeight)*.01)&&close(parseFloat(variants.borderTopLeftRadius),Math.max(innerWidth,innerHeight)*.01),"small large dynamic desktop axes");
+  adapter.apply(501,"css","--env-fallback:9px;padding-left:env(safe-area-inset-left,99px);padding-top:env(lb-unknown,var(--env-fallback));direction:rtl",0);
+  const environment=getComputedStyle(percentChild);
+  expect(environment.paddingLeft==="0px"&&environment.paddingTop==="9px","browser resolves known zero and nested environment fallback in physical axes");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

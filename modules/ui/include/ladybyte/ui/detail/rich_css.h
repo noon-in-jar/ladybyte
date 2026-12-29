@@ -30,13 +30,13 @@ namespace ladybyte::ui::detail {
       if (d.kind != css::NodeKind::Declaration)
         throw std::invalid_argument("Expected inline declarations");
       if (css::customPropertyName(d.name)) {
-        if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline custom property");
+        if (!css::validSubstitutionSyntax(d.value)) throw std::invalid_argument("Invalid inline custom property");
         continue;
       }
       if (!supportsRichDeclaration(d.name))
         throw std::invalid_argument("Unsupported rich inline declaration: " + d.name);
-      if (css::hasVar(d.value)) {
-        if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline var()");
+      if (css::hasSubstitution(d.value)) {
+        if (!css::validSubstitutionSyntax(d.value)) throw std::invalid_argument("Invalid inline var()/env()");
       } else if (!cssWideValue(d.value) && !layerRollbackKeyword(d.value)) {
         BasicCssStyle probe;
         if (!applyBasicDeclaration(probe, d, validationFontLengths)) throw std::invalid_argument("Invalid rich inline declaration: " + d.name);
@@ -177,9 +177,10 @@ namespace ladybyte::ui::detail {
       for (const auto& d : local) matches.push_back({&d,{},true});
       orderAuthorDeclarations(matches);
       const auto& parentVariables = ancestor ? inheritedVariables.at(ancestor) : properties;
-      auto variables=computeLayerVariables(matches,parentVariables);
+      const auto environment=cssEnvironment(base.viewport);
+      auto variables=computeLayerVariables(matches,parentVariables,environment);
       inheritedVariables.insert_or_assign(&node, variables);
-      const bool rollback=hasComputedLayerRollback(matches,variables);
+      const bool rollback=hasComputedLayerRollback(matches,variables,environment);
 
       BasicCssStyle parent, next;
       auto color = inherited.foreground ? inherited.foreground : base.foreground;
@@ -216,7 +217,7 @@ namespace ladybyte::ui::detail {
       applyLayerCascade(next,authorBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* declaration=ranked.node;
         if(!declaration||!supportsRichDeclaration(declaration->name))return;
-        auto value=css::hasVar(declaration->value)?css::substituteVars(declaration->value,variables):std::optional(declaration->value);
+        auto value=css::hasSubstitution(declaration->value)?css::substituteFunctions(declaration->value,variables,environment):std::optional(declaration->value);
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,

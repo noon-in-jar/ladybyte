@@ -43,19 +43,36 @@ namespace ladybyte::css {
         return (a >= 'A' && a <= 'Z' ? a + 'a' - 'A' : a) == b;
       });
     }
-    bool function(const std::vector<Token>& ts, size_t i) {
+    bool namedFunction(const std::vector<Token>& ts, size_t i, std::string_view name) {
       return ts[i].kind == K::Identifier && i + 1 < ts.size() && ts[i+1].kind == K::OpenParen
-        && keyword(decode(ts[i].text), "var");
+        && keyword(decode(ts[i].text), name);
+    }
+    bool function(const std::vector<Token>& ts,size_t i) {
+      return namedFunction(ts,i,"var")||namedFunction(ts,i,"env");
     }
     struct Call { std::string name; size_t end; std::optional<size_t> fallback; };
     std::optional<Call> call(const std::vector<Token>& ts, size_t i, size_t last) {
       size_t arg = i + 2;
       while (arg < last && trivia(ts[arg].kind)) ++arg;
       if (arg == last || ts[arg].kind != K::Identifier) return {};
-      auto name = customPropertyName(ts[arg].text);
+      const bool env=namedFunction(ts,i,"env");
+      auto name = env?identifierName(ts[arg].text):customPropertyName(ts[arg].text);
       if (!name) return {};
       size_t next = arg + 1;
       while (next < last && trivia(ts[next].kind)) ++next;
+
+      // Indexed environment names are accepted syntactically; no native
+      // host currently supplies indexed values. Missing entries use fallback.
+      if(env) while(next<last && ts[next].kind==K::Number) {
+        auto word=ts[next].text;
+        if(word.starts_with("+")) word.remove_prefix(1);
+        unsigned index{};
+        auto [end,ec]=std::from_chars(word.data(),word.data()+word.size(),index);
+        if(ec!=std::errc{}||end!=word.data()+word.size())return {};
+        *name+=" "+std::to_string(index);
+        ++next;
+        while(next<last&&trivia(ts[next].kind))++next;
+      }
       if (next == last) return {};
       if (ts[next].kind == K::CloseParen) return Call{std::move(*name),next,{}};
       if (ts[next].kind != K::Comma) return {};
@@ -78,7 +95,7 @@ namespace ladybyte::css {
     }
     using Lookup = std::function<std::optional<std::string>(const std::string&)>;
     std::optional<std::string> replace(const std::vector<Token>& ts, size_t begin, size_t end,
-        const Lookup& lookup, size_t depth, size_t& budget) {
+        const Lookup& lookup, const EnvironmentValues& environment, size_t depth, size_t& budget) {
       if (depth >= maxDepth) return {};
       std::string output;
       auto append = [&](std::string_view value) {
@@ -89,9 +106,12 @@ namespace ladybyte::css {
         if (function(ts,i)) {
           auto parsed = call(ts,i,end);
           if (!parsed) return {};
-          auto value = lookup(parsed->name);
+          std::optional<std::string> value;
+          if(namedFunction(ts,i,"env")) {
+            if(auto found=environment.find(parsed->name);found!=environment.end())value=found->second;
+          } else value=lookup(parsed->name);
           if (!value && parsed->fallback)
-            value = replace(ts,*parsed->fallback,parsed->end,lookup,depth+1,budget);
+            value = replace(ts,*parsed->fallback,parsed->end,lookup,environment,depth+1,budget);
           if (!value) return {};
           // Substitution replaces tokens, not substrings. Separate replacement
           // boundaries so var(--n)px cannot manufacture a dimension token.
@@ -102,13 +122,13 @@ namespace ladybyte::css {
       }
       return std::string(trim(output));
     }
-    std::optional<std::string> substitute(std::string_view value, const Lookup& lookup, size_t& budget) {
+    std::optional<std::string> substitute(std::string_view value, const Lookup& lookup, const EnvironmentValues& environment, size_t& budget) {
       if (value.size() > maxValue) return {};
       auto ts = lex(value);
       if (!ts) return {};
       for (size_t i=0; i+1<ts->size(); ++i)
         if (function(*ts,i) && !call(*ts,i,ts->size()-1)) return {};
-      return replace(*ts,0,ts->size()-1,lookup,0,budget);
+      return replace(*ts,0,ts->size()-1,lookup,environment,0,budget);
     }
   }
 
@@ -146,10 +166,20 @@ namespace ladybyte::css {
     if (!value.contains('(')) return false;
     auto ts = lex(value);
     if (!ts) return false;
-    for (size_t i=0; i+1<ts->size(); ++i) if (function(*ts,i)) return true;
+    for (size_t i=0; i+1<ts->size(); ++i) if (namedFunction(*ts,i,"var")) return true;
+    return false;
+  }
+  bool hasSubstitution(std::string_view value) {
+    if (!value.contains('(')) return false;
+    auto ts=lex(value);
+    if(!ts)return false;
+    for(size_t i=0;i+1<ts->size();++i)if(function(*ts,i))return true;
     return false;
   }
   bool validVarSyntax(std::string_view value) {
+    return validSubstitutionSyntax(value);
+  }
+  bool validSubstitutionSyntax(std::string_view value) {
     auto ts = lex(value);
     if (!ts) return false;
     for (size_t i=0; i+1<ts->size(); ++i)
@@ -157,11 +187,15 @@ namespace ladybyte::css {
     return true;
   }
   std::optional<std::string> substituteVars(std::string_view value, const CustomProperties& properties) {
+    return substituteFunctions(value,properties);
+  }
+  std::optional<std::string> substituteFunctions(std::string_view value, const CustomProperties& properties,
+      const EnvironmentValues& environment) {
     size_t budget = maxExpansion;
     return substitute(value,[&](const std::string& name) -> std::optional<std::string> {
       auto found = properties.find(name);
       return found == properties.end() ? std::nullopt : found->second;
-    },budget);
+    },environment,budget);
   }
   bool CustomPropertyCascade::add(const Node& d) {
     if (d.kind != NodeKind::Declaration) return false;
@@ -173,6 +207,9 @@ namespace ladybyte::css {
     return true;
   }
   CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited) const {
+    return compute(inherited,{});
+  }
+  CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited, const EnvironmentValues& environment) const {
     CustomProperties result = inherited;
     std::map<std::string,std::vector<std::string>,std::less<>> edges;
     // Include references in unused fallbacks in the dependency graph.
@@ -181,7 +218,7 @@ namespace ladybyte::css {
       if (entry.value.size() > maxValue) continue;
       auto ts = lex(entry.value);
       if (!ts) continue;
-      for (size_t i=0; i+1<ts->size(); ++i) if (function(*ts,i)) {
+      for (size_t i=0; i+1<ts->size(); ++i) if (namedFunction(*ts,i,"var")) {
         auto parsed=call(*ts,i,ts->size()-1);
         if (parsed && entries_.contains(parsed->name)) deps.push_back(std::move(parsed->name));
       }
@@ -214,7 +251,7 @@ namespace ladybyte::css {
       } else {
         value.reset();
         ++depth;
-        value = substitute(local->second.value,evaluate,budget);
+        value = substitute(local->second.value,evaluate,environment,budget);
         --depth;
       }
       return value;

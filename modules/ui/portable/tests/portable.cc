@@ -1392,6 +1392,37 @@ namespace {
     card=style.resolve(2);CHECK(!card.height&&card.generatedText[0].limits.max.width==unbounded);
   }
 
+  void cssEnvironmentInsets() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {--edge:env(safe-area-inset-top,12px)}
+        #card {width:200px;padding:var(--edge) env(safe-area-inset-right,5px)
+          env(safe-area-inset-bottom,5px) env(safe-area-inset-left,5px)}
+        Panel#card::before {content:"";width:env(safe-area-inset-top,3px);height:5px}
+        Button {font-size:env(unknown,var(--edge));width:20px;width:env(unknown)}
+      )css";
+    },{},{ "app://env.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Button);
+    style.place(2,1);style.place(3,2);style.identity(2,"card");
+    CHECK(style.resolve(2).resolvedPadding()==(Insets{5,12,5,5}));
+    CHECK(style.viewport({500,400},Insets{0,24,12,8}));
+    auto card=style.resolve(2),button=style.resolve(3);
+    CHECK(card.resolvedPadding()==(Insets{0,24,12,8}));
+    CHECK(card.generatedText[0].limits.min.width==24);
+    CHECK(button.fontSize==24&&!button.width);
+    CHECK(!style.viewport({500,400},Insets{0,24,12,8}));
+    CHECK(style.viewport({500,400},Insets{15,18,4,0}));
+    style.direction(0,Direction::RightToLeft);
+    CHECK(style.resolve(2).resolvedPadding()==(Insets{15,18,4,0}));
+    CHECK(style.resolve(2).generatedText[0].limits.min.width==18);
+    CHECK(style.resolve(3).fontSize==18);
+    style.add(4,Type::P);style.place(4,2);
+    auto rich=ladybyte::core::RichText::mark(ladybyte::core::InlineTag::Span,ladybyte::core::RichText::text("Environment"),
+      {{"style","font-size:env(safe-area-inset-top,12px)"}});
+    style.richText(4,&rich);
+    auto runs=rich.runs(true,style.richResolver(4,{20.f,false,false},rich));
+    CHECK(!runs.empty()&&std::abs(runs.front().style.scale-.9f)<.001f);
+  }
+
   void cssPercentageRadius() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3817,6 +3848,7 @@ int main() try {
   cssPercentageRadius();
   cssViewportLengths();
   cssViewportVariants();
+  cssEnvironmentInsets();
   cssColorProjection();
   cssSelectorLists();
   cssTreeSelectorMatching();

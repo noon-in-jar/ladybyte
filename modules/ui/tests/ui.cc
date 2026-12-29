@@ -69,6 +69,35 @@ TEST_CASE("Distinct viewport snapshots resolve small large and dynamic lengths a
   CHECK(card.style().generatedText[0].limits.max.width==unbounded);
 }
 
+TEST_CASE("CSS env safe-area values are physical logical insets and invalidate retained geometry", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("card");
+  auto& button=card.createElement<Button>("Environment");
+  c.setStyleSheet(R"css(:root {padding:0px;--edge:env(safe-area-inset-top, 8px)}
+    #card {width:200px;height:150px;padding:var(--edge) env(safe-area-inset-right,0px)
+      env(safe-area-inset-bottom) env(safe-area-inset-left,99px)}
+    Panel#card::before {content:"";width:env(safe-area-inset-top);height:5px}
+    Button {font-size:env(unknown, var(--edge));margin-left:env(safe-area-inset-left,99px);
+      width:30px;width:env(unknown)}
+  )css");
+  c.setViewportMetrics({{500,400},{0,24,12,8},3});c.layout();
+  CHECK(card.style().padding==(Insets{0,24,12,8}));
+  CHECK(card.style().generatedText[0].limits.min.width==24);
+  CHECK(button.style().font.size==24);CHECK(button.style().margin.value_or(Insets{}).left==0);
+  CHECK_FALSE(button.style().width);
+  CHECK(card.bounds().width==200);
+  c.setDirection(Direction::RightToLeft);
+  c.setViewportMetrics({{500,400},{14,18,4,0},2});c.layout();
+  CHECK(card.style().padding==(Insets{14,18,4,0}));
+  CHECK(card.style().generatedText[0].limits.min.width==18);
+  CHECK(button.style().font.size==18);CHECK(button.style().margin.value_or(Insets{}).left==14);
+  // A standalone element does not have a real host snapshot.
+  Element standalone;
+  standalone.setCss("padding-left:env(safe-area-inset-left,7px)");
+  CHECK(standalone.style().padding.left==7);
+}
+
 TEST_CASE("CSS border components cascade, reset and reject invalid input atomically", "[border]") {
   ui::Element box;
   box.setCss("border: 1px solid red");
@@ -209,12 +238,17 @@ TEST_CASE("Rich inline relative CSS values use inherited and root fonts", "[css]
     c.layout();list.clear();c.paint(canvas);bool found=false;
     for(const auto& command:list.commands())
       if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.foreground==core::InlineColor{255,0,0,255}) {
-        found=true;CHECK(glyph->run.fontSize==font);
+        // Pango quantizes attributed sizes to 1/1024 logical units.
+        found=true;CHECK(std::abs(glyph->run.fontSize-font)<.002f);
       }
     CHECK(found);
   };
   checkViewportRun(32);
   c.resize({400,160});checkViewportRun(40);
+  p.setRichText(RichText::mark(InlineTag::Span,RichText::text("Environment"),
+    {{"style","--safe:env(safe-area-inset-top,12px);font-size:var(--safe);color:red"}}));
+  c.setViewportMetrics({{400,160},{0,24,0,0},2});checkViewportRun(24);
+  c.setViewportMetrics({{400,160},{0,18,0,0},2});checkViewportRun(18);
 
 }
 

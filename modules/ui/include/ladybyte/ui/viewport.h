@@ -30,8 +30,10 @@ namespace ladybyte::ui {
         auto axes=[](const std::optional<Size>& value)->SizeReference {
           return value?SizeReference{value->width,value->height}:SizeReference{};
         };
-        if(!viewportVariants)return ViewportUnitReferences::fixed({size.width,size.height});
-        return {axes(viewportVariants->small),axes(viewportVariants->large),axes(viewportVariants->dynamic)};
+        auto result=viewportVariants?ViewportUnitReferences{axes(viewportVariants->small),axes(viewportVariants->large),axes(viewportVariants->dynamic)}:
+          ViewportUnitReferences::fixed({size.width,size.height});
+        result.safeArea=safeArea;
+        return result;
       }
       bool operator==(const ViewportMetrics&) const = default;
 

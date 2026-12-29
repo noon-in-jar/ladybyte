@@ -5,6 +5,9 @@
 #include <ladybyte/ui/detail/css_values.h>
 #include <map>
 #include <algorithm>
+#include <sstream>
+#include <iomanip>
+#include <locale>
 
 namespace ladybyte::ui::detail {
   // A compact empty rank is the implicit final author layer. Retained
@@ -78,8 +81,27 @@ namespace ladybyte::ui::detail {
     }
   }
 
+  // Only standardized values supplied by the actual host are exposed.
+  // Never query process environment variables or approximate future insets.
+  inline css::EnvironmentValues cssEnvironment(const ViewportUnitReferences& viewport) {
+    css::EnvironmentValues values;
+    if(!viewport.safeArea)return values;
+    auto add=[&](const char* name,float value) {
+      if(!std::isfinite(value)||value<0)return;
+      std::ostringstream stream;
+      stream.imbue(std::locale::classic());
+      stream<<std::setprecision(std::numeric_limits<float>::max_digits10)<<value<<"px";
+      values.emplace(name,stream.str());
+    };
+    add("safe-area-inset-top",viewport.safeArea->top);
+    add("safe-area-inset-right",viewport.safeArea->right);
+    add("safe-area-inset-bottom",viewport.safeArea->bottom);
+    add("safe-area-inset-left",viewport.safeArea->left);
+    return values;
+  }
+
   template<class D>
-  css::CustomProperties computeLayerVariables(const std::vector<D>& ordered,const css::CustomProperties& inherited) {
+  css::CustomProperties computeLayerVariables(const std::vector<D>& ordered,const css::CustomProperties& inherited,const css::EnvironmentValues& environment={}) {
     const bool rollback=std::ranges::any_of(ordered,[](const auto& d){
       return d.node&&css::customPropertyName(d.node->name)&&layerRollbackKeyword(d.node->value);
     });
@@ -101,16 +123,16 @@ namespace ladybyte::ui::detail {
       });
       for(const auto& [name,node]:winners)cascade.add(*node);
     }
-    return cascade.compute(inherited);
+    return cascade.compute(inherited,environment);
   }
 
   template<class D>
-  bool hasComputedLayerRollback(const std::vector<D>& ordered,const css::CustomProperties& properties) {
+  bool hasComputedLayerRollback(const std::vector<D>& ordered,const css::CustomProperties& properties,const css::EnvironmentValues& environment={}) {
     return std::ranges::any_of(ordered,[&](const auto& d) {
       if(!d.node||css::customPropertyName(d.node->name))return false;
       if(layerRollbackKeyword(d.node->value))return true;
-      if(!css::hasVar(d.node->value))return false;
-      auto value=css::substituteVars(d.node->value,properties);
+      if(!css::hasSubstitution(d.node->value))return false;
+      auto value=css::substituteFunctions(d.node->value,properties,environment);
       return value&&layerRollbackKeyword(*value);
     });
   }
@@ -123,6 +145,7 @@ namespace ladybyte::ui::detail {
       const css::CustomProperties& properties,bool rollback,
       std::optional<float> origin,float parentFont,float rootForFont,
       CachedStyle cachedStyle,ViewportUnitReferences viewport={}) {
+    const auto environment=cssEnvironment(viewport);
     auto size=origin;
     applyLayerCascade(size,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
       if(const auto* cached=cachedStyle(d)) {
@@ -130,7 +153,7 @@ namespace ladybyte::ui::detail {
         return;
       }
       if(!d.node||(d.node->name!="font-size"&&d.node->name!="all"))return;
-      auto value=css::hasVar(d.node->value)?css::substituteVars(d.node->value,properties):
+      auto value=css::hasSubstitution(d.node->value)?css::substituteFunctions(d.node->value,properties,environment):
         std::optional(d.node->value);
       const bool layerReset=value&&layerRollbackKeyword(*value);
       if(layerReset)value="revert";

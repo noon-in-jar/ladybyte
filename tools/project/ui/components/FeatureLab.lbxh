@@ -364,6 +364,7 @@ namespace @NAMESPACE@ {
           Button#lab-percent-child { width: 50%; height: 50%; padding: 5%; margin: 2.5%; border-radius: 50% / 25%; }
           Panel#lab-viewport { width: 50dvw; height: 12svh; padding: 1lvmin; gap: .5dvmax; }
           Label#lab-viewport-text { font-size: 2dvi; }
+          Panel#lab-safe-area { --safe-top: env(safe-area-inset-top, 0px); padding: var(--safe-top) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); gap: env(lab-unknown, 8px); }
           Button#lab-important { color: #116655 !important; padding: 8px !important; }
           Button#lab-revert { padding: 8px; color: red; }
           Button#lab-revert { padding-inline-start: revert; color: revert; }
@@ -427,6 +428,7 @@ namespace @NAMESPACE@ {
         <Panel id="lab-viewport">
           <Label id="lab-viewport-text">Small, large and dynamic viewport units</Label>
         </Panel>
+        <Panel id="lab-safe-area"><Label>Physical safe-area insets and environment fallback</Label></Panel>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>
         <Panel id="lab-generated-panel" class={cssOn.get()?"active":""} css="gap:4px">

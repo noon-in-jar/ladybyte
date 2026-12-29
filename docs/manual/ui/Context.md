@@ -105,7 +105,7 @@ window or browser viewport, not the entire physical screen:
 - `viewport()`: the safe content size, for compatibility with native layout.
 
 The host applies safe-area layout automatically. Do not add these insets as
-padding a second time. SDL lays out and clips the retained tree in safe-local
+padding a second time. When extra edge padding is intentional, [CSS env()](Styles.md#environment-values-and-safe-area-insets) exposes the physical logical insets. SDL lays out and clips the retained tree in safe-local
 coordinates, translates native pointers, and paints the root's surface color
 into the unsafe strips. Its popups and menus use the same safe bounds.
 UIKit constrains the mounted root to its native safe-area layout guide. AppKit frames a scrolling document inside the window safe area without imposing content constraints on its resizable NSWindow.

@@ -1874,7 +1874,8 @@ namespace ladybyte::ui::ios_detail {
       using namespace portable_detail;
       if(styles&&host) {
         const auto size=host.bounds.size;
-        if(styles->viewport({float(size.width),float(size.height)}))refreshStyles();
+        const auto safe=host.safeAreaInsets;
+        if(styles->viewport({float(size.width),float(size.height)},Insets{float(safe.left),float(safe.top),float(safe.right),float(safe.bottom)}))refreshStyles();
       }
       refreshPercentageLayouts();
     }
@@ -1909,7 +1910,8 @@ namespace ladybyte::ui::ios_detail {
     if (!portable_detail::host) portable_detail::hostBackground = view.backgroundColor;
     portable_detail::host = view;
     portable_detail::assets = paths;
-    next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)});
+    const auto safe=view.safeAreaInsets;
+    next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)},Insets{float(safe.left),float(safe.top),float(safe.right),float(safe.bottom)});
     portable_detail::styles = std::move(next);
     portable_detail::startFocusObservation();
   }

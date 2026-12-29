@@ -1504,14 +1504,15 @@ namespace ladybyte::ui {
         std::optional<std::string> value;
       };
       PseudoValue winningPseudoValue(const std::vector<RankedCssNode>& declarations,
-        const css::CustomProperties& inherited,std::string_view property) {
-        auto properties=computeLayerVariables(declarations,inherited);
-        const bool rollback=hasComputedLayerRollback(declarations,properties);
+        const css::CustomProperties& inherited,std::string_view property,const ViewportUnitReferences& viewport) {
+        const auto environment=cssEnvironment(viewport);
+        auto properties=computeLayerVariables(declarations,inherited,environment);
+        const bool rollback=hasComputedLayerRollback(declarations,properties,environment);
         PseudoValue winner;const PseudoValue origin;
         applyLayerCascade(winner,origin,declarations,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
           const auto* d=ranked.node;
           if(!d||d->name!=property)return;
-          auto value=css::hasVar(d->value)?css::substituteVars(d->value,properties):std::optional(d->value);
+          auto value=css::hasSubstitution(d->value)?css::substituteFunctions(d->value,properties,environment):std::optional(d->value);
           if(value&&layerRollbackKeyword(*value))state=lower;
           else state={d,std::move(value)};
         });
@@ -1526,8 +1527,8 @@ namespace ladybyte::ui {
         if(d.name!="content"&&d.name!="color"&&!css::customPropertyName(d.name)&&
            !(boxStyles&&generatedBoxProperty(d.name)))
           throw std::invalid_argument("Unsupported generated-text declaration: "+d.name);
-        if(!css::validVarSyntax(d.value))throw std::invalid_argument("Invalid generated content var()");
-        if(css::customPropertyName(d.name)||css::hasVar(d.value))continue;
+        if(!css::validSubstitutionSyntax(d.value))throw std::invalid_argument("Invalid generated content var()/env()");
+        if(css::customPropertyName(d.name)||css::hasSubstitution(d.value))continue;
         const auto keyword=asciiLower(d.value);
         if(keyword=="revert" || layerRollbackKeyword(d.value) || (d.name=="content" && (keyword=="initial"||keyword=="unset"||keyword=="inherit")) ||
            (generatedBoxProperty(d.name) && cssWideValue(d.value)))continue;
@@ -1547,14 +1548,15 @@ namespace ladybyte::ui {
 
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin, const FontLengthReferences& fonts) {
-      auto properties=computeLayerVariables(declarations,inherited);
-      const bool rollback=hasComputedLayerRollback(declarations,properties);
+      const auto environment=cssEnvironment(fonts.viewport);
+      auto properties=computeLayerVariables(declarations,inherited,environment);
+      const bool rollback=hasComputedLayerRollback(declarations,properties,environment);
       struct Presentation {GeneratedText result;BasicCssStyle box;};
       Presentation presentation;const Presentation authorBase;
       applyLayerCascade(presentation,authorBase,declarations,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* d=ranked.node;
         if(!d||(d->name!="content"&&d->name!="color"&&!generatedBoxProperty(d->name)))return;
-        auto value=css::hasVar(d->value)?css::substituteVars(d->value,properties):std::optional(d->value);
+        auto value=css::hasSubstitution(d->value)?css::substituteFunctions(d->value,properties,environment):std::optional(d->value);
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(d->name=="content") {
           if(layerReset){state.result.text=lower.result.text;state.result.present=lower.result.present;return;}
@@ -1600,8 +1602,8 @@ namespace ladybyte::ui {
           throw std::invalid_argument("This presentation pseudo-element currently supports color only");
     }
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>& declarations,
-      const css::CustomProperties& inherited) {
-      auto winner=winningPseudoValue(declarations,inherited,"color");
+      const css::CustomProperties& inherited,const ViewportUnitReferences& viewport) {
+      auto winner=winningPseudoValue(declarations,inherited,"color",viewport);
       if(!winner.declaration || (winner.value&&asciiLower(*winner.value)=="revert"))return {};
       // A reverted hint must use the native placeholder appearance, not
       // the originating editor's foreground. Marker rollback is analogous.
@@ -1621,8 +1623,8 @@ namespace ladybyte::ui {
         if(declaration.name!="background-color"&&!css::customPropertyName(declaration.name))
           throw std::invalid_argument("Backdrop pseudo-element currently supports background-color only");
     }
-    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>& declarations) {
-      auto winner=winningPseudoValue(declarations,{},"background-color");
+    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>& declarations,const ViewportUnitReferences& viewport) {
+      auto winner=winningPseudoValue(declarations,{},"background-color",viewport);
       if(!winner.declaration || (winner.value&&asciiLower(*winner.value)=="revert"))return {};
       // The backdrop is an independent presentation box. An author rollback
       // restores the native scrim; initial/unset/inherit (no inherited box)

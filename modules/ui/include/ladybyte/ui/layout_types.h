@@ -48,6 +48,8 @@ namespace ladybyte::ui {
   // the same real logical bounds for all variants.
   struct ViewportUnitReferences {
       SizeReference small,large,dynamic;
+      // A host-provided zero inset is distinct from an absent snapshot.
+      std::optional<Insets> safeArea;
       static ViewportUnitReferences fixed(SizeReference value) {return {value,value,value};}
       bool operator==(const ViewportUnitReferences&) const = default;
   };

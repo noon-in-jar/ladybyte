@@ -79,7 +79,10 @@ namespace ladybyte::ui::ios_detail {
       bool scopedInline(int handle, const std::string&);
       bool global(const std::string&);
       void setDocumentStyles(const std::vector<document::StyleSheet>&);
-      bool viewport(SizeReference value) { return viewportUnits(ViewportUnitReferences::fixed(value)); }
+      bool viewport(SizeReference value,std::optional<Insets> safeArea={}) {
+        auto references=ViewportUnitReferences::fixed(value);references.safeArea=safeArea;
+        return viewportUnits(references);
+      }
       bool viewportUnits(ViewportUnitReferences value) {
         if(viewport_==value)return false;
         viewport_=value;return true;

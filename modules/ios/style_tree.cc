@@ -381,15 +381,15 @@ namespace ladybyte::ui::ios_detail {
     Declarations result;
     for (const auto& declaration : rule.children) {
       if (declaration.kind == css::NodeKind::Declaration && css::customPropertyName(declaration.name)) {
-        if (!css::validVarSyntax(declaration.value)) throw std::invalid_argument("Invalid custom property var()");
+        if (!css::validSubstitutionSyntax(declaration.value)) throw std::invalid_argument("Invalid custom property var()/env()");
         result.raw.push_back(declaration);
         result.dynamic = true;
       } else if (declaration.kind != css::NodeKind::Declaration
           || declaration.name == "border-image" || declaration.name.starts_with("border-image-")) {
         warn("Apple UI CSS skips " + declaration.name);
-      } else if (css::hasVar(declaration.value)) {
+      } else if (css::hasSubstitution(declaration.value)) {
         if (detail::supportsBasicDeclaration(declaration.name)) {
-          if (!css::validVarSyntax(declaration.value)) throw std::invalid_argument("Invalid var() syntax");
+          if (!css::validSubstitutionSyntax(declaration.value)) throw std::invalid_argument("Invalid var()/env() syntax");
           result.raw.push_back(declaration);
           result.dynamic = true;
         }
@@ -648,8 +648,9 @@ namespace ladybyte::ui::ios_detail {
       for(const auto& match:matches)append(match.rule->declarations,match.layer,false);
       append(node->local,{},true);
       detail::orderAuthorDeclarations(ordered);
-      properties=detail::computeLayerVariables(ordered,properties);
-      const bool rollback=detail::hasComputedLayerRollback(ordered,properties);
+      const auto environment=detail::cssEnvironment(viewport_);
+      properties=detail::computeLayerVariables(ordered,properties,environment);
+      const bool rollback=detail::hasComputedLayerRollback(ordered,properties,environment);
       BasicCssStyle parent = std::move(result), inherited;
       inherited.inheritText(parent);
       result = node == ancestors.front() ? defaults : BasicCssStyle{};
@@ -658,7 +659,7 @@ namespace ladybyte::ui::ios_detail {
       if (node->direction) result.direction = node->direction;
       const auto authorBase = result;
       auto valueOf=[&](const css::Node& d) {
-        return css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value);
+        return css::hasSubstitution(d.value)?css::substituteFunctions(d.value,properties,environment):std::optional(d.value);
       };
       auto computedDirection = result;
       detail::applyLayerCascade(computedDirection,authorBase,ordered,rollback,[&](auto& state,const auto& declaration,const auto& lower) {
@@ -688,7 +689,7 @@ namespace ladybyte::ui::ios_detail {
         const auto* base=layerReset?&lower:&authorBase;
         if(detail::logicalDeclaration(d.name))
           detail::applyLogicalDeclaration(state,inherited,parent,d,std::move(value),resolvedDirection,base,fonts);
-        else if(layerReset||css::hasVar(d.value)||d.name=="direction"||detail::cssWideValue(d.value)||detail::hasContextualLength(d.value))
+        else if(layerReset||css::hasSubstitution(d.value)||d.name=="direction"||detail::cssWideValue(d.value)||detail::hasContextualLength(d.value))
           detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),base,fonts);
         else detail::applyBasicDeclaration(state,d,fonts);
       });
@@ -704,16 +705,16 @@ namespace ladybyte::ui::ios_detail {
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,properties);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_);
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
         }
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,properties);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_);
         if(color.specified)result.markerColor=color.color;
       } else if(i==4) {
-        result.backdropColor=detail::resolveBackdropColor(declarations);
+        result.backdropColor=detail::resolveBackdropColor(declarations,viewport_);
       } else {
         auto origin=result;
         // An absent background is transparent and an unset edge is zero
