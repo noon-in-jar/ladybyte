@@ -10,6 +10,7 @@
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
+#include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
 #include <ladybyte/ui/declarative.h>
@@ -25,13 +26,24 @@
 
 @implementation LBRubyLabel {
   CGFloat _lastRubyWidth;
+  BOOL _plainZeroText;
+  CGFloat _plainZeroHeight;
+}
+- (void)setPlainZeroText:(BOOL)active height:(CGFloat)height {
+  if(_plainZeroText==active&&_plainZeroHeight==height)return;
+  _plainZeroText=active;_plainZeroHeight=height;
+  [self invalidateIntrinsicContentSize];
+  [self setNeedsDisplay];
+  [self setNeedsLayout];
 }
 - (CGSize)sizeThatFits:(CGSize)size {
+  if(_plainZeroText)return CGSizeMake(0,_plainZeroHeight);
   if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedText))
     return [super sizeThatFits:size];
   return ladybyte::ui::portable_detail::rubyTextSize(self.attributedText, size.width);
 }
 - (CGSize)intrinsicContentSize {
+  if(_plainZeroText)return CGSizeMake(0,_plainZeroHeight);
   if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedText))
     return [super intrinsicContentSize];
   const auto width = self.preferredMaxLayoutWidth > 0 ? self.preferredMaxLayoutWidth : self.bounds.size.width;
@@ -46,6 +58,7 @@
   }
 }
 - (void)drawTextInRect:(CGRect)rect {
+  if(_plainZeroText)return;
   if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedText)) {
     [super drawTextInRect:rect];
     return;
@@ -647,10 +660,12 @@ namespace ladybyte::ui::portable_detail {
     }
 
     void applyLabelDirection(View& v) {
-      auto* label = (UILabel*)v.content;
+      auto* label = (LBLinkLabel*)v.content;
       const auto direction = v.style.textDirection;
       const auto& before=v.style.generatedText[0];
       const auto& after=v.style.generatedText[1];
+      const auto zero=detail::plainZeroTextSize(v.style.fontSize,v.style.lineHeight,bool(v.rich),v.text,before.text,after.text);
+      [label setPlainZeroText:bool(zero) height:(zero?zero->height:0)];
       if (!direction && !v.rich && before.text.empty() && after.text.empty()&&!hasExplicitLineHeight(v.style.lineHeight)) {
         label.attributedText = nil;
         label.text = stringValue(v.text);
@@ -687,7 +702,12 @@ namespace ladybyte::ui::portable_detail {
       auto* configuration=button.configuration;
       const auto& before=v.style.generatedText[0];
       const auto& after=v.style.generatedText[1];
-      if(before.text.empty()&&after.text.empty()) {
+      if(v.style.fontSize==0.f) {
+        // Only the visual title is empty. The native button still owns
+        // its action, configuration, image, insets and accessibility name.
+        configuration.attributedTitle=nil;
+        configuration.title=nil;
+      } else if(before.text.empty()&&after.text.empty()) {
         configuration.attributedTitle=nil;
         configuration.title=stringValue(v.text);
       } else {
@@ -846,8 +866,12 @@ namespace ladybyte::ui::portable_detail {
       const auto paint = ios_detail::backgroundPaint(style, sceneRoot == &v, v.visible);
       ios_detail::paintSurface(v.surface, paint.surface, v.border);
       if (sceneRoot == &v) refreshHostBackground();
+      std::optional<ios_detail::BasicCssStyle> nativeStyle;
+      if(style.fontSize==0.f&&((!v.rich&&(v.type==Type::Label||isTextBlock(v.type)))||v.type==Type::Button)) {
+        nativeStyle=style;nativeStyle->fontSize.reset();
+      }
       for (auto& target : v.appearance)
-        target.apply(style, customFrame || customRadius, paint.suppressNative, *styles);
+        target.apply(nativeStyle?*nativeStyle:style, customFrame || customRadius, paint.suppressNative, *styles);
       if ((v.type == Type::Label || isTextBlock(v.type))) applyLabelDirection(v);
       if(v.type==Type::Button)projectButtonTitle(v);
       if (v.editor) [v.editor setTextDirection:style.textDirection ?

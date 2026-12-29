@@ -268,8 +268,10 @@ namespace ladybyte::ui::portable_detail {
 // Link-aware native labels may subclass these, sharing ruby drawing and measurement.
 #if defined(LB_UI_IOS)
 @interface LBRubyLabel : UILabel
+- (void)setPlainZeroText:(BOOL)active height:(CGFloat)height;
 @end
 #else
 @interface LBRubyTextField : NSTextField
+- (void)setPlainZeroText:(BOOL)active height:(CGFloat)height;
 @end
 #endif

@@ -156,7 +156,9 @@ when tests establish its actual grammar and projection.
 | 03E3D3C2B | Positive typography ranges and bounded unitless/absolute line-height | Implemented; shared native and portable Apple contract; actual device/browser runtime pending |
 | 03E3D3C2C | Zero-size native fonts, including rich runs and controls; remaining numeric properties with their own future typed contexts | In progress |
 | 03E3D3C2C1 | Shared computed zero font size, ordinary SDL projection, rich inline zero and positive recovery | Implemented; portable Apple cascade tested; actual Apple projection pending |
-| 03E3D3C2C2 | UIKit/AppKit zero-size glyph/control projection and further rich/ruby/caret edge cases | Pending |
+| 03E3D3C2C2 | UIKit/AppKit zero-size glyph/control projection and further rich/ruby/caret edge cases | In progress |
+| 03E3D3C2C2A | Plain Apple labels and push buttons: zero text extent, retained semantics and positive recovery | Shared projection tested against SDL and portable Apple; native bridge source implemented, Xcode/device verification pending |
+| 03E3D3C2C2B | Apple rich text, editors, other controls and exact native line-box/accessibility verification | Pending |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

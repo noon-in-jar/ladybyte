@@ -5,6 +5,7 @@
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
+#include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
 
@@ -146,13 +147,25 @@ using namespace ladybyte::ui;
 - (NSView*)hitTest:(NSPoint)point { (void)point; return nil; }
 @end
 
-@implementation LBRubyTextField
+@implementation LBRubyTextField {
+  BOOL _plainZeroText;
+  CGFloat _plainZeroHeight;
+}
+- (void)setPlainZeroText:(BOOL)active height:(CGFloat)height {
+  if(_plainZeroText==active&&_plainZeroHeight==height)return;
+  _plainZeroText=active;_plainZeroHeight=height;
+  [self invalidateIntrinsicContentSize];
+  [self setNeedsDisplay:YES];
+  [self setNeedsLayout:YES];
+}
 - (NSSize)intrinsicContentSize {
+  if(_plainZeroText)return NSMakeSize(0,_plainZeroHeight);
   if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedStringValue))
     return [super intrinsicContentSize];
   return ladybyte::ui::portable_detail::rubyTextSize(self.attributedStringValue, self.preferredMaxLayoutWidth);
 }
 - (void)drawRect:(NSRect)dirtyRect {
+  if(_plainZeroText)return;
   if (!ladybyte::ui::portable_detail::needsRichCoreText(self.attributedStringValue)) {
     [super drawRect:dirtyRect];
     return;
@@ -584,7 +597,11 @@ namespace ladybyte::ui::portable_detail {
           v.defaultBordered && !(paint.suppressNative || customFrame || customRadius);
       }
       if (v.caption) {
-        v.caption.font = styledFont(v.defaultFont, s);
+        const auto& before=s.generatedText[0];const auto& after=s.generatedText[1];
+        const auto zero=detail::plainZeroTextSize(s.fontSize,s.lineHeight,bool(v.rich),v.text,before.text,after.text);
+        const bool label=(v.type==Type::Label||isTextBlock(v.type));
+        if(label)[(LBLinkTextField*)v.caption setPlainZeroText:bool(zero) height:(zero?zero->height:0)];
+        v.caption.font = label&&zero?v.defaultFont:styledFont(v.defaultFont,s);
         v.caption.textColor = foreground ?: v.defaultText;
         v.caption.alignment = !s.textDirection ? NSTextAlignmentNatural
           : *s.textDirection == Direction::RightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
@@ -618,7 +635,7 @@ namespace ladybyte::ui::portable_detail {
       }
       if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
         NSButton* button = (NSButton*)v.control;
-        NSFont* font = styledFont(v.defaultFont, s);
+        NSFont* font = v.type==Type::Button&&s.fontSize==0.f?v.defaultFont:styledFont(v.defaultFont,s);
         button.font = font;
         if (v.type == Type::CheckBox || v.type == Type::RadioButton)
           button.contentTintColor = s.themeIndicator ? color(*s.themeIndicator) : v.defaultTint;
@@ -647,7 +664,10 @@ namespace ladybyte::ui::portable_detail {
         }
         const auto& before=s.generatedText[0];
         const auto& after=s.generatedText[1];
-        if(v.type==Type::Button&&(!before.text.empty()||!after.text.empty())) {
+        if(v.type==Type::Button&&s.fontSize==0.f) {
+          button.attributedTitle=[[NSAttributedString alloc] initWithString:@""];
+          button.title=@"";
+        } else if(v.type==Type::Button&&(!before.text.empty()||!after.text.empty())) {
           auto* attributed=[[NSMutableAttributedString alloc] init];
           auto append=[&](const std::string& text,std::optional<graphics::Color> ink={}) {
             if(text.empty())return;
@@ -669,6 +689,7 @@ namespace ladybyte::ui::portable_detail {
         } else {
           button.title = title;
         }
+        if(v.type==Type::Button)accessibility(v);
       } else if (v.type == Type::Slider) {
         ((NSSlider*)v.control).trackFillColor = foreground ?: v.defaultTrack;
       } else if (isRuleType(v.type)) {

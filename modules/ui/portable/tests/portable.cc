@@ -14,6 +14,7 @@
 #include "semantic_list_form.h"
 #include <ladybyte/ui/detail/list_marker.h>
 #include <ladybyte/ui/detail/font_metrics.h>
+#include <ladybyte/ui/detail/zero_text_projection.h>
 #include "document_head.h"
 #include "scoped_form.h"
 #include "../../../ios/picker_projection.h"
@@ -1582,6 +1583,23 @@ namespace {
     style.inlineStyle(2,"line-height:calc(-infinity * 1px)");
     CHECK(style.resolve(2).lineHeight==(LH{Kind::Length,0}));
     CHECK(throws([&]{style.inlineStyle(2,"line-height:-2");}));
+  }
+
+  void cssPlainZeroTextProjection() {
+    using LH=ladybyte::core::LineHeight;using Kind=LH::Kind;
+    using detail::plainZeroTextSize;
+    CHECK(!plainZeroTextSize({},LH{Kind::Length,20},false,"text"));
+    CHECK(!plainZeroTextSize(16,LH{Kind::Length,20},false,"text"));
+    CHECK(!plainZeroTextSize(0,LH{Kind::Length,20},true,"mixed rich"));
+    CHECK(plainZeroTextSize(0,{},false,"水😀")==Size{});
+    CHECK(plainZeroTextSize(0,LH{Kind::Normal,0},false,"line")==Size{});
+    CHECK(plainZeroTextSize(0,LH{Kind::Factor,2},false,"line")==Size{});
+    CHECK(plainZeroTextSize(0,LH{Kind::Length,20},false,"")==Size{});
+    CHECK(plainZeroTextSize(0,LH{Kind::Length,20},false,"word")==(Size{0,20}));
+    CHECK(plainZeroTextSize(0,LH{Kind::Length,20},false,"one\ntwo")==(Size{0,40}));
+    CHECK(plainZeroTextSize(0,LH{Kind::Length,20},false,"\ntwo","one\r","\n")==(Size{0,60}));
+    CHECK(plainZeroTextSize(0,LH{Kind::Length,12},false,"one\xe2\x80\xa8two\xe2\x80\xa9three")==(Size{0,36}));
+    CHECK(plainZeroTextSize(0,LH{Kind::Length,20},false,"","prefix","suffix")==(Size{0,20}));
   }
 
   void cssZeroFontSizes() {
@@ -4293,6 +4311,7 @@ int main() try {
   cssFinalNaN();
   cssGeometryRanges();
   cssZeroFontSizes();
+  cssPlainZeroTextProjection();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

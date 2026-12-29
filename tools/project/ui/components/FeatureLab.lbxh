@@ -370,6 +370,9 @@ namespace @NAMESPACE@ {
           Panel#lab-font-metrics::before { content: ""; width: 2rch; height: 1rcap; background-color: #810100; }
           Panel#lab-line-metrics { font-size: 16px; line-height: 1.5; width: 20ch; gap: .5lh; }
           Panel#lab-line-metrics.active { line-height: 2; }
+          #lab-zero-caption { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
+          #lab-zero-action { font-size:0; min-width:140px; min-height:40px; }
+          #lab-zero-plain.active #lab-zero-caption, #lab-zero-plain.active #lab-zero-action { font-size:16px; }
           Panel#lab-math { font-size: calc(100% + 2px); line-height: calc(1.25 * 2); width: clamp(100px, 40vw, 320px); padding: calc(.5em + 2px) min(1rem, 12px); gap:calc(2% + 4px); }
           Panel#lab-math > P { width: round(down,calc(100% - 12px),2px); min-width: max(40px, calc(25% + 6px)); padding:mod(calc(5% + 2px),20px); margin-inline:abs(calc(2% + 1px)); border-radius:calc(25% + 2px) / min(50%,calc(10% + 3px)); }
           P#lab-multiline { min-height: 3lh; }
@@ -440,6 +443,11 @@ namespace @NAMESPACE@ {
         </Panel>
         <Panel id="lab-font-metrics" class={cssOn.get()?"active":""}><Label id="lab-font-metric-label">Measured metrics</Label><Button onClick={[this]{cssOn.set(!cssOn.get());}}>Change font size</Button></Panel>
         <Panel id="lab-math"><P>CSS math: <Span style="font-size:round(up,calc(100% + 2px),2px)">relative size</Span> <Span style="font-size:calc(1rem * pow(1.25,2));line-height:log(8,2)">exponential size</Span> <Span style="font-size:calc(1rem * (1 + sin(30deg)));line-height:calc(1 + cos(60deg))">trigonometric size</Span> <Span style="font-size:calc(1rem * (100vw / 480px));line-height:calc(24px / 16px)">dimensional ratio</Span> <Span style="font-size:calc(1rem * 20px / 10px)">compound calculation</Span> <Span style="font-size:clamp(1rem, 4vw, none);line-height:clamp(none,2,1.5)">optional clamp</Span> <Span style="font-size:min(1.25rem,infinity * 1px);line-height:max(1.5,-infinity)">bounded special value</Span> <Span style="font-size:calc(1rem * (1 + sign(-1 * 0)));padding:calc(NaN * 1px)">normalized zero</Span></P><P css="width:calc(infinity * 1px);max-width:120px">bounded infinity</P></Panel><Panel id="lab-line-metrics" class={cssOn.get()?"active":""}><P id="lab-multiline" text={"First\nSecond\nThird"}/><P>Normal <Span style="line-height:2;font-size:20px"><Span style="font-size:1lh">Tall</Span></Span><Br/>Next line</P><Button onClick={[this]{cssOn.set(!cssOn.get());}}>Change line height</Button></Panel>
+        <Panel id="lab-zero-plain" class={cssOn.get()?"active":""}>
+          <Label id="lab-zero-caption" text={"First\nSecond"}/>
+          <Button id="lab-zero-action" text="Restore typography" onClick={[this]{cssOn.set(!cssOn.get());}}/>
+          <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle zero-size caption and action</Button>
+        </Panel>
         <Panel id="lab-safe-area"><Label>Physical safe-area insets and environment fallback</Label></Panel>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>

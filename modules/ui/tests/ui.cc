@@ -2,6 +2,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/ui/menu/menu_bar.h>
 #include <ladybyte/ui/detail/font_metrics.h>
+#include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/rich_css.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -314,6 +315,21 @@ TEST_CASE("CSS typography ranges distinguish inherited factors and lengths", "[c
   const auto laid=engine.layout("A\nB",font);
   REQUIRE(laid.runs.size()==2);
   CHECK(std::abs(laid.runs[1].origin.y-laid.runs[0].origin.y-40)<.01f);
+}
+TEST_CASE("Plain zero text projection matches SDL natural text line boxes", "[css][text]") {
+  using LH=text::LineHeight;using Kind=LH::Kind;
+  text::TextLayoutEngine engine;text::FontDescriptor font{"Sans",0};
+  for(auto line:{LH{Kind::Normal,0},LH{Kind::Factor,2},LH{Kind::Length,20}}) {
+    font.lineHeight=line;
+    for(const std::string value:{"A水😀","one\ntwo","one\r\ntwo","first\nsecond\n"}) {
+      const auto native=engine.layout(value,font);
+      auto projection=ui::detail::plainZeroTextSize(0,line,false,value);
+      REQUIRE(projection);CHECK(*projection==native.size);
+      CHECK(native.runs.empty());
+    }
+  }
+  CHECK(!ui::detail::plainZeroTextSize(16,{},false,"visible"));
+  CHECK(!ui::detail::plainZeroTextSize(0,{},true,"positive rich descendants"));
 }
 TEST_CASE("Zero native font size retains text positions and independent line height", "[css][text]") {
   using LH=text::LineHeight;using Kind=LH::Kind;

@@ -1486,10 +1486,29 @@ vertical space, and the widget's background and border are independent.
 Rich text retains an absolute size when a scale cannot represent a
 positive descendant of a zero-size paragraph.
 
-Actual UIKit/AppKit zero-size text and controls, detailed rich ruby/caret
-edge cases, and browser runtime verification remain follow-ups. The
-portable Apple cascade is tested, not an assertion that the platform
-native fonts render zero yet.
+### Plain Apple labels and push buttons (Stage 03E3D3C2C2A)
+
+[AppKit's native font constructor](https://developer.apple.com/documentation/appkit/nsfont/init(name:size:)) interprets size zero as its default
+font size. The plain label projection therefore retains the authored
+string and the platform view while suppressing glyph drawing and
+providing a zero-width intrinsic text size. Absolute line-height still
+reserves one line box per authored line, and the surface continues to
+own its CSS padding and decoration. Positive-size updates restore
+ordinary native measurement and drawing. The native push button keeps
+its chrome, action and accessibility name while its visual title is
+empty at zero size. In the generated FeatureLab, toggle the zero-size
+caption/action section: the two-line tinted label retains its two
+20-pixel line boxes and padding, the button can restore the positive
+font size even when its visual title is empty, and the next toggle
+shows the normal caption again.
+
+The projection's plain-text dimensions are tested against the actual SDL
+text engine and both portable Apple suites. UIKit/AppKit source changes
+have not been compiled or run with Xcode in this environment. Native
+rich text and other controls (including editable fields, pickers,
+toggle captions and list markers), exact button line-height and
+accessibility/runtime verification remain follow-ups. This is not a
+claim of complete Apple zero-size font parity.
 
 ### Environment values and safe-area insets
 
