@@ -215,7 +215,18 @@ namespace ladybyte::ui {
         if (css::customPropertyName(node.name)) continue;
         const bool deferred = css::hasVar(node.value);
         auto value = deferred ? css::substituteVars(node.value,result.variables) : std::optional<std::string>(node.value);
-        if (node.name == "background-image") {
+        if (node.name == "all") {
+          // Shared longhands use the common evaluator. The SDL-only standard
+          // CSS extensions use the same winning keyword and reset independently.
+          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,value,&authorBase);
+          auto word=value.value_or("unset");
+          for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+          if(word=="inherit")result.image=parent.image;else result.image.reset();
+          const auto& base=word=="inherit"?parent.style:word=="revert"?authorBase:detail::CssStyle{};
+          for(auto property:{"transition-property","transition-duration","transition-delay",
+              "transition-timing-function","overflow","scrollbar-width"})
+            resetDeclaration(result.style,base,property);
+        } else if (node.name == "background-image") {
           if (value && detail::cssWideValue(*value)) {
             auto word=*value; for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
             if(word=="inherit")result.image=parent.image;else result.image.reset();

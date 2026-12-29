@@ -124,6 +124,13 @@ include = ["hidden/**"]
             for declaration in ("padding:inherit","width:inherit","background-color:inherit","border-radius:inherit","content:inherit"):
                 self.assertIn(declaration,normalized)
 
+    def test_all_shorthand(self):
+        result=self.build('Panel {--ink:red;direction:rtl} Button {all:unset !important;color:var(--ink)!important} Button.reset {all:var(--missing,revert)}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            for declaration in ("--ink:red","direction:rtl","all:unset!important","color:var(--ink)!important","all:var(--missing,revert)"):
+                self.assertIn(declaration,normalized)
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

@@ -983,7 +983,31 @@ generated content in this native subset (ordinary content replacement is
 not implemented); `background-color: inherit` on an independent modal
 backdrop selects transparent. System-text-color initial values and
 computed font context remain tracked in the typed-value/typography stages,
-while the `all` shorthand and cascade layers are separate work. See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
+while layer rollback remains separate.
+
+### Resetting the supported ordinary property set
+
+`all: initial`, `inherit`, `unset` and `revert` expand into the
+supported ordinary standard properties at the declaration's cascade
+priority. CSS direction and custom properties are not reset, and neither
+are Ladybyte-specific nonstandard extensions. A subsequent longhand at
+equal or greater priority overrides just that longhand.
+
+    Button.reset {
+      --ink: #116655;
+      direction: rtl;
+      all: unset;
+      color: var(--ink);
+      padding: 8px;
+    }
+
+`all` accepts a CSS-wide keyword (including through `var()`); a winning
+invalid computed substitution uses unset semantics rather than reviving
+earlier author declarations. Native reset coverage is limited to the
+supported ordinary properties and their documented native defaults.
+Browser CSS uses its full standard shorthand. Native rich/pseudo
+expansion and layer-specific `revert-layer` remain separate work.
+See [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/#all-shorthand). See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
 
 ## Custom properties and variables
 

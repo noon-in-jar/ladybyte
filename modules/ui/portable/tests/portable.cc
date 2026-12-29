@@ -2009,6 +2009,36 @@ namespace {
     CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
   }
 
+  void cssAllReset() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel {color:green;--ink:#123456;padding:19px;direction:ltr} "
+        "Button {color:red;background-color:red;padding:8px;width:80px;direction:rtl;border:2px solid red;--ink:#654321} "
+        "#target.reset {all:unset !important;color:var(--ink) !important;padding-right:13px !important}";
+    },{},{ "app://all.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.place(2,1);style.identity(2,"target");
+    style.inlineStyle(2,"color:blue;padding-left:99px");style.classes(2,"reset");
+    auto result=style.resolve(2);
+    CHECK(result.foreground==std::optional(Color{0x65,0x43,0x21}));
+    CHECK(result.background==std::optional(Color{0,0,0,0}));
+    CHECK(result.resolvedPadding().left==0 && result.resolvedPadding().right==13);
+    CHECK(!result.width && result.direction==Direction::RightToLeft);
+    style.classes(2,"");style.inlineStyle(2,"all:inherit");
+    CHECK(style.resolve(2).resolvedPadding().left==19);
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,128,0}));
+    CHECK(style.resolve(2).direction==Direction::RightToLeft);
+    style.inlineStyle(2,"all:revert");result=style.resolve(2);
+    CHECK(!result.padding && !result.background && !result.widthSet);
+    CHECK(result.foreground==std::optional(Color{0,128,0}));
+    CHECK(result.direction==Direction::RightToLeft);
+    style.inlineStyle(2,"all:var(--missing,initial);color:var(--ink)");
+    CHECK(style.resolve(2).foreground==std::optional(Color{0x65,0x43,0x21}));
+    CHECK(style.resolve(2).resolvedPadding().left==0);
+    style.inlineStyle(2,"all:var(--missing,red)");
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,128,0}));
+    CHECK(throws([&]{style.inlineStyle(2,"all:garbage");}));
+  }
+
   void cssPseudoOriginInheritance() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3379,6 +3409,7 @@ int main() try {
   cssAuthorRevert();
   cssPseudoRevert();
   cssPseudoOriginInheritance();
+  cssAllReset();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

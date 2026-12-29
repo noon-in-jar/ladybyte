@@ -3065,3 +3065,40 @@ TEST_CASE("Generated pseudo boxes inherit computed origin dimensions without usi
   dialog.setOpen(true);
   CHECK(dialog.style().backdropColor==std::optional(graphics::Color{0,0,0,0}));
 }
+
+TEST_CASE("CSS all respects priority and resets standard native properties without direction or custom properties") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& target=root.createElement<Button>("Apply");
+  target.setId("target");
+  const auto baseline=target.style();
+  c.setStyleSheet("Panel {color:green; --ink:#123456; padding:19px; direction:ltr} "
+    "Button {color:red; background-color:red; padding:8px; width:80px; direction:rtl; "
+    "border:2px solid red; scrollbar-width:thin;transition-duration:2s; --ink:#654321} "
+    "#target.reset {all:unset !important; color:var(--ink) !important; padding-right:13px !important}");
+  target.setCss("color:blue; padding-left:99px");
+  target.setClasses({"reset"});
+  auto style=target.style();
+  CHECK(style.foreground==(graphics::Color{0x65,0x43,0x21}));
+  CHECK(style.background==(graphics::Color{0,0,0,0}));
+  CHECK(style.padding.left==0);CHECK(style.padding.right==13);
+  CHECK(!style.width);
+  CHECK(style.direction==Direction::RightToLeft);
+  CHECK(style.scrollbarWidth==baseline.scrollbarWidth);
+  CHECK(style.transition.duration==baseline.transition.duration);
+  target.setClasses({});target.setCss("all:inherit");
+  CHECK(target.style().padding.left==19);
+  CHECK(target.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(target.style().direction==Direction::RightToLeft);
+  target.setCss("all:revert");
+  CHECK(target.style().padding==baseline.padding);
+  CHECK(target.style().background==baseline.background);
+  CHECK(target.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(target.style().direction==Direction::RightToLeft);
+  target.setCss("all:var(--missing,initial); color:var(--ink)");
+  CHECK(target.style().foreground==(graphics::Color{0x65,0x43,0x21}));
+  CHECK(target.style().padding.left==0);
+  target.setCss("all:var(--missing,red)");
+  CHECK(target.style().foreground==(graphics::Color{0,128,0}));
+  CHECK_THROWS(target.setCss("all:garbage"));
+  CHECK(target.style().foreground==(graphics::Color{0,128,0}));
+}

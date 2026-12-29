@@ -426,6 +426,10 @@ namespace ladybyte::ui {
     bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration) {
       const auto& key = declaration.name;
       const auto& value = declaration.value;
+      if (key=="all") {
+        if(!cssWideValue(value))throw std::invalid_argument("Expected CSS-wide value for all");
+        return true;
+      }
       if (logicalDeclaration(key)) {
         if (cssWideValue(value)) return true;
         for (const auto& d : physicalDeclarations(declaration,style.direction.value_or(Direction::LeftToRight),value))
@@ -515,7 +519,7 @@ namespace ladybyte::ui {
     }
 
     bool supportsBasicDeclaration(std::string_view key) {
-      constexpr std::string_view properties[] = {"color-scheme", "direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
+      constexpr std::string_view properties[] = {"all", "color-scheme", "direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
         "background-color", "background", "gap", "padding", "margin", "width", "height",
         "font-size", "font-weight", "font-style", "text-decoration", "text-decoration-line", "outline", "outline-width", "outline-color",
         "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
@@ -592,6 +596,22 @@ namespace ladybyte::ui {
     void applyComputedBasicDeclaration(BasicCssStyle& style, const BasicCssStyle& inheritedText,
         const BasicCssStyle& parent, const css::Node& declaration, std::optional<std::string> value,
         const BasicCssStyle* authorBase) {
+      if(declaration.name=="all") {
+        // CSS all resets only the supported standard longhands. Direction,
+        // custom properties and nonstandard native properties are excluded.
+        // Expand at computed-value time in cascade order, after var().
+        if(value&&!cssWideValue(*value))value.reset();
+        constexpr std::string_view properties[]={"color-scheme","font-family",
+          "list-style-type","color","background-color","gap","align-self",
+          "padding","margin","width","height","min-width","min-height",
+          "max-width","max-height","font-size","font-weight","font-style",
+          "text-decoration-line","outline","outline-offset","border","border-radius"};
+        for(auto property:properties) {
+          auto longhand=declaration;longhand.name=property;
+          applyComputedBasicDeclaration(style,inheritedText,parent,longhand,value,authorBase);
+        }
+        return;
+      }
       BasicCssStyle initial;
       initial.background = Color{0,0,0,0};
       initial.padding = Insets{};

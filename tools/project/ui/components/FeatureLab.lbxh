@@ -355,6 +355,7 @@ namespace @NAMESPACE@ {
           Button#lab-important { color: #116655 !important; padding: 8px !important; }
           Button#lab-revert { padding: 8px; color: red; }
           Button#lab-revert { padding-inline-start: revert; color: revert; }
+          Button#lab-reset { --ink: #116655; direction: rtl; all: unset; color: var(--ink); padding: 8px; }
           Button#lab-important::before { content: '[ '; color: #123456 !important; }
           Button#lab-generated-button::before { content: '[ '; color: #116655; }
           Button#lab-generated-button::after { content: ' ✓'; color: #123456; }
@@ -397,6 +398,7 @@ namespace @NAMESPACE@ {
         <Button id="lab-generated-button" class={cssOn.get()?"active":""}
           onClick={[this]{cssOn.set(!cssOn.get());}}>Decorated action</Button>
         <Button id="lab-revert">Native theme restored with revert</Button>
+        <Button id="lab-reset">CSS all reset preserves direction and variables</Button>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>
         <Panel id="lab-generated-panel" class={cssOn.get()?"active":""} css="gap:4px">

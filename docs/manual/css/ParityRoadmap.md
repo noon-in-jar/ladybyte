@@ -93,12 +93,12 @@ when tests establish its actual grammar and projection.
 | 01D-3 | Audit remaining pseudo-elements against real renderer/host contracts; allocate outstanding dependencies without claiming support | Audit complete; see boundary below |
 | 02 | Cascade correctness: ordinary important priority, declaration/shorthand competition, CSS-wide inherit/initial/unset/revert/revert-layer, custom properties and registered properties, nesting, layer ordering, standard scope and imports | Backlog |
 | 02A | Ordinary author declaration importance across specificity, source order, inline styles, supported shorthand/longhand and logical direction; rich text and supported pseudo-elements | Implemented and tested; Apple device runtime pending |
-| 02B | Remaining CSS-wide keyword/reset semantics and declaration competition; ensure computed values and native defaults are explicit | In progress |
+| 02B | CSS-wide origin reset and inheritance foundation for supported ordinary properties and generated presentations; contextual dependencies allocated | Implemented and audited; see 02B1–02B3 and notes |
 | 02B1 | Author-origin revert for ordinary shared declarations, logical/physical longhands, retained rich text, and supported SDL scroll, image and transition properties | Implemented; see native tests |
 | 02B2 | Remaining pseudo-element reset semantics, CSS-wide reset audit and keyword-specific native initial values | In progress |
 | 02B2A | Presentation pseudo-element author rollback: native placeholder, list marker, modal scrim, supported generated text/box resets | Implemented; see native tests |
 | 02B2B | Explicit generated pseudo box inheritance from computed host values; audit keyword-specific native defaults and assign contextual dependencies | Implemented and audited; see notes below |
-| 02B3 | CSS all shorthand on the supported ordinary property set; preserve direction and custom properties; integrate with later layers | Next |
+| 02B3 | CSS all shorthand on the supported ordinary property set; preserve direction and custom properties; integrate with later layers | Implemented; see native tests |
 | 02C | Author layers, nesting, standard scope/import and registered custom property rules; remaining origin/layer precedence | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
@@ -267,7 +267,10 @@ were deferred to 01C and are addressed by the native focus projection stage.
 - Intrinsic auto/min/max/overflow behavior beyond the current native
   projection needs geometry and scroll contracts in 06/10–13. Mixed
   generated radii need the independent paint geometry in 05/09.
-  `all` shorthand remains 02B3. `revert-layer` and registered-property
+  Ordinary `all` shorthand resets the supported standard properties in
+  cascade order and preserves direction, custom properties and nonstandard
+  extensions (02B3). Pseudo-specific all expansion stays with its host
+  properties. `revert-layer` and registered-property
   initial values remain 02C. Unsupported properties are not marked
   implemented by this audit.
 - References: [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/),
