@@ -1606,6 +1606,33 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(1,"border-radius:10% /");}));
   }
 
+  void cssMixedCornerMath() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:20px}
+        @layer base,theme;
+        @layer base {#box {border-radius:calc(50% - 4px)}}
+        @layer theme {#box {border-radius:4px;border-radius:revert-layer}}
+        Panel#box::before {content:"";width:50%;height:80px;border-radius:calc(25% + .5em) / calc(25% + 4px)}
+      )css";
+    },{},{ "app://radius-math.css" });
+    style.add(1,Type::Panel,16);style.identity(1,"box");
+    auto box=style.resolve(1);
+    CHECK(ios_detail::uniformBorder(box).cornerShape.has_value());
+    CHECK(detail::resolveCornerRadii(box.frame,{200,80})[0]==(detail::CornerRadius{96,36}));
+    CHECK(detail::resolveCornerRadii(box.frame,{80,200})[0]==(detail::CornerRadius{36,96}));
+    CHECK(box.generatedText[0].cornerShape.has_value());
+    CHECK(detail::resolveCornerRadii(*box.generatedText[0].cornerShape,{200,80})[0]==(detail::CornerRadius{60,24}));
+    style.inlineStyle(1,"font-size:24px;direction:rtl;border-start-start-radius:calc(50% - 2px) 0px");
+    box=style.resolve(1);CHECK(detail::resolveCornerRadii(box.frame,{200,80})[1]==detail::CornerRadius{});
+    CHECK(detail::resolveCornerRadii(*box.generatedText[0].cornerShape,{200,80})[0]==(detail::CornerRadius{62,24}));
+    style.inlineStyle(1,"border-radius:calc(50% + 10px) / min(60%,calc(50% + 4px))");
+    CHECK(detail::resolveCornerRadii(style.resolve(1).frame,{200,80})[0]==(detail::CornerRadius{100,40}));
+    style.inlineStyle(1,"border-radius:3px");box=style.resolve(1);
+    CHECK(!ios_detail::uniformBorder(box).cornerShape);
+    CHECK(ios_detail::uniformBorder(box).radius==3);
+    CHECK(throws([&]{style.inlineStyle(1,"border-radius:calc(50% * 2px)");}));
+  }
+
   void cssPercentageSpacing() {
     using namespace ladybyte::ui;using namespace ladybyte::ui::appkit_detail;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4032,6 +4059,7 @@ int main() try {
   cssFontRelativeLengths();
   cssPercentageDimensions();
   cssPercentageSpacing();
+  cssMixedCornerMath();
   cssMixedLengthSpacing();
   cssPercentageRadius();
   cssFontMeasurementFallbacks();

@@ -770,6 +770,11 @@ try {
   adapter.apply(500,"css","width:200px;height:120px;gap:calc(10% + 2px)",0);
   expect(getComputedStyle(percentChild).paddingTop==="22px"&&getComputedStyle(percentChild).marginLeft==="13px","mixed spacing updates after resize");
   expect(close(gapSecond.getBoundingClientRect().top-percentChild.getBoundingClientRect().bottom,27),"browser lays out mixed gap plus bottom margin");
+  adapter.apply(501,"css","width:100px;height:60px;border-radius:calc(50% - 4px) / min(60%,calc(50% + 2px));direction:rtl;border-start-start-radius:calc(25% + 3px) 0px",0);
+  const corners=getComputedStyle(percentChild);
+  expect(corners.borderTopLeftRadius.includes("calc")&&corners.borderTopRightRadius.includes("0px"),"mixed elliptical and logical corner math");
+  adapter.apply(501,"css","border-radius:3px",0);
+  expect(getComputedStyle(percentChild).borderTopLeftRadius==="3px"&&getComputedStyle(percentChild).borderTopRightRadius==="3px","literal radius clears mixed expression");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

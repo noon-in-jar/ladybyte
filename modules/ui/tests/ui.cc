@@ -669,7 +669,7 @@ TEST_CASE("Mixed CSS spacing follows definite content axes and font changes", "[
   CHECK(!first.style().spacingPercentages.any());
   first.setCss("all:unset;padding:var(--missing);margin:0px");
   c.layout();CHECK(first.style().padding==Insets{});CHECK(!first.style().spacingPercentages.any());
-  CHECK_THROWS(first.setCss("border-radius:calc(50% + 2px)")); // own border-box math follows
+  CHECK_THROWS(first.setCss("border-radius:calc(50% * 2px)"));
 }
 
 TEST_CASE("Mixed cyclic spacing does not invent an indefinite layout dimension", "[css]") {
@@ -815,6 +815,67 @@ TEST_CASE("CSS percentage radii retain elliptical axes and resize with the used 
   radius=ui::detail::resolveCornerRadii(box.style().frame,{80,200},box.style().radius);
   CHECK(radius[0]==(ui::detail::CornerRadius{4,10}));
   CHECK(radius[1]==(ui::detail::CornerRadius{8,8}));
+}
+
+TEST_CASE("Mixed corner radii use each actual border axis and normalize overlap", "[border][css]") {
+  ui::Element box;
+  graphics::DisplayList list;graphics::Canvas canvas(list);
+  box.setCss("background:red; border-style:none; border-radius:calc(50% - 4px)");
+  auto check=[&](ui::Size size,ui::detail::CornerRadius expected) {
+    list.clear();box.arrange({0,0,size.width,size.height});box.paint(canvas);
+    const auto style=box.style();
+    const auto radius=ui::detail::resolveCornerRadii(style.frame,size,style.radius);
+    CHECK(radius[0]==expected);CHECK(radius[1]==expected);
+    REQUIRE(list.commands().size()==1);
+    auto path=std::get<graphics::DrawPath>(list.commands()[0]).path;
+    REQUIRE(path.segments.size()>5);
+    CHECK(path.segments[1].end.x==expected.x);CHECK(path.segments[1].end.y==0);
+    CHECK(path.segments[5].end.x==size.width);CHECK(path.segments[5].end.y==expected.y);
+  };
+  check({200,80},{96,36});
+  check({80,200},{36,96});
+  box.setCss("background:red;border-style:none;border-radius:calc(50% + 10px) / min(60%,calc(50% + 4px))");
+  check({200,80},{100,40});
+  box.setCss("border-radius:calc(20% + 2px) 4px / 8px calc(5% + 4px)");
+  auto radius=ui::detail::resolveCornerRadii(box.style().frame,{200,80},box.style().radius);
+  CHECK(radius[0]==(ui::detail::CornerRadius{42,8}));
+  CHECK(radius[1]==(ui::detail::CornerRadius{4,8}));
+  box.setCss("border-radius:4px;direction:rtl;border-start-start-radius:calc(50% - 4px) 0px");
+  radius=ui::detail::resolveCornerRadii(box.style().frame,{200,80},box.style().radius);
+  CHECK(radius[0]==(ui::detail::CornerRadius{4,4}));CHECK(radius[1]==ui::detail::CornerRadius{});
+  CHECK(box.style().frame.radiusAxes[1].horizontalMath);
+  box.setCss("border-radius:calc(5% - 50px)");radius=ui::detail::resolveCornerRadii(box.style().frame,{200,80});
+  CHECK(radius[0]==ui::detail::CornerRadius{});
+  box.setCss("border-radius:3px");
+  CHECK(!box.style().frame.radiusAxes[0].relativeOrElliptical());
+  CHECK_THROWS(box.setCss("border-radius:calc(50% + 2)"));
+  CHECK_THROWS(box.setCss("border-radius:calc(50% / 0)"));
+}
+
+TEST_CASE("Mixed generated corner calculations follow used dimensions and stylesheet changes", "[css][border]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& child=root.createElement<Label>("Text");
+  root.setCss("padding:0px;font-size:20px");
+  c.setStyleSheet(R"css(@layer lower,upper;
+    @layer lower {Panel::before {content:"";width:50%;height:80px;background-color:red;
+      border-radius:calc(25% + .5em) / clamp(5px,calc(25% + 4px),40px)}}
+    @layer upper {Panel::before {border-radius:2px;border-radius:revert-layer}}
+  )css");
+  auto check=[&](float width,float x) {
+    c.resize({width,300});c.layout();
+    const auto computed=root.style();const auto& spec=computed.generatedText[0];
+    REQUIRE(spec.cornerShape);CHECK(spec.cornerShape->radiusAxes[0].horizontalMath);
+    const auto corners=detail::resolveCornerRadii(*spec.cornerShape,{width/2,80});
+    CHECK(corners[0]==(detail::CornerRadius{x,24}));
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    bool found=false;for(auto& command:list.commands())if(auto r=std::get_if<graphics::DrawPath>(&command);r&&r->paint.color==graphics::Color{255,0,0}) {
+      found=true;REQUIRE(r->path.segments.size()>5);CHECK(r->path.segments[1].end.x==x);
+      CHECK(r->path.segments[5].end.x==width/2);CHECK(r->path.segments[5].end.y==24);
+    }
+    CHECK(found);
+  };
+  check(400,60);check(480,70);
+  root.setCss("font-size:24px;padding:0px");check(480,72);
 }
 
 TEST_CASE("CSS corners normalize together and suppressed borders emit no paint", "[border]") {

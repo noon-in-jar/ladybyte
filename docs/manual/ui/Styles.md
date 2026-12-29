@@ -1228,11 +1228,36 @@ is preserved. The current native nonnegative spacing contract clamps
 negative calculated values; signed margins and full independent
 row/column gap layout are separate future work.
 
-**Remaining:** mixed corner radii (03E2C) still require native layout-time
-projection against the border box. This stage does not implement typed
-dimensional division/products, non-finite math keywords, trigonometric
-or other advanced math functions. Actual Apple device and browser
-runtime remain unverified.
+### Layout-dependent elliptical corner calculations (Stage 03E2C)
+
+Mixed length-percentage calculations also work in ordinary and generated
+corner radii, including the logical corner longhands and elliptical
+shorthand.
+
+```css
+.card {
+  border-radius: calc(50% - 4px);
+}
+.badge {
+  border-radius: calc(25% + 2px) / min(50%, calc(10% + 3px));
+  border-start-start-radius: calc(40% + 1em) 0px;
+}
+```
+
+The horizontal radius resolves against the used border-box width and the
+vertical radius against its height. A single relative radius expression
+resolves independently on both axes. If corner arcs would overlap, all
+corners shrink proportionally according to the final border-box geometry.
+An explicit zero on either axis leaves the corner square. Computed
+font-relative parts and deferred percentage parts remain separate;
+the same geometry resolver is used by SDL and Apple shape-layer paint.
+Clipping, hit-geometry and interpolation parity remain separate work.
+
+Stage 03E2's retained size, spacing and radius calculations are implemented
+for the existing native layout model. Remaining typed dimensional
+division/products, non-finite math keywords, trigonometric and other
+advanced math functions are tracked in 03E3. Actual Apple device and
+browser runtime remain unverified.
 
 ### Environment values and safe-area insets
 

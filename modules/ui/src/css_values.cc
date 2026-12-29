@@ -235,13 +235,13 @@ namespace ladybyte::ui {
         constexpr std::string_view names[]={"border-top-left-radius","border-top-right-radius",
           "border-bottom-right-radius","border-bottom-left-radius"};
         auto assign=[&](size_t i,const std::string& x,const std::string& y) {
-          auto h=spacingLength(x,references),v=spacingLength(y,references);
+          auto h=spacingLength(x,references,true),v=spacingLength(y,references,true);
           frame.corners[i]=h.absolute;
           frame.radiusAxes[i]={h.absolute!=v.absolute?std::optional(v.absolute):std::nullopt,
-                             h.percentage,v.percentage};
-          // If only one axis is percentage, the other axis still uses
-          // its independently authored absolute value.
-          if(h.percentage!=v.percentage && !v.percentage)frame.radiusAxes[i].vertical=v.absolute;
+                             h.percentage,v.percentage,h.math,v.math};
+          // An independently authored vertical literal, including zero,
+          // must not use the horizontal relative calculation as its fallback.
+          if((h.percentage||h.math)&&!v.percentage&&!v.math)frame.radiusAxes[i].vertical=v.absolute;
         };
         if(key=="border-radius") {
           auto slash=std::ranges::find(words,"/");
@@ -328,7 +328,8 @@ namespace ladybyte::ui {
 
     CornerRadii resolveCornerRadii(const Frame& frame,Size box,float fallback) {
       CornerRadii result;
-      auto resolve=[](std::optional<double> fraction,float dimension,float absolute) {
+      auto resolve=[](std::optional<double> fraction,const RetainedLength& math,float dimension,float absolute) {
+        if(math)return math.resolve(dimension).value_or(0.f);
         if(!fraction)return std::max(0.f,absolute);
         return float(std::min(double(std::numeric_limits<float>::max()),
           *fraction*std::max(0.f,dimension)));
@@ -336,8 +337,8 @@ namespace ladybyte::ui {
       for(size_t i=0;i<4;i++) {
         const auto& axes=frame.radiusAxes[i];
         const auto length=frame.corners[i].value_or(fallback);
-        result[i]={resolve(axes.horizontalPercent,box.width,length),
-                   resolve(axes.verticalPercent,box.height,axes.vertical.value_or(length))};
+        result[i]={resolve(axes.horizontalPercent,axes.horizontalMath,box.width,length),
+                   resolve(axes.verticalPercent,axes.verticalMath,box.height,axes.vertical.value_or(length))};
         if(result[i].x==0||result[i].y==0)result[i]={};
       }
       return normalizeCornerRadii(box,result);

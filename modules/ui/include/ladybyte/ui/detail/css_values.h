@@ -27,11 +27,20 @@ namespace ladybyte::ui {
         bool currentColor{};
         bool operator==(const Line&) const = default;
     };
+    struct RetainedLength {
+        std::shared_ptr<const css::detail::LengthExpression> expression;
+        explicit operator bool() const { return bool(expression); }
+        bool operator==(const RetainedLength&) const;
+        std::optional<float> resolve(std::optional<float> reference) const;
+    };
     struct RadiusAxes {
         std::optional<float> vertical;
         std::optional<double> horizontalPercent, verticalPercent;
+        RetainedLength horizontalMath,verticalMath;
         bool operator==(const RadiusAxes&) const = default;
-        bool relativeOrElliptical() const { return vertical || horizontalPercent || verticalPercent; }
+        bool relativeOrElliptical() const {
+          return vertical || horizontalPercent || verticalPercent || horizontalMath || verticalMath;
+        }
     };
     struct CornerRadius {
         float x{}, y{};
@@ -74,12 +83,6 @@ namespace ladybyte::ui {
     enum class PseudoElement { None, Before, After, Placeholder, Marker, Backdrop };
     // Percentage dimensions remain typed through the cascade. Each value
     // stores a fraction (50% = .5), paired with a resolved absolute slot.
-    struct RetainedLength {
-        std::shared_ptr<const css::detail::LengthExpression> expression;
-        explicit operator bool() const { return bool(expression); }
-        bool operator==(const RetainedLength&) const;
-        std::optional<float> resolve(std::optional<float> reference) const;
-    };
     struct PercentageDimensions {
         std::optional<double> width, height, minWidth, maxWidth, minHeight, maxHeight;
         RetainedLength widthMath,heightMath,minWidthMath,maxWidthMath,minHeightMath,maxHeightMath;
