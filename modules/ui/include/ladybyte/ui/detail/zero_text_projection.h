@@ -7,7 +7,9 @@
 #include <cmath>
 #include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace ladybyte::ui::detail {
   // Native Apple font APIs may interpret zero as "use the default size".
@@ -41,4 +43,28 @@ namespace ladybyte::ui::detail {
     const auto height=std::min(double(lines)*lineHeight->value,double(std::numeric_limits<float>::max()));
     return Size{0,float(height)};
   }
+  // The host font object may be a nonzero backing font for a CSS-zero
+  // paragraph. Resolve sizes from logical CSS, not from that object.
+  inline std::optional<float> richRunFontSize(float paragraphSize,const core::InlineStyle& style) {
+    const auto size=style.fontSize.value_or(paragraphSize*style.scale);
+    if(!std::isfinite(size)||size<0)return {};
+    return size;
+  }
+
+  // This optimization is deliberately restricted to a completely zero
+  // paragraph with uniform line height and no ruby or link geometry.
+  // A positive paragraph strut or a single positive-size descendant
+  // must retain actual shaping and cannot be collapsed as one box.
+  inline std::optional<Size> uniformZeroRichTextSize(float paragraphSize,
+      std::optional<core::LineHeight> lineHeight,const std::vector<core::RichText::Run>& runs) {
+    if(paragraphSize!=0)return {};
+    std::string text;
+    for(const auto& run:runs) {
+      if(run.ruby||run.style.link||richRunFontSize(paragraphSize,run.style)!=0.f||
+         (run.style.lineHeight&&run.style.lineHeight!=lineHeight))return {};
+      text+=run.text;
+    }
+    return plainZeroTextSize(0,lineHeight,false,text);
+  }
+
 }

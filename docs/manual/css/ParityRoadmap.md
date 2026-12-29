@@ -158,7 +158,9 @@ when tests establish its actual grammar and projection.
 | 03E3D3C2C1 | Shared computed zero font size, ordinary SDL projection, rich inline zero and positive recovery | Implemented; portable Apple cascade tested; actual Apple projection pending |
 | 03E3D3C2C2 | UIKit/AppKit zero-size glyph/control projection and further rich/ruby/caret edge cases | In progress |
 | 03E3D3C2C2A | Plain Apple labels and push buttons: zero text extent, retained semantics and positive recovery | Shared projection tested against SDL and portable Apple; native bridge source implemented, Xcode/device verification pending |
-| 03E3D3C2C2B | Apple rich text, editors, other controls and exact native line-box/accessibility verification | Pending |
+| 03E3D3C2C2B | Apple rich text, editors, other controls and exact native line-box/accessibility verification | In progress; device-dependent work remains |
+| 03E3D3C2C2B1 | Logical Apple rich size recovery, uniform zero caption extent, nonpainting mixed zero runs | Shared contract tested; bridge source and probe published; Xcode and mixed zero advance unverified |
+| 03E3D3C2C2B2 | Mixed zero advances, rich/ruby links, editors, toggles, list markers and actual Apple line-box/accessibility validation | Deferred until Xcode/device available; independent CSS work may continue |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

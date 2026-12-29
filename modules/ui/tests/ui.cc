@@ -331,6 +331,26 @@ TEST_CASE("Plain zero text projection matches SDL natural text line boxes", "[cs
   CHECK(!ui::detail::plainZeroTextSize(16,{},false,"visible"));
   CHECK(!ui::detail::plainZeroTextSize(0,{},true,"positive rich descendants"));
 }
+TEST_CASE("Uniform rich zero caption projection agrees with native zero text layout", "[css][text]") {
+  using core::RichText;using LH=text::LineHeight;using Kind=LH::Kind;
+  using ui::detail::richRunFontSize;using ui::detail::uniformZeroRichTextSize;
+  text::TextLayoutEngine engine;text::FontDescriptor font{"Sans",0};
+  font.lineHeight=LH{Kind::Length,20};
+  std::vector<RichText::Run> runs{{"plain ",{}},{"水😀\n",{.fontSize=0}},{"second",{.fontSize=0}}};
+  auto projection=uniformZeroRichTextSize(0,font.lineHeight,runs);
+  REQUIRE(projection);const auto zero=engine.layout(runs,font);
+  CHECK(*projection==zero.size);CHECK(zero.runs.empty());CHECK(zero.size.height==40);
+  runs.push_back({"positive",{.fontSize=24}});
+  CHECK(!uniformZeroRichTextSize(0,font.lineHeight,runs));
+  CHECK(richRunFontSize(0,runs.back().style)==24);
+  const auto mixed=engine.layout(runs,font);REQUIRE(!mixed.runs.empty());
+  CHECK(mixed.runs.back().fontSize==24);
+  CHECK(!uniformZeroRichTextSize(16,font.lineHeight,runs));
+  runs.pop_back();runs[1].style.lineHeight=LH{Kind::Length,30};
+  CHECK(!uniformZeroRichTextSize(0,font.lineHeight,runs));
+  runs[1].style.lineHeight.reset();runs[1].style.link=1;
+  CHECK(!uniformZeroRichTextSize(0,font.lineHeight,runs));
+}
 TEST_CASE("Zero native font size retains text positions and independent line height", "[css][text]") {
   using LH=text::LineHeight;using Kind=LH::Kind;
   text::TextLayoutEngine engine;text::FontDescriptor font{"Sans",0};

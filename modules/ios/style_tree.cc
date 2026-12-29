@@ -765,6 +765,7 @@ namespace ladybyte::ui::ios_detail {
   core::InlineStyle StyleTree::richInitial(int handle) const {
     auto paragraph = resolve(handle);
     core::InlineStyle initial;
+    if(paragraph.fontSize==0.f)initial.fontSize=0.f;
     initial.underline = paragraph.underline.value_or(false);
     initial.strike = paragraph.strike.value_or(false);
     return initial;

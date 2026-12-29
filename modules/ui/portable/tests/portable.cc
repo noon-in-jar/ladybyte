@@ -1602,6 +1602,44 @@ namespace {
     CHECK(plainZeroTextSize(0,LH{Kind::Length,20},false,"","prefix","suffix")==(Size{0,20}));
   }
 
+  void cssRichZeroAppleProjection() {
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    using LH=ladybyte::core::LineHeight;using Kind=LH::Kind;
+    using detail::richRunFontSize;using detail::uniformZeroRichTextSize;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:0;line-height:20px}
+        P::before{content:"prefix"}
+      )css";
+    },{},{ "app://math-rich-zero.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::P,16);style.place(2,1);
+    auto span=[](std::string value,RT child) {return RT::mark(Tag::Span,std::move(child),{{"style",std::move(value)}});};
+    auto rich=RT::join(RT::text("plain "),span("font-size:0",RT::text("水😀\nsecond")));
+    style.richText(2,&rich);
+    auto initial=style.richInitial(2);CHECK(initial.fontSize==0);
+    auto runs=detail::decorateRichRuns(rich.runs(true,style.richResolver(2,{16.f,false,false},rich),initial),
+      style.resolve(2).generatedText,initial);
+    CHECK(!runs.empty());
+    for(const auto& run:runs)CHECK(richRunFontSize(0,run.style)==0);
+    CHECK(uniformZeroRichTextSize(0,LH{Kind::Length,20},runs)==(Size{0,40}));
+    rich=RT::join(RT::text("plain "),span("font-size:12px",RT::mark(Tag::Small,RT::text("shown"))));
+    style.richText(2,&rich);
+    runs=rich.runs(true,style.richResolver(2,{16.f,false,false},rich),initial);
+    CHECK(runs.size()==2);CHECK(richRunFontSize(0,runs[0].style)==0);
+    CHECK(std::abs(*richRunFontSize(0,runs[1].style)-9.96f)<.001f);
+    CHECK(!uniformZeroRichTextSize(0,LH{Kind::Length,20},runs));
+    CHECK(!uniformZeroRichTextSize(16,LH{Kind::Length,20},runs));
+    ladybyte::core::InlineStyle relative;relative.scale=.75f;
+    CHECK(richRunFontSize(20,relative)==15);
+    relative.fontSize=0;CHECK(richRunFontSize(20,relative)==0);
+    relative.fontSize=2;CHECK(richRunFontSize(0,relative)==2);
+    relative.fontSize=-1;CHECK(!richRunFontSize(0,relative));
+    std::vector<RT::Run> linked{{"link",{.link=1,.fontSize=0}}};
+    CHECK(!uniformZeroRichTextSize(0,{},linked));
+    linked[0].style.link=0;linked[0].style.lineHeight=LH{Kind::Length,30};
+    CHECK(!uniformZeroRichTextSize(0,LH{Kind::Length,20},linked));
+    style.inlineStyle(2,"font-size:16px");CHECK(!style.richInitial(2).fontSize);
+  }
+
   void cssZeroFontSizes() {
     ios_detail::StyleTree style([](const std::string&) {
       return R"css(:root{font-size:16px}
@@ -4312,6 +4350,7 @@ int main() try {
   cssGeometryRanges();
   cssZeroFontSizes();
   cssPlainZeroTextProjection();
+  cssRichZeroAppleProjection();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

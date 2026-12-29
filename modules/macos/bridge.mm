@@ -598,10 +598,9 @@ namespace ladybyte::ui::portable_detail {
       }
       if (v.caption) {
         const auto& before=s.generatedText[0];const auto& after=s.generatedText[1];
-        const auto zero=detail::plainZeroTextSize(s.fontSize,s.lineHeight,bool(v.rich),v.text,before.text,after.text);
+        auto zero=detail::plainZeroTextSize(s.fontSize,s.lineHeight,bool(v.rich),v.text,before.text,after.text);
         const bool label=(v.type==Type::Label||isTextBlock(v.type));
-        if(label)[(LBLinkTextField*)v.caption setPlainZeroText:bool(zero) height:(zero?zero->height:0)];
-        v.caption.font = label&&zero?v.defaultFont:styledFont(v.defaultFont,s);
+        v.caption.font = label&&s.fontSize==0.f?v.defaultFont:styledFont(v.defaultFont,s);
         v.caption.textColor = foreground ?: v.defaultText;
         v.caption.alignment = !s.textDirection ? NSTextAlignmentNatural
           : *s.textDirection == Direction::RightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
@@ -611,16 +610,16 @@ namespace ladybyte::ui::portable_detail {
           NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
           paragraph.alignment = v.caption.alignment;
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
-          paragraphLineHeight(paragraph,s.lineHeight,v.caption.font.pointSize,true);
+          paragraphLineHeight(paragraph,s.lineHeight,s.fontSize.value_or(float(v.caption.font.pointSize)),true);
           v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
-            styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id), styles->requiresPointerRefresh(),v.style.generatedText);
+            styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id), styles->requiresPointerRefresh(),v.style.generatedText,s.fontSize,s.lineHeight,&zero);
         } else if(detail::generatedTextHost(v.type)) {
           const auto& before=s.generatedText[0]; const auto& after=s.generatedText[1];
           if(before.text.empty()&&after.text.empty()&&!hasExplicitLineHeight(s.lineHeight))v.caption.stringValue=stringValue(v.text);
           else {
             auto* paragraph=[[NSMutableParagraphStyle alloc] init];
             paragraph.alignment=v.caption.alignment;paragraph.baseWritingDirection=v.caption.baseWritingDirection;
-            paragraphLineHeight(paragraph,s.lineHeight,v.caption.font.pointSize,false);
+            paragraphLineHeight(paragraph,s.lineHeight,s.fontSize.value_or(float(v.caption.font.pointSize)),false);
             auto* attributed=[[NSMutableAttributedString alloc] init];
             auto append=[&](const std::string& text,std::optional<graphics::Color> ink={}) {
               if(text.empty())return;
@@ -632,6 +631,7 @@ namespace ladybyte::ui::portable_detail {
             v.caption.attributedStringValue=attributed;
           }
         }
+        if(label)[(LBLinkTextField*)v.caption setPlainZeroText:bool(zero) height:(zero?zero->height:0)];
       }
       if (v.type == Type::Button || v.type == Type::FileInput || v.type==Type::Summary || v.type == Type::CheckBox || v.type == Type::RadioButton) {
         NSButton* button = (NSButton*)v.control;

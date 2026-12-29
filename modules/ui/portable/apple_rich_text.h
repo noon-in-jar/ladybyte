@@ -4,6 +4,7 @@
 #include <ladybyte/core/rich_text.h>
 #include "inline_utf16.h"
 #include <ladybyte/ui/detail/rich_css.h>
+#include <ladybyte/ui/detail/zero_text_projection.h>
 #include <optional>
 #include <cmath>
 #import <CoreText/CoreText.h>
@@ -94,7 +95,8 @@ namespace ladybyte::ui::portable_detail {
       if(!descriptor.family.empty())style.family=descriptor.family;
       style.monospace=descriptor.family=="monospace";
       style.boldOverride=descriptor.bold;style.italicOverride=descriptor.italic;
-      auto selected=richStyledFont(font,style,std::max<CGFloat>(1,descriptor.size));
+      if(descriptor.size==0)return detail::cssFontMetrics({},0.f);
+      auto selected=richStyledFont(font,style,descriptor.size);
       auto measured=appleFontMetrics((__bridge CFStringRef)selected.fontName,selected.pointSize);
       if(selected.xHeight>0)measured.xHeight=float(selected.xHeight);
       if(selected.capHeight>0)measured.capHeight=float(selected.capHeight);
@@ -104,13 +106,14 @@ namespace ladybyte::ui::portable_detail {
   }
 
   inline NSString* const LBInlineNodeOwners = @"LadybyteInlineNodeOwners";
+  inline NSString* const LBZeroGlyphRun = @"LadybyteZeroGlyphRun";
   inline NSAttributedString* attributedRichRuns(const std::vector<core::RichText::Run>& runs,
-      LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
+      LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph,float paragraphSize) {
     NSMutableAttributedString* result = [[NSMutableAttributedString alloc] init];
     for (const auto& run : runs) {
       if (run.ruby) {
-        NSMutableAttributedString* baseRow = [attributedRichRuns(run.ruby->base, base, color, paragraph) mutableCopy];
-        NSAttributedString* annotation = attributedRichRuns(run.ruby->annotation, base, color, nil);
+        NSMutableAttributedString* baseRow = [attributedRichRuns(run.ruby->base, base, color, paragraph,paragraphSize) mutableCopy];
+        NSAttributedString* annotation = attributedRichRuns(run.ruby->annotation, base, color, nil,paragraphSize);
         if (baseRow.length && annotation.length) {
           // Core Text supports a real annotation over the retained base
           // range. It accepts a uniformly attributed reading; when the
@@ -141,7 +144,15 @@ namespace ladybyte::ui::portable_detail {
       NSString* text = [[NSString alloc] initWithBytes:run.text.data()
         length:run.text.size() encoding:NSUTF8StringEncoding];
       if (!text) throw std::invalid_argument("Invalid rich text UTF-8");
-      const auto size = std::max<CGFloat>(1, base.pointSize * run.style.scale);
+      const auto requested=detail::richRunFontSize(paragraphSize,run.style);
+      if(!requested)throw std::invalid_argument("Invalid rich font size");
+      const bool zero=*requested==0;
+      // Apple cannot represent a real zero simply by passing 0 to its
+      // font factory. Keep the original attributed text and a nonpainted
+      // backing font for zero runs. Uniform zero paragraphs bypass native
+      // measurement/drawing entirely; mixed-run zero advances still need
+      // native TextKit/CoreText verification.
+      const CGFloat size=zero?1:*requested;
       LBRichFont* font=richStyledFont(base,run.style,size);
       NSMutableDictionary* attrs = [NSMutableDictionary dictionary];
       attrs[NSFontAttributeName] = font ?: base;
@@ -152,8 +163,8 @@ namespace ladybyte::ui::portable_detail {
 #endif
       if (paragraph) attrs[NSParagraphStyleAttributeName] = paragraph;
       if (run.style.link) attrs[LBInlineLinkIndex] = @(run.style.link - 1);
-      if (run.style.underline) attrs[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
-      if (run.style.strike) attrs[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleSingle);
+      if (!zero&&run.style.underline) attrs[NSUnderlineStyleAttributeName] = @(NSUnderlineStyleSingle);
+      if (!zero&&run.style.strike) attrs[NSStrikethroughStyleAttributeName] = @(NSUnderlineStyleSingle);
 #if defined(LB_UI_IOS)
       if (run.style.background) attrs[NSBackgroundColorAttributeName] = richColor(*run.style.background);
       else if (run.style.highlight) attrs[NSBackgroundColorAttributeName] = UIColor.yellowColor;
@@ -161,7 +172,11 @@ namespace ladybyte::ui::portable_detail {
       if (run.style.background) attrs[NSBackgroundColorAttributeName] = richColor(*run.style.background);
       else if (run.style.highlight) attrs[NSBackgroundColorAttributeName] = NSColor.yellowColor;
 #endif
-      if (run.style.rise) attrs[NSBaselineOffsetAttributeName] = @(run.style.rise * base.pointSize);
+      if(zero) {
+        attrs[LBZeroGlyphRun]=@YES;
+        attrs[NSForegroundColorAttributeName]=richColor({0,0,0,0});
+        [attrs removeObjectForKey:NSBackgroundColorAttributeName];
+      } else if (run.style.rise) attrs[NSBaselineOffsetAttributeName] = @(run.style.rise * paragraphSize);
       [result appendAttributedString:[[NSAttributedString alloc] initWithString:text attributes:attrs]];
     }
     return result;
@@ -170,9 +185,13 @@ namespace ladybyte::ui::portable_detail {
   inline NSAttributedString* attributedRichText(const core::RichText& rich,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph,
       core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}, bool trackInline=false,
-      const detail::GeneratedTextPair& generated={}) {
+      const detail::GeneratedTextPair& generated={},std::optional<float> logicalSize={},
+      std::optional<text::LineHeight> logicalLineHeight={},std::optional<Size>* uniformZero=nullptr) {
+    const auto paragraphSize=logicalSize.value_or(float(base.pointSize));
+    if(paragraphSize==0)initial.fontSize=0.f;
     auto runs=detail::decorateRichRuns(rich.runs(true,std::move(resolver),initial),generated,initial);
-    auto* text=attributedRichRuns(runs,base,color,paragraph);
+    if(uniformZero)*uniformZero=detail::uniformZeroRichTextSize(paragraphSize,logicalLineHeight,runs);
+    auto* text=attributedRichRuns(runs,base,color,paragraph,paragraphSize);
     if(!trackInline||!text.length)return text;
     auto ranges=rich.inlineBaseRanges();
     if(ranges.empty())return text;

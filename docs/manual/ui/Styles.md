@@ -1507,8 +1507,29 @@ text engine and both portable Apple suites. UIKit/AppKit source changes
 have not been compiled or run with Xcode in this environment. Native
 rich text and other controls (including editable fields, pickers,
 toggle captions and list markers), exact button line-height and
-accessibility/runtime verification remain follow-ups. This is not a
-claim of complete Apple zero-size font parity.
+accessibility/runtime verification remain follow-ups.
+
+### Apple rich font size recovery (Stage 03E3D3C2C2B1)
+
+Rich run sizes now use the logical paragraph size and the absolute
+override when present, rather than a nonzero backing native font.
+Positive absolute descendants recover when a paragraph has zero size;
+unmarked text and generated runs inherit true computed zero. The
+uniform all-zero rich paragraph without links or ruby uses the same
+zero-extent native caption projection, including its explicit line
+boxes. The original attributed string is retained. For mixed runs, the source requests a clear foreground, removes
+text decorations, and excludes zero-size runs from generated inline
+pointer/focus geometry. Actual color-glyph painting and native hit
+behavior remain unverified. The backing string still needs
+native zero-advance projection for mixed runs; its tiny nonpainting
+font can consume space. Apple recommends [run delegates on object replacement characters](https://developer.apple.com/documentation/coretext/kctrundelegateattributename) rather than arbitrary complex text; a correct mapped mixed-run projection must retain bidi and UTF-16 ownership. This limitation, heterogeneous line heights,
+ruby, links, editors and other controls require an actual Apple SDK
+and device for further verification. FeatureLab includes both uniform
+zero rich text and positive descendant recovery.
+
+Shared sizing is tested against SDL and the Apple portable evaluator;
+the UIKit/AppKit source has not been compiled or run with Xcode.
+This is not a claim of complete Apple zero-size font parity.
 
 ### Environment values and safe-area insets
 

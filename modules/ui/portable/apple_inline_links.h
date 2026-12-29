@@ -39,6 +39,8 @@ namespace ladybyte::ui::portable_detail {
       for (CFIndex j = 0; j < CFArrayGetCount(runs); ++j) {
         auto run = (CTRunRef)CFArrayGetValueAtIndex(runs,j);
         NSDictionary* attrs = (__bridge NSDictionary*)CTRunGetAttributes(run);
+        // Invisible zero-size runs must not create phantom pointer/focus rectangles.
+        if(attrs[LBZeroGlyphRun])continue;
         NSNumber* index = attrs[LBInlineLinkIndex];
         if ((!index && !inlineGeometry) || !CTRunGetGlyphCount(run)) continue;
         CGFloat ascent=0, descent=0;
