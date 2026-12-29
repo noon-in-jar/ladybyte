@@ -1390,6 +1390,14 @@ namespace {
     CHECK(resolved.foreground == (Color{255,255,255,136}));
     CHECK(resolved.width == 150 && resolved.fontSize == 19 && resolved.margin == (Insets{2,4,2,4}));
     CHECK(uniformBorder(resolved).color == resolved.foreground);
+    style.inlineStyle(2, "width:1in; height:6pc; padding:3pt; font-size:12pt; border:1.5pt solid red");
+    const auto physical=style.resolve(2);
+    CHECK(physical.width == 96 && physical.height == 96 && physical.fontSize == 16);
+    CHECK(physical.padding == (Insets{4,4,4,4}));
+    CHECK(uniformBorder(physical).width == 2);
+    CHECK(throws([&] { style.inlineStyle(2, "width:2em"); }));
+    CHECK(style.resolve(2) == physical);
+    style.inlineStyle(2, "color:#fff8; margin:4px 2px; width:150px; font-size:19px;");
     CHECK(throws([&] { style.inlineStyle(2, "width:-1px"); }));
     CHECK(style.resolve(2) == resolved);
     CHECK(throws([&] { style.validateInline("color:red;} button {color:blue"); }));

@@ -1,4 +1,6 @@
 #include <ladybyte/css.h>
+#include <ladybyte/css/detail/length.h>
+#include <catch2/catch_approx.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte::css;
@@ -406,4 +408,36 @@ TEST_CASE("CSS nesting retains pseudo-element declaration runs and bounds expans
   for(int i=0;i<17;++i)source+="&&{";
   source+="color:red";source.append(18,'}');
   auto deep=parse(source);REQUIRE(deep);CHECK_FALSE(expandNesting(*deep));
+}
+
+TEST_CASE("Typed CSS lengths keep font and percentage references until resolution") {
+  using namespace ladybyte::css::detail;
+  LengthContext context{20,16,240};
+  for (auto [input,expected] : {std::pair{"1.5em",30.f}, {"2rem",32.f},
+                               {"50%",120.f}, {"0%",0.f}, {"-0.5em",-10.f}}) {
+    auto v=parseLength(input);
+    REQUIRE(v);
+    CHECK_FALSE(resolveLength(*v));
+    REQUIRE(resolveLength(*v,context));
+    CHECK(*resolveLength(*v,context)==Catch::Approx(expected));
+  }
+  CHECK(resolveLength(*parseLength("50%"),LengthContext{.percentage=0})==0);
+  CHECK_FALSE(resolveLength(*parseLength("1em"),LengthContext{.em=-1}));
+  CHECK_FALSE(resolveLength(*parseLength("1e39px")));
+}
+
+TEST_CASE("Absolute CSS units convert to reference pixels with strict token grammar") {
+  using namespace ladybyte::css::detail;
+  for (auto [input,expected] : {std::pair{"1in",96.f}, {"2.54cm",96.f},
+                               {"25.4mm",96.f}, {"101.6Q",96.f}, {"72pt",96.f},
+                               {"6pc",96.f}, {"96PX",96.f}, {"+.5px",.5f},
+                               {"1e2px",100.f}, {"0.0",0.f}, {"-2px",-2.f}}) {
+    auto v=parseLength(input);
+    REQUIRE(v);
+    REQUIRE(resolveLength(*v));
+    CHECK(*resolveLength(*v)==Catch::Approx(expected));
+  }
+  for(auto input : {"", "px", "1", "1 px", "1/*x*/px", "1e+px", "2px 3px",
+                   "1px;", "nanpx", "1vw", "calc(2px)", "1e999px"})
+    CHECK_FALSE(parseLength(input));
 }

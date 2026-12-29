@@ -40,6 +40,19 @@ TEST_CASE("CSS border components cascade, reset and reject invalid input atomica
   }
 }
 
+TEST_CASE("Shared native CSS absolute units project logical pixels", "[css]") {
+  ui::Element box;
+  box.setCss("width:1in; height:6pc; padding:3pt; font-size:12pt;"
+             "border:1.5pt solid red; border-radius:0.25in; outline-offset:-3pt");
+  auto style = box.style();
+  CHECK(style.font.size == 16);
+  CHECK(style.padding.left == 4);
+  CHECK(style.borderWidth == 2);
+  CHECK(style.radius == 24);
+  CHECK_THROWS_AS(box.setCss("width:2em"), std::invalid_argument);
+  CHECK(box.style().font.size == 16);
+}
+
 TEST_CASE("CSS sides size the content clip and record individual paints", "[border]") {
   ui::Panel panel;
   panel.setCss("background:transparent; padding:2px; border-width:1px 2px 3px 4px;"

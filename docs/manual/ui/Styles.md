@@ -901,10 +901,10 @@ remaining CSS-wide reset behavior are separate work. See
 | --- | --- |
 | color-scheme | normal; light, dark, light dark or dark light; optional only, custom identifiers (unsupported schemes ignored) |
 | color, background, background-color | #RGB, #RGBA, #RRGGBB, #RRGGBBAA, black, white, red, green, blue, transparent |
-| width, height | Nonnegative px lengths or zero |
+| width, height | Nonnegative absolute CSS lengths or zero |
 | gap | A single nonnegative length overriding panel spacing |
 | padding, margin | One to four nonnegative lengths in CSS top, right, bottom, left order |
-| font-size | Positive px length |
+| font-size | Positive absolute CSS length |
 | font-weight | normal or bold |
 | font-style | normal or italic |
 | direction | ltr or rtl; inherited by descendants |
@@ -913,7 +913,15 @@ remaining CSS-wide reset behavior are separate work. See
 | scrollbar-width | auto, thin or none; controls automatic panel tracks without disabling scrolling |
 | scrollbar-size | Ladybyte SDL extension: positive logical pixels (e.g. 16px), or auto to use the standard width default |
 
-Pixels are logical units. Width and height set the child's outer size
+Absolute lengths in the shared CSS evaluator use logical reference pixels.
+`in`, `cm`, `mm`, `Q`, `pt` and `pc` use the fixed CSS conversion
+(1in = 96px), not device pixels. The same grammar applies to shared
+ordinary dimensions, padding, margin, gap, font sizes, border and
+outline lengths, including logical aliases. The typed value foundation
+retains `em`, `rem` and percentages internally, but those contextual units
+require a further cascade and layout integration before native declarations
+can use them. See [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
+Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the
 corresponding box limits. A CSS margin replaces the box margin.
 The root fills its viewport. Borders draw inside the box. Layout uses
@@ -1473,11 +1481,11 @@ right in RTL. Locale changes update layout without rebuilding widgets.
 The supported native/portable aliases are:
 
 - `inline-size`, `block-size`, `min-inline-size`, `max-inline-size`,
-  `min-block-size`, `max-block-size` (nonnegative pixels; `auto` for preferred
+  `min-block-size`, `max-block-size` (nonnegative absolute lengths; `auto` for preferred
   and minimum sizes; `none` for maximum sizes).
 - `padding-inline`, `padding-block`, `margin-inline`, `margin-block`,
   their `-start` / `-end` longhands, and corresponding physical longhands.
-  One or two nonnegative pixel lengths in the logical shorthand specify
+  One or two nonnegative absolute lengths in the logical shorthand specify
   start then end; physical shorthand continues to accept one to four.
 - `border-inline`, `border-block`, their `-start` / `-end` sides and
   `-width`, `-style`, `-color` subproperties. Axis width/style/color

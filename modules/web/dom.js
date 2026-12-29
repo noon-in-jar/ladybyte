@@ -1251,8 +1251,9 @@ function bridge(root, status, bundle) {
       if (colon < 1 || (!custom && !allowed.has(name)) || value.includes("!") || !CSS.supports(name,value))
         throw Error("Invalid rich inline declaration: " + declaration);
       if (custom || /var\s*\(/i.test(value) || /^(inherit|initial|unset|revert|revert-layer)$/i.test(value)) continue;
-      if (name === "font-size" && (!/^(?:\d+(?:\.\d*)?|\.\d+)px$/i.test(value) || parseFloat(value) <= 0))
-        throw Error("Expected positive CSS pixels for inline font-size");
+      if (name === "font-size" && (!/^\+?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?(?:px|in|cm|mm|q|pt|pc)$/i.test(value) ||
+          !Number.isFinite(parseFloat(value)) || parseFloat(value) <= 0))
+        throw Error("Expected positive absolute CSS length for inline font-size");
       if (name === "font-weight" && !/^(normal|bold)$/i.test(value))
         throw Error("Expected normal or bold");
       if (name === "font-style" && !/^(normal|italic)$/i.test(value))

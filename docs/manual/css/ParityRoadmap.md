@@ -111,7 +111,13 @@ when tests establish its actual grammar and projection.
 | 02C3A | Standard nested selectors and ordered declaration runs, zero-specificity top-level &, maximum parent specificity, nested layers, resource/scoped/rich/pseudo projection | Implemented; see native and Web packaging tests; browser runtime verification pending |
 | 02C3B | Standard @scope start/limit selector and scope proximity across cascade, including nested scope | Next |
 | 02C3C | Safe resource-free runtime group support and registered custom property grammar/inheritance/initial values; conditional import host constraints | Backlog |
-| 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
+| 03 | Typed values and functions (color-scheme accelerated for Linguora startup): use one stylesheet across all targets and resolve values rather than only accepting syntax | In progress; prioritize before remaining 02C3 work |
+| 03A | Typed length parsing and absolute units; use standard CSS reference-pixel conversions in the shared evaluator | Implemented and tested; native relative references remain pending in 03B/03C; Apple device and browser runtime unverified |
+| 03B | Font-relative units: compute font-size against parent and root, then resolve em/rem for ordinary lengths, logical aliases, shorthands and relevant generated/rich styles | Next |
+| 03C | Percentage lengths with actual containing-block/axis and property-specific references; resolve geometry at layout time, not during stylesheet parsing | Backlog |
+| 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | Backlog |
+| 03E | Typed calc/min/max/clamp and math, variable fallbacks, dimension checking and transactional invalid values | Backlog |
+| 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |
 | 04-Ruby | Independent UIKit/AppKit attributed annotation rows and hit geometry; preserve native typography, wrapping, bidi and atomic logical selection; verify real Xcode/device rendering | Backlog / Apple renderer dependency |
@@ -136,6 +142,35 @@ independent CSS foundations before introducing Flexbox and Grid. Browser
 document/history/Shadow DOM, media playback, print and SVG-specific
 features require the corresponding Ladybyte host or content model;
 avoid silently emulating a feature with no equivalent native semantics.
+
+## Stage 03 cross-platform acceptance target
+
+The same authored declarations (whether global, scoped, inline or loaded
+from several files) should resolve consistently across SDL, AppKit, UIKit
+and the browser. The following is a target fixture, **not** a claim of
+current native support:
+
+```css
+:root { font-size: 16px; }
+.card {
+  width: 75%;
+  padding: 1rem;
+  font-size: 1.25em;
+  gap: 0.5em;
+}
+.card > Label { font-size: 80%; }
+```
+
+With a 400px definite containing-block width and a 16px inherited font,
+the card's authored width is 300 logical px, its padding is 16px on each
+side, its font is 20px and its gap is 10px. Its label font is 16px.
+The exact outer box depends on the specified box-sizing model; box-sizing
+and other deferred layout algorithms must be tracked separately. Recompute
+when the root/parent font, containing block, or applicable cascade changes.
+No platform-specific duplicate class rules or silent pixel fallbacks.
+Assert computed styles and actual layout in tests; flag unsupported
+references separately rather than accepting a declaration that has no
+effect. See [CSS Values and Units Level 4](https://www.w3.org/TR/css-values-4/).
 
 ## Stage 01D foundation boundary and remaining work
 

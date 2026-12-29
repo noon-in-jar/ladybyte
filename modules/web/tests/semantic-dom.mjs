@@ -520,14 +520,14 @@ try {
   adapter.apply(90,"richOpen","span",0);
   adapter.apply(90,"richAttr","class\\nword",0);
   adapter.apply(90,"richAttr","id\\nword",0);
-  adapter.apply(90,"richAttr","style\\ncolor:var(--ink);font-weight:normal;background-color:#abcdef",0);
+  adapter.apply(90,"richAttr","style\\ncolor:var(--ink);font-weight:normal;background-color:#abcdef;font-size:18pt",0);
   adapter.apply(90,"richText","styled",0);
   adapter.apply(90,"richClose","",0); adapter.apply(90,"richClose","",0);
   adapter.apply(90,"richCommit","",0);
   const inline = rich.querySelector("#word");
   expect(inline?.hasAttribute("data-lb-inline") && inline.className==="word","retained rich CSS identity");
   const inlineStyle=getComputedStyle(inline);
-  expect(inlineStyle.color==="rgb(52, 86, 120)" && inlineStyle.fontSize==="21px"
+  expect(inlineStyle.color==="rgb(52, 86, 120)" && inlineStyle.fontSize==="24px"
     && inlineStyle.fontWeight==="400" && inlineStyle.textDecorationLine==="underline"
     && inlineStyle.backgroundColor==="rgb(171, 205, 239)","rich CSS scoped cascade");
   let badStyle=false; adapter.apply(90,"richBegin","",0); adapter.apply(90,"richOpen","span",0);

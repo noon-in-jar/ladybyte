@@ -4,6 +4,7 @@
 #include <ladybyte/css/lexer.h>
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/number.h>
+#include <ladybyte/css/detail/length.h>
 
 #include <algorithm>
 #include <charconv>
@@ -18,17 +19,10 @@
 namespace ladybyte::ui {
   namespace {
     float length(std::string_view value) {
-      if (value == "0") {
-        return 0;
-      }
-      if (value.ends_with("px")) {
-        value.remove_suffix(2);
-        float number{};
-        if (css::detail::number(value, number) && number >= 0) {
-          return number;
-        }
-      }
-      throw std::invalid_argument("Expected nonnegative CSS pixels");
+      const auto parsed = css::detail::parseLength(value);
+      if (parsed && parsed->value >= 0)
+        if (auto resolved = css::detail::resolveLength(*parsed)) return *resolved;
+      throw std::invalid_argument("Expected nonnegative absolute CSS length");
     }
 
     Insets edges(const std::string& value) {
@@ -140,7 +134,7 @@ namespace ladybyte::ui {
       for (const auto& word : words) {
         auto style = lineStyle(word);
         bool width = word == "thin" || word == "medium" || word == "thick" || word == "0"
-          || word.ends_with("px");
+          || css::detail::parseLength(word).has_value();
         if ((property.empty() || property == "style") && style && !line.style) {
           line.style = *style;
         } else if ((property.empty() || property == "width") && width && !line.width) {
@@ -184,11 +178,12 @@ namespace ladybyte::ui {
         throw std::invalid_argument("Invalid frame value count");
       }
       if (key == "outline-offset") {
-        std::string_view v = words.front();
-        if (words.size() != 1 || v.starts_with("--")) {
+        const auto parsed = css::detail::parseLength(words.front());
+        const auto resolved = parsed ? css::detail::resolveLength(*parsed) : std::nullopt;
+        if (words.size() != 1 || !resolved) {
           throw std::invalid_argument("Invalid outline offset");
         }
-        frame.offset = v.starts_with('-') ? -length(v.substr(1)) : length(v);
+        frame.offset = *resolved;
         return;
       }
       if (key == "outline" || key == "outline-width" || key == "outline-style"
