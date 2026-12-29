@@ -732,6 +732,12 @@ try {
   adapter.apply(501,"css","--env-fallback:9px;padding-left:env(safe-area-inset-left,99px);padding-top:env(lb-unknown,var(--env-fallback));direction:rtl",0);
   const environment=getComputedStyle(percentChild);
   expect(environment.paddingLeft==="0px"&&environment.paddingTop==="9px","browser resolves known zero and nested environment fallback in physical axes");
+  adapter.apply(501,"css","font-family:monospace;font-size:20px;width:10ch;height:2rch;padding:1ex 1cap 1ic 1rex;margin-left:1ric",0);
+  const metrics=getComputedStyle(percentChild);
+  const narrowWidth=parseFloat(metrics.width),rootHeight=parseFloat(metrics.height);
+  expect(narrowWidth>0&&rootHeight>0&&parseFloat(metrics.paddingTop)>0&&parseFloat(metrics.paddingRight)>0&&parseFloat(metrics.paddingBottom)>0&&parseFloat(metrics.marginLeft)>0,"browser uses font metric units");
+  adapter.apply(501,"css","font-family:monospace;font-size:40px;width:10ch;height:2rch",0);
+  expect(close(parseFloat(getComputedStyle(percentChild).width),narrowWidth*2)&&close(parseFloat(getComputedStyle(percentChild).height),rootHeight),"font metric lengths respond to local font without changing root");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

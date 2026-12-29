@@ -38,6 +38,8 @@ namespace ladybyte::ui::ios_detail {
       using Loader = std::function<std::string(const std::string&)>;
       using Warning = std::function<void(const std::string&)>;
       StyleTree(Loader, Warning, const std::vector<std::string>& manifest, float nativeDefaultFontSize = 16.f);
+      using FontMetricLookup=std::function<detail::FontMetricReferences(int,const BasicCssStyle&,float)>;
+      void setFontMetricLookup(FontMetricLookup lookup) {fontMetricLookup_=std::move(lookup);}
       void reset();
       bool direction(int handle, std::optional<Direction>);
       bool language(int handle,std::optional<std::string>);
@@ -134,7 +136,7 @@ namespace ladybyte::ui::ios_detail {
           std::vector<core::RichText::InlineRange> inlineRanges;
           Sheets scopes;
       };
-      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr, std::optional<float>* rootFont = nullptr) const;
+      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr, std::optional<float>* rootFont = nullptr,detail::FontMetricProvider* rootMetric=nullptr) const;
       State selectorState(const Node&) const;
       detail::InlineInteractionState inlineInteraction(const Node&) const;
       void observeSelector(const detail::CssSelector&, std::string_view source);
@@ -155,6 +157,7 @@ namespace ladybyte::ui::ios_detail {
       std::string language_;
       std::optional<ThemeTokens> themeTokens_;
       float nativeDefaultFontSize_;
+      FontMetricLookup fontMetricLookup_;
       ViewportUnitReferences viewport_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};

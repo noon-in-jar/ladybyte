@@ -1,5 +1,6 @@
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_canvas.h"
+#include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_css_radius.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
@@ -470,8 +471,10 @@ namespace ladybyte::ui::portable_detail {
           && family.front() == family.back()) {
           family = family.substr(1, family.size() - 2);
         }
-        if (family == "system" || family == "system-ui") {
+        if (family == "system" || family == "system-ui" || family=="sans-serif") {
           font = [NSFont systemFontOfSize:size];
+        } else if (family=="monospace") {
+          font=[NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
         } else if (NSFont* requested = [NSFont fontWithName:stringValue(family) size:size]) {
           font = requested;
         } else {
@@ -2205,6 +2208,16 @@ namespace ladybyte::ui::appkit_detail {
         NSLog(@"Ladybyte: %@", stringValue(warning));
       },
       uris,float(NSFont.systemFontSize));
+    next->setFontMetricLookup([](int handle,const BasicCssStyle& appearance,float size) {
+      NSFont* original=nil;
+      if(auto found=views.find(handle);found!=views.end())original=found->second->defaultFont;
+      auto face=appearance;face.fontSize=size;
+      NSFont* font=styledFont(original,face);
+      auto measured=appleFontMetrics((__bridge CFStringRef)font.fontName,font.pointSize);
+      if(font.xHeight>0)measured.xHeight=float(font.xHeight);
+      if(font.capHeight>0)measured.capHeight=float(font.capHeight);
+      return detail::cssFontMetrics(measured,size);
+    });
     const auto safe=view.safeAreaInsets;
     next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)},Insets{float(safe.left),float(safe.top),float(safe.right),float(safe.bottom)});
     host = view;

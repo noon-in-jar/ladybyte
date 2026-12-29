@@ -160,6 +160,8 @@ namespace ladybyte::ui::detail {
     bool underline{}, strike{};
     std::optional<float> rootSize;
     ViewportUnitReferences viewport;
+    FontMetricProvider rootMetric;
+    std::function<FontMetricReferences(text::FontDescriptor)> measure;
   };
 
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -213,6 +215,11 @@ namespace ladybyte::ui::detail {
         next.foreground = graphicsColor(*semantic.foreground);
       if (semantic.background != inherited.background && semantic.background)
         next.background = graphicsColor(*semantic.background);
+      const auto parentMetric=lazyFontMetrics([&base,parent] {
+        text::FontDescriptor descriptor{parent.family.value_or(""),parent.fontSize.value_or(base.size),
+          parent.bold.value_or(false),parent.italic.value_or(false)};
+        return base.measure?base.measure(descriptor):cssFontMetrics({},descriptor.size);
+      });
       const auto authorBase = next;
       applyLayerCascade(next,authorBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* declaration=ranked.node;
@@ -221,7 +228,7 @@ namespace ladybyte::ui::detail {
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
-          {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport});
+          {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,base.rootMetric,{}});
       });
       auto result = semantic;
       result.boldOverride = next.bold;

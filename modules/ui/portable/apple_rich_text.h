@@ -1,4 +1,5 @@
 #pragma once
+#include "apple_font_metrics.h"
 // Only included from the Objective-C++ AppKit and UIKit bridges.
 #include <ladybyte/core/rich_text.h>
 #include "inline_utf16.h"
@@ -25,21 +26,65 @@ namespace ladybyte::ui::portable_detail {
 #endif
   }
 
-  inline detail::RichFontBase richFontBase(LBRichFont* font) {
+  inline LBRichFont* richStyledFont(LBRichFont* base,const core::InlineStyle& style,CGFloat size) {
+    LBRichFont* font=base;
 #if defined(LB_UI_IOS)
-    auto traits = font.fontDescriptor.symbolicTraits;
-    return {static_cast<float>(font.pointSize), bool(traits & UIFontDescriptorTraitBold),
-      bool(traits & UIFontDescriptorTraitItalic)};
+      auto traits = base.fontDescriptor.symbolicTraits;
+      if (style.boldOverride) { if (*style.boldOverride) traits |= UIFontDescriptorTraitBold; else traits &= ~UIFontDescriptorTraitBold; }
+      else if (style.bold) traits |= UIFontDescriptorTraitBold;
+      if (style.italicOverride) { if (*style.italicOverride) traits |= UIFontDescriptorTraitItalic; else traits &= ~UIFontDescriptorTraitItalic; }
+      else if (style.italic) traits |= UIFontDescriptorTraitItalic;
+      if (style.monospace) font = [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
+      else if (style.family) {
+        NSString* family = [[NSString alloc] initWithBytes:style.family->data() length:style.family->size() encoding:NSUTF8StringEncoding];
+        if (*style.family == "system" || *style.family == "system-ui" || *style.family=="sans-serif")
+          font = [UIFont systemFontOfSize:size];
+        else font = [UIFont fontWithName:family size:size] ?: base;
+      }
+      UIFontDescriptor* descriptor = [font.fontDescriptor fontDescriptorWithSymbolicTraits:traits];
+      font = [UIFont fontWithDescriptor:(descriptor ?: font.fontDescriptor) size:size];
 #else
-    auto traits = [NSFontManager.sharedFontManager traitsOfFont:font];
-    return {static_cast<float>(font.pointSize), bool(traits & NSBoldFontMask),
-      bool(traits & NSItalicFontMask)};
+      NSFontManager* manager = NSFontManager.sharedFontManager;
+      auto traits = [manager traitsOfFont:base];
+      if (style.boldOverride) traits = *style.boldOverride ? traits | NSBoldFontMask : traits & ~NSBoldFontMask;
+      else if (style.bold) traits |= NSBoldFontMask;
+      if (style.italicOverride) traits = *style.italicOverride ? traits | NSItalicFontMask : traits & ~NSItalicFontMask;
+      else if (style.italic) traits |= NSItalicFontMask;
+      if (style.monospace) font = [NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
+      else if (style.family) {
+        NSString* family = [[NSString alloc] initWithBytes:style.family->data() length:style.family->size() encoding:NSUTF8StringEncoding];
+        if (*style.family == "system" || *style.family == "system-ui" || *style.family=="sans-serif") font = [NSFont systemFontOfSize:size];
+        else font = [NSFont fontWithName:family size:size] ?: base;
+      }
+      font = [manager convertFont:font toSize:size];
+      font = (traits & NSBoldFontMask) ? [manager convertFont:font toHaveTrait:NSBoldFontMask] : [manager convertFont:font toNotHaveTrait:NSBoldFontMask];
+      font = (traits & NSItalicFontMask) ? [manager convertFont:font toHaveTrait:NSItalicFontMask] : [manager convertFont:font toNotHaveTrait:NSItalicFontMask];
 #endif
+    return font?:base;
   }
 
-  inline NSString* const LBInlineLinkIndex = @"LadybyteInlineLinkIndex";
-  // A single, uniform attribute preserves the original shaping runs.
-  // Its payload indexes the entire backing UTF-16 string, not a glyph run.
+  inline detail::RichFontBase richFontBase(LBRichFont* font) {
+#if defined(LB_UI_IOS)
+    auto traits=font.fontDescriptor.symbolicTraits;
+    detail::RichFontBase base{static_cast<float>(font.pointSize),bool(traits&UIFontDescriptorTraitBold),bool(traits&UIFontDescriptorTraitItalic)};
+#else
+    auto traits=[NSFontManager.sharedFontManager traitsOfFont:font];
+    detail::RichFontBase base{static_cast<float>(font.pointSize),bool(traits&NSBoldFontMask),bool(traits&NSItalicFontMask)};
+#endif
+    base.measure=[font](const text::FontDescriptor& descriptor) {
+      core::InlineStyle style;
+      if(!descriptor.family.empty())style.family=descriptor.family;
+      style.monospace=descriptor.family=="monospace";
+      style.boldOverride=descriptor.bold;style.italicOverride=descriptor.italic;
+      auto selected=richStyledFont(font,style,std::max<CGFloat>(1,descriptor.size));
+      auto measured=appleFontMetrics((__bridge CFStringRef)selected.fontName,selected.pointSize);
+      if(selected.xHeight>0)measured.xHeight=float(selected.xHeight);
+      if(selected.capHeight>0)measured.capHeight=float(selected.capHeight);
+      return detail::cssFontMetrics(measured,descriptor.size);
+    };
+    return base;
+  }
+
   inline NSString* const LBInlineNodeOwners = @"LadybyteInlineNodeOwners";
   inline NSAttributedString* attributedRichRuns(const std::vector<core::RichText::Run>& runs,
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph) {
@@ -79,39 +124,7 @@ namespace ladybyte::ui::portable_detail {
         length:run.text.size() encoding:NSUTF8StringEncoding];
       if (!text) throw std::invalid_argument("Invalid rich text UTF-8");
       const auto size = std::max<CGFloat>(1, base.pointSize * run.style.scale);
-      LBRichFont* font = base;
-#if defined(LB_UI_IOS)
-      auto traits = base.fontDescriptor.symbolicTraits;
-      if (run.style.boldOverride) { if (*run.style.boldOverride) traits |= UIFontDescriptorTraitBold; else traits &= ~UIFontDescriptorTraitBold; }
-      else if (run.style.bold) traits |= UIFontDescriptorTraitBold;
-      if (run.style.italicOverride) { if (*run.style.italicOverride) traits |= UIFontDescriptorTraitItalic; else traits &= ~UIFontDescriptorTraitItalic; }
-      else if (run.style.italic) traits |= UIFontDescriptorTraitItalic;
-      if (run.style.monospace) font = [UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
-      else if (run.style.family) {
-        NSString* family = [[NSString alloc] initWithBytes:run.style.family->data() length:run.style.family->size() encoding:NSUTF8StringEncoding];
-        if (*run.style.family == "system" || *run.style.family == "system-ui")
-          font = [UIFont systemFontOfSize:size];
-        else font = [UIFont fontWithName:family size:size] ?: base;
-      }
-      UIFontDescriptor* descriptor = [font.fontDescriptor fontDescriptorWithSymbolicTraits:traits];
-      font = [UIFont fontWithDescriptor:(descriptor ?: font.fontDescriptor) size:size];
-#else
-      NSFontManager* manager = NSFontManager.sharedFontManager;
-      auto traits = [manager traitsOfFont:base];
-      if (run.style.boldOverride) traits = *run.style.boldOverride ? traits | NSBoldFontMask : traits & ~NSBoldFontMask;
-      else if (run.style.bold) traits |= NSBoldFontMask;
-      if (run.style.italicOverride) traits = *run.style.italicOverride ? traits | NSItalicFontMask : traits & ~NSItalicFontMask;
-      else if (run.style.italic) traits |= NSItalicFontMask;
-      if (run.style.monospace) font = [NSFont monospacedSystemFontOfSize:size weight:NSFontWeightRegular];
-      else if (run.style.family) {
-        NSString* family = [[NSString alloc] initWithBytes:run.style.family->data() length:run.style.family->size() encoding:NSUTF8StringEncoding];
-        if (*run.style.family == "system" || *run.style.family == "system-ui") font = [NSFont systemFontOfSize:size];
-        else font = [NSFont fontWithName:family size:size] ?: base;
-      }
-      font = [manager convertFont:font toSize:size];
-      font = (traits & NSBoldFontMask) ? [manager convertFont:font toHaveTrait:NSBoldFontMask] : [manager convertFont:font toNotHaveTrait:NSBoldFontMask];
-      font = (traits & NSItalicFontMask) ? [manager convertFont:font toHaveTrait:NSItalicFontMask] : [manager convertFont:font toNotHaveTrait:NSItalicFontMask];
-#endif
+      LBRichFont* font=richStyledFont(base,run.style,size);
       NSMutableDictionary* attrs = [NSMutableDictionary dictionary];
       attrs[NSFontAttributeName] = font ?: base;
 #if defined(LB_UI_IOS)

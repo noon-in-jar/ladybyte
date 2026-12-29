@@ -14,7 +14,8 @@ namespace ladybyte::css::detail {
     Vw, Vh, Vi, Vb, Vmin, Vmax,
     Svw, Svh, Svi, Svb, Svmin, Svmax,
     Lvw, Lvh, Lvi, Lvb, Lvmin, Lvmax,
-    Dvw, Dvh, Dvi, Dvb, Dvmin, Dvmax
+    Dvw, Dvh, Dvi, Dvb, Dvmin, Dvmax,
+    Ex, Cap, Ch, Ic, Rex, Rcap, Rch, Ric
   };
   static_assert(int(LengthUnit::Svw)==int(LengthUnit::Vw)+6 &&
     int(LengthUnit::Lvw)==int(LengthUnit::Svw)+6 &&
@@ -24,11 +25,18 @@ namespace ladybyte::css::detail {
     double value{};
     LengthUnit unit{LengthUnit::Px};
   };
+  struct FontMetricReferences {
+    std::optional<float> ex,cap,ch,ic;
+    bool operator==(const FontMetricReferences&) const = default;
+  };
+  inline bool isFontMetric(LengthUnit unit) {return unit>=LengthUnit::Ex&&unit<=LengthUnit::Ric;}
+  inline bool isRootFontMetric(LengthUnit unit) {return unit>=LengthUnit::Rex&&unit<=LengthUnit::Ric;}
   struct LengthContext {
     // Classic (unprefixed) viewport units are defined by the large viewport.
     std::optional<double> em, rem, percentage, viewportWidth, viewportHeight;
     std::optional<double> smallViewportWidth,smallViewportHeight;
     std::optional<double> dynamicViewportWidth,dynamicViewportHeight;
+    FontMetricReferences fontMetrics,rootFontMetrics;
   };
 
   inline std::optional<Length> parseLength(std::string_view input) {
@@ -62,6 +70,8 @@ namespace ladybyte::css::detail {
       {"vmin",LengthUnit::Vmin,1}, {"vmax",LengthUnit::Vmax,1},
       {"vw",LengthUnit::Vw,1}, {"vh",LengthUnit::Vh,1},
       {"vi",LengthUnit::Vi,1}, {"vb",LengthUnit::Vb,1},
+      {"rex",LengthUnit::Rex,1},{"rcap",LengthUnit::Rcap,1},{"rch",LengthUnit::Rch,1},{"ric",LengthUnit::Ric,1},
+      {"ex",LengthUnit::Ex,1},{"cap",LengthUnit::Cap,1},{"ch",LengthUnit::Ch,1},{"ic",LengthUnit::Ic,1},
       {"rem",LengthUnit::Rem,1}, {"em",LengthUnit::Em,1},
       {"%",LengthUnit::Percent,1}, {"px",LengthUnit::Px,1},
       {"in",LengthUnit::Px,96}, {"cm",LengthUnit::Px,96.0/2.54},
@@ -101,6 +111,14 @@ namespace ladybyte::css::detail {
       case LengthUnit::Em: if (!context.em) return {}; factor=*context.em; break;
       case LengthUnit::Rem: if (!context.rem) return {}; factor=*context.rem; break;
       case LengthUnit::Percent: if (!context.percentage) return {}; factor=*context.percentage/100; break;
+      case LengthUnit::Ex: case LengthUnit::Cap: case LengthUnit::Ch: case LengthUnit::Ic:
+      case LengthUnit::Rex: case LengthUnit::Rcap: case LengthUnit::Rch: case LengthUnit::Ric: {
+        const auto& metrics=isRootFontMetric(length.unit)?context.rootFontMetrics:context.fontMetrics;
+        const int index=int(length.unit)-int(isRootFontMetric(length.unit)?LengthUnit::Rex:LengthUnit::Ex);
+        const auto metric=index==0?metrics.ex:index==1?metrics.cap:index==2?metrics.ch:metrics.ic;
+        if(!metric)return {};
+        factor=*metric;break;
+      }
       default: {
         // Each contiguous group follows the same six-axis order.
         const int unit=static_cast<int>(length.unit);

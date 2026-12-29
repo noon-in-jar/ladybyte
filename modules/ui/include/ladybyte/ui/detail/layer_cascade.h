@@ -144,7 +144,7 @@ namespace ladybyte::ui::detail {
   std::optional<float> cascadeFontSize(const std::vector<D>& ordered,
       const css::CustomProperties& properties,bool rollback,
       std::optional<float> origin,float parentFont,float rootForFont,
-      CachedStyle cachedStyle,ViewportUnitReferences viewport={}) {
+      CachedStyle cachedStyle,ViewportUnitReferences viewport={},FontMetricProvider parentMetrics={},FontMetricProvider rootMetrics={}) {
     const auto environment=cssEnvironment(viewport);
     auto size=origin;
     applyLayerCascade(size,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
@@ -167,10 +167,37 @@ namespace ladybyte::ui::detail {
       inherited.fontSize=parentFont;
       baseline.fontSize=layerReset?lower:origin;
       applyComputedBasicDeclaration(next,inherited,inherited,node,std::move(value),&baseline,
-        {parentFont,rootForFont,{},viewport});
+        {parentFont,rootForFont,{},viewport,parentMetrics,rootMetrics,{}});
       current=next.fontSize;
     });
     return size;
+  }
+
+  template<class D,class CachedStyle>
+  BasicCssStyle cascadeFontAppearance(const std::vector<D>& ordered,
+      const css::CustomProperties& properties,bool rollback,const BasicCssStyle& origin,
+      const BasicCssStyle& inherited,const BasicCssStyle& parent,CachedStyle cached,
+      const css::EnvironmentValues& environment) {
+    auto face=origin;
+    applyLayerCascade(face,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
+      if(const auto* simple=cached(d)) {current.merge(*simple);return;}
+      if(!d.node)return;
+      const auto& name=d.node->name;
+      if(name!="font-family"&&name!="font-weight"&&name!="font-style"&&name!="all")return;
+      auto value=css::hasSubstitution(d.node->value)?css::substituteFunctions(d.node->value,properties,environment):
+        std::optional(d.node->value);
+      const bool reset=value&&layerRollbackKeyword(*value);
+      if(reset)value="revert";
+      auto node=*d.node;
+      if(name=="all") {
+        if(value&&!cssWideValue(*value))value.reset();
+        for(auto property:{"font-family","font-weight","font-style"}) {
+          node.name=property;
+          applyComputedBasicDeclaration(current,inherited,parent,node,value,reset?&lower:&origin);
+        }
+      } else applyComputedBasicDeclaration(current,inherited,parent,node,value,reset?&lower:&origin);
+    });
+    return face;
   }
 
   inline std::vector<const css::Node*> orderedCssNodes(std::vector<RankedCssNode> declarations) {

@@ -1072,6 +1072,37 @@ Current UIKit/AppKit hosts publish fixed window bounds, and their actual
 device runtime remains unverified; browser CSS handles dynamic chrome.
 See [MDN length units](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/length).
 
+### Font metric lengths
+
+In addition to `em` and `rem`, use `ch`, `ex`, `cap` and `ic`
+for measurements relative to the selected font. Their root equivalents
+are `rch`, `rex`, `rcap` and `ric`.
+
+```css
+.field { font-family: monospace; width: 20ch; padding: 1ex 1cap; }
+.field > Label { font-size: 2ch; margin-left: 1ric; }
+```
+
+These refer to the unshaped advance of the zero glyph, x-height, cap-height,
+and advance of the water ideograph, respectively. If the glyph is absent,
+the native font map checks the actual fallback face. The CSS fallback uses
+half an em for unavailable x-height/zero advance, one em for unavailable
+ideographic advance, and the actual font ascent for an unavailable cap
+height. A real zero advance remains zero. Current native writing mode is
+horizontal.
+
+The ordinary box, generated box and rich font-size cascades use the
+same references. Font-size resolves local font-relative units against
+the parent's computed font; a root font-affecting declaration refers
+to the initial font. Other local lengths use the effective font on the
+element itself. Font-family, size, weight, style and root changes
+recompute the metric values without requiring a window resize.
+SDL measures with its actual Pango font map; UIKit/AppKit source uses
+native font selection and CoreText, and browser CSS uses browser metrics.
+Actual Apple device and browser regression runtime remain unverified.
+This is not yet a CSS `line-height`, `lh` or `rlh` implementation.
+See [CSS Values and Units](https://drafts.csswg.org/css-values-4/#font-relative-lengths).
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

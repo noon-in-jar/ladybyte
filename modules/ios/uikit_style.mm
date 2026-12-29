@@ -62,36 +62,35 @@ namespace ladybyte::ui::ios_detail {
     return [UIColor colorWithRed:c.red/255.0 green:c.green/255.0 blue:c.blue/255.0 alpha:c.alpha/255.0];
   }
 
-  namespace {
-    UIFont* fontFor(UIFont* original, const BasicCssStyle& style, StyleTree& tree) {
-      if (!original) original = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
-      if (!style.fontSize && !style.family && !style.bold && !style.italic) return original;
-      CGFloat size = style.fontSize.value_or(original.pointSize);
-      UIFont* result = [original fontWithSize:size];
-      if (style.family) {
-        auto name = *style.family;
-        if (name.size() >= 2 && (name.front() == '"' || name.front() == '\'') && name.front() == name.back())
-          name = name.substr(1, name.size() - 2);
-        if (name == "system" || name == "system-ui") result = [UIFont systemFontOfSize:size];
-        else {
-          NSString* family = [[NSString alloc] initWithBytes:name.data() length:name.size() encoding:NSUTF8StringEncoding];
-          UIFont* requested = family ? [UIFont fontWithName:family size:size] : nil;
-          if (requested) result = requested;
-          else tree.warn("UIKit CSS font not available: " + name);
-        }
+  UIFont* fontFor(UIFont* original, const BasicCssStyle& style, StyleTree& tree) {
+    if (!original) original = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
+    if (!style.fontSize && !style.family && !style.bold && !style.italic) return original;
+    CGFloat size = style.fontSize.value_or(original.pointSize);
+    UIFont* result = [original fontWithSize:size];
+    if (style.family) {
+      auto name = *style.family;
+      if (name.size() >= 2 && (name.front() == '"' || name.front() == '\'') && name.front() == name.back())
+        name = name.substr(1, name.size() - 2);
+      if (name == "system" || name == "system-ui" || name == "sans-serif") result = [UIFont systemFontOfSize:size];
+      else if(name=="monospace")result=[UIFont monospacedSystemFontOfSize:size weight:UIFontWeightRegular];
+      else {
+        NSString* family = [[NSString alloc] initWithBytes:name.data() length:name.size() encoding:NSUTF8StringEncoding];
+        UIFont* requested = family ? [UIFont fontWithName:family size:size] : nil;
+        if (requested) result = requested;
+        else tree.warn("UIKit CSS font not available: " + name);
       }
-      UIFontDescriptorSymbolicTraits traits = result.fontDescriptor.symbolicTraits;
-      if (style.bold) {
-        if (*style.bold) traits |= UIFontDescriptorTraitBold;
-        else traits &= ~UIFontDescriptorTraitBold;
-      }
-      if (style.italic) {
-        if (*style.italic) traits |= UIFontDescriptorTraitItalic;
-        else traits &= ~UIFontDescriptorTraitItalic;
-      }
-      UIFontDescriptor* descriptor = [result.fontDescriptor fontDescriptorWithSymbolicTraits:traits];
-      return descriptor ? [UIFont fontWithDescriptor:descriptor size:size] : result;
     }
+    UIFontDescriptorSymbolicTraits traits = result.fontDescriptor.symbolicTraits;
+    if (style.bold) {
+      if (*style.bold) traits |= UIFontDescriptorTraitBold;
+      else traits &= ~UIFontDescriptorTraitBold;
+    }
+    if (style.italic) {
+      if (*style.italic) traits |= UIFontDescriptorTraitItalic;
+      else traits &= ~UIFontDescriptorTraitItalic;
+    }
+    UIFontDescriptor* descriptor = [result.fontDescriptor fontDescriptorWithSymbolicTraits:traits];
+    return descriptor ? [UIFont fontWithDescriptor:descriptor size:size] : result;
   }
 
   StyleTarget::StyleTarget(UIView* target, bool isRoot, bool isPlaceholder)

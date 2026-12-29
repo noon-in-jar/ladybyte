@@ -1,5 +1,7 @@
 #pragma once
 #include <ladybyte/text.h>
+#include <functional>
+#include <memory>
 
 #include <cmath>
 #include <optional>
@@ -9,9 +11,18 @@ namespace ladybyte::ui::detail {
   // The text service produces measurements; this adapter alone knows
   // the CSS Values & Units fallback rules for missing measurements.
   struct FontMetricReferences {
-      std::optional<float> ex, cap, ch, ic;
+      std::optional<float> ex,cap,ch,ic;
       bool operator==(const FontMetricReferences&) const = default;
   };
+  using FontMetricProvider=std::function<FontMetricReferences()>;
+  // One snapshot can be used by multiple longhands and descendants. Only
+  // a metric-dependent declaration causes native font resolution.
+  inline FontMetricProvider lazyFontMetrics(FontMetricProvider measure) {
+    return [measure=std::move(measure),value=std::make_shared<std::optional<FontMetricReferences>>()] {
+      if(!*value)*value=measure?measure():FontMetricReferences{};
+      return **value;
+    };
+  }
 
   inline FontMetricReferences cssFontMetrics(const text::FontMetrics& measured,
       std::optional<float> fontSize) {

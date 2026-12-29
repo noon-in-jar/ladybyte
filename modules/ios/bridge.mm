@@ -6,6 +6,7 @@
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_canvas.h"
+#include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -1907,6 +1908,18 @@ namespace ladybyte::ui::ios_detail {
       if (!bytes.length) return std::string{};
       return std::string(static_cast<const char*>(bytes.bytes), bytes.length);
     }, [](const std::string& warning) { NSLog(@"Ladybyte: %@", portable_detail::stringValue(warning)); }, uris, float([UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize));
+    auto* tree=next.get();
+    next->setFontMetricLookup([tree](int handle,const BasicCssStyle& appearance,float size) {
+      UIFont* original=nil;
+      if(auto found=portable_detail::views.find(handle);found!=portable_detail::views.end())
+        for(const auto& target:found->second->appearance)if(target.font&&!target.placeholder){original=target.font;break;}
+      auto face=appearance;face.fontSize=size;
+      UIFont* font=fontFor(original,face,*tree);
+      auto measured=portable_detail::appleFontMetrics((__bridge CFStringRef)font.fontName,font.pointSize);
+      if(font.xHeight>0)measured.xHeight=float(font.xHeight);
+      if(font.capHeight>0)measured.capHeight=float(font.capHeight);
+      return detail::cssFontMetrics(measured,size);
+    });
     if (!portable_detail::host) portable_detail::hostBackground = view.backgroundColor;
     portable_detail::host = view;
     portable_detail::assets = paths;

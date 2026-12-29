@@ -20,6 +20,7 @@ namespace ladybyte::ui::ios_detail {
       StyleTarget(UIView*, bool root = false, bool placeholder = false);
       void apply(const BasicCssStyle&, bool customFrame, bool suppressBackground, StyleTree&);
   };
+  UIFont* fontFor(UIFont*,const BasicCssStyle&,StyleTree&);
   UIColor* uiColor(Color);
   UIView* makeCssSurface();
   UIStackView* makeCssGeneratedStack(UILabel*);

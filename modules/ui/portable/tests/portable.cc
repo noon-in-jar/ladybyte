@@ -1352,6 +1352,40 @@ namespace {
     CHECK(!detail::cssFontMetrics({},20.f).cap);
   }
 
+  void cssMeasuredFontUnits() {
+    // Portable contract: a host provider supplies the actual selected
+    // font's measurements. Values make local/root/parent mistakes visible.
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {font-size:20px;font-family:base}
+        Panel#card {font-family:wide;font-size:30px;width:5ch;padding:1ex 1cap 1ic 1rch}
+        Panel#card::before {content:"";width:2rch;height:1rcap}
+        Button {font-size:2ch;font-family:base;width:3ch}
+      )css";
+    },{},{ "app://font-metrics.css" });
+    style.setFontMetricLookup([](int,const ios_detail::BasicCssStyle& face,float size) {
+      auto wide=face.family=="wide";
+      return detail::FontMetricReferences{size*.5f,size*.75f,size*(wide?.8f:.5f),size};
+    });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.add(3,Type::Button,16);
+    style.place(2,1);style.place(3,2);style.identity(2,"card");
+    auto card=style.resolve(2),button=style.resolve(3);
+    CHECK(card.width==120);CHECK(card.resolvedPadding()==(Insets{10,15,22.5f,30}));
+    CHECK(card.generatedText[0].limits.min==(Size{20,15}));
+    CHECK(button.fontSize==48&&button.width==72);
+    style.inlineStyle(1,"font-size:3rch"); // root font-size uses its initial 16px face
+    style.inlineStyle(2,"font-family:base");
+    card=style.resolve(2);button=style.resolve(3);
+    CHECK(card.width==75&&card.resolvedPadding().left==12);
+    CHECK(card.generatedText[0].limits.min==(Size{24,18}));
+    CHECK(button.fontSize==30&&button.width==45);
+    style.add(4,Type::P);style.place(4,2);
+    auto rich=ladybyte::core::RichText::mark(ladybyte::core::InlineTag::Span,ladybyte::core::RichText::text("Metric"),
+      {{"style","font-size:2rch"}});
+    style.richText(4,&rich);
+    auto runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
+    CHECK(!runs.empty()&&std::abs(runs.front().style.scale-.8f)<.001f);
+  }
+
   void cssViewportLengths() {
     ios_detail::StyleTree style([](const std::string&) {
       return R"css(:root {font-size:2vw;--p:1vmin}
@@ -3863,6 +3897,7 @@ int main() try {
   cssPercentageSpacing();
   cssPercentageRadius();
   cssFontMeasurementFallbacks();
+  cssMeasuredFontUnits();
   cssViewportLengths();
   cssViewportVariants();
   cssEnvironmentInsets();

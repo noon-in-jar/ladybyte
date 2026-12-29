@@ -4,6 +4,7 @@ namespace ladybyte::css { struct Node; }
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/layout_types.h>
 #include <ladybyte/ui/widget_types.h>
+#include <ladybyte/ui/detail/font_metrics.h>
 
 #include <array>
 #include <functional>
@@ -168,9 +169,11 @@ namespace ladybyte::ui {
     struct FontLengthReferences {
         std::optional<float> parent, root, element;
         ViewportUnitReferences viewport;
+        FontMetricProvider parentMetrics,rootMetrics,elementMetrics;
     };
     // Grammar validation only: never cache or project these dummy lengths.
-    inline constexpr FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}}};
+    inline const FontMetricProvider validationMetrics=[] {return FontMetricReferences{1,1,1,1};};
+    inline const FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}},validationMetrics,validationMetrics,validationMetrics};
     bool hasContextualLength(std::string_view);
 
     struct BasicCssStyle;

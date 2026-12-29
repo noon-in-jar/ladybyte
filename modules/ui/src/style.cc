@@ -181,15 +181,28 @@ namespace ladybyte::ui {
         bool inlineStyle{};
     };
     struct ImageValue { Declaration declaration; std::string value; bool deferred{}; };
+    using MeasureFont=std::function<detail::FontMetricReferences(const text::FontDescriptor&)>;
+    detail::FontMetricReferences standaloneMetrics(const text::FontDescriptor& font) {
+      static thread_local text::TextLayoutEngine engine;
+      return detail::cssFontMetrics(engine.fontMetrics(font),font.size);
+    }
+    text::FontDescriptor styledDescriptor(text::FontDescriptor font,const detail::BasicCssStyle& appearance,float size) {
+      font.size=size;
+      if(appearance.family)font.family=*appearance.family;
+      if(appearance.bold)font.bold=*appearance.bold;
+      if(appearance.italic)font.italic=*appearance.italic;
+      return font;
+    }
     struct Computed {
         detail::CssStyle style;
         css::CustomProperties variables;
         std::optional<ImageValue> image;
         std::optional<float> effectiveFont, rootFont;
+        detail::FontMetricProvider metric,rootMetric;
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
-        std::optional<Direction> direction, Direction fallback, Type type, float defaultFont,
-        std::optional<float> imperativeFont,ViewportUnitReferences viewport={}) {
+        std::optional<Direction> direction, Direction fallback, Type type, text::FontDescriptor defaultFont,
+        std::optional<text::FontDescriptor> imperativeFont,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -222,13 +235,21 @@ namespace ladybyte::ui {
             layerReset?&lower:&directionBase);
         });
       const auto resolvedDirection=computedDirection.direction.value_or(fallback);
-      const float parentFont=parent.effectiveFont.value_or(defaultFont);
-      const float rootForFont=parent.rootFont.value_or(defaultFont);
+      const float parentFont=parent.effectiveFont.value_or(defaultFont.size);
+      const float rootForFont=parent.rootFont.value_or(defaultFont.size);
+      const auto initialMetric=detail::lazyFontMetrics([measure,defaultFont]{return measure(defaultFont);});
+      const auto parentMetric=parent.metric?parent.metric:initialMetric;
+      const auto rootForFontMetric=parent.rootMetric?parent.rootMetric:initialMetric;
       const auto fontSize=detail::cascadeFontSize(ordered,result.variables,rollback,
-        result.style.fontSize,parentFont,rootForFont,[](const Declaration& d){return d.staticStyle;},viewport);
-      result.effectiveFont=imperativeFont.value_or(fontSize.value_or(defaultFont));
+        result.style.fontSize,parentFont,rootForFont,[](const Declaration& d){return d.staticStyle;},viewport,parentMetric,rootForFontMetric);
+      result.effectiveFont=imperativeFont?imperativeFont->size:fontSize.value_or(defaultFont.size);
       result.rootFont=parent.rootFont.value_or(*result.effectiveFont);
-      const detail::FontLengthReferences fonts{parentFont,result.rootFont,result.effectiveFont,viewport};
+      const auto face=detail::cascadeFontAppearance(ordered,result.variables,rollback,result.style,inherited,parent.style,
+        [](const Declaration& d){return d.staticStyle;},environment);
+      const auto descriptor=imperativeFont.value_or(styledDescriptor(defaultFont,face,*result.effectiveFont));
+      result.metric=detail::lazyFontMetrics([measure,descriptor]{return measure(descriptor);});
+      result.rootMetric=parent.rootMetric?parent.rootMetric:result.metric;
+      const detail::FontLengthReferences fonts{parentFont,result.rootFont,result.effectiveFont,viewport,parentMetric,result.rootMetric,result.metric};
       struct Surface {
         detail::CssStyle style;
         std::optional<ImageValue> image;
@@ -409,7 +430,7 @@ namespace ladybyte::ui {
       std::vector<Declaration> declarations;
       if (e->inlineCss_) e->inlineCss_->append(declarations);
       result = compute(result,declarations,e->direction_,style.direction,e->type_,
-        Theme{}.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt);
+        Theme{}.resolve(e->type_,e->state()).font,e->font_);
     }
     result.style.apply(style,containingBlock);
   }
@@ -718,6 +739,7 @@ namespace ladybyte::ui {
       std::vector<std::shared_ptr<detail::Sheet>> sheets;
       detail::BasicCssStyle paragraph;
       std::optional<float> rootFont;
+      detail::FontMetricProvider rootMetric;
       const Element* scope{};
       size_t globalSheets{};
   };
@@ -836,14 +858,23 @@ namespace ladybyte::ui {
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
       const auto viewport=viewportMetrics().cssViewportReferences();
+      std::vector<const Sheet*> metricSheets;
+      if(local_)metricSheets.push_back(local_.get());
+      for(const auto& sheet:attached_)metricSheets.push_back(sheet.get());
+      for(const auto& sheet:documentStyles_)metricSheets.push_back(sheet.get());
+      if(scope)for(const auto& sheet:scope->scoped_)metricSheets.push_back(sheet.get());
       computed = compute(computed,declarations,e->direction_,direction_,e->type_,
-        theme_.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt,
-        viewport);
+        theme_.resolve(e->type_,e->state()).font,e->font_,viewport,
+        [this,metricSheets=std::move(metricSheets),explicitFont=bool(e->font_)](text::FontDescriptor font) {
+          if(!explicitFont)font.family=FontCascade(metricSheets).resolve(font.family,font.bold,font.italic);
+          return detail::cssFontMetrics(text_.fontMetrics(font),font.size);
+        });
     }
     if (rich) {
       rich->properties = std::move(computed.variables);
       rich->paragraph = computed.style;
       rich->rootFont = computed.rootFont;
+      rich->rootMetric=computed.rootMetric;
       if (local_) rich->sheets.push_back(local_);
       rich->sheets.insert(rich->sheets.end(), attached_.begin(), attached_.end());
       rich->sheets.insert(rich->sheets.end(), documentStyles_.begin(), documentStyles_.end());
@@ -903,7 +934,7 @@ namespace ladybyte::ui {
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
         style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin,
           {computed.effectiveFont,computed.rootFont,computed.effectiveFont,
-           viewportMetrics().cssViewportReferences()});
+           viewportMetrics().cssViewportReferences(),computed.metric,computed.rootMetric,computed.metric});
       }
     }
     if (computed.image) {
@@ -992,11 +1023,12 @@ namespace ladybyte::ui {
         std::vector<Declaration> declarations;
         if (e->inlineCss_) e->inlineCss_->append(declarations);
         computed = compute(computed, declarations, e->direction_, style.direction, e->type_,
-          Theme{}.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt);
+          Theme{}.resolve(e->type_,e->state()).font,e->font_);
       }
       rich.properties = std::move(computed.variables);
       rich.paragraph = computed.style;
       rich.rootFont = computed.rootFont;
+      rich.rootMetric=computed.rootMetric;
     }
     auto lookup=detail::richSelectorLookup(*richText_,this,[](detail::SelectorKey key) {
       return static_cast<const Element*>(key)->selectorNode();
@@ -1036,15 +1068,21 @@ namespace ladybyte::ui {
     detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, family,
       std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false), rich.rootFont};
     if(context_)base.viewport=context_->viewportMetrics().cssViewportReferences();
+    base.rootMetric=rich.rootMetric;
+    std::vector<const detail::Sheet*> fontSheets;
+    for(const auto& sheet:rich.sheets)fontSheets.push_back(sheet.get());
+    const FontCascade fonts(fontSheets);
+    base.measure=[this,&fonts](text::FontDescriptor font) {
+      if(!context_)return standaloneMetrics(font);
+      font.family=fonts.resolve(font.family,font.bold,font.italic);
+      return detail::cssFontMetrics(context_->text_.fontMetrics(font),font.size);
+    };
     core::InlineStyle initial;
     initial.underline = base.underline;
     initial.strike = base.strike;
     auto runs = richText_->runs(true, detail::richCssResolver(base, std::move(rich.properties), std::move(collect)), initial);
     // Resolve packaged font faces only after author family inheritance and
     // semantic weight/style have been computed for every run.
-    std::vector<const detail::Sheet*> fontSheets;
-    for(const auto& sheet:rich.sheets)fontSheets.push_back(sheet.get());
-    const FontCascade fonts(fontSheets);
     auto applyFonts = [&](auto&& self, std::vector<core::RichText::Run>& row) -> void {
       for (auto& run : row) {
         if (run.style.family)run.style.family=fonts.resolve(*run.style.family,

@@ -463,6 +463,22 @@ TEST_CASE("Typed CSS lengths keep font and percentage references until resolutio
   CHECK_FALSE(resolveLength(*parseLength("1e39px")));
 }
 
+TEST_CASE("Font metric CSS length units preserve local and root measurements") {
+  using namespace ladybyte::css::detail;
+  LengthContext context;context.fontMetrics={8,12,10,20};context.rootFontMetrics={5,7,6,12};
+  for(auto [source,value]:std::initializer_list<std::pair<std::string_view,float>>{
+    {"2ex",16},{"2cap",24},{"2ch",20},{"2ic",40},{"2rex",10},{"2rcap",14},{"2rch",12},{"2ric",24}}) {
+    auto parsed=parseLength(source);REQUIRE(parsed);CHECK(resolveLength(*parsed,context)==value);
+    CHECK_FALSE(resolveLength(*parsed));
+  }
+  CHECK(resolveLength(*parseLength("2CH"),context)==20);
+  context.fontMetrics.ch=0;
+  CHECK(resolveLength(*parseLength("5ch"),context)==0);
+  context.fontMetrics.ch.reset();
+  CHECK_FALSE(resolveLength(*parseLength("5ch"),context));
+  CHECK(resolveLength(*parseLength("2rch"),context)==12);
+}
+
 TEST_CASE("Viewport CSS units need the correct independent logical references") {
   using namespace ladybyte::css::detail;
   LengthContext context{.viewportWidth=800,.viewportHeight=600};

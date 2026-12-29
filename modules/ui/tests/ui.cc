@@ -1,6 +1,7 @@
 #include <ladybyte/ui.h>
 #include <ladybyte/css.h>
 #include <ladybyte/ui/menu/menu_bar.h>
+#include <ladybyte/ui/detail/font_metrics.h>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
@@ -40,6 +41,53 @@ TEST_CASE("Font metric measurement uses the real font map without shaping", "[te
   font.size=0;CHECK_THROWS_AS(engine.fontMetrics(font),std::invalid_argument);
   font.size=std::numeric_limits<float>::infinity();
   CHECK_THROWS_AS(engine.fontMetrics(font),std::invalid_argument);
+}
+
+TEST_CASE("Font metric CSS units follow native font selection and parent/root cascade", "[css]") {
+  using namespace ui;using core::RichText;using core::InlineTag;
+  text::TextLayoutEngine engine;
+  auto metric=[&](std::string family,float size,bool bold=false) {
+    return detail::cssFontMetrics(engine.fontMetrics({family,size,bold,false}),size);
+  };
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();card.setId("metric");
+  auto& button=card.createElement<Button>("font");auto& paragraph=card.createElement<P>();
+  c.setStyleSheet(R"css(:root {font-family:Sans;font-size:20px;padding:0px}
+    #metric {font-family:monospace;font-size:30px;width:300px;height:200px;padding:1ex 1ch 1cap 1ic;gap:1rex}
+    Panel#metric::before {content:"";width:2rch;height:1rcap}
+    Button {font-family:Sans;font-size:2ch;width:5ch;margin-left:2ric}
+    P {font-size:20px}
+  )css");
+  const auto rootMetrics=metric("Sans",20);
+  const auto cardMetrics=metric("monospace",30);
+  REQUIRE(rootMetrics.ch);REQUIRE(rootMetrics.ic);REQUIRE(rootMetrics.cap);
+  REQUIRE(cardMetrics.ch);REQUIRE(cardMetrics.ex);REQUIRE(cardMetrics.cap);REQUIRE(cardMetrics.ic);
+  c.resize({600,400});c.layout();
+  CHECK(card.style().padding==(Insets{*cardMetrics.ic,*cardMetrics.ex,*cardMetrics.ch,*cardMetrics.cap}));
+  CHECK(card.style().gap==*rootMetrics.ex);
+  CHECK(card.style().generatedText[0].limits.min.width==2 * *rootMetrics.ch);
+  CHECK(card.style().generatedText[0].limits.min.height==*rootMetrics.cap);
+  CHECK(button.style().font.size==2 * *cardMetrics.ch);
+  auto buttonMetrics=metric("Sans",2 * *cardMetrics.ch);
+  CHECK(button.style().width==5 * *buttonMetrics.ch);
+  CHECK(button.bounds().width==5 * *buttonMetrics.ch);
+  CHECK(button.style().margin.value_or(Insets{}).left==2 * *rootMetrics.ic);
+  // Size and selected face changes at unchanged viewport update all metrics.
+  root.setCss("font-family:monospace;font-size:24px");
+  card.setCss("font-family:Sans;font-size:32px;font-weight:bold");
+  c.layout();
+  const auto newRoot=metric("monospace",24);
+  const auto newCard=metric("Sans",32,true);
+  CHECK(card.style().padding==(Insets{*newCard.ic,*newCard.ex,*newCard.ch,*newCard.cap}));
+  CHECK(card.style().generatedText[0].limits.min.width==2 * *newRoot.ch);
+  CHECK(button.style().font.size==2 * *newCard.ch);
+  paragraph.setRichText(RichText::mark(InlineTag::Span,RichText::text("Metrics"),
+    {{"style","font-size:2rch;color:red"}}));
+  c.layout();graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  bool found=false;for(const auto& command:list.commands())
+    if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.foreground==core::InlineColor{255,0,0,255}) {
+      found=true;CHECK(std::abs(glyph->run.fontSize-2 * *newRoot.ch)<.002f);
+    }
+  CHECK(found);
 }
 
 TEST_CASE("Viewport CSS lengths use full native logical host dimensions and reflow on resize", "[css]") {

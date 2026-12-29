@@ -560,10 +560,23 @@ namespace ladybyte::ui {
     bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration,
         const FontLengthReferences& fonts) {
       const auto& viewport=fonts.viewport;
-      const css::detail::LengthContext references{fonts.element,fonts.root,{},viewport.large.width,viewport.large.height,
+      css::detail::LengthContext references{fonts.element,fonts.root,{},viewport.large.width,viewport.large.height,
         viewport.small.width,viewport.small.height,viewport.dynamic.width,viewport.dynamic.height};
       const auto& key = declaration.name;
       const auto& value = declaration.value;
+      // Do not load fonts for ordinary pixel/percentage/viewport values.
+      if(auto tokens=css::lex(value)) {
+        bool local=false,root=false;
+        for(const auto& token:*tokens)if(token.kind==css::TokenKind::Dimension)
+          if(auto length=css::detail::parseLength(token.text);length&&css::detail::isFontMetric(length->unit)) {
+            if(css::detail::isRootFontMetric(length->unit))root=true;else local=true;
+          }
+        if(local) {
+          const auto& provider=key=="font-size"?fonts.parentMetrics:fonts.elementMetrics;
+          if(provider) {const auto m=provider();references.fontMetrics={m.ex,m.cap,m.ch,m.ic};}
+        }
+        if(root&&fonts.rootMetrics) {const auto m=fonts.rootMetrics();references.rootFontMetrics={m.ex,m.cap,m.ch,m.ic};}
+      }
       if (key=="all") {
         if(!cssWideValue(value))throw std::invalid_argument("Expected CSS-wide value for all");
         return true;
@@ -655,8 +668,8 @@ namespace ladybyte::ui {
         if(key=="height")style.heightSet=true;
       }
       else if (key == "font-size") {
-        style.fontSize = length(value,{fonts.parent,fonts.root,fonts.parent,viewport.large.width,viewport.large.height,
-          viewport.small.width,viewport.small.height,viewport.dynamic.width,viewport.dynamic.height});
+        references.em=fonts.parent;references.percentage=fonts.parent;
+        style.fontSize = length(value,references);
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";
