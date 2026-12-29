@@ -10,7 +10,7 @@
 namespace ladybyte::css::detail {
   // A percentage remains a percentage until its owner supplies a basis.
   // This evaluator never manufactures a containing-block dimension.
-  enum class MathKind { Number, Length, Percentage, Angle };
+  enum class MathKind { Number, Length, Percentage, Angle, Compound };
   // Compact postorder program emitted only for genuinely mixed lengths.
   // Non-percentage leaves have already been resolved at computed-value time.
   enum class LengthOp { Constant, Fraction, Add, Subtract, Multiply, Divide, Min, Max,
@@ -106,11 +106,30 @@ namespace ladybyte::css::detail {
       return stack.size()==1?std::optional(stack.front()):std::nullopt;
     }
   };
+  // Only calculations may temporarily carry compound dimensions. At the
+  // public result boundary, the exponents must reduce to a supported type.
+  struct DimensionPowers {
+    int length{},angle{};
+    bool operator==(const DimensionPowers&)const=default;
+  };
   struct MathValue {
     MathKind kind{};
-    double value{}; // logical px for Length, percentage points for Percentage, radians for Angle
+    double value{}; // canonical logical px, percentage points or radians
     LengthExpression expression; // nonempty only when a layout basis is required
+    DimensionPowers powers; // meaningful only for Compound
   };
+  inline DimensionPowers dimensionPowers(const MathValue& v) {
+    if(v.kind==MathKind::Length)return {1,0};
+    if(v.kind==MathKind::Angle)return {0,1};
+    if(v.kind==MathKind::Compound)return v.powers;
+    return {};
+  }
+  inline MathKind dimensionKind(DimensionPowers p) {
+    if(p==DimensionPowers{})return MathKind::Number;
+    if(p==DimensionPowers{1,0})return MathKind::Length;
+    if(p==DimensionPowers{0,1})return MathKind::Angle;
+    return MathKind::Compound;
+  }
 
   inline bool mathFunction(std::string_view name) {
     auto decoded=css::identifierName(name);
@@ -153,8 +172,8 @@ namespace ladybyte::css::detail {
 
   /// Parse calc-sum/product/value using the CSS lexer (not a token split
   /// on punctuation). Supported types: number, length, percentage and angle;
-  /// same-kind dimensional quotients are scalar; general compound
-  /// dimensional products/inverses remain outside this finite subset.
+  /// integer-exponent compound products and inverses may appear inside
+  /// calculations but must cancel to a supported final type.
   /// Arbitrary nesting and argument counts are bounded before evaluation.
   inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false) {
     using K=TokenKind;using V=MathValue;using Kind=MathKind;
@@ -177,8 +196,8 @@ namespace ladybyte::css::detail {
       const Part& peek()const {return input[i];}
       bool take(K kind) {if(peek().token.kind!=kind)return false;++i;return true;}
       bool op(std::string_view name)const {return peek().token.kind==K::Delimiter&&peek().token.text==name;}
-      static std::optional<V> checked(Kind kind,double value) {
-        return std::isfinite(value)?std::optional(V{kind,value}):std::nullopt;
+      static std::optional<V> checked(Kind kind,double value,DimensionPowers powers={}) {
+        return std::isfinite(value)?std::optional(V{kind,value,{},kind==Kind::Compound?powers:DimensionPowers{}}):std::nullopt;
       }
       bool toLength(V& v)const {
         if(v.kind!=Kind::Percentage)return v.kind==Kind::Length;
@@ -193,19 +212,23 @@ namespace ladybyte::css::detail {
         return std::isfinite(v.value);
       }
       bool compatible(V& a,V& b)const {
-        if(a.kind==b.kind)return true;
-        if(a.kind==Kind::Number||b.kind==Kind::Number||a.kind==Kind::Angle||b.kind==Kind::Angle)return false;
+        if(a.kind==b.kind)return a.kind!=Kind::Compound||a.powers==b.powers;
+        if(a.kind==Kind::Number||b.kind==Kind::Number||a.kind==Kind::Angle||b.kind==Kind::Angle||
+           a.kind==Kind::Compound||b.kind==Kind::Compound)return false;
         return toLength(a)&&toLength(b);
       }
       static std::optional<V> unary(V a,Kind kind,LengthOp op) {
         if(!a.expression.instructions.empty()) {
           if(a.expression.instructions.size()>=4096)return {};
-          a.expression.instructions.push_back({op});a.kind=kind;a.value=0;return a;
+          a.expression.instructions.push_back({op});a.kind=kind;a.value=0;
+          if(kind!=Kind::Compound)a.powers={};
+          return a;
         }
         const auto value=mathOperation(op,a.value);
-        return value?checked(kind,*value):std::nullopt;
+        return value?checked(kind,*value,a.powers):std::nullopt;
       }
-      static std::optional<V> binary(V a,V b,Kind kind,LengthOp op) {
+      static std::optional<V> binary(V a,V b,Kind kind,LengthOp op,std::optional<DimensionPowers> outputPowers={}) {
+        const auto powers=kind==Kind::Compound?outputPowers.value_or(a.powers):DimensionPowers{};
         if(!a.expression.instructions.empty()||!b.expression.instructions.empty()) {
           // A length expression never contains a bare percentage: compatible()
           // converts it into a fractional reference leaf first.
@@ -214,10 +237,10 @@ namespace ladybyte::css::detail {
           if(a.expression.instructions.size()+b.expression.instructions.size()+1>4096)return {};
           a.expression.instructions.insert(a.expression.instructions.end(),b.expression.instructions.begin(),b.expression.instructions.end());
           a.expression.instructions.push_back({op});
-          a.kind=kind;a.value=0;return a;
+          a.kind=kind;a.value=0;a.powers=powers;return a;
         }
         const auto value=mathOperation(op,a.value,b.value);
-        return value?checked(kind,*value):std::nullopt;
+        return value?checked(kind,*value,powers):std::nullopt;
       }
       std::optional<V> atom(unsigned depth) {
         if(depth>64||++terms>1024)return {};
@@ -345,29 +368,28 @@ namespace ladybyte::css::detail {
         while(op("*")||op("/")) {
           const bool divide=op("/");++i;
           auto b=atom(depth);if(!b)return {};
-          if(divide) {
-            auto kind=a->kind;
-            if(b->kind!=Kind::Number) {
-              // Compatible dimensional quantities cancel to a scalar. A
-              // percentage represents a length here, including when both
-              // sides are percentages: a zero reference is still zero/zero.
-              if(a->kind==Kind::Number||!compatible(*a,*b))return {};
-              if(a->kind==Kind::Percentage&&(!toLength(*a)||!toLength(*b)))return {};
-              kind=Kind::Number;
-            } else if(!b->expression.instructions.empty()&&a->kind==Kind::Percentage) {
-              if(!toLength(*a))return {};
-              kind=a->kind;
-            }
-            if(b->expression.instructions.empty()&&b->value==0)return {};
-            a=binary(std::move(*a),std::move(*b),kind,LengthOp::Divide);
-          } else {
-            if(a->kind!=Kind::Number&&b->kind!=Kind::Number)return {};
-            // A deferred scalar (e.g. sign of a mixed length) cannot leave
-            // an unscaled raw percentage inside the length expression.
+          // Preserve pure percentages for ordinary scalar factors. For
+          // compound algebra (or a retained scalar), percentages must
+          // become actual lengths, even at a definite zero reference.
+          if(divide&&b->expression.instructions.empty()&&b->value==0)return {};
+          const auto op=divide?LengthOp::Divide:LengthOp::Multiply;
+          if(b->kind==Kind::Number||(!divide&&a->kind==Kind::Number)) {
             if(!a->expression.instructions.empty()&&b->kind==Kind::Percentage&&!toLength(*b))return {};
             if(!b->expression.instructions.empty()&&a->kind==Kind::Percentage&&!toLength(*a))return {};
-            const auto kind=a->kind==Kind::Number?b->kind:a->kind;
-            a=binary(std::move(*a),std::move(*b),kind,LengthOp::Multiply);
+            const auto& dimensional=a->kind==Kind::Number&&!divide?*b:*a;
+            const auto kind=dimensional.kind;const auto powers=dimensional.powers;
+            a=binary(std::move(*a),std::move(*b),kind,op,powers);
+          } else {
+            if(a->kind==Kind::Percentage&&!toLength(*a))return {};
+            if(b->kind==Kind::Percentage&&!toLength(*b))return {};
+            if(divide&&b->expression.instructions.empty()&&b->value==0)return {};
+            const auto left=dimensionPowers(*a),right=dimensionPowers(*b);
+            const int sign=divide?-1:1;
+            const DimensionPowers powers{left.length+sign*right.length,left.angle+sign*right.angle};
+            // Each leaf contributes at most one exponent; bound explicitly
+            // rather than allow a future parser extension to overflow.
+            if(std::abs(powers.length)>1024||std::abs(powers.angle)>1024)return {};
+            a=binary(std::move(*a),std::move(*b),dimensionKind(powers),op,powers);
           }
           if(!a)return {};
         }
@@ -392,7 +414,7 @@ namespace ladybyte::css::detail {
     if(input.empty()||input.front().token.kind!=K::Identifier||!mathFunction(input.front().token.text))return {};
     Parser parser{input,context,retainMixed};
     auto result=parser.atom(0);
-    if(!result||parser.peek().token.kind!=K::End)return {};
+    if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End)return {};
     return result;
   }
 

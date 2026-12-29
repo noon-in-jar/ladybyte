@@ -804,6 +804,12 @@ try {
   expect(Math.abs(parseFloat(ratios.fontSize)-16*innerWidth/200)<.05,"viewport-length ratio drives font size");
   adapter.apply(500,"css","width:400px;height:300px",0);
   expect(getComputedStyle(percentChild).width==="210px","dimensional ratio follows parent resize");
+  adapter.apply(500,"css","width:200px;height:300px",0);
+  adapter.apply(501,"css","width:calc((50% * 10px + 10px * 10px) / 10px);height:calc(10px * 20px / 5px);font-size:calc(32px * 10px / 20px);line-height:calc((24px * 1rad) / (16px * 1rad));padding:calc(10px * 2px / 5px)",0);
+  const compound=getComputedStyle(percentChild);
+  expect(compound.width==="110px"&&compound.height==="40px"&&compound.paddingTop==="4px"&&compound.fontSize==="16px"&&compound.lineHeight==="24px","intermediate dimensions cancel to allowed final types");
+  adapter.apply(500,"css","width:400px;height:300px",0);
+  expect(getComputedStyle(percentChild).width==="210px","compound calculation retains parent reference");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

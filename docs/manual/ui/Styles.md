@@ -1354,9 +1354,33 @@ if necessary.
 
 A quotient is a number, not a length. Incompatible dimensions and zero
 divisors (including a zero resolved percentage divisor) are invalid
-under the finite calculation contract. General intermediate compound
-dimensions, nonfinite CSS results and angle-valued properties are
-tracked separately. Actual Apple device/browser runtime remains unverified.
+under the finite calculation contract.
+
+### Compound dimensional products and inverses (Stage 03E3D2)
+
+Intermediate products and inverses can carry signed integer powers of the
+supported length and angle dimensions. Multiplication adds powers;
+division subtracts them. The finished calculation must simplify to a
+supported single dimension, percentage or number. Intermediate
+addition, comparison and other type-preserving functions require
+identical dimension powers.
+
+```css
+.card {
+  width: calc((50% * 10px + 10px * 10px) / 10px);
+  height: calc(10px * 20px / 5px);
+  font-size: calc(2rem * 10px / 20px);
+  line-height: calc((24px * 1rad) / (16px * 1rad));
+}
+```
+
+Pure percentages in scalar-only products retain their ordinary form;
+compound math converts them using the actual property reference, deferring
+until layout where necessary. Uncancelled compound results, mismatched
+sums and zero divisors are rejected. Fractional dimension powers in
+draft exponential functions, other dimension kinds, nonfinite CSS
+results and angle-valued properties remain separate follow-ups. Actual
+Apple device/browser runtime remains unverified.
 
 ### Environment values and safe-area insets
 

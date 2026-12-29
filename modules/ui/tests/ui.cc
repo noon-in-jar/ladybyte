@@ -178,6 +178,30 @@ TEST_CASE("Typed CSS dimensional ratios reflow native layout and font metrics", 
   c.resize({400,300});c.layout();CHECK(card.bounds().width==40);
   card.setCss("width:42px");c.layout();CHECK(card.bounds().width==42);CHECK(!card.style().percentages.widthMath);
 }
+TEST_CASE("Compound CSS dimensions cancel before native layout and font use", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("compound");auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:16px}
+    #compound {width:calc((50% * 10px + 10px * 10px) / 10px);
+      height:calc(10px * 20px / 5px);padding:calc(10px * 2px / 5px);
+      line-height:calc((24px * 1rad) / (16px * 1rad))}
+    #compound > Label {font-size:calc(2rem * 10px / 20px)}
+  )css");
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==110);CHECK(card.bounds().height==40);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,1.5f}));
+  CHECK(card.style().padding.top==4);CHECK(label.style().font.size==16);
+  c.resize({400,300});c.layout();CHECK(card.bounds().width==210);
+  card.setCss("width:calc(10px * 20px / (50% * 2px) * 10px);padding:0px");
+  c.layout();CHECK(card.bounds().width==5);
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==10);
+  CHECK_THROWS(card.setCss("width:calc(20px * 10px)"));
+  CHECK_THROWS(card.setCss("width:calc((1px * 1px + 1px * 1deg) / 1px)"));
+  CHECK_THROWS(card.setCss("font-size:calc(1px * 1px)"));
+  CHECK_THROWS(card.setCss("line-height:calc(1 / 1px)"));
+  card.setCss("width:calc(2 * (1 / 4px) * 20px * 4px)");c.layout();CHECK(card.bounds().width==40);
+  CHECK(!card.style().percentages.widthMath);
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};

@@ -1478,6 +1478,27 @@ namespace {
     CHECK(card.resolvedConstraints({}, {400.f,300.f}).min.width==40);
   }
 
+  void cssCompoundDimensions() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{width:calc((50% * 10px + 10px * 10px) / 10px);
+          height:calc(10px * 20px / 5px);padding:calc(10px * 2px / 5px);
+          line-height:calc((24px * 1rad) / (16px * 1rad));font-size:calc(2rem * 10px / 20px)}
+      )css";
+    },{},{ "app://math-compound.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {200.f,300.f}).min==(Size{110,40}));
+    CHECK(card.resolvedConstraints({}, {400.f,300.f}).min==(Size{210,40}));
+    CHECK(card.resolvedPadding().top==4&&card.fontSize==16);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,1.5f}));
+    CHECK(throws([&]{style.inlineStyle(2,"width:calc(20px * 10px)");}));
+    CHECK(throws([&]{style.inlineStyle(2,"width:calc((1px * 1px + 1px * 1deg) / 1px)");}));
+    style.inlineStyle(2,"width:calc(10px * 20px / (50% * 2px) * 10px)");
+    card=style.resolve(2);CHECK(card.percentages.widthMath&&!card.percentages.widthMath.resolve(0));
+    CHECK(card.resolvedConstraints({}, {400.f,300.f}).min.width==5);
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4148,6 +4169,7 @@ int main() try {
   cssExponentialMath();
   cssTrigonometricMath();
   cssDimensionalRatios();
+  cssCompoundDimensions();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

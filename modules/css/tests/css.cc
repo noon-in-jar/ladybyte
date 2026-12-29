@@ -788,3 +788,56 @@ TEST_CASE("CSS compatible dimensional quotients produce typed scalars") {
   r=retained("calc(20px * (50% / (50% - 25px)))");
   CHECK(r.resolve(0)==0);CHECK_FALSE(r.resolve(50));CHECK(r.resolve(100)==40);
 }
+
+TEST_CASE("CSS compound dimensions cancel through products and inverses") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.em=20,.percentage=200};
+  auto typed=[&](std::string_view input,MathKind type) {
+    auto result=evaluateMath(input,c);REQUIRE(result);CHECK(result->kind==type);
+    REQUIRE(result->expression.instructions.empty());return result->value;
+  };
+  auto length=[&](std::string_view input){return typed(input,MathKind::Length);};
+  auto number=[&](std::string_view input){return typed(input,MathKind::Number);};
+  CHECK(length("calc(10px * 20px / 5px)")==40);
+  CHECK(length("calc(2 / 4px * 8px * 2px)")==8);
+  CHECK(length("calc(2 * (8px / 4px) * 2px)")==8);
+  CHECK(length("calc(2 * (8px * 2px) / 4px)")==8);
+  CHECK(length("calc(20px * 90deg / 45deg)")==Catch::Approx(40));
+  CHECK(length("calc((20px * 90deg) / 45deg)")==Catch::Approx(40));
+  CHECK(number("calc(2 / 4px * 20px)")==10);
+  CHECK(number("calc(2px * 3px / (3px * 2px))")==1);
+  CHECK(number("calc(2px / 1deg * 1deg / 2px)")==Catch::Approx(1));
+  CHECK(number("calc(2 * (1 / 4px) * 8px)")==4);
+  CHECK(number("calc(1px * 1px / 1px / 1px)")==1);
+  CHECK(length("calc((10px * 5px + 10px * 5px) / 5px)")==20);
+  CHECK(length("calc(min(10px * 20px,4px * 20px) / 5px)")==16);
+  CHECK(length("calc(clamp(2px * 2px,3px * 3px,4px * 4px) / 3px)")==3);
+  CHECK(length("calc(abs(-2px * 4px) / 2px)")==4);
+  CHECK(length("calc(hypot(3px * 1px,4px * 1px) / 1px)")==5);
+  CHECK(length("calc(round(3px * 3px,2px * 2px) / 2px)")==4);
+  CHECK(length("calc(mod(7px * 1px,3px * 1px) / 1px)")==1);
+  CHECK(number("sign(-2px * 4px)")==-1);
+  CHECK(typed("calc(2px * 90deg / 2px)",MathKind::Angle)==Catch::Approx(std::numbers::pi_v<double>/2));
+  CHECK(number("sin(calc(2px * 90deg / 2px))")==Catch::Approx(1));
+  CHECK(length("calc(50% * 20px / 10px)")==200);
+  CHECK(length("calc(50% * 50% / 10px)")==1000);
+  for(auto invalid:{"calc(1px * 2px)","calc(1px / 1deg)","calc(1 / 1px)",
+    "calc(1px * 2px + 2deg * 3deg)","calc(1px * 1deg + 2px * 2px)",
+    "calc(min(1px * 1px,1px * 1deg) / 1px)","calc(round(1px * 1px,1px) / 1px)",
+    "calc(1px * 1px / 0px)","calc(0 / (0px * 1px) * 1px * 1px)",
+    "calc(1px * 1px / 1deg)","sin(1px * 1px)","pow(1px * 1px,2)"})CHECK_FALSE(evaluateMath(invalid,c));
+  auto retained=[](std::string_view input,MathKind type=MathKind::Length) {
+    auto v=evaluateMath(input,{},true);REQUIRE(v);CHECK(v->kind==type);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("calc(50% * 20px / 10px)");
+  CHECK(r.resolve(0)==0);CHECK(r.resolve(100)==100);CHECK(r.resolve(200)==200);
+  r=retained("calc((50% * 20px + 10px * 10px) / 10px)");
+  CHECK(r.resolve(0)==10);CHECK(r.resolve(100)==110);CHECK(r.resolve(200)==210);
+  r=retained("calc(10px * 20px / (50% * 2px) * 1px)");
+  CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==2);CHECK(r.resolve(200)==1);
+  r=retained("calc(2 * (1 / 50%) * 100px)",MathKind::Number);
+  CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==4);CHECK(r.resolve(200)==2);
+  CHECK_FALSE(evaluateMath("calc(50% * 1px)",{},true));
+  CHECK_FALSE(evaluateMath("calc((50% * 1px + 1px * 1deg) / 1px)",{},true));
+}
