@@ -49,8 +49,8 @@ namespace ladybyte::ui::document {
       std::string value;
   };
 
-  /// Inline runtime styles deliberately share the flat, resource-free subset
-  /// of document styles. Comments are removed for the security check only;
+  /// Inline runtime styles deliberately share the resource-free stylesheet
+  /// subset, including nested style rules but not at-rules. Comments are removed for the security check only;
   /// the CSS parser still receives the original source.
   inline void validateRuntimeStyle(std::string_view source) {
     if (source.contains('\0') || source.size() > 1024 * 1024)

@@ -541,9 +541,180 @@ def pending_at_rule(parts):
     return ""
 
 
+def custom_declaration(parts):
+    significant = [(k, v) for k,v in parts if k not in ("space","comment")]
+    return (len(significant)>=2 and significant[0][0]=="name" and
+            identifier(significant[0][1]).startswith("--") and significant[1][0]==":")
+
+
+def nested_selector(parts, parent=None):
+    """Lower CSS & to :is(parent), once per top-level selector arm."""
+    reference = ":is(" + parent + ")" if parent is not None else ":where(:scope)"
+    arms, first, depth = [], 0, 0
+    for i, (kind, raw) in enumerate(parts + [("end", "")]):
+        if kind in ("[", "("):
+            depth += 1
+        elif kind in ("]", ")"):
+            depth -= 1
+        if kind != "end" and (kind != "," or depth):
+            continue
+        arm = parts[first:i]
+        while arm and arm[0][0] in ("space", "comment"):
+            arm = arm[1:]
+        while arm and arm[-1][0] in ("space", "comment"):
+            arm = arm[:-1]
+        if not arm:
+            raise ValueError("Empty nested selector")
+        value, explicit, attribute = [], False, 0
+        for j, (token, spelling) in enumerate(arm):
+            if token == "[":
+                attribute += 1
+            elif token == "]":
+                attribute -= 1
+            if token == "&" and not attribute:
+                if j+1 < len(arm) and arm[j+1][0] == "name":
+                    raise ValueError("A type selector cannot follow &")
+                value.append(reference)
+                explicit = True
+            else:
+                value.append(spelling)
+        relative = arm[0][0] in (">", "+", "~", "|")
+        if relative and parent is None:
+            raise ValueError("Relative selector requires a parent rule")
+        if parent is not None and (relative or not explicit):
+            value.insert(0, reference + " ")
+        if sum(map(len, value)) > 65536:
+            raise ValueError("Expanded selector exceeds 65536 bytes")
+        arms.append("".join(value))
+        first = i+1
+    result = ", ".join(arms)
+    if len(result) > 65536:
+        raise ValueError("Expanded selector exceeds 65536 bytes")
+    return result
+
+
+def lower_nesting(css):
+    """Flatten authored nesting before projecting widget selectors.
+
+    A declaration run uses its parent's exact selector list, while an
+    explicitly nested rule uses the parent list wrapped in :is(). Preserve
+    order, at-rule boundaries, strings, escapes and resource references;
+    translate() still owns URL validation and selector projection.
+    """
+    parts = list(tokens(css))
+    pos = 0
+    groups = {"layer", "media", "supports", "container"}
+    budget = 8 * 1024 * 1024
+    def raw(tokens):
+        return "".join(text for _, text in tokens)
+
+    def read(depth=0):
+        nonlocal pos
+        if depth > 128:
+            raise ValueError("CSS nesting exceeds 128 blocks")
+        result, pending, closers = [], [], []
+        while pos < len(parts):
+            kind, text = parts[pos]
+            pos += 1
+            if kind in ("(", "["):
+                closers.append(")" if kind == "(" else "]")
+            elif kind=="{" and (closers or custom_declaration(pending)):
+                closers.append("}")
+            elif kind in (")", "]") or (kind=="}" and closers):
+                if not closers or closers.pop() != kind:
+                    raise ValueError("Unbalanced CSS block")
+            elif not closers:
+                if kind == "{":
+                    result.append((pending, read(depth+1), ""))
+                    pending = []
+                    continue
+                if kind == ";":
+                    result.append((pending, None, ";"))
+                    pending = []
+                    continue
+                if kind == "}":
+                    if not depth:
+                        raise ValueError("Unexpected CSS closing brace")
+                    if pending:
+                        result.append((pending, None, ""))
+                    return result
+            pending.append((kind, text))
+        if depth or closers:
+            raise ValueError("Incomplete CSS block")
+        if pending:
+            result.append((pending, None, ""))
+        return result
+
+    def serialize(rows):
+        return "".join(raw(prelude) + (terminal if children is None else
+                       "{" + serialize(children) + "}") for prelude, children, terminal in rows)
+
+    def charge(text):
+        nonlocal budget
+        budget -= len(text)
+        if budget < 0:
+            raise ValueError("CSS nesting expansion limit exceeded")
+        return text
+
+    def body(rows, parent, depth):
+        if depth > 16:
+            raise ValueError("CSS nesting exceeds 16 levels")
+        out, declarations = [], []
+        def flush():
+            if declarations:
+                content="".join(declarations)
+                if any(kind not in ("space","comment") for kind,_ in tokens(content)):
+                    out.append(charge(parent + "{") + content + "}")
+                else:
+                    out.append(content)
+                declarations.clear()
+        for prelude, children, terminal in rows:
+            at = pending_at_rule(prelude)
+            if children is None:
+                if at:
+                    raise ValueError("Unsupported at-rule nested in a style rule")
+                declarations.append(raw(prelude) + terminal)
+                continue
+            flush()
+            if at:
+                if at not in groups:
+                    raise ValueError("Unsupported at-rule nested in a style rule")
+                out.append(raw(prelude) + "{" + body(children, parent, depth+1) + "}")
+            else:
+                out.append(style(prelude, children, parent, depth+1))
+        flush()
+        return "".join(out)
+
+    def style(prelude, rows, parent, depth):
+        # Keep flat styles byte-for-byte, unless an actual parent selector
+        # must be inserted. Nested selectors are projected only afterwards.
+        nested = any(children is not None or pending_at_rule(p) for p, children, _ in rows)
+        name = nested_selector(prelude, parent) if nested or parent is not None or any(k == "&" for k, _ in prelude) else raw(prelude)
+        if not nested:
+            return charge(name) + "{" + serialize(rows) + "}"
+        prefix = charge(name + "{}") if not rows or rows[0][1] is not None else ""
+        return prefix + body(rows, name, depth)
+
+    def sheet(rows):
+        out = []
+        for prelude, children, terminal in rows:
+            if children is None:
+                out.append(raw(prelude) + terminal)
+                continue
+            at = pending_at_rule(prelude)
+            if at in groups:
+                out.append(raw(prelude) + "{" + sheet(children) + "}")
+            elif at:
+                out.append(raw(prelude) + "{" + serialize(children) + "}")
+            else:
+                out.append(style(prelude, children, None, 0))
+        return "".join(out)
+    return sheet(read())
+
+
 def translate(css, uri, assets, load, scoped=False):
     context = []
-    parts = list(tokens(css))
+    parts = list(tokens(lower_nesting(css)))
     out, pending, stack = [], [], []
     i = 0
     saw_import = imports_closed = False
@@ -575,6 +746,16 @@ def translate(css, uri, assets, load, scoped=False):
                         raise ValueError(f"Missing image/font {target}")
                     pending.append(("url", 'url("' + assets[target] + '")'))
                 continue
+        # Component-value braces in a custom property are data, not
+        # selectors. Continue URL/function validation inside the value.
+        if kind=="{" and ((stack and stack[-1]!="{") or custom_declaration(pending)):
+            stack.append("value{")
+            pending.append((kind,raw))
+            continue
+        if kind=="}" and stack and stack[-1]=="value{":
+            stack.pop()
+            pending.append((kind,raw))
+            continue
         if kind in ("(", "["):
             stack.append(kind)
         elif kind in (")", "]"):

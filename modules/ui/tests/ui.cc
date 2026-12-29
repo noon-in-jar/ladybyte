@@ -3327,3 +3327,58 @@ TEST_CASE("Packaged font aliases use active normal layer order and retained rich
   CHECK(std::ranges::find(requests,"high1")!=requests.end());
   CHECK(std::ranges::find(requests,"low0")==requests.end());
 }
+
+TEST_CASE("CSS nesting preserves maximum parent specificity, source order, layers and scopes") {
+  using namespace ui;
+  Context c;
+  c.setStyleSheet(R"css(
+    @layer reset,theme;
+    & {color:red}
+    :where(:root) {color:green}
+    Panel.group,#unmatched { > Button {color:blue} }
+    .group > Button {color:red}
+    Button#mixed {padding:2px; & {padding:4px} padding:8px;}
+    Panel.group { + Label + & {gap:17px}
+      @layer theme { > Label.theme {background-color:blue} }
+    }
+    @layer reset {Panel.group > Label.theme {background-color:red}}
+    Label::before {content:'X'}
+    Label#pseudo, Label#pseudo::before {color:red; & {color:green}}
+    Label#mixed-pseudo, Label#mixed-pseudo::before {color:red; & {color:green} color:blue;}
+    P { Strong {color:#116655} }
+    Label[data-name="a&b"] {padding:6px}
+  )css");
+  auto& root=c.createElement<Panel>();
+  auto& group=root.createElement<Panel>();group.setClasses({"group"});
+  auto& b=group.createElement<Button>("Apply");b.setId("mixed");
+  auto& theme=group.createElement<Label>();theme.setClasses({"theme"});
+  auto& pseudo=group.createElement<Label>();pseudo.setId("pseudo");
+  auto& mixed=group.createElement<Label>();mixed.setId("mixed-pseudo");
+  auto& attributed=group.createElement<Label>();attributed.setDataAttribute("data-name","a&b");
+  auto& p=group.createElement<P>();
+  p.setRichText(core::RichText::mark(core::InlineTag::Strong,core::RichText::text("Word")));
+  root.createElement<Label>();
+  auto& second=root.createElement<Panel>();second.setClasses({"group"});
+  auto& outside=second.createElement<Button>("Other");
+  CHECK(root.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(b.style().foreground==(graphics::Color{0,0,255}));
+  CHECK(b.style().padding.left==8);
+  CHECK(second.style().gap==17);
+  CHECK(theme.style().background==(graphics::Color{0,0,255}));
+  CHECK(pseudo.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(pseudo.style().generatedText[0].color==std::optional(graphics::Color{255,0,0}));
+  CHECK(mixed.style().foreground==(graphics::Color{0,0,255}));
+  CHECK(mixed.style().generatedText[0].color==std::optional(graphics::Color{0,0,255}));
+  CHECK(attributed.style().padding.left==6);
+  c.resize({480,300});c.layout();
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);p.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command) {
+    const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{0x11,0x66,0x55,255};
+  }));
+  group.setStyleScope({declarative::inlineStyleSource(":scope { > Button {margin:11px} }")});
+  REQUIRE(b.style().margin);CHECK(b.style().margin->left==11);
+  CHECK_FALSE((outside.style().margin&&outside.style().margin->left==11));
+  CHECK_THROWS(c.setStyleSheet("Panel {&Suffix {color:red}}"));
+  CHECK(b.style().foreground==(graphics::Color{0,0,255}));
+}

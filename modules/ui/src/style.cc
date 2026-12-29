@@ -445,6 +445,14 @@ namespace ladybyte::ui {
           throw std::invalid_argument("Missing stylesheet");
         }
 
+        if(css::hasNesting(*source.sheet)) {
+          if(!source.fontFaces.empty())
+            throw std::invalid_argument("Font-face metadata requires nesting-expanded stylesheet syntax");
+          auto expanded=css::expandNesting(*source.sheet);
+          if(!expanded)throw std::invalid_argument(expanded.error().message);
+          source.sheet=std::make_shared<css::Stylesheet>(std::move(*expanded));
+        }
+
         // Retain the legacy synchronous lookup results from validation;
         // only genuinely deferred image values need a subsequent lookup.
         auto cached = std::make_shared<std::map<std::string,graphics::ImageResource>>();

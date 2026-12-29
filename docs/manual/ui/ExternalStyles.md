@@ -70,6 +70,8 @@ Specificity precedes source order. Inline declarations then widget setters
 override author rules. Explicit CSS text color, font properties and custom
 properties inherit across scopes. The engine supports selector lists, author `!important` and cascade layers;
 unsupported properties and at-rules retain the documented backend limits.
+Standard CSS style nesting is lowered before selector matching, keeping
+the original declarations' resource origins and interleaved source order.
 See [UI styles](Styles.md) for the value subset.
 
 ## References and loading

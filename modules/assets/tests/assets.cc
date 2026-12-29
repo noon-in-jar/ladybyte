@@ -434,3 +434,19 @@ TEST_CASE("Only the winning usable layered font is materialized by the resource 
   CHECK(manager.state("app://fallback.ttf",typeid(assets::Font))==ResourceState::Unloaded);
 }
 #endif
+
+TEST_CASE("Nested imported declarations keep resource paths and layer priority") {
+  ResourceManager manager;assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto write=[&](std::string key,std::string_view css){manager.vfs.write(key,std::as_bytes(std::span(css)));};
+  write("app://main.css","@layer reset,theme;@import 'parts/nested.css' layer(reset);@layer theme {Panel > Label{background-image:none;color:blue}}");
+  write("app://parts/nested.css","Panel { > Label {background-image:url(image.png);color:red} }");
+  write("app://parts/image.png","invalid image");
+  auto sheet=manager.load<assets::Stylesheet>("app://main.css");
+  REQUIRE(sheet->images.size()==1);
+  CHECK(sheet->images.front()=="app://parts/image.png");
+  ui::Context context;assets::bindStyles(context,manager);context.attachStyleSheet(sheet->uri);
+  auto& root=context.createElement<ui::Panel>();auto& label=root.createElement<ui::Label>();
+  CHECK(label.style().foreground==(graphics::Color{0,0,255}));
+  CHECK(manager.state("app://parts/image.png",typeid(graphics::ImageData))==ResourceState::Unloaded);
+}

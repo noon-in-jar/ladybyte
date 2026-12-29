@@ -76,6 +76,41 @@ its end. [SourceLocation](api:css::SourceLocation) counts UTF-8 bytes from
 offset zero. Lines and byte columns start at one. CRLF counts as one line
 break. A tab occupies one byte column.
 
+## Standard CSS nesting
+
+Structural `parse` retains authored nesting. Call
+`css::expandNesting(sheet)` to lower it into ordered style rules and
+group blocks without changing the original tree:
+
+```css
+Panel.card, #highlight {
+  color: navy;
+  > Button { color: red; }
+  &.active { padding: 8px; }
+  color: green;
+}
+```
+
+The nested button selector is `:is(Panel.card, #highlight) > Button`,
+so the maximum parent specificity applies even when only the class arm
+matches. Multiple parent references, implicit descendants, leading
+combinators and explicit `&` inside selector functions are supported.
+At top level, `&` matches `:scope` with zero specificity.
+Declaration runs retain the exact parent selector list and source URI;
+declarations after nested rules are emitted after them rather than
+hoisted. Unlike an explicit `&` selector, these runs continue to match
+parent pseudo-elements. Nested `@layer` blocks retain their grouping
+and normal layer priority. Conditional group syntax can be lowered,
+but evaluating those conditions on native hosts is a separate stage.
+Nested `@scope` and name-defining at-rules inside a style rule are not
+supported by this lowering stage. This is separate from Sass expansion;
+`&Suffix` is not valid standard CSS concatenation.
+
+Expansion is limited to 16 nested style/group levels, 65,536 bytes per
+expanded selector, 100,000 emitted rules and an 8 MiB expansion budget.
+The existing renderer selector/value subset and strict validation apply.
+See [CSS Nesting Level 1](https://www.w3.org/TR/css-nesting-1/).
+
 ## Convert SCSS directly to the CSS tree
 
 ```cpp
@@ -129,7 +164,7 @@ cascade behavior and [CSS Variables Level 1](https://www.w3.org/TR/css-variables
 `css::parseUrl(declaration, value)` decodes a CSS URL function or quoted
 import string, including escaped characters and hexadecimal escapes. It
 returns the raw reference or a diagnostic. Top-level imports must come
-before other rules. Use the [asset adapter](../ui/ExternalStyles.md) to
+before other rules, except leading layer order statements. Use the [asset adapter](../ui/ExternalStyles.md) to
 resolve virtual URIs, load imports and attach rules. Relative URLs in
 custom properties use the consuming declaration's base as described in
 [CSS Variables](https://www.w3.org/TR/css-variables-1/). See also the

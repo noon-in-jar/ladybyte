@@ -110,6 +110,11 @@ namespace ladybyte::assets {
         throw ResourceError(
           location(ctx.uri, parsed.error().range.begin) + " " + parsed.error().message);
       }
+      if(css::hasNesting(*parsed)) {
+        auto expanded=css::expandNesting(*parsed);
+        if(!expanded)throw ResourceError(location(ctx.uri,expanded.error().range.begin)+" "+expanded.error().message);
+        parsed=std::move(expanded);
+      }
       auto sheet = std::make_shared<Stylesheet>();
       sheet->uri = ctx.uri;
       sheet->styles.range = parsed->range;

@@ -1672,15 +1672,71 @@ function bridge(root, status, bundle) {
     return result.join(", ");
   }
 
+  // CSSOM serializes nested relative selectors with the explicit parent
+  // reference. Split arms and replace only unquoted, unescaped & tokens.
+  // Lower before projecting widget types and component boundaries.
+  function runtimeNestedSelector(text,parent) {
+    const reference=parent===null?":where(:scope)":":is("+parent+")";
+    const arms=[];
+    let arm="",quote="",brackets=0,parens=0,explicit=false;
+    const flush=()=>{
+      const clean=arm.trim();
+      if(!clean)throw Error("Empty nested CSS selector");
+      const relative=/^[>+~|]/.test(clean);
+      if(relative&&parent===null)throw Error("Relative selector requires a parent rule");
+      arms.push(parent!==null&&(relative||!explicit)?reference+" "+clean:clean);
+      arm="";explicit=false;
+    };
+    for(let i=0;i<text.length;++i) {
+      const ch=text[i];
+      if(ch==="\\") {
+        const escape=text.slice(i).match(/^\\(?:[0-9a-f]{1,6}\s?|[^\r\n\f])/i);
+        if(!escape)throw Error("Invalid CSS selector escape");
+        arm+=escape[0];i+=escape[0].length-1;continue;
+      }
+      if(quote) {arm+=ch;if(ch===quote)quote="";continue;}
+      if(ch==="'"||ch==='"'){quote=ch;arm+=ch;continue;}
+      if(ch==="[")++brackets;
+      else if(ch==="]")--brackets;
+      else if(ch==="(")++parens;
+      else if(ch===")")--parens;
+      if(ch===","&&!brackets&&!parens){flush();continue;}
+      if(ch==="&"&&!brackets){arm+=reference;explicit=true;}
+      else arm+=ch;
+      if(arm.length>65536)throw Error("Expanded selector too long");
+    }
+    flush();
+    const result=arms.join(", ");
+    if(result.length>65536)throw Error("Expanded selector too long");
+    return result;
+  }
+
   function runtimeStyle(text, scoped = false) {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(projectRuntimeAttributes(text));
     if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
-    return [...sheet.cssRules].map(rule => {
-      if (!(rule instanceof CSSStyleRule)) throw Error("Expected flat document style rule");
-      if (scoped && rule.cssRules?.length) throw Error("Nested scoped style rules are not supported");
-      return projectRuntimeSelector(rule.selectorText,scoped) + " {" + rule.style.cssText + "}";
-    }).join("\n");
+    let remaining=8*1024*1024;
+    const output=[];
+    const emit=(selector,style)=>{
+      const rule=projectRuntimeSelector(projectRuntimeAttributes(selector),scoped)+" {"+style.cssText+"}";
+      remaining-=rule.length;
+      if(remaining<0)throw Error("Runtime CSS nesting expansion limit");
+      output.push(rule);
+    };
+    const visit=(rule,parent=null,depth=0)=>{
+      if(depth>16)throw Error("Runtime CSS nesting exceeds 16 levels");
+      if(rule instanceof CSSStyleRule) {
+        const selector=runtimeNestedSelector(rule.selectorText,parent);
+        emit(selector,rule.style);
+        for(const child of rule.cssRules||[])visit(child,selector,depth+1);
+      } else if(parent!==null&&typeof CSSNestedDeclarations!=="undefined"&&rule instanceof CSSNestedDeclarations) {
+        // CSSNestedDeclarations matches the exact parent including pseudos,
+        // with per-arm specificity, not a synthesized & selector.
+        emit(parent,rule.style);
+      } else throw Error("Use a packaged stylesheet for runtime CSS at-rules");
+    };
+    for(const rule of sheet.cssRules)visit(rule);
+    return output.join("\n");
   }
 
   function commitHead() {

@@ -452,6 +452,11 @@ namespace ladybyte::ui::ios_detail {
   }
 
   void StyleTree::compileSheet(Sheet& sheet,bool warnUnsupported) {
+    if(css::hasNesting(sheet.syntax)) {
+      auto expanded=css::expandNesting(sheet.syntax);
+      if(!expanded)throw std::invalid_argument(expanded.error().message);
+      sheet.syntax=std::move(*expanded);
+    }
     css::LayerRegistry registry;
     auto flattened=registry.append(sheet.syntax);
     sheet.hasLayers=registry.hasLayers();

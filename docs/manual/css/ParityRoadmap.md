@@ -107,7 +107,10 @@ when tests establish its actual grammar and projection.
 | 02C2B | Layered imports and supported name-defining at-rule ordering | Implemented and audited |
 | 02C2B1 | Unconditional named/nested/anonymous package imports; ordering before rules, repeat/reopen identity, resource origins, bounded expansion and Web projection | Implemented; see parser, resource, portable UI and Web tests |
 | 02C2B2 | Native packaged font-face alias selection by normal layer and source order, resource provenance, rich weight/style and fallback; Apple physical registration and exact font-file identity tracked in 04, keyframes in 07 and registered properties in 02C3 | Implemented; see UI/resource and Web packaging tests |
-| 02C3 | CSS nesting, scope proximity, standard imports, safe inline runtime layer groups and registered custom properties | Backlog |
+| 02C3 | CSS nesting, scope proximity, standard imports, safe inline runtime layer groups and registered custom properties | In progress |
+| 02C3A | Standard nested selectors and ordered declaration runs, zero-specificity top-level &, maximum parent specificity, nested layers, resource/scoped/rich/pseudo projection | Implemented; see native and Web packaging tests; browser runtime verification pending |
+| 02C3B | Standard @scope start/limit selector and scope proximity across cascade, including nested scope | Next |
+| 02C3C | Safe resource-free runtime group support and registered custom property grammar/inheritance/initial values; conditional import host constraints | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

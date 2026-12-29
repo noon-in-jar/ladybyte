@@ -356,3 +356,54 @@ TEST_CASE("Expanded layered imports preserve nested order and anonymous identity
   CHECK(rules[1].layer==rules[7].layer);
   CHECK(rules[7].rule->children.front().sourceUri=="app://child");
 }
+
+TEST_CASE("Standard nesting lowers selector lists without Sass concatenation") {
+  auto input=parse(R"css(Panel.group,#unused {
+    color:red;
+    > Button, &.active {color:blue}
+    & {padding:8px}
+    + Label + & {margin:3px}
+    :not(&) {color:green}
+    color:black;
+    @layer theme { background-color:white; & > Label {color:blue} }
+  }
+  & {padding:1px}
+  Label[data-name="a&b"] {color:red})css");
+  REQUIRE(input);CHECK(hasNesting(*input));
+  input->rules[0].children[0].sourceUri="app://styles/nested.css";
+  auto expanded=expandNesting(*input);REQUIRE(expanded);
+  REQUIRE(expanded->rules.size()==9);
+  CHECK(expanded->rules[0].name=="Panel.group, #unused");
+  CHECK(expanded->rules[0].children.front().sourceUri=="app://styles/nested.css");
+  CHECK(expanded->rules[1].name==":is(Panel.group, #unused) > Button, :is(Panel.group, #unused).active");
+  CHECK(expanded->rules[2].name==":is(Panel.group, #unused)");
+  CHECK(expanded->rules[3].name==":is(Panel.group, #unused) + Label + :is(Panel.group, #unused)");
+  CHECK(expanded->rules[4].name==":not(:is(Panel.group, #unused))");
+  CHECK(expanded->rules[5].name=="Panel.group, #unused");
+  CHECK(expanded->rules[5].children.front().value=="black");
+  REQUIRE(expanded->rules[6].name=="layer");
+  REQUIRE(expanded->rules[6].children.size()==2);
+  CHECK(expanded->rules[6].children[0].name=="Panel.group, #unused");
+  CHECK(expanded->rules[6].children[1].name==":is(Panel.group, #unused) > Label");
+  CHECK(expanded->rules[7].name==":where(:scope)");
+  CHECK(expanded->rules[8].name=="Label[data-name=\"a&b\"]");
+  CHECK_FALSE(hasNesting(*expanded));
+  CHECK(input->rules[0].children[1].name=="> Button, &.active");
+}
+
+TEST_CASE("CSS nesting retains pseudo-element declaration runs and bounds expansion") {
+  auto input=parse("Label,Label::before {color:red; &{color:green} color:blue}");
+  REQUIRE(input);auto result=expandNesting(*input);REQUIRE(result);
+  REQUIRE(result->rules.size()==3);
+  CHECK(result->rules[0].name=="Label, Label::before");
+  CHECK(result->rules[1].name==":is(Label, Label::before)");
+  CHECK(result->rules[2].name==result->rules[0].name);
+  for(auto invalid:{"Panel {&Suffix{color:red}}","Panel {@font-face{font-family:a;src:url(a.ttf)}}",
+    "Panel {@layer reset,theme;}","Panel {Button, {color:red}}"}) {
+    auto parsed=parse(invalid);REQUIRE(parsed);CHECK_FALSE(expandNesting(*parsed));
+  }
+  std::string source="Panel{";
+  for(int i=0;i<17;++i)source+="&&{";
+  source+="color:red";source.append(18,'}');
+  auto deep=parse(source);REQUIRE(deep);CHECK_FALSE(expandNesting(*deep));
+}

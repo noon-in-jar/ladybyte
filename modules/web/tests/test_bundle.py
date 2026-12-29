@@ -423,6 +423,46 @@ include = ["hidden/**"]
         self.assertIn("@layer theme.inner{",data["scoped"]["app://main.css"])
         self.assertIn(":scope",data["scoped"]["app://main.css"])
 
+    def test_css_nesting_preserves_list_specificity_source_order_and_scope(self):
+        css = 'Panel.group,#unused {color:red; > Button, &.hot {color:blue} & {color:green} color:black; @layer theme { > Label {padding:7px} }}'
+        lowered=bundle.lower_nesting(css)
+        self.assertIn(':is(Panel.group, #unused) > Button',lowered.replace('Panel.group,#unused','Panel.group, #unused'))
+        self.assertLess(lowered.index("color:red"),lowered.index("color:blue"))
+        self.assertLess(lowered.index("color:green"),lowered.index("color:black"))
+        self.assertIn("@layer theme",lowered)
+        data=self.build(css)
+        for key in ("css","scoped"):
+            translated=data[key]["app://main.css"]
+            self.assertIn(":is(",translated)
+            self.assertIn("#unused",translated)
+            self.assertIn('button:where([data-lb="button" i])',translated)
+            self.assertNotIn("&.hot",translated)
+        self.assertIn(":scope",data["scoped"]["app://main.css"])
+
+    def test_nested_rules_do_not_reinterpret_custom_property_blocks(self):
+        cli=Path(__file__).resolve().parents[3]/"tools/ladybyte"
+        (self.resources/"img.png").write_bytes(runpy.run_path(str(cli))["png"]((4,5,6)))
+        css='Panel {--data:{color:red; image:url(img.png)}; > Label {color:blue}}'
+        data=self.build(css)
+        for key in ("css","scoped"):
+            translated=data[key]["app://main.css"]
+            self.assertIn("--data:{color:red; image:url(",translated)
+            self.assertIn(data["images"]["app://img.png"],translated)
+            self.assertIn('label:where([data-lb="label" i])',translated)
+        with self.assertRaises(ValueError):
+            self.build('Panel {--data:{image:url(https://example.org/a.png)}; > Label {color:blue}}')
+
+    def test_nested_selector_references_and_pseudo_runs(self):
+        lowered=bundle.lower_nesting('Label, Label::before {color:red; &{color:green} color:blue} Panel {+ Label + &{padding:3px} :not(&){color:red}} &{color:black} Label[data-name="a&b"]{color:red}')
+        self.assertIn(':is(Label, Label::before){color:green}',lowered)
+        self.assertIn('Label, Label::before{ color:blue}',lowered)
+        self.assertIn(':is(Panel) + Label + :is(Panel)',lowered)
+        self.assertIn(':where(:scope)',lowered)
+        self.assertIn('data-name="a&b"',lowered)
+        for css in ("Panel {&Suffix{color:red}}","Panel {@import 'outside.css';}", "Panel {@layer a,b;}"):
+            with self.subTest(css=css),self.assertRaises(ValueError):
+                self.build(css)
+
     def test_layered_font_faces_keep_global_order_and_origin(self):
         (self.resources / "theme").mkdir()
         (self.resources / "theme/fonts.css").write_text('@font-face {font-family:Alias;src:url(font.ttf)}')

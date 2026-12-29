@@ -1064,6 +1064,41 @@ supported face descriptors and Pango limitations. UIKit/AppKit still do
 not project packaged CSS font faces; native keyframes and registered
 custom-property ordering belong to their respective implementation stages.
 
+### Nested style rules
+
+    Panel.card, #special {
+      > Button { color: #116655; }
+      &.active { padding: 12px; }
+      @layer theme {
+        > Label { color: #630000; }
+      }
+    }
+
+    Button#save {
+      padding: 4px;
+      & { padding: 12px; }
+      padding: 8px;
+    }
+
+The button inside the card uses the strongest selector in the parent
+list, not only the matched selector. The final save-button padding is
+8 pixels: declarations after a nested rule retain their source order.
+Use `&` to refer to the parent, including more than once or in selector
+functions; a selector without `&` implies a descendant (or its explicit
+leading combinator). Top-level `&` is zero-specificity `:scope`.
+Explicit nesting does not match parent pseudo-elements; direct declaration
+runs retain their original per-selector specificity and pseudo-elements.
+
+SDL and Apple portable styles use the shared normalization before
+cascade/layer calculation, including packaged and resource-free scoped
+LBX styles. Web packages lower the same rules before DOM selector
+projection; runtime document/scoped sheets require CSSOM nested
+declarations support for interleaved declarations. Runtime styles still
+reject resource URLs and at-rules, so nested `@layer` is available in
+packaged/direct native sheets rather than resource-free runtime sheets.
+Native conditional groups and standard `@scope` remain staged.
+See [CSS Nesting](https://www.w3.org/TR/css-nesting-1/).
+
 ### Layer-local rollback
 
     @layer base, overrides;

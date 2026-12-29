@@ -2095,6 +2095,31 @@ namespace {
     CHECK(style.resolve(2).background==std::optional(Color{0,128,0}));
   }
 
+  void cssNestedRules() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    const auto source=R"css(@layer reset,theme;
+      Panel.group,#unmatched { > Button {color:blue} }
+      .group > Button {color:red}
+      Button#mixed {padding:2px; & {padding:4px} padding:8px;}
+      Panel.group { @layer theme { > Label {background-color:blue} } }
+      @layer reset { Panel.group > Label {background-color:red} }
+      Label::before {content:'X'}
+      Label, Label::before {color:red; & {color:green}}
+    )css";
+    ios_detail::StyleTree style([&](const std::string&){return source;},{},{"app://nested.css"});
+    style.add(1,Type::Panel);style.classes(1,"group");
+    style.add(2,Type::Button);style.identity(2,"mixed");style.place(2,1);
+    style.add(3,Type::Label);style.place(3,1);
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,0,255}));
+    CHECK(style.resolve(2).resolvedPadding().left==8);
+    CHECK(style.resolve(3).background==std::optional(Color{0,0,255}));
+    CHECK(style.resolve(3).foreground==std::optional(Color{0,128,0}));
+    CHECK(style.resolve(3).generatedText[0].color==std::optional(Color{255,0,0}));
+    style.boundary(1,true);
+    style.scopedInline(1,":scope { > Button {margin:11px} }");
+    CHECK(style.resolve(2).resolvedMargin().left==11);
+  }
+
   void cssLayeredImports() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     std::map<std::string,std::string> files{
@@ -3575,6 +3600,7 @@ int main() try {
   cssAllReset();
   cssNativeLayers();
   cssLayeredImports();
+  cssNestedRules();
   cssLayerRollback();
   cssPseudoLayerRollback();
   cssGeneratedStackBoxes();

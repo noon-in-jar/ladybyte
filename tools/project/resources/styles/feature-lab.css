@@ -23,5 +23,20 @@ Panel.structural-sample > Button:nth-of-type(2) { color: #810100; }
 
 
 @layer lab-theme {
-  Button#lab-layer-revert { color: #810100; color: revert-layer; padding: 12px; padding-left: revert-layer; }
+  Button#lab-layer-revert {
+    color: #810100;
+    & { color: revert-layer; padding: 12px; }
+    padding-left: revert-layer;
+  }
+}
+
+/* The unmatched ID raises the specificity of the nested selector list.
+   The final declaration run overrides the intervening nested rule. */
+Section.lab-card, #unused-lab-id {
+  > Button#lab-nesting {
+    color: #116655;
+    padding: 3px;
+    & { padding: 5px; }
+    padding: 8px;
+  }
 }
