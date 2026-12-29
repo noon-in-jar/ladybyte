@@ -1100,8 +1100,35 @@ recompute the metric values without requiring a window resize.
 SDL measures with its actual Pango font map; UIKit/AppKit source uses
 native font selection and CoreText, and browser CSS uses browser metrics.
 Actual Apple device and browser regression runtime remain unverified.
-This is not yet a CSS `line-height`, `lh` or `rlh` implementation.
+Line-height references are described below.
 See [CSS Values and Units](https://drafts.csswg.org/css-values-4/#font-relative-lengths).
+
+### Line height and line-relative lengths
+
+```css
+:root { font-size: 16px; line-height: 1.5; }
+.notes { font-size: 20px; min-height: 3lh; gap: .5rlh; }
+.notes > Label { line-height: 140%; }
+```
+
+A unitless `line-height` inherits as a factor of the element's own
+font size. A length or percentage resolves to a logical length
+before inheritance. `normal` uses the actual first available font's
+natural line metrics. `lh` refers to the current computed line height,
+and `rlh` to the root's. Font-size and line-height referring to their
+own line-height use the parent or initial root metric. Zero remains
+zero in computed geometry; an absent native normal metric is not
+invented.
+
+SDL's Pango renderer applies explicit line heights to actual text
+lines, including multiline and inherited rich paragraph text.
+The Apple source renderer applies paragraph heights to labels, while
+mixed rich text and ruby may need larger line boxes. Native controls
+may retain platform sizing; Cocoa's zero paragraph min/max denotes
+unrestricted line height. Inline rich-text-specific `line-height`
+overrides and exact heterogeneous native line-box projection remain
+a separate follow-up. The browser evaluates its own CSS. Actual
+Apple device/browser runtime remains unverified.
 
 ### Environment values and safe-area insets
 

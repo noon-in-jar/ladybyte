@@ -6,6 +6,73 @@
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
 
+TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font{"Sans",20};
+  const auto natural=engine.layout("A\nA\nA",font);
+  const auto measured=engine.fontMetrics(font);
+  REQUIRE(measured.naturalLineHeight);
+  font.lineHeight=text::LineHeight{text::LineHeight::Kind::Length,40};
+  const auto fixed=engine.layout("A\nA\nA",font);
+  CHECK(fixed.size.height>natural.size.height);
+  REQUIRE(fixed.runs.size()==3);
+  CHECK(std::abs(fixed.runs[1].origin.y-fixed.runs[0].origin.y-40)<.01f);
+  CHECK(std::abs(fixed.runs[2].origin.y-fixed.runs[1].origin.y-40)<.01f);
+  CHECK(std::abs(fixed.size.height-120)<.01f);
+  CHECK(fixed.hitTest({fixed.cursor(2).x,fixed.cursor(2).y+1})==2);
+  CHECK(engine.fontMetrics(font)==measured);
+  font.lineHeight=text::LineHeight{text::LineHeight::Kind::Factor,2};
+  CHECK(engine.layout("A\nA\nA",font).size==fixed.size);
+  font.size=25;
+  CHECK(std::abs(engine.layout("A\nA\nA",font).size.height-150)<.01f);
+  font.lineHeight=text::LineHeight{};
+  CHECK(engine.layout("A\nA\nA",font).size.height<150);
+}
+
+TEST_CASE("CSS lh and rlh honor computed line-height inheritance and font-affecting references", "[css]") {
+  using namespace ui;using Kind=text::LineHeight::Kind;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();card.setId("line");
+  auto& button=card.createElement<Button>("font");auto& paragraph=card.createElement<P>();
+  paragraph.setText("A\nA\nA");
+  c.setStyleSheet(R"css(:root {font-size:20px;line-height:1.5;padding:0px}
+    #line {font-size:30px;width:4lh;min-height:2rlh;margin-top:1rlh}
+    Panel#line::before {content:"";width:2rlh;height:1lh}
+    Button {font-size:1lh}
+    P {font-size:20px;line-height:40px}
+  )css");
+  c.resize({600,400});c.layout();
+  CHECK(root.style().font.lineHeight==(text::LineHeight{Kind::Factor,1.5f}));
+  CHECK(card.style().font.lineHeight==(text::LineHeight{Kind::Factor,1.5f}));
+  CHECK(card.style().width==180);CHECK(card.bounds().width==180);
+  CHECK(card.style().margin.value_or(Insets{}).top==30);
+  CHECK(card.style().generatedText[0].limits.min==(Size{60,45}));
+  CHECK(button.style().font.size==45);
+  CHECK(paragraph.style().font.lineHeight==(text::LineHeight{Kind::Length,40}));
+  root.setCss("line-height:125%");c.layout();
+  CHECK(root.style().font.lineHeight==(text::LineHeight{Kind::Length,25}));
+  CHECK(card.style().font.lineHeight==(text::LineHeight{Kind::Length,25}));
+  CHECK(card.style().width==100);CHECK(button.style().font.size==25);
+  card.setCss("line-height:2lh");c.layout();
+  CHECK(card.style().font.lineHeight==(text::LineHeight{Kind::Length,50}));
+  CHECK(card.style().width==200);
+  CHECK(card.style().generatedText[0].limits.min==(Size{50,50}));
+  CHECK(button.style().font.size==50);
+  // Root own rlh must use initial font metrics, not its freshly authored line.
+  text::TextLayoutEngine engine;
+  const auto initial=engine.fontMetrics(Theme{}.resolve(Type::Panel,{}).font);
+  REQUIRE(initial.naturalLineHeight);
+  root.setCss("line-height:2rlh");c.layout();
+  CHECK(root.style().font.lineHeight==(text::LineHeight{Kind::Length,2 * *initial.naturalLineHeight}));
+  root.setCss("line-height:0");card.setCss("line-height:inherit");c.layout();
+  CHECK(card.style().width==0);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{Kind::Factor,0}));
+  CHECK_THROWS(card.setCss("line-height:-1"));
+  card.setCss("line-height:normal;font-size:30px; width:2lh");
+  auto natural=engine.fontMetrics(card.style().font);
+  REQUIRE(natural.naturalLineHeight);
+  CHECK(card.style().width==2 * *natural.naturalLineHeight);
+}
+
 TEST_CASE("Font metric measurement uses the real font map without shaping", "[text][css]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",32};

@@ -390,7 +390,9 @@ namespace ladybyte::ui {
       applyInlineCss(s,containingBlock);
     }
     if (font_) {
+      const auto cssLine=s.font.lineHeight;
       s.font = *font_;
+      if(!s.font.lineHeight)s.font.lineHeight=cssLine;
     }
     s.font.rightToLeft = s.textDirection ? std::optional(*s.textDirection == Direction::RightToLeft) : std::nullopt;
     s.font.fallbackRightToLeft = s.direction == Direction::RightToLeft;

@@ -594,14 +594,16 @@ namespace ladybyte::ui::portable_detail {
           NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
           paragraph.alignment = v.caption.alignment;
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
+          paragraphLineHeight(paragraph,s.lineHeight,v.caption.font.pointSize,true);
           v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
             styles->richResolver(id, richFontBase(v.caption.font), *v.rich), styles->richInitial(id), styles->requiresPointerRefresh(),v.style.generatedText);
         } else if(detail::generatedTextHost(v.type)) {
           const auto& before=s.generatedText[0]; const auto& after=s.generatedText[1];
-          if(before.text.empty()&&after.text.empty())v.caption.stringValue=stringValue(v.text);
+          if(before.text.empty()&&after.text.empty()&&!hasExplicitLineHeight(s.lineHeight))v.caption.stringValue=stringValue(v.text);
           else {
             auto* paragraph=[[NSMutableParagraphStyle alloc] init];
             paragraph.alignment=v.caption.alignment;paragraph.baseWritingDirection=v.caption.baseWritingDirection;
+            paragraphLineHeight(paragraph,s.lineHeight,v.caption.font.pointSize,false);
             auto* attributed=[[NSMutableAttributedString alloc] init];
             auto append=[&](const std::string& text,std::optional<graphics::Color> ink={}) {
               if(text.empty())return;

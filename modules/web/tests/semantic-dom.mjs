@@ -738,6 +738,11 @@ try {
   expect(narrowWidth>0&&rootHeight>0&&parseFloat(metrics.paddingTop)>0&&parseFloat(metrics.paddingRight)>0&&parseFloat(metrics.paddingBottom)>0&&parseFloat(metrics.marginLeft)>0,"browser uses font metric units");
   adapter.apply(501,"css","font-family:monospace;font-size:40px;width:10ch;height:2rch",0);
   expect(close(parseFloat(getComputedStyle(percentChild).width),narrowWidth*2)&&close(parseFloat(getComputedStyle(percentChild).height),rootHeight),"font metric lengths respond to local font without changing root");
+  adapter.apply(500,"css","font-size:20px;line-height:1.5;width:300px;height:200px",0);
+  adapter.apply(501,"css","font-size:30px;width:2lh;height:1rlh",0);
+  expect(getComputedStyle(percentChild).width==="90px"&&getComputedStyle(percentChild).lineHeight==="45px","unitless line-height inherits as factor");
+  adapter.apply(500,"css","font-size:20px;line-height:125%;width:300px;height:200px",0);
+  expect(getComputedStyle(percentChild).width==="50px"&&getComputedStyle(percentChild).lineHeight==="25px","percentage line-height inherits as computed length");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

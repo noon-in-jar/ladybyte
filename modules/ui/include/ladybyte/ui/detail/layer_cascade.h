@@ -144,7 +144,7 @@ namespace ladybyte::ui::detail {
   std::optional<float> cascadeFontSize(const std::vector<D>& ordered,
       const css::CustomProperties& properties,bool rollback,
       std::optional<float> origin,float parentFont,float rootForFont,
-      CachedStyle cachedStyle,ViewportUnitReferences viewport={},FontMetricProvider parentMetrics={},FontMetricProvider rootMetrics={}) {
+      CachedStyle cachedStyle,ViewportUnitReferences viewport={},FontMetricProvider parentMetrics={},FontMetricProvider rootMetrics={},LineMetricProvider parentLine={},LineMetricProvider rootLine={}) {
     const auto environment=cssEnvironment(viewport);
     auto size=origin;
     applyLayerCascade(size,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
@@ -167,10 +167,41 @@ namespace ladybyte::ui::detail {
       inherited.fontSize=parentFont;
       baseline.fontSize=layerReset?lower:origin;
       applyComputedBasicDeclaration(next,inherited,inherited,node,std::move(value),&baseline,
-        {parentFont,rootForFont,{},viewport,parentMetrics,rootMetrics,{}});
+        {parentFont,rootForFont,{},viewport,parentMetrics,rootMetrics,{},parentLine,rootLine,{}});
       current=next.fontSize;
     });
     return size;
+  }
+
+  template<class D,class CachedStyle>
+  std::optional<text::LineHeight> cascadeLineHeight(const std::vector<D>& ordered,
+      const css::CustomProperties& properties,bool rollback,
+      std::optional<text::LineHeight> origin,std::optional<text::LineHeight> inheritedValue,
+      CachedStyle cachedStyle,const FontLengthReferences& fonts) {
+    auto line=origin;
+    const auto environment=cssEnvironment(fonts.viewport);
+    applyLayerCascade(line,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
+      if(const auto* cached=cachedStyle(d)) {
+        if(cached->lineHeight)current=cached->lineHeight;
+        return;
+      }
+      if(!d.node||(d.node->name!="line-height"&&d.node->name!="all"))return;
+      auto value=css::hasSubstitution(d.node->value)?css::substituteFunctions(d.node->value,properties,environment):
+        std::optional(d.node->value);
+      const bool reset=value&&layerRollbackKeyword(*value);
+      if(reset)value="revert";
+      auto node=*d.node;
+      if(node.name=="all") {
+        node.name="line-height";
+        if(value&&!cssWideValue(*value))value.reset();
+      }
+      BasicCssStyle next,inherited,baseline;
+      next.lineHeight=current;inherited.lineHeight=inheritedValue;
+      baseline.lineHeight=reset?lower:origin;
+      applyComputedBasicDeclaration(next,inherited,inherited,node,std::move(value),&baseline,fonts);
+      current=next.lineHeight;
+    });
+    return line;
   }
 
   template<class D,class CachedStyle>

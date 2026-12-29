@@ -120,15 +120,17 @@ when tests establish its actual grammar and projection.
 | 03C3 | Percentage border radii and generated box geometry, remaining property-specific references | Implemented for supported ordinary/stack-generated boxes |
 | 03C3A | Ordinary box percentage and elliptical corner radii: separate axes, slash shorthand, logical longhands, used border box and overlap normalization | Native SDL and shared Apple projection tested; actual Apple device/browser runtime unverified; clipping/hit geometry and interpolation remain later work |
 | 03C3B | Generated box percentage dimensions, padding and corner geometry using actual layout references | Shared native layout and portable Apple tests; real Apple device/browser runtime pending; margins and specialized origins remain deferred |
-| 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | In progress; 03D1A/B, safe-area 03D2 and 03D3A/B implemented; 03D3C next |
+| 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | In progress; 03D1A/B, safe-area 03D2 and 03D3A/B/C1 implemented; 03D3C2 next |
 | 03D1A | Classic viewport units vw/vh/vi/vb/vmin/vmax using actual full logical host dimensions; ordinary, generated and rich-font cascade | Native/portable tests; Apple device/browser runtime pending |
 | 03D1B | Small/large/dynamic viewport variants, distinct actual native metrics or explicitly equivalent fixed viewport hosts | Implemented; explicit host variant snapshots and fixed native viewport fallback tested; actual Apple/browser runtime pending |
 | 03D2 | CSS env() substitution, four actual physical logical safe-area insets, invalid computed values, nested var/env fallbacks, ordinary/generated/rich | Implemented for provided safe-area snapshots; other environment names use fallback; Apple device/browser runtime pending |
 | 03D2-host | Additional environment data: maximum insets, titlebar overlay, keyboard, viewport segments, preferred text zoom, author-defined and SVG link parameters | Deferred until reliable host metrics/feature contracts exist; no fabricated values |
-| 03D3 | Font metric and root-font metric units, line height references | In progress; measurement foundation and glyph metric CSS wiring implemented; line-height 03D3C next |
+| 03D3 | Font metric and root-font metric units, line height references | In progress; measurement, glyph units and paragraph line-height/line-relative lengths implemented; inline projection follow-up |
 | 03D3A | Unshaped native font-map measurement service, cache and shared horizontal CSS fallback contract | Implemented; does not yet enable CSS metric units |
 | 03D3B | Resolve ch/ex/cap/ic and root equivalents through actual SDL and Apple font selection in retained and rich CSS | Implemented; native geometry and portable Apple contract tested; actual Apple device/browser runtime pending |
-| 03D3C | Computed line-height and lh/rlh using real line metrics | Backlog |
+| 03D3C | Computed line-height and lh/rlh using real line metrics | In progress; ordinary/paragraph C1 implemented; inline C2 next |
+| 03D3C1 | Computed normal/factor/length line-height and lh/rlh; actual SDL multiline and Apple paragraph projection | Implemented for retained widgets and inherited rich paragraph font references; actual Apple device/browser runtime pending |
+| 03D3C2 | Inline-specific line-height, heterogeneous rich line boxes and native control projection/limitations | Next |
 | 03E | Typed calc/min/max/clamp and math, variable fallbacks, dimension checking and transactional invalid values | Backlog |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |

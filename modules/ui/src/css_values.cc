@@ -521,6 +521,7 @@ namespace ladybyte::ui {
       if (src.foreground) foreground = src.foreground;
       if (src.family) family = src.family;
       if (src.fontSize) fontSize = src.fontSize;
+      if(src.lineHeight)lineHeight=src.lineHeight;
       if (src.bold) bold = src.bold;
       if (src.italic) italic = src.italic;
       if (src.direction) direction = src.direction;
@@ -566,16 +567,24 @@ namespace ladybyte::ui {
       const auto& value = declaration.value;
       // Do not load fonts for ordinary pixel/percentage/viewport values.
       if(auto tokens=css::lex(value)) {
-        bool local=false,root=false;
+        bool local=false,root=false,localLine=false,rootLine=false;
         for(const auto& token:*tokens)if(token.kind==css::TokenKind::Dimension)
-          if(auto length=css::detail::parseLength(token.text);length&&css::detail::isFontMetric(length->unit)) {
-            if(css::detail::isRootFontMetric(length->unit))root=true;else local=true;
+          if(auto length=css::detail::parseLength(token.text);length) {
+            if(css::detail::isFontMetric(length->unit)) {
+              if(css::detail::isRootFontMetric(length->unit))root=true;else local=true;
+            } else if(length->unit==css::detail::LengthUnit::Lh)localLine=true;
+            else if(length->unit==css::detail::LengthUnit::Rlh)rootLine=true;
           }
         if(local) {
           const auto& provider=key=="font-size"?fonts.parentMetrics:fonts.elementMetrics;
           if(provider) {const auto m=provider();references.fontMetrics={m.ex,m.cap,m.ch,m.ic};}
         }
         if(root&&fonts.rootMetrics) {const auto m=fonts.rootMetrics();references.rootFontMetrics={m.ex,m.cap,m.ch,m.ic};}
+        if(localLine) {
+          const auto& provider=(key=="font-size"||key=="line-height")?fonts.parentLine:fonts.elementLine;
+          if(provider)references.lineHeight=provider();
+        }
+        if(rootLine&&fonts.rootLine)references.rootLineHeight=fonts.rootLine();
       }
       if (key=="all") {
         if(!cssWideValue(value))throw std::invalid_argument("Expected CSS-wide value for all");
@@ -671,6 +680,29 @@ namespace ladybyte::ui {
         references.em=fonts.parent;references.percentage=fonts.parent;
         style.fontSize = length(value,references);
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
+      } else if (key=="line-height") {
+        using Kind=text::LineHeight::Kind;
+        auto keyword=value;for(auto& c:keyword)if(c>='A'&&c<='Z')c+='a'-'A';
+        if(keyword=="normal")style.lineHeight=text::LineHeight{};
+        else {
+          // A number is not a length: keep its multiplier through inheritance.
+          auto tokens=css::lex(value);
+          const css::Token* only=nullptr;
+          if(tokens)for(const auto& token:*tokens) {
+            if(token.kind==css::TokenKind::Whitespace||token.kind==css::TokenKind::Comment||token.kind==css::TokenKind::End)continue;
+            if(only){only=nullptr;break;}only=&token;
+          }
+          if(only&&only->kind==css::TokenKind::Number) {
+            auto word=only->text;if(word.starts_with('+'))word.remove_prefix(1);
+            double number{};
+            if(!css::detail::number(word,number)||number<0||number>std::numeric_limits<float>::max())
+              throw std::invalid_argument("Invalid line-height factor");
+            style.lineHeight=text::LineHeight{Kind::Factor,float(number)};
+          } else {
+            references.percentage=fonts.element;
+            style.lineHeight=text::LineHeight{Kind::Length,length(value,references)};
+          }
+        }
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";
       else if (key == "text-decoration" || key == "text-decoration-line") {
@@ -694,7 +726,7 @@ namespace ladybyte::ui {
     bool supportsBasicDeclaration(std::string_view key) {
       constexpr std::string_view properties[] = {"all", "color-scheme", "direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
         "background-color", "background", "gap", "padding", "margin", "width", "height",
-        "font-size", "font-weight", "font-style", "text-decoration", "text-decoration-line", "outline", "outline-width", "outline-color",
+        "font-size", "line-height", "font-weight", "font-style", "text-decoration", "text-decoration-line", "outline", "outline-width", "outline-color",
         "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
         "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius",
         "border-bottom-left-radius"};
@@ -742,6 +774,7 @@ namespace ladybyte::ui {
       else if (key == "max-width") {dest.maxWidth=base.maxWidth;dest.percentages.maxWidth=base.percentages.maxWidth;}
       else if (key == "max-height") {dest.maxHeight=base.maxHeight;dest.percentages.maxHeight=base.percentages.maxHeight;}
       else if (key == "font-size") dest.fontSize = base.fontSize;
+      else if(key=="line-height")dest.lineHeight=base.lineHeight;
       else if (key == "font-weight") dest.bold = base.bold;
       else if (key == "font-style") dest.italic = base.italic;
       else if (key == "text-decoration" || key == "text-decoration-line") { dest.underline = base.underline; dest.strike = base.strike; }
@@ -779,7 +812,7 @@ namespace ladybyte::ui {
         constexpr std::string_view properties[]={"color-scheme","font-family",
           "list-style-type","color","background-color","gap","align-self",
           "padding","margin","width","height","min-width","min-height",
-          "max-width","max-height","font-size","font-weight","font-style",
+          "max-width","max-height","font-size","line-height","font-weight","font-style",
           "text-decoration-line","outline","outline-offset","border","border-radius"};
         for(auto property:properties) {
           auto longhand=declaration;longhand.name=property;
@@ -796,6 +829,7 @@ namespace ladybyte::ui {
       initial.minWidth=initial.minHeight=0.f;
       initial.maxWidth=initial.maxHeight=unbounded;
       initial.gap = 0;
+      initial.lineHeight=text::LineHeight{};
       initial.bold = false;
       initial.italic = false;
       initial.underline = initial.strike = false;
@@ -812,6 +846,7 @@ namespace ladybyte::ui {
       unset.foreground = inheritedText.foreground;
       unset.family = inheritedText.family;
       unset.fontSize = inheritedText.fontSize;
+      unset.lineHeight=inheritedText.lineHeight;
       unset.bold = inheritedText.bold;
       unset.italic = inheritedText.italic;
       unset.direction = parent.direction;

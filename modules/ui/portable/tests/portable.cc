@@ -1352,6 +1352,41 @@ namespace {
     CHECK(!detail::cssFontMetrics({},20.f).cap);
   }
 
+  void cssComputedLineHeights() {
+    using Kind=ladybyte::text::LineHeight::Kind;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {font-size:20px;line-height:1.5}
+        Panel#card {font-size:30px;width:4lh;padding-top:1rlh}
+        Panel#card::before {content:"";width:2rlh;height:1lh}
+        Button {font-size:1lh}
+      )css";
+    },{},{ "app://line-metrics.css" });
+    style.setFontMetricLookup([](int,const ios_detail::BasicCssStyle&,float size){
+      return detail::FontMetricReferences{size*.5f,size*.75f,size*.5f,size,size*1.25f};
+    });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.add(3,Type::Button,16);
+    style.place(2,1);style.place(3,2);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{Kind::Factor,1.5f}));
+    CHECK(card.width==180&&card.resolvedPadding().top==30);
+    CHECK(card.generatedText[0].limits.min==(Size{60,45}));
+    CHECK(style.resolve(3).fontSize==45);
+    style.inlineStyle(1,"line-height:125%");
+    CHECK(style.resolve(2).width==100&&style.resolve(3).fontSize==25);
+    style.inlineStyle(2,"line-height:2lh");
+    CHECK(style.resolve(2).width==200&&style.resolve(3).fontSize==50);
+    style.inlineStyle(1,"line-height:2rlh");
+    CHECK(style.resolve(1).lineHeight==(ladybyte::text::LineHeight{Kind::Length,40}));
+    style.inlineStyle(2,"line-height:normal;width:2lh");
+    CHECK(style.resolve(2).width==75);
+    style.add(4,Type::P);style.place(4,2);
+    auto rich=ladybyte::core::RichText::mark(ladybyte::core::InlineTag::Span,ladybyte::core::RichText::text("Metric"),
+      {{"style","font-size:2rlh"}});
+    style.richText(4,&rich);
+    auto runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
+    CHECK(!runs.empty()&&std::abs(runs.front().style.scale-80.f/30.f)<.001f);
+  }
+
   void cssMeasuredFontUnits() {
     // Portable contract: a host provider supplies the actual selected
     // font's measurements. Values make local/root/parent mistakes visible.
@@ -3898,6 +3933,7 @@ int main() try {
   cssPercentageRadius();
   cssFontMeasurementFallbacks();
   cssMeasuredFontUnits();
+  cssComputedLineHeights();
   cssViewportLengths();
   cssViewportVariants();
   cssEnvironmentInsets();

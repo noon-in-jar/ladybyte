@@ -63,6 +63,24 @@ namespace ladybyte::ui::portable_detail {
     return font?:base;
   }
 
+  // CSS unitless numbers are multiples of font size, not Cocoa's
+  // lineHeightMultiple (which multiplies the natural font line height).
+  inline bool hasExplicitLineHeight(const std::optional<text::LineHeight>& line) {
+    return line&&line->kind!=text::LineHeight::Kind::Normal;
+  }
+  inline void paragraphLineHeight(NSMutableParagraphStyle* paragraph,
+      const std::optional<text::LineHeight>& line,CGFloat size,bool mixedRuns) {
+    if(!hasExplicitLineHeight(line))return;
+    const auto value=detail::resolveLineHeight(line,float(size),{});
+    // Cocoa treats a zero min/max as unrestricted. Keep zero in the CSS
+    // computed reference, rather than inventing a native positive height.
+    if(!value||*value<=0)return;
+    paragraph.minimumLineHeight=*value;
+    // Rich paragraphs can contain larger text or ruby; allow native line
+    // boxes to expand for these mixed runs rather than clipping the text.
+    if(!mixedRuns)paragraph.maximumLineHeight=*value;
+  }
+
   inline detail::RichFontBase richFontBase(LBRichFont* font) {
 #if defined(LB_UI_IOS)
     auto traits=font.fontDescriptor.symbolicTraits;

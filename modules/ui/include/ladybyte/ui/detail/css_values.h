@@ -170,10 +170,12 @@ namespace ladybyte::ui {
         std::optional<float> parent, root, element;
         ViewportUnitReferences viewport;
         FontMetricProvider parentMetrics,rootMetrics,elementMetrics;
+        LineMetricProvider parentLine,rootLine,elementLine;
     };
     // Grammar validation only: never cache or project these dummy lengths.
-    inline const FontMetricProvider validationMetrics=[] {return FontMetricReferences{1,1,1,1};};
-    inline const FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}},validationMetrics,validationMetrics,validationMetrics};
+    inline const FontMetricProvider validationMetrics=[] {return FontMetricReferences{1,1,1,1,1};};
+    inline const LineMetricProvider validationLine=[] {return std::optional(1.f);};
+    inline const FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}},validationMetrics,validationMetrics,validationMetrics,validationLine,validationLine,validationLine};
     bool hasContextualLength(std::string_view);
 
     struct BasicCssStyle;
@@ -198,6 +200,7 @@ namespace ladybyte::ui {
         std::optional<float> themeMinimumHeight;
         Frame frame;
         std::optional<float> fontSize, width, height, gap;
+        std::optional<text::LineHeight> lineHeight;
         std::optional<float> minWidth, maxWidth, minHeight, maxHeight;
         bool widthSet{}, heightSet{};
         PercentageDimensions percentages;

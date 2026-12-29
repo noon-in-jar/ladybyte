@@ -15,6 +15,15 @@
 
 /// Main-thread UTF-8 shaping and positioned glyph storage.
 namespace ladybyte::text {
+  /// Computed line-height: a unitless factor inherits as a factor,
+  /// while a length inherits as an absolute logical measurement.
+  struct LineHeight {
+      enum class Kind { Normal, Factor, Length };
+      Kind kind{Kind::Normal};
+      float value{};
+      bool operator==(const LineHeight&) const = default;
+  };
+
   /// Requested family, logical size and independent bold and italic flags.
   struct FontDescriptor {
       std::string family = "Sans";
@@ -24,6 +33,7 @@ namespace ladybyte::text {
       std::optional<bool> rightToLeft;
       /// Base direction when content has no strong direction.
       bool fallbackRightToLeft{};
+      std::optional<LineHeight> lineHeight;
       bool operator==(const FontDescriptor&) const = default;
   };
   /// Unshaped measurements in logical UI units, using the selected font

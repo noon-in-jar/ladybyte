@@ -563,7 +563,7 @@ namespace ladybyte::ui::ios_detail {
   BasicCssStyle StyleTree::resolve(int handle, State state) const {
     return resolveImpl(handle, state);
   }
-  BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope, std::optional<float>* outRootFont,detail::FontMetricProvider* outRootMetric) const {
+  BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope, std::optional<float>* outRootFont,detail::FontMetricProvider* outRootMetric,detail::LineMetricProvider* outRootLine) const {
     std::vector<const Node*> ancestors;
     std::vector<int> handles;
     for (int id = handle; id;) {
@@ -577,6 +577,7 @@ namespace ladybyte::ui::ios_detail {
     BasicCssStyle defaults;
     std::optional<float> rootFont,effectiveFont;
     detail::FontMetricProvider rootMetric,effectiveMetric;
+    detail::LineMetricProvider rootLine,effectiveLine;
     // Theme is an independent lowest-priority layer. Inherited author text
     // and authored target styles still override it, regardless of specificity.
     if (themeTokens_) {
@@ -684,8 +685,11 @@ namespace ladybyte::ui::ios_detail {
       });
       const auto parentMetric=effectiveMetric?effectiveMetric:initialMetric;
       const auto rootForFontMetric=rootMetric?rootMetric:initialMetric;
+      const auto initialLine=detail::lazyLineMetric({},defaultFont,initialMetric);
+      const auto parentLine=effectiveLine?effectiveLine:initialLine;
+      const auto rootForFontLine=rootLine?rootLine:initialLine;
       const auto fontSize=detail::cascadeFontSize(ordered,properties,rollback,result.fontSize,
-        parentFont,rootFont.value_or(defaultFont),[](const Ordered& d){return d.simple;},viewport_,parentMetric,rootForFontMetric);
+        parentFont,rootFont.value_or(defaultFont),[](const Ordered& d){return d.simple;},viewport_,parentMetric,rootForFontMetric,parentLine,rootForFontLine);
       effectiveFont=fontSize.value_or(defaultFont);
       if(!rootFont)rootFont=effectiveFont;
       auto face=detail::cascadeFontAppearance(ordered,properties,rollback,result,inherited,parent,
@@ -695,11 +699,16 @@ namespace ladybyte::ui::ios_detail {
         return lookup?lookup(currentHandle,face,size):detail::cssFontMetrics({},size);
       });
       if(!rootMetric)rootMetric=effectiveMetric;
-      const detail::FontLengthReferences fonts{parentFont,rootFont,effectiveFont,viewport_,parentMetric,rootMetric,effectiveMetric};
+      detail::FontLengthReferences fonts{parentFont,rootFont,effectiveFont,viewport_,parentMetric,rootMetric,effectiveMetric,parentLine,rootForFontLine,{}};
+      auto line=detail::cascadeLineHeight(ordered,properties,rollback,result.lineHeight,parent.lineHeight,
+        [](const Ordered& d){return d.simple;},fonts);
+      effectiveLine=detail::lazyLineMetric(line,effectiveFont,effectiveMetric);
+      if(!rootLine)rootLine=effectiveLine;
+      fonts.elementLine=effectiveLine;fonts.rootLine=rootLine;
       detail::applyLayerCascade(result,authorBase,ordered,rollback,[&](auto& state,const auto& declaration,const auto& lower) {
         if(declaration.simple){state.merge(*declaration.simple);return;}
         const auto& d=*declaration.node;
-        if(css::customPropertyName(d.name)||d.name=="font-size")return;
+        if(css::customPropertyName(d.name)||d.name=="font-size"||d.name=="line-height")return;
         auto value=valueOf(d);
         const bool layerReset=value&&detail::layerRollbackKeyword(*value);
         if(layerReset)value="revert";
@@ -710,7 +719,7 @@ namespace ladybyte::ui::ios_detail {
           detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),base,fonts);
         else detail::applyBasicDeclaration(state,d,fonts);
       });
-      result.fontSize=fontSize;
+      result.fontSize=fontSize;result.lineHeight=line;
     }
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
@@ -741,13 +750,14 @@ namespace ladybyte::ui::ios_detail {
         origin.padding=result.padding.value_or(Insets{});origin.paddingSet.fill(true);
         origin.direction=result.direction.value_or(direction_);
         for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;
-        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric});
+        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine});
       }
     }
     if (out) *out = properties;
     if (outScope) *outScope = scope;
     if (outRootFont) *outRootFont = rootFont;
     if (outRootMetric) *outRootMetric=rootMetric;
+    if(outRootLine)*outRootLine=rootLine;
     result.textDirection = result.direction;
     result.direction = result.direction.value_or(direction_);
     return result;
@@ -763,7 +773,8 @@ namespace ladybyte::ui::ios_detail {
   core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base, const core::RichText& rich) const {
     css::CustomProperties properties;
     const Node* scope = nullptr;
-    auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize,&base.rootMetric);
+    auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize,&base.rootMetric,&base.rootLine);
+    base.lineHeight=paragraph.lineHeight;
     auto lookupMetric=fontMetricLookup_;
     if(!base.measure)base.measure=[lookupMetric,handle](const text::FontDescriptor& font) {
       BasicCssStyle face; if(!font.family.empty())face.family=font.family;

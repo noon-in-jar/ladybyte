@@ -651,7 +651,7 @@ namespace ladybyte::ui::portable_detail {
       const auto direction = v.style.textDirection;
       const auto& before=v.style.generatedText[0];
       const auto& after=v.style.generatedText[1];
-      if (!direction && !v.rich && before.text.empty() && after.text.empty()) {
+      if (!direction && !v.rich && before.text.empty() && after.text.empty()&&!hasExplicitLineHeight(v.style.lineHeight)) {
         label.attributedText = nil;
         label.text = stringValue(v.text);
         label.textAlignment = NSTextAlignmentNatural;
@@ -663,6 +663,7 @@ namespace ladybyte::ui::portable_detail {
         paragraph.alignment = !direction ? NSTextAlignmentNatural
           : rtl ? NSTextAlignmentRight : NSTextAlignmentLeft;
         label.textAlignment = paragraph.alignment;
+        paragraphLineHeight(paragraph,v.style.lineHeight,label.font.pointSize,bool(v.rich));
         if(v.rich)label.attributedText=attributedRichText(*v.rich,label.font,label.textColor,paragraph,
           styles->richResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richInitial(v.styleHandle),styles->requiresPointerRefresh(),v.style.generatedText);
         else {

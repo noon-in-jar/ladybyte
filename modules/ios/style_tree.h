@@ -136,7 +136,7 @@ namespace ladybyte::ui::ios_detail {
           std::vector<core::RichText::InlineRange> inlineRanges;
           Sheets scopes;
       };
-      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr, std::optional<float>* rootFont = nullptr,detail::FontMetricProvider* rootMetric=nullptr) const;
+      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr, std::optional<float>* rootFont = nullptr,detail::FontMetricProvider* rootMetric=nullptr,detail::LineMetricProvider* rootLine=nullptr) const;
       State selectorState(const Node&) const;
       detail::InlineInteractionState inlineInteraction(const Node&) const;
       void observeSelector(const detail::CssSelector&, std::string_view source);

@@ -463,6 +463,16 @@ TEST_CASE("Typed CSS lengths keep font and percentage references until resolutio
   CHECK_FALSE(resolveLength(*parseLength("1e39px")));
 }
 
+TEST_CASE("Line-height units retain independently resolved local and root lengths") {
+  using namespace ladybyte::css::detail;
+  LengthContext context;context.lineHeight=24;context.rootLineHeight=18;
+  CHECK(resolveLength(*parseLength("2lh"),context)==48);
+  CHECK(resolveLength(*parseLength("3rlh"),context)==54);
+  context.lineHeight=0;CHECK(resolveLength(*parseLength("5lh"),context)==0);
+  context.rootLineHeight.reset();CHECK_FALSE(resolveLength(*parseLength("1rlh"),context));
+  CHECK_FALSE(resolveLength(*parseLength("1lh")));
+}
+
 TEST_CASE("Font metric CSS length units preserve local and root measurements") {
   using namespace ladybyte::css::detail;
   LengthContext context;context.fontMetrics={8,12,10,20};context.rootFontMetrics={5,7,6,12};

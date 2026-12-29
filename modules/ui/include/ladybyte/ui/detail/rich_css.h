@@ -161,6 +161,8 @@ namespace ladybyte::ui::detail {
     std::optional<float> rootSize;
     ViewportUnitReferences viewport;
     FontMetricProvider rootMetric;
+    LineMetricProvider rootLine;
+    std::optional<text::LineHeight> lineHeight;
     std::function<FontMetricReferences(text::FontDescriptor)> measure;
   };
 
@@ -220,6 +222,7 @@ namespace ladybyte::ui::detail {
           parent.bold.value_or(false),parent.italic.value_or(false)};
         return base.measure?base.measure(descriptor):cssFontMetrics({},descriptor.size);
       });
+      const auto parentLine=lazyLineMetric(base.lineHeight,parent.fontSize,parentMetric);
       const auto authorBase = next;
       applyLayerCascade(next,authorBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* declaration=ranked.node;
@@ -228,7 +231,7 @@ namespace ladybyte::ui::detail {
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
-          {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,base.rootMetric,{}});
+          {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,base.rootMetric,{},parentLine,base.rootLine,{}});
       });
       auto result = semantic;
       result.boldOverride = next.bold;

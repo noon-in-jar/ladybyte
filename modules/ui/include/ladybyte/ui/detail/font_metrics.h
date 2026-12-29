@@ -4,6 +4,7 @@
 #include <memory>
 
 #include <cmath>
+#include <limits>
 #include <optional>
 
 namespace ladybyte::ui::detail {
@@ -11,7 +12,7 @@ namespace ladybyte::ui::detail {
   // The text service produces measurements; this adapter alone knows
   // the CSS Values & Units fallback rules for missing measurements.
   struct FontMetricReferences {
-      std::optional<float> ex,cap,ch,ic;
+      std::optional<float> ex,cap,ch,ic,naturalLineHeight;
       bool operator==(const FontMetricReferences&) const = default;
   };
   using FontMetricProvider=std::function<FontMetricReferences()>;
@@ -39,6 +40,25 @@ namespace ladybyte::ui::detail {
     // Horizontal writing mode: zero is half an em when unavailable,
     // water is one em, x-height half an em, cap-height actual ascent.
     // A real zero advance is not missing. Never manufacture an ascent.
-    return {ex?ex:half,cap?cap:valid(measured.ascent),ch?ch:half,ic?ic:fontSize};
+    return {ex?ex:half,cap?cap:valid(measured.ascent),ch?ch:half,ic?ic:fontSize,valid(measured.naturalLineHeight)};
+  }
+  using LineMetricProvider=std::function<std::optional<float>()>;
+  // A normal line-height is the first available font's theoretical empty
+  // line metric. Unitless values retain their own computed multiplier.
+  inline std::optional<float> resolveLineHeight(const std::optional<text::LineHeight>& value,
+      std::optional<float> fontSize,const FontMetricProvider& metrics) {
+    if(!value||value->kind==text::LineHeight::Kind::Normal)
+      return metrics?metrics().naturalLineHeight:std::nullopt;
+    double resolved=value->value;
+    if(value->kind==text::LineHeight::Kind::Factor) {
+      if(!fontSize)return {};
+      resolved*=*fontSize;
+    }
+    if(!std::isfinite(resolved)||resolved<0||resolved>std::numeric_limits<float>::max())return {};
+    return float(resolved);
+  }
+  inline LineMetricProvider lazyLineMetric(std::optional<text::LineHeight> value,
+      std::optional<float> size,FontMetricProvider metrics) {
+    return [value,size,metrics=std::move(metrics)] {return resolveLineHeight(value,size,metrics);};
   }
 }
