@@ -5,6 +5,8 @@
 #include <cmath>
 #include <cstring>
 #include <stdexcept>
+#include <limits>
+#include <hb-ot.h>
 
 #ifdef __APPLE__
 #include <cstdlib>
@@ -263,6 +265,11 @@ namespace ladybyte::text {
 #endif
 
       std::vector<std::shared_ptr<const std::filesystem::path>> files;
+      // The service lives on the layout thread. Cache only a bounded set
+      // of requested descriptors; font registration replaces stale metrics.
+      std::vector<std::pair<FontDescriptor,FontMetrics>> metrics;
+      unsigned metricSerial{};
+      PangoLanguage* metricLanguage{};
 
       ~Fonts() {
         if (map) {
@@ -280,6 +287,91 @@ namespace ladybyte::text {
 
   unsigned TextLayoutEngine::fontMapSerial() const {
     return pango_font_map_get_serial(fonts_->map);
+  }
+
+  FontMetrics TextLayoutEngine::fontMetrics(const FontDescriptor& requested) const {
+    constexpr double scale=PANGO_SCALE;
+    if(!(requested.size>0&&double(requested.size)<double(INT_MAX)/scale))
+      throw std::invalid_argument("Invalid font metric size");
+    // Metrics are unshaped and independent of paragraph direction.
+    auto font=requested;
+    font.rightToLeft.reset();font.fallbackRightToLeft=false;
+    const auto serial=fontMapSerial();
+    auto* language=pango_language_get_default();
+    if(fonts_->metricSerial!=serial||fonts_->metricLanguage!=language) {
+      fonts_->metrics.clear();fonts_->metricSerial=serial;fonts_->metricLanguage=language;
+    }
+    auto& cache=fonts_->metrics;
+    if(auto found=std::ranges::find(cache,font,&std::pair<FontDescriptor,FontMetrics>::first);found!=cache.end())
+      return found->second;
+
+    auto context=std::unique_ptr<PangoContext,decltype(&g_object_unref)>(
+      pango_font_map_create_context(fonts_->map),g_object_unref);
+    auto description=std::unique_ptr<PangoFontDescription,decltype(&pango_font_description_free)>(
+      pango_font_description_new(),pango_font_description_free);
+    pango_font_description_set_family(description.get(),font.family.c_str());
+    pango_font_description_set_absolute_size(description.get(),font.size*scale);
+    if(font.bold)pango_font_description_set_weight(description.get(),PANGO_WEIGHT_BOLD);
+    if(font.italic)pango_font_description_set_style(description.get(),PANGO_STYLE_ITALIC);
+    auto primary=std::unique_ptr<PangoFont,decltype(&g_object_unref)>(
+      pango_font_map_load_font(fonts_->map,context.get(),description.get()),g_object_unref);
+    auto fontset=std::unique_ptr<PangoFontset,decltype(&g_object_unref)>(
+      pango_font_map_load_fontset(fonts_->map,context.get(),description.get(),language),g_object_unref);
+    FontMetrics result;
+    auto positive=[](double value)->std::optional<float> {
+      if(!std::isfinite(value)||value<=0||value>std::numeric_limits<float>::max())return {};
+      return static_cast<float>(value);
+    };
+    auto glyph=[](PangoFont* selected,hb_codepoint_t character)->std::optional<hb_codepoint_t> {
+      if(!selected)return {};
+      auto* hb=pango_font_get_hb_font(selected);hb_codepoint_t id{};
+      if(!hb||!hb_font_get_nominal_glyph(hb,character,&id)||!id)return {};
+      return id;
+    };
+    if(primary) {
+      auto* hb=pango_font_get_hb_font(primary.get());
+      auto height=[&](hb_ot_metrics_tag_t tag,hb_codepoint_t character)->std::optional<float> {
+        hb_position_t metric{};
+        if(hb&&hb_ot_metrics_get_position(hb,tag,&metric))
+          if(auto value=positive(metric/scale))return value;
+        if(auto id=glyph(primary.get(),character)) {
+          PangoRectangle ink{};
+          pango_font_get_glyph_extents(primary.get(),*id,&ink,nullptr);
+          return positive(-double(ink.y)/scale);
+        }
+        return {};
+      };
+      result.xHeight=height(HB_OT_METRICS_TAG_X_HEIGHT,'x');
+      result.capHeight=height(HB_OT_METRICS_TAG_CAP_HEIGHT,'H');
+      auto metrics=std::unique_ptr<PangoFontMetrics,decltype(&pango_font_metrics_unref)>(
+        pango_font_get_metrics(primary.get(),language),pango_font_metrics_unref);
+      if(metrics) {
+        result.ascent=positive(pango_font_metrics_get_ascent(metrics.get())/scale);
+        const auto descent=pango_font_metrics_get_descent(metrics.get());
+        if(descent>=0)result.descent=float(descent/scale);
+        result.naturalLineHeight=positive(pango_font_metrics_get_height(metrics.get())/scale);
+        if(!result.naturalLineHeight&&result.ascent&&result.descent)
+          result.naturalLineHeight=*result.ascent+*result.descent;
+      }
+    }
+    auto advance=[&](hb_codepoint_t character)->std::optional<float> {
+      if(!fontset)return {};
+      auto selected=std::unique_ptr<PangoFont,decltype(&g_object_unref)>(
+        pango_fontset_get_font(fontset.get(),character),g_object_unref);
+      auto id=glyph(selected.get(),character);
+      if(!id)return {}; // No .notdef measurement or invented CJK width.
+      PangoRectangle logical{};
+      pango_font_get_glyph_extents(selected.get(),*id,nullptr,&logical);
+      // A genuine zero advance is possible; distinguish it from no glyph.
+      if(logical.width<0)return {};
+      return float(logical.width/scale);
+    };
+    result.zeroAdvance=advance('0');
+    result.ideographicAdvance=advance(0x6C34);
+    constexpr std::size_t cacheLimit=256;
+    if(cache.size()>=cacheLimit)cache.erase(cache.begin());
+    cache.emplace_back(std::move(font),result);
+    return result;
   }
 
   void TextLayoutEngine::registerFont(std::shared_ptr<const std::filesystem::path> file) {

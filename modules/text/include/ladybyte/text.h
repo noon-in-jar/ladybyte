@@ -26,6 +26,15 @@ namespace ladybyte::text {
       bool fallbackRightToLeft{};
       bool operator==(const FontDescriptor&) const = default;
   };
+  /// Unshaped measurements in logical UI units, using the selected font
+  /// face and the same fallback font map as text layout. A missing metric
+  /// remains absent; consumers decide which specification fallback applies.
+  struct FontMetrics {
+      std::optional<float> xHeight, capHeight, zeroAdvance, ideographicAdvance;
+      std::optional<float> ascent, descent, naturalLineHeight;
+      bool operator==(const FontMetrics&) const = default;
+  };
+
   /// Opaque process-local resolved face retained by glyph runs.
   struct FontFace;
 
@@ -79,6 +88,10 @@ namespace ladybyte::text {
       /// Copies share the font map; its serial changes when available fonts change.
       bool operator==(const TextLayoutEngine&) const = default;
       unsigned fontMapSerial() const;
+      /// Measure actual font metrics without shaping text. The zero and
+      /// water-ideograph advances use the face that can render that glyph.
+      /// Cache is bounded and invalidated by font-map serial changes.
+      FontMetrics fontMetrics(const FontDescriptor& font = {}) const;
       /// Register a retained native font on the layout thread. Requires Pango 1.56.
       void registerFont(std::shared_ptr<const std::filesystem::path> file);
       /// Shape text and resolve fallback fonts.

@@ -5,6 +5,43 @@
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
 
+TEST_CASE("Font metric measurement uses the real font map without shaping", "[text][css]") {
+  text::TextLayoutEngine engine;
+  text::FontDescriptor font{"Sans",32};
+  auto checkAdvance=[&](const text::FontDescriptor& descriptor) {
+    auto measured=engine.fontMetrics(descriptor);
+    REQUIRE(measured.zeroAdvance);
+    REQUIRE(measured.xHeight);REQUIRE(measured.capHeight);
+    REQUIRE(measured.ascent);REQUIRE(measured.naturalLineHeight);
+    CHECK(*measured.zeroAdvance>0);CHECK(*measured.xHeight>0);
+    CHECK(*measured.capHeight>0);CHECK(*measured.naturalLineHeight>0);
+    const auto laidOut=engine.layout("0",descriptor);
+    REQUIRE(laidOut.runs.size()==1);REQUIRE(laidOut.runs.front().glyphs.size()==1);
+    // Pango layout may round positioned advances; the measurement itself is
+    // unshaped and keeps the selected face's logical precision.
+    CHECK(std::abs(*measured.zeroAdvance-laidOut.runs.front().glyphs.front().advance.x)<=1.f);
+    if(measured.ideographicAdvance) {
+      auto ideograph=engine.layout("水",descriptor);
+      REQUIRE(ideograph.runs.size()==1);REQUIRE(ideograph.runs.front().glyphs.size()==1);
+      CHECK(std::abs(*measured.ideographicAdvance-ideograph.runs.front().glyphs.front().advance.x)<=1.f);
+    }
+    return measured;
+  };
+  auto normal=checkAdvance(font);
+  CHECK(engine.fontMetrics(font)==normal);
+  font.rightToLeft=true;CHECK(engine.fontMetrics(font)==normal);
+  font.rightToLeft.reset();font.size=64;
+  auto large=checkAdvance(font);
+  CHECK(std::abs(*large.zeroAdvance-2 * *normal.zeroAdvance)<=1.f);
+  CHECK(std::abs(*large.xHeight-2 * *normal.xHeight)<=1.f);
+  CHECK(std::abs(*large.capHeight-2 * *normal.capHeight)<=1.f);
+  font.family="monospace";font.bold=true;font.italic=true;
+  (void)checkAdvance(font);
+  font.size=0;CHECK_THROWS_AS(engine.fontMetrics(font),std::invalid_argument);
+  font.size=std::numeric_limits<float>::infinity();
+  CHECK_THROWS_AS(engine.fontMetrics(font),std::invalid_argument);
+}
+
 TEST_CASE("Viewport CSS lengths use full native logical host dimensions and reflow on resize", "[css]") {
   using namespace ui;
   Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();

@@ -13,6 +13,7 @@
 #include "document_elements.h"
 #include "semantic_list_form.h"
 #include <ladybyte/ui/detail/list_marker.h>
+#include <ladybyte/ui/detail/font_metrics.h>
 #include "document_head.h"
 #include "scoped_form.h"
 #include "../../../ios/picker_projection.h"
@@ -1334,6 +1335,21 @@ namespace {
     portable_detail::handleEvent(other, 6, 1);
     context.update();
     CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
+  }
+
+  void cssFontMeasurementFallbacks() {
+    ladybyte::text::FontMetrics measured;
+    measured.xHeight=8;measured.capHeight=13;measured.zeroAdvance=7;
+    measured.ideographicAdvance=15;measured.ascent=16;
+    CHECK(detail::cssFontMetrics(measured,20.f)==(detail::FontMetricReferences{8,13,7,15}));
+    measured.xHeight.reset();measured.capHeight.reset();
+    measured.zeroAdvance.reset();measured.ideographicAdvance.reset();
+    CHECK(detail::cssFontMetrics(measured,20.f)==(detail::FontMetricReferences{10,16,10,20}));
+    measured.zeroAdvance=0;measured.ideographicAdvance=0;
+    CHECK(detail::cssFontMetrics(measured,20.f)==(detail::FontMetricReferences{10,16,0,0}));
+    // A missing font reference cannot become a guessed cap-height or em.
+    CHECK(detail::cssFontMetrics({},std::nullopt)==detail::FontMetricReferences{});
+    CHECK(!detail::cssFontMetrics({},20.f).cap);
   }
 
   void cssViewportLengths() {
@@ -3846,6 +3862,7 @@ int main() try {
   cssPercentageDimensions();
   cssPercentageSpacing();
   cssPercentageRadius();
+  cssFontMeasurementFallbacks();
   cssViewportLengths();
   cssViewportVariants();
   cssEnvironmentInsets();
