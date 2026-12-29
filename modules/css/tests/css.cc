@@ -1,5 +1,6 @@
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/length.h>
+#include <ladybyte/css/detail/math.h>
 #include <catch2/catch_approx.hpp>
 
 #include <catch2/catch_test_macros.hpp>
@@ -537,4 +538,31 @@ TEST_CASE("Absolute CSS units convert to reference pixels with strict token gram
   for(auto input : {"", "px", "1", "1 px", "1/*x*/px", "1e+px", "2px 3px",
                    "1px;", "nanpx", "1qvw", "calc(2px)", "1e999px"})
     CHECK_FALSE(parseLength(input));
+}
+
+TEST_CASE("Typed CSS math uses token grammar and real contextual dimensions") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.em=20,.rem=16,.percentage=100,.viewportWidth=800,.viewportHeight=600,.lineHeight=30,.rootLineHeight=24};
+  CHECK(evaluatedLength("calc(2 * (20px + 1em))",c)==80);
+  CHECK(evaluatedLength("calc(40px / 2 + 1rem * 3)",c)==68);
+  CHECK(evaluatedLength("min(2lh, 10vw, 100px)",c)==60);
+  CHECK(evaluatedLength("max(1rlh, 2em)",c)==40);
+  CHECK(evaluatedLength("clamp(100px, 50vw, 300px)",c)==300);
+  CHECK(evaluatedLength("clamp(100px, 50px, 20px)",c)==100);
+  CHECK(evaluatedLength("calc(50% + 10px)",c)==60);
+  CHECK(evaluatedLength("calc(100% - 1em)",c)==80);
+  CHECK_FALSE(evaluatedLength("calc(100% - 1em)",LengthContext{.em=20}));
+  auto percent=evaluateMath("min(80%, calc(50% * 2))");REQUIRE(percent);
+  CHECK(percent->kind==MathKind::Percentage);CHECK(percent->value==80);
+  auto factor=evaluateMath("calc(1.5 * 2)");REQUIRE(factor);
+  CHECK(factor->kind==MathKind::Number);CHECK(factor->value==3);
+  CHECK_FALSE(evaluatedLength("calc(0)",c));
+  CHECK(evaluatedLength("calc(-10px + 1px)",c)==-9);
+  for(auto invalid:{"calc(10px+2px)","calc(10px +2px)","calc(10px+ 2px)","calc(1px / 0)",
+    "calc(1px * 2px)","calc(2 + 1px)","calc(1px / 2px)","calc(1px + 0)",
+    "calc(2px, 3px)","clamp(1px, 2px)","min()","max(1px,)","calc((1px)",
+    "calc (1px)","calc(1px + 1qu)","calc(1px) 2px","calc(1e308 * 1e308)","calc(1px +/**/2px)"})
+    CHECK_FALSE(evaluateMath(invalid,c));
+  std::string deep="calc(";for(int i=0;i<70;++i)deep+="(";deep+="1px";
+  for(int i=0;i<71;++i)deep+=")";CHECK_FALSE(evaluateMath(deep,c));
 }

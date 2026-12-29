@@ -754,6 +754,12 @@ try {
   adapter.apply(504,"richCommit","",0);
   const mixedLine=root.querySelector("#mixed-line-host span span");
   expect(getComputedStyle(mixedLine).fontSize==="60px"&&getComputedStyle(mixedLine).lineHeight==="120px","inline line height factor and parent lh");
+  adapter.apply(500,"css","font-size:20px;line-height:1.5;width:300px;height:200px",0);
+  adapter.apply(501,"css","font-size:calc(50% + 2px);width:clamp(50px,calc(2rem + 10px),200px);padding:calc(1em + 2px) min(10px,1rem)",0);
+  const knownMath=getComputedStyle(percentChild);
+  expect(knownMath.fontSize==="12px"&&knownMath.paddingTop==="14px"&&knownMath.paddingLeft==="10px","typed contextual math and shorthand spacing");
+  adapter.apply(501,"css","width:calc(50% / 2)",0);
+  expect(getComputedStyle(percentChild).width==="75px","pure percentage calculation");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

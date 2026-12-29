@@ -133,7 +133,10 @@ when tests establish its actual grammar and projection.
 | 03D3C2 | Inline-specific line-height, heterogeneous rich line boxes and native control projection/limitations | Partially implemented; C2A available; C2B remains in typography |
 | 03D3C2A | Compute inherited inline line-height and lh/rlh references; project SDL run heights and browser CSS | Implemented; portable Apple computed values, SDL attributed run spacing; actual Apple/browser runtime pending |
 | 03D3C2B / 04-LineBox | Exact per-line baseline strut, empty/nested inline fragments, mixed face/ruby geometry and Apple native projection, native control limits | Deferred to Stage 04 typography; no claim of full heterogeneous line-box parity |
-| 03E | Typed calc/min/max/clamp and math, variable fallbacks, dimension checking and transactional invalid values | Backlog |
+| 03E | Typed calc/min/max/clamp and math, variable fallbacks, dimension checking and transactional invalid values | In progress; known-reference calculations and pure percentages implemented; retained mixed expressions next |
+| 03E1 | Lexer-aware calc/min/max/clamp, numbers and lengths, contextual font/viewport references, pure percentages, shorthand and generated/rich cascade | Implemented for computed known references and pure percentage expressions; actual Apple/browser runtime pending |
+| 03E2 | Retained mixed length-percentage expressions for containing-block width/height/spacing/radii, correct used values on resize and reset | Next |
+| 03E3 | Remaining typed dimensional arithmetic, constants and advanced math functions | Backlog |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

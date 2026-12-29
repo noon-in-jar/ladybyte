@@ -98,7 +98,7 @@ namespace ladybyte::css::detail {
     return {};
   }
 
-  inline std::optional<float> resolveLength(Length length, const LengthContext& context = {}) {
+  inline std::optional<double> resolveLengthDouble(Length length, const LengthContext& context = {}) {
     double factor = 1;
     auto valid=[](std::optional<double> axis) {return axis&&std::isfinite(*axis)&&*axis>=0;};
     auto viewportFactor=[&](int axis,std::optional<double> w,std::optional<double> h)->std::optional<double> {
@@ -142,8 +142,12 @@ namespace ladybyte::css::detail {
       }
     }
     const double result = length.value * factor;
-    if (!std::isfinite(factor) || factor < 0 || !std::isfinite(result) ||
-        std::abs(result) > std::numeric_limits<float>::max()) return {};
-    return static_cast<float>(result);
+    if (!std::isfinite(factor) || factor < 0 || !std::isfinite(result)) return {};
+    return result;
+  }
+  inline std::optional<float> resolveLength(Length length,const LengthContext& context={}) {
+    auto result=resolveLengthDouble(length,context);
+    if(!result||std::abs(*result)>std::numeric_limits<float>::max())return {};
+    return float(*result);
   }
 }

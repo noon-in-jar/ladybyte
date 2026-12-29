@@ -5,6 +5,7 @@
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/css/detail/length.h>
+#include <ladybyte/css/detail/math.h>
 
 #include <algorithm>
 #include <charconv>
@@ -19,10 +20,43 @@
 namespace ladybyte::ui {
   namespace {
     float length(std::string_view value, const css::detail::LengthContext& references) {
-      const auto parsed = css::detail::parseLength(value);
-      if (parsed && parsed->value >= 0)
-        if (auto resolved = css::detail::resolveLength(*parsed,references)) return *resolved;
+      using namespace css::detail;
+      if (auto parsed=parseLength(value)) {
+        if(parsed->value>=0) if(auto resolved=resolveLength(*parsed,references))return *resolved;
+      } else if(auto resolved=evaluatedLength(value,references)) {
+        // CSS math is range-clamped at computed/used value time.
+        return std::max(0.f,*resolved);
+      }
       throw std::invalid_argument("Expected nonnegative CSS length with a defined reference");
+    }
+
+    // Group whitespace-separated CSS components without splitting spaces,
+    // commas, or division operators inside math functions.
+    std::vector<std::string> components(std::string_view value,bool slash=false) {
+      auto tokens=css::lex(value);
+      if(!tokens)throw std::invalid_argument("Invalid CSS value tokens");
+      using K=css::TokenKind;
+      std::vector<std::string> words;
+      size_t start=0,end=0,depth=0;
+      bool pending=false;
+      auto flush=[&] {
+        if(pending)words.emplace_back(value.substr(start,end-start));
+        pending=false;
+      };
+      for(const auto& token:*tokens) {
+        if(token.kind==K::End)break;
+        if(!depth&&(token.kind==K::Whitespace||token.kind==K::Comment)){flush();continue;}
+        if(!depth&&slash&&token.kind==K::Delimiter&&token.text=="/"){flush();words.emplace_back("/");continue;}
+        if(!pending){start=token.range.begin.offset;pending=true;}
+        end=token.range.end.offset;
+        if(token.kind==K::OpenParen)++depth;
+        else if(token.kind==K::CloseParen) {
+          if(!depth)throw std::invalid_argument("Unexpected CSS closing parenthesis");
+          --depth;
+        }
+      }
+      if(depth)throw std::invalid_argument("Unclosed CSS value function");
+      flush();return words;
     }
 
     struct SpacingLength {
@@ -43,13 +77,14 @@ namespace ladybyte::ui {
       if(auto parsed=css::detail::parseLength(value);parsed&&parsed->unit==css::detail::LengthUnit::Percent) {
         return {0.f,percentageFraction(*parsed)};
       }
+      if(auto math=css::detail::evaluateMath(value,references);math&&math->kind==css::detail::MathKind::Percentage)
+        return {0.f,percentageFraction({std::max(0.0,math->value),css::detail::LengthUnit::Percent})};
       return {length(value,references),{}};
     }
     struct SpacingEdges {Insets absolute;detail::PercentageEdges percentages;};
     SpacingEdges edges(const std::string& value, const css::detail::LengthContext& references) {
-      std::istringstream input(value);
       std::vector<SpacingLength> parts;
-      for (std::string part; input >> part;) {
+      for (const auto& part:components(value)) {
         parts.push_back(spacingLength(part,references));
       }
       if (parts.empty() || parts.size() > 4) {
@@ -157,7 +192,7 @@ namespace ladybyte::ui {
       for (const auto& word : words) {
         auto style = lineStyle(word);
         bool width = word == "thin" || word == "medium" || word == "thick" || word == "0"
-          || css::detail::parseLength(word).has_value();
+          || css::detail::evaluatedLength(word,references).has_value();
         if ((property.empty() || property == "style") && style && !line.style) {
           line.style = *style;
         } else if ((property.empty() || property == "width") && width && !line.width) {
@@ -188,24 +223,8 @@ namespace ladybyte::ui {
 
     void frameDeclaration(detail::Frame& frame, std::string_view key, const std::string& value, const css::detail::LengthContext& references) {
       const auto radiusProperty=key=="border-radius" || key.ends_with("-radius");
-      std::string separated=value;
-      if(radiusProperty) {
-        separated.clear();
-        for(char c:value) {
-          if(c=='/') separated+=" / ";
-          else separated+=c;
-        }
-      }
-      std::istringstream input(separated);
-      std::vector<std::string> words;
-      for (std::string word; input >> word;) {
-        for (char& c : word) {
-          if (c >= 'A' && c <= 'Z') {
-            c += 'a' - 'A';
-          }
-        }
-        words.push_back(word);
-      }
+      auto words=components(value,radiusProperty);
+      for(auto& word:words)for(char& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
       if (radiusProperty) {
         constexpr std::string_view names[]={"border-top-left-radius","border-top-right-radius",
           "border-bottom-right-radius","border-bottom-left-radius"};
@@ -237,8 +256,7 @@ namespace ladybyte::ui {
         throw std::invalid_argument("Invalid frame value count");
       }
       if (key == "outline-offset") {
-        const auto parsed = css::detail::parseLength(words.front());
-        const auto resolved = parsed ? css::detail::resolveLength(*parsed,references) : std::nullopt;
+        const auto resolved = css::detail::evaluatedLength(words.front(),references);
         if (words.size() != 1 || !resolved) {
           throw std::invalid_argument("Invalid outline offset");
         }
@@ -475,11 +493,9 @@ namespace ladybyte::ui {
       // All other shorthands accept one or two values.
       if ((prefix=="border-" && rest.empty()) || !value || v.empty() || cssWideValue(v))
         return {make(prefix+a+std::string(rest),v),make(prefix+b+std::string(rest),v)};
-      std::istringstream input(v); std::string first, second, extra;
-      if (!(input>>first)) first="";
-      if (!(input>>second)) second=first;
-      if (input>>extra) throw std::invalid_argument("Expected one or two logical edge values");
-      return {make(prefix+a+std::string(rest),first),make(prefix+b+std::string(rest),second)};
+      const auto words=components(v);
+      if(words.empty()||words.size()>2)throw std::invalid_argument("Expected one or two logical edge values");
+      return {make(prefix+a+std::string(rest),words.front()),make(prefix+b+std::string(rest),words.back())};
     }
 
     ColorScheme parseColorScheme(std::string_view source) {
@@ -669,9 +685,11 @@ namespace ladybyte::ui {
         if (value=="auto"&&(key=="width"||key=="height")) {}
         else if (value=="auto"&&key.starts_with("min-")) absolute=0.f;
         else if (value=="none"&&key.starts_with("max-")) absolute=unbounded;
-        else if(auto parsed=css::detail::parseLength(value);parsed&&parsed->unit==css::detail::LengthUnit::Percent) {
-          percent=percentageFraction(*parsed);
-        } else absolute=length(value,references);
+        else {
+          const auto parsed=spacingLength(value,references);
+          if(parsed.percentage)percent=parsed.percentage;
+          else absolute=parsed.absolute;
+        }
         style.*slot.absolute=absolute;style.percentages.*slot.percent=percent;
         if(key=="width")style.widthSet=true;
         if(key=="height")style.heightSet=true;
@@ -679,7 +697,12 @@ namespace ladybyte::ui {
       else if (key == "font-size") {
         references.em=fonts.parent;references.percentage=fonts.parent;
         style.fontSize = length(value,references);
-        if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
+        if (*style.fontSize == 0) {
+          // A validation context is deliberately synthetic. Do not reject an
+          // otherwise valid contextual math expression based on that sample.
+          if(fonts.validation && css::detail::evaluateMath(value,references))style.fontSize=1.f;
+          else throw std::invalid_argument("Font size must be positive");
+        }
       } else if (key=="line-height") {
         using Kind=text::LineHeight::Kind;
         auto keyword=value;for(auto& c:keyword)if(c>='A'&&c<='Z')c+='a'-'A';
@@ -700,7 +723,11 @@ namespace ladybyte::ui {
             style.lineHeight=text::LineHeight{Kind::Factor,float(number)};
           } else {
             references.percentage=fonts.element;
-            style.lineHeight=text::LineHeight{Kind::Length,length(value,references)};
+            auto math=css::detail::evaluateMath(value,references);
+            if(math&&math->kind==css::detail::MathKind::Number) {
+              if(std::abs(math->value)>std::numeric_limits<float>::max())throw std::invalid_argument("Invalid line-height factor");
+              style.lineHeight=text::LineHeight{Kind::Factor,float(std::max(0.0,math->value))};
+            } else style.lineHeight=text::LineHeight{Kind::Length,length(value,references)};
           }
         }
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";

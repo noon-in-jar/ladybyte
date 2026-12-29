@@ -171,11 +171,12 @@ namespace ladybyte::ui {
         ViewportUnitReferences viewport;
         FontMetricProvider parentMetrics,rootMetrics,elementMetrics;
         LineMetricProvider parentLine,rootLine,elementLine;
+        bool validation{};
     };
     // Grammar validation only: never cache or project these dummy lengths.
     inline const FontMetricProvider validationMetrics=[] {return FontMetricReferences{1,1,1,1,1};};
     inline const LineMetricProvider validationLine=[] {return std::optional(1.f);};
-    inline const FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}},validationMetrics,validationMetrics,validationMetrics,validationLine,validationLine,validationLine};
+    inline const FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}},validationMetrics,validationMetrics,validationMetrics,validationLine,validationLine,validationLine,true};
     bool hasContextualLength(std::string_view);
 
     struct BasicCssStyle;

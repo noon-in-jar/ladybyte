@@ -370,6 +370,7 @@ namespace @NAMESPACE@ {
           Panel#lab-font-metrics::before { content: ""; width: 2rch; height: 1rcap; background-color: #810100; }
           Panel#lab-line-metrics { font-size: 16px; line-height: 1.5; width: 20ch; gap: .5lh; }
           Panel#lab-line-metrics.active { line-height: 2; }
+          Panel#lab-math { font-size: calc(100% + 2px); line-height: calc(1.25 * 2); width: clamp(100px, 40vw, 320px); padding: calc(.5em + 2px) min(1rem, 12px); }
           P#lab-multiline { min-height: 3lh; }
           Panel#lab-line-metrics::before { content: ""; height: 1lh; width: 2rlh; background-color: #810100; }
           Panel#lab-safe-area { --safe-top: env(safe-area-inset-top, 0px); padding: var(--safe-top) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); gap: env(lab-unknown, 8px); }
@@ -437,7 +438,7 @@ namespace @NAMESPACE@ {
           <Label id="lab-viewport-text">Small, large and dynamic viewport units</Label>
         </Panel>
         <Panel id="lab-font-metrics" class={cssOn.get()?"active":""}><Label id="lab-font-metric-label">Measured metrics</Label><Button onClick={[this]{cssOn.set(!cssOn.get());}}>Change font size</Button></Panel>
-        <Panel id="lab-line-metrics" class={cssOn.get()?"active":""}><P id="lab-multiline" text={"First\nSecond\nThird"}/><P>Normal <Span style="line-height:2;font-size:20px"><Span style="font-size:1lh">Tall</Span></Span><Br/>Next line</P><Button onClick={[this]{cssOn.set(!cssOn.get());}}>Change line height</Button></Panel>
+        <Panel id="lab-math"><P>CSS math: <Span style="font-size:calc(100% + 2px)">relative size</Span></P></Panel><Panel id="lab-line-metrics" class={cssOn.get()?"active":""}><P id="lab-multiline" text={"First\nSecond\nThird"}/><P>Normal <Span style="line-height:2;font-size:20px"><Span style="font-size:1lh">Tall</Span></Span><Br/>Next line</P><Button onClick={[this]{cssOn.set(!cssOn.get());}}>Change line height</Button></Panel>
         <Panel id="lab-safe-area"><Label>Physical safe-area insets and environment fallback</Label></Panel>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>

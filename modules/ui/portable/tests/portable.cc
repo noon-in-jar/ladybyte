@@ -1352,6 +1352,28 @@ namespace {
     CHECK(!detail::cssFontMetrics({},20.f).cap);
   }
 
+  void cssMathKnownReferences() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {font-size:16px;line-height:1.5}
+        Panel#math {font-size:calc(100% + 4px);line-height:calc(1.5 * 2);
+          width:clamp(100px, 50vw, 280px);padding:calc(1em + 2px) min(10px,1rem);
+          margin-inline:calc(2px + 3px) max(6px,4px);height:calc(50% * 2)}
+        Panel#math::before {content:"";width:calc(1lh + 2px);height:min(2rem,30px)}
+      )css";
+    },{},{ "app://math.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"math");
+    style.viewport({600,400});
+    auto card=style.resolve(2);
+    CHECK(card.fontSize==20);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,3}));
+    CHECK(card.width==280);CHECK(card.percentages.height==1);
+    CHECK(card.resolvedPadding().top==22&&card.resolvedPadding().left==10);
+    CHECK(card.generatedText[0].limits.min==(Size{62,30}));
+    style.viewport({400,400});CHECK(style.resolve(2).width==200);
+    CHECK(throws([&]{style.inlineStyle(2,"width:calc(50% + 2px)");}));
+    style.inlineStyle(2,"width:calc(1px - 30px)");CHECK(style.resolve(2).width==0);
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3953,6 +3975,7 @@ int main() try {
   cssFontMeasurementFallbacks();
   cssMeasuredFontUnits();
   cssComputedLineHeights();
+  cssMathKnownReferences();
   cssViewportLengths();
   cssViewportVariants();
   cssEnvironmentInsets();

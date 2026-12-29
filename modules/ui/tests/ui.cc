@@ -7,6 +7,37 @@
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
 
+TEST_CASE("CSS math computes known native geometry, relative fonts and pure percentages", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("math");auto& child=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root {font-size:16px;line-height:1.5;padding:0px}
+    #math { --step:2px; font-size:calc(100% + 4px); line-height:calc(1.5 * 2);
+      width:clamp(100px, 50vw, 280px); height:calc(50% * 2);
+      padding:calc(1em + var(--step)) min(10px, 1rem);
+      margin-inline:calc(2px + 3px) max(6px, 4px);
+      border-radius:calc(4px + 2px) / calc(8px / 2);
+      outline:solid calc(1px + 1px) red;
+      outline-offset:calc(1px - 3px); }
+    #math > Label {font-size:calc(50% + 2px); width:calc(50% / 2);}
+    Panel#math::before {content:"";width:calc(1lh + 2px);height:min(2rem,30px)}
+  )css");
+  c.resize({600,400});c.layout();
+  CHECK(card.style().font.size==20);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,3}));
+  CHECK(card.style().width==280);CHECK(card.bounds().width==280);
+  CHECK(card.style().padding.top==22);CHECK(card.style().padding.left==10);
+  CHECK(card.style().margin.value_or(Insets{}).left==5);CHECK(card.style().margin.value_or(Insets{}).right==6);
+  CHECK(card.style().generatedText[0].limits.min==(Size{62,30}));
+  CHECK(child.style().font.size==12);CHECK(child.style().percentages.width==.25);
+  c.resize({400,400});c.layout();CHECK(card.bounds().width==200);
+  root.setCss("font-size:20px");c.layout();CHECK(card.style().font.size==24);CHECK(card.style().padding.top==26);
+  CHECK_THROWS(card.setCss("width:calc(2px * 2px)"));
+  CHECK_THROWS(card.setCss("width:calc(50% + 2px)")); // retained mixed basis is next stage
+  card.setCss("width:calc(1px - 30px)");c.layout();CHECK(card.style().width==0);
+  card.setCss("width:calc(var(--missing) + 10px)");c.layout();CHECK(!card.style().width);
+}
+
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};

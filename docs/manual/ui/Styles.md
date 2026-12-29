@@ -1147,6 +1147,44 @@ rich line-box and control projection is tracked in 03D3C2B / Stage 04.
 The browser evaluates its own CSS. Actual Apple device/browser runtime
 remains unverified.
 
+### Typed CSS math (Stage 03E1)
+
+Use `calc()`, `min()`, `max()` and `clamp()` for shared numeric
+and length values where the reference is known at computed-value time.
+
+```css
+:root { font-size: 16px; }
+.card {
+  font-size: calc(100% + 2px);
+  line-height: calc(1.25 * 2);
+  width: clamp(100px, 40vw, 320px);
+  padding: calc(.5em + 2px) min(1rem, 12px);
+  border-radius: calc(12px / 2) / 4px;
+}
+.card > Button { width: calc(50% / 2); }
+```
+
+Calculations use CSS token grammar and normal operator precedence.
+Spaces are required around binary `+` and `-`. Numbers can multiply
+lengths or percentages; division by a nonzero number is supported.
+Functions may nest, with bounded depth and argument counts. Source
+variables and environment values are substituted before evaluation.
+Nonnegative length properties clamp a negative mathematical result
+to zero; outline offsets retain signed lengths. Native fonts still
+require a positive size. Unitless line-height calculations retain the
+number as an inheritable factor. Pure percentage math retains the
+percentage for normal native layout. Font-size and line-height can
+mix percentages with lengths because their font basis is known.
+
+**Remaining:** mixed length-percentage calculations such as
+`width: calc(100% - 24px)`, or comparison functions mixing a
+containing-block percentage and lengths, require a retained
+layout-time expression. Native support for those is Stage 03E2;
+the browser itself already computes them. This stage does not
+implement typed dimensional division/products, non-finite math
+keywords, trigonometric or other advanced math functions.
+Actual Apple device and browser runtime remain unverified.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:
