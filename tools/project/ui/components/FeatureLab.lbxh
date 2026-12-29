@@ -368,6 +368,7 @@ namespace @NAMESPACE@ {
           Panel#lab-generated-panel > Label:only-child { border-radius: 17px; }
           Panel#lab-sized-generated::before { content: ''; width: 60px; height: 20px; padding: 6px; border-radius: 5px; background-color: #810100; }
           Panel#lab-sized-generated.active::before { width: auto; height: auto; }
+          Panel#lab-sized-generated.inherit-box::before { padding: inherit; background-color: inherit; border-radius: inherit; }
 
 
           TextInput#css-editor:optional { padding: 6px; }

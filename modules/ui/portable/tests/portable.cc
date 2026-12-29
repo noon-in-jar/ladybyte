@@ -2009,6 +2009,32 @@ namespace {
     CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
   }
 
+  void cssPseudoOriginInheritance() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "Panel#target {padding:11px;background-color:#123456;width:80px;height:40px;border-radius:9px} "
+        "Panel#target::before {content:'Before';padding:inherit;padding-right:4px;background-color:INHERIT; "
+        "width:inherit;height:var(--missing,inherit);border-radius:inherit} "
+        "Panel#target::after {content:'After';content:inherit} "
+        "Dialog {background-color:red} Dialog:modal::backdrop {background-color:inherit}";
+    },{},{ "app://pseudo-inherit.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Dialog);
+    style.place(2,1);style.place(3,1);style.identity(2,"target");
+    auto box=style.resolve(2).generatedText[0];
+    CHECK(box.present && box.padding.left==11 && box.padding.right==4);
+    CHECK(box.background==std::optional(Color{0x12,0x34,0x56}));
+    CHECK(box.limits.min.width==80 && box.limits.max.width==80);
+    CHECK(box.limits.min.height==40 && box.limits.max.height==40);
+    CHECK(box.radius==9 && !style.resolve(2).generatedText[1].present);
+    style.inlineStyle(2,"padding-left:21px;width:auto;background-color:transparent;border-radius:13px");
+    box=style.resolve(2).generatedText[0];
+    CHECK(box.padding.left==21 && box.padding.right==4);
+    CHECK(box.background==std::optional(Color{0,0,0,0}));
+    CHECK(box.limits.max.width==unbounded && box.radius==13);
+    style.attributeFlag(3,"visible",true);style.attributeFlag(3,"modal",true);
+    CHECK(style.resolve(3).backdropColor==std::optional(Color{0,0,0,0}));
+  }
+
   void cssPseudoRevert() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3352,6 +3378,7 @@ int main() try {
   cssImportantPriority();
   cssAuthorRevert();
   cssPseudoRevert();
+  cssPseudoOriginInheritance();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

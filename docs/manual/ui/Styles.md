@@ -968,8 +968,22 @@ generated text without affecting authored children. Supported generated
 box declarations accept these resets independently; `background-color:
 initial` on a modal scrim remains explicitly transparent, while
 `background-color: revert` restores the native scrim and leaves the modal
-barrier in place. Explicit pseudo inheritance and a final audit of
-keyword-specific native initial values remain staged. See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
+barrier in place. Explicit generated-box inheritance copies computed
+host values, including themed padding, background, absolute preferred
+and limit dimensions, and uniform radius. It never substitutes measured
+bounds for automatic sizing. For example:
+
+    Panel.card { padding: 12px; background-color: #123456; width: 90px; }
+    Panel.card::before { content: ''; padding: inherit; background-color: inherit; width: inherit; }
+
+The generated box receives the host's computed values; declarations on
+the pseudo itself still compete independently. Inherited mixed radii
+remain outside the uniform-radius projection. `content: inherit` suppresses
+generated content in this native subset (ordinary content replacement is
+not implemented); `background-color: inherit` on an independent modal
+backdrop selects transparent. System-text-color initial values and
+computed font context remain tracked in the typed-value/typography stages,
+while the `all` shorthand and cascade layers are separate work. See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
 
 ## Custom properties and variables
 

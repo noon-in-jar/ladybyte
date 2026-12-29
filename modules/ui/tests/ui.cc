@@ -3039,3 +3039,29 @@ TEST_CASE("Pseudo author revert restores native hints and scrims without clearin
   CHECK(generated.background==std::optional(graphics::Color{0,0,0,0}));
   box.setClasses({"hide"});CHECK(!box.style().generatedText[0].present);
 }
+
+TEST_CASE("Generated pseudo boxes inherit computed origin dimensions without using laid-out bounds") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& target=root.createElement<Panel>();
+  target.setId("target");target.createElement<Label>("Authored child");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);
+  c.setStyleSheet("Panel#target {padding:11px; background-color:#123456;width:80px;height:40px;border-radius:9px} "
+    "Panel#target::before {content:'Before'; padding:inherit; padding-right:4px; background-color:INHERIT; "
+    "width:inherit;height:var(--missing,inherit);border-radius:inherit} "
+    "Panel#target::after {content:'After';content:inherit} "
+    "Dialog {background-color:red} Dialog:modal::backdrop {background-color:inherit}");
+  auto box=target.style().generatedText[0];
+  CHECK(box.present);CHECK(box.padding.left==11);CHECK(box.padding.right==4);
+  CHECK(box.background==std::optional(graphics::Color{0x12,0x34,0x56}));
+  CHECK(box.limits.min.width==80);CHECK(box.limits.max.width==80);
+  CHECK(box.limits.min.height==40);CHECK(box.limits.max.height==40);
+  CHECK(box.radius==9);CHECK(!target.style().generatedText[1].present);
+  target.setCss("padding-left:21px;width:auto;background-color:transparent;border-radius:13px");
+  box=target.style().generatedText[0];
+  CHECK(box.padding.left==21);CHECK(box.padding.right==4);
+  CHECK(box.background==std::optional(graphics::Color{0,0,0,0}));
+  CHECK(box.limits.max.width==unbounded);CHECK(box.radius==13);
+  CHECK(target.childElements().size()==1);
+  dialog.setOpen(true);
+  CHECK(dialog.style().backdropColor==std::optional(graphics::Color{0,0,0,0}));
+}

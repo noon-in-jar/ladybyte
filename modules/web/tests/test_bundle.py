@@ -117,6 +117,13 @@ include = ["hidden/**"]
             for pseudo in ("::placeholder","::marker","::backdrop","::before"):
                 self.assertIn(pseudo,normalized)
 
+    def test_pseudo_box_explicit_inheritance(self):
+        result=self.build('Panel {padding:11px;width:80px} Panel::before {content:"Before";padding:inherit;width:inherit;background-color:inherit;border-radius:inherit} Panel::after {content:inherit}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            for declaration in ("padding:inherit","width:inherit","background-color:inherit","border-radius:inherit","content:inherit"):
+                self.assertIn(declaration,normalized)
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

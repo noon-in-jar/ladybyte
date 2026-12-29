@@ -666,7 +666,16 @@ namespace ladybyte::ui::ios_detail {
         if(color.specified)result.markerColor=color.color;
       } else if(i==4) {
         result.backdropColor=detail::resolveBackdropColor(declarations);
-      } else result.generatedText[i]=detail::resolveGeneratedText(declarations,properties);
+      } else {
+        auto origin=result;
+        // An absent background is transparent and an unset edge is zero
+        // for the retained Apple semantic panel. Normalize omitted corners
+        // so an explicit inherit preserves uniform radius.
+        if(!origin.background)origin.background=Color{0,0,0,0};
+        origin.padding=result.resolvedPadding();origin.paddingSet.fill(true);
+        for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;
+        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin);
+      }
     }
     if (out) *out = properties;
     if (outScope) *outScope = scope;

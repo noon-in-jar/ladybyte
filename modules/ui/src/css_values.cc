@@ -1344,8 +1344,8 @@ namespace ladybyte::ui {
         if(!css::validVarSyntax(d.value))throw std::invalid_argument("Invalid generated content var()");
         if(css::customPropertyName(d.name)||css::hasVar(d.value))continue;
         const auto keyword=asciiLower(d.value);
-        if(keyword=="revert" || (d.name=="content" && (keyword=="initial"||keyword=="unset")) ||
-           (generatedBoxProperty(d.name) && (keyword=="initial"||keyword=="unset")))continue;
+        if(keyword=="revert" || (d.name=="content" && (keyword=="initial"||keyword=="unset"||keyword=="inherit")) ||
+           (generatedBoxProperty(d.name) && cssWideValue(d.value)))continue;
         if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
@@ -1360,7 +1360,7 @@ namespace ladybyte::ui {
     }
 
     GeneratedText resolveGeneratedText(const std::vector<const css::Node*>& declarations,
-      const css::CustomProperties& inherited) {
+      const css::CustomProperties& inherited,const BasicCssStyle& origin) {
       css::CustomPropertyCascade vars;
       for(auto* d:declarations)vars.add(*d);
       const auto properties=vars.compute(inherited);
@@ -1380,9 +1380,10 @@ namespace ladybyte::ui {
             }
           } catch(const std::invalid_argument&) {}
         } else if(generatedBoxProperty(d->name)) {
-          // Box decoration has no inherited frame. A winning invalid value
-          // resets only the affected declaration or longhand to its default.
-          applyComputedBasicDeclaration(boxStyle,{}, {},*d,std::move(value));
+          // Explicit inheritance takes the originating widget's computed
+          // value, while unset/initial remain the pseudo box's own defaults.
+          // Only a uniform radius is currently projected for generated boxes.
+          applyComputedBasicDeclaration(boxStyle,{},origin,*d,std::move(value));
         } else {
           result.color.reset();
           if(!value||asciiLower(*value)=="currentcolor"||cssWideValue(*value))continue;
@@ -1430,9 +1431,9 @@ namespace ladybyte::ui {
     std::optional<Color> resolveBackdropColor(const std::vector<const css::Node*>& declarations) {
       auto winner=winningPseudoValue(declarations,{},"background-color");
       if(!winner.declaration || (winner.value&&asciiLower(*winner.value)=="revert"))return {};
-      // The backdrop is independent of the originating dialog. An author
-      // rollback removes our override, restoring the native modal scrim;
-      // initial/unset and invalid computed values are explicitly transparent.
+      // The backdrop is an independent presentation box. An author rollback
+      // restores the native scrim; initial/unset/inherit (no inherited box)
+      // and invalid computed values use transparent.
       if(winner.value&&!cssWideValue(*winner.value))try {
         auto resolved=*winner.declaration;resolved.value=*winner.value;BasicCssStyle box;
         if(applyBasicDeclaration(box,resolved)&&box.background)return box.background;

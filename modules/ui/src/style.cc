@@ -766,7 +766,20 @@ namespace ladybyte::ui {
         if(color.specified)style.markerColor=color.color;
       } else if(i==4) {
         style.backdropColor=detail::resolveBackdropColor(declarations);
-      } else style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables);
+      } else {
+        // Use computed CSS values and actual native theme fallbacks. Do not
+        // read laid-out bounds: an automatic width must remain automatic.
+        detail::BasicCssStyle origin;
+        origin.foreground=style.foreground;
+        origin.background=style.background;
+        origin.padding=style.padding;origin.paddingSet.fill(true);
+        origin.width=style.width;origin.height=style.height;
+        origin.minWidth=style.minWidth;origin.maxWidth=style.maxWidth;
+        origin.minHeight=style.minHeight;origin.maxHeight=style.maxHeight;
+        for(size_t corner=0;corner<4;++corner)
+          origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
+        style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin);
+      }
     }
     if (computed.image) {
       auto& image = *computed.image;

@@ -115,8 +115,10 @@ namespace ladybyte::ui {
     void validateBackdropDeclarations(const css::Node&);
     std::optional<Color> resolveBackdropColor(const std::vector<const css::Node*>&);
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
+    struct BasicCssStyle;
     GeneratedText resolveGeneratedText(const std::vector<const css::Node*>&,
-      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited);
+      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
+      const BasicCssStyle& origin);
 
     // Specified properties only. Native drawing and UIKit choose their
     // own defaults and projections; dimensions and colors have one grammar.

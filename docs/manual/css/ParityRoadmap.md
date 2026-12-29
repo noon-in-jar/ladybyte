@@ -97,7 +97,8 @@ when tests establish its actual grammar and projection.
 | 02B1 | Author-origin revert for ordinary shared declarations, logical/physical longhands, retained rich text, and supported SDL scroll, image and transition properties | Implemented; see native tests |
 | 02B2 | Remaining pseudo-element reset semantics, CSS-wide reset audit and keyword-specific native initial values | In progress |
 | 02B2A | Presentation pseudo-element author rollback: native placeholder, list marker, modal scrim, supported generated text/box resets | Implemented; see native tests |
-| 02B2B | Remaining explicit pseudo inheritance and keyword-specific initial/default mappings, including text color and metrics | Next |
+| 02B2B | Explicit generated pseudo box inheritance from computed host values; audit keyword-specific native defaults and assign contextual dependencies | Implemented and audited; see notes below |
+| 02B3 | CSS all shorthand on the supported ordinary property set; preserve direction and custom properties; integrate with later layers | Next |
 | 02C | Author layers, nesting, standard scope/import and registered custom property rules; remaining origin/layer precedence | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
@@ -241,3 +242,34 @@ were deferred to 01C and are addressed by the native focus projection stage.
 5. Update inventory rows only after evidence; review and publish a
    small stage commit on the unified branch. No new dependencies merely
    for selector parsing.
+
+
+### CSS-wide reset audit (02B2B)
+
+- Native `initial` uses concrete shared defaults for supported padding,
+  margin, border, outline, weight, style, text-decoration, direction, and
+  explicit auto/unbounded dimension constraints. Native `revert` restores
+  the inherited or theme baseline instead of another author declaration.
+- Generated box `inherit` uses computed originating-host padding,
+  background, preferred/min/max sizes, and uniform radius; automatic
+  dimensions stay automatic (never copied from measured bounds). The
+  generated box does not inherit these non-inherited values by default.
+  `content: inherit` is normal/no generated content while ordinary content
+  replacement is outside the native supported set. Modal backdrop
+  inheritance selects its own initial transparent color; the native scrim
+  remains the revert baseline.
+- Remaining native `initial` system-text-color mapping (CanvasText),
+  including independent pseudo foreground vs inherited foreground, is
+  tracked with system/color values in 03 and text metrics in 04. Font
+  size/family and explicitly inherited unstyled-parent font values need
+  the actual backend font context, not a hardcoded pixel size. Native
+  theme defaults currently remain the fallback.
+- Intrinsic auto/min/max/overflow behavior beyond the current native
+  projection needs geometry and scroll contracts in 06/10–13. Mixed
+  generated radii need the independent paint geometry in 05/09.
+  `all` shorthand remains 02B3. `revert-layer` and registered-property
+  initial values remain 02C. Unsupported properties are not marked
+  implemented by this audit.
+- References: [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/),
+  [tree-abiding pseudo-elements](https://www.w3.org/TR/css-pseudo-4/#treelike),
+  [MDN backdrop semantics](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Selectors/::backdrop).
