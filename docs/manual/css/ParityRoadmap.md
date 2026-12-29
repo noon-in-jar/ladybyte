@@ -95,7 +95,9 @@ when tests establish its actual grammar and projection.
 | 02A | Ordinary author declaration importance across specificity, source order, inline styles, supported shorthand/longhand and logical direction; rich text and supported pseudo-elements | Implemented and tested; Apple device runtime pending |
 | 02B | Remaining CSS-wide keyword/reset semantics and declaration competition; ensure computed values and native defaults are explicit | In progress |
 | 02B1 | Author-origin revert for ordinary shared declarations, logical/physical longhands, retained rich text, and supported SDL scroll, image and transition properties | Implemented; see native tests |
-| 02B2 | Remaining pseudo-element reset semantics, CSS-wide reset audit and keyword-specific native initial values | Next |
+| 02B2 | Remaining pseudo-element reset semantics, CSS-wide reset audit and keyword-specific native initial values | In progress |
+| 02B2A | Presentation pseudo-element author rollback: native placeholder, list marker, modal scrim, supported generated text/box resets | Implemented; see native tests |
+| 02B2B | Remaining explicit pseudo inheritance and keyword-specific initial/default mappings, including text color and metrics | Next |
 | 02C | Author layers, nesting, standard scope/import and registered custom property rules; remaining origin/layer precedence | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |

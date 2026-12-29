@@ -961,8 +961,15 @@ case-insensitive keyword applies to the SDL-specific supported scrollbar,
 overflow, background image and transition declarations. Web uses actual
 browser CSS rollback. Native named layers and the distinct
 `revert-layer` behavior (including inline important rules) remain Stage
-02C; independent pseudo-element resets and a final audit of native
-`initial` values are still pending. See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
+02C. For supported pseudo-elements, `revert` restores the native hint,
+list marker or modal scrim rather than a lower author rule. Generated
+captions accept `content: revert`, `initial` or `unset` to suppress the
+generated text without affecting authored children. Supported generated
+box declarations accept these resets independently; `background-color:
+initial` on a modal scrim remains explicitly transparent, while
+`background-color: revert` restores the native scrim and leaves the modal
+barrier in place. Explicit pseudo inheritance and a final audit of
+keyword-specific native initial values remain staged. See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
 
 ## Custom properties and variables
 

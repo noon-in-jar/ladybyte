@@ -376,6 +376,8 @@ namespace @NAMESPACE@ {
           TextInput#css-editor:read-only { border-radius: 16px; }
           TextInput#css-editor:placeholder-shown { color: #810100; }
           TextInput#css-editor::placeholder { color: #116655; }
+          TextInput#css-editor.revert-hint::placeholder { color: revert; }
+          Dialog#css-dialog.revert-scrim::backdrop { background-color: revert; }
           TextInput#css-editor:read-only::placeholder { color: currentColor; }
           TextInput#css-validity:valid { border: 2px solid #006600; }
           TextInput#css-validity:invalid { border: 2px solid #810100; }

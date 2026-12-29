@@ -108,6 +108,15 @@ include = ["hidden/**"]
             self.assertIn("padding-inline-start:revert",normalized)
             self.assertIn("color:revert!important",normalized)
 
+    def test_pseudo_author_reset(self):
+        result=self.build('TextInput::placeholder {color:revert !important} Li::marker {color:revert} Dialog:modal::backdrop {background-color:initial} Panel::before {content:unset;padding-left:revert}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            for declaration in ("color:revert!important","color:revert","background-color:initial","content:unset","padding-left:revert"):
+                self.assertIn(declaration,normalized)
+            for pseudo in ("::placeholder","::marker","::backdrop","::before"):
+                self.assertIn(pseudo,normalized)
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

@@ -2009,6 +2009,37 @@ namespace {
     CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
   }
 
+  void cssPseudoRevert() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return "TextInput::placeholder {color:red !important} "
+        "TextInput.reset::placeholder {color:var(--missing,REVERT) !important} "
+        "Li::marker {color:red} Li.reset::marker {color:revert} "
+        "Dialog:modal::backdrop {background-color:red} Dialog.reset::backdrop {background-color:revert} "
+        "Dialog.clear::backdrop {background-color:initial} "
+        "Panel#box::before {content:'Before';padding:8px;background-color:red} "
+        "Panel#box.reset::before {padding-left:revert;background-color:unset} "
+        "Panel#box.hide::before {content:initial}";
+    },{},{ "app://pseudo-revert.css" });
+    style.add(1,Type::Panel);style.add(2,Type::TextInput);style.add(3,Type::Li);
+    style.add(4,Type::Dialog);style.add(5,Type::Panel);style.identity(5,"box");
+    for(int id=2;id<=5;++id)style.place(id,1);
+    CHECK(style.resolve(2).placeholder==std::optional(Color{255,0,0}));
+    style.classes(2,"reset");auto hint=style.resolve(2);
+    CHECK(!hint.placeholder && !hint.placeholderFromText);
+    CHECK(style.resolve(3).markerColor==std::optional(Color{255,0,0}));
+    style.classes(3,"reset");CHECK(!style.resolve(3).markerColor);
+    style.attributeFlag(4,"visible",true);style.attributeFlag(4,"modal",true);
+    CHECK(style.resolve(4).backdropColor==std::optional(Color{255,0,0}));
+    style.classes(4,"reset");CHECK(!style.resolve(4).backdropColor);
+    style.classes(4,"clear");CHECK(style.resolve(4).backdropColor==std::optional(Color{0,0,0,0}));
+    CHECK(style.resolve(5).generatedText[0].padding.left==8);
+    style.classes(5,"reset");auto box=style.resolve(5).generatedText[0];
+    CHECK(box.present && box.padding.left==0 && box.padding.right==8);
+    CHECK(box.background==std::optional(Color{0,0,0,0}));
+    style.classes(5,"hide");CHECK(!style.resolve(5).generatedText[0].present);
+  }
+
   void cssAuthorRevert() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using ladybyte::core::RichText;using ladybyte::core::InlineTag;
@@ -3320,6 +3351,7 @@ int main() try {
   cssModalBackdrop();
   cssImportantPriority();
   cssAuthorRevert();
+  cssPseudoRevert();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

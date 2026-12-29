@@ -1314,6 +1314,24 @@ namespace ladybyte::ui {
       bool uniformGeneratedRadius(const BasicCssStyle& style) {
         return std::ranges::all_of(style.frame.corners,[&](auto r){return r==style.frame.corners.front();});
       }
+
+      struct PseudoValue {
+        const css::Node* declaration{};
+        std::optional<std::string> value;
+      };
+      PseudoValue winningPseudoValue(const std::vector<const css::Node*>& declarations,
+        const css::CustomProperties& inherited,std::string_view property) {
+        css::CustomPropertyCascade vars;
+        const css::Node* winner{};
+        for(auto* d:declarations) {
+          vars.add(*d);
+          if(d->name==property && (!winner || d->important || !winner->important))winner=d;
+        }
+        if(!winner)return {};
+        auto properties=vars.compute(inherited);
+        return {winner,css::hasVar(winner->value)?css::substituteVars(winner->value,properties):
+          std::optional(winner->value)};
+      }
     }
 
     void validateGeneratedDeclarations(const css::Node& rule,bool boxStyles) {
@@ -1325,12 +1343,15 @@ namespace ladybyte::ui {
           throw std::invalid_argument("Unsupported generated-text declaration: "+d.name);
         if(!css::validVarSyntax(d.value))throw std::invalid_argument("Invalid generated content var()");
         if(css::customPropertyName(d.name)||css::hasVar(d.value))continue;
+        const auto keyword=asciiLower(d.value);
+        if(keyword=="revert" || (d.name=="content" && (keyword=="initial"||keyword=="unset")) ||
+           (generatedBoxProperty(d.name) && (keyword=="initial"||keyword=="unset")))continue;
         if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
           if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d)||!uniformGeneratedRadius(probe))
             throw std::invalid_argument("Unsupported generated box value (radius must be uniform)");
-        } else if(asciiLower(d.value)!="currentcolor"&&d.value!="inherit"&&d.value!="unset") {
+        } else if(keyword!="currentcolor"&&keyword!="inherit"&&keyword!="unset") {
           if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");
           BasicCssStyle color;
           if(!applyBasicDeclaration(color,d))throw std::invalid_argument("Unsupported generated-text color");
@@ -1386,8 +1407,18 @@ namespace ladybyte::ui {
     }
     PseudoColor resolvePseudoColor(const std::vector<const css::Node*>& declarations,
       const css::CustomProperties& inherited) {
-      const auto specified=std::ranges::any_of(declarations,[](const auto* d){return d->name=="color";});
-      return {specified,resolveGeneratedText(declarations,inherited).color};
+      auto winner=winningPseudoValue(declarations,inherited,"color");
+      if(!winner.declaration || (winner.value&&asciiLower(*winner.value)=="revert"))return {};
+      // A reverted hint must use the native placeholder appearance, not
+      // the originating editor's foreground. Marker rollback is analogous.
+      if(!winner.value || asciiLower(*winner.value)=="currentcolor" || cssWideValue(*winner.value))
+        return {true,{}};
+      try {
+        auto resolved=*winner.declaration;resolved.value=*winner.value;
+        BasicCssStyle color;
+        if(applyBasicDeclaration(color,resolved))return {true,color.foreground};
+      } catch(const std::invalid_argument&) {}
+      return {true,{}};
     }
 
     void validateBackdropDeclarations(const css::Node& rule) {
@@ -1397,10 +1428,16 @@ namespace ladybyte::ui {
           throw std::invalid_argument("Backdrop pseudo-element currently supports background-color only");
     }
     std::optional<Color> resolveBackdropColor(const std::vector<const css::Node*>& declarations) {
-      if(!std::ranges::any_of(declarations,[](const auto* d){return d->name=="background-color";}))return {};
-      // The backdrop is its own presentation box. On this slice it has
-      // independent custom properties, with a transparent invalid value.
-      return resolveGeneratedText(declarations,{}).background.value_or(Color{0,0,0,0});
+      auto winner=winningPseudoValue(declarations,{},"background-color");
+      if(!winner.declaration || (winner.value&&asciiLower(*winner.value)=="revert"))return {};
+      // The backdrop is independent of the originating dialog. An author
+      // rollback removes our override, restoring the native modal scrim;
+      // initial/unset and invalid computed values are explicitly transparent.
+      if(winner.value&&!cssWideValue(*winner.value))try {
+        auto resolved=*winner.declaration;resolved.value=*winner.value;BasicCssStyle box;
+        if(applyBasicDeclaration(box,resolved)&&box.background)return box.background;
+      } catch(const std::invalid_argument&) {}
+      return Color{0,0,0,0};
     }
 
     CssSelector CssSelector::forPseudo(PseudoElement kind) const {

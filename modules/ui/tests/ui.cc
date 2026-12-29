@@ -3006,3 +3006,36 @@ TEST_CASE("SDL extended CSS reset values preserve independent overflow axes and 
   CHECK(child.style().scrollX==std::optional(true));
   CHECK(child.style().scrollbarWidth==ScrollbarWidth::Thin);
 }
+
+TEST_CASE("Pseudo author revert restores native hints and scrims without clearing retained controls") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();
+  auto& input=root.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto hint=input.style().placeholder;
+  auto& list=root.createElement<Ol>();auto& item=list.createElement<Li>();
+  item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);
+  auto& box=root.createElement<Panel>();box.setId("box");
+  c.setStyleSheet("TextInput::placeholder {color:red !important} "
+    "TextInput.reset::placeholder {color:var(--missing,REVERT) !important} "
+    "Li::marker {color:red} Li.reset::marker {color:revert} "
+    "Dialog:modal::backdrop {background-color:red} Dialog.reset::backdrop {background-color:revert} "
+    "Dialog.clear::backdrop {background-color:initial} "
+    "Panel#box::before {content:'Before';padding:8px;background-color:red} "
+    "Panel#box.reset::before {padding-left:revert;background-color:unset} "
+    "Panel#box.hide::before {content:initial}");
+  CHECK(input.style().placeholder==(graphics::Color{255,0,0}));
+  input.setClasses({"reset"});CHECK(input.style().placeholder==hint);
+  input.setClasses({});CHECK(input.style().placeholder==(graphics::Color{255,0,0}));
+  CHECK(item.style().markerColor==std::optional(graphics::Color{255,0,0}));
+  item.setClasses({"reset"});CHECK(!item.style().markerColor);
+  dialog.setOpen(true);CHECK(dialog.style().backdropColor==std::optional(graphics::Color{255,0,0}));
+  dialog.setClasses({"reset"});CHECK(!dialog.style().backdropColor);CHECK(dialog.isOpen());
+  dialog.setClasses({"clear"});CHECK(dialog.style().backdropColor==std::optional(graphics::Color{0,0,0,0}));
+  auto generated=box.style().generatedText[0];
+  CHECK(generated.present);CHECK(generated.padding.left==8);
+  box.setClasses({"reset"});generated=box.style().generatedText[0];
+  CHECK(generated.present);CHECK(generated.padding.left==0);CHECK(generated.padding.right==8);
+  CHECK(generated.background==std::optional(graphics::Color{0,0,0,0}));
+  box.setClasses({"hide"});CHECK(!box.style().generatedText[0].present);
+}
