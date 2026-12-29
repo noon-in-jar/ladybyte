@@ -224,8 +224,8 @@ namespace {
   _directionPending = NO;
   const auto alignment = _direction < 0 ? NSTextAlignmentNatural
     : _direction == 1 ? NSTextAlignmentRight : NSTextAlignmentLeft;
-  const auto writing = _direction < 0 ? UITextWritingDirectionNatural
-    : _direction == 1 ? UITextWritingDirectionRightToLeft : UITextWritingDirectionLeftToRight;
+  const auto writing = _direction < 0 ? NSWritingDirectionNatural
+    : _direction == 1 ? NSWritingDirectionRightToLeft : NSWritingDirectionLeftToRight;
   BOOL wasProjecting = _projecting;
   _projecting = YES;
   _field.textAlignment = _area.textAlignment = _placeholder.textAlignment = alignment;
