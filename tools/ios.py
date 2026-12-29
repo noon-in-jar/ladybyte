@@ -99,7 +99,15 @@ def build_app(project, command, config, device, build, sdk):
     package_resources(project, source.parent, bundle)
     from splash import apple_resources, ios_launch
     apple_resources(bundle, project.splash)
-    ios_launch(bundle, project.splash, run, platform, build)
+    if project.icons:
+        from icons import generate
+        generated = build / "ladybyte-generated-icons"
+        generate(project.icons["image"], generated)
+        catalog = build / "LadybyteLaunch.xcassets"
+        catalog.mkdir(parents=True, exist_ok=True)
+        (catalog / "Contents.json").write_text('{"info":{"author":"ladybyte","version":1}}')
+        shutil.copytree(generated / "ios/AppIcon.appiconset", catalog / "AppIcon.appiconset", dirs_exist_ok=True)
+    ios_launch(bundle, project.splash, run, platform, build, bool(project.icons))
     if not device:
         run("codesign", "--force", "--sign", "-", bundle)
     if command == "check":

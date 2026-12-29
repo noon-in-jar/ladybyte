@@ -15,6 +15,10 @@ build = "build"
 target = "@NAME@"
 entry = "src/main.cpp"
 
+# Optional square PNG used to generate launcher, desktop, Apple and web icons.
+# [icons]
+# image = "resources/icons/app.png"
+
 [lbx]
 entry = "ui/App.lbx"
 include_paths = ["ui", "src"]

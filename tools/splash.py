@@ -129,7 +129,7 @@ def apple_resources(resources, options):
     write_if_changed(path,plistlib.dumps(plist))
 
 
-def ios_launch(bundle, options, run, sdk, build):
+def ios_launch(bundle, options, run, sdk, build, icons=False):
     """Use a real compiled static launch storyboard, never application code."""
     bundle,build=Path(bundle),Path(build)
     info=bundle/"Info.plist"
@@ -143,6 +143,15 @@ def ios_launch(bundle, options, run, sdk, build):
     if marker.is_file():
         (bundle/"Assets.car").unlink(missing_ok=True)
         marker.unlink()
+    catalog=build/"LadybyteLaunch.xcassets"
+    if not icons:
+        shutil.rmtree(catalog/"AppIcon.appiconset",ignore_errors=True)
+    if not options["enabled"] or not options.get("image"):
+        shutil.rmtree(catalog/"LadybyteSplash.imageset",ignore_errors=True)
+    if not icons and not options["enabled"]:
+        shutil.rmtree(catalog,ignore_errors=True)
+    if catalog.is_dir() and not any(child.is_dir() for child in catalog.iterdir()):
+        shutil.rmtree(catalog)
     if not options["enabled"]:
         if data.get("UILaunchStoryboardName")=="LadybyteLaunch":
             data.pop("UILaunchStoryboardName")
@@ -161,10 +170,6 @@ def ios_launch(bundle, options, run, sdk, build):
             shutil.copyfile(options["image"],imageset/"splash.png")
             write_if_changed(catalog/"Contents.json",b'{"info":{"author":"ladybyte","version":1}}')
             write_if_changed(imageset/"Contents.json",b'{"images":[{"filename":"splash.png","idiom":"universal"}],"info":{"author":"ladybyte","version":1}}')
-            run("xcrun","--sdk",sdk,"actool","--compile",bundle,"--platform",sdk,
-                "--minimum-deployment-target","15.0","--target-device","iphone","--target-device","ipad",
-                "--output-partial-info-plist",build/"LadybyteLaunchAssetInfo.plist",catalog)
-            write_if_changed(marker,b"Ladybyte launch catalog")
         image_markup='''<subviews><imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LadybyteSplash" translatesAutoresizingMaskIntoConstraints="NO" id="splash-image"><rect key="frame" x="116" y="338" width="160" height="160"/></imageView></subviews>''' if image else ""
         constraints='''<constraints><constraint firstItem="splash-image" firstAttribute="centerX" secondItem="launch-view" secondAttribute="centerX" id="center-x"/><constraint firstItem="splash-image" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" id="center-y"/><constraint firstItem="splash-image" firstAttribute="width" constant="160" id="image-width"/><constraint firstItem="splash-image" firstAttribute="height" constant="160" id="image-height"/></constraints>''' if image else ""
         resources='<resources><image name="LadybyteSplash" width="160" height="160"/></resources>' if image else ""
@@ -179,6 +184,19 @@ def ios_launch(bundle, options, run, sdk, build):
             "--minimum-deployment-target","15.0","--target-device","iphone","--target-device","ipad")
         data.pop("UILaunchScreen",None)
         data["UILaunchStoryboardName"]="LadybyteLaunch"
+    catalog=build/"LadybyteLaunch.xcassets"
+    if catalog.is_dir():
+        command=["xcrun","--sdk",sdk,"actool","--compile",bundle,"--platform",sdk,
+                 "--minimum-deployment-target","15.0","--target-device","iphone","--target-device","ipad",
+                 "--output-partial-info-plist",build/"LadybyteLaunchAssetInfo.plist"]
+        if (catalog/"AppIcon.appiconset").is_dir():
+            command.extend(("--app-icon","AppIcon"))
+            data["CFBundleIconName"]="AppIcon"
+        else:
+            data.pop("CFBundleIconName",None)
+        command.append(catalog)
+        run(*command)
+        write_if_changed(marker,b"Ladybyte launch and application icon catalog")
     write_if_changed(info,plistlib.dumps(data))
 
 

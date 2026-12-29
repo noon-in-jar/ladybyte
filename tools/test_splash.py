@@ -49,7 +49,7 @@ class Splash(unittest.TestCase):
     def test_android_launch_theme(self):
         stage=self.root/"stage"
         android.stage_android_project(TOOLS/"platforms/android",stage,"org.example.splash","Splash","1.0.0",
-                                      (37,0),"9.1.1","37.0.0","9.3.1",self.options)
+                                      (37,0),"9.1.1","37.0.0","9.3.1",self.options,{"image":str(self.logo)})
         src=stage/"src/main"
         ns="{http://schemas.android.com/apk/res/android}"
         activity=ET.parse(src/"AndroidManifest.xml").find("./application/activity")
@@ -66,6 +66,8 @@ class Splash(unittest.TestCase):
         self.assertEqual(values.find("./color[@name='ladybyte_splash_background']").text,"#102030")
         self.assertEqual(values.find("./color[@name='ladybyte_splash_foreground']").text,"#FFFFFF")
         self.assertEqual(values.find("./bool[@name='ladybyte_splash_progress']").text,"true")
+        self.assertIn('android:icon="@mipmap/ic_launcher"',(src/"AndroidManifest.xml").read_text())
+        self.assertTrue((src/"res/mipmap-xxxhdpi/ic_launcher.png").is_file())
 
 
     def test_apple_runtime_and_launch_storyboard(self):
@@ -83,7 +85,7 @@ class Splash(unittest.TestCase):
         info=plistlib.loads((bundle/"Info.plist").read_bytes())
         self.assertEqual(info["UILaunchStoryboardName"],"LadybyteLaunch")
         self.assertNotIn("UILaunchScreen",info)
-        self.assertIn("actool",calls[0]);self.assertIn("ibtool",calls[1])
+        self.assertIn("ibtool",calls[0]);self.assertIn("actool",calls[1])
         storyboard=ET.parse(self.root/"build/LadybyteLaunch.storyboard")
         self.assertEqual(storyboard.getroot().attrib["launchScreen"],"YES")
         self.assertIn("toolsVersion",storyboard.getroot().attrib)

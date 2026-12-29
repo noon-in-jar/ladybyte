@@ -812,6 +812,14 @@ The source and UI directories hold editable files. Keep packages and
 translated files in the build tree. Empty categories and the suggested
 `tests`, `ui/views`, and `resources/styles/views` directories are optional.
 
+An optional `[icons] image` setting accepts one square, non-interlaced,
+8-bit RGB or RGBA PNG up to 4096 pixels per side. Ladybyte generates the
+platform containers and common sizes without third-party image tools. Android
+gets density-specific launcher PNGs, iOS gets an app icon asset catalog,
+macOS AppKit gets an `.icns`, Windows gets an executable `.ico`, Linux installs
+a desktop entry and hicolor PNG, and Web gets favicon, touch icon, and PWA
+manifest files. Transparent pixels are preserved.
+
 ```toml
 [project]
 name = "Studio"
@@ -836,6 +844,9 @@ generated = "generated"
 [application]
 target = "Studio"
 entry = "src/main.cpp"
+
+[icons]
+image = "resources/icons/app.png"
 
 [lbx]
 entry = "ui/App.lbx"

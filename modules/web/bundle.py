@@ -903,7 +903,32 @@ def splash_markup(site, options):
             '<p id="lb-startup-message" aria-live="polite">Loading…</p></section>')
 
 
-def package(config, root, site, *styles, splash=None):
+def icon_markup(site, options):
+    site = Path(site)
+    output = site / ".ladybyte-icons"
+    if not options or not options.get("image"):
+        shutil.rmtree(output, ignore_errors=True)
+        for name in ("favicon.ico", "site.webmanifest", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
+            (site / name).unlink(missing_ok=True)
+        return ""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+    from icons import generate
+    generate(options["image"], output)
+    web = output / "web"
+    for name in ("favicon.ico", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
+        shutil.copyfile(web / name, site / name)
+    (site / "site.webmanifest").write_text(json.dumps({
+        "name": "Ladybyte application", "short_name": "Ladybyte", "display": "standalone",
+        "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}, separators=(",", ":")))
+    return ('<link rel="icon" href="favicon.ico" sizes="any">'
+            '<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">'
+            '<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">'
+            '<link rel="manifest" href="site.webmanifest">')
+
+
+def package(config, root, site, *styles, splash=None, icons=None):
     site = Path(site)
     sheets, assets, images, files = public_assets(config, root)
     css, local, active = {}, {}, set()
@@ -936,7 +961,9 @@ def package(config, root, site, *styles, splash=None):
             old.unlink()
     markup=splash_markup(site,splash)
     index=Path(__file__).with_name("index.html").read_text(encoding="utf-8")
-    (site/"index.html").write_text(index.replace("<!-- LADYBYTE_SPLASH -->",markup),encoding="utf-8")
+    index = index.replace("<!-- LADYBYTE_SPLASH -->",markup)
+    index = index.replace("<!-- LADYBYTE_ICON -->", icon_markup(site, icons))
+    (site/"index.html").write_text(index,encoding="utf-8")
     shutil.copyfile(Path(__file__).with_name("dom.js"),site/"dom.js")
     shutil.copyfile(Path(__file__).with_name("storage.js"),site/"storage.js")
     manifest = {"css": css, "scoped": local, "images": images, "assets": assets, "global": styles}
@@ -948,11 +975,12 @@ if __name__ == "__main__":
         import argparse
         parser=argparse.ArgumentParser()
         parser.add_argument("--splash-json",default="{}")
+        parser.add_argument("--icons-json",default="{}")
         parser.add_argument("config")
         parser.add_argument("root")
         parser.add_argument("site")
         parser.add_argument("styles",nargs="*")
         args=parser.parse_args()
-        package(args.config,args.root,args.site,*args.styles,splash=json.loads(args.splash_json))
+        package(args.config,args.root,args.site,*args.styles,splash=json.loads(args.splash_json),icons=json.loads(args.icons_json))
     except (ValueError, OSError, KeyError) as error:
         sys.exit(f"Ladybyte web resources: {error}")

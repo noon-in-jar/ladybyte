@@ -401,7 +401,7 @@ def lbx_functions(compiler):
     return helper.resolve()
 
 
-def stage_android_project(template, stage, identifier, target, version, compile_sdk, agp, build_tools, gradle, splash=None):
+def stage_android_project(template, stage, identifier, target, version, compile_sdk, agp, build_tools, gradle, splash=None, icons=None):
     for name in ("settings.gradle.kts", "build.gradle.kts", "src/main/AndroidManifest.xml"):
         path = stage / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -420,6 +420,17 @@ def stage_android_project(template, stage, identifier, target, version, compile_
     if splash:
         from splash import android_resources
         android_resources(stage, splash)
+    if icons:
+        from icons import generate
+        generated = stage / "ladybyte-generated-icons"
+        generate(icons["image"], generated)
+        for folder in (generated / "android").iterdir():
+            shutil.copytree(folder, stage / "src/main/res" / folder.name, dirs_exist_ok=True)
+        shutil.rmtree(generated)
+        manifest = stage / "src/main/AndroidManifest.xml"
+        text = manifest.read_text(encoding="utf-8").replace(
+            'android:allowBackup="false"', 'android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"')
+        manifest.write_text(text, encoding="utf-8")
 
 
 def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
@@ -557,7 +568,7 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         if external_notices.is_dir():
             shutil.copytree(external_notices, notices / "external")
         stage_android_project(template, stage, identifier, project.target, version,
-                              compile_sdk, agp, build_tools.name, gradle, project.splash)
+                              compile_sdk, agp, build_tools.name, gradle, project.splash, project.icons)
         env = dict(host_env, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
         subprocess.run(wrapper_command(java, stage, "--project-dir", stage, f"-PsdlSource={sdl}",
                         f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config),

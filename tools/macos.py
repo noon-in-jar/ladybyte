@@ -1,5 +1,6 @@
 """Opt-in native AppKit application builder. SDL remains the existing Mac backend."""
 import os
+import plistlib
 from pathlib import Path
 import re
 import shutil
@@ -68,6 +69,17 @@ def build_app(project, command, config, build, sdk):
     resources = bundle / "Contents/Resources"
     resources.mkdir(parents=True, exist_ok=True)
     package_resources(project, modules, resources)
+    if project.icons:
+        from icons import generate
+        generated = build / "ladybyte-generated-icons"
+        generate(project.icons["image"], generated)
+        shutil.copyfile(generated / "macos.icns", resources / "AppIcon.icns")
+        info = bundle / "Contents/Info.plist"
+        data = plistlib.loads(info.read_bytes())
+        data["CFBundleIconFile"] = "AppIcon"
+        info.write_bytes(plistlib.dumps(data))
+    else:
+        (resources / "AppIcon.icns").unlink(missing_ok=True)
     from splash import apple_resources
     apple_resources(resources, project.splash)
     run("codesign", "--force", "--sign", "-", bundle)

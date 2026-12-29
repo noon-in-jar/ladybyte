@@ -143,7 +143,7 @@ class ProjectManifest:
         schema = {"project": "name id version type description", "paths": "source ui resources build generated",
                   "application": "target entry", "lbx": "entry include_paths", "resources": "config",
                   "styles": "global", "development": "loose_resources hot_reload",
-                  "splash": "enabled background foreground progress image web_video"}
+                  "splash": "enabled background foreground progress image web_video", "icons": "image"}
         schema["platforms"] = schema["features"] = "enabled"
         schema["localization"] = "enabled source default-domain default-locale"
         schema["localization.extraction"] = "sources lbx"
@@ -168,6 +168,8 @@ class ProjectManifest:
                         raise ValueError(f"Invalid value for {section}.{key}")
         from splash import settings as splash_settings
         self.splash = splash_settings(data.get("splash", {}), self.root)
+        from icons import settings as icon_settings
+        self.icons = icon_settings(data.get("icons", {}), self.root)
         self.project = data["project"]
         self.name = self.project["name"]
         if "id" in self.project and not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*(?:[.][a-zA-Z][a-zA-Z0-9_-]*)+", self.project["id"]):
@@ -398,7 +400,9 @@ def package(project, platform, config, build, binary):
         if platform == "web":
             site = build / "site"
             assets = json.loads((site / "resources.json").read_text())["assets"]
-            for name in ["index.html", "dom.js", "resources.json", "app.js", "app.wasm", *set(assets.values())]:
+            names = ["index.html", "dom.js", "resources.json", "app.js", "app.wasm", *set(assets.values())]
+            names.extend(name for name in ("favicon.ico", "site.webmanifest", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png") if (site / name).is_file())
+            for name in names:
                 source = safe_path(site, site / name)
                 output = stage / name
                 output.parent.mkdir(exist_ok=True, parents=True)
@@ -610,6 +614,7 @@ def main():
             from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
             from functools import partial
             SimpleHTTPRequestHandler.extensions_map[".wasm"] = "application/wasm"
+            SimpleHTTPRequestHandler.extensions_map[".webmanifest"] = "application/manifest+json"
             handler = partial(SimpleHTTPRequestHandler, directory=build / "site")
             with ThreadingHTTPServer(("127.0.0.1", args.port), handler) as server:
                 print(f"http://127.0.0.1:{server.server_port}/", flush=True)
