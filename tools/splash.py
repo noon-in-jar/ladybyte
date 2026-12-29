@@ -169,8 +169,8 @@ def ios_launch(bundle, options, run, sdk, build):
         constraints='''<constraints><constraint firstItem="splash-image" firstAttribute="centerX" secondItem="launch-view" secondAttribute="centerX" id="center-x"/><constraint firstItem="splash-image" firstAttribute="centerY" secondItem="launch-view" secondAttribute="centerY" id="center-y"/><constraint firstItem="splash-image" firstAttribute="width" constant="160" id="image-width"/><constraint firstItem="splash-image" firstAttribute="height" constant="160" id="image-height"/></constraints>''' if image else ""
         resources='<resources><image name="LadybyteSplash" width="160" height="160"/></resources>' if image else ""
         storyboard=f'''<?xml version="1.0" encoding="UTF-8"?>
-<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" targetRuntime="iOS.CocoaTouch" useAutolayout="YES" launchScreen="YES" initialViewController="launch-controller">
-    <dependencies><plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin"/></dependencies>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23700" targetRuntime="iOS.CocoaTouch" useAutolayout="YES" launchScreen="YES" initialViewController="launch-controller">
+    <dependencies><deployment identifier="iOS"/><plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23700"/></dependencies>
     <scenes><scene sceneID="launch-scene"><objects><viewController id="launch-controller" sceneMemberID="viewController"><view key="view" contentMode="scaleToFill" id="launch-view"><rect key="frame" x="0" y="0" width="393" height="852"/>
     {image_markup}<color key="backgroundColor" red="{rgb[0]}" green="{rgb[1]}" blue="{rgb[2]}" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>{constraints}</view></viewController><placeholder placeholderIdentifier="IBFirstResponder" id="first-responder" sceneMemberID="firstResponder"/></objects></scene></scenes>{resources}</document>'''
         source=build/"LadybyteLaunch.storyboard"
