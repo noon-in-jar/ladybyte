@@ -1007,7 +1007,17 @@ earlier author declarations. Native reset coverage is limited to the
 supported ordinary properties and their documented native defaults.
 Browser CSS uses its full standard shorthand. Native rich/pseudo
 expansion and layer-specific `revert-layer` remain separate work.
-See [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/#all-shorthand). See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
+See [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/#all-shorthand).
+
+The shared CSS module now provides a tested layer-order registry: named
+layers reopen across stylesheets, dot-separated names identify nested
+layers, anonymous blocks are independent, and direct rules use an
+implicit final sublayer. The comparator orders importance, inline
+declarations, normal/reversed layer order, exact specificity, then source
+order. This is the foundation for native `@layer`; native widget
+cascades do not consume it yet. Layered imports, conditional registration
+and `revert-layer` remain staged. See the [cascade layer specification](https://www.w3.org/TR/css-cascade-5/#layer-order).
+ See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
 
 ## Custom properties and variables
 

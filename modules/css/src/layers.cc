@@ -1,0 +1,120 @@
+#include <ladybyte/css/layers.h>
+#include <ladybyte/css/lexer.h>
+#include <ladybyte/css/variables.h>
+
+#include <algorithm>
+#include <limits>
+#include <stdexcept>
+
+namespace ladybyte::css {
+  namespace {
+    constexpr auto implicit=std::numeric_limits<std::uint32_t>::max();
+    using Name=std::vector<std::string>;
+    std::string lower(std::string word) {
+      for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+      return word;
+    }
+    bool reserved(const std::string& name) {
+      const auto word=lower(name);
+      return word=="initial"||word=="inherit"||word=="unset"||word=="revert"||word=="revert-layer";
+    }
+    // Dots cannot be separated from their names by whitespace. Comments
+    // are not whitespace tokens; an escape's optional terminator belongs
+    // to the identifier token, not to the inter-token grammar.
+    std::vector<Name> names(std::string_view prelude) {
+      auto parsed=lex(prelude);
+      if(!parsed)throw std::invalid_argument("Invalid @layer name");
+      const auto& tokens=*parsed;
+      std::size_t i=0;
+      auto skipComments=[&]{while(tokens[i].kind==TokenKind::Comment)++i;};
+      auto skipTrivia=[&]{while(tokens[i].kind==TokenKind::Whitespace||tokens[i].kind==TokenKind::Comment)++i;};
+      std::vector<Name> out;
+      skipTrivia();
+      if(tokens[i].kind==TokenKind::End)return out;
+      while(true) {
+        Name name;
+        for(;;) {
+          if(tokens[i].kind!=TokenKind::Identifier)throw std::invalid_argument("Expected @layer identifier");
+          auto decoded=identifierName(tokens[i++].text);
+          if(!decoded||reserved(*decoded))throw std::invalid_argument("Reserved or invalid @layer identifier");
+          name.push_back(std::move(*decoded));
+          if(name.size()>128)throw std::invalid_argument("Layer nesting limit");
+          skipComments();
+          if(tokens[i].kind!=TokenKind::Delimiter||tokens[i].text!=".")break;
+          ++i;skipComments(); // whitespace here is invalid
+        }
+        out.push_back(std::move(name));
+        skipTrivia();
+        if(tokens[i].kind==TokenKind::End)break;
+        if(tokens[i].kind!=TokenKind::Comma)throw std::invalid_argument("Expected comma between @layer names");
+        ++i;skipTrivia();
+      }
+      return out;
+    }
+    bool layerRule(const Node& node) {
+      if(node.kind!=NodeKind::AtRule)return false;
+      auto name=identifierName(node.name);
+      return name&&lower(*name)=="layer";
+    }
+  }
+
+  LayerRank LayerRegistry::unlayered(){return {implicit};}
+
+  std::vector<LayeredRule> LayerRegistry::append(const Stylesheet& sheet) {
+    // Invalid layer grammar must not partially establish ordering.
+    auto next=roots_;
+    std::vector<LayeredRule> out;
+    auto visit=[&](auto&& self,const std::vector<Node>& rules,
+        std::vector<Layer>& siblings,const LayerRank& prefix)->void {
+      auto enter=[&](const Name& name) {
+        auto* children=&siblings;auto path=prefix;
+        auto add=[&](std::optional<std::string> segment) {
+          auto found=children->end();
+          if(segment)found=std::ranges::find_if(*children,[&](const Layer& child){return child.name==segment;});
+          std::size_t index=static_cast<std::size_t>(found-children->begin());
+          if(found==children->end()) {
+            if(children->size()>=implicit)throw std::invalid_argument("Layer count exceeds limit");
+            children->push_back({std::move(segment),{}});
+          }
+          path.push_back(static_cast<std::uint32_t>(index));
+          if(path.size()>128)throw std::invalid_argument("Layer nesting limit");
+          children=&(*children)[index].children;
+        };
+        if(name.empty())add(std::nullopt);
+        else for(const auto& part:name)add(part);
+        return std::pair{children,std::move(path)};
+      };
+      for(const auto& rule:rules) {
+        if(rule.kind==NodeKind::Declaration)throw std::invalid_argument("Layer block requires style or at-rules");
+        if(!layerRule(rule)) {
+          auto rank=prefix;rank.push_back(implicit);
+          out.push_back({&rule,std::move(rank)});
+          continue;
+        }
+        auto declared=names(rule.value);
+        if(rule.hasBlock) {
+          if(declared.size()>1)throw std::invalid_argument("@layer block requires one name or no name");
+          auto [children,path]=enter(declared.empty()?Name{}:declared.front());
+          self(self,rule.children,*children,path);
+        } else {
+          if(declared.empty())throw std::invalid_argument("@layer statement requires names");
+          for(const auto& name:declared)(void)enter(name);
+        }
+      }
+    };
+    visit(visit,sheet.rules,next,{});
+    roots_=std::move(next);
+    return out;
+  }
+
+  std::strong_ordering compareAuthorPriority(const AuthorPriority& a,const AuthorPriority& b) {
+    if(auto order=a.important<=>b.important;order!=0)return order;
+    if(auto order=a.inlineStyle<=>b.inlineStyle;order!=0)return order;
+    if(!a.inlineStyle) {
+      const auto order=a.important?b.layer<=>a.layer:a.layer<=>b.layer;
+      if(order!=0)return order;
+    }
+    if(auto order=a.specificity<=>b.specificity;order!=0)return order;
+    return a.sourceOrder<=>b.sourceOrder;
+  }
+}

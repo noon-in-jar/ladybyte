@@ -219,3 +219,80 @@ TEST_CASE("Custom property dependency cycles include unused fallback references"
   CHECK_FALSE(validVarSyntax("var(--valid,var(not-custom))"));
   CHECK_FALSE(substituteVars("var(--valid,var(not-custom))",values));
 }
+
+TEST_CASE("Cascade layer registry orders reopened nested named and anonymous layers across sheets") {
+  LayerRegistry registry;
+  auto first=parse(R"css(
+    @layer reset, theme;
+    @layer theme { .theme { color: red } @layer nested { .nested { color: blue } } }
+    @layer reset.base { .base { color: green } }
+    @layer reset { .reset { color: black } }
+    @layer { .anonymous-one { color: red } @layer shared { .one-child { color: red } } }
+    @layer { .anonymous-two { color: blue } @layer shared { .two-child { color: blue } } }
+    .plain { color: white }
+  )css");
+  REQUIRE(first);
+  auto rows=registry.append(*first);
+  REQUIRE(rows.size()==9);
+  CHECK(rows[2].layer < rows[3].layer); // nested reset.base before reset's own rules
+  CHECK(rows[3].layer < rows[1].layer); // reset before theme even when declared later
+  CHECK(rows[1].layer < rows[0].layer); // nested before implicit direct layer
+  CHECK(rows[5].layer < rows[4].layer);
+  CHECK(rows[4].layer < rows[7].layer);
+  CHECK(rows[7].layer < rows[6].layer);
+  CHECK(rows[6].layer < rows[8].layer);
+  CHECK(rows[8].layer==LayerRegistry::unlayered());
+  auto second=parse("@layer theme.nested {.later {color:red}} @layer { .extra {color:blue} } @layer Theme {.different {color:red}}");
+  REQUIRE(second);
+  auto later=registry.append(*second);
+  REQUIRE(later.size()==3);
+  CHECK(later[0].layer==rows[1].layer);
+  CHECK(rows[6].layer < later[1].layer);
+  CHECK(later[1].layer < later[2].layer);
+  CHECK(later[2].layer!=rows[0].layer); // names are case-sensitive
+
+  AuthorPriority reset{.layer=rows[3].layer,.specificity={1,0,0},.sourceOrder=99};
+  AuthorPriority theme{.layer=rows[0].layer,.specificity={0,0,1}};
+  CHECK(compareAuthorPriority(reset,theme)<0);
+  reset.important=theme.important=true;
+  CHECK(compareAuthorPriority(reset,theme)>0);
+  AuthorPriority plain{.important=true,.layer=rows[8].layer,.specificity={10,0,0}};
+  CHECK(compareAuthorPriority(plain,theme)<0);
+  AuthorPriority inlined{.important=true,.inlineStyle=true};
+  CHECK(compareAuthorPriority(theme,inlined)<0);
+  inlined.important=false;
+  CHECK(compareAuthorPriority(inlined,theme)<0);
+}
+
+TEST_CASE("Layer grammar validation is transactional and preserves unsupported rule context") {
+  LayerRegistry registry;
+  auto initial=parse("@layer stable {.a{color:red}}");REQUIRE(initial);
+  auto before=registry.append(*initial);
+  for(auto source:{"@layer new; @layer inherit {.a{color:red}}","@layer a,b {.a{color:red}}",
+      "@layer ;","@layer invalid .name {.a{color:red}}","@layer a,;","@layer a..b {.a{color:red}}",
+      "@layer a {color:red}"}) {
+    auto invalid=parse(source);REQUIRE(invalid);
+    CHECK_THROWS(registry.append(*invalid));
+  }
+  auto valid=parse("@layer next {.n{color:red}} @layer new {.m{color:red}} @layer stable {@media (width > 20px) {.x{color:blue}}}");
+  REQUIRE(valid);
+  auto after=registry.append(*valid);REQUIRE(after.size()==3);
+  CHECK(before[0].layer < after[0].layer);
+  CHECK(after[0].layer < after[1].layer); // failed statement did not register new
+  CHECK(after[2].layer==before[0].layer);
+  CHECK(after[2].rule->kind==NodeKind::AtRule);
+  CHECK(after[2].rule->name=="media");
+}
+
+TEST_CASE("Layer names decode escapes and anonymous children reopen only inside their own block") {
+  LayerRegistry registry;
+  auto source=parse(R"css(@layer theme {.a{color:red}} @layer th\65 me {.b{color:blue}}
+    @layer { @layer shared {.c{color:red}} @layer shared {.d{color:blue}} }
+    @layer { @layer shared {.e{color:red}} })css");
+  REQUIRE(source);
+  auto rows=registry.append(*source);
+  REQUIRE(rows.size()==5);
+  CHECK(rows[0].layer==rows[1].layer);
+  CHECK(rows[2].layer==rows[3].layer);
+  CHECK(rows[3].layer<rows[4].layer);
+}
