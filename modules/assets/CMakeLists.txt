@@ -12,7 +12,7 @@ target_link_libraries(ladybyte-assets PUBLIC ladybyte::resources ladybyte::graph
     $<BUILD_INTERFACE:ladybyte-pangocairo> $<INSTALL_INTERFACE:LadybyteDeps::pango>)
 if(BUILD_TESTING)
     add_executable(ladybyte-assets-tests tests/assets.cc)
-    target_link_libraries(ladybyte-assets-tests PRIVATE ladybyte::assets Catch2::Catch2WithMain)
+    target_link_libraries(ladybyte-assets-tests PRIVATE ladybyte::assets Catch2::Catch2WithMain ladybyte-pangocairo)
     find_file(LADYBYTE_TEST_FONT NAMES DejaVuSans.ttf AdwaitaSans-Regular.ttf
         PATHS /usr/share/fonts PATH_SUFFIXES truetype/dejavu TTF Adwaita)
     if(LADYBYTE_TEST_FONT)

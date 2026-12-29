@@ -92,8 +92,7 @@ establish order before the import list. Nested and repeated imports
 contribute at each occurrence. `@import "palette.css" layer(theme);`
 assigns the imported rules to a named layer, while `layer` without a name
 creates a fresh anonymous layer. An imported file may establish nested
-layers. Conditional imports are rejected; native layered font registration
-remains staged. The loader rejects imports that expand nested syntax,
+layers. Conditional imports are rejected. The loader rejects imports that expand nested syntax,
 face or image lists beyond 100,000 entries. Inspect `Stylesheet::imports`
 for direct dependencies and `fonts` and `images` for static references.
 A URL stored in a variable resolves from the consuming declaration after
@@ -112,14 +111,25 @@ schemes including app, builtin, user, cache and application-defined mounts.
 Only registered, accessible resources work. There is no native file or
 network fallback. [Resource path rules](../resources/Resources.md) apply.
 Use PNG backgrounds and a single OpenType or TrueType source per face.
-Weight 400 or 700 and normal or italic select faces. The adapter uses the
-first declared family, with native fallback. Pango registration requires
+Weight 400 or 700 and normal or italic select faces. Each matching
+family alias (ASCII case-insensitive), weight and style is resolved
+across the active global, document and nearest component sheets in
+normal layer order; within the same layer, the later rule wins.
+Unlayered faces outrank layered faces (see [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/#layer-order)). Higher-priority usable faces are
+loaded first; failed or manual-only resources do not block fallback to
+a lower-priority matching face or the native family. Rich inline text
+retains the authored family alias through weight/style resolution.
+The SDL adapter maps the winning resource to its Pango family name.
+Different font files sharing an identical internal family name may still
+collide in the native font map; exact physical face isolation, font
+family lists, Unicode ranges and advanced descriptors remain typography
+work. UIKit and AppKit bundled font-face registration is not implemented.
+Pango registration requires
 1.56 or newer, an extraction root and an extract_on_* policy. On macOS, the
 text engine selects Pango's Fontconfig backend by default so registered files
 are available; set `PANGOCAIRO_BACKEND` before constructing a UI context to
 choose another backend. Fontconfig must be included in the Pango build.
-Font decoding uses retained memory. Other URL-valued properties, SVG and
-generated content are unsupported. The parser performs no resource I/O.
+Font decoding uses retained memory. Other URL-valued properties and SVG remain limited. The parser performs no resource I/O.
 
 When a matching style is requested, the manager activates eligible packages
 and shares decoded resources. Failures report diagnostics and leave an

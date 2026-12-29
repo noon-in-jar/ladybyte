@@ -102,14 +102,14 @@ when tests establish its actual grammar and projection.
 | 02C | Author layers, nesting, standard scope/import and registered custom property rules; remaining origin/layer precedence | In progress |
 | 02C1A | Shared named/nested/anonymous layer registry with statement order, cross-sheet reopening, transactional grammar and exact author-priority comparator | Implemented and tested |
 | 02C1B | Integrate shared registry into SDL/Apple ordinary, custom property, rich and pseudo cascades; preserve active stylesheet order and packaged scoped resources | Implemented and tested; Apple device runtime pending |
-| 02C2 | Layer-local revert-layer rollback, layered imports and name-defining at-rules | In progress |
+| 02C2 | Layer-local revert-layer rollback, layered imports and name-defining priority foundation | Implemented and audited; host dependencies below |
 | 02C2A | Actual layer-local rollback for supported ordinary/custom/rich/pseudo values, shorthand and all competition, important interval and special inline fallback | Implemented; see native tests |
-| 02C2B | Layered imports and name-defining at-rule ordering, including resource provenance | In progress |
+| 02C2B | Layered imports and supported name-defining at-rule ordering | Implemented and audited |
 | 02C2B1 | Unconditional named/nested/anonymous package imports; ordering before rules, repeat/reopen identity, resource origins, bounded expansion and Web projection | Implemented; see parser, resource, portable UI and Web tests |
-| 02C2B2 | Name-defining at-rule ordering; native font-face layer precedence and future keyframe/property registration contracts | Next |
+| 02C2B2 | Native packaged font-face alias selection by normal layer and source order, resource provenance, rich weight/style and fallback; Apple physical registration and exact font-file identity tracked in 04, keyframes in 07 and registered properties in 02C3 | Implemented; see UI/resource and Web packaging tests |
 | 02C3 | CSS nesting, scope proximity, standard imports, safe inline runtime layer groups and registered custom properties | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
-| 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
+| 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |
 | 04-Ruby | Independent UIKit/AppKit attributed annotation rows and hit geometry; preserve native typography, wrapping, bidi and atomic logical selection; verify real Xcode/device rendering | Backlog / Apple renderer dependency |
 | 05 | Paint and surfaces: all border/outline styles, radii, images, background shorthand/layers/position/size/repeat, gradients, shadows, opacity, object fit, filters, masks and blend modes; use shared graphics, native fallbacks and theme overrides | Backlog |

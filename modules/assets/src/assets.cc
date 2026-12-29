@@ -125,21 +125,62 @@ namespace ladybyte::assets {
             automatic(ctx.manager, path);
             auto child = ctx.load<Stylesheet>(path);
             // Bound expansion even for acyclic, repeatedly imported graphs.
-            if (sheet->fonts.size() + child->fonts.size() > 100000
-              || sheet->images.size() + child->images.size() > 100000) {
+            if (sheet->images.size() + child->images.size() > 100000) {
               throw ResourceError("Stylesheet import expansion limit exceeded");
             }
             sheet->imports.push_back(child);
-            if(spec->layer&&!child->fonts.empty())
-              throw ResourceError("Layered @font-face registration is not supported yet");
             css::appendImportedRules(sheet->styles,node,*spec,child->styles);
-            sheet->fonts.insert(sheet->fonts.end(),child->fonts.begin(),child->fonts.end());
             sheet->images.insert(sheet->images.end(),child->images.begin(),child->images.end());
-          } else if (node.kind == css::NodeKind::AtRule && node.name == "font-face") {
+          } else {
+            // Preserve declaration provenance through nested layer blocks.
+            // Unknown group/name-defining rules remain for the renderer to
+            // accept or reject; no layer is flattened into unlayered CSS.
+            auto prepare=[&](auto&& self,css::Node& d)->void {
+              at=&d;d.sourceUri=ctx.uri;
+              if(d.kind==css::NodeKind::AtRule && d.name=="font-face") {
+                // Descriptors are not ordinary style declarations. Preserve
+                // their exact values and origins for face collection below.
+                for(auto& child:d.children)child.sourceUri=ctx.uri;
+                return;
+              }
+              if(d.kind!=css::NodeKind::Declaration) {
+                for(auto& child:d.children)self(self,child);
+                return;
+              }
+              if (d.name == "background-image" && !css::hasVar(d.value)) {
+                auto word=d.value;
+                for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+                if (word!="none" && word!="inherit" && word!="initial" &&
+                    word!="unset" && word!="revert" && !css::layerRollbackKeyword(d.value))
+                  sheet->images.push_back(reference(d, d.value));
+              } else if (d.name == "font-family" && !css::hasVar(d.value)) {
+                d.value = unquote(d.value.substr(0, d.value.find(',')));
+              }
+            };
+            prepare(prepare,node);
+            sheet->styles.rules.push_back(std::move(node));
+          }
+        } catch (const std::exception& e) {
+          throw ResourceError(location(ctx.uri, at->range.begin) + " " + at->name + " " + at->value
+            + " " + path + " -> " + e.what());
+        }
+      }
+      // Collect faces only after imports have been expanded. The flattened
+      // ordinal lets the UI resolve the same rule in each active registry,
+      // including reopened names and repeated anonymous imports.
+      try {
+        css::LayerRegistry registry;
+        auto flattened=registry.append(sheet->styles);
+        for(std::size_t i=0;i<flattened.size();++i) {
+          const auto& node=*flattened[i].rule;
+          if(node.kind!=css::NodeKind::AtRule||node.name!="font-face")continue;
+          try {
             Stylesheet::Face face;
-            for (auto& d : node.children) {
-              at = &d;
-              d.sourceUri = ctx.uri;
+            face.layerOrdinal=i;
+            if(!node.hasBlock)throw ResourceError("Expected @font-face block");
+            for (const auto& d : node.children) {
+              if(d.kind!=css::NodeKind::Declaration||d.important)
+                throw ResourceError("Expected ordinary @font-face descriptor");
               if (d.name == "font-family") {
                 face.family = unquote(d.value);
               } else if (d.name == "src") {
@@ -168,33 +209,12 @@ namespace ladybyte::assets {
               throw ResourceError("Expected font family and src");
             }
             sheet->fonts.push_back(std::move(face));
-          } else {
-            // Preserve declaration provenance through nested layer blocks.
-            // Unknown group/name-defining rules remain for the renderer to
-            // accept or reject; no layer is flattened into unlayered CSS.
-            auto prepare=[&](auto&& self,css::Node& d)->void {
-              at=&d;d.sourceUri=ctx.uri;
-              if(d.kind!=css::NodeKind::Declaration) {
-                for(auto& child:d.children)self(self,child);
-                return;
-              }
-              if (d.name == "background-image" && !css::hasVar(d.value)) {
-                auto word=d.value;
-                for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
-                if (word!="none" && word!="inherit" && word!="initial" &&
-                    word!="unset" && word!="revert" && !css::layerRollbackKeyword(d.value))
-                  sheet->images.push_back(reference(d, d.value));
-              } else if (d.name == "font-family" && !css::hasVar(d.value)) {
-                d.value = unquote(d.value.substr(0, d.value.find(',')));
-              }
-            };
-            prepare(prepare,node);
-            sheet->styles.rules.push_back(std::move(node));
+          } catch(const std::exception& e) {
+            throw ResourceError(location(node.sourceUri,node.range.begin)+" @font-face: "+e.what());
           }
-        } catch (const std::exception& e) {
-          throw ResourceError(location(ctx.uri, at->range.begin) + " " + at->name + " " + at->value
-            + " " + path + " -> " + e.what());
         }
+      } catch(const std::exception& e) {
+        throw ResourceError(ctx.uri+": "+e.what());
       }
       return sheet;
     }
@@ -235,39 +255,31 @@ namespace ladybyte::assets {
         auto sheet = manager.load<Stylesheet>(uri);
         ui::Context::StyleSource source;
         source.sheet = {sheet, &sheet->styles};
-        source.font =
+        for(const auto& face:sheet->fonts)
+          source.fontFaces.push_back({face.layerOrdinal,face.family,face.bold,face.italic});
+        source.loadFontFace =
           [&manager, &context, sheet, fonts = std::map<std::string, ResourceHandle<Font>>{}](
-            const std::string& family,
-            bool bold,
-            bool italic) mutable {
-            for (auto& face : sheet->fonts | std::views::reverse) {
-              if (face.family != family || face.bold != bold || face.italic != italic) {
-                continue;
+            std::size_t index) mutable -> std::optional<std::string> {
+            const auto& face=sheet->fonts.at(index);
+            const auto& path=face.uri;
+            if (!fonts.contains(path)) {
+              try {
+                automatic(manager,path);
+                auto policy=manager.policy(path);
+                if (!policy.unpack.starts_with("extract_on_"))
+                  throw ResourceError("Pango font files require an extraction policy");
+                auto font=manager.load<Font>(path);
+                context.registerFont(manager.materialize(path));
+                fonts[path]=font;
+              } catch(const std::exception& e) {
+                std::cerr << location(face.source.sourceUri,face.source.range.begin) << " src "
+                          << face.source.value << " font-family " << face.family << " " << path
+                          << ": " << e.what() << '\n';
+                fonts[path]={};
               }
-              auto& path = face.uri;
-              if (!fonts.contains(path)) {
-                try {
-                  automatic(manager, path);
-                  auto policy = manager.policy(path);
-                  if (!policy.unpack.starts_with("extract_on_")) {
-                    throw ResourceError("Pango font files require an extraction policy");
-                  }
-                  auto font = manager.load<Font>(path);
-                  context.registerFont(manager.materialize(path));
-                  fonts[path] = font;
-                } catch (const std::exception& e) {
-                  std::cerr << location(face.source.sourceUri, face.source.range.begin) << " src "
-                            << face.source.value << " font-family " << family << " " << path << ": "
-                            << e.what() << '\n';
-                  fonts[path] = {};
-                }
-              }
-              if (auto font = fonts.at(path)) {
-                return font->family;
-              }
-              break;
             }
-            return family;
+            if(auto font=fonts.at(path))return font->family;
+            return std::nullopt;
           };
         return source;
       },

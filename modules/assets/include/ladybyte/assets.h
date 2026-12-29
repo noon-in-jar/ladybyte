@@ -28,6 +28,7 @@ namespace ladybyte::assets {
           std::string family, uri;
           bool bold{}, italic{};
           css::Node source;
+          std::size_t layerOrdinal{}; // flattened rule occurrence, not a local layer rank
       };
 
       std::string uri;

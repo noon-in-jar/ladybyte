@@ -119,7 +119,7 @@ namespace ladybyte::css {
             node.name = start.text.substr(1);
             // Normalize recognized import/layer keywords, including escapes.
             auto atName=keyword(node.name);
-            if(atName=="import"||atName=="layer")node.name=std::move(atName);
+            if(atName=="import"||atName=="layer"||atName=="font-face")node.name=std::move(atName);
             node.value = text(first + 1, pos);
           } else if (node.hasBlock) {
             if (first == pos) {

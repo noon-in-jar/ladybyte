@@ -459,8 +459,16 @@ namespace ladybyte::ui {
         css::LayerRegistry registry;
         auto flattened=registry.append(*source.sheet);
         hasLayers=registry.hasLayers();
+        std::size_t faceIndex=0;
         for (std::size_t i=0;i<flattened.size();++i) {
           const auto& node=*flattened[i].rule;
+          if(node.kind==css::NodeKind::AtRule&&node.name=="font-face") {
+            if(!source.loadFontFace||faceIndex>=source.fontFaces.size()||
+               source.fontFaces[faceIndex].layerOrdinal!=i)
+              throw std::invalid_argument("Bind a packaged font-face loader");
+            ++faceIndex;
+            continue;
+          }
           if (node.kind != css::NodeKind::StyleRule) {
             throw std::invalid_argument("Expected CSS style rule");
           }
@@ -495,12 +503,58 @@ namespace ladybyte::ui {
             rules.push_back(std::move(rule));
           }
         }
+        if(faceIndex!=source.fontFaces.size())throw std::invalid_argument("Unmatched font-face metadata");
         if (images) lookup = [images,cached](const std::string& value) {
           auto found = cached->find(value);
           return found != cached->end() ? found->second : images(value);
         };
       }
   };
+
+  namespace {
+    // All active sheets establish the same author layer order, even sheets
+    // containing no font faces. Name collisions use normal layer/source
+    // priority, never selector specificity or !important.
+    class FontCascade {
+      struct Candidate {
+        const Context::StyleSource* source{};
+        std::size_t index{};
+        css::LayerRank layer;
+      };
+      std::vector<Candidate> candidates_;
+      std::vector<const Context::StyleSource*> legacy_;
+      static bool sameFamily(std::string_view a,std::string_view b) {
+        auto fold=[](char c){return c>='A'&&c<='Z'?c+'a'-'A':c;};
+        return std::ranges::equal(a,b,[&](char x,char y){return fold(x)==fold(y);});
+      }
+    public:
+      explicit FontCascade(const std::vector<const detail::Sheet*>& sheets) {
+        const bool packaged=std::ranges::any_of(sheets,[](auto sheet){return !sheet->source.fontFaces.empty();});
+        css::LayerRegistry registry;
+        for(auto sheet:sheets) {
+          const auto& source=sheet->source;
+          if(source.font)legacy_.push_back(&source);
+          if(!packaged)continue;
+          auto ranks=sheet->hasLayers?registry.append(*source.sheet):std::vector<css::LayeredRule>{};
+          for(std::size_t i=0;i<source.fontFaces.size();++i) {
+            const auto& face=source.fontFaces[i];
+            candidates_.push_back({&source,i,ranks.empty()?css::LayerRegistry::unlayered():ranks.at(face.layerOrdinal).layer});
+          }
+        }
+        // Stable sort preserves flattened source order inside equal layers.
+        std::ranges::stable_sort(candidates_,{},&Candidate::layer);
+      }
+      std::string resolve(std::string family,bool bold,bool italic) const {
+        for(const auto& candidate:candidates_|std::views::reverse) {
+          const auto& face=candidate.source->fontFaces[candidate.index];
+          if(face.bold!=bold||face.italic!=italic||!sameFamily(face.family,family))continue;
+          if(auto resolved=candidate.source->loadFontFace(candidate.index))return *resolved;
+        }
+        for(const auto* source:legacy_)family=source->font(family,bold,italic);
+        return family;
+      }
+    };
+  }
 
   void Context::applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images) {
     local_ = std::make_shared<detail::Sheet>(StyleSource{std::make_shared<css::Stylesheet>(sheet)},
@@ -594,6 +648,7 @@ namespace ladybyte::ui {
           updates.emplace_back(live, std::move(next));
         } else {
           live->source.font = std::move(next.font);
+          live->source.loadFontFace = std::move(next.loadFontFace);
         }
       }
     }
@@ -840,21 +895,12 @@ namespace ladybyte::ui {
     if (target.font_) {
       return;
     }
-    auto font = [&](const auto& sheet) {
-      if (sheet->source.font) {
-        style.font.family =
-          sheet->source.font(style.font.family, style.font.bold, style.font.italic);
-      }
-    };
-    for (auto& sheet : attached_) {
-      font(sheet);
-    }
-    for (auto& sheet : documentStyles_) font(sheet);
-    if (scope) {
-      for (auto& sheet : scope->scoped_) {
-        font(sheet);
-      }
-    }
+    std::vector<const Sheet*> fontSheets;
+    if(local_)fontSheets.push_back(local_.get());
+    for(const auto& sheet:attached_)fontSheets.push_back(sheet.get());
+    for(const auto& sheet:documentStyles_)fontSheets.push_back(sheet.get());
+    if(scope)for(const auto& sheet:scope->scoped_)fontSheets.push_back(sheet.get());
+    style.font.family=FontCascade(fontSheets).resolve(style.font.family,style.font.bold,style.font.italic);
   }
 
   bool Context::pointerAffectsStyle(const Element* previous,const Element* target) const {
@@ -946,7 +992,11 @@ namespace ladybyte::ui {
       detail::orderAuthorDeclarations(declarations);
       return declarations;
     };
-    detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, style.font.family,
+    // Keep the authored family alias until each run has resolved its own
+    // semantic weight/style; a physical regular face name cannot select
+    // the authored family's separately registered bold or italic face.
+    const auto family=font_?style.font.family:rich.paragraph.family.value_or(style.font.family);
+    detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, family,
       std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false)};
     core::InlineStyle initial;
     initial.underline = base.underline;
@@ -954,10 +1004,12 @@ namespace ladybyte::ui {
     auto runs = richText_->runs(true, detail::richCssResolver(base, std::move(rich.properties), std::move(collect)), initial);
     // Resolve packaged font faces only after author family inheritance and
     // semantic weight/style have been computed for every run.
+    std::vector<const detail::Sheet*> fontSheets;
+    for(const auto& sheet:rich.sheets)fontSheets.push_back(sheet.get());
+    const FontCascade fonts(fontSheets);
     auto applyFonts = [&](auto&& self, std::vector<core::RichText::Run>& row) -> void {
       for (auto& run : row) {
-        if (run.style.family) for (auto& sheet : rich.sheets) if (sheet->source.font)
-          run.style.family = sheet->source.font(*run.style.family,
+        if (run.style.family)run.style.family=fonts.resolve(*run.style.family,
             run.style.boldOverride.value_or(run.style.bold || base.bold),
             run.style.italicOverride.value_or(run.style.italic || base.italic));
         if (run.ruby) {

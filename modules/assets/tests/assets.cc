@@ -5,6 +5,8 @@
 #include <ladybyte/ui/panel.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <pango/pango.h>
+#include <random>
 using namespace ladybyte;
 using namespace ladybyte::resources;
 
@@ -362,3 +364,73 @@ TEST_CASE("Layered resource imports reopen named layers and retain winning impor
   CHECK(panel.style().margin->left==3);
   CHECK(manager.state("app://styles/parts/art.png",typeid(graphics::ImageData))==ResourceState::Failed);
 }
+
+TEST_CASE("Layered fonts preserve import origins and flattened face ordinals") {
+  ResourceManager manager;assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto write=[&](std::string key,std::string_view text){manager.vfs.write(key,std::as_bytes(std::span(text)));};
+  write("app://main.css",R"css(@layer reset,theme;
+    @import "parts/fonts.css" layer(theme);
+    @import "parts/fonts.css" layer;
+    @layer reset {@font-face {font-family:Alias;src:url(reset.ttf)}}
+    @font-face {font-family:Alias;src:url(plain.ttf);font-weight:bold}
+    Label {font-family:Alias})css");
+  write("app://parts/fonts.css","@layer local { @FONT-FACE {font-family:Alias;src:url(font.ttf)} }");
+  auto sheet=manager.load<assets::Stylesheet>("app://main.css");
+  REQUIRE(sheet->fonts.size()==4);
+  css::LayerRegistry registry;auto rules=registry.append(sheet->styles);
+  CHECK(sheet->fonts[0].uri=="app://parts/font.ttf");
+  CHECK(sheet->fonts[1].uri=="app://parts/font.ttf");
+  CHECK(sheet->fonts[0].source.sourceUri=="app://parts/fonts.css");
+  CHECK(rules.at(sheet->fonts[0].layerOrdinal).layer<rules.at(sheet->fonts[1].layerOrdinal).layer);
+  CHECK(rules.at(sheet->fonts[2].layerOrdinal).layer<rules.at(sheet->fonts[0].layerOrdinal).layer);
+  CHECK(rules.at(sheet->fonts[3].layerOrdinal).layer==css::LayerRegistry::unlayered());
+  CHECK(sheet->fonts[3].bold);
+  write("app://bad.css","@layer theme {@font-face {font-family:Alias!important;src:url(font.ttf)}}");
+  CHECK_THROWS(manager.load<assets::Stylesheet>("app://bad.css"));
+}
+
+#if defined(TEST_FONT) && PANGO_VERSION_CHECK(1,56,0)
+TEST_CASE("Only the winning usable layered font is materialized by the resource adapter") {
+  struct Temp {
+    std::filesystem::path path=std::filesystem::temp_directory_path()/("ladybyte-font-"+std::to_string(std::random_device{}()));
+    ~Temp(){std::error_code ec;std::filesystem::remove_all(path,ec);}
+  } temp;
+  std::filesystem::create_directories(temp.path);
+  ResourceManager manager;assets::registerLoaders(manager);
+  auto mount=std::make_shared<MemoryMount>();
+  Package package;package.file="fonts.lbp";package.policy="startup";
+  auto write=[&](std::string key,View bytes,Policy policy={}) {
+    mount->write(key,bytes);package.entries.emplace(key,policy);
+  };
+  auto css=[&](std::string key,std::string_view text){write(key,std::as_bytes(std::span(text)));};
+  css("main.css",R"css(@layer reset,theme;
+    @import "theme/fonts.css" layer(theme);
+    @layer reset { @font-face {font-family:Alias;src:url(fallback.ttf)} }
+    Label {font-family:Alias})css");
+  css("theme/fonts.css","@font-face {font-family:Alias;src:url(winner.ttf)}");
+  css("bad.css","@font-face {font-family:Alias;src:url(bad.ttf)}");
+  css("manual.css","@font-face {font-family:Alias;src:url(manual.ttf)}");
+  const auto file=std::filesystem::path(TEST_FONT);
+  auto bytes=DirectoryMount(file.parent_path()).open(file.filename().string())->read();
+  Policy fontPolicy;fontPolicy.unpack="extract_on_demand";
+  write("theme/winner.ttf",bytes,fontPolicy);
+  write("fallback.ttf",bytes,fontPolicy);
+  write("bad.ttf",std::as_bytes(std::span(std::string_view("not a font"))),fontPolicy);
+  auto manual=fontPolicy;manual.load="manual";write("manual.ttf",bytes,manual);
+  Bundle bundle;bundle.catalog.packages.emplace("fonts",package);bundle.loose.emplace("fonts",mount);
+  manager.extractionRoot("cache://",temp.path,true);manager.initialize(std::move(bundle),temp.path);
+  ui::Context context;assets::bindStyles(context,manager);
+  context.attachStyleSheet("app://main.css");
+  auto& label=context.createElement<ui::Label>();
+  CHECK(label.style().font.family!="Alias");
+  CHECK(manager.state("app://theme/winner.ttf",typeid(assets::Font))==ResourceState::Ready);
+  CHECK(manager.state("app://fallback.ttf",typeid(assets::Font))==ResourceState::Unloaded);
+  context.attachStyleSheet("app://bad.css");
+  context.attachStyleSheet("app://manual.css");
+  CHECK(label.style().font.family!="Alias");
+  CHECK(manager.state("app://bad.ttf",typeid(assets::Font))==ResourceState::Failed);
+  CHECK(manager.state("app://manual.ttf",typeid(assets::Font))==ResourceState::Unloaded);
+  CHECK(manager.state("app://fallback.ttf",typeid(assets::Font))==ResourceState::Unloaded);
+}
+#endif

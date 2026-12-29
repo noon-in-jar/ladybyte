@@ -423,6 +423,16 @@ include = ["hidden/**"]
         self.assertIn("@layer theme.inner{",data["scoped"]["app://main.css"])
         self.assertIn(":scope",data["scoped"]["app://main.css"])
 
+    def test_layered_font_faces_keep_global_order_and_origin(self):
+        (self.resources / "theme").mkdir()
+        (self.resources / "theme/fonts.css").write_text('@font-face {font-family:Alias;src:url(font.ttf)}')
+        (self.resources / "theme/font.ttf").write_bytes(b"\0\1\0\0" + b"test data")
+        data=self.build('@layer reset,theme;@import "theme/fonts.css" layer(theme);@layer reset {Label {font-family:Alias}}')
+        css=data["css"]["app://main.css"]
+        self.assertIn("@layer theme{@font-face",css)
+        self.assertIn(data["assets"]["app://theme/font.ttf"],css)
+        self.assertNotIn("app://main.css",data["scoped"])
+
     def test_layered_import_rejects_bad_grammar_and_external_resources(self):
         (self.resources / "child.css").write_text("Label {color:red}")
         for css in ('@import "child.css" layer();', '@import "child.css" layer(a,b);',

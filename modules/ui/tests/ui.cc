@@ -3268,3 +3268,62 @@ TEST_CASE("Layer rollback preserves prior rich and pseudo presentation values") 
     return glyph&&glyph->run.foreground==core::InlineColor{0,128,0,255};
   }));
 }
+
+TEST_CASE("Packaged font aliases use active normal layer order and retained rich run weights") {
+  using namespace ui;
+  using core::RichText;using core::InlineTag;
+  Context c;
+  const std::string regular="@font-face {font-family:Alias;src:url(face.ttf)}";
+  const std::string bold="@font-face {font-family:Alias;src:url(bold.ttf);font-weight:bold}";
+  std::map<std::string,std::string> files{
+    {"high","@layer high {"+regular+bold+"}"},
+    {"low","@layer low {"+regular+"}"},
+    {"reopen","@layer high {"+regular+"}"},
+    {"scope","@layer high {"+regular+"}"},
+    {"plain",regular},
+    {"failed",regular},
+    {"anonymous","@layer {"+regular+"}@layer {"+regular+"}"}
+  };
+  std::vector<std::string> requests;
+  c.setStyleLoader([&](const std::string& uri) {
+    auto parsed=css::parse(files.at(uri));REQUIRE(parsed);
+    Context::StyleSource source{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+    css::LayerRegistry registry;auto rules=registry.append(*source.sheet);
+    for(std::size_t i=0;i<rules.size();++i) {
+      const auto* node=rules[i].rule;
+      if(node->kind!=css::NodeKind::AtRule||node->name!="font-face")continue;
+      bool isBold=std::ranges::any_of(node->children,[](const auto& d){return d.name=="font-weight"&&d.value=="bold";});
+      source.fontFaces.push_back({i,"Alias",isBold,false});
+    }
+    source.loadFontFace=[&,uri](std::size_t index)->std::optional<std::string> {
+      requests.push_back(uri+std::to_string(index));
+      if(uri=="failed")return std::nullopt;
+      if(uri=="high"&&index==1)return "DejaVu Serif";
+      return uri+std::to_string(index);
+    };
+    return source;
+  },{},{});
+  c.setStyleSheet("@layer low, high; Label, P {font-family:alias}");
+  c.attachStyleSheet("high");
+  c.attachStyleSheet("low");
+  auto& root=c.createElement<Panel>();auto& group=root.createElement<Panel>();
+  auto& label=group.createElement<Label>();auto& outside=root.createElement<Label>();
+  requests.clear();CHECK(label.style().font.family=="high0");
+  REQUIRE(requests.size()==1);CHECK(requests.front()=="high0");
+  c.attachStyleSheet("reopen");
+  CHECK(label.style().font.family=="reopen0");
+  group.setStyleScope({"scope"});
+  CHECK(label.style().font.family=="scope0");
+  CHECK(outside.style().font.family=="reopen0");
+  c.attachStyleSheet("anonymous");
+  CHECK(label.style().font.family=="anonymous1");
+  c.attachStyleSheet("plain");c.attachStyleSheet("failed");
+  requests.clear();CHECK(label.style().font.family=="plain0");
+  CHECK((requests==std::vector<std::string>{"failed0","plain0"}));
+  c.detachStyleSheet("plain");c.detachStyleSheet("failed");c.detachStyleSheet("anonymous");
+  auto& paragraph=group.createElement<P>();
+  paragraph.setRichText(RichText::mark(InlineTag::Strong,RichText::text("Bold face")));
+  requests.clear();c.resize({360,200});c.layout();
+  CHECK(std::ranges::find(requests,"high1")!=requests.end());
+  CHECK(std::ranges::find(requests,"low0")==requests.end());
+}

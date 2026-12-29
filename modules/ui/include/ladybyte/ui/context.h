@@ -158,7 +158,17 @@ namespace ladybyte::ui {
       struct StyleSource {
           std::shared_ptr<const css::Stylesheet> sheet;
 
+          // Legacy custom family resolver, used only if no packaged face loads.
           std::function<std::string(const std::string&, bool, bool)> font;
+          struct FontFace {
+            std::size_t layerOrdinal{};
+            std::string family;
+            bool bold{}, italic{};
+          };
+          // Rule occurrences are tied to the retained syntax. Only the winning
+          // matching faces are loaded, in the active cross-sheet layer order.
+          std::vector<FontFace> fontFaces;
+          std::function<std::optional<std::string>(std::size_t)> loadFontFace;
       };
 
       using StyleLoader = std::function<StyleSource(const std::string&)>;
