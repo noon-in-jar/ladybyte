@@ -31,6 +31,9 @@ namespace ladybyte::ui::detail {
       if(!value||!std::isfinite(*value)||*value<0||(!allowZero&&*value==0))return {};
       return value;
     };
+    // A real zero-size face has present, zero-valued metrics. It is not
+    // a failed lookup and must not fall through to a positive host font.
+    if(fontSize && *fontSize==0)return {0.f,0.f,0.f,0.f,0.f};
     fontSize=valid(fontSize);
     const auto half=fontSize?std::optional(*fontSize*.5f):std::nullopt;
     auto ex=valid(measured.xHeight);

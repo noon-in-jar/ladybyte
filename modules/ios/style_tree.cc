@@ -696,7 +696,7 @@ namespace ladybyte::ui::ios_detail {
         [](const Ordered& d){return d.simple;},environment);
       const auto size=*effectiveFont;
       effectiveMetric=detail::lazyFontMetrics([lookup,currentHandle,face=std::move(face),size] {
-        return lookup?lookup(currentHandle,face,size):detail::cssFontMetrics({},size);
+        return lookup&&size>0?lookup(currentHandle,face,size):detail::cssFontMetrics({},size);
       });
       if(!rootMetric)rootMetric=effectiveMetric;
       detail::FontLengthReferences fonts{parentFont,rootFont,effectiveFont,viewport_,parentMetric,rootMetric,effectiveMetric,parentLine,rootForFontLine,{}};
@@ -774,12 +774,13 @@ namespace ladybyte::ui::ios_detail {
     css::CustomProperties properties;
     const Node* scope = nullptr;
     auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize,&base.rootMetric,&base.rootLine);
+    if(paragraph.fontSize==0.f)base.size=0;
     base.lineHeight=paragraph.lineHeight;
     auto lookupMetric=fontMetricLookup_;
     if(!base.measure)base.measure=[lookupMetric,handle](const text::FontDescriptor& font) {
       BasicCssStyle face; if(!font.family.empty())face.family=font.family;
       face.bold=font.bold;face.italic=font.italic;face.fontSize=font.size;
-      return lookupMetric?lookupMetric(handle,face,font.size):detail::cssFontMetrics({},font.size);
+      return lookupMetric&&font.size>0?lookupMetric(handle,face,font.size):detail::cssFontMetrics({},font.size);
     };
     base.viewport=viewport_;
     base.underline = paragraph.underline.value_or(false);

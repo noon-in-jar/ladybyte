@@ -291,8 +291,9 @@ namespace ladybyte::text {
 
   FontMetrics TextLayoutEngine::fontMetrics(const FontDescriptor& requested) const {
     constexpr double scale=PANGO_SCALE;
-    if(!(requested.size>0&&double(requested.size)<double(INT_MAX)/scale))
+    if(!(requested.size>=0&&double(requested.size)<double(INT_MAX)/scale))
       throw std::invalid_argument("Invalid font metric size");
+    if(requested.size==0)return {0.f,0.f,0.f,0.f,0.f,0.f,0.f};
     // Metrics are unshaped and independent of paragraph direction.
     auto font=requested;
     font.rightToLeft.reset();font.fallbackRightToLeft=false;font.lineHeight.reset();
@@ -474,6 +475,9 @@ namespace ladybyte::text {
       pango_layout_iter_get_run_extents(iter, nullptr, &bounds);
       std::unique_ptr<PangoFontDescription, decltype(&pango_font_description_free)> runFont(
         pango_font_describe_with_absolute_size(analysis.font), pango_font_description_free);
+      // Zero-sized text has retained logical positions but must never
+      // emit raster glyphs or decorations from the font backend.
+      if(pango_font_description_get_size(runFont.get())==0)continue;
       GlyphRun output{std::make_shared<FontFace>(analysis.font),
         pango_font_description_get_size(runFont.get()) / scale,
 
@@ -568,7 +572,7 @@ namespace ladybyte::text {
     constexpr double maxLogicalSize = double(INT_MAX) / scale;
     if (utf8.size() > INT_MAX
       || (!utf8.empty() && !g_utf8_validate(utf8.data(), utf8.size(), nullptr))
-      || !(font.size > 0 && double(font.size) < maxLogicalSize) || !std::isfinite(maxWidth)
+      || !(font.size >= 0 && double(font.size) < maxLogicalSize) || !std::isfinite(maxWidth)
       || double(maxWidth) >= maxLogicalSize) {
       throw std::invalid_argument("Invalid UTF-8 or layout dimensions");
     }
@@ -591,7 +595,9 @@ namespace ladybyte::text {
           const float baseline = (pango_layout_get_baseline(base.positions->layout.get())
             - base.positions->origin.y) / float(PANGO_SCALE);
           const float width = std::max(base.size.width, annotation.size.width);
-          const float gap = std::max(1.f, font.size * run.style.scale * .08f);
+          const float runSize=run.style.fontSize.value_or(font.size*run.style.scale);
+          const float gap = (base.size.height>0||annotation.size.height>0||base.size.width>0||annotation.size.width>0)
+            ? std::max(1.f,runSize*.08f):0.f;
           if (!std::isfinite(width) || double(width) >= maxLogicalSize ||
               double(base.size.height) + annotation.size.height + gap >= maxLogicalSize)
             throw std::invalid_argument("Ruby layout exceeds Pango dimensions");
@@ -644,7 +650,7 @@ namespace ladybyte::text {
     }
     pango_layout_set_font_description(layout, desc);
     pango_layout_set_text(layout, utf8.empty() ? "" : utf8.data(), static_cast<int>(utf8.size()));
-    if (runs||font.lineHeight) {
+    if (runs||font.lineHeight||font.size==0) {
       std::unique_ptr<PangoAttrList, decltype(&pango_attr_list_unref)> attrs(pango_attr_list_new(), pango_attr_list_unref);
       auto explicitHeight=[&](const std::optional<LineHeight>& line,float size)->std::optional<int> {
         if(!line||line->kind==LineHeight::Kind::Normal)return {};
@@ -654,6 +660,11 @@ namespace ladybyte::text {
           throw std::invalid_argument("Invalid line-height for text layout");
         return int(std::round(value*scale));
       };
+      if(font.size==0) {
+        auto* fallback=pango_attr_fallback_new(FALSE);
+        fallback->start_index=0;fallback->end_index=G_MAXUINT;
+        pango_attr_list_insert(attrs.get(),fallback);
+      }
       const auto paragraphHeight=explicitHeight(font.lineHeight,font.size);
       if(auto height=paragraphHeight; height && !runs) {
         auto* attr=pango_attr_line_height_new_absolute(*height);
@@ -669,13 +680,16 @@ namespace ladybyte::text {
           pango_attr_list_insert(attrs.get(), attr);
         };
         const auto line=run.style.lineHeight ? run.style.lineHeight : font.lineHeight;
-        auto inlineHeight=explicitHeight(line,font.size*run.style.scale);
+        const float runSize=run.style.fontSize.value_or(font.size*run.style.scale);
+        if(!std::isfinite(runSize)||runSize<0||runSize>=maxLogicalSize)
+          throw std::invalid_argument("Invalid inline font size");
+        auto inlineHeight=explicitHeight(line,runSize);
         // Keep the paragraph strut as a lower bound. Normal runs use their
         // actual face, not the inherited explicit absolute attribute.
         if (paragraphHeight || inlineHeight) {
           if (!inlineHeight) {
             auto face=font;
-            face.size*=run.style.scale;
+            face.size=runSize;
             face.bold=run.style.boldOverride.value_or(run.style.bold||font.bold);
             face.italic=run.style.italicOverride.value_or(run.style.italic||font.italic);
             if(run.style.family)face.family=*run.style.family;
@@ -721,7 +735,15 @@ namespace ladybyte::text {
         else if (run.style.highlight) paint({0,0,0,255}, true);
         if (run.style.family) add(pango_attr_family_new(run.style.family->c_str()));
         else if (run.style.monospace) add(pango_attr_family_new("Monospace"));
-        if (run.style.scale != 1) add(pango_attr_scale_new(run.style.scale));
+        if (run.style.fontSize) add(pango_attr_size_new_absolute(int(std::round(runSize*scale))));
+        else if (run.style.scale != 1) add(pango_attr_scale_new(run.style.scale));
+        // No visible glyphs need fallback at zero; disabling it also avoids
+        // asking a system fallback face to resolve zero-size emoji fonts.
+        if(runSize==0 || font.size==0) {
+          auto* fallback=pango_attr_fallback_new(runSize>0);
+          fallback->start_index=offset;fallback->end_index=end;
+          pango_attr_list_change(attrs.get(),fallback);
+        }
         if (run.style.rise != 0) {
           const double rise = double(run.style.rise) * font.size * scale;
           if (rise < INT_MIN || rise > INT_MAX)

@@ -738,12 +738,6 @@ namespace ladybyte::ui {
       else if (key == "font-size") {
         references.em=fonts.parent;references.percentage=fonts.parent;
         style.fontSize = length(value,references,fontRange);
-        if (*style.fontSize == 0) {
-          // A validation context is deliberately synthetic. Do not reject an
-          // otherwise valid contextual math expression based on that sample.
-          if(fonts.validation && css::detail::evaluateMath(value,references,false,fontRange))style.fontSize=1.f;
-          else throw std::invalid_argument("Font size must be positive");
-        }
       } else if (key=="line-height") {
         using Kind=text::LineHeight::Kind;
         auto keyword=value;for(auto& c:keyword)if(c>='A'&&c<='Z')c+='a'-'A';

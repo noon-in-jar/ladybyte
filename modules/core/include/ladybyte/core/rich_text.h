@@ -95,6 +95,9 @@ namespace ladybyte::core {
     std::optional<std::string> family;
     std::optional<bool> boldOverride, italicOverride;
     std::optional<LineHeight> lineHeight;
+    // CSS can recover a positive absolute size under a zero-sized parent;
+    // the relative scale alone cannot represent that relationship.
+    std::optional<float> fontSize;
     bool operator==(const InlineStyle&) const = default;
   };
 
@@ -374,9 +377,9 @@ namespace ladybyte::core {
             case InlineTag::Strong: case InlineTag::B: next.bold = true; break;
             case InlineTag::Em: case InlineTag::I: case InlineTag::Cite: case InlineTag::Dfn: case InlineTag::Var: next.italic = true; break;
             case InlineTag::Code: case InlineTag::Kbd: case InlineTag::Samp: next.monospace = true; break;
-            case InlineTag::Sub: next.rise -= .2f * next.scale; next.scale *= .75f; break;
-            case InlineTag::Sup: next.rise += .35f * next.scale; next.scale *= .75f; break;
-            case InlineTag::Small: next.scale *= .83f; break;
+            case InlineTag::Sub: next.rise -= .2f * next.scale; next.scale *= .75f; if(next.fontSize)*next.fontSize *= .75f; break;
+            case InlineTag::Sup: next.rise += .35f * next.scale; next.scale *= .75f; if(next.fontSize)*next.fontSize *= .75f; break;
+            case InlineTag::Small: next.scale *= .83f; if(next.fontSize)*next.fontSize *= .83f; break;
             case InlineTag::U: case InlineTag::Ins: next.underline = true; break;
             case InlineTag::S: case InlineTag::Del: next.strike = true; break;
             case InlineTag::Mark: next.highlight = true; break;
@@ -405,6 +408,7 @@ namespace ladybyte::core {
               // Inherit phrasing emphasis but no outer baseline shift on the
               // annotation; its independent row is positioned above the base.
               small.scale *= .5f;
+              if(small.fontSize)*small.fontSize *= .5f;
               small.rise = 0;
               if (resolver) small = resolver(*group.annotation, &node, next, small);
               flatten(group.annotation->children, small, ruby->annotation, controls, quoteDepth, linkCount, resolver, group.annotation,

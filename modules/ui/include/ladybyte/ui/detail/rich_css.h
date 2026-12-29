@@ -194,12 +194,12 @@ namespace ladybyte::ui::detail {
       parent.italic = inherited.italicOverride.value_or(inherited.italic || base.italic);
       parent.family = inherited.family ? inherited.family
         : inherited.monospace ? std::optional<std::string>("monospace") : base.family;
-      parent.fontSize = inherited.scale * base.size;
+      parent.fontSize = inherited.fontSize.value_or(inherited.scale * base.size);
       parent.underline = inherited.underline || base.underline;
       parent.strike = inherited.strike || base.strike;
       parent.lineHeight = inherited.lineHeight ? inherited.lineHeight : base.lineHeight;
       next = parent;
-      next.fontSize = semantic.scale * base.size;
+      next.fontSize = semantic.fontSize.value_or(semantic.scale * base.size);
       next.underline = semantic.underline || base.underline;
       next.strike = semantic.strike || base.strike;
       switch (node.tag) {
@@ -221,7 +221,7 @@ namespace ladybyte::ui::detail {
       const auto parentMetric=lazyFontMetrics([&base,parent] {
         text::FontDescriptor descriptor{parent.family.value_or(""),parent.fontSize.value_or(base.size),
           parent.bold.value_or(false),parent.italic.value_or(false)};
-        return base.measure?base.measure(descriptor):cssFontMetrics({},descriptor.size);
+        return base.measure&&descriptor.size>0?base.measure(descriptor):cssFontMetrics({},descriptor.size);
       });
       const auto parentLine=lazyLineMetric(parent.lineHeight,parent.fontSize,parentMetric);
       const auto authorBase = next;
@@ -237,7 +237,7 @@ namespace ladybyte::ui::detail {
       const auto elementMetric=lazyFontMetrics([&base,next] {
         text::FontDescriptor descriptor{next.family.value_or(""),next.fontSize.value_or(base.size),
           next.bold.value_or(false),next.italic.value_or(false)};
-        return base.measure?base.measure(descriptor):cssFontMetrics({},descriptor.size);
+        return base.measure&&descriptor.size>0?base.measure(descriptor):cssFontMetrics({},descriptor.size);
       });
       auto lineMatches=matches;
       std::erase_if(lineMatches,[](const auto& ranked){return !ranked.node||ranked.node->name!="line-height";});
@@ -251,7 +251,11 @@ namespace ladybyte::ui::detail {
       result.italicOverride = next.italic;
       result.family = next.family;
       result.monospace = next.family == "monospace";
-      if (next.fontSize && std::isfinite(*next.fontSize) && *next.fontSize > 0) result.scale = *next.fontSize / base.size;
+      // Preserve the established relative representation for positive
+      // sizes under a positive paragraph; use absolute size only when
+      // the relative representation cannot preserve a genuine zero.
+      result.fontSize=(base.size==0||next.fontSize==0.f)?next.fontSize:std::nullopt;
+      if (next.fontSize && std::isfinite(*next.fontSize) && base.size>0) result.scale = *next.fontSize / base.size;
       else result.scale = 1.f;
       result.foreground = next.foreground ? std::optional(inlineColor(*next.foreground)) : base.foreground;
       result.background = next.background ? std::optional(inlineColor(*next.background)) : inherited.background;

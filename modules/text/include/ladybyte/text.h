@@ -101,7 +101,7 @@ namespace ladybyte::text {
       void registerFont(std::shared_ptr<const std::filesystem::path> file);
       /// Shape text and resolve fallback fonts.
       /// @param utf8 Borrowed UTF-8 without embedded NULs.
-      /// @param font Requested face with positive finite size.
+      /// @param font Requested face with nonnegative finite size; zero has no glyphs.
       /// @param maxWidth Logical wrapping width. Negative means unconstrained.
       /// @return Owned layout and retained font handles.
       /// @throws std::invalid_argument for invalid text or size.

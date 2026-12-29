@@ -838,6 +838,8 @@ try {
   expect(getComputedStyle(percentChild).fontSize==="20px"&&getComputedStyle(percentChild).lineHeight==="40px","bounded typography math");
   adapter.apply(501,"css","font-size:20px;line-height:calc(-infinity * 1px)",0);
   expect(getComputedStyle(percentChild).lineHeight==="0px","nonnegative typography used length");
+  adapter.apply(501,"css","font-size:calc(NaN * 1px);line-height:20px",0);
+  expect(getComputedStyle(percentChild).fontSize==="0px"&&getComputedStyle(percentChild).lineHeight==="20px","zero font-size without losing line height");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

@@ -315,6 +315,82 @@ TEST_CASE("CSS typography ranges distinguish inherited factors and lengths", "[c
   REQUIRE(laid.runs.size()==2);
   CHECK(std::abs(laid.runs[1].origin.y-laid.runs[0].origin.y-40)<.01f);
 }
+TEST_CASE("Zero native font size retains text positions and independent line height", "[css][text]") {
+  using LH=text::LineHeight;using Kind=LH::Kind;
+  text::TextLayoutEngine engine;text::FontDescriptor font{"Sans",0};
+  const std::string value="A水😀\nB";
+  auto zero=engine.layout(value,font);
+  CHECK(zero.size==(core::Size<float>{0,0}));CHECK(zero.runs.empty());
+  CHECK(zero.cursor(value.size()).height==0);CHECK(zero.cursor(1).x==0);
+  CHECK_THROWS(zero.cursor(2)); // UTF-8 byte in the middle of 水
+  CHECK(zero.aligned(100).runs.empty());
+  font.lineHeight=LH{Kind::Length,20};
+  zero=engine.layout(value,font);
+  CHECK(zero.size==(core::Size<float>{0,40}));CHECK(zero.runs.empty());
+  CHECK(zero.cursor(value.size()).y>zero.cursor(0).y);
+  font.size=16;font.lineHeight.reset();
+  auto visible=engine.layout(value,font);
+  CHECK(visible.size.width>0);CHECK(!visible.runs.empty());
+}
+
+TEST_CASE("Zero font-size CSS inherits computed metrics without hiding frames", "[css][text]") {
+  using namespace ui;Context c;auto& root=c.createElement<Panel>();
+  auto& card=root.createElement<Panel>();auto& label=card.createElement<Label>("A水😀");
+  auto& recovered=card.createElement<Label>("Visible");
+  root.setCss("font-size:16px;padding:0px");
+  card.setCss("font-size:calc(NaN * 1px);padding:4px;gap:0px");
+  label.setCss("font-size:200%;width:40px;height:20px;padding:1ch;line-height:2lh;background-color:red");
+  recovered.setCss("font-size:1rem");
+  c.resize({200,160});c.layout();
+  CHECK(card.style().font.size==0);CHECK(label.style().font.size==0);
+  CHECK(label.style().padding.top==0);CHECK(label.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Length,0}));
+  CHECK(recovered.style().font.size==16);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  bool frame=false;size_t glyphs=0;
+  for(const auto& command:list.commands()) {
+    if(auto r=std::get_if<graphics::DrawRect>(&command);r&&r->paint.color==graphics::Color{255,0,0})frame=true;
+    if(auto g=std::get_if<graphics::DrawGlyphRun>(&command)) {CHECK(g->run.fontSize>0);glyphs+=g->run.glyphs.size();}
+  }
+  CHECK(frame);CHECK(glyphs==7);
+  card.setCss("font-size:calc(-infinity * 1px)");c.layout();CHECK(label.style().font.size==0);
+  card.setCss("font-size:10px");c.layout();CHECK(label.style().font.size==20);CHECK(label.style().padding.top>0);
+  root.setCss("font-size:0");card.setCss("font-size:1rem");c.layout();
+  CHECK(card.style().font.size==0);CHECK(recovered.style().font.size==0);
+}
+
+TEST_CASE("Rich runs can collapse to zero and recover from a zero-sized paragraph", "[css][text]") {
+  using core::RichText;using core::InlineTag;
+  auto span=[](std::string value,RichText child) {
+    return RichText::mark(InlineTag::Span,std::move(child),{{"style",std::move(value)}});
+  };
+  text::TextLayoutEngine engine;
+  ui::detail::RichFontBase base{0};base.rootSize=16;
+  base.measure=[&](text::FontDescriptor f){return ui::detail::cssFontMetrics(engine.fontMetrics(f),f.size);};
+  auto rich=span("font-size:12px",span("font-size:2em",RichText::text("Visible")));
+  const auto runs=rich.runs(true,ui::detail::richCssResolver(base,{}));
+  REQUIRE(runs.size()==1);CHECK(runs[0].style.fontSize==24);
+  text::FontDescriptor font{"Sans",0};
+  auto laid=engine.layout(runs,font);
+  REQUIRE(!laid.runs.empty());CHECK(laid.runs[0].fontSize==24);CHECK(laid.size.width>0);
+  base.size=16;font.size=16;
+  auto hidden=span("font-size:0",RichText::text("A水😀"));
+  auto collapsed=hidden.runs(true,ui::detail::richCssResolver(base,{}));
+  CHECK(collapsed[0].style.fontSize==0);
+  laid=engine.layout(collapsed,font);
+  CHECK(laid.runs.empty());CHECK(laid.size.width==0);
+  auto mixed=RichText::join(RichText::text("A"),hidden,RichText::text("Z"));
+  auto mixedRuns=mixed.runs(true,ui::detail::richCssResolver(base,{}));
+  laid=engine.layout(mixedRuns,font);
+  size_t glyphCount=0;for(const auto& run:laid.runs)for(const auto& glyph:run.glyphs) {
+    ++glyphCount;CHECK((glyph.cluster==0||glyph.cluster==9));
+  }
+  CHECK(glyphCount==2);CHECK(laid.cursor(1).x==laid.cursor(9).x);
+  base.size=0;font.size=0;
+  auto ruby=RichText::mark(InlineTag::Ruby,RichText::join(RichText::text("水"),
+    RichText::mark(InlineTag::Rt,RichText::text("shuǐ"))));
+  laid=engine.layout(ruby.runs(true,ui::detail::richCssResolver(base,{})),font);
+  CHECK(laid.runs.empty());CHECK(laid.size==(core::Size<float>{0,0}));
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};
@@ -471,7 +547,7 @@ TEST_CASE("Font metric measurement uses the real font map without shaping", "[te
   CHECK(std::abs(*large.capHeight-2 * *normal.capHeight)<=1.f);
   font.family="monospace";font.bold=true;font.italic=true;
   (void)checkAdvance(font);
-  font.size=0;CHECK_THROWS_AS(engine.fontMetrics(font),std::invalid_argument);
+  font.size=0;CHECK(engine.fontMetrics(font)==(text::FontMetrics{0,0,0,0,0,0,0}));
   font.size=std::numeric_limits<float>::infinity();
   CHECK_THROWS_AS(engine.fontMetrics(font),std::invalid_argument);
 }

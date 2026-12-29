@@ -1471,11 +1471,25 @@ typed value: intermediate infinity can still recover to a moderate size.
 ```
 
 Negative literal font sizes and line heights remain invalid. Calculated
-negative and NaN line heights become zero; the native font projection still
-requires a positive font size, and actual zero-size font rendering is
-tracked separately. These numerical ceilings are implementation-defined;
-Web uses the browser's own ceilings. Actual Apple device/browser runtime
-remains unverified.
+negative and NaN line heights become zero. These numerical ceilings are
+implementation-defined; Web uses the browser's own ceilings.
+
+### Zero font sizes (Stage 03E3D3C2C1)
+
+SDL and the shared CSS cascade accept a genuine zero font size, including
+`font-size: 0`, `calc(NaN * 1px)` and `calc(-infinity * 1px)`.
+Font-relative metrics and inherited percentages of zero remain zero;
+a descendant can recover with a positive absolute or root-relative size.
+Pango retains logical text positions but emits no glyph or decoration
+draw commands for zero-size runs. An explicit line-height still allocates
+vertical space, and the widget's background and border are independent.
+Rich text retains an absolute size when a scale cannot represent a
+positive descendant of a zero-size paragraph.
+
+Actual UIKit/AppKit zero-size text and controls, detailed rich ruby/caret
+edge cases, and browser runtime verification remain follow-ups. The
+portable Apple cascade is tested, not an assertion that the platform
+native fonts render zero yet.
 
 ### Environment values and safe-area insets
 

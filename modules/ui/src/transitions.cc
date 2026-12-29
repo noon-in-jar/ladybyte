@@ -128,7 +128,7 @@ namespace ladybyte::ui {
     apply(state.radius, s.radius, "border-radius");
     apply(state.borderWidth, s.borderWidth, "border-width", true);
     apply(state.fontSize, s.font.size, "font-size", true);
-    s.font.size = std::max(s.font.size, std::numeric_limits<float>::min());
+    s.font.size = std::max(s.font.size, 0.f);
     apply(state.padding, s.padding, "padding", true);
     optional(state.margin, s.margin, "margin");
     optional(state.width, s.width, "width");

@@ -1584,6 +1584,34 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"line-height:-2");}));
   }
 
+  void cssZeroFontSizes() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{font-size:calc(NaN * 1px);width:2ch;padding:1lh}
+        #label{font-size:200%;line-height:2lh}
+        #restored{font-size:1rem}
+      )css";
+    },{},{ "app://math-zero-font.css" });
+    style.setFontMetricLookup([](int,const ios_detail::BasicCssStyle&,float size){
+      CHECK(size>0);
+      return detail::FontMetricReferences{size*.5f,size*.75f,size*.5f,size,size*1.25f};
+    });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.add(3,Type::Label,16);style.add(4,Type::P,16);
+    style.place(2,1);style.place(3,2);style.place(4,2);
+    style.identity(2,"card");style.identity(3,"label");style.identity(4,"restored");
+    auto card=style.resolve(2);CHECK(card.fontSize==0&&card.width==0&&card.resolvedPadding().top==0);
+    CHECK(style.resolve(3).fontSize==0&&style.resolve(4).fontSize==16);
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    auto span=[](std::string value,RT child) {return RT::mark(Tag::Span,std::move(child),{{"style",std::move(value)}});};
+    style.inlineStyle(4,"font-size:0");
+    auto rich=span("font-size:12px",span("font-size:200%",RT::text("restored")));
+    style.richText(4,&rich);
+    auto runs=rich.runs(true,style.richResolver(4,{16.f,false,false},rich));
+    CHECK(!runs.empty()&&runs[0].style.fontSize==24);
+    style.inlineStyle(2,"font-size:calc(-infinity * 1px)");CHECK(style.resolve(3).fontSize==0);
+    style.inlineStyle(2,"font-size:10px");CHECK(style.resolve(3).fontSize==20);
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4264,6 +4292,7 @@ int main() try {
   cssNonfiniteIntermediate();
   cssFinalNaN();
   cssGeometryRanges();
+  cssZeroFontSizes();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();
