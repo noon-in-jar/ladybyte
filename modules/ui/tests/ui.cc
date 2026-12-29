@@ -202,6 +202,30 @@ TEST_CASE("Compound CSS dimensions cancel before native layout and font use", "[
   card.setCss("width:calc(2 * (1 / 4px) * 20px * 4px)");c.layout();CHECK(card.bounds().width==40);
   CHECK(!card.style().percentages.widthMath);
 }
+TEST_CASE("CSS omitted clamp bounds reflow native dimensions and fonts", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("unbounded");auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:16px}
+    #unbounded {--lower:none;width:clamp(var(--lower),50% + 10px,120px);
+      height:clamp(80px,50%,none);font-size:clamp(16px,5vw,none);
+      line-height:clamp(none,2,1.5);padding:clamp(none,4px,none)}
+    #unbounded > Label {font-size:clamp(none,2rem,none)}
+  )css");
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==110);CHECK(card.bounds().height==150);
+  CHECK(card.style().font.size==16);CHECK(label.style().font.size==32);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,1.5f}));
+  CHECK(card.style().padding.top==4);
+  c.resize({400,100});c.layout();CHECK(card.bounds().width==120);CHECK(card.bounds().height==80);
+  CHECK(card.style().font.size==20);
+  card.setCss("width:clamp(none,50% + 10px,none)");c.layout();CHECK(card.bounds().width==210);
+  CHECK(card.style().percentages.widthMath);
+  card.setCss("width:clamp(250px,50%,none)");c.layout();CHECK(card.bounds().width==250);
+  CHECK_THROWS(card.setCss("width:clamp(none,none,120px)"));
+  CHECK_THROWS(card.setCss("width:clamp(none,5px,1)"));
+  CHECK_THROWS(card.setCss("padding:clamp(none,1deg,none)"));
+  card.setCss("width:42px");c.layout();CHECK(card.bounds().width==42);CHECK(!card.style().percentages.widthMath);
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};

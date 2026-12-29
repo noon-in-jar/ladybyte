@@ -810,6 +810,14 @@ try {
   expect(compound.width==="110px"&&compound.height==="40px"&&compound.paddingTop==="4px"&&compound.fontSize==="16px"&&compound.lineHeight==="24px","intermediate dimensions cancel to allowed final types");
   adapter.apply(500,"css","width:400px;height:300px",0);
   expect(getComputedStyle(percentChild).width==="210px","compound calculation retains parent reference");
+  adapter.apply(500,"css","width:200px;height:300px",0);
+  adapter.apply(501,"css","--lower:none;width:clamp(var(--lower),50% + 10px,120px);height:clamp(80px,50%,none);font-size:clamp(none,32px,none);line-height:clamp(none,2,1.5);padding:clamp(none,4px,none)",0);
+  const optionalClamp=getComputedStyle(percentChild);
+  expect(optionalClamp.width==="110px"&&optionalClamp.height==="150px"&&optionalClamp.paddingTop==="4px"&&optionalClamp.fontSize==="32px"&&optionalClamp.lineHeight==="48px","optional clamp bounds");
+  adapter.apply(500,"css","width:400px;height:100px",0);
+  expect(getComputedStyle(percentChild).width==="120px"&&getComputedStyle(percentChild).height==="80px","optional clamp bounds retain parent references");
+  adapter.apply(501,"css","width:clamp(none,50% + 10px,none)",0);
+  expect(getComputedStyle(percentChild).width==="210px","both clamp bounds omitted");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

@@ -841,3 +841,52 @@ TEST_CASE("CSS compound dimensions cancel through products and inverses") {
   CHECK_FALSE(evaluateMath("calc(50% * 1px)",{},true));
   CHECK_FALSE(evaluateMath("calc((50% * 1px + 1px * 1deg) / 1px)",{},true));
 }
+
+TEST_CASE("CSS clamp permits omitted lower and upper bounds without fake numeric limits") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.em=20,.percentage=100};
+  auto typed=[&](std::string_view input,MathKind type) {
+    auto result=evaluateMath(input,c);REQUIRE(result);CHECK(result->kind==type);
+    REQUIRE(result->expression.instructions.empty());return result->value;
+  };
+  auto length=[&](std::string_view input){return typed(input,MathKind::Length);};
+  auto scalar=[&](std::string_view input){return typed(input,MathKind::Number);};
+  CHECK(length("clamp(none,10px,20px)")==10);
+  CHECK(length("clamp(none,30px,20px)")==20);
+  CHECK(length("clamp(20px,10px,none)")==20);
+  CHECK(length("clamp(20px,30px,none)")==30);
+  CHECK(length("clamp(none,-20px,none)")==-20);
+  CHECK(length("CLAMP(NONE,1em,nOnE)")==20);
+  CHECK(length(R"(clamp(\6e one,10px,\4e ONE))")==10);
+  CHECK(length("clamp(40px,10px,20px)")==40);
+  CHECK(scalar("clamp(none,1 + 2,none)")==3);
+  CHECK(scalar("clamp(1.5,1.2,none)")==1.5);
+  CHECK(scalar("clamp(none,-20,-10)")==-20);
+  CHECK(typed("clamp(none,40%,50%)",MathKind::Percentage)==40);
+  CHECK(typed("clamp(50%,40%,none)",MathKind::Percentage)==50);
+  CHECK(typed("clamp(none,10%,none)",MathKind::Percentage)==10);
+  CHECK(length("clamp(none,75%,60px)")==60);
+  CHECK(length("clamp(60%,40px,none)")==60);
+  CHECK(length("clamp(25%,50%,40px)")==40);
+  CHECK(typed("clamp(none,90deg,.125turn)",MathKind::Angle)==Catch::Approx(std::numbers::pi_v<double>/4));
+  CHECK(length("calc(clamp(none,10px * 20px,100px * 1px) / 5px)")==20);
+  CHECK_FALSE(evaluatedLength("clamp(none,2,none)",c));
+  for(auto invalid:{"none","calc(none)","min(none,10px)","max(10px,none)","clamp(none,none,none)",
+    "clamp(none,10px)","clamp(10px,none,20px)","clamp(none,10px,none,20px)",
+    "clamp(none + 1px,10px,none)","clamp(none(),10px,none)","clamp(none,10px,none())",
+    "clamp(none,10px,2)","clamp(1deg,10px,none)","clamp(10px,10%,1deg)",
+    "clamp(none,1px * 1px,none)","clamp(none,1px / 0,none)"})CHECK_FALSE(evaluateMath(invalid,c));
+  auto retained=[](std::string_view input) {
+    auto v=evaluateMath(input,{},true);REQUIRE(v);CHECK(v->kind==MathKind::Length);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("clamp(none,50% + 10px,80px)");
+  CHECK(r.resolve(0)==10);CHECK(r.resolve(100)==60);CHECK(r.resolve(200)==80);
+  r=retained("clamp(80px,50% + 10px,none)");
+  CHECK(r.resolve(0)==80);CHECK(r.resolve(100)==80);CHECK(r.resolve(200)==110);
+  r=retained("clamp(none,50% + 10px,none)");
+  CHECK(r.resolve(0)==10);CHECK(r.resolve(100)==60);CHECK(r.resolve(200)==110);
+  r=retained("clamp(75%,50%,40px)");
+  CHECK(r.resolve(100)==75);CHECK(r.resolve(200)==150);
+  CHECK(r==retained("clamp(75%,50%,40px)"));
+}

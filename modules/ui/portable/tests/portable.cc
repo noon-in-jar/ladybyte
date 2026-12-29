@@ -1499,6 +1499,27 @@ namespace {
     CHECK(card.resolvedConstraints({}, {400.f,300.f}).min.width==5);
   }
 
+  void cssUnboundedClamp() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{--lower:none;width:clamp(var(--lower),50% + 10px,120px);
+          height:clamp(80px,50%,none);font-size:clamp(16px,5vw,none);
+          line-height:clamp(none,2,1.5);padding:clamp(none,4px,none)}
+      )css";
+    },{},{ "app://math-clamp-none.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    style.viewport({200,300});auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {200.f,300.f}).min==(Size{110,150}));
+    CHECK(card.resolvedPadding().top==4&&card.fontSize==16);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,1.5f}));
+    style.viewport({400,100});card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {400.f,100.f}).min==(Size{120,80}));CHECK(card.fontSize==20);
+    style.inlineStyle(2,"width:clamp(none,50% + 10px,none)");
+    CHECK(style.resolve(2).resolvedConstraints({}, {400.f,100.f}).min.width==210);
+    CHECK(throws([&]{style.inlineStyle(2,"width:clamp(none,none,120px)");}));
+    CHECK(throws([&]{style.inlineStyle(2,"padding:clamp(none,1deg,none)");}));
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4170,6 +4191,7 @@ int main() try {
   cssTrigonometricMath();
   cssDimensionalRatios();
   cssCompoundDimensions();
+  cssUnboundedClamp();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

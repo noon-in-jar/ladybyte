@@ -1382,6 +1382,28 @@ draft exponential functions, other dimension kinds, nonfinite CSS
 results and angle-valued properties remain separate follow-ups. Actual
 Apple device/browser runtime remains unverified.
 
+### Optional clamp bounds (Stage 03E3D3A)
+
+Either outer bound of `clamp()` may be `none`. An omitted lower bound
+means only the upper limit applies; an omitted upper bound means only
+the lower limit applies. Omitting both evaluates the center unchanged.
+
+```css
+.card {
+  width: clamp(none, 50% + 10px, 320px);
+  height: clamp(80px, 50%, none);
+  font-size: clamp(1rem, 4vw, none);
+  line-height: clamp(none, 2, 1.5);
+}
+```
+
+The center always requires a valid typed calculation. The remaining
+bounds must be compatible with it; the lower wins if the bounds
+conflict. Percentages retain their actual reference and no numerical
+infinity is substituted for an omitted bound. Nonfinite numeric
+keywords and range resolution are separate follow-ups. Actual Apple
+device/browser runtime remains unverified.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

@@ -146,7 +146,10 @@ when tests establish its actual grammar and projection.
 | 03E3D | General dimensional arithmetic and nonfinite CSS math semantics | In progress |
 | 03E3D1 | Finite compatible dimensional quotients, retaining actual percentage bases | Implemented; native geometry and portable Apple contract; actual browser/device runtime pending |
 | 03E3D2 | Compound dimensional product/inverse type algebra | Implemented finite integer exponents for supported lengths and angles; native geometry and portable Apple contract; fractional powers and additional dimension types pending |
-| 03E3D3 | CSS nonfinite values, signed-zero and range semantics; unbounded clamp bounds | Next |
+| 03E3D3 | CSS nonfinite values, signed-zero and range semantics; unbounded clamp bounds | In progress |
+| 03E3D3A | Optional lower/upper clamp bounds with none | Implemented; typed finite evaluation, retained native geometry and portable Apple contract; actual browser/device runtime pending |
+| 03E3D3B | Nonfinite numeric keywords and internal propagation | Next |
+| 03E3D3C | Property range/computed semantics and retained nonfinite results | Backlog |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

@@ -271,6 +271,34 @@ namespace ladybyte::css::detail {
               }
             }
           }
+          if(*name=="clamp") {
+            // 'none' is a bound omission, not a numeric sentinel. Keep
+            // the remaining operands typed, including deferred lengths.
+            auto takeNone=[&] {
+              if(peek().token.kind!=K::Identifier)return false;
+              auto bound=css::identifierName(peek().token.text);if(!bound)return false;
+              for(char& c:*bound)if(c>='A'&&c<='Z')c+='a'-'A';
+              if(*bound!="none")return false;
+              ++i;return true;
+            };
+            std::optional<V> low,high;
+            if(!takeNone()) {low=sum(depth+1);if(!low)return {};}
+            if(!take(K::Comma))return {};
+            auto middle=sum(depth+1);
+            if(!middle||!take(K::Comma))return {};
+            if(!takeNone()) {high=sum(depth+1);if(!high)return {};}
+            if(!take(K::CloseParen))return {};
+            // The high bound can promote a percentage center to a
+            // length, so recheck the low bound after that conversion.
+            if(low&&!compatible(*low,*middle))return {};
+            if(high&&!compatible(*middle,*high))return {};
+            if(low&&!compatible(*low,*middle))return {};
+            const auto kind=middle->kind;
+            if(high)middle=binary(std::move(*middle),std::move(*high),kind,LengthOp::Min);
+            if(!middle)return {};
+            if(low)return binary(std::move(*low),std::move(*middle),kind,LengthOp::Max);
+            return middle;
+          }
           auto result=sum(depth+1);if(!result)return {};
           if(*name=="abs"||*name=="sign") {
             if(!take(K::CloseParen))return {};
@@ -329,17 +357,6 @@ namespace ladybyte::css::detail {
             if(!result)return {};
           }
           if(*name=="calc")return take(K::CloseParen)?result:std::nullopt;
-          if(*name=="clamp") {
-            if(!take(K::Comma))return {};
-            auto middle=sum(depth+1);
-            if(!middle||!take(K::Comma))return {};
-            auto high=sum(depth+1);
-            if(!high||!take(K::CloseParen)||!compatible(*result,*middle)
-               ||!compatible(*middle,*high)||!compatible(*result,*middle))return {};
-            const auto kind=result->kind;
-            auto upper=binary(std::move(*middle),std::move(*high),kind,LengthOp::Min);
-            return upper?binary(std::move(*result),std::move(*upper),kind,LengthOp::Max):std::nullopt;
-          }
           size_t args=1;
           while(take(K::Comma)) {
             if(++args>128)return {};
