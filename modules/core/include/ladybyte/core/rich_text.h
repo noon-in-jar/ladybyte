@@ -78,6 +78,15 @@ namespace ladybyte::core {
     bool operator==(const InlineColor&) const = default;
   };
 
+  /// Computed line-height: a unitless factor inherits unchanged, whereas
+  /// a length is already expressed in logical units.
+  struct LineHeight {
+    enum class Kind { Normal, Factor, Length };
+    Kind kind{Kind::Normal};
+    float value{};
+    bool operator==(const LineHeight&) const = default;
+  };
+
   struct InlineStyle {
     bool bold{}, italic{}, monospace{}, underline{}, strike{}, highlight{};
     float scale = 1, rise{};
@@ -85,6 +94,7 @@ namespace ladybyte::core {
     std::optional<InlineColor> foreground, background;
     std::optional<std::string> family;
     std::optional<bool> boldOverride, italicOverride;
+    std::optional<LineHeight> lineHeight;
     bool operator==(const InlineStyle&) const = default;
   };
 

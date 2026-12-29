@@ -15,7 +15,7 @@ namespace ladybyte::ui::detail {
   /// Only paint and text properties are meaningful to retained inline runs.
   inline bool supportsRichDeclaration(std::string_view key) {
     return key == "color" || key == "background-color" || key == "font-family"
-      || key == "font-size" || key == "font-weight" || key == "font-style"
+      || key == "line-height" || key == "font-size" || key == "font-weight" || key == "font-style"
       || key == "text-decoration" || key == "text-decoration-line";
   }
 
@@ -197,6 +197,7 @@ namespace ladybyte::ui::detail {
       parent.fontSize = inherited.scale * base.size;
       parent.underline = inherited.underline || base.underline;
       parent.strike = inherited.strike || base.strike;
+      parent.lineHeight = inherited.lineHeight ? inherited.lineHeight : base.lineHeight;
       next = parent;
       next.fontSize = semantic.scale * base.size;
       next.underline = semantic.underline || base.underline;
@@ -222,18 +223,30 @@ namespace ladybyte::ui::detail {
           parent.bold.value_or(false),parent.italic.value_or(false)};
         return base.measure?base.measure(descriptor):cssFontMetrics({},descriptor.size);
       });
-      const auto parentLine=lazyLineMetric(base.lineHeight,parent.fontSize,parentMetric);
+      const auto parentLine=lazyLineMetric(parent.lineHeight,parent.fontSize,parentMetric);
       const auto authorBase = next;
       applyLayerCascade(next,authorBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* declaration=ranked.node;
-        if(!declaration||!supportsRichDeclaration(declaration->name))return;
+        if(!declaration||!supportsRichDeclaration(declaration->name)||declaration->name=="line-height")return;
         auto value=css::hasSubstitution(declaration->value)?css::substituteFunctions(declaration->value,variables,environment):std::optional(declaration->value);
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
           {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,base.rootMetric,{},parentLine,base.rootLine,{}});
       });
+      const auto elementMetric=lazyFontMetrics([&base,next] {
+        text::FontDescriptor descriptor{next.family.value_or(""),next.fontSize.value_or(base.size),
+          next.bold.value_or(false),next.italic.value_or(false)};
+        return base.measure?base.measure(descriptor):cssFontMetrics({},descriptor.size);
+      });
+      auto lineMatches=matches;
+      std::erase_if(lineMatches,[](const auto& ranked){return !ranked.node||ranked.node->name!="line-height";});
+      next.lineHeight=cascadeLineHeight(lineMatches,variables,rollback,authorBase.lineHeight,parent.lineHeight,
+        [](const auto&)->const BasicCssStyle* {return nullptr;},
+        {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,
+         base.rootMetric,elementMetric,parentLine,base.rootLine,{}});
       auto result = semantic;
+      result.lineHeight = next.lineHeight;
       result.boldOverride = next.bold;
       result.italicOverride = next.italic;
       result.family = next.family;

@@ -17,12 +17,7 @@
 namespace ladybyte::text {
   /// Computed line-height: a unitless factor inherits as a factor,
   /// while a length inherits as an absolute logical measurement.
-  struct LineHeight {
-      enum class Kind { Normal, Factor, Length };
-      Kind kind{Kind::Normal};
-      float value{};
-      bool operator==(const LineHeight&) const = default;
-  };
+  using LineHeight = core::LineHeight;
 
   /// Requested family, logical size and independent bold and italic flags.
   struct FontDescriptor {

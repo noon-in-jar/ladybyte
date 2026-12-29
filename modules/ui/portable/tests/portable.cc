@@ -1385,6 +1385,25 @@ namespace {
     style.richText(4,&rich);
     auto runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
     CHECK(!runs.empty()&&std::abs(runs.front().style.scale-80.f/30.f)<.001f);
+    using LH=ladybyte::core::LineHeight;
+    using RT=ladybyte::core::RichText;
+    using Tag=ladybyte::core::InlineTag;
+    auto span=[](std::string value,RT child) {return RT::mark(Tag::Span,std::move(child),{{"style",std::move(value)}});};
+    rich=span("line-height:2;font-size:30px",span("font-size:1lh",RT::text("factor")));
+    style.richText(4,&rich);
+    runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
+    CHECK(!runs.empty()&&runs.front().style.scale==2.f);
+    CHECK(runs.front().style.lineHeight==(LH{Kind::Factor,2}));
+    rich=span("font-size:40px;line-height:125%",span("font-size:1rlh",RT::text("absolute")));
+    style.richText(4,&rich);
+    runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
+    CHECK(std::abs(runs.front().style.scale-40.f/30.f)<.001f);
+    CHECK(runs.front().style.lineHeight==(LH{Kind::Length,50}));
+    rich=span("line-height:2",span("line-height:normal",RT::text("normal")));
+    style.richText(4,&rich);
+    runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
+    CHECK(runs.front().style.lineHeight==LH{});
+
   }
 
   void cssMeasuredFontUnits() {

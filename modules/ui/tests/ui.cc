@@ -2,6 +2,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/ui/menu/menu_bar.h>
 #include <ladybyte/ui/detail/font_metrics.h>
+#include <ladybyte/ui/detail/rich_css.h>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
@@ -27,6 +28,57 @@ TEST_CASE("Explicit line-height controls actual native multiline text layout", "
   CHECK(std::abs(engine.layout("A\nA\nA",font).size.height-150)<.01f);
   font.lineHeight=text::LineHeight{};
   CHECK(engine.layout("A\nA\nA",font).size.height<150);
+}
+
+TEST_CASE("Rich inline line-height cascades independently and changes native baselines", "[css][text]") {
+  using core::RichText;using core::InlineTag;using LH=core::LineHeight;
+  text::TextLayoutEngine engine;
+  ui::detail::RichFontBase base{20};
+  base.lineHeight=LH{LH::Kind::Factor,1.5f};
+  base.rootSize=16;
+  base.rootLine=[] {return std::optional<float>(24);};
+  base.measure=[&](text::FontDescriptor f) {return ui::detail::cssFontMetrics(engine.fontMetrics(f),f.size);};
+  auto span=[](std::string value,RichText child) {
+    return RichText::mark(InlineTag::Span,std::move(child),{{"style",std::move(value)}});
+  };
+  auto rich=span("line-height:2;font-size:30px",span("font-size:1lh",RichText::text("factor")));
+  auto resolver=[&](const RichText& value) {
+    return value.runs(true,ui::detail::richCssResolver(base,{}));
+  };
+  auto runs=resolver(rich);
+  REQUIRE(runs.size()==1);
+  CHECK(runs[0].style.scale==3);
+  CHECK(runs[0].style.lineHeight==(LH{LH::Kind::Factor,2}));
+  rich=span("line-height:125%;font-size:40px",span("font-size:1rlh",RichText::text("length")));
+  runs=resolver(rich);REQUIRE(runs.size()==1);
+  CHECK(runs[0].style.scale==1.2f);
+  CHECK(runs[0].style.lineHeight==(LH{LH::Kind::Length,50}));
+  rich=span("line-height:2lh",span("line-height:normal",RichText::text("normal")));
+  runs=resolver(rich);CHECK(runs[0].style.lineHeight==LH{});
+  rich=span("--h:0;line-height:var(--h)",RichText::text("zero"));
+  runs=resolver(rich);CHECK(runs[0].style.lineHeight==(LH{LH::Kind::Factor,0}));
+  CHECK_THROWS(ui::detail::parseRichDeclarations("line-height:-2"));
+  // Pango actual mixed run geometry, not only the retained computed value.
+  text::FontDescriptor font{"Sans",20};font.lineHeight=LH{LH::Kind::Length,30};
+  std::vector<RichText::Run> lines{{"A\n",{}},{"B\n",{.lineHeight=LH{LH::Kind::Length,70}}},{"C",{}}};
+  const auto expanded=engine.layout(lines,font);
+  const auto ordinary=engine.layout("A\nB\nC",font);
+  CHECK(expanded.size.height>ordinary.size.height+30);
+  REQUIRE(expanded.runs.size()==3);
+  CHECK(expanded.runs[1].origin.y>ordinary.runs[1].origin.y);
+  CHECK(expanded.hitTest({expanded.cursor(2).x,expanded.cursor(2).y+1})==2);
+  lines[1].style.lineHeight=LH{};
+  const auto normal=engine.layout(lines,font);
+  CHECK(normal.size.height<expanded.size.height);
+  CHECK(normal.size.height>=ordinary.size.height);
+  lines={{"a ",{}},{"b",{.scale=2,.lineHeight=LH{LH::Kind::Factor,2}}},{" c\nd",{}}};
+  const auto mixed=engine.layout(lines,font);
+  CHECK(mixed.size.height>=100);
+  CHECK(mixed.hitTest({mixed.cursor(2).x,mixed.cursor(2).y+1})==2);
+  lines[1].style.lineHeight=LH{LH::Kind::Length,0};
+  const auto zero=engine.layout(lines,font);
+  CHECK(zero.size.height<mixed.size.height);
+
 }
 
 TEST_CASE("CSS lh and rlh honor computed line-height inheritance and font-affecting references", "[css]") {

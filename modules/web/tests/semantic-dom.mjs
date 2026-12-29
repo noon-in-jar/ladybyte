@@ -743,6 +743,17 @@ try {
   expect(getComputedStyle(percentChild).width==="90px"&&getComputedStyle(percentChild).lineHeight==="45px","unitless line-height inherits as factor");
   adapter.apply(500,"css","font-size:20px;line-height:125%;width:300px;height:200px",0);
   expect(getComputedStyle(percentChild).width==="50px"&&getComputedStyle(percentChild).lineHeight==="25px","percentage line-height inherits as computed length");
+  make(504,39,500,2);adapter.apply(504,"id","mixed-line-host",0);
+  adapter.apply(504,"richBegin","",0);
+  adapter.apply(504,"richOpen","span",0);
+  adapter.apply(504,"richAttr","style\\nfont-size:30px;line-height:2",0);
+  adapter.apply(504,"richOpen","span",0);
+  adapter.apply(504,"richAttr","style\\nfont-size:1lh",0);
+  adapter.apply(504,"richText","Line metrics",0);
+  adapter.apply(504,"richClose","",0);adapter.apply(504,"richClose","",0);
+  adapter.apply(504,"richCommit","",0);
+  const mixedLine=root.querySelector("#mixed-line-host span span");
+  expect(getComputedStyle(mixedLine).fontSize==="60px"&&getComputedStyle(mixedLine).lineHeight==="120px","inline line height factor and parent lh");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

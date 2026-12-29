@@ -646,15 +646,16 @@ namespace ladybyte::text {
     pango_layout_set_text(layout, utf8.empty() ? "" : utf8.data(), static_cast<int>(utf8.size()));
     if (runs||font.lineHeight) {
       std::unique_ptr<PangoAttrList, decltype(&pango_attr_list_unref)> attrs(pango_attr_list_new(), pango_attr_list_unref);
-      auto explicitHeight=[&](float size)->std::optional<int> {
-        if(!font.lineHeight||font.lineHeight->kind==LineHeight::Kind::Normal)return {};
-        double value=font.lineHeight->value;
-        if(font.lineHeight->kind==LineHeight::Kind::Factor)value*=size;
+      auto explicitHeight=[&](const std::optional<LineHeight>& line,float size)->std::optional<int> {
+        if(!line||line->kind==LineHeight::Kind::Normal)return {};
+        double value=line->value;
+        if(line->kind==LineHeight::Kind::Factor)value*=size;
         if(!std::isfinite(value)||value<0||value*scale>=INT_MAX)
           throw std::invalid_argument("Invalid line-height for text layout");
         return int(std::round(value*scale));
       };
-      if(auto height=explicitHeight(font.size)) {
+      const auto paragraphHeight=explicitHeight(font.lineHeight,font.size);
+      if(auto height=paragraphHeight; height && !runs) {
         auto* attr=pango_attr_line_height_new_absolute(*height);
         // Include trailing and empty paragraphs, not just existing glyphs.
         attr->start_index=0;attr->end_index=G_MAXUINT;
@@ -667,7 +668,26 @@ namespace ladybyte::text {
           attr->start_index = offset; attr->end_index = end;
           pango_attr_list_insert(attrs.get(), attr);
         };
-        auto inlineHeight=explicitHeight(font.size*run.style.scale);
+        const auto line=run.style.lineHeight ? run.style.lineHeight : font.lineHeight;
+        auto inlineHeight=explicitHeight(line,font.size*run.style.scale);
+        // Keep the paragraph strut as a lower bound. Normal runs use their
+        // actual face, not the inherited explicit absolute attribute.
+        if (paragraphHeight || inlineHeight) {
+          if (!inlineHeight) {
+            auto face=font;
+            face.size*=run.style.scale;
+            face.bold=run.style.boldOverride.value_or(run.style.bold||font.bold);
+            face.italic=run.style.italicOverride.value_or(run.style.italic||font.italic);
+            if(run.style.family)face.family=*run.style.family;
+            else if(run.style.monospace)face.family="Monospace";
+            if(auto natural=fontMetrics(face).naturalLineHeight)
+              inlineHeight=explicitHeight(LineHeight{LineHeight::Kind::Length,*natural},face.size);
+          }
+          auto strut=paragraphHeight;
+          if (!strut) if (auto natural=fontMetrics(font).naturalLineHeight)
+            strut=explicitHeight(LineHeight{LineHeight::Kind::Length,*natural},font.size);
+          if(strut&&inlineHeight)*inlineHeight=std::max(*strut,*inlineHeight);
+        }
         if (run.ruby && ruby) {
           const auto& object = *std::ranges::lower_bound(ruby->objects, static_cast<std::size_t>(offset),
             {}, &RubyObject::displayStart);
@@ -709,6 +729,11 @@ namespace ladybyte::text {
           add(pango_attr_rise_new(static_cast<int>(rise)));
         }
         offset = end;
+      }
+      if(runs && paragraphHeight) {
+        auto* attr=pango_attr_line_height_new_absolute(*paragraphHeight);
+        attr->start_index=offset;attr->end_index=G_MAXUINT;
+        pango_attr_list_insert(attrs.get(),attr);
       }
       pango_layout_set_attributes(layout, attrs.get());
     }

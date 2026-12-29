@@ -1125,10 +1125,27 @@ lines, including multiline and inherited rich paragraph text.
 The Apple source renderer applies paragraph heights to labels, while
 mixed rich text and ruby may need larger line boxes. Native controls
 may retain platform sizing; Cocoa's zero paragraph min/max denotes
-unrestricted line height. Inline rich-text-specific `line-height`
-overrides and exact heterogeneous native line-box projection remain
-a separate follow-up. The browser evaluates its own CSS. Actual
-Apple device/browser runtime remains unverified.
+unrestricted line height.
+
+Rich inline spans also accept `line-height` through retained CSS and
+literal LBX styles. A nested inline font uses its parent's computed
+line height for `font-size: 1lh`, and `rlh` continues to refer to the
+root. For example:
+
+```xml
+<P>Regular <Span style="line-height:2;font-size:20px"><Span style="font-size:1lh">Tall</Span></Span><Br/>Next line</P>
+```
+
+SDL applies the computed inline heights to Pango attributed runs,
+with a paragraph-height floor and ruby extents preserved. This is
+not yet the exact CSS baseline-strut algorithm for heterogeneous
+faces, empty inline boxes, or nested inline boxes without their own
+glyphs. UIKit/AppKit compute and retain the same inline values
+(including `lh`), but native rendering currently uses the paragraph's
+line height rather than individual inline heights. The exact native
+rich line-box and control projection is tracked in 03D3C2B / Stage 04.
+The browser evaluates its own CSS. Actual Apple device/browser runtime
+remains unverified.
 
 ### Environment values and safe-area insets
 
