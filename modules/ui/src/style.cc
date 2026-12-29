@@ -349,13 +349,14 @@ namespace ladybyte::ui {
     }
     if (scrollbarWidth) s.scrollbarWidth = *scrollbarWidth;
     if (scrollbarSize) s.scrollbarSize = *scrollbarSize;
-    if (widthSet || width) {
+    if (widthSet || width || percentages.width) {
       s.width = width;
     }
-    if (heightSet || height) {
+    if (heightSet || height || percentages.height) {
       s.height = height;
     }
     s.minWidth=minWidth; s.maxWidth=maxWidth; s.minHeight=minHeight; s.maxHeight=maxHeight;
+    s.percentages=percentages;
     s.alignSelf=alignSelf;
     if (margin) {
       s.margin = resolvedMargin(s.margin.value_or(Insets{}));

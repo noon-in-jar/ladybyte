@@ -55,7 +55,7 @@ namespace ladybyte::ui {
           Size gutters{};
       };
       bool windowRoot() const;
-      Size measureChildren(Size, text::TextLayoutEngine&);
+      Size measureChildren(Size, text::TextLayoutEngine&, SizeReference);
       std::size_t tableTracks_ = 1;
       ScrollLayout scrollLayout(Size extent, Rect full, Rect trackArea, const Style&) const;
       Size gutters_{};

@@ -130,6 +130,14 @@ namespace ladybyte::ui {
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
       const BasicCssStyle& origin, const FontLengthReferences& = {});
 
+    // Percentage dimensions remain typed through the cascade. Each value
+    // stores a fraction (50% = .5), paired with a resolved absolute slot.
+    struct PercentageDimensions {
+        std::optional<float> width, height, minWidth, maxWidth, minHeight, maxHeight;
+        bool any() const { return width||height||minWidth||maxWidth||minHeight||maxHeight; }
+        bool operator==(const PercentageDimensions&) const = default;
+    };
+
     // Specified properties only. Native drawing and UIKit choose their
     // own defaults and projections; dimensions and colors have one grammar.
     struct BasicCssStyle {
@@ -144,12 +152,13 @@ namespace ladybyte::ui {
         std::optional<float> fontSize, width, height, gap;
         std::optional<float> minWidth, maxWidth, minHeight, maxHeight;
         bool widthSet{}, heightSet{};
+        PercentageDimensions percentages;
         std::optional<Insets> padding, margin;
         // Set flags keep longhands independent through the cascade.
         std::array<bool,4> paddingSet{}, marginSet{};
         Insets resolvedPadding(Insets fallback = {}) const;
         Insets resolvedMargin(Insets fallback = {}) const;
-        Constraints resolvedConstraints(Constraints fallback = {}) const;
+        Constraints resolvedConstraints(Constraints fallback = {}, SizeReference containingBlock = {}) const;
         std::optional<bool> bold, italic, underline, strike;
         std::optional<Direction> direction;
         std::optional<ColorScheme> colorScheme;

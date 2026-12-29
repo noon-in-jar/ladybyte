@@ -49,7 +49,7 @@ TEST_CASE("Shared native CSS absolute units project logical pixels", "[css]") {
   CHECK(style.padding.left == 4);
   CHECK(style.borderWidth == 2);
   CHECK(style.radius == 24);
-  CHECK_THROWS_AS(box.setCss("width:50%"), std::invalid_argument);
+  CHECK_THROWS_AS(box.setCss("width:-50%"), std::invalid_argument);
   CHECK(box.style().font.size == 16);
 }
 
@@ -140,6 +140,73 @@ TEST_CASE("Rich inline relative CSS values use inherited and root fonts", "[css]
       found=true;CHECK(glyph->run.fontSize==30.f);
     }
   CHECK(found);
+}
+
+TEST_CASE("Percentage CSS dimensions resolve against definite containing content boxes", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();
+  auto& parent=root.createElement<Panel>();parent.setId("parent");
+  auto& other=root.createElement<Panel>();other.setId("other");
+  auto& child=parent.createElement<Label>("A");
+  c.setStyleSheet(R"css(
+    :root {padding:10px}
+    #parent {width:50%;height:50%;padding:10px}
+    #other {width:200px;height:100px;padding:10px}
+    Label {inline-size:50%;block-size:50%}
+  )css");
+  c.resize({400,280});c.layout();
+  CHECK(parent.style().percentages.width==.5f);CHECK(!parent.style().width);
+  CHECK(parent.bounds().width==190);CHECK(parent.bounds().height==130);
+  CHECK(child.bounds().width==85);CHECK(child.bounds().height==55);
+  c.resize({600,360});c.layout();
+  CHECK(parent.bounds().width==290);CHECK(parent.bounds().height==170);
+  CHECK(child.bounds().width==135);CHECK(child.bounds().height==75);
+  other.add(parent.remove(child));c.layout();
+  CHECK(child.bounds().width==90);CHECK(child.bounds().height==40);
+  child.setCss("width:10px;min-width:40%;height:100px;max-height:50%;direction:rtl");
+  c.layout();CHECK(child.bounds().width==72);CHECK(child.bounds().height==40);
+  child.setCss("width:var(--size);--size:25%;height:0%");
+  c.layout();CHECK(child.bounds().width==45);CHECK(child.bounds().height==0);
+  CHECK_THROWS_AS(child.setCss("width:-20%"),std::invalid_argument);
+  CHECK(child.style().percentages.width==.25f);
+  child.setCss("width:42px;height:20px");
+  CHECK(!child.style().percentages.width);c.layout();CHECK(child.bounds().width==42);
+}
+
+TEST_CASE("Percentage height remains automatic against an intrinsic containing block", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& parent=root.createElement<Panel>();
+  auto& label=parent.createElement<Label>("Natural");
+  root.setCss("padding:0px");parent.setCss("padding:0px");
+  c.resize({400,280});label.setCss("width:50%;font-size:16px");
+  c.layout();const float natural=label.bounds().height;
+  CHECK(label.bounds().width==200);
+  label.setCss("width:50%;height:50%;font-size:16px");
+  c.layout();CHECK(label.bounds().width==200);CHECK(label.bounds().height==natural);
+  parent.setCss("padding:0px;height:100px");
+  c.layout();CHECK(label.bounds().height==50);
+  parent.setCss("padding:0px");
+  c.layout();CHECK(label.bounds().height==natural); // no stale fixed height
+}
+
+TEST_CASE("Percentage dimensions respect author cascade reset and window scroll gutters", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();
+  auto& child=root.createElement<Panel>();child.setId("percent");
+  c.resize({400,200});
+  c.setStyleSheet(R"css(
+    :root {padding:0px;overflow-y:auto;scrollbar-size:10px}
+    @layer base,theme;
+    @layer base {#percent {width:100%;height:400px}}
+    @layer theme {#percent {width:50%;width:revert-layer}}
+  )css");
+  c.layout();
+  CHECK(child.style().percentages.width==1.f);
+  CHECK(child.bounds().width==390); // actual content, excluding the reserved track
+  child.setCss("width:50px");c.layout();CHECK(child.bounds().width==50);
+  child.setCss("width:revert");c.layout();CHECK(!child.style().percentages.width);
+  child.setCss("width:100%");c.layout();CHECK(child.bounds().width==390);
+  root.setCss("scrollbar-width:none");c.layout();CHECK(child.bounds().width==400);
 }
 
 TEST_CASE("CSS sides size the content clip and record individual paints", "[border]") {

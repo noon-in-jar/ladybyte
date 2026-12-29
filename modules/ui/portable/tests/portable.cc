@@ -1336,6 +1336,47 @@ namespace {
     CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
   }
 
+  void cssPercentageDimensions() {
+    using namespace ladybyte::ui;using namespace ladybyte::ui::appkit_detail;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {padding:10px}
+        @layer base,theme;
+        @layer base {#parent {width:50%;height:50%;padding:10px}}
+        @layer theme {#parent {width:75%;width:revert-layer}}
+        Label {inline-size:var(--amount,50%);block-size:50%;min-inline-size:20%;max-block-size:80%})css";
+    },{},{"app://percent.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Label);
+    style.place(2,1);style.place(3,2);style.identity(2,"parent");
+    auto parent=style.resolve(2);
+    CHECK(parent.percentages.width==.5f && !parent.width);
+    auto limits=parent.resolvedConstraints({}, {380.f,260.f});
+    CHECK(limits.min==(Size{190,130}) && limits.max==limits.min);
+    auto content=detail::definiteContentReference(limits,{{},{380,260}},parent.resolvedPadding());
+    CHECK(content.width==170 && content.height==110);
+    auto child=style.resolve(3);
+    auto bounds=child.resolvedConstraints({},content);
+    CHECK(bounds.min==(Size{85,55}) && bounds.max==bounds.min);
+    Box b;b.limits=bounds;
+    auto frames=stackFrames({StackItem{{85,55},{},b,true}},{170,110},Orientation::Vertical,0);
+    CHECK(frames.size()==1 && frames[0].width==85 && frames[0].height==55);
+    limits=parent.resolvedConstraints({}, {580.f,340.f});
+    content=detail::definiteContentReference(limits,{{},{580,340}},parent.resolvedPadding());
+    CHECK(child.resolvedConstraints({},content).min==(Size{135,75}));
+    const auto indefinite=detail::definiteContentReference({},{{},{400,280}},{});
+    CHECK(!indefinite.width&&!indefinite.height);
+    CHECK(child.resolvedConstraints({}, {170.f,{}}).max.height==unbounded);
+    style.inlineStyle(3,"inline-size:10px;min-inline-size:40%;height:100px;max-height:50%");
+    bounds=style.resolve(3).resolvedConstraints({}, {180.f,80.f});
+    CHECK(bounds.min==(Size{72,40}) && bounds.max==bounds.min);
+    CHECK(throws([&]{style.inlineStyle(3,"width:-1%");}));
+    style.inlineStyle(3,"width:40px");CHECK(!style.resolve(3).percentages.width);
+    style.inlineStyle(3,"width:var(--missing);height:0%");
+    CHECK(!style.resolve(3).percentages.width && style.resolve(3).percentages.height==0.f);
+    CHECK(style.resolve(3).resolvedConstraints({}, {180.f,80.f}).min.height==0);
+    style.inlineStyle(3,"width:inherit");
+    CHECK(style.resolve(3).percentages.width==.5f);
+  }
+
   void cssFontRelativeLengths() {
     using namespace ladybyte::ui;using ladybyte::core::RichText;using ladybyte::core::InlineTag;
     ios_detail::StyleTree style([](const std::string&) {
@@ -1368,7 +1409,7 @@ namespace {
     CHECK(style.resolve(2).fontSize==40 && style.resolve(2).gap==20);
     style.classes(2,"");style.inlineStyle(2,"all:unset;padding:1em");
     CHECK(style.resolve(2).fontSize==20 && style.resolve(2).resolvedPadding().left==20);
-    CHECK(throws([&]{style.inlineStyle(2,"width:50%");}));
+    CHECK(throws([&]{style.inlineStyle(2,"width:-50%");}));
     CHECK(style.resolve(2).resolvedPadding().left==20);
     style.inlineStyle(2,"");
     auto rich=RichText::mark(InlineTag::Strong,
@@ -1443,7 +1484,7 @@ namespace {
     CHECK(physical.width == 96 && physical.height == 96 && physical.fontSize == 16);
     CHECK(physical.padding == (Insets{4,4,4,4}));
     CHECK(uniformBorder(physical).width == 2);
-    CHECK(throws([&] { style.inlineStyle(2, "width:50%"); }));
+    CHECK(throws([&] { style.inlineStyle(2, "width:-50%"); }));
     CHECK(style.resolve(2) == physical);
     style.inlineStyle(2, "color:#fff8; margin:4px 2px; width:150px; font-size:19px;");
     CHECK(throws([&] { style.inlineStyle(2, "width:-1px"); }));
@@ -3627,6 +3668,7 @@ int main() try {
   pictureContract();
   cssProjection();
   cssFontRelativeLengths();
+  cssPercentageDimensions();
   cssColorProjection();
   cssSelectorLists();
   cssTreeSelectorMatching();

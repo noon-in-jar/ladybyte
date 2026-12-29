@@ -358,6 +358,9 @@ namespace @NAMESPACE@ {
           Panel#lab-font-relative.active { font-size: 20px; }
           Button#lab-relative { width: 8em; padding: .5em 1rem; font-size: 125%; }
           Panel#lab-font-relative > Label { font-size: 80%; }
+          Panel#lab-percent-parent { width: 200px; height: 120px; padding: 10px; }
+          Panel#lab-percent-parent.active { width: 280px; }
+          Button#lab-percent-child { width: 50%; height: 50%; }
           Button#lab-important { color: #116655 !important; padding: 8px !important; }
           Button#lab-revert { padding: 8px; color: red; }
           Button#lab-revert { padding-inline-start: revert; color: revert; }
@@ -412,6 +415,10 @@ namespace @NAMESPACE@ {
           <Button id="lab-relative" onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle font</Button>
           <Label>{cssOn.get()?"20px parent, 25px button, 200px width":"16px parent, 20px button, 160px width"}</Label>
           <P>Rich text: <Span style="font-size:1.5rem">1.5rem</Span> / <Span style="font-size:80%">80%</Span></P>
+        </Panel>
+        <Label>Percentage box: click to resize the definite parent</Label>
+        <Panel id="lab-percent-parent" class={cssOn.get()?"active":""}>
+          <Button id="lab-percent-child" onClick={[this]{cssOn.set(!cssOn.get());}}>50% box</Button>
         </Panel>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>

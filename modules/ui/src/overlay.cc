@@ -213,7 +213,7 @@ namespace ladybyte::ui {
     if (fixed || matchHeight_) {
       minimum.height = maximum.height = std::clamp(a.height, 0.f, maximum.height);
     }
-    auto [w, h] = measure({minimum, maximum}, text);
+    auto [w, h] = measure({minimum, maximum}, text,{view.width,view.height});
     auto space = [&](Placement side) {
       switch (side) {
         case Top:
@@ -261,7 +261,7 @@ namespace ladybyte::ui {
         maximum.width = limit;
         minimum.width = std::min(minimum.width, limit);
       }
-      auto measured = measure({minimum, maximum}, text);
+      auto measured = measure({minimum, maximum}, text,{view.width,view.height});
       w = measured.width;
       h = measured.height;
     }

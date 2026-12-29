@@ -203,6 +203,7 @@ namespace ladybyte::ui::portable_detail {
         ios_detail::UniformBorder border;
         Orientation orientation = Orientation::Vertical;
         Box box;
+        SizeReference contentReference;
         float spacing{};
         int parent{};
         std::vector<int> children;
@@ -674,9 +675,9 @@ namespace ladybyte::ui::portable_detail {
     using appkit_detail::StackItem;
     using appkit_detail::stackSize;
 
-    Box projectedBox(const View& v) {
+    Box projectedBox(const View& v, SizeReference reference = {}) {
       auto box = v.box;
-      box.limits=v.style.resolvedConstraints(box.limits);
+      box.limits=v.style.resolvedConstraints(box.limits,reference);
       if (v.style.alignSelf) box.align=*v.style.alignSelf;
       return box;
     }
@@ -716,7 +717,7 @@ namespace ladybyte::ui::portable_detail {
       return NSMakeRect(f.x, f.y, f.width, f.height);
     }
 
-    Size measure(View& v, float width);
+    Size measure(View& v, float width, SizeReference reference = {}, SizeReference assigned = {});
 
     // Stack cells may designate an internal generated box without inventing
     // an authored handle. Its origin is the enclosing View.
@@ -737,7 +738,7 @@ namespace ladybyte::ui::portable_detail {
         std::clamp(natural.height+spec.padding.top+spec.padding.bottom,spec.limits.min.height,spec.limits.max.height)};
     }
 
-    std::vector<StackItem> cells(View& v, float width, std::vector<StackRef>& ids) {
+    std::vector<StackItem> cells(View& v, float width, std::vector<StackRef>& ids, SizeReference reference) {
       ids.clear();
       std::vector<StackItem> items;
       const auto count = isList(v.type) ? std::ranges::count_if(v.children, [](int id) {
@@ -762,8 +763,14 @@ namespace ladybyte::ui::portable_detail {
           child.markerCount = static_cast<std::size_t>(count);
         }
         auto margin = child.style.resolvedMargin(child.box.margin);
-        auto box = projectedBox(child);
-        auto size = measure(child, std::max(0.f, width - margin.left - margin.right));
+        auto box = projectedBox(child,reference);
+        SizeReference assigned;
+        if(box.align==Align::Stretch) {
+          const auto available=detail::insetReference(reference,margin);
+          if(v.orientation==Orientation::Vertical)assigned.width=available.width;
+          else if(panel(child.type)||child.type==Type::Element||isRuleType(child.type))assigned.height=available.height;
+        }
+        auto size = measure(child, std::max(0.f, width - margin.left - margin.right),reference,assigned);
         // Horizontal native inputs, labels, and buttons keep normal height.
         bool stretch = v.orientation == Orientation::Vertical || panel(child.type)
           || child.type == Type::Element || isRuleType(child.type);
@@ -778,7 +785,8 @@ namespace ladybyte::ui::portable_detail {
           v.orientation,
           v.style.gap.value_or(v.spacing));
         for (std::size_t i = 0; i < items.size(); ++i) {
-          items[i].desired = ids[i].child?measure(record(ids[i].child),frames[i].width):
+          items[i].desired = ids[i].child?measure(record(ids[i].child),frames[i].width,reference,
+              {reference.width?std::optional(frames[i].width):std::nullopt,{}}):
             measureGenerated(v,ids[i].generated,frames[i].width);
           // Keep the allocated row width; only remeasure the intrinsic height.
           // Otherwise the second size pass can undo compression or expansion.
@@ -788,7 +796,7 @@ namespace ladybyte::ui::portable_detail {
       return items;
     }
 
-    Size measure(View& v, float width) {
+    Size measure(View& v, float width, SizeReference reference, SizeReference assigned) {
       if (isTableMetadata(v.type)) return {};
       if (v.type==Type::Table) {
         const auto count=detail::tableColumns(&v,
@@ -801,8 +809,9 @@ namespace ladybyte::ui::portable_detail {
           else if(isTableSection(node.type)) for(int r:node.children) record(r).tableTracks=count;
         }
       }
-      const auto b = projectedBox(v);
+      const auto b = projectedBox(v,reference);
       const auto e = innerInsets(v);
+      v.contentReference=detail::definiteContentReference(b.limits,{{},{std::max(0.f,width),unbounded}},e,assigned);
       // Measure text at the real available width even when an authored minimum
       // is larger. The desired size below still carries that minimum to layout.
       width = std::min(std::max(0.f, width), b.limits.max.width);
@@ -819,7 +828,7 @@ namespace ladybyte::ui::portable_detail {
         }
       } else if (panel(v.type)) {
         std::vector<StackRef> ids;
-        natural = stackSize(cells(v, inner, ids), v.orientation, v.style.gap.value_or(v.spacing));
+        natural = stackSize(cells(v, inner, ids,v.contentReference), v.orientation, v.style.gap.value_or(v.spacing));
       } else if(v.type==Type::Canvas) {
         natural=apple_canvas::measure(((LBCanvasView*)v.content).canvasId,{inner,unbounded});
       } else {
@@ -887,7 +896,13 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       std::vector<StackRef> ids;
-      auto items = cells(v, size.width, ids);
+      // Use arranged content dimensions only on axes established as
+      // definite during measurement; an intrinsic result must not turn
+      // a cyclic percentage into a definite value on a later pass.
+      auto reference=v.contentReference;
+      if(reference.width)reference.width=size.width;
+      if(reference.height)reference.height=size.height;
+      auto items = cells(v, size.width, ids,reference);
       auto frames = stackFrames(items, size, v.orientation, v.style.gap.value_or(v.spacing),
         v.style.direction.value_or(Direction::LeftToRight));
       for (std::size_t i = 0; i < frames.size(); ++i) {
@@ -933,7 +948,7 @@ namespace ladybyte::ui::portable_detail {
           auto a=[it->second->container convertRect:it->second->container.bounds toView:host];
           anchor={float(a.origin.x-area.origin.x),float([host isFlipped]?a.origin.y-area.origin.y:NSMaxY(area)-NSMaxY(a)),float(a.size.width),float(a.size.height)};
         }}
-        auto frame=detail::overlayFrame(o,viewport,measure(v,viewport.width),anchor,v.style.direction==Direction::RightToLeft);
+        auto frame=detail::overlayFrame(o,viewport,measure(v,viewport.width,{viewport.width,viewport.height}),anchor,v.style.direction==Direction::RightToLeft);
         arrangeFrame(v,{float(area.origin.x)+frame.x,float([host isFlipped]?area.origin.y+frame.y:NSMaxY(area)-frame.y-frame.height),frame.width,frame.height});
         if(o.modal&&v.style.backdropColor) {
           if(!v.overlayBackdrop) {
@@ -1025,7 +1040,6 @@ namespace ladybyte::ui::portable_detail {
         presentOverlays(area);return;
       }
       const auto margin = root.style.resolvedMargin(root.box.margin);
-      const auto box = projectedBox(root);
       // A height change can cause the native vertical scroller to appear or
       // disappear, changing the width of the clip view. Re-measure wrapped
       // content at that width, rather than retaining the original document
@@ -1033,7 +1047,10 @@ namespace ladybyte::ui::portable_detail {
       for (int pass = 0; pass < 4; ++pass) {
         const NSSize clip = rootScroll.contentView.bounds.size;
         const Size viewport{float(clip.width), float(clip.height)};
-        const auto natural = measure(root, appkit_detail::rootWidth(viewport.width, margin, box));
+        const SizeReference reference{viewport.width,viewport.height};
+        const auto box=projectedBox(root,reference);
+        const float width=appkit_detail::rootWidth(viewport.width,margin,box);
+        const auto natural = measure(root,width,reference,{width,{}});
         const auto placement = appkit_detail::rootLayout(viewport, margin, box, natural.height);
         const NSSize docSize = NSMakeSize(clip.width, placement.document.height);
         if (!NSEqualSizes(document.frame.size, docSize)) {

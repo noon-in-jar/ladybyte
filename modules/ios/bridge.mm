@@ -131,6 +131,8 @@ namespace ladybyte::ui::portable_detail {
         UIView* tableSpacer = nil;
         bool enabled = true, visible = true, checked = false, indeterminate=false, disclosureOpen=false;
         Box box;
+        float referenceMarkerGutter{};
+        std::optional<Constraints> lastPercentageLimits;
         Orientation orientation = Orientation::Vertical;
         std::string source, alt, accessible, text, placeholder;
     };
@@ -371,6 +373,50 @@ namespace ladybyte::ui::portable_detail {
       if (found != views.end()) updateToggle(*found->second);
     }
 
+    SizeReference sceneReference() {
+      if(!host)return {};
+      const auto bounds=host.bounds.size;
+      const auto safe=host.safeAreaInsets;
+      return {float(std::max<CGFloat>(0,bounds.width-safe.left-safe.right)),
+              float(std::max<CGFloat>(0,bounds.height-safe.top-safe.bottom))};
+    }
+
+    SizeReference containingReference(const View& v);
+    // Resolve only declaratively definite axes. UIKit's fitted frame is
+    // deliberately not an input: intrinsic height cannot become definite
+    // merely because a previous layout produced a numerical height.
+    SizeReference contentReference(const View& v) {
+      auto reference=containingReference(v);
+      auto margins=v.style.resolvedMargin(v.box.margin);
+      if(&v==sceneRoot) {
+        margins.left+=24;margins.right+=24;
+        margins.top+=24;margins.bottom+=24;
+      }
+      const auto available=detail::insetReference(reference,margins);
+      SizeReference assigned;
+      const auto alignment=v.style.alignSelf.value_or(v.box.align);
+      if(alignment==Align::Stretch&&!isOverlayType(v.type)) {
+        if(&v==sceneRoot|| (v.parent&&record(v.parent).orientation==Orientation::Vertical))
+          assigned.width=available.width;
+        else if(v.parent)assigned.height=available.height;
+      }
+      auto edges=v.style.resolvedPadding();
+      const float border=v.border.width;
+      edges.left+=border;edges.right+=border;edges.top+=border;edges.bottom+=border;
+      if(v.style.direction==Direction::RightToLeft)edges.right+=v.referenceMarkerGutter;
+      else edges.left+=v.referenceMarkerGutter;
+      const Constraints limits=v.style.resolvedConstraints(v.box.limits,reference);
+      return detail::definiteContentReference(limits,
+        {{},{available.width.value_or(unbounded),available.height.value_or(unbounded)}},edges,assigned);
+    }
+    SizeReference containingReference(const View& v) {
+      // Fixed-position overlays use the scene rather than their logical
+      // owner. Unmounted widgets have no definite containing block.
+      if(&v==sceneRoot||isOverlayType(v.type))return sceneReference();
+      if(v.parent&&views.contains(v.parent))return contentReference(record(v.parent));
+      return {};
+    }
+
     // One wrapper per widget lets a stack arrange margins independently of
     // the widget's content. Cross-axis alignment stays local to the child.
     void layout(View& v) {
@@ -448,6 +494,7 @@ namespace ladybyte::ui::portable_detail {
             add([v.listMarker.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border], preferred);
         }
       }
+      v.referenceMarkerGutter=gutter;
       add([v.content.leftAnchor constraintEqualToAnchor:content.leftAnchor constant:padding.left + border + (markerRtl ? 0 : gutter)], preferred);
       add([v.content.rightAnchor constraintEqualToAnchor:content.rightAnchor constant:-padding.right - border - (markerRtl ? gutter : 0)], preferred);
       add([v.content.topAnchor constraintEqualToAnchor:content.topAnchor constant:padding.top + border], preferred);
@@ -470,7 +517,9 @@ namespace ladybyte::ui::portable_detail {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
         add([thickness constraintEqualToConstant:1], UILayoutPriorityDefaultHigh);
       }
-      const auto limits=v.style.resolvedConstraints(v.box.limits);
+      const auto limits=v.style.resolvedConstraints(v.box.limits,
+        v.style.percentages.any()?containingReference(v):SizeReference{});
+      v.lastPercentageLimits=v.style.percentages.any()?std::optional(limits):std::nullopt;
       sizes(content.widthAnchor,limits.min.width,limits.max.width);
       sizes(content.heightAnchor,limits.min.height,limits.max.height);
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
@@ -480,6 +529,17 @@ namespace ladybyte::ui::portable_detail {
       [NSLayoutConstraint activateConstraints:c];
       if (v.rootConstraints)
         v.rootConstraints.lastObject.priority = v.box.expand ? UILayoutPriorityDefaultHigh : 1;
+    }
+
+    // Rotations, safe areas and parent constraints can change without
+    // changing the authored CSS. Reinstall only changed relative limits,
+    // avoiding a layout callback that perpetually dirties itself.
+    void refreshPercentageLayouts() {
+      if(!host)return;
+      for(auto& [id,v]:views)if(v->style.percentages.any()) {
+        const auto limits=v->style.resolvedConstraints(v->box.limits,containingReference(*v));
+        if(v->lastPercentageLimits!=limits)layout(*v);
+      }
     }
 
     // Width constraints are relative to the row's actual native stack, so
@@ -1765,7 +1825,7 @@ namespace ladybyte::ui::portable_detail {
       else if (op == "marginBottom") v.box.margin.bottom = margin(number);
       else if (op == "marginLeft") v.box.margin.left = margin(number);
       else throw std::logic_error(std::string("Unsupported UIKit operation: ") + operation);
-      if (v.box != before) layout(v);
+      if (v.box != before) {layout(v);refreshPercentageLayouts();}
     }
   }
 }
@@ -1778,6 +1838,9 @@ namespace ladybyte::ui::ios_detail {
   }
   void pointerLayoutChanged() noexcept {
     if(!portable_detail::pointerStyleLayout)portable_detail::pointerDirty=true;
+    try {portable_detail::refreshPercentageLayouts();}
+    catch(const std::exception& e){NSLog(@"Ladybyte percentage layout: %s",e.what());}
+    catch(...){NSLog(@"Ladybyte percentage layout failed");}
   }
   void cancelPointer() noexcept {
     portable_detail::primaryTouch=nil;

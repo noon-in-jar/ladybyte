@@ -272,7 +272,21 @@ namespace ladybyte::ui {
     }
     Insets BasicCssStyle::resolvedPadding(Insets base) const { return resolvedEdges(padding,paddingSet,base); }
     Insets BasicCssStyle::resolvedMargin(Insets base) const { return resolvedEdges(margin,marginSet,base); }
-    Constraints BasicCssStyle::resolvedConstraints(Constraints base) const {
+    Constraints BasicCssStyle::resolvedConstraints(Constraints base, SizeReference containingBlock) const {
+      auto resolve=[](std::optional<float> absolute,std::optional<float> percent,
+                      std::optional<float> reference,std::optional<float> indefinite) -> std::optional<float> {
+        if(!percent)return absolute;
+        if(!reference)return indefinite;
+        const double value=double(*percent)*double(*reference);
+        if(!std::isfinite(value)||value<0||value>std::numeric_limits<float>::max())return indefinite;
+        return float(value);
+      };
+      const auto preferredWidth=resolve(width,percentages.width,containingBlock.width,{});
+      const auto preferredHeight=resolve(height,percentages.height,containingBlock.height,{});
+      const auto lowWidth=resolve(minWidth,percentages.minWidth,containingBlock.width,0.f);
+      const auto highWidth=resolve(maxWidth,percentages.maxWidth,containingBlock.width,unbounded);
+      const auto lowHeight=resolve(minHeight,percentages.minHeight,containingBlock.height,0.f);
+      const auto highHeight=resolve(maxHeight,percentages.maxHeight,containingBlock.height,unbounded);
       auto axis = [](float& min, float& max, std::optional<float> lo, std::optional<float> hi, std::optional<float> size) {
         min = lo.value_or(min);
         max = std::max(min,hi.value_or(max));
@@ -280,12 +294,12 @@ namespace ladybyte::ui {
       };
       // A declared width/height historically overrides imperative size limits;
       // explicit CSS min/max constrain it.
-      if (width) { base.min.width=0; base.max.width=unbounded; }
-      if (height) { base.min.height=0; base.max.height=unbounded; }
-      axis(base.min.width,base.max.width,minWidth,maxWidth,width);
-      if (!height && !minHeight && themeMinimumHeight)
-        base.min.height=std::min(maxHeight.value_or(base.max.height),std::max(base.min.height,*themeMinimumHeight));
-      axis(base.min.height,base.max.height,minHeight,maxHeight,height);
+      if (preferredWidth) { base.min.width=0; base.max.width=unbounded; }
+      if (preferredHeight) { base.min.height=0; base.max.height=unbounded; }
+      axis(base.min.width,base.max.width,lowWidth,highWidth,preferredWidth);
+      if (!preferredHeight && !lowHeight && themeMinimumHeight)
+        base.min.height=std::min(highHeight.value_or(base.max.height),std::max(base.min.height,*themeMinimumHeight));
+      axis(base.min.height,base.max.height,lowHeight,highHeight,preferredHeight);
       return base;
     }
 
@@ -406,14 +420,14 @@ namespace ladybyte::ui {
       if (src.underline) underline = src.underline;
       if (src.strike) strike = src.strike;
       if (src.placeholder) placeholder = src.placeholder;
-      if (src.widthSet || src.width) { width=src.width; widthSet=true; }
-      if (src.heightSet || src.height) { height=src.height; heightSet=true; }
+      if (src.widthSet || src.width || src.percentages.width) { width=src.width; percentages.width=src.percentages.width; widthSet=true; }
+      if (src.heightSet || src.height || src.percentages.height) { height=src.height; percentages.height=src.percentages.height; heightSet=true; }
       if (src.gap) gap = src.gap;
       if (src.alignSelfSet || src.alignSelf) { alignSelf=src.alignSelf; alignSelfSet=true; }
-      if (src.minWidth) minWidth = src.minWidth;
-      if (src.maxWidth) maxWidth = src.maxWidth;
-      if (src.minHeight) minHeight = src.minHeight;
-      if (src.maxHeight) maxHeight = src.maxHeight;
+      if (src.minWidth || src.percentages.minWidth) { minWidth=src.minWidth; percentages.minWidth=src.percentages.minWidth; }
+      if (src.maxWidth || src.percentages.maxWidth) { maxWidth=src.maxWidth; percentages.maxWidth=src.percentages.maxWidth; }
+      if (src.minHeight || src.percentages.minHeight) { minHeight=src.minHeight; percentages.minHeight=src.percentages.minHeight; }
+      if (src.maxHeight || src.percentages.maxHeight) { maxHeight=src.maxHeight; percentages.maxHeight=src.percentages.maxHeight; }
       mergeEdges(padding,paddingSet,src.padding,src.paddingSet);
       mergeEdges(margin,marginSet,src.margin,src.marginSet);
       mergeFrame(frame, src.frame);
@@ -497,12 +511,33 @@ namespace ladybyte::ui {
         (*target).*edgeFields[i]=length(value,references);
         mask[i]=true;
       }
-      else if (key == "width") { style.width=value=="auto"?std::nullopt:std::optional(length(value,references)); style.widthSet=true; }
-      else if (key == "height") { style.height=value=="auto"?std::nullopt:std::optional(length(value,references)); style.heightSet=true; }
-      else if (key == "min-width") style.minWidth = value=="auto"?0.f:length(value,references);
-      else if (key == "min-height") style.minHeight = value=="auto"?0.f:length(value,references);
-      else if (key == "max-width") style.maxWidth = value=="none"?unbounded:length(value,references);
-      else if (key == "max-height") style.maxHeight = value=="none"?unbounded:length(value,references);
+      else if (key=="width"||key=="height"||key=="min-width"||key=="min-height"||key=="max-width"||key=="max-height") {
+        struct Slot {
+          std::string_view property;
+          std::optional<float> BasicCssStyle::* absolute;
+          std::optional<float> PercentageDimensions::* percent;
+        };
+        constexpr Slot slots[]={
+          {"width",&BasicCssStyle::width,&PercentageDimensions::width},
+          {"height",&BasicCssStyle::height,&PercentageDimensions::height},
+          {"min-width",&BasicCssStyle::minWidth,&PercentageDimensions::minWidth},
+          {"min-height",&BasicCssStyle::minHeight,&PercentageDimensions::minHeight},
+          {"max-width",&BasicCssStyle::maxWidth,&PercentageDimensions::maxWidth},
+          {"max-height",&BasicCssStyle::maxHeight,&PercentageDimensions::maxHeight}};
+        const auto& slot=*std::ranges::find(slots,key,&Slot::property);
+        std::optional<float> absolute, percent;
+        if (value=="auto"&&(key=="width"||key=="height")) {}
+        else if (value=="auto"&&key.starts_with("min-")) absolute=0.f;
+        else if (value=="none"&&key.starts_with("max-")) absolute=unbounded;
+        else if(auto parsed=css::detail::parseLength(value);parsed&&parsed->unit==css::detail::LengthUnit::Percent) {
+          if(parsed->value<0)throw std::invalid_argument("Expected nonnegative CSS percentage");
+          percent=css::detail::resolveLength(*parsed,{.percentage=1.0});
+          if(!percent)throw std::invalid_argument("CSS percentage exceeds supported range");
+        } else absolute=length(value,references);
+        style.*slot.absolute=absolute;style.percentages.*slot.percent=percent;
+        if(key=="width")style.widthSet=true;
+        if(key=="height")style.heightSet=true;
+      }
       else if (key == "font-size") {
         style.fontSize = length(value,{fonts.parent,fonts.root,fonts.parent});
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
@@ -568,12 +603,12 @@ namespace ladybyte::ui {
         (*target).*edgeFields[i]=from.value_or(Insets{}).*edgeFields[i];
         mask[i]=true;
       }
-      else if (key == "width") { dest.width=base.width; dest.widthSet=true; }
-      else if (key == "height") { dest.height=base.height; dest.heightSet=true; }
-      else if (key == "min-width") dest.minWidth = base.minWidth;
-      else if (key == "min-height") dest.minHeight = base.minHeight;
-      else if (key == "max-width") dest.maxWidth = base.maxWidth;
-      else if (key == "max-height") dest.maxHeight = base.maxHeight;
+      else if (key == "width") { dest.width=base.width; dest.percentages.width=base.percentages.width; dest.widthSet=true; }
+      else if (key == "height") { dest.height=base.height; dest.percentages.height=base.percentages.height; dest.heightSet=true; }
+      else if (key == "min-width") {dest.minWidth=base.minWidth;dest.percentages.minWidth=base.percentages.minWidth;}
+      else if (key == "min-height") {dest.minHeight=base.minHeight;dest.percentages.minHeight=base.percentages.minHeight;}
+      else if (key == "max-width") {dest.maxWidth=base.maxWidth;dest.percentages.maxWidth=base.percentages.maxWidth;}
+      else if (key == "max-height") {dest.maxHeight=base.maxHeight;dest.percentages.maxHeight=base.percentages.maxHeight;}
       else if (key == "font-size") dest.fontSize = base.fontSize;
       else if (key == "font-weight") dest.bold = base.bold;
       else if (key == "font-style") dest.italic = base.italic;
@@ -1378,7 +1413,7 @@ namespace ladybyte::ui {
         if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
-          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d,validationFontLengths)||!uniformGeneratedRadius(probe))
+          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d,validationFontLengths)||probe.percentages.any()||!uniformGeneratedRadius(probe))
             throw std::invalid_argument("Unsupported generated box value (radius must be uniform)");
         } else if(keyword!="currentcolor"&&keyword!="inherit"&&keyword!="unset") {
           if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");

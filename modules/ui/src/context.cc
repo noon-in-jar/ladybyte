@@ -167,7 +167,7 @@ namespace ladybyte::ui {
     // conflicting listeners instead of recursively exhausting the stack.
     for (int pass = 0; pass < 32; ++pass) {
       if (root_ && root_->visible_ && !dynamic_cast<Portal*>(root_.get())) {
-        root_->measure({size_, size_}, text_);
+        root_->measure({size_, size_}, text_,{size_.width,size_.height});
         root_->arrange({0, 0, size_.width, size_.height});
       }
       layoutDirty_ = false;

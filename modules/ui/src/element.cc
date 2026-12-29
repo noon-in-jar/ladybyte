@@ -544,7 +544,7 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
-  Size Element::measure(Constraints c, text::TextLayoutEngine& text) {
+  Size Element::measure(Constraints c, text::TextLayoutEngine& text, SizeReference containingBlock, SizeReference assigned) {
     auto s = style();
     arrangedBox_ = box_;
     auto& limits = arrangedBox_.limits;
@@ -553,7 +553,8 @@ namespace ladybyte::ui {
     sizing.width=s.width; sizing.height=s.height;
     sizing.minWidth=s.minWidth; sizing.maxWidth=s.maxWidth;
     sizing.minHeight=s.minHeight; sizing.maxHeight=s.maxHeight;
-    limits=sizing.resolvedConstraints(limits);
+    sizing.percentages=s.percentages;
+    limits=sizing.resolvedConstraints(limits,containingBlock);
     if (s.alignSelf) arrangedBox_.align=*s.alignSelf;
     if (s.margin) {
       arrangedBox_.margin = *s.margin;
@@ -562,6 +563,7 @@ namespace ladybyte::ui {
     scrollingX_ = s.scrollX;
     scrollingY_ = s.scrollY;
     auto insets = contentInsets(s);
+    contentReference_=detail::definiteContentReference(limits,c,insets,assigned);
     auto max = inset(constrain(c.max, limits), insets);
     if (scrollsHorizontally()) max.width = unbounded;
     if (scrollsVertically()) max.height = unbounded;

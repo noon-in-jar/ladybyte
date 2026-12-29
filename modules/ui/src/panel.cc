@@ -204,7 +204,8 @@ namespace ladybyte::ui {
       }
     }
     listGutter_ = std::min(max.width, listGutter_);
-    auto extent = measureChildren({inner(max.width, listGutter_), max.height}, text);
+    const auto reference=detail::insetReference(contentReference_,{listGutter_,0,0,0});
+    auto extent = measureChildren({inner(max.width, listGutter_), max.height}, text,reference);
     extent.width += listGutter_;
     extent.height = std::max(extent.height, markerLayout_.size.height);
     if (!windowRoot() || !scrolling_) return extent;
@@ -221,12 +222,13 @@ namespace ladybyte::ui {
       if (required == measuredGutters) break;
       measuredGutters = required;
       extent = measureChildren(
-        {inner(max.width, required.width), inner(max.height, required.height)}, text);
+        {inner(max.width, listGutter_+required.width), inner(max.height, required.height)}, text,
+        detail::insetReference(reference,{required.width,0,0,required.height}));
     }
     return extent;
   }
 
-  Size Panel::measureChildren(Size max, text::TextLayoutEngine& text) {
+  Size Panel::measureChildren(Size max, text::TextLayoutEngine& text, SizeReference reference) {
     if (type_ == Type::Tr) {
       float height=0, unit=0;
       for (auto& child:children_) {
@@ -278,8 +280,15 @@ namespace ladybyte::ui {
           item->markerCount_ = static_cast<std::size_t>(count);
         }
       }
-      auto margin = child->style().margin.value_or(child->box_.margin);
-      auto size = outer(child->measure({{}, inset(max, margin)}, text), margin);
+      const auto childStyle=child->style();
+      auto margin = childStyle.margin.value_or(child->box_.margin);
+      SizeReference assigned;
+      if(childStyle.alignSelf.value_or(child->box_.align)==Align::Stretch) {
+        const auto available=detail::insetReference(reference,margin);
+        if(orientation_==Orientation::Vertical)assigned.width=available.width;
+        else if(available.height)assigned.height=std::max(0.f,*available.height-heading.height);
+      }
+      auto size = outer(child->measure({{}, inset(max, margin)}, text,reference,assigned), margin);
       if (dynamic_cast<ScrollBar*>(child.get())) {
         continue;
       }

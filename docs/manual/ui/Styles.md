@@ -901,7 +901,7 @@ remaining CSS-wide reset behavior are separate work. See
 | --- | --- |
 | color-scheme | normal; light, dark, light dark or dark light; optional only, custom identifiers (unsupported schemes ignored) |
 | color, background, background-color | #RGB, #RGBA, #RRGGBB, #RRGGBBAA, black, white, red, green, blue, transparent |
-| width, height | Nonnegative absolute or font-relative CSS lengths or zero |
+| width, height, min/max-width, min/max-height | Nonnegative absolute or font-relative lengths or percentages of a definite containing-block axis; auto/none as appropriate |
 | gap | A single nonnegative length overriding panel spacing |
 | padding, margin | One to four nonnegative lengths in CSS top, right, bottom, left order |
 | font-size | Positive absolute or font-relative CSS length, or percentage of parent font |
@@ -950,11 +950,40 @@ With a 16px parent font the card font and padding are 20px, its gap is
 8px, width is 160px and its label font is 16px. A change to the inherited
 or root font recomputes these values. The native font-size subset still
 requires a positive finite size; automatic accessibility font scaling
-changes on real Apple devices require runtime verification. Percentages
-for box geometry (as opposed to `font-size`), viewport and font metric
-units, and math functions remain separate stages. The custom SDL-only
-`scrollbar-size` extension remains unchanged.
-See [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
+changes on real Apple devices require runtime verification.
+
+### Percentage dimensions
+
+Preferred, minimum and maximum width/height (including logical
+`inline-size` and `block-size` aliases) also accept percentages of
+the corresponding definite parent content-box axis:
+
+```css
+.parent { width: 240px; height: 160px; padding: 10px; }
+.child { width: 50%; height: 50%; min-inline-size: 40%; }
+```
+
+The parent's inner size is 220 × 140 logical pixels, so the child's
+preferred outer size is 110 × 70. Changing the parent's size recomputes
+the child; values survive variables, cascade resets, and reparenting.
+A finite measurement limit is not necessarily a definite size. When the
+containing axis depends on its children, percentage preferred sizes act
+like auto; unresolved percentage minimum and maximum sizes use zero and
+no maximum respectively. Native stack layout supports fixed parent
+sizes and known cross-axis stretch references; native viewport/root
+and scrollbar content references follow the host. An intrinsic scroll
+host's block size is not definite just because the viewport has a height.
+
+This slice is for ordinary native box dimensions. The current native stack
+constraint rules still apply. Percentage padding, margin, gap, generated
+boxes, percentage radii, interpolation, and flex/grid/table-specific
+intrinsic sizing and containing-block rules remain follow-ups. Actual
+Apple device layout and browser regression runtime remain unverified.
+Viewport/font metric units and math functions are separate stages.
+The custom SDL-only `scrollbar-size` extension remains unchanged.
+See [CSS Box Sizing Level 3](https://www.w3.org/TR/css-sizing-3/)
+and [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
+
 Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the
 corresponding box limits. A CSS margin replaces the box margin.
@@ -1369,8 +1398,9 @@ Supported on UIKit:
   placeholder text; installed UIKit font names/system font, explicit
   font size, normal/bold and normal/italic. Unknown font names fall
   back to the system/default font with a warning.
-- Logical point-based px lengths for width, height, margin, padding
-  and panel gap. CSS dimensions describe the surface including uniform
+- Logical absolute and font-relative lengths for width, height, margin, padding
+  and panel gap; percentages for width/height and min/max dimensions when
+  the containing axis is definite. CSS dimensions describe the surface including uniform
   borders and padding, overriding the corresponding Box limits subject
   to host/panel constraints. Native compound controls retain their
   internal UIKit sizing.
@@ -1515,7 +1545,7 @@ right in RTL. Locale changes update layout without rebuilding widgets.
 The supported native/portable aliases are:
 
 - `inline-size`, `block-size`, `min-inline-size`, `max-inline-size`,
-  `min-block-size`, `max-block-size` (nonnegative absolute or font-relative lengths; `auto` for preferred
+  `min-block-size`, `max-block-size` (nonnegative absolute or font-relative lengths or percentages of a definite axis; `auto` for preferred
   and minimum sizes; `none` for maximum sizes).
 - `padding-inline`, `padding-block`, `margin-inline`, `margin-block`,
   their `-start` / `-end` longhands, and corresponding physical longhands.
@@ -1544,7 +1574,7 @@ sizes. Authored CSS padding/margins preserve unaffected theme/imperative sides.
 Apple adapters share the computation, but their existing native rendering
 limits (including nonuniform strokes and corner radii) still apply. The actual
 browser CSS engine implements these properties directly. Vertical writing
-modes, percentages, intrinsic-size keywords, negative margins, full computed
+modes, percentage edges and corners, intrinsic-size keywords, negative margins, full computed
 alignment, logical inset/positioning, flexbox and grid are separate work.
 
 One existing backend distinction is worth noting: auto-direction text leaves

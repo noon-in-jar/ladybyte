@@ -3,6 +3,9 @@
 #include <ladybyte/core/geometry/size.h>
 
 #include <limits>
+#include <optional>
+#include <algorithm>
+#include <cmath>
 
 namespace ladybyte::ui {
   using Insets = core::Insets<float>;
@@ -32,6 +35,36 @@ namespace ladybyte::ui {
       Size min{}, max{unbounded, unbounded};
       bool operator==(const Constraints&) const = default;
   };
+
+  /// Independently definite content-box axes. An absent axis is intrinsic
+  /// or otherwise unresolved; it is not the same as a definite zero.
+  struct SizeReference {
+      std::optional<float> width, height;
+      bool operator==(const SizeReference&) const = default;
+  };
+
+  namespace detail {
+    inline SizeReference insetReference(SizeReference value, Insets edges) {
+      if(value.width)value.width=std::max(0.f,*value.width-edges.left-edges.right);
+      if(value.height)value.height=std::max(0.f,*value.height-edges.top-edges.bottom);
+      return value;
+    }
+    // A finite maximum alone is not a definite size. Establish the
+    // reference from an exact allocation, a fixed box or a known stretch
+    // assignment, then remove the actual padding and border.
+    inline SizeReference definiteContentReference(Constraints limits, Constraints available,
+        Insets edges, SizeReference assigned = {}) {
+      auto axis=[](float lo,float hi,float availableLo,float availableHi,std::optional<float> stretch) -> std::optional<float> {
+        if(std::isfinite(availableHi)&&availableLo==availableHi)return availableHi;
+        if(std::isfinite(hi)&&lo==hi)return std::clamp(hi,availableLo,availableHi);
+        if(stretch&&std::isfinite(*stretch))
+          return std::clamp(std::clamp(*stretch,lo,hi),availableLo,availableHi);
+        return {};
+      };
+      return insetReference({axis(limits.min.width,limits.max.width,available.min.width,available.max.width,assigned.width),
+        axis(limits.min.height,limits.max.height,available.min.height,available.max.height,assigned.height)},edges);
+    }
+  }
 
   /// Parent layout options. Margins lie outside assigned bounds.
   struct Box {

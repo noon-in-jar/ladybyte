@@ -181,7 +181,8 @@ namespace ladybyte::ui {
       void invalidateAttributeChange();
       void invalidatePaint();
       /// Compute and cache desired size under the supplied constraints.
-      Size measure(Constraints constraints, text::TextLayoutEngine&);
+      Size measure(Constraints constraints, text::TextLayoutEngine&,
+        SizeReference containingBlock = {}, SizeReference assigned = {});
       /// Assign final bounds in logical coordinates.
       virtual void arrange(Rect bounds);
       /// Record drawing into a borrowed canvas.
@@ -231,6 +232,7 @@ namespace ladybyte::ui {
       Vec2 scroll_{}, limit_{};
       std::optional<Vec2> pendingScroll_;
       Size extent_{};
+      SizeReference contentReference_;
       bool scrolling_{};
       std::optional<bool> scrollingX_, scrollingY_;
       bool scrollsHorizontally() const { return scrolling_ && scrollingX_.value_or(true); }
