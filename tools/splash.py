@@ -143,6 +143,11 @@ def ios_launch(bundle, options, run, sdk, build, icons=False):
     if marker.is_file():
         (bundle/"Assets.car").unlink(missing_ok=True)
         marker.unlink()
+        if data.get("CFBundleIconName") == "AppIcon":
+            # The previous Ladybyte catalog owned these generated icon keys.
+            for key in ("CFBundleIconName", "CFBundleIconFile", "CFBundleIconFiles",
+                        "CFBundleIcons", "CFBundleIcons~ipad"):
+                data.pop(key, None)
     catalog=build/"LadybyteLaunch.xcassets"
     if not icons:
         shutil.rmtree(catalog/"AppIcon.appiconset",ignore_errors=True)
@@ -186,9 +191,11 @@ def ios_launch(bundle, options, run, sdk, build, icons=False):
         data["UILaunchStoryboardName"]="LadybyteLaunch"
     catalog=build/"LadybyteLaunch.xcassets"
     if catalog.is_dir():
+        partial=build/"LadybyteLaunchAssetInfo.plist"
+        partial.unlink(missing_ok=True)
         command=["xcrun","--sdk",sdk,"actool","--compile",bundle,"--platform",sdk,
                  "--minimum-deployment-target","15.0","--target-device","iphone","--target-device","ipad",
-                 "--output-partial-info-plist",build/"LadybyteLaunchAssetInfo.plist"]
+                 "--output-partial-info-plist",partial]
         if (catalog/"AppIcon.appiconset").is_dir():
             command.extend(("--app-icon","AppIcon"))
             data["CFBundleIconName"]="AppIcon"
@@ -196,6 +203,14 @@ def ios_launch(bundle, options, run, sdk, build, icons=False):
             data.pop("CFBundleIconName",None)
         command.append(catalog)
         run(*command)
+        if icons and partial.is_file():
+            # actool's actual device-specific entries are authoritative;
+            # keep unrelated Info.plist keys from the application intact.
+            generated=plistlib.loads(partial.read_bytes())
+            for key in ("CFBundleIconName", "CFBundleIconFile", "CFBundleIconFiles",
+                        "CFBundleIcons", "CFBundleIcons~ipad"):
+                if key in generated:
+                    data[key]=generated[key]
         write_if_changed(marker,b"Ladybyte launch and application icon catalog")
     write_if_changed(info,plistlib.dumps(data))
 

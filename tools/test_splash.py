@@ -114,6 +114,29 @@ class Splash(unittest.TestCase):
         manifest=(stage/"src/main/AndroidManifest.xml").read_text()
         self.assertIn('android:icon="@mipmap/ic_launcher"',manifest)
 
+    def test_android_native_override_preserves_splash_and_density_resources(self):
+        import icons
+        res=self.root/"native-res"
+        files={
+            "mipmap-mdpi/ic_launcher.png":self.logo.read_bytes(),
+            "mipmap-anydpi-v26/ic_launcher.xml":b'<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"/>',
+            "drawable/launch_art.xml":b'<vector xmlns:android="http://schemas.android.com/apk/res/android"/>',
+            "animator/nod.xml":b'<objectAnimator xmlns:android="http://schemas.android.com/apk/res/android"/>',
+            "values-v31/ladybyte_splash.xml":b'<resources><style name="LadybyteStartingTheme"><item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_art</item></style></resources>',
+        }
+        for name,data in files.items():
+            path=res/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
+        options=icons.settings({"image":"logo.png","android":"native-res"},self.root)
+        stage=self.root/"NativeFull"
+        android.stage_android_project(TOOLS/"platforms/android",stage,"org.example.native","Native","1.0.0",
+                                      (37,0),"9.1.1","37.0.0","9.3.1",self.options,options)
+        output=stage/"src/main/res"
+        for name,data in files.items():
+            self.assertEqual((output/name).read_bytes(),data)
+            self.assertEqual((res/name).read_bytes(),data)
+        self.assertTrue((output/"drawable-nodpi/ladybyte_splash_image.png").is_file())
+        self.assertFalse((output/"mipmap-xxxhdpi/ic_launcher.png").exists())
+
     def test_manifest_opt_in_and_web_package(self):
         project=self.root/"Probe"
         subprocess.run([sys.executable,CLI,"create",project,"--name","Probe"],check=True)

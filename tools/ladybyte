@@ -140,10 +140,11 @@ class ProjectManifest:
             raise ValueError("Refusing linked manifest")
         self.root = path.resolve().parent
         data = tomllib.loads(path.read_text(encoding="utf-8"))
+        from icons import ICON_KEYS, settings as icon_settings
         schema = {"project": "name id version type description", "paths": "source ui resources build generated",
                   "application": "target entry", "lbx": "entry include_paths", "resources": "config",
                   "styles": "global", "development": "loose_resources hot_reload",
-                  "splash": "enabled background foreground progress image web_video", "icons": "image"}
+                  "splash": "enabled background foreground progress image web_video", "icons": " ".join(ICON_KEYS)}
         schema["platforms"] = schema["features"] = "enabled"
         schema["localization"] = "enabled source default-domain default-locale"
         schema["localization.extraction"] = "sources lbx"
@@ -168,7 +169,6 @@ class ProjectManifest:
                         raise ValueError(f"Invalid value for {section}.{key}")
         from splash import settings as splash_settings
         self.splash = splash_settings(data.get("splash", {}), self.root)
-        from icons import settings as icon_settings
         self.icons = icon_settings(data.get("icons", {}), self.root)
         self.project = data["project"]
         self.name = self.project["name"]

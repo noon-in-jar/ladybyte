@@ -80,6 +80,8 @@ target_link_options(ladybyte-web PUBLIC -fwasm-exceptions -sALLOW_MEMORY_GROWTH=
     # filesystem and randomness stubs. User persistence is IndexedDB, not MEMFS.
     -sEXIT_RUNTIME=0 -sFILESYSTEM=1)
 
+include("${CMAKE_CURRENT_LIST_DIR}/ProjectSite.cmake")
+
 function(ladybyte_web_project target)
     if(NOT kind STREQUAL "application" OR localized)
         message(FATAL_ERROR "Web requires an application with portable sources and native localization disabled")
@@ -97,21 +99,5 @@ function(ladybyte_web_project target)
         BYPRODUCTS "${stage}/app.wasm" "${site}/app.js" "${site}/app.wasm"
         COMMAND "${CMAKE_COMMAND}" -E copy "${stage}/app.js" "${stage}/app.wasm" "${site}"
         VERBATIM)
-    string(JSON assets GET "${json}" resources)
-    string(JSON icons_json ERROR_VARIABLE icons_error GET "${json}" icons)
-    if(icons_error OR icons_json STREQUAL "null")
-        set(icons_json "{}")
-    else()
-        string(JSON icon_source GET "${icons_json}" image)
-    endif()
-    file(TO_CMAKE_PATH "${assets}" assets)
-    file(GLOB_RECURSE files CONFIGURE_DEPENDS "${assets}/*")
-    # A removed resource disappears from DEPENDS. Track the list itself too.
-    file(CONFIGURE OUTPUT "${target}-assets.txt" CONTENT "@files@" @ONLY)
-    add_custom_command(OUTPUT "${site}/resources.json" "${site}/index.html" "${site}/dom.js" "${site}/storage.js"
-        COMMAND "${Python3_EXECUTABLE}" "${web}/bundle.py" --splash-json "${splash}" --icons-json "${icons_json}" "${config}" "${assets}" "${site}" ${styles}
-        DEPENDS ${splash_dependencies} "${icon_source}" "${config}" "${path}" "${CMAKE_CURRENT_BINARY_DIR}/${target}-assets.txt" ${files} "${web}/bundle.py" "${web}/index.html" "${web}/dom.js" "${web}/storage.js"
-        VERBATIM)
-    add_custom_target(${target}-site DEPENDS "${site}/resources.json" "${site}/index.html" "${site}/dom.js" "${site}/storage.js")
-    add_dependencies(${target} ${target}-site)
+    ladybyte_web_site("${target}" "${web}" "${site}")
 endfunction()

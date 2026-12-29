@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shutil
 import sys
+import tempfile
 import tomllib
 
 TAGS = dict(panel="div", toolbar="div", label="label", button="button",
@@ -906,39 +907,46 @@ def splash_markup(site, options):
 def icon_markup(site, options):
     site = Path(site)
     site.mkdir(parents=True, exist_ok=True)
-    output = site / ".ladybyte-icons"
-    web_icon = (options or {}).get("web")
-    source = web_icon or (options or {}).get("image")
-    if not source:
-        shutil.rmtree(output, ignore_errors=True)
-        for name in ("favicon.ico", "site.webmanifest", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
+    # Older builds generated every platform's assets under the public site.
+    # Remove that owned directory and stage conversion next to the site instead.
+    shutil.rmtree(site / ".ladybyte-icons", ignore_errors=True)
+    options = options or {}
+    web_icon = options.get("web")
+    fallback = options.get("image")
+    source = web_icon or fallback
+    png_names = ("icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png")
+    favicon = '<link rel="icon" href="favicon.ico" sizes="any">'
+    if not source or (Path(source).suffix.lower() == ".ico" and not fallback):
+        for name in ("site.webmanifest", *png_names):
             (site / name).unlink(missing_ok=True)
-        return ""
+        if not source:
+            (site / "favicon.ico").unlink(missing_ok=True)
+            return ""
+        shutil.copyfile(source, site / "favicon.ico")
+        return favicon
+
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
     from icons import generate
-    if Path(source).suffix.lower() == ".ico" and not options.get("image"):
-        shutil.rmtree(output, ignore_errors=True)
-        for name in ("site.webmanifest", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
-            (site / name).unlink(missing_ok=True)
+    native_ico = Path(source).suffix.lower() == ".ico"
+    raster_source = fallback if native_ico else source
+    with tempfile.TemporaryDirectory(prefix="ladybyte-icons-", dir=site.parent) as temp:
+        output = Path(temp)
+        generate(raster_source, output)
+        for name in ("favicon.ico", *png_names):
+            shutil.copyfile(output / "web" / name, site / name)
+    (site / "site.webmanifest").write_text(json.dumps({
+        "name": "Ladybyte application", "short_name": "Ladybyte", "display": "standalone",
+        "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+                  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}, separators=(",", ":")))
+    if native_ico:
         shutil.copyfile(source, site / "favicon.ico")
-        return '<link rel="icon" href="favicon.ico" sizes="any">'
-    raster_source = options.get("image") if Path(source).suffix.lower() == ".ico" else source
-    generate(raster_source, output)
-    if Path(source).suffix.lower() == ".png" or options.get("image"):
-        web = output / "web"
-        for name in ("favicon.ico", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
-            shutil.copyfile(web / name, site / name)
-        (site / "site.webmanifest").write_text(json.dumps({
-            "name": "Ladybyte application", "short_name": "Ladybyte", "display": "standalone",
-            "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
-                      {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}, separators=(",", ":")))
-        if Path(source).suffix.lower() == ".ico":
-            shutil.copyfile(source, site / "favicon.ico")
-        return ('<link rel="icon" href="favicon.ico" sizes="any">'
-                '<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">'
-                '<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">'
-                '<link rel="manifest" href="site.webmanifest">')
+    # A browser can prefer the last matching rel=icon. Don't advertise a
+    # fallback-generated PNG favicon over the explicitly configured ICO.
+    png_favicon = '' if native_ico else '<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">'
+    return (favicon + png_favicon
+            + '<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">'
+            + '<link rel="manifest" href="site.webmanifest">')
 
 
 def package(config, root, site, *styles, splash=None, icons=None):

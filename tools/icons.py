@@ -5,6 +5,9 @@ import struct
 import zlib
 
 
+ICON_KEYS = ("image", "windows", "mac", "linux", "android", "ios", "web")
+
+
 def _chunk(kind, data):
     return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
 
@@ -115,8 +118,7 @@ def _write_set(source, root):
 def settings(value, root):
     if not value:
         return None
-    keys = {"image", "windows", "mac", "linux", "android", "ios", "web"}
-    if not isinstance(value, dict) or not set(value) <= keys:
+    if not isinstance(value, dict) or not set(value) <= set(ICON_KEYS):
         raise ValueError("[icons] accepts image plus windows, mac, linux, android, ios and web overrides")
     base = Path(root).resolve()
     result = {}
@@ -140,12 +142,32 @@ def settings(value, root):
                 raise ValueError("icons.image must be a PNG file")
             _read_png(source)
         elif key == "android":
-            if (not source.is_dir() or not any(source.rglob("*.xml")) or
-                    not any(source.rglob("ic_launcher.*"))):
-                raise ValueError("icons.android must be an Android res directory containing native ic_launcher resources")
+            # The manifest references @mipmap/ic_launcher. Both ordinary
+            # density-specific raster icons and adaptive/vector XML are valid.
+            if not source.is_dir() or not any(
+                file.is_file() and file.parent.parent == source
+                and (file.parent.name == "mipmap" or file.parent.name.startswith("mipmap-"))
+                and file.name in {"ic_launcher.png", "ic_launcher.webp", "ic_launcher.jpg", "ic_launcher.xml"}
+                for file in source.rglob("ic_launcher.*")
+            ):
+                raise ValueError("icons.android must be an Android res directory containing mipmap*/ic_launcher resources")
         elif key == "ios":
             if not source.is_dir() or not (source / "Contents.json").is_file():
                 raise ValueError("icons.ios must be an AppIcon.appiconset directory containing Contents.json")
+            try:
+                contents = json.loads((source / "Contents.json").read_text(encoding="utf-8"))
+                images = contents["images"]
+                if not isinstance(images, list) or not all(isinstance(item, dict) for item in images):
+                    raise ValueError("expected images array")
+                files = [item["filename"] for item in images if "filename" in item]
+                if not files or any(
+                    not isinstance(name, str) or not name or Path(name).name != name
+                    or "/" in name or "\\" in name or not (source / name).is_file()
+                    for name in files
+                ):
+                    raise ValueError("expected existing icon image filenames in the catalog")
+            except (OSError, KeyError, TypeError, ValueError) as error:
+                raise ValueError(f"icons.ios has invalid Contents.json: {error}") from error
         elif not source.is_file():
             raise ValueError(f"icons.{key} must be a file")
         else:

@@ -829,12 +829,35 @@ ios = "resources/icons/ios/AppIcon.appiconset"
 web = "resources/icons/favicon.ico"
 ```
 
-Windows accepts `.ico`, macOS `.icns`, Linux `.png`, iOS an
-`AppIcon.appiconset` directory, and Web `.png` or `.ico`. Android accepts an
-Android `res` directory containing native XML and referenced image resources;
-its launcher resource must be named `ic_launcher`. This lets Android adaptive
-icons use their standard XML resource. Omit `image` when providing only
-platform-specific icons. Transparent pixels are preserved in generated PNGs.
+Every platform override is optional. Paths are relative to the manifest,
+must exist inside the project, and cannot use symbolic links. An explicitly
+invalid or missing override is a configuration error, not a reason to silently
+ignore the developer's artwork. When a platform override is omitted, its
+assets are generated from `image` if provided; when neither is configured, the
+platform's default launcher behavior is unchanged.
+
+| Target | Native override |
+| --- | --- |
+| Windows | `.ico` executable icon |
+| macOS | `.icns` bundle or desktop icon |
+| Linux | `.png` installed desktop icon |
+| Android | Native `res` directory containing `mipmap*/ic_launcher` raster or XML resources |
+| iOS | `AppIcon.appiconset` directory, including `Contents.json` and its referenced images |
+| Web | Native `.png` or `.ico` favicon |
+
+For Android, the complete configured resource tree is overlaid on the generated
+packaging project's resources, not copied into the editable platform source
+tree. This preserves density qualifiers, adaptive icons, animated drawables,
+animators, and native launch-theme XML (including matching splash-resource
+paths such as `values-v31/ladybyte_splash.xml`). The application's resources
+must be valid together, and the launcher resource must be named
+`@mipmap/ic_launcher`. A native iOS catalog retains its appearance variants
+and metadata and is staged afresh on each build. Web uses the configured
+favicon; with a native ICO and fallback PNG, the latter supplies the PWA and
+touch-icon sizes, without replacing the native favicon. Without a PNG, an
+ICO-only Web override emits only the favicon. Transparent pixels are preserved
+in generated PNGs. Icon packaging is a build-time step for Debug and Release,
+not loose-resource hot reload; rebuild after changing native icon or splash assets.
 
 ```toml
 [project]

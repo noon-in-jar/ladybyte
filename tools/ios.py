@@ -37,6 +37,29 @@ def package_resources(project, modules, bundle):
     (bundle / "LadybyteStyleSheets.plist").write_bytes(plistlib.dumps(globals_))
 
 
+def stage_app_icon(icons, build):
+    """Refresh only our generated app icon set; keep the splash imageset."""
+    build = Path(build)
+    catalog = build / "LadybyteLaunch.xcassets"
+    destination = catalog / "AppIcon.appiconset"
+    source = (icons or {}).get("ios")
+    fallback = (icons or {}).get("image")
+    if destination.exists():
+        shutil.rmtree(destination)
+    if not source and not fallback:
+        return False
+    catalog.mkdir(parents=True, exist_ok=True)
+    (catalog / "Contents.json").write_text('{"info":{"author":"ladybyte","version":1}}')
+    if source:
+        shutil.copytree(source, destination)
+    else:
+        from icons import generate
+        generated = build / "ladybyte-generated-icons"
+        generate(fallback, generated)
+        shutil.copytree(generated / "ios/AppIcon.appiconset", destination)
+    return True
+
+
 def build_app(project, command, config, device, build, sdk):
     if sys.platform != "darwin":
         raise ValueError("iOS requires macOS and Xcode")
@@ -99,18 +122,7 @@ def build_app(project, command, config, device, build, sdk):
     package_resources(project, source.parent, bundle)
     from splash import apple_resources, ios_launch
     apple_resources(bundle, project.splash)
-    ios_icon = project.icons and (project.icons.get("ios") or project.icons.get("image"))
-    if ios_icon:
-        catalog = build / "LadybyteLaunch.xcassets"
-        catalog.mkdir(parents=True, exist_ok=True)
-        (catalog / "Contents.json").write_text('{"info":{"author":"ladybyte","version":1}}')
-        if project.icons.get("ios"):
-            shutil.copytree(project.icons["ios"], catalog / "AppIcon.appiconset", dirs_exist_ok=True)
-        else:
-            from icons import generate
-            generated = build / "ladybyte-generated-icons"
-            generate(project.icons["image"], generated)
-            shutil.copytree(generated / "ios/AppIcon.appiconset", catalog / "AppIcon.appiconset", dirs_exist_ok=True)
+    ios_icon = stage_app_icon(project.icons, build)
     ios_launch(bundle, project.splash, run, platform, build, bool(ios_icon))
     if not device:
         run("codesign", "--force", "--sign", "-", bundle)

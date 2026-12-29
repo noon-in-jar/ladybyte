@@ -1,0 +1,40 @@
+# Package the public site separately from the Emscripten linker.
+function(ladybyte_web_site target web site)
+    string(JSON assets GET "${json}" resources)
+    string(JSON icons_json ERROR_VARIABLE icons_error GET "${json}" icons)
+    set(icon_dependencies "${web}/../../tools/icons.py")
+    set(icon_outputs)
+    if(icons_error OR icons_json STREQUAL "null")
+        set(icons_json "{}")
+    else()
+        # The Web icon is optional and may be the only configured icon.
+        # Track the override as well as the PNG fallback used for PWA sizes.
+        string(JSON icon_source ERROR_VARIABLE image_error GET "${icons_json}" image)
+        string(JSON web_icon ERROR_VARIABLE web_icon_error GET "${icons_json}" web)
+        if(NOT image_error)
+            list(APPEND icon_dependencies "${icon_source}")
+        endif()
+        if(NOT web_icon_error)
+            list(APPEND icon_dependencies "${web_icon}")
+        endif()
+        if(NOT image_error OR NOT web_icon_error)
+            list(APPEND icon_outputs "${site}/favicon.ico")
+            string(TOLOWER "${web_icon}" web_icon_lower)
+            if(NOT image_error OR web_icon_lower MATCHES "[.]png$")
+                foreach(name IN ITEMS site.webmanifest icon-16.png icon-32.png icon-180.png icon-192.png icon-512.png)
+                    list(APPEND icon_outputs "${site}/${name}")
+                endforeach()
+            endif()
+        endif()
+    endif()
+    file(TO_CMAKE_PATH "${assets}" assets)
+    file(GLOB_RECURSE files CONFIGURE_DEPENDS "${assets}/*")
+    # A removed resource disappears from DEPENDS. Track the list itself too.
+    file(CONFIGURE OUTPUT "${target}-assets.txt" CONTENT "@files@" @ONLY)
+    add_custom_command(OUTPUT "${site}/resources.json" "${site}/index.html" "${site}/dom.js" "${site}/storage.js" ${icon_outputs}
+        COMMAND "${Python3_EXECUTABLE}" "${web}/bundle.py" --splash-json "${splash}" --icons-json "${icons_json}" "${config}" "${assets}" "${site}" ${styles}
+        DEPENDS ${splash_dependencies} ${icon_dependencies} "${config}" "${path}" "${CMAKE_CURRENT_BINARY_DIR}/${target}-assets.txt" ${files} "${web}/bundle.py" "${web}/index.html" "${web}/dom.js" "${web}/storage.js"
+        VERBATIM)
+    add_custom_target(${target}-site DEPENDS "${site}/resources.json" "${site}/index.html" "${site}/dom.js" "${site}/storage.js" ${icon_outputs})
+    add_dependencies(${target} ${target}-site)
+endfunction()
