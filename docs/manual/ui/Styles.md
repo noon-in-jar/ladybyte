@@ -1452,10 +1452,30 @@ unbounded constraint, never an infinite actual widget size.
 }
 ```
 
-Typography-specific final infinity ranges remain separate. The native font projection
-currently requires a positive font size; actual zero-size font rendering
-remains a separate follow-up. Actual Apple device/browser runtime remains
-unverified.
+### Typography ranges (Stage 03E3D3C2B)
+
+Native CSS-authored positive font sizes are capped at 1,024 logical pixels
+to keep glyph rasterization and native control fonts bounded. The shared
+ordinary and rich text cascade limits absolute line-height to 262,144
+logical pixels and unitless multipliers to [0, 256]. The multiplier remains
+unitless through inheritance, so its product with a CSS-sized font remains
+within the geometry range. Percentages use the actual relevant parent or
+element font size before clamping. The range is applied only to the final
+typed value: intermediate infinity can still recover to a moderate size.
+
+```css
+.title {
+  font-size: min(2rem, infinity * 1px);
+  line-height: min(1.5, infinity);
+}
+```
+
+Negative literal font sizes and line heights remain invalid. Calculated
+negative and NaN line heights become zero; the native font projection still
+requires a positive font size, and actual zero-size font rendering is
+tracked separately. These numerical ceilings are implementation-defined;
+Web uses the browser's own ceilings. Actual Apple device/browser runtime
+remains unverified.
 
 ### Environment values and safe-area insets
 

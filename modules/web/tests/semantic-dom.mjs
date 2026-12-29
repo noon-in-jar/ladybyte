@@ -834,6 +834,10 @@ try {
   adapter.apply(501,"css","width:calc(infinity * 1px);max-width:120px;height:calc(-infinity * 1px);padding:0",0);
   const ranged=getComputedStyle(percentChild);
   expect(ranged.width==="120px"&&ranged.height==="0px","final infinity constrained by property bounds");
+  adapter.apply(501,"css","font-size:min(20px,infinity * 1px);line-height:min(2,infinity)",0);
+  expect(getComputedStyle(percentChild).fontSize==="20px"&&getComputedStyle(percentChild).lineHeight==="40px","bounded typography math");
+  adapter.apply(501,"css","font-size:20px;line-height:calc(-infinity * 1px)",0);
+  expect(getComputedStyle(percentChild).lineHeight==="0px","nonnegative typography used length");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

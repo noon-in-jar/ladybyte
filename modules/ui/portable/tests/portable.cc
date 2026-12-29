@@ -1572,7 +1572,16 @@ namespace {
     CHECK(card.percentages.widthMath.resolve(0)==0);
     CHECK(card.percentages.widthMath.resolve(100)==262144);
     CHECK(card.maxWidth==unbounded);
-    CHECK(throws([&]{style.inlineStyle(2,"font-size:calc(infinity * 1px)");}));
+    using LH=ladybyte::text::LineHeight;using Kind=LH::Kind;
+    style.inlineStyle(2,"font-size:calc(infinity * 1px);line-height:calc(infinity)");
+    card=style.resolve(2);CHECK(card.fontSize==1024&&card.lineHeight==(LH{Kind::Factor,256}));
+    style.inlineStyle(2,"font-size:1e30px;line-height:calc(infinity * 50%)");
+    card=style.resolve(2);CHECK(card.fontSize==1024&&card.lineHeight==(LH{Kind::Length,262144}));
+    style.inlineStyle(2,"font-size:200%;line-height:400px");
+    card=style.resolve(2);CHECK(card.fontSize==32&&card.lineHeight==(LH{Kind::Length,400}));
+    style.inlineStyle(2,"line-height:calc(-infinity * 1px)");
+    CHECK(style.resolve(2).lineHeight==(LH{Kind::Length,0}));
+    CHECK(throws([&]{style.inlineStyle(2,"line-height:-2");}));
   }
 
   void cssComputedLineHeights() {
@@ -1626,6 +1635,11 @@ namespace {
     style.richText(4,&rich);
     runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
     CHECK(runs.front().style.lineHeight==LH{});
+    rich=span("font-size:calc(infinity * 1px);line-height:calc(infinity)",RT::text("bounded"));
+    style.richText(4,&rich);
+    runs=rich.runs(true,style.richResolver(4,{30.f,false,false},rich));
+    CHECK(std::abs(runs.front().style.scale-1024.f/30.f)<.001f);
+    CHECK(runs.front().style.lineHeight==(LH{Kind::Factor,256}));
 
   }
 

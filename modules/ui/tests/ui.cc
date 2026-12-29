@@ -285,7 +285,35 @@ TEST_CASE("CSS geometry clamps infinite and oversized values at used-value bound
   card.setCss("width:100000000%;height:40px;padding:0px");c.layout();CHECK(card.bounds().width==120);
   card.setCss("width:40px;max-width:none");c.layout();CHECK(card.bounds().width==40);
   CHECK(card.style().maxWidth==unbounded); // distinct explicit sentinel
-  CHECK_THROWS(card.setCss("font-size:calc(infinity * 1px)")); // typography range is separate
+  card.setCss("font-size:calc(infinity * 1px)");c.layout();CHECK(card.style().font.size==1024);
+}
+TEST_CASE("CSS typography ranges distinguish inherited factors and lengths", "[css][text]") {
+  using namespace ui;using LH=text::LineHeight;using Kind=LH::Kind;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  c.setStyleSheet(":root{font-size:16px;line-height:calc(infinity)}");
+  c.resize({400,300});c.layout();
+  CHECK(root.style().font.lineHeight==(LH{Kind::Factor,256}));
+  CHECK(card.style().font.lineHeight==(LH{Kind::Factor,256}));
+  card.setCss("font-size:calc(infinity * 50%);line-height:calc(infinity * 50%)");
+  c.layout();CHECK(card.style().font.size==1024);
+  CHECK(card.style().font.lineHeight==(LH{Kind::Length,262144}));
+  card.setCss("font-size:1e30px;line-height:1e30");c.layout();
+  CHECK(card.style().font.size==1024);CHECK(card.style().font.lineHeight==(LH{Kind::Factor,256}));
+  card.setCss("font-size:200%;line-height:400px");c.layout();
+  CHECK(card.style().font.size==32);CHECK(card.style().font.lineHeight==(LH{Kind::Length,400}));
+  card.setCss("font-size:1rem;line-height:calc(-infinity * 1px)");c.layout();
+  CHECK(card.style().font.lineHeight==(LH{Kind::Length,0}));
+  card.setCss("line-height:calc(NaN)");c.layout();CHECK(card.style().font.lineHeight==(LH{Kind::Factor,0}));
+  CHECK_THROWS(card.setCss("line-height:-2"));
+  CHECK_THROWS(card.setCss("line-height:-2px"));
+  CHECK_THROWS(card.setCss("font-size:-2px"));
+  CHECK_THROWS(card.setCss("line-height:calc(infinity * 1deg)"));
+  // Exercise actual text layout only with a moderate recovered value.
+  card.setCss("font-size:min(20px,infinity * 1px);line-height:min(2,infinity)");c.layout();
+  text::TextLayoutEngine engine;auto font=card.style().font;
+  const auto laid=engine.layout("A\nB",font);
+  REQUIRE(laid.runs.size()==2);
+  CHECK(std::abs(laid.runs[1].origin.y-laid.runs[0].origin.y-40)<.01f);
 }
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
@@ -337,6 +365,12 @@ TEST_CASE("Rich inline line-height cascades independently and changes native bas
   runs=resolver(rich);CHECK(runs[0].style.lineHeight==LH{});
   rich=span("--h:0;line-height:var(--h)",RichText::text("zero"));
   runs=resolver(rich);CHECK(runs[0].style.lineHeight==(LH{LH::Kind::Factor,0}));
+  rich=span("font-size:calc(infinity * 1px);line-height:calc(infinity)",RichText::text("bounded"));
+  runs=resolver(rich);REQUIRE(runs.size()==1);
+  CHECK(runs[0].style.scale==51.2f);
+  CHECK(runs[0].style.lineHeight==(LH{LH::Kind::Factor,256}));
+  rich=span("font-size:40px;line-height:calc(infinity * 50%)",RichText::text("length"));
+  runs=resolver(rich);CHECK(runs[0].style.lineHeight==(LH{LH::Kind::Length,262144}));
   CHECK_THROWS(ui::detail::parseRichDeclarations("line-height:-2"));
   // Pango actual mixed run geometry, not only the retained computed value.
   text::FontDescriptor font{"Sans",20};font.lineHeight=LH{LH::Kind::Length,30};

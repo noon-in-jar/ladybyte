@@ -27,6 +27,13 @@ namespace ladybyte::ui {
     constexpr double cssGeometryMaximum=262144.0;
     constexpr css::detail::MathRange geometryRange{0,cssGeometryMaximum};
     constexpr css::detail::MathRange signedGeometryRange{-cssGeometryMaximum,cssGeometryMaximum};
+    // Font sizes also feed rasterization and native control font APIs, not
+    // just layout coordinates. Bound CSS-authored positive sizes more
+    // tightly, and keep inherited line-height multipliers within a range
+    // whose product with any CSS font size fits the geometry range.
+    constexpr double cssFontMaximum=1024.0;
+    constexpr css::detail::MathRange fontRange{0,cssFontMaximum};
+    constexpr css::detail::MathRange lineFactorRange{0,cssGeometryMaximum/cssFontMaximum};
     float length(std::string_view value, const css::detail::LengthContext& references,
         std::optional<css::detail::MathRange> range=geometryRange) {
       using namespace css::detail;
@@ -730,11 +737,11 @@ namespace ladybyte::ui {
       }
       else if (key == "font-size") {
         references.em=fonts.parent;references.percentage=fonts.parent;
-        style.fontSize = length(value,references,std::nullopt);
+        style.fontSize = length(value,references,fontRange);
         if (*style.fontSize == 0) {
           // A validation context is deliberately synthetic. Do not reject an
           // otherwise valid contextual math expression based on that sample.
-          if(fonts.validation && css::detail::evaluateMath(value,references))style.fontSize=1.f;
+          if(fonts.validation && css::detail::evaluateMath(value,references,false,fontRange))style.fontSize=1.f;
           else throw std::invalid_argument("Font size must be positive");
         }
       } else if (key=="line-height") {
@@ -752,16 +759,17 @@ namespace ladybyte::ui {
           if(only&&only->kind==css::TokenKind::Number) {
             auto word=only->text;if(word.starts_with('+'))word.remove_prefix(1);
             double number{};
-            if(!css::detail::number(word,number)||number<0||number>std::numeric_limits<float>::max())
+            if(!css::detail::number(word,number)||number<0)
               throw std::invalid_argument("Invalid line-height factor");
-            style.lineHeight=text::LineHeight{Kind::Factor,float(number)};
+            style.lineHeight=text::LineHeight{Kind::Factor,float(std::min(number,lineFactorRange.maximum))};
           } else {
             references.percentage=fonts.element;
-            auto math=css::detail::evaluateMath(value,references);
+            auto math=css::detail::evaluateMath(value,references,false,lineFactorRange);
             if(math&&math->kind==css::detail::MathKind::Number) {
-              if(std::abs(math->value)>std::numeric_limits<float>::max())throw std::invalid_argument("Invalid line-height factor");
-              style.lineHeight=text::LineHeight{Kind::Factor,float(std::max(0.0,math->value))};
-            } else style.lineHeight=text::LineHeight{Kind::Length,length(value,references,std::nullopt)};
+              style.lineHeight=text::LineHeight{Kind::Factor,float(math->value)};
+            // Re-evaluate the original length/percentage with its own
+            // range; the number's multiplier ceiling is not a pixel limit.
+            } else style.lineHeight=text::LineHeight{Kind::Length,length(value,references,geometryRange)};
           }
         }
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";

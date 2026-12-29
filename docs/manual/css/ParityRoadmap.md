@@ -153,7 +153,8 @@ when tests establish its actual grammar and projection.
 | 03E3D3C1 | Final NaN and signed-zero normalization | Implemented for typed known and retained calculations; zero-size native font projection and actual browser/device runtime pending |
 | 03E3D3C2 | Final infinity and native property-specific range handling | In progress |
 | 03E3D3C2A | Native geometry ranges and used-value clamping | Implemented; finite bounded layout and portable Apple contract; actual browser/device runtime pending |
-| 03E3D3C2B | Typography and remaining numeric contexts | Next |
+| 03E3D3C2B | Positive typography ranges and bounded unitless/absolute line-height | Implemented; shared native and portable Apple contract; actual device/browser runtime pending |
+| 03E3D3C2C | Zero-size native fonts, including rich runs and controls; remaining numeric properties with their own future typed contexts | Pending; no fake minimum font size |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |
