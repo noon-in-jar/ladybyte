@@ -707,6 +707,15 @@ try {
   expect(close(percentChild.getBoundingClientRect().width,140)&&close(percentChild.getBoundingClientRect().height,90),"percentage layout responds to parent resize");
   adapter.apply(501,"css","width:25%;min-width:40%;height:100px;max-height:50%",0);
   expect(close(percentChild.getBoundingClientRect().width,112)&&close(percentChild.getBoundingClientRect().height,90),"percentage min/max constrain preferred dimensions");
+  adapter.apply(500,"css","width:200px;height:160px;padding:10px;gap:10%",0);
+  adapter.apply(501,"css","width:50%;height:80px;padding:10%;margin:5%",0);
+  make(503,0,500,1);adapter.apply(503,"css","width:50%;height:20px;margin:0px",0);
+  const gapSecond=percentParent.lastElementChild;
+  expect(getComputedStyle(percentChild).paddingTop==="18px"&&getComputedStyle(percentChild).marginTop==="9px","vertical percentage edges use containing inline width");
+  expect(close(gapSecond.getBoundingClientRect().top-percentChild.getBoundingClientRect().bottom,23),"vertical percentage gap uses container content height");
+  adapter.apply(500,"css","width:300px;height:200px;padding:10px;gap:10%",0);
+  expect(getComputedStyle(percentChild).paddingTop==="28px"&&getComputedStyle(percentChild).marginTop==="14px","percentage edges follow parent resize");
+  expect(close(gapSecond.getBoundingClientRect().top-percentChild.getBoundingClientRect().bottom,32),"percentage gap follows new content height");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

@@ -1336,6 +1336,47 @@ namespace {
     CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
   }
 
+  void cssPercentageSpacing() {
+    using namespace ladybyte::ui;using namespace ladybyte::ui::appkit_detail;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {padding:0px}
+        @layer base,theme;
+        @layer base {#panel {width:60%;height:50%;padding:5% 2.5%;gap:10%} #leaf{padding:10%;margin:5%}}
+        @layer theme {#leaf {padding-inline-start:11px;padding-inline-start:revert-layer}}
+        #leaf{direction:rtl;width:50%;height:60px}
+      )css";
+    },{},{"app://percent-edges.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Label);
+    style.place(2,1);style.place(3,2);style.identity(2,"panel");style.identity(3,"leaf");
+    const SizeReference viewport{400.f,500.f};
+    auto p=style.resolve(2);
+    auto limits=p.resolvedConstraints({},viewport);
+    CHECK(limits.min==(Size{240,250}));
+    auto padding=p.resolvedPadding({},viewport);
+    CHECK(padding==(Insets{10,20,10,20}));
+    auto ref=detail::definiteContentReference(limits,{{},{400,500}},padding);
+    CHECK(ref.width==220 && ref.height==210);
+    CHECK(p.resolvedGap(0,ref,Orientation::Vertical)==21);
+    CHECK(p.resolvedGap(0,ref,Orientation::Horizontal)==22);
+    auto leaf=style.resolve(3);
+    CHECK(leaf.resolvedPadding({},ref)==(Insets{22,22,22,22}));
+    CHECK(leaf.resolvedMargin({},ref)==(Insets{11,11,11,11}));
+    CHECK(leaf.resolvedPadding({}, {})==Insets{});
+    CHECK(p.resolvedGap(8,{},Orientation::Vertical)==0);
+    Box b;b.limits=leaf.resolvedConstraints({},ref);
+    auto frames=stackFrames({StackItem{{110,60},leaf.resolvedMargin({},ref),b,true},
+      StackItem{{30,30},{},{},true}},{220,210},Orientation::Vertical,p.resolvedGap(0,ref,Orientation::Vertical));
+    CHECK(frames.size()==2 && frames[1].y==103);
+    style.inlineStyle(3,"padding:1em 5%;font-size:20px;--edge:2%;padding-inline-start:var(--edge);margin:5%");
+    leaf=style.resolve(3);
+    CHECK(leaf.resolvedPadding({}, {200.f,80.f})==(Insets{10,20,4,20}));
+    CHECK(leaf.resolvedMargin({}, {200.f,{}})==(Insets{10,10,10,10}));
+    CHECK(throws([&]{style.inlineStyle(3,"padding:-1%");}));
+    style.inlineStyle(3,"padding:unset;margin:0px");
+    leaf=style.resolve(3);CHECK(!leaf.spacingPercentages.any());
+    CHECK(leaf.resolvedPadding({},ref)==Insets{} && leaf.resolvedMargin({},ref)==Insets{});
+  }
+
   void cssPercentageDimensions() {
     using namespace ladybyte::ui;using namespace ladybyte::ui::appkit_detail;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3669,6 +3710,7 @@ int main() try {
   cssProjection();
   cssFontRelativeLengths();
   cssPercentageDimensions();
+  cssPercentageSpacing();
   cssColorProjection();
   cssSelectorLists();
   cssTreeSelectorMatching();

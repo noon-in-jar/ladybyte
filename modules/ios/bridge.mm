@@ -88,6 +88,13 @@
 
 namespace ladybyte::ui::portable_detail {
   namespace {
+    struct RelativeLayout {
+        Constraints limits;
+        Insets margin,padding;
+        float gap{};
+        bool operator==(const RelativeLayout&) const = default;
+    };
+
     struct View {
         UIView* container;
         UIView* surface;
@@ -132,7 +139,7 @@ namespace ladybyte::ui::portable_detail {
         bool enabled = true, visible = true, checked = false, indeterminate=false, disclosureOpen=false;
         Box box;
         float referenceMarkerGutter{};
-        std::optional<Constraints> lastPercentageLimits;
+        std::optional<RelativeLayout> lastRelativeLayout;
         Orientation orientation = Orientation::Vertical;
         std::string source, alt, accessible, text, placeholder;
     };
@@ -387,7 +394,7 @@ namespace ladybyte::ui::portable_detail {
     // merely because a previous layout produced a numerical height.
     SizeReference contentReference(const View& v) {
       auto reference=containingReference(v);
-      auto margins=v.style.resolvedMargin(v.box.margin);
+      auto margins=v.style.resolvedMargin(v.box.margin,reference);
       if(&v==sceneRoot) {
         margins.left+=24;margins.right+=24;
         margins.top+=24;margins.bottom+=24;
@@ -400,7 +407,7 @@ namespace ladybyte::ui::portable_detail {
           assigned.width=available.width;
         else if(v.parent)assigned.height=available.height;
       }
-      auto edges=v.style.resolvedPadding();
+      auto edges=v.style.resolvedPadding({},reference);
       const float border=v.border.width;
       edges.left+=border;edges.right+=border;edges.top+=border;edges.bottom+=border;
       if(v.style.direction==Direction::RightToLeft)edges.right+=v.referenceMarkerGutter;
@@ -417,6 +424,20 @@ namespace ladybyte::ui::portable_detail {
       return {};
     }
 
+    bool hasRelativeLayout(const View& v) {
+      return v.style.percentages.any()||v.style.spacingPercentages.any();
+    }
+    float panelGap(const View& v) {
+      if(v.type==Type::Tr)return 0;
+      return v.style.resolvedGap(v.spacing,
+        v.style.spacingPercentages.gap?contentReference(v):SizeReference{},v.orientation);
+    }
+    RelativeLayout relativeLayout(const View& v) {
+      const auto reference=containingReference(v);
+      return {v.style.resolvedConstraints(v.box.limits,reference),
+        v.style.resolvedMargin(v.box.margin,reference),v.style.resolvedPadding({},reference),panelGap(v)};
+    }
+
     // One wrapper per widget lets a stack arrange margins independently of
     // the widget's content. Cross-axis alignment stays local to the child.
     void layout(View& v) {
@@ -424,7 +445,8 @@ namespace ladybyte::ui::portable_detail {
       NSMutableArray<NSLayoutConstraint*>* c = [NSMutableArray array];
       UIView* wrapper = v.container;
       UIView* content = v.surface;
-      const auto m = v.style.resolvedMargin(v.box.margin);
+      const auto reference=hasRelativeLayout(v)?containingReference(v):SizeReference{};
+      const auto m = v.style.resolvedMargin(v.box.margin,reference);
       const auto align=v.style.alignSelf.value_or(v.box.align);
       const bool vertical = !v.parent || record(v.parent).orientation == Orientation::Vertical;
       const bool rtl = (v.parent ? styles->resolve(v.parent).direction : v.style.direction)
@@ -468,7 +490,7 @@ namespace ladybyte::ui::portable_detail {
       }
       // CSS dimensions are border-box sizes; the additional surface
       // separates margin from the padded widget content.
-      const auto padding = v.style.resolvedPadding();
+      const auto padding = v.style.resolvedPadding({},reference);
       const float border = v.border.width;
       const bool markerRtl = v.style.direction == Direction::RightToLeft;
       const float em = v.style.fontSize.value_or(float([UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize));
@@ -517,9 +539,10 @@ namespace ladybyte::ui::portable_detail {
         auto* thickness = v.orientation == Orientation::Horizontal ? content.heightAnchor : content.widthAnchor;
         add([thickness constraintEqualToConstant:1], UILayoutPriorityDefaultHigh);
       }
-      const auto limits=v.style.resolvedConstraints(v.box.limits,
-        v.style.percentages.any()?containingReference(v):SizeReference{});
-      v.lastPercentageLimits=v.style.percentages.any()?std::optional(limits):std::nullopt;
+      const auto limits=v.style.resolvedConstraints(v.box.limits,reference);
+      const float gap=panelGap(v);
+      v.lastRelativeLayout=hasRelativeLayout(v)?std::optional(RelativeLayout{limits,m,padding,gap}):std::nullopt;
+      if(isPanel(v.type))((UIStackView*)v.content).spacing=gap;
       sizes(content.widthAnchor,limits.min.width,limits.max.width);
       sizes(content.heightAnchor,limits.min.height,limits.max.height);
       const auto axis = vertical ? UILayoutConstraintAxisVertical : UILayoutConstraintAxisHorizontal;
@@ -536,9 +559,9 @@ namespace ladybyte::ui::portable_detail {
     // avoiding a layout callback that perpetually dirties itself.
     void refreshPercentageLayouts() {
       if(!host)return;
-      for(auto& [id,v]:views)if(v->style.percentages.any()) {
-        const auto limits=v->style.resolvedConstraints(v->box.limits,containingReference(*v));
-        if(v->lastPercentageLimits!=limits)layout(*v);
+      for(auto& [id,v]:views)if(hasRelativeLayout(*v)) {
+        const auto next=relativeLayout(*v);
+        if(v->lastRelativeLayout!=next)layout(*v);
       }
     }
 
@@ -820,7 +843,7 @@ namespace ladybyte::ui::portable_detail {
       if (isRuleType(v.type))
         v.content.backgroundColor = style.foreground ? ios_detail::uiColor(*style.foreground) : UIColor.separatorColor;
       if (isToggleButton(v.type)) updateToggle(v);
-      if (isPanel(v.type)) ((UIStackView*)v.content).spacing = v.type==Type::Tr ? 0 : style.gap.value_or(v.spacing);
+      if (isPanel(v.type)) ((UIStackView*)v.content).spacing = panelGap(v);
       updateGeneratedBoxes(v);
     }
 
@@ -1773,7 +1796,7 @@ namespace ladybyte::ui::portable_detail {
       updateGeneratedBoxes(v);
     } else if (op == "spacing" && isPanel(v.type)) {
       v.spacing = dimension(number);
-      ((UIStackView*)v.content).spacing = v.type == Type::Tr ? 0 : v.style.gap.value_or(v.spacing);
+      ((UIStackView*)v.content).spacing = panelGap(v);
     }
     else if (op == "separatorAxis" && isRuleType(v.type)) {
       const auto orientation = static_cast<Orientation>(static_cast<int>(number));

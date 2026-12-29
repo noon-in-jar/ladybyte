@@ -61,6 +61,7 @@ namespace ladybyte::ui {
       Size gutters_{};
       std::size_t markerOrdinal_{}, markerCount_{};
       float listGutter_{};
+      std::optional<float> measuredPercentGap_;
       text::TextLayout markerLayout_;
       // Measured presentation boxes, never added to children_ or FocusManager.
       struct GeneratedBox {

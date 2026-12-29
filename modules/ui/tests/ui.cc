@@ -88,7 +88,7 @@ TEST_CASE("Font-relative CSS lengths use computed root and element fonts", "[css
   label.setCss("font-size:1.5rem");
   CHECK(label.style().font.size==24);
   CHECK_THROWS_AS(card.setCss("font-size:-1em"),std::invalid_argument);
-  CHECK_THROWS_AS(card.setCss("padding:1em 10%"),std::invalid_argument);
+  CHECK_THROWS_AS(card.setCss("padding:1em -10%"),std::invalid_argument);
   CHECK(card.style().font.size==20);
 }
 
@@ -205,8 +205,80 @@ TEST_CASE("Percentage dimensions respect author cascade reset and window scroll 
   CHECK(child.bounds().width==390); // actual content, excluding the reserved track
   child.setCss("width:50px");c.layout();CHECK(child.bounds().width==50);
   child.setCss("width:revert");c.layout();CHECK(!child.style().percentages.width);
-  child.setCss("width:100%");c.layout();CHECK(child.bounds().width==390);
-  root.setCss("scrollbar-width:none");c.layout();CHECK(child.bounds().width==400);
+  child.setCss("width:100%;padding:10%");c.layout();CHECK(child.bounds().width==390);CHECK(child.style().padding.left==39);
+  root.setCss("scrollbar-width:none");c.layout();CHECK(child.bounds().width==400);CHECK(child.style().padding.left==40);
+}
+
+TEST_CASE("Percentage padding margins and gap use their correct reference axes", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& parent=root.createElement<Panel>();parent.setId("parent");
+  auto& first=parent.createElement<Panel>();first.setId("first");auto& second=parent.createElement<Panel>();second.setId("second");
+  c.setStyleSheet(R"css(
+    :root {padding:0px;gap:0px}
+    #parent {width:60%;height:50%;padding:5% 2.5%;gap:10%}
+    #first {width:50%;height:60px;padding:10%;margin:5%}
+    #second {width:50%;height:30px}
+  )css");
+  c.resize({400,500});c.layout();
+  CHECK((parent.bounds().width==240 && parent.bounds().height==250));
+  CHECK(parent.style().padding==(Insets{10,20,10,20}));
+  CHECK((first.bounds().width==110 && first.bounds().height==60));
+  CHECK(first.style().padding==(Insets{22,22,22,22}));
+  REQUIRE(first.style().margin);CHECK(*first.style().margin==(Insets{11,11,11,11}));
+  CHECK(second.bounds().y-first.bounds().y-first.bounds().height==32); // 11 margin + 21 gap
+  c.resize({600,600});c.layout();
+  CHECK((parent.bounds().width==360 && parent.bounds().height==300));
+  CHECK(parent.style().padding==(Insets{15,30,15,30}));
+  CHECK(first.bounds().width==165);
+  CHECK(first.style().padding==(Insets{33,33,33,33}));
+  CHECK(*first.style().margin==(Insets{16.5f,16.5f,16.5f,16.5f}));
+  CHECK(second.bounds().y-first.bounds().y-first.bounds().height==40.5f);
+  parent.setOrientation(Orientation::Horizontal);c.layout();
+  // Same gap declaration now refers to the definite inner width, not height.
+  CHECK(second.bounds().x-first.bounds().x-first.bounds().width==49.5f);
+}
+
+TEST_CASE("Percentage spacing survives RTL logical edges author resets and reparenting", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& parent=root.createElement<Panel>();auto& other=root.createElement<Panel>();
+  auto& child=parent.createElement<Panel>();child.setId("target");
+  root.setCss("padding:0px");parent.setCss("width:200px;padding:10px;height:80px");
+  other.setCss("width:400px;padding:0px;height:80px");c.resize({500,300});
+  c.setStyleSheet(R"css(
+    @layer base,theme;
+    @layer base {#target {padding:2px; padding-inline-start:10%; margin:5%}}
+    @layer theme {#target {padding-inline-start:11px; padding-inline-start:revert-layer}}
+    #target {direction:rtl;height:20px;--edge:5%;padding-block:var(--edge) 2px}
+  )css");
+  c.layout();
+  CHECK(child.style().padding==(Insets{2,9,18,2}));CHECK(*child.style().margin==(Insets{9,9,9,9}));
+  other.add(parent.remove(child));c.layout();
+  CHECK(child.style().padding==(Insets{2,20,40,2}));CHECK(*child.style().margin==(Insets{20,20,20,20}));
+  child.setCss("padding-right:3px;margin:0px");c.layout();
+  CHECK(child.style().padding.right==3);CHECK(!child.style().spacingPercentages.padding[2]);
+  child.setCss("padding-right:inherit");c.layout();
+  CHECK(child.style().padding.right==0);CHECK(!child.style().spacingPercentages.padding[2]);
+  CHECK_THROWS_AS(child.setCss("padding:1px -5%"),std::invalid_argument);
+  child.setCss("all:unset;padding:var(--unknown);margin:2px");c.layout();
+  CHECK(child.style().padding==Insets{});CHECK(*child.style().margin==(Insets{2,2,2,2}));
+}
+
+TEST_CASE("Percentage cyclic spacing is zero until its layout reference is definite", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& parent=root.createElement<Panel>();
+  auto& a=parent.createElement<Label>("A");auto& b=parent.createElement<Label>("B");
+  root.setCss("padding:0px");parent.setCss("align-self:start;padding:0px;gap:10%");
+  a.setCss("padding:10%;margin:5%;height:30px");b.setCss("height:20px");
+  c.resize({400,300});c.layout();
+  CHECK(a.style().padding==Insets{});CHECK(*a.style().margin==Insets{});
+  CHECK(b.bounds().y-a.bounds().y-a.bounds().height==0);
+  parent.setCss("width:200px;height:100px;padding:0px;gap:10%");
+  c.layout();CHECK(a.style().padding==(Insets{20,20,20,20}));
+  CHECK(*a.style().margin==(Insets{10,10,10,10}));
+  CHECK(b.bounds().y-a.bounds().y-a.bounds().height==20);
+  parent.setCss("align-self:start;padding:0px;gap:10%");
+  c.layout();CHECK(a.style().padding==Insets{});CHECK(*a.style().margin==Insets{});
+  CHECK(b.bounds().y-a.bounds().y-a.bounds().height==0);
 }
 
 TEST_CASE("CSS sides size the content clip and record individual paints", "[border]") {

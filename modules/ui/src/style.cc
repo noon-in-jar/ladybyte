@@ -288,7 +288,7 @@ namespace ladybyte::ui {
     }
   }  // namespace
 
-  void detail::CssStyle::apply(Style& s) const {
+  void detail::CssStyle::apply(Style& s, SizeReference containingBlock) const {
     if (direction) {
       s.direction = *direction;
       s.textDirection = direction;
@@ -321,7 +321,7 @@ namespace ladybyte::ui {
       s.gap = *gap;
     }
     if (padding) {
-      s.padding = resolvedPadding(s.padding);
+      s.padding = resolvedPadding(s.padding,containingBlock);
     }
     if (family) {
       s.font.family = *family;
@@ -357,9 +357,10 @@ namespace ladybyte::ui {
     }
     s.minWidth=minWidth; s.maxWidth=maxWidth; s.minHeight=minHeight; s.maxHeight=maxHeight;
     s.percentages=percentages;
+    s.spacingPercentages=spacingPercentages;
     s.alignSelf=alignSelf;
     if (margin) {
-      s.margin = resolvedMargin(s.margin.value_or(Insets{}));
+      s.margin = resolvedMargin(s.margin.value_or(Insets{}),containingBlock);
     }
   }
 
@@ -399,7 +400,7 @@ namespace ladybyte::ui {
     invalidateLayout();
   }
 
-  void Element::applyInlineCss(Style& style) const {
+  void Element::applyInlineCss(Style& style, SizeReference containingBlock) const {
     std::vector<const Element*> ancestors;
     for (auto e = this; e; e = e->parent_) ancestors.push_back(e);
     Computed result;
@@ -409,7 +410,7 @@ namespace ladybyte::ui {
       result = compute(result,declarations,e->direction_,style.direction,e->type_,
         Theme{}.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt);
     }
-    result.style.apply(style);
+    result.style.apply(style,containingBlock);
   }
 
   void Context::setStyleSheet(std::string_view source) {
@@ -776,7 +777,7 @@ namespace ladybyte::ui {
     return result;
   }
 
-  void Context::cascade(const Element& target, Style& style, detail::RichCascade* rich) const {
+  void Context::cascade(const Element& target, Style& style, detail::RichCascade* rich, SizeReference containingBlock) const {
     if (target.type_ == Type::MenuBar) {
       return;
     }
@@ -863,7 +864,7 @@ namespace ladybyte::ui {
         }
       }
     }
-    computed.style.apply(style);
+    computed.style.apply(style,containingBlock);
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
       if(rules.empty())continue;

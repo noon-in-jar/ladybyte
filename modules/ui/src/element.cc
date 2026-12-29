@@ -370,7 +370,9 @@ namespace ladybyte::ui {
     return result;
   }
 
-  Style Element::style() const {
+  Style Element::style() const { return style(containingReference_); }
+
+  Style Element::style(SizeReference containingBlock) const {
     const auto interaction = state();
     auto s =
       context_ ? context_->theme_.resolve(type_, interaction) : Theme{}.resolve(type_, interaction);
@@ -379,9 +381,9 @@ namespace ladybyte::ui {
       s.background = context_->theme_.palette->surface;
     if (context_) {
       s.direction = context_->direction();
-      context_->cascade(*this, s);
+      context_->cascade(*this, s,nullptr,containingBlock);
     } else {
-      applyInlineCss(s);
+      applyInlineCss(s,containingBlock);
     }
     if (font_) {
       s.font = *font_;
@@ -448,6 +450,7 @@ namespace ladybyte::ui {
   }
 
   void Element::attach(Context* c) {
+    containingReference_={};contentReference_={};
     if (context_ != c) {
       transitions_.reset();
       image_.reset();
@@ -545,7 +548,8 @@ namespace ladybyte::ui {
   }
 
   Size Element::measure(Constraints c, text::TextLayoutEngine& text, SizeReference containingBlock, SizeReference assigned) {
-    auto s = style();
+    containingReference_=containingBlock;
+    auto s = style(containingBlock);
     arrangedBox_ = box_;
     auto& limits = arrangedBox_.limits;
     BasicCssStyle sizing;

@@ -162,6 +162,7 @@ namespace ladybyte::ui {
       Style style() const;
 
     private:
+      Style style(SizeReference containingBlock) const;
       detail::SelectorNode selectorNode(bool siblings = true,bool structure = true,bool attributes = true,bool functional = true) const;
 
     public:
@@ -232,7 +233,7 @@ namespace ladybyte::ui {
       Vec2 scroll_{}, limit_{};
       std::optional<Vec2> pendingScroll_;
       Size extent_{};
-      SizeReference contentReference_;
+      SizeReference contentReference_, containingReference_;
       bool scrolling_{};
       std::optional<bool> scrollingX_, scrollingY_;
       bool scrollsHorizontally() const { return scrolling_ && scrollingX_.value_or(true); }
@@ -262,7 +263,7 @@ namespace ladybyte::ui {
       bool linkKeyDown_{};
       std::unique_ptr<std::array<std::string, 6>> neighbors_;
       std::shared_ptr<const detail::InlineCss> inlineCss_;
-      void applyInlineCss(Style&) const;
+      void applyInlineCss(Style&, SizeReference) const;
       std::vector<core::RichText::Run> styledRichRuns(const Style&) const;
       mutable std::shared_ptr<detail::Transitions> transitions_;
       void animate(Style&) const;

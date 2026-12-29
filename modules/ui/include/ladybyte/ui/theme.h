@@ -55,6 +55,7 @@ namespace ladybyte::ui {
       float minimumHeight{};
       std::optional<Color> markerColor, backdropColor;
       detail::PercentageDimensions percentages;
+      detail::PercentageSpacing spacingPercentages;
   };
 
   /// Base styles and interaction colors for one tree.

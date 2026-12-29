@@ -15,6 +15,6 @@ namespace ladybyte::ui::detail {
       std::optional<std::string> property;
       std::optional<animation::Seconds> duration, delay;
       std::optional<animation::Easing> timing;
-      void apply(Style&) const;
+      void apply(Style&, SizeReference = {}) const;
   };
 }  // namespace ladybyte::ui::detail

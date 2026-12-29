@@ -133,10 +133,26 @@ namespace ladybyte::ui {
     // Percentage dimensions remain typed through the cascade. Each value
     // stores a fraction (50% = .5), paired with a resolved absolute slot.
     struct PercentageDimensions {
-        std::optional<float> width, height, minWidth, maxWidth, minHeight, maxHeight;
+        std::optional<double> width, height, minWidth, maxWidth, minHeight, maxHeight;
         bool any() const { return width||height||minWidth||maxWidth||minHeight||maxHeight; }
         bool operator==(const PercentageDimensions&) const = default;
     };
+
+    using PercentageEdges=std::array<std::optional<double>,4>; // left, top, right, bottom
+    struct PercentageSpacing {
+        PercentageEdges padding{},margin{};
+        std::optional<double> gap;
+        bool any() const {
+          for(const auto& edge:padding)if(edge)return true;
+          for(const auto& edge:margin)if(edge)return true;
+          return gap.has_value();
+        }
+        bool operator==(const PercentageSpacing&) const = default;
+    };
+    float resolvePercentageSpacing(float absolute, std::optional<double> fraction,
+      std::optional<float> reference);
+    float resolvePanelGap(float absolute, std::optional<double> fraction, SizeReference content,
+      Orientation orientation);
 
     // Specified properties only. Native drawing and UIKit choose their
     // own defaults and projections; dimensions and colors have one grammar.
@@ -153,11 +169,13 @@ namespace ladybyte::ui {
         std::optional<float> minWidth, maxWidth, minHeight, maxHeight;
         bool widthSet{}, heightSet{};
         PercentageDimensions percentages;
+        PercentageSpacing spacingPercentages;
         std::optional<Insets> padding, margin;
         // Set flags keep longhands independent through the cascade.
         std::array<bool,4> paddingSet{}, marginSet{};
-        Insets resolvedPadding(Insets fallback = {}) const;
-        Insets resolvedMargin(Insets fallback = {}) const;
+        Insets resolvedPadding(Insets fallback = {}, SizeReference containingBlock = {}) const;
+        Insets resolvedMargin(Insets fallback = {}, SizeReference containingBlock = {}) const;
+        float resolvedGap(float fallback, SizeReference content, Orientation orientation) const;
         Constraints resolvedConstraints(Constraints fallback = {}, SizeReference containingBlock = {}) const;
         std::optional<bool> bold, italic, underline, strike;
         std::optional<Direction> direction;

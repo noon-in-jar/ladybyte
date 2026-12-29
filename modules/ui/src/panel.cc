@@ -229,11 +229,12 @@ namespace ladybyte::ui {
   }
 
   Size Panel::measureChildren(Size max, text::TextLayoutEngine& text, SizeReference reference) {
+    measuredPercentGap_.reset();
     if (type_ == Type::Tr) {
       float height=0, unit=0;
       for (auto& child:children_) {
         if (!child->locallyVisible()) continue;
-        const auto margin=child->style().margin.value_or(child->box_.margin);
+        const auto margin=child->style(SizeReference{}).margin.value_or(child->box_.margin);
         const auto width=std::isfinite(max.width) ? max.width * child->columnSpan()/tableTracks_ : unbounded;
         const auto size=outer(child->measure({{},inset({width,max.height},margin)},text),margin);
         height=std::max(height,size.height);
@@ -243,7 +244,9 @@ namespace ladybyte::ui {
     }
     Axes axes{orientation_};
     const auto resolved=style();
-    const float spacing = resolved.gap.value_or(spacing_);
+    const float spacing=detail::resolvePanelGap(resolved.gap.value_or(spacing_),
+      resolved.spacingPercentages.gap,reference,orientation_);
+    if(resolved.spacingPercentages.gap)measuredPercentGap_=spacing;
     auto heading = Element::measureContent(max, text);
     Size total{};
     bool first = true;
@@ -280,7 +283,7 @@ namespace ladybyte::ui {
           item->markerCount_ = static_cast<std::size_t>(count);
         }
       }
-      const auto childStyle=child->style();
+      const auto childStyle=child->style(reference);
       auto margin = childStyle.margin.value_or(child->box_.margin);
       SizeReference assigned;
       if(childStyle.alignSelf.value_or(child->box_.align)==Align::Stretch) {
@@ -409,7 +412,7 @@ namespace ladybyte::ui {
     Axes axes{orientation_};
     const auto resolved = style();
     const bool rtl = resolved.direction == Direction::RightToLeft;
-    const float spacing = resolved.gap.value_or(spacing_);
+    const float spacing=resolved.spacingPercentages.gap?measuredPercentGap_.value_or(0.f):resolved.gap.value_or(spacing_);
     auto [x, y, w, h] = content();
     x -= scroll_.x;
     y += layout_.size.height - scroll_.y;

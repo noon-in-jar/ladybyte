@@ -974,11 +974,33 @@ sizes and known cross-axis stretch references; native viewport/root
 and scrollbar content references follow the host. An intrinsic scroll
 host's block size is not definite just because the viewport has a height.
 
-This slice is for ordinary native box dimensions. The current native stack
-constraint rules still apply. Percentage padding, margin, gap, generated
-boxes, percentage radii, interpolation, and flex/grid/table-specific
-intrinsic sizing and containing-block rules remain follow-ups. Actual
-Apple device layout and browser regression runtime remain unverified.
+### Percentage spacing
+
+Nonnegative percentages in `padding` and `margin` (including physical
+and logical edge shorthands and longhands) resolve against the containing
+content-box inline size, including top and bottom edges. A single
+percentage `gap` resolves against the panel's own definite content-box
+main axis: width for horizontal stacks, height for vertical stacks.
+
+```css
+.parent { width: 240px; height: 160px; }
+.child { padding: 5%; margin-inline: 2.5%; }
+.parent { gap: 5%; }
+```
+
+With a 240px containing inline size, the child has 12px padding and
+6px inline margins; the parent's gap is 8px vertically or 12px
+horizontally if its content box is 240 × 160. Resizing, reparenting,
+RTL logical edges, cascade resets and scrollbar gutters are reflected
+at layout time. If the required reference is indefinite or cyclic,
+percentage spacing resolves to zero in the current native stack layout.
+
+This slice covers ordinary native box dimensions and spacing. Negative
+and auto margins, two-axis gap, generated box percentages, percentage
+radii, interpolation and specialized flex/grid/table sizing remain
+follow-ups. Actual Apple device layout and browser regression runtime
+remain unverified. See [CSS Box Model](https://www.w3.org/TR/css-box-3/)
+and [CSS Box Alignment](https://www.w3.org/TR/css-align-3/#gaps).
 Viewport/font metric units and math functions are separate stages.
 The custom SDL-only `scrollbar-size` extension remains unchanged.
 See [CSS Box Sizing Level 3](https://www.w3.org/TR/css-sizing-3/)
