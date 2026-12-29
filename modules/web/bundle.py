@@ -494,18 +494,68 @@ def selector(parts, scoped, logical=False, relative=False):
     return project_structural(",".join(result))
 
 
+def import_layer(parts):
+    """Parse the optional layer suffix without interpreting conditions or URLs."""
+    def skip(i, comments_only=False):
+        while i < len(parts) and (parts[i][0] == "comment" or
+                                  (not comments_only and parts[i][0] == "space")):
+            i += 1
+        return i
+
+    i = skip(0)
+    if i == len(parts):
+        return None
+    if parts[i][0] != "name" or identifier(parts[i][1]) != "layer":
+        raise ValueError("Unsupported import condition")
+    i += 1
+    if i == len(parts) or parts[i][0] != "(":
+        if skip(i) == len(parts):
+            return ""
+        raise ValueError("Unsupported import condition")
+    start = i + 1
+    i = skip(start)
+    # A CSS identifier may begin with an escape, non-ASCII, or a hyphen
+    # followed by an identifier start; a digit token is not an identifier.
+    initial = r"(?:[a-zA-Z_\x80-\U0010ffff]|\\)"
+    name_start = re.compile(r"^(?:" + initial + r"|-(?:-|" + initial + r"))")
+    reserved = {"initial", "inherit", "unset", "revert", "revert-layer"}
+    while True:
+        if (i == len(parts) or parts[i][0] != "name" or
+                not name_start.match(parts[i][1]) or identifier(parts[i][1]) in reserved):
+            raise ValueError("Invalid @import layer name")
+        i = skip(i + 1, True)
+        if i < len(parts) and parts[i][0] == ".":
+            i = skip(i + 1, True)
+            continue
+        break
+    i = skip(i)
+    if i == len(parts) or parts[i][0] != ")" or skip(i + 1) != len(parts):
+        raise ValueError("Invalid layer() or unsupported import condition")
+    return "".join(raw for _, raw in parts[start:i])
+
+
+def pending_at_rule(parts):
+    start = next((i for i, (k, _) in enumerate(parts) if k not in ("space", "comment")), len(parts))
+    if start+1 < len(parts) and parts[start][0] == "@" and parts[start+1][0] == "name":
+        return identifier(parts[start+1][1])
+    return ""
+
+
 def translate(css, uri, assets, load, scoped=False):
     context = []
     parts = list(tokens(css))
     out, pending, stack = [], [], []
     i = 0
+    saw_import = imports_closed = False
+    expanded_size = 0
     while i < len(parts):
         kind, raw = parts[i]
         i += 1
         if kind == "name" and i < len(parts) and parts[i][0] == "(":
-            if "\\" in raw or raw.lower() in ("image-set", "-webkit-image-set", "src", "image", "paint"):
+            import_function = pending_at_rule(pending) == "import" and identifier(raw) in ("url", "layer")
+            if ("\\" in raw and not import_function) or raw.lower() in ("image-set", "-webkit-image-set", "src", "image", "paint"):
                 raise ValueError(f"Unsupported CSS function {raw}")
-            if raw.lower() == "url":
+            if raw.lower() == "url" or (import_function and identifier(raw) == "url"):
                 i += 1
                 path = []
                 while i < len(parts) and parts[i][0] != ")":
@@ -518,7 +568,7 @@ def translate(css, uri, assets, load, scoped=False):
                 if ref.startswith(("'", '"')) and ref[-1] == ref[0]:
                     ref = ref[1:-1]
                 target = resolve(uri, ref)
-                if pending and "".join(v for _, v in pending).strip().lower() == "@import":
+                if pending_at_rule(pending) == "import" and len([k for k, _ in pending if k not in ("space", "comment")]) == 2:
                     pending.append(("string", '"' + target + '"'))
                 else:
                     if target not in assets:
@@ -534,13 +584,20 @@ def translate(css, uri, assets, load, scoped=False):
             content = [(k, v) for k, v in pending if k not in ("comment", "space")]
             text = "".join(v for _, v in pending)
             if content and content[0][0] == "@":
-                rule = content[1][1].lower() if len(content) > 1 else ""
+                rule = pending_at_rule(pending)
                 if scoped and rule in ("keyframes", "font-face", "property"):
                     raise GlobalOnly()
                 if rule == "import":
-                    if stack or kind != ";" or len(content) != 3 or content[2][0] != "string":
-                        raise ValueError("Use a top-level unconditional @import")
-                    out.append(load(resolve(uri, content[2][1][1:-1])))
+                    if stack or kind != ";" or imports_closed or len(content) < 3 or content[2][0] != "string":
+                        raise ValueError("Use a top-level unconditional @import before style rules")
+                    significant = [j for j, (k, _) in enumerate(pending) if k not in ("space", "comment")]
+                    layer = import_layer(pending[significant[2]+1:])
+                    child = load(resolve(uri, content[2][1][1:-1]))
+                    expanded_size += len(child)
+                    if expanded_size > 16 * 1024 * 1024:
+                        raise ValueError("Stylesheet import expansion limit exceeded")
+                    out.append(child if layer is None else "@layer " + layer + "{" + child + "}")
+                    saw_import = True
                     pending.clear()
                     continue
                 if rule not in ("media", "supports", "layer", "font-face", "keyframes", "container", "property"):
@@ -550,6 +607,8 @@ def translate(css, uri, assets, load, scoped=False):
                     raise ValueError("Missing CSS selector")
                 if "keyframes" not in context:
                     text = selector(pending, scoped and "style" not in context)
+            if not stack and content and (saw_import or pending_at_rule(pending) != "layer" or kind != ";"):
+                imports_closed = True
             if kind == "{":
                 context.append(rule if content[0][0] == "@" else "style")
                 stack.append(kind)
@@ -563,7 +622,10 @@ def translate(css, uri, assets, load, scoped=False):
         pending.append((kind, raw))
     if stack or any(k not in ("space", "comment") for k, _ in pending):
         raise ValueError("Incomplete CSS rule")
-    return "".join(out)
+    result = "".join(out)
+    if len(result) > 16 * 1024 * 1024:
+        raise ValueError("Stylesheet expansion limit exceeded")
+    return result
 
 
 def public_assets(config, root):

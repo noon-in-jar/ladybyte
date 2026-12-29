@@ -1035,7 +1035,28 @@ Existing resource-free runtime inline styles continue to reject at-rules
 until safe group-rule support is added. Direct native Context stylesheet
 sources can use layer blocks. Web uses standard browser layer priority
 for packaged stylesheets. Conditional groups, safe runtime at-rules,
-layered imports and layered name-defining rules remain staged.
+layered name-defining rules remain staged. Packaged unconditional imports
+can assign imported rules to named or anonymous layers.
+
+### Layered imports
+
+    @layer reset, theme;
+    @import "reset.css" layer(reset);
+    @import url("theme.css") layer(theme);
+    @import "local.css" layer;
+
+Declare the layer order before the import list. Named imports reopen the
+same layer, including dotted nested names; bare `layer` creates a fresh
+anonymous layer at each import occurrence. Imported styles keep their
+own resource URI, and any layers in an imported stylesheet nest under
+the import layer. These rules participate in the same normal/important
+cascade and layer-local rollback as explicit layer blocks. Web bundles
+expand imports into real CSS layer blocks after rewriting resource URLs.
+Only packaged, unconditional imports are supported in this slice.
+Conditional imports and layered native font registration remain separate;
+SDL rejects a layered import containing a registered font rather than
+silently giving that font unlayered priority. UIKit/AppKit still do not
+project packaged CSS font faces.
 
 ### Layer-local rollback
 

@@ -2095,6 +2095,29 @@ namespace {
     CHECK(style.resolve(2).background==std::optional(Color{0,128,0}));
   }
 
+  void cssLayeredImports() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    std::map<std::string,std::string> files{
+      {"app://styles/main.css",R"css(@layer reset,theme;
+        @import "theme.css" layer(theme);
+        @import "reset.css" layer(reset);
+        @import "anon.css" layer;
+        @import "theme.css" layer(theme);
+        @layer theme {Button {padding-left:revert-layer}}
+      )css"},
+      {"app://styles/theme.css","@import 'nested.css' layer(inner);Button {color:blue;padding:7px;background-color:blue!important}"},
+      {"app://styles/nested.css","Button {margin:3px}"},
+      {"app://styles/reset.css","Button#target {color:red;padding:99px;background-color:red!important}"},
+      {"app://styles/anon.css","Button {background-color:white!important}"}
+    };
+    ios_detail::StyleTree style([&](const std::string& uri){return files.at(uri);},{},{"app://styles/main.css"});
+    style.add(1,Type::Button);style.identity(1,"target");
+    auto result=style.resolve(1);
+    CHECK(result.foreground==std::optional(Color{0,0,255}));
+    CHECK(result.background==std::optional(Color{255,0,0}));
+    CHECK(result.resolvedPadding().left==99 && result.resolvedPadding().right==7);
+  }
+
   void cssNativeLayers() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using ladybyte::core::RichText;using ladybyte::core::InlineTag;using ladybyte::core::InlineColor;
@@ -3551,6 +3574,7 @@ int main() try {
   cssPseudoOriginInheritance();
   cssAllReset();
   cssNativeLayers();
+  cssLayeredImports();
   cssLayerRollback();
   cssPseudoLayerRollback();
   cssGeneratedStackBoxes();

@@ -68,8 +68,8 @@ Theme defaults apply first. Context CSS, attached sheets in registration
 order and nearest-scope sheets in declaration order share one cascade.
 Specificity precedes source order. Inline declarations then widget setters
 override author rules. Explicit CSS text color, font properties and custom
-properties inherit across scopes. The existing engine rejects
-`!important`, selector lists, unsupported properties and unsupported at-rules.
+properties inherit across scopes. The engine supports selector lists, author `!important` and cascade layers;
+unsupported properties and at-rules retain the documented backend limits.
 See [UI styles](Styles.md) for the value subset.
 
 ## References and loading
@@ -87,9 +87,14 @@ See [UI styles](Styles.md) for the value subset.
 .badge { background-image: var(--mark); }
 ```
 
-Imports precede rules. Nested and repeated imports contribute at each
-occurrence. Conditional imports are rejected. The loader rejects an import that expands
-the rule, face or image list beyond 100,000 entries. Inspect `Stylesheet::imports`
+Imports precede rules; leading `@layer reset, theme;` statements can
+establish order before the import list. Nested and repeated imports
+contribute at each occurrence. `@import "palette.css" layer(theme);`
+assigns the imported rules to a named layer, while `layer` without a name
+creates a fresh anonymous layer. An imported file may establish nested
+layers. Conditional imports are rejected; native layered font registration
+remains staged. The loader rejects imports that expand nested syntax,
+face or image lists beyond 100,000 entries. Inspect `Stylesheet::imports`
 for direct dependencies and `fonts` and `images` for static references.
 A URL stored in a variable resolves from the consuming declaration after
 substitution in the SDL resource adapter. Custom properties apply to supported

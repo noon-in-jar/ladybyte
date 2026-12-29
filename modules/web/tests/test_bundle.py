@@ -407,6 +407,33 @@ include = ["hidden/**"]
         self.assertEqual(len(data["css"]), 2)
         self.assertEqual(data["css"]["app://styles/extra.css"], data["css"]["app://styles/main.css"])
 
+    def test_layered_imports_preserve_order_scope_and_resources(self):
+        (self.resources / "styles").mkdir()
+        (self.resources / "styles/child.css").write_text('@layer nested {Label {color:red}} Panel {padding:7px;background-image:url(icon.png)}')
+        cli = Path(__file__).resolve().parents[3] / "tools/ladybyte"
+        (self.resources / "styles/icon.png").write_bytes(runpy.run_path(str(cli))["png"]((4,5,6)))
+        css = '@layer base,theme; @import "styles/child.css" layer(theme.inner); @import url(styles/child.css) layer; @import "styles/child.css" layer(theme.inner);'
+        data = self.build(css)
+        main = data["css"]["app://main.css"]
+        self.assertEqual(main.count("@layer theme.inner{"), 2)
+        self.assertEqual(main.count("@layer {"), 1)
+        self.assertEqual(main.count("@layer nested"), 3)
+        self.assertLess(main.index("@layer base,theme;"),main.index("@layer theme.inner{"))
+        self.assertEqual(main.count(data["images"]["app://styles/icon.png"]),3)
+        self.assertIn("@layer theme.inner{",data["scoped"]["app://main.css"])
+        self.assertIn(":scope",data["scoped"]["app://main.css"])
+
+    def test_layered_import_rejects_bad_grammar_and_external_resources(self):
+        (self.resources / "child.css").write_text("Label {color:red}")
+        for css in ('@import "child.css" layer();', '@import "child.css" layer(a,b);',
+                    '@import "child.css" layer(a .b);', '@import "child.css" layer(inherit);',
+                    '@import "child.css" layer(2);', '@import "child.css" layer(a) screen;',
+                    '@import "child.css" layer (a);', '@import "child.css" layer supports(display:grid);',
+                    '@layer a{} @import "child.css" layer(a);', '@import "child.css"; @layer a; @import "child.css";',
+                    '@import "https://example.org/a.css" layer(a);', '@import "main.css" layer(a);'):
+            with self.subTest(css=css), self.assertRaises(ValueError):
+                self.build(css)
+
     def test_invalid_styles(self):
         for css in ('@import "main.css";', '@import "no.css";', 'button {', 'X {color: blue]}',
                     'x{background: image-set("https://example.org")}', 'x {background:u\\72l(x)}',

@@ -305,3 +305,54 @@ TEST_CASE("Layer rollback keyword accepts a single case-insensitive escaped iden
   CHECK_FALSE(layerRollbackKeyword("revert-layer red"));
   CHECK_FALSE(layerRollbackKeyword("var(--x,revert-layer)"));
 }
+
+TEST_CASE("Layered import syntax obeys the import list and validates layer names") {
+  auto sheet=parse(R"css(@layer reset,theme;
+    @IMPORT "reset.css" layer(reset);
+    @import URL(theme.css) LaYeR(theme.nested);
+    @import "anonymous.css" layer;
+    @import "plain.css";
+    @layer theme {Label{color:red}})css");
+  REQUIRE(sheet);
+  REQUIRE(sheet->rules.size()==6);
+  auto named=parseImport(sheet->rules[1]);REQUIRE(named);
+  CHECK(named->uri=="reset.css");
+  CHECK(named->layer==std::optional<std::string>{"reset"});
+  auto nested=parseImport(sheet->rules[2]);REQUIRE(nested);
+  CHECK(nested->layer==std::optional<std::string>{"theme.nested"});
+  auto anon=parseImport(sheet->rules[3]);REQUIRE(anon);
+  CHECK(anon->layer==std::optional<std::string>{""});
+  auto plain=parseImport(sheet->rules[4]);REQUIRE(plain);
+  CHECK_FALSE(plain->layer);
+  auto escaped=parse(R"css(@import "x.css" l\61 yer(th\65 me.inner);)css");
+  REQUIRE(escaped);
+  CHECK(parseImport(escaped->rules.front())->layer==std::optional<std::string>{R"(th\65 me.inner)"});
+  for(auto source:{"@import 'x' layer();","@import 'x' layer(a,b);","@import 'x' layer(a .b);",
+    "@import 'x' layer(inherit);","@import 'x' layer(2);","@import 'x' layer (x);",
+    "@import 'x' layer(a) screen;","@import 'x' layer supports(display:grid);",
+    "@layer base{} @import 'x' layer(base);","@import 'x'; @layer a; @import 'y';",
+    "@layer a { @import 'x' layer; }","@layer a; @import 'x' screen;"}) {
+    INFO(source);CHECK_FALSE(parse(source));
+  }
+}
+
+TEST_CASE("Expanded layered imports preserve nested order and anonymous identity") {
+  auto main=parse("@layer base,theme;@import 'child' layer(theme);@import 'child' layer;@import 'child' layer;@import 'child' layer(theme);");
+  auto child=parse("@layer nested {.nested{color:red}} .plain{color:blue}");
+  REQUIRE(main);REQUIRE(child);
+  child->rules.back().children.front().sourceUri="app://child";
+  Stylesheet expanded;
+  expanded.rules.push_back(main->rules.front());
+  for(size_t i=1;i<main->rules.size();++i) {
+    auto spec=parseImport(main->rules[i]);REQUIRE(spec);
+    appendImportedRules(expanded,main->rules[i],*spec,*child);
+  }
+  LayerRegistry registry;auto rules=registry.append(expanded);
+  REQUIRE(rules.size()==8);
+  CHECK(rules[0].layer<rules[1].layer);
+  CHECK(rules[1].layer<rules[2].layer);
+  CHECK(rules[3].layer<rules[4].layer);
+  CHECK(rules[0].layer==rules[6].layer);
+  CHECK(rules[1].layer==rules[7].layer);
+  CHECK(rules[7].rule->children.front().sourceUri=="app://child");
+}

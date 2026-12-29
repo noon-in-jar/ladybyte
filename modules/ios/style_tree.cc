@@ -484,14 +484,19 @@ namespace ladybyte::ui::ios_detail {
       auto parsed = css::parse(text);
       if (!parsed) throw std::invalid_argument(uri + ": " + parsed.error().message);
       auto sheet = std::make_shared<Sheet>();
-      for (const auto& node : parsed->rules) {
+      sheet->syntax.range=parsed->range;
+      for (auto& node : parsed->rules) {
+        auto mark=[&](auto&& self,css::Node& item)->void {
+          item.sourceUri=uri;
+          for(auto& child:item.children)self(self,child);
+        };
+        mark(mark,node);
         if (node.kind == css::NodeKind::AtRule && node.name == "import") {
-          auto path = css::parseUrl(node, node.value);
-          if (!path) throw std::invalid_argument(path.error().message);
-          auto imported = acquire(reference(uri, *path));
-          if (sheet->syntax.rules.size() + imported->syntax.rules.size() > 100000) throw std::invalid_argument("Stylesheet import limit");
-          sheet->syntax.rules.insert(sheet->syntax.rules.end(),imported->syntax.rules.begin(),imported->syntax.rules.end());
-        } else sheet->syntax.rules.push_back(node);
+          auto spec=css::parseImport(node);
+          if(!spec)throw std::invalid_argument(spec.error().message);
+          auto imported=acquire(reference(uri,spec->uri));
+          css::appendImportedRules(sheet->syntax,node,*spec,imported->syntax);
+        } else sheet->syntax.rules.push_back(std::move(node));
       }
       compileSheet(*sheet,true);
       loading_.erase(uri);

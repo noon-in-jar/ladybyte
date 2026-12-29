@@ -332,3 +332,33 @@ TEST_CASE("Layered package styles retain nested image provenance and load only w
   CHECK_FALSE(panel.style().backgroundImage);
   CHECK(manager.state("app://image.png",typeid(graphics::ImageData))==ResourceState::Failed);
 }
+
+TEST_CASE("Layered resource imports reopen named layers and retain winning imported URLs") {
+  ResourceManager manager;assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto write=[&](std::string key,std::string_view text){manager.vfs.write(key,std::as_bytes(std::span(text)));};
+  write("app://styles/main.css",R"css(@layer reset,theme;
+    @import "parts/theme.css" layer(theme);
+    @import "parts/reset.css" layer(reset);
+    @import "parts/anon.css" layer;
+    @import "parts/theme.css" layer(theme);
+    @layer theme {Panel {background-image:revert-layer}}
+  )css");
+  write("app://styles/parts/theme.css","@import 'nested.css' layer(inner); Panel {color:blue;background-image:none;padding:7px}");
+  write("app://styles/parts/nested.css","Panel {margin:3px}");
+  write("app://styles/parts/reset.css","Panel#target {color:red;padding:99px;background-image:url(art.png);border-color:red!important}");
+  write("app://styles/parts/anon.css","Panel {border-color:blue!important}");
+  write("app://styles/parts/art.png","invalid image");
+  auto sheet=manager.load<assets::Stylesheet>("app://styles/main.css");
+  REQUIRE(sheet->imports.size()==4);
+  CHECK(sheet->imports[0]==sheet->imports[3]);
+  REQUIRE(sheet->images.size()==1);
+  CHECK(sheet->images.front()=="app://styles/parts/art.png");
+  ui::Context context;assets::bindStyles(context,manager);context.attachStyleSheet(sheet->uri);
+  auto& panel=context.createElement<ui::Panel>();panel.setId("target");
+  CHECK(panel.style().foreground==(graphics::Color{0,0,255}));
+  CHECK(panel.style().padding.left==7);
+  REQUIRE(panel.style().margin);
+  CHECK(panel.style().margin->left==3);
+  CHECK(manager.state("app://styles/parts/art.png",typeid(graphics::ImageData))==ResourceState::Failed);
+}

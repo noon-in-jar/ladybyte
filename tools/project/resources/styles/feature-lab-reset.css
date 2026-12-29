@@ -1,0 +1,3 @@
+/* The importing sheet assigns these declarations to lab-reset. */
+Button#lab-layer { color: #810100; background-color: #EDEBDD !important; }
+Button#lab-layer-revert { color: #116655; padding: 8px; }

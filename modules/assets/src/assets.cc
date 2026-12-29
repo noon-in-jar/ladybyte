@@ -119,17 +119,20 @@ namespace ladybyte::assets {
         std::string path;
         try {
           if (node.kind == css::NodeKind::AtRule && node.name == "import") {
-            path = reference(node, node.value);
+            auto spec=css::parseImport(node);
+            if(!spec)throw ResourceError(spec.error().message);
+            path=resolve(node.sourceUri,spec->uri);
             automatic(ctx.manager, path);
             auto child = ctx.load<Stylesheet>(path);
             // Bound expansion even for acyclic, repeatedly imported graphs.
-            if (sheet->styles.rules.size() + child->styles.rules.size() > 100000
-              || sheet->fonts.size() + child->fonts.size() > 100000
+            if (sheet->fonts.size() + child->fonts.size() > 100000
               || sheet->images.size() + child->images.size() > 100000) {
               throw ResourceError("Stylesheet import expansion limit exceeded");
             }
             sheet->imports.push_back(child);
-            sheet->styles.rules.insert(sheet->styles.rules.end(),child->styles.rules.begin(),child->styles.rules.end());
+            if(spec->layer&&!child->fonts.empty())
+              throw ResourceError("Layered @font-face registration is not supported yet");
+            css::appendImportedRules(sheet->styles,node,*spec,child->styles);
             sheet->fonts.insert(sheet->fonts.end(),child->fonts.begin(),child->fonts.end());
             sheet->images.insert(sheet->images.end(),child->images.begin(),child->images.end());
           } else if (node.kind == css::NodeKind::AtRule && node.name == "font-face") {

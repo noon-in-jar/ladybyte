@@ -1,5 +1,7 @@
 #include <charconv>
 #include <utility>
+#include <stdexcept>
+#include <ladybyte/css/layers.h>
 
 #include "syntax.h"
 #include <ladybyte/css/variables.h>
@@ -10,6 +12,13 @@ namespace ladybyte::css {
 
     bool trivia(K k) {
       return k == K::Comment || k == K::Whitespace;
+    }
+
+    std::string keyword(std::string_view word) {
+      auto name=identifierName(word);
+      if(!name)return {};
+      for(auto& c:*name)if(c>='A'&&c<='Z')c+='a'-'A';
+      return *name;
     }
 
     bool important(std::string_view word) {
@@ -108,6 +117,9 @@ namespace ladybyte::css {
           if (at) {
             node.kind = NodeKind::AtRule;
             node.name = start.text.substr(1);
+            // Normalize recognized import/layer keywords, including escapes.
+            auto atName=keyword(node.name);
+            if(atName=="import"||atName=="layer")node.name=std::move(atName);
             node.value = text(first + 1, pos);
           } else if (node.hasBlock) {
             if (first == pos) {
@@ -153,6 +165,7 @@ namespace ladybyte::css {
 
         std::expected<std::vector<Node>, Diagnostic> list(unsigned depth) {
           std::vector<Node> nodes;
+          bool sawImport=false, importsClosed=false;
           while (true) {
             pos = skip(pos);
             if (current().kind == K::End) {
@@ -175,11 +188,12 @@ namespace ladybyte::css {
             if (!node) {
               return std::unexpected(node.error());
             }
-            if (node->kind == NodeKind::AtRule && node->name == "import"
-              && (depth || node->hasBlock
-                || (!nodes.empty()
-                  && (nodes.back().kind != NodeKind::AtRule || nodes.back().name != "import")))) {
-              return std::unexpected(Diagnostic{node->range, "@import must precede style rules"});
+            if(node->kind==NodeKind::AtRule && node->name=="import") {
+              if(depth||node->hasBlock||importsClosed)
+                return std::unexpected(Diagnostic{node->range,"@import must precede style rules; @layer statements may precede the import list"});
+              sawImport=true;
+            } else if(sawImport||node->kind!=NodeKind::AtRule||node->name!="layer"||node->hasBlock) {
+              importsClosed=true;
             }
             nodes.push_back(std::move(*node));
           }
@@ -195,10 +209,8 @@ namespace ladybyte::css {
     auto parsed = detail::parseTokens(*tokens);
     if (parsed) {
       for (auto& rule : parsed->rules) {
-        if (rule.kind != NodeKind::AtRule || rule.name != "import") {
-          break;
-        }
-        auto url = parseUrl(rule, rule.value);
+        if (rule.kind != NodeKind::AtRule || rule.name != "import") continue;
+        auto url = parseImport(rule);
         if (!url) {
           return std::unexpected(url.error());
         }
@@ -214,6 +226,84 @@ namespace ladybyte::css {
       return std::unexpected(rules.error());
     }
     return Stylesheet{{{}, tokens.back().range.end}, std::move(*rules)};
+  }
+
+  std::expected<ImportRule, Diagnostic> parseImport(const Node& d) {
+    auto error=[&](std::string message) {
+      return std::unexpected(Diagnostic{d.range,std::move(message)});
+    };
+    if(d.kind!=NodeKind::AtRule||keyword(d.name)!="import"||d.hasBlock)
+      return error("Expected @import statement");
+    auto parsed=lex(d.value);
+    if(!parsed)return error(parsed.error().message);
+    const auto& t=*parsed;
+    std::size_t i=0;
+    auto skip=[&]{while(trivia(t[i].kind))++i;};
+    skip();
+    std::string url;
+    if(t[i].kind==K::String)url=t[i++].text;
+    else if(t[i].kind==K::Identifier && keyword(t[i].text)=="url" &&
+            t[i+1].kind==K::OpenParen) {
+      i+=2;
+      const auto begin=t[i-1].range.end.offset;
+      while(t[i].kind!=K::End&&t[i].kind!=K::CloseParen)++i;
+      if(t[i].kind!=K::CloseParen)return error("Expected closing URL parenthesis");
+      url="url("+d.value.substr(begin,t[i].range.begin.offset-begin)+")";
+      ++i;
+    } else return error("Expected quoted import or url()");
+    auto normalized=d;normalized.name="import";
+    auto path=parseUrl(normalized,url);
+    if(!path)return std::unexpected(path.error());
+    ImportRule result{std::move(*path),std::nullopt};
+    skip();
+    if(t[i].kind==K::End)return result;
+    if(t[i].kind!=K::Identifier||keyword(t[i].text)!="layer")
+      return error("Unsupported import condition");
+    ++i;
+    result.layer.emplace();
+    if(t[i].kind==K::OpenParen) {
+      const auto start=t[i++].range.end.offset;
+      while(t[i].kind!=K::End&&t[i].kind!=K::CloseParen)++i;
+      if(t[i].kind!=K::CloseParen)return error("Expected closing layer() parenthesis");
+      auto name=d.value.substr(start,t[i].range.begin.offset-start);
+      // The layer registry is the authority on the dotted name grammar.
+      // Unlike an anonymous block, layer() must contain exactly one name.
+      try {
+        LayerRegistry registry;
+        (void)registry.append(Stylesheet{{},{Node{NodeKind::AtRule,{},"layer",name}}});
+        auto nameTokens=lex(name);
+        for(const auto& token:*nameTokens)
+          if(token.kind==K::Comma)return error("layer() requires exactly one name");
+      } catch(const std::invalid_argument& e) {return error(e.what());}
+      *result.layer=std::move(name);
+      ++i;
+    }
+    skip();
+    if(t[i].kind!=K::End)return error("Unsupported import condition");
+    return result;
+  }
+
+  void appendImportedRules(Stylesheet& destination,const Node& at,const ImportRule& rule,
+      const Stylesheet& imported) {
+    // Count nested syntax as well as root rules: layered imports must not
+    // disguise an exponential repeated-import graph as one block.
+    std::size_t count=0;
+    const auto visit=[&](auto&& self,const std::vector<Node>& nodes,unsigned depth)->void {
+      if(depth>128)throw std::invalid_argument("Stylesheet import nesting limit");
+      for(const auto& node:nodes) {
+        if(++count>100000)throw std::invalid_argument("Stylesheet import expansion limit");
+        if(!node.children.empty())self(self,node.children,depth+1);
+      }
+    };
+    visit(visit,destination.rules,0);
+    if(rule.layer)++count;
+    visit(visit,imported.rules,rule.layer?1:0);
+    if(count>100000)throw std::invalid_argument("Stylesheet import expansion limit");
+    if(rule.layer) {
+      Node wrapper{NodeKind::AtRule,at.range,"layer",*rule.layer,false,true,
+        imported.rules,at.sourceUri};
+      destination.rules.push_back(std::move(wrapper));
+    } else destination.rules.insert(destination.rules.end(),imported.rules.begin(),imported.rules.end());
   }
 
   std::expected<std::string, Diagnostic> parseUrl(const Node& d, std::string_view value) {
