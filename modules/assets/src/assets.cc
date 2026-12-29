@@ -166,20 +166,26 @@ namespace ladybyte::assets {
             }
             sheet->fonts.push_back(std::move(face));
           } else {
-            for (auto& d : node.children) {
-              at = &d;
-              d.sourceUri = ctx.uri;
+            // Preserve declaration provenance through nested layer blocks.
+            // Unknown group/name-defining rules remain for the renderer to
+            // accept or reject; no layer is flattened into unlayered CSS.
+            auto prepare=[&](auto&& self,css::Node& d)->void {
+              at=&d;d.sourceUri=ctx.uri;
+              if(d.kind!=css::NodeKind::Declaration) {
+                for(auto& child:d.children)self(self,child);
+                return;
+              }
               if (d.name == "background-image" && !css::hasVar(d.value)) {
                 auto word=d.value;
                 for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
-                // CSS-wide resets do not identify a packaged resource.
                 if (word!="none" && word!="inherit" && word!="initial" &&
                     word!="unset" && word!="revert")
                   sheet->images.push_back(reference(d, d.value));
               } else if (d.name == "font-family" && !css::hasVar(d.value)) {
                 d.value = unquote(d.value.substr(0, d.value.find(',')));
               }
-            }
+            };
+            prepare(prepare,node);
             sheet->styles.rules.push_back(std::move(node));
           }
         } catch (const std::exception& e) {

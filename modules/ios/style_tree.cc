@@ -1,5 +1,6 @@
 #include "style_tree.h"
 #include <ladybyte/css.h>
+#include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/image_model.h>
 #include <algorithm>
 #include <sstream>
@@ -416,13 +417,13 @@ namespace ladybyte::ui::ios_detail {
     node.local = std::move(parsed);
     return true;
   }
-  void StyleTree::appendRules(Sheet& sheet,const css::Node& node,detail::CssSelector selector,bool warnUnsupportedGenerated) {
+  void StyleTree::appendRules(Sheet& sheet,const css::Node& node,detail::CssSelector selector,std::size_t layerOrdinal,bool warnUnsupportedGenerated) {
     for(auto pseudo:{detail::PseudoElement::None,detail::PseudoElement::Before,detail::PseudoElement::After,detail::PseudoElement::Placeholder,detail::PseudoElement::Marker,detail::PseudoElement::Backdrop}) {
       auto origin=selector.forPseudo(pseudo);
       if(origin.arms.empty())continue;
       observeSelector(origin,node.name);
-      if(sheet.size()>=100000)throw std::invalid_argument("Stylesheet rule limit");
-      if(pseudo==detail::PseudoElement::None)sheet.push_back({std::move(origin),declarations(node),pseudo});
+      if(sheet.rules.size()>=100000)throw std::invalid_argument("Stylesheet rule limit");
+      if(pseudo==detail::PseudoElement::None)sheet.rules.push_back({std::move(origin),declarations(node),pseudo,layerOrdinal});
       else {
         try {
           for(const auto& arm:origin.arms) {
@@ -445,8 +446,29 @@ namespace ladybyte::ui::ios_detail {
         }
         Declarations generated;
         generated.dynamic=true;generated.raw=node.children;
-        sheet.push_back({std::move(origin),std::move(generated),pseudo});
+        sheet.rules.push_back({std::move(origin),std::move(generated),pseudo,layerOrdinal});
       }
+    }
+  }
+
+  void StyleTree::compileSheet(Sheet& sheet,bool warnUnsupported) {
+    css::LayerRegistry registry;
+    auto flattened=registry.append(sheet.syntax);
+    sheet.hasLayers=registry.hasLayers();
+    if(flattened.size()>100000)throw std::invalid_argument("Stylesheet rule limit");
+    for(std::size_t i=0;i<flattened.size();++i) {
+      const auto& node=*flattened[i].rule;
+      if(node.kind!=css::NodeKind::StyleRule) {
+        if(warnUnsupported) {warn("Apple UI CSS skips @"+node.name);continue;}
+        throw std::invalid_argument("Expected supported style rule");
+      }
+      std::optional<detail::CssSelector> selector;
+      try {selector=detail::parseSelector(node.name);}
+      catch(const std::invalid_argument&) {
+        if(!warnUnsupported)throw;
+        warn("Apple UI CSS skips selector "+node.name);
+      }
+      if(selector)appendRules(sheet,node,std::move(*selector),i,warnUnsupported);
     }
   }
 
@@ -467,15 +489,11 @@ namespace ladybyte::ui::ios_detail {
           auto path = css::parseUrl(node, node.value);
           if (!path) throw std::invalid_argument(path.error().message);
           auto imported = acquire(reference(uri, *path));
-          if (sheet->size() + imported->size() > 100000) throw std::invalid_argument("Stylesheet import limit");
-          sheet->insert(sheet->end(), imported->begin(), imported->end());
-        } else if (node.kind == css::NodeKind::StyleRule) {
-          std::optional<detail::CssSelector> selector;
-          try { selector=detail::parseSelector(node.name); }
-          catch(const std::invalid_argument&) { warn("Apple UI CSS skips selector "+node.name); }
-          if(selector)appendRules(*sheet,node,std::move(*selector),true);
-        } else warn("Apple UI CSS skips @" + node.name);
+          if (sheet->syntax.rules.size() + imported->syntax.rules.size() > 100000) throw std::invalid_argument("Stylesheet import limit");
+          sheet->syntax.rules.insert(sheet->syntax.rules.end(),imported->syntax.rules.begin(),imported->syntax.rules.end());
+        } else sheet->syntax.rules.push_back(node);
       }
+      compileSheet(*sheet,true);
       loading_.erase(uri);
       cache_.emplace(uri, sheet);
       return sheet;
@@ -491,11 +509,8 @@ namespace ladybyte::ui::ios_detail {
       auto parsed = css::parse(source.value);
       if (!parsed) throw std::invalid_argument(parsed.error().message);
       auto sheet = std::make_shared<Sheet>();
-      for (const auto& rule : parsed->rules) {
-        if (rule.kind != css::NodeKind::StyleRule)
-          throw std::invalid_argument("Expected flat document style rule");
-        appendRules(*sheet,rule,detail::parseSelector(rule.name));
-      }
+      sheet->syntax=std::move(*parsed);
+      compileSheet(*sheet);
       next.emplace_back("", std::move(sheet));
     }
     documentStyles_ = std::move(next);
@@ -521,11 +536,8 @@ namespace ladybyte::ui::ios_detail {
     auto parsed = css::parse(source);
     if (!parsed) throw std::invalid_argument(parsed.error().message);
     auto sheet = std::make_shared<Sheet>();
-    for (const auto& rule : parsed->rules) {
-      if (rule.kind != css::NodeKind::StyleRule)
-        throw std::invalid_argument("Expected flat scoped style rule");
-      appendRules(*sheet,rule,detail::parseSelector(rule.name));
-    }
+    sheet->syntax=std::move(*parsed);
+    compileSheet(*sheet);
     nodes_.at(handle).scopes.emplace_back("", std::move(sheet));
     return true;
   }
@@ -575,14 +587,17 @@ namespace ladybyte::ui::ios_detail {
 
     }
     const Node* scope = nullptr;
-    std::array<std::vector<std::pair<detail::Specificity,const Rule*>>,5> generatedMatches;
+    struct Match { detail::Specificity rank;const Rule* rule;css::LayerRank layer; };
+    std::array<std::vector<Match>,5> generatedMatches;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;
       if (node->boundary) scope = node;
-      std::vector<std::pair<detail::Specificity,const Rule*>> matches;
+      std::vector<Match> matches;
+      css::LayerRegistry registry;
       auto collect = [&](const Sheets& sheets, const Node* boundary=nullptr) {
-        for(auto& [uri,sheet]:sheets)
-          for(auto& rule:*sheet) {
+        for(auto& [uri,sheet]:sheets) {
+          auto ranks=sheet->hasLayers?registry.append(sheet->syntax):std::vector<css::LayeredRule>{};
+          for(auto& rule:sheet->rules) {
             if(rule.pseudo!=detail::PseudoElement::None&&
                (node!=ancestors.front()||!detail::presentationHost(rule.pseudo,node->type)))continue;
             auto rank=rule.selector.requiresTree()
@@ -594,32 +609,29 @@ namespace ladybyte::ui::ios_detail {
                 }):detail::RichProvider{},[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));}),boundary)
               :rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,selectorState(*node),boundary?node==boundary:!node->parent);
             if(rank) {
-              if(rule.pseudo==detail::PseudoElement::None)matches.emplace_back(*rank,&rule);
-              else generatedMatches[detail::presentationIndex(rule.pseudo)].emplace_back(*rank,&rule);
+              Match match{*rank,&rule,detail::sheetLayer(ranks,rule.layerOrdinal)};
+              if(rule.pseudo==detail::PseudoElement::None)matches.push_back(std::move(match));
+              else generatedMatches[detail::presentationIndex(rule.pseudo)].push_back(std::move(match));
             }
           }
+        }
       };
       collect(globals_);
       collect(documentStyles_);
       if (scope) collect(scope->scopes,scope);
-      std::ranges::stable_sort(matches, {}, [](const auto& match) { return match.first; });
-      std::vector<const Declarations*> declarations;
-      for (const auto& [rank,rule] : matches) declarations.push_back(&rule->declarations);
-      declarations.push_back(&node->local);
-      css::CustomPropertyCascade cascade;
-      for (auto group : declarations) if (group->dynamic)
-        for (const auto& d : group->raw) cascade.add(d);
-      properties = cascade.compute(properties);
-      // Keep the existing compiled normal-rule fast path. Important rules
-      // retain their raw declarations and are processed after normal rules
-      // without changing their relative specificity/source/inline order.
-      struct Ordered { const BasicCssStyle* simple{};const css::Node* node{}; };
+      std::ranges::stable_sort(matches, {}, &Match::rank);
+      struct Ordered { const BasicCssStyle* simple{};const css::Node* node{};css::LayerRank layer;bool inlineStyle{}; };
       std::vector<Ordered> ordered;
-      for(auto group:declarations) {
-        if(!group->dynamic)ordered.push_back({.simple=&group->simple});
-        else for(const auto& declaration:group->raw)ordered.push_back({.node=&declaration});
-      }
-      std::stable_partition(ordered.begin(),ordered.end(),[](const auto& d){return !d.node||!d.node->important;});
+      auto append=[&](const Declarations& group,const css::LayerRank& layer,bool inlined) {
+        if(!group.dynamic)ordered.push_back({.simple=&group.simple,.layer=layer,.inlineStyle=inlined});
+        else for(const auto& declaration:group.raw)ordered.push_back({.node=&declaration,.layer=layer,.inlineStyle=inlined});
+      };
+      for(const auto& match:matches)append(match.rule->declarations,match.layer,false);
+      append(node->local,{},true);
+      detail::orderAuthorDeclarations(ordered);
+      css::CustomPropertyCascade cascade;
+      for(const auto& d:ordered)if(d.node)cascade.add(*d.node);
+      properties=cascade.compute(properties);
       BasicCssStyle parent = std::move(result), inherited;
       inherited.inheritText(parent);
       result = node == ancestors.front() ? defaults : BasicCssStyle{};
@@ -651,10 +663,11 @@ namespace ladybyte::ui::ios_detail {
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
       if(rules.empty())continue;
-      std::ranges::stable_sort(rules,{},[](const auto& match){return match.first;});
-      std::vector<const css::Node*> declarations;
-      for(const auto& [rank,rule]:rules)
-        for(const auto& declaration:rule->declarations.raw)declarations.push_back(&declaration);
+      std::ranges::stable_sort(rules,{},&Match::rank);
+      std::vector<detail::RankedCssNode> ranked;
+      for(const auto& match:rules)
+        for(const auto& declaration:match.rule->declarations.raw)ranked.push_back({&declaration,match.layer});
+      auto declarations=detail::orderedCssNodes(std::move(ranked));
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,properties);
         if(color.specified) {
@@ -706,19 +719,24 @@ namespace ladybyte::ui::ios_detail {
     },[](detail::SelectorKey key)->const core::RichText*{
       const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
     },[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));});
-    auto collect=[layers=std::move(layers),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
-      std::vector<std::pair<detail::Specificity,const Rule*>> matches;
+    css::LayerRegistry richRegistry;
+    std::vector<std::vector<css::LayeredRule>> richRanks;
+    for(const auto& [uri,sheet]:layers)
+      richRanks.push_back(sheet->hasLayers?richRegistry.append(sheet->syntax):std::vector<css::LayeredRule>{});
+    auto collect=[layers=std::move(layers),ranks=std::move(richRanks),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
+      struct RichMatch { detail::Specificity rank;const Rule* rule;css::LayerRank layer; };
+      std::vector<RichMatch> matches;
       for(size_t i=0;i<layers.size();++i)
-        for(const auto& rule:*layers[i].second) {
+        for(const auto& rule:layers[i].second->rules) {
           if(rule.pseudo!=detail::PseudoElement::None)continue;
           auto rank=rule.selector.matchingTreeRank(&node,lookup,i<globalSheets?nullptr:scope);
-          if(rank)matches.emplace_back(*rank,&rule);
+          if(rank)matches.push_back({*rank,&rule,detail::sheetLayer(ranks[i],rule.layerOrdinal)});
         }
-      std::ranges::stable_sort(matches, {}, [](const auto& match) { return match.first; });
-      std::vector<const css::Node*> declarations;
-      for (const auto& [rank,rule] : matches)
-        for (const auto& d : rule->declarations.raw) declarations.push_back(&d);
-      return declarations;
+      std::ranges::stable_sort(matches, {}, &RichMatch::rank);
+      std::vector<detail::RankedCssNode> declarations;
+      for (const auto& match:matches)
+        for (const auto& d:match.rule->declarations.raw)declarations.push_back({&d,match.layer});
+      return detail::orderedCssNodes(std::move(declarations));
     };
     return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect));
   }

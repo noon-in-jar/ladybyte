@@ -26,6 +26,7 @@ namespace ladybyte::css {
     public:
       std::vector<LayeredRule> append(const Stylesheet&);
       static LayerRank unlayered();
+      bool hasLayers() const { return !roots_.empty(); }
     private:
       struct Layer {
         std::optional<std::string> name;
@@ -44,5 +45,7 @@ namespace ladybyte::css {
     std::size_t sourceOrder{};
   };
 
+  LB_CSS_API std::strong_ordering compareAuthorLayerPriority(bool aImportant,bool aInline,const LayerRank& a,
+    bool bImportant,bool bInline,const LayerRank& b);
   LB_CSS_API std::strong_ordering compareAuthorPriority(const AuthorPriority&,const AuthorPriority&);
 }

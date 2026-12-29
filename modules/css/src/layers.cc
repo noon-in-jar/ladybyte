@@ -107,13 +107,15 @@ namespace ladybyte::css {
     return out;
   }
 
+  std::strong_ordering compareAuthorLayerPriority(bool aImportant,bool aInline,const LayerRank& a,
+    bool bImportant,bool bInline,const LayerRank& b) {
+    if(auto order=aImportant<=>bImportant;order!=0)return order;
+    if(auto order=aInline<=>bInline;order!=0)return order;
+    return aInline?std::strong_ordering::equal:aImportant?b<=>a:a<=>b;
+  }
+
   std::strong_ordering compareAuthorPriority(const AuthorPriority& a,const AuthorPriority& b) {
-    if(auto order=a.important<=>b.important;order!=0)return order;
-    if(auto order=a.inlineStyle<=>b.inlineStyle;order!=0)return order;
-    if(!a.inlineStyle) {
-      const auto order=a.important?b.layer<=>a.layer:a.layer<=>b.layer;
-      if(order!=0)return order;
-    }
+    if(auto order=compareAuthorLayerPriority(a.important,a.inlineStyle,a.layer,b.important,b.inlineStyle,b.layer);order!=0)return order;
     if(auto order=a.specificity<=>b.specificity;order!=0)return order;
     return a.sourceOrder<=>b.sourceOrder;
   }

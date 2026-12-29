@@ -100,10 +100,10 @@ when tests establish its actual grammar and projection.
 | 02B2B | Explicit generated pseudo box inheritance from computed host values; audit keyword-specific native defaults and assign contextual dependencies | Implemented and audited; see notes below |
 | 02B3 | CSS all shorthand on the supported ordinary property set; preserve direction and custom properties; integrate with later layers | Implemented; see native tests |
 | 02C | Author layers, nesting, standard scope/import and registered custom property rules; remaining origin/layer precedence | In progress |
-| 02C1A | Shared named/nested/anonymous layer registry with statement order, cross-sheet reopening, transactional grammar and exact author-priority comparator | Implemented and tested; native projection pending |
-| 02C1B | Integrate shared registry into SDL/Apple ordinary, custom property, rich and pseudo cascades; preserve stylesheet source order and scoped resource imports | Next |
-| 02C2 | Layer-local revert-layer rollback (including inline important rules), layered imports and name-defining at-rules | Backlog |
-| 02C3 | CSS nesting, scope proximity, standard imports and registered custom properties | Backlog |
+| 02C1A | Shared named/nested/anonymous layer registry with statement order, cross-sheet reopening, transactional grammar and exact author-priority comparator | Implemented and tested |
+| 02C1B | Integrate shared registry into SDL/Apple ordinary, custom property, rich and pseudo cascades; preserve active stylesheet order and packaged scoped resources | Implemented and tested; Apple device runtime pending |
+| 02C2 | Layer-local revert-layer rollback (including inline important rules), layered imports and name-defining at-rules | Next |
+| 02C3 | CSS nesting, scope proximity, standard imports, safe inline runtime layer groups and registered custom properties | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

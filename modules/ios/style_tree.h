@@ -92,8 +92,13 @@ namespace ladybyte::ui::ios_detail {
           detail::CssSelector selector;
           Declarations declarations;
           detail::PseudoElement pseudo=detail::PseudoElement::None;
+          std::size_t layerOrdinal{};
       };
-      using Sheet = std::vector<Rule>;
+      struct Sheet {
+        css::Stylesheet syntax;
+        std::vector<Rule> rules;
+        bool hasLayers{};
+      };
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {
           Type type;
@@ -125,7 +130,8 @@ namespace ladybyte::ui::ios_detail {
       void observeSelector(const detail::CssSelector&, std::string_view source);
       detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true,bool attributes=true,bool functional=true) const;
       Declarations declarations(const css::Node&);
-      void appendRules(Sheet&,const css::Node&,detail::CssSelector,bool warnUnsupportedGenerated=false);
+      void appendRules(Sheet&,const css::Node&,detail::CssSelector,std::size_t layerOrdinal,bool warnUnsupportedGenerated=false);
+      void compileSheet(Sheet&,bool warnUnsupported=false);
       Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);
       bool append(Sheets&, const std::string&);

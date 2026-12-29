@@ -9,3 +9,14 @@ Panel.structural-sample > Button:nth-of-type(2) { color: #810100; }
 
 /* Checked-state changes alter the enclosing section without replacing it. */
 #functional-scope:has(> CheckBox#css-checked:checked) { border-color: #006600; }
+
+
+/* Normal declarations favor the later layer; important declarations
+   favor the earlier layer, regardless of selector specificity. */
+@layer lab-reset, lab-theme;
+@layer lab-theme {
+  Button#lab-layer { color: #116655; background-color: #DDEEEE !important; }
+}
+@layer lab-reset {
+  Button#lab-layer { color: #810100; background-color: #EDEBDD !important; }
+}

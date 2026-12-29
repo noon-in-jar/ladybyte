@@ -131,6 +131,18 @@ include = ["hidden/**"]
             for declaration in ("--ink:red","direction:rtl","all:unset!important","color:var(--ink)!important","all:var(--missing,revert)"):
                 self.assertIn(declaration,normalized)
 
+    def test_named_cascade_layers_preserve_web_order_and_scope(self):
+        result=self.build('@layer reset,theme;@layer theme {Button {color:blue;--ink:blue!important} @layer nested {Label {color:red}}} @layer reset {Button#id {color:red!important} Button::before {content:"R"}} Button {color:var(--ink)}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            self.assertIn("@layerreset,theme;",normalized)
+            self.assertIn("@layertheme{",normalized)
+            self.assertIn("@layernested{",normalized)
+            self.assertIn("@layerreset{",normalized)
+            self.assertIn("color:red!important",normalized)
+            self.assertIn("::before",normalized)
+            self.assertLess(normalized.index("@layerreset,theme;"),normalized.index("@layertheme{"))
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

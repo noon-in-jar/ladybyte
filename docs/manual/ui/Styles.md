@@ -1009,14 +1009,35 @@ Browser CSS uses its full standard shorthand. Native rich/pseudo
 expansion and layer-specific `revert-layer` remain separate work.
 See [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/#all-shorthand).
 
-The shared CSS module now provides a tested layer-order registry: named
-layers reopen across stylesheets, dot-separated names identify nested
-layers, anonymous blocks are independent, and direct rules use an
-implicit final sublayer. The comparator orders importance, inline
-declarations, normal/reversed layer order, exact specificity, then source
-order. This is the foundation for native `@layer`; native widget
-cascades do not consume it yet. Layered imports, conditional registration
-and `revert-layer` remain staged. See the [cascade layer specification](https://www.w3.org/TR/css-cascade-5/#layer-order).
+Native ordinary, custom-property, rich inline and presentation
+pseudo-element cascades now consume the shared layer-order registry:
+
+    @layer reset, theme;
+    @layer theme {
+      Button { color: #116655; background-color: #DDEEEE !important; }
+    }
+    @layer reset {
+      Button#save { color: #810100; background-color: #EDEBDD !important; }
+    }
+
+For normal author declarations the later layer takes precedence before
+specificity; for important declarations the order reverses. Unlayered
+normal rules outrank named normal layers, while important unlayered
+rules rank below important named layers. Element-attached inline
+declarations take precedence over stylesheet declarations of equal
+importance. Named layers reopen across active sheets, nested layer
+paths retain tree order, and anonymous blocks are distinct.
+
+The implemented native subset supports named layer statements
+and named or anonymous blocks in packaged global and scoped stylesheets. Each native
+widget uses the global/document sheets and its active nearest scope, in
+their existing order; named layers reopen within that active context.
+Existing resource-free runtime inline styles continue to reject at-rules
+until safe group-rule support is added. Direct native Context stylesheet
+sources can use layer blocks. Web uses standard browser layer priority
+for packaged stylesheets. Conditional groups, safe runtime at-rules,
+layered imports, layered name-defining rules, and layer-local
+`revert-layer` rollback remain staged. See the [cascade layer specification](https://www.w3.org/TR/css-cascade-5/#layer-order).
  See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
 
 ## Custom properties and variables

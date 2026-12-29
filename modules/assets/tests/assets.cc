@@ -307,3 +307,21 @@ TEST_CASE("Packaged background image resets are not resource URLs") {
   auto& child=root.createElement<ui::Label>();
   CHECK_FALSE(child.style().backgroundImage);
 }
+
+TEST_CASE("Layered package styles retain nested image provenance and load only winning URLs") {
+  ResourceManager manager;
+  assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto write=[&](std::string key,std::string_view text){manager.vfs.write(key,std::as_bytes(std::span(text)));};
+  write("app://styles/layers.css","@layer reset,theme; @layer reset {Panel {background-image:url(../image.png);color:red}} @layer theme {Panel {background-image:none;color:blue}}");
+  write("app://image.png","invalid image");
+  auto sheet=manager.load<assets::Stylesheet>("app://styles/layers.css");
+  REQUIRE(sheet);
+  REQUIRE(sheet->images.size()==1);
+  CHECK(sheet->images.front()=="app://image.png");
+  ui::Context context;assets::bindStyles(context,manager);context.attachStyleSheet(sheet->uri);
+  auto& panel=context.createElement<ui::Panel>();
+  CHECK(panel.style().foreground==(graphics::Color{0,0,255}));
+  CHECK_FALSE(panel.style().backgroundImage);
+  CHECK(manager.state("app://image.png",typeid(graphics::ImageData))==ResourceState::Unloaded);
+}

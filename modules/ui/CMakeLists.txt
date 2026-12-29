@@ -161,7 +161,7 @@ if(BUILD_TESTING)
     target_link_libraries(ladybyte-ui-contract-test PRIVATE ladybyte::ui)
     add_test(NAME ui.contract COMMAND ladybyte-ui-contract-test)
     add_executable(ladybyte-ui-tests tests/ui.cc tests/transitions.cc tests/navigation.cc tests/focus.cc tests/declarative.cc tests/controls.cc tests/imperative.cc tests/virtual_rows.cc)
-    target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui Catch2::Catch2WithMain)
+    target_link_libraries(ladybyte-ui-tests PRIVATE ladybyte::ui ladybyte::css Catch2::Catch2WithMain)
     # Optional host compiler: compile the exact LBX fixture used by Web.
     set(LADYBYTE_TEST_LBXC "" CACHE FILEPATH "Native LBX compiler for shared UI regression tests")
     if(LADYBYTE_TEST_LBXC)

@@ -1,4 +1,5 @@
 #include <ladybyte/ui.h>
+#include <ladybyte/css.h>
 #include <ladybyte/ui/menu/menu_bar.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -3101,4 +3102,75 @@ TEST_CASE("CSS all respects priority and resets standard native properties witho
   CHECK(target.style().foreground==(graphics::Color{0,128,0}));
   CHECK_THROWS(target.setCss("all:garbage"));
   CHECK(target.style().foreground==(graphics::Color{0,128,0}));
+}
+
+TEST_CASE("Native author layers order before specificity across sheets and retained scopes") {
+  using namespace ui;using core::RichText;using core::InlineTag;
+  Context c;
+  const std::string base=R"css(
+    @layer reset, theme;
+    @layer theme {
+      Button {color:blue; background-color:blue !important; --ink:blue !important; padding:7px; direction:ltr}
+      Button::before {content:'Theme';color:blue !important}
+      Strong {color:blue !important}
+    }
+    @layer reset {
+      Button#target {color:red;background-color:red !important;--ink:green !important;padding:99px;direction:rtl}
+      Button::before {content:'Reset';color:red !important}
+      Strong#word {color:red !important}
+    }
+    Button {border:2px solid red;border-color:var(--ink,black)}
+    Button.unlayered {color:#654321}
+    Button#target::before {content:'Plain'}
+  )css";
+  std::map<std::string,std::string> files{
+    {"app://more.css","@layer theme {Button {color:#123456}}"},
+    {"app://scope.css","@layer reset {Button#target {background-color:#abcdef !important}} @layer theme {Button#target {color:#334455}}"}
+  };
+  c.setStyleLoader([&](const std::string& uri) {
+    auto parsed=css::parse(files.at(uri));REQUIRE(parsed);
+    return Context::StyleSource{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+  },{},{});
+  c.setStyleSheet(base);
+  auto& root=c.createElement<Panel>();auto& group=root.createElement<Panel>();
+  auto& button=group.createElement<Button>("Apply");button.setId("target");
+  auto& other=root.createElement<Button>("Other");
+  auto& paragraph=group.createElement<P>();
+  auto rich=RichText::mark(InlineTag::Strong,RichText::text("Word"),{{"id","word"}});
+  paragraph.setRichText(rich);
+  CHECK(button.style().foreground==(graphics::Color{0,0,255}));
+  CHECK(button.style().background==(graphics::Color{255,0,0}));
+  CHECK(button.style().border==(graphics::Color{0,128,0}));
+  CHECK(button.style().padding.left==7);
+  CHECK(button.style().direction==Direction::LeftToRight);
+  CHECK(button.style().generatedText[0].text=="Plain");
+  CHECK(button.style().generatedText[0].color==std::optional(graphics::Color{255,0,0}));
+  c.resize({480,280});c.layout();
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);paragraph.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command) {
+    const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{255,0,0,255};
+  }));
+  c.attachStyleSheet("app://more.css");
+  CHECK(button.style().foreground==(graphics::Color{0x12,0x34,0x56}));
+  group.setStyleScope({"app://scope.css"});
+  CHECK(button.style().foreground==(graphics::Color{0x33,0x44,0x55}));
+  CHECK(button.style().background==(graphics::Color{0xab,0xcd,0xef}));
+  CHECK(other.style().foreground==(graphics::Color{0x12,0x34,0x56}));
+  button.setClasses({"unlayered"});CHECK(button.style().foreground==(graphics::Color{0x65,0x43,0x21}));
+  button.setCss("color:green;background-color:white");
+  CHECK(button.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(button.style().background==(graphics::Color{0xab,0xcd,0xef}));
+  button.setCss("background-color:white !important");
+  CHECK(button.style().background==(graphics::Color{255,255,255}));
+  button.setCss("");button.setClasses({});group.clearStyleScope();
+  CHECK(button.style().background==(graphics::Color{255,0,0}));
+  c.detachStyleSheet("app://more.css");
+  CHECK(button.style().foreground==(graphics::Color{0,0,255}));
+  CHECK_THROWS(c.setStyleSheet("@layer a,b {Button {color:red}}"));
+  CHECK(button.style().foreground==(graphics::Color{0,0,255}));
+  c.setStyleSheet("@layer outer { @layer child {Button {color:red !important;width:30px}} "
+    "Button {color:blue !important;width:40px}} @layer {Button {color:green !important;width:60px}}");
+  CHECK(button.style().foreground==(graphics::Color{255,0,0}));
+  CHECK(button.style().width==60);
 }

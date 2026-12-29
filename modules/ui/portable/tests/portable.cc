@@ -2009,6 +2009,60 @@ namespace {
     CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
   }
 
+  void cssNativeLayers() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using ladybyte::core::RichText;using ladybyte::core::InlineTag;using ladybyte::core::InlineColor;
+    std::map<std::string,std::string> files{
+      {"app://base.css",R"css(
+        @layer reset, theme;
+        @layer theme {
+          Button {color:blue;background-color:blue !important;--ink:blue !important;padding:7px;direction:ltr}
+          Button::before {content:'Theme';color:blue !important}
+          Strong {color:blue !important}
+        }
+        @layer reset {
+          Button#target {color:red;background-color:red !important;--ink:green !important;padding:99px;direction:rtl}
+          Button::before {content:'Reset';color:red !important}
+          Strong#word {color:red !important}
+        }
+        Button {border:2px solid red;border-color:var(--ink,black)}
+        Button.unlayered {color:#654321}
+        Button#target::before {content:'Plain'}
+      )css"},
+      {"app://more.css","@layer theme {Button {color:#123456}}"},
+      {"app://scope.css","@layer reset {Button#target {background-color:#abcdef !important}} @layer theme {Button#target {color:#334455}}"}
+    };
+    ios_detail::StyleTree style([&](const std::string& uri){return files.at(uri);},{},{"app://base.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Button);
+    style.add(4,Type::Button);style.add(5,Type::P);
+    style.place(2,1);style.place(3,2);style.place(4,1);style.place(5,2);style.identity(3,"target");
+    auto result=style.resolve(3);
+    CHECK(result.foreground==std::optional(Color{0,0,255}));
+    CHECK(result.background==std::optional(Color{255,0,0}));
+    CHECK(result.frame.sides[0].color==std::optional(Color{0,128,0}));
+    CHECK(result.resolvedPadding().left==7 && result.direction==Direction::LeftToRight);
+    CHECK(result.generatedText[0].text=="Plain");
+    CHECK(result.generatedText[0].color==std::optional(Color{255,0,0}));
+    auto rich=RichText::mark(InlineTag::Strong,RichText::text("Word"),{{"id","word"}});
+    style.richText(5,&rich);
+    auto runs=rich.runs(true,style.richResolver(5,{14.f,false,false},rich));
+    CHECK(!runs.empty());
+    CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
+    style.global("app://more.css");CHECK(style.resolve(3).foreground==std::optional(Color{0x12,0x34,0x56}));
+    style.boundary(2,true);style.scoped(2,"app://scope.css");
+    CHECK(style.resolve(3).foreground==std::optional(Color{0x33,0x44,0x55}));
+    CHECK(style.resolve(3).background==std::optional(Color{0xab,0xcd,0xef}));
+    CHECK(style.resolve(4).foreground==std::optional(Color{0x12,0x34,0x56}));
+    style.classes(3,"unlayered");CHECK(style.resolve(3).foreground==std::optional(Color{0x65,0x43,0x21}));
+    style.inlineStyle(3,"color:green;background-color:white");
+    CHECK(style.resolve(3).foreground==std::optional(Color{0,128,0}));
+    CHECK(style.resolve(3).background==std::optional(Color{0xab,0xcd,0xef}));
+    style.inlineStyle(3,"background-color:white !important");
+    CHECK(style.resolve(3).background==std::optional(Color{255,255,255}));
+    style.inlineStyle(3,"");style.classes(3,"");style.boundary(2,false);
+    CHECK(style.resolve(3).background==std::optional(Color{255,0,0}));
+  }
+
   void cssAllReset() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3410,6 +3464,7 @@ int main() try {
   cssPseudoRevert();
   cssPseudoOriginInheritance();
   cssAllReset();
+  cssNativeLayers();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();
