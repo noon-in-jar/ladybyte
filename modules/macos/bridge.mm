@@ -1,5 +1,6 @@
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_canvas.h"
+#include "../ui/portable/apple_css_radius.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -534,7 +535,7 @@ namespace ladybyte::ui::portable_detail {
           return line.width || line.style || line.color || line.currentColor;
         });
       const bool customRadius =
-        !v.border.mixedCorners && std::ranges::any_of(s.frame.corners, [](const auto& r) {
+        std::ranges::any_of(s.frame.corners, [](const auto& r) {
           return r.has_value();
         });
       // Do not install a custom layer on unstyled native controls; the OS
@@ -543,7 +544,12 @@ namespace ladybyte::ui::portable_detail {
       if (surface) {
         v.surface.wantsLayer = YES;
       }
-      if (v.surface.layer) {
+      if(v.surface.layer && v.border.cornerShape) {
+        paintCssCornerLayer(v.surface.layer,*v.border.cornerShape,
+          paint.surface?color(*paint.surface).CGColor:nullptr,
+          v.border.color?color(*v.border.color).CGColor:NSColor.labelColor.CGColor,v.border.width);
+      } else if (v.surface.layer) {
+        clearCssCornerLayer(v.surface.layer);
         v.surface.layer.backgroundColor = paint.surface ? color(*paint.surface).CGColor : nullptr;
         v.surface.layer.borderWidth = v.border.width;
         v.surface.layer.borderColor =
@@ -869,6 +875,12 @@ namespace ladybyte::ui::portable_detail {
       // Container and surface are flipped, content is the real native control.
       v.container.frame = nsFrame(frame);
       v.surface.frame = NSMakeRect(0, 0, frame.width, frame.height);
+      if(v.border.cornerShape && v.surface.layer) {
+        const auto paint=ios_detail::backgroundPaint(v.style,sceneRoot && record(sceneRoot).container==v.container,v.visible);
+        paintCssCornerLayer(v.surface.layer,*v.border.cornerShape,
+          paint.surface?color(*paint.surface).CGColor:nullptr,
+          v.border.color?color(*v.border.color).CGColor:NSColor.labelColor.CGColor,v.border.width);
+      }
       const auto e = innerInsets(v);
       const Size size{std::max(0.f, frame.width - e.left - e.right),
         std::max(0.f, frame.height - e.top - e.bottom)};
@@ -1116,9 +1128,6 @@ namespace ladybyte::ui::portable_detail {
         v->border = ios_detail::uniformBorder(v->style);
         if (v->border.mixedSides) {
           styles->warn("AppKit CSS skips mixed-side or non-solid borders");
-        }
-        if (v->border.mixedCorners) {
-          styles->warn("AppKit CSS skips mixed corner radii");
         }
         if (v->border.outline) {
           styles->warn("AppKit CSS skips outlines");

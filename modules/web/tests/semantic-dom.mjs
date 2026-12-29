@@ -716,6 +716,9 @@ try {
   adapter.apply(500,"css","width:300px;height:200px;padding:10px;gap:10%",0);
   expect(getComputedStyle(percentChild).paddingTop==="28px"&&getComputedStyle(percentChild).marginTop==="14px","percentage edges follow parent resize");
   expect(close(gapSecond.getBoundingClientRect().top-percentChild.getBoundingClientRect().bottom,32),"percentage gap follows new content height");
+  adapter.apply(501,"css","width:50%;height:80px;border-radius:25% 10px / 10% 20px;direction:rtl;border-start-start-radius:20% 5px",0);
+  expect(getComputedStyle(percentChild).borderTopLeftRadius==="25% 10%","elliptical corner axes survive CSS projection");
+  expect(getComputedStyle(percentChild).borderTopRightRadius==="20% 5px","logical corner resolves under RTL");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

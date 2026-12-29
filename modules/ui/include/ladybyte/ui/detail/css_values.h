@@ -26,14 +26,31 @@ namespace ladybyte::ui {
         bool currentColor{};
         bool operator==(const Line&) const = default;
     };
+    struct RadiusAxes {
+        std::optional<float> vertical;
+        std::optional<double> horizontalPercent, verticalPercent;
+        bool operator==(const RadiusAxes&) const = default;
+        bool relativeOrElliptical() const { return vertical || horizontalPercent || verticalPercent; }
+    };
+    struct CornerRadius {
+        float x{}, y{};
+        bool operator==(const CornerRadius&) const = default;
+    };
+    using CornerRadii = std::array<CornerRadius, 4>;
     struct Frame {
         // Clockwise from top for sides and top left for corners.
         std::array<Line, 4> sides{};
         std::array<std::optional<float>, 4> corners{};
         Line outline{};
         std::optional<float> offset;
+        std::array<RadiusAxes, 4> radiusAxes{};
         bool operator==(const Frame&) const = default;
     };
+
+    // Resolve percentages against the used border box, then proportionally
+    // reduce all radii together when neighboring corner arcs overlap.
+    CornerRadii normalizeCornerRadii(Size, CornerRadii);
+    CornerRadii resolveCornerRadii(const Frame&, Size, float fallback=0);
 
     // Supported light/dark alternatives in CSS preference order.
     // Unknown custom scheme identifiers are valid but not implemented.

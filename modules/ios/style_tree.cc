@@ -28,7 +28,10 @@ namespace ladybyte::ui::ios_detail {
     result.mixedCorners = std::ranges::any_of(style.frame.corners, [&](const auto& radius) {
       return radius.value_or(0) != result.radius;
     });
-    if (result.mixedCorners) result.radius = 0;
+    if (result.mixedCorners || std::ranges::any_of(style.frame.radiusAxes,[](const auto& a){return a.relativeOrElliptical();})) {
+      result.cornerShape=style.frame;
+      result.radius=0;
+    }
     const auto& outline = style.frame.outline;
     result.outline = outline.width || outline.style || outline.color || outline.currentColor || style.frame.offset;
     return result;

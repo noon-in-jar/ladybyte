@@ -1,5 +1,35 @@
 #import "uikit_style.h"
 #import <QuartzCore/QuartzCore.h>
+#include "../ui/portable/apple_css_radius.h"
+
+@interface LBCssSurface : UIView
+- (void)applyBackground:(UIColor*)background border:(const ladybyte::ui::ios_detail::UniformBorder&)border;
+- (void)refreshCssFrame;
+@end
+@implementation LBCssSurface {
+  UIColor* _cssBackground;
+  ladybyte::ui::ios_detail::UniformBorder _cssBorder;
+}
+- (void)applyBackground:(UIColor*)background border:(const ladybyte::ui::ios_detail::UniformBorder&)border {
+  _cssBackground=background;_cssBorder=border;
+  [self refreshCssFrame];
+}
+- (void)refreshCssFrame {
+  using namespace ladybyte::ui;
+  if(_cssBorder.cornerShape) {
+    portable_detail::paintCssCornerLayer(self.layer,*_cssBorder.cornerShape,
+      _cssBackground.CGColor,(_cssBorder.color?ios_detail::uiColor(*_cssBorder.color):UIColor.labelColor).CGColor,
+      _cssBorder.width);
+  } else {
+    portable_detail::clearCssCornerLayer(self.layer);
+    self.backgroundColor=_cssBackground;
+    self.layer.borderWidth=_cssBorder.width;
+    self.layer.borderColor=(_cssBorder.color?ios_detail::uiColor(*_cssBorder.color):UIColor.labelColor).CGColor;
+    self.layer.cornerRadius=_cssBorder.radius;
+  }
+}
+- (void)layoutSubviews { [super layoutSubviews]; [self refreshCssFrame]; }
+@end
 
 namespace ladybyte::ui::ios_detail {
   UIColor* uiColor(Color c) {
@@ -159,10 +189,8 @@ namespace ladybyte::ui::ios_detail {
     }
   }
 
+  UIView* makeCssSurface() { return [[LBCssSurface alloc] init]; }
   void paintSurface(UIView* surface, const std::optional<Color>& background, const UniformBorder& border) {
-    surface.backgroundColor = background ? uiColor(*background) : UIColor.clearColor;
-    surface.layer.borderWidth = border.width;
-    surface.layer.borderColor = (border.color ? uiColor(*border.color) : UIColor.labelColor).CGColor;
-    surface.layer.cornerRadius = border.radius;
+    [(LBCssSurface*)surface applyBackground:background?uiColor(*background):UIColor.clearColor border:border];
   }
 }

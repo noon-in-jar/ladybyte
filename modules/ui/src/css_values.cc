@@ -187,7 +187,16 @@ namespace ladybyte::ui {
     }
 
     void frameDeclaration(detail::Frame& frame, std::string_view key, const std::string& value, const css::detail::LengthContext& references) {
-      std::istringstream input(value);
+      const auto radiusProperty=key=="border-radius" || key.ends_with("-radius");
+      std::string separated=value;
+      if(radiusProperty) {
+        separated.clear();
+        for(char c:value) {
+          if(c=='/') separated+=" / ";
+          else separated+=c;
+        }
+      }
+      std::istringstream input(separated);
       std::vector<std::string> words;
       for (std::string word; input >> word;) {
         for (char& c : word) {
@@ -196,6 +205,33 @@ namespace ladybyte::ui {
           }
         }
         words.push_back(word);
+      }
+      if (radiusProperty) {
+        constexpr std::string_view names[]={"border-top-left-radius","border-top-right-radius",
+          "border-bottom-right-radius","border-bottom-left-radius"};
+        auto assign=[&](size_t i,const std::string& x,const std::string& y) {
+          auto h=spacingLength(x,references),v=spacingLength(y,references);
+          frame.corners[i]=h.absolute;
+          frame.radiusAxes[i]={h.absolute!=v.absolute?std::optional(v.absolute):std::nullopt,
+                             h.percentage,v.percentage};
+          // If only one axis is percentage, the other axis still uses
+          // its independently authored absolute value.
+          if(h.percentage!=v.percentage && !v.percentage)frame.radiusAxes[i].vertical=v.absolute;
+        };
+        if(key=="border-radius") {
+          auto slash=std::ranges::find(words,"/");
+          size_t hs=slash-words.begin(),vs=slash==words.end()?hs:words.end()-slash-1;
+          if(hs<1||hs>4||vs<1||vs>4)throw std::invalid_argument("Invalid border-radius shorthand");
+          auto index=[](size_t i,size_t n){return i<n?i:n==1?size_t(0):i%2;};
+          for(size_t i=0;i<4;i++)assign(i,words[index(i,hs)],
+            words[slash==words.end()?index(i,hs):hs+1+index(i,vs)]);
+          return;
+        }
+        auto corner=std::ranges::find(names,key);
+        if(corner==std::end(names)||words.empty()||words.size()>2)
+          throw std::invalid_argument("Invalid corner radius");
+        assign(corner-std::begin(names),words.front(),words.back());
+        return;
       }
       if (words.empty() || words.size() > 4) {
         throw std::invalid_argument("Invalid frame value count");
@@ -226,16 +262,8 @@ namespace ladybyte::ui {
         throw std::invalid_argument("Unknown frame property");
       }
       key.remove_prefix(7);
-      constexpr std::string_view corners[] = {"top-left-radius",
-        "top-right-radius",
-        "bottom-right-radius",
-        "bottom-left-radius"};
       constexpr std::string_view sides[] = {"top", "right", "bottom", "left"};
       for (size_t i = 0; i < 4; ++i) {
-        if (key == corners[i] && words.size() == 1) {
-          frame.corners[i] = length(words.front(),references);
-          return;
-        }
         if (key == sides[i]) {
           frame.sides[i] = parseLine({}, words,references);
           return;
@@ -248,7 +276,7 @@ namespace ladybyte::ui {
           }
         }
       }
-      if (key != "radius" && key != "width" && key != "style" && key != "color") {
+      if (key != "width" && key != "style" && key != "color") {
         throw std::invalid_argument("Unknown border property");
       }
       for (size_t i = 0; i < 4; ++i) {
@@ -256,21 +284,45 @@ namespace ladybyte::ui {
         if (words.size() == 1) {
           index = 0;
         }
-        if (key == "radius") {
-          frame.corners[i] = length(words[index],references);
-        } else {
-          mergeLine(frame.sides[i], parseLine(key, {&words[index], 1},references));
-        }
+        mergeLine(frame.sides[i], parseLine(key, {&words[index], 1},references));
       }
     }
 
   }
 
   namespace detail {
+    CornerRadii normalizeCornerRadii(Size box, CornerRadii radii) {
+      double factor=1;
+      for(size_t i=0;i<4;i++) {
+        const auto& a=radii[i];const auto& b=radii[(i+1)%4];
+        const double sum=i%2?double(a.y)+b.y:double(a.x)+b.x;
+        if(sum>0)factor=std::min(factor,std::max(0.f,i%2?box.height:box.width)/sum);
+      }
+      for(auto& r:radii) {r.x=float(r.x*factor);r.y=float(r.y*factor);}
+      return radii;
+    }
+
+    CornerRadii resolveCornerRadii(const Frame& frame,Size box,float fallback) {
+      CornerRadii result;
+      auto resolve=[](std::optional<double> fraction,float dimension,float absolute) {
+        if(!fraction)return std::max(0.f,absolute);
+        return float(std::min(double(std::numeric_limits<float>::max()),
+          *fraction*std::max(0.f,dimension)));
+      };
+      for(size_t i=0;i<4;i++) {
+        const auto& axes=frame.radiusAxes[i];
+        const auto length=frame.corners[i].value_or(fallback);
+        result[i]={resolve(axes.horizontalPercent,box.width,length),
+                   resolve(axes.verticalPercent,box.height,axes.vertical.value_or(length))};
+        if(result[i].x==0||result[i].y==0)result[i]={};
+      }
+      return normalizeCornerRadii(box,result);
+    }
+
     void mergeFrame(Frame& dest, const Frame& src) {
       for (size_t i = 0; i < 4; ++i) {
         mergeLine(dest.sides[i], src.sides[i]);
-        if (src.corners[i]) dest.corners[i] = src.corners[i];
+        if (src.corners[i]) { dest.corners[i] = src.corners[i]; dest.radiusAxes[i]=src.radiusAxes[i]; }
       }
       mergeLine(dest.outline, src.outline);
       if (src.offset) dest.offset = src.offset;
@@ -670,13 +722,13 @@ namespace ladybyte::ui {
         };
         if (key == "outline-offset") dest.frame.offset = base.frame.offset;
         else if (key.starts_with("outline")) resetLine(dest.frame.outline,base.frame.outline,key.substr(7));
-        else if (key == "border-radius") dest.frame.corners = base.frame.corners;
+        else if (key == "border-radius") {dest.frame.corners = base.frame.corners;dest.frame.radiusAxes=base.frame.radiusAxes;}
         else if (key.starts_with("border")) {
           constexpr std::string_view corners[] = {"border-top-left-radius", "border-top-right-radius",
             "border-bottom-right-radius", "border-bottom-left-radius"};
           constexpr std::string_view sides[] = {"border-top", "border-right", "border-bottom", "border-left"};
           for (size_t i=0; i<4; ++i) {
-            if (key == corners[i]) { dest.frame.corners[i] = base.frame.corners[i]; return; }
+            if (key == corners[i]) { dest.frame.corners[i] = base.frame.corners[i]; dest.frame.radiusAxes[i]=base.frame.radiusAxes[i]; return; }
             if (key.starts_with(sides[i])) { resetLine(dest.frame.sides[i],base.frame.sides[i],key.substr(sides[i].size())); return; }
           }
           for (size_t i=0; i<4; ++i) resetLine(dest.frame.sides[i],base.frame.sides[i],key.substr(6));
@@ -1423,7 +1475,7 @@ namespace ladybyte::ui {
           name=="max-width"||name=="max-height"||name=="border-radius";
       }
       bool uniformGeneratedRadius(const BasicCssStyle& style) {
-        return std::ranges::all_of(style.frame.corners,[&](auto r){return r==style.frame.corners.front();});
+        return std::ranges::none_of(style.frame.radiusAxes,[](const auto& r){return r.relativeOrElliptical();}) && std::ranges::all_of(style.frame.corners,[&](auto r){return r==style.frame.corners.front();});
       }
 
       struct PseudoValue {

@@ -827,7 +827,7 @@ namespace ladybyte::ui::portable_detail {
       const bool customFrame = !v.border.mixedSides && std::ranges::any_of(style.frame.sides, [](const auto& line) {
         return line.width || line.style || line.color || line.currentColor;
       });
-      const bool customRadius = !v.border.mixedCorners && std::ranges::any_of(style.frame.corners, [](const auto& radius) {
+      const bool customRadius = std::ranges::any_of(style.frame.corners, [](const auto& radius) {
         return radius.has_value();
       });
       // Paint the root background only once on the host (important for alpha).
@@ -853,7 +853,6 @@ namespace ladybyte::ui::portable_detail {
       v.style = std::move(next);
       v.border = ios_detail::uniformBorder(v.style);
       if (v.border.mixedSides) styles->warn("UIKit CSS skips mixed-side or non-solid borders");
-      if (v.border.mixedCorners) styles->warn("UIKit CSS skips mixed corner radii");
       if (v.border.outline) styles->warn("UIKit CSS skips outlines");
       applyAppearance(v);
       layout(v);
@@ -1397,7 +1396,7 @@ namespace ladybyte::ui::portable_detail {
     if (isTableMetadata(type)) v->container.hidden=YES;
     v->container.tag = id;
     v->container.translatesAutoresizingMaskIntoConstraints = NO;
-    v->surface = [[UIView alloc] init];
+    v->surface = ios_detail::makeCssSurface();
     v->surface.translatesAutoresizingMaskIntoConstraints = NO;
     v->content.translatesAutoresizingMaskIntoConstraints = NO;
     [v->container addSubview:v->surface];

@@ -18,7 +18,7 @@ namespace ladybyte::ui {
   using namespace detail;
 
   namespace {
-    using Radii = std::array<float, 4>;
+    using Radii = CornerRadii;
 
     struct Edge {
         float width;
@@ -72,6 +72,10 @@ namespace ladybyte::ui {
           line.color = edges[i].color;
         }
         auto& corner = frame.corners[i];
+        if(frame.radiusAxes[i].relativeOrElliptical()) {
+          corner=corner.value_or(radius);
+          continue;
+        }
         if (corner.value_or(radius) == s.radius) {
           corner.reset();
         } else {
@@ -104,17 +108,7 @@ namespace ladybyte::ui {
     }
 
     Radii normalized(Rect rect, Radii radii) {
-      float scale = 1;
-      for (size_t i = 0; i < 4; i++) {
-        float sum = radii[i] + radii[(i + 1) % 4];
-        if (sum > 0) {
-          scale = std::min(scale, (i % 2 ? rect.height : rect.width) / sum);
-        }
-      }
-      for (auto& radius : radii) {
-        radius *= scale;
-      }
-      return radii;
+      return normalizeCornerRadii({rect.width,rect.height},radii);
     }
 
     graphics::Paint stroke(Edge e) {
@@ -143,25 +137,26 @@ namespace ladybyte::ui {
           auto normal = inward[i];
           auto along = inward[(i + (reverse ? 1 : 3)) % 4];
           constexpr float diagonal = .70710678f, handle = .26521649f;
-          auto r = radii[a], t = radii[b];
-          auto from = corners[a] + (along + normal) * (r * (1 - diagonal));
-          auto first = corners[a] + along * r;
-          auto last = corners[b] - along * t;
-          auto to = corners[b] + (normal - along) * (t * (1 - diagonal));
+          const auto r = radii[a], t = radii[b];
+          const Vec2 ra{r.x,r.y}, rb{t.x,t.y};
+          auto from = corners[a] + (along + normal) * ra * (1 - diagonal);
+          auto first = corners[a] + along * ra;
+          auto last = corners[b] - along * rb;
+          auto to = corners[b] + (normal - along) * rb * (1 - diagonal);
           if (start) {
             path.moveTo(from);
           } else {
             path.lineTo(from);
           }
-          if (r > 0) {
-            path.curveTo(from + (along - normal) * (r * handle * diagonal),
-              first - along * (r * handle),
+          if (r.x > 0 && r.y > 0) {
+            path.curveTo(from + (along - normal) * ra * (handle * diagonal),
+              first - along * ra * handle,
               first);
           }
           path.lineTo(last);
-          if (t > 0) {
-            path.curveTo(last + along * (t * handle),
-              to - (along + normal) * (t * handle * diagonal),
+          if (t.x > 0 && t.y > 0) {
+            path.curveTo(last + along * rb * handle,
+              to - (along + normal) * rb * (handle * diagonal),
               to);
           }
         }
@@ -172,8 +167,8 @@ namespace ladybyte::ui {
         return;
       }
       auto r = normalized(contour.rect, contour.radii);
-      if (r[0] == r[1] && r[0] == r[2] && r[0] == r[3]) {
-        canvas.drawRoundedRect(contour.rect, r[0], paint);
+      if (r[0].x == r[0].y && r[0] == r[1] && r[0] == r[2] && r[0] == r[3]) {
+        canvas.drawRoundedRect(contour.rect, r[0].x, paint);
         return;
       }
       contour.radii = r;
@@ -196,7 +191,9 @@ namespace ladybyte::ui {
       }
       auto [x, y, w, h] = outer.rect;
       auto e = edges[0];
-      if (e == edges[1] && e == edges[2] && e == edges[3] && e.width < std::min(w, h)) {
+      if(std::ranges::none_of(edges,[](auto edge){return edge.width>0;}))return;
+      const bool circular=std::ranges::all_of(outer.radii,[](auto r){return r.x==r.y;});
+      if (circular && e == edges[1] && e == edges[2] && e == edges[3] && e.width < std::min(w, h)) {
         if (e.width > 0) {
           shape(canvas, {expand(outer.rect, -e.width / 2), outer.radii}, stroke(e));
         }
@@ -213,7 +210,10 @@ namespace ladybyte::ui {
           std::max(0.f, h - (top + bottom) * sy)};
         auto radii = outer.radii;
         for (size_t i = 0; i < 4; i++) {
-          radii[i] = inner(radii[i], fraction * std::max(edges[i].width, edges[(i + 3) % 4].width));
+          const auto h=i==0||i==3?left:right;
+          const auto v=i<2?top:bottom;
+          radii[i]={inner(radii[i].x,h*sx),inner(radii[i].y,v*sy)};
+          if(radii[i].x==0||radii[i].y==0)radii[i]={};
         }
         return Contour{rect, normalized(rect, radii)};
       };
@@ -616,11 +616,7 @@ namespace ladybyte::ui {
     if (bounds_.empty()) {
       return;
     }
-    Radii radii;
-    for (size_t i = 0; i < 4; i++) {
-      radii[i] = std::max(0.f, s.frame.corners[i].value_or(s.radius));
-    }
-    Contour outer{bounds_, normalized(bounds_, radii)};
+    Contour outer{bounds_, resolveCornerRadii(s.frame,{bounds_.width,bounds_.height},s.radius)};
     if (s.background.alpha) {
       shape(canvas, outer, {s.background});
     }
@@ -633,8 +629,9 @@ namespace ladybyte::ui {
     if (outline.width > 0) {
       float d = s.frame.offset.value_or(0) + outline.width / 2;
       for (auto& r : outer.radii) {
-        if (r > 0) {
-          r = std::max(0.f, r + d);
+        if (r.x > 0 && r.y > 0) {
+          r={std::max(0.f,r.x+d),std::max(0.f,r.y+d)};
+          if(r.x==0||r.y==0)r={};
         }
       }
       shape(canvas, {expand(bounds_, d), outer.radii}, stroke(outline));

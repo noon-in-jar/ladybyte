@@ -1336,6 +1336,38 @@ namespace {
     CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
   }
 
+  void cssPercentageRadius() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(@layer first,second;
+        @layer first {#box {--r:50%;border-radius:var(--r)}}
+        @layer second {#box {border-radius:8px;border-radius:revert-layer}}
+        #child {border-radius:inherit}
+      )css";
+    },{},{ "app://radius.css" });
+    style.add(1,Type::Panel);style.identity(1,"box");
+    style.add(2,Type::Panel);style.identity(2,"child");style.place(2,1);
+    auto corners=detail::resolveCornerRadii(style.resolve(1).frame,{200,80});
+    CHECK(corners[0]==(detail::CornerRadius{100,40}));
+    CHECK(corners[1]==corners[0]&&corners[2]==corners[0]&&corners[3]==corners[0]);
+    CHECK(detail::resolveCornerRadii(style.resolve(2).frame,{80,200})[0]==(detail::CornerRadius{40,100}));
+    CHECK(ios_detail::uniformBorder(style.resolve(1)).cornerShape.has_value());
+    style.inlineStyle(1,"border-radius:25% 10px / 10% 20px; direction:rtl; border-start-start-radius:20% 5px");
+    corners=detail::resolveCornerRadii(style.resolve(1).frame,{200,100});
+    CHECK(corners[0]==(detail::CornerRadius{50,10}));
+    CHECK(corners[1]==(detail::CornerRadius{40,5}));
+    CHECK(corners[2]==(detail::CornerRadius{50,10}));
+    CHECK(corners[3]==(detail::CornerRadius{10,20}));
+    style.inlineStyle(1,"border-radius:80% / 100%");
+    corners=detail::resolveCornerRadii(style.resolve(1).frame,{200,100});
+    CHECK(corners[0]==(detail::CornerRadius{80,50}));
+    style.inlineStyle(1,"border-radius:3px");
+    CHECK(!ios_detail::uniformBorder(style.resolve(1)).cornerShape);
+    CHECK(ios_detail::uniformBorder(style.resolve(1)).radius==3);
+    CHECK(throws([&]{style.inlineStyle(1,"border-radius:10% / -5%");}));
+    CHECK(throws([&]{style.inlineStyle(1,"border-radius:10% /");}));
+  }
+
   void cssPercentageSpacing() {
     using namespace ladybyte::ui;using namespace ladybyte::ui::appkit_detail;
     ios_detail::StyleTree style([](const std::string&) {
@@ -3711,6 +3743,7 @@ int main() try {
   cssFontRelativeLengths();
   cssPercentageDimensions();
   cssPercentageSpacing();
+  cssPercentageRadius();
   cssColorProjection();
   cssSelectorLists();
   cssTreeSelectorMatching();

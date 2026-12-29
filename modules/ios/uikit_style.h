@@ -21,5 +21,6 @@ namespace ladybyte::ui::ios_detail {
       void apply(const BasicCssStyle&, bool customFrame, bool suppressBackground, StyleTree&);
   };
   UIColor* uiColor(Color);
+  UIView* makeCssSurface();
   void paintSurface(UIView*, const std::optional<Color>& background, const UniformBorder&);
 }

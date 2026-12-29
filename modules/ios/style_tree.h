@@ -18,6 +18,7 @@ namespace ladybyte::ui::ios_detail {
       float width{}, radius{};
       std::optional<Color> color;
       bool mixedSides{}, mixedCorners{}, outline{};
+      std::optional<detail::Frame> cornerShape;
       bool operator==(const UniformBorder&) const = default;
   };
   UniformBorder uniformBorder(const BasicCssStyle&);

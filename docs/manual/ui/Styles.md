@@ -996,8 +996,8 @@ at layout time. If the required reference is indefinite or cyclic,
 percentage spacing resolves to zero in the current native stack layout.
 
 This slice covers ordinary native box dimensions and spacing. Negative
-and auto margins, two-axis gap, generated box percentages, percentage
-radii, interpolation and specialized flex/grid/table sizing remain
+and auto margins, two-axis gap, generated box percentages, percentage/elliptical radius
+interpolation and specialized flex/grid/table sizing remain
 follow-ups. Actual Apple device layout and browser regression runtime
 remain unverified. See [CSS Box Model](https://www.w3.org/TR/css-box-3/)
 and [CSS Box Alignment](https://www.w3.org/TR/css-align-3/#gaps).
@@ -1308,12 +1308,19 @@ an earlier solid style. The shorthand leaves corner radii alone.
 - Explicit width and height use border-box sizing. Visible CSS borders
   reduce the available content area before padding. Auto sizes include
   these borders. Margins remain outside the box.
-- `border-radius` takes one to four circular lengths clockwise from
-  top left. Use `border-top-left-radius`, `border-top-right-radius`,
-  `border-bottom-right-radius` or `border-bottom-left-radius` to replace
-  a single corner. Overlapping radii scale down together. Background
-  fills follow the corners. Child clips and background images remain
-  rectangular. Percentages and elliptical radii are unsupported.
+- `border-radius` accepts one to four nonnegative lengths or percentages
+  clockwise from top left, with an optional slash and one to four vertical
+  radii. The corner longhands accept one or two values; logical corner
+  aliases follow the writing direction. Percentages resolve against each
+  axis of the element's actual border box, not its parent. On a
+  200 × 80 box, `border-radius: 50%` produces radii of 100 × 40 pixels.
+  `border-radius: 25% 10px / 10% 20px` assigns independent elliptical
+  corners. Overlapping radii shrink proportionally together. Layout
+  changes recompute the radii, while zero on either axis makes the corner
+  square. Background fills and CSS border contours follow the corners.
+  Child/image clips and hit testing remain rectangular; percentage and
+  elliptical radius transitions and generated box radii are follow-ups.
+  See [CSS Backgrounds and Borders](https://www.w3.org/TR/css-backgrounds-3/#corners).
 - `outline` uses the same component order rules. `outline-width`,
   `outline-style` and `outline-color` each take one value. Styles exclude
   `hidden`. A separate signed `outline-offset` moves the stroke away
@@ -1426,8 +1433,11 @@ Supported on UIKit:
   borders and padding, overriding the corresponding Box limits subject
   to host/panel constraints. Native compound controls retain their
   internal UIKit sizing.
-- Uniform solid borders, uniform corner radius, `none`, `hidden`,
-  `currentColor` and the corresponding uniform shorthand/longhands.
+- Uniform solid borders, circular and elliptical corner radii including
+  percentages and logical corner aliases, `none`, `hidden`, `currentColor`
+  and the corresponding shorthand/longhands. Nonuniform or elliptical
+  authored corners use a separate shape layer with uniform border thickness,
+  refreshed against actual native surface bounds.
   UIKit paints a separate surface; explicit button background or
   frame CSS replaces the native button chrome. Editor styling does not
   replace its native text input model. Clearing CSS restores native
@@ -1468,7 +1478,7 @@ An `id="accent"` button should be maroon with white text, and an
 styles off to check restoration, and inspect the scene edges and safe area.
 
 This is not full SDL or browser CSS parity. Mixed-side borders, dashed
-and dotted strokes, mixed corner radii, outlines,
+and dotted strokes, outlines,
 media queries, transition/animation,
 overflow/layout extensions, CSS background images, and bundled `@font-face` are not projected yet.
 Unsupported selectors/declarations are skipped with a deduplicated

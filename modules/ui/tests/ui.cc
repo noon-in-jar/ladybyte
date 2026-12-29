@@ -30,7 +30,7 @@ TEST_CASE("CSS border components cascade, reset and reject invalid input atomica
          "border-style:solid none dashed dotted solid",
          "border-top:solid dashed",
          "border-left-width:-1px",
-         "border-top-left-radius:1px 2px",
+         "border-top-left-radius:1px 2px 3px",
          "border:double",
          "border-image:none",
          "outline-style:hidden",
@@ -310,6 +310,37 @@ TEST_CASE("CSS sides size the content clip and record individual paints", "[bord
   CHECK(clip.rect.y == 3);
   CHECK(clip.rect.width == 34);
   CHECK(clip.rect.height == 22);
+}
+
+TEST_CASE("CSS percentage radii retain elliptical axes and resize with the used box", "[border]") {
+  ui::Element box;
+  graphics::DisplayList list;
+  graphics::Canvas canvas(list);
+  box.setCss("background:red; border-radius:50%; border-style:none");
+  box.arrange({0,0,200,80});
+  box.paint(canvas);
+  REQUIRE(list.commands().size()==1);
+  auto path=std::get<graphics::DrawPath>(list.commands()[0]).path;
+  REQUIRE(path.segments.size()>5);
+  CHECK(path.segments[1].end.x==100);
+  CHECK(path.segments[1].end.y==0);
+  CHECK(path.segments[5].end.x==200);
+  CHECK(path.segments[5].end.y==40);
+  list.clear();
+  box.arrange({0,0,80,200});
+  box.paint(canvas);
+  path=std::get<graphics::DrawPath>(list.commands()[0]).path;
+  REQUIRE(path.segments.size()>5);
+  CHECK(path.segments[1].end.x==40);
+  CHECK(path.segments[1].end.y==0);
+  CHECK(path.segments[5].end.x==80);
+  CHECK(path.segments[5].end.y==100);
+  auto radius=ui::detail::resolveCornerRadii(box.style().frame,{80,200},box.style().radius);
+  CHECK(radius[0]==(ui::detail::CornerRadius{40,100}));
+  box.setCss("background:red;border-radius:4px 10% / 5% 8px");
+  radius=ui::detail::resolveCornerRadii(box.style().frame,{80,200},box.style().radius);
+  CHECK(radius[0]==(ui::detail::CornerRadius{4,10}));
+  CHECK(radius[1]==(ui::detail::CornerRadius{8,8}));
 }
 
 TEST_CASE("CSS corners normalize together and suppressed borders emit no paint", "[border]") {
