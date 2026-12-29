@@ -17,6 +17,9 @@ target_compile_definitions(ios-files PUBLIC LB_PLATFORM_STATIC)
 generate_export_header(ios-files EXPORT_MACRO_NAME LB_PLATFORM_API STATIC_DEFINE LB_PLATFORM_STATIC
     EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/platform/export.h")
 target_link_libraries(ios-files PUBLIC "-framework Foundation")
+set(BUILD_TESTING OFF)
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory(../storage "${CMAKE_CURRENT_BINARY_DIR}/storage")
 add_library(ios-events STATIC
     "${modules}/core/src/events/event.cc"
     "${modules}/core/src/events/event_bus.cc"
@@ -55,6 +58,6 @@ set_target_properties(${app} PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23
     XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
 target_compile_definitions(${app} PRIVATE LB_PROJECT=project_${namespace})
 target_compile_options(${app} PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-target_link_libraries(${app} PRIVATE ladybyte::ui ios-files)
+target_link_libraries(${app} PRIVATE ladybyte::ui ios-files ladybyte::storage)
 include("${modules}/ui/portable/AppleSources.cmake")
 ladybyte_apple_ui_sources(${app})

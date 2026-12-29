@@ -907,3 +907,77 @@ See [external styles](../ui/ExternalStyles.md) and the
 [project recipe](../../cookbook/Projects.md).
 
 [API Reference · application::Application](api:application::Application)
+
+### Persistent user storage
+
+Ladybyte provides a local SQLite database through `<ladybyte/storage.h>` on
+Windows, macOS (SDL or AppKit), Linux, Android, iOS and Web. The installed
+SDK exports `ladybyte::storage`; generated projects link it automatically.
+Each database is scoped to the project's reverse-DNS application ID and its
+lowercase name. Use separate database names for independent learner profiles
+if needed. There is no network connection, server synchronization or account
+authentication built into this module.
+
+| Target | Persistence |
+| --- | --- |
+| Windows, macOS, Linux | Per-OS-user application data directory, with a private database subdirectory. |
+| Android and iOS | App sandbox's persistent application-data directory; no shared storage permission needed. |
+| Web | The same SQLite source compiled to WebAssembly, with durable SQLite snapshots in IndexedDB scoped to the browser origin, app ID and database name. |
+
+Application code uses the same API. The callbacks may complete immediately
+on native and asynchronously on Web; keep reactive state or a shared model
+alive for pending operations rather than capturing a short-lived reference.
+
+```cpp
+#include <ladybyte/storage.h>
+#include <ladybyte/project.h>
+#include <array>
+#include <iostream>
+
+using namespace ladybyte::storage;
+void saveVocabulary() {
+Database::openUser(ladybyte::project::id, "learner", [](Result<Database> opened) {
+  if (!opened) { std::cerr << opened.error().message; return; }
+  auto db = std::move(*opened);
+  auto schema = db.execute("CREATE TABLE IF NOT EXISTS vocab "
+                           "(word TEXT PRIMARY KEY, meaning TEXT NOT NULL)");
+  if (!schema) { std::cerr << schema.error().message; return; }
+  const std::array<Value, 2> params{std::string("lernen"), std::string("to learn")};
+  auto write = db.execute("INSERT OR REPLACE INTO vocab VALUES (?, ?)", params);
+  if (!write) { std::cerr << write.error().message; return; }
+  db.flush([](Result<void> saved) {
+    if (!saved) std::cerr << saved.error().message;
+    else std::cout << "Saved durably\n";
+  });
+});
+}
+```
+
+Use `query("SELECT ...", parameters)` to read rows; each column contains its
+name and a typed value (NULL, signed 64-bit integer, double, UTF-8 string or
+binary blob). `execute()` accepts exactly one SQL statement and binds values
+without interpolating application or user input into SQL. Use `BEGIN`,
+`COMMIT` and `ROLLBACK` for transactions, `PRAGMA user_version` for schema
+migrations and FTS5 for local vocabulary and lesson search. Extension loading
+and attaching arbitrary databases are disabled. `Database::memory()` is
+intentionally ephemeral and suitable for tests.
+
+On native, SQLite commits persist to the app data directory. On Web, call
+`flush()` after finishing a transaction and wait for its callback before
+indicating a durable save. A successful flush commits an immutable database
+snapshot in one IndexedDB read/write transaction. A stale snapshot from another
+connection or browser tab returns `ErrorCode::Conflict`; reopen and reconcile
+changes instead of overwriting them. Unavailable storage, quota exhaustion and
+oversized snapshots return errors, not a silent memory fallback. Web uses a
+64 MiB snapshot limit and in-memory temporary files; large media belongs in
+a separate media-storage feature. Browser site-data clearing, private browsing,
+eviction, or uninstalling a native app can remove data. This is local storage,
+not encrypted credential storage or backup.
+
+The generated FeatureLab's **User storage** page saves and loads a text value
+through this API, allowing verification across app restarts or browser reloads.
+
+The SDK includes the verified [SQLite amalgamation](https://sqlite.org/amalgamation.html)
+as source for every cross-target ABI. Web persistence is implemented with
+[IndexedDB](https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API)
+rather than exposing browser-specific database APIs to LBX or C++ callers.

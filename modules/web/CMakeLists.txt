@@ -54,7 +54,13 @@ if(NOT TARGET ladybyte::core)
 endif()
 # Web and UIKit share the portable imperative widgets, descriptors and reconciliation.
 target_include_directories(ladybyte-web PUBLIC "../ui/include")
-target_link_libraries(ladybyte-web PUBLIC ladybyte::core)
+function(ladybyte_web_storage)
+    set(BUILD_TESTING OFF)
+    set(BUILD_SHARED_LIBS OFF)
+    add_subdirectory(../storage "${CMAKE_CURRENT_BINARY_DIR}/storage")
+endfunction()
+ladybyte_web_storage()
+target_link_libraries(ladybyte-web PUBLIC ladybyte::core ladybyte::storage)
 include("../ui/portable/PortableDrawing.cmake")
 ladybyte_portable_drawing(ladybyte-web)
 target_compile_features(ladybyte-web PUBLIC cxx_std_23)
@@ -70,7 +76,9 @@ endif()
 target_link_options(ladybyte-web PUBLIC -fwasm-exceptions -sALLOW_MEMORY_GROWTH=1
     "-sSTACK_SIZE=${LADYBYTE_WEB_STACK_SIZE}" "$<$<CONFIG:Debug>:-sSTACK_OVERFLOW_CHECK=2>"
     -sENVIRONMENT=web -sMODULARIZE=1 -sEXPORT_NAME=Ladybyte -sDYNAMIC_EXECUTION=0
-    -sEXIT_RUNTIME=0 -sFILESYSTEM=0)
+    # SQLite's memory-only database still needs Emscripten's transient POSIX
+    # filesystem and randomness stubs. User persistence is IndexedDB, not MEMFS.
+    -sEXIT_RUNTIME=0 -sFILESYSTEM=1)
 
 function(ladybyte_web_project target)
     if(NOT kind STREQUAL "application" OR localized)
@@ -94,10 +102,10 @@ function(ladybyte_web_project target)
     file(GLOB_RECURSE files CONFIGURE_DEPENDS "${assets}/*")
     # A removed resource disappears from DEPENDS. Track the list itself too.
     file(CONFIGURE OUTPUT "${target}-assets.txt" CONTENT "@files@" @ONLY)
-    add_custom_command(OUTPUT "${site}/resources.json" "${site}/index.html" "${site}/dom.js"
+    add_custom_command(OUTPUT "${site}/resources.json" "${site}/index.html" "${site}/dom.js" "${site}/storage.js"
         COMMAND "${Python3_EXECUTABLE}" "${web}/bundle.py" --splash-json "${splash}" "${config}" "${assets}" "${site}" ${styles}
-        DEPENDS ${splash_dependencies} "${config}" "${path}" "${CMAKE_CURRENT_BINARY_DIR}/${target}-assets.txt" ${files} "${web}/bundle.py" "${web}/index.html" "${web}/dom.js"
+        DEPENDS ${splash_dependencies} "${config}" "${path}" "${CMAKE_CURRENT_BINARY_DIR}/${target}-assets.txt" ${files} "${web}/bundle.py" "${web}/index.html" "${web}/dom.js" "${web}/storage.js"
         VERBATIM)
-    add_custom_target(${target}-site DEPENDS "${site}/resources.json" "${site}/index.html" "${site}/dom.js")
+    add_custom_target(${target}-site DEPENDS "${site}/resources.json" "${site}/index.html" "${site}/dom.js" "${site}/storage.js")
     add_dependencies(${target} ${target}-site)
 endfunction()

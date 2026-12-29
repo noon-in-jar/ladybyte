@@ -3,7 +3,7 @@ set(sdk "${CMAKE_INSTALL_LIBDIR}/cmake/Ladybyte")
 set(notices "${CMAKE_INSTALL_DATADIR}/licenses/Ladybyte")
 install(FILES LICENSE DESTINATION "${notices}")
 install(TARGETS ladybyte EXPORT LadybyteTargets)
-foreach(module core resources animation css platform text drawing graphics ui application assets i18n l10n)
+foreach(module core resources animation css platform storage text drawing graphics ui application assets i18n l10n)
     if(TARGET ladybyte-${module})
         set_target_properties(ladybyte-${module} PROPERTIES EXPORT_NAME "${module}")
         install(TARGETS ladybyte-${module} EXPORT LadybyteTargets
@@ -61,7 +61,7 @@ install(DIRECTORY "${LADYBYTE_GLM_INCLUDE_DIR}/glm"
     DESTINATION "${sdk}/android-source/modules/core/include"
     COMPONENT LadybyteAndroidSource PATTERN "CMakeLists.txt" EXCLUDE)
 install(FILES modules/core/licenses/GLM.txt DESTINATION "${notices}/glm")
-foreach(module css animation)
+foreach(module css animation storage)
     install(DIRECTORY "modules/${module}" DESTINATION "${sdk}/modules"
         COMPONENT LadybytePortableSource PATTERN tests EXCLUDE)
 endforeach()
@@ -112,7 +112,7 @@ set(android_source "${sdk}/android-source")
 install(FILES CMakeLists.txt LICENSE DESTINATION "${android_source}" COMPONENT LadybyteAndroidSource)
 install(DIRECTORY cmake DESTINATION "${android_source}" COMPONENT LadybyteAndroidSource
     PATTERN tests EXCLUDE)
-foreach(module core resources animation css platform text graphics ui application assets)
+foreach(module core resources animation css platform storage text graphics ui application assets)
     install(DIRECTORY "modules/${module}" DESTINATION "${android_source}/modules"
         COMPONENT LadybyteAndroidSource PATTERN tests EXCLUDE PATTERN examples EXCLUDE)
 endforeach()
@@ -120,3 +120,16 @@ install(FILES tools/ladybyte tools/localization.py tools/catalog.po tools/splash
     DESTINATION "${android_source}/tools" COMPONENT LadybyteAndroidSource)
 install(FILES tools/android.py tools/android_deps.py tools/android_host_tools.py DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
 install(DIRECTORY tools/android_text DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
+
+# Source-only SQLite payload: the host library contains the compiled engine,
+# but each target recompiles the verified amalgamation for its own ABI.
+foreach(component_path IN ITEMS "${sdk}/modules/storage" "${sdk}/android-source/modules/storage")
+    if(component_path MATCHES "/android-source/")
+        set(storage_component LadybyteAndroidSource)
+    else()
+        set(storage_component LadybytePortableSource)
+    endif()
+    install(FILES "${LADYBYTE_SQLITE_SOURCE}/sqlite3.c" "${LADYBYTE_SQLITE_SOURCE}/sqlite3.h"
+        DESTINATION "${component_path}/sqlite" COMPONENT ${storage_component})
+endforeach()
+install(FILES modules/storage/SQLite-NOTICE.txt DESTINATION "${notices}/SQLite")

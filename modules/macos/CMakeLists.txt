@@ -5,6 +5,22 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_CROSSCOMPILING)
 endif()
 set(modules "${CMAKE_CURRENT_SOURCE_DIR}/..")
 include(GenerateExportHeader)
+# Foundation resolves the same Application Support/Ladybyte/<app-id>
+# directory as the SDL-backed Mac host, without linking SDL.
+add_library(appkit-files STATIC "${modules}/platform/src/files/file.cc"
+    "${modules}/platform/src/files/file_ios.mm")
+target_compile_features(appkit-files PUBLIC cxx_std_23)
+set_target_properties(appkit-files PROPERTIES OBJCXX_STANDARD 23 OBJCXX_STANDARD_REQUIRED ON)
+target_compile_options(appkit-files PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+target_include_directories(appkit-files PUBLIC "${modules}/platform/include" "${modules}/core/include"
+    "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_definitions(appkit-files PUBLIC LB_PLATFORM_STATIC)
+generate_export_header(appkit-files EXPORT_MACRO_NAME LB_PLATFORM_API STATIC_DEFINE LB_PLATFORM_STATIC
+    EXPORT_FILE_NAME "${CMAKE_CURRENT_BINARY_DIR}/ladybyte/platform/export.h")
+target_link_libraries(appkit-files PUBLIC "-framework Foundation")
+set(BUILD_TESTING OFF)
+set(BUILD_SHARED_LIBS OFF)
+add_subdirectory(../storage "${CMAKE_CURRENT_BINARY_DIR}/storage")
 add_library(appkit-events STATIC
     "${modules}/core/src/events/event.cc"
     "${modules}/core/src/events/event_bus.cc"
@@ -40,6 +56,6 @@ set_target_properties(${app} PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23
     XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO)
 target_compile_definitions(${app} PRIVATE LB_PROJECT=project_${app})
 target_compile_options(${app} PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
-target_link_libraries(${app} PRIVATE ladybyte::ui)
+target_link_libraries(${app} PRIVATE ladybyte::ui ladybyte::storage)
 include("${modules}/ui/portable/AppleSources.cmake")
 ladybyte_apple_ui_sources(${app})

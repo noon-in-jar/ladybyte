@@ -35,6 +35,14 @@ include = ["hidden/**"]
         bundle.package(self.config, self.resources, site, "app://" + name)
         return json.loads((site / "resources.json").read_text())
 
+    def test_persistent_storage_bridge_packaged_before_dom(self):
+        self.build("Label { color: red; }")
+        site = self.root / "site"
+        self.assertEqual((site / "storage.js").read_bytes(),
+                         (Path(bundle.__file__).parent / "storage.js").read_bytes())
+        index = (site / "index.html").read_text()
+        self.assertLess(index.index('src="storage.js"'), index.index('src="dom.js"'))
+
     def test_selectors(self):
         result = self.build(r"""
 /* Panel {} */

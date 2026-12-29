@@ -938,6 +938,7 @@ def package(config, root, site, *styles, splash=None):
     index=Path(__file__).with_name("index.html").read_text(encoding="utf-8")
     (site/"index.html").write_text(index.replace("<!-- LADYBYTE_SPLASH -->",markup),encoding="utf-8")
     shutil.copyfile(Path(__file__).with_name("dom.js"),site/"dom.js")
+    shutil.copyfile(Path(__file__).with_name("storage.js"),site/"storage.js")
     manifest = {"css": css, "scoped": local, "images": images, "assets": assets, "global": styles}
     (site / "resources.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf8")
 

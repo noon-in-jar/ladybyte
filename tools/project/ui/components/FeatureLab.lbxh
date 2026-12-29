@@ -1,6 +1,8 @@
 #pragma once
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/list.h>
+#include <ladybyte/storage.h>
+#include <ladybyte/project.h>
 #include <array>
 #include <chrono>
 #include <ranges>
@@ -29,7 +31,7 @@ namespace @NAMESPACE@ {
     probe::State<std::string> input{"Hello"}, notes{"Edit me"}, password{"sample"}, lastLink{"none"}, cssEditor{""};
     static constexpr std::array titles{
       "Overview", "Layout and semantics", "Text input", "Toggles",
-      "Ranges", "Selection and resources", "CSS and state", "Native extras", "Canvas tile map"
+      "Ranges", "Selection and resources", "CSS and state", "Native extras", "Canvas tile map", "User storage"
     };
     std::vector<std::string> options;
     probe::State<int> listOffset{0};
@@ -529,6 +531,52 @@ namespace @NAMESPACE@ {
     }
     float mapPaintWidth_{},mapPaintHeight_{};
 
+    probe::State<std::string> storageValue{"Hello, learner!"}, storageStatus{"Not opened"};
+    probe::State<bool> storageBusy{false};
+
+    void storageAction(bool save) {
+      using namespace ladybyte::storage;
+      auto value=storageValue, status=storageStatus;
+      auto busy=storageBusy;
+      auto requested=value.get();
+      busy.set(true);status.set(save?"Saving…":"Loading…");
+      Database::openUser(ladybyte::project::id,"feature-lab",
+        [value,status,busy,requested,save](Result<Database> opened) {
+          auto fail=[status,busy](const Error& error){status.set(error.message);busy.set(false);};
+          if(!opened){fail(opened.error());return;}
+          if(auto result=opened->execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");!result) {
+            fail(result.error());return;
+          }
+          if(save) {
+            std::array<Value,1> parameters{requested};
+            auto result=opened->execute("INSERT INTO settings VALUES ('message',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",parameters);
+            if(!result){fail(result.error());return;}
+            opened->flush([status,busy,fail](Result<void> saved) {
+              if(!saved){fail(saved.error());return;}
+              status.set("Saved to persistent user storage");busy.set(false);
+            });
+          } else {
+            auto rows=opened->query("SELECT value FROM settings WHERE key='message'");
+            if(!rows){fail(rows.error());return;}
+            if(rows->empty()){status.set("No saved message yet");}
+            else {value.set(std::get<std::string>(rows->front().front().value));status.set("Loaded saved message");}
+            busy.set(false);
+          }
+        });
+    }
+
+    auto storagePage() {
+      using namespace probe;
+      return <Section class="lab-card">
+        <Label>Local user data (SQLite / IndexedDB)</Label>
+        <Label>Save a message, close the app or reload the browser, then load it.</Label>
+        <TextInput id="lab-storage-value" bind:value={storageValue}/>
+        <Button id="lab-storage-save" enabled={!storageBusy.get()} onClick={[this]{storageAction(true);}}>Save</Button>
+        <Button id="lab-storage-load" enabled={!storageBusy.get()} onClick={[this]{storageAction(false);}}>Load saved message</Button>
+        <Label id="lab-storage-status" bind:text={storageStatus}/>
+      </Section>;
+    }
+
     probe::Description body() {
       using namespace probe;
       switch (page.get()) {
@@ -539,13 +587,14 @@ namespace @NAMESPACE@ {
         case 5:return selections();
         case 6:return styles();
         case 8:return mapPage();
+        case 9:return storagePage();
         case 7:
 #if defined(LADYBYTE_PROBE_SDL)
           return Component<NativeLab>(context);
 #else
           return <Section class="lab-card"><Label>SDL-only controls</Label>
             <Label>ScrollBar, MenuBar, custom FocusScope, Tooltip, and NavigationController remain backend-specific.</Label>
-            <Label>The other eight pages exercise the portable UI API.</Label>
+            <Label>The other pages exercise the portable UI API.</Label>
           </Section>;
 #endif
         default:return overview();

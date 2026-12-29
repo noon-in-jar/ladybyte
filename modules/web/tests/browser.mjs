@@ -180,6 +180,27 @@ try {
     assert.equal(await evaluate("document.querySelector('#css-dialog').matches(':modal')"),false);
     await evaluate("document.querySelector('#lab-home').click()");
     assert.equal(await evaluate("document.querySelector('#count').textContent"), "1");
+    // Open the common storage page, use actual IndexedDB, then reload the
+    // browser document and retrieve the value from a fresh Wasm instance.
+    const openStorage="Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='User storage').click()";
+    const persistentText="مرحبا 世界 — saved across reload";
+    const waitFor=async expression=>{
+      for(let i=0;i<100;++i){
+        try {if(await evaluate(expression))return;}catch(_) {}
+        await delay(100);
+      }
+      throw Error("Storage UI did not reach expected state: "+expression);
+    };
+    await evaluate(openStorage);
+    await evaluate(`(()=>{const e=document.querySelector('#lab-storage-value');e.value=${JSON.stringify(persistentText)};e.dispatchEvent(new Event('input',{bubbles:true}));document.querySelector('#lab-storage-save').click()})()`);
+    await waitFor("document.querySelector('#lab-storage-status')?.textContent==='Saved to persistent user storage'");
+    await call("Page.reload");
+    await waitFor("!!document.querySelector('#count')");
+    await evaluate("window.ladybyte.then(m=>{window.mod=m})");
+    await evaluate(openStorage);
+    await evaluate("document.querySelector('#lab-storage-load').click()");
+    await waitFor("document.querySelector('#lab-storage-status')?.textContent==='Loaded saved message'");
+    assert.equal(await evaluate("document.querySelector('#lab-storage-value').value"),persistentText);
   } else {
     await exerciseExample();
   }

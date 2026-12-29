@@ -2465,7 +2465,7 @@ async function mountLadybyte(root, status) {
     const response = await fetch("resources.json");
     if (!response.ok) throw Error("Resource manifest unavailable");
     const dom = bridge(root, status, await response.json());
-    const module = await Ladybyte({dom, onAbort: reason=>{dom.error(reason);startup.fail(reason);}});
+    const module = await Ladybyte({dom, storage:createLadybyteStorage(), onAbort: reason=>{dom.error(reason);startup.fail(reason);}});
     dom.attach(module);
     if(status.role==="alert")startup.fail(status.textContent);
     else requestAnimationFrame(()=>startup.finish());

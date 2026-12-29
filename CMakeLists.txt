@@ -101,6 +101,7 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_CROSSCOMPILING)
     endif()
 endif()
 add_subdirectory(modules/platform)
+add_subdirectory(modules/storage)
 add_subdirectory(modules/text)
 add_subdirectory(modules/graphics)
 add_subdirectory(modules/ui)
@@ -131,6 +132,7 @@ target_link_libraries(ladybyte INTERFACE
     ladybyte::animation
     ladybyte::css
     ladybyte::platform
+    ladybyte::storage
     ladybyte::graphics
     ladybyte::application
 )
