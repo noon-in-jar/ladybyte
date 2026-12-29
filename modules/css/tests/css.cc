@@ -583,7 +583,8 @@ TEST_CASE("Mixed CSS math retains exact nonlinear layout expressions") {
   auto different=evaluateMath("clamp(50%, 50%, 120px)",c,true);
   REQUIRE(different);CHECK(different->expression.resolve(400)==200);
   CHECK_FALSE(evaluateMath("calc((50% + 10px) * 2px)",c,true));
-  CHECK_FALSE(evaluateMath("calc((50% + 10px) / 0)",c,true));
+  auto zeroDivisor=evaluateMath("calc((50% + 10px) / 0)",c,true);
+  REQUIRE(zeroDivisor);CHECK_FALSE(zeroDivisor->expression.resolve(100));
   CHECK_FALSE(evaluateMath("calc(50% + 2lh)",c,true)); // unknown nonpercentage reference
   CHECK_FALSE(evaluatedLength("calc(50% + 2px)",c));
 }
@@ -784,7 +785,8 @@ TEST_CASE("CSS compatible dimensional quotients produce typed scalars") {
   r=retained("calc(25% / 50%)",MathKind::Number);
   CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==.5);CHECK(r.resolve(200)==.5);
   r=retained("calc(50% / (100px / 50%))");
-  CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==25);CHECK(r.resolve(200)==100);
+  CHECK(r.resolve(0)==0); // zero divided by an infinite scalar recovers to zero
+  CHECK(r.resolve(100)==25);CHECK(r.resolve(200)==100);
   r=retained("calc(20px * (50% / (50% - 25px)))");
   CHECK(r.resolve(0)==0);CHECK_FALSE(r.resolve(50));CHECK(r.resolve(100)==40);
 }
@@ -889,4 +891,74 @@ TEST_CASE("CSS clamp permits omitted lower and upper bounds without fake numeric
   r=retained("clamp(75%,50%,40px)");
   CHECK(r.resolve(100)==75);CHECK(r.resolve(200)==150);
   CHECK(r==retained("clamp(75%,50%,40px)"));
+}
+
+TEST_CASE("CSS special values propagate internally and finite results remain usable") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.percentage=100};
+  auto typed=[&](std::string_view input,MathKind kind) {
+    auto v=evaluateMath(input,c);REQUIRE(v);CHECK(v->kind==kind);
+    REQUIRE(v->expression.instructions.empty());return v->value;
+  };
+  auto scalar=[&](std::string_view input){return typed(input,MathKind::Number);};
+  auto length=[&](std::string_view input){return typed(input,MathKind::Length);};
+  CHECK(length("min(100px,infinity * 1px)")==100);
+  CHECK(length("max(100px,-infinity * 1px)")==100);
+  CHECK(length("min(10px,1px / 0)")==10);
+  CHECK(length("clamp(10px,1px / 0,50px)")==50);
+  CHECK(length("min(10px,1e300 * 1e300 * 1px)")==10);
+  CHECK(length("calc(10px / infinity)")==0);
+  CHECK(std::signbit(length("calc(10px / -infinity)")));
+  CHECK(scalar("sign(INFINITY)")==1);
+  CHECK(scalar(R"(sign(-\69 nfinity))")==-1);
+  CHECK(scalar("sign(1 / -0)")==-1);
+  CHECK(std::signbit(scalar("min(0,-0)")));
+  CHECK(std::signbit(scalar("min(-0,0)")));
+  CHECK_FALSE(std::signbit(scalar("max(-0,0)")));
+  CHECK_FALSE(std::signbit(scalar("max(0,-0)")));
+  CHECK(std::signbit(scalar("max(-0,-0)")));
+  CHECK(scalar("min(10,pow(0,-1))")==10);
+  CHECK(scalar("min(10,sqrt(infinity))")==10);
+  CHECK(scalar("exp(-infinity)")==0);
+  CHECK(scalar("max(-2,log(0))")==-2);
+  CHECK(scalar("max(-2,log(0,0.5))")==-2);
+  CHECK(scalar("min(2,log(infinity,2))")==2);
+  CHECK(scalar("log(1,0.5)")==0);
+  CHECK_FALSE(std::signbit(scalar("log(1,0.5)")));
+  CHECK(scalar("sin(atan(infinity))")==Catch::Approx(1));
+  CHECK(typed("atan2(infinity,infinity)",MathKind::Angle)==Catch::Approx(std::numbers::pi_v<double>/4));
+  CHECK(scalar("min(100,hypot(infinity,2))")==100);
+  CHECK(scalar("min(10,round(up,2,infinity))")==10);
+  CHECK(scalar("max(-10,round(down,-2,infinity))")==-10);
+  CHECK(std::signbit(scalar("round(nearest,-2,infinity)")));
+  CHECK(std::signbit(scalar("round(to-zero,-2,-infinity)")));
+  CHECK(std::signbit(scalar("round(up,-2,infinity)")));
+  CHECK_FALSE(std::signbit(scalar("round(down,2,infinity)")));
+  CHECK(scalar("min(10,round(infinity,2))")==10);
+  CHECK(scalar("mod(3,infinity)")==3);
+  CHECK(scalar("rem(-3,infinity)")==-3);
+  CHECK(std::signbit(scalar("mod(-0,-infinity)")));
+  for(auto invalid:{"infinity","-infinity","NaN","calc(infinity)","calc(-infinity)","calc(NaN)",
+    "min(10,NaN)","max(10,NaN)","min(10,pow(NaN,0))","min(10,hypot(infinity,NaN))",
+    "min(10,pow(1,infinity))","max(10,pow(-1,-infinity))","min(10,sqrt(-1))",
+    "max(10,log(-1))","min(10,log(1,1))","min(10,sin(infinity))",
+    "min(10,acos(2))","min(10,round(infinity,infinity))","min(10,round(2,0))",
+    "min(10,mod(-3,infinity))","min(10,mod(-0,infinity))","min(10,rem(infinity,2))",
+    "min(10,calc(0 / 0))","min(10,calc(infinity - infinity))","min(10,calc(0 * infinity))",
+    "min(10px,infinity)","calc(infinity * 1deg + 1px)"})CHECK_FALSE(evaluateMath(invalid,c));
+  auto retained=[](std::string_view input) {
+    auto v=evaluateMath(input,{},true);REQUIRE(v);CHECK(v->kind==MathKind::Length);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("min(100px,50% + infinity * 1px)");
+  CHECK(r.resolve(0)==100);CHECK(r.resolve(200)==100);CHECK_FALSE(r.resolve(-1));
+  r=retained("min(100px,infinity * 50%)");
+  CHECK_FALSE(r.resolve(0));CHECK(r.resolve(100)==100);
+  r=retained("calc(20px * min(5,10px / (50% - 50px)))");
+  CHECK(r.resolve(100)==100);CHECK(r.resolve(200)==4);
+  r=retained("calc(50% + NaN * 1px)");CHECK_FALSE(r.resolve(100));
+  CHECK(r==retained("calc(50% + NaN * 1px)"));
+  CHECK(!(LengthInstruction{LengthOp::Constant,0.0}==LengthInstruction{LengthOp::Constant,-0.0}));
+  CHECK((LengthInstruction{LengthOp::Constant,std::numeric_limits<double>::quiet_NaN()}==
+    LengthInstruction{LengthOp::Constant,std::numeric_limits<double>::quiet_NaN()}));
 }

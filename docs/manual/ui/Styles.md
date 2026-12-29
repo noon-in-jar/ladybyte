@@ -1404,6 +1404,29 @@ infinity is substituted for an omitted bound. Nonfinite numeric
 keywords and range resolution are separate follow-ups. Actual Apple
 device/browser runtime remains unverified.
 
+### Nonfinite intermediate values (Stage 03E3D3B)
+
+The CSS calculation evaluator recognizes `infinity`, `-infinity` and
+`NaN` within math functions. Special values propagate through typed
+arithmetic, comparisons, rounding and other supported operations.
+NaN is infectious and signed zero is preserved inside calculations.
+A later operation can reduce an infinite intermediate value to a
+finite result, including in a retained expression.
+
+```css
+.card {
+  width: calc(20px * min(5, 10px / (50% - 50px)));
+  height: min(80px, 1px / 0);
+  font-size: min(2rem, infinity * 1px);
+  line-height: max(1.5, -infinity);
+}
+```
+
+At this stage, known or used final nonfinite results are still rejected
+rather than passed to native layout. CSS property-specific range and
+top-level NaN/signed-zero normalization remain the next follow-up.
+Actual Apple device/browser runtime remains unverified.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

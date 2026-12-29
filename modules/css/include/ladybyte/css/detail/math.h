@@ -20,36 +20,59 @@ namespace ladybyte::css::detail {
       op==LengthOp::Sin||op==LengthOp::Cos||op==LengthOp::Tan||op==LengthOp::Asin||op==LengthOp::Acos||op==LengthOp::Atan;
   }
   // Use one operation implementation for constant folding and the retained
-  // expression VM. Nonfinite outcomes remain invalid in the finite subset.
+  // expression VM. Special values may participate inside a calculation;
+  // its public result is still required to be finite until range handling
+  // is implemented. CSS NaN is infectious, even for pow(NaN,0) and hypot.
   inline std::optional<double> mathOperation(LengthOp op,double a,double b=0) {
+    constexpr double nan=std::numeric_limits<double>::quiet_NaN();
+    constexpr double inf=std::numeric_limits<double>::infinity();
+    if(op==LengthOp::Constant||op==LengthOp::Fraction)return {};
+    if(std::isnan(a)||(!unaryMathOp(op)&&std::isnan(b)))return nan;
     double value{};
     switch(op) {
       case LengthOp::Add:value=a+b;break;
       case LengthOp::Subtract:value=a-b;break;
       case LengthOp::Multiply:value=a*b;break;
-      case LengthOp::Divide:if(b==0)return {};value=a/b;break;
-      case LengthOp::Min:value=std::min(a,b);break;
-      case LengthOp::Max:value=std::max(a,b);break;
+      case LengthOp::Divide:
+        if(b==0)return a==0?nan:std::copysign(inf,std::signbit(a)!=std::signbit(b)?-1.0:1.0);
+        if(std::isinf(a)&&std::isinf(b))return nan;
+        value=a/b;break;
+      case LengthOp::Min:
+        value=a==0&&b==0?std::copysign(0.0,(std::signbit(a)||std::signbit(b))?-1.0:1.0):std::min(a,b);break;
+      case LengthOp::Max:
+        value=a==0&&b==0?std::copysign(0.0,(std::signbit(a)&&std::signbit(b))?-1.0:1.0):std::max(a,b);break;
       case LengthOp::Abs:value=std::abs(a);break;
       case LengthOp::Sign:value=a==0?a:std::copysign(1.0,a);break;
       case LengthOp::Hypot:value=std::hypot(a,b);break;
-      case LengthOp::Pow:value=std::pow(a,b);break;
-      case LengthOp::Sqrt:if(a<0)return {};value=std::sqrt(a);break;
-      case LengthOp::LogNatural:if(a<=0)return {};value=std::log(a);break;
+      case LengthOp::Pow:
+        if(std::abs(a)==1&&std::isinf(b))return nan;
+        value=std::pow(a,b);break;
+      case LengthOp::Sqrt:if(a<0)return nan;value=std::sqrt(a);break;
+      case LengthOp::LogNatural:
+        if(a<0)return nan;
+        if(a==0)return -inf;
+        value=std::log(a);break;
       case LengthOp::LogBase:
-        if(a<=0||b<=0||b==1)return {};
+        if(a<0||b<=0||b==1)return nan;
+        if(a==0)return -inf;
+        if(a==1)return 0.0;
+        if(std::isinf(a))return inf;
         value=std::log(a)/std::log(b);break;
       case LengthOp::Exp:value=std::exp(a);break;
-      case LengthOp::Sin:value=std::sin(a);break;
-      case LengthOp::Cos:value=std::cos(a);break;
-      case LengthOp::Tan:value=std::tan(a);break;
-      case LengthOp::Asin:if(a<-1||a>1)return {};value=std::asin(a);break;
-      case LengthOp::Acos:if(a<-1||a>1)return {};value=std::acos(a);break;
+      case LengthOp::Sin:if(std::isinf(a))return nan;value=std::sin(a);break;
+      case LengthOp::Cos:if(std::isinf(a))return nan;value=std::cos(a);break;
+      case LengthOp::Tan:if(std::isinf(a))return nan;value=std::tan(a);break;
+      case LengthOp::Asin:if(a<-1||a>1)return nan;value=std::asin(a);break;
+      case LengthOp::Acos:if(a<-1||a>1)return nan;value=std::acos(a);break;
       case LengthOp::Atan:value=std::atan(a);break;
       // atan2's signed-zero endpoint table specifies -pi for -0/-X.
       case LengthOp::Atan2:value=std::atan2(a,b);break;
       case LengthOp::Mod: case LengthOp::Rem:
-        if(b==0)return {};
+        if(b==0||std::isinf(a))return nan;
+        if(std::isinf(b)) {
+          if(op==LengthOp::Mod&&std::signbit(a)!=std::signbit(b))return nan;
+          return a;
+        }
         value=std::fmod(a,b);
         if(op==LengthOp::Mod) {
           if(value==0)value=std::copysign(0.0,b);
@@ -58,7 +81,13 @@ namespace ladybyte::css::detail {
         break;
       case LengthOp::RoundNearest:case LengthOp::RoundUp:case LengthOp::RoundDown:case LengthOp::RoundZero: {
         const double step=std::abs(b);
-        if(step==0)return {};
+        if(step==0||(std::isinf(a)&&std::isinf(step)))return nan;
+        if(std::isinf(a))return a;
+        if(std::isinf(step)) {
+          if(op==LengthOp::RoundUp&&a>0)return inf;
+          if(op==LengthOp::RoundDown&&a<0)return -inf;
+          return std::copysign(0.0,a);
+        }
         // Remainder avoids overflow from forming A/B at extreme scales.
         const double remainder=std::fmod(a,step);
         if(remainder==0)return a;
@@ -73,12 +102,17 @@ namespace ladybyte::css::detail {
       }
       default:return {};
     }
-    return std::isfinite(value)?std::optional(value):std::nullopt;
+    return value;
   }
   struct LengthInstruction {
     LengthOp op{};
     double value{};
-    bool operator==(const LengthInstruction&) const = default;
+    bool operator==(const LengthInstruction& other) const {
+      if(op!=other.op)return false;
+      if(std::isnan(value)&&std::isnan(other.value))return true;
+      if(value==0&&other.value==0)return std::signbit(value)==std::signbit(other.value);
+      return value==other.value;
+    }
   };
   struct LengthExpression {
     std::vector<LengthInstruction> instructions;
@@ -100,10 +134,9 @@ namespace ladybyte::css::detail {
           const auto result=mathOperation(term.op,a,b);if(!result)return {};
           value=*result;
         }
-        if(!std::isfinite(value))return {};
         stack.push_back(value);
       }
-      return stack.size()==1?std::optional(stack.front()):std::nullopt;
+      return stack.size()==1&&std::isfinite(stack.front())?std::optional(stack.front()):std::nullopt;
     }
   };
   // Only calculations may temporarily carry compound dimensions. At the
@@ -197,7 +230,7 @@ namespace ladybyte::css::detail {
       bool take(K kind) {if(peek().token.kind!=kind)return false;++i;return true;}
       bool op(std::string_view name)const {return peek().token.kind==K::Delimiter&&peek().token.text==name;}
       static std::optional<V> checked(Kind kind,double value,DimensionPowers powers={}) {
-        return std::isfinite(value)?std::optional(V{kind,value,{},kind==Kind::Compound?powers:DimensionPowers{}}):std::nullopt;
+        return V{kind,value,{},kind==Kind::Compound?powers:DimensionPowers{}};
       }
       bool toLength(V& v)const {
         if(v.kind!=Kind::Percentage)return v.kind==Kind::Length;
@@ -209,7 +242,7 @@ namespace ladybyte::css::detail {
           v.expression.instructions.push_back({LengthOp::Fraction,v.value/100.0});
           v.value=0;
         } else return false;
-        return std::isfinite(v.value);
+        return true;
       }
       bool compatible(V& a,V& b)const {
         if(a.kind==b.kind)return a.kind!=Kind::Compound||a.powers==b.powers;
@@ -257,6 +290,9 @@ namespace ladybyte::css::detail {
           // entry point below still requires an actual math function.
           if(*name=="pi")return checked(Kind::Number,std::numbers::pi_v<double>);
           if(*name=="e")return checked(Kind::Number,std::numbers::e_v<double>);
+          if(*name=="infinity")return checked(Kind::Number,std::numeric_limits<double>::infinity());
+          if(*name=="-infinity")return checked(Kind::Number,-std::numeric_limits<double>::infinity());
+          if(*name=="nan")return checked(Kind::Number,std::numeric_limits<double>::quiet_NaN());
           if(!mathFunction(token.text))return {};
           // Function name and opening '(' are adjacent CSS tokens.
           if(peek().token.range.begin.offset!=token.range.end.offset||!take(K::OpenParen))return {};
@@ -345,7 +381,6 @@ namespace ladybyte::css::detail {
             // A percentage step can become zero in a definite zero box.
             // Retain both percentages rather than fold away that case.
             if(result->kind==Kind::Percentage&&(!toLength(*result)||!toLength(*step)))return {};
-            if(step->expression.instructions.empty()&&step->value==0)return {};
             const auto kind=result->kind;
             return binary(std::move(*result),std::move(*step),kind,
               *name=="round"?rounding:*name=="mod"?LengthOp::Mod:LengthOp::Rem);
@@ -388,9 +423,19 @@ namespace ladybyte::css::detail {
           // Preserve pure percentages for ordinary scalar factors. For
           // compound algebra (or a retained scalar), percentages must
           // become actual lengths, even at a definite zero reference.
-          if(divide&&b->expression.instructions.empty()&&b->value==0)return {};
           const auto op=divide?LengthOp::Divide:LengthOp::Multiply;
           if(b->kind==Kind::Number||(!divide&&a->kind==Kind::Number)) {
+            if((a->kind==Kind::Percentage||b->kind==Kind::Percentage)&&
+               a->expression.instructions.empty()&&b->expression.instructions.empty()) {
+              const auto computed=mathOperation(op,a->value,b->value);
+              if(!computed)return {};
+              // A nonfinite percentage can change meaning at a zero
+              // reference. Resolve the actual length before folding.
+              if(!std::isfinite(*computed)) {
+                if(a->kind==Kind::Percentage&&!toLength(*a))return {};
+                if(b->kind==Kind::Percentage&&!toLength(*b))return {};
+              }
+            }
             if(!a->expression.instructions.empty()&&b->kind==Kind::Percentage&&!toLength(*b))return {};
             if(!b->expression.instructions.empty()&&a->kind==Kind::Percentage&&!toLength(*a))return {};
             const auto& dimensional=a->kind==Kind::Number&&!divide?*b:*a;
@@ -399,7 +444,6 @@ namespace ladybyte::css::detail {
           } else {
             if(a->kind==Kind::Percentage&&!toLength(*a))return {};
             if(b->kind==Kind::Percentage&&!toLength(*b))return {};
-            if(divide&&b->expression.instructions.empty()&&b->value==0)return {};
             const auto left=dimensionPowers(*a),right=dimensionPowers(*b);
             const int sign=divide?-1:1;
             const DimensionPowers powers{left.length+sign*right.length,left.angle+sign*right.angle};
@@ -431,7 +475,8 @@ namespace ladybyte::css::detail {
     if(input.empty()||input.front().token.kind!=K::Identifier||!mathFunction(input.front().token.text))return {};
     Parser parser{input,context,retainMixed};
     auto result=parser.atom(0);
-    if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End)return {};
+    if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End||
+       (result->expression.instructions.empty()&&!std::isfinite(result->value)))return {};
     return result;
   }
 

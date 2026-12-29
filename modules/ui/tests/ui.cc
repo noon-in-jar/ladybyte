@@ -226,6 +226,29 @@ TEST_CASE("CSS omitted clamp bounds reflow native dimensions and fonts", "[css]"
   CHECK_THROWS(card.setCss("padding:clamp(none,1deg,none)"));
   card.setCss("width:42px");c.layout();CHECK(card.bounds().width==42);CHECK(!card.style().percentages.widthMath);
 }
+TEST_CASE("CSS nonfinite intermediate math stays isolated from native geometry", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("special");auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:16px}
+    #special {width:calc(20px * min(5,10px / (50% - 50px)));
+      height:min(80px,1px / 0);padding:calc(10px / infinity);
+      line-height:max(1.5,-infinity)}
+    #special > Label {font-size:min(2rem,infinity * 1px)}
+  )css");
+  c.resize({100,300});c.layout();CHECK(card.bounds().width==100);CHECK(card.bounds().height==80);
+  CHECK(card.style().padding.top==0);CHECK(label.style().font.size==32);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,1.5f}));
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==4);
+  card.setCss("width:min(100px,50% + infinity * 1px)");c.layout();CHECK(card.bounds().width==100);
+  CHECK_THROWS(card.setCss("width:calc(infinity * 1px)"));
+  CHECK_THROWS(card.setCss("width:calc(NaN * 1px)"));
+  CHECK_THROWS(card.setCss("font-size:min(20px,NaN * 1px)"));
+  card.setCss("width:calc(50% + NaN * 1px)");c.layout();
+  CHECK(card.style().percentages.widthMath);CHECK(!card.style().percentages.widthMath.resolve(200));
+  CHECK(std::isfinite(card.bounds().width));CHECK(std::isfinite(card.bounds().height));
+  card.setCss("width:42px");c.layout();CHECK(card.bounds().width==42);CHECK(!card.style().percentages.widthMath);
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};
@@ -987,7 +1010,10 @@ TEST_CASE("Mixed corner radii use each actual border axis and normalize overlap"
   box.setCss("border-radius:3px");
   CHECK(!box.style().frame.radiusAxes[0].relativeOrElliptical());
   CHECK_THROWS(box.setCss("border-radius:calc(50% + 2)"));
-  CHECK_THROWS(box.setCss("border-radius:calc(50% / 0)"));
+  CHECK_THROWS(box.setCss("border-radius:calc(10px / 0)"));
+  box.setCss("border-radius:calc(50% / 0)");
+  CHECK(!box.style().frame.radiusAxes[0].horizontalMath.resolve(200));
+  CHECK(ui::detail::resolveCornerRadii(box.style().frame,{200,80})[0]==ui::detail::CornerRadius{});
 }
 
 TEST_CASE("Mixed generated corner calculations follow used dimensions and stylesheet changes", "[css][border]") {

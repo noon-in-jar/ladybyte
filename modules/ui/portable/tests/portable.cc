@@ -1520,6 +1520,25 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"padding:clamp(none,1deg,none)");}));
   }
 
+  void cssNonfiniteIntermediate() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{width:calc(20px * min(5,10px / (50% - 50px)));height:min(80px,1px / 0);
+          padding:calc(10px / infinity);line-height:max(1.5,-infinity);font-size:min(2rem,infinity * 1px)}
+      )css";
+    },{},{ "app://math-nonfinite.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {100.f,300.f}).min==(Size{100,80}));
+    CHECK(card.resolvedConstraints({}, {200.f,300.f}).min==(Size{4,80}));
+    CHECK(card.resolvedPadding().top==0&&card.fontSize==32);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,1.5f}));
+    CHECK(throws([&]{style.inlineStyle(2,"width:calc(infinity * 1px)");}));
+    CHECK(throws([&]{style.inlineStyle(2,"font-size:min(20px,NaN * 1px)");}));
+    style.inlineStyle(2,"width:calc(50% + NaN * 1px)");
+    card=style.resolve(2);CHECK(card.percentages.widthMath&&!card.percentages.widthMath.resolve(200));
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4192,6 +4211,7 @@ int main() try {
   cssDimensionalRatios();
   cssCompoundDimensions();
   cssUnboundedClamp();
+  cssNonfiniteIntermediate();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

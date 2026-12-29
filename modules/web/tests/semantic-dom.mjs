@@ -818,6 +818,12 @@ try {
   expect(getComputedStyle(percentChild).width==="120px"&&getComputedStyle(percentChild).height==="80px","optional clamp bounds retain parent references");
   adapter.apply(501,"css","width:clamp(none,50% + 10px,none)",0);
   expect(getComputedStyle(percentChild).width==="210px","both clamp bounds omitted");
+  adapter.apply(500,"css","width:100px;height:300px",0);
+  adapter.apply(501,"css","width:calc(20px * min(5,10px / (50% - 50px)));height:min(80px,1px / 0);font-size:min(32px,infinity * 1px);line-height:max(1.5,-infinity);padding:calc(10px / infinity)",0);
+  const special=getComputedStyle(percentChild);
+  expect(special.width==="100px"&&special.height==="80px"&&special.paddingTop==="0px"&&special.fontSize==="32px"&&special.lineHeight==="48px","finite recovery from special intermediate values");
+  adapter.apply(500,"css","width:200px;height:300px",0);
+  expect(getComputedStyle(percentChild).width==="4px","special intermediate values depend on reference");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");
