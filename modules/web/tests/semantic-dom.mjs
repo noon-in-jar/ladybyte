@@ -843,6 +843,11 @@ try {
   adapter.apply(501,"css","color:ReBeccAPurple;background-color:AliceBlue;border:2px solid DarkSlateGrey;outline:1px dotted Tomato",0);
   const named=getComputedStyle(percentChild);
   expect(named.color==="rgb(102, 51, 153)"&&named.backgroundColor==="rgb(240, 248, 255)"&&named.borderTopColor==="rgb(47, 79, 79)"&&named.outlineColor==="rgb(255, 99, 71)","standard named colors");
+  adapter.apply(500,"css","color:teal;background-color:currentcolor",0);
+  adapter.apply(501,"css","background-color:currentColor;color:tomato",0);
+  expect(getComputedStyle(percentChild).backgroundColor==="rgb(255, 99, 71)","currentcolor follows final foreground");
+  adapter.apply(501,"css","color:currentColor;background-color:currentColor",0);
+  expect(getComputedStyle(percentChild).color==="rgb(0, 128, 128)"&&getComputedStyle(percentChild).backgroundColor==="rgb(0, 128, 128)","inherited currentcolor");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

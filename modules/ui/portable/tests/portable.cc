@@ -1585,6 +1585,40 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"line-height:-2");}));
   }
 
+  void cssOrdinaryCurrentColor() {
+    using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{color:currentColor}
+        #current{background-color:currentColor;color:Orchid}
+        #child{background-color:inherit;color:currentColor}
+        #current.active{color:Teal}
+      )css";
+    },{},{ "app://currentcolor.css" });
+    style.setForegroundLookup([](int handle,const ios_detail::BasicCssStyle&)->std::optional<Color> {
+      return handle==1?Color{20,30,40}:Color{70,80,90};
+    });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.add(3,Type::Label);
+    style.place(2,1);style.place(3,2);style.identity(2,"current");style.identity(3,"child");
+    CHECK(style.resolve(1).foreground==std::optional(Color{20,30,40}));
+    auto card=style.resolve(2);CHECK(card.backgroundCurrentColor);
+    CHECK(ios_detail::backgroundPaint(card,false,true).surface==std::optional(Color{218,112,214}));
+    CHECK(style.resolve(3).background==std::optional(Color{218,112,214}));
+    style.inlineStyle(3,"color:Tomato");
+    CHECK(style.resolve(3).background==std::optional(Color{255,99,71}));
+    style.inlineStyle(3,"color:currentcolor");style.classes(2,"active");
+    CHECK(style.resolve(3).background==std::optional(Color{0,128,128}));
+    style.inlineStyle(2,R"(--ink:currentcolor;background:var(--ink);color:CURRENT\63 olor)");
+    CHECK(style.resolve(2).background==std::optional(Color{20,30,40}));
+    style.inlineStyle(3,"color:initial;background-color:inherit");
+    CHECK(style.resolve(3).background==std::optional(Color{70,80,90}));
+    style.inlineStyle(2,"background-color:currentcolor;background-color:gold");
+    CHECK(!style.resolve(2).backgroundCurrentColor&&style.resolve(2).background==std::optional(Color{255,215,0}));
+    style.inlineStyle(2,"background-color:currentcolor;background-color:unset");
+    CHECK(style.resolve(2).background==std::optional(Color{0,0,0,0}));
+    style.inlineStyle(1,"color:initial;background-color:currentcolor");
+    CHECK(ios_detail::backgroundPaint(style.resolve(1),true,true).scene==std::optional(Color{20,30,40}));
+  }
+
   void cssNamedColors() {
     using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4391,6 +4425,7 @@ int main() try {
   cssZeroFontSizes();
   cssPlainZeroTextProjection();
   cssNamedColors();
+  cssOrdinaryCurrentColor();
   cssRichZeroAppleProjection();
   cssMathKnownReferences();
   cssMixedLengthDimensions();

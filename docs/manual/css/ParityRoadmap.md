@@ -163,7 +163,11 @@ when tests establish its actual grammar and projection.
 | 03E3D3C2C2B2 | Mixed zero advances, rich/ruby links, editors, toggles, list markers and actual Apple line-box/accessibility validation | Deferred until Xcode/device available; independent CSS work may continue |
 | 03F | Color functions, modern color spaces and remaining typed values | In progress |
 | 03F1 | All 148 named sRGB colors, transparent, escaped/case-insensitive keywords and hex tokens | Implemented; shared native and Apple portable contract, actual device/browser runtime pending |
-| 03F2 | Contextual currentcolor and system/theme colors | Next; resolve after the computed foreground and actual host theme |
+| 03F2 | Contextual currentcolor and system/theme colors | In progress |
+| 03F2A | Contextual currentcolor | In progress |
+| 03F2A1 | Ordinary foreground and background currentcolor, including inherited symbolic background and theme fallback | Implemented; SDL and Apple portable contract tests; actual Apple/browser runtime pending |
+| 03F2A2 | Rich inline text, generated content, markers, placeholder and backdrop contextual color | Next; preserve pseudo-element inheritance rules |
+| 03F2B | System colors mapped to actual host and selected theme palette | Pending |
 | 03F3 | RGB/RGBA and HSL/HSLA functions, legacy/modern syntax, percentages and alpha | Pending |
 | 03F4 | HWB, Lab/LCH, Oklab/OkLCh and explicit color spaces/gamut mapping | Pending |
 | 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | Pending |

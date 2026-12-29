@@ -1556,6 +1556,29 @@ content, markers, placeholders, backdrops and border/outline styles.
 Existing border/outline `currentcolor` behavior also accepts escaped
 keyword spelling; broader contextual color and system colors, RGB/HSL
 functions, modern color spaces and interpolation remain separate stages.
+
+### Contextual foreground and background (Stage 03F2A1)
+
+Ordinary widgets accept `color: currentColor` and
+`background-color: currentColor` (including the color-only `background`
+shorthand). For the foreground, the keyword uses the inherited foreground,
+or the theme's foreground at the root. For the background, the keyword
+uses the widget's final foreground after cascade, regardless of the order
+of the declarations. Explicitly inheriting a symbolic background retains
+the keyword so it uses the child's own foreground.
+
+```css
+.card { background-color: currentColor; color: teal; }
+.card.active { color: tomato; }
+.card Label { color: white; }
+```
+
+The SDL painter also follows the animated foreground for a symbolic
+background. Apple portable computation resolves the actual host or selected
+theme color; native bridge execution still needs Xcode/device verification.
+Full pseudo-element and rich-inline contextual inheritance, system colors
+and functional colors are tracked separately.
+
 Browser CSS handles its own rendering; actual Apple device/browser
 runtime is not verified by portable tests.
 

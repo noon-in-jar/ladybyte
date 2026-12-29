@@ -1945,6 +1945,29 @@ namespace ladybyte::ui::ios_detail {
       if(font.capHeight>0)measured.capHeight=float(font.capHeight);
       return detail::cssFontMetrics(measured,size);
     });
+    next->setForegroundLookup([](int handle,const BasicCssStyle& appearance)->std::optional<Color> {
+      UIColor* native=UIColor.labelColor;
+      UITraitCollection* traits=UITraitCollection.currentTraitCollection;
+      if(auto found=portable_detail::views.find(handle);found!=portable_detail::views.end()) {
+        traits=found->second->container.traitCollection;
+        for(const auto& target:found->second->appearance) {
+          if(target.placeholder)continue;
+          UIColor* ink=target.button?target.button.baseForegroundColor:target.textColor;
+          if(ink){native=ink;break;}
+        }
+      }
+      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
+        traits=[UITraitCollection traitCollectionWithTraitsFromCollections:@[traits,
+          [UITraitCollection traitCollectionWithUserInterfaceStyle:(*forced?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight)]]];
+      native=[native resolvedColorWithTraitCollection:traits];
+      CGFloat r=0,g=0,b=0,a=0;
+      if(![native getRed:&r green:&g blue:&b alpha:&a]) {
+        if(![native getWhite:&r alpha:&a])return {};
+        g=b=r;
+      }
+      auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
+      return Color{byte(r),byte(g),byte(b),byte(a)};
+    });
     if (!portable_detail::host) portable_detail::hostBackground = view.backgroundColor;
     portable_detail::host = view;
     portable_detail::assets = paths;

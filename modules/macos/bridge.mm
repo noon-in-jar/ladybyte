@@ -2241,6 +2241,27 @@ namespace ladybyte::ui::appkit_detail {
       if(font.capHeight>0)measured.capHeight=float(font.capHeight);
       return detail::cssFontMetrics(measured,size);
     });
+    next->setForegroundLookup([](int handle,const BasicCssStyle& appearance)->std::optional<Color> {
+      NSColor* native=NSColor.labelColor;
+      NSAppearance* nativeAppearance=NSAppearance.currentAppearance;
+      if(auto found=views.find(handle);found!=views.end()) {
+        auto& v=*found->second;
+        nativeAppearance=v.container.effectiveAppearance;
+        if(v.defaultText)native=v.defaultText;
+        else if(v.editor&&v.editor.defaultColor)native=v.editor.defaultColor;
+        else if(v.control)native=NSColor.controlTextColor;
+      }
+      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
+        nativeAppearance=[NSAppearance appearanceNamed:(*forced?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)];
+      __block NSColor* rgb=nil;
+      if(@available(macOS 11.0,*)) {
+        if(nativeAppearance)[nativeAppearance performAsCurrentDrawingAppearance:^{rgb=[native colorUsingColorSpace:NSColorSpace.sRGBColorSpace];}];
+        else rgb=[native colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+      } else rgb=[native colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+      if(!rgb)return {};
+      auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
+      return Color{byte(rgb.redComponent),byte(rgb.greenComponent),byte(rgb.blueComponent),byte(rgb.alphaComponent)};
+    });
     const auto safe=view.safeAreaInsets;
     next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)},Insets{float(safe.left),float(safe.top),float(safe.right),float(safe.bottom)});
     host = view;

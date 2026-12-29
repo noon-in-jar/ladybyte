@@ -198,12 +198,13 @@ namespace ladybyte::ui {
         css::CustomProperties variables;
         std::optional<ImageValue> image;
         std::optional<float> effectiveFont, rootFont;
+        std::optional<Color> effectiveForeground;
         detail::FontMetricProvider metric,rootMetric;
         detail::LineMetricProvider lineMetric,rootLineMetric;
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
         std::optional<Direction> direction, Direction fallback, Type type, text::FontDescriptor defaultFont,
-        std::optional<text::FontDescriptor> imperativeFont,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics) {
+        std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -320,6 +321,11 @@ namespace ladybyte::ui {
           }
         });
       result.style=std::move(surface.style);result.style.fontSize=fontSize;result.style.lineHeight=line;result.image=std::move(surface.image);
+      // color: currentcolor uses the parent's used color. The root falls
+      // back to its own native/theme foreground. Inherited symbolic color
+      // continues to follow the parent's refreshed effective value.
+      if(result.style.foregroundCurrentColor)result.style.foreground=parent.effectiveForeground;
+      result.effectiveForeground=result.style.foreground.value_or(defaultForeground);
       return result;
     }
   }  // namespace
@@ -349,7 +355,11 @@ namespace ladybyte::ui {
     if (foreground) {
       s.foreground = *foreground;
     }
-    if (background) {
+    if (backgroundCurrentColor) {
+      s.backgroundCurrentColor=true;
+      s.background=s.foreground;
+    } else if (background) {
+      s.backgroundCurrentColor=false;
       s.background = *background;
     }
     mergeFrame(s.frame, frame);
@@ -445,7 +455,7 @@ namespace ladybyte::ui {
       std::vector<Declaration> declarations;
       if (e->inlineCss_) e->inlineCss_->append(declarations);
       result = compute(result,declarations,e->direction_,style.direction,e->type_,
-        Theme{}.resolve(e->type_,e->state()).font,e->font_);
+        Theme{}.resolve(e->type_,e->state()).font,e->font_,Theme{}.resolve(e->type_,e->state()).foreground);
     }
     result.style.apply(style,containingBlock);
   }
@@ -880,11 +890,17 @@ namespace ladybyte::ui {
       for(const auto& sheet:documentStyles_)metricSheets.push_back(sheet.get());
       if(scope)for(const auto& sheet:scope->scoped_)metricSheets.push_back(sheet.get());
       computed = compute(computed,declarations,e->direction_,direction_,e->type_,
-        theme_.resolve(e->type_,e->state()).font,e->font_,viewport,
+        theme_.resolve(e->type_,e->state()).font,e->font_,theme_.resolve(e->type_,e->state()).foreground,viewport,
         [this,metricSheets=std::move(metricSheets),explicitFont=bool(e->font_)](text::FontDescriptor font) {
           if(!explicitFont)font.family=FontCascade(metricSheets).resolve(font.family,font.bold,font.italic);
           return detail::cssFontMetrics(text_.fontMetrics(font),font.size);
         });
+      if(!computed.style.foreground&&computed.style.colorScheme&&activeTheme_) {
+        const bool preferred=theme_.palette&&theme_.palette->dark;
+        if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred)
+          if(auto tokens=activeTheme_->tokens(*used))
+            computed.effectiveForeground=Theme::fromTokens(*tokens).resolve(e->type_,e->state()).foreground;
+      }
     }
     if (rich) {
       rich->properties = std::move(computed.variables);
@@ -939,6 +955,7 @@ namespace ladybyte::ui {
         detail::BasicCssStyle origin;
         origin.foreground=style.foreground;
         origin.background=style.background;
+        origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
         origin.padding=style.padding;origin.paddingSet.fill(true);
         origin.width=style.width;origin.height=style.height;
         origin.minWidth=style.minWidth;origin.maxWidth=style.maxWidth;
@@ -1007,7 +1024,7 @@ namespace ladybyte::ui {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
         if (rule.hasFocusStatePseudo()
-          && (rule.dynamic || s.padding || s.margin || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
+          && (rule.dynamic || s.padding || s.margin || s.backgroundCurrentColor || s.foregroundCurrentColor || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family || s.listStyleType
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;
@@ -1040,7 +1057,7 @@ namespace ladybyte::ui {
         std::vector<Declaration> declarations;
         if (e->inlineCss_) e->inlineCss_->append(declarations);
         computed = compute(computed, declarations, e->direction_, style.direction, e->type_,
-          Theme{}.resolve(e->type_,e->state()).font,e->font_);
+          Theme{}.resolve(e->type_,e->state()).font,e->font_,Theme{}.resolve(e->type_,e->state()).foreground);
       }
       rich.properties = std::move(computed.variables);
       rich.paragraph = computed.style;

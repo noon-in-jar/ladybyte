@@ -372,6 +372,8 @@ namespace @NAMESPACE@ {
           Panel#lab-line-metrics.active { line-height: 2; }
           #lab-named-colors { --ink:ReBeccAPurple; color:var(--ink); background-color:AliceBlue; border:2px solid DarkSlateGrey; padding:8px; }
           #lab-named-colors.active { --ink:DarkGreen; background-color:HoneyDew; }
+          #lab-current-color { color:Teal; background-color:currentColor; padding:8px; }
+          #lab-named-colors.active #lab-current-color { color:Tomato; }
           #lab-zero-rich, #lab-zero-rich-recovery { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
           #lab-zero-plain.active #lab-zero-rich, #lab-zero-plain.active #lab-zero-rich-recovery { font-size:16px; }
           #lab-zero-caption { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
@@ -449,6 +451,7 @@ namespace @NAMESPACE@ {
         <Panel id="lab-math"><P>CSS math: <Span style="font-size:round(up,calc(100% + 2px),2px)">relative size</Span> <Span style="font-size:calc(1rem * pow(1.25,2));line-height:log(8,2)">exponential size</Span> <Span style="font-size:calc(1rem * (1 + sin(30deg)));line-height:calc(1 + cos(60deg))">trigonometric size</Span> <Span style="font-size:calc(1rem * (100vw / 480px));line-height:calc(24px / 16px)">dimensional ratio</Span> <Span style="font-size:calc(1rem * 20px / 10px)">compound calculation</Span> <Span style="font-size:clamp(1rem, 4vw, none);line-height:clamp(none,2,1.5)">optional clamp</Span> <Span style="font-size:min(1.25rem,infinity * 1px);line-height:max(1.5,-infinity)">bounded special value</Span> <Span style="font-size:calc(1rem * (1 + sign(-1 * 0)));padding:calc(NaN * 1px)">normalized zero</Span></P><P css="width:calc(infinity * 1px);max-width:120px">bounded infinity</P></Panel><Panel id="lab-line-metrics" class={cssOn.get()?"active":""}><P id="lab-multiline" text={"First\nSecond\nThird"}/><P>Normal <Span style="line-height:2;font-size:20px"><Span style="font-size:1lh">Tall</Span></Span><Br/>Next line</P><Button onClick={[this]{cssOn.set(!cssOn.get());}}>Change line height</Button></Panel>
         <Panel id="lab-named-colors" class={cssOn.get()?"active":""}>
           <P>CSS named colors: <Span style="color:Orchid;background-color:PapayaWhip">Orchid</Span> and inherited ink.</P>
+          <Panel id="lab-current-color"><Label css="color:white">Foreground-driven background</Label></Panel>
           <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle named colors</Button>
         </Panel>
         <Panel id="lab-zero-plain" class={cssOn.get()?"active":""}>

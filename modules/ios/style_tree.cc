@@ -7,8 +7,9 @@
 
 namespace ladybyte::ui::ios_detail {
   BackgroundPaint backgroundPaint(const BasicCssStyle& style, bool sceneRoot, bool visible) {
-    if (sceneRoot) return {visible ? style.background : std::nullopt, {}, style.background.has_value()};
-    return {{}, style.background, style.background.has_value()};
+    const auto background=style.backgroundCurrentColor&&style.foreground?style.foreground:style.background;
+    if (sceneRoot) return {visible ? background : std::nullopt, {}, background.has_value()};
+    return {{}, background, background.has_value()};
   }
 
   UniformBorder uniformBorder(const BasicCssStyle& style) {
@@ -609,6 +610,14 @@ namespace ladybyte::ui::ios_detail {
       if (a.minimumHeight) defaults.themeMinimumHeight = a.minimumHeight;
 
     }
+    auto nativeForeground=[&](int id,const BasicCssStyle& resolved)->std::optional<Color> {
+      if(resolved.foreground)return resolved.foreground;
+      if(themeTokens_) {
+        const auto& node=nodes_.at(id);
+        return widgetTheme(*themeTokens_,node.type,selectorState(node)).foreground;
+      }
+      return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
+    };
     const Node* scope = nullptr;
     struct Match { detail::Specificity rank;const Rule* rule;css::LayerRank layer; };
     std::array<std::vector<Match>,5> generatedMatches;
@@ -720,7 +729,15 @@ namespace ladybyte::ui::ios_detail {
         else detail::applyBasicDeclaration(state,d,fonts);
       });
       result.fontSize=fontSize;result.lineHeight=line;
+      if(result.foregroundCurrentColor) {
+        // With no explicit author foreground, ask the actual host or
+        // selected token theme for the inherited used color.
+        result.foreground=node->parent?nativeForeground(node->parent,parent):nativeForeground(currentHandle,result);
+      }
     }
+    // Keep the symbolic background through ancestor computation; resolve
+    // only the requested target for painting with its final foreground.
+    if(result.backgroundCurrentColor)result.background=nativeForeground(handle,result);
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
       if(rules.empty())continue;
@@ -747,6 +764,7 @@ namespace ladybyte::ui::ios_detail {
         // for the retained Apple semantic panel. Normalize omitted corners
         // so an explicit inherit preserves uniform radius.
         if(!origin.background)origin.background=Color{0,0,0,0};
+        if(!origin.foreground)origin.foreground=nativeForeground(handle,result);
         origin.padding=result.padding.value_or(Insets{});origin.paddingSet.fill(true);
         origin.direction=result.direction.value_or(direction_);
         for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;

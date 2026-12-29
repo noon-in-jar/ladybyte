@@ -245,6 +245,8 @@ namespace ladybyte::ui::detail {
         [](const auto&)->const BasicCssStyle* {return nullptr;},
         {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,
          base.rootMetric,elementMetric,parentLine,base.rootLine,{}});
+      if(next.foregroundCurrentColor)next.foreground=parent.foreground;
+      if(next.backgroundCurrentColor)next.background=next.foreground;
       auto result = semantic;
       result.lineHeight = next.lineHeight;
       result.boldOverride = next.bold;

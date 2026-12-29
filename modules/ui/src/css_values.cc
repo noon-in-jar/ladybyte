@@ -533,7 +533,7 @@ namespace ladybyte::ui {
     }
 
     void BasicCssStyle::inheritText(const BasicCssStyle& src) {
-      if (src.foreground) foreground = src.foreground;
+      if (src.foreground||src.foregroundCurrentColor) {foreground=src.foreground;foregroundCurrentColor=src.foregroundCurrentColor;}
       if (src.family) family = src.family;
       if (src.fontSize) fontSize = src.fontSize;
       if(src.lineHeight)lineHeight=src.lineHeight;
@@ -546,7 +546,7 @@ namespace ladybyte::ui {
 
     void BasicCssStyle::merge(const BasicCssStyle& src) {
       inheritText(src);
-      if (src.background) background = src.background;
+      if (src.background||src.backgroundCurrentColor) {background=src.background;backgroundCurrentColor=src.backgroundCurrentColor;}
       if (src.underline) underline = src.underline;
       if (src.strike) strike = src.strike;
       if (src.placeholder) placeholder = src.placeholder;
@@ -634,9 +634,17 @@ namespace ladybyte::ui {
         else if (word == "upper-roman") style.listStyleType = ListStyle::UpperRoman;
         else return false;
       } else if (key == "font-family") style.family = value;
-      else if (key == "color") style.foreground = color(value);
+      else if (key == "color") {
+        style.foregroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
+        if(style.foregroundCurrentColor)style.foreground.reset();
+        else style.foreground=color(value);
+      }
       else if (key == "placeholder-color") style.placeholder = color(value);
-      else if (key == "background-color" || key == "background") style.background = color(value);
+      else if (key == "background-color" || key == "background") {
+        style.backgroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
+        if(style.backgroundCurrentColor)style.background.reset();
+        else style.background=color(value);
+      }
       else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references);
       else if (key == "gap") {auto parsed=spacingLength(value,references,true);style.gap=parsed.absolute;style.spacingPercentages.gap=parsed.percentage;style.spacingPercentages.gapMath=parsed.math;}
       else if (key == "align-self") {
@@ -772,9 +780,9 @@ namespace ladybyte::ui {
       else if (key == "direction") dest.direction = base.direction;
       else if (key == "font-family") dest.family = base.family;
       else if (key == "list-style-type" || key == "list-style") dest.listStyleType = base.listStyleType;
-      else if (key == "color") dest.foreground = base.foreground;
+      else if (key == "color") {dest.foreground=base.foreground;dest.foregroundCurrentColor=base.foregroundCurrentColor;}
       else if (key == "placeholder-color") dest.placeholder = base.placeholder;
-      else if (key == "background" || key == "background-color") dest.background = base.background;
+      else if (key == "background" || key == "background-color") {dest.background=base.background;dest.backgroundCurrentColor=base.backgroundCurrentColor;}
       else if (key == "gap") {dest.gap=base.gap;dest.spacingPercentages.gap=base.spacingPercentages.gap;dest.spacingPercentages.gapMath=base.spacingPercentages.gapMath;}
       else if (key == "align-self") {dest.alignSelf=base.alignSelf;dest.alignSelfSet=true;}
       else if (key == "padding") {dest.padding=base.padding;dest.paddingSet=base.paddingSet;dest.spacingPercentages.padding=base.spacingPercentages.padding;dest.spacingPercentages.paddingMath=base.spacingPercentages.paddingMath;}
@@ -872,6 +880,7 @@ namespace ladybyte::ui {
       auto unset = initial;
       // Text inherited from an unstyled parent uses native defaults.
       unset.foreground = inheritedText.foreground;
+      unset.foregroundCurrentColor=inheritedText.foregroundCurrentColor;
       unset.family = inheritedText.family;
       unset.fontSize = inheritedText.fontSize;
       unset.lineHeight=inheritedText.lineHeight;
@@ -1658,7 +1667,7 @@ namespace ladybyte::ui {
       });
       auto& result=presentation.result;
       const auto& boxStyle=presentation.box;
-      result.background=boxStyle.background;
+      result.background=boxStyle.backgroundCurrentColor?result.color?result.color:origin.foreground:boxStyle.background;
       result.padding=boxStyle.padding.value_or(Insets{});
       result.paddingPercentages=boxStyle.spacingPercentages.padding;result.paddingMath=boxStyle.spacingPercentages.paddingMath;
       result.limits=boxStyle.resolvedConstraints();

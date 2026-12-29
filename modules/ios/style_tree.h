@@ -40,6 +40,8 @@ namespace ladybyte::ui::ios_detail {
       StyleTree(Loader, Warning, const std::vector<std::string>& manifest, float nativeDefaultFontSize = 16.f);
       using FontMetricLookup=std::function<detail::FontMetricReferences(int,const BasicCssStyle&,float)>;
       void setFontMetricLookup(FontMetricLookup lookup) {fontMetricLookup_=std::move(lookup);}
+      using ForegroundLookup=std::function<std::optional<Color>(int,const BasicCssStyle&)>;
+      void setForegroundLookup(ForegroundLookup lookup){foregroundLookup_=std::move(lookup);}
       void reset();
       bool direction(int handle, std::optional<Direction>);
       bool language(int handle,std::optional<std::string>);
@@ -158,6 +160,7 @@ namespace ladybyte::ui::ios_detail {
       std::optional<ThemeTokens> themeTokens_;
       float nativeDefaultFontSize_;
       FontMetricLookup fontMetricLookup_;
+      ForegroundLookup foregroundLookup_;
       ViewportUnitReferences viewport_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};

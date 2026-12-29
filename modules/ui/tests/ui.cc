@@ -49,6 +49,46 @@ TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation",
   CHECK_THROWS(box.setCss("background-color:alice/**/blue"));
   CHECK_THROWS(box.setCss("color:unknowncolor"));
 }
+TEST_CASE("Ordinary currentcolor resolves after cascade and inherits the actual theme color", "[css]") {
+  using namespace ui;using graphics::Color;
+  Context c;Theme theme;
+  theme.panel.foreground={20,30,40};theme.label.foreground={70,80,90};
+  c.setTheme(theme);
+  auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();card.setId("current");
+  auto& child=card.createElement<Label>("text");child.setId("current-child");
+  c.setStyleSheet(R"css(:root{color:currentColor}
+    #current{background-color:currentColor;color:Orchid;padding:8px}
+    #current-child{color:currentColor;background-color:inherit}
+    #current.active{background-color:currentColor;color:Teal}
+  )css");
+  c.resize({280,200});c.layout();
+  CHECK(root.style().foreground==(Color{20,30,40}));
+  CHECK(card.style().foreground==(Color{218,112,214}));
+  CHECK(card.style().background==(Color{218,112,214}));
+  CHECK(child.style().foreground==(Color{218,112,214}));
+  CHECK(child.style().background==(Color{218,112,214}));
+  child.setCss("color:Tomato");c.layout();CHECK(child.style().background==(Color{255,99,71}));
+  child.setCss("color:currentColor");card.setClasses({"active"});c.layout();
+  CHECK(card.style().background==(Color{0,128,128}));
+  CHECK(child.style().background==(Color{0,128,128}));
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  bool found=false;for(const auto& command:paints.commands())
+    if(auto r=std::get_if<graphics::DrawRect>(&command);r&&r->paint.color==Color{0,128,128})found=true;
+  CHECK(found);
+  card.setCss(R"css(--ink:currentcolor;background:var(--ink);color:var(--prev,CURRENT\63 olor))css");
+  c.layout();CHECK(card.style().background==(Color{20,30,40}));
+  child.setCss("color:initial;background-color:inherit");c.layout();
+  CHECK(child.style().foreground==(Color{70,80,90}));
+  CHECK(child.style().background==(Color{70,80,90}));
+  card.setCss("background-color:currentcolor;background-color:gold");
+  CHECK(card.style().background==(Color{255,215,0}));
+  card.setCss("background-color:currentcolor;background-color:unset");
+  CHECK(card.style().background==(Color{0,0,0,0}));
+  c.setStyleSheet("@layer base {#current {color:purple;background-color:currentcolor}} @layer top {#current {background-color:red;background-color:revert-layer;color:green}}");
+  card.setCss("");CHECK(card.style().background==(Color{0,128,0}));
+  card.setCss("color:blue!important;background-color:currentcolor");CHECK(card.style().background==(Color{0,0,255}));
+}
+
 TEST_CASE("CSS math computes known native geometry, relative fonts and pure percentages", "[css]") {
   using namespace ui;
   Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();

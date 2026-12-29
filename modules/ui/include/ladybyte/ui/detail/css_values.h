@@ -211,6 +211,10 @@ namespace ladybyte::ui {
     // own defaults and projections; dimensions and colors have one grammar.
     struct BasicCssStyle {
         std::optional<Color> foreground, background, placeholder;
+        // A contextual color is a specified value, not an absent override.
+        // Keep it through the cascade so declaration order and inheritance
+        // cannot prematurely resolve it against an earlier foreground.
+        bool foregroundCurrentColor{}, backgroundCurrentColor{};
         bool placeholderFromText{};
         std::optional<Color> markerColor, backdropColor;
         GeneratedTextPair generatedText;

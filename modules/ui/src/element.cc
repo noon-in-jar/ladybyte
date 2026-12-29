@@ -406,11 +406,13 @@ namespace ladybyte::ui {
     }
     if (background_) {
       s.background = *background_;
+      s.backgroundCurrentColor=false;
     }
     resolveFrame(s);
     if (context_) {
       animate(s);
     }
+    if(s.backgroundCurrentColor)s.background=s.foreground;
     return s;
   }
 
