@@ -4,6 +4,7 @@
 #include <ladybyte/css/lexer.h>
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/number.h>
+#include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
 
@@ -118,47 +119,9 @@ namespace ladybyte::ui {
     }
 
     Color color(std::string_view value) {
-      if (value == "transparent") {
-        return {0, 0, 0, 0};
-      }
-      if (value == "red") {
-        return {255, 0, 0};
-      }
-      if (value == "blue") {
-        return {0, 0, 255};
-      }
-      if (value == "green") {
-        return {0, 128, 0};
-      }
-      if (value == "black") {
-        return {0, 0, 0};
-      }
-      if (value == "white") {
-        return {255, 255, 255};
-      }
-      if (!value.starts_with('#')) {
-        throw std::invalid_argument("Expected hexadecimal CSS color");
-      }
-      value.remove_prefix(1);
-      if (value.size() < 3 || value.size() > 8 || value.size() == 5 || value.size() == 7) {
-        throw std::invalid_argument("Invalid CSS color length");
-      }
-      auto width = value.size() <= 4 ? 1 : 2;
-      Color result{};
-      for (auto* channel : {&result.red, &result.green, &result.blue, &result.alpha}) {
-        if (value.empty()) {
-          break;
-        }
-        auto end = value.data() + width;
-        unsigned number{};
-        auto [ptr, error] = std::from_chars(value.data(), end, number, 16);
-        if (error != std::errc{} || ptr != end) {
-          throw std::invalid_argument("Invalid hexadecimal CSS color");
-        }
-        *channel = static_cast<std::uint8_t>(width == 1 ? number * 17 : number);
-        value.remove_prefix(width);
-      }
-      return result;
+      const auto resolved=css::detail::parseSrgbLiteral(value);
+      if(!resolved)throw std::invalid_argument("Expected a named or hexadecimal CSS color");
+      return {resolved->red,resolved->green,resolved->blue,resolved->alpha};
     }
 
     using detail::Line;
@@ -219,7 +182,7 @@ namespace ladybyte::ui {
         } else if ((property.empty() || property == "width") && width && !line.width) {
           line.width = lineWidth(word,references);
         } else if ((property.empty() || property == "color") && !line.color && !line.currentColor) {
-          if (word == "currentcolor") {
+          if (css::detail::colorKeyword(word) == "currentcolor") {
             line.currentColor = true;
           } else {
             line.color = color(word);

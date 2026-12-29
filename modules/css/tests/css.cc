@@ -1,10 +1,42 @@
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
+#include <ladybyte/css/detail/color.h>
 #include <catch2/catch_approx.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte::css;
+
+TEST_CASE("CSS named palette and hexadecimal literals use exact lexical sRGB") {
+  using namespace ladybyte::css::detail;
+  CHECK(std::size(namedSrgbColors)==148);
+  for(const auto& item:namedSrgbColors) {
+    auto parsed=parseSrgbLiteral(item.name);REQUIRE(parsed);
+    CHECK(*parsed==srgb24(item.rgb));
+    auto upper=std::string(item.name);for(char& c:upper)if(c>='a'&&c<='z')c-='a'-'A';
+    CHECK(parseSrgbLiteral(upper)==parsed);
+  }
+  CHECK(parseSrgbLiteral("AliceBlue")==(SrgbColor{240,248,255,255}));
+  CHECK(parseSrgbLiteral("REBECCAPURPLE")==(SrgbColor{102,51,153,255}));
+  CHECK(parseSrgbLiteral(R"(r\65 beccapurple)")==(SrgbColor{102,51,153,255}));
+  CHECK(parseSrgbLiteral("darkgrey")==parseSrgbLiteral("darkgray"));
+  CHECK(parseSrgbLiteral("grey")==parseSrgbLiteral("gray"));
+  CHECK(parseSrgbLiteral("aqua")==parseSrgbLiteral("cyan"));
+  CHECK(parseSrgbLiteral("fuchsia")==parseSrgbLiteral("magenta"));
+  CHECK(parseSrgbLiteral("green")==(SrgbColor{0,128,0,255}));
+  CHECK(parseSrgbLiteral("lime")==(SrgbColor{0,255,0,255}));
+  CHECK(parseSrgbLiteral("TrAnSpArEnT")==(SrgbColor{0,0,0,0}));
+  CHECK(parseSrgbLiteral("/*a*/ #AbC /*b*/")==(SrgbColor{170,187,204,255}));
+  CHECK(parseSrgbLiteral("#AbCd")==(SrgbColor{170,187,204,221}));
+  CHECK(parseSrgbLiteral("#123456")==(SrgbColor{18,52,86,255}));
+  CHECK(parseSrgbLiteral("#01020304")==(SrgbColor{1,2,3,4}));
+  CHECK(parseSrgbLiteral(R"(#\66 00)")==(SrgbColor{255,0,0,255}));
+  CHECK(parseSrgbLiteral(R"(#\31 234)")==(SrgbColor{17,34,51,68}));
+  CHECK(colorKeyword(R"(CURRENT\63 olor)")=="currentcolor");
+  for(auto invalid:{"", "reddish", "red blue", "re/**/d", R"("red")", "#12", "#12345", "#1234567",
+      "#123456789", "#g00", "#f/**/00", "#f00 #000", "currentColor", "CanvasText", "rgb(0,0,0)"})
+    CHECK_FALSE(parseSrgbLiteral(invalid));
+}
 
 TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {
   auto tokens = lex("/*a*/\r\n.é #123 -1.5e+2px 50% \\31 foo");

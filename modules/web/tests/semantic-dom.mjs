@@ -840,6 +840,9 @@ try {
   expect(getComputedStyle(percentChild).lineHeight==="0px","nonnegative typography used length");
   adapter.apply(501,"css","font-size:calc(NaN * 1px);line-height:20px",0);
   expect(getComputedStyle(percentChild).fontSize==="0px"&&getComputedStyle(percentChild).lineHeight==="20px","zero font-size without losing line height");
+  adapter.apply(501,"css","color:ReBeccAPurple;background-color:AliceBlue;border:2px solid DarkSlateGrey;outline:1px dotted Tomato",0);
+  const named=getComputedStyle(percentChild);
+  expect(named.color==="rgb(102, 51, 153)"&&named.backgroundColor==="rgb(240, 248, 255)"&&named.borderTopColor==="rgb(47, 79, 79)"&&named.outlineColor==="rgb(255, 99, 71)","standard named colors");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

@@ -8,6 +8,47 @@
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
 
+TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {
+  using namespace ui;using graphics::Color;
+  Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("colors");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();
+  item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);
+  auto& label=box.createElement<Label>();
+  label.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Rich"),
+    {{"style","color:Orchid;background-color:PapayaWhip"}}));
+  c.setStyleSheet(R"css(:root{--ink:ReBeccAPurple;color:var(--ink)}
+    #colors{background-color:AliceBlue;border:2px solid DarkSlateGrey;outline:1px dotted Tomato}
+    Panel#colors::before{content:"Before";color:GoldenRod;background-color:HoneyDew}
+    TextInput::placeholder{color:LightSlateGrey}
+    Li::marker{color:CornflowerBlue}
+    Dialog:modal::backdrop{background-color:LavenderBlush}
+  )css");
+  c.resize({320,300});c.layout();
+  CHECK(box.style().foreground==(Color{102,51,153}));
+  CHECK(box.style().background==(Color{240,248,255}));
+  CHECK(box.style().border==(Color{47,79,79}));
+  CHECK(box.style().frame.outline.color==std::optional(Color{255,99,71}));
+  CHECK(box.style().generatedText[0].color==std::optional(Color{218,165,32}));
+  CHECK(box.style().generatedText[0].background==std::optional(Color{240,255,240}));
+  CHECK(input.style().placeholder==(Color{119,136,153}));
+  CHECK(item.style().markerColor==std::optional(Color{100,149,237}));
+  dialog.setOpen(true);CHECK(dialog.style().backdropColor==std::optional(Color{255,240,245}));
+  dialog.setOpen(false);c.layout();
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  bool found=false;for(const auto& command:paints.commands())
+    if(auto g=std::get_if<graphics::DrawGlyphRun>(&command);g&&g->run.foreground==core::InlineColor{218,112,214,255}) {
+      found=true;CHECK(g->run.background==core::InlineColor{255,239,213,255});
+    }
+  CHECK(found);
+  box.setCss(R"(color:r\65 beccapurple;background-color:#\31 234;border-color:CURRENT\63 olor)");
+  CHECK(box.style().foreground==(Color{102,51,153}));
+  CHECK(box.style().background==(Color{17,34,51,68}));
+  CHECK(box.style().frame.sides[0].currentColor);
+  CHECK_THROWS(box.setCss("background-color:alice/**/blue"));
+  CHECK_THROWS(box.setCss("color:unknowncolor"));
+}
 TEST_CASE("CSS math computes known native geometry, relative fonts and pure percentages", "[css]") {
   using namespace ui;
   Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();

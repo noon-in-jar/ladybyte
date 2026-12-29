@@ -161,7 +161,12 @@ when tests establish its actual grammar and projection.
 | 03E3D3C2C2B | Apple rich text, editors, other controls and exact native line-box/accessibility verification | In progress; device-dependent work remains |
 | 03E3D3C2C2B1 | Logical Apple rich size recovery, uniform zero caption extent, nonpainting mixed zero runs | Shared contract tested; bridge source and probe published; Xcode and mixed zero advance unverified |
 | 03E3D3C2C2B2 | Mixed zero advances, rich/ruby links, editors, toggles, list markers and actual Apple line-box/accessibility validation | Deferred until Xcode/device available; independent CSS work may continue |
-| 03F | Color functions, modern color spaces and remaining typed values | Backlog |
+| 03F | Color functions, modern color spaces and remaining typed values | In progress |
+| 03F1 | All 148 named sRGB colors, transparent, escaped/case-insensitive keywords and hex tokens | Implemented; shared native and Apple portable contract, actual device/browser runtime pending |
+| 03F2 | Contextual currentcolor and system/theme colors | Next; resolve after the computed foreground and actual host theme |
+| 03F3 | RGB/RGBA and HSL/HSLA functions, legacy/modern syntax, percentages and alpha | Pending |
+| 03F4 | HWB, Lab/LCH, Oklab/OkLCh and explicit color spaces/gamut mapping | Pending |
+| 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | Pending |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |
 | 04-Ruby | Independent UIKit/AppKit attributed annotation rows and hit geometry; preserve native typography, wrapping, bidi and atomic logical selection; verify real Xcode/device rendering | Backlog / Apple renderer dependency |

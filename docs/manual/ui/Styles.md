@@ -1531,6 +1531,34 @@ Shared sizing is tested against SDL and the Apple portable evaluator;
 the UIKit/AppKit source has not been compiled or run with Xcode.
 This is not a claim of complete Apple zero-size font parity.
 
+### Named CSS colors (Stage 03F1)
+
+The shared native evaluator accepts all 148 opaque named sRGB colors in
+[CSS Color 4](https://www.w3.org/TR/css-color-4/#named-colors),
+including `rebeccapurple`, `aliceblue`, `darkslategrey` and the standard
+gray/grey, aqua/cyan and fuchsia/magenta aliases. Names are ASCII
+case-insensitive, and CSS escapes are decoded as tokens. The special
+`transparent` keyword has zero alpha. Hexadecimal 3-, 4-, 6- and
+8-digit forms retain exact byte channels and accept valid hash escapes.
+
+```css
+.card {
+  --ink: ReBeccAPurple;
+  color: var(--ink);
+  background-color: AliceBlue;
+  border: 2px solid DarkSlateGrey;
+}
+.card::before { content: "Note"; color: GoldenRod; }
+```
+
+These literal colors flow through ordinary and rich text, generated
+content, markers, placeholders, backdrops and border/outline styles.
+Existing border/outline `currentcolor` behavior also accepts escaped
+keyword spelling; broader contextual color and system colors, RGB/HSL
+functions, modern color spaces and interpolation remain separate stages.
+Browser CSS handles its own rendering; actual Apple device/browser
+runtime is not verified by portable tests.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

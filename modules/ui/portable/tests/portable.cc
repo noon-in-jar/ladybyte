@@ -1585,6 +1585,46 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"line-height:-2");}));
   }
 
+  void cssNamedColors() {
+    using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{--ink:ReBeccAPurple;color:var(--ink)}
+        #colors{background-color:AliceBlue;border:2px solid DarkSlateGrey;outline:1px dotted Tomato}
+        Panel#colors::before{content:"Before";color:GoldenRod;background-color:HoneyDew}
+        TextInput::placeholder{color:LightSlateGrey}
+        Li::marker{color:CornflowerBlue}
+        Dialog:modal::backdrop{background-color:LavenderBlush}
+      )css";
+    },{},{ "app://named-colors.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.place(2,1);style.identity(2,"colors");
+    style.add(3,Type::TextInput);style.place(3,2);
+    style.add(4,Type::Ol);style.add(5,Type::Li);style.place(4,2);style.place(5,4);
+    style.add(6,Type::Dialog);style.place(6,1);
+    style.add(7,Type::P);style.place(7,2);
+    const auto box=style.resolve(2);
+    CHECK(box.foreground==std::optional(Color{102,51,153}));
+    CHECK(box.background==std::optional(Color{240,248,255}));
+    CHECK(box.frame.sides[0].color==std::optional(Color{47,79,79}));
+    CHECK(box.frame.outline.color==std::optional(Color{255,99,71}));
+    CHECK(box.generatedText[0].color==std::optional(Color{218,165,32}));
+    CHECK(box.generatedText[0].background==std::optional(Color{240,255,240}));
+    CHECK(style.resolve(3).placeholder==std::optional(Color{119,136,153}));
+    CHECK(style.resolve(5).markerColor==std::optional(Color{100,149,237}));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK(style.resolve(6).backdropColor==std::optional(Color{255,240,245}));
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    auto rich=RT::mark(Tag::Span,RT::text("Rich"),{{"style","color:Orchid;background-color:PapayaWhip"}});
+    style.richText(7,&rich);auto runs=rich.runs(true,style.richResolver(7,{16.f,false,false},rich));
+    CHECK(!runs.empty());
+    CHECK(runs[0].style.foreground==(ladybyte::core::InlineColor{218,112,214,255}));
+    CHECK(runs[0].style.background==(ladybyte::core::InlineColor{255,239,213,255}));
+    style.inlineStyle(2,R"(color:r\65 beccapurple;background-color:#\31 234;border-color:CURRENT\63 olor)");
+    CHECK(style.resolve(2).foreground==std::optional(Color{102,51,153}));
+    CHECK(style.resolve(2).background==std::optional(Color{17,34,51,68}));
+    CHECK(style.resolve(2).frame.sides[0].currentColor);
+    CHECK(throws([&]{style.inlineStyle(2,"color:alice/**/blue");}));
+  }
+
   void cssPlainZeroTextProjection() {
     using LH=ladybyte::core::LineHeight;using Kind=LH::Kind;
     using detail::plainZeroTextSize;
@@ -4350,6 +4390,7 @@ int main() try {
   cssGeometryRanges();
   cssZeroFontSizes();
   cssPlainZeroTextProjection();
+  cssNamedColors();
   cssRichZeroAppleProjection();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
