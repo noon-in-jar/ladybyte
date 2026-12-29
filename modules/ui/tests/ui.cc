@@ -33,9 +33,59 @@ TEST_CASE("CSS math computes known native geometry, relative fonts and pure perc
   c.resize({400,400});c.layout();CHECK(card.bounds().width==200);
   root.setCss("font-size:20px");c.layout();CHECK(card.style().font.size==24);CHECK(card.style().padding.top==26);
   CHECK_THROWS(card.setCss("width:calc(2px * 2px)"));
-  CHECK_THROWS(card.setCss("width:calc(50% + 2px)")); // retained mixed basis is next stage
+  card.setCss("width:calc(50% + 2px)");c.layout();CHECK(card.bounds().width==202);
   card.setCss("width:calc(1px - 30px)");c.layout();CHECK(card.style().width==0);
   card.setCss("width:calc(var(--missing) + 10px)");c.layout();CHECK(!card.style().width);
+}
+
+TEST_CASE("Mixed CSS size expressions reflow with real parent geometry", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& parent=root.createElement<Panel>();
+  auto& child=parent.createElement<Label>("math");parent.setId("container");child.setId("mixed");
+  c.setStyleSheet(R"css(:root {padding:0px;font-size:20px}
+    #container {padding:0px;width:calc(100% - 40px);height:200px}
+    @layer lower,upper;
+    @layer lower {#mixed {inline-size:clamp(80px,calc(50% + 1em),200px);block-size:calc(50% - 10px)}}
+    @layer upper {#mixed {width:40px;width:revert-layer}}
+  )css");
+  c.resize({400,400});c.layout();
+  CHECK(parent.bounds().width==360);
+  CHECK(child.bounds().width==200);CHECK(child.bounds().height==90);
+  CHECK(child.style().percentages.widthMath);CHECK(!child.style().width);
+  CHECK(!child.style().percentages.width);
+  c.resize({300,400});c.layout();CHECK(parent.bounds().width==260);CHECK(child.bounds().width==150);
+  root.setCss("font-size:24px;padding:0px");c.layout();CHECK(child.bounds().width==154);
+  child.setCss("width:10px; min-inline-size:calc(25% + 15px);max-width:calc(50% - 10px);height:100px;max-height:calc(50% - 10px)");
+  c.layout();CHECK(child.bounds().width==80);CHECK(child.bounds().height==90);
+  child.setCss("--size:calc(100% - 24px);width:var(--size);height:20px");
+  c.layout();CHECK(child.bounds().width==236);CHECK(!child.style().percentages.minWidthMath);
+  child.setCss("width:42px;height:20px");c.layout();CHECK(child.bounds().width==42);CHECK(!child.style().percentages.widthMath);
+  child.setCss("width:calc(10% - 100px);height:20px");c.layout();CHECK(child.bounds().width==0);
+  child.setCss("width:revert;height:20px");c.layout();CHECK(!child.style().percentages.widthMath);
+  child.setCss("font-size:16px;width:50%;height:auto");parent.setCss("padding:0px;height:auto");c.layout();const auto natural=child.bounds().height;
+  child.setCss("font-size:16px;width:50%;height:calc(50% + 2px)");
+  c.layout();CHECK(child.bounds().height==natural);
+  parent.setCss("padding:0px;height:100px");c.layout();CHECK(child.bounds().height==52);
+  parent.setCss("padding:0px;height:auto");c.layout();CHECK(child.bounds().height==natural);
+}
+
+TEST_CASE("Mixed generated box sizes use the originating content reference", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& child=root.createElement<Label>("Text");
+  root.setCss("padding:10px;gap:4px");
+  c.setStyleSheet("Panel::before {content:'';width:calc(100% - 24px);height:clamp(20px,calc(25% + 2px),60px);background-color:red}");
+  auto check=[&](float w,float h) {
+    c.layout();
+    const auto computed=root.style();const auto& spec=computed.generatedText[0];
+    CHECK(spec.relativeGeometry());CHECK(spec.resolvedLimits({w,h}).min==(Size{w-24,std::clamp(h*.25f+2,20.f,60.f)}));
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    bool found=false;for(auto& command:list.commands())if(auto r=std::get_if<graphics::DrawRect>(&command);r&&r->paint.color==graphics::Color{255,0,0}) {
+      found=true;CHECK(r->rect.width==w-24);CHECK(r->rect.height==std::clamp(h*.25f+2,20.f,60.f));
+    }
+    CHECK(found);CHECK(child.bounds().y==10+std::clamp(h*.25f+2,20.f,60.f)+4);
+  };
+  c.resize({240,200});check(220,180);
+  c.resize({320,260});check(300,240);
 }
 
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {

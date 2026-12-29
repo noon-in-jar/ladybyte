@@ -1,5 +1,5 @@
 #pragma once
-namespace ladybyte::css { struct Node; }
+namespace ladybyte::css { struct Node; namespace detail { struct LengthExpression; } }
 #include <ladybyte/graphics/color.h>
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/layout_types.h>
@@ -74,9 +74,17 @@ namespace ladybyte::ui {
     enum class PseudoElement { None, Before, After, Placeholder, Marker, Backdrop };
     // Percentage dimensions remain typed through the cascade. Each value
     // stores a fraction (50% = .5), paired with a resolved absolute slot.
+    struct RetainedLength {
+        std::shared_ptr<const css::detail::LengthExpression> expression;
+        explicit operator bool() const { return bool(expression); }
+        bool operator==(const RetainedLength&) const;
+        std::optional<float> resolve(std::optional<float> reference) const;
+    };
     struct PercentageDimensions {
         std::optional<double> width, height, minWidth, maxWidth, minHeight, maxHeight;
-        bool any() const { return width||height||minWidth||maxWidth||minHeight||maxHeight; }
+        RetainedLength widthMath,heightMath,minWidthMath,maxWidthMath,minHeightMath,maxHeightMath;
+        bool any() const { return width||height||minWidth||maxWidth||minHeight||maxHeight||
+          widthMath||heightMath||minWidthMath||maxWidthMath||minHeightMath||maxHeightMath; }
         bool operator==(const PercentageDimensions&) const = default;
     };
 

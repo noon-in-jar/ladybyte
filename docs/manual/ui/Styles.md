@@ -1176,13 +1176,33 @@ number as an inheritable factor. Pure percentage math retains the
 percentage for normal native layout. Font-size and line-height can
 mix percentages with lengths because their font basis is known.
 
-**Remaining:** mixed length-percentage calculations such as
-`width: calc(100% - 24px)`, or comparison functions mixing a
-containing-block percentage and lengths, require a retained
-layout-time expression. Native support for those is Stage 03E2;
-the browser itself already computes them. This stage does not
-implement typed dimensional division/products, non-finite math
-keywords, trigonometric or other advanced math functions.
+### Layout-dependent size calculations (Stage 03E2A)
+
+Ordinary and generated width, height, min/max sizes and their logical
+equivalents also retain mixed length-percentage expressions until layout
+has an independently definite containing-block dimension.
+
+```css
+.card { width: calc(100% - 24px); }
+.card > Label {
+  inline-size: clamp(80px, calc(50% + 1em), 240px);
+  block-size: calc(50% - 8px);
+}
+.card::before { content: ''; width: calc(100% - 12px); height: 8px; }
+```
+
+The calculated font and viewport lengths are captured in the computed style;
+only the percentage reference remains deferred. Nested comparisons
+are evaluated against the current content box, not sampled or linearized.
+An indefinite reference preserves the ordinary automatic size/min/max
+fallback, while a definite zero is evaluated as zero. Negative calculated
+sizes clamp to zero at layout time. Replacing a calculation with a literal,
+CSS-wide resets and layer rollback clear or restore the deferred value.
+
+**Remaining:** mixed length-percentage padding, margin and gap (03E2B),
+and mixed corner radii (03E2C), still require native layout-time projection.
+This stage does not implement typed dimensional division/products,
+non-finite math keywords, trigonometric or other advanced math functions.
 Actual Apple device and browser runtime remain unverified.
 
 ### Environment values and safe-area insets

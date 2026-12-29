@@ -404,21 +404,34 @@ namespace ladybyte::ui {
       raw.padding=padding;raw.paddingSet.fill(true);raw.spacingPercentages.padding=paddingPercentages;
       return raw.resolvedPadding({},reference);
     }
+    bool RetainedLength::operator==(const RetainedLength& other)const {
+      return expression==other.expression||(expression&&other.expression&&*expression==*other.expression);
+    }
+    std::optional<float> RetainedLength::resolve(std::optional<float> reference)const {
+      if(!expression||!reference)return {};
+      const auto length=expression->resolve(*reference);
+      if(!length||*length>std::numeric_limits<float>::max())return {};
+      return static_cast<float>(std::max(0.0,*length));
+    }
     Constraints BasicCssStyle::resolvedConstraints(Constraints base, SizeReference containingBlock) const {
-      auto resolve=[](std::optional<float> absolute,std::optional<double> percent,
+      auto resolve=[](std::optional<float> absolute,std::optional<double> percent,const RetainedLength& math,
                       std::optional<float> reference,std::optional<float> indefinite) -> std::optional<float> {
+        if(math) {
+          const auto value=math.resolve(reference);
+          return value?value:indefinite;
+        }
         if(!percent)return absolute;
         if(!reference)return indefinite;
         const double value=double(*percent)*double(*reference);
         if(!std::isfinite(value)||value<0||value>std::numeric_limits<float>::max())return indefinite;
         return float(value);
       };
-      const auto preferredWidth=resolve(width,percentages.width,containingBlock.width,{});
-      const auto preferredHeight=resolve(height,percentages.height,containingBlock.height,{});
-      const auto lowWidth=resolve(minWidth,percentages.minWidth,containingBlock.width,0.f);
-      const auto highWidth=resolve(maxWidth,percentages.maxWidth,containingBlock.width,unbounded);
-      const auto lowHeight=resolve(minHeight,percentages.minHeight,containingBlock.height,0.f);
-      const auto highHeight=resolve(maxHeight,percentages.maxHeight,containingBlock.height,unbounded);
+      const auto preferredWidth=resolve(width,percentages.width,percentages.widthMath,containingBlock.width,{});
+      const auto preferredHeight=resolve(height,percentages.height,percentages.heightMath,containingBlock.height,{});
+      const auto lowWidth=resolve(minWidth,percentages.minWidth,percentages.minWidthMath,containingBlock.width,0.f);
+      const auto highWidth=resolve(maxWidth,percentages.maxWidth,percentages.maxWidthMath,containingBlock.width,unbounded);
+      const auto lowHeight=resolve(minHeight,percentages.minHeight,percentages.minHeightMath,containingBlock.height,0.f);
+      const auto highHeight=resolve(maxHeight,percentages.maxHeight,percentages.maxHeightMath,containingBlock.height,unbounded);
       auto axis = [](float& min, float& max, std::optional<float> lo, std::optional<float> hi, std::optional<float> size) {
         min = lo.value_or(min);
         max = std::max(min,hi.value_or(max));
@@ -551,14 +564,14 @@ namespace ladybyte::ui {
       if (src.underline) underline = src.underline;
       if (src.strike) strike = src.strike;
       if (src.placeholder) placeholder = src.placeholder;
-      if (src.widthSet || src.width || src.percentages.width) { width=src.width; percentages.width=src.percentages.width; widthSet=true; }
-      if (src.heightSet || src.height || src.percentages.height) { height=src.height; percentages.height=src.percentages.height; heightSet=true; }
+      if (src.widthSet || src.width || src.percentages.width || src.percentages.widthMath) { width=src.width; percentages.width=src.percentages.width; percentages.widthMath=src.percentages.widthMath; widthSet=true; }
+      if (src.heightSet || src.height || src.percentages.height || src.percentages.heightMath) { height=src.height; percentages.height=src.percentages.height; percentages.heightMath=src.percentages.heightMath; heightSet=true; }
       if (src.gap||src.spacingPercentages.gap) {gap=src.gap;spacingPercentages.gap=src.spacingPercentages.gap;}
       if (src.alignSelfSet || src.alignSelf) { alignSelf=src.alignSelf; alignSelfSet=true; }
-      if (src.minWidth || src.percentages.minWidth) { minWidth=src.minWidth; percentages.minWidth=src.percentages.minWidth; }
-      if (src.maxWidth || src.percentages.maxWidth) { maxWidth=src.maxWidth; percentages.maxWidth=src.percentages.maxWidth; }
-      if (src.minHeight || src.percentages.minHeight) { minHeight=src.minHeight; percentages.minHeight=src.percentages.minHeight; }
-      if (src.maxHeight || src.percentages.maxHeight) { maxHeight=src.maxHeight; percentages.maxHeight=src.percentages.maxHeight; }
+      if (src.minWidth || src.percentages.minWidth || src.percentages.minWidthMath) { minWidth=src.minWidth; percentages.minWidth=src.percentages.minWidth; percentages.minWidthMath=src.percentages.minWidthMath; }
+      if (src.maxWidth || src.percentages.maxWidth || src.percentages.maxWidthMath) { maxWidth=src.maxWidth; percentages.maxWidth=src.percentages.maxWidth; percentages.maxWidthMath=src.percentages.maxWidthMath; }
+      if (src.minHeight || src.percentages.minHeight || src.percentages.minHeightMath) { minHeight=src.minHeight; percentages.minHeight=src.percentages.minHeight; percentages.minHeightMath=src.percentages.minHeightMath; }
+      if (src.maxHeight || src.percentages.maxHeight || src.percentages.maxHeightMath) { maxHeight=src.maxHeight; percentages.maxHeight=src.percentages.maxHeight; percentages.maxHeightMath=src.percentages.maxHeightMath; }
       mergeEdges(padding,paddingSet,spacingPercentages.padding,src.padding,src.paddingSet,src.spacingPercentages.padding);
       mergeEdges(margin,marginSet,spacingPercentages.margin,src.margin,src.marginSet,src.spacingPercentages.margin);
       mergeFrame(frame, src.frame);
@@ -672,25 +685,29 @@ namespace ladybyte::ui {
           std::string_view property;
           std::optional<float> BasicCssStyle::* absolute;
           std::optional<double> PercentageDimensions::* percent;
+          RetainedLength PercentageDimensions::* math;
         };
         constexpr Slot slots[]={
-          {"width",&BasicCssStyle::width,&PercentageDimensions::width},
-          {"height",&BasicCssStyle::height,&PercentageDimensions::height},
-          {"min-width",&BasicCssStyle::minWidth,&PercentageDimensions::minWidth},
-          {"min-height",&BasicCssStyle::minHeight,&PercentageDimensions::minHeight},
-          {"max-width",&BasicCssStyle::maxWidth,&PercentageDimensions::maxWidth},
-          {"max-height",&BasicCssStyle::maxHeight,&PercentageDimensions::maxHeight}};
+          {"width",&BasicCssStyle::width,&PercentageDimensions::width,&PercentageDimensions::widthMath},
+          {"height",&BasicCssStyle::height,&PercentageDimensions::height,&PercentageDimensions::heightMath},
+          {"min-width",&BasicCssStyle::minWidth,&PercentageDimensions::minWidth,&PercentageDimensions::minWidthMath},
+          {"min-height",&BasicCssStyle::minHeight,&PercentageDimensions::minHeight,&PercentageDimensions::minHeightMath},
+          {"max-width",&BasicCssStyle::maxWidth,&PercentageDimensions::maxWidth,&PercentageDimensions::maxWidthMath},
+          {"max-height",&BasicCssStyle::maxHeight,&PercentageDimensions::maxHeight,&PercentageDimensions::maxHeightMath}};
         const auto& slot=*std::ranges::find(slots,key,&Slot::property);
-        std::optional<float> absolute;std::optional<double> percent;
+        std::optional<float> absolute;std::optional<double> percent;RetainedLength math;
         if (value=="auto"&&(key=="width"||key=="height")) {}
         else if (value=="auto"&&key.starts_with("min-")) absolute=0.f;
         else if (value=="none"&&key.starts_with("max-")) absolute=unbounded;
-        else {
-          const auto parsed=spacingLength(value,references);
-          if(parsed.percentage)percent=parsed.percentage;
-          else absolute=parsed.absolute;
+        else if(auto parsed=css::detail::evaluateMath(value,references,true);
+                parsed&&!parsed->expression.instructions.empty()) {
+          math.expression=std::make_shared<const css::detail::LengthExpression>(std::move(parsed->expression));
+        } else {
+          const auto computed=spacingLength(value,references);
+          if(computed.percentage)percent=computed.percentage;
+          else absolute=computed.absolute;
         }
-        style.*slot.absolute=absolute;style.percentages.*slot.percent=percent;
+        style.*slot.absolute=absolute;style.percentages.*slot.percent=percent;style.percentages.*slot.math=std::move(math);
         if(key=="width")style.widthSet=true;
         if(key=="height")style.heightSet=true;
       }
@@ -794,12 +811,12 @@ namespace ladybyte::ui {
           (pad?base.spacingPercentages.padding:base.spacingPercentages.margin)[i];
         mask[i]=true;
       }
-      else if (key == "width") { dest.width=base.width; dest.percentages.width=base.percentages.width; dest.widthSet=true; }
-      else if (key == "height") { dest.height=base.height; dest.percentages.height=base.percentages.height; dest.heightSet=true; }
-      else if (key == "min-width") {dest.minWidth=base.minWidth;dest.percentages.minWidth=base.percentages.minWidth;}
-      else if (key == "min-height") {dest.minHeight=base.minHeight;dest.percentages.minHeight=base.percentages.minHeight;}
-      else if (key == "max-width") {dest.maxWidth=base.maxWidth;dest.percentages.maxWidth=base.percentages.maxWidth;}
-      else if (key == "max-height") {dest.maxHeight=base.maxHeight;dest.percentages.maxHeight=base.percentages.maxHeight;}
+      else if (key == "width") { dest.width=base.width; dest.percentages.width=base.percentages.width;dest.percentages.widthMath=base.percentages.widthMath; dest.widthSet=true; }
+      else if (key == "height") { dest.height=base.height; dest.percentages.height=base.percentages.height;dest.percentages.heightMath=base.percentages.heightMath; dest.heightSet=true; }
+      else if (key == "min-width") {dest.minWidth=base.minWidth;dest.percentages.minWidth=base.percentages.minWidth;dest.percentages.minWidthMath=base.percentages.minWidthMath;}
+      else if (key == "min-height") {dest.minHeight=base.minHeight;dest.percentages.minHeight=base.percentages.minHeight;dest.percentages.minHeightMath=base.percentages.minHeightMath;}
+      else if (key == "max-width") {dest.maxWidth=base.maxWidth;dest.percentages.maxWidth=base.percentages.maxWidth;dest.percentages.maxWidthMath=base.percentages.maxWidthMath;}
+      else if (key == "max-height") {dest.maxHeight=base.maxHeight;dest.percentages.maxHeight=base.percentages.maxHeight;dest.percentages.maxHeightMath=base.percentages.maxHeightMath;}
       else if (key == "font-size") dest.fontSize = base.fontSize;
       else if(key=="line-height")dest.lineHeight=base.lineHeight;
       else if (key == "font-weight") dest.bold = base.bold;

@@ -566,3 +566,24 @@ TEST_CASE("Typed CSS math uses token grammar and real contextual dimensions") {
   std::string deep="calc(";for(int i=0;i<70;++i)deep+="(";deep+="1px";
   for(int i=0;i<71;++i)deep+=")";CHECK_FALSE(evaluateMath(deep,c));
 }
+
+TEST_CASE("Mixed CSS math retains exact nonlinear layout expressions") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.em=20,.rem=16,.viewportWidth=500,.viewportHeight=400};
+  auto v=evaluateMath("clamp(50px, calc(50% + 1em), 200px)",c,true);
+  REQUIRE(v);REQUIRE(!v->expression.instructions.empty());
+  CHECK(v->expression.resolve(40)==50);
+  CHECK(v->expression.resolve(200)==120);
+  CHECK(v->expression.resolve(800)==200);
+  CHECK_FALSE(v->expression.resolve(-1));
+  CHECK(v->expression==evaluateMath("clamp(50px, calc(50% + 1em), 200px)",c,true)->expression);
+  auto combined=evaluateMath("calc(2 * min(50% + 10px, 100px) - 5px)",c,true);
+  REQUIRE(combined);CHECK(combined->expression.resolve(80)==95);
+  CHECK(combined->expression.resolve(400)==195);
+  auto different=evaluateMath("clamp(50%, 50%, 120px)",c,true);
+  REQUIRE(different);CHECK(different->expression.resolve(400)==200);
+  CHECK_FALSE(evaluateMath("calc((50% + 10px) * 2px)",c,true));
+  CHECK_FALSE(evaluateMath("calc((50% + 10px) / 0)",c,true));
+  CHECK_FALSE(evaluateMath("calc(50% + 2lh)",c,true)); // unknown nonpercentage reference
+  CHECK_FALSE(evaluatedLength("calc(50% + 2px)",c));
+}

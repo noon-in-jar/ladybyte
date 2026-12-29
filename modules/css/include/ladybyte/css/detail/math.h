@@ -10,9 +10,49 @@ namespace ladybyte::css::detail {
   // A percentage remains a percentage until its owner supplies a basis.
   // This evaluator never manufactures a containing-block dimension.
   enum class MathKind { Number, Length, Percentage };
+  // Compact postorder program emitted only for genuinely mixed lengths.
+  // Non-percentage leaves have already been resolved at computed-value time.
+  enum class LengthOp { Constant, Fraction, Add, Subtract, Multiply, Divide, Min, Max };
+  struct LengthInstruction {
+    LengthOp op{};
+    double value{};
+    bool operator==(const LengthInstruction&) const = default;
+  };
+  struct LengthExpression {
+    std::vector<LengthInstruction> instructions;
+    bool operator==(const LengthExpression&)const=default;
+    std::optional<double> resolve(double basis)const {
+      if(!std::isfinite(basis)||basis<0||instructions.empty()||instructions.size()>4096)return {};
+      std::vector<double> stack;
+      stack.reserve(instructions.size());
+      for(const auto& term:instructions) {
+        double value{};
+        if(term.op==LengthOp::Constant)value=term.value;
+        else if(term.op==LengthOp::Fraction)value=term.value*basis;
+        else {
+          if(stack.size()<2)return {};
+          const auto b=stack.back();stack.pop_back();
+          const auto a=stack.back();stack.pop_back();
+          switch(term.op) {
+            case LengthOp::Add:value=a+b;break;
+            case LengthOp::Subtract:value=a-b;break;
+            case LengthOp::Multiply:value=a*b;break;
+            case LengthOp::Divide:if(b==0)return {};value=a/b;break;
+            case LengthOp::Min:value=std::min(a,b);break;
+            case LengthOp::Max:value=std::max(a,b);break;
+            default:return {};
+          }
+        }
+        if(!std::isfinite(value))return {};
+        stack.push_back(value);
+      }
+      return stack.size()==1?std::optional(stack.front()):std::nullopt;
+    }
+  };
   struct MathValue {
     MathKind kind{};
     double value{}; // logical px for Length, percentage points for Percentage
+    LengthExpression expression; // nonempty only when a layout basis is required
   };
 
   inline bool mathFunction(std::string_view name) {
@@ -26,7 +66,7 @@ namespace ladybyte::css::detail {
   /// on punctuation). Supported types: number, length and percentage;
   /// dimensional products and dimensional divisors are not supported yet.
   /// Arbitrary nesting and argument counts are bounded before evaluation.
-  inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={}) {
+  inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false) {
     using K=TokenKind;using V=MathValue;using Kind=MathKind;
     if(source.size()>65536)return {};
     auto lexed=lex(source);
@@ -42,6 +82,7 @@ namespace ladybyte::css::detail {
     struct Parser {
       const std::vector<Part>& input;
       const LengthContext& context;
+      bool retainMixed{};
       size_t i{},terms{};
       const Part& peek()const {return input[i];}
       bool take(K kind) {if(peek().token.kind!=kind)return false;++i;return true;}
@@ -52,12 +93,43 @@ namespace ladybyte::css::detail {
       bool compatible(V& a,V& b)const {
         if(a.kind==b.kind)return true;
         if(a.kind==Kind::Number||b.kind==Kind::Number)return false;
-        if(!context.percentage||!std::isfinite(*context.percentage)||*context.percentage<0)return false;
         auto convert=[&](V& v) {
-          if(v.kind==Kind::Percentage){v.kind=Kind::Length;v.value=v.value/100.0 * *context.percentage;}
+          if(v.kind==Kind::Percentage) {
+            v.kind=Kind::Length;
+            if(context.percentage) {
+              if(!std::isfinite(*context.percentage)||*context.percentage<0)return false;
+              v.value=v.value/100.0 * *context.percentage;
+            } else if(retainMixed) {
+              v.expression.instructions.push_back({LengthOp::Fraction,v.value/100.0});
+              v.value=0;
+            } else return false;
+          }
           return std::isfinite(v.value);
         };
         return convert(a)&&convert(b);
+      }
+      static std::optional<V> binary(V a,V b,Kind kind,LengthOp op) {
+        if(!a.expression.instructions.empty()||!b.expression.instructions.empty()) {
+          // A length expression never contains a bare percentage: compatible()
+          // converts it into a fractional reference leaf first.
+          if(a.expression.instructions.empty())a.expression.instructions.push_back({LengthOp::Constant,a.value});
+          if(b.expression.instructions.empty())a.expression.instructions.push_back({LengthOp::Constant,b.value});
+          if(a.expression.instructions.size()+b.expression.instructions.size()+1>4096)return {};
+          a.expression.instructions.insert(a.expression.instructions.end(),b.expression.instructions.begin(),b.expression.instructions.end());
+          a.expression.instructions.push_back({op});
+          a.kind=kind;a.value=0;return a;
+        }
+        double value{};
+        switch(op) {
+          case LengthOp::Add:value=a.value+b.value;break;
+          case LengthOp::Subtract:value=a.value-b.value;break;
+          case LengthOp::Multiply:value=a.value*b.value;break;
+          case LengthOp::Divide:if(b.value==0)return {};value=a.value/b.value;break;
+          case LengthOp::Min:value=std::min(a.value,b.value);break;
+          case LengthOp::Max:value=std::max(a.value,b.value);break;
+          default:return {};
+        }
+        return checked(kind,value);
       }
       std::optional<V> atom(unsigned depth) {
         if(depth>64||++terms>1024)return {};
@@ -81,14 +153,18 @@ namespace ladybyte::css::detail {
             auto high=sum(depth+1);
             if(!high||!take(K::CloseParen)||!compatible(*result,*middle)
                ||!compatible(*middle,*high)||!compatible(*result,*middle))return {};
-            return checked(result->kind,std::max(result->value,std::min(middle->value,high->value)));
+            const auto kind=result->kind;
+            auto upper=binary(std::move(*middle),std::move(*high),kind,LengthOp::Min);
+            return upper?binary(std::move(*result),std::move(*upper),kind,LengthOp::Max):std::nullopt;
           }
           size_t args=1;
           while(take(K::Comma)) {
             if(++args>128)return {};
             auto next=sum(depth+1);
             if(!next||!compatible(*result,*next))return {};
-            result->value=*name=="min"?std::min(result->value,next->value):std::max(result->value,next->value);
+            const auto kind=result->kind;
+            result=binary(std::move(*result),std::move(*next),kind,*name=="min"?LengthOp::Min:LengthOp::Max);
+            if(!result)return {};
           }
           return take(K::CloseParen)?result:std::nullopt;
         }
@@ -110,10 +186,12 @@ namespace ladybyte::css::detail {
           auto b=atom(depth);if(!b)return {};
           if(divide) {
             if(b->kind!=Kind::Number||b->value==0)return {};
-            a=checked(a->kind,a->value/b->value);
+            const auto kind=a->kind;
+            a=binary(std::move(*a),std::move(*b),kind,LengthOp::Divide);
           } else {
             if(a->kind!=Kind::Number&&b->kind!=Kind::Number)return {};
-            a=checked(a->kind==Kind::Number?b->kind:a->kind,a->value*b->value);
+            const auto kind=a->kind==Kind::Number?b->kind:a->kind;
+            a=binary(std::move(*a),std::move(*b),kind,LengthOp::Multiply);
           }
           if(!a)return {};
         }
@@ -128,14 +206,15 @@ namespace ladybyte::css::detail {
           if(!peek().spaceBefore)return {};
           ++i;if(!peek().spaceBefore)return {};
           auto b=product(depth);if(!b||!compatible(*a,*b))return {};
-          a=checked(a->kind,a->value+(minus?-b->value:b->value));
+          const auto kind=a->kind;
+          a=binary(std::move(*a),std::move(*b),kind,minus?LengthOp::Subtract:LengthOp::Add);
           if(!a)return {};
         }
         return a;
       }
     };
     if(input.empty()||input.front().token.kind!=K::Identifier||!mathFunction(input.front().token.text))return {};
-    Parser parser{input,context};
+    Parser parser{input,context,retainMixed};
     auto result=parser.atom(0);
     if(!result||parser.peek().token.kind!=K::End)return {};
     return result;
@@ -145,7 +224,7 @@ namespace ladybyte::css::detail {
   /// Unitless zero is accepted only as an ordinary length, not as calc(0).
   inline std::optional<float> evaluatedLength(std::string_view source,const LengthContext& context={}) {
     if(auto simple=parseLength(source))return resolveLength(*simple,context);
-    auto value=evaluateMath(source,context);if(!value||value->kind==MathKind::Number)return {};
+    auto value=evaluateMath(source,context);if(!value||value->kind==MathKind::Number||!value->expression.instructions.empty())return {};
     if(value->kind==MathKind::Percentage) {
       if(!context.percentage||*context.percentage<0)return {};
       value->value=value->value/100.0 * *context.percentage;

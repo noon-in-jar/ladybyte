@@ -760,6 +760,10 @@ try {
   expect(knownMath.fontSize==="12px"&&knownMath.paddingTop==="14px"&&knownMath.paddingLeft==="10px","typed contextual math and shorthand spacing");
   adapter.apply(501,"css","width:calc(50% / 2)",0);
   expect(getComputedStyle(percentChild).width==="75px","pure percentage calculation");
+  adapter.apply(501,"css","width:clamp(50px,calc(50% + 10px),200px);height:calc(50% - 12px)",0);
+  expect(getComputedStyle(percentChild).width==="160px"&&getComputedStyle(percentChild).height==="88px","mixed length-percentage calculations");
+  adapter.apply(500,"css","width:200px;height:120px",0);
+  expect(getComputedStyle(percentChild).width==="110px"&&getComputedStyle(percentChild).height==="48px","mixed values follow actual parent resize");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

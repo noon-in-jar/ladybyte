@@ -1370,8 +1370,33 @@ namespace {
     CHECK(card.resolvedPadding().top==22&&card.resolvedPadding().left==10);
     CHECK(card.generatedText[0].limits.min==(Size{62,30}));
     style.viewport({400,400});CHECK(style.resolve(2).width==200);
-    CHECK(throws([&]{style.inlineStyle(2,"width:calc(50% + 2px)");}));
+    style.inlineStyle(2,"width:calc(50% + 2px)");CHECK(style.resolve(2).resolvedConstraints({}, {400.f,200.f}).min.width==202);
     style.inlineStyle(2,"width:calc(1px - 30px)");CHECK(style.resolve(2).width==0);
+  }
+
+  void cssMixedLengthDimensions() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {font-size:20px}
+        @layer base,theme;
+        @layer base {Panel#mixed {inline-size:clamp(80px,calc(50% + 1em),200px);block-size:calc(50% - 10px)}}
+        @layer theme {Panel#mixed {width:40px;width:revert-layer}}
+        Panel#mixed::before {content:"";width:calc(100% - 24px);height:calc(25% + 2px)}
+      )css";
+    },{},{ "app://mixed.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"mixed");
+    auto card=style.resolve(2);
+    CHECK(card.percentages.widthMath&&card.percentages.heightMath&&!card.width);
+    CHECK(card.resolvedConstraints({}, {360.f,200.f}).min==(Size{200,90}));
+    CHECK(card.resolvedConstraints({}, {260.f,200.f}).min==(Size{150,90}));
+    CHECK(card.resolvedConstraints({}, {260.f,{}}).max.height==unbounded);
+    CHECK(card.generatedText[0].resolvedLimits({150.f,90.f}).min==(Size{126,24.5f}));
+    style.inlineStyle(1,"font-size:24px");
+    card=style.resolve(2);CHECK(card.resolvedConstraints({}, {260.f,200.f}).min.width==154);
+    style.inlineStyle(2,"width:10px;min-width:calc(25% + 15px);max-width:calc(50% - 10px);height:100px;max-height:calc(50% - 10px)");
+    CHECK(style.resolve(2).resolvedConstraints({}, {260.f,200.f}).min==(Size{80,90}));
+    style.inlineStyle(2,"width:42px;height:20px");card=style.resolve(2);
+    CHECK(!card.percentages.any()&&card.resolvedConstraints({}, {260.f,200.f}).min==(Size{42,20}));
+    style.inlineStyle(2,"width:var(--missing);height:20px");CHECK(!style.resolve(2).percentages.widthMath);
   }
 
   void cssComputedLineHeights() {
@@ -3976,6 +4001,7 @@ int main() try {
   cssMeasuredFontUnits();
   cssComputedLineHeights();
   cssMathKnownReferences();
+  cssMixedLengthDimensions();
   cssViewportLengths();
   cssViewportVariants();
   cssEnvironmentInsets();
