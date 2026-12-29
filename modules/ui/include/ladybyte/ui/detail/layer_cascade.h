@@ -2,6 +2,7 @@
 #include <ladybyte/css/layers.h>
 #include <ladybyte/css/lexer.h>
 #include <ladybyte/css/variables.h>
+#include <ladybyte/ui/detail/css_values.h>
 #include <map>
 #include <algorithm>
 
@@ -112,6 +113,41 @@ namespace ladybyte::ui::detail {
       auto value=css::substituteVars(d.node->value,properties);
       return value&&layerRollbackKeyword(*value);
     });
+  }
+
+  // Font size is a prerequisite for resolving em on ordinary properties.
+  // Compute just this inherited longhand in author cascade order, including
+  // layer rollback, all, var() and cached absolute declarations.
+  template<class D,class CachedStyle>
+  std::optional<float> cascadeFontSize(const std::vector<D>& ordered,
+      const css::CustomProperties& properties,bool rollback,
+      std::optional<float> origin,float parentFont,float rootForFont,
+      CachedStyle cachedStyle) {
+    auto size=origin;
+    applyLayerCascade(size,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
+      if(const auto* cached=cachedStyle(d)) {
+        if(cached->fontSize)current=cached->fontSize;
+        return;
+      }
+      if(!d.node||(d.node->name!="font-size"&&d.node->name!="all"))return;
+      auto value=css::hasVar(d.node->value)?css::substituteVars(d.node->value,properties):
+        std::optional(d.node->value);
+      const bool layerReset=value&&layerRollbackKeyword(*value);
+      if(layerReset)value="revert";
+      auto node=*d.node;
+      if(node.name=="all") {
+        node.name="font-size";
+        if(value&&!cssWideValue(*value))value.reset();
+      }
+      BasicCssStyle next, inherited, baseline;
+      next.fontSize=current;
+      inherited.fontSize=parentFont;
+      baseline.fontSize=layerReset?lower:origin;
+      applyComputedBasicDeclaration(next,inherited,inherited,node,std::move(value),&baseline,
+        {parentFont,rootForFont,{}});
+      current=next.fontSize;
+    });
+    return size;
   }
 
   inline std::vector<const css::Node*> orderedCssNodes(std::vector<RankedCssNode> declarations) {

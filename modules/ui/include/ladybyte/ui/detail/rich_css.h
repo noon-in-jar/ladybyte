@@ -39,7 +39,7 @@ namespace ladybyte::ui::detail {
         if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline var()");
       } else if (!cssWideValue(d.value) && !layerRollbackKeyword(d.value)) {
         BasicCssStyle probe;
-        if (!applyBasicDeclaration(probe, d)) throw std::invalid_argument("Invalid rich inline declaration: " + d.name);
+        if (!applyBasicDeclaration(probe, d, validationFontLengths)) throw std::invalid_argument("Invalid rich inline declaration: " + d.name);
       }
     }
     return std::move(parsed->rules[0].children);
@@ -158,6 +158,7 @@ namespace ladybyte::ui::detail {
     std::optional<std::string> family;
     std::optional<core::InlineColor> foreground;
     bool underline{}, strike{};
+    std::optional<float> rootSize;
   };
 
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -217,7 +218,8 @@ namespace ladybyte::ui::detail {
         auto value=css::hasVar(declaration->value)?css::substituteVars(declaration->value,variables):std::optional(declaration->value);
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
-        applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase);
+        applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
+          {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize});
       });
       auto result = semantic;
       result.boldOverride = next.bold;

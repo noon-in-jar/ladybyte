@@ -34,7 +34,7 @@ namespace ladybyte::ui {
         duration ? "Expected nonnegative duration in s or ms" : "Expected delay in s or ms");
     }
 
-    void applyDeclaration(detail::CssStyle& style, const css::Node& declaration) {
+    void applyDeclaration(detail::CssStyle& style, const css::Node& declaration, const detail::FontLengthReferences& fonts = {}) {
       const auto& key = declaration.name;
       const auto& value = declaration.value;
       if (key == "transition-property") {
@@ -72,7 +72,7 @@ namespace ladybyte::ui {
           throw std::invalid_argument(curve.error().message);
         }
         style.timing = *curve;
-      } else if (detail::applyBasicDeclaration(style, declaration)) {
+      } else if (detail::applyBasicDeclaration(style, declaration,fonts)) {
         // Shared value subset.
       } else if (key == "overflow" || key == "overflow-x" || key == "overflow-y") {
         if (value != "scroll" && value != "auto" && value != "hidden")
@@ -145,13 +145,16 @@ namespace ladybyte::ui {
           if (!url) throw std::invalid_argument(url.error().message);
           if (requireBase && !url->contains("://") && !d.sourceUri.contains("://"))
             throw std::invalid_argument("Relative background-image requires a base URI");
+        } else if (detail::hasFontRelativeLength(d.value)) {
+          detail::CssStyle probe;
+          applyDeclaration(probe,d,detail::validationFontLengths);
         } else applyDeclaration(staticStyle,d);
       }
     }
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value);
+        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value) || detail::hasFontRelativeLength(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -182,9 +185,11 @@ namespace ladybyte::ui {
         detail::CssStyle style;
         css::CustomProperties variables;
         std::optional<ImageValue> image;
+        std::optional<float> effectiveFont, rootFont;
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
-        std::optional<Direction> direction, Direction fallback, Type type) {
+        std::optional<Direction> direction, Direction fallback, Type type, float defaultFont,
+        std::optional<float> imperativeFont) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -216,6 +221,13 @@ namespace ladybyte::ui {
             layerReset?&lower:&directionBase);
         });
       const auto resolvedDirection=computedDirection.direction.value_or(fallback);
+      const float parentFont=parent.effectiveFont.value_or(defaultFont);
+      const float rootForFont=parent.rootFont.value_or(defaultFont);
+      const auto fontSize=detail::cascadeFontSize(ordered,result.variables,rollback,
+        result.style.fontSize,parentFont,rootForFont,[](const Declaration& d){return d.staticStyle;});
+      result.effectiveFont=imperativeFont.value_or(fontSize.value_or(defaultFont));
+      result.rootFont=parent.rootFont.value_or(*result.effectiveFont);
+      const detail::FontLengthReferences fonts{parentFont,result.rootFont,result.effectiveFont};
       struct Surface {
         detail::CssStyle style;
         std::optional<ImageValue> image;
@@ -226,14 +238,14 @@ namespace ladybyte::ui {
         [&](Surface& state,const Declaration& d,const Surface& lower) {
           if(d.staticStyle){mergeStyle(state.style,*d.staticStyle);return;}
           const auto& node=*d.node;
-          if(css::customPropertyName(node.name))return;
+          if(css::customPropertyName(node.name)||node.name=="font-size")return;
           const bool deferred=css::hasVar(node.value);
           auto value=valueOf(node);
           const bool layerReset=value&&detail::layerRollbackKeyword(*value);
           if(layerReset)value="revert";
           const auto& resetBase=layerReset?lower:authorBase;
           if (node.name=="all") {
-            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,value,&resetBase.style);
+            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,value,&resetBase.style,fonts);
             auto word=value.value_or("unset");
             for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
             if(word=="inherit")state.image=parent.image;
@@ -254,12 +266,12 @@ namespace ladybyte::ui {
               state.image=ImageValue{d,std::move(*value),deferred};
             else state.image.reset();
           } else if(detail::logicalDeclaration(node.name))
-            detail::applyLogicalDeclaration(state.style,inherited,parent.style,node,std::move(value),resolvedDirection,&resetBase.style);
+            detail::applyLogicalDeclaration(state.style,inherited,parent.style,node,std::move(value),resolvedDirection,&resetBase.style,fonts);
           else if(node.name=="direction"||((layerReset||detail::cssWideValue(node.value))&&detail::supportsBasicDeclaration(node.name)))
-            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style);
-          else if(!deferred&&!layerReset&&!detail::cssWideValue(node.value))applyDeclaration(state.style,node);
+            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style,fonts);
+          else if(!deferred&&!layerReset&&!detail::cssWideValue(node.value)&&!detail::hasFontRelativeLength(node.value))applyDeclaration(state.style,node,fonts);
           else if(detail::supportsBasicDeclaration(node.name))
-            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style);
+            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style,fonts);
           else if(value&&detail::cssWideValue(*value)) {
             auto word=*value;for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
             resetDeclaration(state.style,word=="inherit"?parent.style:
@@ -267,11 +279,11 @@ namespace ladybyte::ui {
           } else if(!value||value->empty())resetDeclaration(state.style,inherited,node.name);
           else {
             auto next=state.style;auto computed=node;computed.value=std::move(*value);
-            try {applyDeclaration(next,computed);state.style=std::move(next);}
+            try {applyDeclaration(next,computed,fonts);state.style=std::move(next);}
             catch(const std::invalid_argument&) {resetDeclaration(state.style,inherited,node.name);}
           }
         });
-      result.style=std::move(surface.style);result.image=std::move(surface.image);
+      result.style=std::move(surface.style);result.style.fontSize=fontSize;result.image=std::move(surface.image);
       return result;
     }
   }  // namespace
@@ -393,7 +405,8 @@ namespace ladybyte::ui {
     for (auto e : ancestors | std::views::reverse) {
       std::vector<Declaration> declarations;
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      result = compute(result,declarations,e->direction_,style.direction,e->type_);
+      result = compute(result,declarations,e->direction_,style.direction,e->type_,
+        Theme{}.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt);
     }
     result.style.apply(style);
   }
@@ -701,6 +714,7 @@ namespace ladybyte::ui {
       css::CustomProperties properties;
       std::vector<std::shared_ptr<detail::Sheet>> sheets;
       detail::BasicCssStyle paragraph;
+      std::optional<float> rootFont;
       const Element* scope{};
       size_t globalSheets{};
   };
@@ -818,11 +832,13 @@ namespace ladybyte::ui {
         else declarations.push_back({.staticStyle=&match.rule->style,.layer=match.layer});
       }
       if (e->inlineCss_) e->inlineCss_->append(declarations);
-      computed = compute(computed,declarations,e->direction_,direction_,e->type_);
+      computed = compute(computed,declarations,e->direction_,direction_,e->type_,
+        theme_.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt);
     }
     if (rich) {
       rich->properties = std::move(computed.variables);
       rich->paragraph = computed.style;
+      rich->rootFont = computed.rootFont;
       if (local_) rich->sheets.push_back(local_);
       rich->sheets.insert(rich->sheets.end(), attached_.begin(), attached_.end());
       rich->sheets.insert(rich->sheets.end(), documentStyles_.begin(), documentStyles_.end());
@@ -876,7 +892,8 @@ namespace ladybyte::ui {
         origin.minHeight=style.minHeight;origin.maxHeight=style.maxHeight;
         for(size_t corner=0;corner<4;++corner)
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
-        style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin);
+        style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin,
+          {computed.effectiveFont,computed.rootFont,computed.effectiveFont});
       }
     }
     if (computed.image) {
@@ -964,10 +981,12 @@ namespace ladybyte::ui {
       for (auto e : ancestors | std::views::reverse) {
         std::vector<Declaration> declarations;
         if (e->inlineCss_) e->inlineCss_->append(declarations);
-        computed = compute(computed, declarations, e->direction_, style.direction, e->type_);
+        computed = compute(computed, declarations, e->direction_, style.direction, e->type_,
+          Theme{}.resolve(e->type_,e->state()).font.size,e->font_?std::optional(e->font_->size):std::nullopt);
       }
       rich.properties = std::move(computed.variables);
       rich.paragraph = computed.style;
+      rich.rootFont = computed.rootFont;
     }
     auto lookup=detail::richSelectorLookup(*richText_,this,[](detail::SelectorKey key) {
       return static_cast<const Element*>(key)->selectorNode();
@@ -1005,7 +1024,7 @@ namespace ladybyte::ui {
     // the authored family's separately registered bold or italic face.
     const auto family=font_?style.font.family:rich.paragraph.family.value_or(style.font.family);
     detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, family,
-      std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false)};
+      std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false), rich.rootFont};
     core::InlineStyle initial;
     initial.underline = base.underline;
     initial.strike = base.strike;

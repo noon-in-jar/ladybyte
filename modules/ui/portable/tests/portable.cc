@@ -1336,6 +1336,54 @@ namespace {
     CHECK(form.selectedOther.get() == 1 && views.at(other).picker.selected() == 1);
   }
 
+  void cssFontRelativeLengths() {
+    using namespace ladybyte::ui;using ladybyte::core::RichText;using ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root {font-size:2rem;padding:1rem}
+        @layer base,theme;
+        @layer base {#card{font-size:1.5em}}
+        @layer theme {#card {font-size:2em;font-size:revert-layer}}
+        #card {width:10rem;height:6em;padding:1em .5rem;gap:.5em;--radius:.5rem;
+               border:.1em solid red;border-radius:var(--radius);outline-offset:-.25em;
+               direction:rtl;margin-inline-start:.5em}
+        #card > Label {font-size:80%;padding:1rem}
+        Panel#card::before {content:"";padding:.25em;width:2rem;border-radius:.25rem}
+        P {font-size:20px} strong {font-size:1.5em}
+        .important {font-size:var(--size) !important;--size:2em})css";
+    },{},{"app://relative.css"},8.f);
+    style.add(1,Type::Panel,8.f);style.add(2,Type::Panel);style.add(3,Type::Label,13.f);
+    style.add(4,Type::P);style.place(2,1);style.place(3,2);style.place(4,2);style.identity(2,"card");
+    CHECK(style.resolve(1).fontSize==16 && style.resolve(1).resolvedPadding().left==16);
+    auto card=style.resolve(2);
+    CHECK(card.fontSize==24 && card.width==160 && card.height==144);
+    CHECK(card.padding==(Insets{8,24,8,24}) && card.gap==12);
+    CHECK(std::abs(ios_detail::uniformBorder(card).width-2.4f)<.001f);
+    CHECK(card.frame.offset==-6 && card.resolvedMargin().right==12);
+    CHECK(card.generatedText[0].padding.left==6 && card.generatedText[0].limits.min.width==32);
+    CHECK(std::abs(*style.resolve(3).fontSize-19.2f)<.001f);
+    style.inlineStyle(1,"font-size:20px");card=style.resolve(2);
+    CHECK(card.fontSize==30 && card.width==200 && card.height==180);
+    CHECK(card.padding==(Insets{10,30,10,30}) && card.generatedText[0].limits.min.width==40);
+    style.classes(2,"important");style.inlineStyle(2,"font-size:.5rem");
+    CHECK(style.resolve(2).fontSize==40 && style.resolve(2).gap==20);
+    style.classes(2,"");style.inlineStyle(2,"all:unset;padding:1em");
+    CHECK(style.resolve(2).fontSize==20 && style.resolve(2).resolvedPadding().left==20);
+    CHECK(throws([&]{style.inlineStyle(2,"width:50%");}));
+    CHECK(style.resolve(2).resolvedPadding().left==20);
+    style.inlineStyle(2,"");
+    auto rich=RichText::mark(InlineTag::Strong,
+      RichText::mark(InlineTag::Span,RichText::text("Word"),{{"style","font-size:80%"}}));
+    style.richText(4,&rich);
+    auto runs=rich.runs(true,style.richResolver(4,{20.f,false,false},rich));
+    CHECK(!runs.empty() && std::abs(runs.front().style.scale-1.2f)<.001f);
+    rich=RichText::mark(InlineTag::Span,RichText::text("Word"),{{"style","font-size:1.5rem"}});
+    style.richText(4,&rich);runs=rich.runs(true,style.richResolver(4,{20.f,false,false},rich));
+    CHECK(!runs.empty() && std::abs(runs.front().style.scale-1.5f)<.001f);
+    style.inlineStyle(1,"font-size:24px");
+    runs=rich.runs(true,style.richResolver(4,{20.f,false,false},rich));
+    CHECK(!runs.empty() && std::abs(runs.front().style.scale-1.8f)<.001f);
+  }
+
   void cssProjection() {
     using namespace ladybyte::ui::ios_detail;
     using ladybyte::ui::Color;
@@ -1395,7 +1443,7 @@ namespace {
     CHECK(physical.width == 96 && physical.height == 96 && physical.fontSize == 16);
     CHECK(physical.padding == (Insets{4,4,4,4}));
     CHECK(uniformBorder(physical).width == 2);
-    CHECK(throws([&] { style.inlineStyle(2, "width:2em"); }));
+    CHECK(throws([&] { style.inlineStyle(2, "width:50%"); }));
     CHECK(style.resolve(2) == physical);
     style.inlineStyle(2, "color:#fff8; margin:4px 2px; width:150px; font-size:19px;");
     CHECK(throws([&] { style.inlineStyle(2, "width:-1px"); }));
@@ -3578,6 +3626,7 @@ int main() try {
   failuresAndImages();
   pictureContract();
   cssProjection();
+  cssFontRelativeLengths();
   cssColorProjection();
   cssSelectorLists();
   cssTreeSelectorMatching();

@@ -116,10 +116,19 @@ namespace ladybyte::ui {
     void validateBackdropDeclarations(const css::Node&);
     std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&);
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
+    // Context for font-relative lengths. A missing reference is not zero.
+    // Font-size uses parent/root; other lengths use the final element/root.
+    struct FontLengthReferences {
+        std::optional<float> parent, root, element;
+    };
+    // Grammar validation only: never cache or project these dummy lengths.
+    inline constexpr FontLengthReferences validationFontLengths{1.f,1.f,1.f};
+    bool hasFontRelativeLength(std::string_view);
+
     struct BasicCssStyle;
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const BasicCssStyle& origin);
+      const BasicCssStyle& origin, const FontLengthReferences& = {});
 
     // Specified properties only. Native drawing and UIKit choose their
     // own defaults and projections; dimensions and colors have one grammar.
@@ -157,7 +166,7 @@ namespace ladybyte::ui {
     void mergeFrame(Frame& destination, const Frame& source);
     // Return false for a declaration outside this common value subset.
     // Malformed supported values throw, preserving transactional callers.
-    bool applyBasicDeclaration(BasicCssStyle&, const css::Node&);
+    bool applyBasicDeclaration(BasicCssStyle&, const css::Node&, const FontLengthReferences& = {});
     bool supportsBasicDeclaration(std::string_view);
     bool logicalDeclaration(std::string_view);
     // Expand against the final computed direction, not declaration order.
@@ -166,12 +175,12 @@ namespace ladybyte::ui {
     bool cssWideValue(std::string_view);
     void applyLogicalDeclaration(BasicCssStyle&, const BasicCssStyle& inherited,
       const BasicCssStyle& parent, const css::Node&, std::optional<std::string>, Direction,
-      const BasicCssStyle* authorBase = nullptr);
+      const BasicCssStyle* authorBase = nullptr, const FontLengthReferences& = {});
     // Restore just the longhands affected by an invalid computed declaration.
     void resetBasicDeclaration(BasicCssStyle&, const BasicCssStyle& initial, std::string_view);
     void applyComputedBasicDeclaration(BasicCssStyle&, const BasicCssStyle& inheritedText,
       const BasicCssStyle& parent, const css::Node&, std::optional<std::string> value,
-      const BasicCssStyle* authorBase = nullptr);
+      const BasicCssStyle* authorBase = nullptr, const FontLengthReferences& = {});
 
     // CSS specificity is a tuple, never a decimal-weight score. Ten
     // classes do not equal an ID, and a selector list uses only its best

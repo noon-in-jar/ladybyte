@@ -18,18 +18,18 @@
 
 namespace ladybyte::ui {
   namespace {
-    float length(std::string_view value) {
+    float length(std::string_view value, const css::detail::LengthContext& references) {
       const auto parsed = css::detail::parseLength(value);
       if (parsed && parsed->value >= 0)
-        if (auto resolved = css::detail::resolveLength(*parsed)) return *resolved;
-      throw std::invalid_argument("Expected nonnegative absolute CSS length");
+        if (auto resolved = css::detail::resolveLength(*parsed,references)) return *resolved;
+      throw std::invalid_argument("Expected nonnegative CSS length with a defined reference");
     }
 
-    Insets edges(const std::string& value) {
+    Insets edges(const std::string& value, const css::detail::LengthContext& references) {
       std::istringstream input(value);
       std::vector<float> parts;
       for (std::string part; input >> part;) {
-        parts.push_back(length(part));
+        parts.push_back(length(part,references));
       }
       if (parts.empty() || parts.size() > 4) {
         throw std::invalid_argument("Expected one to four CSS lengths");
@@ -103,7 +103,7 @@ namespace ladybyte::ui {
       return {};
     }
 
-    float lineWidth(std::string_view word) {
+    float lineWidth(std::string_view word, const css::detail::LengthContext& references) {
       if (word == "thin") {
         return 1;
       }
@@ -113,7 +113,7 @@ namespace ladybyte::ui {
       if (word == "thick") {
         return 5;
       }
-      return length(word);
+      return length(word,references);
     }
 
     void mergeLine(Line& dest, const Line& src) {
@@ -129,7 +129,7 @@ namespace ladybyte::ui {
       }
     }
 
-    Line parseLine(std::string_view property, std::span<const std::string> words) {
+    Line parseLine(std::string_view property, std::span<const std::string> words, const css::detail::LengthContext& references) {
       Line line;
       for (const auto& word : words) {
         auto style = lineStyle(word);
@@ -138,7 +138,7 @@ namespace ladybyte::ui {
         if ((property.empty() || property == "style") && style && !line.style) {
           line.style = *style;
         } else if ((property.empty() || property == "width") && width && !line.width) {
-          line.width = lineWidth(word);
+          line.width = lineWidth(word,references);
         } else if ((property.empty() || property == "color") && !line.color && !line.currentColor) {
           if (word == "currentcolor") {
             line.currentColor = true;
@@ -163,7 +163,7 @@ namespace ladybyte::ui {
       return line;
     }
 
-    void frameDeclaration(detail::Frame& frame, std::string_view key, const std::string& value) {
+    void frameDeclaration(detail::Frame& frame, std::string_view key, const std::string& value, const css::detail::LengthContext& references) {
       std::istringstream input(value);
       std::vector<std::string> words;
       for (std::string word; input >> word;) {
@@ -179,7 +179,7 @@ namespace ladybyte::ui {
       }
       if (key == "outline-offset") {
         const auto parsed = css::detail::parseLength(words.front());
-        const auto resolved = parsed ? css::detail::resolveLength(*parsed) : std::nullopt;
+        const auto resolved = parsed ? css::detail::resolveLength(*parsed,references) : std::nullopt;
         if (words.size() != 1 || !resolved) {
           throw std::invalid_argument("Invalid outline offset");
         }
@@ -188,7 +188,7 @@ namespace ladybyte::ui {
       }
       if (key == "outline" || key == "outline-width" || key == "outline-style"
         || key == "outline-color") {
-        auto line = parseLine(key == "outline" ? std::string_view{} : key.substr(8), words);
+        auto line = parseLine(key == "outline" ? std::string_view{} : key.substr(8), words,references);
         if (line.style == BorderStyle::Hidden) {
           throw std::invalid_argument("Invalid outline style");
         }
@@ -196,7 +196,7 @@ namespace ladybyte::ui {
         return;
       }
       if (key == "border") {
-        frame.sides.fill(parseLine({}, words));
+        frame.sides.fill(parseLine({}, words,references));
         return;
       }
       if (!key.starts_with("border-")) {
@@ -210,17 +210,17 @@ namespace ladybyte::ui {
       constexpr std::string_view sides[] = {"top", "right", "bottom", "left"};
       for (size_t i = 0; i < 4; ++i) {
         if (key == corners[i] && words.size() == 1) {
-          frame.corners[i] = length(words.front());
+          frame.corners[i] = length(words.front(),references);
           return;
         }
         if (key == sides[i]) {
-          frame.sides[i] = parseLine({}, words);
+          frame.sides[i] = parseLine({}, words,references);
           return;
         }
         if (key.starts_with(sides[i]) && key.substr(sides[i].size()).starts_with('-')) {
           auto property = key.substr(sides[i].size() + 1);
           if (property == "width" || property == "style" || property == "color") {
-            mergeLine(frame.sides[i], parseLine(property, words));
+            mergeLine(frame.sides[i], parseLine(property, words,references));
             return;
           }
         }
@@ -234,9 +234,9 @@ namespace ladybyte::ui {
           index = 0;
         }
         if (key == "radius") {
-          frame.corners[i] = length(words[index]);
+          frame.corners[i] = length(words[index],references);
         } else {
-          mergeLine(frame.sides[i], parseLine(key, {&words[index], 1}));
+          mergeLine(frame.sides[i], parseLine(key, {&words[index], 1},references));
         }
       }
     }
@@ -419,7 +419,19 @@ namespace ladybyte::ui {
       mergeFrame(frame, src.frame);
     }
 
-    bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration) {
+    bool hasFontRelativeLength(std::string_view value) {
+      auto tokens=css::lex(value);
+      if(!tokens)return false;
+      for(const auto& token:*tokens) {
+        if(token.kind!=css::TokenKind::Dimension&&token.kind!=css::TokenKind::Percentage)continue;
+        if(auto parsed=css::detail::parseLength(token.text);parsed&&parsed->unit!=css::detail::LengthUnit::Px)return true;
+      }
+      return false;
+    }
+
+    bool applyBasicDeclaration(BasicCssStyle& style, const css::Node& declaration,
+        const FontLengthReferences& fonts) {
+      const css::detail::LengthContext references{fonts.element,fonts.root,{}};
       const auto& key = declaration.name;
       const auto& value = declaration.value;
       if (key=="all") {
@@ -429,7 +441,7 @@ namespace ladybyte::ui {
       if (logicalDeclaration(key)) {
         if (cssWideValue(value)) return true;
         for (const auto& d : physicalDeclarations(declaration,style.direction.value_or(Direction::LeftToRight),value))
-          if (!applyBasicDeclaration(style,d)) throw std::invalid_argument("Unsupported logical declaration");
+          if (!applyBasicDeclaration(style,d,fonts)) throw std::invalid_argument("Unsupported logical declaration");
       } else if (key == "color-scheme") {
         style.colorScheme=parseColorScheme(value);
       } else if (key == "direction") {
@@ -458,8 +470,8 @@ namespace ladybyte::ui {
       else if (key == "color") style.foreground = color(value);
       else if (key == "placeholder-color") style.placeholder = color(value);
       else if (key == "background-color" || key == "background") style.background = color(value);
-      else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value);
-      else if (key == "gap") style.gap = length(value);
+      else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references);
+      else if (key == "gap") style.gap = length(value,references);
       else if (key == "align-self") {
         auto word=value;
         for(auto& c:word) if(c>='A' && c<='Z') c+='a'-'A';
@@ -471,8 +483,8 @@ namespace ladybyte::ui {
         else return false;
         style.alignSelfSet=true;
       }
-      else if (key == "padding") { style.padding = edges(value); style.paddingSet.fill(true); }
-      else if (key == "margin") { style.margin = edges(value); style.marginSet.fill(true); }
+      else if (key == "padding") { style.padding = edges(value,references); style.paddingSet.fill(true); }
+      else if (key == "margin") { style.margin = edges(value,references); style.marginSet.fill(true); }
       else if (key.starts_with("padding-") || key.starts_with("margin-")) {
         const bool pad=key.starts_with("padding-");
         auto side=key.substr(pad?8:7);
@@ -482,17 +494,17 @@ namespace ladybyte::ui {
         auto& target=pad?style.padding:style.margin;
         auto& mask=pad?style.paddingSet:style.marginSet;
         if (!target) target=Insets{};
-        (*target).*edgeFields[i]=length(value);
+        (*target).*edgeFields[i]=length(value,references);
         mask[i]=true;
       }
-      else if (key == "width") { style.width=value=="auto"?std::nullopt:std::optional(length(value)); style.widthSet=true; }
-      else if (key == "height") { style.height=value=="auto"?std::nullopt:std::optional(length(value)); style.heightSet=true; }
-      else if (key == "min-width") style.minWidth = value=="auto"?0.f:length(value);
-      else if (key == "min-height") style.minHeight = value=="auto"?0.f:length(value);
-      else if (key == "max-width") style.maxWidth = value=="none"?unbounded:length(value);
-      else if (key == "max-height") style.maxHeight = value=="none"?unbounded:length(value);
+      else if (key == "width") { style.width=value=="auto"?std::nullopt:std::optional(length(value,references)); style.widthSet=true; }
+      else if (key == "height") { style.height=value=="auto"?std::nullopt:std::optional(length(value,references)); style.heightSet=true; }
+      else if (key == "min-width") style.minWidth = value=="auto"?0.f:length(value,references);
+      else if (key == "min-height") style.minHeight = value=="auto"?0.f:length(value,references);
+      else if (key == "max-width") style.maxWidth = value=="none"?unbounded:length(value,references);
+      else if (key == "max-height") style.maxHeight = value=="none"?unbounded:length(value,references);
       else if (key == "font-size") {
-        style.fontSize = length(value);
+        style.fontSize = length(value,{fonts.parent,fonts.root,fonts.parent});
         if (*style.fontSize == 0) throw std::invalid_argument("Font size must be positive");
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";
       else if (key == "font-style" && (value == "normal" || value == "italic")) style.italic = value == "italic";
@@ -591,7 +603,7 @@ namespace ladybyte::ui {
 
     void applyComputedBasicDeclaration(BasicCssStyle& style, const BasicCssStyle& inheritedText,
         const BasicCssStyle& parent, const css::Node& declaration, std::optional<std::string> value,
-        const BasicCssStyle* authorBase) {
+        const BasicCssStyle* authorBase, const FontLengthReferences& fonts) {
       if(declaration.name=="all") {
         // CSS all resets only the supported standard longhands. Direction,
         // custom properties and nonstandard native properties are excluded.
@@ -604,7 +616,7 @@ namespace ladybyte::ui {
           "text-decoration-line","outline","outline-offset","border","border-radius"};
         for(auto property:properties) {
           auto longhand=declaration;longhand.name=property;
-          applyComputedBasicDeclaration(style,inheritedText,parent,longhand,value,authorBase);
+          applyComputedBasicDeclaration(style,inheritedText,parent,longhand,value,authorBase,fonts);
         }
         return;
       }
@@ -689,7 +701,7 @@ namespace ladybyte::ui {
               && computed.value.front() == computed.value.back())
               computed.value = computed.value.substr(1,computed.value.size()-2);
           }
-          if (applyBasicDeclaration(next, computed)) { style = std::move(next); return; }
+          if (applyBasicDeclaration(next, computed,fonts)) { style = std::move(next); return; }
         } catch (const std::invalid_argument&) { }
       }
       // A winning invalid var() declaration computes to unset, not to a
@@ -699,7 +711,7 @@ namespace ladybyte::ui {
 
     void applyLogicalDeclaration(BasicCssStyle& style, const BasicCssStyle& inherited,
         const BasicCssStyle& parent, const css::Node& node, std::optional<std::string> value,
-        Direction direction, const BasicCssStyle* authorBase) {
+        Direction direction, const BasicCssStyle* authorBase, const FontLengthReferences& fonts) {
       // Validate the entire shorthand after var() substitution, so a malformed
       // second edge does not leave the first edge partially applied.
       std::vector<css::Node> mapped;
@@ -707,7 +719,7 @@ namespace ladybyte::ui {
         mapped=physicalDeclarations(node,direction,value);
         if (value && !cssWideValue(*value)) {
           BasicCssStyle probe;
-          for (auto& d : mapped) if (!applyBasicDeclaration(probe,d))
+          for (auto& d : mapped) if (!applyBasicDeclaration(probe,d,fonts))
             throw std::invalid_argument("Unsupported logical declaration");
         }
       } catch (const std::invalid_argument&) {
@@ -715,7 +727,7 @@ namespace ladybyte::ui {
         mapped=physicalDeclarations(node,direction,{});
       }
       for (auto& d : mapped)
-        applyComputedBasicDeclaration(style,inherited,parent,d,value?std::optional(d.value):std::nullopt,authorBase);
+        applyComputedBasicDeclaration(style,inherited,parent,d,value?std::optional(d.value):std::nullopt,authorBase,fonts);
     }
 
     namespace {
@@ -1366,7 +1378,7 @@ namespace ladybyte::ui {
         if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
-          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d)||!uniformGeneratedRadius(probe))
+          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d,validationFontLengths)||!uniformGeneratedRadius(probe))
             throw std::invalid_argument("Unsupported generated box value (radius must be uniform)");
         } else if(keyword!="currentcolor"&&keyword!="inherit"&&keyword!="unset") {
           if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");
@@ -1377,7 +1389,7 @@ namespace ladybyte::ui {
     }
 
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>& declarations,
-      const css::CustomProperties& inherited,const BasicCssStyle& origin) {
+      const css::CustomProperties& inherited,const BasicCssStyle& origin, const FontLengthReferences& fonts) {
       auto properties=computeLayerVariables(declarations,inherited);
       const bool rollback=hasComputedLayerRollback(declarations,properties);
       struct Presentation {GeneratedText result;BasicCssStyle box;};
@@ -1397,7 +1409,7 @@ namespace ladybyte::ui {
           } catch(const std::invalid_argument&) {}
         } else if(generatedBoxProperty(d->name)) {
           if(layerReset)value="revert";
-          applyComputedBasicDeclaration(state.box,{},origin,*d,std::move(value),layerReset?&lower.box:&authorBase.box);
+          applyComputedBasicDeclaration(state.box,{},origin,*d,std::move(value),layerReset?&lower.box:&authorBase.box,fonts);
         } else {
           if(layerReset){state.result.color=lower.result.color;return;}
           state.result.color.reset();

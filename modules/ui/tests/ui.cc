@@ -49,8 +49,97 @@ TEST_CASE("Shared native CSS absolute units project logical pixels", "[css]") {
   CHECK(style.padding.left == 4);
   CHECK(style.borderWidth == 2);
   CHECK(style.radius == 24);
-  CHECK_THROWS_AS(box.setCss("width:2em"), std::invalid_argument);
+  CHECK_THROWS_AS(box.setCss("width:50%"), std::invalid_argument);
   CHECK(box.style().font.size == 16);
+}
+
+TEST_CASE("Font-relative CSS lengths use computed root and element fonts", "[css]") {
+  using namespace ui;
+  Context context;
+  auto& root=context.createElement<Panel>();
+  auto& card=root.createElement<Panel>();card.setId("card");
+  auto& label=card.createElement<Label>("Words");
+  context.resize({400,280});
+  context.setStyleSheet(R"css(
+    :root {font-size:16px}
+    #card {width:10rem; height:6em; gap:.5em; padding:1em .5rem;
+           border: .1em solid red; border-radius:.5rem; outline-offset:-.25em;
+           font-size:125%; --margin: .5em; margin-inline-start:var(--margin);direction:rtl}
+    #card > Label {font-size:80%; padding:1rem}
+    Panel#card::before {content:"";padding:.25em;width:2rem;border-radius:.25rem}
+  )css");
+  auto style=card.style();
+  CHECK(style.font.size==20);CHECK(style.width==160);CHECK(style.height==120);
+  CHECK(style.padding==(Insets{8,20,8,20}));CHECK(style.gap==10);
+  CHECK(style.borderWidth==2);CHECK(style.radius==8);CHECK(style.frame.offset==-5);
+  REQUIRE(style.margin);CHECK(style.margin->right==10);
+  CHECK(style.generatedText[0].padding.left==5);
+  CHECK(style.generatedText[0].limits.min.width==32);
+  CHECK(label.style().font.size==16);CHECK(label.style().padding.left==16);
+  context.layout();CHECK(card.bounds().width==160);CHECK(card.bounds().height==120);
+  root.setCss("font-size:20px");
+  style=card.style();
+  CHECK(style.font.size==25);CHECK(style.width==200);CHECK(style.height==150);
+  CHECK(style.gap==12.5f);CHECK(label.style().font.size==20);
+  CHECK(label.style().padding.left==20);
+  CHECK(style.generatedText[0].limits.min.width==40);
+  context.layout();CHECK(card.bounds().width==200);
+  root.setCss("");
+  label.setCss("font-size:1.5rem");
+  CHECK(label.style().font.size==24);
+  CHECK_THROWS_AS(card.setCss("font-size:-1em"),std::invalid_argument);
+  CHECK_THROWS_AS(card.setCss("padding:1em 10%"),std::invalid_argument);
+  CHECK(card.style().font.size==20);
+}
+
+TEST_CASE("Font-relative values follow the font cascade before dimensions", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& target=root.createElement<Panel>();
+  target.setId("target");
+  const auto initial=root.style().font.size;
+  c.setStyleSheet(R"css(
+    :root {font-size:2rem;padding:1rem}
+    @layer base,theme;
+    @layer base {#target {font-size:1.5em}}
+    @layer theme {#target {font-size:2em; font-size:revert-layer}}
+    #target {width:2em;padding:1em 1rem}
+    .important {font-size:var(--big) !important;--big:2em}
+  )css");
+  CHECK(root.style().font.size==initial*2);CHECK(root.style().padding.left==initial*2);
+  CHECK(target.style().font.size==initial*3);CHECK(target.style().width==initial*6);
+  target.setClasses({"important"});
+  target.setCss("font-size:.5em"); // important stylesheet wins over inline normal
+  CHECK(target.style().font.size==initial*4);CHECK(target.style().width==initial*8);
+  target.setClasses({});
+  target.setCss("font-size:var(--unknown);width:2em");
+  CHECK(target.style().font.size==initial*2);CHECK(target.style().width==initial*4);
+  target.setCss("all:unset; padding:1em");
+  CHECK(target.style().font.size==initial*2);CHECK(target.style().padding.left==initial*2);
+  target.setCss("font-size:1rem;width:2em");
+  target.setFont({.size=30});
+  CHECK(target.style().font.size==30);CHECK(target.style().width==60);
+}
+
+TEST_CASE("Rich inline relative CSS values use inherited and root fonts", "[css]") {
+  using namespace ui;using core::RichText;using core::InlineTag;
+  Context c;auto& root=c.createElement<Panel>();auto& p=root.createElement<P>();
+  c.setStyleSheet(":root{font-size:16px} P{font-size:20px} strong{font-size:1.5em}");
+  p.setRichText(RichText::mark(InlineTag::Strong,
+    RichText::mark(InlineTag::Span,RichText::text("Relative"),{{"style","font-size:80%;color:red"}})));
+  c.resize({320,160});c.layout();
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  bool found=false;for(const auto& command:list.commands())
+    if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.foreground==core::InlineColor{255,0,0,255}) {
+      found=true;CHECK(glyph->run.fontSize==24.f);
+    }
+  CHECK(found);
+  p.setRichText(RichText::mark(InlineTag::Span,RichText::text("Rem"),{{"style","font-size:1.5rem;color:red"}}));
+  root.setCss("font-size:20px");c.layout();list.clear();c.paint(canvas);
+  found=false;for(const auto& command:list.commands())
+    if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.foreground==core::InlineColor{255,0,0,255}) {
+      found=true;CHECK(glyph->run.fontSize==30.f);
+    }
+  CHECK(found);
 }
 
 TEST_CASE("CSS sides size the content clip and record individual paints", "[border]") {

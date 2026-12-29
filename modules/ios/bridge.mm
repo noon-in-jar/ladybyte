@@ -1345,7 +1345,14 @@ namespace ladybyte::ui::portable_detail {
       for (UIView* child in ((UIStackView*)v->content).arrangedSubviews) v->appearance.emplace_back(child);
     auto& result = *v;
     views.emplace(id, std::move(v));
-    styles->add(id, type);
+    std::optional<float> nativeFontSize;
+    for(const auto& appearance:result.appearance) {
+      if(appearance.font&&!appearance.placeholder) {
+        nativeFontSize=float(appearance.font.pointSize);
+        break;
+      }
+    }
+    styles->add(id,type,nativeFontSize);
     layout(result);
     refreshStyle(id, result);
     return id;
@@ -1796,7 +1803,7 @@ namespace ladybyte::ui::ios_detail {
       if (!bytes) throw std::invalid_argument("Unable to read stylesheet " + uri);
       if (!bytes.length) return std::string{};
       return std::string(static_cast<const char*>(bytes.bytes), bytes.length);
-    }, [](const std::string& warning) { NSLog(@"Ladybyte: %@", portable_detail::stringValue(warning)); }, uris);
+    }, [](const std::string& warning) { NSLog(@"Ladybyte: %@", portable_detail::stringValue(warning)); }, uris, float([UIFont preferredFontForTextStyle:UIFontTextStyleBody].pointSize));
     if (!portable_detail::host) portable_detail::hostBackground = view.backgroundColor;
     portable_detail::host = view;
     portable_detail::assets = paths;

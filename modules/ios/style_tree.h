@@ -36,12 +36,12 @@ namespace ladybyte::ui::ios_detail {
     public:
       using Loader = std::function<std::string(const std::string&)>;
       using Warning = std::function<void(const std::string&)>;
-      StyleTree(Loader, Warning, const std::vector<std::string>& manifest);
+      StyleTree(Loader, Warning, const std::vector<std::string>& manifest, float nativeDefaultFontSize = 16.f);
       void reset();
       bool direction(int handle, std::optional<Direction>);
       bool language(int handle,std::optional<std::string>);
       void setThemeTokens(std::optional<ThemeTokens> tokens) { themeTokens_ = std::move(tokens); }
-      void add(int handle, Type);
+      void add(int handle, Type, std::optional<float> nativeFontSize = {});
       void remove(int handle);
       bool place(int handle, int parent, std::optional<size_t> index = {});
       bool requiresFunctionalRefresh() const { return functionalRulesSeen_||validationRulesSeen_||focusRulesSeen_||pointerRulesSeen_; }
@@ -102,6 +102,7 @@ namespace ladybyte::ui::ios_detail {
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {
           Type type;
+          std::optional<float> nativeFontSize;
           ButtonRole buttonRole=ButtonRole::Action;
           std::string radioGroup;
           std::optional<Direction> direction;
@@ -124,7 +125,7 @@ namespace ladybyte::ui::ios_detail {
           std::vector<core::RichText::InlineRange> inlineRanges;
           Sheets scopes;
       };
-      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr) const;
+      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr, std::optional<float>* rootFont = nullptr) const;
       State selectorState(const Node&) const;
       detail::InlineInteractionState inlineInteraction(const Node&) const;
       void observeSelector(const detail::CssSelector&, std::string_view source);
@@ -144,6 +145,7 @@ namespace ladybyte::ui::ios_detail {
       Direction direction_ = Direction::LeftToRight;
       std::string language_;
       std::optional<ThemeTokens> themeTokens_;
+      float nativeDefaultFontSize_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
       int focusedHandle_{},hoveredHandle_{},activeHandle_{};

@@ -354,6 +354,10 @@ namespace @NAMESPACE@ {
           Button#css-state-button:disabled { color: #810100; padding: 12px; }
           Label#css-language:lang(de-DE, "fr-*") { color: #006600; padding: 8px; }
           Label#css-direction:dir(rtl) { color: #006600; padding: 8px; }
+          Panel#lab-font-relative { font-size: 16px; gap: .5rem; }
+          Panel#lab-font-relative.active { font-size: 20px; }
+          Button#lab-relative { width: 8em; padding: .5em 1rem; font-size: 125%; }
+          Panel#lab-font-relative > Label { font-size: 80%; }
           Button#lab-important { color: #116655 !important; padding: 8px !important; }
           Button#lab-revert { padding: 8px; color: red; }
           Button#lab-revert { padding-inline-start: revert; color: revert; }
@@ -404,6 +408,11 @@ namespace @NAMESPACE@ {
         <Button id="lab-layer">Layer priority: green text / cotton background</Button>
         <Button id="lab-layer-revert">Layer rollback: green text / asymmetric padding</Button>
         <Button id="lab-nesting">CSS nesting: green text / 8px padding</Button>
+        <Panel id="lab-font-relative" class={cssOn.get()?"active":""}>
+          <Button id="lab-relative" onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle font</Button>
+          <Label>{cssOn.get()?"20px parent, 25px button, 200px width":"16px parent, 20px button, 160px width"}</Label>
+          <P>Rich text: <Span style="font-size:1.5rem">1.5rem</Span> / <Span style="font-size:80%">80%</Span></P>
+        </Panel>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>
         <Panel id="lab-generated-panel" class={cssOn.get()?"active":""} css="gap:4px">

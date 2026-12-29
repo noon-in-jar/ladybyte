@@ -512,15 +512,16 @@ try {
   expect(rich.querySelector("bdi").dir==="rtl" && rich.querySelector("br"), "direction and break");
   expect(rich.querySelector("mark").textContent==="<script>" && !rich.querySelector("script"), "safe text");
   expect(getComputedStyle(rich.querySelector("strong")).fontWeight === "700", "native HTML bold");
+  document.documentElement.style.fontSize="16px";
   adapter.apply(90,"boundary","",1);
-  adapter.apply(90,"scopeInline","p {--ink:#345678} p > strong {font-size:21px;color:red} p strong > span {text-decoration:underline} .word {color:var(--ink)} #word {color:blue}",0);
+  adapter.apply(90,"scopeInline","p {--ink:#345678;font-size:20px} p > strong {font-size:1.25em;color:red} p strong > span {text-decoration:underline} .word {color:var(--ink)} #word {color:blue}",0);
   adapter.apply(90,"finishScope","",0);
   adapter.apply(90,"richBegin","",0);
   adapter.apply(90,"richOpen","strong",0);
   adapter.apply(90,"richOpen","span",0);
   adapter.apply(90,"richAttr","class\\nword",0);
   adapter.apply(90,"richAttr","id\\nword",0);
-  adapter.apply(90,"richAttr","style\\ncolor:var(--ink);font-weight:normal;background-color:#abcdef;font-size:18pt",0);
+  adapter.apply(90,"richAttr","style\\ncolor:var(--ink);font-weight:normal;background-color:#abcdef;font-size:1.5rem",0);
   adapter.apply(90,"richText","styled",0);
   adapter.apply(90,"richClose","",0); adapter.apply(90,"richClose","",0);
   adapter.apply(90,"richCommit","",0);
@@ -530,9 +531,19 @@ try {
   expect(inlineStyle.color==="rgb(52, 86, 120)" && inlineStyle.fontSize==="24px"
     && inlineStyle.fontWeight==="400" && inlineStyle.textDecorationLine==="underline"
     && inlineStyle.backgroundColor==="rgb(171, 205, 239)","rich CSS scoped cascade");
+  document.documentElement.style.fontSize="20px";
+  expect(getComputedStyle(inline).fontSize==="30px", "rem recomputes after root font change");
+  expect(getComputedStyle(rich.querySelector("strong")).fontSize==="25px", "em uses parent font");
+  adapter.apply(90,"richBegin","",0);adapter.apply(90,"richOpen","strong",0);
+  adapter.apply(90,"richOpen","span",0);adapter.apply(90,"richAttr","style\\nfont-size:80%",0);
+  adapter.apply(90,"richText","percentage",0);adapter.apply(90,"richClose","",0);
+  adapter.apply(90,"richClose","",0);adapter.apply(90,"richCommit","",0);
+  expect(getComputedStyle(rich.querySelector("strong span")).fontSize==="20px", "font percentage uses parent font");
+  document.documentElement.style.removeProperty("font-size");
+  const currentInline=rich.querySelector("strong span");
   let badStyle=false; adapter.apply(90,"richBegin","",0); adapter.apply(90,"richOpen","span",0);
   try { adapter.apply(90,"richAttr","style\\nbackground-color:url(https://example.com/a)",0); } catch { badStyle=true; }
-  expect(badStyle && rich.querySelector("#word")===inline, "invalid rich CSS transaction");
+  expect(badStyle && rich.querySelector("strong span")===currentInline, "invalid rich CSS transaction");
   const previous = rich.innerHTML;
   adapter.apply(90,"richBegin","",0);
   let invalid=false;

@@ -1662,7 +1662,8 @@ namespace ladybyte::ui::portable_detail {
     if (isList(type) || type == Type::Dl) [v->content setAccessibilityRole:NSAccessibilityListRole];
     auto& result = *v;
     views.emplace(id, std::move(v));
-    styles->add(id, type);
+    const auto nativeFontSize=result.defaultFont?std::optional(float(result.defaultFont.pointSize)):std::nullopt;
+    styles->add(id,type,nativeFontSize);
     try {
       layout(result);
       refreshStyles(id);
@@ -2168,7 +2169,7 @@ namespace ladybyte::ui::appkit_detail {
       [](const std::string& warning) {
         NSLog(@"Ladybyte: %@", stringValue(warning));
       },
-      uris);
+      uris,float(NSFont.systemFontSize));
     host = view;
     rootScroll = [[NSScrollView alloc] initWithFrame:view.bounds];
     rootScroll.hasVerticalScroller = YES;

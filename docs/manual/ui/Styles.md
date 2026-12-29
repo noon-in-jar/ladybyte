@@ -901,10 +901,10 @@ remaining CSS-wide reset behavior are separate work. See
 | --- | --- |
 | color-scheme | normal; light, dark, light dark or dark light; optional only, custom identifiers (unsupported schemes ignored) |
 | color, background, background-color | #RGB, #RGBA, #RRGGBB, #RRGGBBAA, black, white, red, green, blue, transparent |
-| width, height | Nonnegative absolute CSS lengths or zero |
+| width, height | Nonnegative absolute or font-relative CSS lengths or zero |
 | gap | A single nonnegative length overriding panel spacing |
 | padding, margin | One to four nonnegative lengths in CSS top, right, bottom, left order |
-| font-size | Positive absolute CSS length |
+| font-size | Positive absolute or font-relative CSS length, or percentage of parent font |
 | font-weight | normal or bold |
 | font-style | normal or italic |
 | direction | ltr or rtl; inherited by descendants |
@@ -917,10 +917,44 @@ Absolute lengths in the shared CSS evaluator use logical reference pixels.
 `in`, `cm`, `mm`, `Q`, `pt` and `pc` use the fixed CSS conversion
 (1in = 96px), not device pixels. The same grammar applies to shared
 ordinary dimensions, padding, margin, gap, font sizes, border and
-outline lengths, including logical aliases. The typed value foundation
-retains `em`, `rem` and percentages internally, but those contextual units
-require a further cascade and layout integration before native declarations
-can use them. See [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
+outline lengths, including logical aliases. Font-relative lengths are also supported in the same shared length properties.
+The cascade computes the winning font size before other lengths:
+
+- `font-size: 1.25em` or `125%` refers to the parent font size.
+- `font-size: 1.25rem` refers to the root's computed font size (on the root,
+  it refers to the initial native root font size).
+- `padding: 1em`, `gap: .5em`, widths, heights, constraints, margins and
+  frame lengths use the element's final font size for `em` and the root
+  font size for `rem`, even if `font-size` is declared later.
+- Relative lengths work through scoped styles, custom variables, the
+  ordered cascade, logical aliases, supported generated stack boxes and
+  rich inline `font-size`. Inherited author font sizes are computed values,
+  never a percentage or multiplier applied again at each descendant.
+
+For deterministic sizes across native and browser targets, explicitly
+set a root font size; otherwise platform-native baseline fonts can differ.
+For instance:
+
+```css
+:root { font-size: 16px; }
+.card {
+  padding: 1em;
+  gap: .5rem;
+  width: 10rem;
+  font-size: 125%;
+}
+.card > Label { font-size: 80%; }
+```
+
+With a 16px parent font the card font and padding are 20px, its gap is
+8px, width is 160px and its label font is 16px. A change to the inherited
+or root font recomputes these values. The native font-size subset still
+requires a positive finite size; automatic accessibility font scaling
+changes on real Apple devices require runtime verification. Percentages
+for box geometry (as opposed to `font-size`), viewport and font metric
+units, and math functions remain separate stages. The custom SDL-only
+`scrollbar-size` extension remains unchanged.
+See [CSS Values and Units](https://www.w3.org/TR/css-values-4/#lengths).
 Width and height set the child's outer size
 including padding and CSS borders, subject to parent constraints. They override the
 corresponding box limits. A CSS margin replaces the box margin.
@@ -1481,11 +1515,11 @@ right in RTL. Locale changes update layout without rebuilding widgets.
 The supported native/portable aliases are:
 
 - `inline-size`, `block-size`, `min-inline-size`, `max-inline-size`,
-  `min-block-size`, `max-block-size` (nonnegative absolute lengths; `auto` for preferred
+  `min-block-size`, `max-block-size` (nonnegative absolute or font-relative lengths; `auto` for preferred
   and minimum sizes; `none` for maximum sizes).
 - `padding-inline`, `padding-block`, `margin-inline`, `margin-block`,
   their `-start` / `-end` longhands, and corresponding physical longhands.
-  One or two nonnegative absolute lengths in the logical shorthand specify
+  One or two nonnegative absolute or font-relative lengths in the logical shorthand specify
   start then end; physical shorthand continues to accept one to four.
 - `border-inline`, `border-block`, their `-start` / `-end` sides and
   `-width`, `-style`, `-color` subproperties. Axis width/style/color

@@ -112,9 +112,9 @@ when tests establish its actual grammar and projection.
 | 02C3B | Standard @scope start/limit selector and scope proximity across cascade, including nested scope | Next |
 | 02C3C | Safe resource-free runtime group support and registered custom property grammar/inheritance/initial values; conditional import host constraints | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): use one stylesheet across all targets and resolve values rather than only accepting syntax | In progress; prioritize before remaining 02C3 work |
-| 03A | Typed length parsing and absolute units; use standard CSS reference-pixel conversions in the shared evaluator | Implemented and tested; native relative references remain pending in 03B/03C; Apple device and browser runtime unverified |
-| 03B | Font-relative units: compute font-size against parent and root, then resolve em/rem for ordinary lengths, logical aliases, shorthands and relevant generated/rich styles | Next |
-| 03C | Percentage lengths with actual containing-block/axis and property-specific references; resolve geometry at layout time, not during stylesheet parsing | Backlog |
+| 03A | Typed length parsing and absolute units; use standard CSS reference-pixel conversions in the shared evaluator | Implemented and tested; contextual values handled in 03B/03C; Apple device and browser runtime unverified |
+| 03B | Font-relative units: computed font-size against parent and root (including percentages), then em/rem for ordinary shared lengths, logical aliases, shorthands and supported generated/rich styles | Implemented and tested; native Apple device and browser runtime unverified; geometry percentages remain 03C |
+| 03C | Percentage lengths with actual containing-block/axis and property-specific references; resolve geometry at layout time, not during stylesheet parsing | Next |
 | 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | Backlog |
 | 03E | Typed calc/min/max/clamp and math, variable fallbacks, dimension checking and transactional invalid values | Backlog |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
@@ -147,8 +147,8 @@ avoid silently emulating a feature with no equivalent native semantics.
 
 The same authored declarations (whether global, scoped, inline or loaded
 from several files) should resolve consistently across SDL, AppKit, UIKit
-and the browser. The following is a target fixture, **not** a claim of
-current native support:
+and the browser. The following is the combined 03B/03C target fixture. The font-relative
+parts are implemented in 03B; percentage box width remains a 03C target:
 
 ```css
 :root { font-size: 16px; }

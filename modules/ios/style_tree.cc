@@ -46,8 +46,8 @@ namespace ladybyte::ui::ios_detail {
     }
   }
 
-  StyleTree::StyleTree(Loader loader, Warning warning, const std::vector<std::string>& manifest)
-    : loader_(std::move(loader)), warning_(std::move(warning)) {
+  StyleTree::StyleTree(Loader loader, Warning warning, const std::vector<std::string>& manifest, float nativeDefaultFontSize)
+    : loader_(std::move(loader)), warning_(std::move(warning)), nativeDefaultFontSize_(nativeDefaultFontSize) {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
@@ -76,7 +76,9 @@ namespace ladybyte::ui::ios_detail {
     }
     return true;
   }
-  void StyleTree::add(int handle, Type type) { nodes_.emplace(handle, Node{type}); }
+  void StyleTree::add(int handle, Type type, std::optional<float> nativeFontSize) {
+    nodes_.emplace(handle, Node{type,nativeFontSize});
+  }
   void StyleTree::remove(int handle) {
     auto found=nodes_.find(handle);
     if(found==nodes_.end())return;
@@ -392,9 +394,12 @@ namespace ladybyte::ui::ios_detail {
       } else if ((detail::cssWideValue(declaration.value)||detail::layerRollbackKeyword(declaration.value)) && detail::supportsBasicDeclaration(declaration.name)) {
         result.raw.push_back(declaration); result.dynamic=true;
       } else {
-        if (detail::applyBasicDeclaration(result.simple, declaration)) {
+        const bool relative=detail::hasFontRelativeLength(declaration.value);
+        BasicCssStyle probe;
+        if (relative ? detail::applyBasicDeclaration(probe,declaration,detail::validationFontLengths)
+                     : detail::applyBasicDeclaration(result.simple,declaration)) {
           result.raw.push_back(declaration);
-          if (declaration.important || declaration.name == "direction" || detail::logicalDeclaration(declaration.name)) result.dynamic = true;
+          if (relative || declaration.important || declaration.name == "direction" || detail::logicalDeclaration(declaration.name)) result.dynamic = true;
         }
         else warn("Apple UI CSS skips " + declaration.name);
       }
@@ -555,7 +560,7 @@ namespace ladybyte::ui::ios_detail {
   BasicCssStyle StyleTree::resolve(int handle, State state) const {
     return resolveImpl(handle, state);
   }
-  BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope) const {
+  BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope, std::optional<float>* outRootFont) const {
     std::vector<const Node*> ancestors;
     for (int id = handle; id;) {
       const auto& node = nodes_.at(id);
@@ -565,6 +570,7 @@ namespace ladybyte::ui::ios_detail {
     BasicCssStyle result;
     css::CustomProperties properties;
     BasicCssStyle defaults;
+    std::optional<float> rootFont,effectiveFont;
     // Theme is an independent lowest-priority layer. Inherited author text
     // and authored target styles still override it, regardless of specificity.
     if (themeTokens_) {
@@ -661,21 +667,29 @@ namespace ladybyte::ui::ios_detail {
         detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),layerReset?&lower:&authorBase);
       });
       auto resolvedDirection=computedDirection.direction.value_or(direction_);
+      const float defaultFont=themeTokens_?widgetTheme(*themeTokens_,node->type).fontSize:
+        node->nativeFontSize.value_or(nativeDefaultFontSize_);
+      const float parentFont=effectiveFont.value_or(defaultFont);
+      const auto fontSize=detail::cascadeFontSize(ordered,properties,rollback,result.fontSize,
+        parentFont,rootFont.value_or(defaultFont),[](const Ordered& d){return d.simple;});
+      effectiveFont=fontSize.value_or(defaultFont);
+      if(!rootFont)rootFont=effectiveFont;
+      const detail::FontLengthReferences fonts{parentFont,rootFont,effectiveFont};
       detail::applyLayerCascade(result,authorBase,ordered,rollback,[&](auto& state,const auto& declaration,const auto& lower) {
         if(declaration.simple){state.merge(*declaration.simple);return;}
         const auto& d=*declaration.node;
-        if(css::customPropertyName(d.name))return;
+        if(css::customPropertyName(d.name)||d.name=="font-size")return;
         auto value=valueOf(d);
         const bool layerReset=value&&detail::layerRollbackKeyword(*value);
         if(layerReset)value="revert";
         const auto* base=layerReset?&lower:&authorBase;
         if(detail::logicalDeclaration(d.name))
-          detail::applyLogicalDeclaration(state,inherited,parent,d,std::move(value),resolvedDirection,base);
-        else if(layerReset||css::hasVar(d.value)||d.name=="direction"||detail::cssWideValue(d.value))
-          detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),base);
-        else detail::applyBasicDeclaration(state,d);
+          detail::applyLogicalDeclaration(state,inherited,parent,d,std::move(value),resolvedDirection,base,fonts);
+        else if(layerReset||css::hasVar(d.value)||d.name=="direction"||detail::cssWideValue(d.value)||detail::hasFontRelativeLength(d.value))
+          detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),base,fonts);
+        else detail::applyBasicDeclaration(state,d,fonts);
       });
-
+      result.fontSize=fontSize;
     }
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
@@ -705,11 +719,12 @@ namespace ladybyte::ui::ios_detail {
         if(!origin.background)origin.background=Color{0,0,0,0};
         origin.padding=result.resolvedPadding();origin.paddingSet.fill(true);
         for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;
-        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin);
+        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont});
       }
     }
     if (out) *out = properties;
     if (outScope) *outScope = scope;
+    if (outRootFont) *outRootFont = rootFont;
     result.textDirection = result.direction;
     result.direction = result.direction.value_or(direction_);
     return result;
@@ -725,7 +740,7 @@ namespace ladybyte::ui::ios_detail {
   core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base, const core::RichText& rich) const {
     css::CustomProperties properties;
     const Node* scope = nullptr;
-    auto paragraph = resolveImpl(handle, {}, &properties, &scope);
+    auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize);
     base.underline = paragraph.underline.value_or(false);
     base.strike = paragraph.strike.value_or(false);
     Sheets layers = globals_;
