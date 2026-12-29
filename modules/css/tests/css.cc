@@ -1020,3 +1020,39 @@ TEST_CASE("CSS final NaN and signed zero normalize only after typed calculation"
   REQUIRE(a);REQUIRE(b);REQUIRE(d);zero(*a);zero(*b);CHECK(*d==10);
   CHECK_FALSE(deferred->expression.resolve(-1));
 }
+
+TEST_CASE("CSS range policies clamp only final typed values and used percentages") {
+  using namespace ladybyte::css::detail;
+  constexpr MathRange geometry{0,262144}, signedGeometry{-262144,262144};
+  auto length=[&](std::string_view input,MathRange range={0,262144},LengthContext c={}) {
+    auto v=evaluatedLength(input,c,range);REQUIRE(v);CHECK(std::isfinite(*v));return *v;
+  };
+  CHECK(length("calc(infinity * 1px)")==262144);
+  CHECK(length("calc(-infinity * 1px)")==0);
+  CHECK(length("calc(-infinity * 1px)",signedGeometry)==-262144);
+  CHECK(length("calc(1e30 * 1px)")==262144);
+  CHECK(length("1000000px")==262144);
+  CHECK(length("min(100px,infinity * 1px)")==100);
+  CHECK(length("calc(NaN * 1px)")==0);
+  CHECK(length("calc(2px / 0)")==262144);
+  CHECK(length("calc(100000000% / 2)",geometry,LengthContext{.percentage=2})==262144);
+  CHECK(length("calc(infinity * 50%)",geometry,LengthContext{.percentage=0})==0);
+  CHECK(length("calc(infinity * 50%)",geometry,LengthContext{.percentage=100})==262144);
+  CHECK_FALSE(evaluatedLength("calc(infinity)",{},geometry));
+  CHECK_FALSE(evaluatedLength("calc(infinity * 1deg)",{},geometry));
+  CHECK_FALSE(evaluatedLength("calc(1px * 1px)",{},geometry));
+  CHECK_FALSE(evaluatedLength("calc(infinity * 50%)",{},geometry));
+  CHECK_FALSE(evaluatedLength("calc(1px)",{},MathRange{1,-1}));
+  auto retained=[&](std::string_view input) {
+    auto v=evaluateMath(input,{},true,geometry);REQUIRE(v);CHECK(v->kind==MathKind::Length);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("calc(infinity * 50%)");
+  CHECK(r.resolve(0,geometry)==0);CHECK(r.resolve(100,geometry)==262144);
+  CHECK_FALSE(r.resolve(-1,geometry));CHECK_FALSE(r.resolve(std::numeric_limits<double>::infinity(),geometry));
+  r=retained("calc(1px / (50% - 50px) * 1px)");
+  CHECK(r.resolve(50,geometry)==0);CHECK(r.resolve(100,geometry)==262144);
+  auto finite=r.resolve(200,geometry);REQUIRE(finite);CHECK(*finite==Catch::Approx(0.02));
+  r=retained("calc(50% + 1e30px)");
+  CHECK(r.resolve(0,geometry)==262144);CHECK(r.resolve(200,geometry)==262144);
+}

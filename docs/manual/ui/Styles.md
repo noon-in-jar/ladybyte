@@ -1432,8 +1432,27 @@ also when percentages are resolved at layout time. A scalar is still
 not a length; malformed and dimensionally incompatible values remain
 invalid.
 
-Final infinities still have a finite boundary guard until native
-property-specific range handling is defined. The native font projection
+### Geometry ranges (Stage 03E3D3C2A)
+
+Ladybyte's native CSS geometry supports logical coordinates in the
+implementation-defined range of ±262,144 pixels (2^18), leaving
+headroom below Pango's 32-bit fixed-point limits and preserving
+subpixel float precision. Nonnegative dimensions, spacing, borders
+and radii clamp to [0, 262,144]; signed outline offsets clamp to
+[-262,144, 262,144]. This applies at the final used-value boundary,
+including oversized finite results and retained percentage math, not
+during intermediate arithmetic. Explicit `max-width: none` remains an
+unbounded constraint, never an infinite actual widget size.
+
+```css
+.card {
+  width: calc(infinity * 1px);
+  max-width: 120px;
+  height: calc(-infinity * 1px);
+}
+```
+
+Typography-specific final infinity ranges remain separate. The native font projection
 currently requires a positive font size; actual zero-size font rendering
 remains a separate follow-up. Actual Apple device/browser runtime remains
 unverified.

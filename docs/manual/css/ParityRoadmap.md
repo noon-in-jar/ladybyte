@@ -151,7 +151,9 @@ when tests establish its actual grammar and projection.
 | 03E3D3B | Nonfinite numeric keywords and internal propagation | Implemented; shared internal propagation, finite boundary guard; native geometry and portable Apple contract; actual browser/device runtime pending |
 | 03E3D3C | Property range/computed semantics and retained nonfinite results | In progress |
 | 03E3D3C1 | Final NaN and signed-zero normalization | Implemented for typed known and retained calculations; zero-size native font projection and actual browser/device runtime pending |
-| 03E3D3C2 | Final infinity and native property-specific range handling | Next |
+| 03E3D3C2 | Final infinity and native property-specific range handling | In progress |
+| 03E3D3C2A | Native geometry ranges and used-value clamping | Implemented; finite bounded layout and portable Apple contract; actual browser/device runtime pending |
+| 03E3D3C2B | Typography and remaining numeric contexts | Next |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

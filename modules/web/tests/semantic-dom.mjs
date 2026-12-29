@@ -830,6 +830,10 @@ try {
   expect(finalNaN.width==="0px"&&finalNaN.height==="0px"&&finalNaN.paddingTop==="0px"&&finalNaN.lineHeight==="0px"&&finalNaN.fontSize==="16px","typed NaN results normalize to zero");
   adapter.apply(500,"css","width:200px;height:300px",0);
   expect(getComputedStyle(percentChild).width==="10px","NaN recovery follows parent resize");
+  adapter.apply(500,"css","width:400px;height:300px",0);
+  adapter.apply(501,"css","width:calc(infinity * 1px);max-width:120px;height:calc(-infinity * 1px);padding:0",0);
+  const ranged=getComputedStyle(percentChild);
+  expect(ranged.width==="120px"&&ranged.height==="0px","final infinity constrained by property bounds");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

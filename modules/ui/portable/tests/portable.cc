@@ -1474,7 +1474,7 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"width:calc(20px / 10px)");}));
     CHECK(throws([&]{style.inlineStyle(2,"width:calc(10px * (1deg / 1px))");}));
     style.inlineStyle(2,"width:calc(20px * (50% / (50% - 100px)))");
-    card=style.resolve(2);CHECK(card.percentages.widthMath&&!card.percentages.widthMath.resolve(200));
+    card=style.resolve(2);CHECK(card.percentages.widthMath&&card.percentages.widthMath.resolve(200)==262144);
     CHECK(card.resolvedConstraints({}, {400.f,300.f}).min.width==40);
   }
 
@@ -1495,7 +1495,7 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"width:calc(20px * 10px)");}));
     CHECK(throws([&]{style.inlineStyle(2,"width:calc((1px * 1px + 1px * 1deg) / 1px)");}));
     style.inlineStyle(2,"width:calc(10px * 20px / (50% * 2px) * 10px)");
-    card=style.resolve(2);CHECK(card.percentages.widthMath&&!card.percentages.widthMath.resolve(0));
+    card=style.resolve(2);CHECK(card.percentages.widthMath&&card.percentages.widthMath.resolve(0)==262144);
     CHECK(card.resolvedConstraints({}, {400.f,300.f}).min.width==5);
   }
 
@@ -1533,7 +1533,7 @@ namespace {
     CHECK(card.resolvedConstraints({}, {200.f,300.f}).min==(Size{4,80}));
     CHECK(card.resolvedPadding().top==0&&card.fontSize==32);
     CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,1.5f}));
-    CHECK(throws([&]{style.inlineStyle(2,"width:calc(infinity * 1px)");}));
+    style.inlineStyle(2,"width:calc(infinity * 1px)");CHECK(style.resolve(2).width==262144);
     CHECK(throws([&]{style.inlineStyle(2,"font-size:calc(NaN)");}));
     style.inlineStyle(2,"width:calc(50% + NaN * 1px)");
     card=style.resolve(2);CHECK(card.percentages.widthMath&&card.percentages.widthMath.resolve(200)==0);
@@ -1553,6 +1553,26 @@ namespace {
     CHECK(card.resolvedPadding().top==0&&card.fontSize==16);
     CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,0}));
     CHECK(throws([&]{style.inlineStyle(2,"width:calc(NaN)");}));
+  }
+
+  void cssGeometryRanges() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{width:calc(infinity * 1px);max-width:120px;height:calc(-infinity * 1px);
+          padding:calc(1e30px);gap:calc(infinity * 1px);outline-offset:calc(-infinity * 1px)}
+      )css";
+    },{},{ "app://math-range.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.width==262144&&card.height==0);
+    CHECK(card.resolvedConstraints({}, {400.f,300.f}).min==(Size{120,0}));
+    CHECK(card.resolvedPadding().top==262144&&card.gap==262144&&card.frame.offset==-262144);
+    style.inlineStyle(2,"width:calc(infinity * 50%);max-width:none");
+    card=style.resolve(2);
+    CHECK(card.percentages.widthMath.resolve(0)==0);
+    CHECK(card.percentages.widthMath.resolve(100)==262144);
+    CHECK(card.maxWidth==unbounded);
+    CHECK(throws([&]{style.inlineStyle(2,"font-size:calc(infinity * 1px)");}));
   }
 
   void cssComputedLineHeights() {
@@ -4229,6 +4249,7 @@ int main() try {
   cssUnboundedClamp();
   cssNonfiniteIntermediate();
   cssFinalNaN();
+  cssGeometryRanges();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

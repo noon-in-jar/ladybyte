@@ -172,9 +172,9 @@ TEST_CASE("Typed CSS dimensional ratios reflow native layout and font metrics", 
   c.resize({200,300});c.layout();CHECK(card.bounds().width==10);
   CHECK_THROWS(card.setCss("width:calc(20px / 10px)"));
   CHECK_THROWS(card.setCss("width:calc(10px * (1deg / 1px))"));
-  CHECK_THROWS(card.setCss("width:calc(10px * (1px / 0px))"));
+  card.setCss("width:calc(10px * (1px / 0px))");c.layout();CHECK(card.style().width==262144);
   card.setCss("width:calc(20px * (50% / (50% - 100px)))");c.layout();
-  CHECK(card.style().percentages.widthMath);CHECK(!card.style().percentages.widthMath.resolve(200));
+  CHECK(card.style().percentages.widthMath);CHECK(card.style().percentages.widthMath.resolve(200)==262144);
   c.resize({400,300});c.layout();CHECK(card.bounds().width==40);
   card.setCss("width:42px");c.layout();CHECK(card.bounds().width==42);CHECK(!card.style().percentages.widthMath);
 }
@@ -241,7 +241,7 @@ TEST_CASE("CSS nonfinite intermediate math stays isolated from native geometry",
   CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,1.5f}));
   c.resize({200,300});c.layout();CHECK(card.bounds().width==4);
   card.setCss("width:min(100px,50% + infinity * 1px)");c.layout();CHECK(card.bounds().width==100);
-  CHECK_THROWS(card.setCss("width:calc(infinity * 1px)"));
+  card.setCss("width:calc(infinity * 1px);max-width:100px");c.layout();CHECK(card.style().width==262144);CHECK(card.bounds().width==100);
   card.setCss("width:calc(NaN * 1px)");c.layout();CHECK(card.bounds().width==0);
   CHECK_THROWS(card.setCss("font-size:calc(NaN)"));
   card.setCss("width:calc(50% + NaN * 1px)");c.layout();
@@ -265,6 +265,27 @@ TEST_CASE("CSS final NaN becomes typed native zero after layout resolution", "[c
   CHECK(detail::resolveCornerRadii(card.style().frame,{100,100})[0]==detail::CornerRadius{});
   c.resize({200,300});c.layout();CHECK(card.bounds().width==10);
   CHECK_THROWS(card.setCss("width:calc(NaN)")); // scalar NaN is a number, invalid for width
+}
+TEST_CASE("CSS geometry clamps infinite and oversized values at used-value boundaries", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();card.setId("range");
+  c.setStyleSheet(R"css(:root{padding:0px}
+    #range {width:calc(infinity * 1px);max-width:120px;height:calc(-infinity * 1px);
+      outline-offset:calc(-infinity * 1px);border-radius:calc(infinity * 1px)}
+  )css");
+  c.resize({400,300});c.layout();
+  CHECK(card.style().width==262144);CHECK(card.bounds().width==120);CHECK(card.bounds().height==0);
+  CHECK(card.style().frame.offset==-262144);
+  CHECK(detail::resolveCornerRadii(card.style().frame,{80,40},card.style().radius)[0]==(detail::CornerRadius{20,20}));
+  card.setCss("width:calc(infinity * 50%);height:40px;padding:calc(1e30px);margin:calc(-infinity * 1px);gap:calc(infinity * 1px)");
+  c.layout();CHECK(card.style().percentages.widthMath.resolve(0)==0);
+  CHECK(card.style().percentages.widthMath.resolve(200)==262144);
+  CHECK(card.style().padding.top==262144);CHECK(card.style().margin.value_or(Insets{}).top==0);
+  CHECK(card.style().gap==262144);
+  card.setCss("width:100000000%;height:40px;padding:0px");c.layout();CHECK(card.bounds().width==120);
+  card.setCss("width:40px;max-width:none");c.layout();CHECK(card.bounds().width==40);
+  CHECK(card.style().maxWidth==unbounded); // distinct explicit sentinel
+  CHECK_THROWS(card.setCss("font-size:calc(infinity * 1px)")); // typography range is separate
 }
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
@@ -1027,10 +1048,10 @@ TEST_CASE("Mixed corner radii use each actual border axis and normalize overlap"
   box.setCss("border-radius:3px");
   CHECK(!box.style().frame.radiusAxes[0].relativeOrElliptical());
   CHECK_THROWS(box.setCss("border-radius:calc(50% + 2)"));
-  CHECK_THROWS(box.setCss("border-radius:calc(10px / 0)"));
+  box.setCss("border-radius:calc(10px / 0)");CHECK(box.style().radius==262144);
   box.setCss("border-radius:calc(50% / 0)");
-  CHECK(!box.style().frame.radiusAxes[0].horizontalMath.resolve(200));
-  CHECK(ui::detail::resolveCornerRadii(box.style().frame,{200,80})[0]==ui::detail::CornerRadius{});
+  CHECK(box.style().frame.radiusAxes[0].horizontalMath.resolve(200)==262144);
+  CHECK(ui::detail::resolveCornerRadii(box.style().frame,{200,80})[0]==(ui::detail::CornerRadius{40,40}));
 }
 
 TEST_CASE("Mixed generated corner calculations follow used dimensions and stylesheet changes", "[css][border]") {

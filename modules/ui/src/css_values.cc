@@ -19,11 +19,20 @@
 
 namespace ladybyte::ui {
   namespace {
-    float length(std::string_view value, const css::detail::LengthContext& references) {
+    // Implementation-defined CSS layout range. 2^18 logical pixels keeps
+    // substantial headroom below Pango's signed 32-bit fixed-point
+    // coordinate range (PANGO_SCALE=1024), and preserves subpixel float
+    // precision. Native Window constraints may retain their distinct
+    // unbounded sentinel, but calculated geometry is always finite.
+    constexpr double cssGeometryMaximum=262144.0;
+    constexpr css::detail::MathRange geometryRange{0,cssGeometryMaximum};
+    constexpr css::detail::MathRange signedGeometryRange{-cssGeometryMaximum,cssGeometryMaximum};
+    float length(std::string_view value, const css::detail::LengthContext& references,
+        std::optional<css::detail::MathRange> range=geometryRange) {
       using namespace css::detail;
       if (auto parsed=parseLength(value)) {
-        if(parsed->value>=0) if(auto resolved=resolveLength(*parsed,references))return *resolved;
-      } else if(auto resolved=evaluatedLength(value,references)) {
+        if(parsed->value>=0) if(auto resolved=evaluatedLength(value,references,range))return *resolved;
+      } else if(auto resolved=evaluatedLength(value,references,range)) {
         // CSS math is range-clamped at computed/used value time.
         return std::max(0.f,*resolved);
       }
@@ -69,8 +78,7 @@ namespace ladybyte::ui {
       // Keep the parsed double until the final pixel conversion. Rounding
       // 60% to float before multiplying by 400 would produce 240.000015px.
       const double fraction=parsed.value/100.0;
-      if(!std::isfinite(fraction)||fraction>std::numeric_limits<float>::max()||
-         (fraction==0&&parsed.value!=0))
+      if(!std::isfinite(fraction)||(fraction==0&&parsed.value!=0))
         throw std::invalid_argument("CSS percentage exceeds supported range");
       return fraction;
     }
@@ -78,7 +86,7 @@ namespace ladybyte::ui {
       if(auto parsed=css::detail::parseLength(value);parsed&&parsed->unit==css::detail::LengthUnit::Percent) {
         return {0.f,percentageFraction(*parsed)};
       }
-      if(auto math=css::detail::evaluateMath(value,references,retainMixed);math) {
+      if(auto math=css::detail::evaluateMath(value,references,retainMixed,geometryRange);math) {
         if(!math->expression.instructions.empty()&&math->kind==css::detail::MathKind::Length)
           return {0.f,{},detail::RetainedLength{std::make_shared<const css::detail::LengthExpression>(std::move(math->expression))}};
         if(math->kind==css::detail::MathKind::Percentage)
@@ -198,7 +206,7 @@ namespace ladybyte::ui {
       for (const auto& word : words) {
         auto style = lineStyle(word);
         bool width = word == "thin" || word == "medium" || word == "thick" || word == "0"
-          || css::detail::evaluatedLength(word,references).has_value();
+          || css::detail::evaluatedLength(word,references,geometryRange).has_value();
         if ((property.empty() || property == "style") && style && !line.style) {
           line.style = *style;
         } else if ((property.empty() || property == "width") && width && !line.width) {
@@ -262,7 +270,7 @@ namespace ladybyte::ui {
         throw std::invalid_argument("Invalid frame value count");
       }
       if (key == "outline-offset") {
-        const auto resolved = css::detail::evaluatedLength(words.front(),references);
+        const auto resolved = css::detail::evaluatedLength(words.front(),references,signedGeometryRange);
         if (words.size() != 1 || !resolved) {
           throw std::invalid_argument("Invalid outline offset");
         }
@@ -331,8 +339,8 @@ namespace ladybyte::ui {
       auto resolve=[](std::optional<double> fraction,const RetainedLength& math,float dimension,float absolute) {
         if(math)return math.resolve(dimension).value_or(0.f);
         if(!fraction)return std::max(0.f,absolute);
-        return float(std::min(double(std::numeric_limits<float>::max()),
-          *fraction*std::max(0.f,dimension)));
+        if(!std::isfinite(dimension)||dimension<0)return 0.f;
+        return float(css::detail::normalizedMathResult(*fraction*dimension,geometryRange).value_or(0.0));
       };
       for(size_t i=0;i<4;i++) {
         const auto& axes=frame.radiusAxes[i];
@@ -379,10 +387,9 @@ namespace ladybyte::ui {
     float resolvePercentageSpacing(float absolute,std::optional<double> fraction,std::optional<float> reference,const RetainedLength& math) {
       if(math)return math.resolve(reference).value_or(0.f);
       if(!fraction)return absolute;
-      if(!reference)return 0.f;
+      if(!reference||!std::isfinite(*reference)||*reference<0)return 0.f;
       const double value=double(*fraction)*double(*reference);
-      if(!std::isfinite(value)||value<0||value>std::numeric_limits<float>::max())return 0.f;
-      return float(value);
+      return float(css::detail::normalizedMathResult(value,geometryRange).value_or(0.0));
     }
     float resolvePanelGap(float absolute,std::optional<double> fraction,SizeReference content,Orientation orientation,const RetainedLength& math) {
       return resolvePercentageSpacing(absolute,fraction,orientation==Orientation::Vertical?content.height:content.width,math);
@@ -418,9 +425,9 @@ namespace ladybyte::ui {
     }
     std::optional<float> RetainedLength::resolve(std::optional<float> reference)const {
       if(!expression||!reference)return {};
-      const auto length=expression->resolve(*reference);
-      if(!length||*length>std::numeric_limits<float>::max())return {};
-      return static_cast<float>(std::max(0.0,*length));
+      const auto length=expression->resolve(*reference,geometryRange);
+      if(!length)return {};
+      return static_cast<float>(*length);
     }
     Constraints BasicCssStyle::resolvedConstraints(Constraints base, SizeReference containingBlock) const {
       auto resolve=[](std::optional<float> absolute,std::optional<double> percent,const RetainedLength& math,
@@ -430,10 +437,10 @@ namespace ladybyte::ui {
           return value?value:indefinite;
         }
         if(!percent)return absolute;
-        if(!reference)return indefinite;
+        if(!reference||!std::isfinite(*reference)||*reference<0)return indefinite;
         const double value=double(*percent)*double(*reference);
-        if(!std::isfinite(value)||value<0||value>std::numeric_limits<float>::max())return indefinite;
-        return float(value);
+        const auto bounded=css::detail::normalizedMathResult(value,geometryRange);
+        return bounded?std::optional(float(*bounded)):indefinite;
       };
       const auto preferredWidth=resolve(width,percentages.width,percentages.widthMath,containingBlock.width,{});
       const auto preferredHeight=resolve(height,percentages.height,percentages.heightMath,containingBlock.height,{});
@@ -709,7 +716,7 @@ namespace ladybyte::ui {
         if (value=="auto"&&(key=="width"||key=="height")) {}
         else if (value=="auto"&&key.starts_with("min-")) absolute=0.f;
         else if (value=="none"&&key.starts_with("max-")) absolute=unbounded;
-        else if(auto parsed=css::detail::evaluateMath(value,references,true);
+        else if(auto parsed=css::detail::evaluateMath(value,references,true,geometryRange);
                 parsed&&parsed->kind==css::detail::MathKind::Length&&!parsed->expression.instructions.empty()) {
           math.expression=std::make_shared<const css::detail::LengthExpression>(std::move(parsed->expression));
         } else {
@@ -723,7 +730,7 @@ namespace ladybyte::ui {
       }
       else if (key == "font-size") {
         references.em=fonts.parent;references.percentage=fonts.parent;
-        style.fontSize = length(value,references);
+        style.fontSize = length(value,references,std::nullopt);
         if (*style.fontSize == 0) {
           // A validation context is deliberately synthetic. Do not reject an
           // otherwise valid contextual math expression based on that sample.
@@ -754,7 +761,7 @@ namespace ladybyte::ui {
             if(math&&math->kind==css::detail::MathKind::Number) {
               if(std::abs(math->value)>std::numeric_limits<float>::max())throw std::invalid_argument("Invalid line-height factor");
               style.lineHeight=text::LineHeight{Kind::Factor,float(std::max(0.0,math->value))};
-            } else style.lineHeight=text::LineHeight{Kind::Length,length(value,references)};
+            } else style.lineHeight=text::LineHeight{Kind::Length,length(value,references,std::nullopt)};
           }
         }
       } else if (key == "font-weight" && (value == "normal" || value == "bold")) style.bold = value == "bold";

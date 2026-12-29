@@ -106,9 +106,17 @@ namespace ladybyte::css::detail {
   }
   // CSS censors NaN and signed zero only at the outermost calculation
   // boundary. A retained tree reaches that boundary at used-value time.
-  inline std::optional<double> normalizedMathResult(double value) {
+  struct MathRange {
+    double minimum{},maximum{};
+  };
+  inline std::optional<double> normalizedMathResult(double value,std::optional<MathRange> range={}) {
+    if(value==0||std::isnan(value))value=0.0;
+    if(range) {
+      if(!std::isfinite(range->minimum)||!std::isfinite(range->maximum)||range->minimum>range->maximum)return {};
+      return std::clamp(value,range->minimum,range->maximum);
+    }
     if(std::isinf(value))return {};
-    return value==0||std::isnan(value)?0.0:value;
+    return value;
   }
   struct LengthInstruction {
     LengthOp op{};
@@ -123,7 +131,7 @@ namespace ladybyte::css::detail {
   struct LengthExpression {
     std::vector<LengthInstruction> instructions;
     bool operator==(const LengthExpression&)const=default;
-    std::optional<double> resolve(double basis)const {
+    std::optional<double> resolve(double basis,std::optional<MathRange> range={})const {
       if(!std::isfinite(basis)||basis<0||instructions.empty()||instructions.size()>4096)return {};
       std::vector<double> stack;
       stack.reserve(instructions.size());
@@ -142,7 +150,7 @@ namespace ladybyte::css::detail {
         }
         stack.push_back(value);
       }
-      return stack.size()==1?normalizedMathResult(stack.front()):std::nullopt;
+      return stack.size()==1?normalizedMathResult(stack.front(),range):std::nullopt;
     }
   };
   // Only calculations may temporarily carry compound dimensions. At the
@@ -214,7 +222,8 @@ namespace ladybyte::css::detail {
   /// integer-exponent compound products and inverses may appear inside
   /// calculations but must cancel to a supported final type.
   /// Arbitrary nesting and argument counts are bounded before evaluation.
-  inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false) {
+  inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false,
+      std::optional<MathRange> range={}) {
     using K=TokenKind;using V=MathValue;using Kind=MathKind;
     if(source.size()>65536)return {};
     auto lexed=lex(source);
@@ -483,8 +492,14 @@ namespace ladybyte::css::detail {
     Parser parser{input,context,retainMixed};
     auto result=parser.atom(0);
     if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End)return {};
+    // A percentage is still in percentage points, not logical pixels.
+    // Finite percentages keep that representation; infinite percentages
+    // must use the property's actual length reference before clamping.
+    if(range&&result->kind==Kind::Percentage&&std::isinf(result->value))
+      if(!parser.toLength(*result))return {};
     if(result->expression.instructions.empty()) {
-      auto value=normalizedMathResult(result->value);if(!value)return {};
+      auto value=normalizedMathResult(result->value,result->kind==Kind::Percentage?std::nullopt:range);
+      if(!value)return {};
       result->value=*value;
     }
     return result;
@@ -492,14 +507,22 @@ namespace ladybyte::css::detail {
 
   /// Resolve an ordinary CSS length or length-valued math expression.
   /// Unitless zero is accepted only as an ordinary length, not as calc(0).
-  inline std::optional<float> evaluatedLength(std::string_view source,const LengthContext& context={}) {
-    if(auto simple=parseLength(source))return resolveLength(*simple,context);
-    auto value=evaluateMath(source,context);if(!value||(value->kind!=MathKind::Length&&value->kind!=MathKind::Percentage)||!value->expression.instructions.empty())return {};
-    if(value->kind==MathKind::Percentage) {
-      if(!context.percentage||*context.percentage<0)return {};
-      value->value=value->value/100.0 * *context.percentage;
+  inline std::optional<float> evaluatedLength(std::string_view source,const LengthContext& context={},
+      std::optional<MathRange> range={}) {
+    std::optional<double> resolved;
+    if(auto simple=parseLength(source))resolved=resolveLengthDouble(*simple,context);
+    else {
+      auto value=evaluateMath(source,context,false,range);
+      if(!value||(value->kind!=MathKind::Length&&value->kind!=MathKind::Percentage)||!value->expression.instructions.empty())return {};
+      if(value->kind==MathKind::Percentage) {
+        if(!context.percentage||!std::isfinite(*context.percentage)||*context.percentage<0)return {};
+        value->value=value->value/100.0 * *context.percentage;
+      }
+      resolved=value->value;
     }
-    if(!std::isfinite(value->value)||std::abs(value->value)>std::numeric_limits<float>::max())return {};
-    return value->value==0?0.f:float(value->value);
+    if(!resolved)return {};
+    resolved=normalizedMathResult(*resolved,range);
+    if(!resolved||std::abs(*resolved)>std::numeric_limits<float>::max())return {};
+    return float(*resolved);
   }
 }
