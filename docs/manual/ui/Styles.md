@@ -1286,10 +1286,29 @@ scalar such as `sign()`; a definite zero basis is not a fabricated
 nonzero step. The same operations are used for constant and deferred
 evaluation.
 
-Angle/trigonometric functions, exponential functions and constants,
-general dimensional type algebra and full CSS nonfinite semantics are
-separate 03E3 follow-ups. Actual Apple device/browser runtime remains
-unverified.
+### Finite constants and exponential math (Stage 03E3B)
+
+Number-valued calculations accept case-insensitive `pi` and `e` inside
+math functions, plus `pow(A,B)`, `sqrt(A)`, `log(A[,B])` and `exp(A)`.
+All operands must resolve to numbers; a scalar can multiply a length or a
+percentage, including a scalar retained until its percentage basis is known.
+
+```css
+.card {
+  font-size: calc(1rem * pow(1.25, 2));
+  width: calc(40px * pow(2, sign(50% - 200px)));
+  height: calc(25px * sqrt(16));
+  line-height: log(8, 2);
+  padding: calc(1px * exp(log(4)));
+}
+```
+
+The optional logarithm base defaults to e. Negative square roots,
+nonpositive logarithm arguments, bases that are nonpositive or equal
+to one, and nonfinite results are invalid in the current finite subset.
+Angle/trigonometric functions, general dimensional type algebra and
+full CSS nonfinite semantics remain separate 03E3 follow-ups. Actual
+Apple device/browser runtime remains unverified.
 
 ### Environment values and safe-area insets
 

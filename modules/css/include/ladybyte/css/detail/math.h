@@ -3,6 +3,7 @@
 #include <ladybyte/css/variables.h>
 
 #include <cmath>
+#include <numbers>
 #include <utility>
 #include <vector>
 
@@ -13,8 +14,8 @@ namespace ladybyte::css::detail {
   // Compact postorder program emitted only for genuinely mixed lengths.
   // Non-percentage leaves have already been resolved at computed-value time.
   enum class LengthOp { Constant, Fraction, Add, Subtract, Multiply, Divide, Min, Max,
-    Abs, Sign, Hypot, RoundNearest, RoundUp, RoundDown, RoundZero, Mod, Rem };
-  inline bool unaryMathOp(LengthOp op) {return op==LengthOp::Abs||op==LengthOp::Sign;}
+    Abs, Sign, Hypot, RoundNearest, RoundUp, RoundDown, RoundZero, Mod, Rem, Pow, Sqrt, LogNatural, LogBase, Exp };
+  inline bool unaryMathOp(LengthOp op) {return op==LengthOp::Abs||op==LengthOp::Sign||op==LengthOp::Sqrt||op==LengthOp::LogNatural||op==LengthOp::Exp;}
   // Use one operation implementation for constant folding and the retained
   // expression VM. Nonfinite outcomes remain invalid in the finite subset.
   inline std::optional<double> mathOperation(LengthOp op,double a,double b=0) {
@@ -29,6 +30,13 @@ namespace ladybyte::css::detail {
       case LengthOp::Abs:value=std::abs(a);break;
       case LengthOp::Sign:value=a==0?a:std::copysign(1.0,a);break;
       case LengthOp::Hypot:value=std::hypot(a,b);break;
+      case LengthOp::Pow:value=std::pow(a,b);break;
+      case LengthOp::Sqrt:if(a<0)return {};value=std::sqrt(a);break;
+      case LengthOp::LogNatural:if(a<=0)return {};value=std::log(a);break;
+      case LengthOp::LogBase:
+        if(a<=0||b<=0||b==1)return {};
+        value=std::log(a)/std::log(b);break;
+      case LengthOp::Exp:value=std::exp(a);break;
       case LengthOp::Mod: case LengthOp::Rem:
         if(b==0)return {};
         value=std::fmod(a,b);
@@ -99,7 +107,8 @@ namespace ladybyte::css::detail {
     for(char& c:*decoded)if(c>='A'&&c<='Z')c+='a'-'A';
     return *decoded=="calc"||*decoded=="min"||*decoded=="max"||*decoded=="clamp"||
       *decoded=="abs"||*decoded=="sign"||*decoded=="hypot"||*decoded=="round"||
-      *decoded=="mod"||*decoded=="rem";
+      *decoded=="mod"||*decoded=="rem"||*decoded=="pow"||*decoded=="sqrt"||
+      *decoded=="log"||*decoded=="exp";
   }
 
   /// Parse calc-sum/product/value using the CSS lexer (not a token split
@@ -177,9 +186,14 @@ namespace ladybyte::css::detail {
         }
         if(token.kind==K::Identifier) {
           auto name=css::identifierName(token.text);
-          if(!name||!mathFunction(token.text))return {};
+          if(!name)return {};
           for(char& c:*name)if(c>='A'&&c<='Z')c+='a'-'A';
           ++i;
+          // Bare finite constants are permitted in a calculation only. The
+          // entry point below still requires an actual math function.
+          if(*name=="pi")return checked(Kind::Number,std::numbers::pi_v<double>);
+          if(*name=="e")return checked(Kind::Number,std::numbers::e_v<double>);
+          if(!mathFunction(token.text))return {};
           // Function name and opening '(' are adjacent CSS tokens.
           if(peek().token.range.begin.offset!=token.range.end.offset||!take(K::OpenParen))return {};
           LengthOp rounding=LengthOp::RoundNearest;
@@ -199,6 +213,19 @@ namespace ladybyte::css::detail {
             if(*name=="sign"&&result->kind==Kind::Percentage&&!toLength(*result))return {};
             const auto kind=*name=="sign"?Kind::Number:result->kind;
             return unary(std::move(*result),kind,*name=="sign"?LengthOp::Sign:LengthOp::Abs);
+          }
+          if(*name=="pow"||*name=="sqrt"||*name=="log"||*name=="exp") {
+            if(result->kind!=Kind::Number)return {};
+            if(*name=="pow"||(*name=="log"&&peek().token.kind==K::Comma)) {
+              if(!take(K::Comma))return {};
+              auto second=sum(depth+1);
+              if(!second||second->kind!=Kind::Number||!take(K::CloseParen))return {};
+              return binary(std::move(*result),std::move(*second),Kind::Number,
+                *name=="pow"?LengthOp::Pow:LengthOp::LogBase);
+            }
+            if(!take(K::CloseParen))return {};
+            return unary(std::move(*result),Kind::Number,
+              *name=="sqrt"?LengthOp::Sqrt:*name=="log"?LengthOp::LogNatural:LengthOp::Exp);
           }
           if(*name=="round"||*name=="mod"||*name=="rem") {
             auto step=take(K::Comma)?sum(depth+1):

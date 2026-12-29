@@ -139,9 +139,9 @@ when tests establish its actual grammar and projection.
 | 03E2A | Retained nonlinear mixed length-percentage expressions for ordinary and generated dimensions, logical min/max, actual resize, reset and indefinite references | Implemented; native geometry and portable Apple constraints; actual Apple/browser runtime pending |
 | 03E2B | Mixed length-percentage padding, margin and gap using containing inline and actual stack axes | Implemented; ordinary/root/generated native geometry and portable Apple contract; actual device/browser runtime pending; exact intrinsic signed margin and independent grid/flex gaps remain later |
 | 03E2C | Mixed length-percentage elliptical corner geometry against used border box | Implemented; SDL painted path geometry and portable Apple shape selection; actual device/browser runtime pending; clipping/hit geometry and interpolation remain later |
-| 03E3 | Remaining typed dimensional arithmetic, constants and advanced math functions | In progress; finite stepped/sign functions implemented; additional numeric functions next |
+| 03E3 | Remaining typed dimensional arithmetic, constants and advanced math functions | In progress; finite stepped/sign and exponential functions implemented; trigonometry next |
 | 03E3A | Finite abs/sign/hypot/round/mod/rem, typed known and retained nonlinear expressions | Implemented; native geometry and portable Apple contract; actual browser/device runtime pending; nonfinite behavior remains separate |
-| 03E3B | Finite pi/e constants and pow/sqrt/log/exp | Next |
+| 03E3B | Finite pi/e constants and pow/sqrt/log/exp | Implemented; typed scalar folding and retained native geometry, portable Apple contract; actual browser/device runtime pending |
 | 03E3C | Trigonometric functions and canonical angle units | Backlog |
 | 03E3D | General dimensional arithmetic and nonfinite CSS math semantics | Backlog |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |

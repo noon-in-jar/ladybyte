@@ -1420,6 +1420,24 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"width:sign(50% - 2px)");}));
   }
 
+  void cssExponentialMath() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{width:calc(40px * pow(2,sign(50% - 200px)));height:calc(25px * sqrt(16));
+          line-height:log(8,2);padding:calc(1px * exp(log(4)));font-size:calc(1rem * pow(2,1))}
+      )css";
+    },{},{ "app://math-exponential.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {380.f,300.f}).min==(Size{20,100}));
+    CHECK(card.resolvedConstraints({}, {400.f,300.f}).min==(Size{40,100}));
+    CHECK(card.resolvedConstraints({}, {460.f,300.f}).min==(Size{80,100}));
+    CHECK(card.resolvedPadding().top==4);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,3}));
+    style.inlineStyle(2,"width:calc(10px * round(pi))");CHECK(style.resolve(2).width==30);
+    CHECK(throws([&]{style.inlineStyle(2,"width:pow(2,sign(50% - 100px))");}));
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4087,6 +4105,7 @@ int main() try {
   cssMeasuredFontUnits();
   cssComputedLineHeights();
   cssAdvancedFiniteMath();
+  cssExponentialMath();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

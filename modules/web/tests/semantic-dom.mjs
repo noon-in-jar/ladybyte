@@ -781,6 +781,14 @@ try {
   expect(advanced.width==="220px"&&advanced.height==="100px"&&advanced.paddingTop==="5px"&&advanced.lineHeight==="40px","advanced finite CSS math");
   adapter.apply(500,"css","width:460px;height:300px",0);
   expect(getComputedStyle(percentChild).width==="240px"&&getComputedStyle(percentChild).paddingTop==="9px","advanced retained math updates with parent");
+  adapter.apply(500,"css","width:380px;height:300px",0);
+  adapter.apply(501,"css","width:calc(40px * pow(2,sign(50% - 200px)));height:calc(25px * sqrt(16));font-size:calc(16px * exp(log(2)));line-height:log(8,2);padding:calc(1px * exp(log(4)))",0);
+  const exponential=getComputedStyle(percentChild);
+  expect(exponential.width==="20px"&&exponential.height==="100px"&&exponential.fontSize==="32px"&&exponential.lineHeight==="96px"&&exponential.paddingTop==="4px","finite exponential calculations");
+  adapter.apply(500,"css","width:460px;height:300px",0);
+  expect(getComputedStyle(percentChild).width==="80px","exponential retained scalar responds to parent resize");
+  adapter.apply(501,"css","width:calc(10px * round(pi))",0);
+  expect(getComputedStyle(percentChild).width==="30px","finite constant pi");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

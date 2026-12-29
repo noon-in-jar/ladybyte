@@ -636,3 +636,50 @@ TEST_CASE("CSS finite stepped and sign math functions preserve types and retaine
   auto pureScalar=evaluateMath("sign(50% - 30px)",unresolved,true);
   REQUIRE(pureScalar);CHECK(pureScalar->kind==MathKind::Number);CHECK(pureScalar->expression.resolve(40)==-1);
 }
+
+TEST_CASE("CSS finite calculation constants and exponentials preserve scalar types") {
+  using namespace ladybyte::css::detail;
+  LengthContext c{.em=20,.percentage=100};
+  auto scalar=[&](std::string_view input) {
+    auto result=evaluateMath(input,c);REQUIRE(result);CHECK(result->kind==MathKind::Number);
+    REQUIRE(result->expression.instructions.empty());return result->value;
+  };
+  CHECK(scalar("calc(PI)")==Catch::Approx(std::numbers::pi_v<double>));
+  CHECK(scalar("calc(E)")==Catch::Approx(std::numbers::e_v<double>));
+  CHECK(scalar(R"(calc(\70 i))")==Catch::Approx(std::numbers::pi_v<double>));
+  CHECK(scalar("pow(2, 3)")==8);
+  CHECK(scalar("pow(-2, 3)")==-8);
+  CHECK(scalar("pow(0,0)")==1);
+  CHECK(scalar("sqrt(16)")==4);
+  CHECK(std::signbit(scalar("sqrt(-0)")));
+  CHECK(scalar("log(e)")==Catch::Approx(1));
+  CHECK(scalar("log(8,2)")==Catch::Approx(3));
+  CHECK(scalar("log(0.25,0.5)")==Catch::Approx(2));
+  CHECK(scalar("exp(0)")==1);
+  CHECK(scalar("exp(-1000)")==0);
+  CHECK(scalar("exp(log(5))")==Catch::Approx(5));
+  CHECK(evaluatedLength("calc(1em * pow(2,3))",c)==160);
+  CHECK(evaluatedLength("calc(10px * sqrt(25))",c)==50);
+  auto percent=evaluatedLength("calc(10% * log(8,2))",c);REQUIRE(percent);CHECK(*percent==Catch::Approx(30));
+  CHECK_FALSE(evaluatedLength("pow(2,3)",c));
+  for(auto invalid:{"pi","e","calc(pi())","calc(e())","calc(pi px)","pow()","pow(2)",
+    "pow(2,3,4)","pow(1px,2)","pow(2,5%)","sqrt(1px)","sqrt(-1)","sqrt(1,2)",
+    "log(0)","log(-1)","log(8,1)","log(8,0)","log(8,-2)","log(8,2,3)",
+    "log(8px)","exp(1%)","exp(1,2)","exp(1000)","pow(-2,0.5)","pow(0,-1)",
+    "pow(1e300,2)"})CHECK_FALSE(evaluateMath(invalid,c));
+  auto retained=[](std::string_view input) {
+    auto v=evaluateMath(input,{},true);REQUIRE(v);CHECK(v->kind==MathKind::Length);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("calc(20px * pow(2,sign(50% - 100px)))");
+  CHECK(r.resolve(100)==10);CHECK(r.resolve(200)==20);CHECK(r.resolve(300)==40);
+  r=retained("calc(10px * sqrt(1 + sign(50% - 100px)))");
+  CHECK(r.resolve(100)==0);CHECK(r.resolve(200)==10);auto root=r.resolve(300);REQUIRE(root);CHECK(*root==Catch::Approx(std::sqrt(2.0)*10));
+  r=retained("calc(10px * log(1 + sign(50% - 100px),2))");
+  CHECK_FALSE(r.resolve(100));CHECK(r.resolve(200)==0);CHECK(r.resolve(300)==10);
+  r=retained("calc(10% * exp(sign(50% - 100px)))");
+  auto low=r.resolve(100),high=r.resolve(300);REQUIRE(low);REQUIRE(high);
+  CHECK(*low==Catch::Approx(10/std::numbers::e_v<double>));
+  CHECK(*high==Catch::Approx(30*std::numbers::e_v<double>));
+  CHECK_FALSE(evaluateMath("sqrt(50% - 2px)",{},true));
+}

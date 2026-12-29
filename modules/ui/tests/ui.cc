@@ -112,6 +112,25 @@ TEST_CASE("Advanced CSS math retains stepped geometry and supports scalar font c
   CHECK_THROWS(card.setCss("width:round(10px,0px)"));
   card.setCss("width:rem(var(--unknown),2px)");c.layout();CHECK(!card.style().percentages.widthMath);
 }
+TEST_CASE("Exponential CSS calculations drive native geometry and font sizes", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("exponential");auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:16px}
+    #exponential {--ratio:2;width:calc(40px * pow(var(--ratio),sign(50% - 200px)));
+      height:calc(25px * sqrt(16));line-height:log(8,2);padding:calc(1px * exp(log(4)))}
+    #exponential > Label {font-size:calc(1rem * pow(2,1))}
+  )css");
+  c.resize({380,300});c.layout();CHECK(card.bounds().width==20);CHECK(card.bounds().height==100);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,3}));
+  CHECK(card.style().padding.top==4);CHECK(label.style().font.size==32);
+  c.resize({400,300});c.layout();CHECK(card.bounds().width==40);
+  c.resize({460,300});c.layout();CHECK(card.bounds().width==80);
+  card.setCss("width:calc(10px * round(pi));padding:0px");c.layout();CHECK(card.bounds().width==30);
+  CHECK_THROWS(card.setCss("width:pow(2,sign(50% - 100px))"));
+  CHECK_THROWS(card.setCss("width:calc(1px * sqrt(-1))"));
+  card.setCss("width:var(--unknown)");c.layout();CHECK(!card.style().percentages.widthMath);
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};
