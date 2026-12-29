@@ -89,6 +89,49 @@ TEST_CASE("Ordinary currentcolor resolves after cascade and inherits the actual 
   card.setCss("color:blue!important;background-color:currentcolor");CHECK(card.style().background==(Color{0,0,255}));
 }
 
+TEST_CASE("Rich inline currentcolor preserves computed background inheritance and actual host ink", "[css]") {
+  using namespace ui;using core::RichText;using core::InlineTag;using core::InlineColor;using graphics::Color;
+  auto span=[](std::string value,RichText content) {
+    return RichText::mark(InlineTag::Span,std::move(content),{{"style",std::move(value)}});
+  };
+  auto rich=RichText::join("Plain ",span("background-color:currentColor",RichText::text("Host ")),
+    span("background-color:currentColor;color:red",RichText::join("Red ",
+      span("color:blue",RichText::text("Blue ")),
+      span("background-color:inherit;color:gold",RichText::text("Gold ")),
+      span(R"(--ink:CURRENTCOLOR;background-color:var(--ink);color:currentColor)",RichText::text("Inherited ")),
+      span("background-color:inherit;color:initial",RichText::text("Initial ")))),
+    span("background-color:inherit;color:orchid",RichText::text("Paragraph ")));
+  detail::RichFontBase base{16};base.effectiveForeground=Color{0,128,128};
+  base.initialForeground=Color{20,30,40};base.backgroundCurrentColor=true;
+  const auto runs=rich.runs(true,detail::richCssResolver(base,{}));
+  auto run=[&](std::string_view text)->const core::RichText::Run& {
+    const auto it=std::ranges::find_if(runs,[&](const auto& r){return r.text.find(text)!=std::string::npos;});
+    REQUIRE(it!=runs.end());return *it;
+  };
+  CHECK_FALSE(run("Plain").style.foreground);CHECK_FALSE(run("Plain").style.background);
+  CHECK_FALSE(run("Host").style.foreground);CHECK(run("Host").style.background==InlineColor{0,128,128,255});
+  CHECK(run("Red").style.background==InlineColor{255,0,0,255});
+  CHECK(run("Blue").style.foreground==InlineColor{0,0,255,255});CHECK(run("Blue").style.background==InlineColor{255,0,0,255});
+  CHECK(run("Gold").style.background==InlineColor{255,215,0,255});
+  CHECK(run("Inherited").style.foreground==InlineColor{255,0,0,255});
+  CHECK(run("Inherited").style.background==InlineColor{255,0,0,255});
+  CHECK(run("Initial").style.background==InlineColor{20,30,40,255});
+  CHECK(run("Paragraph").style.background==InlineColor{218,112,214,255});
+  Context c;Theme theme;theme.label.foreground={20,30,40};c.setTheme(theme);
+  auto& root=c.createElement<Panel>();auto& para=root.createElement<P>();para.setRichText(rich);
+  para.setCss("color:teal;background-color:currentColor");c.resize({800,200});c.layout();
+  auto paints=[&](InlineColor bg) {
+    c.layout();graphics::DisplayList display;graphics::Canvas canvas(display);c.paint(canvas);
+    return std::ranges::any_of(display.commands(),[&](const auto& command) {
+      auto r=std::get_if<graphics::DrawGlyphRun>(&command);return r&&r->run.background==bg;
+    });
+  };
+  CHECK(paints({0,128,128,255}));CHECK(paints({255,215,0,255}));
+  CHECK(paints({218,112,214,255}));CHECK(paints({20,30,40,255}));
+  para.setCss("color:tomato;background-color:currentColor");
+  CHECK(paints({255,99,71,255}));CHECK_FALSE(paints({0,128,128,255}));
+}
+
 TEST_CASE("CSS math computes known native geometry, relative fonts and pure percentages", "[css]") {
   using namespace ui;
   Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();

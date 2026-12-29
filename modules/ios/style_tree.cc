@@ -795,6 +795,13 @@ namespace ladybyte::ui::ios_detail {
     auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize,&base.rootMetric,&base.rootLine);
     if(paragraph.fontSize==0.f)base.size=0;
     base.lineHeight=paragraph.lineHeight;
+    const auto& node=nodes_.at(handle);
+    if(themeTokens_)base.initialForeground=widgetTheme(*themeTokens_,node.type,selectorState(node)).foreground;
+    else if(foregroundLookup_)base.initialForeground=foregroundLookup_(handle,paragraph);
+    base.effectiveForeground=paragraph.foreground?paragraph.foreground:base.initialForeground;
+    if(!base.effectiveForeground&&base.foreground)base.effectiveForeground=detail::graphicsColor(*base.foreground);
+    base.background=paragraph.background;
+    base.backgroundCurrentColor=paragraph.backgroundCurrentColor;
     auto lookupMetric=fontMetricLookup_;
     if(!base.measure)base.measure=[lookupMetric,handle](const text::FontDescriptor& font) {
       BasicCssStyle face; if(!font.family.empty())face.family=font.family;

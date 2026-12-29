@@ -452,6 +452,7 @@ namespace @NAMESPACE@ {
         <Panel id="lab-named-colors" class={cssOn.get()?"active":""}>
           <P>CSS named colors: <Span style="color:Orchid;background-color:PapayaWhip">Orchid</Span> and inherited ink.</P>
           <Panel id="lab-current-color"><Label css="color:white">Foreground-driven background</Label></Panel>
+          <P css="color:Teal"><Span style="background-color:currentColor"><Span style="color:White">White on teal </Span><Span style="color:Tomato;background-color:inherit"><Span style="color:White">White on tomato</Span></Span></Span></P>
           <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle named colors</Button>
         </Panel>
         <Panel id="lab-zero-plain" class={cssOn.get()?"active":""}>

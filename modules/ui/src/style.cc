@@ -1102,6 +1102,10 @@ namespace ladybyte::ui {
     const auto family=font_?style.font.family:rich.paragraph.family.value_or(style.font.family);
     detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, family,
       std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false), rich.rootFont};
+    base.effectiveForeground=style.foreground;
+    base.initialForeground=(context_?context_->theme():Theme{}).resolve(type_,state()).foreground;
+    base.background=style.background;
+    base.backgroundCurrentColor=style.backgroundCurrentColor;
     if(context_)base.viewport=context_->viewportMetrics().cssViewportReferences();
     base.rootMetric=rich.rootMetric;
     base.rootLine=rich.rootLineMetric;base.lineHeight=style.font.lineHeight;

@@ -1,6 +1,7 @@
 #pragma once
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/css.h>
+#include <ladybyte/css/detail/color.h>
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/document.h>
@@ -164,6 +165,10 @@ namespace ladybyte::ui::detail {
     LineMetricProvider rootLine;
     std::optional<text::LineHeight> lineHeight;
     std::function<FontMetricReferences(text::FontDescriptor)> measure;
+    // The host color supplies currentcolor without turning untouched
+    // attributed runs into explicit foreground overrides.
+    std::optional<Color> effectiveForeground, initialForeground, background;
+    bool backgroundCurrentColor{};
   };
 
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -173,7 +178,8 @@ namespace ladybyte::ui::detail {
   inline core::RichText::Resolver richCssResolver(RichFontBase base,
       css::CustomProperties properties, CollectRichDeclarations collect = {}) {
     return [base=std::move(base), properties=std::move(properties), collect=std::move(collect),
-            inheritedVariables=std::map<const core::RichText::Node*, css::CustomProperties>{}]
+            inheritedVariables=std::map<const core::RichText::Node*, css::CustomProperties>{},
+            computedBackgrounds=std::map<const core::RichText::Node*,std::pair<std::optional<Color>,bool>>{}]
       (const core::RichText::Node& node, const core::RichText::Node* ancestor,
         const core::InlineStyle& inherited, const core::InlineStyle& semantic) mutable {
       auto local = node.attribute("style").empty() ? std::vector<css::Node>{} : parseRichDeclarations(node.attribute("style"));
@@ -189,7 +195,12 @@ namespace ladybyte::ui::detail {
       BasicCssStyle parent, next;
       auto color = inherited.foreground ? inherited.foreground : base.foreground;
       if (color) parent.foreground = graphicsColor(*color);
-      if (inherited.background) parent.background = graphicsColor(*inherited.background);
+      // Author inheritance uses the parent's computed background token,
+      // not the already-flattened paint of an ancestor behind this run.
+      const auto parentBackground=ancestor ? computedBackgrounds.at(ancestor)
+        : std::pair{base.background,base.backgroundCurrentColor};
+      parent.background=parentBackground.first;
+      parent.backgroundCurrentColor=parentBackground.second;
       parent.bold = inherited.boldOverride.value_or(inherited.bold || base.bold);
       parent.italic = inherited.italicOverride.value_or(inherited.italic || base.italic);
       parent.family = inherited.family ? inherited.family
@@ -199,6 +210,10 @@ namespace ladybyte::ui::detail {
       parent.strike = inherited.strike || base.strike;
       parent.lineHeight = inherited.lineHeight ? inherited.lineHeight : base.lineHeight;
       next = parent;
+      // Background is not inherited automatically. Descendant glyphs
+      // still paint over the ancestor's resolved background below.
+      next.background.reset();
+      next.backgroundCurrentColor=false;
       next.fontSize = semantic.fontSize.value_or(semantic.scale * base.size);
       next.underline = semantic.underline || base.underline;
       next.strike = semantic.strike || base.strike;
@@ -231,8 +246,10 @@ namespace ladybyte::ui::detail {
         auto value=css::hasSubstitution(declaration->value)?css::substituteFunctions(declaration->value,variables,environment):std::optional(declaration->value);
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
+        const bool initialColor=declaration->name=="color"&&value&&css::detail::colorKeyword(*value)=="initial";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
           {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,base.rootMetric,{},parentLine,base.rootLine,{}});
+        if(initialColor&&base.initialForeground)state.foreground=base.initialForeground;
       });
       const auto elementMetric=lazyFontMetrics([&base,next] {
         text::FontDescriptor descriptor{next.family.value_or(""),next.fontSize.value_or(base.size),
@@ -246,7 +263,9 @@ namespace ladybyte::ui::detail {
         {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,
          base.rootMetric,elementMetric,parentLine,base.rootLine,{}});
       if(next.foregroundCurrentColor)next.foreground=parent.foreground;
-      if(next.backgroundCurrentColor)next.background=next.foreground;
+      computedBackgrounds.insert_or_assign(&node,std::pair{next.background,next.backgroundCurrentColor});
+      if(next.backgroundCurrentColor)next.background=next.foreground?next.foreground:base.effectiveForeground;
+
       auto result = semantic;
       result.lineHeight = next.lineHeight;
       result.boldOverride = next.bold;

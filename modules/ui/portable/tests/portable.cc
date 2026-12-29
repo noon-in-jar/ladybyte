@@ -1619,6 +1619,37 @@ namespace {
     CHECK(ios_detail::backgroundPaint(style.resolve(1),true,true).scene==std::optional(Color{20,30,40}));
   }
 
+  void cssRichCurrentColor() {
+    using ladybyte::graphics::Color;using RT=ladybyte::core::RichText;
+    using Tag=ladybyte::core::InlineTag;using Ink=ladybyte::core::InlineColor;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(P{background-color:currentColor} #parent {color:Red;background-color:currentColor}
+        #nested {color:Blue} #inherited {color:Gold;background-color:inherit})css";
+    },{},{"app://rich-color.css"});
+    style.setForegroundLookup([](int,const ios_detail::BasicCssStyle&)->std::optional<Color>{return Color{20,30,40};});
+    style.add(1,Type::Panel);style.add(2,Type::P);style.place(2,1);
+    auto span=[](std::string id,RT content){return RT::mark(Tag::Span,std::move(content),{{"id",std::move(id)}});};
+    auto rich=RT::join("Plain ",RT::mark(Tag::Span,RT::text("Host "),{{"style","background-color:currentColor"}}),
+      span("parent",RT::join("Red ",span("nested",RT::text("Blue ")),span("inherited",RT::text("Gold ")))),
+      RT::mark(Tag::Span,RT::text("Paragraph"),{{"style","background-color:inherit;color:Orchid"}}));
+    style.richText(2,&rich);
+    auto check=[&](Ink host) {
+      auto runs=rich.runs(true,style.richResolver(2,{16.f,false,false},rich));
+      auto get=[&](std::string_view text) {
+        const auto it=std::ranges::find_if(runs,[&](const auto& r){return r.text.find(text)!=std::string::npos;});
+        if(it==runs.end())throw std::runtime_error("Missing rich currentcolor run");
+        return it->style;
+      };
+      CHECK(!get("Plain").background);CHECK(!get("Plain").foreground);
+      CHECK(get("Host").background==host);CHECK(!get("Host").foreground);
+      CHECK((get("Red").background==Ink{255,0,0,255}));
+      CHECK((get("Blue").foreground==Ink{0,0,255,255}));CHECK((get("Blue").background==Ink{255,0,0,255}));
+      CHECK((get("Gold").background==Ink{255,215,0,255}));
+      CHECK((get("Paragraph").background==Ink{218,112,214,255}));
+    };
+    check({20,30,40,255});style.inlineStyle(2,"color:Teal");check({0,128,128,255});
+  }
+
   void cssNamedColors() {
     using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4426,6 +4457,7 @@ int main() try {
   cssPlainZeroTextProjection();
   cssNamedColors();
   cssOrdinaryCurrentColor();
+  cssRichCurrentColor();
   cssRichZeroAppleProjection();
   cssMathKnownReferences();
   cssMixedLengthDimensions();

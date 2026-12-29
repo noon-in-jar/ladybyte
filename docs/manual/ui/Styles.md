@@ -1576,8 +1576,31 @@ the keyword so it uses the child's own foreground.
 The SDL painter also follows the animated foreground for a symbolic
 background. Apple portable computation resolves the actual host or selected
 theme color; native bridge execution still needs Xcode/device verification.
-Full pseudo-element and rich-inline contextual inheritance, system colors
-and functional colors are tracked separately.
+
+### Rich inline contextual colors (Stage 03F2A2A)
+
+Rich text uses the paragraph's actual foreground when an inline background
+refers to `currentColor`. Unstyled runs continue to use the native paragraph
+color without an explicit paint override. A nested inline color change
+does not recolor the background behind it; an explicit
+`background-color: inherit` of a parent's symbolic background uses the
+child's own foreground instead.
+
+```html
+<P css="color:teal">
+  <Span style="background-color:currentColor">
+    <Span style="color:white">White on teal</Span>
+    <Span style="color:tomato;background-color:inherit">
+      <Span style="color:white">White on tomato</Span>
+    </Span>
+  </Span>
+</P>
+```
+
+The example uses the same LBX on native and Web. Native inline paint
+is flattened into glyph runs; full layered background compositing remains
+separate. Pseudo-element contextual inheritance, system colors and
+functional colors are tracked separately.
 
 Browser CSS handles its own rendering; actual Apple device/browser
 runtime is not verified by portable tests.
