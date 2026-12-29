@@ -21,8 +21,8 @@ namespace ladybyte::css::detail {
   }
   // Use one operation implementation for constant folding and the retained
   // expression VM. Special values may participate inside a calculation;
-  // its public result is still required to be finite until range handling
-  // is implemented. CSS NaN is infectious, even for pow(NaN,0) and hypot.
+  // only the outer result normalizes NaN and signed zero. Infinity range
+  // handling remains separate. CSS NaN is infectious even for pow and hypot.
   inline std::optional<double> mathOperation(LengthOp op,double a,double b=0) {
     constexpr double nan=std::numeric_limits<double>::quiet_NaN();
     constexpr double inf=std::numeric_limits<double>::infinity();
@@ -104,6 +104,12 @@ namespace ladybyte::css::detail {
     }
     return value;
   }
+  // CSS censors NaN and signed zero only at the outermost calculation
+  // boundary. A retained tree reaches that boundary at used-value time.
+  inline std::optional<double> normalizedMathResult(double value) {
+    if(std::isinf(value))return {};
+    return value==0||std::isnan(value)?0.0:value;
+  }
   struct LengthInstruction {
     LengthOp op{};
     double value{};
@@ -136,7 +142,7 @@ namespace ladybyte::css::detail {
         }
         stack.push_back(value);
       }
-      return stack.size()==1&&std::isfinite(stack.front())?std::optional(stack.front()):std::nullopt;
+      return stack.size()==1?normalizedMathResult(stack.front()):std::nullopt;
     }
   };
   // Only calculations may temporarily carry compound dimensions. At the
@@ -199,7 +205,7 @@ namespace ladybyte::css::detail {
     else if(*suffix=="turn")factor=2*pi;
     else return {};
     double n{};if(!number(value.substr(0,i),n))return {};
-    const double radians=n*factor;
+    const double radians=(n==0?0.0:n)*factor;
     return std::isfinite(radians)?std::optional(radians):std::nullopt;
   }
 
@@ -405,12 +411,13 @@ namespace ladybyte::css::detail {
         }
         if(token.kind==K::Number) {
           ++i;auto value=token.text;if(value.starts_with('+'))value.remove_prefix(1);
-          double n{};return number(value,n)?checked(Kind::Number,n):std::nullopt;
+          double n{};return number(value,n)?checked(Kind::Number,n==0?0.0:n):std::nullopt;
         }
         if(token.kind!=K::Dimension&&token.kind!=K::Percentage)return {};
         ++i;
         if(token.kind==K::Dimension)if(auto angle=angleRadians(token.text))return checked(Kind::Angle,*angle);
         auto length=parseLength(token.text);if(!length)return {};
+        if(length->value==0)length->value=0.0; // authored -0 is unsigned CSS zero
         if(length->unit==LengthUnit::Percent)return checked(Kind::Percentage,length->value);
         auto pixels=resolveLengthDouble(*length,context);
         return pixels?checked(Kind::Length,*pixels):std::nullopt;
@@ -475,8 +482,11 @@ namespace ladybyte::css::detail {
     if(input.empty()||input.front().token.kind!=K::Identifier||!mathFunction(input.front().token.text))return {};
     Parser parser{input,context,retainMixed};
     auto result=parser.atom(0);
-    if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End||
-       (result->expression.instructions.empty()&&!std::isfinite(result->value)))return {};
+    if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End)return {};
+    if(result->expression.instructions.empty()) {
+      auto value=normalizedMathResult(result->value);if(!value)return {};
+      result->value=*value;
+    }
     return result;
   }
 
@@ -490,6 +500,6 @@ namespace ladybyte::css::detail {
       value->value=value->value/100.0 * *context.percentage;
     }
     if(!std::isfinite(value->value)||std::abs(value->value)>std::numeric_limits<float>::max())return {};
-    return float(value->value);
+    return value->value==0?0.f:float(value->value);
   }
 }

@@ -109,7 +109,7 @@ TEST_CASE("Advanced CSS math retains stepped geometry and supports scalar font c
   c.resize({460,300});c.layout();CHECK(card.bounds().width==40);
   CHECK_THROWS(card.setCss("width:sign(50% - 2px)"));
   CHECK_THROWS(card.setCss("padding:sign(50% - 2px)"));
-  CHECK_THROWS(card.setCss("width:round(10px,0px)"));
+  card.setCss("width:round(10px,0px)");c.layout();CHECK(card.bounds().width==0);
   card.setCss("width:rem(var(--unknown),2px)");c.layout();CHECK(!card.style().percentages.widthMath);
 }
 TEST_CASE("Exponential CSS calculations drive native geometry and font sizes", "[css]") {
@@ -128,7 +128,7 @@ TEST_CASE("Exponential CSS calculations drive native geometry and font sizes", "
   c.resize({460,300});c.layout();CHECK(card.bounds().width==80);
   card.setCss("width:calc(10px * round(pi));padding:0px");c.layout();CHECK(card.bounds().width==30);
   CHECK_THROWS(card.setCss("width:pow(2,sign(50% - 100px))"));
-  CHECK_THROWS(card.setCss("width:calc(1px * sqrt(-1))"));
+  card.setCss("width:calc(1px * sqrt(-1))");c.layout();CHECK(card.bounds().width==0);
   card.setCss("width:var(--unknown)");c.layout();CHECK(!card.style().percentages.widthMath);
 }
 TEST_CASE("Trigonometric CSS calculations reflow native geometry", "[css]") {
@@ -242,12 +242,29 @@ TEST_CASE("CSS nonfinite intermediate math stays isolated from native geometry",
   c.resize({200,300});c.layout();CHECK(card.bounds().width==4);
   card.setCss("width:min(100px,50% + infinity * 1px)");c.layout();CHECK(card.bounds().width==100);
   CHECK_THROWS(card.setCss("width:calc(infinity * 1px)"));
-  CHECK_THROWS(card.setCss("width:calc(NaN * 1px)"));
-  CHECK_THROWS(card.setCss("font-size:min(20px,NaN * 1px)"));
+  card.setCss("width:calc(NaN * 1px)");c.layout();CHECK(card.bounds().width==0);
+  CHECK_THROWS(card.setCss("font-size:calc(NaN)"));
   card.setCss("width:calc(50% + NaN * 1px)");c.layout();
-  CHECK(card.style().percentages.widthMath);CHECK(!card.style().percentages.widthMath.resolve(200));
+  CHECK(card.style().percentages.widthMath);CHECK(card.style().percentages.widthMath.resolve(200)==0);
+  CHECK(card.bounds().width==0);
   CHECK(std::isfinite(card.bounds().width));CHECK(std::isfinite(card.bounds().height));
   card.setCss("width:42px");c.layout();CHECK(card.bounds().width==42);CHECK(!card.style().percentages.widthMath);
+}
+TEST_CASE("CSS final NaN becomes typed native zero after layout resolution", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();card.setId("nan");
+  auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:16px}
+    #nan {width:calc(10px * sqrt(sign(50% - 50px)));height:calc(NaN * 1px);
+      padding:round(4px,0px);line-height:calc(NaN);border-radius:calc(NaN * 1px)}
+    #nan > Label {font-size:calc(1rem * (1 + sign(-1 * 0)))}
+  )css");
+  c.resize({50,300});c.layout();CHECK(card.bounds().width==0);CHECK(card.bounds().height==0);
+  CHECK(card.style().padding.top==0);CHECK(label.style().font.size==16);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,0}));
+  CHECK(detail::resolveCornerRadii(card.style().frame,{100,100})[0]==detail::CornerRadius{});
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==10);
+  CHECK_THROWS(card.setCss("width:calc(NaN)")); // scalar NaN is a number, invalid for width
 }
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;

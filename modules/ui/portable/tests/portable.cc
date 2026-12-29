@@ -1534,9 +1534,25 @@ namespace {
     CHECK(card.resolvedPadding().top==0&&card.fontSize==32);
     CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,1.5f}));
     CHECK(throws([&]{style.inlineStyle(2,"width:calc(infinity * 1px)");}));
-    CHECK(throws([&]{style.inlineStyle(2,"font-size:min(20px,NaN * 1px)");}));
+    CHECK(throws([&]{style.inlineStyle(2,"font-size:calc(NaN)");}));
     style.inlineStyle(2,"width:calc(50% + NaN * 1px)");
-    card=style.resolve(2);CHECK(card.percentages.widthMath&&!card.percentages.widthMath.resolve(200));
+    card=style.resolve(2);CHECK(card.percentages.widthMath&&card.percentages.widthMath.resolve(200)==0);
+  }
+
+  void cssFinalNaN() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{width:calc(10px * sqrt(sign(50% - 50px)));height:calc(NaN * 1px);
+          padding:round(4px,0px);line-height:calc(NaN);font-size:calc(1rem * (1 + sign(-1 * 0)))}
+      )css";
+    },{},{ "app://math-final-nan.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {50.f,300.f}).min==(Size{0,0}));
+    CHECK(card.resolvedConstraints({}, {200.f,300.f}).min==(Size{10,0}));
+    CHECK(card.resolvedPadding().top==0&&card.fontSize==16);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,0}));
+    CHECK(throws([&]{style.inlineStyle(2,"width:calc(NaN)");}));
   }
 
   void cssComputedLineHeights() {
@@ -4212,6 +4228,7 @@ int main() try {
   cssCompoundDimensions();
   cssUnboundedClamp();
   cssNonfiniteIntermediate();
+  cssFinalNaN();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

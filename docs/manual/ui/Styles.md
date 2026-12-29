@@ -1422,10 +1422,21 @@ finite result, including in a retained expression.
 }
 ```
 
-At this stage, known or used final nonfinite results are still rejected
-rather than passed to native layout. CSS property-specific range and
-top-level NaN/signed-zero normalization remain the next follow-up.
-Actual Apple device/browser runtime remains unverified.
+### Final NaN and signed-zero normalization (Stage 03E3D3C1)
+
+Authored zero literals, including negative zero, are unsigned CSS zero.
+Operations can generate signed zero internally, and nested math keeps
+that sign until the outer calculation is complete. A final NaN or signed
+zero is normalized to positive zero of the calculation's existing type,
+also when percentages are resolved at layout time. A scalar is still
+not a length; malformed and dimensionally incompatible values remain
+invalid.
+
+Final infinities still have a finite boundary guard until native
+property-specific range handling is defined. The native font projection
+currently requires a positive font size; actual zero-size font rendering
+remains a separate follow-up. Actual Apple device/browser runtime remains
+unverified.
 
 ### Environment values and safe-area insets
 
