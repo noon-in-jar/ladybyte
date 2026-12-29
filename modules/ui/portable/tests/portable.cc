@@ -1438,6 +1438,24 @@ namespace {
     CHECK(throws([&]{style.inlineStyle(2,"width:pow(2,sign(50% - 100px))");}));
   }
 
+  void cssTrigonometricMath() {
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(:root{font-size:16px}
+        #card{width:calc(100px * cos(atan2(50% - 100px,100px)));height:calc(80px * sin(.25turn));
+          line-height:calc(1 + sin(90deg));padding:calc(8px * tan(45deg));font-size:calc(2rem * sin(100grad))}
+      )css";
+    },{},{ "app://math-trig.css" });
+    style.add(1,Type::Panel,16);style.add(2,Type::Panel,16);style.place(2,1);style.identity(2,"card");
+    auto card=style.resolve(2);
+    CHECK(card.resolvedConstraints({}, {200.f,300.f}).min==(Size{100,80}));
+    CHECK(std::abs(card.resolvedConstraints({}, {400.f,300.f}).min.width-70.710678f)<.01f);
+    CHECK(card.resolvedPadding().top==8&&card.fontSize==32);
+    CHECK(card.lineHeight==(ladybyte::text::LineHeight{ladybyte::text::LineHeight::Kind::Factor,2}));
+    CHECK(throws([&]{style.inlineStyle(2,"width:atan2(50%,100px)");}));
+    CHECK(throws([&]{style.inlineStyle(2,"padding:asin(1)");}));
+    CHECK(throws([&]{style.inlineStyle(2,"font-size:atan(1)");}));
+  }
+
   void cssComputedLineHeights() {
     using Kind=ladybyte::text::LineHeight::Kind;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4106,6 +4124,7 @@ int main() try {
   cssComputedLineHeights();
   cssAdvancedFiniteMath();
   cssExponentialMath();
+  cssTrigonometricMath();
   cssMathKnownReferences();
   cssMixedLengthDimensions();
   cssViewportLengths();

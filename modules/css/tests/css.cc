@@ -683,3 +683,63 @@ TEST_CASE("CSS finite calculation constants and exponentials preserve scalar typ
   CHECK(*high==Catch::Approx(30*std::numbers::e_v<double>));
   CHECK_FALSE(evaluateMath("sqrt(50% - 2px)",{},true));
 }
+
+TEST_CASE("CSS finite trigonometry preserves typed angles and deferred arguments") {
+  using namespace ladybyte::css::detail;
+  constexpr double pi=std::numbers::pi_v<double>;
+  LengthContext c{.em=20,.percentage=100};
+  auto value=[&](std::string_view input,MathKind type) {
+    auto result=evaluateMath(input,c);REQUIRE(result);CHECK(result->kind==type);
+    REQUIRE(result->expression.instructions.empty());return result->value;
+  };
+  auto scalar=[&](std::string_view input){return value(input,MathKind::Number);};
+  auto angle=[&](std::string_view input){return value(input,MathKind::Angle);};
+  for(auto input:{"sin(90deg)","sin(100grad)","sin(0.25turn)","sin(pi / 2)",
+    "sin(1.5707963267948966rad)","SIN(9e1DEG)",R"(sin(90\64 eg))"})CHECK(scalar(input)==Catch::Approx(1));
+  CHECK(scalar("cos(180deg)")==Catch::Approx(-1));
+  CHECK(scalar("tan(45deg)")==Catch::Approx(1));
+  CHECK(std::signbit(scalar("sin(-0deg)")));
+  CHECK(std::signbit(scalar("tan(-0)")));
+  CHECK(angle("asin(1)")==Catch::Approx(pi/2));
+  CHECK(angle("acos(-1)")==Catch::Approx(pi));
+  CHECK(angle("atan(-1)")==Catch::Approx(-pi/4));
+  CHECK(std::signbit(angle("atan(-0)")));
+  CHECK(angle("atan2(1,-1)")==Catch::Approx(3*pi/4));
+  CHECK(angle("atan2(-1,1)")==Catch::Approx(-pi/4));
+  CHECK(angle("atan2(-0,-1)")==Catch::Approx(-pi));
+  CHECK(angle("atan2(0,-1)")==Catch::Approx(pi));
+  CHECK(angle("atan2(1em,20px)")==Catch::Approx(pi/4));
+  CHECK(angle("atan2(20%,20px)")==Catch::Approx(pi/4));
+  CHECK(angle("atan2(50grad,45deg)")==Catch::Approx(pi/4));
+  CHECK(angle("atan2(20%,20%)")==Catch::Approx(pi/4));
+  CHECK(angle("calc(90deg + .25turn)")==Catch::Approx(pi));
+  CHECK(angle("calc(2 * 50grad / 2)")==Catch::Approx(pi/4));
+  CHECK(angle("max(45deg,.25turn)")==Catch::Approx(pi/2));
+  CHECK(angle("abs(-90deg)")==Catch::Approx(pi/2));
+  CHECK(angle("round(46deg,45deg)")==Catch::Approx(pi/4));
+  CHECK(angle("mod(105deg,90deg)")==Catch::Approx(pi/12));
+  CHECK(scalar("sin(acos(0))")==Catch::Approx(1));
+  CHECK(scalar("sin(atan2(1,1))")==Catch::Approx(std::sqrt(.5)));
+  CHECK(evaluatedLength("calc(2em * sin(90deg))",c)==40);
+  CHECK_FALSE(evaluatedLength("calc(90deg)",c));
+  CHECK_FALSE(evaluatedLength("asin(1)",c));
+  for(auto invalid:{"sin()","sin(1px)","sin(20%)","cos(1,2)","tan(1deg,2deg)",
+    "asin(2)","acos(-2)","asin(45deg)","atan(1px)","atan2(1)","atan2(1px,1)",
+    "atan2(10deg,10px)","atan2(10deg,10%)","atan2(1,1,1)","calc(1deg + 1px)",
+    "calc(1deg + 1%)","min(1deg,1)","calc(1deg * 1deg)","calc(1deg / 1deg)",
+    "pow(1deg,2)","sin(1foo)","sin(1e309deg)"})CHECK_FALSE(evaluateMath(invalid,c));
+  auto retained=[](std::string_view input,MathKind type=MathKind::Length) {
+    auto v=evaluateMath(input,{},true);REQUIRE(v);CHECK(v->kind==type);
+    REQUIRE(!v->expression.instructions.empty());return v->expression;
+  };
+  auto r=retained("calc(100px * cos(atan2(50% - 100px,100px)))");
+  auto x=r.resolve(0),y=r.resolve(200),z=r.resolve(400);
+  REQUIRE(x);REQUIRE(y);REQUIRE(z);
+  CHECK(*x==Catch::Approx(100*std::sqrt(.5)));CHECK(*y==100);CHECK(*z==Catch::Approx(*x));
+  r=retained("calc(100px * sin(atan2(50%,50%)))");
+  CHECK(r.resolve(0)==0);auto positive=r.resolve(200);REQUIRE(positive);CHECK(*positive==Catch::Approx(100*std::sqrt(.5)));
+  r=retained("asin(sign(50% - 100px))",MathKind::Angle);
+  auto inverse=r.resolve(400);REQUIRE(inverse);CHECK(*inverse==Catch::Approx(pi/2));
+  r=retained("calc(10px * sin(asin(1 + sign(50% - 100px))))");
+  CHECK(r.resolve(100)==0);CHECK(r.resolve(200)==10);CHECK_FALSE(r.resolve(300));
+}

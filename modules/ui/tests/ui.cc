@@ -131,6 +131,29 @@ TEST_CASE("Exponential CSS calculations drive native geometry and font sizes", "
   CHECK_THROWS(card.setCss("width:calc(1px * sqrt(-1))"));
   card.setCss("width:var(--unknown)");c.layout();CHECK(!card.style().percentages.widthMath);
 }
+TEST_CASE("Trigonometric CSS calculations reflow native geometry", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& card=root.createElement<Panel>();
+  card.setId("trig");auto& label=card.createElement<Label>("math");
+  c.setStyleSheet(R"css(:root{padding:0px;font-size:16px}
+    #trig {--angle:.25turn;width:calc(100px * cos(atan2(50% - 100px,100px)));
+      height:calc(80px * sin(var(--angle)));line-height:calc(1 + sin(90deg));
+      padding:calc(8px * tan(45deg))}
+    #trig > Label {font-size:calc(2rem * sin(100grad))}
+  )css");
+  c.resize({200,300});c.layout();CHECK(card.bounds().width==100);CHECK(card.bounds().height==80);
+  CHECK(card.style().font.lineHeight==(text::LineHeight{text::LineHeight::Kind::Factor,2}));
+  CHECK(card.style().padding.top==8);CHECK(label.style().font.size==32);
+  c.resize({400,300});c.layout();CHECK(std::abs(card.bounds().width-70.710678f)<.01f);
+  card.setCss("width:calc(20px * sin(asin(1)));padding:0px");c.layout();CHECK(card.bounds().width==20);
+  CHECK_THROWS(card.setCss("width:atan2(50%,100px)"));
+  CHECK_THROWS(card.setCss("height:calc(90deg)"));
+  CHECK_THROWS(card.setCss("padding:asin(1)"));
+  CHECK_THROWS(card.setCss("font-size:atan(1)"));
+  CHECK_THROWS(card.setCss("line-height:acos(1)"));
+  CHECK_THROWS(card.setCss("width:calc(1px * sin(1px))"));
+  card.setCss("width:var(--unknown)");c.layout();CHECK(!card.style().percentages.widthMath);
+}
 TEST_CASE("Explicit line-height controls actual native multiline text layout", "[css][text]") {
   text::TextLayoutEngine engine;
   text::FontDescriptor font{"Sans",20};

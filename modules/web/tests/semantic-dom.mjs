@@ -789,6 +789,14 @@ try {
   expect(getComputedStyle(percentChild).width==="80px","exponential retained scalar responds to parent resize");
   adapter.apply(501,"css","width:calc(10px * round(pi))",0);
   expect(getComputedStyle(percentChild).width==="30px","finite constant pi");
+  adapter.apply(500,"css","width:200px;height:300px",0);
+  adapter.apply(501,"css","width:calc(100px * cos(atan2(50% - 100px,100px)));height:calc(80px * sin(.25turn));font-size:calc(32px * sin(100grad));line-height:calc(1 + sin(90deg));padding:calc(8px * tan(45deg))",0);
+  const trig=getComputedStyle(percentChild);
+  expect(trig.width==="100px"&&trig.height==="80px"&&trig.fontSize==="32px"&&trig.lineHeight==="64px"&&trig.paddingTop==="8px","angle and trigonometric math");
+  adapter.apply(500,"css","width:400px;height:300px",0);
+  expect(Math.abs(parseFloat(getComputedStyle(percentChild).width)-70.71)<0.05,"trig retained scalar responds to parent resize");
+  adapter.apply(501,"css","width:calc(20px * sin(asin(1)))",0);
+  expect(getComputedStyle(percentChild).width==="20px","inverse nested angle");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

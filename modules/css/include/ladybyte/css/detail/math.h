@@ -10,12 +10,15 @@
 namespace ladybyte::css::detail {
   // A percentage remains a percentage until its owner supplies a basis.
   // This evaluator never manufactures a containing-block dimension.
-  enum class MathKind { Number, Length, Percentage };
+  enum class MathKind { Number, Length, Percentage, Angle };
   // Compact postorder program emitted only for genuinely mixed lengths.
   // Non-percentage leaves have already been resolved at computed-value time.
   enum class LengthOp { Constant, Fraction, Add, Subtract, Multiply, Divide, Min, Max,
-    Abs, Sign, Hypot, RoundNearest, RoundUp, RoundDown, RoundZero, Mod, Rem, Pow, Sqrt, LogNatural, LogBase, Exp };
-  inline bool unaryMathOp(LengthOp op) {return op==LengthOp::Abs||op==LengthOp::Sign||op==LengthOp::Sqrt||op==LengthOp::LogNatural||op==LengthOp::Exp;}
+    Abs, Sign, Hypot, RoundNearest, RoundUp, RoundDown, RoundZero, Mod, Rem, Pow, Sqrt, LogNatural, LogBase, Exp, Sin, Cos, Tan, Asin, Acos, Atan, Atan2 };
+  inline bool unaryMathOp(LengthOp op) {
+    return op==LengthOp::Abs||op==LengthOp::Sign||op==LengthOp::Sqrt||op==LengthOp::LogNatural||op==LengthOp::Exp||
+      op==LengthOp::Sin||op==LengthOp::Cos||op==LengthOp::Tan||op==LengthOp::Asin||op==LengthOp::Acos||op==LengthOp::Atan;
+  }
   // Use one operation implementation for constant folding and the retained
   // expression VM. Nonfinite outcomes remain invalid in the finite subset.
   inline std::optional<double> mathOperation(LengthOp op,double a,double b=0) {
@@ -37,6 +40,14 @@ namespace ladybyte::css::detail {
         if(a<=0||b<=0||b==1)return {};
         value=std::log(a)/std::log(b);break;
       case LengthOp::Exp:value=std::exp(a);break;
+      case LengthOp::Sin:value=std::sin(a);break;
+      case LengthOp::Cos:value=std::cos(a);break;
+      case LengthOp::Tan:value=std::tan(a);break;
+      case LengthOp::Asin:if(a<-1||a>1)return {};value=std::asin(a);break;
+      case LengthOp::Acos:if(a<-1||a>1)return {};value=std::acos(a);break;
+      case LengthOp::Atan:value=std::atan(a);break;
+      // atan2's signed-zero endpoint table specifies -pi for -0/-X.
+      case LengthOp::Atan2:value=std::atan2(a,b);break;
       case LengthOp::Mod: case LengthOp::Rem:
         if(b==0)return {};
         value=std::fmod(a,b);
@@ -97,7 +108,7 @@ namespace ladybyte::css::detail {
   };
   struct MathValue {
     MathKind kind{};
-    double value{}; // logical px for Length, percentage points for Percentage
+    double value{}; // logical px for Length, percentage points for Percentage, radians for Angle
     LengthExpression expression; // nonempty only when a layout basis is required
   };
 
@@ -108,11 +119,40 @@ namespace ladybyte::css::detail {
     return *decoded=="calc"||*decoded=="min"||*decoded=="max"||*decoded=="clamp"||
       *decoded=="abs"||*decoded=="sign"||*decoded=="hypot"||*decoded=="round"||
       *decoded=="mod"||*decoded=="rem"||*decoded=="pow"||*decoded=="sqrt"||
-      *decoded=="log"||*decoded=="exp";
+      *decoded=="log"||*decoded=="exp"||*decoded=="sin"||*decoded=="cos"||*decoded=="tan"||
+      *decoded=="asin"||*decoded=="acos"||*decoded=="atan"||*decoded=="atan2";
+  }
+
+  // The lexer has already validated this as a dimension token. Locate the
+  // numeric prefix without locale-sensitive parsing or consuming unit escapes.
+  inline std::optional<double> angleRadians(std::string_view value) {
+    if(value.starts_with('+'))value.remove_prefix(1);
+    auto digit=[](char c){return c>='0'&&c<='9';};
+    size_t i=value.starts_with('-')?1:0;
+    while(i<value.size()&&digit(value[i]))++i;
+    if(i+1<value.size()&&value[i]=='.'&&digit(value[i+1])) {
+      ++i;while(i<value.size()&&digit(value[i]))++i;
+    }
+    if(i<value.size()&&(value[i]=='e'||value[i]=='E')) {
+      size_t j=i+1;if(j<value.size()&&(value[j]=='+'||value[j]=='-'))++j;
+      if(j<value.size()&&digit(value[j])){i=j;while(i<value.size()&&digit(value[i]))++i;}
+    }
+    auto suffix=css::identifierName(value.substr(i));if(!suffix)return {};
+    for(char& c:*suffix)if(c>='A'&&c<='Z')c+='a'-'A';
+    constexpr double pi=std::numbers::pi_v<double>;
+    double factor{};
+    if(*suffix=="deg")factor=pi/180;
+    else if(*suffix=="grad")factor=pi/200;
+    else if(*suffix=="rad")factor=1;
+    else if(*suffix=="turn")factor=2*pi;
+    else return {};
+    double n{};if(!number(value.substr(0,i),n))return {};
+    const double radians=n*factor;
+    return std::isfinite(radians)?std::optional(radians):std::nullopt;
   }
 
   /// Parse calc-sum/product/value using the CSS lexer (not a token split
-  /// on punctuation). Supported types: number, length and percentage;
+  /// on punctuation). Supported types: number, length, percentage and angle;
   /// dimensional products and dimensional divisors are not supported yet.
   /// Arbitrary nesting and argument counts are bounded before evaluation.
   inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false) {
@@ -153,7 +193,7 @@ namespace ladybyte::css::detail {
       }
       bool compatible(V& a,V& b)const {
         if(a.kind==b.kind)return true;
-        if(a.kind==Kind::Number||b.kind==Kind::Number)return false;
+        if(a.kind==Kind::Number||b.kind==Kind::Number||a.kind==Kind::Angle||b.kind==Kind::Angle)return false;
         return toLength(a)&&toLength(b);
       }
       static std::optional<V> unary(V a,Kind kind,LengthOp op) {
@@ -213,6 +253,25 @@ namespace ladybyte::css::detail {
             if(*name=="sign"&&result->kind==Kind::Percentage&&!toLength(*result))return {};
             const auto kind=*name=="sign"?Kind::Number:result->kind;
             return unary(std::move(*result),kind,*name=="sign"?LengthOp::Sign:LengthOp::Abs);
+          }
+          if(*name=="sin"||*name=="cos"||*name=="tan") {
+            if((result->kind!=Kind::Number&&result->kind!=Kind::Angle)||!take(K::CloseParen))return {};
+            return unary(std::move(*result),Kind::Number,
+              *name=="sin"?LengthOp::Sin:*name=="cos"?LengthOp::Cos:LengthOp::Tan);
+          }
+          if(*name=="asin"||*name=="acos"||*name=="atan") {
+            if(result->kind!=Kind::Number||!take(K::CloseParen))return {};
+            return unary(std::move(*result),Kind::Angle,
+              *name=="asin"?LengthOp::Asin:*name=="acos"?LengthOp::Acos:LengthOp::Atan);
+          }
+          if(*name=="atan2") {
+            if(!take(K::Comma))return {};
+            auto second=sum(depth+1);
+            if(!second||!take(K::CloseParen)||!compatible(*result,*second))return {};
+            // Even two percentages need their actual reference: at zero
+            // basis they become signed zeros, not their authored ratio.
+            if(result->kind==Kind::Percentage&&(!toLength(*result)||!toLength(*second)))return {};
+            return binary(std::move(*result),std::move(*second),Kind::Angle,LengthOp::Atan2);
           }
           if(*name=="pow"||*name=="sqrt"||*name=="log"||*name=="exp") {
             if(result->kind!=Kind::Number)return {};
@@ -274,6 +333,7 @@ namespace ladybyte::css::detail {
         }
         if(token.kind!=K::Dimension&&token.kind!=K::Percentage)return {};
         ++i;
+        if(token.kind==K::Dimension)if(auto angle=angleRadians(token.text))return checked(Kind::Angle,*angle);
         auto length=parseLength(token.text);if(!length)return {};
         if(length->unit==LengthUnit::Percent)return checked(Kind::Percentage,length->value);
         auto pixels=resolveLengthDouble(*length,context);
@@ -329,7 +389,7 @@ namespace ladybyte::css::detail {
   /// Unitless zero is accepted only as an ordinary length, not as calc(0).
   inline std::optional<float> evaluatedLength(std::string_view source,const LengthContext& context={}) {
     if(auto simple=parseLength(source))return resolveLength(*simple,context);
-    auto value=evaluateMath(source,context);if(!value||value->kind==MathKind::Number||!value->expression.instructions.empty())return {};
+    auto value=evaluateMath(source,context);if(!value||(value->kind!=MathKind::Length&&value->kind!=MathKind::Percentage)||!value->expression.instructions.empty())return {};
     if(value->kind==MathKind::Percentage) {
       if(!context.percentage||*context.percentage<0)return {};
       value->value=value->value/100.0 * *context.percentage;

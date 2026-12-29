@@ -1306,9 +1306,32 @@ percentage, including a scalar retained until its percentage basis is known.
 The optional logarithm base defaults to e. Negative square roots,
 nonpositive logarithm arguments, bases that are nonpositive or equal
 to one, and nonfinite results are invalid in the current finite subset.
-Angle/trigonometric functions, general dimensional type algebra and
-full CSS nonfinite semantics remain separate 03E3 follow-ups. Actual
-Apple device/browser runtime remains unverified.
+### Finite trigonometric calculations (Stage 03E3C)
+
+The calculation evaluator supports `deg`, `grad`, `rad` and `turn` as
+angle dimensions, stored in radians internally. `sin()`, `cos()` and
+`tan()` take an angle or a radian-valued number and return a number.
+`asin()`, `acos()` and `atan()` take a number and return an angle.
+`atan2(y,x)` takes compatible numeric quantities, including lengths and
+percentages resolved against the property's actual reference.
+
+```css
+.card {
+  width: calc(100px * cos(atan2(50% - 100px, 100px)));
+  height: calc(80px * sin(.25turn));
+  font-size: calc(1rem * (1 + sin(30deg)));
+  line-height: calc(1 + cos(60deg));
+}
+```
+
+Nested angle computations preserve type; a bare angle cannot substitute
+for a length or scalar. Finite angle arithmetic has the same compatible
+comparison and scalar-product rules as lengths. Inverse sine and cosine
+reject arguments outside [-1, 1]; tangent at asymptotes is
+implementation-dependent. Percentage-based operations retain their basis,
+including zero. Angle-valued properties (e.g. transform), general
+dimensional type algebra and nonfinite semantics are separate follow-ups.
+Actual Apple device/browser runtime remains unverified.
 
 ### Environment values and safe-area insets
 
