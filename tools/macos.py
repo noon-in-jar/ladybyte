@@ -69,17 +69,25 @@ def build_app(project, command, config, build, sdk):
     resources = bundle / "Contents/Resources"
     resources.mkdir(parents=True, exist_ok=True)
     package_resources(project, modules, resources)
-    if project.icons:
-        from icons import generate
-        generated = build / "ladybyte-generated-icons"
-        generate(project.icons["image"], generated)
-        shutil.copyfile(generated / "macos.icns", resources / "AppIcon.icns")
+    mac_icon = project.icons and (project.icons.get("mac") or project.icons.get("image"))
+    if mac_icon:
+        if project.icons.get("mac"):
+            shutil.copyfile(project.icons["mac"], resources / "AppIcon.icns")
+        else:
+            from icons import generate
+            generated = build / "ladybyte-generated-icons"
+            generate(project.icons["image"], generated)
+            shutil.copyfile(generated / "macos.icns", resources / "AppIcon.icns")
         info = bundle / "Contents/Info.plist"
         data = plistlib.loads(info.read_bytes())
         data["CFBundleIconFile"] = "AppIcon"
         info.write_bytes(plistlib.dumps(data))
     else:
         (resources / "AppIcon.icns").unlink(missing_ok=True)
+        info = bundle / "Contents/Info.plist"
+        data = plistlib.loads(info.read_bytes())
+        data.pop("CFBundleIconFile", None)
+        info.write_bytes(plistlib.dumps(data))
     from splash import apple_resources
     apple_resources(resources, project.splash)
     run("codesign", "--force", "--sign", "-", bundle)

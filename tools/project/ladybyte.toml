@@ -18,6 +18,12 @@ entry = "src/main.cpp"
 # Optional square PNG used to generate launcher, desktop, Apple and web icons.
 # [icons]
 # image = "resources/icons/app.png"
+# windows = "resources/icons/windows.ico"
+# mac = "resources/icons/AppIcon.icns"
+# linux = "resources/icons/linux.png"
+# android = "resources/icons/android/res"
+# ios = "resources/icons/ios/AppIcon.appiconset"
+# web = "resources/icons/favicon.ico"
 
 [lbx]
 entry = "ui/App.lbx"

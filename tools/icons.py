@@ -115,20 +115,49 @@ def _write_set(source, root):
 def settings(value, root):
     if not value:
         return None
-    if not isinstance(value, dict) or set(value) != {"image"} or not isinstance(value["image"], str):
-        raise ValueError("[icons] must contain only image = a project-relative PNG path")
-    path = Path(value["image"])
-    if path.is_absolute() or ".." in path.parts or not path.parts:
-        raise ValueError("icons.image must be a project-relative path")
-    raw = Path(root) / path
+    keys = {"image", "windows", "mac", "linux", "android", "ios", "web"}
+    if not isinstance(value, dict) or not set(value) <= keys:
+        raise ValueError("[icons] accepts image plus windows, mac, linux, android, ios and web overrides")
     base = Path(root).resolve()
-    if any(part.is_symlink() for part in (raw, *raw.parents) if part != base):
-        raise ValueError(f"Missing or unsafe icon image: {path}")
-    source = raw.resolve()
-    if not source.is_file() or not source.is_relative_to(base):
-        raise ValueError(f"Missing or unsafe icon image: {path}")
-    _read_png(source)
-    return {"image": str(source)}
+    result = {}
+    for key, name in value.items():
+        if not isinstance(name, str) or not name:
+            raise ValueError(f"icons.{key} must be a project-relative path")
+        path = Path(name)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            raise ValueError(f"icons.{key} must be a project-relative path")
+        raw = Path(root) / path
+        if any(part.is_symlink() for part in (raw, *raw.parents) if part != base):
+            raise ValueError(f"Missing or unsafe icon asset: {path}")
+        source = raw.resolve()
+        if not source.exists() or not source.is_relative_to(base):
+            raise ValueError(f"Missing or unsafe icon asset: {path}")
+        if source.is_dir() and any(child.is_symlink() or not child.resolve().is_relative_to(base)
+                                   for child in source.rglob("*")):
+            raise ValueError(f"Missing or unsafe icon asset: {path}")
+        if key == "image":
+            if not source.is_file():
+                raise ValueError("icons.image must be a PNG file")
+            _read_png(source)
+        elif key == "android":
+            if (not source.is_dir() or not any(source.rglob("*.xml")) or
+                    not any(source.rglob("ic_launcher.*"))):
+                raise ValueError("icons.android must be an Android res directory containing native ic_launcher resources")
+        elif key == "ios":
+            if not source.is_dir() or not (source / "Contents.json").is_file():
+                raise ValueError("icons.ios must be an AppIcon.appiconset directory containing Contents.json")
+        elif not source.is_file():
+            raise ValueError(f"icons.{key} must be a file")
+        else:
+            suffix = source.suffix.lower()
+            expected = {"windows": {".ico"}, "mac": {".icns"}, "linux": {".png"},
+                        "web": {".png", ".ico"}}[key]
+            if suffix not in expected:
+                raise ValueError(f"icons.{key} must use one of these formats: {', '.join(sorted(expected))}")
+            if suffix == ".png":
+                _read_png(source)
+        result[key] = str(source)
+    return result
 
 
 def generate(source, root):

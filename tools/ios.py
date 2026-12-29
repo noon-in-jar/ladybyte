@@ -99,15 +99,19 @@ def build_app(project, command, config, device, build, sdk):
     package_resources(project, source.parent, bundle)
     from splash import apple_resources, ios_launch
     apple_resources(bundle, project.splash)
-    if project.icons:
-        from icons import generate
-        generated = build / "ladybyte-generated-icons"
-        generate(project.icons["image"], generated)
+    ios_icon = project.icons and (project.icons.get("ios") or project.icons.get("image"))
+    if ios_icon:
         catalog = build / "LadybyteLaunch.xcassets"
         catalog.mkdir(parents=True, exist_ok=True)
         (catalog / "Contents.json").write_text('{"info":{"author":"ladybyte","version":1}}')
-        shutil.copytree(generated / "ios/AppIcon.appiconset", catalog / "AppIcon.appiconset", dirs_exist_ok=True)
-    ios_launch(bundle, project.splash, run, platform, build, bool(project.icons))
+        if project.icons.get("ios"):
+            shutil.copytree(project.icons["ios"], catalog / "AppIcon.appiconset", dirs_exist_ok=True)
+        else:
+            from icons import generate
+            generated = build / "ladybyte-generated-icons"
+            generate(project.icons["image"], generated)
+            shutil.copytree(generated / "ios/AppIcon.appiconset", catalog / "AppIcon.appiconset", dirs_exist_ok=True)
+    ios_launch(bundle, project.splash, run, platform, build, bool(ios_icon))
     if not device:
         run("codesign", "--force", "--sign", "-", bundle)
     if command == "check":

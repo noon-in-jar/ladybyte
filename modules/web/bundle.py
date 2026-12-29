@@ -905,8 +905,11 @@ def splash_markup(site, options):
 
 def icon_markup(site, options):
     site = Path(site)
+    site.mkdir(parents=True, exist_ok=True)
     output = site / ".ladybyte-icons"
-    if not options or not options.get("image"):
+    web_icon = (options or {}).get("web")
+    source = web_icon or (options or {}).get("image")
+    if not source:
         shutil.rmtree(output, ignore_errors=True)
         for name in ("favicon.ico", "site.webmanifest", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
             (site / name).unlink(missing_ok=True)
@@ -914,18 +917,28 @@ def icon_markup(site, options):
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
     from icons import generate
-    generate(options["image"], output)
-    web = output / "web"
-    for name in ("favicon.ico", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
-        shutil.copyfile(web / name, site / name)
-    (site / "site.webmanifest").write_text(json.dumps({
-        "name": "Ladybyte application", "short_name": "Ladybyte", "display": "standalone",
-        "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
-                  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}, separators=(",", ":")))
-    return ('<link rel="icon" href="favicon.ico" sizes="any">'
-            '<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">'
-            '<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">'
-            '<link rel="manifest" href="site.webmanifest">')
+    if Path(source).suffix.lower() == ".ico" and not options.get("image"):
+        shutil.rmtree(output, ignore_errors=True)
+        for name in ("site.webmanifest", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
+            (site / name).unlink(missing_ok=True)
+        shutil.copyfile(source, site / "favicon.ico")
+        return '<link rel="icon" href="favicon.ico" sizes="any">'
+    raster_source = options.get("image") if Path(source).suffix.lower() == ".ico" else source
+    generate(raster_source, output)
+    if Path(source).suffix.lower() == ".png" or options.get("image"):
+        web = output / "web"
+        for name in ("favicon.ico", "icon-16.png", "icon-32.png", "icon-180.png", "icon-192.png", "icon-512.png"):
+            shutil.copyfile(web / name, site / name)
+        (site / "site.webmanifest").write_text(json.dumps({
+            "name": "Ladybyte application", "short_name": "Ladybyte", "display": "standalone",
+            "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+                      {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}, separators=(",", ":")))
+        if Path(source).suffix.lower() == ".ico":
+            shutil.copyfile(source, site / "favicon.ico")
+        return ('<link rel="icon" href="favicon.ico" sizes="any">'
+                '<link rel="icon" type="image/png" sizes="32x32" href="icon-32.png">'
+                '<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">'
+                '<link rel="manifest" href="site.webmanifest">')
 
 
 def package(config, root, site, *styles, splash=None, icons=None):

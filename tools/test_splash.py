@@ -102,6 +102,18 @@ class Splash(unittest.TestCase):
         self.assertFalse((bundle/"LadybyteLaunch.storyboardc").exists())
         self.assertEqual(plistlib.loads((bundle/"Info.plist").read_bytes())["UILaunchScreen"],{})
 
+    def test_android_native_icon_xml_override(self):
+        native=self.root/"android-res"/"mipmap-anydpi-v26"
+        native.mkdir(parents=True)
+        (native/"ic_launcher.xml").write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android"/>')
+        stage=self.root/"NativeIcon"
+        android.stage_android_project(TOOLS/"platforms/android",stage,"org.example.nativeicon","NativeIcon","1.0.0",
+                                      (37,0),"9.1.1","37.0.0","9.3.1",icons={"android":str(native.parent)})
+        self.assertEqual((stage/"src/main/res/mipmap-anydpi-v26/ic_launcher.xml").read_text(),
+                         (native/"ic_launcher.xml").read_text())
+        manifest=(stage/"src/main/AndroidManifest.xml").read_text()
+        self.assertIn('android:icon="@mipmap/ic_launcher"',manifest)
+
     def test_manifest_opt_in_and_web_package(self):
         project=self.root/"Probe"
         subprocess.run([sys.executable,CLI,"create",project,"--name","Probe"],check=True)

@@ -420,17 +420,24 @@ def stage_android_project(template, stage, identifier, target, version, compile_
     if splash:
         from splash import android_resources
         android_resources(stage, splash)
-    if icons:
-        from icons import generate
-        generated = stage / "ladybyte-generated-icons"
-        generate(icons["image"], generated)
-        for folder in (generated / "android").iterdir():
-            shutil.copytree(folder, stage / "src/main/res" / folder.name, dirs_exist_ok=True)
-        shutil.rmtree(generated)
+    if icons and (icons.get("android") or icons.get("image")):
         manifest = stage / "src/main/AndroidManifest.xml"
         text = manifest.read_text(encoding="utf-8").replace(
             'android:allowBackup="false"', 'android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"')
         manifest.write_text(text, encoding="utf-8")
+        if icons.get("android"):
+            source = Path(icons["android"])
+            destination = stage / "src/main/res"
+            for folder in source.iterdir():
+                if folder.is_dir():
+                    shutil.copytree(folder, destination / folder.name, dirs_exist_ok=True)
+        elif icons.get("image"):
+            from icons import generate
+            generated = stage / "ladybyte-generated-icons"
+            generate(icons["image"], generated)
+            for folder in (generated / "android").iterdir():
+                shutil.copytree(folder, stage / "src/main/res" / folder.name, dirs_exist_ok=True)
+            shutil.rmtree(generated)
 
 
 def build_app(project, command, config, build, sdk, manifest, abis, safe_path):

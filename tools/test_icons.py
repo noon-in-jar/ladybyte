@@ -43,6 +43,11 @@ class Icons(unittest.TestCase):
             self.assertIn("apple-touch-icon", markup)
             self.assertTrue((root / "site/site.webmanifest").is_file())
             self.assertTrue((root / "site/favicon.ico").is_file())
+            native_ico = root / "native.ico"
+            native_ico.write_bytes((root / "site/favicon.ico").read_bytes())
+            native_markup = web["icon_markup"](root / "site-native", {"web": str(native_ico)})
+            self.assertNotIn("apple-touch-icon", native_markup)
+            self.assertEqual((root / "site-native/favicon.ico").read_bytes(), native_ico.read_bytes())
 
             import plistlib
             import splash
