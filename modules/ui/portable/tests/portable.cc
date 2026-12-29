@@ -2009,6 +2009,92 @@ namespace {
     CHECK(runs.front().style.foreground==std::optional(InlineColor{255,0,0,255}));
   }
 
+  void cssPseudoLayerRollback() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using ladybyte::core::RichText;using ladybyte::core::InlineTag;using ladybyte::core::InlineColor;
+    ios_detail::StyleTree style([](const std::string&) {return R"css(
+      @layer early,mid,late;
+      @layer early {
+        TextInput::placeholder {--hint:green;color:var(--hint)}
+        Li::marker {color:green}
+        Dialog:modal::backdrop {background-color:green}
+        Panel#box::before {content:'Early';padding:8px;background-color:green}
+        Strong {--ink:green;color:var(--ink)}
+      }
+      @layer mid {
+        TextInput::placeholder {--hint:red!important;--hint:revert-layer!important;color:revert-layer!important}
+        Li::marker {color:red;color:revert-layer!important}
+        Dialog:modal::backdrop {background-color:revert-layer!important}
+        Panel#box::before {content:'Mid';content:revert-layer;padding:12px;padding-left:revert-layer;background-color:red;background-color:revert-layer}
+        Strong {--ink:red!important;--ink:revert-layer!important;color:revert-layer!important}
+      }
+      @layer late {
+        TextInput::placeholder {--hint:red!important;color:red!important}
+        Li::marker {color:red!important}
+        Dialog:modal::backdrop {background-color:red!important}
+        Strong {--ink:red!important;color:red!important}
+      }
+    )css";},{},{"app://pseudo-layer-rollback.css"});
+    style.add(1,Type::Panel);style.add(2,Type::TextInput);style.add(3,Type::Li);
+    style.add(4,Type::Dialog);style.add(5,Type::Panel);style.add(6,Type::P);
+    for(int id=2;id<=6;++id)style.place(id,1);
+    style.identity(5,"box");style.attributeFlag(4,"visible",true);style.attributeFlag(4,"modal",true);
+    CHECK(style.resolve(2).placeholder==std::optional(Color{0,128,0}));
+    CHECK(style.resolve(3).markerColor==std::optional(Color{0,128,0}));
+    CHECK(style.resolve(4).backdropColor==std::optional(Color{0,128,0}));
+    auto box=style.resolve(5).generatedText[0];
+    CHECK(box.present&&box.text=="Early");
+    CHECK(box.padding.left==8&&box.padding.right==12);
+    CHECK(box.background==std::optional(Color{0,128,0}));
+    auto rich=RichText::mark(InlineTag::Strong,RichText::text("Word"),{{"style","color:white!important;color:revert-layer!important"}});
+    style.richText(6,&rich);
+    auto runs=rich.runs(true,style.richResolver(6,{14.f,false,false},rich));
+    CHECK(!runs.empty());
+    CHECK(runs.front().style.foreground==std::optional(InlineColor{0,128,0,255}));
+  }
+
+  void cssLayerRollback() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {return R"css(
+      @layer early,mid,late;
+      @layer early {
+        Button#target {color:green;background-color:green;padding:8px;--ink:green;direction:rtl}
+        Button#all {color:green;width:80px;height:40px;padding:8px}
+        Button#native {padding:90px;padding:revert-layer}
+      }
+      @layer mid {
+        Button#target {color:red;color:revert-layer;background-color:red!important;background-color:revert-layer!important;
+          padding:12px;padding-inline-start:var(--missing,revert-layer);direction:ltr;direction:revert-layer;
+          --ink:red!important;--ink:revert-layer!important}
+        Button#all {color:red;width:99px;height:99px;padding:99px;all:revert-layer}
+      }
+      @layer late {Button#target {background-color:red!important;--ink:blue!important}}
+      Button#target {border:2px solid red;border-color:var(--ink)}
+    )css";},{},{"app://rollback.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Button);style.add(3,Type::Button);style.add(4,Type::Button);
+    for(int id=2;id<=4;++id)style.place(id,1);
+    style.identity(2,"target");style.identity(3,"all");style.identity(4,"native");
+    auto result=style.resolve(2);
+    CHECK(result.foreground==std::optional(Color{0,128,0}));
+    CHECK(result.background==std::optional(Color{0,128,0}));
+    CHECK(result.frame.sides[0].color==std::optional(Color{0,128,0}));
+    CHECK(result.direction==Direction::RightToLeft);
+    CHECK(result.resolvedPadding().left==12 && result.resolvedPadding().right==8);
+    auto all=style.resolve(3);
+    CHECK(all.foreground==std::optional(Color{0,128,0}));
+    CHECK(all.width==80 && all.height==40 && all.resolvedPadding().left==8);
+    CHECK(!style.resolve(4).padding);
+    style.inlineStyle(2,"color:blue;color:revert-layer;background-color:white!important;background-color:revert-layer!important");
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,128,0}));
+    CHECK(style.resolve(2).background==std::optional(Color{0,128,0}));
+    style.inlineStyle(2,"--ink:red!important;--ink:revert-layer!important");
+    CHECK(style.resolve(2).frame.sides[0].color==std::optional(Color{0,128,0}));
+    style.inlineStyle(2,"background-color:blue!important");
+    CHECK(style.resolve(2).background==std::optional(Color{0,0,255}));
+    style.inlineStyle(2,"background-color:blue!important;background-color:revert-layer!important");
+    CHECK(style.resolve(2).background==std::optional(Color{0,128,0}));
+  }
+
   void cssNativeLayers() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using ladybyte::core::RichText;using ladybyte::core::InlineTag;using ladybyte::core::InlineColor;
@@ -3465,6 +3551,8 @@ int main() try {
   cssPseudoOriginInheritance();
   cssAllReset();
   cssNativeLayers();
+  cssLayerRollback();
+  cssPseudoLayerRollback();
   cssGeneratedStackBoxes();
   cssGeneratedBoxDimensions();
   cssDefaultCheckedness();

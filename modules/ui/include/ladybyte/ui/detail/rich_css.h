@@ -2,6 +2,7 @@
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/css.h>
 #include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/document.h>
 
 #include <algorithm>
@@ -36,7 +37,7 @@ namespace ladybyte::ui::detail {
         throw std::invalid_argument("Unsupported rich inline declaration: " + d.name);
       if (css::hasVar(d.value)) {
         if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid inline var()");
-      } else if (!cssWideValue(d.value)) {
+      } else if (!cssWideValue(d.value) && !layerRollbackKeyword(d.value)) {
         BasicCssStyle probe;
         if (!applyBasicDeclaration(probe, d)) throw std::invalid_argument("Invalid rich inline declaration: " + d.name);
       }
@@ -159,7 +160,7 @@ namespace ladybyte::ui::detail {
     bool underline{}, strike{};
   };
 
-  using CollectRichDeclarations = std::function<std::vector<const css::Node*>(const core::RichText::Node&)>;
+  using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
 
   /// Same selector rank/custom-property cascade as widgets, then project only
   /// declarations capable of changing the native attributed text runs.
@@ -170,14 +171,13 @@ namespace ladybyte::ui::detail {
       (const core::RichText::Node& node, const core::RichText::Node* ancestor,
         const core::InlineStyle& inherited, const core::InlineStyle& semantic) mutable {
       auto local = node.attribute("style").empty() ? std::vector<css::Node>{} : parseRichDeclarations(node.attribute("style"));
-      auto matches = collect ? collect(node) : std::vector<const css::Node*>{};
-      for (const auto& d : local) matches.push_back(&d);
-      css::CustomPropertyCascade cascade;
-      for (auto* d : matches) cascade.add(*d);
+      auto matches = collect ? collect(node) : std::vector<RankedCssNode>{};
+      for (const auto& d : local) matches.push_back({&d,{},true});
+      orderAuthorDeclarations(matches);
       const auto& parentVariables = ancestor ? inheritedVariables.at(ancestor) : properties;
-      auto variables = cascade.compute(parentVariables);
+      auto variables=computeLayerVariables(matches,parentVariables);
       inheritedVariables.insert_or_assign(&node, variables);
-      std::stable_partition(matches.begin(),matches.end(),[](const auto* d){return !d->important;});
+      const bool rollback=hasComputedLayerRollback(matches,variables);
 
       BasicCssStyle parent, next;
       auto color = inherited.foreground ? inherited.foreground : base.foreground;
@@ -211,13 +211,14 @@ namespace ladybyte::ui::detail {
       if (semantic.background != inherited.background && semantic.background)
         next.background = graphicsColor(*semantic.background);
       const auto authorBase = next;
-      for (auto* declaration : matches) {
-        if (!supportsRichDeclaration(declaration->name)) continue;
-        auto value = css::hasVar(declaration->value)
-          ? css::substituteVars(declaration->value, variables) : std::optional(declaration->value);
-        // Keep CSS-wide values and invalid computed-value semantics shared.
-        applyComputedBasicDeclaration(next, parent, parent, *declaration, std::move(value), &authorBase);
-      }
+      applyLayerCascade(next,authorBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
+        const auto* declaration=ranked.node;
+        if(!declaration||!supportsRichDeclaration(declaration->name))return;
+        auto value=css::hasVar(declaration->value)?css::substituteVars(declaration->value,variables):std::optional(declaration->value);
+        const bool layerReset=value&&layerRollbackKeyword(*value);
+        if(layerReset)value="revert";
+        applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase);
+      });
       auto result = semantic;
       result.boldOverride = next.bold;
       result.italicOverride = next.italic;

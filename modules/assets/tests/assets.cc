@@ -324,4 +324,11 @@ TEST_CASE("Layered package styles retain nested image provenance and load only w
   CHECK(panel.style().foreground==(graphics::Color{0,0,255}));
   CHECK_FALSE(panel.style().backgroundImage);
   CHECK(manager.state("app://image.png",typeid(graphics::ImageData))==ResourceState::Unloaded);
+  context.detachStyleSheet(sheet->uri);
+  write("app://styles/rollback.css","@layer reset,theme; @layer reset {Panel {background-image:url(../image.png)}} @layer theme {Panel {background-image:none;background-image:revert-layer}}");
+  auto rollback=manager.load<assets::Stylesheet>("app://styles/rollback.css");REQUIRE(rollback);
+  CHECK(rollback->images.size()==1);
+  context.attachStyleSheet(rollback->uri);
+  CHECK_FALSE(panel.style().backgroundImage);
+  CHECK(manager.state("app://image.png",typeid(graphics::ImageData))==ResourceState::Failed);
 }

@@ -3174,3 +3174,97 @@ TEST_CASE("Native author layers order before specificity across sheets and retai
   CHECK(button.style().foreground==(graphics::Color{255,0,0}));
   CHECK(button.style().width==60);
 }
+
+TEST_CASE("Ordinary revert-layer restores property-specific normal prefixes and inline stylesheet values") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& target=root.createElement<Button>("Rollback");
+  target.setId("target");
+  auto& all=root.createElement<Button>("All rollback");all.setId("all");
+  auto& theme=root.createElement<Button>("Native fallback");theme.setId("native");
+  const auto baseline=theme.style().padding;
+  c.setStyleSheet(R"css(
+    @layer early,mid,late;
+    @layer early {
+      Button#target {color:green;background-color:green;padding:8px;--ink:green;direction:rtl}
+      Button#all {color:green;width:80px;height:40px;padding:8px}
+      Button#native {padding:90px;padding:revert-layer}
+    }
+    @layer mid {
+      Button#target {color:red;color:revert-layer;background-color:red!important;background-color:revert-layer!important;
+        padding:12px;padding-inline-start:var(--missing,revert-layer);direction:ltr;direction:revert-layer;
+        --ink:red!important;--ink:revert-layer!important}
+      Button#all {color:red;width:99px;height:99px;padding:99px;all:revert-layer}
+    }
+    @layer late {Button#target {background-color:red!important;--ink:blue!important}}
+    Button#target {border:2px solid red;border-color:var(--ink)}
+  )css");
+  auto style=target.style();
+  CHECK(style.foreground==(graphics::Color{0,128,0}));
+  CHECK(style.background==(graphics::Color{0,128,0}));
+  CHECK(style.border==(graphics::Color{0,128,0}));
+  CHECK(style.direction==Direction::RightToLeft);
+  CHECK(style.padding.left==12);CHECK(style.padding.right==8);
+  CHECK(all.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(all.style().width==80);CHECK(all.style().height==40);
+  CHECK(all.style().padding.left==8);
+  CHECK(theme.style().padding==baseline);
+  target.setCss("color:blue;color:revert-layer;background-color:white!important;background-color:revert-layer!important");
+  CHECK(target.style().foreground==(graphics::Color{0,128,0}));
+  CHECK(target.style().background==(graphics::Color{0,128,0}));
+  target.setCss("--ink:red!important;--ink:revert-layer!important");
+  CHECK(target.style().border==(graphics::Color{0,128,0}));
+  target.setCss("background-color:blue!important");
+  CHECK(target.style().background==(graphics::Color{0,0,255}));
+  target.setCss("background-color:blue!important;background-color:revert-layer!important");
+  CHECK(target.style().background==(graphics::Color{0,128,0}));
+}
+
+TEST_CASE("Layer rollback preserves prior rich and pseudo presentation values") {
+  using namespace ui;using core::RichText;using core::InlineTag;
+  Context c;auto& root=c.createElement<Panel>();
+  auto& input=root.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& list=root.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);
+  auto& box=root.createElement<Panel>();box.setId("box");
+  auto& paragraph=root.createElement<P>();
+  auto rich=RichText::mark(InlineTag::Strong,RichText::text("Word"),
+    {{"style","color:white!important;color:revert-layer!important"}});
+  paragraph.setRichText(rich);
+  c.setStyleSheet(R"css(
+    @layer early,mid,late;
+    @layer early {
+      TextInput::placeholder {--hint:green;color:var(--hint)}
+      Li::marker {color:green}
+      Dialog:modal::backdrop {background-color:green}
+      Panel#box::before {content:'Early';padding:8px;background-color:green}
+      Strong {--ink:green;color:var(--ink)}
+    }
+    @layer mid {
+      TextInput::placeholder {--hint:red!important;--hint:revert-layer!important;color:revert-layer!important}
+      Li::marker {color:red;color:revert-layer!important}
+      Dialog:modal::backdrop {background-color:revert-layer!important}
+      Panel#box::before {content:'Mid';content:revert-layer;padding:12px;padding-left:revert-layer;background-color:red;background-color:revert-layer}
+      Strong {--ink:red!important;--ink:revert-layer!important;color:revert-layer!important}
+    }
+    @layer late {
+      TextInput::placeholder {--hint:red!important;color:red!important}
+      Li::marker {color:red!important}
+      Dialog:modal::backdrop {background-color:red!important}
+      Strong {--ink:red!important;color:red!important}
+    }
+  )css");
+  CHECK(input.style().placeholder==(graphics::Color{0,128,0}));
+  CHECK(item.style().markerColor==std::optional(graphics::Color{0,128,0}));
+  dialog.setOpen(true);
+  CHECK(dialog.style().backdropColor==std::optional(graphics::Color{0,128,0}));
+  auto generated=box.style().generatedText[0];
+  CHECK(generated.present);CHECK(generated.text=="Early");
+  CHECK(generated.padding.left==8);CHECK(generated.padding.right==12);
+  CHECK(generated.background==std::optional(graphics::Color{0,128,0}));
+  dialog.setOpen(false);c.resize({480,280});c.layout();
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);paragraph.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command) {
+    const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{0,128,0,255};
+  }));
+}

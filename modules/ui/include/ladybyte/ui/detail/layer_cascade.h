@@ -1,5 +1,8 @@
 #pragma once
 #include <ladybyte/css/layers.h>
+#include <ladybyte/css/lexer.h>
+#include <ladybyte/css/variables.h>
+#include <map>
 #include <algorithm>
 
 namespace ladybyte::ui::detail {
@@ -41,6 +44,73 @@ namespace ladybyte::ui::detail {
     std::stable_sort(declarations.begin(),declarations.end(),[&](const auto& a,const auto& b){
       return css::compareAuthorLayerPriority(!normal(a),a.inlineStyle,a.layer.empty()?implicitLayerRank():a.layer,
         !normal(b),b.inlineStyle,b.layer.empty()?implicitLayerRank():b.layer)<0;
+    });
+  }
+
+  inline bool layerRollbackKeyword(std::string_view value) {return css::layerRollbackKeyword(value);}
+
+  // A rollback is not the previous winning declaration in priority order.
+  // An important layer rollback also discards the interval between that
+  // layer's normal and important positions. Thus the correct snapshot is
+  // the normal prefix *before* the layer. Inline-important rollback is
+  // special: remove element-attached values, retain stylesheet important.
+  template<class T,class D,class Apply>
+  void applyLayerCascade(T& current,const T& origin,const std::vector<D>& ordered,bool hasRollback,Apply apply) {
+    if(!hasRollback) {
+      for(const auto& d:ordered)apply(current,d,origin);
+      return;
+    }
+    std::map<css::LayerRank,T> normalEnds;
+    T sheet=origin;
+    for(const auto& d:ordered) {
+      const bool important=d.node&&d.node->important;
+      const auto& layer=d.layer.empty()?implicitLayerRank():d.layer;
+      const auto before=normalEnds.lower_bound(layer);
+      const auto& prefix=before==normalEnds.begin()?origin:std::prev(before)->second;
+      apply(current,d,d.inlineStyle?sheet:prefix);
+      if(!d.inlineStyle) {
+        if(!important) {
+          sheet=current;
+          normalEnds.insert_or_assign(layer,current);
+        } else apply(sheet,d,prefix);
+      }
+    }
+  }
+
+  template<class D>
+  css::CustomProperties computeLayerVariables(const std::vector<D>& ordered,const css::CustomProperties& inherited) {
+    const bool rollback=std::ranges::any_of(ordered,[](const auto& d){
+      return d.node&&css::customPropertyName(d.node->name)&&layerRollbackKeyword(d.node->value);
+    });
+    css::CustomPropertyCascade cascade;
+    if(!rollback) {
+      for(const auto& d:ordered)if(d.node)cascade.add(*d.node);
+    } else {
+      using Winners=std::map<std::string,const css::Node*,std::less<>>;
+      Winners winners;const Winners origin;
+      applyLayerCascade(winners,origin,ordered,true,[](auto& current,const auto& d,const auto& lower) {
+        if(!d.node)return;
+        auto name=css::customPropertyName(d.node->name);
+        if(!name)return;
+        if(layerRollbackKeyword(d.node->value)) {
+          auto found=lower.find(*name);
+          if(found==lower.end())current.erase(*name);
+          else current.insert_or_assign(*name,found->second);
+        } else current.insert_or_assign(*name,d.node);
+      });
+      for(const auto& [name,node]:winners)cascade.add(*node);
+    }
+    return cascade.compute(inherited);
+  }
+
+  template<class D>
+  bool hasComputedLayerRollback(const std::vector<D>& ordered,const css::CustomProperties& properties) {
+    return std::ranges::any_of(ordered,[&](const auto& d) {
+      if(!d.node||css::customPropertyName(d.node->name))return false;
+      if(layerRollbackKeyword(d.node->value))return true;
+      if(!css::hasVar(d.node->value))return false;
+      auto value=css::substituteVars(d.node->value,properties);
+      return value&&layerRollbackKeyword(*value);
     });
   }
 

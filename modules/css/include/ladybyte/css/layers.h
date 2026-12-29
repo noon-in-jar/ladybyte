@@ -45,6 +45,7 @@ namespace ladybyte::css {
     std::size_t sourceOrder{};
   };
 
+  LB_CSS_API bool layerRollbackKeyword(std::string_view);
   LB_CSS_API std::strong_ordering compareAuthorLayerPriority(bool aImportant,bool aInline,const LayerRank& a,
     bool bImportant,bool bInline,const LayerRank& b);
   LB_CSS_API std::strong_ordering compareAuthorPriority(const AuthorPriority&,const AuthorPriority&);

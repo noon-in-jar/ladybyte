@@ -296,3 +296,12 @@ TEST_CASE("Layer names decode escapes and anonymous children reopen only inside 
   CHECK(rows[2].layer==rows[3].layer);
   CHECK(rows[3].layer<rows[4].layer);
 }
+
+TEST_CASE("Layer rollback keyword accepts a single case-insensitive escaped identifier") {
+  CHECK(layerRollbackKeyword("revert-layer"));
+  CHECK(layerRollbackKeyword(" REVERT-LAYER "));
+  CHECK(layerRollbackKeyword(R"css(r\65 vert-layer/*comment*/)css"));
+  CHECK_FALSE(layerRollbackKeyword("'revert-layer'"));
+  CHECK_FALSE(layerRollbackKeyword("revert-layer red"));
+  CHECK_FALSE(layerRollbackKeyword("var(--x,revert-layer)"));
+}

@@ -143,6 +143,13 @@ include = ["hidden/**"]
             self.assertIn("::before",normalized)
             self.assertLess(normalized.index("@layerreset,theme;"),normalized.index("@layertheme{"))
 
+    def test_revert_layer_packaging(self):
+        result=self.build('@layer early,mid; @layer early {Button {color:green;--ink:green}} @layer mid {Button {color:revert-layer!important;--ink:revert-layer!important;padding-inline-start:var(--missing,revert-layer)} Panel {all:revert-layer}}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            for declaration in ("color:revert-layer!important","--ink:revert-layer!important","padding-inline-start:var(--missing,revert-layer)","all:revert-layer"):
+                self.assertIn(declaration,normalized)
+
     def test_generated_stack_boxes(self):
         result=self.build('Panel::before {content:"";padding:6px;background-color:#123456} Panel > Label:only-child {color:red}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

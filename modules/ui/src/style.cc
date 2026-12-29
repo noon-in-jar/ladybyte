@@ -136,7 +136,7 @@ namespace ladybyte::ui {
         if (css::hasVar(d.value)) {
           if (!css::validVarSyntax(d.value)) throw std::invalid_argument("Invalid var() syntax");
           if (!supportsDeclaration(d.name)) throw std::invalid_argument("Unsupported CSS declaration: " + d.name);
-        } else if (detail::cssWideValue(d.value) && supportsDeclaration(d.name)) {
+        } else if ((detail::cssWideValue(d.value)||detail::layerRollbackKeyword(d.value)) && supportsDeclaration(d.name)) {
           // CSS-wide values are resolved in cascade order.
         } else if (d.name == "background-image") {
           if (d.value == "none") continue;
@@ -151,7 +151,7 @@ namespace ladybyte::ui {
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value);
+        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasVar(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -192,70 +192,86 @@ namespace ladybyte::ui {
         detail::orderAuthorDeclarations(reordered);
       }
       const auto& ordered=reordered.empty()?declarations:reordered;
-      css::CustomPropertyCascade cascade;
-      for (const auto& d : ordered) if (d.node) cascade.add(*d.node);
-      result.variables = cascade.compute(parent.variables);
+      result.variables=detail::computeLayerVariables(ordered,parent.variables);
+      const bool rollback=detail::hasComputedLayerRollback(ordered,result.variables);
       detail::CssStyle inherited;
       inherited.inheritText(parent.style);
       result.style = inherited;
-      // HTML user-agent list defaults distinguish nested list kinds.
       if (isList(type)) result.style.listStyleType = type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (direction) result.style.direction = direction;
-      // Logical mapping must use the final direction, even when declared later.
-      const auto authorBase = result.style;
-      auto computedDirection = result.style;
-      for (const auto& d : ordered) if (d.node && d.node->name=="direction")
-        detail::applyComputedBasicDeclaration(computedDirection,inherited,parent.style,*d.node,
-          css::hasVar(d.node->value)?css::substituteVars(d.node->value,result.variables):std::optional(d.node->value),&authorBase);
-      auto resolvedDirection = computedDirection.direction.value_or(fallback);
-      for (const auto& d : ordered) {
-        if (d.staticStyle) { mergeStyle(result.style,*d.staticStyle); continue; }
-        const auto& node = *d.node;
-        if (css::customPropertyName(node.name)) continue;
-        const bool deferred = css::hasVar(node.value);
-        auto value = deferred ? css::substituteVars(node.value,result.variables) : std::optional<std::string>(node.value);
-        if (node.name == "all") {
-          // Shared longhands use the common evaluator. The SDL-only standard
-          // CSS extensions use the same winning keyword and reset independently.
-          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,value,&authorBase);
-          auto word=value.value_or("unset");
-          for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
-          if(word=="inherit")result.image=parent.image;else result.image.reset();
-          const auto& base=word=="inherit"?parent.style:word=="revert"?authorBase:detail::CssStyle{};
-          for(auto property:{"transition-property","transition-duration","transition-delay",
-              "transition-timing-function","overflow","scrollbar-width"})
-            resetDeclaration(result.style,base,property);
-        } else if (node.name == "background-image") {
-          if (value && detail::cssWideValue(*value)) {
-            auto word=*value; for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
-            if(word=="inherit")result.image=parent.image;else result.image.reset();
+      auto valueOf=[&](const css::Node& node) {
+        return css::hasVar(node.value)?css::substituteVars(node.value,result.variables):std::optional(node.value);
+      };
+      // Resolve direction with the same property-specific layer rollback,
+      // before expanding physical axes in the ordinary declaration pass.
+      const auto directionBase=result.style;
+      auto computedDirection=directionBase;
+      detail::applyLayerCascade(computedDirection,directionBase,ordered,rollback,
+        [&](auto& state,const Declaration& d,const auto& lower) {
+          if(!d.node||d.node->name!="direction")return;
+          auto value=valueOf(*d.node);
+          const bool layerReset=value&&detail::layerRollbackKeyword(*value);
+          if(layerReset)value="revert";
+          detail::applyComputedBasicDeclaration(state,inherited,parent.style,*d.node,std::move(value),
+            layerReset?&lower:&directionBase);
+        });
+      const auto resolvedDirection=computedDirection.direction.value_or(fallback);
+      struct Surface {
+        detail::CssStyle style;
+        std::optional<ImageValue> image;
+      };
+      Surface surface{std::move(result.style),{}};
+      const Surface authorBase=surface;
+      detail::applyLayerCascade(surface,authorBase,ordered,rollback,
+        [&](Surface& state,const Declaration& d,const Surface& lower) {
+          if(d.staticStyle){mergeStyle(state.style,*d.staticStyle);return;}
+          const auto& node=*d.node;
+          if(css::customPropertyName(node.name))return;
+          const bool deferred=css::hasVar(node.value);
+          auto value=valueOf(node);
+          const bool layerReset=value&&detail::layerRollbackKeyword(*value);
+          if(layerReset)value="revert";
+          const auto& resetBase=layerReset?lower:authorBase;
+          if (node.name=="all") {
+            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,value,&resetBase.style);
+            auto word=value.value_or("unset");
+            for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+            if(word=="inherit")state.image=parent.image;
+            else if(layerReset)state.image=lower.image;
+            else state.image.reset();
+            const auto& base=word=="inherit"?parent.style:word=="revert"?resetBase.style:detail::CssStyle{};
+            for(auto property:{"transition-property","transition-duration","transition-delay",
+                "transition-timing-function","overflow","scrollbar-width"})
+              resetDeclaration(state.style,base,property);
+          } else if (node.name=="background-image") {
+            if(layerReset)state.image=lower.image;
+            else if (value && detail::cssWideValue(*value)) {
+              auto word=*value; for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+              if(word=="inherit")state.image=parent.image;else state.image.reset();
+            } else if(!value||value->empty()||*value=="none")state.image.reset();
+            else if(d.lookup&&*d.lookup)state.image=ImageValue{d,std::move(*value),deferred};
+            else if(auto url=css::parseUrl(node,*value);url&&(url->contains("://")||node.sourceUri.contains("://")))
+              state.image=ImageValue{d,std::move(*value),deferred};
+            else state.image.reset();
+          } else if(detail::logicalDeclaration(node.name))
+            detail::applyLogicalDeclaration(state.style,inherited,parent.style,node,std::move(value),resolvedDirection,&resetBase.style);
+          else if(node.name=="direction"||((layerReset||detail::cssWideValue(node.value))&&detail::supportsBasicDeclaration(node.name)))
+            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style);
+          else if(!deferred&&!layerReset&&!detail::cssWideValue(node.value))applyDeclaration(state.style,node);
+          else if(detail::supportsBasicDeclaration(node.name))
+            detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style);
+          else if(value&&detail::cssWideValue(*value)) {
+            auto word=*value;for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
+            resetDeclaration(state.style,word=="inherit"?parent.style:
+              word=="revert"?resetBase.style:detail::CssStyle{},node.name);
+          } else if(!value||value->empty())resetDeclaration(state.style,inherited,node.name);
+          else {
+            auto next=state.style;auto computed=node;computed.value=std::move(*value);
+            try {applyDeclaration(next,computed);state.style=std::move(next);}
+            catch(const std::invalid_argument&) {resetDeclaration(state.style,inherited,node.name);}
           }
-          else if (!value || value->empty() || *value == "none" || *value == "initial" || *value == "unset") result.image.reset();
-          else if (d.lookup && *d.lookup) result.image = ImageValue{d,std::move(*value),deferred};
-          else if (auto url = css::parseUrl(node,*value); url && (url->contains("://") || node.sourceUri.contains("://")))
-            result.image = ImageValue{d,std::move(*value),deferred};
-          else result.image.reset();
-        } else if (detail::logicalDeclaration(node.name))
-          detail::applyLogicalDeclaration(result.style,inherited,parent.style,node,std::move(value),resolvedDirection,&authorBase);
-        else if (node.name == "direction" || (detail::cssWideValue(node.value) && detail::supportsBasicDeclaration(node.name)))
-          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value),&authorBase);
-        else if (!deferred && !detail::cssWideValue(node.value)) applyDeclaration(result.style,node);
-        else if (detail::supportsBasicDeclaration(node.name))
-          detail::applyComputedBasicDeclaration(result.style,inherited,parent.style,node,std::move(value),&authorBase);
-        else if (value && detail::cssWideValue(*value)) {
-          auto word=*value; for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
-          resetDeclaration(result.style,word=="inherit"?parent.style:
-            word=="revert"?authorBase:detail::CssStyle{},node.name);
-        } else if (!value || value->empty())
-          resetDeclaration(result.style,inherited,node.name);
-        else {
-          auto next = result.style;
-          auto computed = node;
-          computed.value = std::move(*value);
-          try { applyDeclaration(next,computed); result.style = std::move(next); }
-          catch (const std::invalid_argument&) { resetDeclaration(result.style,inherited,node.name); }
-        }
-      }
+        });
+      result.style=std::move(surface.style);result.image=std::move(surface.image);
       return result;
     }
   }  // namespace
@@ -398,7 +414,7 @@ namespace ladybyte::ui {
       }
       node.sourceUri=baseUri;
       if(node.name!="background-image" || node.value=="none" || css::hasVar(node.value) ||
-         detail::cssWideValue(node.value))return;
+         (detail::cssWideValue(node.value)||detail::layerRollbackKeyword(node.value)))return;
       if(!images_)throw std::invalid_argument("Bind a resource loader for background-image");
       auto url=css::parseUrl(node,node.value);
       if(!url)throw std::invalid_argument(url.error().message);
@@ -775,7 +791,8 @@ namespace ladybyte::ui {
       std::vector<detail::RankedCssNode> ranked;
       for(const auto& match:rules)
         for(const auto& declaration:match.rule->declarations.children)ranked.push_back({&declaration,match.layer});
-      auto declarations=detail::orderedCssNodes(std::move(ranked));
+      detail::orderAuthorDeclarations(ranked);
+      const auto& declarations=ranked;
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables);
         if(color.specified)style.placeholder=color.color.value_or(style.foreground);
@@ -926,7 +943,8 @@ namespace ladybyte::ui {
       std::vector<detail::RankedCssNode> declarations;
       for (const auto& match : matched)
         for (const auto& d : match.rule->declarations.children) declarations.push_back({&d,match.layer});
-      return detail::orderedCssNodes(std::move(declarations));
+      detail::orderAuthorDeclarations(declarations);
+      return declarations;
     };
     detail::RichFontBase base{style.font.size, style.font.bold, style.font.italic, style.font.family,
       std::nullopt, rich.paragraph.underline.value_or(false), rich.paragraph.strike.value_or(false)};

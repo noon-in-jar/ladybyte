@@ -400,6 +400,7 @@ namespace @NAMESPACE@ {
         <Button id="lab-revert">Native theme restored with revert</Button>
         <Button id="lab-reset">CSS all reset preserves direction and variables</Button>
         <Button id="lab-layer">Layer priority: green text / cotton background</Button>
+        <Button id="lab-layer-revert">Layer rollback: green text / asymmetric padding</Button>
         <Button id="lab-important" css="color:#810100;padding-left:32px">Important wins over normal inline CSS</Button>
         <Label id="lab-generated" class={cssOn.get()?"active":""} text="Authored text"/>
         <Panel id="lab-generated-panel" class={cssOn.get()?"active":""} css="gap:4px">

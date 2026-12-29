@@ -179,7 +179,7 @@ namespace ladybyte::assets {
                 auto word=d.value;
                 for(auto& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
                 if (word!="none" && word!="inherit" && word!="initial" &&
-                    word!="unset" && word!="revert")
+                    word!="unset" && word!="revert" && !css::layerRollbackKeyword(d.value))
                   sheet->images.push_back(reference(d, d.value));
               } else if (d.name == "font-family" && !css::hasVar(d.value)) {
                 d.value = unquote(d.value.substr(0, d.value.find(',')));

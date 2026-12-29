@@ -20,3 +20,11 @@ Panel.structural-sample > Button:nth-of-type(2) { color: #810100; }
 @layer lab-reset {
   Button#lab-layer { color: #810100; background-color: #EDEBDD !important; }
 }
+
+
+@layer lab-reset {
+  Button#lab-layer-revert { color: #116655; padding: 8px; }
+}
+@layer lab-theme {
+  Button#lab-layer-revert { color: #810100; color: revert-layer; padding: 12px; padding-left: revert-layer; }
+}

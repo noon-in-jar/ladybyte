@@ -959,9 +959,8 @@ A higher-priority author reset does not revive a lower-priority author
 declaration. Variable substitution can produce `revert`, and the same
 case-insensitive keyword applies to the SDL-specific supported scrollbar,
 overflow, background image and transition declarations. Web uses actual
-browser CSS rollback. Native named layers and the distinct
-`revert-layer` behavior (including inline important rules) remain Stage
-02C. For supported pseudo-elements, `revert` restores the native hint,
+browser CSS rollback. Native named layers and layer-local
+`revert-layer` are described below. For supported pseudo-elements, `revert` restores the native hint,
 list marker or modal scrim rather than a lower author rule. Generated
 captions accept `content: revert`, `initial` or `unset` to suppress the
 generated text without affecting authored children. Supported generated
@@ -1005,8 +1004,8 @@ equal or greater priority overrides just that longhand.
 invalid computed substitution uses unset semantics rather than reviving
 earlier author declarations. Native reset coverage is limited to the
 supported ordinary properties and their documented native defaults.
-Browser CSS uses its full standard shorthand. Native rich/pseudo
-expansion and layer-specific `revert-layer` remain separate work.
+Browser CSS uses its full standard shorthand. Native rich/pseudo `all` expansion remains separate work; ordinary
+`all: revert-layer` uses actual layer rollback.
 See [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/#all-shorthand).
 
 Native ordinary, custom-property, rich inline and presentation
@@ -1036,8 +1035,34 @@ Existing resource-free runtime inline styles continue to reject at-rules
 until safe group-rule support is added. Direct native Context stylesheet
 sources can use layer blocks. Web uses standard browser layer priority
 for packaged stylesheets. Conditional groups, safe runtime at-rules,
-layered imports, layered name-defining rules, and layer-local
-`revert-layer` rollback remain staged. See the [cascade layer specification](https://www.w3.org/TR/css-cascade-5/#layer-order).
+layered imports and layered name-defining rules remain staged.
+
+### Layer-local rollback
+
+    @layer base, overrides;
+    @layer base {
+      Button { padding: 8px; color: #116655; }
+    }
+    @layer overrides {
+      Button { padding: 12px; padding-left: revert-layer; color: revert-layer; }
+    }
+
+The button restores only the previous normal layer's left padding and
+text color; the other padding edges still use 12 pixels. A winning
+important rollback drops the affected property's declarations in the
+current layer and through the interval between its normal and important
+positions. Element-attached important rollback excludes inline
+declarations while retaining important stylesheet declarations.
+Ordinary `all: revert-layer` expands over the supported standard
+properties; a custom property rollback chooses its prior declaration
+before resolving variable dependencies. Rich inline and the supported
+generated captions, boxes, placeholder, marker, and scrim declarations
+share the same ordering. If a prior layer has no declaration, the
+native origin baseline or inherited value is used, as for revert.
+The native implementation covers its current single author origin and
+existing native theme/default mapping; additional user/UA origins and
+animation-layer rollback are outside this slice. See
+[CSS Cascade Level 5 layer rollback](https://www.w3.org/TR/css-cascade-5/#revert-layer). See the [cascade layer specification](https://www.w3.org/TR/css-cascade-5/#layer-order).
  See the [CSS cascade specification](https://www.w3.org/TR/css-cascade-5/#revert).
 
 ## Custom properties and variables

@@ -389,7 +389,7 @@ namespace ladybyte::ui::ios_detail {
           result.dynamic = true;
         }
         else warn("Apple UI CSS skips " + declaration.name);
-      } else if (detail::cssWideValue(declaration.value) && detail::supportsBasicDeclaration(declaration.name)) {
+      } else if ((detail::cssWideValue(declaration.value)||detail::layerRollbackKeyword(declaration.value)) && detail::supportsBasicDeclaration(declaration.name)) {
         result.raw.push_back(declaration); result.dynamic=true;
       } else {
         if (detail::applyBasicDeclaration(result.simple, declaration)) {
@@ -629,9 +629,8 @@ namespace ladybyte::ui::ios_detail {
       for(const auto& match:matches)append(match.rule->declarations,match.layer,false);
       append(node->local,{},true);
       detail::orderAuthorDeclarations(ordered);
-      css::CustomPropertyCascade cascade;
-      for(const auto& d:ordered)if(d.node)cascade.add(*d.node);
-      properties=cascade.compute(properties);
+      properties=detail::computeLayerVariables(ordered,properties);
+      const bool rollback=detail::hasComputedLayerRollback(ordered,properties);
       BasicCssStyle parent = std::move(result), inherited;
       inherited.inheritText(parent);
       result = node == ancestors.front() ? defaults : BasicCssStyle{};
@@ -639,25 +638,33 @@ namespace ladybyte::ui::ios_detail {
       if (isList(node->type)) result.listStyleType = node->type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (node->direction) result.direction = node->direction;
       const auto authorBase = result;
+      auto valueOf=[&](const css::Node& d) {
+        return css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value);
+      };
       auto computedDirection = result;
-      for (const auto& declaration : ordered) {
-        if(!declaration.node)continue;
+      detail::applyLayerCascade(computedDirection,authorBase,ordered,rollback,[&](auto& state,const auto& declaration,const auto& lower) {
+        if(!declaration.node||declaration.node->name!="direction")return;
         const auto& d=*declaration.node;
-        if (d.name=="direction") detail::applyComputedBasicDeclaration(computedDirection,inherited,parent,d,
-          css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),&authorBase);
-      }
+        auto value=valueOf(d);
+        const bool layerReset=value&&detail::layerRollbackKeyword(*value);
+        if(layerReset)value="revert";
+        detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),layerReset?&lower:&authorBase);
+      });
       auto resolvedDirection=computedDirection.direction.value_or(direction_);
-      for (const auto& declaration : ordered) {
-        if(declaration.simple){result.merge(*declaration.simple);continue;}
+      detail::applyLayerCascade(result,authorBase,ordered,rollback,[&](auto& state,const auto& declaration,const auto& lower) {
+        if(declaration.simple){state.merge(*declaration.simple);return;}
         const auto& d=*declaration.node;
-        if (css::customPropertyName(d.name)) continue;
-        if (detail::logicalDeclaration(d.name)) detail::applyLogicalDeclaration(result,inherited,parent,d,
-            css::hasVar(d.value)?css::substituteVars(d.value,properties):std::optional(d.value),resolvedDirection,&authorBase);
-        else if (css::hasVar(d.value) || d.name == "direction" || detail::cssWideValue(d.value))
-          detail::applyComputedBasicDeclaration(result,inherited,parent,d,
-            css::hasVar(d.value) ? css::substituteVars(d.value,properties) : std::optional<std::string>(d.value),&authorBase);
-        else detail::applyBasicDeclaration(result,d);
-      }
+        if(css::customPropertyName(d.name))return;
+        auto value=valueOf(d);
+        const bool layerReset=value&&detail::layerRollbackKeyword(*value);
+        if(layerReset)value="revert";
+        const auto* base=layerReset?&lower:&authorBase;
+        if(detail::logicalDeclaration(d.name))
+          detail::applyLogicalDeclaration(state,inherited,parent,d,std::move(value),resolvedDirection,base);
+        else if(layerReset||css::hasVar(d.value)||d.name=="direction"||detail::cssWideValue(d.value))
+          detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),base);
+        else detail::applyBasicDeclaration(state,d);
+      });
 
     }
     for(size_t i=0;i<generatedMatches.size();++i) {
@@ -667,7 +674,8 @@ namespace ladybyte::ui::ios_detail {
       std::vector<detail::RankedCssNode> ranked;
       for(const auto& match:rules)
         for(const auto& declaration:match.rule->declarations.raw)ranked.push_back({&declaration,match.layer});
-      auto declarations=detail::orderedCssNodes(std::move(ranked));
+      detail::orderAuthorDeclarations(ranked);
+      const auto& declarations=ranked;
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,properties);
         if(color.specified) {
@@ -736,7 +744,8 @@ namespace ladybyte::ui::ios_detail {
       std::vector<detail::RankedCssNode> declarations;
       for (const auto& match:matches)
         for (const auto& d:match.rule->declarations.raw)declarations.push_back({&d,match.layer});
-      return detail::orderedCssNodes(std::move(declarations));
+      detail::orderAuthorDeclarations(declarations);
+      return declarations;
     };
     return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect));
   }

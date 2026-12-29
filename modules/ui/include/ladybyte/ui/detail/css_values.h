@@ -109,14 +109,15 @@ namespace ladybyte::ui {
       bool specified{};
       std::optional<Color> color;
     };
+    struct RankedCssNode;
     void validateColorPseudoDeclarations(const css::Node&);
-    PseudoColor resolvePseudoColor(const std::vector<const css::Node*>&,
+    PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited);
     void validateBackdropDeclarations(const css::Node&);
-    std::optional<Color> resolveBackdropColor(const std::vector<const css::Node*>&);
+    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&);
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     struct BasicCssStyle;
-    GeneratedText resolveGeneratedText(const std::vector<const css::Node*>&,
+    GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
       const BasicCssStyle& origin);
 

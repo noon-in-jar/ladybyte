@@ -58,6 +58,36 @@ namespace ladybyte::css {
     }
   }
 
+  bool layerRollbackKeyword(std::string_view value) {
+    auto left=value.find_first_not_of(" \t\n\r\f");
+    if(left==value.npos)return false;
+    value=value.substr(left,value.find_last_not_of(" \t\n\r\f")-left+1);
+    if(value.size()==12) {
+      constexpr std::string_view keyword="revert-layer";
+      bool match=true;
+      for(std::size_t i=0;i<keyword.size();++i) {
+        auto c=value[i];if(c>='A'&&c<='Z')c+='a'-'A';
+        if(c!=keyword[i]){match=false;break;}
+      }
+      if(match)return true;
+    }
+    if(!value.contains('\\')&&!value.contains("/*"))return false;
+    auto tokens=lex(value);
+    if(!tokens)return false;
+    const Token* word{};
+    for(const auto& token:*tokens) {
+      using K=TokenKind;
+      if(token.kind==K::Whitespace||token.kind==K::Comment||token.kind==K::End)continue;
+      if(word||token.kind!=K::Identifier)return false;
+      word=&token;
+    }
+    if(!word)return false;
+    auto decoded=identifierName(word->text);
+    if(!decoded)return false;
+    for(auto& c:*decoded)if(c>='A'&&c<='Z')c+='a'-'A';
+    return *decoded=="revert-layer";
+  }
+
   LayerRank LayerRegistry::unlayered(){return {implicit};}
 
   std::vector<LayeredRule> LayerRegistry::append(const Stylesheet& sheet) {

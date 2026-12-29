@@ -102,7 +102,9 @@ when tests establish its actual grammar and projection.
 | 02C | Author layers, nesting, standard scope/import and registered custom property rules; remaining origin/layer precedence | In progress |
 | 02C1A | Shared named/nested/anonymous layer registry with statement order, cross-sheet reopening, transactional grammar and exact author-priority comparator | Implemented and tested |
 | 02C1B | Integrate shared registry into SDL/Apple ordinary, custom property, rich and pseudo cascades; preserve active stylesheet order and packaged scoped resources | Implemented and tested; Apple device runtime pending |
-| 02C2 | Layer-local revert-layer rollback (including inline important rules), layered imports and name-defining at-rules | Next |
+| 02C2 | Layer-local revert-layer rollback, layered imports and name-defining at-rules | In progress |
+| 02C2A | Actual layer-local rollback for supported ordinary/custom/rich/pseudo values, shorthand and all competition, important interval and special inline fallback | Implemented; see native tests |
+| 02C2B | Layered imports and name-defining at-rule ordering, including resource provenance | Next |
 | 02C3 | CSS nesting, scope proximity, standard imports, safe inline runtime layer groups and registered custom properties | Backlog |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): percentage/reference resolution, font/viewport/absolute units, calc/min/max/clamp and math, environment/color functions, modern color spaces, variable fallbacks; define contextual evaluation and keep invalid values transactional | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
@@ -274,8 +276,8 @@ were deferred to 01C and are addressed by the native focus projection stage.
   Ordinary `all` shorthand resets the supported standard properties in
   cascade order and preserves direction, custom properties and nonstandard
   extensions (02B3). Pseudo-specific all expansion stays with its host
-  properties. `revert-layer` and registered-property
-  initial values remain 02C. Unsupported properties are not marked
+  properties. `revert-layer` uses the real layer cascade in 02C2A; registered-property
+  initial values remain 02C3. Unsupported properties are not marked
   implemented by this audit.
 - References: [CSS Cascade Level 5](https://www.w3.org/TR/css-cascade-5/),
   [tree-abiding pseudo-elements](https://www.w3.org/TR/css-pseudo-4/#treelike),
