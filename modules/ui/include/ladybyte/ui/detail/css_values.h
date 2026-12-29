@@ -71,6 +71,26 @@ namespace ladybyte::ui {
     ColorScheme parseColorScheme(std::string_view);
 
     enum class PseudoElement { None, Before, After, Placeholder, Marker, Backdrop };
+    // Percentage dimensions remain typed through the cascade. Each value
+    // stores a fraction (50% = .5), paired with a resolved absolute slot.
+    struct PercentageDimensions {
+        std::optional<double> width, height, minWidth, maxWidth, minHeight, maxHeight;
+        bool any() const { return width||height||minWidth||maxWidth||minHeight||maxHeight; }
+        bool operator==(const PercentageDimensions&) const = default;
+    };
+
+    using PercentageEdges=std::array<std::optional<double>,4>; // left, top, right, bottom
+    struct PercentageSpacing {
+        PercentageEdges padding{},margin{};
+        std::optional<double> gap;
+        bool any() const {
+          for(const auto& edge:padding)if(edge)return true;
+          for(const auto& edge:margin)if(edge)return true;
+          return gap.has_value();
+        }
+        bool operator==(const PercentageSpacing&) const = default;
+    };
+
     // Presentation-only content attached to an originating authored node.
     // Present is independent of text: an empty CSS string still creates a box.
     struct GeneratedText {
@@ -80,6 +100,15 @@ namespace ladybyte::ui {
         Constraints limits{};
         float radius{};
         bool present{};
+        // Preserve computed lengths independently of the resolved fallback
+        // snapshot. Intrinsic reference axes do not become definite on resize.
+        std::optional<float> width,height,minWidth,maxWidth,minHeight,maxHeight;
+        PercentageDimensions percentages;
+        PercentageEdges paddingPercentages;
+        std::optional<Frame> cornerShape;
+        bool relativeGeometry() const;
+        Constraints resolvedLimits(SizeReference) const;
+        Insets resolvedPadding(SizeReference) const;
         bool operator==(const GeneratedText&) const = default;
     };
     using GeneratedTextPair = std::array<GeneratedText,2>;
@@ -147,25 +176,6 @@ namespace ladybyte::ui {
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
       const BasicCssStyle& origin, const FontLengthReferences& = {});
 
-    // Percentage dimensions remain typed through the cascade. Each value
-    // stores a fraction (50% = .5), paired with a resolved absolute slot.
-    struct PercentageDimensions {
-        std::optional<double> width, height, minWidth, maxWidth, minHeight, maxHeight;
-        bool any() const { return width||height||minWidth||maxWidth||minHeight||maxHeight; }
-        bool operator==(const PercentageDimensions&) const = default;
-    };
-
-    using PercentageEdges=std::array<std::optional<double>,4>; // left, top, right, bottom
-    struct PercentageSpacing {
-        PercentageEdges padding{},margin{};
-        std::optional<double> gap;
-        bool any() const {
-          for(const auto& edge:padding)if(edge)return true;
-          for(const auto& edge:margin)if(edge)return true;
-          return gap.has_value();
-        }
-        bool operator==(const PercentageSpacing&) const = default;
-    };
     float resolvePercentageSpacing(float absolute, std::optional<double> fraction,
       std::optional<float> reference);
     float resolvePanelGap(float absolute, std::optional<double> fraction, SizeReference content,

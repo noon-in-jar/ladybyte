@@ -2941,10 +2941,66 @@ TEST_CASE("Generated stack dimensions use independent border-box constraints and
   CHECK(before->rect.width==240);CHECK(before->rect.height==12);
   CHECK(before->radius==5);
   CHECK(stack.childElements().size()==1);
-  CHECK_THROWS(context.setStyleSheet("Panel::before {content:'x';border-radius:2px 6px;}"));
+  CHECK_THROWS(context.setStyleSheet("Panel::before {content:'x';border-radius:2px 6px /;}"));
   CHECK_THROWS(context.setStyleSheet("Label::before {content:'x';width:10px;}"));
 }
 
+
+TEST_CASE("Generated percentage boxes use definite content references and their own corner axes", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& child=root.createElement<Label>("Authored");
+  root.setCss("padding:10px;gap:4px;--size:50%");
+  c.setStyleSheet(R"css(Panel::before {content:"";width:var(--size);height:25%;padding:5%;
+    border-radius:50%;background-color:#123456}
+    Panel::after {content:"";width:90%;max-width:70%;height:10%;padding-inline-start:5%;background-color:#005500}
+  )css");
+  c.resize({240,200});c.layout();
+  graphics::DisplayList list;graphics::Canvas canvas(list);
+  auto verify=[&](float w,float h,bool rtl) {
+    list.clear();c.paint(canvas);
+    const auto computed=root.style();const auto& spec=computed.generatedText[0];
+    CHECK(spec.resolvedPadding({w,h})==(Insets{w*.05f,w*.05f,w*.05f,w*.05f}));
+    REQUIRE(spec.cornerShape);
+    const auto radii=detail::resolveCornerRadii(*spec.cornerShape,{w*.5f,h*.25f});
+    CHECK(radii[0]==(detail::CornerRadius{w*.25f,h*.125f}));
+    bool before=false,after=false,paddingClip=false;
+    const float start=10+(rtl?w*.5f:0);
+    for(const auto& command:list.commands()) {
+      if(auto path=std::get_if<graphics::DrawPath>(&command);path&&path->paint.color==graphics::Color{0x12,0x34,0x56}) {
+        before=true;REQUIRE(path->path.segments.size()>5);
+        CHECK(path->path.segments[1].end.x==start+w*.25f);
+        CHECK(path->path.segments[1].end.y==10);
+        CHECK(path->path.segments[5].end.x==start+w*.5f);
+        CHECK(path->path.segments[5].end.y==10+h*.125f);
+      }
+      if(auto rect=std::get_if<graphics::DrawRect>(&command);rect&&rect->paint.color==graphics::Color{0,0x55,0}) {
+        after=true;CHECK(std::abs(rect->rect.width-w*.7f)<.001f);CHECK(std::abs(rect->rect.height-h*.1f)<.001f);
+      }
+      if(auto clip=std::get_if<graphics::ClipRect>(&command);clip&&clip->rect.x==start+w*.05f&&clip->rect.y==10+w*.05f) {
+        paddingClip=true;CHECK(clip->rect.width==w*.4f);
+      }
+    }
+    CHECK((before&&after&&paddingClip));CHECK(child.bounds().y==10+h*.25f+4);
+    CHECK(root.childElements().size()==1);
+  };
+  verify(220,180,false);
+  c.resize({320,260});c.layout();verify(300,240,false);
+  c.setDirection(Direction::RightToLeft);c.layout();verify(300,240,true);
+}
+TEST_CASE("Intrinsic generated percentages stay unresolved until an actual definite axis exists", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& panel=root.createElement<Panel>();
+  root.setCss("padding:0px");panel.setCss("align-self:start;padding:0px");panel.setId("target");
+  c.setStyleSheet("Panel#target::before {content:'';width:50%;height:50%;padding:10%;background-color:red}");
+  c.resize({400,300});c.layout();
+  CHECK(panel.desired()==(Size{0,0}));
+  panel.setCss("align-self:start;padding:0px;width:200px;height:80px");c.layout();
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  bool found=false;for(auto& command:list.commands())if(auto r=std::get_if<graphics::DrawRect>(&command);r&&r->paint.color==graphics::Color{255,0,0}) {
+    found=true;CHECK(r->rect.width==100);CHECK(r->rect.height==40);
+  }
+  CHECK(found);
+}
 
 TEST_CASE("Generated rich text preserves authored link and Ruby pointer ownership") {
   using core::RichText;using core::InlineTag;

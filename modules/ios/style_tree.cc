@@ -720,7 +720,8 @@ namespace ladybyte::ui::ios_detail {
         // for the retained Apple semantic panel. Normalize omitted corners
         // so an explicit inherit preserves uniform radius.
         if(!origin.background)origin.background=Color{0,0,0,0};
-        origin.padding=result.resolvedPadding();origin.paddingSet.fill(true);
+        origin.padding=result.padding.value_or(Insets{});origin.paddingSet.fill(true);
+        origin.direction=result.direction.value_or(direction_);
         for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;
         result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont});
       }

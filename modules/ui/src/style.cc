@@ -892,6 +892,9 @@ namespace ladybyte::ui {
         origin.width=style.width;origin.height=style.height;
         origin.minWidth=style.minWidth;origin.maxWidth=style.maxWidth;
         origin.minHeight=style.minHeight;origin.maxHeight=style.maxHeight;
+        origin.percentages=style.percentages;
+        origin.spacingPercentages=style.spacingPercentages;
+        origin.direction=style.direction;
         origin.frame.radiusAxes=style.frame.radiusAxes;
         for(size_t corner=0;corner<4;++corner)
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);

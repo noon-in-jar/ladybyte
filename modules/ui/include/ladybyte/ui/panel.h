@@ -68,6 +68,8 @@ namespace ladybyte::ui {
           text::TextLayout layout;
           Size desired{};
           Rect bounds{};
+          Constraints limits{};
+          Insets padding{};
           bool present{};
       };
       std::array<GeneratedBox,2> generatedBoxes_;

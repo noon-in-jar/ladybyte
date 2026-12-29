@@ -205,6 +205,18 @@ try {
   expect(pseudo().boxSizing==="border-box"&&pseudo().width==="60px"&&pseudo().height==="20px"&&pseudo().borderTopLeftRadius==="5px","generated explicit border-box size and radius");
   adapter.apply(215,"classes","active",0);
   expect(pseudo().height==="12px"&&pseudo().borderTopLeftRadius==="5px","auto dimensions retain padding and radius");
+  make(217,0,205,8);adapter.apply(217,"id","percent-generated",0);
+  adapter.apply(217,"css","width:200px;height:160px;padding:10px;gap:4px;direction:rtl",0);
+  make(218,2,217,0);adapter.apply(218,"text","Percent child",0);
+  adapter.apply(217,"boundary","",1);
+  adapter.apply(217,"scopeInline",'Panel::before {content:"";width:50%;height:25%;padding:5%;padding-inline-start:10%;border-radius:50%;background-color:#810100}',0);
+  adapter.apply(217,"finishScope","",0);
+  const pg=choiceForm.querySelector("#percent-generated"),gstyle=()=>getComputedStyle(pg,"::before");
+  expect(gstyle().boxSizing==="border-box"&&gstyle().width==="90px"&&gstyle().height==="35px","generated percent dimensions");
+  expect(gstyle().paddingTop==="9px"&&gstyle().paddingRight==="18px"&&gstyle().borderTopLeftRadius==="50%","generated percent edges and radii");
+  expect(Math.abs(pg.firstElementChild.getBoundingClientRect().top-pg.getBoundingClientRect().top-49)<.1,"generated box contributes actual flow height");
+  adapter.apply(217,"css","width:300px;height:200px;padding:10px;gap:4px;direction:rtl",0);
+  expect(gstyle().width==="140px"&&gstyle().height==="45px"&&gstyle().paddingTop==="14px"&&gstyle().paddingRight==="28px","generated percent resize");
   document.getElementById("result").textContent="FORM_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

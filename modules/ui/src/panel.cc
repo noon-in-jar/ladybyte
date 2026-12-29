@@ -262,10 +262,12 @@ namespace ladybyte::ui {
       box={};
       if(!generatedContainerHost(type_)||!spec.present)return;
       box.present=true;
-      auto innerSize=inset(constrain(max,spec.limits),spec.padding);
+      box.limits=spec.resolvedLimits(reference);
+      box.padding=spec.resolvedPadding(reference);
+      auto innerSize=inset(constrain(max,box.limits),box.padding);
       if(!spec.text.empty())box.layout=text.layout(spec.text,resolved.font,
         innerSize.width==unbounded?-1:innerSize.width);
-      box.desired=constrain(constrain(outer(box.layout.size,spec.padding),spec.limits),{{},max});
+      box.desired=constrain(constrain(outer(box.layout.size,box.padding),box.limits),{{},max});
       appendSize(box.desired);
     };
     measureGenerated(0);
@@ -467,10 +469,9 @@ namespace ladybyte::ui {
       auto& box=generatedBoxes_[index];
       if(!box.present)return;
       Box limits;
-      limits.limits=resolved.generatedText[index].limits;
+      limits.limits=box.limits;
       box.bounds=arrangeOne(limits,box.desired);
-      box.layout=box.layout.aligned(inner(box.bounds.width,
-        resolved.generatedText[index].padding.left+resolved.generatedText[index].padding.right));
+      box.layout=box.layout.aligned(inner(box.bounds.width,box.padding.left+box.padding.right));
     };
     arrangeGenerated(0);
     for(auto& child:children_) {
@@ -502,8 +503,11 @@ namespace ladybyte::ui {
       const auto& box=generatedBoxes_[index];
       if(!box.present||box.bounds.empty())return;
       const auto& spec=resolved.generatedText[index];
-      if(spec.background)c.drawRoundedRect(box.bounds,spec.radius,{*spec.background});
-      const auto& padding=spec.padding;
+      if(spec.background) {
+        if(spec.cornerShape)paintCornerBackground(c,box.bounds,*spec.cornerShape,*spec.background);
+        else c.drawRoundedRect(box.bounds,spec.radius,{*spec.background});
+      }
+      const auto& padding=box.padding;
       const Rect innerBox{box.bounds.x+padding.left,box.bounds.y+padding.top,
         inner(box.bounds.width,padding.left+padding.right),inner(box.bounds.height,padding.top+padding.bottom)};
       c.save();c.clipRect(innerBox);

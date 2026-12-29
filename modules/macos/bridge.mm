@@ -516,8 +516,12 @@ namespace ladybyte::ui::portable_detail {
         label.alignment=NSTextAlignmentNatural;
         label.baseWritingDirection=!v.style.textDirection?NSWritingDirectionNatural:
           *v.style.textDirection==Direction::RightToLeft?NSWritingDirectionRightToLeft:NSWritingDirectionLeftToRight;
-        box.layer.backgroundColor=spec.background?color(*spec.background).CGColor:nullptr;
-        box.layer.cornerRadius=spec.radius;
+        if(spec.cornerShape)paintCssCornerLayer(box.layer,*spec.cornerShape,spec.background?color(*spec.background).CGColor:nullptr,nullptr,0);
+        else {
+          clearCssCornerLayer(box.layer);
+          box.layer.backgroundColor=spec.background?color(*spec.background).CGColor:nullptr;
+          box.layer.cornerRadius=spec.radius;
+        }
       }
     }
 
@@ -728,20 +732,22 @@ namespace ladybyte::ui::portable_detail {
     // Stack cells may designate an internal generated box without inventing
     // an authored handle. Its origin is the enclosing View.
     struct StackRef { int child{};std::size_t generated{}; };
-    Size measureGenerated(View& v,std::size_t index,float width) {
+    Size measureGenerated(View& v,std::size_t index,float width,SizeReference reference) {
       const auto& spec=v.style.generatedText[index];
       auto* label=v.generatedLabel[index];
+      const auto limits=spec.resolvedLimits(reference);
+      const auto padding=spec.resolvedPadding(reference);
       Size natural{};
-      width=std::min(std::max(0.f,width),spec.limits.max.width);
-      const float innerWidth=std::max(0.f,width-spec.padding.left-spec.padding.right);
+      width=std::min(std::max(0.f,width),limits.max.width);
+      const float innerWidth=std::max(0.f,width-padding.left-padding.right);
       if(!spec.text.empty()) {
         label.preferredMaxLayoutWidth=std::max(1.f,innerWidth);
         auto size=label.intrinsicContentSize;
         natural={std::min(innerWidth,float(std::max<CGFloat>(0,size.width))),
                  float(std::max<CGFloat>(0,size.height))};
       }
-      return {std::clamp(std::min(width,natural.width+spec.padding.left+spec.padding.right),spec.limits.min.width,spec.limits.max.width),
-        std::clamp(natural.height+spec.padding.top+spec.padding.bottom,spec.limits.min.height,spec.limits.max.height)};
+      return {std::clamp(std::min(width,natural.width+padding.left+padding.right),limits.min.width,limits.max.width),
+        std::clamp(natural.height+padding.top+padding.bottom,limits.min.height,limits.max.height)};
     }
 
     std::vector<StackItem> cells(View& v, float width, std::vector<StackRef>& ids, SizeReference reference) {
@@ -754,8 +760,8 @@ namespace ladybyte::ui::portable_detail {
       auto appendGenerated=[&](std::size_t index) {
         if(!v.generatedBox[index])return;
         Box box;
-        box.limits=v.style.generatedText[index].limits;
-        items.push_back({measureGenerated(v,index,width),{},box,true});
+        box.limits=v.style.generatedText[index].resolvedLimits(reference);
+        items.push_back({measureGenerated(v,index,width,reference),{},box,true});
         ids.push_back({0,index});
       };
       appendGenerated(0);
@@ -793,7 +799,7 @@ namespace ladybyte::ui::portable_detail {
         for (std::size_t i = 0; i < items.size(); ++i) {
           items[i].desired = ids[i].child?measure(record(ids[i].child),frames[i].width,reference,
               {reference.width?std::optional(frames[i].width):std::nullopt,{}}):
-            measureGenerated(v,ids[i].generated,frames[i].width);
+            measureGenerated(v,ids[i].generated,frames[i].width,reference);
           // Keep the allocated row width; only remeasure the intrinsic height.
           // Otherwise the second size pass can undo compression or expansion.
           items[i].desired.width = frames[i].width;
@@ -925,11 +931,13 @@ namespace ladybyte::ui::portable_detail {
           const auto& frame=frames[i];const auto& spec=v.style.generatedText[index];
           auto* box=v.generatedBox[index];auto* label=v.generatedLabel[index];
           box.frame=nsFrame(frame);
-          const float w=std::max(0.f,frame.width-spec.padding.left-spec.padding.right);
-          const float h=std::max(0.f,frame.height-spec.padding.top-spec.padding.bottom);
+          if(spec.cornerShape)paintCssCornerLayer(box.layer,*spec.cornerShape,spec.background?color(*spec.background).CGColor:nullptr,nullptr,0);
+          const auto padding=spec.resolvedPadding(reference);
+          const float w=std::max(0.f,frame.width-padding.left-padding.right);
+          const float h=std::max(0.f,frame.height-padding.top-padding.bottom);
           label.preferredMaxLayoutWidth=std::max(1.f,w);
           const float labelHeight=spec.text.empty()?0:std::min(h,float(std::max<CGFloat>(0,label.intrinsicContentSize.height)));
-          label.frame=NSMakeRect(spec.padding.left,spec.padding.top+(h-labelHeight)/2,w,labelHeight);
+          label.frame=NSMakeRect(padding.left,padding.top+(h-labelHeight)/2,w,labelHeight);
         }
       }
     }

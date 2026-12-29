@@ -2506,7 +2506,10 @@ namespace {
     ios_detail::StyleTree style([](const std::string&) {
       return "Panel {--w:60px;} Panel::before {content:'';width:var(--w);height:20px;padding:6px;border-radius:5px;} "
         "Panel::after {content:'Footer';width:90px;min-width:40px;max-width:70px;} "
-        "Panel.auto {--w:invalid;} Panel.auto::before {height:auto;}";
+        "Panel.auto {--w:invalid;} Panel.auto::before {height:auto;} "
+        "Panel.percent {direction:rtl;--w:50%} "
+        "Panel.percent::before {content:'';width:var(--w);height:25%;padding:5%;padding-inline-start:10%;border-radius:50%} "
+        "Panel.percent::after {content:'';inline-size:90%;max-inline-size:70%;min-block-size:20%;border-start-start-radius:20% 5px}";
     },{},{"app://generated-size.css"});
     style.add(1,Type::Panel);
     auto box=style.resolve(1);
@@ -2518,7 +2521,19 @@ namespace {
     CHECK(box.generatedText[0].limits.max.width==unbounded);
     CHECK(box.generatedText[0].limits.max.height==unbounded);
     CHECK(box.generatedText[0].padding.top==6);
-    CHECK(throws([&]{style.scopedInline(1,"Panel::before {content:'x';border-radius:2px 4px;}");}));
+    CHECK(throws([&]{style.scopedInline(1,"Panel::before {content:'x';border-radius:2px 4px /;}");}));
+    style.classes(1,"percent");
+    box=style.resolve(1);
+    const auto& before=box.generatedText[0];const auto& after=box.generatedText[1];
+    CHECK(before.resolvedLimits({200,160}).min==(Size{100,40}));
+    CHECK(before.resolvedPadding({200,160})==(Insets{10,10,20,10}));
+    CHECK(before.resolvedLimits({400,240}).min==(Size{200,60}));
+    CHECK(before.resolvedPadding({})==Insets{});
+    CHECK(before.resolvedLimits({}).max==(Size{unbounded,unbounded}));
+    CHECK(after.resolvedLimits({200,160}).min==(Size{140,32}));
+    CHECK(before.cornerShape.has_value()&&after.cornerShape.has_value());
+    CHECK(detail::resolveCornerRadii(*before.cornerShape,{100,40})[0]==(detail::CornerRadius{50,20}));
+    CHECK(detail::resolveCornerRadii(*after.cornerShape,{140,32})[1]==(detail::CornerRadius{28,5}));
   }
 
   void cssUnknownProgress() {

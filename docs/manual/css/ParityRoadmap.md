@@ -114,13 +114,13 @@ when tests establish its actual grammar and projection.
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): use one stylesheet across all targets and resolve values rather than only accepting syntax | In progress; prioritize before remaining 02C3 work |
 | 03A | Typed length parsing and absolute units; use standard CSS reference-pixel conversions in the shared evaluator | Implemented and tested; contextual values handled in 03B/03C; Apple device and browser runtime unverified |
 | 03B | Font-relative units: computed font-size against parent and root (including percentages), then em/rem for ordinary shared lengths, logical aliases, shorthands and supported generated/rich styles | Implemented and tested; native Apple device and browser runtime unverified; geometry percentages remain 03C |
-| 03C | Percentage lengths with actual containing-block/axis and property-specific references; resolve geometry at layout time, not during stylesheet parsing | In progress; 03C1, 03C2 and 03C3A implemented; 03C3B next |
+| 03C | Percentage lengths with actual containing-block/axis and property-specific references; resolve geometry at layout time, not during stylesheet parsing | Implemented for ordinary and supported generated boxes; specialized layout/motion references remain later work |
 | 03C1 | Ordinary preferred/min/max physical and logical percentage dimensions against definite content-box axes, with fixed/known stretch references, resizing, reparenting, and native scrollbar references | Implemented and tested for definite native stack contexts; actual Apple device/browser runtime unverified; intrinsic flex/grid/table and transition cases remain later layout/motion work |
 | 03C2 | Percentage padding and margins against containing inline size, and percentage gap with appropriate axis and indefinite-size rules | Implemented and tested for nonnegative physical/logical edges and single-axis native stack gap; negative/auto margins and two-axis gap remain later work; Apple device/browser runtime unverified |
-| 03C3 | Percentage border radii and generated box geometry, remaining property-specific references | In progress; 03C3A implemented, 03C3B next |
+| 03C3 | Percentage border radii and generated box geometry, remaining property-specific references | Implemented for supported ordinary/stack-generated boxes |
 | 03C3A | Ordinary box percentage and elliptical corner radii: separate axes, slash shorthand, logical longhands, used border box and overlap normalization | Native SDL and shared Apple projection tested; actual Apple device/browser runtime unverified; clipping/hit geometry and interpolation remain later work |
-| 03C3B | Generated box percentage dimensions, padding and corner geometry using actual layout references | Next |
-| 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | Backlog |
+| 03C3B | Generated box percentage dimensions, padding and corner geometry using actual layout references | Shared native layout and portable Apple tests; real Apple device/browser runtime pending; margins and specialized origins remain deferred |
+| 03D | Viewport units, environment values and remaining font metric units with actual native metrics and resize/scale invalidation | Next |
 | 03E | Typed calc/min/max/clamp and math, variable fallbacks, dimension checking and transactional invalid values | Backlog |
 | 03F | Color functions, modern color spaces and remaining typed values | Backlog |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
@@ -200,7 +200,7 @@ inventory retains every remaining row and its actual dependency:
   generated text. Scroll markers require an actual scrolling navigation
   model. Picker rows and indicators remain open in 01D-PickerRows.
 - **10 / 13:** specialized table/list/root containers and independent
-  generated box margins, positioned flow and size resolution require
+  generated box margins, positioned flow and specialized size resolution require
   real layout contracts, not merely parsing declarations.
 - **07 / 14:** view-transition snapshots, fullscreen/popover backdrop
   hosts, media cues, target-text, exposed parts and slots need the
@@ -302,7 +302,8 @@ were deferred to 01C and are addressed by the native focus projection stage.
   explicit auto/unbounded dimension constraints. Native `revert` restores
   the inherited or theme baseline instead of another author declaration.
 - Generated box `inherit` uses computed originating-host padding,
-  background, preferred/min/max sizes, and uniform radius; automatic
+  background, preferred/min/max sizes, and corner radii; typed percentages
+  survive inheritance and resolve at layout time; automatic
   dimensions stay automatic (never copied from measured bounds). The
   generated box does not inherit these non-inherited values by default.
   `content: inherit` is normal/no generated content while ordinary content

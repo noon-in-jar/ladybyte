@@ -643,9 +643,26 @@ focusable authored children: native accessibility traversal continues
 to address the authored widgets. UIKit uses native arranged views;
 AppKit uses native labels in the existing stack layout; SDL records
 box background and text drawing. Native Apple runtime remains pending.
-Physical padding, background-color, width/height and min/max width/height
-(using the existing pixel/auto sizing grammar), and uniform border-radius
-are supported on explicitly typed ordinary container selectors. Dimensions
+Physical/logical padding, background-color, preferred/min/max dimensions,
+and circular or elliptical border radii are supported on explicitly typed
+ordinary container selectors. Percentages use the originating container's
+definite content-box axes for dimensions, its inline width for padding,
+and the generated box's own used border box for corner radii. For example:
+
+```css
+Panel.card { width: 240px; height: 160px; padding: 10px; }
+Panel.card::before {
+  content: ""; inline-size: 50%; block-size: 25%;
+  padding: 5%; border-radius: 50%; background-color: #810100;
+}
+```
+
+With a 220 × 140 content box, the generated item's border box is
+110 × 35, its padding is 11px on each edge, and its horizontal and
+vertical corner radii are 55 × 17.5. Resizing recomputes these values;
+indefinite references use auto preferred dimensions, zero percentage
+minimum/padding and no percentage maximum until a definite axis exists.
+Logical aliases respect the originating direction. Dimensions
 use the Ladybyte border-box convention; zero/empty content retains its
 specified size and padding. Type-less selectors can use content and
 color but not box-only declarations. This avoids applying an unsupported
@@ -653,7 +670,7 @@ frame style to a plain text host.
 
 Other control chrome, root/window and specialized table/list/disclosure
 containers, independently generated inline children and Ruby annotations,
-font overrides, nonuniform corners,
+font overrides, generated margins,
 borders, positioning, images, `attr()`, counters, quotes and accessibility
 alternative text are later stages. Explicit unsupported native origin
 types and declarations are rejected (packaged Apple rules retain their
@@ -996,7 +1013,7 @@ at layout time. If the required reference is indefinite or cyclic,
 percentage spacing resolves to zero in the current native stack layout.
 
 This slice covers ordinary native box dimensions and spacing. Negative
-and auto margins, two-axis gap, generated box percentages, percentage/elliptical radius
+and auto margins, two-axis gap, percentage/elliptical radius
 interpolation and specialized flex/grid/table sizing remain
 follow-ups. Actual Apple device layout and browser regression runtime
 remain unverified. See [CSS Box Model](https://www.w3.org/TR/css-box-3/)
@@ -1062,15 +1079,15 @@ initial` on a modal scrim remains explicitly transparent, while
 `background-color: revert` restores the native scrim and leaves the modal
 barrier in place. Explicit generated-box inheritance copies computed
 host values, including themed padding, background, absolute preferred
-and limit dimensions, and uniform radius. It never substitutes measured
-bounds for automatic sizing. For example:
+and limit dimensions, and corner radii, preserving typed percentages
+until the generated item's actual reference is known. It never substitutes
+measured bounds for automatic sizing. For example:
 
     Panel.card { padding: 12px; background-color: #123456; width: 90px; }
     Panel.card::before { content: ''; padding: inherit; background-color: inherit; width: inherit; }
 
 The generated box receives the host's computed values; declarations on
-the pseudo itself still compete independently. Inherited mixed radii
-remain outside the uniform-radius projection. `content: inherit` suppresses
+the pseudo itself still compete independently. `content: inherit` suppresses
 generated content in this native subset (ordinary content replacement is
 not implemented); `background-color: inherit` on an independent modal
 backdrop selects transparent. System-text-color initial values and
@@ -1319,7 +1336,7 @@ an earlier solid style. The shorthand leaves corner radii alone.
   changes recompute the radii, while zero on either axis makes the corner
   square. Background fills and CSS border contours follow the corners.
   Child/image clips and hit testing remain rectangular; percentage and
-  elliptical radius transitions and generated box radii are follow-ups.
+  elliptical radius transitions remain a follow-up.
   See [CSS Backgrounds and Borders](https://www.w3.org/TR/css-backgrounds-3/#corners).
 - `outline` uses the same component order rules. `outline-width`,
   `outline-style` and `outline-color` each take one value. Styles exclude

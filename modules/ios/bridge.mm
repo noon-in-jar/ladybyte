@@ -115,6 +115,7 @@ namespace ladybyte::ui::portable_detail {
         NSLayoutConstraint* generatedMinWidth[2]{};
         NSLayoutConstraint* generatedMinHeight[2]{};
         NSArray<NSLayoutConstraint*>* generatedConstraints[2]{};
+        std::optional<SizeReference> lastGeneratedReference;
         std::size_t markerOrdinal{}, markerCount{};
         NSArray<NSLayoutConstraint*>* constraints;
         NSArray<NSLayoutConstraint*>* rootConstraints;
@@ -557,11 +558,17 @@ namespace ladybyte::ui::portable_detail {
     // Rotations, safe areas and parent constraints can change without
     // changing the authored CSS. Reinstall only changed relative limits,
     // avoiding a layout callback that perpetually dirties itself.
+    void updateGeneratedBoxes(View& v);
     void refreshPercentageLayouts() {
       if(!host)return;
-      for(auto& [id,v]:views)if(hasRelativeLayout(*v)) {
-        const auto next=relativeLayout(*v);
-        if(v->lastRelativeLayout!=next)layout(*v);
+      for(auto& [id,v]:views) {
+        if(hasRelativeLayout(*v)) {
+          const auto next=relativeLayout(*v);
+          if(v->lastRelativeLayout!=next)layout(*v);
+        }
+        if(detail::generatedContainerHost(v->type)&&
+           std::ranges::any_of(v->style.generatedText,[](const auto& spec){return spec.present&&spec.relativeGeometry();})&&
+           v->lastGeneratedReference!=contentReference(*v))updateGeneratedBoxes(*v);
       }
     }
 
@@ -705,6 +712,8 @@ namespace ladybyte::ui::portable_detail {
     void updateGeneratedBoxes(View& v) {
       if(!detail::generatedContainerHost(v.type))return;
       auto* stack=(UIStackView*)v.content;
+      const auto reference=contentReference(v);
+      v.lastGeneratedReference=reference;
       for(std::size_t i=0;i<2;++i) {
         const auto& spec=v.style.generatedText[i];
         if(!spec.present) {
@@ -721,7 +730,7 @@ namespace ladybyte::ui::portable_detail {
           UILabel* label=[[UILabel alloc] init];
           label.numberOfLines=0;label.userInteractionEnabled=NO;
           label.isAccessibilityElement=NO;
-          UIStackView* box=[[UIStackView alloc] initWithArrangedSubviews:@[label]];
+          UIStackView* box=ios_detail::makeCssGeneratedStack(label);
           box.axis=UILayoutConstraintAxisHorizontal;
           box.alignment=UIStackViewAlignmentCenter;
           box.distribution=UIStackViewDistributionFill;
@@ -759,13 +768,14 @@ namespace ladybyte::ui::portable_detail {
         // Keep a present empty string as a zero-intrinsic-size box with its
         // physical padding, rather than adding a spurious text line.
         label.hidden=spec.text.empty();
-        box.layoutMargins=UIEdgeInsetsMake(spec.padding.top,spec.padding.left,spec.padding.bottom,spec.padding.right);
+        const auto padding=spec.resolvedPadding(reference);
+        const auto limits=spec.resolvedLimits(reference);
+        box.layoutMargins=UIEdgeInsetsMake(padding.top,padding.left,padding.bottom,padding.right);
         // An empty string is still a box; do not let an all-hidden stack
         // discard its authored padding.
-        v.generatedMinWidth[i].constant=spec.padding.left+spec.padding.right;
-        v.generatedMinHeight[i].constant=spec.padding.top+spec.padding.bottom;
-        box.backgroundColor=spec.background?ios_detail::uiColor(*spec.background):UIColor.clearColor;
-        box.layer.cornerRadius=spec.radius;
+        v.generatedMinWidth[i].constant=padding.left+padding.right;
+        v.generatedMinHeight[i].constant=padding.top+padding.bottom;
+        ios_detail::paintGeneratedSurface(box,spec);
         // The outer stack item fills the cross axis; its inner painted box
         // follows the same preferred fixed/min/max dimensions as other UI.
         // Anchor physically to the logical start edge and use a stretch constraint
@@ -799,8 +809,8 @@ namespace ladybyte::ui::portable_detail {
           if(min>0)add([dimension constraintGreaterThanOrEqualToConstant:min],999);
           if(std::isfinite(max))add([dimension constraintLessThanOrEqualToConstant:max],999);
         };
-        sizes(box.widthAnchor,spec.limits.min.width,spec.limits.max.width);
-        sizes(box.heightAnchor,spec.limits.min.height,spec.limits.max.height);
+        sizes(box.widthAnchor,limits.min.width,limits.max.width);
+        sizes(box.heightAnchor,limits.min.height,limits.max.height);
         const auto axis=v.orientation==Orientation::Vertical?UILayoutConstraintAxisVertical:UILayoutConstraintAxisHorizontal;
         [box setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:axis];
         [label setContentHuggingPriority:UILayoutPriorityDefaultHigh forAxis:axis];

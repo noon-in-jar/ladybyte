@@ -240,6 +240,10 @@ namespace ladybyte::ui {
     }
   }  // namespace
 
+  void detail::paintCornerBackground(graphics::Canvas& canvas,Rect bounds,const Frame& frame,Color color) {
+    shape(canvas,{bounds,resolveCornerRadii(frame,{bounds.width,bounds.height})},{color});
+  }
+
   bool Element::focusable() const {
     return focusable_.value_or(hasInlineLinks() || (!isPanelType(type_)
       && type_ != Type::Label && type_ != Type::ProgressBar && type_ != Type::Meter && !isRuleType(type_) && !isTextBlock(type_)

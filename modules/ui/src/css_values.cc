@@ -370,6 +370,22 @@ namespace ladybyte::ui {
     float BasicCssStyle::resolvedGap(float fallback,SizeReference content,Orientation orientation) const {
       return resolvePanelGap(gap.value_or(fallback),spacingPercentages.gap,content,orientation);
     }
+    bool GeneratedText::relativeGeometry() const {
+      return percentages.any() || std::ranges::any_of(paddingPercentages,
+        [](auto value){return value.has_value();});
+    }
+    Constraints GeneratedText::resolvedLimits(SizeReference reference) const {
+      if(!percentages.any())return limits;
+      BasicCssStyle raw;
+      raw.width=width;raw.height=height;raw.minWidth=minWidth;raw.maxWidth=maxWidth;
+      raw.minHeight=minHeight;raw.maxHeight=maxHeight;raw.percentages=percentages;
+      return raw.resolvedConstraints({},reference);
+    }
+    Insets GeneratedText::resolvedPadding(SizeReference reference) const {
+      BasicCssStyle raw;
+      raw.padding=padding;raw.paddingSet.fill(true);raw.spacingPercentages.padding=paddingPercentages;
+      return raw.resolvedPadding({},reference);
+    }
     Constraints BasicCssStyle::resolvedConstraints(Constraints base, SizeReference containingBlock) const {
       auto resolve=[](std::optional<float> absolute,std::optional<double> percent,
                       std::optional<float> reference,std::optional<float> indefinite) -> std::optional<float> {
@@ -1472,7 +1488,9 @@ namespace ladybyte::ui {
         return name=="background-color"||name=="padding"||name=="padding-top"||
           name=="padding-right"||name=="padding-bottom"||name=="padding-left"||
           name=="width"||name=="height"||name=="min-width"||name=="min-height"||
-          name=="max-width"||name=="max-height"||name=="border-radius";
+          name=="max-width"||name=="max-height"||name=="border-radius"||
+          (name.starts_with("border-")&&name.ends_with("-radius")&&supportsBasicDeclaration(name))||
+          (logicalDeclaration(name)&&(name.starts_with("padding-")||name.ends_with("-size")||name.ends_with("-radius")));
       }
       bool uniformGeneratedRadius(const BasicCssStyle& style) {
         return std::ranges::none_of(style.frame.radiusAxes,[](const auto& r){return r.relativeOrElliptical();}) && std::ranges::all_of(style.frame.corners,[&](auto r){return r==style.frame.corners.front();});
@@ -1513,8 +1531,9 @@ namespace ladybyte::ui {
         if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
-          if(cssWideValue(d.value)||!applyBasicDeclaration(probe,d,validationFontLengths)||(probe.percentages.any()||probe.spacingPercentages.any())||!uniformGeneratedRadius(probe))
-            throw std::invalid_argument("Unsupported generated box value (radius must be uniform)");
+          for(const auto& part:physicalDeclarations(d,Direction::LeftToRight,d.value))
+            if(!applyBasicDeclaration(probe,part,validationFontLengths))
+              throw std::invalid_argument("Unsupported generated box value");
         } else if(keyword!="currentcolor"&&keyword!="inherit"&&keyword!="unset") {
           if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");
           BasicCssStyle color;
@@ -1544,7 +1563,8 @@ namespace ladybyte::ui {
           } catch(const std::invalid_argument&) {}
         } else if(generatedBoxProperty(d->name)) {
           if(layerReset)value="revert";
-          applyComputedBasicDeclaration(state.box,{},origin,*d,std::move(value),layerReset?&lower.box:&authorBase.box,fonts);
+          applyLogicalDeclaration(state.box,{},origin,*d,std::move(value),
+            origin.direction.value_or(Direction::LeftToRight),layerReset?&lower.box:&authorBase.box,fonts);
         } else {
           if(layerReset){state.result.color=lower.result.color;return;}
           state.result.color.reset();
@@ -1558,9 +1578,15 @@ namespace ladybyte::ui {
       auto& result=presentation.result;
       const auto& boxStyle=presentation.box;
       result.background=boxStyle.background;
-      result.padding=boxStyle.resolvedPadding();
+      result.padding=boxStyle.padding.value_or(Insets{});
+      result.paddingPercentages=boxStyle.spacingPercentages.padding;
       result.limits=boxStyle.resolvedConstraints();
+      result.width=boxStyle.width;result.height=boxStyle.height;
+      result.minWidth=boxStyle.minWidth;result.maxWidth=boxStyle.maxWidth;
+      result.minHeight=boxStyle.minHeight;result.maxHeight=boxStyle.maxHeight;
+      result.percentages=boxStyle.percentages;
       if(uniformGeneratedRadius(boxStyle))result.radius=boxStyle.frame.corners.front().value_or(0);
+      else result.cornerShape=boxStyle.frame;
       return result;
     }
 

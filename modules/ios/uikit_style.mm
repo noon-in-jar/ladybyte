@@ -31,6 +31,32 @@
 - (void)layoutSubviews { [super layoutSubviews]; [self refreshCssFrame]; }
 @end
 
+@interface LBCssGeneratedStack : UIStackView
+- (void)applyGenerated:(const ladybyte::ui::detail::GeneratedText&)spec;
+- (void)refreshGeneratedFrame;
+@end
+@implementation LBCssGeneratedStack {
+  std::optional<ladybyte::ui::detail::Frame> _cornerShape;
+  UIColor* _cssBackground;
+  float _radius;
+}
+- (void)applyGenerated:(const ladybyte::ui::detail::GeneratedText&)spec {
+  _cornerShape=spec.cornerShape;_radius=spec.radius;
+  _cssBackground=spec.background?ladybyte::ui::ios_detail::uiColor(*spec.background):UIColor.clearColor;
+  [self refreshGeneratedFrame];
+}
+- (void)refreshGeneratedFrame {
+  using namespace ladybyte::ui;
+  if(_cornerShape)portable_detail::paintCssCornerLayer(self.layer,*_cornerShape,_cssBackground.CGColor,nullptr,0);
+  else {
+    portable_detail::clearCssCornerLayer(self.layer);
+    self.backgroundColor=_cssBackground;
+    self.layer.cornerRadius=_radius;
+  }
+}
+- (void)layoutSubviews { [super layoutSubviews]; if(_cornerShape)[self refreshGeneratedFrame]; }
+@end
+
 namespace ladybyte::ui::ios_detail {
   UIColor* uiColor(Color c) {
     return [UIColor colorWithRed:c.red/255.0 green:c.green/255.0 blue:c.blue/255.0 alpha:c.alpha/255.0];
@@ -190,6 +216,12 @@ namespace ladybyte::ui::ios_detail {
   }
 
   UIView* makeCssSurface() { return [[LBCssSurface alloc] init]; }
+  UIStackView* makeCssGeneratedStack(UILabel* label) {
+    return [[LBCssGeneratedStack alloc] initWithArrangedSubviews:@[label]];
+  }
+  void paintGeneratedSurface(UIStackView* box,const detail::GeneratedText& spec) {
+    [(LBCssGeneratedStack*)box applyGenerated:spec];
+  }
   void paintSurface(UIView* surface, const std::optional<Color>& background, const UniformBorder& border) {
     [(LBCssSurface*)surface applyBackground:background?uiColor(*background):UIColor.clearColor border:border];
   }

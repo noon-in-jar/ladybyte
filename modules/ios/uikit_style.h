@@ -22,5 +22,7 @@ namespace ladybyte::ui::ios_detail {
   };
   UIColor* uiColor(Color);
   UIView* makeCssSurface();
+  UIStackView* makeCssGeneratedStack(UILabel*);
+  void paintGeneratedSurface(UIStackView*,const detail::GeneratedText&);
   void paintSurface(UIView*, const std::optional<Color>& background, const UniformBorder&);
 }
