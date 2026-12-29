@@ -98,7 +98,7 @@ install(DIRECTORY modules/ui/include/ DESTINATION "${sdk}/modules/ui/include"
     COMPONENT LadybytePortableSource)
 install(DIRECTORY tools/project tools/platforms DESTINATION "${sdk}/tools" PATTERN "gradlew" EXCLUDE)
 install(PROGRAMS tools/platforms/android/gradlew DESTINATION "${sdk}/tools/platforms/android")
-install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/macos.py tools/localization.py DESTINATION "${sdk}/tools")
+install(FILES tools/catalog.po tools/ladybyte tools/ios.py tools/macos.py tools/localization.py tools/splash.py DESTINATION "${sdk}/tools")
 file(RELATIVE_PATH sdk_relative "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}/cmake/Ladybyte")
 configure_file(tools/launcher.in ladybyte @ONLY)
 install(PROGRAMS "${CMAKE_CURRENT_BINARY_DIR}/ladybyte" DESTINATION "${CMAKE_INSTALL_BINDIR}")
@@ -116,7 +116,7 @@ foreach(module core resources animation css platform text graphics ui applicatio
     install(DIRECTORY "modules/${module}" DESTINATION "${android_source}/modules"
         COMPONENT LadybyteAndroidSource PATTERN tests EXCLUDE PATTERN examples EXCLUDE)
 endforeach()
-install(FILES tools/ladybyte tools/localization.py tools/catalog.po
+install(FILES tools/ladybyte tools/localization.py tools/catalog.po tools/splash.py
     DESTINATION "${android_source}/tools" COMPONENT LadybyteAndroidSource)
 install(FILES tools/android.py tools/android_deps.py tools/android_host_tools.py DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)
 install(DIRECTORY tools/android_text DESTINATION "${sdk}/tools" COMPONENT LadybyteAndroidSource)

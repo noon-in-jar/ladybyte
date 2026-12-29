@@ -97,6 +97,9 @@ def build_app(project, command, config, device, build, sdk):
     run("cmake", "--build", build, "--target", project.target)
     bundle = build / (project.target + ".app")
     package_resources(project, source.parent, bundle)
+    from splash import apple_resources, ios_launch
+    apple_resources(bundle, project.splash)
+    ios_launch(bundle, project.splash, run, platform, build)
     if not device:
         run("codesign", "--force", "--sign", "-", bundle)
     if command == "check":

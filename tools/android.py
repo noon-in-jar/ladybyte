@@ -401,7 +401,7 @@ def lbx_functions(compiler):
     return helper.resolve()
 
 
-def stage_android_project(template, stage, identifier, target, version, compile_sdk, agp, build_tools, gradle):
+def stage_android_project(template, stage, identifier, target, version, compile_sdk, agp, build_tools, gradle, splash=None):
     for name in ("settings.gradle.kts", "build.gradle.kts", "src/main/AndroidManifest.xml"):
         path = stage / name
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -417,6 +417,9 @@ def stage_android_project(template, stage, identifier, target, version, compile_
     shutil.copytree(template / "gradle", stage / "gradle")
     (stage / "gradle/wrapper/gradle-wrapper.properties").write_text(
         wrapper_properties(gradle), encoding="utf-8")
+    if splash:
+        from splash import android_resources
+        android_resources(stage, splash)
 
 
 def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
@@ -554,7 +557,7 @@ def build_app(project, command, config, build, sdk, manifest, abis, safe_path):
         if external_notices.is_dir():
             shutil.copytree(external_notices, notices / "external")
         stage_android_project(template, stage, identifier, project.target, version,
-                              compile_sdk, agp, build_tools.name, gradle)
+                              compile_sdk, agp, build_tools.name, gradle, project.splash)
         env = dict(host_env, ANDROID_HOME=str(android_sdk), ANDROID_SDK_ROOT=str(android_sdk))
         subprocess.run(wrapper_command(java, stage, "--project-dir", stage, f"-PsdlSource={sdl}",
                         f"-Pabis={','.join(abis)}", f"-PndkPath={ndk}", "assemble" + config),

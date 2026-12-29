@@ -102,6 +102,7 @@ namespace ladybyte::ui {
       const std::string& language() const { return language_; }
 
       void setRoot(std::unique_ptr<Element>);
+      Element* rootElement() const noexcept { return root_.get(); }
 
       /// Borrow the current update source, if any.
       UpdateDriver* driver() const {

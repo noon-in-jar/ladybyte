@@ -1,4 +1,6 @@
 #include <ladybyte/ui.h>
+#include <ladybyte/ui/startup.h>
+#include <cstdlib>
 
 #import <dispatch/dispatch.h>
 #include <memory>
@@ -7,13 +9,17 @@
 #import "appkit_host.h"
 #include "application.h"
 
+#import "startup_panel.h"
+
 @interface LBMacApplication : NSObject <NSApplicationDelegate, NSWindowDelegate> {
   std::unique_ptr<ladybyte::ui::Context> _context;
   NSWindow* _window;
   bool _ownsHost;
   bool _viewportQueued;
+  LBStartupPanel* _startup;
 }
 - (bool)syncViewport;
+- (void)mountApp:(NSString*)name;
 - (void)queueViewport;
 @end
 
@@ -43,6 +49,27 @@
   _window.title = name;
   _window.contentMinSize = NSMakeSize(360, 280);
   [_window center];
+  NSString* settingsPath=[NSBundle.mainBundle pathForResource:@"LadybyteSplash" ofType:@"plist"];
+  auto* settings=settingsPath?[NSDictionary dictionaryWithContentsOfFile:settingsPath]:nil;
+  if(settings) {
+    _startup=[[LBStartupPanel alloc] initWithSettings:settings name:name];
+    [_startup orderFront:nil];[_startup displayIfNeeded];
+    if (@available(macOS 14.0, *)) [NSApp activate];
+    else [NSApp activateIgnoringOtherApps:YES];
+    __weak LBMacApplication* weakSelf=self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      LBMacApplication* application=weakSelf;
+      if(application&&application->_startup)[application mountApp:name];
+    });
+  } else [self mountApp:name];
+}
+- (void)mountApp:(NSString*)name {
+  LBStartupPanel* splash=_startup;
+  std::unique_ptr<ladybyte::startup::Session> session;
+  if(splash)session=std::make_unique<ladybyte::startup::Session>([splash](const ladybyte::startup::Update& value) {
+    [splash report:value.fraction.value_or(0) known:value.fraction.has_value()
+      message:[NSString stringWithUTF8String:value.message.c_str()]];
+  });
   NSView* host = _window.contentView;
   try {
     auto* paths = [NSDictionary
@@ -69,6 +96,8 @@
       ladybyte::ui::appkit_detail::showError(e.what());
     } else {
       NSLog(@"Ladybyte: %s", e.what());
+      session.reset();
+      [_startup orderOut:nil];_startup=nil;
       NSAlert* alert = [[NSAlert alloc] init];
       alert.messageText = @"Unable to mount Ladybyte";
       alert.informativeText = [NSString stringWithUTF8String:e.what()] ?: @"Unknown error";
@@ -77,7 +106,9 @@
       return;
     }
   }
+  session.reset();
   [_window makeKeyAndOrderFront:nil];
+  [_startup orderOut:nil];_startup=nil;
   [self queueViewport];
   if (@available(macOS 14.0, *)) {
     [NSApp activate];

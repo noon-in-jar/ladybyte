@@ -1,5 +1,6 @@
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui.h>
+#include <ladybyte/ui/startup.h>
 #include "../ui/portable/bridge.h"
 
 #include <emscripten.h>
@@ -76,6 +77,12 @@ namespace ladybyte::ui::portable_detail {
       return variables;
     }
   }
+
+  // The host DOM exists before the Wasm module runs constructors. The
+  // optional sink remains inert once the startup surface is dismissed.
+  const startup::Session startupProgress([](const startup::Update& value) {
+    apply(0,"startupProgress",value.message,value.fraction.value_or(-1));
+  });
 
   EM_JS(int, lb_canvas_capture, (int id), {
     return Module.dom.captureCanvasPointer(id)?1:0;

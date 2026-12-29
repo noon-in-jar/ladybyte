@@ -142,7 +142,8 @@ class ProjectManifest:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
         schema = {"project": "name id version type description", "paths": "source ui resources build generated",
                   "application": "target entry", "lbx": "entry include_paths", "resources": "config",
-                  "styles": "global", "development": "loose_resources hot_reload"}
+                  "styles": "global", "development": "loose_resources hot_reload",
+                  "splash": "enabled background foreground progress image web_video"}
         schema["platforms"] = schema["features"] = "enabled"
         schema["localization"] = "enabled source default-domain default-locale"
         schema["localization.extraction"] = "sources lbx"
@@ -156,7 +157,7 @@ class ProjectManifest:
                 raise ValueError(f"Invalid table [{section}]")
             for key, value in table.items():
                 expected = str
-                if section == "development" or (section == "localization" and key == "enabled"):
+                if section == "development" or (section == "localization" and key == "enabled") or (section == "splash" and key in ("enabled","progress")):
                     expected = bool
                 elif section in ("localization.extraction", "features", "platforms") or key in ("global", "include_paths"):
                     expected = list
@@ -165,6 +166,8 @@ class ProjectManifest:
                 for item in value if expected is list else [value]:
                     if expected != bool and (not isinstance(item, str) or not item or any(c in item for c in ";\n\r\0")):
                         raise ValueError(f"Invalid value for {section}.{key}")
+        from splash import settings as splash_settings
+        self.splash = splash_settings(data.get("splash", {}), self.root)
         self.project = data["project"]
         self.name = self.project["name"]
         if "id" in self.project and not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_-]*(?:[.][a-zA-Z][a-zA-Z0-9_-]*)+", self.project["id"]):
@@ -172,6 +175,8 @@ class ProjectManifest:
         self.kind = self.project.get("type", "application")
         if self.kind not in ("application", "library"):
             raise ValueError(f"Unsupported project type {self.kind}")
+        if self.kind=="library" and self.splash["enabled"]:
+            raise ValueError("Library projects cannot have launch screens")
         app = data.get("application", {})
         self.target = app.get("target", self.name)
         if not NAME.fullmatch(self.target):
@@ -545,7 +550,9 @@ def main():
         build = safe_path(project.root, build / "appkit")
         for name in ("CMakeCache.txt", f"{project.target}.app/Contents/Resources/assets",
                      f"{project.target}.app/Contents/Resources/LadybyteAssets.plist",
-                     f"{project.target}.app/Contents/Resources/LadybyteStyleSheets.plist"):
+                     f"{project.target}.app/Contents/Resources/LadybyteStyleSheets.plist",
+                     f"{project.target}.app/Contents/Resources/LadybyteSplash.plist",
+                     f"{project.target}.app/Contents/Resources/LadybyteSplash.png"):
             safe_path(project.root, build / name)
         return macos.build_app(project, cmd, args.config, build, SDK)
     if args.abi and platform != "android":
@@ -559,13 +566,17 @@ def main():
         import ios
         if args.device:
             build = safe_path(project.root, build / "device")
-        for name in ("CMakeCache.txt", f"{project.target}.app/assets", f"{project.target}.app/LadybyteAssets.plist"):
+        for name in ("CMakeCache.txt", f"{project.target}.app/assets", f"{project.target}.app/LadybyteAssets.plist",
+                     f"{project.target}.app/LadybyteSplash.plist", f"{project.target}.app/LadybyteSplash.png",
+                     f"{project.target}.app/LadybyteLaunch.storyboardc", f"{project.target}.app/Assets.car",
+                     f"{project.target}.app/LadybyteLaunchAssets.marker", "LadybyteLaunch.xcassets",
+                     "LadybyteLaunch.storyboard", "LadybyteLaunchAssetInfo.plist"):
             safe_path(project.root, build / name)
         return ios.build_app(project, cmd, args.config, args.device, build, SDK)
     if args.device:
         parser.error("--device requires --platform ios")
     cache = safe_path(project.root, build / "CMakeCache.txt")
-    for folder in ("resources", "site", "site/assets", "locales", project.generated):
+    for folder in ("resources", "site", "site/assets", "site/startup", "locales", project.generated):
         safe_path(project.root, build / folder)
     toolchain = os.getenv("CMAKE_TOOLCHAIN_FILE", "")
     if platform == "web" and cmd != "clean":

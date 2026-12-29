@@ -1,6 +1,7 @@
 #include <ladybyte/application.h>
 #include <ladybyte/ui/declarative.h>
 #include <ladybyte/ui/menu/menu_bar.h>
+#include <ladybyte/application/splash.h>
 
 #include <SDL3/SDL.h>
 
@@ -717,4 +718,66 @@ TEST_CASE("Panel direction changes retain children and update layout") {
   CHECK(second.bounds().x > first.bounds().x);
   CHECK(second.lifetime().lock() == life);
   CHECK(second.parent() == &panel);
+}
+
+TEST_CASE("Startup progress is optional, validated and scoped to the presentation") {
+  std::vector<startup::Update> updates;
+  {
+    startup::Session session([&](const startup::Update& value){updates.push_back(value);});
+    startup::reportIndeterminate("Loading");
+    startup::reportProgress(0,"Zero");
+    startup::reportProgress(.42,"Assets");
+    CHECK_THROWS(startup::reportProgress(1.1));
+    CHECK_THROWS(startup::reportProgress(-.1));
+    CHECK_THROWS(startup::reportProgress(std::numeric_limits<double>::quiet_NaN()));
+  }
+  startup::reportProgress(1);
+  REQUIRE(updates.size()==3);
+  CHECK_FALSE(updates[0].fraction);
+  CHECK(updates[1].fraction==std::optional(0.0));
+  CHECK(updates[2].fraction==std::optional(.42));
+  CHECK(updates[2].message=="Assets");
+}
+
+TEST_CASE("SDL startup view presents real progress before handing off its window") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window=app.createWindow({.width=480,.height=300});
+  REQUIRE(window);
+  auto& host=**window;
+  application::SdlSplashScreen splash(host,{{20,30,40},{255,255,255},{},true});
+  auto* panel=dynamic_cast<ui::Panel*>(host.ui().rootElement());REQUIRE(panel);
+  const auto children=panel->childElements();
+  auto found=std::ranges::find_if(children,[](ui::Element* item){return dynamic_cast<ui::ProgressBar*>(item)!=nullptr;});
+  REQUIRE(found!=children.end());
+  auto* bar=static_cast<ui::ProgressBar*>(*found);
+  CHECK(bar->indeterminate());
+  startup::reportProgress(0,"Starting");
+  CHECK_FALSE(bar->indeterminate());CHECK(bar->value()==0);
+  startup::reportProgress(.65,"Assets");
+  CHECK(bar->value()==.65);
+  startup::reportIndeterminate("Unknown");
+  CHECK(bar->indeterminate());
+  splash.finish();
+  CHECK(host.ui().rootElement()==nullptr);
+  auto& label=host.createElement<ui::Label>("Ready");
+  startup::reportProgress(1);
+  CHECK(host.ui().rootElement()==&label);
+  REQUIRE(host.renderIfNeeded().has_value());
+}
+
+TEST_CASE("Startup controller selects SDL only when native presentation is unavailable") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  application::SplashScreen screen(app,{{20,30,40},{255,255,255},{},true});
+  CHECK_FALSE(screen.native());
+  CHECK(app.windowCount()==1);
+  startup::reportProgress(.5,"Loading");
+  auto& host=screen.prepareWindow();
+  CHECK(host.ui().rootElement()==nullptr);
+  CHECK(app.windowCount()==1);
+  auto& label=host.createElement<ui::Label>("Ready");
+  REQUIRE(host.renderIfNeeded().has_value());
+  screen.finish();
+  CHECK(host.ui().rootElement()==&label);
 }

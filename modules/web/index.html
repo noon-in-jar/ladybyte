@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Ladybyte</title>
 <style>
 /* The host padding is exclusively reserved for physical safe-area insets.
@@ -235,9 +235,22 @@ body { margin:0 }
     :where([data-lb=Separator]) { color:var(--lb-theme-outline-variant); }
   }
 }
+#lb-startup {
+  position:fixed; inset:0; z-index:2147483647;
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  gap:20px; background:var(--lb-startup-background,#fff); color:var(--lb-startup-foreground,#222);
+  padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));
+}
+#lb-startup-art { display:grid; place-items:center; max-width:80vw; max-height:60vh; }
+#lb-startup-art:empty { display:none; }
+#lb-startup-art img, #lb-startup-art video { grid-area:1/1; max-width:min(320px,80vw); max-height:60vh; object-fit:contain; }
+#lb-startup-progress { width:min(240px,70vw); accent-color:currentColor; }
+#lb-startup-message { margin:0; text-align:center; }
+@media (prefers-reduced-motion: reduce) { #lb-startup-video { display:none !important; } }
 [role=status]:empty { display:none }
 [hidden] { display:none !important }
 </style>
+<!-- LADYBYTE_SPLASH -->
 <div id="app"></div>
 <p role="status">Loading…</p>
 <script defer src="app.js"></script>

@@ -14,6 +14,13 @@ import android.graphics.Insets;
 import android.os.Build;
 import android.view.DisplayCutout;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.ProgressBar;
 import android.view.WindowInsets;
 
 import org.libsdl.app.SDLActivity;
@@ -26,6 +33,86 @@ public class LadybyteActivity extends SDLActivity {
     private int pendingFiles = 0;
     private static native void selectedFiles(int request, int status, byte[][] names,
                                              byte[][] types, long[] sizes, int[] descriptors);
+
+    @Override protected void onCreate(android.os.Bundle state) {
+        // Android has already selected our optional starting theme. Return
+        // to the normal host theme before SDL creates the content view.
+        if (getResources().getIdentifier("LadybyteStartingTheme", "style", getPackageName()) != 0)
+            setTheme(android.R.style.Theme_Material_NoActionBar);
+        super.onCreate(state);
+    }
+
+    private FrameLayout startupOverlay;
+    private ProgressBar startupProgress;
+    private TextView startupMessage;
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    /** The system launch theme hands off to an Android view, not an SDL widget. */
+    public boolean startLadybyteSplash() {
+        int bg = getResources().getIdentifier("ladybyte_splash_background", "color", getPackageName());
+        if (bg == 0 || isFinishing() || mLayout == null) return false;
+        runOnUiThread(() -> {
+            if (isFinishing() || mLayout == null || startupOverlay != null) return;
+            startupOverlay = new FrameLayout(this);
+            startupOverlay.setBackgroundColor(getColor(bg));
+            startupOverlay.setClickable(true);
+            LinearLayout column = new LinearLayout(this);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setGravity(Gravity.CENTER);
+            column.setPadding(dp(16), dp(16), dp(16), dp(16));
+            startupOverlay.addView(column, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            int icon = getResources().getIdentifier("ladybyte_splash_image", "drawable", getPackageName());
+            if (icon != 0) {
+                ImageView image = new ImageView(this);
+                image.setImageResource(icon);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                column.addView(image, new LinearLayout.LayoutParams(dp(160), dp(160)));
+            }
+            int progress = getResources().getIdentifier("ladybyte_splash_progress", "bool", getPackageName());
+            if (progress != 0 && getResources().getBoolean(progress)) {
+                startupProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+                startupProgress.setMax(10000);
+                startupProgress.setIndeterminate(true);
+                LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(dp(240), ViewGroup.LayoutParams.WRAP_CONTENT);
+                bar.topMargin = dp(16);
+                column.addView(startupProgress, bar);
+            }
+            startupMessage = new TextView(this);
+            startupMessage.setText("Loading…");
+            startupMessage.setGravity(Gravity.CENTER);
+            int fg = getResources().getIdentifier("ladybyte_splash_foreground", "color", getPackageName());
+            if (fg != 0) startupMessage.setTextColor(getColor(fg));
+            column.addView(startupMessage);
+            mLayout.addView(startupOverlay, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            startupOverlay.bringToFront();
+        });
+        return true;
+    }
+
+    public void reportLadybyteSplash(double fraction, byte[] message) {
+        runOnUiThread(() -> {
+            if (startupProgress != null) {
+                startupProgress.setIndeterminate(fraction < 0);
+                if (fraction >= 0) startupProgress.setProgress((int)Math.round(fraction * 10000));
+            }
+            if (startupMessage != null && message.length != 0)
+                startupMessage.setText(new String(message, StandardCharsets.UTF_8));
+        });
+    }
+
+    public void finishLadybyteSplash() {
+        runOnUiThread(() -> {
+            if (startupOverlay != null && startupOverlay.getParent() instanceof ViewGroup)
+                ((ViewGroup)startupOverlay.getParent()).removeView(startupOverlay);
+            startupOverlay = null;
+            startupProgress = null;
+            startupMessage = null;
+        });
+    }
 
     /** Called from the SDL thread. Android owns the chooser, not the C++ widget. */
     public void chooseLadybyteFiles(int request, String accept, boolean multiple) {
@@ -128,6 +215,7 @@ public class LadybyteActivity extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
+        finishLadybyteSplash();
         if (pendingFiles != 0) {
             int request = pendingFiles;
             pendingFiles = 0;

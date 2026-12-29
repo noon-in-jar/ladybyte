@@ -280,6 +280,99 @@ all targets is valid. Add a target before building again.
 
 Adding a target does not require the target SDK until configure/build.
 
+### Startup splash screens
+
+A project's optional `[splash]` table configures the startup surface
+independently of the normal resource catalog. Existing projects keep their
+current behavior until enabled.
+
+```toml
+[splash]
+enabled = true
+background = "#EDEBDD"
+foreground = "#630000"
+image = "resources/images/splash.png"
+web_video = "resources/video/splash.webm"
+progress = true
+```
+
+All assets are project-relative, regular files. The optional PNG is
+limited to 2 MiB and 2048 × 2048 pixels. The optional WebM is limited to
+32 MiB and is used only on Web. Choose an opaque background and a
+square logo with safe margins for Android's icon mask. Omit the video
+or image for a plain loading surface. `progress = false` hides the
+indicator, not the splash. Startup assets are deliberately available even
+before the application's resource packages are mounted.
+
+| Host | Initial presentation | Live loading feedback |
+| --- | --- | --- |
+| Windows | Independent Win32 splash window, regardless of the application renderer. | Native common-controls progress bar and label. |
+| macOS (AppKit or SDL) | A centered borderless native AppKit NSPanel, with a native image and label. | Native NSProgressIndicator; the main window replaces the panel after the initial render/mount. |
+| Linux | A native GTK 4 or GTK 3 window when the toolkit and graphical display are available. | Native GtkProgressBar and label; no mandatory GTK build dependency. |
+| SDL fallback | Only when a native startup surface cannot be created. | A startup view in the application window; handed off to the real root. |
+| Android 28–30 | A platform starting theme with a static centered image and background. | The existing Activity returns to its normal theme and shows a native Android image, ProgressBar and TextView overlay. |
+| Android 31+ | Android's system splash screen using windowSplashScreenBackground and the configured static icon. No additional launcher Activity. | The same native Android overlay; the OS splash itself cannot display arbitrary live progress. |
+| iOS/iPadOS 15+ | An Xcode-compiled launch storyboard, with a named image in a launch asset catalog. | A separate native UIKit view with UIActivityIndicatorView or UIProgressView; removed after mount. |
+| Web | HTML poster or an optional muted, looping, inline WebM, presented before Wasm starts. | A real HTML progress element; initially indeterminate, with exact reported fractions once application code is running. Reduced-motion preferences and video playback failure use the static fallback. |
+
+Report only work that the application actually measured:
+
+```cpp
+#include <ladybyte/ui/startup.h>
+
+using namespace ladybyte;
+startup::reportIndeterminate("Preparing models…");
+startup::reportProgress(0.0, "Opening dictionary");
+startup::reportProgress(0.65, "Loading dictionary");
+startup::reportProgress(1.0, "Dictionary ready");
+```
+
+The fraction is in [0,1], where zero is empty and an unspecified fraction
+means indeterminate activity. Do not estimate progress from elapsed time.
+Calls outside an active startup session are harmless. Report from the
+main/UI thread; synchronous work that blocks the host's UI loop cannot
+animate continuously. The generated Web and native Apple entry points
+dismiss the splash when the initial application is mounted; the generated
+SDL-backed entry prefers native presentation, then keeps it through resource preparation and the first rendered frame. For long
+operations after mount, show normal application UI progress; an extended
+asynchronous startup hold/finish contract is a follow-up.
+
+For an existing SDL application's custom main, explicitly opt in to the
+native-first startup controller before initializing expensive resources. The installed
+CMake project helper generates the splash configuration header.
+
+```cpp
+#include <ladybyte/application/splash.h>
+#include <ladybyte/splash_config.h>
+
+ladybyte::application::Application app;
+const auto& bg = ladybyte::project::splash::background;
+const auto& fg = ladybyte::project::splash::foreground;
+if (ladybyte::project::splash::enabled) {
+  ladybyte::application::SplashScreen screen(app, {
+    {bg[0], bg[1], bg[2]}, {fg[0], fg[1], fg[2]},
+    ladybyte::project::splash::image, ladybyte::project::splash::progress
+  });
+  // Initialize resources; report actual completed work when known.
+  ladybyte::startup::reportIndeterminate("Loading resources…");
+  auto& host = screen.prepareWindow();
+  // Mount the application's root in host.ui().
+  if (auto result = host.renderIfNeeded(); !result)
+    throw std::runtime_error(result.error());
+  screen.finish();
+}
+// For splash-disabled projects, create the application window normally.
+// Run the application event loop.
+```
+
+The iOS launch storyboard has no executable application code (Apple
+requires a static, adaptive launch UI); Android 12+ controls the first
+system splash and icon masking. See the official
+[Apple launch-screen guide](https://developer.apple.com/documentation/xcode/specifying-your-apps-launch-screen)
+and [Android splash-screen guidance](https://developer.android.com/develop/ui/views/launch/splash-screen).
+The Web video is an optional presentation only; it is not used as a loading
+timer and the application never waits for it to finish.
+
 ### Native Android applications
 
 Android uses the same native Ladybyte widgets, context, events, focus, CSS,

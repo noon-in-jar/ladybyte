@@ -95,8 +95,8 @@ function(ladybyte_web_project target)
     # A removed resource disappears from DEPENDS. Track the list itself too.
     file(CONFIGURE OUTPUT "${target}-assets.txt" CONTENT "@files@" @ONLY)
     add_custom_command(OUTPUT "${site}/resources.json" "${site}/index.html" "${site}/dom.js"
-        COMMAND "${Python3_EXECUTABLE}" "${web}/bundle.py" "${config}" "${assets}" "${site}" ${styles}
-        DEPENDS "${config}" "${path}" "${CMAKE_CURRENT_BINARY_DIR}/${target}-assets.txt" ${files} "${web}/bundle.py" "${web}/index.html" "${web}/dom.js"
+        COMMAND "${Python3_EXECUTABLE}" "${web}/bundle.py" --splash-json "${splash}" "${config}" "${assets}" "${site}" ${styles}
+        DEPENDS ${splash_dependencies} "${config}" "${path}" "${CMAKE_CURRENT_BINARY_DIR}/${target}-assets.txt" ${files} "${web}/bundle.py" "${web}/index.html" "${web}/dom.js"
         VERBATIM)
     add_custom_target(${target}-site DEPENDS "${site}/resources.json" "${site}/index.html" "${site}/dom.js")
     add_dependencies(${target} ${target}-site)

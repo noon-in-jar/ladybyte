@@ -1784,6 +1784,7 @@ function bridge(root, status, bundle) {
     const el = elements.get(id);
     switch (op) {
       case "create": return create(id, n);
+      case "startupProgress": updateStartupSplash(n,text); break;
       case "error": return error(status.role === "alert" ? status.textContent : text);
       case "headBegin": pendingHead = []; break;
       case "headTitle": case "headMeta": case "headIcon": case "headLink": case "headStyle":
@@ -2413,18 +2414,66 @@ function bridge(root, status, bundle) {
   }};
 }
 
+// The startup surface is outside the retained application tree; it is
+// independent of widget focus and LBX reconciliation.
+function updateStartupSplash(fraction,message="") {
+  const view=document.getElementById("lb-startup");
+  if(!view||view.hidden)return;
+  const progress=document.getElementById("lb-startup-progress");
+  if(progress) {
+    if(Number.isFinite(fraction)&&fraction>=0&&fraction<=1)progress.value=fraction;
+    else progress.removeAttribute("value");
+  }
+  if(message)document.getElementById("lb-startup-message").textContent=message;
+}
+function startSplash() {
+  const view=document.getElementById("lb-startup");
+  if(!view)return {finish(){},fail(){}};
+  const video=document.getElementById("lb-startup-video");
+  const poster=document.getElementById("lb-startup-poster");
+  const reduced=window.matchMedia("(prefers-reduced-motion: reduce)");
+  const stopVideo=()=>{
+    if(!video)return;
+    video.pause();video.removeAttribute("src");video.load();video.hidden=true;
+    if(poster)poster.hidden=false;
+  };
+  const playVideo=()=>{
+    if(!video||reduced.matches){stopVideo();return;}
+    video.muted=true;
+    video.src=video.dataset.src;
+    video.hidden=false;
+    video.play().then(()=>{
+      if(view.hidden||reduced.matches){stopVideo();return;}
+      video.hidden=false;
+      if(poster)poster.hidden=true;
+    }).catch(stopVideo);
+  };
+  reduced.addEventListener("change",playVideo);
+  playVideo();
+  return {
+    finish(){reduced.removeEventListener("change",playVideo);stopVideo();view.hidden=true;},
+    fail(reason){reduced.removeEventListener("change",playVideo);stopVideo();
+      const p=document.getElementById("lb-startup-progress");if(p)p.hidden=true;
+      const label=document.getElementById("lb-startup-message");label.setAttribute("role","alert");label.textContent=String(reason);}
+  };
+}
+
 async function mountLadybyte(root, status) {
+  const startup=startSplash();
   try {
     if (!window.CSSScopeRule) throw Error("This browser requires CSS @scope support");
     const response = await fetch("resources.json");
     if (!response.ok) throw Error("Resource manifest unavailable");
     const dom = bridge(root, status, await response.json());
-    const module = await Ladybyte({dom, onAbort: dom.error});
+    const module = await Ladybyte({dom, onAbort: reason=>{dom.error(reason);startup.fail(reason);}});
     dom.attach(module);
+    if(status.role==="alert")startup.fail(status.textContent);
+    else requestAnimationFrame(()=>startup.finish());
     return module;
   } catch (e) {
     status.role = "alert";
     status.textContent = String(e);
+    startup.fail(e);
     throw e;
   }
 }

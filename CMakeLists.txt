@@ -146,6 +146,8 @@ include(cmake/LadybyteProject.cmake)
 option(LADYBYTE_TEST_PROJECTS "Build and run generated projects in CTest" OFF)
 if(BUILD_TESTING AND LADYBYTE_TEST_PROJECTS AND NOT CMAKE_CROSSCOMPILING)
     find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+    add_test(NAME project.splash_packaging COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_splash.py")
     set(project_test_args)
     if(glm_SOURCE_DIR)
         list(APPEND project_test_args --glm "${glm_SOURCE_DIR}")

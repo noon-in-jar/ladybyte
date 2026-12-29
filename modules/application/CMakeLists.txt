@@ -26,12 +26,33 @@ endif()
 include(../../cmake/LibuvDependency.cmake)
 add_library(ladybyte-application src/application.cc src/event_loop.cc)
 add_library(ladybyte::application ALIAS ladybyte-application)
+target_sources(ladybyte-application PRIVATE src/splash.cc)
+if(ANDROID)
+    target_sources(ladybyte-application PRIVATE src/splash_android.cc)
+elseif(WIN32)
+    target_sources(ladybyte-application PRIVATE src/splash_windows.cc)
+    target_link_libraries(ladybyte-application PRIVATE user32 gdi32 comctl32)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    enable_language(OBJCXX)
+    target_sources(ladybyte-application PRIVATE src/splash_macos.mm)
+    set_property(TARGET ladybyte-application PROPERTY OBJCXX_STANDARD 23)
+    target_compile_options(ladybyte-application PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+    target_link_libraries(ladybyte-application PRIVATE "-framework AppKit")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_sources(ladybyte-application PRIVATE src/splash_linux.cc)
+    target_link_libraries(ladybyte-application PRIVATE ${CMAKE_DL_LIBS})
+endif()
+if(ANDROID OR WIN32 OR CMAKE_SYSTEM_NAME MATCHES "^(Darwin|Linux)$")
+    target_compile_definitions(ladybyte-application PRIVATE LB_NATIVE_STARTUP=1)
+endif()
+
 
 target_sources(ladybyte-application PUBLIC
     FILE_SET HEADERS
     BASE_DIRS include
     FILES
     include/ladybyte/application.h
+    include/ladybyte/application/splash.h
     include/ladybyte/event_loop.h
 )
 

@@ -874,7 +874,36 @@ def public_assets(config, root):
     return sheets, assets, images, files
 
 
-def package(config, root, site, *styles):
+def splash_markup(site, options):
+    """Public startup assets intentionally bypass normal resource loading."""
+    import html
+    startup=site/"startup"
+    if startup.is_symlink():raise ValueError("Linked startup output directory")
+    for filename in ("logo.png","intro.webm"):
+        (startup/filename).unlink(missing_ok=True)
+    if not options or not options.get("enabled"):
+        return ""
+    startup.mkdir(parents=True,exist_ok=True)
+    bg,fg=options["background"],options["foreground"]
+    if not all(re.fullmatch(r"#[a-fA-F0-9]{6}",value) for value in (bg,fg)):
+        raise ValueError("Invalid splash color")
+    image=""
+    video=""
+    if options.get("image"):
+        shutil.copyfile(options["image"],startup/"logo.png")
+        image='<img id="lb-startup-poster" src="startup/logo.png" alt="">'
+    if options.get("web_video"):
+        shutil.copyfile(options["web_video"],startup/"intro.webm")
+        # Assign src in the bootstrap only when motion is allowed. No audio.
+        poster=' poster="startup/logo.png"' if image else ""
+        video=f'<video id="lb-startup-video" data-src="startup/intro.webm" muted playsinline loop preload="none"{poster} hidden></video>'
+    progress='<progress id="lb-startup-progress" max="1" aria-label="Loading progress"></progress>' if options.get("progress",True) else ""
+    return (f'<section id="lb-startup" aria-label="Application startup" style="--lb-startup-background:{html.escape(bg)};--lb-startup-foreground:{html.escape(fg)}">'
+            f'<div id="lb-startup-art">{image}{video}</div>{progress}'
+            '<p id="lb-startup-message" aria-live="polite">Loading…</p></section>')
+
+
+def package(config, root, site, *styles, splash=None):
     site = Path(site)
     sheets, assets, images, files = public_assets(config, root)
     css, local, active = {}, {}, set()
@@ -905,14 +934,24 @@ def package(config, root, site, *styles):
     for old in directory.iterdir():
         if re.fullmatch(r"[0-9a-f]{64}\.[a-z0-9]+", old.name) and "assets/" + old.name not in files:
             old.unlink()
-    for filename in ("index.html", "dom.js"):
-        shutil.copyfile(Path(__file__).with_name(filename), site / filename)
+    markup=splash_markup(site,splash)
+    index=Path(__file__).with_name("index.html").read_text(encoding="utf-8")
+    (site/"index.html").write_text(index.replace("<!-- LADYBYTE_SPLASH -->",markup),encoding="utf-8")
+    shutil.copyfile(Path(__file__).with_name("dom.js"),site/"dom.js")
     manifest = {"css": css, "scoped": local, "images": images, "assets": assets, "global": styles}
     (site / "resources.json").write_text(json.dumps(manifest, sort_keys=True), encoding="utf8")
 
 
 if __name__ == "__main__":
     try:
-        package(*sys.argv[1:])
+        import argparse
+        parser=argparse.ArgumentParser()
+        parser.add_argument("--splash-json",default="{}")
+        parser.add_argument("config")
+        parser.add_argument("root")
+        parser.add_argument("site")
+        parser.add_argument("styles",nargs="*")
+        args=parser.parse_args()
+        package(args.config,args.root,args.site,*args.styles,splash=json.loads(args.splash_json))
     except (ValueError, OSError, KeyError) as error:
         sys.exit(f"Ladybyte web resources: {error}")

@@ -420,6 +420,7 @@ namespace ladybyte::ui {
       const std::string& language() const { return language_; }
 
       void setRoot(std::unique_ptr<Element>);
+      Element* rootElement() const noexcept { return root_.get(); }
       void setHead(document::Head);
       const document::Head& head() const { return head_; }
       std::function<void(const std::optional<std::string>&)> onDocumentTitle;

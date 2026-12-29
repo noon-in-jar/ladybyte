@@ -68,6 +68,8 @@ def build_app(project, command, config, build, sdk):
     resources = bundle / "Contents/Resources"
     resources.mkdir(parents=True, exist_ok=True)
     package_resources(project, modules, resources)
+    from splash import apple_resources
+    apple_resources(resources, project.splash)
     run("codesign", "--force", "--sign", "-", bundle)
     if command == "check":
         run("plutil", "-lint", bundle / "Contents/Info.plist", resources / "LadybyteAssets.plist", resources / "LadybyteStyleSheets.plist")

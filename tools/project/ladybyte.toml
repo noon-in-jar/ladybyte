@@ -22,6 +22,15 @@ include_paths = ["ui", "src"]
 [resources]
 config = "resources.toml"
 
+# Optional early startup surface. The image is independent of resources.toml.
+[splash]
+enabled = false
+background = "#FFFFFF"
+foreground = "#222222"
+progress = true
+# image = "resources/images/splash.png"
+# web_video = "resources/video/splash.webm"
+
 [styles]
 global = ["app://styles/main.css"]
 

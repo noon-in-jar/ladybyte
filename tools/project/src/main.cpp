@@ -1,12 +1,16 @@
 #ifdef __EMSCRIPTEN__
 #include "application.h"
+#include <ladybyte/ui/startup.h>
 
 int main() {
+  ladybyte::startup::reportIndeterminate("Opening application…");
   static ladybyte::ui::Context context;
   @NAMESPACE@::mountApplication(context);
 }
 #else
 #include <ladybyte/application.h>
+#include <ladybyte/application/splash.h>
+#include <ladybyte/splash_config.h>
 #include <ladybyte/assets.h>
 #include <ladybyte/project.h>
 
@@ -22,6 +26,21 @@ int main(int argc, char** argv) try {
   using namespace ladybyte;
   resources::ResourceManager manager;
   application::Application app;
+  auto createHost=[&] {
+    auto window=app.createWindow();
+    if(!window)throw std::runtime_error(window.error());
+    return *window;
+  };
+  const bool smoke=argc==2&&std::string_view(argv[1])=="--smoke";
+  application::WindowUiHost* host=nullptr;
+  std::unique_ptr<application::SplashScreen> splash;
+  if(project::splash::enabled) {
+    const auto& bg=project::splash::background;
+    const auto& fg=project::splash::foreground;
+    splash=std::make_unique<application::SplashScreen>(app,application::SplashOptions{
+      {bg[0],bg[1],bg[2]},{fg[0],fg[1],fg[2]},project::splash::image,project::splash::progress});
+    startup::reportIndeterminate("Preparing resources…");
+  }
   assets::registerLoaders(manager);
   auto bundle = resources::embeddedResources();
   auto directory = assets::applicationResourceDirectory(bundle);
@@ -35,14 +54,20 @@ int main(int argc, char** argv) try {
   }
   manager.extractionRoot("cache://", cache->path());
   manager.initialize(std::move(bundle), directory);
-  auto window = app.createWindow();
-  if (!window) {
-    throw std::runtime_error(window.error());
-  }
-  auto& context = (*window)->ui();
+  if(splash) {
+    startup::reportIndeterminate("Opening application…");
+    host=&splash->prepareWindow();
+  } else host=createHost();
+  auto& context = host->ui();
   @NAMESPACE@::initializeStyles(context, manager);
-  if (argc == 2 && std::string_view(argv[1]) == "--smoke") {
-    auto result = (*window)->renderIfNeeded();
+  if(splash) {
+    auto result=host->renderIfNeeded();
+    if(!result)throw std::runtime_error(result.error());
+    splash->finish();
+    splash.reset();
+  }
+  if (smoke) {
+    auto result = host->renderIfNeeded();
     if (!result) {
       throw std::runtime_error(result.error());
     }
