@@ -88,7 +88,7 @@ def android_resources(stage, options):
     # The legacy window background is a static layer list. Android 12+
     # owns the system icon animation; do not launch a second activity.
     drawable='<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
-    drawable+=f'  <item android:drawable="{bg}"/>\n'
+    drawable+='  <item android:drawable="@color/ladybyte_splash_background"/>\n'
     if icon:
         path=res/"drawable-nodpi/ladybyte_splash_image.png"
         path.parent.mkdir(parents=True,exist_ok=True)
