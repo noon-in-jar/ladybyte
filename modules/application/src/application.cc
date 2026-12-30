@@ -1,6 +1,8 @@
 #include <ladybyte/application.h>
 #include <ladybyte/platform/clipboard.h>
 
+#include "host_media.h"
+
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_dialog.h>
 #include <SDL3/SDL_thread.h>
@@ -247,6 +249,7 @@ namespace ladybyte::application {
 #endif
     };
     ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
+    detail::refreshHostMedia(ui_);
     syncSize();
   }
 
@@ -347,6 +350,7 @@ namespace ladybyte::application {
   }
 
   core::Result<bool, std::string> WindowUiHost::renderIfNeeded() {
+    detail::refreshHostMedia(ui_);
     ui_.advanceAnimations(std::chrono::steady_clock::now());
     ui_.update();
     auto* field = dynamic_cast<ui::TextInput*>(ui_.focusManager().focused());
@@ -441,6 +445,7 @@ namespace ladybyte::application {
     windowEvents_.disconnect();
     active_ = {};
     hosts_.clear();
+    detail::resetHostMedia();
     manager_.shutdown();
     quitRequested_ = false;
   }

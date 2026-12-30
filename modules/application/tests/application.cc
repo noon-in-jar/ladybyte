@@ -4,9 +4,15 @@
 #include <ladybyte/ui/menu/menu_bar.h>
 #include <ladybyte/application/splash.h>
 
+#include "../src/host_media.h"
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "../src/host_media_portal.h"
+#endif
+
 #include <SDL3/SDL.h>
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <stdexcept>
 #include <thread>
 using namespace ladybyte;
@@ -55,6 +61,89 @@ TEST_CASE("Host repaints on demand and routes window events") {
   CHECK(host.ui().viewportMetrics().safeArea == ui::Insets{});
   CHECK_FALSE(host.renderIfNeeded().value());
 }
+
+TEST_CASE("Shared native media sampling refreshes all windows without redundant OS reads") {
+  using application::detail::ReducedMotionSampler;
+  using namespace std::chrono_literals;
+  ReducedMotionSampler sampler;
+  ReducedMotionSampler::Clock::time_point now{};
+  std::optional<bool> preference;
+  int reads=0;
+  auto reader=[&]{++reads;return preference;};
+  ui::Context first,second;
+  first.resize({800,600});second.resize({800,600});
+  auto& a=first.createElement<ui::Panel>();a.setId("motion");
+  auto& b=second.createElement<ui::Panel>();b.setId("motion");
+  const auto css=R"CSS(
+    #motion{width:13px}
+    @media (prefers-reduced-motion:no-preference){#motion{width:27px}}
+    @media (prefers-reduced-motion:reduce){#motion{width:39px}}
+  )CSS";
+  first.setStyleSheet(css);second.setStyleSheet(css);
+  auto sync=[&](ui::Context& context,ReducedMotionSampler::Clock::time_point at){
+    sampler.refresh(context,at,reader);
+    context.layout();
+  };
+  sync(first,now);sync(second,now);
+  CHECK(reads==1);CHECK(a.style().width==13.f);CHECK(b.style().width==13.f);
+  preference=false;
+  sync(first,now+999ms);sync(second,now+999ms);
+  CHECK(reads==1);CHECK(a.style().width==13.f);
+  sync(first,now+1s);CHECK(reads==2);CHECK(a.style().width==27.f);
+  sync(second,now+1s);CHECK(reads==2);CHECK(b.style().width==27.f);
+  sampler.refresh(first,now+1s+1ms,reader);CHECK_FALSE(first.needsLayout());
+  preference=true;
+  sync(first,now+2s);CHECK(reads==3);CHECK(a.style().width==39.f);
+  // A hidden window returning to presentation receives the cached latest
+  // preference even though it skipped the earlier host sample.
+  CHECK(b.style().width==27.f);
+  sync(second,now+2s+100ms);CHECK(reads==3);CHECK(b.style().width==39.f);
+  preference.reset();
+  sync(first,now+3s);sync(second,now+3s);
+  CHECK(reads==4);CHECK(a.style().width==13.f);CHECK(b.style().width==13.f);
+  sampler.reset();preference=false;
+  sync(first,now+3s+1ms);CHECK(reads==5);CHECK(a.style().width==27.f);
+}
+
+#if defined(__linux__) && !defined(__ANDROID__)
+TEST_CASE("Linux portal reduced-motion reply decoding uses the documented real GVariant types") {
+  using application::detail::portal::Gio;
+  using application::detail::portal::Variant;
+  std::unique_ptr<Gio> api;
+  try {api=std::make_unique<Gio>();}
+  catch(const std::runtime_error&) {SKIP("Optional system GIO runtime unavailable");}
+  auto decode=[&](Variant* reply,bool legacy=false){
+    std::unique_ptr<Variant,decltype(api->unrefVariant)> guard(reply,api->unrefVariant);
+    return api->decode(reply,legacy);
+  };
+  CHECK(decode(api->makeVariant("(v)",api->makeVariant("u",0u)))==std::optional<bool>{false});
+  CHECK(decode(api->makeVariant("(v)",api->makeVariant("u",1u)))==std::optional<bool>{true});
+  CHECK(decode(api->makeVariant("(v)",api->makeVariant("u",77u)))==std::optional<bool>{false});
+  CHECK(decode(api->makeVariant("(v)",api->makeVariant("v",api->makeVariant("u",1u))),true)==std::optional<bool>{true});
+  CHECK_FALSE(decode(api->makeVariant("(v)",api->makeVariant("v",api->makeVariant("u",1u)))).has_value());
+  CHECK_FALSE(decode(api->makeVariant("(v)",api->makeVariant("s","1"))).has_value());
+  CHECK_FALSE(decode(api->makeVariant("(u)",1u)).has_value());
+  CHECK_FALSE(api->decode(nullptr,false).has_value());
+}
+
+TEST_CASE("SDL headless host keeps an unavailable reduced-motion preference unknown") {
+  const auto* address=std::getenv("DBUS_SESSION_BUS_ADDRESS");
+  if(address&&*address)SKIP("This check requires a headless process without a session bus");
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window=app.createWindow();REQUIRE(window);
+  auto& host=**window;auto& context=host.ui();
+  auto& panel=host.createElement<ui::Panel>();panel.setId("motion");
+  context.setStyleSheet(R"CSS(
+    #motion{width:13px}
+    @media (prefers-reduced-motion:no-preference){#motion{width:27px}}
+    @media (prefers-reduced-motion:reduce){#motion{width:39px}}
+  )CSS");
+  context.setHostReducedMotion(true);CHECK(panel.style().width==39.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(panel.style().width==13.f);
+}
+#endif
 
 TEST_CASE("Idle loop wakes for a scheduled callback and closes the last window") {
   REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));

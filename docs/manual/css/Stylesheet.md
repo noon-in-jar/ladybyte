@@ -180,14 +180,37 @@ the Apple portable cascade is tested, while physical native execution
 remains to be verified.
 
 SDL exposes a host-only `Context::setHostReducedMotion(std::optional<bool>)`
-snapshot for the application/window host. Actual SDL OS preference
-providers are a subsequent stage. An absent value means unknown, not
-no-preference: neither explicit keyword matches it, nor does a bare
-negation. An unchanged snapshot does not request another layout. A changed
-snapshot recomputes active layers, typed defaults, font candidates,
-ordinary, generated and rich styles. Web uses its actual browser media
-preference. This stage supplies CSS condition and cascade behavior, not
-an automatic global animation-disable policy.
+snapshot. The application/window host samples a real OS preference:
+
+- Windows: [client-area animations](https://learn.microsoft.com/en-gb/windows/win32/winauto/client-area-animation)
+  via `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`.
+- macOS and iOS SDL fallback: the same OS accessibility APIs used by the
+  AppKit and UIKit hosts respectively.
+- Android: [global animator duration scale](https://developer.android.com/reference/android/provider/Settings.Global#ANIMATOR_DURATION_SCALE)
+  through the existing SDL JNI connection; zero requests reduced motion.
+  A successful settings read uses Android's documented default of 1.0
+  when the value is absent; a failed connection/read remains unknown.
+  This matches [Chromium's Android preference interpretation](https://chromium.googlesource.com/chromium/src/+/82b75d34183c4a3a152b8e0232589b2242153703/ui/accessibility/android/java/src/org/chromium/ui/accessibility/AccessibilityState.java),
+  rather than deriving the preference from a temporary animation state.
+- Linux: the optional [XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)
+  `org.freedesktop.appearance/reduced-motion` setting. It uses an already
+  installed GIO runtime if available. A cancellable worker performs bounded
+  portal calls off the UI thread, including the legacy `Read` fallback.
+  Without a readable supported portal/session the preference is unknown.
+
+One sample is shared by all SDL windows per second, and each presented
+window receives the cached snapshot before layout. Linux receives the
+last completed asynchronous portal result (which may initially be absent).
+An absent value means unknown, not no-preference: neither explicit
+keyword matches it, nor does a bare negation. An unchanged snapshot
+does not request another layout. A changed snapshot recomputes active
+layers, typed defaults, font candidates, ordinary, generated and rich
+styles. Web uses its actual browser media preference. The shared SDL
+sampling/cascade, headless unknown case, and Linux decoder using genuine
+GVariant objects are tested. The live desktop portal and physical
+Windows/Apple/Android OS changes still require runtime verification.
+This stage supplies CSS condition and cascade behavior, not an automatic
+global animation-disable policy.
 
 ## Tokens and source positions
 
