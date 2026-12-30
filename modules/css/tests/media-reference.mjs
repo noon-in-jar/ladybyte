@@ -1,0 +1,122 @@
+// Compare the native evaluator with an actual Chromium CSSOM. No network,
+// browser launch service or GUI is required. Usage:
+// node media-reference.mjs <chromium> <ladybyte-css-media-reference>
+import {spawnSync} from "node:child_process";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {pathToFileURL} from "node:url";
+import assert from "node:assert/strict";
+
+const [browser,probe]=process.argv.slice(2);
+assert.ok(browser&&probe,"Expected Chromium and the native test probe");
+const dir=mkdtempSync(join(tmpdir(),"ladybyte-media-"));
+try {
+  const page=join(dir,"test.html");
+  writeFileSync(page,`<!doctype html><meta charset=utf-8><style>
+    @media (width >= 700px) {
+      @layer high,low;
+      @layer low {@property --x {syntax:"<length>";inherits:false;initial-value:7px;}}
+    }
+    @layer low {
+      @property --x {syntax:"<length>";inherits:false;initial-value:9px}
+      #target {color:red;width:var(--x)}
+    }
+    @layer high {#target {color:blue}}
+    @media (width < 700px) {@property --x {syntax:"<length>";inherits:false;initial-value:15px}}
+  </style><div id="target"></div><pre id="result"></pre><script>
+    const w=innerWidth,h=innerHeight;
+    const queries=[
+      '', 'all','screen','print','not print','only screen','not unknown-type',
+      '(width)','(height)','(orientation)','(orientation:landscape)','(orientation:portrait)',
+      '(width:'+w+'px)','(width > '+w+'px)','(width >= '+w+'px)',
+      '(min-width:'+w+'px)','(max-width:'+w+'px)',
+      '('+w+'px <= width < '+(w+1)+'px)','('+w+'px < width <= '+(w+1)+'px)',
+      '('+(w+1)+'px > width >= '+w+'px)','('+w+'px < width >= '+w+'px)',
+      '(height:'+h+'px)','(aspect-ratio:'+w+'/'+h+')',
+      '(min-aspect-ratio:'+w+'/'+h+')','(aspect-ratio > '+w+'/'+h+')',
+      '(width:50em)','(width:50rem)','(width:100vw)','(height:100vh)',
+      '(width:calc(50vw + 50vw))','(width:100%)','(width:0)',
+      '(unknown-feature)','not (unknown-feature)','(unknown-feature) or (width > 0px)',
+      '(unknown-feature) and (width > 0px)','not ((unknown-feature) and (width > 99999px))',
+      '(width > 0px) and (height > 0px)','(width > 99999px), (height > 0px)',
+      'not (width > 99999px)','screen and (width > 0px)',
+      '(width > 0px) and (height > 0px) or (orientation:portrait)',
+      '(orientation:landscape) or (orientation:portrait)',
+      '(min-width)','(width: auto)','(width:-1px)','(width:calc(10px / 0))',
+      '(prefers-color-scheme:light)','(prefers-color-scheme:dark)',
+      '(resolution:1dppx)','(min-resolution:96dpi)','(resolution > 1dppx)',
+      ' , screen', 'screen, ', 'not all and (width > 0px)',
+      'not (width:100%)','not (width:auto)','not (width:-1px)', '(width > -1px)',
+      '(width > = 0px)','(width >/**/= 0px)', '(width > /**/= 0px)', '(width >= 0px)',
+      '(width:calc(0))','(width:calc(400px + 25rem))','(width:calc(NaN * 1px))',
+      '(width < calc(10px / 0))',
+      '(aspect-ratio: 4/3)', '(aspect-ratio: 0/0)','(aspect-ratio > 0/0)',
+      'not (aspect-ratio:0/0)','(aspect-ratio < 0/0)',
+      '(aspect-ratio < 1/0)','(aspect-ratio > 0/1)','(aspect-ratio:calc(4)/calc(3))',
+      '(aspect-ratio:1.3333333333)','(prefers-color-scheme)',
+      '(prefers-reduced-motion)','(prefers-reduced-motion:no-preference)',
+      'not (prefers-reduced-motion)', '(resolution:1x)','(resolution > -1dpi)',
+      'not (resolution > -1dpi)','(resolution > calc(-1dpi))',
+      '(resolution:calc(48dpi + .5dppx))','(width:50em) and (height:37.5rem)',
+      'not ((unknown) or (width > 0px))','not ((unknown) and (width > 10000px))',
+      'not ((unknown) or (width > 10000px))','not unknown-func(foo)',
+      'unknown-func(foo) or (width > 0px)','((width > 0px) and not (height))',
+      '(width > 0px) and (not (height))','not (width > 0px) and (height)',
+      '(width >= 10px) and (height >= 10px), print','screen and ((width > 0px) or (height > 0px))',
+      'only (width > 0px)','screen or print','and','not and','only and',
+      '(orientation: landscape) and (height > 0px)',
+      '(width: 800px) or (unknown-feature:value)','(width: 800px) or ()',
+      '(aspect-ratio < 1/calc(-1))','(aspect-ratio:calc(4/3))',
+      '(width:800px) or (invalid syntax','not layer'
+    ];
+    document.querySelector('#result').textContent=JSON.stringify({
+      w,h,dpr:devicePixelRatio,font:parseFloat(getComputedStyle(document.documentElement).fontSize),
+      dark:matchMedia('(prefers-color-scheme:dark)').matches,
+      reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,
+      targetColor:getComputedStyle(document.querySelector("#target")).color,
+      targetWidth:getComputedStyle(document.querySelector("#target")).width,
+      results:queries.map(q=>[q,matchMedia(q).matches])
+    });
+  </script>`);
+  let count=0,precisionDifferences=0;
+  for(const [size,extra] of [
+    ["800,600",[]],["600,800",[]],["600,600",[]],
+    ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]]
+  ]){
+    const rendered=spawnSync(browser,["--headless=new","--disable-gpu",
+      "--no-first-run","--disable-background-networking","--window-size="+size,
+      ...extra,"--user-data-dir="+join(dir,"profile"),"--dump-dom",pathToFileURL(page).href],
+      {encoding:"utf8",timeout:30000,maxBuffer:2**20});
+    assert.equal(rendered.status,0,rendered.stderr);
+    const match=rendered.stdout.match(/<pre id="result">([^<]+)<\/pre>/);
+    assert.ok(match,rendered.stdout);
+    const text=match[1].replaceAll("&lt;","<").replaceAll("&gt;",">")
+      .replaceAll("&quot;",'"').replaceAll("&#39;","'").replaceAll("&amp;","&");
+    const result=JSON.parse(text);
+    assert.equal(result.targetColor,result.w>=700?"rgb(255, 0, 0)":"rgb(0, 0, 255)");
+    assert.equal(result.targetWidth,result.w>=700?"9px":"15px");
+    const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
+      result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font)],{
+      input:result.results.map(([query])=>query).join("\n")+"\n",
+      encoding:"utf8",timeout:30000});
+    assert.equal(evaluated.status,0,evaluated.stderr);
+    const answers=evaluated.stdout.trim().split("\n");
+    assert.equal(answers.length,result.results.length);
+    for(let i=0;i<answers.length;++i){
+      const [query,expected]=result.results[i];
+      // Chromium currently reduces this nonintegral calculated ratio to
+      // an integer during media-feature evaluation on some viewports.
+      // Keep native calculated ratios deterministic instead of reproducing
+      // that implementation-dependent precision difference.
+      if(query==="(aspect-ratio:calc(4/3))"&&answers[i]!== (expected?"1":"0")){
+        assert.equal(answers[i],"0");
+        ++precisionDifferences;continue;
+      }
+      assert.equal(answers[i],expected?"1":"0",
+        `${result.w}×${result.h}, DPR ${result.dpr}: ${query}`);
+      ++count;
+    }
+  }
+  console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
+} finally {rmSync(dir,{recursive:true,force:true});}

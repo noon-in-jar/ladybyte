@@ -2361,3 +2361,136 @@ TEST_CASE("Registered computed layer rollback evaluates only selected lower depe
   CHECK(cycle=="20px");CHECK(cycled.at("--r")=="3px");
   CHECK_FALSE(cycled.at("--y"));CHECK_FALSE(cycled.at("--z"));
 }
+
+TEST_CASE("Media queries use viewport values, initial typography and exact ranges") {
+  MediaEnvironment env{{800,600}};
+  env.resolutionDppx=1;
+  env.preferredDark=false;
+  env.reducedMotion=false;
+  const std::pair<std::string_view,bool> cases[]={
+    {"",true},{"all",true},{"screen",true},{"print",false},{"not print",true},
+    {"only screen",true},{"not unknown-type",true},{"(width)",true},{"(height)",true},
+    {"(orientation:landscape)",true},{"(orientation:portrait)",false},
+    {"(width:800px)",true},{"(width > 800px)",false},{"(width >= 800px)",true},
+    {"(min-width:800px)",true},{"(max-width:800px)",true},
+    {"(800px <= width < 801px)",true},{"(800px < width <= 801px)",false},
+    {"(height:600px)",true},{"(aspect-ratio:800/600)",true},
+    {"(min-aspect-ratio:800/600)",true},{"(aspect-ratio > 800/600)",false},
+    {"(width:50em)",true},{"(width:50rem)",true},{"(width:100vw)",true},{"(height:100vh)",true},
+    {"(width:calc(50vw + 50vw))",true},{"(width:100%)",false},{"(width:0)",false},
+    {"(unknown-feature)",false},{"not (unknown-feature)",false},
+    {"(unknown-feature) or (width > 0px)",true},{"(unknown-feature) and (width > 0px)",false},
+    {"not ((unknown-feature) and (width > 99999px))",true},
+    {"(width > 0px) and (height > 0px)",true},{"(width > 99999px), (height > 0px)",true},
+    {"not (width > 99999px)",true},{"screen and (width > 0px)",true},
+    {"(width > 0px) and (height > 0px) or (orientation:portrait)",false},
+    {"(orientation:landscape) or (orientation:portrait)",true},
+    {"(min-width)",false},{"(width: auto)",false},{"(width:-1px)",false},
+    {"(width:calc(10px / 0))",false},{"(prefers-color-scheme:light)",true},
+    {"(prefers-color-scheme:dark)",false},{"(resolution:1dppx)",true},
+    {"(min-resolution:96dpi)",true},{"(resolution > 1dppx)",false},
+    {"(width > -1px)",true},{"(width:calc(400px + 25rem))",true},
+    {"(801px > width >= 800px)",true},{"(801px < width >= 800px)",false},
+    {"not (width:100%)",false},{"not (unknown-feature:value)",false},
+    {"not screen and (width > 0px)",false},{"not print and (width > 0px)",true},
+    {"screen and ((width > 0px) or (height > 0px))",true},
+    {"screen and (width > 0px) or (height > 0px)",false},
+    {"(prefers-reduced-motion)",false},{"(prefers-reduced-motion:no-preference)",true},
+    {"(prefers-reduced-motion:reduce)",false},
+    {"(WIDTH: 800PX)",true},{"(\u0077idth:800px)",true},
+    {"(width > = 800px)",false},{"(width >/**/= 0px)",true},{"(width > /**/= 0px)",false},{"(width>800px),screen",true},
+    {"(resolution > -1dpi)",false},{"not (resolution > -1dpi)",false},
+    {"(resolution > calc(-1dpi))",true},{"(resolution:1x)",true},
+    {"(aspect-ratio:4/3)",true},{"(aspect-ratio:1.3333333333)",true},
+    {"(aspect-ratio < 0/0)",true},{"not (aspect-ratio:0/0)",true},
+    {"(width:800px) or ()",true},{"not ()",false},
+    {"(aspect-ratio < 1/calc(-1))",true},{"(aspect-ratio:calc(4/3))",false},
+    {"(width:800px) or (invalid syntax",true},{"not layer",false},
+    {"not (width = 800px)",false},{"(width >= 800px) and not (height)",false}
+  };
+  for(const auto& [q,wanted]:cases){CAPTURE(q);CHECK(matchesMediaQuery(q,env)==wanted);}
+  env.viewport={600,800};env.preferredDark=true;env.reducedMotion=true;env.resolutionDppx=2;
+  CHECK(matchesMediaQuery("(orientation:portrait) and (height:800px)",env));
+  CHECK(matchesMediaQuery("(aspect-ratio:3/4) and (resolution:2dppx)",env));
+  CHECK(matchesMediaQuery("(prefers-reduced-motion) and (prefers-color-scheme:dark)",env));
+  CHECK(matchesMediaQuery("(width:37.5em)",env));
+  env.viewport={600,600};CHECK(matchesMediaQuery("(orientation:portrait)",env));
+  env.initialFontSize=20;CHECK(matchesMediaQuery("(width:30rem)",env));
+  env.viewportVariants=MediaViewportVariants{MediaSize{500,500},MediaSize{800,700},MediaSize{600,600}};
+  CHECK(matchesMediaQuery("(width:75lvw) and (height:120svh) and (width:100dvw)",env));
+  env.viewportVariants->large.reset();
+  CHECK(matchesMediaQuery("(width:600px) and (width:100dvw)",env));
+  CHECK_FALSE(matchesMediaQuery("not (width:100lvw)",env));
+  CHECK_FALSE(matchesMediaQuery("(width:100vw)",env));
+  env.preferredDark.reset();env.reducedMotion.reset();env.resolutionDppx.reset();
+  CHECK_FALSE(matchesMediaQuery("not (prefers-color-scheme:dark)",env));
+  CHECK_FALSE(matchesMediaQuery("not (resolution > 1dppx)",env));
+  CHECK_FALSE(matchesMediaQuery("(prefers-reduced-motion:no-preference)",env));
+}
+
+TEST_CASE("Media traversal preserves leaf identity but only active branches establish layer and registration order") {
+  using namespace ladybyte::css::detail;
+  auto source=parse(R"CSS(
+    @media (width >= 700px) {
+      @layer high,low;
+      @layer low {
+        @property --x { syntax:"<length>";inherits:false;initial-value:7px; }
+      }
+      @scope (.outer) {Label{color:red}}
+      @media (height < 100px) { #never {color:white} }
+    }
+    @layer low {
+      @property --x {syntax:"<length>";inherits:false;initial-value:9px}
+      #target {color:red}
+    }
+    @layer high {#target {color:blue}}
+    @media (width < 700px) {@property --x {syntax:"<length>";inherits:false;initial-value:15px}}
+  )CSS");
+  REQUIRE(source);
+  LayerRegistry compile;
+  auto all=compile.appendAllMedia(*source);
+  REQUIRE(all.size()==7);
+  for(std::size_t i=0;i<all.size();++i)CHECK(all[i].sourceOrdinal==i);
+  REQUIRE(all[1].scopes.size()==1);
+  // Preserve the existing nonconditional API until host integration.
+  LayerRegistry legacy;
+  auto unexpanded=legacy.append(*source);
+  REQUIRE(unexpanded.size()==5);
+  CHECK(unexpanded.front().rule->name=="media");
+
+  MediaEnvironment wide{{800,600}},narrow{{600,800}};
+  LayerRegistry first,second;
+  auto w=first.append(*source,wide),n=second.append(*source,narrow);
+  REQUIRE(w.size()==5);REQUIRE(n.size()==4);
+  const std::size_t expectedW[]={0,1,3,4,5},expectedN[]={3,4,5,6};
+  for(std::size_t i=0;i<w.size();++i){
+    CHECK(w[i].sourceOrdinal==expectedW[i]);CHECK(w[i].rule==all[expectedW[i]].rule);
+  }
+  for(std::size_t i=0;i<n.size();++i){
+    CHECK(n[i].sourceOrdinal==expectedN[i]);CHECK(n[i].rule==all[expectedN[i]].rule);
+  }
+  CHECK(w[1].scopes==all[1].scopes);
+  CHECK(w[3].layer>w[4].layer); // wide: high declared before low
+  CHECK(n[1].layer<n[2].layer); // narrow: false @media did not establish order
+  PropertyValueComputer compute=[](const auto& reg,std::string_view value,bool initial){
+    return computeRegisteredPrimitive(reg,value,initial,{});
+  };
+  PropertyRegistry wideProperties,narrowProperties;
+  wideProperties.append(*source,compute,wide);narrowProperties.append(*source,compute,narrow);
+  REQUIRE(wideProperties.properties().contains("--x"));
+  REQUIRE(narrowProperties.properties().contains("--x"));
+  CHECK(wideProperties.properties().at("--x").initialValue=="9px");
+  CHECK(narrowProperties.properties().at("--x").initialValue=="15px");
+
+  auto declaration=parse("@media (width >= 700px) {@layer first,second;}");
+  auto later=parse("@layer second {Label{color:blue}} @layer first {Label{color:red}}");
+  REQUIRE(declaration);REQUIRE(later);
+  LayerRegistry w2,n2;
+  CHECK(w2.append(*declaration,wide).empty());
+  CHECK(n2.append(*declaration,narrow).empty());
+  auto wr=w2.append(*later,wide),nr=n2.append(*later,narrow);
+  REQUIRE(wr.size()==2);REQUIRE(nr.size()==2);
+  CHECK(wr[0].layer>wr[1].layer);
+  CHECK(nr[0].layer<nr[1].layer);
+  CHECK(wr[0].sourceOrdinal==0);CHECK(nr[1].sourceOrdinal==1);
+}

@@ -1,3 +1,4 @@
+#include <ladybyte/css/media.h>
 #include <ladybyte/css/scope.h>
 #include <ladybyte/css/layers.h>
 #include <ladybyte/css/lexer.h>
@@ -92,11 +93,22 @@ namespace ladybyte::css {
   LayerRank LayerRegistry::unlayered(){return {implicit};}
 
   std::vector<LayeredRule> LayerRegistry::append(const Stylesheet& sheet) {
+    return appendImpl(sheet,false,nullptr);
+  }
+  std::vector<LayeredRule> LayerRegistry::appendAllMedia(const Stylesheet& sheet) {
+    return appendImpl(sheet,true,nullptr);
+  }
+  std::vector<LayeredRule> LayerRegistry::append(const Stylesheet& sheet,const MediaEnvironment& media) {
+    return appendImpl(sheet,true,&media);
+  }
+  std::vector<LayeredRule> LayerRegistry::appendImpl(const Stylesheet& sheet,bool traverseMedia,const MediaEnvironment* media) {
     // Invalid layer grammar must not partially establish ordering.
     auto next=roots_;
     std::vector<LayeredRule> out;
+    std::size_t ordinal=0;
     auto visit=[&](auto&& self,const std::vector<Node>& rules,
-        std::vector<Layer>& siblings,const LayerRank& prefix,const std::vector<const Node*>& scopes)->void {
+        std::vector<Layer>& siblings,const LayerRank& prefix,const std::vector<const Node*>& scopes,bool active,unsigned depth)->void {
+      if(depth>128)throw std::invalid_argument("CSS group nesting limit");
       auto enter=[&](const Name& name) {
         auto* children=&siblings;auto path=prefix;
         auto add=[&](std::optional<std::string> segment) {
@@ -117,30 +129,42 @@ namespace ladybyte::css {
       };
       for(const auto& rule:rules) {
         if(rule.kind==NodeKind::Declaration)throw std::invalid_argument("Layer block requires style or at-rules");
+        if(traverseMedia&&rule.kind==NodeKind::AtRule) {
+          auto name=identifierName(rule.name);
+          if(name&&lower(*name)=="media") {
+            if(!rule.hasBlock)throw std::invalid_argument("@media requires a block");
+            const bool enabled=active&&(!media||matchesMediaQuery(rule.value,*media));
+            self(self,rule.children,siblings,prefix,scopes,enabled,depth+1);
+            continue;
+          }
+        }
         if(rule.kind==NodeKind::AtRule&&rule.name=="scope") {
           if(!rule.hasBlock||!parseScopePrelude(rule.value))throw std::invalid_argument("Invalid @scope prelude");
           auto nested=scopes;nested.push_back(&rule);
           if(nested.size()>128)throw std::invalid_argument("CSS scope nesting limit");
-          self(self,rule.children,siblings,prefix,nested);
+          self(self,rule.children,siblings,prefix,nested,active,depth+1);
           continue;
         }
         if(!layerRule(rule)) {
           auto rank=prefix;rank.push_back(implicit);
-          out.push_back({&rule,std::move(rank),scopes});
+          if(active)out.push_back({&rule,std::move(rank),scopes,ordinal});
+          ++ordinal;
           continue;
         }
         auto declared=names(rule.value);
         if(rule.hasBlock) {
           if(declared.size()>1)throw std::invalid_argument("@layer block requires one name or no name");
-          auto [children,path]=enter(declared.empty()?Name{}:declared.front());
-          self(self,rule.children,*children,path,scopes);
+          if(active){
+            auto [children,path]=enter(declared.empty()?Name{}:declared.front());
+            self(self,rule.children,*children,path,scopes,true,depth+1);
+          } else self(self,rule.children,siblings,prefix,scopes,false,depth+1);
         } else {
           if(declared.empty())throw std::invalid_argument("@layer statement requires names");
-          for(const auto& name:declared)(void)enter(name);
+          if(active)for(const auto& name:declared)(void)enter(name);
         }
       }
     };
-    visit(visit,sheet.rules,next,{},{});
+    visit(visit,sheet.rules,next,{},{},true,0);
     roots_=std::move(next);
     return out;
   }

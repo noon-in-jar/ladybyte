@@ -10,3 +10,5 @@
 #include <ladybyte/css/scope.h>
 
 #include <ladybyte/css/property.h>
+
+#include <ladybyte/css/media.h>

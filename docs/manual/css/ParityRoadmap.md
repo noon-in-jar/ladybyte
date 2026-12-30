@@ -117,7 +117,7 @@ when tests establish its actual grammar and projection.
 | 02C3C1B2 | Registered image/URL/transform types and registered-value animation interpolation | Pending shared resource/transform and animation contracts; native validation diagnoses these unsupported typed registrations |
 | 02C3C2 | Safe resource-free runtime groups and active conditional group/import registration | In progress |
 | 02C3C2A | Resource-free document Head @layer statements/blocks and @property registrations | Implemented; same global cascade, nested selector projection and resource-policy checks; component-scoped runtime groups remain restricted |
-| 02C3C2B | Safe scoped runtime group semantics and active conditional group/import registration | Pending shared layer/conditional host contracts |
+| 02C3C2B | Safe scoped runtime group semantics and active conditional group/import registration | In progress; 08A1 conditional media/layer/registration evaluation foundation implemented; native host activation, scoped layer order and conditional imports remain pending |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): use one stylesheet across all targets and resolve values rather than only accepting syntax | In progress; prioritize before remaining 02C3 work |
 | 03A | Typed length parsing and absolute units; use standard CSS reference-pixel conversions in the shared evaluator | Implemented and tested; contextual values handled in 03B/03C; Apple device and browser runtime unverified |
 | 03B | Font-relative units: computed font-size against parent and root (including percentages), then em/rem for ordinary shared lengths, logical aliases, shorthands and supported generated/rich styles | Implemented and tested; native Apple device and browser runtime unverified; geometry percentages remain 03C |
@@ -211,7 +211,12 @@ when tests establish its actual grammar and projection.
 | 05 | Paint and surfaces: all border/outline styles, radii, images, background shorthand/layers/position/size/repeat, gradients, shadows, opacity, object fit, filters, masks and blend modes; use shared graphics, native fallbacks and theme overrides | Backlog |
 | 06 | Interaction and scrolling: visibility, caret/accent, cursor, selection, pointer events, appearance, scrollbars, overflow, scroll snap/overscroll and touch policies; geometry-dependent behavior must be validated on the existing layout engine | Backlog |
 | 07 | Transforms, transform-origin, transform lists, transition shorthand/lists, animations and keyframes, timing, interruption, reduced motion and scroll-driven/other advanced motion; reuse the animation module | Backlog |
-| 08 | Conditional style evaluation and feature queries: media (viewport/density/theme/preferences), supports, containment; container size queries deferred until layout contracts exist | Backlog |
+| 08 | Conditional style evaluation and feature queries: media (viewport/density/theme/preferences), supports, containment; container size queries deferred until layout contracts exist | In progress |
+| 08A1 | Shared media-query evaluator and conditional layer/registration traversal foundation | Implemented internally; current host size, orientation, aspect ratio, range syntax, typed initial-font and viewport lengths, optional host resolution and preferences, list/three-valued boolean evaluation; active layer order and stable source ordinals tested against Chromium. Native widget cascade not yet enabled |
+| 08A2 | Native active media styles and invalidation on resize, rotation, root viewport changes, ordinary/rich/pseudo styles and active registrations | Pending |
+| 08A3 | Actual host preference, display density, input and remaining media feature providers, resource-free runtime media groups / conditional imports | Pending |
+| 08B | Native @supports declaration/selector feature queries and conditional groups | Pending |
+| 08C | Container query style/size and containment semantics | Pending shared layout contracts |
 | 09 | Generated content, marker and counter styles, list images and positions; semantic and accessibility projection | Backlog |
 | 10 | Box sizing, intrinsic/min/max/aspect sizes, physical and logical margins/padding/insets, normal flow/display/position/z-index and box alignment; finish layout-independent properties first | **Deferred: layout** |
 | 11 | Flexbox: flow/direction/justify/align/grow/shrink/basis/gap/wrap, min/max/auto sizing, order and RTL; grid-independent algorithm tests | **Deferred: layout** |

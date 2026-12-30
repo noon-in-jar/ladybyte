@@ -151,7 +151,12 @@ namespace ladybyte::css {
     return PropertyRegistrationCandidate{std::move(*name),std::move(*syntax),*inherits,std::move(initial),std::move(origin)};
   }
   void PropertyRegistry::append(const Stylesheet& stylesheet,const PropertyValueComputer& compute) {
-    auto flattened=layers_.append(stylesheet);
+    appendRules(layers_.append(stylesheet),compute);
+  }
+  void PropertyRegistry::append(const Stylesheet& stylesheet,const PropertyValueComputer& compute,const MediaEnvironment& media) {
+    appendRules(layers_.append(stylesheet,media),compute);
+  }
+  void PropertyRegistry::appendRules(const std::vector<LayeredRule>& flattened,const PropertyValueComputer& compute) {
     for(const auto& item:flattened) {
       auto candidate=parsePropertyRegistrationCandidate(*item.rule);
       if(!candidate)continue;

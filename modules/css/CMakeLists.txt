@@ -19,7 +19,7 @@ if(NOT TARGET ladybyte::animation)
     add_subdirectory(../animation "${CMAKE_CURRENT_BINARY_DIR}/animation")
 endif()
 
-add_library(ladybyte-css src/timing.cc src/lexer.cc src/parser.cc src/scss.cc src/variables.cc src/layers.cc src/nesting.cc src/scope.cc src/property.cc src/property_value.cc src/property_dependencies.cc src/property_evaluation.cc)
+add_library(ladybyte-css src/timing.cc src/lexer.cc src/parser.cc src/scss.cc src/variables.cc src/layers.cc src/nesting.cc src/scope.cc src/property.cc src/property_value.cc src/property_dependencies.cc src/property_evaluation.cc src/media.cc)
 add_library(ladybyte::css ALIAS ladybyte-css)
 
 target_link_libraries(ladybyte-css PUBLIC ladybyte::animation)
@@ -38,6 +38,7 @@ target_sources(ladybyte-css PUBLIC
     include/ladybyte/css/detail/length.h
     include/ladybyte/css/detail/math.h
     include/ladybyte/css/lexer.h
+    include/ladybyte/css/media.h
     include/ladybyte/css/layers.h
     include/ladybyte/css/nesting.h
     include/ladybyte/css/scope.h
@@ -76,4 +77,6 @@ if(BUILD_TESTING)
     add_executable(ladybyte-css-tests tests/css.cc)
     target_link_libraries(ladybyte-css-tests PRIVATE ladybyte::css Catch2::Catch2WithMain)
     catch_discover_tests(ladybyte-css-tests TEST_PREFIX "css.")
+    add_executable(ladybyte-css-media-reference tests/media-reference.cc)
+    target_link_libraries(ladybyte-css-media-reference PRIVATE ladybyte::css)
 endif()

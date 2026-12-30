@@ -10,6 +10,7 @@
 #include <limits>
 
 namespace ladybyte::css {
+  struct MediaEnvironment;
   // A sibling index at each layer nesting level, terminated by the
   // implicit final sublayer. Lexicographic order is normal cascade order.
   using LayerRank=std::vector<std::uint32_t>;
@@ -18,6 +19,7 @@ namespace ladybyte::css {
     const Node* rule{};
     LayerRank layer;
     std::vector<const Node*> scopes; // outermost to innermost @scope rules
+    std::size_t sourceOrdinal{}; // stable leaf index within this sheet
   };
 
   // Registry is per cascade origin and encapsulation context. Append
@@ -27,6 +29,11 @@ namespace ladybyte::css {
   class LB_CSS_API LayerRegistry {
     public:
       std::vector<LayeredRule> append(const Stylesheet&);
+      // Compile every potential @media leaf, or select only currently active
+      // leaves and layers. Source ordinals match across the two traversals,
+      // including branches skipped during selection.
+      std::vector<LayeredRule> appendAllMedia(const Stylesheet&);
+      std::vector<LayeredRule> append(const Stylesheet&,const MediaEnvironment&);
       static LayerRank unlayered();
       bool hasLayers() const { return !roots_.empty(); }
     private:
@@ -35,6 +42,7 @@ namespace ladybyte::css {
         std::vector<Layer> children;
       };
       std::vector<Layer> roots_;
+      std::vector<LayeredRule> appendImpl(const Stylesheet&,bool traverseMedia,const MediaEnvironment*);
   };
 
   // The ordering key is intentionally independent of widget selectors.

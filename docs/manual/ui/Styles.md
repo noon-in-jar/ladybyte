@@ -2427,6 +2427,38 @@ atomically. SDL, UIKit and AppKit share variable resolution and the existing
 supported property grammars; Web uses browser CSS, including its broader
 property support.
 
+### Media query foundation (Stage 08A1)
+
+The shared CSS engine now has a media-query evaluator and conditional
+layer/registration traversal. This is **not yet enabled in native widget
+stylesheets**: a host still needs to supply real viewport/preference
+metrics and recascade ordinary, rich and generated presentations when
+conditions change. Browser packaged CSS continues to use its own media
+query support.
+
+The internal evaluator covers screen/print/all media types, width and height,
+orientation and aspect ratio, range comparisons including the legacy
+min/max spelling, boolean and comma-separated queries, nested conditions,
+and three-valued unknown-feature evaluation. Lengths use initial host font
+size rather than author `font-size`, and viewport units use supplied host
+dimensions. A fixed viewport is used only when there is no distinct-variant
+snapshot; missing variants in an explicit snapshot remain unknown. Optional resolution, preferred color scheme, and reduced-motion
+values are evaluated only if supplied; remaining host features and initial
+font metrics are future work. Literal aspect-ratio comparison follows deployed
+browser float precision; calculated ratios compare binary operands without
+relying on a platform-specific extended-precision ABI. Current Chromium can
+reduce a nonintegral calculated ratio such as `calc(4/3)` to an integer
+when matching; this known precision difference is tracked separately in
+the browser reference test. Prefer explicit ratios such as `4/3` for
+portable equality queries. Active conditional layers and registered properties
+are selected in source order without allowing inactive groups to establish
+layer priority; a stable leaf ordinal links potential rules to the active
+selection. Native resize/rotation invalidation and conditional import/runtime
+groups remain later stages.
+
+See [MDN media queries](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Using)
+and [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/).
+
 ### Registered custom properties
 
 Use the standard block form in a **document-global stylesheet** (packaged
