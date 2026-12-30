@@ -136,6 +136,7 @@ namespace ladybyte::ui {
         PercentageEdges paddingPercentages;
         RetainedEdges paddingMath;
         std::optional<Frame> cornerShape;
+        std::optional<ComputedColor> colorValue,backgroundValue;
         bool relativeGeometry() const;
         Constraints resolvedLimits(SizeReference) const;
         Insets resolvedPadding(SizeReference) const;
@@ -211,7 +212,7 @@ namespace ladybyte::ui {
       const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {});
     struct BasicCssStyle;
     void validateBackdropDeclarations(const css::Node&);
-    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&,
+    PseudoColor resolveBackdropColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
       const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {});
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
@@ -245,6 +246,7 @@ namespace ladybyte::ui {
         void resolveContextColors(const std::optional<ComputedColor>& foreground);
         bool placeholderFromText{};
         std::optional<Color> markerColor, backdropColor;
+        std::optional<ComputedColor> markerColorValue,backdropColorValue;
         GeneratedTextPair generatedText;
         // Backend token projection, not CSS declarations or inherited text.
         std::optional<Color> themeIndicator, themeOnIndicator, themeTrack;

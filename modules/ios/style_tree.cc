@@ -792,12 +792,17 @@ namespace ladybyte::ui::ios_detail {
         }
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts);
-        if(color.specified)result.markerColor=color.color;
+        if(color.specified) {
+          result.markerColor=color.color;
+          result.markerColorValue=color.colorValue?color.colorValue:
+            result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result));
+        }
       } else if(i==4) {
         auto origin=result;
         if(!origin.foreground)origin.foreground=nativeForeground(handle,result);
         if(!origin.background)origin.background=Color{0,0,0,0};
-        result.backdropColor=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground,resolveSystem,pseudoFonts);
+        const auto backdrop=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground,resolveSystem,pseudoFonts);
+        result.backdropColor=backdrop.color;result.backdropColorValue=backdrop.colorValue;
       } else {
         auto origin=result;
         // An absent background is transparent and an unset edge is zero

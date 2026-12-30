@@ -3270,6 +3270,44 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssPresentationColorPrecision() {
+    using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #precise-pseudo {color:color(display-p3 1.125 none .3167 / .422);
+          background:oklch(.65 .3125 62.125 / none);color-scheme:dark}
+        Panel#precise-pseudo::before {content:"";color:light-dark(red,rgb(127.25 0 0 / .3167));background-color:currentColor;width:10px;height:8px}
+        Panel#precise-pseudo::after {content:"";color:inherit;background-color:inherit;width:10px;height:8px}
+        Li#marker::marker {color:lab(56.25 109.9 none / .422)}
+        Li#marker.context::marker {color:currentColor}
+        Dialog {color:rgb(127.25 0 0 / .3167);background-color:oklch(.65 .3125 62.125 / none)}
+        Dialog:modal::backdrop {background-color:currentColor}
+        Dialog.inherit:modal::backdrop {background-color:inherit}
+        @layer base { #layer::marker {color:color(display-p3 .1234 none .5678)} }
+        @layer top { #layer::marker {color:blue;color:revert-layer} }
+      )css";
+    },{},{ "app://presentation-precision.css" });
+    style.add(1,Type::Panel);style.identity(1,"precise-pseudo");
+    style.add(2,Type::Li);style.identity(2,"marker");style.place(2,1);
+    style.add(3,Type::Dialog);style.place(3,1);
+    style.add(4,Type::Li);style.identity(4,"layer");style.place(4,1);
+    auto panel=style.resolve(1);
+    CHECK(panel.generatedText[0].colorValue->channels[0]==127.25/255.);
+    CHECK(panel.generatedText[0].backgroundValue==panel.generatedText[0].colorValue);
+    CHECK((panel.generatedText[0].background==ladybyte::graphics::Color{127,0,0,81}));
+    CHECK(panel.generatedText[1].colorValue==panel.foregroundValue);
+    CHECK(panel.generatedText[1].backgroundValue==panel.backgroundValue);
+    auto marker=style.resolve(2);CHECK(marker.markerColorValue->space==Space::Lab);CHECK(!marker.markerColorValue->channels[2]);
+    style.classes(2,"context");CHECK(style.resolve(2).markerColorValue==panel.foregroundValue);
+    style.attributeFlag(3,"visible",true);style.attributeFlag(3,"modal",true);
+    auto dialog=style.resolve(3);
+    CHECK(dialog.backdropColorValue==dialog.foregroundValue);CHECK((dialog.backdropColor==ladybyte::graphics::Color{127,0,0,81}));
+    style.classes(3,"inherit");dialog=style.resolve(3);
+    CHECK(dialog.backdropColorValue==dialog.backgroundValue);CHECK(!dialog.backdropColorValue->alpha);
+    auto layered=style.resolve(4);CHECK(layered.markerColorValue->channels[0]==.1234);
+    CHECK(!layered.markerColorValue->channels[1]);
+  }
+
   void cssRichColorPrecision() {
     using namespace ladybyte::ui;using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
     using Space=ladybyte::css::detail::FunctionalColorSpace;
@@ -4868,6 +4906,7 @@ int main() try {
   cssPseudoCurrentColor();
   cssSystemColors();
   cssFunctionalColors();
+  cssPresentationColorPrecision();
   cssRichColorPrecision();
   cssFrameColorPrecision();
   cssComputedColorPrecision();

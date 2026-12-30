@@ -1014,18 +1014,26 @@ namespace ladybyte::ui {
         }
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
-        if(color.specified)style.markerColor=color.color;
+        if(color.specified) {
+          style.markerColor=color.color;
+          computed.style.markerColorValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
+        }
       } else if(i==4) {
         detail::BasicCssStyle origin;
         origin.foreground=style.foreground;origin.background=style.background;
+        origin.foregroundValue=computed.effectiveForegroundValue;
+        origin.backgroundValue=computed.style.backgroundValue?computed.style.backgroundValue:detail::computedSrgb(origin.background);
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
-        style.backdropColor=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
+        const auto backdrop=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
+        style.backdropColor=backdrop.color;computed.style.backdropColorValue=backdrop.colorValue;
       } else {
         // Use computed CSS values and actual native theme fallbacks. Do not
         // read laid-out bounds: an automatic width must remain automatic.
         detail::BasicCssStyle origin;
         origin.foreground=style.foreground;
         origin.background=style.background;
+        origin.foregroundValue=computed.effectiveForegroundValue;
+        origin.backgroundValue=computed.style.backgroundValue?computed.style.backgroundValue:detail::computedSrgb(origin.background);
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
         origin.padding=style.padding;origin.paddingSet.fill(true);
         origin.width=style.width;origin.height=style.height;

@@ -1775,7 +1775,9 @@ interpolation. Out-of-gamut paint uses the shared perceptual gamut
 mapper (03F4D); the browser uses its native CSS color system.
 Ordinary foreground/background (03F5B1), frame/placeholder colors
 (03F5B2A) and rich inline colors (03F5B2B) retain exact channels and
-missingness; remaining presentation paths and interpolation remain 03F5.
+missingness; generated, marker and backdrop colors preserve the same
+precision (03F5B2C). Contextual color consumers and interpolation remain
+03F5.
 
 ### Explicit color spaces (Stage 03F4C)
 
@@ -1825,8 +1827,12 @@ runs, scoped variables, layers, semantic defaults and inherited or local
 color schemes. The resolver keeps the author's computed background
 separately from flattened glyph paint, so explicit inheritance and
 symbolic `currentColor` retain the correct color even when visible bytes
-match. Generated content, markers, backdrops and interpolation remain
-separate work. Web delegates to the browser's supported CSS color spaces.
+match. Generated content, markers and dialog backdrops retain exact
+foreground/background colors (03F5B2C), including inherited originating
+colors, cascade layer resets and symbolic `currentColor`. Their native
+paint and UA fallback behavior are unchanged. Full contextual color
+consumer integration and interpolation remain separate work. Web
+delegates to the browser's supported CSS color spaces.
 
 ### Native perceptual gamut mapping (Stage 03F4D)
 
@@ -1948,8 +1954,8 @@ remain fixed and legacy theme palettes are not automatically recolored.
 SDL hosts with unknown system theme and standalone UI default to light.
 Actual Apple appearance-change rendering remains to be verified on devices;
 Web delegates to browser CSS. Image-form `light-dark()`, interpolation
-(`color-mix()`), relative colors and full precision for generated, marker and backdrop colors are
-separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
+(`color-mix()`), relative colors and exact contextual color evaluation
+inside those functions are separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback
 

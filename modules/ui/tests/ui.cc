@@ -249,6 +249,58 @@ TEST_CASE("System colors use the final theme scheme and concrete inheritance thr
   CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
+TEST_CASE("Generated marker and backdrop colors retain exact computed values", "[css]") {
+  using namespace ui;using namespace ui::detail;
+  using Space=css::detail::FunctionalColorSpace;
+  auto declaration=[](std::string key,std::string value) {
+    return css::Node{css::NodeKind::Declaration,{},std::move(key),std::move(value)};
+  };
+  auto ranked=[](const std::vector<css::Node>& nodes) {
+    std::vector<RankedCssNode> out;for(const auto& node:nodes)out.push_back({&node,{},false});return out;
+  };
+  BasicCssStyle origin;
+  REQUIRE(applyBasicDeclaration(origin,declaration("color","color(display-p3 1.125 none .3167 / .422)")));
+  REQUIRE(applyBasicDeclaration(origin,declaration("background-color","oklch(.65 .3125 62.125 / none)")));
+  std::vector<css::Node> declarations{declaration("content","\"\""),declaration("color","inherit"),
+    declaration("background-color","inherit")};
+  auto generated=resolveGeneratedText(ranked(declarations),{},origin);
+  CHECK(generated.present);CHECK(generated.colorValue==origin.foregroundValue);CHECK(generated.backgroundValue==origin.backgroundValue);
+  declarations[1]=declaration("color","rgb(127.25 0 0 / .3167)");
+  declarations[2]=declaration("background-color","currentColor");
+  generated=resolveGeneratedText(ranked(declarations),{},origin);
+  CHECK(generated.colorValue->channels[0]==127.25/255.);CHECK(generated.colorValue->alpha==.3167);
+  CHECK(generated.backgroundValue==generated.colorValue);CHECK(generated.background==Color{127,0,0,81});
+  const auto marker=resolvePseudoColor(ranked(std::vector<css::Node>{declaration("color","lab(56.25 109.9 none / .422)")}),{});
+  CHECK(marker.specified);CHECK(marker.colorValue->space==Space::Lab);CHECK_FALSE(marker.colorValue->channels[2]);
+  std::vector<css::Node> backdropDeclarations{declaration("background-color","currentColor")};
+  auto backdrop=resolveBackdropColor(ranked(backdropDeclarations),{},origin);
+  CHECK(backdrop.specified);CHECK(backdrop.colorValue==origin.foregroundValue);CHECK(backdrop.color==origin.foreground);
+  backdropDeclarations[0]=declaration("background-color","inherit");
+  backdrop=resolveBackdropColor(ranked(backdropDeclarations),{},origin);
+  CHECK(backdrop.colorValue==origin.backgroundValue);
+  backdropDeclarations[0]=declaration("background-color","var(--missing)");
+  backdrop=resolveBackdropColor(ranked(backdropDeclarations),{},origin);
+  CHECK(backdrop.colorValue==css::detail::srgbColorValue(0,0,0,0));
+  Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("precise-pseudo");
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #precise-pseudo {color:color(display-p3 1.125 none .3167 / .422);
+      background:oklch(.65 .3125 62.125 / none);color-scheme:dark}
+    Panel#precise-pseudo::before {content:"";color:light-dark(red,rgb(127.25 0 0 / .3167));background-color:currentColor;width:10px;height:8px}
+    Panel#precise-pseudo::after {content:"";color:inherit;background-color:inherit;width:10px;height:8px}
+    Li::marker {color:rgb(127.25 0 0 / .3167)}
+    Dialog:modal::backdrop {color:rgb(127.25 0 0 / .3167);background-color:currentColor}
+  )css");
+  c.resize({420,350});c.layout();auto style=box.style();
+  CHECK(style.generatedText[0].colorValue->channels[0]==127.25/255.);
+  CHECK(style.generatedText[0].backgroundValue==style.generatedText[0].colorValue);
+  CHECK(style.generatedText[1].colorValue==origin.foregroundValue);
+  CHECK(style.generatedText[1].backgroundValue==origin.backgroundValue);
+  CHECK(item.style().markerColor==Color{127,0,0,81});
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==Color{127,0,0,81});
+}
+
 TEST_CASE("Rich inline colors retain exact inherited author values and preserve flattened paint", "[css]") {
   using namespace ui;using namespace ui::detail;
   using RT=core::RichText;using Tag=core::InlineTag;

@@ -1727,14 +1727,23 @@ namespace ladybyte::ui {
           applyLogicalDeclaration(state.box,{},origin,*d,std::move(value),
             origin.direction.value_or(Direction::LeftToRight),layerReset?&lower.box:&authorBase.box,fonts);
         } else {
-          if(layerReset){state.result.color=lower.result.color;return;}
-          state.result.color=pseudoForeground(*d,value,initialForeground,resolver,fonts).color;
+          if(layerReset) {
+            state.result.color=lower.result.color;state.result.colorValue=lower.result.colorValue;return;
+          }
+          const auto color=pseudoForeground(*d,value,initialForeground,resolver,fonts);
+          state.result.color=color.color;state.result.colorValue=color.colorValue;
         }
       });
       auto& result=presentation.result;
       auto& boxStyle=presentation.box;
       boxStyle.resolveSystemColors(resolver);
+      const auto ink=result.colorValue?result.colorValue:
+        result.color?computedSrgb(result.color):
+        origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground);
+      if(result.present)result.colorValue=ink;
       result.background=boxStyle.backgroundCurrentColor?result.color?result.color:origin.foreground:boxStyle.background;
+      result.backgroundValue=boxStyle.backgroundCurrentColor?ink:
+        boxStyle.backgroundValue?boxStyle.backgroundValue:computedSrgb(result.background);
       result.padding=boxStyle.padding.value_or(Insets{});
       result.paddingPercentages=boxStyle.spacingPercentages.padding;result.paddingMath=boxStyle.spacingPercentages.paddingMath;
       result.limits=boxStyle.resolvedConstraints();
@@ -1769,22 +1778,27 @@ namespace ladybyte::ui {
         if(declaration.name!="background-color"&&declaration.name!="color"&&!css::customPropertyName(declaration.name))
           throw std::invalid_argument("Backdrop pseudo-element currently supports color and background-color only");
     }
-    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>& declarations,
+    PseudoColor resolveBackdropColor(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin,const ViewportUnitReferences& viewport,
       std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts) {
       // CSS Position 4 inherits from the originating element, including
       // custom properties. The native UA scrim remains the author baseline.
       auto winner=winningPseudoValue(declarations,inherited,"background-color",viewport);
       if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
-      auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground,resolver,fonts).color;
-      if(!foreground)foreground=origin.foreground;
+      auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground,resolver,fonts);
+      if(!foreground.color) {
+        foreground.color=origin.foreground;
+        foreground.colorValue=origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground);
+      }
       BasicCssStyle box;
       auto value=winner.value;
       if(value)if(auto keyword=css::detail::colorKeyword(*value);keyword&&cssWideValue(*keyword))value=*keyword;
       applyComputedBasicDeclaration(box,{},origin,*winner.declaration,std::move(value),nullptr,fonts);
       box.resolveSystemColors(resolver);
-      const auto background=box.backgroundCurrentColor?foreground:box.background;
-      return background.value_or(Color{0,0,0,0});
+      const auto background=box.backgroundCurrentColor?foreground.color:box.background;
+      const auto paint=background.value_or(Color{0,0,0,0});
+      const auto exact=box.backgroundCurrentColor?foreground.colorValue:box.backgroundValue;
+      return {true,paint,exact?exact:computedSrgb(paint)};
     }
 
     CssSelector CssSelector::forPseudo(PseudoElement kind) const {
