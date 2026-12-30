@@ -1985,6 +1985,31 @@ valid values parsed and all 9 invalid cases were rejected. These checks are
 not a browser conformance run. See [CSS Color 5 contrast-color()](https://www.w3.org/TR/css-color-5/#contrast-color)
 and [MDN contrast-color()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/contrast-color).
 
+### Uncalibrated device CMYK (Stage 03F5E2)
+
+Ladybyte accepts the modern CSS Color 5 `device-cmyk()` syntax and
+its historical four-number comma-separated form. Modern components
+accept numbers or percentages, missing values, typed math and an
+optional slash alpha. The native implementation clamps ink channels
+and alpha to their valid ranges and projects uncalibrated ink values
+to floating sRGB with the standard naive CMYK-to-RGB approximation.
+Nested color functions and CSS variables work as with other absolute colors.
+
+```css
+Panel.card {
+  background-color: rgb(178 34 34);
+  background-color: device-cmyk(0 81% 81% 30%);
+  color: contrast-color(device-cmyk(0 81% 81% 30%));
+}
+```
+
+This is a display approximation, not calibrated print color. It does
+not load ICC profiles or preserve printer device values for printing;
+`@color-profile` and calibrated CMYK remain separate work. Browser support
+for this draft function varies, so retain an ordinary color fallback
+for Web. See [CSS Color 5 uncalibrated CMYK](https://www.w3.org/TR/css-color-5/#device-cmyk)
+and [MDN device-cmyk()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/device-cmyk).
+
 ### Native perceptual gamut mapping (Stage 03F4D)
 
 The native sRGB paint path uses [CSS Color 4 binary search with local

@@ -474,6 +474,7 @@ namespace @NAMESPACE@ {
             <P>Color mixing: <Span style="color:color-mix(in srgb, #810100 70%, black);background-color:color-mix(in srgb, white 80%, plum)">sRGB</Span> <Span style="color:color-mix(in oklch, navy, maroon);background-color:color-mix(in oklch, white 80%, goldenrod)">OKLCh</Span> <Span style="color:#810100;background-color:color-mix(in srgb,currentColor 15%,white)">Contextual</Span></P>
             <P>Relative colors: <Span style="color:#810100;background-color:rgb(from currentColor r g b / 15%)">RGB</Span> <Span style="color:oklch(from #810100 calc(l + .12) c h)">OKLCh</Span> <Span style="color:rgba(129,1,0,.7);color:alpha(from #810100 / 70%)">Alpha</Span></P>
             <P>Automatic contrast: <Span style="background-color:#810100;color:white;color:contrast-color(#810100)">Dark swatch</Span> <Span style="background-color:#EDEBDD;color:black;color:contrast-color(#EDEBDD)">Light swatch</Span></P>
+            <P>Uncalibrated ink: <Span style="color:white;background-color:rgb(178,34,34);background-color:device-cmyk(0 81% 81% 30%)">CMYK display swatch</Span></P>
             <Label>Calculated against current font size</Label>
           </Panel>
           <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle colors and scheme</Button>

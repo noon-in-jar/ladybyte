@@ -1840,3 +1840,45 @@ TEST_CASE("Contrast-color defers currentColor and freezes originating system rol
   auto light=evaluateColorExpression(*contextual,child);REQUIRE(light);
   CHECK(projectSrgb(*light)==SrgbColor{0,0,0,255});
 }
+
+TEST_CASE("Device CMYK parses modern and historical syntax and projects uncalibrated sRGB") {
+  using namespace ladybyte::css::detail;
+  auto color=[](std::string_view text) {
+    auto parsed=parseColorExpression(text);REQUIRE(parsed);
+    REQUIRE(std::holds_alternative<FunctionalColor>(*parsed));return std::get<FunctionalColor>(*parsed);
+  };
+  auto swatch=color("device-cmyk(0 81% 81% 30%)");
+  CHECK(swatch.space==FunctionalColorSpace::Srgb);
+  CHECK(*swatch.channels[0]==Catch::Approx(.7));
+  CHECK(*swatch.channels[1]==Catch::Approx(.133));
+  CHECK(*swatch.channels[2]==Catch::Approx(.133));
+  // The documented approximate firebrick example is within one byte.
+  const auto paint=projectSrgb(swatch);
+  CHECK(std::abs(int(paint.red)-178)<=1);CHECK(paint.green==34);CHECK(paint.blue==34);
+  CHECK(projectSrgb(color("device-cmyk(0 0 0 0)"))==SrgbColor{255,255,255,255});
+  CHECK(projectSrgb(color("device-cmyk(0 0 0 100%)"))==SrgbColor{0,0,0,255});
+  CHECK(projectSrgb(color("device-cmyk(1 0 0 0)"))==SrgbColor{0,255,255,255});
+  CHECK(projectSrgb(color("device-cmyk(0 1 0 0)"))==SrgbColor{255,0,255,255});
+  CHECK(projectSrgb(color("device-cmyk(0 0 1 0)"))==SrgbColor{255,255,0,255});
+  auto legacy=color("DEVICE-CMYK(0, .81, .81, .3)");
+  CHECK(legacy==swatch);
+  auto typed=color("device-cmyk(calc(50% + 25%) .5 none calc(.1 + .1) / calc(50% - 10%))");
+  CHECK(*typed.channels[0]==Catch::Approx(.2));CHECK(*typed.channels[1]==Catch::Approx(.4));
+  CHECK(*typed.channels[2]==Catch::Approx(.8));CHECK(typed.alpha==.4);
+  CHECK(projectSrgb(typed)==SrgbColor{51,102,204,102});
+  auto clamped=color("device-cmyk(-.2 150% 0 -30% / 2)");
+  CHECK(projectSrgb(clamped)==SrgbColor{255,0,255,255});
+  auto missing=color("device-cmyk(none none none none / none)");
+  CHECK(missing.channels[0]==1.);CHECK(missing.channels[1]==1.);CHECK(missing.channels[2]==1.);CHECK_FALSE(missing.alpha);
+  CHECK(projectSrgb(color("rgb(from device-cmyk(0 1 1 0 / 80%) g r b / alpha)"))==SrgbColor{0,255,0,204});
+  CHECK(projectSrgb(color("color-mix(in srgb,device-cmyk(1 0 1 0),device-cmyk(0 1 1 0))"))==SrgbColor{128,128,0,255});
+  CHECK(projectSrgb(color("contrast-color(device-cmyk(0 0 0 1))"))==SrgbColor{255,255,255,255});
+  for(auto invalid:{"device-cmyk()","device-cmyk(0 0 0)","device-cmyk(0 0 0 0 0)",
+      "device-cmyk(0deg 0 0 0)","device-cmyk(0 0 0 0 / 90deg)",
+      "device-cmyk(0,0,0,0 / .5)","device-cmyk(0,0,0,0, .5)",
+      "device-cmyk(0,0%,0,0)","device-cmyk(none,0,0,0)","device-cmyk(0 0,0 0)",
+      "device-cmyk(from red c m y k)","device-cmyk(0 0 0 0,red)",
+      "device-cmyk(calc(.2 + 20%) 0 0 0)"}) {
+    INFO(invalid);CHECK_FALSE(parseColorExpressionTree(invalid));
+  }
+}

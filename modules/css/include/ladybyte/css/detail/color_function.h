@@ -64,7 +64,7 @@ namespace ladybyte::css::detail {
     }
   }
 
-  /// Parse exactly one CSS Color 4 absolute functional notation.
+  /// Parse exactly one absolute CSS functional color notation.
   /// Component separation is based on CSS tokens, not text splitting.
   inline std::optional<FunctionalColor> parseColorFunction(std::string_view source,const LengthContext& context={}) {
     using K=TokenKind;using C=color_function_detail::ChannelKind;
@@ -84,8 +84,8 @@ namespace ladybyte::css::detail {
     const bool lab=*name=="lab",lch=*name=="lch",oklab=*name=="oklab",oklch=*name=="oklch";
     const bool perceptual=lab||lch||oklab||oklch;
     const bool polar=lch||oklch,ok=oklab||oklch;
-    const bool explicitColor=*name=="color";
-    if(!rgb&&!hwb&&!perceptual&&!explicitColor&&*name!="hsl"&&*name!="hsla")return {};
+    const bool explicitColor=*name=="color",deviceCmyk=*name=="device-cmyk";
+    if(!rgb&&!hwb&&!perceptual&&!explicitColor&&!deviceCmyk&&*name!="hsl"&&*name!="hsla")return {};
     using Space=FunctionalColorSpace;
     Space space=rgb?Space::Srgb:hwb?Space::Hwb:lab?Space::Lab:lch?Space::Lch:
       oklab?Space::Oklab:oklch?Space::Oklch:Space::Hsl;
@@ -128,6 +128,33 @@ namespace ladybyte::css::detail {
     if((hwb||perceptual||explicitColor)&&legacy)return {};
     auto second=read();if(!second||(legacy&&!take(K::Comma)))return {};
     auto third=read();if(!third)return {};
+    // CSS Color 5 non-calibrated device-cmyk display projection.
+    // The comma-separated form is exactly four numbers; modern syntax
+    // permits numbers, percentages, missing components and slash alpha.
+    if(deviceCmyk) {
+      if(legacy&&!take(K::Comma))return {};
+      auto fourth=read();if(!fourth)return {};
+      const std::array<Channel,4> ink{*first,*second,*third,*fourth};
+      std::array<double,4> cmyk{};
+      for(std::size_t n=0;n<4;++n) {
+        const auto value=ink[n];
+        if(value.kind==C::Angle||(legacy&&value.kind!=C::Number))return {};
+        cmyk[n]=value.kind==C::Missing?0.:
+          std::clamp(value.value/(value.kind==C::Percentage?100.:1.),0.,1.);
+      }
+      FunctionalColor result{Space::Srgb,{},1.,false,true};
+      if(!legacy&&i<tokens.size()&&tokens[i].kind==K::Delimiter&&tokens[i].text=="/") {
+        ++i;auto alpha=read();if(!alpha||alpha->kind==C::Angle)return {};
+        if(alpha->kind==C::Missing)result.alpha.reset();
+        else result.alpha=std::clamp(alpha->value/(alpha->kind==C::Percentage?100.:1.),0.,1.);
+      }
+      if(!take(K::CloseParen)||!take(K::End)||i!=tokens.size())return {};
+      // Without a usable ICC profile, the specification supplies this
+      // approximate sRGB conversion, independent of the output printer.
+      for(std::size_t n=0;n<3;++n)
+        result.channels[n]=(1.-cmyk[n])*(1.-cmyk[3]);
+      return result;
+    }
     std::array<Channel,3> values{*first,*second,*third};
     FunctionalColor result{space,{},1.,legacy,explicitColor};
     bool hasAlpha=legacy?take(K::Comma):

@@ -5353,3 +5353,38 @@ TEST_CASE("Contrast-color follows native foreground cascade and inherited contex
   CHECK(box.style().foreground==Color{0,0,0});CHECK(box.style().background==Color{255,255,255});
   CHECK(child.style().background==Color{255,255,255});
 }
+
+TEST_CASE("Device CMYK display colors work in shared native presentation and nested colors", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("ink");
+  auto& child=box.createElement<Panel>();child.setId("ink-child");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Ink"),
+    {{"style","color:device-cmyk(0 1 0 0);background-color:device-cmyk(1 0 0 0)"}}));
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #ink {--ink:device-cmyk(0 1 1 0 / .8);color:var(--ink);
+      background:device-cmyk(1 0 0 0 / .5);border:1px solid device-cmyk(0,0,1,0)}
+    #ink-child {color:rgb(from currentColor b r g / alpha)}
+    TextInput::placeholder {color:device-cmyk(0 0 1 0)}
+    Panel#ink::before {content:"";color:device-cmyk(0 1 0 0);background-color:device-cmyk(1 0 0 0);width:10px;height:8px}
+    Li::marker {color:device-cmyk(0 0 1 0)}
+    Dialog:modal::backdrop {background-color:device-cmyk(0 0 0 1 / 40%)}
+  )css");
+  c.resize({420,350});c.layout();
+  CHECK(box.style().foreground==Color{255,0,0,204});CHECK(box.style().background==Color{0,255,255,128});
+  CHECK(box.style().border==Color{255,255,0});CHECK(child.style().foreground==Color{0,255,0,204});
+  CHECK(input.style().placeholder==Color{255,255,0});CHECK(item.style().markerColor==Color{255,255,0});
+  REQUIRE_FALSE(box.style().generatedText.empty());
+  CHECK(box.style().generatedText[0].color==Color{255,0,255});CHECK(box.style().generatedText[0].background==Color{0,255,255});
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{255,0,255,255}&&glyph->run.background==core::InlineColor{0,255,255,255};
+  }));
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==Color{0,0,0,102});dialog.setOpen(false);
+  box.setCss("color:light-dark(device-cmyk(0 1 1 0),device-cmyk(1 1 0 0));color-scheme:dark");
+  c.layout();CHECK(box.style().foreground==Color{0,0,255});
+}

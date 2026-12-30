@@ -3270,6 +3270,38 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssDeviceCmyk() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #ink {--ink:device-cmyk(0 1 1 0 / .8);color:var(--ink);
+          background:device-cmyk(1 0 0 0 / .5);border:1px solid device-cmyk(0,0,1,0)}
+        #child {color:rgb(from currentColor b r g / alpha)}
+        TextInput::placeholder {color:device-cmyk(0 0 1 0)}
+        Panel#ink::before {content:"";color:device-cmyk(0 1 0 0);background-color:device-cmyk(1 0 0 0);width:10px;height:8px}
+        Li::marker {color:device-cmyk(0 0 1 0)}
+        Dialog:modal::backdrop {background-color:device-cmyk(0 0 0 1 / 40%)}
+      )css";
+    },{},{ "app://cmyk.css" });
+    style.add(1,Type::Panel);
+    style.add(2,Type::Panel);style.identity(2,"ink");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"child");style.place(3,2);
+    style.add(4,Type::TextInput);style.place(4,2);
+    style.add(5,Type::Li);style.place(5,2);
+    style.add(6,Type::Dialog);style.place(6,1);
+    auto panel=style.resolve(2);
+    CHECK((panel.foreground==Color{255,0,0,204}));CHECK((panel.background==Color{0,255,255,128}));
+    CHECK((panel.frame.sides[0].color==Color{255,255,0}));
+    CHECK((style.resolve(3).foreground==Color{0,255,0,204}));
+    CHECK((style.resolve(4).placeholder==Color{255,255,0}));
+    CHECK((style.resolve(5).markerColor==Color{255,255,0}));
+    CHECK((panel.generatedText[0].background==Color{0,255,255}));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK((style.resolve(6).backdropColor==Color{0,0,0,102}));
+    style.inlineStyle(2,"color:light-dark(device-cmyk(0 1 1 0),device-cmyk(1 1 0 0));color-scheme:dark");
+    CHECK((style.resolve(2).foreground==Color{0,0,255}));
+  }
+
   void cssContrastColor() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -5057,6 +5089,7 @@ int main() try {
   cssDeferredColorMix();
   cssRelativeColor();
   cssContrastColor();
+  cssDeviceCmyk();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();
   cssRichColorPrecision();
