@@ -570,11 +570,38 @@ include = ["hidden/**"]
         data=self.build('@import "plain.css" layer (width >= 700px);')
         self.assertIn('@media (width >= 700px){@layer {',data["css"]["app://main.css"])
 
+    def test_feature_conditioned_imports_preserve_syntax_and_layer_order(self):
+        (self.resources / "child.css").write_text("Label#probe{padding:9px}")
+        data = self.build(r"""
+            @import "child.css" layer(high) s\75 pports(color:red) (width >= 700px);
+            @import "child.css" supports(background-image:url(missing.png));
+            @import "child.css" supports((color:red) and (width:1px));
+            @supports (background-image:url(unavailable.png)) {Label#probe{color:green}}
+            @layer low{#probe{color:red}} @layer high{#probe{color:blue}}
+        """)
+        css=data["css"]["app://main.css"]
+        self.assertIn("@supports (color:red){@media (width >= 700px){@layer high{",css)
+        self.assertIn("@supports (background-image:url(missing.png)){",css)
+        self.assertIn("@supports (color:red) and (width:1px){",css)
+        self.assertIn("@supports (background-image:url(unavailable.png))",css)
+        self.assertIn("@supports (color:red){@media",data["scoped"]["app://main.css"])
+        for bad in (
+            '@import "child.css" supports();', '@import "child.css" supports(/**/);',
+            '@import "child.css" supports (color:red);', '@import "child.css" supports/**/(color:red);',
+            '@import "child.css" supports(color:red) supports(color:blue);',
+            '@import "child.css" supports(color:red) layer(high);',
+            '@import "child.css" supports(color:red) screen and (x:url(evil));',
+            '@import "child.css" screen and supports(color:red);',
+            '@supports (color:red){Label{background-image:url(missing.png)}}',
+        ):
+            with self.subTest(css=bad), self.assertRaises(ValueError):
+                self.build(bad)
+
     def test_layered_import_rejects_bad_grammar_and_external_resources(self):
         (self.resources / "child.css").write_text("Label {color:red}")
         for css in ('@import "child.css" layer();', '@import "child.css" layer(a,b);',
                     '@import "child.css" layer(a .b);', '@import "child.css" layer(inherit);',
-                    '@import "child.css" layer(2);', '@import "child.css" layer supports(display:grid);',
+                    '@import "child.css" layer(2);', '@import "child.css" layer supports();',
                     '@import "child.css" screen and (foo:url(evil));',
                     '@layer a{} @import "child.css" layer(a);', '@import "child.css"; @layer a; @import "child.css";',
                     '@import "https://example.org/a.css" layer(a);', '@import "main.css" layer(a);'):

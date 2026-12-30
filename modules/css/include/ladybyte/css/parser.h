@@ -20,6 +20,8 @@ namespace ladybyte::css {
     std::optional<std::string> layer;
     // Media query list (absent for unconditional imports).
     std::optional<std::string> media;
+    // Normalized feature query (a bare declaration receives parentheses).
+    std::optional<std::string> supports;
   };
   LB_CSS_API std::expected<ImportRule, Diagnostic> parseImport(const Node&);
   /// Insert already expanded imported rules, preserving each declaration's origin.

@@ -543,7 +543,9 @@ namespace ladybyte::ui::ios_detail {
         if (node.kind == css::NodeKind::AtRule && node.name == "import") {
           auto spec=css::parseImport(node);
           if(!spec)throw std::invalid_argument(spec.error().message);
-          auto imported=acquire(reference(uri,spec->uri));
+          auto path=reference(uri,spec->uri);
+          if(spec->supports&&!css::matchesSupportsCondition(*spec->supports,detail::basicSupportsEnvironment()))continue;
+          auto imported=acquire(path);
           css::appendImportedRules(sheet->syntax,node,*spec,imported->syntax);
         } else sheet->syntax.rules.push_back(std::move(node));
       }

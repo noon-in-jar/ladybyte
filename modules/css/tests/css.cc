@@ -1003,7 +1003,7 @@ TEST_CASE("Layered import syntax obeys the import list and validates layer names
   CHECK(parseImport(escaped->rules.front())->layer==std::optional<std::string>{R"(th\65 me.inner)"});
   for(auto source:{"@import 'x' layer();","@import 'x' layer(a,b);","@import 'x' layer(a .b);",
     "@import 'x' layer(inherit);","@import 'x' layer(2);",
-    "@import 'x' layer supports(display:grid);","@import 'x' screen and (foo:url(evil));",
+    "@import 'x' layer supports();","@import 'x' screen and (foo:url(evil));",
     "@layer base{} @import 'x' layer(base);","@import 'x'; @layer a; @import 'y';",
     "@layer a { @import 'x' layer; }"}) {
     INFO(source);CHECK_FALSE(parse(source));
@@ -2535,7 +2535,7 @@ TEST_CASE("Media-conditioned package imports preserve source and only active lay
   auto plain=parse("@layer earlier;@import 'x' screen and (orientation:portrait);");
   REQUIRE(plain);auto value=parseImport(plain->rules.back());REQUIRE(value);
   CHECK_FALSE(value->layer);CHECK(value->media==std::optional<std::string>{"screen and (orientation:portrait)"});
-  CHECK_FALSE(parse("@import 'x' supports(display:grid) screen;"));
+  CHECK(parse("@import 'x' supports(display:grid) screen;"));
 }
 
 TEST_CASE("CSS supports conditions preserve specified declaration capabilities and boolean grammar") {
@@ -2629,4 +2629,37 @@ TEST_CASE("Static supports selection shares source ordinals with media and regis
   CHECK(wr.properties().at("--size").initialValue=="21px");
   CHECK_FALSE(nr.properties().contains("--size"));
   CHECK(calls==2);
+}
+
+TEST_CASE("Import feature conditions normalize declarations and enclose media and layers") {
+  auto sheet=parse(R"CSS(
+    @import 'x' layer(high) s\75 pports(color: red) (width >= 700px);
+    @import 'y' supports((color: red) and selector(Panel > Label));
+    @import 'z' supports(background-image: url(test.png));
+    @import 'q' supports(--custom: { nested: [a; b] });
+  )CSS");
+  REQUIRE(sheet);REQUIRE(sheet->rules.size()==4);
+  auto feature=parseImport(sheet->rules[0]);REQUIRE(feature);
+  CHECK(feature->supports==std::optional<std::string>{"(color: red)"});
+  CHECK(feature->layer==std::optional<std::string>{"high"});
+  CHECK(feature->media==std::optional<std::string>{"(width >= 700px)"});
+  CHECK(parseImport(sheet->rules[1])->supports==std::optional<std::string>{"(color: red) and selector(Panel > Label)"});
+  CHECK(parseImport(sheet->rules[2])->supports==std::optional<std::string>{"(background-image: url(test.png))"});
+  CHECK(parseImport(sheet->rules[3])->supports==std::optional<std::string>{"(--custom: { nested: [a; b] })"});
+  auto child=parse("#target{padding:9px}");REQUIRE(child);
+  child->rules[0].sourceUri="app://x";
+  Stylesheet expanded;
+  appendImportedRules(expanded,sheet->rules[0],*feature,*child);
+  const auto& outer=expanded.rules[0];CHECK(outer.name=="supports");
+  CHECK(outer.children[0].name=="media");CHECK(outer.children[0].children[0].name=="layer");
+  CHECK(outer.children[0].children[0].children[0].sourceUri=="app://x");
+  for(auto invalid:{"@import 'x' supports();","@import 'x' supports(/**/);",
+      "@import 'x' supports (color:red);","@import 'x' supports/**/(color:red);",
+      "@import 'x' supports(color:red) supports(color:blue);",
+      "@import 'x' screen and supports(color:red);",
+      "@import 'x' supports(color:red) layer(high);",
+      "@import 'x' supports(color:red) screen and (foo:url(evil));",
+      "@import 'x' supports((color:red]);"}) {
+    INFO(invalid);CHECK_FALSE(parse(invalid));
+  }
 }

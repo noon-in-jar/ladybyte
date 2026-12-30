@@ -129,6 +129,7 @@ namespace ladybyte::assets {
             auto spec=css::parseImport(node);
             if(!spec)throw ResourceError(spec.error().message);
             path=resolve(node.sourceUri,spec->uri);
+            if(spec->supports&&!css::matchesSupportsCondition(*spec->supports,ui::detail::sdlSupportsEnvironment()))continue;
             automatic(ctx.manager, path);
             auto child = ctx.load<Stylesheet>(path);
             // Bound expansion even for acyclic, repeatedly imported graphs.

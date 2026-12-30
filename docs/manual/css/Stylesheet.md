@@ -114,9 +114,25 @@ do not validate unsupported style/resource declarations, register custom
 properties or establish layer precedence. Leaf ordinals remain stable for
 packaged font metadata and the active cascade.
 
-Browser packaged CSS still uses browser evaluation. Do not use the example
-fixture as a renderer support table. Runtime Head/component Style groups
-and conditional `@import supports(...)` remain separate work.
+Package imports may combine an optional layer, feature query and media query
+in that order:
+
+```css
+@import "wide.css" layer(theme) supports(color: red) (min-width: 700px);
+@import "fallback.css" supports(not (display: grid));
+```
+
+A bare declaration in `supports(...)` is equivalent to a parenthesized
+declaration. Native loaders skip nonmatching feature imports before opening
+the child, even if its file does not exist. Matching imports retain each
+declaration's URI, and the layer, registered properties and font candidates
+are active only when both conditions match. A feature-test URL is syntax only,
+not an image request. The Web packager prepares declared local sheets at
+build time and wraps the imported rules in browser feature and media
+conditions; the browser evaluates the query and applies only matching rules.
+Actual resource references within the child still follow package validation.
+Runtime Head/component Style feature groups and projected selector-query
+capabilities remain separate work; runtime imports are not permitted.
 
 ## Tokens and source positions
 

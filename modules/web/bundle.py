@@ -497,7 +497,7 @@ def selector(parts, scoped, logical=False, relative=False):
 
 
 def import_suffix(parts):
-    """Parse optional layer and media suffixes; supports() remains separate."""
+    """Parse optional layer, feature query, and media suffixes in order."""
     def skip(i, comments_only=False):
         while i < len(parts) and (parts[i][0] == "comment" or
                                   (not comments_only and parts[i][0] == "space")):
@@ -532,23 +532,52 @@ def import_suffix(parts):
             layer = "".join(raw for _, raw in parts[start:i])
             i += 1
     i = skip(i)
-    if i == len(parts):
-        return layer, None
-    if parts[i][0] not in ("name", "("):
-        raise ValueError("Expected media query list after @import")
-    if parts[i][0] == "name" and identifier(parts[i][1]) == "supports":
+    supports = None
+    if i < len(parts) and parts[i][0] == "name" and identifier(parts[i][1]) == "supports":
         nxt = skip(i + 1)
         if nxt < len(parts) and parts[nxt][0] == "(":
-            raise ValueError("Unsupported import supports() condition")
+            if nxt != i + 1:
+                raise ValueError("Expected adjacent supports() in @import")
+            start = i = skip(nxt + 1)
+            closers = [")"]
+            while i < len(parts):
+                kind = parts[i][0]
+                if kind in ("(", "[", "{"):
+                    if len(closers) >= 64:
+                        raise ValueError("Import feature condition nesting limit")
+                    closers.append({"(": ")", "[": "]", "{": "}"}[kind])
+                elif kind in (")", "]", "}"):
+                    if closers.pop() != kind:
+                        raise ValueError("Unbalanced import feature condition")
+                    if not closers:
+                        break
+                i += 1
+            if closers or start == i:
+                raise ValueError("Expected nonempty supports() condition")
+            condition = parts[start:i]
+            visible = [(k, v) for k, v in condition if k not in ("space", "comment")]
+            if not visible:
+                raise ValueError("Expected nonempty supports() condition")
+            supports = "".join(raw for _, raw in condition).strip()
+            if len(visible) >= 2 and visible[0][0] == "name" and visible[1][0] == ":":
+                supports = "(" + supports + ")"
+            i = skip(i + 1)
+    if i == len(parts):
+        return layer, supports, None
+    if parts[i][0] not in ("name", "("):
+        raise ValueError("Expected media query list after @import")
     for pos in range(i, len(parts)):
         kind, raw = parts[pos]
         if kind in ("@", "{", "}", ";"):
             raise ValueError("Invalid @import media condition")
-        if kind == "name" and identifier(raw) in ("url", "src", "image-set", "image", "paint", "element"):
+        if kind == "name":
             nxt = skip(pos + 1)
             if nxt < len(parts) and parts[nxt][0] == "(":
-                raise ValueError("Resource function in @import media condition")
-    return layer, "".join(raw for _, raw in parts[i:]).strip()
+                if identifier(raw) in ("supports", "layer"):
+                    raise ValueError("Misplaced @import condition")
+                if identifier(raw) in ("url", "src", "image-set", "-webkit-image-set", "image", "paint", "element") or "\\" in raw:
+                    raise ValueError("Resource or unsupported function in @import media condition")
+    return layer, supports, "".join(raw for _, raw in parts[i:]).strip()
 
 
 COMPONENT_SCOPE_GUARD = ':where([data-lb-component-scope-placeholder], [data-lb-component-scope-placeholder] *)'
@@ -833,7 +862,17 @@ def translate(css, uri, assets, load, scoped=False):
     while i < len(parts):
         kind, raw = parts[i]
         i += 1
+        query = False
         if kind == "name" and i < len(parts) and parts[i][0] == "(":
+            # Feature queries test syntax only; never resolve a URL in a query.
+            # After the import target, import_suffix validates the full suffix.
+            prelude = pending_at_rule(pending)
+            if prelude == "supports":
+                query = True
+            elif prelude == "import":
+                significant = [(k, v) for k, v in pending if k not in ("space", "comment")]
+                query = len(significant) >= 3 and significant[2][0] == "string"
+        if not query and kind == "name" and i < len(parts) and parts[i][0] == "(":
             import_function = pending_at_rule(pending) == "import" and identifier(raw) in ("url", "layer")
             if ("\\" in raw and not import_function) or raw.lower() in ("image-set", "-webkit-image-set", "src", "image", "paint"):
                 raise ValueError(f"Unsupported CSS function {raw}")
@@ -885,7 +924,7 @@ def translate(css, uri, assets, load, scoped=False):
                     if stack or kind != ";" or imports_closed or len(content) < 3 or content[2][0] != "string":
                         raise ValueError("Use a top-level @import before style rules")
                     significant = [j for j, (k, _) in enumerate(pending) if k not in ("space", "comment")]
-                    layer, media = import_suffix(pending[significant[2]+1:])
+                    layer, supports, media = import_suffix(pending[significant[2]+1:])
                     child = load(resolve(uri, content[2][1][1:-1]))
                     expanded_size += len(child)
                     if expanded_size > 16 * 1024 * 1024:
@@ -894,6 +933,8 @@ def translate(css, uri, assets, load, scoped=False):
                         child = "@layer " + layer + "{" + child + "}"
                     if media is not None:
                         child = "@media " + media + "{" + child + "}"
+                    if supports is not None:
+                        child = "@supports " + supports + "{" + child + "}"
                     out.append(child)
                     saw_import = True
                     pending.clear()

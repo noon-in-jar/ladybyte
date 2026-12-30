@@ -1,7 +1,8 @@
 /* Predeclare the order, then import into the earliest layer. */
 @layer lab-reset, lab-theme;
 @import "feature-lab-reset.css" layer(lab-reset);
-@import "feature-lab-wide.css" layer(lab-theme) (min-width: 700px);
+@import "feature-lab-wide.css" layer(lab-theme) supports(color: red) (min-width: 700px);
+@import "feature-lab-wide.css" layer(lab-theme) supports(ladybyte-unknown-feature: yes);
 
 @layer lab-reset {
   Label#lab-conditional-import { color: #810100; padding: 4px; }

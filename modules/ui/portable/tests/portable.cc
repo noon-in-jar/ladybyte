@@ -3343,6 +3343,34 @@ namespace {
     style.viewport({800,600});CHECK(style.resolve(1).width==21.f);CHECK(warnings.empty());
   }
 
+  void cssFeatureImports() {
+    using namespace ladybyte;using graphics::Color;
+    std::vector<std::string> loaded;
+    ios_detail::StyleTree style([&](const std::string& uri)->std::string{
+      loaded.push_back(uri);
+      if(uri=="app://main.css")return R"CSS(
+        @import "absent.css" layer(low) supports(display:grid);
+        @import "active.css" layer(high) supports((color:red) and selector(Panel)) (width >= 700px);
+        @layer low{#target{color:red}} @layer high{#target{color:blue}}
+        #target{width:var(--import-size,15px);height:30px}
+      )CSS";
+      if(uri=="app://active.css")return R"CSS(
+        #target{padding:9px}
+        @property --import-size{syntax:"<length>";inherits:false;initial-value:21px}
+      )CSS";
+      throw std::invalid_argument("Unexpected unsupported import");
+    },{},{"app://main.css"});
+    style.add(1,Type::Panel);style.identity(1,"target");
+    CHECK(loaded.size()==2);
+    style.viewport({800,600});auto wide=style.resolve(1);
+    CHECK(wide.foreground==(Color{255,0,0}));CHECK(wide.width==21.f);
+    CHECK(wide.padding&&wide.padding->left==9.f);
+    style.viewport({600,800});auto narrow=style.resolve(1);
+    CHECK(narrow.foreground==(Color{0,0,255}));CHECK(narrow.width==15.f);
+    style.viewport({800,600});CHECK(style.resolve(1).width==21.f);
+    CHECK(loaded.size()==2);
+  }
+
   void cssFeatureQueryCapabilities() {
     using namespace ladybyte;
     auto env=detail::basicSupportsEnvironment();
@@ -5451,6 +5479,7 @@ int main() try {
   cssConditionalPackageImport();
   cssFeatureQueryCapabilities();
   cssNativeSupportsCascade();
+  cssFeatureImports();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

@@ -255,7 +255,7 @@ namespace ladybyte::css {
     auto normalized=d;normalized.name="import";
     auto path=parseUrl(normalized,url);
     if(!path)return std::unexpected(path.error());
-    ImportRule result{std::move(*path),std::nullopt,std::nullopt};
+    ImportRule result{std::move(*path),std::nullopt,std::nullopt,std::nullopt};
     skip();
     if(t[i].kind==K::End)return result;
     if(t[i].kind==K::Identifier&&keyword(t[i].text)=="layer") {
@@ -280,12 +280,41 @@ namespace ladybyte::css {
     }
     skip();
     if(t[i].kind==K::End)return result;
+    if(t[i].kind==K::Identifier&&keyword(t[i].text)=="supports") {
+      auto next=i+1;while(trivia(t[next].kind))++next;
+      if(t[next].kind==K::OpenParen) {
+        if(next!=i+1||t[i].range.end.offset!=t[next].range.begin.offset)
+          return error("Expected adjacent supports() in @import");
+        i=next+1;skip();
+        const auto first=i;
+        std::vector<K> closers{K::CloseParen};
+        while(t[i].kind!=K::End) {
+          const auto kind=t[i].kind;
+          if(kind==K::OpenParen||kind==K::OpenBracket||kind==K::OpenBrace) {
+            if(closers.size()>=64)return error("Import feature condition nesting limit");
+            closers.push_back(kind==K::OpenParen?K::CloseParen:kind==K::OpenBracket?K::CloseBracket:K::CloseBrace);
+          } else if(kind==K::CloseParen||kind==K::CloseBracket||kind==K::CloseBrace) {
+            if(closers.back()!=kind)return error("Unbalanced import feature condition");
+            closers.pop_back();
+            if(closers.empty())break;
+          }
+          ++i;
+        }
+        if(!closers.empty()||i==first)return error("Expected nonempty supports() condition");
+        auto last=i;while(last>first&&trivia(t[last-1].kind))--last;
+        if(last==first)return error("Expected nonempty supports() condition");
+        auto condition=d.value.substr(t[first].range.begin.offset,
+          t[last-1].range.end.offset-t[first].range.begin.offset);
+        auto colon=first+1;while(trivia(t[colon].kind))++colon;
+        if(t[first].kind==K::Identifier&&t[colon].kind==K::Colon)
+          condition="("+condition+")";
+        result.supports=std::move(condition);
+        ++i;skip();
+      }
+    }
+    if(t[i].kind==K::End)return result;
     if(t[i].kind!=K::Identifier&&t[i].kind!=K::OpenParen)
       return error("Expected media query list after @import");
-    if(t[i].kind==K::Identifier&&keyword(t[i].text)=="supports") {
-      std::size_t next=i+1;while(trivia(t[next].kind))++next;
-      if(t[next].kind==K::OpenParen)return error("Unsupported import supports() condition");
-    }
     // Media queries never need resource-producing functions. Keep the
     // package resource policy before expanding any imported stylesheet.
     for(std::size_t pos=i;t[pos].kind!=K::End;++pos) {
@@ -294,6 +323,10 @@ namespace ladybyte::css {
         return error("Invalid @import media condition");
       if(kind==K::Identifier) {
         const auto name=keyword(t[pos].text);
+        if(name=="supports"||name=="layer") {
+          auto next=pos+1;while(trivia(t[next].kind))++next;
+          if(t[next].kind==K::OpenParen)return error("Misplaced @import condition");
+        }
         if(name=="url"||name=="src"||name=="image-set"||name=="image"||name=="paint"||name=="element") {
           auto next=pos+1;while(trivia(t[next].kind))++next;
           if(t[next].kind==K::OpenParen)return error("Resource function in @import media condition");
@@ -317,7 +350,7 @@ namespace ladybyte::css {
       }
     };
     visit(visit,destination.rules,0);
-    const unsigned wrappers=unsigned(rule.layer.has_value())+unsigned(rule.media.has_value());
+    const unsigned wrappers=unsigned(rule.layer.has_value())+unsigned(rule.media.has_value())+unsigned(rule.supports.has_value());
     count+=wrappers;
     visit(visit,imported.rules,wrappers);
     if(count>100000)throw std::invalid_argument("Stylesheet import expansion limit");
@@ -335,6 +368,7 @@ namespace ladybyte::css {
     // The condition must enclose the layer declaration itself so an
     // inactive import does not establish a layer's position in the cascade.
     if(rule.media)wrap("media",*rule.media);
+    if(rule.supports)wrap("supports",*rule.supports);
     destination.rules.push_back(std::move(rules.front()));
   }
 
