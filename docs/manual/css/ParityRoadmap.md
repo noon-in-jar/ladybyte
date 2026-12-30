@@ -184,7 +184,9 @@ when tests establish its actual grammar and projection.
 | 03F5B2A | Exact border/outline and placeholder colors, including logical shorthands and contextual currentColor | Implemented; shared native cascade and Apple portable contracts; paint unchanged; actual device runtime pending |
 | 03F5B2B | Exact rich inline foreground/background and inherited runs | Implemented; separate computed author color and flattened glyph paint, both native and Apple portable contracts; actual device runtime pending |
 | 03F5B2C | Exact generated text, markers and backdrop colors | Implemented; shared pseudo cascade and Apple portable contracts; exact originating color and generated box background retained; paint unchanged; actual device runtime pending |
-| 03F5B3 | Complete exact contextual lookup for interpolation and relative colors | Pending |
+| 03F5B3 | Complete exact contextual lookup for interpolation and relative colors | In progress; common typed operands and contextual role lookup implemented; nested deferred expression/context integration pending |
+| 03F5B3A | Shared typed absolute/currentColor/system-color operands and light-dark selection | Implemented; common declaration grammar and exact contextual lookup verified; paint unchanged |
+| 03F5B3B | Property-aware final foreground evaluation and deferred contextual expressions for nested color functions | Pending |
 | 03F5C | color-mix() interpolation in supported color spaces, alpha/hue/missing components | Pending |
 | 03F5D | Relative color syntax and channel math | Pending |
 | 03F5E | light-dark() image form, contrast-color(), custom color profiles and remaining color functions | Pending / image and color profile dependencies |

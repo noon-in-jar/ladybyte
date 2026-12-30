@@ -395,6 +395,41 @@ TEST_CASE("Native sRGB gamut mapping uses OKLCh local MINDE rather than channel 
   for(size_t n=0;n<3;++n)CHECK(roundtrip[n]==Catch::Approx(rgb[n]).margin(1e-9));
 }
 
+TEST_CASE("Typed CSS color operands preserve contextual references until exact resolution") {
+  using namespace ladybyte::css::detail;
+  using Space=FunctionalColorSpace;
+  auto literal=parseColorOperand("color(display-p3 1.125 none .3167 / .422)");
+  REQUIRE(literal);const auto* exact=std::get_if<FunctionalColor>(&*literal);
+  REQUIRE(exact);CHECK(exact->space==Space::DisplayP3);CHECK(exact->channels[0]==1.125);
+  CHECK_FALSE(exact->channels[1]);CHECK(exact->channels[2]==.3167);CHECK(exact->alpha==.422);
+  auto current=parseColorOperand(R"(CURRENT\63 olor)");
+  REQUIRE(current);CHECK(std::holds_alternative<CurrentColorOperand>(*current));
+  auto system=parseColorOperand(R"(C\61 nvasText)");
+  REQUIRE(system);CHECK(std::get<SystemColor>(*system)==SystemColor::CanvasText);
+  CHECK(parseColorOperand("WindowText")==system);
+  CHECK_FALSE(resolveColorOperand(*current,{}));CHECK_FALSE(resolveColorOperand(*system,{}));
+  CHECK(resolveColorOperand(*literal,{})==*exact);
+  ColorLookup lookup{*exact,[](SystemColor role)->std::optional<FunctionalColor>{
+    if(role!=SystemColor::CanvasText)return {};
+    return FunctionalColor{Space::Srgb,{127.25/255.,0.,.3167},.422};
+  }};
+  CHECK(resolveColorOperand(*current,lookup)==*exact);
+  auto native=resolveColorOperand(*system,lookup);REQUIRE(native);CHECK(native->channels[0]==127.25/255.);
+  CHECK(native->alpha==.422);CHECK(native->channels[2]==.3167);
+  CHECK_FALSE(resolveColorOperand(ColorOperand{SystemColor::Canvas},lookup));
+  auto dark=resolveLightDarkOperand("light-dark(red, light-dark(Canvas, currentColor))",true);
+  REQUIRE(dark);CHECK(std::holds_alternative<CurrentColorOperand>(*dark));CHECK(resolveColorOperand(*dark,lookup)==*exact);
+  auto light=resolveLightDarkOperand("light-dark(color(display-p3 1.125 none .3167 / .422), CanvasText)",false);
+  REQUIRE(light);CHECK(std::get<FunctionalColor>(*light)==*exact);
+  auto role=resolveLightDarkOperand("light-dark(red,CanvasText)",true);
+  REQUIRE(role);CHECK(resolveColorOperand(*role,lookup)==native);
+  CHECK_FALSE(resolveLightDarkOperand("light-dark(red,12px)",false));
+  CHECK_FALSE(parseColorOperand("currentColor red"));CHECK_FALSE(parseColorOperand("Canvas Text"));
+  CHECK_FALSE(parseColorOperand("inherit"));CHECK_FALSE(parseColorOperand("rgb(1 2px 3)"));
+  auto hex=parseColorOperand("#1234");REQUIRE(hex);CHECK(std::get<FunctionalColor>(*hex)==srgbColorValue(17,34,51,68));
+  CHECK(resolveLightDarkOperand("hsl(60 50% 50%)",true)==parseColorOperand("hsl(60 50% 50%)"));
+}
+
 TEST_CASE("light-dark validates both color branches and selects lexical color values") {
   using namespace ladybyte::css::detail;
   CHECK(resolveLightDarkColors("light-dark(white, black)",false)=="white");

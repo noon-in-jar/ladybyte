@@ -1,6 +1,5 @@
 #pragma once
-#include <ladybyte/css/detail/color_function.h>
-#include <ladybyte/css/detail/system_color.h>
+#include <ladybyte/css/detail/color_operand.h>
 
 namespace ladybyte::css::detail {
   namespace light_dark_detail {
@@ -35,7 +34,7 @@ namespace ladybyte::css::detail {
       if(start>=end||depth>32)return {};
       if(!starts(tokens,start)) {
         const auto leaf=span(source,tokens,start,end);
-        if(colorKeyword(leaf)=="currentcolor"||systemColor(leaf)||parseSrgbLiteral(leaf)||parseColorFunction(leaf,refs))
+        if(parseColorOperand(leaf,refs))
           return leaf;
         return {};
       }
@@ -107,5 +106,14 @@ namespace ladybyte::css::detail {
     const auto first=output.find_first_not_of(" \t\r\n\f");
     if(first==std::string::npos)return {};
     return output.substr(first,output.find_last_not_of(" \t\r\n\f")-first+1);
+  }
+
+  // Single color consumers can select the scheme and retain an actual
+  // typed operand, rather than having to reimplement keyword handling.
+  inline std::optional<ColorOperand> resolveLightDarkOperand(std::string_view source,bool dark,
+                                                              const LengthContext& refs={}) {
+    if(!hasLightDark(source))return parseColorOperand(source,refs);
+    const auto selected=resolveLightDarkColors(source,dark,refs);
+    return selected?parseColorOperand(*selected,refs):std::nullopt;
   }
 }

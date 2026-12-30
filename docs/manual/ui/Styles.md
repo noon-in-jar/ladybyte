@@ -1831,8 +1831,14 @@ match. Generated content, markers and dialog backdrops retain exact
 foreground/background colors (03F5B2C), including inherited originating
 colors, cascade layer resets and symbolic `currentColor`. Their native
 paint and UA fallback behavior are unchanged. Full contextual color
-consumer integration and interpolation remain separate work. Web
-delegates to the browser's supported CSS color spaces.
+consumer integration and interpolation remain separate work. The native
+color grammar now uses a common typed operand (03F5B3A): absolute
+colors retain their space/channels, while `currentColor` and system roles
+retain their semantic identity until the caller supplies the appropriate
+foreground or host palette. Color-form `light-dark()` selects a typed
+operand after scheme selection. Nested expression evaluation for
+`color-mix()` and relative syntax remains follow-up work. Web delegates
+to the browser's supported CSS color spaces.
 
 ### Native perceptual gamut mapping (Stage 03F4D)
 

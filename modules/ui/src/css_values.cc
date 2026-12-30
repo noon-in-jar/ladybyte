@@ -121,12 +121,24 @@ namespace ladybyte::ui {
         {left.math,top.math,right.math,bottom.math}};
     }
 
-    void absoluteColor(std::optional<Color>& paint,std::optional<detail::ComputedColor>& value,
-      std::string_view source,const css::detail::LengthContext& references) {
-      auto parsed=css::detail::parseAbsoluteColor(source,references);
+    Color paintColor(const detail::ComputedColor& value) {
+      const auto rgb=css::detail::projectSrgb(value);
+      return {rgb.red,rgb.green,rgb.blue,rgb.alpha};
+    }
+
+    void declaredColor(std::optional<Color>& paint,std::optional<detail::ComputedColor>& value,
+      bool& current,std::optional<detail::SystemColor>& role,std::string_view source,
+      const css::detail::LengthContext& references) {
+      auto parsed=css::detail::parseColorOperand(source,references);
       if(!parsed)throw std::invalid_argument("Invalid or unsupported CSS color");
-      auto rgb=css::detail::projectSrgb(*parsed);
-      value=std::move(parsed);paint=Color{rgb.red,rgb.green,rgb.blue,rgb.alpha};
+      current=std::holds_alternative<css::detail::CurrentColorOperand>(*parsed);
+      const auto* system=std::get_if<detail::SystemColor>(&*parsed);
+      role=system?std::optional(*system):std::nullopt;
+      if(const auto* literal=std::get_if<detail::ComputedColor>(&*parsed)) {
+        value=*literal;paint=paintColor(*literal);
+      } else {
+        value.reset();paint.reset();
+      }
     }
 
     using detail::Line;
@@ -189,13 +201,7 @@ namespace ladybyte::ui {
         } else if ((property.empty() || property == "width") && width && !line.width) {
           line.width = lineWidth(word,references);
         } else if ((property.empty() || property == "color") && !line.color && !line.currentColor && !line.systemColor) {
-          if (css::detail::colorKeyword(word) == "currentcolor") {
-            line.currentColor = true;
-          } else if(auto role=css::detail::systemColor(word)) {
-            line.systemColor=role;
-          } else {
-            absoluteColor(line.color,line.colorValue,word,references);
-          }
+          declaredColor(line.color,line.colorValue,line.currentColor,line.systemColor,word,references);
         } else {
           throw std::invalid_argument("Invalid or repeated line component");
         }
@@ -542,20 +548,20 @@ namespace ladybyte::ui {
     }
 
     void BasicCssStyle::resolveSystemColors(const SystemColorResolver& resolver) {
-      auto resolve=[&](auto& literal,auto& role) {
-        if(role) {
-          literal=resolver?resolver(*role):std::nullopt;
-          role.reset();
-        }
+      const css::detail::ColorLookup lookup{{},[&](SystemColor role) {
+        return computedSrgb(resolver?resolver(role):std::nullopt);
+      }};
+      auto resolve=[&](auto& literal,auto& value,auto& role) {
+        if(!role)return;
+        value=css::detail::resolveColorOperand(css::detail::ColorOperand{*role},lookup);
+        literal=value?std::optional(paintColor(*value)):std::nullopt;
+        role.reset();
       };
-      if(foregroundSystem) {resolve(foreground,foregroundSystem);foregroundValue=computedSrgb(foreground);}
-      if(backgroundSystem) {resolve(background,backgroundSystem);backgroundValue=computedSrgb(background);}
-      if(placeholderSystem) {resolve(placeholder,placeholderSystem);placeholderValue=computedSrgb(placeholder);}
-      auto line=[&](Line& side) {
-        if(side.systemColor){resolve(side.color,side.systemColor);side.colorValue=computedSrgb(side.color);}
-      };
-      for(auto& side:frame.sides)line(side);
-      line(frame.outline);
+      resolve(foreground,foregroundValue,foregroundSystem);
+      resolve(background,backgroundValue,backgroundSystem);
+      resolve(placeholder,placeholderValue,placeholderSystem);
+      for(auto& side:frame.sides)resolve(side.color,side.colorValue,side.systemColor);
+      resolve(frame.outline.color,frame.outline.colorValue,frame.outline.systemColor);
     }
 
     void BasicCssStyle::resolveContextColors(const std::optional<ComputedColor>& foreground) {
@@ -679,22 +685,16 @@ namespace ladybyte::ui {
         else return false;
       } else if (key == "font-family") style.family = value;
       else if (key == "color") {
-        style.foregroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
-        style.foregroundSystem=css::detail::systemColor(value);
-        if(style.foregroundCurrentColor||style.foregroundSystem){style.foreground.reset();style.foregroundValue.reset();}
-        else absoluteColor(style.foreground,style.foregroundValue,value,references);
+        declaredColor(style.foreground,style.foregroundValue,style.foregroundCurrentColor,
+          style.foregroundSystem,value,references);
       }
       else if (key == "placeholder-color") {
-        style.placeholderSystem=css::detail::systemColor(value);
-        style.placeholderFromText=css::detail::colorKeyword(value)=="currentcolor";
-        if(style.placeholderSystem||style.placeholderFromText){style.placeholder.reset();style.placeholderValue.reset();}
-        else absoluteColor(style.placeholder,style.placeholderValue,value,references);
+        declaredColor(style.placeholder,style.placeholderValue,style.placeholderFromText,
+          style.placeholderSystem,value,references);
       }
       else if (key == "background-color" || key == "background") {
-        style.backgroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
-        style.backgroundSystem=css::detail::systemColor(value);
-        if(style.backgroundCurrentColor||style.backgroundSystem){style.background.reset();style.backgroundValue.reset();}
-        else absoluteColor(style.background,style.backgroundValue,value,references);
+        declaredColor(style.background,style.backgroundValue,style.backgroundCurrentColor,
+          style.backgroundSystem,value,references);
       }
       else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references);
       else if (key == "gap") {auto parsed=spacingLength(value,references,true);style.gap=parsed.absolute;style.spacingPercentages.gap=parsed.percentage;style.spacingPercentages.gapMath=parsed.math;}
