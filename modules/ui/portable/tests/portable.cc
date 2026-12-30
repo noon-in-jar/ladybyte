@@ -3270,6 +3270,44 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssRelativeColor() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #root {color:rgb(40 80 120)}
+        #box {color:rgb(from currentColor calc(r + 20) b g);
+          background-color:rgb(from currentColor r g b / 50%);
+          border:2px solid rgb(from currentColor calc(r / 2) g b)}
+        #child {color:lime;background-color:inherit}
+        TextInput::placeholder {color:rgb(from currentColor b r g)}
+        Panel#box::before {content:"";color:rgb(from currentColor b r g);
+          background-color:rgb(from currentColor r g b / 50%);width:10px;height:8px}
+        Li::marker {color:rgb(from currentColor b r g)}
+        Dialog:modal::backdrop {color:rgb(from currentColor b r g);background-color:rgb(from currentColor r g b / 50%)}
+      )css";
+    },{},{ "app://relative.css" });
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::Panel);style.identity(2,"box");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"child");style.place(3,2);
+    style.add(4,Type::TextInput);style.place(4,2);
+    style.add(5,Type::Li);style.place(5,2);
+    style.add(6,Type::Dialog);style.place(6,1);
+    auto panel=style.resolve(2);
+    CHECK((panel.foreground==Color{60,120,80}));
+    CHECK((panel.background==Color{60,120,80,128}));
+    CHECK((panel.frame.sides[0].color==Color{30,120,80}));
+    CHECK((style.resolve(3).background==Color{0,255,0,128}));
+    CHECK((style.resolve(4).placeholder==Color{80,60,120}));
+    CHECK((style.resolve(5).markerColor==Color{80,60,120}));
+    CHECK((panel.generatedText[0].background==Color{80,60,120,128}));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK((style.resolve(6).backdropColor==Color{120,40,80,128}));
+    style.inlineStyle(1,"color:rgb(90 70 50)");
+    CHECK((style.resolve(2).foreground==Color{110,50,70}));
+    CHECK((style.resolve(2).background==Color{110,50,70,128}));
+    CHECK((style.resolve(3).background==Color{0,255,0,128}));
+  }
+
   void cssDeferredColorMix() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4981,6 +5019,7 @@ int main() try {
   cssSystemColors();
   cssFunctionalColors();
   cssDeferredColorMix();
+  cssRelativeColor();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();
   cssRichColorPrecision();

@@ -11,7 +11,8 @@ namespace ladybyte::css::detail {
     enum class ChannelKind { Number, Percentage, Angle, Missing };
     struct Channel {ChannelKind kind;double value{};};
 
-    inline std::optional<Channel> channel(std::string_view source,const LengthContext& context) {
+    inline std::optional<Channel> channel(std::string_view source,const LengthContext& context,
+        std::span<const std::pair<std::string_view,double>> numbers={}) {
       if(auto token=singleColorToken(source)) {
         auto spelling=token->text;
         if(token->kind==TokenKind::Identifier&&colorKeyword(spelling)=="none")
@@ -28,7 +29,7 @@ namespace ladybyte::css::detail {
         if(!number(spelling,value))return {};
         return Channel{percentage?ChannelKind::Percentage:ChannelKind::Number,value};
       }
-      auto math=evaluateMath(source,context,false,{}, {.independentPercentages=true,.preserveInfinity=true});
+      auto math=evaluateMath(source,context,false,{}, {.independentPercentages=true,.preserveInfinity=true,.numbers=numbers});
       if(!math||!math->expression.instructions.empty())return {};
       switch(math->kind) {
         case MathKind::Number:return Channel{ChannelKind::Number,math->value};

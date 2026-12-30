@@ -5270,3 +5270,47 @@ TEST_CASE("CSS nesting preserves maximum parent specificity, source order, layer
   CHECK_THROWS(c.setStyleSheet("Panel {&Suffix {color:red}}"));
   CHECK(b.style().foreground==(graphics::Color{0,0,255}));
 }
+
+TEST_CASE("Relative colors use exact inherited and final native foreground across presentation", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();root.setId("relative-root");
+  auto& box=root.createElement<Panel>();box.setId("relative-box");
+  auto& child=box.createElement<Panel>();child.setId("relative-child");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Relative"),
+    {{"style","color:rgb(from currentColor b r g);background-color:rgb(from currentColor r g b / .5)"}}));
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #relative-root {--base:rgb(40 80 120);color:var(--base)}
+    #relative-box {background-color:rgb(from currentColor r g b / 50%);
+      color:rgb(from currentColor calc(r + 20) b g);
+      border:2px solid rgb(from currentColor calc(r / 2) g b)}
+    #relative-child {color:lime;background-color:inherit}
+    TextInput::placeholder {color:rgb(from currentColor b r g)}
+    Panel#relative-box::before {content:"";color:rgb(from currentColor b r g);
+      background-color:rgb(from currentColor r g b / .5);width:10px;height:8px}
+    Li::marker {color:rgb(from currentColor b r g)}
+    Dialog:modal::backdrop {color:rgb(from currentColor b r g);background-color:rgb(from currentColor r g b / .5)}
+  )css");
+  c.resize({420,350});c.layout();
+  CHECK(box.style().foreground==Color{60,120,80});
+  CHECK(box.style().background==Color{60,120,80,128});
+  CHECK(box.style().border==Color{30,120,80});
+  CHECK(child.style().background==Color{0,255,0,128});
+  CHECK(input.style().placeholder==Color{80,60,120});CHECK(item.style().markerColor==Color{80,60,120});
+  REQUIRE_FALSE(box.style().generatedText.empty());
+  CHECK(box.style().generatedText[0].color==Color{80,60,120});
+  CHECK(box.style().generatedText[0].background==Color{80,60,120,128});
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{80,60,120,255};
+  }));
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==Color{120,40,80,128});dialog.setOpen(false);
+  root.setCss("color:rgb(90 70 50)");c.layout();
+  CHECK(box.style().foreground==Color{110,50,70});
+  CHECK(box.style().background==Color{110,50,70,128});
+  CHECK(child.style().background==Color{0,255,0,128});
+}

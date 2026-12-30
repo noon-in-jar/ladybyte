@@ -38,6 +38,7 @@ namespace ladybyte::css::detail {
     std::optional<double> dynamicViewportWidth,dynamicViewportHeight;
     FontMetricReferences fontMetrics,rootFontMetrics;
     std::optional<double> lineHeight,rootLineHeight;
+    bool operator==(const LengthContext&) const = default;
   };
 
   inline std::optional<Length> parseLength(std::string_view input) {

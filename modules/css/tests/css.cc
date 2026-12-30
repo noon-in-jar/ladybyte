@@ -1686,3 +1686,98 @@ TEST_CASE("CSS range policies clamp only final typed values and used percentages
   r=retained("calc(50% + 1e30px)");
   CHECK(r.resolve(0,geometry)==262144);CHECK(r.resolve(200,geometry)==262144);
 }
+
+TEST_CASE("Typed math accepts only explicitly scoped numeric color-channel keywords") {
+  using namespace ladybyte::css::detail;
+  const std::pair<std::string_view,double> channels[]={{"r",23.5},{"alpha",.8}};
+  const MathEvaluationOptions options{.independentPercentages=true,.numbers=channels};
+  const auto red=evaluateMath("calc(R * 2 + 1)",{},false,{},options);
+  REQUIRE(red);
+  CHECK(red->kind==MathKind::Number);
+  CHECK(red->value==48.);
+  const auto alpha=evaluateMath("calc(alpha / 2)",{},false,{},options);
+  REQUIRE(alpha);
+  CHECK(alpha->value==.4);
+  CHECK_FALSE(evaluateMath("calc(r + 1)"));
+  CHECK_FALSE(evaluateMath("calc(g + 1)",{},false,{},options));
+  CHECK_FALSE(evaluateMath("calc(alpha + 10%)",{},false,{},options));
+  CHECK_FALSE(evaluateMath("calc(r(1))",{},false,{},options));
+}
+
+TEST_CASE("Relative colors preserve processing space channel scales missingness and alpha") {
+  using namespace ladybyte::css::detail;using Space=FunctionalColorSpace;
+  auto relative=[](std::string_view text) {
+    auto parsed=parseColorExpression(text);REQUIRE(parsed);
+    REQUIRE(std::holds_alternative<FunctionalColor>(*parsed));return std::get<FunctionalColor>(*parsed);
+  };
+  auto rgb=relative("rgb(from rgb(20 40 60 / .8) calc(r + 20) b g / calc(alpha / 2))");
+  CHECK(rgb.space==Space::Srgb);CHECK(projectSrgb(rgb)==SrgbColor{40,60,40,102});
+  CHECK(*rgb.alpha==Catch::Approx(.4));
+  CHECK(relative("rgb(from rgb(20 40 60 / .8) r g b)").alpha==.8);
+  auto extended=relative("rgb(from red calc(r * 2) -30 20%)");
+  CHECK(*extended.channels[0]==2.);CHECK(*extended.channels[1]==Catch::Approx(-30./255.));
+  CHECK(extended.channels[2]==.2);
+  auto scale=relative("rgb(from rgb(0 0 0 / 60%) alpha 153 153 / 0.9)");
+  CHECK(*scale.channels[0]==Catch::Approx(.6/255.));CHECK(*scale.channels[1]==.6);
+  auto hsl=relative("hsl(from hsl(90 70% 40% / .5) calc(h + 270) calc(s / 2) l)");
+  CHECK(hsl.space==Space::Hsl);CHECK(hsl.channels[0]==0.);CHECK(hsl.channels[1]==.35);CHECK(hsl.channels[2]==.4);
+  auto hwb=relative("hwb(from hwb(90 20% 30%) h calc(w + 10) b)");
+  CHECK(hwb.space==Space::Hwb);CHECK(hwb.channels[0]==90.);CHECK(hwb.channels[1]==.3);CHECK(hwb.channels[2]==.3);
+  auto lab=relative("lab(from lab(25 20 -30) calc(l * 2) b a / 40%)");
+  CHECK(lab.space==Space::Lab);CHECK(lab.channels[0]==50.);CHECK(lab.channels[1]==-30.);CHECK(lab.channels[2]==20.);
+  auto bounded=relative("lch(from red 200 -30 -40 / 5)");
+  CHECK(bounded.channels[0]==100.);CHECK(bounded.channels[1]==0.);CHECK(bounded.channels[2]==320.);CHECK(bounded.alpha==1.);
+  auto boundedOk=relative("oklab(from red -2 -3 -4 / -1)");
+  CHECK(boundedOk.channels[0]==0.);CHECK(boundedOk.channels[1]==-3.);CHECK(boundedOk.channels[2]==-4.);CHECK(boundedOk.alpha==0.);
+  auto lch=relative("lch(from lch(40 50 30deg) l 50% calc(h - 90))");
+  CHECK(lch.channels[1]==75.);CHECK(lch.channels[2]==300.);
+  auto oklab=relative("oklab(from oklab(54.3% -22.5% -5%) calc(1 - l) calc(a * .8) b)");
+  CHECK(*oklab.channels[0]==Catch::Approx(.457));CHECK(*oklab.channels[1]==Catch::Approx(-.072));
+  CHECK(*oklab.channels[2]==Catch::Approx(-.02));
+  auto oklch=relative("oklch(from oklch(.526 .115 44.6deg) l c calc(h + 90))");
+  CHECK(*oklch.channels[2]==Catch::Approx(134.6));
+  auto xyz=relative("color(from color(xyz-d50 .2 .3 .4 / .9) xyz-d50 z y x / calc(alpha * 2))");
+  CHECK(xyz.space==Space::XyzD50);CHECK(xyz.channels[0]==.4);CHECK(xyz.channels[2]==.2);CHECK(xyz.alpha==1.);
+  for(auto space:{"srgb","srgb-linear","display-p3","display-p3-linear","a98-rgb","prophoto-rgb","rec2020","xyz","xyz-d65"}) {
+    std::string spaceName=space;
+    const auto names=spaceName.starts_with("xyz")?"x y z":"r g b";
+    auto converted=relative("color(from red "+spaceName+" "+names+")");
+    auto expected=convertColorSpace(srgbColorValue(255,0,0),converted.space);
+    for(size_t n=0;n<3;++n)CHECK(*converted.channels[n]==Catch::Approx(*expected.channels[n]).margin(1e-10));
+  }
+  auto missing=relative("rgb(from rgb(none 40 50 / none) r calc(r + 12) b / alpha)");
+  CHECK_FALSE(missing.channels[0]);CHECK(*missing.channels[1]==Catch::Approx(12./255.));CHECK_FALSE(missing.alpha);
+  auto cross=relative("oklch(from hsl(none 3% 50%) calc(l * .8) c h)");
+  CHECK_FALSE(cross.channels[2]);CHECK(cross.channels[0]);
+  auto opacity=relative("alpha(from oklch(.6 .25 315 / .8) / calc(alpha * .5))");
+  CHECK(opacity.space==Space::Oklch);CHECK(opacity.channels[0]==.6);CHECK(opacity.channels[1]==.25);
+  CHECK(opacity.channels[2]==315.);CHECK(opacity.alpha==.4);
+  CHECK_FALSE(relative("alpha(from rgb(1 2 3) / none)").alpha);
+  auto nested=relative("color-mix(in srgb,rgb(from red 0 r b),alpha(from blue / 1))");
+  CHECK(projectSrgb(nested)==SrgbColor{0,128,128,255});
+  for(auto invalid:{"rgb(from red, r, g, b)","rgb(from red r g)","rgb(from red r g b alpha)",
+      "rgb(from red r g h)","rgb(from red r g 20deg)","hsl(from red 20% s l)",
+      "rgb(from red calc(r + 10%) g b)","rgb(from red r g b / 20deg)",
+      "color(from red bogus r g b)","color(from red xyz r g b)",
+      "alpha(from red)","alpha(from red / r)","alpha(from red / 90deg)",
+      "rgb(from currentColor calc(unknown + 1) g b)"}) {
+    INFO(invalid);CHECK_FALSE(parseColorExpressionTree(invalid));
+  }
+}
+
+TEST_CASE("Relative contextual colors resolve nested origins and freeze system roles") {
+  using namespace ladybyte::css::detail;
+  auto tree=parseColorExpressionTree("rgb(from color-mix(in srgb,currentColor,CanvasText) calc(r + 10) g b / 50%)");
+  REQUIRE(tree);CHECK_FALSE(evaluateColorExpression(*tree,{}));
+  ColorLookup origin{srgbColorValue(255,0,0),[](SystemColor){return std::optional(srgbColorValue(0,0,255));}};
+  auto first=evaluateColorExpression(*tree,origin);REQUIRE(first);
+  CHECK(projectSrgb(*first)==SrgbColor{138,0,128,128});
+  CHECK(freezeSystemOperands(*tree,origin));
+  ColorLookup child{srgbColorValue(0,255,0),[](SystemColor){return std::optional(srgbColorValue(255,255,255));}};
+  auto inherited=evaluateColorExpression(*tree,child);REQUIRE(inherited);
+  CHECK(projectSrgb(*inherited)==SrgbColor{10,128,128,128});
+  auto copied=*tree;CHECK(copied==*tree);
+  auto selected=parseColorExpressionTree("light-dark(red,alpha(from currentColor / 50%))",{},true);
+  REQUIRE(selected);auto selectedValue=evaluateColorExpression(*selected,child);REQUIRE(selectedValue);
+  CHECK(projectSrgb(*selectedValue)==SrgbColor{0,255,0,128});
+}

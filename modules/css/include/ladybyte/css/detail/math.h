@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -229,6 +230,9 @@ namespace ladybyte::css::detail {
     bool independentPercentages{};
     // The consuming grammar applies its own range/nonfinite policy.
     bool preserveInfinity{};
+    // Relative colors expose a bounded set of origin-channel identifiers
+    // as numbers. Other callers leave this empty.
+    std::span<const std::pair<std::string_view,double>> numbers{};
   };
   inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false,
       std::optional<MathRange> range={},MathEvaluationOptions options={}) {
@@ -249,6 +253,7 @@ namespace ladybyte::css::detail {
       const LengthContext& context;
       bool retainMixed{};
       bool independentPercentages{};
+      std::span<const std::pair<std::string_view,double>> numbers;
       size_t i{},terms{};
       const Part& peek()const {return input[i];}
       bool take(K kind) {if(peek().token.kind!=kind)return false;++i;return true;}
@@ -318,6 +323,7 @@ namespace ladybyte::css::detail {
           if(*name=="infinity")return checked(Kind::Number,std::numeric_limits<double>::infinity());
           if(*name=="-infinity")return checked(Kind::Number,-std::numeric_limits<double>::infinity());
           if(*name=="nan")return checked(Kind::Number,std::numeric_limits<double>::quiet_NaN());
+          for(auto [key,value]:numbers)if(*name==key)return checked(Kind::Number,value);
           if(!mathFunction(token.text))return {};
           // Function name and opening '(' are adjacent CSS tokens.
           if(peek().token.range.begin.offset!=token.range.end.offset||!take(K::OpenParen))return {};
@@ -499,7 +505,7 @@ namespace ladybyte::css::detail {
       }
     };
     if(input.empty()||input.front().token.kind!=K::Identifier||!mathFunction(input.front().token.text))return {};
-    Parser parser{input,context,retainMixed,options.independentPercentages};
+    Parser parser{input,context,retainMixed,options.independentPercentages,options.numbers};
     auto result=parser.atom(0);
     if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End)return {};
     // A percentage is still in percentage points, not logical pixels.

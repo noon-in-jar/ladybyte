@@ -1803,8 +1803,7 @@ All ten identifiers use 0–1 as the percentage reference range. Negative
 coordinates and coordinates above 1 remain valid and are preserved in
 the typed representation; unlike `rgb()`, explicit `color(srgb ...)`
 does not clamp its authored channels. Typed channel math, missing
-components and alpha share the previous parser. Custom profile and
-relative color notation are not implemented in this stage.
+components and alpha share the previous parser. Custom profiles remain follow-up work; relative color notation is described below.
 
 Native conversion decodes each RGB transfer curve and converts its
 primaries to XYZ, adapting ProPhoto or XYZ D50 into D65 before encoded
@@ -1830,15 +1829,13 @@ symbolic `currentColor` retain the correct color even when visible bytes
 match. Generated content, markers and dialog backdrops retain exact
 foreground/background colors (03F5B2C), including inherited originating
 colors, cascade layer resets and symbolic `currentColor`. Their native
-paint and UA fallback behavior are unchanged. Full contextual color
-consumer integration and interpolation remain separate work. The native
+paint and UA fallback behavior are unchanged. Contextual color consumer integration and interpolation are described below. The native
 color grammar now uses a common typed operand (03F5B3A): absolute
 colors retain their space/channels, while `currentColor` and system roles
 retain their semantic identity until the caller supplies the appropriate
 foreground or host palette. Color-form `light-dark()` selects a typed
 operand after scheme selection. Both absolute and deferred contextual
-color mixes are described below; relative syntax remains follow-up work. Web delegates to the browser's supported
-CSS color spaces.
+color mixes and relative syntax are described below. Web delegates to the browser's supported CSS color spaces.
 
 ### Absolute color mixing (Stage 03F5C1)
 
@@ -1897,9 +1894,65 @@ explicitly inherited background mix still resolves its symbolic
 fixed at the originating element and survive inheritance without
 switching to a descendant palette. Rich inline content, placeholders,
 generated boxes, markers and backdrops use the same expression evaluator.
-Relative color functions are separate work. See the
+See the
 [CSS Color 5 mixing specification](https://www.w3.org/TR/css-color-5/#color-mix)
 and [CSS Color 4 interpolation](https://www.w3.org/TR/css-color-4/#interpolation).
+
+### Relative colors (Stage 03F5D)
+
+Use an existing color as the origin of a new color, including a CSS
+variable, `currentColor`, a system role, or a nested color expression.
+
+```css
+Panel.card {
+  --accent: oklch(55% .15 30);
+  color: var(--accent);
+  background-color: rgb(from currentColor r g b / 15%);
+  border-color: oklch(from var(--accent) calc(l + .1) c h);
+  outline-color: color(from currentColor display-p3 r g b / 60%);
+}
+```
+
+The shared native evaluator implements modern relative `rgb()`, `rgba()`,
+`hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()`
+and `color()` with all ten predefined RGB/XYZ identifiers. The origin is
+converted to the processing space before channel references are evaluated.
+Each channel keyword is a number in the function's scale (for example,
+RGB uses 0–255, HSL saturation uses 0–100, and `color(srgb ...)` uses
+0–1). Channel calculations use the typed CSS math evaluator, not textual
+substitution. Hue references are degrees; alpha uses 0–1 and defaults to
+the origin's alpha if omitted. A missing direct reference remains missing,
+whereas numeric math on that channel uses zero. Analogous missing channels
+are carried across color spaces. Extended RGB, XYZ and opponent-axis
+coordinates survive until gamut mapping; the perceptual lightness/chroma
+domains and alpha follow computed-color range rules.
+
+The December 2026 Color 5 working draft also defines `alpha(from color / value)`,
+which changes only the alpha channel and preserves the origin color space.
+Native supports this draft function, but browser support is version-dependent;
+use an ordinary fallback declaration where that matters.
+
+```css
+Panel {
+  background-color: rgba(129, 1, 0, .15);
+  background-color: alpha(from currentColor / 15%);
+}
+```
+
+Contextual relative colors follow the same origin/system palette and final
+foreground resolution as deferred color mixing above. They can be nested
+inside `color-mix()`, `light-dark()`, and other relative functions. Native
+backgrounds, frames, rich text, generated content, markers, placeholders and
+backdrops use the shared evaluator, and explicitly inherited contextual
+expressions retain their symbolic origin.
+
+Independent numerical/grammar checks against the Web Platform Tests relative
+and alpha reference files matched 1,219 computed reference cases using the
+fixture's numeric tolerances and rejected all 184 selected invalid cases.
+One unsupported `sibling-index()` example was skipped. These are native
+reference checks, not a browser conformance run. Actual browser and Apple
+device runtime remain pending. See [CSS Color 5 relative
+colors](https://www.w3.org/TR/css-color-5/#relative-colors).
 
 ### Native perceptual gamut mapping (Stage 03F4D)
 
@@ -2020,8 +2073,7 @@ native appearance changes trigger reevaluation; fixed token-theme variants
 remain fixed and legacy theme palettes are not automatically recolored.
 SDL hosts with unknown system theme and standalone UI default to light.
 Actual Apple appearance-change rendering remains to be verified on devices;
-Web delegates to browser CSS. Image-form `light-dark()` and relative
-colors remain separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
+Web delegates to browser CSS. Image-form `light-dark()` remains separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback
 

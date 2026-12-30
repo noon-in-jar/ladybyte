@@ -4,6 +4,109 @@
 #include <ladybyte/css/detail/light_dark.h>
 
 namespace ladybyte::css::detail {
+  // Relative colors operate in the destination function's numeric
+  // coordinate system, rather than normalizing all keyword values to [0,1].
+  // Keep the authored channel expressions for a deferred contextual origin.
+  struct RelativeColor {
+    FunctionalColorSpace space{FunctionalColorSpace::Srgb};
+    bool rgb{}; // rgb() numbers use 0..255; color(srgb ...) uses 0..1
+    bool alphaOnly{};
+    std::array<std::string,3> channels;
+    std::optional<std::string> alpha;
+    LengthContext references;
+    bool operator==(const RelativeColor&) const = default;
+  };
+
+  namespace relative_color_detail {
+    using Space=FunctionalColorSpace;
+    using C=color_function_detail::ChannelKind;
+    using Channel=color_function_detail::Channel;
+    struct Coordinates {
+      std::array<std::string_view,3> names;
+      std::array<double,3> numberScale;
+      std::array<double,3> percentageScale;
+    };
+
+    inline Coordinates coordinates(const RelativeColor& relative) {
+      switch(relative.space) {
+        case Space::Hsl:return {{{"h","s","l"}},{{1.,100.,100.}},{{0.,1.,1.}}};
+        case Space::Hwb:return {{{"h","w","b"}},{{1.,100.,100.}},{{0.,1.,1.}}};
+        case Space::Lab:return {{{"l","a","b"}},{{1.,1.,1.}},{{100.,125.,125.}}};
+        case Space::Lch:return {{{"l","c","h"}},{{1.,1.,1.}},{{100.,150.,0.}}};
+        case Space::Oklab:return {{{"l","a","b"}},{{1.,1.,1.}},{{1.,.4,.4}}};
+        case Space::Oklch:return {{{"l","c","h"}},{{1.,1.,1.}},{{1.,.4,0.}}};
+        case Space::XyzD50:case Space::XyzD65:return {{{"x","y","z"}},{{1.,1.,1.}},{{1.,1.,1.}}};
+        default:return {{{"r","g","b"}},{{relative.rgb?255.:1.,relative.rgb?255.:1.,relative.rgb?255.:1.}},{{1.,1.,1.}}};
+      }
+    }
+
+    struct Binding {std::string_view name;std::optional<double> number;};
+    inline std::optional<Channel> readChannel(std::string_view source,const LengthContext& references,
+        std::span<const Binding> bindings) {
+      // A standalone reference to a missing channel stays missing. The
+      // same reference inside a calculation supplies the number zero.
+      if(auto token=singleColorToken(source);token&&token->kind==TokenKind::Identifier) {
+        auto spelling=colorKeyword(token->text);
+        for(auto binding:bindings)if(spelling==binding.name)
+          return binding.number?Channel{C::Number,*binding.number}:Channel{C::Missing};
+      }
+      std::array<std::pair<std::string_view,double>,4> numbers{};
+      for(std::size_t n=0;n<bindings.size();++n)
+        numbers[n]={bindings[n].name,bindings[n].number.value_or(0.)};
+      return color_function_detail::channel(source,references,
+        std::span<const std::pair<std::string_view,double>>(numbers.data(),bindings.size()));
+    }
+
+    inline std::optional<FunctionalColor> evaluate(const RelativeColor& relative,
+        const FunctionalColor& origin) {
+      auto converted=relative.alphaOnly?origin:interpolationColor(origin,relative.space);
+      const auto coords=coordinates(relative);
+      const auto hue=interpolation_detail::hueIndex(relative.space);
+      std::array<Binding,4> bindings{};
+      for(std::size_t n=0;n<3;++n) {
+        bindings[n].name=coords.names[n];
+        if(converted.channels[n])bindings[n].number=*converted.channels[n]*coords.numberScale[n];
+      }
+      bindings[3]={"alpha",converted.alpha};
+      const auto scope=relative.alphaOnly?std::span<const Binding>(bindings.data()+3,1):
+        std::span<const Binding>(bindings);
+      FunctionalColor result=converted;
+      if(!relative.alphaOnly) {
+        result.legacy=false;
+        result.explicitColor=true; // preserve out-of-range relative coordinates
+        for(std::size_t n=0;n<3;++n) {
+          auto value=readChannel(relative.channels[n],relative.references,scope);
+          if(!value)return {};
+          if(value->kind==C::Missing) {result.channels[n].reset();continue;}
+          if(hue&&*hue==n) {
+            if(value->kind==C::Percentage)return {};
+            result.channels[n]=color_function_detail::hueDegrees(*value);
+          } else {
+            if(value->kind==C::Angle)return {};
+            double coordinate=value->kind==C::Percentage?
+              value->value/100.*coords.percentageScale[n]:value->value/coords.numberScale[n];
+            // Color 5 preserves extended RGB/XYZ and opponent axes,
+            // but Color 4 constrains the valid perceptual lightness and
+            // chroma domain when computing the resulting color.
+            const auto space=relative.space;
+            if(n==0&&(space==Space::Lab||space==Space::Lch||space==Space::Oklab||space==Space::Oklch))
+              coordinate=std::clamp(coordinate,0.,space==Space::Lab||space==Space::Lch?100.:1.);
+            else if(n==1&&(space==Space::Lch||space==Space::Oklch))
+              coordinate=std::max(0.,coordinate);
+            result.channels[n]=coordinate;
+          }
+        }
+      }
+      if(relative.alpha) {
+        auto value=readChannel(*relative.alpha,relative.references,scope);
+        if(!value||value->kind==C::Angle)return {};
+        if(value->kind==C::Missing)result.alpha.reset();
+        else result.alpha=std::clamp(value->value/(value->kind==C::Percentage?100.:1.),0.,1.);
+      }
+      return result;
+    }
+  }
+
   // A chosen light-dark() branch, literal or semantic operand, or an
   // ordered weighted mix. Keep the tree until its actual contextual
   // operands are known; never substitute an arbitrary byte color.
@@ -13,12 +116,19 @@ namespace ladybyte::css::detail {
     HueInterpolation hue{HueInterpolation::Shorter};
     std::vector<ColorExpression> children;
     std::optional<double> weight; // a child's normalized-input fraction
+    std::optional<RelativeColor> relative;
     bool operator==(const ColorExpression&) const = default;
   };
 
   inline std::optional<FunctionalColor> evaluateColorExpression(const ColorExpression& expression,
                                                                  const ColorLookup& lookup) {
     if(expression.operand)return resolveColorOperand(*expression.operand,lookup);
+    if(expression.relative) {
+      if(expression.children.size()!=1)return {};
+      auto origin=evaluateColorExpression(expression.children.front(),lookup);
+      if(!origin)return {};
+      return relative_color_detail::evaluate(*expression.relative,*origin);
+    }
     std::vector<ColorMixItem> items;items.reserve(expression.children.size());
     for(const auto& child:expression.children) {
       auto value=evaluateColorExpression(child,lookup);
@@ -78,10 +188,65 @@ namespace ladybyte::css::detail {
       if(tokens.size()<3||tokens[0].kind!=K::Identifier||tokens[1].kind!=K::OpenParen||
          tokens[0].range.end.offset!=tokens[1].range.begin.offset)return {};
       const auto name=colorKeyword(tokens[0].text);
-      if(name!="light-dark"&&name!="color-mix")return {};
+      if(!name)return {};
       auto close=light_dark_detail::closing(tokens,1,tokens.size());
       if(!close||*close+1!=tokens.size())return {};
       auto span=[&](Range range){return light_dark_detail::span(source,tokens,range.first,range.second);};
+
+      // Relative syntax uses an origin followed by channel expressions,
+      // not a comma-separated legacy argument list.
+      if(name!="light-dark"&&name!="color-mix") {
+        if(*close<=3||tokens[2].kind!=K::Identifier||colorKeyword(tokens[2].text)!="from")return {};
+        RelativeColor relative;relative.references=refs;
+        relative.alphaOnly=name=="alpha";
+        relative.rgb=name=="rgb"||name=="rgba";
+        const bool explicitColor=name=="color";
+        if(relative.rgb)relative.space=FunctionalColorSpace::Srgb;
+        else if(name=="hsla")relative.space=FunctionalColorSpace::Hsl;
+        else if(!relative.alphaOnly&&!explicitColor) {
+          auto chosen=interpolationSpace(*name);
+          if(!chosen||color_function_detail::predefinedSpace(*name))return {};
+          relative.space=*chosen;
+        }
+        std::size_t i=3;
+        auto consume=[&]()->std::optional<Range> {
+          if(i>=*close)return {};
+          const auto start=i++;
+          if(tokens[start].kind==K::Identifier&&i<*close&&tokens[i].kind==K::OpenParen&&
+             tokens[start].range.end.offset==tokens[i].range.begin.offset) {
+            auto end=light_dark_detail::closing(tokens,i,*close);
+            if(!end)return {};
+            i=*end+1;
+          }
+          return Range{start,i};
+        };
+        auto originRange=consume();
+        if(!originRange)return {};
+        auto origin=expression(span(*originRange),refs,dark,depth+1);
+        if(!origin)return {};
+        if(explicitColor) {
+          if(i>=*close||tokens[i].kind!=K::Identifier)return {};
+          auto keyword=colorKeyword(tokens[i++].text);
+          auto chosen=keyword?color_function_detail::predefinedSpace(*keyword):std::nullopt;
+          if(!chosen)return {};
+          relative.space=*chosen;
+        }
+        if(!relative.alphaOnly)for(auto& channel:relative.channels) {
+          auto range=consume();if(!range)return {};
+          channel=span(*range);
+        }
+        if(i<*close&&tokens[i].kind==K::Delimiter&&tokens[i].text=="/") {
+          ++i;auto range=consume();if(!range)return {};
+          relative.alpha=span(*range);
+        }
+        if(i!=*close||(relative.alphaOnly&&!relative.alpha))return {};
+        // Validate the grammar and typed math even if the actual origin
+        // is contextual and cannot be evaluated until the cascade.
+        FunctionalColor sample{relative.space,{.25,.5,.75},.5,false,true};
+        if(!relative_color_detail::evaluate(relative,sample))return {};
+        ColorExpression result;result.relative=std::move(relative);
+        result.children.push_back(std::move(*origin));return result;
+      }
 
       // Commas delimit arguments only at this function's own level.
       std::vector<Range> args;std::size_t begin=2;
