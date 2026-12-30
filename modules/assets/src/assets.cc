@@ -175,13 +175,13 @@ namespace ladybyte::assets {
       // including reopened names and repeated anonymous imports.
       try {
         css::LayerRegistry registry;
-        auto flattened=registry.append(sheet->styles);
+        auto flattened=registry.appendAllMedia(sheet->styles);
         for(std::size_t i=0;i<flattened.size();++i) {
           const auto& node=*flattened[i].rule;
           if(node.kind!=css::NodeKind::AtRule||node.name!="font-face")continue;
           try {
             Stylesheet::Face face;
-            face.layerOrdinal=i;
+            face.layerOrdinal=flattened[i].sourceOrdinal;
             if(!node.hasBlock)throw ResourceError("Expected @font-face block");
             for (const auto& d : node.children) {
               if(d.kind!=css::NodeKind::Declaration||d.important)

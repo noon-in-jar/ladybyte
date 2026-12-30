@@ -450,3 +450,30 @@ TEST_CASE("Nested imported declarations keep resource paths and layer priority")
   CHECK(label.style().foreground==(graphics::Color{0,0,255}));
   CHECK(manager.state("app://parts/image.png",typeid(graphics::ImageData))==ResourceState::Unloaded);
 }
+
+TEST_CASE("Packaged conditional font metadata retains stable source ordinals") {
+  ResourceManager manager;assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto write=[&](std::string key,std::string_view text){manager.vfs.write(key,std::as_bytes(std::span(text)));};
+  write("app://styles/media.css",R"CSS(
+    @media (width >= 700px) {
+      @layer high { @font-face {font-family:Alias;src:url(wide.ttf)} }
+    }
+    Label {font-family:Alias}
+    @media (width < 700px) {
+      @font-face {font-family:Alias;src:url(narrow.ttf)}
+    }
+  )CSS");
+  auto sheet=manager.load<assets::Stylesheet>("app://styles/media.css");
+  REQUIRE(sheet->fonts.size()==2);
+  CHECK(sheet->fonts[0].uri=="app://styles/wide.ttf");
+  CHECK(sheet->fonts[1].uri=="app://styles/narrow.ttf");
+  CHECK(sheet->fonts[0].layerOrdinal==0);
+  CHECK(sheet->fonts[1].layerOrdinal==2);
+  css::LayerRegistry wide,narrow;
+  auto w=wide.append(sheet->styles,css::MediaEnvironment{{800,600}});
+  auto n=narrow.append(sheet->styles,css::MediaEnvironment{{600,800}});
+  REQUIRE(w.size()==2);REQUIRE(n.size()==2);
+  CHECK(w[0].sourceOrdinal==sheet->fonts[0].layerOrdinal);
+  CHECK(n[1].sourceOrdinal==sheet->fonts[1].layerOrdinal);
+}

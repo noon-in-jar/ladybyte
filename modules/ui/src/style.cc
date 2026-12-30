@@ -1,6 +1,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/detail/registered_css.h>
+#include <ladybyte/ui/detail/media_css.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/text_input.h>
@@ -577,7 +578,7 @@ namespace ladybyte::ui {
       Context::StyleSource source;
       Context::ImageLookup lookup;
       std::vector<Rule> rules;
-      bool hasLayers{},hasRegistrations{};
+      bool hasLayers{},hasRegistrations{},hasMedia{};
 
       explicit Sheet(Context::StyleSource input, const Context::ImageLookup& images = {})
         : source(std::move(input)), lookup(images) {
@@ -605,7 +606,8 @@ namespace ladybyte::ui {
           return resource;
         };
         css::LayerRegistry registry;
-        auto flattened=registry.append(*source.sheet);
+        hasMedia=containsMedia(*source.sheet);
+        auto flattened=registry.appendAllMedia(*source.sheet);
         hasLayers=registry.hasLayers();
         std::size_t faceIndex=0;
         for (std::size_t i=0;i<flattened.size();++i) {
@@ -617,7 +619,7 @@ namespace ladybyte::ui {
           }
           if(node.kind==css::NodeKind::AtRule&&node.name=="font-face") {
             if(!source.loadFontFace||faceIndex>=source.fontFaces.size()||
-               source.fontFaces[faceIndex].layerOrdinal!=i)
+               source.fontFaces[faceIndex].layerOrdinal!=flattened[i].sourceOrdinal)
               throw std::invalid_argument("Bind a packaged font-face loader");
             ++faceIndex;
             continue;
@@ -632,7 +634,7 @@ namespace ladybyte::ui {
             static_cast<CssSelector&>(rule)=selector.forPseudo(pseudo);
             if(rule.arms.empty())continue;
             rule.pseudo=pseudo;
-            rule.layerOrdinal=i;
+            rule.layerOrdinal=flattened[i].sourceOrdinal;
             rule.scopes=scopes;
             rule.declarations=node;
             if(pseudo==PseudoElement::None) {
@@ -683,17 +685,18 @@ namespace ladybyte::ui {
         return std::ranges::equal(a,b,[&](char x,char y){return fold(x)==fold(y);});
       }
     public:
-      explicit FontCascade(const std::vector<const detail::Sheet*>& sheets) {
+      explicit FontCascade(const std::vector<const detail::Sheet*>& sheets,const css::MediaEnvironment& media) {
         const bool packaged=std::ranges::any_of(sheets,[](auto sheet){return !sheet->source.fontFaces.empty();});
         css::LayerRegistry registry;
         for(auto sheet:sheets) {
           const auto& source=sheet->source;
           if(source.font)legacy_.push_back(&source);
           if(!packaged)continue;
-          auto ranks=sheet->hasLayers?registry.append(*source.sheet):std::vector<css::LayeredRule>{};
+          auto ranks=detail::selectAuthorLayers(registry,*source.sheet,sheet->hasLayers,sheet->hasMedia,media);
           for(std::size_t i=0;i<source.fontFaces.size();++i) {
             const auto& face=source.fontFaces[i];
-            candidates_.push_back({&source,i,ranks.empty()?css::LayerRegistry::unlayered():ranks.at(face.layerOrdinal).layer});
+            if(auto layer=ranks.layer(face.layerOrdinal))
+              candidates_.push_back({&source,i,layer->empty()?css::LayerRegistry::unlayered():std::move(*layer)});
           }
         }
         // Stable sort preserves flattened source order inside equal layers.
@@ -944,6 +947,7 @@ namespace ladybyte::ui {
       ancestors.push_back(e);
     }
     const Element* scope = nullptr;
+    const auto media=detail::mediaEnvironment(viewportMetrics());
     if(!propertyRegistry_) {
       auto registry=std::make_shared<css::PropertyRegistry>();
       const bool hasRegistrations=(local_&&local_->hasRegistrations)||
@@ -955,7 +959,7 @@ namespace ladybyte::ui {
         auto compute=[&](const auto& property,std::string_view value,bool initial) {
           return detail::registeredPrimitiveValue(property,value,initial,{},validation);
         };
-        auto append=[&](const auto& sheet){registry->append(*sheet->source.sheet,compute);};
+        auto append=[&](const auto& sheet){registry->append(*sheet->source.sheet,compute,media);};
         if(local_)append(local_);
         for(const auto& sheet:attached_)append(sheet);
         for(const auto& sheet:documentStyles_)append(sheet);
@@ -976,8 +980,9 @@ namespace ladybyte::ui {
       const bool root=e==root_.get();
       css::LayerRegistry registry;
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
-        auto ranks=sheet->hasLayers?registry.append(*sheet->source.sheet):std::vector<css::LayeredRule>{};
+        auto ranks=detail::selectAuthorLayers(registry,*sheet->source.sheet,sheet->hasLayers,sheet->hasMedia,media);
         for(auto& rule:sheet->rules) {
+          auto layer=ranks.layer(rule.layerOrdinal);if(!layer)continue;
           if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::presentationHost(rule.pseudo,target.type_)))continue;
           const bool scoped=!rule.scopes.empty();
           std::optional<detail::ScopeMatchRank> rank;
@@ -996,7 +1001,7 @@ namespace ladybyte::ui {
           } else if(auto specificity=rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root))
             rank=detail::ScopeMatchRank{*specificity};
           if(rank) {
-            Match match{&rule,&sheet->lookup,*rank,detail::sheetLayer(ranks,rule.layerOrdinal)};
+            Match match{&rule,&sheet->lookup,*rank,std::move(*layer)};
             if(rule.pseudo==detail::PseudoElement::None)matches.push_back(std::move(match));
             else generatedMatches[detail::presentationIndex(rule.pseudo)].push_back(std::move(match));
           }
@@ -1022,8 +1027,8 @@ namespace ladybyte::ui {
       if(scope)for(const auto& sheet:scope->scoped_)metricSheets.push_back(sheet.get());
       computed = compute(computed,declarations,e->direction_,direction_,e->type_,
         theme_.resolve(e->type_,e->state()).font,e->font_,theme_.resolve(e->type_,e->state()).foreground,viewport,
-        [this,metricSheets=std::move(metricSheets),explicitFont=bool(e->font_)](text::FontDescriptor font) {
-          if(!explicitFont)font.family=FontCascade(metricSheets).resolve(font.family,font.bold,font.italic);
+        [this,metricSheets=std::move(metricSheets),media,explicitFont=bool(e->font_)](text::FontDescriptor font) {
+          if(!explicitFont)font.family=FontCascade(metricSheets,media).resolve(font.family,font.bold,font.italic);
           return detail::cssFontMetrics(text_.fontMetrics(font),font.size);
         },[this](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
           return systemColorForTheme(theme_,activeTheme_.get(),role,scheme);
@@ -1165,7 +1170,7 @@ namespace ladybyte::ui {
     for(const auto& sheet:attached_)fontSheets.push_back(sheet.get());
     for(const auto& sheet:documentStyles_)fontSheets.push_back(sheet.get());
     if(scope)for(const auto& sheet:scope->scoped_)fontSheets.push_back(sheet.get());
-    style.font.family=FontCascade(fontSheets).resolve(style.font.family,style.font.bold,style.font.italic);
+    style.font.family=FontCascade(fontSheets,media).resolve(style.font.family,style.font.bold,style.font.italic);
   }
 
   bool Context::pointerAffectsStyle(const Element* previous,const Element* target) const {
@@ -1242,18 +1247,20 @@ namespace ladybyte::ui {
           .activeInline=key==ctx->cssActive_?ctx->cssActiveInline_:0};
       return {};
     });
+    const auto media=detail::mediaEnvironment(context_?context_->viewportMetrics():ViewportMetrics{});
     css::LayerRegistry richRegistry;
-    std::vector<std::vector<css::LayeredRule>> richRanks;
+    std::vector<detail::ActiveAuthorLayers> richRanks;
     for(const auto& sheet:rich.sheets)
-      richRanks.push_back(sheet->hasLayers?richRegistry.append(*sheet->source.sheet):std::vector<css::LayeredRule>{});
+      richRanks.push_back(detail::selectAuthorLayers(richRegistry,*sheet->source.sheet,sheet->hasLayers,sheet->hasMedia,media));
     auto collect = [sheets=rich.sheets,ranks=std::move(richRanks),lookup=std::move(lookup),scope=rich.scope,
                     globalSheets=rich.globalSheets](const core::RichText::Node& node) {
       struct RichMatch { detail::ScopeMatchRank rank; const detail::Sheet::Rule* rule; css::LayerRank layer; };
       std::vector<RichMatch> matched;
       for(size_t i=0;i<sheets.size();++i)
         for(const auto& rule:sheets[i]->rules)
-          if(rule.pseudo==detail::PseudoElement::None)if(auto rank=detail::matchScopedRule(rule,rule.scopes,&node,lookup,i<globalSheets?nullptr:scope))
-            matched.push_back({*rank,&rule,detail::sheetLayer(ranks[i],rule.layerOrdinal)});
+          if(rule.pseudo==detail::PseudoElement::None)if(auto layer=ranks[i].layer(rule.layerOrdinal))
+            if(auto rank=detail::matchScopedRule(rule,rule.scopes,&node,lookup,i<globalSheets?nullptr:scope))
+              matched.push_back({*rank,&rule,std::move(*layer)});
       std::ranges::stable_sort(matched, {}, &RichMatch::rank);
       std::vector<detail::RankedCssNode> declarations;
       for (const auto& match : matched)
@@ -1286,7 +1293,7 @@ namespace ladybyte::ui {
     base.rootLine=rich.rootLineMetric;base.lineHeight=style.font.lineHeight;
     std::vector<const detail::Sheet*> fontSheets;
     for(const auto& sheet:rich.sheets)fontSheets.push_back(sheet.get());
-    const FontCascade fonts(fontSheets);
+    const FontCascade fonts(fontSheets,media);
     base.measure=[this,&fonts](text::FontDescriptor font) {
       if(!context_)return standaloneMetrics(font);
       font.family=fonts.resolve(font.family,font.bold,font.italic);

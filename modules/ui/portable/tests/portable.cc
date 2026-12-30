@@ -2263,7 +2263,7 @@ namespace {
     CHECK(throws([&] { style.global("app://styles/cycle.css"); }));
     CHECK(throws([&] { style.global("app://styles/unsafe.css"); }));
     CHECK(throws([&] { style.global("app://styles/invalid.css"); }));
-    CHECK(warnings.size() >= 2); // Media and image; pointer selectors parse in the shared evaluator.
+    CHECK(!warnings.empty()); // Unsupported image warns; unprovided media preference is nonmatching, not an unsupported rule.
     style.reset();
     style.add(4, Type::Label);
     CHECK(style.resolve(4).foreground == (Color{27,23,23}));
@@ -3301,6 +3301,41 @@ namespace {
     auto cyclic=style.resolve(4);CHECK(cyclic.fontSize==20.f);CHECK(cyclic.width==3.f);
     auto winner=style.resolve(5);CHECK(winner.fontSize==30.f);CHECK(winner.width==60.f);
     CHECK(throws([&]{style.scoped(3,"app://property.css");}));
+  }
+
+  void cssMediaViewportActivation() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) { return R"CSS(
+      @media (width >= 700px) {
+        @layer high,low;
+        @property --media-size {syntax:"<length>";inherits:false;initial-value:80px}
+        #media{padding:9px} #media-rich Span{font-size:23px;color:red}
+        Panel#media::before{content:"";width:12px;height:7px;background-color:green}
+      }
+      @layer low{#media{color:red}} @layer high{#media{color:blue}}
+      @media (width < 700px) {
+        @property --media-size {syntax:"<length>";inherits:false;initial-value:30px}
+        #media{padding:3px} #media-rich Span{font-size:17px;color:blue}
+      }
+      #media{width:var(--media-size);height:40px}
+    )CSS"; },{},{ "app://media.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"media");style.place(2,1);
+    style.add(3,Type::P);style.identity(3,"media-rich");style.place(3,1);
+    auto rich=RT::mark(Tag::Span,RT::text("Responsive"));style.richText(3,&rich);
+    auto runs=[&]{return rich.runs(true,style.richResolver(3,{16.f,false,false},rich),style.richInitial(3));};
+    style.viewport({800,600},Insets{80,0,80,0});
+    auto wide=style.resolve(2);CHECK(wide.width==80.f);CHECK(wide.foreground==(Color{255,0,0}));
+    CHECK(wide.padding&&wide.padding->left==9.f);
+    CHECK(wide.generatedText[0].width==12.f);
+    auto wideRuns=runs();CHECK(wideRuns.size()==1);CHECK(wideRuns[0].style.scale==23.f/16.f);
+    style.viewport({600,800});
+    auto narrow=style.resolve(2);CHECK(narrow.width==30.f);CHECK(narrow.foreground==(Color{0,0,255}));
+    CHECK(narrow.padding&&narrow.padding->left==3.f);
+    CHECK(!narrow.generatedText[0].present);
+    auto narrowRuns=runs();CHECK(narrowRuns.size()==1);CHECK(narrowRuns[0].style.scale==17.f/16.f);
+    style.viewport({800,600},Insets{80,0,80,0});
+    CHECK(style.resolve(2).width==80.f);
   }
 
   void cssRegisteredDocumentHead() {
@@ -5244,6 +5279,7 @@ int main() try {
   cssStandardScope();
   cssRegisteredPrimitiveStyles();
   cssRegisteredDocumentHead();
+  cssMediaViewportActivation();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

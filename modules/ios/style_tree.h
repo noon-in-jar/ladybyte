@@ -95,7 +95,7 @@ namespace ladybyte::ui::ios_detail {
       }
       bool viewportUnits(ViewportUnitReferences value) {
         if(viewport_==value)return false;
-        viewport_=value;return true;
+        viewport_=value;propertyRegistry_.reset();return true;
       }
       BasicCssStyle resolve(int handle, State state = {}) const;
       core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
@@ -118,7 +118,7 @@ namespace ladybyte::ui::ios_detail {
       struct Sheet {
         css::Stylesheet syntax;
         std::vector<Rule> rules;
-        bool hasLayers{},hasRegistrations{};
+        bool hasLayers{},hasRegistrations{},hasMedia{};
       };
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {

@@ -64,3 +64,22 @@ Section.lab-card, #unused-lab-id {
   color: var(--lab-typed-ink);
   border: 1px solid currentColor;
 }
+
+/* Responsive document styles use the full logical viewport, not safe-area
+   content size. A conditionally active registration follows the cascade. */
+@property --lab-responsive-space {
+  syntax: "<length>"; inherits: false; initial-value: 8px;
+}
+@media (width >= 700px) {
+  @property --lab-responsive-space {
+    syntax: "<length>"; inherits: false; initial-value: 20px;
+  }
+  Label#lab-responsive { color: #116655; }
+}
+@media (width < 700px) {
+  Label#lab-responsive { color: #810100; }
+}
+Label#lab-responsive {
+  padding: var(--lab-responsive-space);
+  border: 1px solid currentColor;
+}

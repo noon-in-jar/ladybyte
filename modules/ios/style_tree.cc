@@ -3,6 +3,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/detail/registered_css.h>
+#include <ladybyte/ui/detail/media_css.h>
 #include <ladybyte/ui/image_model.h>
 #include <algorithm>
 #include <sstream>
@@ -470,7 +471,8 @@ namespace ladybyte::ui::ios_detail {
       sheet.syntax=std::move(*expanded);
     }
     css::LayerRegistry registry;
-    auto flattened=registry.append(sheet.syntax);
+    sheet.hasMedia=detail::containsMedia(sheet.syntax);
+    auto flattened=registry.appendAllMedia(sheet.syntax);
     sheet.hasLayers=registry.hasLayers();
     if(flattened.size()>100000)throw std::invalid_argument("Stylesheet rule limit");
     for(std::size_t i=0;i<flattened.size();++i) {
@@ -491,7 +493,7 @@ namespace ladybyte::ui::ios_detail {
         if(!warnUnsupported)throw;
         warn("Apple UI CSS skips selector "+node.name);
       }
-      if(selector)appendRules(sheet,node,std::move(*selector),i,warnUnsupported,scopes);
+      if(selector)appendRules(sheet,node,std::move(*selector),flattened[i].sourceOrdinal,warnUnsupported,scopes);
     }
   }
 
@@ -654,6 +656,7 @@ namespace ladybyte::ui::ios_detail {
       return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
     };
     const Node* scope = nullptr;
+    const auto media=detail::mediaEnvironment(viewport_.dynamic,viewport_,true);
     if(!propertyRegistry_) {
       auto registry=std::make_shared<css::PropertyRegistry>();
       const auto hasRegistration=[](const auto& value){return value.second->hasRegistrations;};
@@ -662,8 +665,8 @@ namespace ladybyte::ui::ios_detail {
         auto compute=[&](const auto& property,std::string_view value,bool initial) {
           return detail::registeredPrimitiveValue(property,value,initial,{},validation);
         };
-        for(const auto& [uri,sheet]:globals_)registry->append(sheet->syntax,compute);
-        for(const auto& [uri,sheet]:documentStyles_)registry->append(sheet->syntax,compute);
+        for(const auto& [uri,sheet]:globals_)registry->append(sheet->syntax,compute,media);
+        for(const auto& [uri,sheet]:documentStyles_)registry->append(sheet->syntax,compute,media);
       }
       propertyRegistry_=std::move(registry);
     }
@@ -679,8 +682,9 @@ namespace ladybyte::ui::ios_detail {
       css::LayerRegistry registry;
       auto collect = [&](const Sheets& sheets, const Node* boundary=nullptr) {
         for(auto& [uri,sheet]:sheets) {
-          auto ranks=sheet->hasLayers?registry.append(sheet->syntax):std::vector<css::LayeredRule>{};
+          auto ranks=detail::selectAuthorLayers(registry,sheet->syntax,sheet->hasLayers,sheet->hasMedia,media);
           for(auto& rule:sheet->rules) {
+            auto layer=ranks.layer(rule.layerOrdinal);if(!layer)continue;
             if(rule.pseudo!=detail::PseudoElement::None&&
                (node!=ancestors.front()||!detail::presentationHost(rule.pseudo,node->type)))continue;
             const bool scoped=!rule.scopes.empty();
@@ -695,7 +699,7 @@ namespace ladybyte::ui::ios_detail {
             } else if(auto specificity=rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,selectorState(*node),boundary?node==boundary:!node->parent))
               rank=detail::ScopeMatchRank{*specificity};
             if(rank) {
-              Match match{*rank,&rule,detail::sheetLayer(ranks,rule.layerOrdinal)};
+              Match match{*rank,&rule,std::move(*layer)};
               if(rule.pseudo==detail::PseudoElement::None)matches.push_back(std::move(match));
               else generatedMatches[detail::presentationIndex(rule.pseudo)].push_back(std::move(match));
             }
@@ -943,18 +947,20 @@ namespace ladybyte::ui::ios_detail {
     },[](detail::SelectorKey key)->const core::RichText*{
       const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
     },[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));});
+    const auto media=detail::mediaEnvironment(viewport_.dynamic,viewport_,true);
     css::LayerRegistry richRegistry;
-    std::vector<std::vector<css::LayeredRule>> richRanks;
+    std::vector<detail::ActiveAuthorLayers> richRanks;
     for(const auto& [uri,sheet]:layers)
-      richRanks.push_back(sheet->hasLayers?richRegistry.append(sheet->syntax):std::vector<css::LayeredRule>{});
+      richRanks.push_back(detail::selectAuthorLayers(richRegistry,sheet->syntax,sheet->hasLayers,sheet->hasMedia,media));
     auto collect=[layers=std::move(layers),ranks=std::move(richRanks),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
       struct RichMatch { detail::ScopeMatchRank rank;const Rule* rule;css::LayerRank layer; };
       std::vector<RichMatch> matches;
       for(size_t i=0;i<layers.size();++i)
         for(const auto& rule:layers[i].second->rules) {
           if(rule.pseudo!=detail::PseudoElement::None)continue;
+          auto layer=ranks[i].layer(rule.layerOrdinal);if(!layer)continue;
           auto rank=detail::matchScopedRule(rule.selector,rule.scopes,&node,lookup,i<globalSheets?nullptr:scope);
-          if(rank)matches.push_back({*rank,&rule,detail::sheetLayer(ranks[i],rule.layerOrdinal)});
+          if(rank)matches.push_back({*rank,&rule,std::move(*layer)});
         }
       std::ranges::stable_sort(matches, {}, &RichMatch::rank);
       std::vector<detail::RankedCssNode> declarations;

@@ -150,6 +150,7 @@ namespace ladybyte::ui {
     metrics = detail::normalizeViewport(metrics);
     if (viewportState_.get() == metrics) return;
     size_ = metrics.contentSize();
+    propertyRegistry_.reset();
     layoutDirty_ = paintDirty_ = true;
     viewportState_.set(metrics);
   }

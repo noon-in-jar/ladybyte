@@ -5741,3 +5741,77 @@ TEST_CASE("Document Head accepts resource-free registered values and layers", "[
     CHECK_THROWS(makeHead(document::Style(invalid)));
   }
 }
+
+TEST_CASE("SDL media CSS activates on raw viewport resize and recomputes registered defaults","[css]") {
+  using namespace ui;
+  Context c;
+  c.setViewportMetrics({{800,600},{80,0,80,0}});
+  auto& root=c.createElement<Panel>();
+  auto& child=root.createElement<Panel>();child.setId("media");
+  auto& rich=root.createElement<P>();rich.setId("media-rich");
+  rich.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Responsive")));
+  c.setStyleSheet(R"CSS(
+    @media (width >= 700px) {
+      @layer high,low;
+      @property --media-size {syntax:"<length>";inherits:false;initial-value:80px}
+      #media {border-radius:8px;} #media-rich Span {font-size:23px;color:red;}
+      Panel#media::before {content:"";width:12px;height:7px;background-color:green;}
+    }
+    @layer low{#media{color:red}} @layer high{#media{color:blue}}
+    @media (width < 700px) {
+      @property --media-size {syntax:"<length>";inherits:false;initial-value:30px}
+      #media {border-radius:3px;} #media-rich Span {font-size:17px;color:blue;}
+    }
+    #media {width:var(--media-size);height:40px}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command){
+      auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color&&glyph->run.fontSize==size;
+    });
+  };
+  c.layout();
+  CHECK(child.style().width==80.f);
+  CHECK(child.style().foreground==graphics::Color{255,0,0});
+  CHECK(child.style().radius==8.f);
+  CHECK(child.style().generatedText[0].width==12.f);
+  CHECK(painted(23.f,{255,0,0,255}));
+  c.setViewportMetrics({{600,800},{0,0,0,0}});c.layout();
+  CHECK(child.style().width==30.f);
+  CHECK(child.style().foreground==graphics::Color{0,0,255});
+  CHECK(child.style().radius==3.f);
+  CHECK_FALSE(child.style().generatedText[0].present);
+  CHECK(painted(17.f,{0,0,255,255}));
+  c.setViewportMetrics({{800,600},{80,0,80,0}});c.layout();
+  CHECK(child.style().width==80.f);
+  CHECK(child.style().foreground==graphics::Color{255,0,0});
+}
+
+TEST_CASE("Media-resolved packaged font aliases follow active leaf ordinals on resize","[css]") {
+  using namespace ui;
+  Context c;
+  c.setStyleLoader([](const std::string&) {
+    auto parsed=css::parse(R"CSS(
+      @media (width >= 700px) {
+        @font-face {font-family:Alias;src:url(wide.ttf)}
+      }
+      @media (width < 700px) {
+        @font-face {font-family:Alias;src:url(narrow.ttf)}
+      }
+      Label{font-family:Alias}
+    )CSS");
+    REQUIRE(parsed);
+    Context::StyleSource source{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+    css::LayerRegistry all;auto rules=all.appendAllMedia(*source.sheet);
+    for(const auto& rule:rules)if(rule.rule->name=="font-face")
+      source.fontFaces.push_back({rule.sourceOrdinal,"Alias",false,false});
+    source.loadFontFace=[](std::size_t i)->std::optional<std::string>{return i==0?"wide":"narrow";};
+    return source;
+  },{},{});
+  c.attachStyleSheet("media");
+  auto& root=c.createElement<Panel>();auto& label=root.createElement<Label>("Media font");
+  c.resize({800,600});CHECK(label.style().font.family=="wide");
+  c.resize({600,800});CHECK(label.style().font.family=="narrow");
+  c.resize({800,600});CHECK(label.style().font.family=="wide");
+}
