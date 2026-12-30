@@ -216,7 +216,11 @@ when tests establish its actual grammar and projection.
 | 08A2 | Native active media styles and invalidation on resize, rotation, root viewport changes, ordinary/rich/pseudo styles and active registrations | Implemented for packaged/direct native viewport queries with safe-area independence, active registration/layer order and SDL font-face selection; Apple portable tested; physical devices and remaining host features/runtime supports remain pending |
 | 08A3 | Actual host preferences, display density, input and remaining media feature providers, resource-free runtime media groups / conditional imports | In progress |
 | 08A3A | Native actual display density and host system color preference, independent of selected application theme | Implemented; SDL viewport scale/system theme, UIKit trait display scale/appearance and AppKit backing scale/appearance hooks; portable and native tests; physical Apple runtime unverified |
-| 08A3B | Remaining actual host reduced-motion/input/media feature providers | Pending |
+| 08A3B | Remaining actual host reduced-motion/input/media feature providers | In progress |
+| 08A3B1 | Actual reduced-motion host preference and invalidation | In progress; shared cascade and Apple host hooks in 08A3B1A; SDL OS providers pending |
+| 08A3B1A | Shared native reduced-motion media cascade and UIKit/AppKit host preference hooks | Implemented; optional host snapshot, ordinary/registration/layer/font/rich/pseudo invalidation, no change on equal preference; native/Apple portable and actual Chromium tested; physical Apple runtime unverified |
+| 08A3B1B | SDL actual Windows/macOS/Linux/Android reduced-motion preference providers | Pending (unknown where no actual host information is available) |
+| 08A3B2 | Actual primary/any pointer and hover media features | Pending |
 | 08A3C | Resource-free runtime media groups and conditional package imports | Implemented for packaged imports and runtime media groups; runtime supports tracked in 08B3 |
 | 08A3C1 | Resource-free runtime Head and component-scoped media groups | Implemented; shared responsive selection, nested selector projection and conditional global registrations, safe resource policy; scoped layer/registration definitions remain prohibited |
 | 08A3C2 | Conditional package import media/supports and layer semantics | Implemented; see 08A3C2A/B |

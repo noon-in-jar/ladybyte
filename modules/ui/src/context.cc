@@ -143,6 +143,13 @@ namespace ladybyte::ui {
     else layoutDirty_ = paintDirty_ = true;
   }
 
+  void Context::setHostReducedMotion(std::optional<bool> reduce) {
+    if (hostReducedMotion_ == reduce) return;
+    hostReducedMotion_ = reduce;
+    propertyRegistry_.reset();
+    layoutDirty_ = paintDirty_ = true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

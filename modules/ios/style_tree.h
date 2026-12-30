@@ -48,6 +48,11 @@ namespace ladybyte::ui::ios_detail {
       void setPreferredDarkLookup(PreferredDarkLookup lookup){preferredDarkLookup_=std::move(lookup);propertyRegistry_.reset();}
       using MediaResolutionLookup=std::function<std::optional<double>()>;
       void setMediaResolutionLookup(MediaResolutionLookup lookup){mediaResolutionLookup_=std::move(lookup);propertyRegistry_.reset();}
+      using ReducedMotionLookup=std::function<std::optional<bool>()>;
+      void setReducedMotionLookup(ReducedMotionLookup lookup){reducedMotionLookup_=std::move(lookup);propertyRegistry_.reset();}
+      /// Refresh host media preferences even when the viewport is unchanged.
+      /// True tells the bridge to reapply the entire retained tree.
+      bool refreshMediaEnvironment();
       void reset();
       bool direction(int handle, std::optional<Direction>);
       bool language(int handle,std::optional<std::string>);
@@ -173,12 +178,15 @@ namespace ladybyte::ui::ios_detail {
       SystemColorLookup systemColorLookup_;
       PreferredDarkLookup preferredDarkLookup_;
       MediaResolutionLookup mediaResolutionLookup_;
+      ReducedMotionLookup reducedMotionLookup_;
       mutable std::optional<bool> mediaDark_;
       mutable std::optional<double> mediaDppx_;
+      mutable std::optional<bool> mediaReducedMotion_;
       // Track the last bridge viewport notification separately: resolving
       // one widget must not consume the full-tree host-change signal.
       std::optional<bool> viewportMediaDark_;
       std::optional<double> viewportMediaDppx_;
+      std::optional<bool> viewportMediaReducedMotion_;
       css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;

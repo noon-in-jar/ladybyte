@@ -971,7 +971,7 @@ namespace ladybyte::ui {
       ancestors.push_back(e);
     }
     const Element* scope = nullptr;
-    const auto media=detail::mediaEnvironment(viewportMetrics(),hostDark_);
+    const auto media=detail::mediaEnvironment(viewportMetrics(),hostDark_,hostReducedMotion_);
     if(!propertyRegistry_) {
       auto registry=std::make_shared<css::PropertyRegistry>();
       const bool hasRegistrations=(local_&&local_->hasRegistrations)||
@@ -1272,7 +1272,8 @@ namespace ladybyte::ui {
       return {};
     });
     const auto media=detail::mediaEnvironment(context_?context_->viewportMetrics():ViewportMetrics{},
-      context_?std::optional<bool>{context_->hostDark_}:std::nullopt);
+      context_?std::optional<bool>{context_->hostDark_}:std::nullopt,
+      context_?context_->hostReducedMotion_:std::nullopt);
     css::LayerRegistry richRegistry;
     std::vector<detail::ActiveAuthorLayers> richRanks;
     for(const auto& sheet:rich.sheets)

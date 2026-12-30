@@ -156,6 +156,39 @@ functions and imports remain prohibited, even in false groups. The browser
 continues to evaluate the projected feature condition using its actual
 selector syntax support.
 
+## Native reduced-motion media preference
+
+The `prefers-reduced-motion` media feature evaluates the actual host
+accessibility preference independently of the app's selected theme:
+
+```css
+Label.notice { padding: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  Label.notice { padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  Label.notice { padding: 8px; }
+}
+```
+
+UIKit reads the [system Reduce Motion setting](https://developer.apple.com/documentation/uikit/uiaccessibility/isreducemotionenabled?language=objc)
+and observes the [status-change notification](https://developer.apple.com/documentation/uikit/uiaccessibility/reducemotionstatusdidchangenotification).
+AppKit reads [NSWorkspace's accessibility preference](https://developer.apple.com/documentation/appkit/nsworkspace/accessibilitydisplayshouldreducemotion?language=objc)
+and observes the workspace's accessibility-display change notification.
+These notifications refresh retained styles without resizing the viewport;
+the Apple portable cascade is tested, while physical native execution
+remains to be verified.
+
+SDL exposes a host-only `Context::setHostReducedMotion(std::optional<bool>)`
+snapshot for the application/window host. Actual SDL OS preference
+providers are a subsequent stage. An absent value means unknown, not
+no-preference: neither explicit keyword matches it, nor does a bare
+negation. An unchanged snapshot does not request another layout. A changed
+snapshot recomputes active layers, typed defaults, font candidates,
+ordinary, generated and rich styles. Web uses its actual browser media
+preference. This stage supplies CSS condition and cascade behavior, not
+an automatic global animation-disable policy.
+
 ## Tokens and source positions
 
 [lex](api:css::lex) returns [tokens](api:css::Token) including whitespace,

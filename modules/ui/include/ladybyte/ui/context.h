@@ -134,6 +134,9 @@ namespace ladybyte::ui {
       core::EventDispatcher& viewportEvents() { return viewportState_.events(); }
       /// Host-only: resize the safe content and publish one viewport change.
       void setViewportMetrics(ViewportMetrics);
+      /// Host-only: OS accessibility preference for CSS media queries.
+      /// An absent value means the host cannot report this capability.
+      void setHostReducedMotion(std::optional<bool> reduce);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -239,6 +242,7 @@ namespace ladybyte::ui {
       void setHostDark(bool dark);
       bool preferredDark() const { return theme_.palette ? theme_.palette->dark : hostDark_; }
       bool hostDark_{};
+      std::optional<bool> hostReducedMotion_;
       std::map<std::string, PortalDestination> destinations_{{"", {}}};
       size_t front_{};
       const PortalDestination& destination(const Portal&) const;

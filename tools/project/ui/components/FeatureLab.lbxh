@@ -472,6 +472,7 @@ namespace @NAMESPACE@ {
           <Label id="lab-feature-query">Feature query: green with 12px padding, 20px on wide viewports</Label>
           <Label id="lab-responsive">Responsive CSS: green and 20px at 700px or wider; red and 8px below</Label>
           <Label id="lab-media-preferences">System appearance sets the ink; 2x density doubles padding independently of app theme</Label>
+          <Label id="lab-motion">Reduced motion: red with 8px padding when enabled, green with 12px when disabled, neutral when unknown</Label>
           <Label id="lab-head-media">Runtime Head media: global registered padding changes with viewport width</Label>
           <Label id="lab-scoped-media">Scoped inline Style media: own component reacts without leaking outside</Label>
           <Label id="lab-head-feature">Runtime Head feature: green and registered 12px padding</Label>

@@ -175,6 +175,7 @@ namespace ladybyte::ui::portable_detail {
     bool overlayQueued=false;
     CFRunLoopObserverRef focusObserver=nullptr;
     NSArray* focusNotifications=nil;
+    id reducedMotionObserver=nil;
     __weak UIResponder* rememberedResponder=nil;
     bool rescanResponder=true;
     LBPointerHover* hoverTarget=nil;
@@ -1977,6 +1978,9 @@ namespace ladybyte::ui::ios_detail {
       UITraitCollection* traits=surface?surface.traitCollection:UITraitCollection.currentTraitCollection;
       return traits.userInterfaceStyle==UIUserInterfaceStyleDark;
     });
+    next->setReducedMotionLookup([]()->std::optional<bool> {
+      return bool(UIAccessibilityIsReduceMotionEnabled());
+    });
     next->setMediaResolutionLookup([]()->std::optional<double> {
       UIView* surface=portable_detail::host;
       if(!surface)return {};
@@ -2026,11 +2030,29 @@ namespace ladybyte::ui::ios_detail {
     next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)},Insets{float(safe.left),float(safe.top),float(safe.right),float(safe.bottom)});
     portable_detail::styles = std::move(next);
     portable_detail::startFocusObservation();
+    // Read the preference on the main queue; no viewport change is needed.
+    // The observer belongs to this bound host and is removed on release.
+    if(portable_detail::reducedMotionObserver)
+      [NSNotificationCenter.defaultCenter removeObserver:portable_detail::reducedMotionObserver];
+    __weak UIView* observedHost=view;
+    portable_detail::reducedMotionObserver=[NSNotificationCenter.defaultCenter
+      addObserverForName:UIAccessibilityReduceMotionStatusDidChangeNotification object:nil
+      queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
+        using namespace portable_detail;
+        if(!observedHost||host!=observedHost||!styles)return;
+        try {if(styles->refreshMediaEnvironment())refreshStyles();}
+        catch(const std::exception& e){NSLog(@"Ladybyte media preference: %s",e.what());}
+        catch(...){NSLog(@"Ladybyte media preference refresh failed");}
+      }];
   }
 
   void releaseHost() noexcept {
     try {
       portable_detail::mainThread();
+      if(portable_detail::reducedMotionObserver) {
+        [NSNotificationCenter.defaultCenter removeObserver:portable_detail::reducedMotionObserver];
+        portable_detail::reducedMotionObserver=nil;
+      }
       portable_detail::stopFocusObservation();
       portable_detail::reset();
       portable_detail::styles.reset();

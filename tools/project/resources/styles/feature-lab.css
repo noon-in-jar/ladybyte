@@ -108,6 +108,17 @@ Label#lab-responsive {
 }
 Label#lab-media-preferences { padding: var(--lab-density-space); }
 
+/* No host preference available: retain the neutral base. The OS or browser
+   selects the accessible alternative without changing the app theme. */
+Label#lab-motion { color: #777777; padding: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  Label#lab-motion { color: #116655; padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  Label#lab-motion { color: #810100; padding: 8px; }
+}
+
+
 /* Feature queries use the actual backend's declaration and selector grammar. */
 Label#lab-feature-query { color: #810100; padding: 4px; }
 @supports (color: red) and selector(Panel > Label) {

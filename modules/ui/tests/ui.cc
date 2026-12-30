@@ -5853,6 +5853,86 @@ TEST_CASE("SDL density media queries follow logical display scale and system pre
   CHECK(target.style().width==11.f);
 }
 
+TEST_CASE("SDL host reduced motion recascades ordinary, generated, rich and registered styles","[css]") {
+  using namespace ui;
+  Context c;
+  c.resize({800,600});
+  auto& root=c.createElement<Panel>();
+  auto& target=root.createElement<Panel>();target.setId("motion");
+  auto& rich=root.createElement<P>();rich.setId("motion-rich");
+  rich.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Motion")));
+  c.setStyleSheet(R"CSS(
+    @property --motion-size {syntax:"<length>";inherits:false;initial-value:13px}
+    #motion {width:var(--motion-size);height:40px}
+    @media (prefers-reduced-motion:reduce) {
+      @layer high,low;
+      @property --motion-size {syntax:"<length>";inherits:false;initial-value:39px}
+      #motion {padding:8px}
+      #motion-rich Span {font-size:23px;color:red}
+      Panel#motion::before {content:"";width:12px;height:7px;background-color:green}
+    }
+    @layer low{#motion{color:red}} @layer high{#motion{color:blue}}
+    @media (prefers-reduced-motion:no-preference) {
+      @property --motion-size {syntax:"<length>";inherits:false;initial-value:27px}
+      #motion-rich Span {font-size:17px;color:blue}
+    }
+    @media not (prefers-reduced-motion) {#motion{padding:3px}}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command){
+      auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color&&glyph->run.fontSize==size;
+    });
+  };
+  c.layout();
+  // Unknown is neither no-preference nor reduce, even under negation.
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+  CHECK(target.style().foreground==graphics::Color{0,0,255});
+  CHECK_FALSE(target.style().generatedText[0].present);
+  c.setHostReducedMotion(false);CHECK(c.needsLayout());c.layout();
+  CHECK(target.style().width==27.f);CHECK(target.style().padding.left==3.f);
+  CHECK(painted(17.f,{0,0,255,255}));
+  c.setHostReducedMotion(false);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostReducedMotion(true);CHECK(c.needsLayout());c.layout();
+  CHECK(target.style().width==39.f);CHECK(target.style().padding.left==8.f);
+  CHECK(target.style().foreground==graphics::Color{255,0,0});
+  CHECK(target.style().generatedText[0].width==12.f);
+  CHECK(painted(23.f,{255,0,0,255}));
+  c.setHostReducedMotion(true);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostReducedMotion(false);c.layout();
+  CHECK(target.style().width==27.f);CHECK(target.style().foreground==graphics::Color{0,0,255});
+  CHECK_FALSE(target.style().generatedText[0].present);
+  c.setHostReducedMotion(std::nullopt);c.layout();
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+}
+
+TEST_CASE("Reduced-motion media conditions activate the correct packaged font aliases","[css]") {
+  using namespace ui;
+  Context c;
+  c.setStyleLoader([](const std::string&) {
+    auto parsed=css::parse(R"CSS(
+      @media (prefers-reduced-motion:reduce) {@font-face{font-family:Alias;src:url(reduced.ttf)}}
+      @media (prefers-reduced-motion:no-preference) {@font-face{font-family:Alias;src:url(normal.ttf)}}
+      Label{font-family:Alias}
+    )CSS");
+    REQUIRE(parsed);
+    Context::StyleSource source{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+    auto supports=css::compileSupportsSelection(*source.sheet,detail::sdlSupportsEnvironment());
+    css::LayerRegistry all;for(const auto& rule:all.appendAllMedia(*source.sheet,supports))
+      if(rule.rule->name=="font-face")source.fontFaces.push_back({rule.sourceOrdinal,"Alias",false,false});
+    REQUIRE(source.fontFaces.size()==2);
+    source.loadFontFace=[](std::size_t i)->std::optional<std::string>{return i==0?"reduced":"normal";};
+    return source;
+  },{},{});
+  c.attachStyleSheet("motion");
+  auto& label=c.createElement<Panel>().createElement<Label>("Motion");
+  c.setHostReducedMotion(false);CHECK(label.style().font.family=="normal");
+  c.setHostReducedMotion(true);CHECK(label.style().font.family=="reduced");
+  c.setHostReducedMotion(std::nullopt);
+  CHECK(label.style().font.family!="reduced");CHECK(label.style().font.family!="normal");
+}
+
 TEST_CASE("Resource-free runtime media groups in Head and scoped Style recascade on resize","[css]") {
   using namespace ui;
   Context c;

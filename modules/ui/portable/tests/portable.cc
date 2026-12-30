@@ -3538,6 +3538,55 @@ namespace {
     CHECK(style.resolve(2).foreground==(Color{0,128,0}));
   }
 
+  void cssReducedMotionHostPreference() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) { return R"CSS(
+    @property --motion-size {syntax:"<length>";inherits:false;initial-value:13px}
+    #motion {width:var(--motion-size);height:40px}
+    @media (prefers-reduced-motion:reduce) {
+      @layer high,low;
+      @property --motion-size {syntax:"<length>";inherits:false;initial-value:39px}
+      #motion {padding:8px}
+      #motion-rich Span {font-size:23px;color:red}
+      Panel#motion::before {content:"";width:12px;height:7px;background-color:green}
+    }
+    @layer low{#motion{color:red}} @layer high{#motion{color:blue}}
+    @media (prefers-reduced-motion:no-preference) {
+      @property --motion-size {syntax:"<length>";inherits:false;initial-value:27px}
+      #motion-rich Span {font-size:17px;color:blue}
+    }
+    @media not (prefers-reduced-motion) {#motion{padding:3px}}
+    )CSS"; },{},{ "app://motion.css" });
+    ios_detail::StyleTree quiet([](const std::string&){return "Panel{color:red}";},{},{"app://quiet.css"});
+    int calls=0;quiet.setReducedMotionLookup([&]()->std::optional<bool>{++calls;return true;});
+    quiet.add(1,Type::Panel);quiet.viewport({800,600});(void)quiet.resolve(1);
+    CHECK(!quiet.refreshMediaEnvironment());CHECK(calls==0);
+    std::optional<bool> reduce;
+    style.setReducedMotionLookup([&]{return reduce;});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"motion");style.place(2,1);
+    style.add(3,Type::P);style.identity(3,"motion-rich");style.place(3,1);
+    auto rich=RT::mark(Tag::Span,RT::text("Motion"));style.richText(3,&rich);
+    auto runs=[&]{return rich.runs(true,style.richResolver(3,{16.f,false,false},rich),style.richInitial(3));};
+    CHECK(style.viewport({800,600}));
+    auto unknown=style.resolve(2);CHECK(unknown.width==13.f);CHECK(!unknown.padding||unknown.padding->left==0.f);
+    CHECK(!unknown.generatedText[0].present);
+    reduce=false;CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    auto normal=style.resolve(2);CHECK(normal.width==27.f);CHECK(normal.padding&&normal.padding->left==3.f);
+    CHECK(normal.foreground==(Color{0,0,255}));CHECK(runs()[0].style.scale==17.f/16.f);
+    reduce=true;
+    // Resolving a widget first must not consume the full-tree notification.
+    auto reduced=style.resolve(2);CHECK(reduced.width==39.f);CHECK(reduced.padding&&reduced.padding->left==8.f);
+    CHECK(reduced.foreground==(Color{255,0,0}));CHECK(reduced.generatedText[0].width==12.f);
+    CHECK(runs()[0].style.scale==23.f/16.f);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    reduce=false;CHECK(style.viewport({800,600}));CHECK(!style.viewport({800,600}));
+    CHECK(style.resolve(2).width==27.f);CHECK(!style.resolve(2).generatedText[0].present);
+    reduce.reset();CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.resolve(2).width==13.f);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+  }
+
   void cssMediaViewportActivation() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
@@ -5516,6 +5565,7 @@ int main() try {
   cssRegisteredDocumentHead();
   cssMediaViewportActivation();
   cssMediaHostPreferences();
+  cssReducedMotionHostPreference();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();
   cssConditionalPackageImport();

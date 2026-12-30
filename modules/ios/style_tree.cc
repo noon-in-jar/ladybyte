@@ -65,19 +65,28 @@ namespace ladybyte::ui::ios_detail {
       auto scale=mediaResolutionLookup_();
       if(scale&&std::isfinite(*scale)&&*scale>0)media.resolutionDppx=scale;
     }
-    if(mediaDark_!=media.preferredDark||mediaDppx_!=media.resolutionDppx) {
+    if(mediaRulesSeen_&&reducedMotionLookup_)media.reducedMotion=reducedMotionLookup_();
+    if(mediaDark_!=media.preferredDark||mediaDppx_!=media.resolutionDppx||
+        mediaReducedMotion_!=media.reducedMotion) {
       propertyRegistry_.reset();
       mediaDark_=media.preferredDark;mediaDppx_=media.resolutionDppx;
+      mediaReducedMotion_=media.reducedMotion;
     }
     return media;
   }
   bool StyleTree::viewportUnits(ViewportUnitReferences value) {
     const bool changed=viewport_!=value;
     if(changed){viewport_=value;propertyRegistry_.reset();}
-    const auto media=currentMediaEnvironment();
-    const bool hostChanged=viewportMediaDark_!=media.preferredDark||viewportMediaDppx_!=media.resolutionDppx;
-    viewportMediaDark_=media.preferredDark;viewportMediaDppx_=media.resolutionDppx;
+    const bool hostChanged=refreshMediaEnvironment();
     return changed||hostChanged;
+  }
+  bool StyleTree::refreshMediaEnvironment() {
+    const auto media=currentMediaEnvironment();
+    const bool hostChanged=viewportMediaDark_!=media.preferredDark||viewportMediaDppx_!=media.resolutionDppx||
+      viewportMediaReducedMotion_!=media.reducedMotion;
+    viewportMediaDark_=media.preferredDark;viewportMediaDppx_=media.resolutionDppx;
+    viewportMediaReducedMotion_=media.reducedMotion;
+    return hostChanged;
   }
 
   void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=hoveredInline_=activeInline_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); propertyRegistry_.reset(); themeTokens_.reset();lightTokens_.reset();darkTokens_.reset(); }

@@ -262,6 +262,7 @@ namespace ladybyte::ui::portable_detail {
     NSScrollView* rootScroll;
     LBMacFlippedView* document;
     id clipFrameObserver;
+    id reducedMotionObserver=nil;
     bool layoutQueued = false;
     bool layingOut = false;
     void layoutHost();
@@ -2269,6 +2270,10 @@ namespace ladybyte::ui::appkit_detail {
       NSAppearance* appearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;
       return [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
     });
+    next->setReducedMotionLookup([]()->std::optional<bool> {
+      if(@available(macOS 10.12,*))return bool(NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion);
+      return {};
+    });
     next->setMediaResolutionLookup([]()->std::optional<double> {
       NSWindow* window=host?host.window:nil;
       if(!window)return {};
@@ -2345,12 +2350,28 @@ namespace ladybyte::ui::appkit_detail {
     assets = paths;
     styles = std::move(next);
     startFocusObservation();
+    // NSWorkspace owns this notification center (not the default one).
+    auto* workspace=NSWorkspace.sharedWorkspace;
+    if(reducedMotionObserver)[workspace.notificationCenter removeObserver:reducedMotionObserver];
+    __weak NSView* observedHost=view;
+    reducedMotionObserver=[workspace.notificationCenter
+      addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:workspace
+      queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
+        if(!observedHost||host!=observedHost||!styles)return;
+        try {if(styles->refreshMediaEnvironment())refreshStyles();}
+        catch(const std::exception& e){NSLog(@"Ladybyte media preference: %s",e.what());}
+        catch(...){NSLog(@"Ladybyte media preference refresh failed");}
+      }];
   }
 
   void releaseHost() noexcept {
     using namespace portable_detail;
     try {
       mainThread();
+      if(reducedMotionObserver) {
+        [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:reducedMotionObserver];
+        reducedMotionObserver=nil;
+      }
       stopFocusObservation();
       reset();
       if (clipFrameObserver) {
