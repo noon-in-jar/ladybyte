@@ -140,6 +140,11 @@ TEST_CASE("Functional colors resolve native paint and math against final element
   CHECK(box.style().foreground!=Color{0,0,255});
   CHECK_THROWS(box.setCss("background-color:rgb(10%, 20, 30%)"));
   CHECK_THROWS(box.setCss("outline-color:hsl(0 10deg 50%)"));
+  box.setCss("color:hwb(150 20% 10%);background:currentColor;border:2px solid hwb(45 40% 80%)");
+  CHECK(box.style().foreground==(Color{51,230,140}));
+  CHECK(box.style().background==(Color{51,230,140}));
+  CHECK(box.style().border==(Color{85,85,85}));
+  CHECK_THROWS(box.setCss("color:hwb(0,0%,0%)"));
 }
 
 TEST_CASE("System colors use the final theme scheme and concrete inheritance throughout native paint", "[css]") {

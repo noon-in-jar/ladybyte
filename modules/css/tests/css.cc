@@ -120,6 +120,45 @@ TEST_CASE("RGB and HSL absolute functional colors preserve grammar, precision an
   CHECK(!parseSrgbColor("rgb(calc((10% + 10px) / 1px) 0 0)",context));
 }
 
+TEST_CASE("HWB absolute functions preserve channels and convert achromatic colors before quantization") {
+  using namespace ladybyte::css::detail;
+  struct Example {std::string_view text;SrgbColor color;};
+  constexpr Example examples[]={
+    {"hwb(150 20% 10%)",{51,230,140,255}},
+    {"hwb(320 30% 40%)",{153,77,128,255}},
+    {"hwb(45 40% 80%)",{85,85,85,255}},
+    {"hwb(0 200% 100%)",{170,170,170,255}},
+    {"hwb(0 50% 150%)",{64,64,64,255}},
+    {"hwb(.5turn 0 0 / 25%)",{0,255,255,64}},
+    {"hwb(-120deg 10% 20 / .5)",{26,26,204,128}},
+    {"hwb(none none none / none)",{255,0,0,0}},
+    {"hwb(120 none 50%)",{0,128,0,255}},
+    {"hwb(calc(60deg + 30deg) calc(10% * 2) 10 / calc(50% + 10%))",{140,230,51,153}},
+    {"hwb(calc(infinity) 20% 10%)",{230,51,51,255}},
+    {"hwb(0 1e308 1e308)",{128,128,128,255}},
+    {"hwb(0 calc(infinity) calc(infinity))",{128,128,128,255}},
+    {"hwb(0 25% 25% / calc(NaN))",{191,64,64,0}},
+  };
+  for(auto example:examples) {INFO(example.text);CHECK(parseSrgbColor(example.text)==example.color);}
+  for(auto invalid:{"hwba(0 0 0)", "hwb(0,0%,0%)", "hwb(0 0% 0%, .5)",
+                    "hwb(0% 0 0)", "hwb(0 1deg 0)", "hwb(0 2px 0)",
+                    "hwb(0 0 0 / 1deg)", "hwb(0 0)", "hwb(0 0 0 1)",
+                    "hwb(0 0 0 /)", "hwb (0 0 0)", "hwb(from red h w b)",
+                    "hwb(0 calc(10% + 5) 0)"}) {
+    INFO(invalid);CHECK_FALSE(parseColorFunction(invalid));
+  }
+  auto typed=parseColorFunction("hwb(none -20% 135% / none)");
+  REQUIRE(typed);CHECK(typed->space==FunctionalColorSpace::Hwb);
+  CHECK_FALSE(typed->channels[0]);CHECK(typed->channels[1]==-.2);
+  CHECK(typed->channels[2]==1.35);CHECK_FALSE(typed->alpha);
+  auto out=parseColorFunction("hwb(0 -10% 10%)");REQUIRE(out);
+  const auto rgb=floatingSrgb(*out);
+  CHECK(rgb[0]==Catch::Approx(.9));CHECK(rgb[1]==Catch::Approx(-.1));
+  CHECK(rgb[2]==Catch::Approx(-.1));
+  LengthContext context;context.em=20;context.viewportWidth=400;context.viewportHeight=300;
+  CHECK(parseSrgbColor("hwb(calc(1em / 1px * 6) calc(10vw / 1px) 20)",context)==(SrgbColor{102,204,102,255}));
+}
+
 TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {
   auto tokens = lex("/*a*/\r\n.é #123 -1.5e+2px 50% \\31 foo");
   REQUIRE(tokens);

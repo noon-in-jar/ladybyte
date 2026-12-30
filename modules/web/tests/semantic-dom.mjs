@@ -882,6 +882,9 @@ try {
   expect(functional.color==="rgb(120, 0, 0)"&&functional.backgroundColor==="rgba(102, 51, 0, 0.5)"&&functional.borderTopColor==="rgb(0, 255, 0)","RGB, HSL and channel math are projected by real browser CSS");
   adapter.apply(501,"css","color:hsl(.5turn 100% 50%);background-color:rgb(20% 30 40% / 25%)",0);
   expect(getComputedStyle(percentChild).color==="rgb(0, 255, 255)"&&getComputedStyle(percentChild).backgroundColor==="rgba(51, 30, 102, 0.25)","modern mixed RGB and angle hue");
+  adapter.apply(500,"css","color:hwb(150 20% 10%);background-color:hwb(45 40% 80%);border:2px solid hwb(.5turn 0% 0%)",0);
+  const hwb=getComputedStyle(percentParent);
+  expect(hwb.color==="rgb(51, 230, 140)"&&hwb.backgroundColor==="rgb(85, 85, 85)"&&hwb.borderTopColor==="rgb(0, 255, 255)","HWB color and achromatic normalization");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

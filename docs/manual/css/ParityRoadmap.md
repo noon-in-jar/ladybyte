@@ -171,7 +171,11 @@ when tests establish its actual grammar and projection.
 | 03F2A2B | Generated content, marker, placeholder and backdrop contextual color; modern backdrop inheritance | Implemented; SDL paint and Apple portable contract tested; actual Apple/browser runtime pending |
 | 03F2B | All CSS Color 4 system color roles and legacy aliases; concrete inheritance and native/token-theme palette projection | Implemented for ordinary, frame, rich and pseudo colors; SDL paint and Apple portable contracts tested, actual Apple/browser runtime pending; accent-color and forced-colors later |
 | 03F3 | RGB/RGBA and HSL/HSLA functions, legacy/modern syntax, percentages, alpha, typed channel math and contextual font/viewport inputs | Implemented; byte sRGB paint and portable contracts; perceptual gamut mapping and full precision/missing-component propagation into interpolation remain 03F4/5; actual Apple/browser runtime pending |
-| 03F4 | HWB, Lab/LCH, Oklab/OkLCh and explicit color spaces/gamut mapping | Next |
+| 03F4 | HWB, Lab/LCH, Oklab/OkLCh and explicit color spaces/gamut mapping | In progress |
+| 03F4A | Absolute HWB and reusable floating-point encoded sRGB conversion | Implemented; 314 native tests, Apple portable contracts, generated FeatureLab syntax and installed SDK verified; out-of-gamut native clipping remains until 03F4D; actual Apple/browser runtime pending |
+| 03F4B | Lab/LCH, OKLab/OKLCh and D50/D65 conversion | Pending |
+| 03F4C | Predefined color() spaces | Pending |
+| 03F4D | Perceptual sRGB gamut mapping | Pending |
 | 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | Pending |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |

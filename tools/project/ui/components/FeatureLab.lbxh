@@ -466,6 +466,7 @@ namespace @NAMESPACE@ {
           </Panel>
           <Panel id="lab-functional-colors" class={cssOn.get()?"active":""}>
             <P>Functional colors: <Span style="color:rgb(30 20% 100 / 80%);background-color:hsl(45 80% 75%)">RGB and HSL</Span></P>
+            <P>HWB: <Span style="color:hwb(150 20% 10%);background-color:hwb(45 40% 80% / 35%)">Hue, white, black</Span></P>
             <Label>Calculated against current font size</Label>
           </Panel>
           <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle colors and scheme</Button>

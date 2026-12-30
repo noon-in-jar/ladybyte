@@ -1715,6 +1715,29 @@ are tracked in 03F4/5. Web delegates to actual browser CSS; native SDL paint and
 Apple portable contracts are tested, but actual Apple and browser
 runtime verification remains pending.
 
+### HWB functions (Stage 03F4A)
+
+The [CSS Color 4 HWB notation](https://www.w3.org/TR/css-color-4/#the-hwb-notation)
+uses hue, whiteness and blackness. Numbers and percentages share the
+0–100 reference scale for whiteness and blackness; hue accepts angles,
+and the optional slash introduces alpha. Legacy commas are invalid.
+
+```css
+Panel.card {
+  color: hwb(150 20% 10%);
+  background-color: hwb(.5turn 25% 35% / 80%);
+  border: 2px solid hwb(45 40% 80%);
+}
+```
+
+Whiteness and blackness are retained without individual clamping.
+When their sum reaches 100%, their ratio determines an achromatic gray,
+independent of hue. Missing channels and typed math use the same path
+as RGB/HSL. Conversion now exposes floating-point encoded sRGB before
+the byte paint boundary. Out-of-gamut native paint is still clipped;
+perceptual gamut mapping and wider color spaces remain separate work.
+Web delegates to browser CSS.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

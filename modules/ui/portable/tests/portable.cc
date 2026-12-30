@@ -3153,6 +3153,12 @@ namespace {
     style.inlineStyle(2,"color:hsl(240 100% 50%);background:currentColor");
     CHECK(style.resolve(2).background==std::optional(Color{0,0,255}));
     CHECK(throws([&]{style.inlineStyle(2,"background-color:rgb(10%, 20, 30%)");}));
+    style.inlineStyle(2,"color:hwb(150 20% 10%);background:currentColor;border:2px solid hwb(45 40% 80%)");
+    panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{51,230,140}));
+    CHECK(panel.background==std::optional(Color{51,230,140}));
+    CHECK(panel.frame.sides[0].color==std::optional(Color{85,85,85}));
+    CHECK(throws([&]{style.inlineStyle(2,"color:hwb(0,0%,0%)");}));
   }
 
   void cssSystemColors() {

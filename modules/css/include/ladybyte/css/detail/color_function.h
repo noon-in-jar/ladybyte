@@ -7,10 +7,10 @@ namespace ladybyte::css::detail {
   // Retain full precision and missing channels here. The present renderer
   // projects to byte sRGB; interpolation and wider gamut mapping consume
   // the typed representation in later stages.
-  enum class FunctionalColorSpace { Srgb, Hsl };
+  enum class FunctionalColorSpace { Srgb, Hsl, Hwb };
   struct FunctionalColor {
     FunctionalColorSpace space;
-    std::array<std::optional<double>,3> channels; // RGB [0,1]; HSL degrees, S/L fractions
+    std::array<std::optional<double>,3> channels; // RGB [0,1]; HSL/HWB degrees, S/L or W/B fractions
     std::optional<double> alpha=1.;
     bool legacy{};
   };
@@ -58,7 +58,7 @@ namespace ladybyte::css::detail {
     }
   }
 
-  /// Parse exactly one absolute CSS Color 4 RGB/HSL functional notation.
+  /// Parse exactly one absolute CSS Color 4 RGB/HSL/HWB functional notation.
   /// Component separation is based on CSS tokens, not text splitting.
   inline std::optional<FunctionalColor> parseColorFunction(std::string_view source,const LengthContext& context={}) {
     using K=TokenKind;using C=color_function_detail::ChannelKind;
@@ -74,7 +74,8 @@ namespace ladybyte::css::detail {
     auto name=colorKeyword(tokens[0].text);
     if(!name)return {};
     const bool rgb=*name=="rgb"||*name=="rgba";
-    if(!rgb&&*name!="hsl"&&*name!="hsla")return {};
+    const bool hwb=*name=="hwb";
+    if(!rgb&&!hwb&&*name!="hsl"&&*name!="hsla")return {};
 
     size_t i=2;
     auto read=[&]()->std::optional<Channel> {
@@ -103,10 +104,11 @@ namespace ladybyte::css::detail {
     };
     auto first=read();if(!first)return {};
     const bool legacy=take(K::Comma);
+    if(hwb&&legacy)return {};
     auto second=read();if(!second||(legacy&&!take(K::Comma)))return {};
     auto third=read();if(!third)return {};
     std::array<Channel,3> values{*first,*second,*third};
-    FunctionalColor result{rgb?FunctionalColorSpace::Srgb:FunctionalColorSpace::Hsl,{},1.,legacy};
+    FunctionalColor result{rgb?FunctionalColorSpace::Srgb:hwb?FunctionalColorSpace::Hwb:FunctionalColorSpace::Hsl,{},1.,legacy};
     bool hasAlpha=legacy?take(K::Comma):
       i<tokens.size()&&tokens[i].kind==K::Delimiter&&tokens[i].text=="/";
     if(hasAlpha) {
@@ -132,23 +134,22 @@ namespace ladybyte::css::detail {
         result.channels[n]=color_function_detail::hueDegrees(value);
       } else {
         if(value.kind==C::Angle)return {};
-        // Negative saturation clamps to zero. A saturation above 100%
-        // or out-of-range lightness may be out of gamut; retain it here.
-        result.channels[n]=n==1?std::max(0.,value.value/100.):value.value/100.;
+        // Negative HSL saturation clamps to zero; HWB W/B and other
+        // out-of-range values are retained until conversion/gamut mapping.
+        result.channels[n]=!hwb&&n==1?std::max(0.,value.value/100.):value.value/100.;
       }
     }
     return result;
   }
 
-  inline SrgbColor projectSrgb(const FunctionalColor& color) {
-    auto byte=[](double value) {
-      if(std::isnan(value))value=0;
-      return static_cast<std::uint8_t>(std::lround(255*std::clamp(value,0.,1.)));
-    };
+  // Encoded sRGB coordinates before byte quantization (possibly out of gamut).
+  inline std::array<double,3> floatingSrgb(const FunctionalColor& color) {
     std::array<double,3> rgb{};
     for(size_t i=0;i<3;++i)rgb[i]=color.channels[i].value_or(0.);
-    if(color.space==FunctionalColorSpace::Hsl) {
-      const double h=rgb[0],s=rgb[1],l=rgb[2];
+    if(color.space==FunctionalColorSpace::Hsl||color.space==FunctionalColorSpace::Hwb) {
+      const bool hwb=color.space==FunctionalColorSpace::Hwb;
+      const double h=rgb[0],s=hwb?1.:rgb[1],l=hwb?.5:rgb[2];
+      const double white=rgb[1],black=rgb[2];
       if(l<=0)rgb.fill(0.);
       else if(l>=1)rgb.fill(1.);
       else {
@@ -167,7 +168,39 @@ namespace ladybyte::css::detail {
           rgb[k]=factor==0?l:l+chroma*factor;
         }
       }
+      if(hwb) {
+        // CSS Color 4 §8: whiteness and blackness are not individually
+        // clamped. When their sum reaches one, the hue is powerless.
+        const double sum=white+black;
+        if(sum>=1.) {
+          double gray;
+          if(std::isinf(white)||std::isinf(black)) {
+            // Deterministic limits for unbounded calculated channels.
+            gray=std::isinf(white)?(std::isinf(black)?.5:1.):0.;
+          } else if(std::isfinite(sum)) {
+            gray=white/sum;
+          } else {
+            // Scale before division to avoid overflowing a finite sum.
+            const double scale=std::max(std::abs(white),std::abs(black));
+            gray=(white/scale)/(white/scale+black/scale);
+          }
+          rgb.fill(gray);
+        } else {
+          // Interpolate between white and the remaining lightness.
+          // Keeping endpoints exact avoids accidental quantization drift.
+          for(auto& c:rgb)c=std::lerp(white,1.-black,c);
+        }
+      }
     }
+    return rgb;
+  }
+
+  inline SrgbColor projectSrgb(const FunctionalColor& color) {
+    auto byte=[](double value) {
+      if(std::isnan(value))value=0;
+      return static_cast<std::uint8_t>(std::lround(255*std::clamp(value,0.,1.)));
+    };
+    const auto rgb=floatingSrgb(color);
     // Current byte paint clips out-of-gamut channels. Preserve the typed
     // input above for later perceptual gamut mapping and interpolation.
     return {byte(rgb[0]),byte(rgb[1]),byte(rgb[2]),byte(color.alpha.value_or(0.))};
