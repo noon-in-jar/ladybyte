@@ -378,6 +378,9 @@ namespace @NAMESPACE@ {
           Panel#lab-system-colors { color-scheme:light; color:CanvasText; background:Canvas; border:2px solid ButtonBorder; padding:8px; }
           Panel#lab-system-colors.active { color-scheme:dark; }
           Panel#lab-system-colors::before { content:""; color:AccentColorText; background-color:AccentColor; width:24px; height:8px; }
+          Panel#lab-functional-colors { font-size:16px; color:rgb(calc(100 + 1em / 1px) 20 30); background:rgba(50%,20%,0%,20%); border:2px solid hsl(120 100% 35%); padding:8px; }
+          Panel#lab-functional-colors.active { font-size:24px; }
+          Panel#lab-functional-colors::before { content:""; background-color:hsl(.5turn 100% 50% / 50%); width:24px; height:8px; }
           #lab-zero-rich, #lab-zero-rich-recovery { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
           #lab-zero-plain.active #lab-zero-rich, #lab-zero-plain.active #lab-zero-rich-recovery { font-size:16px; }
           #lab-zero-caption { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
@@ -460,6 +463,10 @@ namespace @NAMESPACE@ {
           <Panel id="lab-system-colors" class={cssOn.get()?"active":""}>
             <P>System colors: <Span style="background-color:Mark;color:MarkText">marked text</Span></P>
             <Button css="background:ButtonFace;color:ButtonText">Theme button</Button>
+          </Panel>
+          <Panel id="lab-functional-colors" class={cssOn.get()?"active":""}>
+            <P>Functional colors: <Span style="color:rgb(30 20% 100 / 80%);background-color:hsl(45 80% 75%)">RGB and HSL</Span></P>
+            <Label>Calculated against current font size</Label>
           </Panel>
           <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle colors and scheme</Button>
         </Panel>

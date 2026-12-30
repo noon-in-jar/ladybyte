@@ -2,6 +2,7 @@
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
 #include <ladybyte/css/detail/color.h>
+#include <ladybyte/css/detail/color_function.h>
 #include <ladybyte/css/detail/system_color.h>
 #include <catch2/catch_approx.hpp>
 
@@ -68,6 +69,55 @@ TEST_CASE("CSS named palette and hexadecimal literals use exact lexical sRGB") {
   for(auto invalid:{"", "reddish", "red blue", "re/**/d", R"("red")", "#12", "#12345", "#1234567",
       "#123456789", "#g00", "#f/**/00", "#f00 #000", "currentColor", "CanvasText", "rgb(0,0,0)"})
     CHECK_FALSE(parseSrgbLiteral(invalid));
+}
+
+TEST_CASE("RGB and HSL absolute functional colors preserve grammar, precision and missing channels") {
+  using namespace ladybyte::css::detail;
+  struct Example {std::string_view text;SrgbColor color;};
+  constexpr Example cases[]={
+    {"rgb(255, 0, 25.5)",{255,0,26,255}},{"rgba(255, 0, 0)",{255,0,0,255}},
+    {"rgb(0, 128, 255, .5)",{0,128,255,128}},{"rgb(50% 64 10% / 25%)",{128,64,26,64}},
+    {"rgba(100%, 20%, 0%, 40%)",{255,51,0,102}},{"rgb(10%20%30%)",{26,51,77,255}},
+    {"rgb(10/**/20/**/30)",{10,20,30,255}},{"rgb(-12 300 50% / 150%)",{0,255,128,255}},
+    {"rgb(none 50% none / none)",{0,128,0,0}},{"rgb(none none none)",{0,0,0,255}},
+    {R"(r\67 b(12 34 56/50%))",{12,34,56,128}},
+    {"hsl(120, 100%, 50%)",{0,255,0,255}},{"hsla(120, 100%, 50%, 25%)",{0,255,0,64}},
+    {"hsl(120 30 50)",{89,166,89,255}},{"hsl(90 50% 50% / .5)",{128,191,64,128}},
+    {"hsl(-120deg 100 50)",{0,0,255,255}},{"hsl(.5turn 100% 50%)",{0,255,255,255}},
+    {"hsl(200grad 100% 50%)",{0,255,255,255}},{"hsl(3.141592653589793rad 100% 50%)",{0,255,255,255}},
+    {"hsl(1080 100% 50%)",{255,0,0,255}},{"hsl(none 100 50 / none)",{255,0,0,0}},
+    {"hsl(30 -50 60%)",{153,153,153,255}},{"hsl(120 none 50%)",{128,128,128,255}},
+    {"hsl(120 100 none)",{0,0,0,255}},
+    {"rgb(calc(25 * 4) min(90, 200) clamp(0, 280, 255) / calc(1 / 4))",{100,90,255,64}},
+    {"rgb(calc(10% * 3) calc(100% - 50%) calc(20% / 2) / calc(40% + 10%))",{77,128,26,128}},
+    {"rgb(calc(infinity) calc(-infinity * 1%) calc(NaN) / calc(1 / 0))",{255,0,0,255}},
+    {"rgb(calc(infinity * 1%) calc(0 / 0) 0 / calc(-infinity * 1%))",{255,0,0,0}},
+    {"rgb(calc(50% / 25% * 20) mod(65%, 20%) round(44%, 10%))",{40,13,102,255}},
+    {"hsl(calc(1turn + 120deg) calc(5 * 20%) 50 / calc(30% * 2))",{0,255,0,153}},
+    {"hsl(calc(infinity * 1deg) 100% 50%)",{255,0,0,255}},
+    {"hsl(calc(-infinity) 100 50 / calc(NaN))",{255,0,0,0}}
+  };
+  for(auto example:cases) {
+    INFO(example.text);CHECK(parseSrgbColor(example.text)==example.color);
+  }
+  for(auto invalid:{"rgb()","rgb(1 2)","rgb(1 2 3 4)","rgb(1,2 3)","rgb(1 2,3)","rgb(1%,2,3%)",
+      "rgb(1,2,3 / .5)","rgb(1,2,3,)","rgb(1,,2,3)","rgb(1 2 3 /)","rgb(1 2 3 / / 1)",
+      "rgb(1,2,none)","rgb(1,2,3,none)","rgb(0deg 0 0)","rgb(red 0 0)","rgb(1px 2 3)",
+      "rgb(1px 2px 3px)","rgb (1 2 3)","rgb/**/(1 2 3)","rgb(1 2 3) red",
+      "rgb(1 2 3","rgb(1 2 3))","rgb(calc(10% + 5) 0 0)","rgb(calc(10% + 5px) 0 0)",
+      "rgb(calc(1px) 0 0)","rgb(calc(1deg) 0 0)","rgb(calc(10) 0 0 / 1deg)",
+      "hsl(120, 50, 50)","hsl(120% 50% 50%)","hsl(0 10deg 50%)","hsl(0, 50%, none)",
+      "hsl(0 50% 50% / .5 / .5)","hsl(calc(1px) 50% 50%)","rgb(from red r g b)"}) {
+    INFO(invalid);CHECK(!parseSrgbColor(invalid));
+  }
+  auto typed=parseColorFunction("hsl(none 135% 60% / none)");
+  REQUIRE(typed);CHECK(typed->space==FunctionalColorSpace::Hsl);
+  CHECK(!typed->channels[0]);CHECK(typed->channels[1]==1.35);CHECK(!typed->alpha);
+  CHECK(parseColorFunction("rgb(127.25 0 0)")->channels[0]==127.25/255.);
+  LengthContext context;context.em=24;context.viewportWidth=400;context.viewportHeight=300;
+  CHECK(parseSrgbColor("rgb(calc(100 + 1em / 1px) calc(10vw / 1px) 0)",context)==(SrgbColor{124,40,0,255}));
+  CHECK(!parseSrgbColor("rgb(calc(100 + 1em / 1px) 0 0)"));
+  CHECK(!parseSrgbColor("rgb(calc((10% + 10px) / 1px) 0 0)",context));
 }
 
 TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {

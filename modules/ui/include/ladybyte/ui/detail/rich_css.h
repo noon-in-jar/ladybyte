@@ -243,14 +243,13 @@ namespace ladybyte::ui::detail {
       const auto authorBase = next;
       applyLayerCascade(next,authorBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* declaration=ranked.node;
-        if(!declaration||!supportsRichDeclaration(declaration->name)||declaration->name=="line-height")return;
+        if(!declaration||!supportsRichDeclaration(declaration->name)||declaration->name=="line-height"||
+           declaration->name=="color"||declaration->name=="background-color")return;
         auto value=css::hasSubstitution(declaration->value)?css::substituteFunctions(declaration->value,variables,environment):std::optional(declaration->value);
         const bool layerReset=value&&layerRollbackKeyword(*value);
         if(layerReset)value="revert";
-        const bool initialColor=declaration->name=="color"&&value&&css::detail::colorKeyword(*value)=="initial";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
           {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,base.rootMetric,{},parentLine,base.rootLine,{}});
-        if(initialColor&&base.initialForeground)state.foreground=base.initialForeground;
       });
       const auto elementMetric=lazyFontMetrics([&base,next] {
         text::FontDescriptor descriptor{next.family.value_or(""),next.fontSize.value_or(base.size),
@@ -263,6 +262,22 @@ namespace ladybyte::ui::detail {
         [](const auto&)->const BasicCssStyle* {return nullptr;},
         {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,
          base.rootMetric,elementMetric,parentLine,base.rootLine,{}});
+      // Paint math can depend on the final inline font face/size/line
+      // metrics. Resolve its independent cascade after typography.
+      const auto elementLine=lazyLineMetric(next.lineHeight,next.fontSize,elementMetric);
+      const FontLengthReferences paintFonts{parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,
+        base.viewport,parentMetric,base.rootMetric,elementMetric,parentLine,base.rootLine,elementLine};
+      const auto paintBase=next;
+      applyLayerCascade(next,paintBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
+        const auto* declaration=ranked.node;
+        if(!declaration||(declaration->name!="color"&&declaration->name!="background-color"))return;
+        auto value=css::hasSubstitution(declaration->value)?css::substituteFunctions(declaration->value,variables,environment):std::optional(declaration->value);
+        const bool layerReset=value&&layerRollbackKeyword(*value);
+        if(layerReset)value="revert";
+        const bool initialColor=declaration->name=="color"&&value&&css::detail::colorKeyword(*value)=="initial";
+        applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&paintBase,paintFonts);
+        if(initialColor&&base.initialForeground)state.foreground=base.initialForeground;
+      });
       next.resolveSystemColors(base.systemColors);
       if(next.foregroundCurrentColor)next.foreground=parent.foreground;
       computedBackgrounds.insert_or_assign(&node,std::pair{next.background,next.backgroundCurrentColor});

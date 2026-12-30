@@ -94,6 +94,12 @@ include = ["hidden/**"]
             self.assertNotIn('::marker:where',css)
             self.assertIn('color:currentColor',css.replace(" ",""))
 
+    def test_rgb_hsl_functional_color_css(self):
+        result=self.build('Panel {color:rgb(calc(100 + 1em / 1px) 20 30 / 50%);background:rgba(50%,20%,0%,50%);border:2px solid hsl(120 100% 50%);--ink:rgb(10 20 30 / 25%)} Panel::before {content:"";background-color:var(--ink)} Dialog:modal::backdrop {background-color:hsla(.5turn, 100%, 50%, .5)}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            for declaration in ("color:rgb(calc(100+1em/1px)2030/50%)","background:rgba(50%,20%,0%,50%)","border:2pxsolidhsl(120100%50%)","--ink:rgb(102030/25%)","background-color:var(--ink)","background-color:hsla(.5turn,100%,50%,.5)"):
+                self.assertIn(declaration,normalized)
     def test_system_colors_preserve_browser_semantics(self):
         result=self.build('Panel {color:CanvasText;background:Canvas;border:2px solid ButtonBorder;color-scheme:dark;--ink:AccentColor} Panel::before {content:"";color:AccentColorText;background-color:var(--ink)} Dialog:modal::backdrop {background-color:Mark;color:MarkText} TextInput::placeholder {color:FieldText}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

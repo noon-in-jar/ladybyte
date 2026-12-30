@@ -1,0 +1,180 @@
+#pragma once
+#include <ladybyte/css/detail/color.h>
+#include <ladybyte/css/detail/math.h>
+#include <array>
+
+namespace ladybyte::css::detail {
+  // Retain full precision and missing channels here. The present renderer
+  // projects to byte sRGB; interpolation and wider gamut mapping consume
+  // the typed representation in later stages.
+  enum class FunctionalColorSpace { Srgb, Hsl };
+  struct FunctionalColor {
+    FunctionalColorSpace space;
+    std::array<std::optional<double>,3> channels; // RGB [0,1]; HSL degrees, S/L fractions
+    std::optional<double> alpha=1.;
+    bool legacy{};
+  };
+
+  namespace color_function_detail {
+    enum class ChannelKind { Number, Percentage, Angle, Missing };
+    struct Channel {ChannelKind kind;double value{};};
+
+    inline std::optional<Channel> channel(std::string_view source,const LengthContext& context) {
+      if(auto token=singleColorToken(source)) {
+        auto spelling=token->text;
+        if(token->kind==TokenKind::Identifier&&colorKeyword(spelling)=="none")
+          return Channel{ChannelKind::Missing};
+        if(token->kind==TokenKind::Dimension) {
+          if(auto angle=angleRadians(spelling))return Channel{ChannelKind::Angle,*angle};
+          return {};
+        }
+        if(token->kind!=TokenKind::Number&&token->kind!=TokenKind::Percentage)return {};
+        bool percentage=token->kind==TokenKind::Percentage;
+        if(percentage)spelling.remove_suffix(1);
+        if(spelling.starts_with('+'))spelling.remove_prefix(1);
+        double value{};
+        if(!number(spelling,value))return {};
+        return Channel{percentage?ChannelKind::Percentage:ChannelKind::Number,value};
+      }
+      auto math=evaluateMath(source,context,false,{}, {.independentPercentages=true,.preserveInfinity=true});
+      if(!math||!math->expression.instructions.empty())return {};
+      switch(math->kind) {
+        case MathKind::Number:return Channel{ChannelKind::Number,math->value};
+        case MathKind::Percentage:return Channel{ChannelKind::Percentage,math->value};
+        case MathKind::Angle:return Channel{ChannelKind::Angle,math->value};
+        default:return {};
+      }
+    }
+
+    inline double hueDegrees(Channel hue) {
+      if(!std::isfinite(hue.value))return 0.;
+      if(hue.kind==ChannelKind::Angle) {
+        // Reduce huge angles in radians before multiplying by 180/pi.
+        hue.value=std::fmod(hue.value,2*std::numbers::pi_v<double>)*180/std::numbers::pi_v<double>;
+      }
+      double result=std::fmod(hue.value,360.);
+      if(result<0)result+=360.;
+      return result==360?0.:result;
+    }
+  }
+
+  /// Parse exactly one absolute CSS Color 4 RGB/HSL functional notation.
+  /// Component separation is based on CSS tokens, not text splitting.
+  inline std::optional<FunctionalColor> parseColorFunction(std::string_view source,const LengthContext& context={}) {
+    using K=TokenKind;using C=color_function_detail::ChannelKind;
+    using color_function_detail::Channel;
+    if(source.size()>65536)return {};
+    auto lexed=lex(source);
+    if(!lexed||lexed->size()>4096)return {};
+    std::vector<Token> tokens;
+    for(const auto& token:*lexed)
+      if(token.kind!=K::Whitespace&&token.kind!=K::Comment)tokens.push_back(token);
+    if(tokens.size()<4||tokens[0].kind!=K::Identifier||tokens[1].kind!=K::OpenParen||
+       tokens[0].range.end.offset!=tokens[1].range.begin.offset)return {};
+    auto name=colorKeyword(tokens[0].text);
+    if(!name)return {};
+    const bool rgb=*name=="rgb"||*name=="rgba";
+    if(!rgb&&*name!="hsl"&&*name!="hsla")return {};
+
+    size_t i=2;
+    auto read=[&]()->std::optional<Channel> {
+      if(i>=tokens.size())return {};
+      const auto begin=tokens[i].range.begin.offset;
+      auto end=tokens[i].range.end.offset;
+      // Preserve nested calc/min/max etc. as one component.
+      if(tokens[i].kind==K::Identifier&&i+1<tokens.size()&&tokens[i+1].kind==K::OpenParen&&
+         end==tokens[i+1].range.begin.offset) {
+        if(!mathFunction(tokens[i].text))return {};
+        ++i;unsigned depth=0;
+        do {
+          if(i>=tokens.size()||tokens[i].kind==K::End)return {};
+          if(tokens[i].kind==K::OpenParen)++depth;
+          else if(tokens[i].kind==K::CloseParen)--depth;
+          end=tokens[i++].range.end.offset;
+        } while(depth);
+      } else {
+        const auto kind=tokens[i++].kind;
+        if(kind!=K::Identifier&&kind!=K::Number&&kind!=K::Percentage&&kind!=K::Dimension)return {};
+      }
+      return color_function_detail::channel(source.substr(begin,end-begin),context);
+    };
+    auto take=[&](K kind) {
+      if(i<tokens.size()&&tokens[i].kind==kind){++i;return true;}return false;
+    };
+    auto first=read();if(!first)return {};
+    const bool legacy=take(K::Comma);
+    auto second=read();if(!second||(legacy&&!take(K::Comma)))return {};
+    auto third=read();if(!third)return {};
+    std::array<Channel,3> values{*first,*second,*third};
+    FunctionalColor result{rgb?FunctionalColorSpace::Srgb:FunctionalColorSpace::Hsl,{},1.,legacy};
+    bool hasAlpha=legacy?take(K::Comma):
+      i<tokens.size()&&tokens[i].kind==K::Delimiter&&tokens[i].text=="/";
+    if(hasAlpha) {
+      if(!legacy)++i;
+      auto alpha=read();if(!alpha||alpha->kind==C::Angle||(legacy&&alpha->kind==C::Missing))return {};
+      if(alpha->kind==C::Missing)result.alpha.reset();
+      else result.alpha=std::clamp(alpha->value/(alpha->kind==C::Percentage?100.:1.),0.,1.);
+    }
+    if(!take(K::CloseParen)||!take(K::End)||i!=tokens.size())return {};
+    if(legacy) {
+      for(auto value:values)if(value.kind==C::Missing)return {};
+      if(rgb&&(first->kind!=second->kind||first->kind!=third->kind))return {};
+      if(!rgb&&(second->kind!=C::Percentage||third->kind!=C::Percentage))return {};
+    }
+    for(size_t n=0;n<3;++n) {
+      const auto value=values[n];
+      if(value.kind==C::Missing)continue;
+      if(rgb) {
+        if(value.kind==C::Angle)return {};
+        result.channels[n]=std::clamp(value.value/(value.kind==C::Percentage?100.:255.),0.,1.);
+      } else if(n==0) {
+        if(value.kind==C::Percentage)return {};
+        result.channels[n]=color_function_detail::hueDegrees(value);
+      } else {
+        if(value.kind==C::Angle)return {};
+        // Negative saturation clamps to zero. A saturation above 100%
+        // or out-of-range lightness may be out of gamut; retain it here.
+        result.channels[n]=n==1?std::max(0.,value.value/100.):value.value/100.;
+      }
+    }
+    return result;
+  }
+
+  inline SrgbColor projectSrgb(const FunctionalColor& color) {
+    auto byte=[](double value) {
+      if(std::isnan(value))value=0;
+      return static_cast<std::uint8_t>(std::lround(255*std::clamp(value,0.,1.)));
+    };
+    std::array<double,3> rgb{};
+    for(size_t i=0;i<3;++i)rgb[i]=color.channels[i].value_or(0.);
+    if(color.space==FunctionalColorSpace::Hsl) {
+      const double h=rgb[0],s=rgb[1],l=rgb[2];
+      if(l<=0)rgb.fill(0.);
+      else if(l>=1)rgb.fill(1.);
+      else {
+        const double segment=h/60.;
+        const double chroma=(1.-std::abs(2*l-1))*s;
+        const double secondary=1.-std::abs(std::fmod(segment,2.)-1.);
+        const auto sector=static_cast<int>(segment)%6;
+        constexpr double low=0.,high=1.;
+        const std::array<std::array<double,3>,6> factors{{
+          {high,secondary,low},{secondary,high,low},{low,high,secondary},
+          {low,secondary,high},{secondary,low,high},{high,low,secondary}
+        }};
+        // Equivalent chroma conversion without subtracting two infinities.
+        for(size_t k=0;k<3;++k) {
+          const double factor=factors[sector][k]-.5;
+          rgb[k]=factor==0?l:l+chroma*factor;
+        }
+      }
+    }
+    // Current byte paint clips out-of-gamut channels. Preserve the typed
+    // input above for later perceptual gamut mapping and interpolation.
+    return {byte(rgb[0]),byte(rgb[1]),byte(rgb[2]),byte(color.alpha.value_or(0.))};
+  }
+  inline std::optional<SrgbColor> parseSrgbColor(std::string_view source,const LengthContext& context={}) {
+    if(auto literal=parseSrgbLiteral(source))return literal;
+    if(auto function=parseColorFunction(source,context))return projectSrgb(*function);
+    return {};
+  }
+}

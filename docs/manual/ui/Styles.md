@@ -1669,6 +1669,52 @@ palette integration beyond SDL's existing theme are separate work.
 Actual UIKit/AppKit and browser rendering, including live OS-only accent
 and appearance-change notifications, are not verified by the portable tests.
 
+### RGB and HSL functions (Stage 03F3)
+
+The shared native color evaluator accepts the [CSS Color 4 RGB and HSL
+functions](https://www.w3.org/TR/css-color-4/#rgb-functions), including
+both spellings of each function, comma-separated legacy values and
+modern space-separated channels with optional slash alpha.
+
+```css
+Panel.card {
+  color: rgb(30 20% 100 / 80%);
+  background: rgba(50%, 20%, 0%, 20%);
+  border: 2px solid hsl(120 100% 35%);
+}
+Panel.card::before { content: ""; background-color: hsl(.5turn 100 50 / 50%); }
+```
+
+Legacy RGB requires all three channels to be numbers or all three to
+be percentages; modern RGB permits mixed types. Legacy HSL requires
+percentage saturation/lightness, while modern HSL also permits numbers
+on the 0–100 reference scale. Hue can be a number in degrees or an angle
+in deg, grad, rad or turn. Both modern syntaxes allow missing channels
+with `none`; omitted alpha is opaque. RGB and alpha clamp to their
+supported range and negative HSL saturation clamps to zero.
+
+Channels use the same typed math evaluator as the other CSS values.
+Color percentages remain independent from length percentages, with
+typed arithmetic, nonfinite results, percentage reference scales and
+final font/viewport context. For example, the following red channel
+changes when the widget font size changes:
+
+```css
+Panel.card {
+  color: rgb(calc(100 + 1em / 1px) 20 30);
+  font-size: 24px;
+}
+```
+
+The parser retains canonical floating-point channels and missingness
+in its intermediate typed color. The existing native style/painter then
+projects to byte sRGB; HSL values outside the sRGB gamut use bounded
+lightness and clipped channel paint. Perceptual gamut mapping and
+retaining full precision/missingness through the cascade and interpolation
+are tracked in 03F4/5. Web delegates to actual browser CSS; native SDL paint and
+Apple portable contracts are tested, but actual Apple and browser
+runtime verification remains pending.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

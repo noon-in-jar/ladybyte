@@ -179,15 +179,6 @@ namespace ladybyte::ui {
     };
     struct RankedCssNode;
     void validateColorPseudoDeclarations(const css::Node&);
-    PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
-      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {});
-    struct BasicCssStyle;
-    void validateBackdropDeclarations(const css::Node&);
-    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&,
-      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {}, const SystemColorResolver& = {});
-    void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     // Context for font-relative lengths. A missing reference is not zero.
     // Font-size uses parent/root; other lengths use the final element/root.
     struct FontLengthReferences {
@@ -203,6 +194,15 @@ namespace ladybyte::ui {
     inline const FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}},validationMetrics,validationMetrics,validationMetrics,validationLine,validationLine,validationLine,true};
     bool hasContextualLength(std::string_view);
 
+    PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
+      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
+      const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {});
+    struct BasicCssStyle;
+    void validateBackdropDeclarations(const css::Node&);
+    std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&,
+      const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
+      const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {});
+    void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     struct BasicCssStyle;
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,

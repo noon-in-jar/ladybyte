@@ -90,6 +90,58 @@ TEST_CASE("Ordinary currentcolor resolves after cascade and inherits the actual 
   card.setCss("color:blue!important;background-color:currentcolor");CHECK(card.style().background==(Color{0,0,255}));
 }
 
+TEST_CASE("Functional colors resolve native paint and math against final element and inline metrics","[css]") {
+  using namespace ui;using graphics::Color;
+  Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("functional-colors");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Calculated"),
+    {{"style","color:rgb(calc(100 + 1em / 1px) 20 30);background-color:hsl(.5turn 100 50 / calc(1em / 100px));font-size:24px"}}));
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #functional-colors {color:rgb(calc(100 + 1em / 1px) 0 0);font-size:20px;
+      background:rgba(50%,20%,0%,50%);border:2px solid hsl(120 100% 50%);
+      outline:1px solid rgb(calc(10vw / 1px) 0 0);--r:90;}
+    #functional-colors.large {font-size:30px;--r:120}
+    Panel#functional-colors::before {content:"";width:20px;height:8px;
+      color:rgb(calc(100 + 1em / 1px) 0 0);background-color:rgb(var(--r) 5 10 / 25%)}
+    TextInput::placeholder {color:hsl(calc(1em / 1px * 6) 100% 50%)}
+    Li::marker {color:rgba(12, 34, 56, .5)}
+    Dialog {font-size:20px}
+    Dialog:modal::backdrop {background-color:rgb(calc(1em / 1px) 20 30 / 50%)}
+  )css");
+  c.resize({400,360});c.layout();
+  CHECK(box.style().foreground==(Color{120,0,0}));
+  CHECK(box.style().background==(Color{128,51,0,128}));
+  CHECK(box.style().border==(Color{0,255,0}));
+  CHECK(box.style().frame.outline.color==std::optional(Color{40,0,0}));
+  CHECK(box.style().generatedText[0].color==std::optional(Color{120,0,0}));
+  CHECK(box.style().generatedText[0].background==std::optional(Color{90,5,10,64}));
+  CHECK(input.style().placeholder==(Color{0,255,0}));
+  CHECK(item.style().markerColor==std::optional(Color{12,34,56,128}));
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  bool found=false;for(const auto& command:paints.commands())
+    if(auto g=std::get_if<graphics::DrawGlyphRun>(&command);g&&g->run.background==core::InlineColor{0,255,255,61}) {
+      found=true;CHECK(g->run.foreground==(core::InlineColor{124,20,30,255}));
+    }
+  CHECK(found);
+  box.setClasses({"large"});c.resize({600,360});c.layout();
+  CHECK(box.style().foreground==(Color{130,0,0}));
+  CHECK(box.style().frame.outline.color==std::optional(Color{60,0,0}));
+  CHECK(box.style().generatedText[0].background==std::optional(Color{120,5,10,64}));
+  CHECK(input.style().placeholder==(Color{0,255,255}));
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==std::optional(Color{20,20,30,128}));
+  dialog.setOpen(false);
+  box.setCss("color:hsl(240 100% 50%);background:currentColor");
+  CHECK(box.style().background==(Color{0,0,255}));
+  box.setCss("color:rgb(var(--missing) 0 0);background-color:rgb(10 20 30 / 40%)");
+  CHECK(box.style().background==(Color{10,20,30,102}));
+  CHECK(box.style().foreground!=Color{0,0,255});
+  CHECK_THROWS(box.setCss("background-color:rgb(10%, 20, 30%)"));
+  CHECK_THROWS(box.setCss("outline-color:hsl(0 10deg 50%)"));
+}
+
 TEST_CASE("System colors use the final theme scheme and concrete inheritance throughout native paint", "[css]") {
   using namespace ui;using graphics::Color;
   auto dark=materialTokens("dark"),light=materialTokens("light");

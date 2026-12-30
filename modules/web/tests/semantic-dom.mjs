@@ -877,6 +877,11 @@ try {
   expect(actualSystem.color===expectedSystem.color&&actualSystem.backgroundColor===expectedSystem.backgroundColor&&actualSystem.borderTopColor===expectedSystem.borderTopColor,"system keywords are resolved by the browser's used color scheme");
   expect(getComputedStyle(percentChild).backgroundColor===actualSystem.backgroundColor&&getComputedStyle(percentChild).color===actualSystem.color,"system color inheritance retains an originating computed color");
   reference.remove();
+  adapter.apply(500,"css","color:rgb(calc(100 + 20) 0 0);background:rgba(40%,20%,0%,50%);border:2px solid hsl(120 100% 50%)",0);
+  const functional=getComputedStyle(percentParent);
+  expect(functional.color==="rgb(120, 0, 0)"&&functional.backgroundColor==="rgba(102, 51, 0, 0.5)"&&functional.borderTopColor==="rgb(0, 255, 0)","RGB, HSL and channel math are projected by real browser CSS");
+  adapter.apply(501,"css","color:hsl(.5turn 100% 50%);background-color:rgb(20% 30 40% / 25%)",0);
+  expect(getComputedStyle(percentChild).color==="rgb(0, 255, 255)"&&getComputedStyle(percentChild).backgroundColor==="rgba(51, 30, 102, 0.25)","modern mixed RGB and angle hue");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

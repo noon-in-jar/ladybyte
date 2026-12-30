@@ -156,7 +156,7 @@ namespace ladybyte::css::detail {
   // Only calculations may temporarily carry compound dimensions. At the
   // public result boundary, the exponents must reduce to a supported type.
   struct DimensionPowers {
-    int length{},angle{};
+    int length{},angle{},percentage{};
     bool operator==(const DimensionPowers&)const=default;
   };
   struct MathValue {
@@ -168,6 +168,7 @@ namespace ladybyte::css::detail {
   inline DimensionPowers dimensionPowers(const MathValue& v) {
     if(v.kind==MathKind::Length)return {1,0};
     if(v.kind==MathKind::Angle)return {0,1};
+    if(v.kind==MathKind::Percentage)return {0,0,1};
     if(v.kind==MathKind::Compound)return v.powers;
     return {};
   }
@@ -175,6 +176,7 @@ namespace ladybyte::css::detail {
     if(p==DimensionPowers{})return MathKind::Number;
     if(p==DimensionPowers{1,0})return MathKind::Length;
     if(p==DimensionPowers{0,1})return MathKind::Angle;
+    if(p==DimensionPowers{0,0,1})return MathKind::Percentage;
     return MathKind::Compound;
   }
 
@@ -222,8 +224,14 @@ namespace ladybyte::css::detail {
   /// integer-exponent compound products and inverses may appear inside
   /// calculations but must cancel to a supported final type.
   /// Arbitrary nesting and argument counts are bounded before evaluation.
+  struct MathEvaluationOptions {
+    // Colors resolve percentages against their channel range, not a length.
+    bool independentPercentages{};
+    // The consuming grammar applies its own range/nonfinite policy.
+    bool preserveInfinity{};
+  };
   inline std::optional<MathValue> evaluateMath(std::string_view source,const LengthContext& context={},bool retainMixed=false,
-      std::optional<MathRange> range={}) {
+      std::optional<MathRange> range={},MathEvaluationOptions options={}) {
     using K=TokenKind;using V=MathValue;using Kind=MathKind;
     if(source.size()>65536)return {};
     auto lexed=lex(source);
@@ -240,6 +248,7 @@ namespace ladybyte::css::detail {
       const std::vector<Part>& input;
       const LengthContext& context;
       bool retainMixed{};
+      bool independentPercentages{};
       size_t i{},terms{};
       const Part& peek()const {return input[i];}
       bool take(K kind) {if(peek().token.kind!=kind)return false;++i;return true;}
@@ -249,6 +258,7 @@ namespace ladybyte::css::detail {
       }
       bool toLength(V& v)const {
         if(v.kind!=Kind::Percentage)return v.kind==Kind::Length;
+        if(independentPercentages)return false;
         v.kind=Kind::Length;
         if(context.percentage) {
           if(!std::isfinite(*context.percentage)||*context.percentage<0)return false;
@@ -353,7 +363,7 @@ namespace ladybyte::css::detail {
           auto result=sum(depth+1);if(!result)return {};
           if(*name=="abs"||*name=="sign") {
             if(!take(K::CloseParen))return {};
-            if(*name=="sign"&&result->kind==Kind::Percentage&&!toLength(*result))return {};
+            if(!independentPercentages&&*name=="sign"&&result->kind==Kind::Percentage&&!toLength(*result))return {};
             const auto kind=*name=="sign"?Kind::Number:result->kind;
             return unary(std::move(*result),kind,*name=="sign"?LengthOp::Sign:LengthOp::Abs);
           }
@@ -373,7 +383,7 @@ namespace ladybyte::css::detail {
             if(!second||!take(K::CloseParen)||!compatible(*result,*second))return {};
             // Even two percentages need their actual reference: at zero
             // basis they become signed zeros, not their authored ratio.
-            if(result->kind==Kind::Percentage&&(!toLength(*result)||!toLength(*second)))return {};
+            if(!independentPercentages&&result->kind==Kind::Percentage&&(!toLength(*result)||!toLength(*second)))return {};
             return binary(std::move(*result),std::move(*second),Kind::Angle,LengthOp::Atan2);
           }
           if(*name=="pow"||*name=="sqrt"||*name=="log"||*name=="exp") {
@@ -395,7 +405,7 @@ namespace ladybyte::css::detail {
             if(!step||!take(K::CloseParen)||!compatible(*result,*step))return {};
             // A percentage step can become zero in a definite zero box.
             // Retain both percentages rather than fold away that case.
-            if(result->kind==Kind::Percentage&&(!toLength(*result)||!toLength(*step)))return {};
+            if(!independentPercentages&&result->kind==Kind::Percentage&&(!toLength(*result)||!toLength(*step)))return {};
             const auto kind=result->kind;
             return binary(std::move(*result),std::move(*step),kind,
               *name=="round"?rounding:*name=="mod"?LengthOp::Mod:LengthOp::Rem);
@@ -447,7 +457,7 @@ namespace ladybyte::css::detail {
               if(!computed)return {};
               // A nonfinite percentage can change meaning at a zero
               // reference. Resolve the actual length before folding.
-              if(!std::isfinite(*computed)) {
+              if(!independentPercentages&&!std::isfinite(*computed)) {
                 if(a->kind==Kind::Percentage&&!toLength(*a))return {};
                 if(b->kind==Kind::Percentage&&!toLength(*b))return {};
               }
@@ -458,14 +468,14 @@ namespace ladybyte::css::detail {
             const auto kind=dimensional.kind;const auto powers=dimensional.powers;
             a=binary(std::move(*a),std::move(*b),kind,op,powers);
           } else {
-            if(a->kind==Kind::Percentage&&!toLength(*a))return {};
-            if(b->kind==Kind::Percentage&&!toLength(*b))return {};
+            if(!independentPercentages&&a->kind==Kind::Percentage&&!toLength(*a))return {};
+            if(!independentPercentages&&b->kind==Kind::Percentage&&!toLength(*b))return {};
             const auto left=dimensionPowers(*a),right=dimensionPowers(*b);
             const int sign=divide?-1:1;
-            const DimensionPowers powers{left.length+sign*right.length,left.angle+sign*right.angle};
+            const DimensionPowers powers{left.length+sign*right.length,left.angle+sign*right.angle,left.percentage+sign*right.percentage};
             // Each leaf contributes at most one exponent; bound explicitly
             // rather than allow a future parser extension to overflow.
-            if(std::abs(powers.length)>1024||std::abs(powers.angle)>1024)return {};
+            if(std::abs(powers.length)>1024||std::abs(powers.angle)>1024||std::abs(powers.percentage)>1024)return {};
             a=binary(std::move(*a),std::move(*b),dimensionKind(powers),op,powers);
           }
           if(!a)return {};
@@ -489,15 +499,16 @@ namespace ladybyte::css::detail {
       }
     };
     if(input.empty()||input.front().token.kind!=K::Identifier||!mathFunction(input.front().token.text))return {};
-    Parser parser{input,context,retainMixed};
+    Parser parser{input,context,retainMixed,options.independentPercentages};
     auto result=parser.atom(0);
     if(!result||result->kind==Kind::Compound||parser.peek().token.kind!=K::End)return {};
     // A percentage is still in percentage points, not logical pixels.
     // Finite percentages keep that representation; infinite percentages
     // must use the property's actual length reference before clamping.
-    if(range&&result->kind==Kind::Percentage&&std::isinf(result->value))
+    if(!options.independentPercentages&&range&&result->kind==Kind::Percentage&&std::isinf(result->value))
       if(!parser.toLength(*result))return {};
     if(result->expression.instructions.empty()) {
+      if(options.preserveInfinity&&!range&&std::isinf(result->value))return result;
       auto value=normalizedMathResult(result->value,result->kind==Kind::Percentage?std::nullopt:range);
       if(!value)return {};
       result->value=*value;

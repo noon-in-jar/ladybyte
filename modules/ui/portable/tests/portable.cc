@@ -3105,6 +3105,56 @@ namespace {
     CHECK(style.resolve(3).backdropColor==std::optional(Color{255,0,0}));
   }
 
+  void cssFunctionalColors() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #functional {color:rgb(calc(100 + 1em / 1px) 0 0);font-size:20px;
+          background:rgba(50%,20%,0%,50%);border:2px solid hsl(120 100% 50%);
+          outline:1px solid rgb(calc(10vw / 1px) 0 0);--r:90}
+        #functional.large {font-size:30px;--r:120}
+        Panel#functional::before {content:"";width:20px;height:8px;
+          color:rgb(calc(100 + 1em / 1px) 0 0);background-color:rgb(var(--r) 5 10 / 25%)}
+        TextInput::placeholder {color:hsl(calc(1em / 1px * 6) 100% 50%)}
+        Li::marker {color:rgba(12, 34, 56, .5)}
+        Dialog {font-size:20px}
+        Dialog:modal::backdrop {background-color:rgb(calc(1em / 1px) 20 30 / 50%)}
+      )css";
+    },{},{ "app://functional-colors.css" });
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"functional");style.place(2,1);
+    style.add(3,Type::TextInput);style.place(3,2);style.add(4,Type::Li);style.place(4,2);
+    style.add(5,Type::P);style.place(5,2);style.add(6,Type::Dialog);style.place(6,1);
+    style.viewport({400,360},{});
+    auto panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{120,0,0}));
+    CHECK(panel.background==std::optional(Color{128,51,0,128}));
+    CHECK(panel.frame.sides[0].color==std::optional(Color{0,255,0}));
+    CHECK(panel.frame.outline.color==std::optional(Color{40,0,0}));
+    CHECK(panel.generatedText[0].color==std::optional(Color{120,0,0}));
+    CHECK(panel.generatedText[0].background==std::optional(Color{90,5,10,64}));
+    CHECK(style.resolve(3).placeholder==std::optional(Color{0,255,0}));
+    CHECK(style.resolve(4).markerColor==std::optional(Color{12,34,56,128}));
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    auto rich=RT::mark(Tag::Span,RT::text("Calculated"),
+      {{"style","color:rgb(calc(100 + 1em / 1px) 20 30);background-color:hsl(.5turn 100 50 / calc(1em / 100px));font-size:24px"}});
+    style.richText(5,&rich);
+    auto runs=rich.runs(true,style.richResolver(5,{20.f,false,false},rich));
+    CHECK(runs.size()==1);
+    CHECK((runs[0].style.foreground==ladybyte::core::InlineColor{124,20,30,255}));
+    CHECK((runs[0].style.background==ladybyte::core::InlineColor{0,255,255,61}));
+    style.classes(2,"large");style.viewport({600,360},{});
+    panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{130,0,0}));
+    CHECK(panel.frame.outline.color==std::optional(Color{60,0,0}));
+    CHECK(panel.generatedText[0].background==std::optional(Color{120,5,10,64}));
+    CHECK(style.resolve(3).placeholder==std::optional(Color{0,255,255}));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK(style.resolve(6).backdropColor==std::optional(Color{20,20,30,128}));
+    style.inlineStyle(2,"color:hsl(240 100% 50%);background:currentColor");
+    CHECK(style.resolve(2).background==std::optional(Color{0,0,255}));
+    CHECK(throws([&]{style.inlineStyle(2,"background-color:rgb(10%, 20, 30%)");}));
+  }
+
   void cssSystemColors() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using C=detail::SystemColor;
@@ -4595,6 +4645,7 @@ int main() try {
   cssPseudoOriginInheritance();
   cssPseudoCurrentColor();
   cssSystemColors();
+  cssFunctionalColors();
   cssAllReset();
   cssNativeLayers();
   cssLayeredImports();

@@ -5,6 +5,7 @@
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/css/detail/color.h>
+#include <ladybyte/css/detail/color_function.h>
 #include <ladybyte/css/detail/system_color.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
@@ -119,9 +120,9 @@ namespace ladybyte::ui {
         {left.math,top.math,right.math,bottom.math}};
     }
 
-    Color color(std::string_view value) {
-      const auto resolved=css::detail::parseSrgbLiteral(value);
-      if(!resolved)throw std::invalid_argument("Expected a named or hexadecimal CSS color");
+    Color color(std::string_view value,const css::detail::LengthContext& references) {
+      const auto resolved=css::detail::parseSrgbColor(value,references);
+      if(!resolved)throw std::invalid_argument("Invalid or unsupported CSS color");
       return {resolved->red,resolved->green,resolved->blue,resolved->alpha};
     }
 
@@ -189,7 +190,7 @@ namespace ladybyte::ui {
           } else if(auto role=css::detail::systemColor(word)) {
             line.systemColor=role;
           } else {
-            line.color = color(word);
+            line.color = color(word,references);
           }
         } else {
           throw std::invalid_argument("Invalid or repeated line component");
@@ -655,17 +656,17 @@ namespace ladybyte::ui {
         style.foregroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
         style.foregroundSystem=css::detail::systemColor(value);
         if(style.foregroundCurrentColor||style.foregroundSystem)style.foreground.reset();
-        else style.foreground=color(value);
+        else style.foreground=color(value,references);
       }
       else if (key == "placeholder-color") {
         style.placeholderSystem=css::detail::systemColor(value);
-        style.placeholder=style.placeholderSystem?std::nullopt:std::optional(color(value));
+        style.placeholder=style.placeholderSystem?std::nullopt:std::optional(color(value,references));
       }
       else if (key == "background-color" || key == "background") {
         style.backgroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
         style.backgroundSystem=css::detail::systemColor(value);
         if(style.backgroundCurrentColor||style.backgroundSystem)style.background.reset();
-        else style.background=color(value);
+        else style.background=color(value,references);
       }
       else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references);
       else if (key == "gap") {auto parsed=spacingLength(value,references,true);style.gap=parsed.absolute;style.spacingPercentages.gap=parsed.percentage;style.spacingPercentages.gapMath=parsed.math;}
@@ -1627,14 +1628,14 @@ namespace ladybyte::ui {
         return winner;
       }
       std::optional<Color> pseudoForeground(const css::Node& declaration,
-        const std::optional<std::string>& value,std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
+        const std::optional<std::string>& value,std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts) {
         if(!value)return {};
         const auto keyword=css::detail::colorKeyword(*value);
         if(keyword=="initial")return initialForeground;
         if(keyword=="currentcolor"||keyword=="inherit"||keyword=="unset"||keyword=="revert")return {};
         try {
           auto resolved=declaration;resolved.value=*value;BasicCssStyle color;
-          if(applyBasicDeclaration(color,resolved)){color.resolveSystemColors(resolver);return color.foreground;}
+          if(applyBasicDeclaration(color,resolved,fonts)){color.resolveSystemColors(resolver);return color.foreground;}
         } catch(const std::invalid_argument&) {}
         return {};
       }
@@ -1663,7 +1664,7 @@ namespace ladybyte::ui {
         } else if(keyword!="currentcolor"&&keyword!="inherit"&&keyword!="unset") {
           if(cssWideValue(d.value))throw std::invalid_argument("Unsupported generated-text CSS-wide color");
           BasicCssStyle color;
-          if(!applyBasicDeclaration(color,d))throw std::invalid_argument("Unsupported generated-text color");
+          if(!applyBasicDeclaration(color,d,validationFontLengths))throw std::invalid_argument("Unsupported generated-text color");
         }
       }
     }
@@ -1697,7 +1698,7 @@ namespace ladybyte::ui {
             origin.direction.value_or(Direction::LeftToRight),layerReset?&lower.box:&authorBase.box,fonts);
         } else {
           if(layerReset){state.result.color=lower.result.color;return;}
-          state.result.color=pseudoForeground(*d,value,initialForeground,resolver);
+          state.result.color=pseudoForeground(*d,value,initialForeground,resolver,fonts);
         }
       });
       auto& result=presentation.result;
@@ -1723,12 +1724,12 @@ namespace ladybyte::ui {
           throw std::invalid_argument("This presentation pseudo-element currently supports color only");
     }
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>& declarations,
-      const css::CustomProperties& inherited,const ViewportUnitReferences& viewport,std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
+      const css::CustomProperties& inherited,const ViewportUnitReferences& viewport,std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts) {
       auto winner=winningPseudoValue(declarations,inherited,"color",viewport);
       if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
       // A reverted hint must use the native placeholder appearance, not
       // the originating editor's foreground. Marker rollback is analogous.
-      return {true,pseudoForeground(*winner.declaration,winner.value,initialForeground,resolver)};
+      return {true,pseudoForeground(*winner.declaration,winner.value,initialForeground,resolver,fonts)};
     }
 
     void validateBackdropDeclarations(const css::Node& rule) {
@@ -1739,17 +1740,17 @@ namespace ladybyte::ui {
     }
     std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin,const ViewportUnitReferences& viewport,
-      std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
+      std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts) {
       // CSS Position 4 inherits from the originating element, including
       // custom properties. The native UA scrim remains the author baseline.
       auto winner=winningPseudoValue(declarations,inherited,"background-color",viewport);
       if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
-      auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground,resolver).color;
+      auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground,resolver,fonts).color;
       if(!foreground)foreground=origin.foreground;
       BasicCssStyle box;
       auto value=winner.value;
       if(value)if(auto keyword=css::detail::colorKeyword(*value);keyword&&cssWideValue(*keyword))value=*keyword;
-      applyComputedBasicDeclaration(box,{},origin,*winner.declaration,std::move(value));
+      applyComputedBasicDeclaration(box,{},origin,*winner.declaration,std::move(value),nullptr,fonts);
       box.resolveSystemColors(resolver);
       const auto background=box.backgroundCurrentColor?foreground:box.background;
       return background.value_or(Color{0,0,0,0});
