@@ -96,10 +96,19 @@ Ladybyte's strict stylesheet parser rather than CSSOM EOF recovery.
 Unimplemented feature functions do not match. A feature query must not load
 resources or depend on an element's computed variable values.
 
-This is the internal shared condition evaluator; native widget cascade
-activation and real engine capability checks are not yet enabled. Browser
-packaged CSS still uses browser evaluation. Do not use the example fixture
-as a renderer support table.
+The UI module now supplies internal capability predicates using its actual
+native value parsers: the portable AppKit/UIKit basic style grammar and the
+SDL extensions (for example overflow, scrollbar width and supported image
+URLs). A valid unresolved substitution tests the specified grammar rather than
+the current variable values, and the query never loads resources. The single
+family-name font contract does not claim support for full CSS fallback lists.
+Selector tests require all nested arms to be supported, even in otherwise
+forgiving `:is()` and `:where()` lists, and check explicit pseudo-element hosts.
+Normal style matching retains its forgiving behavior.
+
+Native widget cascade activation is not yet enabled. Browser packaged CSS
+still uses browser evaluation. Do not use the example fixture as a renderer
+support table.
 
 ## Tokens and source positions
 

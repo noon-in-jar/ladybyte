@@ -3,6 +3,7 @@ namespace ladybyte::css { struct Node; namespace detail { struct LengthExpressio
 #include <ladybyte/graphics/color.h>
 #include <ladybyte/css/detail/color_value.h>
 #include <ladybyte/css/property.h>
+#include <ladybyte/css/supports.h>
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/layout_types.h>
 #include <ladybyte/ui/widget_types.h>
@@ -296,6 +297,12 @@ namespace ladybyte::ui {
     // Malformed supported values throw, preserving transactional callers.
     bool applyBasicDeclaration(BasicCssStyle&, const css::Node&, const FontLengthReferences& = {});
     bool supportsBasicDeclaration(std::string_view);
+    // Specified grammar, independent of current layout or resolved variables.
+    // Basic/Apple capability excludes SDL-only paint and overflow extensions.
+    bool supportsBasicValue(std::string_view property,std::string_view value);
+    css::SupportsEnvironment basicSupportsEnvironment();
+    // Defined in the SDL style engine; not used by portable Apple builds.
+    css::SupportsEnvironment sdlSupportsEnvironment();
     bool logicalDeclaration(std::string_view);
     // Expand against the final computed direction, not declaration order.
     std::vector<css::Node> physicalDeclarations(const css::Node&, Direction,
@@ -466,6 +473,8 @@ namespace ladybyte::ui {
         bool hasSiblingCombinators() const;
     };
     CssSelector parseSelector(std::string_view);
+    // For selector() all arms must be supported, including forgiving lists.
+    bool supportsSelector(std::string_view);
     struct ScopeMatchRank {
       Specificity specificity{};
       std::size_t distance=std::numeric_limits<std::size_t>::max();

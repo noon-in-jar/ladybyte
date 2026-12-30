@@ -869,6 +869,43 @@ namespace ladybyte::ui {
       return false;
     }
 
+    bool supportsBasicValue(std::string_view property,std::string_view value) {
+      if(property.starts_with("--")&&property.size()>2)return css::validSubstitutionSyntax(value);
+      if(!supportsBasicDeclaration(property)||value.empty())return false;
+      if(css::hasSubstitution(value))return css::validSubstitutionSyntax(value);
+      if(cssWideValue(value)||layerRollbackKeyword(value))return true;
+      // The portable font bridge accepts one family name, not a CSS
+      // fallback list. Its ordinary declaration stores the text directly,
+      // so check the single-name syntax rather than accepting arbitrary text.
+      if(property=="font-family") {
+        auto tokens=css::lex(value);if(!tokens)return false;
+        bool word=false,quoted=false;
+        for(const auto& token:*tokens) {
+          using K=css::TokenKind;
+          if(token.kind==K::Whitespace||token.kind==K::End)continue;
+          if(token.kind==K::String&&!word&&!quoted) {
+            auto name=css::stringValue(token.text);if(!name||name->empty())return false;
+            quoted=true;continue;
+          }
+          if(token.kind!=K::Identifier||quoted)return false;
+          auto name=css::identifierName(token.text);if(!name||cssWideValue(*name)||layerRollbackKeyword(*name))return false;
+          word=true;
+        }
+        if(!word&&!quoted)return false;
+      }
+      try {
+        BasicCssStyle probe;
+        css::Node decl{css::NodeKind::Declaration,{},std::string(property),std::string(value)};
+        return applyBasicDeclaration(probe,decl,validationFontLengths);
+      } catch(const std::invalid_argument&) {
+        return false;
+      }
+    }
+
+    css::SupportsEnvironment basicSupportsEnvironment() {
+      return {supportsBasicValue,supportsSelector};
+    }
+
     void resetBasicDeclaration(BasicCssStyle& dest, const BasicCssStyle& base, std::string_view key) {
       if (key == "color-scheme") dest.colorScheme=base.colorScheme;
       else if (key == "direction") dest.direction = base.direction;
@@ -1356,7 +1393,7 @@ namespace ladybyte::ui {
     void addRank(Specificity& a,const Specificity& b) {
       for(size_t n=0;n<a.size();++n)a[n]+=b[n];
     }
-    CssSelector parseSelectorImpl(std::string_view selector,unsigned depth,bool inHas,bool relative=false);
+    CssSelector parseSelectorImpl(std::string_view selector,unsigned depth,bool inHas,bool relative=false,bool strict=false);
     CssSelector parseForgiving(std::string_view text,unsigned depth,bool inHas) {
       CssSelector result;
       auto lexed=css::lex(text);
@@ -1383,7 +1420,7 @@ namespace ladybyte::ui {
       }
       return result;
     }
-    CssSelector parseSelectorImpl(std::string_view selector,unsigned depth,bool inHas,bool relative) {
+    CssSelector parseSelectorImpl(std::string_view selector,unsigned depth,bool inHas,bool relative,bool strict) {
       if(depth>16)throw std::invalid_argument("CSS selector nesting exceeds 16 levels");
       if(selector.size()>65536)throw std::invalid_argument("CSS selector too long");
       auto tokens=css::lex(selector);
@@ -1514,9 +1551,9 @@ namespace ladybyte::ui {
               const auto kind=pseudo=="is"?FunctionalKind::Is:pseudo=="where"?FunctionalKind::Where:
                 pseudo=="not"?FunctionalKind::Not:FunctionalKind::Has;
               if(kind==FunctionalKind::Has&&inHas)reject();
-              auto nested=(kind==FunctionalKind::Is||kind==FunctionalKind::Where)
+              auto nested=(!strict&&(kind==FunctionalKind::Is||kind==FunctionalKind::Where))
                 ?parseForgiving(raw,depth+1,inHas)
-                :parseSelectorImpl(raw,depth+1,inHas||kind==FunctionalKind::Has,kind==FunctionalKind::Has);
+                :parseSelectorImpl(raw,depth+1,inHas||kind==FunctionalKind::Has,kind==FunctionalKind::Has,strict);
               if(kind!=FunctionalKind::Where)addRank(arm.rank,maximumRank(nested));
               arm.functions.push_back({kind,std::make_shared<CssSelector>(std::move(nested))});
             } else if(pseudo=="lang") {
@@ -1548,7 +1585,7 @@ namespace ladybyte::ui {
                 if(direction||token.kind!=K::Identifier)reject();
                 direction=asciiLower(identifier(token.text));
               }
-              if(!direction)reject();
+              if(!direction||(strict&&*direction!="ltr"&&*direction!="rtl"))reject();
               arm.directions.push_back(*direction);++arm.rank[1];
             } else if(auto kind=structuralKind(pseudo)) {
               StructuralTest test{*kind};
@@ -1567,7 +1604,7 @@ namespace ladybyte::ui {
                 if(of) {
                   if(*kind!=StructuralKind::Nth&&*kind!=StructuralKind::NthLast)reject();
                   test.pattern=parseFormula(raw.substr(0,size_t(of-raw.data())));
-                  auto nested=parseSelectorImpl(raw.substr(after),depth+1,inHas);
+                  auto nested=parseSelectorImpl(raw.substr(after),depth+1,inHas,false,strict);
                   addRank(arm.rank,maximumRank(nested));
                   test.filter=std::make_shared<CssSelector>(std::move(nested));
                 } else test.pattern=parseFormula(raw);
@@ -1644,6 +1681,23 @@ namespace ladybyte::ui {
     }
 
     CssSelector parseSelector(std::string_view selector) { return parseSelectorImpl(selector,0,false); }
+
+    bool supportsSelector(std::string_view source) {
+      try {
+        const auto selector=parseSelectorImpl(source,0,false,false,true);
+        if(selector.arms.size()!=1)return false;
+        const auto& chain=selector.arms.front();
+        if(chain.pseudo==PseudoElement::None)return true;
+        const auto& subject=chain.compounds.back();
+        // Keep the same explicit originating-widget restrictions applied
+        // by the native stylesheet compilers.
+        return !subject.inlineType&&subject.typeName!="html"&&
+          (!subject.type||presentationHost(chain.pseudo,*subject.type));
+      } catch(const std::invalid_argument&) {
+        return false;
+      }
+    }
+
 
     namespace {
       std::optional<std::string> generatedString(std::string_view value) {

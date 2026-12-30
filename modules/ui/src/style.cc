@@ -407,6 +407,25 @@ namespace ladybyte::ui {
     }
   }  // namespace
 
+  css::SupportsEnvironment detail::sdlSupportsEnvironment() {
+    return {[](std::string_view property,std::string_view value) {
+      if((property.starts_with("--")&&property.size()>2)||detail::supportsBasicDeclaration(property))
+        return detail::supportsBasicValue(property,value);
+      if(!supportsDeclaration(property)||value.empty())return false;
+      try {
+        css::Node rule{css::NodeKind::StyleRule};
+        rule.children.push_back({css::NodeKind::Declaration,{},std::string(property),std::string(value)});
+        detail::CssStyle probe;
+        // Test the actual SDL declaration grammar without invoking a
+        // packaged image loader or requiring a source URI.
+        validateRule(rule,probe,false);
+        return true;
+      } catch(const std::invalid_argument&) {
+        return false;
+      }
+    },detail::supportsSelector};
+  }
+
   void detail::CssStyle::apply(Style& s, SizeReference containingBlock) const {
     if (direction) {
       s.direction = *direction;

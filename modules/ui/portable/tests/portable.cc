@@ -3303,6 +3303,33 @@ namespace {
     CHECK(throws([&]{style.scoped(3,"app://property.css");}));
   }
 
+  void cssFeatureQueryCapabilities() {
+    using namespace ladybyte;
+    auto env=detail::basicSupportsEnvironment();
+    const std::pair<std::string_view,bool> cases[]={
+      {"(color: red)",true},{"(width:calc(100% - 2rem))",true},{"(width:2ch)",true},
+      {"(padding-inline:1em 2em)",true},{"(font-weight:bold)",true},{"(font-weight:500)",false},
+      {"(font-family:Open Sans)",true},{"(font-family:Inter, serif)",false},
+      {"(font-family:123px)",false},{"(color:var(--missing))",true},{"(color:var())",false},
+      {"(--Case:)",true},{"(--Case:var())",false},{"(unknown:var(--missing))",false},
+      {"(width:env(safe-area-inset-left,2px))",true},{"(width:env())",false},
+      {"(display:grid)",false},{"(background-image:url(relative.png))",false},
+      {"(overflow:auto)",false},{"(scrollbar-width:thin)",false},{"(transition-duration:2s)",false},
+      {"(border-image: none)",false},{"(color:revert-layer)",true},
+      {"selector(Panel:has(> Label))",true},{"selector(:is(Label,Button))",true},
+      {"selector(:is(Label,:unknown))",false},{"selector(:nth-child(2 of :is(Label,:unknown)))",false},
+      {"selector(Label,Button)",false},{"selector(UnknownWidget)",false},
+      {"selector(Panel:dir(other))",false},{"selector(TextInput::placeholder)",true},
+      {"selector(Label::placeholder)",false},{"selector(Strong::before)",false},
+      {"not ((display:grid) or selector(:unknown))",true}
+    };
+    for(auto [query,want]:cases) {
+      if(css::matchesSupportsCondition(query,env)!=want)
+        throw std::runtime_error("Portable CSS feature query mismatch: "+std::string(query));
+    }
+    CHECK(detail::parseSelector(":is(Label,:unknown)").arms.size()==1);
+  }
+
   void cssConditionalPackageImport() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     std::map<std::string,std::string> files{
@@ -5382,6 +5409,7 @@ int main() try {
   cssMediaHostPreferences();
   cssRuntimeMediaGroups();
   cssConditionalPackageImport();
+  cssFeatureQueryCapabilities();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

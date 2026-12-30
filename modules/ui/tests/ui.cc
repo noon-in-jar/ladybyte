@@ -5884,3 +5884,47 @@ TEST_CASE("Resource-free runtime media groups in Head and scoped Style recascade
   CHECK_THROWS(declarative::inlineStyleSource("@media (width>0px){@property --x{syntax:\"*\";inherits:false}}"));
   CHECK_THROWS(declarative::inlineStyleSource("@media (width>0px){@layer a{Label{color:red}}}"));
 }
+
+TEST_CASE("SDL feature query callbacks use specified native value and selector grammar", "[css]") {
+  using namespace ui;
+  auto env=detail::sdlSupportsEnvironment();
+  const std::pair<std::string_view,bool> cases[]={
+    {"(color: red)",true},{"(COLOR: oklch(60% .1 40))",true},
+    {"(width:calc(100% - 2rem))",true},{"(width:2ch)",true},
+    {"(padding-inline:1em 2em)",true},{"(font-weight:bold)",true},
+    {"(font-weight:500)",false},{"(font-family:\"Inter\")",true},
+    {"(font-family:Open Sans)",true},{"(font-family:123px)",false},
+    {"(font-family:Inter, serif)",false},{"(font-family: inherit serif)",false},
+    {"(color: var(--missing))",true},{"(color:var())",false},
+    {"(width:env(safe-area-inset-left,2px))",true},{"(width:env())",false},
+    {"(--Case:)",true},{"(--Case:var(--other))",true},{"(--Case:var())",false},
+    {"(--Case\\:suffix: value)",true},{"(unknown:var(--missing))",false},
+    {"(color:revert-layer)",true},{"(all:inherit)",true},{"(all:bogus)",false},
+    {"(display:grid)",false},{"(color:not-a-color)",false},
+    {"(background-image:url(unknown.png))",true},{"(background-image:linear-gradient(red,blue))",false},
+    {"(overflow:auto)",true},{"(overflow:visible)",false},
+    {"(scrollbar-width:thin)",true},{"(scrollbar-width:20px)",false},
+    {"(transition-duration:2s)",true},{"(transition-duration:-2s)",false},
+    {"(transition-property:width, height)",false},
+    {"selector(Panel > Label.active)",true},{"selector(Panel:has(> Label))",true},
+    {"selector(:is(Label,Button))",true},{"selector(:is(Label,:unknown))",false},
+    {"selector(:where(Label,:is(Button,:unknown)))",false},
+    {"selector(:nth-child(2 of :is(Label,:unknown)))",false},
+    {"selector(Label,Button)",false},{"selector(UnknownWidget)",false},
+    {"selector(Panel:dir(rtl))",true},{"selector(Panel:dir(other))",false},
+    {"selector(TextInput::placeholder)",true},{"selector(Label::placeholder)",false},
+    {"selector(Panel::before)",true},{"selector(Strong::before)",false},
+    {"not ((display:grid) or selector(:unknown))",true},
+  };
+  for(auto [query,want]:cases){CAPTURE(query);CHECK(css::matchesSupportsCondition(query,env)==want);}
+  // Normal styling retains forgiving selector-list behavior.
+  CHECK(detail::parseSelector(":is(Label,:unknown)").arms.size()==1);
+  // A real native style with supported values still projects dimensions.
+  Context context;
+  auto& root=context.createElement<Panel>();
+  auto& label=root.createElement<Label>("Feature query");label.setId("feature-query");
+  context.setStyleSheet("#feature-query{width:24px;color:red}");
+  context.resize({320,200});context.layout();
+  CHECK(label.style().foreground==(graphics::Color{255,0,0}));
+  CHECK(label.bounds().width==24.f);
+}
