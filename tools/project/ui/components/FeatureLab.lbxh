@@ -460,6 +460,7 @@ namespace @NAMESPACE@ {
         </Panel>
         <Panel id="lab-typed-parent">
           <Label id="lab-typed-child">Registered CSS: green ink and inherited 20px padding</Label>
+          <Label id="lab-head-typed-child">Head registration: green ink from the higher layer</Label>
         </Panel>
         <Panel id="lab-font-relative" class={cssOn.get()?"active":""}>
           <Button id="lab-relative" onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle font</Button>

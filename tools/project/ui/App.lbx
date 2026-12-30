@@ -13,7 +13,22 @@ namespace @NAMESPACE@ {
       <Base href="app://styles/"/>
       <Link rel="stylesheet" href="feature-lab.css"/>
       <Link rel="icon" href="builtin://icons/mark.png"/>
-      <Style>{R"(main { gap:8px; })"}</Style>
+      <Style>{R"CSS(
+        main { gap:8px; }
+        @layer lab-head-low, lab-head-high;
+        @layer lab-head-high {
+          @property --lab-head-ink {
+            syntax: "<color>"; inherits: false; initial-value: #116655;
+          }
+          Label#lab-head-typed-child { color: var(--lab-head-ink); padding: 8px; }
+        }
+        @layer lab-head-low {
+          @property --lab-head-ink {
+            syntax: "<color>"; inherits: false; initial-value: #810100;
+          }
+          Label#lab-head-typed-child { color: #810100; }
+        }
+      )CSS"}</Style>
     </Head>);
     setContent(context, <Main class="workspace">
       <Badge />

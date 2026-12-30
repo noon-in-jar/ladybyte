@@ -2219,11 +2219,11 @@ The implemented native subset supports named layer statements
 and named or anonymous blocks in packaged global and scoped stylesheets. Each native
 widget uses the global/document sheets and its active nearest scope, in
 their existing order; named layers reopen within that active context.
-Existing resource-free runtime inline styles continue to reject at-rules
-until safe group-rule support is added. Direct native Context stylesheet
-sources can use layer blocks. Web uses standard browser layer priority
-for packaged stylesheets. Conditional groups and safe runtime at-rules
-remain staged. Packaged unconditional imports
+Document-global resource-free runtime `Head` styles also accept layer
+statements and named, nested or anonymous blocks. Scoped runtime component
+styles do not accept layer groups yet. Web uses standard browser layer
+priority for both packaged and document-global runtime stylesheets.
+Conditional groups remain staged. Packaged unconditional imports
 can assign imported rules to named or anonymous layers.
 
 ### Layered imports
@@ -2282,9 +2282,10 @@ cascade/layer calculation, including packaged and resource-free scoped
 LBX styles. Web packages lower the same rules before DOM selector
 projection; runtime document/scoped sheets require CSSOM nested
 declarations support for interleaved declarations. Runtime styles still
-reject resource URLs and grouping rules other than standard `@scope`,
-so nested `@layer` is available in packaged/direct native sheets rather
-than resource-free runtime sheets. Native conditional groups remain staged.
+reject resource URLs and unimplemented grouping rules. Standard `@scope`
+is supported, and document-global runtime Head supports nested `@layer`
+blocks and statements. Component-scoped runtime layer groups and native
+conditional groups remain staged.
 See [CSS Nesting](https://www.w3.org/TR/css-nesting-1/).
 
 ### Standard CSS scope (Stage 02C3B)
@@ -2428,7 +2429,8 @@ property support.
 
 ### Registered custom properties
 
-Use the standard block form in a **packaged document-global stylesheet**:
+Use the standard block form in a **document-global stylesheet** (packaged
+or resource-free inline `<Style>` within `<Head>`):
 
 ```css
 @property --card-padding {
@@ -2468,16 +2470,17 @@ identifiers, ordered alternatives, list multipliers and the types
 same typed evaluator as ordinary declarations; nonfinite results normalize to
 the supported finite domain (precise implementation limits may differ from
 browsers). Actual geometry and font sizes retain their existing safe limits.
-The browser evaluates packaged registrations using its own CSS engine.
+The browser evaluates global registrations using its own CSS engine.
 
 The interoperable block form requires `syntax` and `inherits`, plus
 `initial-value` unless syntax is universal. Initial values must be computationally
 independent. The newer draft multi-name/statement syntax is not enabled.
 Native typed image/URL/transform registrations and registered-value animation
 interpolation are not implemented yet; valid unsupported typed registrations
-are diagnosed rather than silently treated as universal. Component-scoped and
-inline runtime registration remain restricted, and conditional registration is
-a separate stage. For portable authoring, stay within the shared supported
+are diagnosed rather than silently treated as universal. Component-scoped registration remains restricted, and conditional registration
+is a separate stage. Resource-free document Head supports `@property` and
+`@layer` while rejecting resource functions, imports, escapes and other
+unsupported at-rules. For portable authoring, stay within the shared supported
 subset. Packaged Web blocks preserve descriptors and validate resource URLs.
 See [CSS Properties and Values API Level 1](https://www.w3.org/TR/css-properties-values-api-1/)
 and [MDN @property](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@property).
@@ -2755,11 +2758,14 @@ the ancestry. Outside siblings are unaffected. Multiple blocks follow
 source order, after lexical scoped sheets; global and author stylesheet
 specificity and per-element declarations follow the existing cascade.
 
-Inline Style uses the supported flat, resource-free runtime CSS subset.
+Component inline Style uses the resource-free runtime CSS subset, including
+nested selectors and standard `@scope`.
 Ordinary CSS comments and braces are literal (not C++ interpolation).
 Use packaged `@style scoped` styles for imports, URLs, fonts and other
-resource-dependent rules. Runtime at-rules and escaped resource names
-are rejected. Selector/property support remains backend-specific as
+resource-dependent rules. Runtime component layer and registration rules,
+other unsupported at-rules and escaped resource names are rejected.
+Document Head separately permits global `@layer` and `@property`.
+Selector/property support remains backend-specific as
 documented above; Web uses actual CSS scope rules, while SDL and Apple's
 backends use their shared cascade. A Style inside Head remains document-wide.
 

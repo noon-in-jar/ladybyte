@@ -5708,3 +5708,36 @@ TEST_CASE("Registered variables honor computed layer rollback", "[css]") {
   target.setCss("--r:var(--missing,revert);--u:var(--missing,revert);");c.layout();
   CHECK(target.style().width==3.f);
 }
+
+TEST_CASE("Document Head accepts resource-free registered values and layers", "[css]") {
+  using namespace ui;using namespace ui::document;
+  const std::string css=R"CSS(
+    @layer low, high;
+    @layer high {
+      @property --head-ink {syntax:"<color>";inherits:false;initial-value:green;}
+      #head-child {color:var(--head-ink); padding:var(--head-padding);}
+    }
+    @layer low {
+      @property --head-ink {syntax:"<color>";inherits:false;initial-value:red;}
+      #head-child {color:blue;padding:1px;}
+    }
+    @layer outer { @layer inner { #head-child{margin-left:7px;} } }
+    @layer { #head-child{margin-top:5px;} }
+    @property --head-padding {syntax:"<length>";inherits:true;initial-value:3px;}
+    :root {font-size:20px;--head-padding:1em;}
+  )CSS";
+  Context context;
+  context.setHead(makeHead(document::Style(css)));
+  auto& root=context.createElement<Panel>();
+  auto& child=root.createElement<Label>("Head");child.setId("head-child");
+  CHECK(child.style().foreground==graphics::Color{0,128,0});
+  CHECK(child.style().padding.left==20.f);
+  REQUIRE(child.style().margin); CHECK(child.style().margin->left==7.f); CHECK(child.style().margin->top==5.f);
+  CHECK_THROWS(declarative::inlineStyleSource(css));
+  for(auto invalid:{"@layer a{@import 'remote.css';}",
+      "@property --x{syntax:\"*\";inherits:false;initial-value:u/**/rl(x);}",
+      "@layerx a{Label{color:red}}","@property-x --x{syntax:\"*\";inherits:false;}",
+      "@property --x{syntax:\"*\";inherits:false;initial-value:image-set(\"remote.png\" 1x);}"}){
+    CHECK_THROWS(makeHead(document::Style(invalid)));
+  }
+}

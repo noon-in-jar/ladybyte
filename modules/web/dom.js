@@ -1773,7 +1773,7 @@ function bridge(root, status, bundle) {
     return arms.join(", ");
   }
 
-  function validateRuntimeScopeStyle(source) {
+  function validateRuntimeScopeStyle(source, scoped) {
     if(source.length>1024*1024||/[\\\0]/.test(source))throw Error("Invalid or oversized runtime stylesheet");
     let clean="",quote="";
     for(let i=0;i<source.length;++i) {
@@ -1783,7 +1783,8 @@ function bridge(root, status, bundle) {
         if(end<0)throw Error("Unterminated CSS comment");
         i=end+1;continue;
       }
-      if(c==="@"&&(quote||!/^@scope(?=$|[\s({]|\/\*)/i.test(source.slice(i))))
+      if(c==="@"&&(quote||!(/^@scope(?=$|[\s({]|\/\*)/i.test(source.slice(i))||
+        !scoped&&/^@(?:layer(?=$|[\s{;]|\/\*)|property(?=$|\s|\/\*))/i.test(source.slice(i)))))
         throw Error("Use a packaged stylesheet for resource CSS");
       if(c==="'"||c==='"'){if(!quote)quote=c;else if(quote===c)quote="";}
       if(!/\s/.test(c))clean+=c.toLowerCase();
@@ -1793,7 +1794,7 @@ function bridge(root, status, bundle) {
   }
 
   function runtimeStyle(text, scoped = false) {
-    validateRuntimeScopeStyle(text);
+    validateRuntimeScopeStyle(text,scoped);
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(projectRuntimeAttributes(text));
     if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
@@ -1828,6 +1829,14 @@ function bridge(root, status, bundle) {
         const inner=[];
         for(const child of rule.cssRules)visit(child,null,depth+1,inner,true);
         out.push(charge(header+"{")+inner.join("\n")+"}");
+      } else if(!scoped&&typeof CSSLayerBlockRule!=="undefined"&&rule instanceof CSSLayerBlockRule) {
+        const inner=[];
+        for(const child of rule.cssRules)visit(child,parent,depth+1,inner,authoredScope,styleDepth);
+        out.push(charge("@layer"+(rule.name?" "+rule.name:"")+"{")+inner.join("\n")+"}");
+      } else if(!scoped&&((typeof CSSLayerStatementRule!=="undefined"&&rule instanceof CSSLayerStatementRule)||
+          (typeof CSSPropertyRule!=="undefined"&&rule instanceof CSSPropertyRule))) {
+        // CSSOM serializes the name/descriptor block, not widget selectors.
+        out.push(charge(rule.cssText));
       } else if((parent!==null||authoredScope)&&typeof CSSNestedDeclarations!=="undefined"&&rule instanceof CSSNestedDeclarations) {
         // Preserve the exact parent's specificity; unqualified scope
         // declarations match the actual scope root with zero specificity.

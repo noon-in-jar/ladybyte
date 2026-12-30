@@ -59,17 +59,34 @@ in focus or require mounting six invisible views.
 | Title | One optional UTF-8 title | SDL window title, AppKit window title, UIKit view-controller title (no artificial title bar), browser document title |
 | Meta | Named metadata, or the fixed UTF-8 charset | Retained on native; real named meta tags on Web, host's existing charset is preserved |
 | Link | Packaged stylesheet or a single icon | Shared CSS loader on native and packaged CSS projected into style nodes on Web; a real browser favicon link. Native runtime icon override is not yet implemented; installed app icons remain configured by the host |
-| Style | Flat resource-free author CSS | Existing native CSS parsing/cascade, browser CSS engine and simple shared widget selector mapping |
+| Style | Resource-free author CSS, nested selectors, @scope, document @layer and @property | Shared native cascade and browser CSSOM projection |
 | Base | Canonical public package directory URI | Resolves relative head Link resources and explicit `context.head().resolve(...)` calls; does not replace the browser's real base URL |
 
 The head's stylesheet order follows declaration order and comes after
 global manifest/LBX styles and before scoped and inline element styles.
 It uses each backend's existing [CSS subset](Styles.md); not every CSS
 property or selector is implemented on native. For resource-dependent
-CSS (images, font faces, imports, at-rules) use a packaged Link stylesheet
-rather than the initial runtime Style text subset. LBX Style now captures literal CSS, and the previous braced C++ raw
-string expression remains supported in Head. A Style in Head is global;
-a literal Style nested in a visual component is scoped to its parent.
+CSS (images, font faces, imports) use a packaged Link stylesheet.
+LBX Style captures literal CSS, and a braced C++ raw string expression is
+also supported. A Style in Head is global; a literal Style nested in a
+visual component is scoped to its parent. Document Head can register
+supported custom properties and declare named, nested or anonymous layers:
+
+```html
+<Head>
+  <Style>
+    @layer base, theme;
+    @layer theme {
+      @property --accent { syntax: "<color>"; inherits: false; initial-value: green; }
+      Label { color: var(--accent); }
+    }
+  </Style>
+</Head>
+```
+
+See [registered custom properties](Styles.md#registered-custom-properties)
+for supported native value types. Component-scoped runtime Style still
+rejects registration and layer definitions.
 
 ## Resource and metadata policy
 
@@ -86,9 +103,11 @@ base, not an unrestricted HTML `<base>` URL; the browser shell deliberately
 keeps `base-uri 'none'`. Native application configuration and browser
 security boundaries are not changed by metadata.
 
-Runtime Style is resource-free (no imports, URL-producing functions,
-at-rules or escaped resource names; ordinary CSS comments are allowed); the ordinary packaged stylesheet
-path performs resource substitution. Metadata is written as DOM text and
+Runtime Style is resource-free: no imports, URL-producing functions or
+escaped resource names. Ordinary CSS comments, nested selectors and
+standard `@scope` are allowed. Document-global Head additionally permits
+`@layer` and `@property`; other at-rules remain restricted. The ordinary
+packaged stylesheet path performs resource substitution. Metadata is written as DOM text and
 attributes, never interpreted as application-provided HTML. The Web adapter
 removes its own head nodes and restores the original title on reset. It
 rejects concurrent ownership of the same document head by different app

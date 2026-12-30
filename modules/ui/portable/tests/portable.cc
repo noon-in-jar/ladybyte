@@ -3303,6 +3303,31 @@ namespace {
     CHECK(throws([&]{style.scoped(3,"app://property.css");}));
   }
 
+  void cssRegisteredDocumentHead() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    const auto head=document::makeHead(document::Style(R"CSS(
+      @layer low,high;
+      @layer high{@property --head-ink{syntax:"<color>";inherits:false;initial-value:green}
+        #head-child{color:var(--head-ink);padding:var(--head-padding)}}
+      @layer low{@property --head-ink{syntax:"<color>";inherits:false;initial-value:red}
+        #head-child{color:blue;padding:1px}}
+      @layer outer{@layer inner{#head-child{margin-left:7px}}}
+      @layer{#head-child{margin-top:5px}}
+      @property --head-padding{syntax:"<length>";inherits:true;initial-value:3px}
+      :root{font-size:20px;--head-padding:1em}
+    )CSS"));
+    ios_detail::StyleTree style([](const std::string&){return "";},{},{});
+    style.add(1,Type::Panel);style.add(2,Type::Label);style.identity(2,"head-child");style.place(2,1);
+    style.setDocumentStyles(head.styles());
+    auto child=style.resolve(2);CHECK(child.foreground==(Color{0,128,0}));CHECK(child.padding && child.padding->left==20.f);
+    CHECK(child.margin && child.margin->left==7.f && child.margin->top==5.f);
+    CHECK(throws([&]{style.scopedInline(2,head.styles().front().value);}));
+    CHECK(throws([&]{style.setDocumentStyles({{false,"@layer a{@import 'remote.css';}"}});}));
+    CHECK(style.resolve(2).foreground==(Color{0,128,0}));
+    style.setDocumentStyles({});
+    CHECK(!style.resolve(2).padding || style.resolve(2).padding->left!=20.f);
+  }
+
   void cssRegisteredColorAndPresentations() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
@@ -5218,6 +5243,7 @@ int main() try {
   cssDeviceCmyk();
   cssStandardScope();
   cssRegisteredPrimitiveStyles();
+  cssRegisteredDocumentHead();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

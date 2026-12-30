@@ -67,6 +67,32 @@ try {
   expect(getComputedStyle(cycle).fontSize==="2px","computed registered layer rollback");
   adapter.apply(1,"css","font-size:30px",0);
   expect(getComputedStyle(child).paddingTop==="30px","live originating font change");
+  const headParent=node(5,0,"head-parent",0), headChild=node(6,2,"head-child",5);
+  const headCss='@layer head-low,head-high;'+
+    '@layer head-high {@property --head-ink {syntax:"<color>";inherits:false;initial-value:green}'+
+    'Panel#head-parent {font-size:20px;--head-padding:1em; & > Label#head-child {color:var(--head-ink);padding:var(--head-padding)}}}'+
+    '@layer head-low {@property --head-ink {syntax:"<color>";inherits:false;initial-value:red} #head-child {color:blue;padding:1px}}'+
+    '@layer outer{@layer inner{#head-child{margin-left:7px}}}@layer{#head-child{margin-top:5px}}'+
+    '@property --head-padding {syntax:"<length>";inherits:true;initial-value:3px}';
+  adapter.apply(0,"headBegin","",0);
+  adapter.apply(0,"headStyle",headCss,0);
+  adapter.apply(0,"headCommit","",0);
+  expect(getComputedStyle(headChild).color==="rgb(0, 128, 0)","runtime layer registration priority");
+  expect(getComputedStyle(headChild).paddingTop==="20px","runtime nested typed length");
+  expect(getComputedStyle(headChild).marginLeft==="7px"&&getComputedStyle(headChild).marginTop==="5px","nested and anonymous layers");
+  for(const unsafe of ['@layer a{@import "remote.css";}',
+    '@property --x{syntax:"*";inherits:false;initial-value:u/**/rl(x)}',
+    '@layerx a{Label{color:red}}','@property-x --x{syntax:"*";inherits:false;}']) {
+    adapter.apply(0,"headBegin","",0);adapter.apply(0,"headStyle",unsafe,0);
+    let rejected=false;try{adapter.apply(0,"headCommit","",0)}catch(_){rejected=true}
+    expect(rejected,"unsafe runtime group accepted");
+    expect(getComputedStyle(headChild).color==="rgb(0, 128, 0)","failed Head replaced current styles");
+  }
+  adapter.apply(5,"boundary","",1);adapter.apply(5,"scopeInline",headCss,0);
+  let scopedRejected=false;try{adapter.apply(5,"finishScope","",0)}catch(_){scopedRejected=true}
+  expect(scopedRejected,"document groups leaked into component scope");
+  adapter.apply(0,"headBegin","",0);adapter.apply(0,"headCommit","",0);
+  expect(getComputedStyle(headChild).paddingTop!=="20px","removed Head left registered CSS active");
   document.getElementById("result").textContent="REGISTERED_PROPERTIES_PASSED";
   </script></body></html>`;
   const path=join(workspace,"test.html");writeFileSync(path,html);
@@ -75,5 +101,5 @@ try {
     "--dump-dom",pathToFileURL(path).href],{encoding:"utf8",timeout:30000,maxBuffer:2**20});
   assert.equal(result.status,0,result.stderr);
   assert.match(result.stdout,/<output id="result">REGISTERED_PROPERTIES_PASSED<\/output>/);
-  console.log("Packaged registered properties and retained DOM updates passed");
+  console.log("Packaged and Head registered properties, layers and retained DOM updates passed");
 } finally {rmSync(workspace,{recursive:true,force:true});}

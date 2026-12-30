@@ -534,6 +534,7 @@ namespace ladybyte::ui::ios_detail {
         next.emplace_back(source.value, acquire(source.value));
         continue;
       }
+      document::validateRuntimeStyle(source.value,true,true);
       auto parsed = css::parse(source.value);
       if (!parsed) throw std::invalid_argument(parsed.error().message);
       auto sheet = std::make_shared<Sheet>();
