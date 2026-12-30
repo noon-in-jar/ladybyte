@@ -19,7 +19,7 @@ if(NOT TARGET ladybyte::animation)
     add_subdirectory(../animation "${CMAKE_CURRENT_BINARY_DIR}/animation")
 endif()
 
-add_library(ladybyte-css src/timing.cc src/lexer.cc src/parser.cc src/scss.cc src/variables.cc src/layers.cc src/nesting.cc src/scope.cc)
+add_library(ladybyte-css src/timing.cc src/lexer.cc src/parser.cc src/scss.cc src/variables.cc src/layers.cc src/nesting.cc src/scope.cc src/property.cc src/property_value.cc)
 add_library(ladybyte::css ALIAS ladybyte-css)
 
 target_link_libraries(ladybyte-css PUBLIC ladybyte::animation)
@@ -41,6 +41,8 @@ target_sources(ladybyte-css PUBLIC
     include/ladybyte/css/layers.h
     include/ladybyte/css/nesting.h
     include/ladybyte/css/scope.h
+    include/ladybyte/css/property.h
+    include/ladybyte/css/detail/property_value.h
     include/ladybyte/css/parser.h
     include/ladybyte/css/scss.h
     include/ladybyte/css/source_location.h

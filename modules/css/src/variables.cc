@@ -43,6 +43,17 @@ namespace ladybyte::css {
         return (a >= 'A' && a <= 'Z' ? a + 'a' - 'A' : a) == b;
       });
     }
+    std::string decodedKeyword(std::string_view value) {
+      auto tokens=lex(value);
+      if(!tokens)return {};
+      std::optional<std::string> word;
+      for(const auto& token:*tokens) {
+        if(trivia(token.kind)||token.kind==K::End)continue;
+        if(word||token.kind!=K::Identifier)return {};
+        word=identifierName(token.text);if(!word)return {};
+      }
+      return word.value_or(std::string{});
+    }
     bool namedFunction(const std::vector<Token>& ts, size_t i, std::string_view name) {
       return ts[i].kind == K::Identifier && i + 1 < ts.size() && ts[i+1].kind == K::OpenParen
         && keyword(decode(ts[i].text), name);
@@ -210,7 +221,25 @@ namespace ladybyte::css {
     return compute(inherited,{});
   }
   CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited, const EnvironmentValues& environment) const {
+    return compute(inherited,environment,{},{});
+  }
+  CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited,const EnvironmentValues& environment,
+      const RegisteredProperties& registered,const PropertyValueComputer& computeValue) const {
     CustomProperties result = inherited;
+    auto initial=[&](const PropertyRegistrationCandidate& property)->std::optional<std::string> {
+      if(!property.initialValue)return {};
+      return computeValue?computeValue(property,*property.initialValue,true):std::nullopt;
+    };
+    auto inherit=[&](const std::string& name,const PropertyRegistrationCandidate* property)->std::optional<std::string> {
+      auto found=inherited.find(name);
+      return found!=inherited.end()?found->second:property?initial(*property):std::nullopt;
+    };
+    auto defaultValue=[&](const std::string& name,const PropertyRegistrationCandidate* property)->std::optional<std::string> {
+      return !property||property->inherits?inherit(name,property):initial(*property);
+    };
+    // Default a registered property even when no matching declaration exists.
+    // The inherited map is made of already-computed token streams.
+    for(const auto& [name,property]:registered)result.insert_or_assign(name,defaultValue(name,&property));
     std::map<std::string,std::vector<std::string>,std::less<>> edges;
     // Include references in unused fallbacks in the dependency graph.
     for (const auto& [name,entry] : entries_) {
@@ -244,15 +273,29 @@ namespace ladybyte::css {
       }
       computed.insert(name);
       auto& value = result[name];
-      auto word = trim(local->second.value);
-      if (depth >= maxDepth || invalid.contains(name) || keyword(word,"initial")) value.reset();
-      else if (keyword(word,"inherit") || keyword(word,"unset") || keyword(word,"revert") || keyword(word,"revert-layer")) {
-        auto old = inherited.find(name); value = old==inherited.end()?std::nullopt:old->second;
-      } else {
+      auto word=decodedKeyword(local->second.value);
+      auto found=registered.find(name);
+      const auto* property=found==registered.end()?nullptr:&found->second;
+      if(depth>=maxDepth||invalid.contains(name))value=property?defaultValue(name,property):std::nullopt;
+      else if(keyword(word,"initial"))value=property?initial(*property):std::nullopt;
+      else if(keyword(word,"inherit"))value=inherit(name,property);
+      else if(keyword(word,"unset")||keyword(word,"revert")||keyword(word,"revert-layer"))value=defaultValue(name,property);
+      else {
         value.reset();
         ++depth;
-        value = substitute(local->second.value,evaluate,environment,budget);
+        value=substitute(local->second.value,evaluate,environment,budget);
         --depth;
+        bool explicitDefault=false;
+        if(value) {
+          const auto substituted=decodedKeyword(*value);
+          if(keyword(substituted,"initial")){explicitDefault=true;value=property?initial(*property):std::nullopt;}
+          else if(keyword(substituted,"inherit")){explicitDefault=true;value=inherit(name,property);}
+          else if(keyword(substituted,"unset")||keyword(substituted,"revert")||keyword(substituted,"revert-layer")) {
+            explicitDefault=true;value=defaultValue(name,property);
+          }
+          else if(property)value=computeValue?computeValue(*property,*value,false):std::nullopt;
+        }
+        if(property&&!value&&!explicitDefault)value=defaultValue(name,property);
       }
       return value;
     };

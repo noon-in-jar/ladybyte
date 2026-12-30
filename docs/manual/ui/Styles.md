@@ -2424,8 +2424,26 @@ Native-only properties return to native defaults. Malformed `var()` syntax
 and malformed non-variable values still reject native stylesheet replacement
 atomically. SDL, UIKit and AppKit share variable resolution and the existing
 supported property grammars; Web uses browser CSS, including its broader
-property support. Native `@property` registration, cascade layers and typed
-custom-property animation are outside this slice. Browser inline styles
+property support. Native `@property` is not yet an enabled authoring
+feature. Stage 02C3C1A adds its internal parser, document registry and
+computed primitive foundation: ordered type alternatives, literal identifiers,
+list multipliers, case-sensitive registrations, normal layer precedence and
+inherited/initial/default values before variable substitution. It can compute
+number, integer, length, percentage, length-percentage, angle, string,
+identifier and literal time/resolution values; typed colors, resource and
+transform values, time/resolution math and nonfinite registrations remain
+separate work. Relative length values receive their originating element's
+context before inheritance. Connecting that context, font/line-height
+dependency cycles, scope lifetime, rich/pseudo styles and animation to the
+actual native cascade is Stage 02C3C1B; this foundation alone is not native
+`@property` parity. The interoperable browser block form requires
+`syntax` and `inherits`, plus `initial-value` unless syntax is universal.
+The newer editor-draft multi-name/statement syntax is not enabled. Web
+packaged global registrations preserve descriptor blocks and validate resource
+URLs; component-scoped registration and inline runtime registration remain
+restricted. See [CSS Properties and Values API Level 1](https://www.w3.org/TR/css-properties-values-api-1/)
+and [MDN @property](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@property).
+Browser inline styles
 retain their simple-value safety policy; use packaged stylesheets for complex
 values and assets.
 

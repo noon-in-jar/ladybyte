@@ -1,6 +1,7 @@
 #include <ladybyte/css/scope.h>
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/length.h>
+#include <ladybyte/css/detail/property_value.h>
 #include <ladybyte/css/detail/math.h>
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/color_function.h>
@@ -1938,4 +1939,190 @@ TEST_CASE("Scope selector lowering and layer registry keep scope identity and so
   REQUIRE(flattened.size()==2);REQUIRE(flattened.back().scopes.size()==1);
   CHECK(flattened.back().scopes[0]->value=="(:is(Panel.card) > Panel)");
   CHECK(flattened.back().rule->name==":where(:scope) > Button");
+}
+
+TEST_CASE("Registered property syntax preserves ordered alternatives and list multipliers") {
+  using T=PropertySyntaxType;
+  using M=PropertyMultiplier;
+  auto wildcard=parsePropertySyntax(" \t*\n");
+  REQUIRE(wildcard);CHECK(wildcard->universal);CHECK(wildcard->alternatives.empty());
+  auto syntax=parsePropertySyntax("<length-percentage> | auto | <color># | <number>+ | Red | <transform-list>");
+  REQUIRE(syntax);CHECK_FALSE(syntax->universal);
+  REQUIRE(syntax->alternatives.size()==6);
+  CHECK(syntax->alternatives[0].type==T::LengthPercentage);
+  CHECK(syntax->alternatives[1]==PropertySyntaxComponent{T::Literal,M::Single,"auto"});
+  CHECK(syntax->alternatives[2]==PropertySyntaxComponent{T::Color,M::CommaList,{}});
+  CHECK(syntax->alternatives[3]==PropertySyntaxComponent{T::Number,M::SpaceList,{}});
+  CHECK(syntax->alternatives[4].literal=="Red");
+  CHECK(syntax->alternatives[5]==PropertySyntaxComponent{T::TransformList,M::Single,{}});
+  for(auto word:{"<length>","<number>","<percentage>","<length-percentage>","<string>","<color>",
+       "<image>","<url>","<integer>","<angle>","<time>","<resolution>","<transform-function>","<transform-list>","<custom-ident>","café","--word","-word","foo#","foo+"}) {
+    CAPTURE(word);CHECK(parsePropertySyntax(word));
+  }
+  auto escaped=parsePropertySyntax(R"(r\65 d | É)");
+  REQUIRE(escaped);CHECK(escaped->alternatives.front().literal=="red");
+  CHECK(escaped->alternatives.back().literal=="É");
+  for(auto word:{"","*+","* | <number>","<length> +","<transform-list>+","<transform-list>#",
+       "<not-a-type>","<Length>","< length>","<length >","<length","length>","<>",
+       "foo bar","foo || bar","foo |","| foo","foo?","foo{2}","foo && bar","foo/**/|bar",
+       "<length>##","initial","InHeRiT","UNSET","revert-layer","revert","default","1foo","\"foo\""}) {
+    CAPTURE(word);CHECK_FALSE(parsePropertySyntax(word));
+  }
+}
+
+TEST_CASE("Property descriptor candidates follow browser block syntax without activating invalid values") {
+  auto candidate=[](std::string_view text) {
+    auto tree=parse(text);REQUIRE(tree);REQUIRE_FALSE(tree->rules.empty());
+    return parsePropertyRegistrationCandidate(tree->rules.front());
+  };
+  auto length=candidate(R"(@PROPERTY --My\2d size { syntax:"<length>"; inherits:false; initial-value:2px; ignored: foo; })");
+  REQUIRE(length);CHECK(length->name=="--My-size");CHECK_FALSE(length->inherits);CHECK(length->initialValue=="2px");
+  CHECK(length->syntax.alternatives.front().type==PropertySyntaxType::Length);
+  auto universal=candidate(R"(@property --anything { syntax:"*"; inherits:true; })");
+  REQUIRE(universal);CHECK(universal->inherits);CHECK(universal->syntax.universal);CHECK_FALSE(universal->initialValue);
+  auto empty=candidate(R"(@property --anything { syntax:"*"; inherits:false; initial-value:; })");
+  REQUIRE(empty);REQUIRE(empty->initialValue);CHECK(empty->initialValue->empty());
+  auto brace=candidate(R"(@property --anything { syntax:"*"; inherits:false; initial-value:foo{a:b}; })");
+  REQUIRE(brace);CHECK(brace->initialValue=="foo{a:b}");
+  auto ignored=candidate(R"(@property --anything { syntax:"*"; inherits:false; initial-value:2; initial-value:! wrong; })");
+  REQUIRE(ignored);CHECK(ignored->initialValue=="2");
+  auto duplicate=candidate(R"(@property --a {syntax:"<number>";syntax:"<bad>";inherits:FALSE;inherits:no;initial-value:1;initial-value:2;})");
+  REQUIRE(duplicate);CHECK_FALSE(duplicate->inherits);CHECK(duplicate->initialValue=="2");
+  CHECK(duplicate->syntax.alternatives.front().type==PropertySyntaxType::Number);
+  auto deferred=candidate(R"(@property --a {syntax:"<length>";inherits:false;initial-value:bad;})");
+  REQUIRE(deferred);CHECK(deferred->initialValue=="bad"); // actual type validation belongs to registry activation
+  auto quoted=candidate(R"CSS(@property --a {syntax:"*";inherits:false;initial-value:"var(--b)";})CSS");
+  REQUIRE(quoted);CHECK(quoted->initialValue=="\"var(--b)\"");
+  for(auto word:{
+    R"(@property ordinary {syntax:"*";inherits:false;})",
+    R"(@property -- {syntax:"*";inherits:false;})",
+    R"(@property --a, --b {syntax:"*";inherits:false;})",
+    R"(@property --a {syntax:"*";})",
+    R"(@property --a {inherits:false;})",
+    R"(@property --a {syntax:"<bad>";inherits:false;})",
+    R"(@property --a {syntax:"<length>";inherits:false;})",
+    R"(@property --a {syntax:"*";inherits:maybe;})",
+    R"(@property --a {syntax:"*" !important;inherits:false;})",
+    R"(@property --a {syntax:"*";inherits:false !important;})",
+    R"(@property --a {syntax:"*";inherits:false;initial-value:var(--b);})",
+    R"(@property --a {syntax:"*";inherits:false;initial-value:initial;})",
+    R"(@property --a {syntax:"<length>";inherits:false;initial-value:! wrong;})"
+  }) {CAPTURE(word);CHECK_FALSE(candidate(word));}
+}
+
+TEST_CASE("Registered primitive values compute before substitution and preserve percentage types") {
+  using namespace ladybyte::css::detail;
+  LengthContext context;context.em=20.;context.rem=16.;
+  context.viewportWidth=800.;context.viewportHeight=600.;
+  auto compute=[&](std::string_view syntax,std::string_view value,bool initial=false) {
+    auto parsed=parsePropertySyntax(syntax);REQUIRE(parsed);
+    return computeRegisteredPrimitive({"--probe",*parsed,false,{},{}},value,initial,context);
+  };
+  CHECK(compute("<length>","2em")=="40px");
+  CHECK(compute("<length>","2rem")=="32px");
+  CHECK(compute("<length>","2.54cm",true)=="96px");
+  CHECK(compute("<length>","1vw",true)=="8px");
+  CHECK_FALSE(compute("<length>","0em",true));
+  CHECK_FALSE(compute("<length>","calc(0 * 1em)",true));
+  CHECK_FALSE(compute("<length>","1cqw",true));
+  CHECK_FALSE(compute("<length>","var(--unknown)",true));
+  CHECK(compute("<length>","0")=="0px");
+  CHECK_FALSE(compute("<length>","calc(0)"));
+  CHECK_FALSE(compute("<length>","10%"));
+  CHECK_FALSE(compute("<percentage>","1px"));
+  CHECK(compute("<percentage>","calc(5% + 15%)")=="20%");
+  CHECK(compute("<length-percentage>","calc(2em + 10%)")=="calc(40px + 10%)");
+  CHECK_FALSE(compute("<length> | <percentage>","calc(2em + 10%)"));
+  CHECK(compute("<length-percentage>","calc(4px + 10%)",true)=="calc(4px + 10%)");
+  CHECK(compute("<number>","calc(2 * 3)")=="6");
+  CHECK(compute("<integer>","-2")=="-2");
+  CHECK_FALSE(compute("<integer>","1.5"));
+  CHECK_FALSE(compute("<integer>","1e2"));
+  CHECK(compute("<integer>","calc(1.5)")=="2");
+  CHECK(compute("<integer>","calc(-1.5)")=="-1");
+  CHECK(compute("<angle>","0.5turn")=="180deg");
+  CHECK_FALSE(compute("<angle>","0"));
+  CHECK(compute("<time>","1500ms")=="1.5s");
+  CHECK_FALSE(compute("<time>","0"));
+  CHECK(compute("<resolution>","192dpi")=="2dppx");
+  CHECK_FALSE(compute("<resolution>","-1dpi"));
+  CHECK(compute("auto | <length>","auto")=="auto");
+  CHECK_FALSE(compute("auto | <length>","Auto"));
+  CHECK(compute("<custom-ident>","café")=="café");
+  CHECK_FALSE(compute("<custom-ident>","default"));
+  CHECK(compute("<string>",R"("hello world")")==R"("hello world")");
+  CHECK(compute("<length>+","1em calc(5px + 5px) 2px")=="20px 10px 2px");
+  CHECK(compute("<length>#","1em, calc(5px + 5px), 2px")=="20px, 10px, 2px");
+  CHECK(compute("<length>+","1px+2px")=="1px 2px");
+  CHECK(compute("<length>+","1px/**/2px")=="1px 2px");
+  CHECK(compute("<length>+","calc(1px)calc(2px)")=="1px 2px");
+  CHECK_FALSE(compute("<length>#","1em,"));
+  CHECK_FALSE(compute("<length>+","1em, 2px"));
+  CHECK_FALSE(compute("<length>#","1em 2px"));
+  CHECK(compute("*","1em",true)=="1em");
+  CHECK(compute("*","",true)=="");
+}
+
+TEST_CASE("Registered property registry and shared cascade compute defaults before var resolution") {
+  using namespace ladybyte::css::detail;
+  LengthContext parentContext;parentContext.em=20.;parentContext.rem=16.;
+  LengthContext childContext=parentContext;childContext.em=40.;
+  auto evaluator=[](const LengthContext& ctx)->PropertyValueComputer {
+    return [ctx](const auto& reg,std::string_view value,bool initial) {
+      return computeRegisteredPrimitive(reg,value,initial,ctx);
+    };
+  };
+  PropertyRegistry registry;
+  auto definitions=parse(R"CSS(
+    @layer early,late;
+    @layer late {@property --order {syntax:"<number>";inherits:false;initial-value:2;}}
+    @layer early {@property --order {syntax:"<number>";inherits:false;initial-value:1;}}
+    @scope (.never) {@property --scoped {syntax:"<number>";inherits:false;initial-value:3;}}
+    @property --len {syntax:"<length>";inherits:true;initial-value:2px;}
+    @property --num {syntax:"<number>";inherits:false;initial-value:5;}
+    @property --univ {syntax:"*";inherits:false;initial-value:3em;}
+    @property --missing {syntax:"*";inherits:false;}
+    @property --len {syntax:"<length>";inherits:false;initial-value:bad;}
+    @property --bad {syntax:"<length>";inherits:false;initial-value:1em;}
+    @property --Len {syntax:"<length>";inherits:false;initial-value:1px;}
+  )CSS");
+  REQUIRE(definitions);
+  registry.append(*definitions,evaluator(parentContext));
+  const auto& properties=registry.properties();
+  CHECK(properties.size()==7);
+  CHECK(properties.at("--order").initialValue=="2");
+  CHECK(properties.at("--scoped").initialValue=="3");
+  CHECK(properties.at("--len").inherits);
+  CHECK_FALSE(properties.contains("--bad"));
+  auto cascade=[](std::string_view input) {
+    auto tree=parse(std::string("Panel{")+std::string(input)+"}");REQUIRE(tree);
+    CustomPropertyCascade result;
+    for(const auto& declaration:tree->rules.front().children)CHECK(result.add(declaration));
+    return result;
+  };
+  auto parent=cascade("--len:2em;--num:7;--univ:blue;--unknown:2em;--alias:var(--len);")
+    .compute({}, {},properties,evaluator(parentContext));
+  CHECK(parent.at("--len")=="40px");CHECK(parent.at("--num")=="7");
+  CHECK(parent.at("--univ")=="blue");CHECK(parent.at("--unknown")=="2em");
+  CHECK(parent.at("--alias")=="40px");
+  auto child=cascade("--len:bad;--num:bad;--f:var(--num,99);--n:var(--missing,99);--x:var(--len);")
+    .compute(parent,{},properties,evaluator(childContext));
+  CHECK(child.at("--len")=="40px");CHECK(child.at("--num")=="5");
+  CHECK(child.at("--univ")=="3em");CHECK(child.at("--Len")=="1px");
+  CHECK(child.at("--f")=="5");CHECK(child.at("--n")=="99");CHECK(child.at("--x")=="40px");
+  auto overrides=cascade("--num:inherit;--len:initial;--univ:unset;--a:var(--num);--b:var(--len);--Len:2em;")
+    .compute(parent,{},properties,evaluator(childContext));
+  CHECK(overrides.at("--num")=="7");CHECK(overrides.at("--len")=="2px");
+  CHECK(overrides.at("--univ")=="3em");CHECK(overrides.at("--a")=="7");
+  CHECK(overrides.at("--b")=="2px");CHECK(overrides.at("--Len")=="80px");
+  auto cssWide=cascade(R"(--num:var(--undefined,inherit);--len:ini\74 ial;--univ:var(--undefined,unset);)")
+    .compute(parent,{},properties,evaluator(childContext));
+  CHECK(cssWide.at("--num")=="7");CHECK(cssWide.at("--len")=="2px");CHECK(cssWide.at("--univ")=="3em");
+  auto cycle=cascade("--num:var(--len);--len:var(--num);--out:var(--num,99);--ordinary:var(--ordinary);")
+    .compute(parent,{},properties,evaluator(childContext));
+  CHECK(cycle.at("--num")=="5");CHECK(cycle.at("--len")=="40px");
+  CHECK(cycle.at("--out")=="5");CHECK_FALSE(cycle.at("--ordinary"));
+  auto defaults=CustomPropertyCascade{}.compute({}, {},properties,evaluator(childContext));
+  CHECK(defaults.at("--order")=="2");CHECK(defaults.at("--scoped")=="3");
+  CHECK(defaults.at("--len")=="2px");CHECK_FALSE(defaults.at("--missing"));
 }

@@ -8,3 +8,5 @@
 #include <ladybyte/css/nesting.h>
 
 #include <ladybyte/css/scope.h>
+
+#include <ladybyte/css/property.h>

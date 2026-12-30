@@ -101,13 +101,14 @@ namespace ladybyte::css {
           }
         }
 
-        std::expected<Node, Diagnostic> statement(unsigned depth) {
+        std::expected<Node, Diagnostic> statement(unsigned depth,bool propertyDescriptors) {
           auto first = pos;
           const auto& start = current();
           bool at = start.kind == K::AtKeyword;
           auto colon = skip(first + 1);
           bool property = start.kind == K::Identifier && tokens[colon].kind == K::Colon;
-          auto scanned = scan(depth && property && customPropertyName(start.text).has_value());
+          auto scanned = scan(depth && property && (customPropertyName(start.text).has_value()||
+            (propertyDescriptors&&keyword(start.text)=="initial-value")));
           if (!scanned) {
             return std::unexpected(scanned.error());
           }
@@ -119,7 +120,7 @@ namespace ladybyte::css {
             node.name = start.text.substr(1);
             // Normalize recognized import/layer keywords, including escapes.
             auto atName=keyword(node.name);
-            if(atName=="import"||atName=="layer"||atName=="font-face"||atName=="scope")node.name=std::move(atName);
+            if(atName=="import"||atName=="layer"||atName=="font-face"||atName=="scope"||atName=="property")node.name=std::move(atName);
             node.value = text(first + 1, pos);
           } else if (node.hasBlock) {
             if (first == pos) {
@@ -150,7 +151,7 @@ namespace ladybyte::css {
                 Diagnostic{current().range, "Rule nesting exceeds 128 levels"});
             }
             ++pos;
-            auto children = list(depth + 1);
+            auto children = list(depth + 1,node.kind==NodeKind::AtRule&&node.name=="property");
             if (!children) {
               return std::unexpected(children.error());
             }
@@ -163,7 +164,7 @@ namespace ladybyte::css {
           return node;
         }
 
-        std::expected<std::vector<Node>, Diagnostic> list(unsigned depth) {
+        std::expected<std::vector<Node>, Diagnostic> list(unsigned depth,bool propertyDescriptors=false) {
           std::vector<Node> nodes;
           bool sawImport=false, importsClosed=false;
           while (true) {
@@ -184,7 +185,7 @@ namespace ladybyte::css {
               ++pos;
               continue;
             }
-            auto node = statement(depth);
+            auto node = statement(depth,propertyDescriptors);
             if (!node) {
               return std::unexpected(node.error());
             }

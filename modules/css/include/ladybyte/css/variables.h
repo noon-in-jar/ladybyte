@@ -1,6 +1,7 @@
 #pragma once
 #include <ladybyte/css/ast.h>
 #include <ladybyte/css/export.h>
+#include <ladybyte/css/property.h>
 
 #include <map>
 #include <optional>
@@ -42,6 +43,8 @@ namespace ladybyte::css {
       bool add(const Node&);
       CustomProperties compute(const CustomProperties& inherited = {}) const;
       CustomProperties compute(const CustomProperties& inherited, const EnvironmentValues&) const;
+      CustomProperties compute(const CustomProperties& inherited,const EnvironmentValues&,
+        const RegisteredProperties&,const PropertyValueComputer&) const;
     private:
       struct Entry { std::string value; bool important{}; };
       std::map<std::string, Entry, std::less<>> entries_;

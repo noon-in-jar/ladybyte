@@ -615,10 +615,11 @@ def pending_at_rule(parts):
     return ""
 
 
-def custom_declaration(parts):
+def custom_declaration(parts, property_descriptors=False):
     significant = [(k, v) for k,v in parts if k not in ("space","comment")]
     return (len(significant)>=2 and significant[0][0]=="name" and
-            identifier(significant[0][1]).startswith("--") and significant[1][0]==":")
+            (identifier(significant[0][1]).startswith("--") or
+             (property_descriptors and identifier(significant[0][1])=="initial-value")) and significant[1][0]==":")
 
 
 def nested_selector(parts, parent=None, allow_relative=False):
@@ -684,7 +685,7 @@ def lower_nesting(css):
     def raw(tokens):
         return "".join(text for _, text in tokens)
 
-    def read(depth=0):
+    def read(depth=0, property_descriptors=False):
         nonlocal pos
         if depth > 128:
             raise ValueError("CSS nesting exceeds 128 blocks")
@@ -694,14 +695,14 @@ def lower_nesting(css):
             pos += 1
             if kind in ("(", "["):
                 closers.append(")" if kind == "(" else "]")
-            elif kind=="{" and (closers or custom_declaration(pending)):
+            elif kind=="{" and (closers or custom_declaration(pending, property_descriptors)):
                 closers.append("}")
             elif kind in (")", "]") or (kind=="}" and closers):
                 if not closers or closers.pop() != kind:
                     raise ValueError("Unbalanced CSS block")
             elif not closers:
                 if kind == "{":
-                    result.append((pending, read(depth+1), ""))
+                    result.append((pending, read(depth+1, pending_at_rule(pending)=="property"), ""))
                     pending = []
                     continue
                 if kind == ";":
@@ -843,7 +844,7 @@ def translate(css, uri, assets, load, scoped=False):
                 continue
         # Component-value braces in a custom property are data, not
         # selectors. Continue URL/function validation inside the value.
-        if kind=="{" and ((stack and stack[-1]!="{") or custom_declaration(pending)):
+        if kind=="{" and ((stack and stack[-1]!="{") or custom_declaration(pending,bool(context and context[-1]=="property"))):
             stack.append("value{")
             pending.append((kind,raw))
             continue

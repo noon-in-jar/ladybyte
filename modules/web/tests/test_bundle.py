@@ -490,6 +490,19 @@ include = ["hidden/**"]
         self.assertIn('@scope (:scope)',result["scoped"]["app://main.css"])
         self.assertIn('color:red',result["css"]["app://main.css"])
 
+    def test_registered_property_descriptor_blocks_remain_data_and_global(self):
+        cli=Path(__file__).resolve().parents[3]/"tools/ladybyte"
+        (self.resources/"img.png").write_bytes(runpy.run_path(str(cli))["png"]((4,5,6)))
+        css='@property --payload {syntax:"*";inherits:false;initial-value:{image:url(img.png); color:red};} Panel {color:red}'
+        data=self.build(css)
+        translated=data["css"]["app://main.css"]
+        self.assertIn('@property --payload',translated)
+        self.assertIn('initial-value:{image:url(',translated)
+        self.assertIn(data["images"]["app://img.png"],translated)
+        self.assertNotIn("app://main.css",data["scoped"])
+        with self.assertRaises(ValueError):
+            self.build('@property --payload {syntax:"*";inherits:false;initial-value:{image:url(https://example.org/a.png)};}')
+
     def test_nested_rules_do_not_reinterpret_custom_property_blocks(self):
         cli=Path(__file__).resolve().parents[3]/"tools/ladybyte"
         (self.resources/"img.png").write_bytes(runpy.run_path(str(cli))["png"]((4,5,6)))
