@@ -1773,7 +1773,9 @@ paint boundary. Pure black and white lightness endpoints are displayed
 as such, while the typed coordinates remain available for future
 interpolation. Out-of-gamut paint uses the shared perceptual gamut
 mapper (03F4D); the browser uses its native CSS color system.
-Ordinary foreground/background retain full precision and missingness (03F5B1); other color paths and interpolation remain 03F5.
+Ordinary foreground/background (03F5B1) and frame/placeholder colors
+(03F5B2A) retain exact channels and missingness; other presentation paths
+and interpolation remain 03F5.
 
 ### Explicit color spaces (Stage 03F4C)
 
@@ -1813,8 +1815,13 @@ The floating-point conversion retains ordinary out-of-gamut channels;
 perceptual gamut mapping occurs at the native paint boundary.
 Ordinary foreground/background retain exact color space, channel values
 and missingness in native style storage alongside the byte sRGB paint
-result (03F5B1). Frame, rich and pseudo colors and interpolation remain
-separate work. Web delegates to the browser's supported CSS color spaces.
+result (03F5B1). Frame borders, outlines and placeholder colors retain
+the same computed color representation (03F5B2A) through logical and
+physical shorthands, inheritance, layer rollback, resets, and the final
+foreground for symbolic `currentColor`. Native theme roles are resolved at
+the originating element, and paint remains byte sRGB. Rich inline colors,
+generated content, markers, backdrops and interpolation remain separate
+work. Web delegates to the browser's supported CSS color spaces.
 
 ### Native perceptual gamut mapping (Stage 03F4D)
 
@@ -1936,7 +1943,7 @@ remain fixed and legacy theme palettes are not automatically recolored.
 SDL hosts with unknown system theme and standalone UI default to light.
 Actual Apple appearance-change rendering remains to be verified on devices;
 Web delegates to browser CSS. Image-form `light-dark()`, interpolation
-(`color-mix()`), relative colors and full precision for frame, rich and pseudo colors are
+(`color-mix()`), relative colors and full precision for rich, generated, marker and backdrop colors are
 separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback

@@ -3270,6 +3270,50 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssFrameColorPrecision() {
+    using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #frame {color:color(display-p3 1.125 none .3167 / .422);
+          border:2px solid currentColor;
+          outline:1px dotted oklch(.65 .3125 62.125 / none);
+          --edge:rgb(127.25 0 0 / .3167);direction:rtl;border-inline-start-color:var(--edge)}
+        #frame.selected {color-scheme:dark;
+          border-inline-start-color:light-dark(red,lab(56.25 109.9 none / .422))}
+        #child {border:inherit;outline:inherit}
+        #direct {placeholder-color:currentColor}
+        #pseudo {placeholder-color:red}
+        #pseudo::placeholder {color:rgb(64.25 32.5 0 / .7)}
+        #pseudo.context::placeholder {color:currentColor}
+        @layer base { #reset {outline-color:color(display-p3 .1234 none .5678)} }
+        @layer top { #reset {outline-color:blue;outline-color:revert-layer} }
+      )css";
+    },{},{ "app://frame-precision.css" });
+    style.add(1,Type::Panel);style.identity(1,"frame");
+    style.add(2,Type::Panel);style.identity(2,"child");style.place(2,1);
+    style.add(3,Type::TextInput);style.identity(3,"direct");style.place(3,1);
+    style.add(4,Type::TextInput);style.identity(4,"pseudo");style.place(4,1);
+    style.add(5,Type::Panel);style.identity(5,"reset");style.place(5,1);
+    auto parent=style.resolve(1);
+    CHECK(parent.frame.sides[0].currentColor);
+    CHECK(parent.frame.sides[0].colorValue==parent.foregroundValue);
+    CHECK(parent.frame.sides[1].colorValue->channels[0]==127.25/255.);
+    CHECK(parent.frame.sides[1].colorValue->alpha==.3167);
+    CHECK(parent.frame.outline.colorValue->space==Space::Oklch);
+    CHECK(!parent.frame.outline.colorValue->alpha);
+    const auto child=style.resolve(2);
+    CHECK(child.frame.sides[1].colorValue==parent.frame.sides[1].colorValue);
+    CHECK(child.frame.outline.colorValue==parent.frame.outline.colorValue);
+    CHECK(style.resolve(3).placeholderValue==parent.foregroundValue);
+    auto hint=style.resolve(4);CHECK(hint.placeholderValue->channels[0]==64.25/255.);
+    CHECK(hint.placeholderValue->channels[1]==32.5/255.);CHECK(hint.placeholderValue->alpha==.7);
+    style.classes(4,"context");CHECK(style.resolve(4).placeholderValue==parent.foregroundValue);
+    style.classes(1,"selected");parent=style.resolve(1);
+    CHECK(parent.frame.sides[1].colorValue->space==Space::Lab);CHECK(!parent.frame.sides[1].colorValue->channels[2]);
+    auto reset=style.resolve(5);CHECK(reset.frame.outline.colorValue->channels[0]==.1234);
+    CHECK(!reset.frame.outline.colorValue->channels[1]);
+  }
+
   void cssComputedColorPrecision() {
     using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4789,6 +4833,7 @@ int main() try {
   cssPseudoCurrentColor();
   cssSystemColors();
   cssFunctionalColors();
+  cssFrameColorPrecision();
   cssComputedColorPrecision();
   cssLightDark();
   cssAllReset();

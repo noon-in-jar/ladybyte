@@ -35,6 +35,7 @@ namespace ladybyte::ui {
         std::optional<Color> color;
         bool currentColor{};
         std::optional<SystemColor> systemColor;
+        std::optional<ComputedColor> colorValue;
         bool operator==(const Line&) const = default;
     };
     struct RetainedLength {
@@ -183,6 +184,7 @@ namespace ladybyte::ui {
     struct PseudoColor {
       bool specified{};
       std::optional<Color> color;
+      std::optional<ComputedColor> colorValue;
     };
     struct RankedCssNode;
     void validateColorPseudoDeclarations(const css::Node&);
@@ -230,7 +232,7 @@ namespace ladybyte::ui {
         // Exact ordinary CSS colors accompany the byte paint projection.
         // System colors are captured at their origin; currentColor remains
         // symbolic until the effective foreground is known.
-        std::optional<ComputedColor> foregroundValue, backgroundValue;
+        std::optional<ComputedColor> foregroundValue, backgroundValue, placeholderValue;
         // A contextual color is a specified value, not an absent override.
         // Keep it through the cascade so declaration order and inheritance
         // cannot prematurely resolve it against an earlier foreground.
@@ -238,6 +240,9 @@ namespace ladybyte::ui {
         std::optional<SystemColor> foregroundSystem,backgroundSystem,placeholderSystem;
         // System colors are computed at the originating element, before inheritance.
         void resolveSystemColors(const SystemColorResolver&);
+        // Retain symbolic currentColor for resets/inheritance and paint,
+        // but attach the exact final foreground at this computed element.
+        void resolveContextColors(const std::optional<ComputedColor>& foreground);
         bool placeholderFromText{};
         std::optional<Color> markerColor, backdropColor;
         GeneratedTextPair generatedText;

@@ -249,6 +249,60 @@ TEST_CASE("System colors use the final theme scheme and concrete inheritance thr
   CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
+TEST_CASE("Exact frame and placeholder colors keep channels through native cascade", "[css]") {
+  using namespace ui;using namespace ui::detail;
+  using Space=css::detail::FunctionalColorSpace;
+  auto declaration=[](std::string key,std::string value) {
+    return css::Node{css::NodeKind::Declaration,{},std::move(key),std::move(value)};
+  };
+  BasicCssStyle parent,child;
+  REQUIRE(applyBasicDeclaration(parent,declaration("border","2px solid color(display-p3 1.125 none .3167 / .422)")));
+  const auto authored=parent.frame.sides[0].colorValue;
+  REQUIRE(authored);CHECK(authored->space==Space::DisplayP3);
+  CHECK(authored->channels[0]==1.125);CHECK_FALSE(authored->channels[1]);
+  CHECK(authored->channels[2]==.3167);CHECK(authored->alpha==.422);
+  for(const auto& side:parent.frame.sides)CHECK(side.colorValue==authored);
+  REQUIRE(applyBasicDeclaration(parent,declaration("outline-color","oklch(.65 .3125 62.125 / none)")));
+  REQUIRE(parent.frame.outline.colorValue);CHECK(parent.frame.outline.colorValue->channels[1]==.3125);
+  CHECK_FALSE(parent.frame.outline.colorValue->alpha);
+  REQUIRE(applyBasicDeclaration(parent,declaration("placeholder-color","rgb(127.25 0 0 / .3167)")));
+  CHECK(parent.placeholder==Color{127,0,0,81});CHECK(parent.placeholderValue->channels[0]==127.25/255.);
+  child.merge(parent);CHECK(child.frame.sides[1].colorValue==authored);
+  CHECK(child.placeholderValue==parent.placeholderValue);
+  REQUIRE(applyBasicDeclaration(child,declaration("border-right-width","7px")));
+  CHECK(child.frame.sides[1].colorValue==authored);CHECK(child.frame.sides[1].width==7.f);
+  REQUIRE(applyBasicDeclaration(child,declaration("border-right-color","currentColor")));
+  CHECK(child.frame.sides[1].currentColor);CHECK_FALSE(child.frame.sides[1].colorValue);
+  REQUIRE(applyBasicDeclaration(child,declaration("placeholder-color","currentColor")));
+  CHECK_FALSE(child.placeholderValue);child.resolveContextColors(authored);
+  CHECK(child.frame.sides[1].colorValue==authored);CHECK(child.placeholderValue==authored);
+  REQUIRE(applyBasicDeclaration(child,declaration("outline-color","CanvasText")));
+  CHECK_FALSE(child.frame.outline.colorValue);
+  child.resolveSystemColors([](SystemColor){return std::optional(Color{13,27,42,255});});
+  CHECK(child.frame.outline.colorValue==css::detail::srgbColorValue(13,27,42));
+  applyComputedBasicDeclaration(child,parent,parent,declaration("border-right-color","inherit"),"inherit");
+  CHECK(child.frame.sides[1].colorValue==authored);CHECK_FALSE(child.frame.sides[1].currentColor);
+  applyComputedBasicDeclaration(child,parent,parent,declaration("border-right-color","initial"),"initial");
+  CHECK(child.frame.sides[1].currentColor);CHECK_FALSE(child.frame.sides[1].colorValue);
+  applyComputedBasicDeclaration(child,parent,parent,declaration("placeholder-color","var(--missing)"),{});
+  CHECK_FALSE(child.placeholderValue);CHECK_FALSE(child.placeholderFromText);
+  Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();
+  box.setId("precision-frame");auto& input=box.createElement<TextInput>();input.setPlaceholder("Find");
+  c.setStyleSheet(R"css(
+    #precision-frame {color:rgb(127.25 0 0);border:2px solid currentColor;
+      outline:1px dotted color(display-p3 1.125 none .3167 / .422);
+      direction:rtl;border-inline-start-color:light-dark(red,oklch(.65 .3125 62.125 / none));color-scheme:dark}
+    TextInput {placeholder-color:rgb(127.25 0 0 / .3167)}
+    TextInput::placeholder {color:rgb(64.25 32.5 0 / .7)}
+  )css");
+  c.resize({320,220});c.layout();const auto style=box.style();
+  CHECK(style.border==Color{127,0,0});CHECK(style.frame.sides[0].colorValue->channels[0]==127.25/255.);
+  CHECK(style.frame.sides[1].colorValue->space==Space::Oklch);
+  CHECK_FALSE(style.frame.sides[1].colorValue->alpha);
+  CHECK(style.frame.outline.colorValue==authored);
+  CHECK(input.style().placeholder==Color{64,33,0,179});
+}
+
 TEST_CASE("Ordinary canvas colors preserve exact values through shared native cascade", "[css]") {
   using namespace ui;using namespace ui::detail;
   using Space=css::detail::FunctionalColorSpace;

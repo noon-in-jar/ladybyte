@@ -753,6 +753,13 @@ namespace ladybyte::ui::ios_detail {
         result.foregroundValue=node->parent&&parent.foregroundValue?parent.foregroundValue:
           detail::computedSrgb(result.foreground);
       }
+      // A computed currentColor is still a symbolic CSS value; retain
+      // the exact effective foreground for all contextual presentation
+      // colors at this ancestor before applying the next element.
+      if(result.backgroundCurrentColor||result.placeholderFromText||result.frame.outline.currentColor||
+         std::ranges::any_of(result.frame.sides,[](const detail::Line& line){return line.currentColor;}))
+        result.resolveContextColors(result.foregroundValue?result.foregroundValue:
+          detail::computedSrgb(nativeForeground(currentHandle,result)));
     }
     // Keep the symbolic background through ancestor computation; resolve
     // only the requested target for painting with its final foreground.
@@ -780,6 +787,8 @@ namespace ladybyte::ui::ios_detail {
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
+          result.placeholderValue=color.colorValue?color.colorValue:
+            result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result));
         }
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts);

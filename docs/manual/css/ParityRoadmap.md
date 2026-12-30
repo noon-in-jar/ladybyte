@@ -178,9 +178,12 @@ when tests establish its actual grammar and projection.
 | 03F4D | Perceptual sRGB gamut mapping | Implemented; CSS Color 4 binary search local MINDE, exact in-gamut preservation, extended HSL/HWB, endpoint and alpha handling; native and portable regression coverage; actual Apple/browser runtime pending |
 | 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | In progress; color form implemented, remaining precision/interpolation/relative and image form pending |
 | 03F5A | light-dark() color form, final inherited color-scheme and host appearance preferences | Implemented; shared native/portable color cascade, SDL application theme event and Apple host refresh integration; real Apple/browser runtime pending; image form deferred |
-| 03F5B | Floating computed-color precision and missing component propagation through native cascade/inheritance | In progress; ordinary foreground/background covered; frame/rich/pseudo and contextual consumer integration pending |
+| 03F5B | Floating computed-color precision and missing component propagation through native cascade/inheritance | In progress; ordinary foreground/background, frame and placeholder covered; rich/generated/marker/backdrop and contextual consumer integration pending |
 | 03F5B1 | Exact ordinary foreground/background computed channels, space and missingness through native cascade | Implemented; byte paint remains unchanged; shared cascade and Apple portable contract verified; actual device runtime pending |
-| 03F5B2 | Exact frame, placeholder, rich, generated, marker and backdrop colors | Pending |
+| 03F5B2 | Exact frame, placeholder, rich, generated, marker and backdrop colors | In progress; frame and placeholder precision implemented; rich/generated/marker/backdrop pending |
+| 03F5B2A | Exact border/outline and placeholder colors, including logical shorthands and contextual currentColor | Implemented; shared native cascade and Apple portable contracts; paint unchanged; actual device runtime pending |
+| 03F5B2B | Exact rich inline foreground/background and inherited runs | Pending |
+| 03F5B2C | Exact generated text, markers and backdrop colors | Pending |
 | 03F5B3 | Complete exact contextual lookup for interpolation and relative colors | Pending |
 | 03F5C | color-mix() interpolation in supported color spaces, alpha/hue/missing components | Pending |
 | 03F5D | Relative color syntax and channel math | Pending |

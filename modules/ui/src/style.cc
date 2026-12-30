@@ -376,7 +376,7 @@ namespace ladybyte::ui {
       result.effectiveForeground=result.style.foreground.value_or(defaultForeground);
       result.effectiveForegroundValue=result.style.foregroundValue?result.style.foregroundValue:
         detail::computedSrgb(result.effectiveForeground);
-      if(result.style.backgroundCurrentColor)result.style.backgroundValue=result.effectiveForegroundValue;
+      result.style.resolveContextColors(result.effectiveForegroundValue);
       return result;
     }
   }  // namespace
@@ -955,7 +955,7 @@ namespace ladybyte::ui {
           if(auto tokens=activeTheme_->tokens(*used)) {
             computed.effectiveForeground=Theme::fromTokens(*tokens).resolve(e->type_,e->state()).foreground;
             computed.effectiveForegroundValue=detail::computedSrgb(computed.effectiveForeground);
-            if(computed.style.backgroundCurrentColor)computed.style.backgroundValue=computed.effectiveForegroundValue;
+            computed.style.resolveContextColors(computed.effectiveForegroundValue);
           }
       }
     }
@@ -1008,7 +1008,10 @@ namespace ladybyte::ui {
       const auto& declarations=ranked;
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
-        if(color.specified)style.placeholder=color.color.value_or(style.foreground);
+        if(color.specified) {
+          style.placeholder=color.color.value_or(style.foreground);
+          computed.style.placeholderValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
+        }
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
         if(color.specified)style.markerColor=color.color;
