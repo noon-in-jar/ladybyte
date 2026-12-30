@@ -5388,3 +5388,70 @@ TEST_CASE("Device CMYK display colors work in shared native presentation and nes
   box.setCss("color:light-dark(device-cmyk(0 1 1 0),device-cmyk(1 1 0 0));color-scheme:dark");
   c.layout();CHECK(box.style().foreground==Color{0,0,255});
 }
+
+TEST_CASE("Standard CSS scope binds roots and limits with proximity before source order", "[css]") {
+  using namespace ui;
+  CHECK_NOTHROW(document::validateRuntimeStyle("@scope (.a){Label{color:red}}"));
+  CHECK_THROWS(document::validateRuntimeStyle("@scope (.a){@import 'bad.css';}"));
+  CHECK_THROWS(document::validateRuntimeStyle("@scope (.a){Label{background:u/**/rl(x)}}"));
+  CHECK_THROWS(document::validateRuntimeStyle("@scope-x (.a){Label{color:red}}"));
+  Context c;auto& root=c.createElement<Panel>();root.setId("scope-root");
+  auto& outer=root.createElement<Panel>();outer.setClasses({"outer"});
+  auto& near=outer.createElement<Panel>();near.setClasses({"inner"});
+  auto& target=near.createElement<Label>("target");target.setClasses({"item"});
+  auto& outside=root.createElement<Label>("outside");outside.setClasses({"item"});
+  auto& stop=outer.createElement<Panel>();stop.setClasses({"stop"});
+  auto& excluded=stop.createElement<Label>("excluded");excluded.setClasses({"item"});
+  auto& direct=outer.createElement<Label>("direct");direct.setClasses({"item"});
+  auto& input=near.createElement<TextInput>();input.setPlaceholder("hint");
+  auto& p=near.createElement<P>();
+  p.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("scope"),{{"class","ink"}}));
+  c.setStyleSheet(R"css(
+    .item {color:black}
+    @scope (.inner) { .item {color:blue} > Label {padding:8px} TextInput::placeholder {color:purple} span.ink {color:green} }
+    @scope (.outer) to (.stop) { :scope {background-color:red} .item {color:red}
+      @scope (.inner) { > Label {background-color:lime} #scope-root :scope > Label {margin:3px} }
+    }
+    .item {color:black}
+    @scope (.outer) { .outer {background-color:blue} }
+  )css");
+  c.resize({420,350});c.layout();
+  CHECK(outer.style().background==Color{255,0,0});
+  CHECK(target.style().foreground==Color{0,0,255});
+  CHECK(target.style().background==Color{0,255,0});
+  CHECK(target.style().padding.left==8);REQUIRE(target.style().margin);CHECK(target.style().margin->left==3);
+  CHECK(direct.style().foreground==Color{255,0,0});
+  CHECK(excluded.style().foreground==Color{0,0,0});
+  CHECK(outside.style().foreground==Color{0,0,0});
+  CHECK(input.style().placeholder==Color{128,0,128});
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{0,128,0,255};
+  }));
+  near.setClasses({});c.layout();CHECK(target.style().foreground==Color{255,0,0});
+  stop.setClasses({});c.layout();CHECK(excluded.style().foreground==Color{255,0,0});
+  c.setStyleSheet(R"css(
+    @layer early { @scope (.outer) {.item {color:red!important}} }
+    @layer late { @scope (.inner) {.item {color:blue!important}} }
+    @scope (.outer) {.item {background-color:green}}
+    @scope (.inner) {.item {background-color:red}}
+    Label.item {background-color:blue}
+  )css");
+  near.setClasses({"inner"});c.layout();
+  CHECK(target.style().foreground==Color{255,0,0});CHECK(target.style().background==Color{0,0,255});
+  c.setStyleSheet(".item {color:black} @scope (.outer) to (:scope) {.item {color:green} :scope {background-color:red}}");
+  c.layout();CHECK(target.style().foreground==Color{0,0,0});
+  c.setStyleSheet("@scope (.outer) { > Panel { > Label {color:green} }}");
+  c.layout();CHECK(target.style().foreground==Color{0,128,0});
+  CHECK_THROWS(c.setStyleSheet("@scope (.outer::before) {Label {color:red}}"));
+  CHECK_THROWS(c.setStyleSheet("@scope (.outer) to () {Label {color:red}}"));
+  c.setStyleSheet(".item {color:black}");
+  outer.setStyleScope({declarative::inlineStyleSource("@scope (.outer) {.item {color:green}} .item {color:blue}")});
+  c.layout();CHECK(target.style().foreground==Color{0,0,255});
+  outer.setStyleScope({declarative::inlineStyleSource(".item {color:blue} @scope (.outer) {.item {color:green}}")});
+  c.layout();CHECK(target.style().foreground==Color{0,128,0});
+  outer.setStyleScope({declarative::inlineStyleSource("@scope (.inner) {.item {color:green}} .item {color:blue}")});
+  c.layout();CHECK(target.style().foreground==Color{0,128,0});
+  CHECK(outside.style().foreground==Color{0,0,0});
+}

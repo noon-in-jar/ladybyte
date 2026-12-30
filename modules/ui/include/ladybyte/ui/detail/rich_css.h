@@ -22,7 +22,7 @@ namespace ladybyte::ui::detail {
 
   /// Parse the same declaration grammar as widget style= (no resources).
   inline std::vector<css::Node> parseRichDeclarations(std::string_view source) {
-    document::validateRuntimeStyle(source);
+    document::validateRuntimeStyle(source,false);
     auto parsed = css::parse("*{" + std::string(source) + "}");
     if (!parsed) throw std::invalid_argument(parsed.error().message);
     if (parsed->rules.size() != 1 || parsed->rules[0].kind != css::NodeKind::StyleRule

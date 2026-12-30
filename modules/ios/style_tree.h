@@ -113,6 +113,7 @@ namespace ladybyte::ui::ios_detail {
           Declarations declarations;
           detail::PseudoElement pseudo=detail::PseudoElement::None;
           std::size_t layerOrdinal{};
+          detail::ScopePath scopes;
       };
       struct Sheet {
         css::Stylesheet syntax;
@@ -151,7 +152,7 @@ namespace ladybyte::ui::ios_detail {
       void observeSelector(const detail::CssSelector&, std::string_view source);
       detail::SelectorNode selectorNode(const Node&,bool siblings=true,bool structure=true,bool attributes=true,bool functional=true) const;
       Declarations declarations(const css::Node&);
-      void appendRules(Sheet&,const css::Node&,detail::CssSelector,std::size_t layerOrdinal,bool warnUnsupportedGenerated=false);
+      void appendRules(Sheet&,const css::Node&,detail::CssSelector,std::size_t layerOrdinal,bool warnUnsupportedGenerated=false,const detail::ScopePath& scopes={});
       void compileSheet(Sheet&,bool warnUnsupported=false);
       Declarations parseInline(std::string_view);
       std::shared_ptr<const Sheet> acquire(const std::string&);

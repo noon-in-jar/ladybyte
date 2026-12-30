@@ -2,6 +2,7 @@
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/css/ast.h>
 #include <ladybyte/css/lexer.h>
+#include <ladybyte/css/scope.h>
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/css/detail/color.h>
@@ -1863,9 +1864,10 @@ namespace ladybyte::ui {
     }
 
     bool CompoundSelector::matchesInline(core::InlineTag tag,std::string_view id,
-      const std::vector<std::string>& classes,const SelectorAttributes& attributes,State state) const {
+      const std::vector<std::string>& classes,const SelectorAttributes& attributes,State state,bool scope) const {
       if(!(typeName.empty()||(inlineType&&typeName==core::inlineTagName(tag)))||!namesMatch(*this,id,classes))return false;
       for(const auto& pseudo:pseudos) {
+        if(pseudo=="scope"&&scope)continue;
         if(pseudo=="read-only")continue;
         if(pseudo=="hover"&&state.cssHovered)continue;
         if(pseudo=="active"&&state.cssActive)continue;
@@ -1997,7 +1999,8 @@ namespace ladybyte::ui {
 
     class TreeMatcher {
       const SelectorLookup& lookup_;
-      SelectorKey scope_;
+      SelectorKey scope_; // legacy component traversal boundary
+      SelectorKey scopeAnchor_; // independent :scope binding for standard scopes
       size_t work_{};
       std::map<SelectorKey,SelectorNode,std::less<SelectorKey>> nodes_;
       std::map<const CssSelector*,std::map<SelectorKey,std::optional<Specificity>,std::less<SelectorKey>>,std::less<const CssSelector*>> ranks_;
@@ -2102,8 +2105,9 @@ namespace ladybyte::ui {
         auto state=value.state;
         if(value.type==Type::Button&&std::ranges::find(selector.pseudos,"default")!=selector.pseudos.end())state.defaultControl=defaultSubmit(key,value);
         if(value.type==Type::RadioButton&&std::ranges::find(selector.pseudos,"indeterminate")!=selector.pseudos.end())state.indeterminate=radioIndeterminate(value);
-        if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes,value.attributes,state):
-          selector.matches(value.type,value.id,value.classes,value.root,state,scope_?key==scope_:value.root)))return false;
+        const bool atScope=scopeAnchor_?key==scopeAnchor_:value.root;
+        if(!(value.inlineTag?selector.matchesInline(*value.inlineTag,value.id,value.classes,value.attributes,state,atScope):
+          selector.matches(value.type,value.id,value.classes,value.root,state,atScope)))return false;
         if(!selector.languages.empty()) {
           const auto tag=language(key);
           for(const auto& ranges:selector.languages)
@@ -2195,7 +2199,8 @@ namespace ladybyte::ui {
         return match(match,arm.compounds.size()-1,target);
       }
     public:
-      TreeMatcher(const SelectorLookup& lookup,SelectorKey scope):lookup_(lookup),scope_(scope){}
+      TreeMatcher(const SelectorLookup& lookup,SelectorKey scope,SelectorKey anchor=nullptr)
+        :lookup_(lookup),scope_(scope),scopeAnchor_(anchor?anchor:scope){}
       std::optional<Specificity> rank(const CssSelector& selector,SelectorKey key) {
         if(!key)return {};
         auto& cached=ranks_[&selector];
@@ -2215,6 +2220,105 @@ namespace ladybyte::ui {
       try { return TreeMatcher(lookup,scope).rank(*this,target); }
       catch(const std::length_error&) { return {}; }
     }
+    std::optional<Specificity> CssSelector::matchingScopedTreeRank(SelectorKey target,
+      const SelectorLookup& lookup,SelectorKey scopingRoot,SelectorKey componentBoundary) const {
+      try { return TreeMatcher(lookup,componentBoundary,scopingRoot).rank(*this,target); }
+      catch(const std::length_error&) { return {}; }
+    }
+    CssSelector parseScopedSelector(std::string_view source,bool scoped) {
+      if(!scoped)return parseSelector(source);
+      auto anchored=css::scopeSelectorText(source,true);
+      if(!anchored)throw std::invalid_argument("Invalid scoped CSS selector");
+      return parseSelector(*anchored);
+    }
+
+    ScopePath compileScopePath(const std::vector<const css::Node*>& nodes) {
+      ScopePath result;
+      for(const auto* node:nodes) {
+        auto prelude=css::parseScopePrelude(node->value);
+        if(!prelude)throw std::invalid_argument("Invalid @scope prelude");
+        auto compile=[](const std::string& text,bool relative) {
+          auto anchored=css::scopeSelectorText(text,relative);
+          if(!anchored)throw std::invalid_argument("Invalid @scope selector list");
+          auto parsed=parseSelector(*anchored);
+          for(const auto& arm:parsed.arms)
+            if(arm.pseudo!=PseudoElement::None)throw std::invalid_argument("Pseudo-elements cannot be @scope roots or limits");
+          return parsed;
+        };
+        CompiledScope scope;
+        if(prelude->start)scope.start=compile(*prelude->start,!result.empty());
+        if(prelude->limit)scope.limit=compile(*prelude->limit,true);
+        result.push_back(std::move(scope));
+      }
+      return result;
+    }
+
+    std::optional<ScopeMatchRank> matchScopedRule(const CssSelector& selector,const ScopePath& path,
+      SelectorKey target,const SelectorLookup& lookup,SelectorKey boundary) {
+      if(path.empty()) {
+        auto rank=selector.matchingTreeRank(target,lookup,boundary);
+        if(!rank)return {};
+        if(!boundary)return ScopeMatchRank{*rank};
+        // The Web adapter represents an attached LBX component sheet by
+        // an outer @scope. Match its proximity as well as its boundary
+        // so author scopes rooted at the same element tie by source order.
+        std::size_t distance=0;
+        for(auto key=target;key;key=lookup(key).parent) {
+          if(key==boundary)return ScopeMatchRank{*rank,distance};
+          if(++distance>2048)return {};
+        }
+        return {};
+      }
+      // Only ancestor roots can contain the subject. Retain all matching
+      // roots per nesting level: a farther root can pass a different
+      // limit or explicit :scope selector when a nearer one fails.
+      std::vector<SelectorKey> ancestry;
+      for(auto key=target;key;) {
+        if(ancestry.size()>=2048)return {};
+        ancestry.push_back(key);
+        if(key==boundary)break;
+        key=lookup(key).parent;
+      }
+      if(ancestry.empty()||(boundary&&ancestry.back()!=boundary))return {};
+      std::vector<std::size_t> roots{ancestry.size()-1};
+      std::size_t work=0;
+      constexpr std::size_t maximumWork=65536;
+      for(std::size_t level=0;level<path.size();++level) {
+        const auto& group=path[level];
+        std::vector<std::size_t> next;
+        std::vector<bool> accepted(ancestry.size());
+        for(auto outer:roots) {
+          // Rootless nested @scope inherits the outer root. Top-level
+          // rootless scopes use the component owner's root or document root.
+          const auto first=group.start?std::size_t(0):outer;
+          for(auto candidate=first;candidate<=outer;++candidate) {
+            if(++work>maximumWork)return {};
+            if(accepted[candidate])continue;
+            auto root=ancestry[candidate];
+            if(group.start&&!group.start->matchingScopedTreeRank(root,lookup,
+                level?ancestry[outer]:nullptr,boundary))continue;
+            bool excluded=false;
+            if(group.limit)for(std::size_t descendant=0;descendant<=candidate;++descendant) {
+              if(++work>maximumWork)return {};
+              if(group.limit->matchingScopedTreeRank(ancestry[descendant],lookup,root,boundary)) {
+                excluded=true;break;
+              }
+            }
+            if(!excluded){accepted[candidate]=true;next.push_back(candidate);}
+          }
+        }
+        roots=std::move(next);
+        if(roots.empty())return {};
+      }
+      std::optional<ScopeMatchRank> best;
+      for(auto distance:roots)
+        if(auto rank=selector.matchingScopedTreeRank(target,lookup,ancestry[distance],boundary)) {
+          ScopeMatchRank match{*rank,distance};
+          if(!best||match>*best)best=match;
+        }
+      return best;
+    }
+
     bool CssSelector::hasFunctionalTests() const {
       return std::ranges::any_of(arms,[](const auto& arm){
         return std::ranges::any_of(arm.compounds,[](const auto& compound){

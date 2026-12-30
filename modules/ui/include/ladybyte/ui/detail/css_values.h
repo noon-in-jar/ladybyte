@@ -8,6 +8,7 @@ namespace ladybyte::css { struct Node; namespace detail { struct LengthExpressio
 #include <ladybyte/ui/detail/font_metrics.h>
 
 #include <array>
+#include <limits>
 #include <functional>
 #include <cstdint>
 #include <optional>
@@ -392,7 +393,7 @@ namespace ladybyte::ui {
         bool matchesStructure(const StructuralPosition&) const;
         Specificity rank{};
         bool matchesInline(core::InlineTag, std::string_view id, const std::vector<std::string>& classes,
-          const SelectorAttributes& attributes = {}, State state = {}) const;
+          const SelectorAttributes& attributes = {}, State state = {}, bool scope=false) const;
         bool matches(Type, std::string_view id, const std::vector<std::string>& classes,
           bool root, State state={}, bool scope=false) const;
     };
@@ -434,6 +435,12 @@ namespace ladybyte::ui {
         // A non-null scope is the inclusive limit of the selector walk.
         std::optional<Specificity> matchingTreeRank(SelectorKey, const SelectorLookup&,
           SelectorKey scope = nullptr) const;
+        // A standard CSS @scope root anchors :scope without cutting off
+        // ancestor matching to its left. Preserve the independent
+        // component boundary, where one exists. Subject membership and
+        // proximity are checked by the scoped-rule matcher.
+        std::optional<Specificity> matchingScopedTreeRank(SelectorKey, const SelectorLookup&,
+          SelectorKey scopingRoot, SelectorKey componentBoundary = nullptr) const;
         std::optional<Specificity> matchingRank(Type, std::string_view id,
           const std::vector<std::string>& classes,bool root,State state={},
           std::optional<bool> scope={}) const;
@@ -458,5 +465,23 @@ namespace ladybyte::ui {
         bool hasSiblingCombinators() const;
     };
     CssSelector parseSelector(std::string_view);
+    struct ScopeMatchRank {
+      Specificity specificity{};
+      std::size_t distance=std::numeric_limits<std::size_t>::max();
+      auto operator<=>(const ScopeMatchRank& other) const {
+        if(auto order=specificity<=>other.specificity;order!=0)return order;
+        return other.distance<=>distance;
+      }
+      bool operator==(const ScopeMatchRank&) const = default;
+    };
+    struct CompiledScope {
+      std::optional<CssSelector> start,limit;
+    };
+    using ScopePath=std::vector<CompiledScope>;
+    ScopePath compileScopePath(const std::vector<const css::Node*>&);
+    CssSelector parseScopedSelector(std::string_view,bool scoped);
+    std::optional<ScopeMatchRank> matchScopedRule(const CssSelector&,const ScopePath&,
+      SelectorKey,const SelectorLookup&,SelectorKey componentBoundary=nullptr);
+
   }
 }

@@ -143,7 +143,8 @@ def _project_selector(parts, scoped, logical=False, nested_scope=False):
         def flush():
             if not compound:
                 return
-            qualifier = (':where(:scope, :scope *)' if scoped else '') + AUTHORED
+            anchor_only = not scoped and logical and "".join(v for k,v in compound if k!="comment").lower() in (":scope",":where(:scope)",":root")
+            qualifier = ((scoped if isinstance(scoped,str) else ':where(:scope, :scope *)') if scoped else '') + ("" if anchor_only else AUTHORED)
             first = next((i for i, (kind, _) in enumerate(compound) if kind != "comment"), None)
             if first is None:
                 result.extend(raw for _, raw in compound)
@@ -535,6 +536,78 @@ def import_layer(parts):
     return "".join(raw for _, raw in parts[start:i])
 
 
+COMPONENT_SCOPE_GUARD = ':where([data-lb-component-scope-placeholder], [data-lb-component-scope-placeholder] *)'
+
+
+def scope_prelude(parts):
+    """Parse @scope's optional root and to(limit) token ranges."""
+    i = 0
+    def skip(index):
+        while index < len(parts) and parts[index][0] in ("space", "comment"):
+            index += 1
+        return index
+    i = skip(i)
+    if i+1 >= len(parts) or parts[i][0] != "@" or identifier(parts[i+1][1]) != "scope":
+        raise ValueError("Invalid @scope prelude")
+    i = skip(i+2)
+    def read_list(index):
+        if index >= len(parts) or parts[index][0] != "(":
+            raise ValueError("Expected @scope selector list")
+        end = _matching_close(parts,index)
+        if end is None:
+            raise ValueError("Unclosed @scope selector list")
+        value = parts[index+1:end]
+        if not any(k not in ("space","comment") for k,_ in value):
+            raise ValueError("Empty @scope selector list")
+        if any(value[j][0]==":" and value[j+1][0]==":" for j in range(len(value)-1)):
+            raise ValueError("Pseudo-elements cannot be @scope roots or limits")
+        return value,skip(end+1)
+    start,limit=None,None
+    if i<len(parts) and parts[i][0]=="(":
+        start,i=read_list(i)
+    if i<len(parts):
+        if parts[i][0]!="name" or identifier(parts[i][1])!="to":
+            raise ValueError("Expected to in @scope prelude")
+        next_i=skip(i+1)
+        if next_i==i+1:
+            raise ValueError("Expected whitespace after @scope to")
+        limit,i=read_list(next_i)
+    if i!=len(parts):
+        raise ValueError("Unexpected @scope prelude tokens")
+    return start,limit
+
+
+def scope_selector_parts(parts, relative):
+    """Anchor a standard scoped selector without increasing specificity."""
+    arms, first, depth = [],0,0
+    for i,(kind,raw) in enumerate(parts+[("end","")]):
+        if kind in ("[","("):depth+=1
+        elif kind in ("]",")"):depth-=1
+        if kind!="end" and (kind!="," or depth):continue
+        arm=parts[first:i];first=i+1
+        while arm and arm[0][0] in ("space","comment"):arm=arm[1:]
+        while arm and arm[-1][0] in ("space","comment"):arm=arm[:-1]
+        if not arm:raise ValueError("Empty scoped selector")
+        explicit,attribute,colon=False,0,False
+        value=[]
+        for j,(k,v) in enumerate(arm):
+            if k=="[":attribute+=1
+            elif k=="]":attribute-=1
+            if not attribute and k=="&":
+                explicit=True
+                if j+1<len(arm) and arm[j+1][0]=="name":raise ValueError("A type selector cannot follow &")
+                value.append(":where(:scope)")
+            else:
+                if not attribute and colon and k=="name" and identifier(v)=="scope":explicit=True
+                value.append(v)
+            if k not in ("space","comment"):colon=k==":"
+        if relative and (arm[0][0] in (">","+","~","|") or not explicit):
+            value.insert(0,":where(:scope) ")
+        arms.append("".join(value))
+    return list(tokens(", ".join(arms)))
+
+
+
 def pending_at_rule(parts):
     start = next((i for i, (k, _) in enumerate(parts) if k not in ("space", "comment")), len(parts))
     if start+1 < len(parts) and parts[start][0] == "@" and parts[start+1][0] == "name":
@@ -548,7 +621,7 @@ def custom_declaration(parts):
             identifier(significant[0][1]).startswith("--") and significant[1][0]==":")
 
 
-def nested_selector(parts, parent=None):
+def nested_selector(parts, parent=None, allow_relative=False):
     """Lower CSS & to :is(parent), once per top-level selector arm."""
     reference = ":is(" + parent + ")" if parent is not None else ":where(:scope)"
     arms, first, depth = [], 0, 0
@@ -580,10 +653,12 @@ def nested_selector(parts, parent=None):
             else:
                 value.append(spelling)
         relative = arm[0][0] in (">", "+", "~", "|")
-        if relative and parent is None:
+        if relative and parent is None and not allow_relative:
             raise ValueError("Relative selector requires a parent rule")
         if parent is not None and (relative or not explicit):
             value.insert(0, reference + " ")
+        elif allow_relative and relative and parent is None:
+            value.insert(0, ":where(:scope) ")
         if sum(map(len, value)) > 65536:
             raise ValueError("Expanded selector exceeds 65536 bytes")
         arms.append("".join(value))
@@ -604,7 +679,7 @@ def lower_nesting(css):
     """
     parts = list(tokens(css))
     pos = 0
-    groups = {"layer", "media", "supports", "container"}
+    groups = {"layer", "media", "supports", "container", "scope"}
     budget = 8 * 1024 * 1024
     def raw(tokens):
         return "".join(text for _, text in tokens)
@@ -680,35 +755,54 @@ def lower_nesting(css):
             if at:
                 if at not in groups:
                     raise ValueError("Unsupported at-rule nested in a style rule")
-                out.append(raw(prelude) + "{" + body(children, parent, depth+1) + "}")
+                if at=="scope":
+                    start,limit=scope_prelude(prelude)
+                    start=nested_selector(start,parent) if start is not None else parent
+                    header="@scope ("+start+")"
+                    if limit is not None:header+=" to ("+raw(limit)+")"
+                    out.append(header+"{"+sheet(children,True)+"}")
+                else:
+                    out.append(raw(prelude) + "{" + body(children, parent, depth+1) + "}")
             else:
                 out.append(style(prelude, children, parent, depth+1))
         flush()
         return "".join(out)
 
-    def style(prelude, rows, parent, depth):
+    def style(prelude, rows, parent, depth, scoped_context=False):
         # Keep flat styles byte-for-byte, unless an actual parent selector
         # must be inserted. Nested selectors are projected only afterwards.
         nested = any(children is not None or pending_at_rule(p) for p, children, _ in rows)
-        name = nested_selector(prelude, parent) if nested or parent is not None or any(k == "&" for k, _ in prelude) else raw(prelude)
+        name = nested_selector(prelude, parent,scoped_context) if nested or parent is not None or any(k == "&" for k, _ in prelude) else raw(prelude)
         if not nested:
             return charge(name) + "{" + serialize(rows) + "}"
         prefix = charge(name + "{}") if not rows or rows[0][1] is not None else ""
         return prefix + body(rows, name, depth)
 
-    def sheet(rows):
-        out = []
+    def sheet(rows,scoped_context=False):
+        out,declarations=[],[]
+        def flush():
+            if declarations:
+                content="".join(declarations)
+                if any(kind not in ("space","comment") for kind,_ in tokens(content)):
+                    out.append(charge(":where(:scope){")+content+"}")
+                else:out.append(content)
+                declarations.clear()
         for prelude, children, terminal in rows:
             if children is None:
-                out.append(raw(prelude) + terminal)
+                if scoped_context and not pending_at_rule(prelude):
+                    declarations.append(raw(prelude)+terminal)
+                else:
+                    flush();out.append(raw(prelude)+terminal)
                 continue
+            flush()
             at = pending_at_rule(prelude)
             if at in groups:
-                out.append(raw(prelude) + "{" + sheet(children) + "}")
+                out.append(raw(prelude) + "{" + sheet(children,scoped_context or at=="scope") + "}")
             elif at:
                 out.append(raw(prelude) + "{" + serialize(children) + "}")
             else:
-                out.append(style(prelude, children, None, 0))
+                out.append(style(prelude, children, None, 0,scoped_context))
+        flush()
         return "".join(out)
     return sheet(read())
 
@@ -782,13 +876,33 @@ def translate(css, uri, assets, load, scoped=False):
                     saw_import = True
                     pending.clear()
                     continue
-                if rule not in ("media", "supports", "layer", "font-face", "keyframes", "container", "property"):
+                if rule not in ("media", "supports", "layer", "font-face", "keyframes", "container", "property", "scope"):
                     raise ValueError(f"Unsupported CSS rule @{rule}")
+                if rule=="scope":
+                    if kind!="{":raise ValueError("@scope requires a block")
+                    start,limit=scope_prelude(pending)
+                    guard=COMPONENT_SCOPE_GUARD if scoped else False
+                    # A generated global style sits in document head;
+                    # Ladybyte's rootless scope instead belongs to the
+                    # document root (or the retained outer component).
+                    if start is not None:
+                        start_text=selector(scope_selector_parts(start,"scope" in context),guard,logical=True,relative=True)
+                        # Top-level author scopes in component files are
+                        # not logically nested until the adapter wraps them.
+                        # Match the inclusive component root too.
+                        if scoped and "scope" not in context:
+                            start_text=":is("+start_text.strip()+"):where(:scope, :scope *)"
+                    else:start_text=":scope" if scoped or "scope" in context else ":root"
+                    text="@scope ("+start_text.strip()+")"
+                    if limit is not None:text+=" to ("+selector(scope_selector_parts(limit,True),guard,logical=True,relative=True).strip()+")"
             elif kind == "{":
                 if not content:
                     raise ValueError("Missing CSS selector")
                 if "keyframes" not in context:
-                    text = selector(pending, scoped and "style" not in context)
+                    authored_scope="scope" in context
+                    guard=(COMPONENT_SCOPE_GUARD if authored_scope else True) if scoped and "style" not in context else False
+                    text = selector(scope_selector_parts(pending,True) if authored_scope else pending,
+                                    guard,logical=authored_scope,relative=authored_scope)
             if not stack and content and (saw_import or pending_at_rule(pending) != "layer" or kind != ";"):
                 imports_closed = True
             if kind == "{":

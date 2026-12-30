@@ -461,6 +461,35 @@ include = ["hidden/**"]
             self.assertNotIn("&.hot",translated)
         self.assertIn(":scope",data["scoped"]["app://main.css"])
 
+    def test_standard_scope_projects_roots_limits_and_nested_selectors(self):
+        css = ('@scope (Panel.outer) to (Panel.stop) { color:red; '
+               '@scope (.inner) { > Button {color:blue} } :scope > Label {color:green} } '
+               'Panel.wrapper { @scope (> Panel) { > Label {padding:8px} } }')
+        data=self.build(css)
+        global_css=data["css"]["app://main.css"]
+        component=data["scoped"]["app://main.css"]
+        self.assertIn('@scope (div:where([data-lb="panel" i])',global_css)
+        self.assertIn('to (',global_css)
+        self.assertIn('.stop',global_css)
+        self.assertIn(':where(',global_css)
+        self.assertIn('color:red',global_css)
+        self.assertIn('button:where([data-lb="button" i])',global_css)
+        self.assertIn('label:where([data-lb="label" i])',global_css)
+        self.assertIn(bundle.COMPONENT_SCOPE_GUARD,component)
+        self.assertIn(':is(',component)
+        self.assertIn(':where(:scope, :scope *)',component)
+        self.assertNotIn('data-lb-component-scope-placeholder',global_css)
+        for css in ('@scope () {Label{color:red}}','@scope (.outer) to () {Label{color:red}}',
+                    '@scope (.outer::before) {Label{color:red}}','@scope (.outer) to(.limit) {Label{color:red}}'):
+            with self.subTest(css=css),self.assertRaises(ValueError):
+                self.build(css)
+
+    def test_rootless_scope_uses_document_or_retained_component_root(self):
+        result=self.build('@scope {color:red; > Label{color:blue}}')
+        self.assertIn('@scope (:root)',result["css"]["app://main.css"])
+        self.assertIn('@scope (:scope)',result["scoped"]["app://main.css"])
+        self.assertIn('color:red',result["css"]["app://main.css"])
+
     def test_nested_rules_do_not_reinterpret_custom_property_blocks(self):
         cli=Path(__file__).resolve().parents[3]/"tools/ladybyte"
         (self.resources/"img.png").write_bytes(runpy.run_path(str(cli))["png"]((4,5,6)))

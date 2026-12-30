@@ -427,13 +427,14 @@ namespace ladybyte::ui::ios_detail {
     node.local = std::move(parsed);
     return true;
   }
-  void StyleTree::appendRules(Sheet& sheet,const css::Node& node,detail::CssSelector selector,std::size_t layerOrdinal,bool warnUnsupportedGenerated) {
+  void StyleTree::appendRules(Sheet& sheet,const css::Node& node,detail::CssSelector selector,std::size_t layerOrdinal,bool warnUnsupportedGenerated,const detail::ScopePath& scopes) {
     for(auto pseudo:{detail::PseudoElement::None,detail::PseudoElement::Before,detail::PseudoElement::After,detail::PseudoElement::Placeholder,detail::PseudoElement::Marker,detail::PseudoElement::Backdrop}) {
       auto origin=selector.forPseudo(pseudo);
       if(origin.arms.empty())continue;
       observeSelector(origin,node.name);
+      for(const auto& scope:scopes){if(scope.start)observeSelector(*scope.start,node.name);if(scope.limit)observeSelector(*scope.limit,node.name);}
       if(sheet.rules.size()>=100000)throw std::invalid_argument("Stylesheet rule limit");
-      if(pseudo==detail::PseudoElement::None)sheet.rules.push_back({std::move(origin),declarations(node),pseudo,layerOrdinal});
+      if(pseudo==detail::PseudoElement::None)sheet.rules.push_back({std::move(origin),declarations(node),pseudo,layerOrdinal,scopes});
       else {
         try {
           for(const auto& arm:origin.arms) {
@@ -456,7 +457,7 @@ namespace ladybyte::ui::ios_detail {
         }
         Declarations generated;
         generated.dynamic=true;generated.raw=node.children;
-        sheet.rules.push_back({std::move(origin),std::move(generated),pseudo,layerOrdinal});
+        sheet.rules.push_back({std::move(origin),std::move(generated),pseudo,layerOrdinal,scopes});
       }
     }
   }
@@ -478,12 +479,13 @@ namespace ladybyte::ui::ios_detail {
         throw std::invalid_argument("Expected supported style rule");
       }
       std::optional<detail::CssSelector> selector;
-      try {selector=detail::parseSelector(node.name);}
+      detail::ScopePath scopes;
+      try {scopes=detail::compileScopePath(flattened[i].scopes);selector=detail::parseScopedSelector(node.name,!scopes.empty());}
       catch(const std::invalid_argument&) {
         if(!warnUnsupported)throw;
         warn("Apple UI CSS skips selector "+node.name);
       }
-      if(selector)appendRules(sheet,node,std::move(*selector),i,warnUnsupported);
+      if(selector)appendRules(sheet,node,std::move(*selector),i,warnUnsupported,scopes);
     }
   }
 
@@ -635,7 +637,7 @@ namespace ladybyte::ui::ios_detail {
       return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
     };
     const Node* scope = nullptr;
-    struct Match { detail::Specificity rank;const Rule* rule;css::LayerRank layer; };
+    struct Match { detail::ScopeMatchRank rank;const Rule* rule;css::LayerRank layer; };
     std::array<std::vector<Match>,5> generatedMatches;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
       const auto* node = *it;
@@ -648,14 +650,17 @@ namespace ladybyte::ui::ios_detail {
           for(auto& rule:sheet->rules) {
             if(rule.pseudo!=detail::PseudoElement::None&&
                (node!=ancestors.front()||!detail::presentationHost(rule.pseudo,node->type)))continue;
-            auto rank=rule.selector.requiresTree()
-              ?rule.selector.matchingTreeRank(node,detail::retainedSelectorLookup(
-                [this,siblings=rule.selector.hasSiblingCombinators(),structure=rule.selector.hasStructuralTests(),attributes=rule.selector.hasAttributeTests(),functional=rule.selector.hasFunctionalTests()](detail::SelectorKey key) {
+            const bool scoped=!rule.scopes.empty();
+            std::optional<detail::ScopeMatchRank> rank;
+            if(boundary||scoped||rule.selector.requiresTree()) {
+              rank=detail::matchScopedRule(rule.selector,rule.scopes,node,detail::retainedSelectorLookup(
+                [this,siblings=scoped||rule.selector.hasSiblingCombinators(),structure=scoped||rule.selector.hasStructuralTests(),attributes=scoped||rule.selector.hasAttributeTests(),functional=scoped||rule.selector.hasFunctionalTests()](detail::SelectorKey key) {
                   return selectorNode(*static_cast<const Node*>(key),siblings,structure,attributes,functional);
-                },rule.selector.hasFunctionalTests()?detail::RichProvider([](detail::SelectorKey key)->const core::RichText*{
+                },(scoped||rule.selector.hasFunctionalTests())?detail::RichProvider([](detail::SelectorKey key)->const core::RichText*{
                   const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
-                }):detail::RichProvider{},[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));}),boundary)
-              :rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,selectorState(*node),boundary?node==boundary:!node->parent);
+                }):detail::RichProvider{},[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));}),boundary);
+            } else if(auto specificity=rule.selector.matchingRank(node->type,node->id,node->classes,!node->parent,selectorState(*node),boundary?node==boundary:!node->parent))
+              rank=detail::ScopeMatchRank{*specificity};
             if(rank) {
               Match match{*rank,&rule,detail::sheetLayer(ranks,rule.layerOrdinal)};
               if(rule.pseudo==detail::PseudoElement::None)matches.push_back(std::move(match));
@@ -891,12 +896,12 @@ namespace ladybyte::ui::ios_detail {
     for(const auto& [uri,sheet]:layers)
       richRanks.push_back(sheet->hasLayers?richRegistry.append(sheet->syntax):std::vector<css::LayeredRule>{});
     auto collect=[layers=std::move(layers),ranks=std::move(richRanks),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
-      struct RichMatch { detail::Specificity rank;const Rule* rule;css::LayerRank layer; };
+      struct RichMatch { detail::ScopeMatchRank rank;const Rule* rule;css::LayerRank layer; };
       std::vector<RichMatch> matches;
       for(size_t i=0;i<layers.size();++i)
         for(const auto& rule:layers[i].second->rules) {
           if(rule.pseudo!=detail::PseudoElement::None)continue;
-          auto rank=rule.selector.matchingTreeRank(&node,lookup,i<globalSheets?nullptr:scope);
+          auto rank=detail::matchScopedRule(rule.selector,rule.scopes,&node,lookup,i<globalSheets?nullptr:scope);
           if(rank)matches.push_back({*rank,&rule,detail::sheetLayer(ranks[i],rule.layerOrdinal)});
         }
       std::ranges::stable_sort(matches, {}, &RichMatch::rank);

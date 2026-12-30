@@ -50,9 +50,11 @@ namespace ladybyte::ui::document {
   };
 
   /// Inline runtime styles deliberately share the resource-free stylesheet
-  /// subset, including nested style rules but not at-rules. Comments are removed for the security check only;
-  /// the CSS parser still receives the original source.
-  inline void validateRuntimeStyle(std::string_view source) {
+  /// subset, including nested style rules and standard @scope. Other
+  /// at-rules, escapes and resource functions remain forbidden.
+  /// Comments are removed for the security check only; the CSS parser
+  /// still receives the original source.
+  inline void validateRuntimeStyle(std::string_view source,bool allowScope=true) {
     if (source.contains('\0') || source.size() > 1024 * 1024)
       throw std::invalid_argument("Invalid or oversized runtime stylesheet");
     std::string text;
@@ -65,6 +67,22 @@ namespace ladybyte::ui::document {
         i = end + 1;
         continue;
       }
+      if (c=='@') {
+        constexpr std::string_view keyword="@scope";
+        bool permitted=allowScope&&!quote&&source.size()-i>=keyword.size();
+        if(permitted) {
+          for(std::size_t n=0;n<keyword.size();++n) {
+            char actual=source[i+n];
+            if(actual>='A'&&actual<='Z')actual=char(actual-'A'+'a');
+            if(actual!=keyword[n])permitted=false;
+          }
+          auto tail=source.substr(i+keyword.size());
+          if(!tail.empty()&&!tail.starts_with("/*")&&
+             std::string_view(" \t\r\n\f({").find(tail.front())==std::string_view::npos)
+            permitted=false;
+        }
+        if(!permitted)throw std::invalid_argument("Use a packaged stylesheet for resource CSS");
+      }
       if (c == '\'' || c == '"') {
         if (!quote) quote = c;
         else if (quote == c) quote = 0;
@@ -72,7 +90,7 @@ namespace ladybyte::ui::document {
       if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\f')
         text += c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c;
     }
-    for (auto forbidden : {"@", "\\", "url(", "src(", "image-set(", "image(", "paint(", "element("})
+    for (auto forbidden : {"\\", "url(", "src(", "image-set(", "image(", "paint(", "element("})
       if (text.contains(forbidden)) throw std::invalid_argument("Use a packaged stylesheet for resource CSS");
   }
 

@@ -7,6 +7,7 @@ import {pathToFileURL} from "node:url";
 import assert from "node:assert/strict";
 
 const browser = process.argv[2] || "chromium";
+const scopeOnly = process.argv.includes("--scope-only");
 const workspace = mkdtempSync(join(tmpdir(), "ladybyte-semantic-"));
 try {
   const script = readFileSync(new URL("../dom.js", import.meta.url), "utf8")
@@ -102,6 +103,47 @@ try {
     expect(getComputedStyle(schemeButton).color==="rgb(18, 52, 86)","authored color preserved");
     adapter.apply(76,"remove","",0);adapter.apply(75,"remove","",0);
   }
+  // Standard author scope is independent of the retained component boundary.
+  {
+    make(75,0);make(76,0,75,0);make(77,3,76,0);make(78,0,75,1);make(79,3,78,0);make(80,3,0,1);
+    const outer=root.firstElementChild, inner=outer.children[0], target=inner.firstElementChild;
+    const excluded=outer.children[1].firstElementChild, peer=root.children[1];
+    adapter.apply(75,"classes","outer",0);adapter.apply(76,"classes","inner",0);
+    adapter.apply(77,"classes","item",0);adapter.apply(78,"classes","stop",0);
+    adapter.apply(79,"classes","item",0);adapter.apply(80,"classes","item",0);
+    adapter.apply(75,"boundary","",1);
+    adapter.apply(75,"scopeInline",'.item {color:black} @scope (.inner) {.item {color:blue}} @scope (.outer) to (.stop) {:scope {background-color:red} .item {color:red} @scope (.inner) { > Button {padding:8px} }} .item {color:black}',0);
+    adapter.apply(75,"finishScope","",0);
+    expect(getComputedStyle(outer).backgroundColor==="rgb(255, 0, 0)","author scope root inside retained component");
+    expect(getComputedStyle(target).color==="rgb(0, 0, 255)","author scope proximity");
+    expect(getComputedStyle(target).paddingLeft==="8px","nested relative author scope");
+    expect(getComputedStyle(excluded).color==="rgb(0, 0, 0)","scope limit");
+    expect(getComputedStyle(peer).color!=="rgb(0, 0, 255)","component scope isolation");
+    adapter.apply(76,"classes","",0);
+    expect(getComputedStyle(target).color==="rgb(0, 0, 0)","scope root mutation restores component-root source-order tie");
+    for(const unsafe of ['@scope (.outer) {@import "unsafe.css";}', '@scope (.outer) {Button {background:u/**/rl(x)}}']) {
+      adapter.apply(75,"scopeInline",unsafe,0);
+      let rejectedScope=false;
+      try{adapter.apply(75,"finishScope","",0);}catch(_){rejectedScope=true;}
+      expect(rejectedScope,"runtime author scope must stay resource-free");
+    }
+    for(const id of [77,79,76,78,75,80])adapter.apply(id,"remove","",0);
+  }
+  {
+    make(75,0);make(76,0,75,0);make(77,3,76,0);
+    const parent=root.firstElementChild, inner=parent.firstElementChild,target=inner.firstElementChild;
+    adapter.apply(75,"id","same-scope-parent",0);adapter.apply(76,"classes","inner",0);
+    const css='@scope (.inner) {#same-scope-parent :scope > Button {color:red} :scope > Button {color:green}}';
+    for(const id of [75,76]) {
+      adapter.apply(id,"boundary","",1);adapter.apply(id,"scopeInline",css,0);adapter.apply(id,"finishScope","",0);
+    }
+    expect(parent.dataset.scope!==inner.dataset.scope,"nested authored scopes have independent component guards");
+    expect(getComputedStyle(target).color==="rgb(0, 128, 0)","same stylesheet must not leak ancestor matching across component roots");
+    adapter.apply(76,"boundary","",0);
+    expect(getComputedStyle(target).color==="rgb(255, 0, 0)","removing component scope restores outer scope");
+    for(const id of [77,76,75])adapter.apply(id,"remove","",0);
+  }
+  if (${scopeOnly}) {document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";} else {
   // Attribute selectors must see authored values rather than internal DOM state.
   {
     make(75,0);make(76,3,75);make(77,2,75,1);make(78,10,75,2);
@@ -732,11 +774,11 @@ try {
   adapter.apply(501,"css","--env-fallback:9px;padding-left:env(safe-area-inset-left,99px);padding-top:env(lb-unknown,var(--env-fallback));direction:rtl",0);
   const environment=getComputedStyle(percentChild);
   expect(environment.paddingLeft==="0px"&&environment.paddingTop==="9px","browser resolves known zero and nested environment fallback in physical axes");
-  adapter.apply(501,"css","font-family:monospace;font-size:20px;width:10ch;height:2rch;padding:1ex 1cap 1ic 1rex;margin-left:1ric",0);
+  adapter.apply(501,"css","font-family:monospace;font-size:20px;width:10ch;height:10rch;padding:1ex 1cap 1ic 1rex;margin-left:1ric",0);
   const metrics=getComputedStyle(percentChild);
   const narrowWidth=parseFloat(metrics.width),rootHeight=parseFloat(metrics.height);
   expect(narrowWidth>0&&rootHeight>0&&parseFloat(metrics.paddingTop)>0&&parseFloat(metrics.paddingRight)>0&&parseFloat(metrics.paddingBottom)>0&&parseFloat(metrics.marginLeft)>0,"browser uses font metric units");
-  adapter.apply(501,"css","font-family:monospace;font-size:40px;width:10ch;height:2rch",0);
+  adapter.apply(501,"css","font-family:monospace;font-size:40px;width:10ch;height:10rch",0);
   expect(close(parseFloat(getComputedStyle(percentChild).width),narrowWidth*2)&&close(parseFloat(getComputedStyle(percentChild).height),rootHeight),"font metric lengths respond to local font without changing root");
   adapter.apply(500,"css","font-size:20px;line-height:1.5;width:300px;height:200px",0);
   adapter.apply(501,"css","font-size:30px;width:2lh;height:1rlh",0);
@@ -754,6 +796,7 @@ try {
   adapter.apply(504,"richCommit","",0);
   const mixedLine=root.querySelector("#mixed-line-host span span");
   expect(getComputedStyle(mixedLine).fontSize==="60px"&&getComputedStyle(mixedLine).lineHeight==="120px","inline line height factor and parent lh");
+  adapter.apply(504,"remove","",0);
   adapter.apply(500,"css","font-size:20px;line-height:1.5;width:300px;height:200px",0);
   adapter.apply(501,"css","font-size:calc(50% + 2px);width:clamp(50px,calc(2rem + 10px),200px);padding:calc(1em + 2px) min(10px,1rem)",0);
   const knownMath=getComputedStyle(percentChild);
@@ -919,6 +962,7 @@ try {
   adapter.apply(500,"css","color:light-dark(red,blue);background-color:light-dark(white,black);color-scheme:light",0);
   expect(getComputedStyle(percentParent).color==="rgb(255, 0, 0)"&&getComputedStyle(percentChild).color==="rgb(255, 0, 0)","light-dark changes when the scheme changes");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
+  }
 </script></body></html>`;
   const path = join(workspace, "test.html");
   writeFileSync(path, html);
@@ -927,7 +971,7 @@ try {
     "--dump-dom",pathToFileURL(path).href], {encoding:"utf8",timeout:30000,maxBuffer:2**20});
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /<output id="result">SEMANTIC_DOM_PASSED<\/output>/);
-  console.log("Semantic elements, document/scoped styles, direction, theme and CSS precedence passed");
+  console.log(scopeOnly ? "Semantic elements and standard/retained scopes passed" : "Semantic elements, document/scoped styles, direction, theme and CSS precedence passed");
 } finally {
   rmSync(workspace,{recursive:true,force:true});
 }

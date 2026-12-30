@@ -2337,6 +2337,13 @@ namespace {
 
     CHECK(!match("#root Button",&button,&scope));
     CHECK(match(":scope Button",&button,&scope)==Specificity({0,1,1}));
+    // Standard @scope anchors :scope independently of the component's
+    // retained traversal boundary; explicit ancestors may precede it.
+    CHECK(parseSelector("#root :scope Button").matchingScopedTreeRank(&button,lookup,&panel)==Specificity({1,1,1}));
+    CHECK(!parseSelector("#root :scope Button").matchingScopedTreeRank(&button,lookup,&panel,&scope));
+    CHECK(parseSelector(".scope :scope Button").matchingScopedTreeRank(&button,lookup,&panel,&scope)==Specificity({0,2,1}));
+    CHECK(parseSelector(":scope").matchingScopedTreeRank(&span,lookup,&span)==Specificity({0,1,0}));
+    CHECK(!parseSelector(":scope").matchingScopedTreeRank(&span,lookup,&button));
     CHECK(match("#missing Button, .scope Button.hot",&button)==Specificity({0,2,1}));
     CHECK(match("#root Button, .scope Button.hot",&button)==Specificity({1,0,1}));
     CHECK(!match("Button.trigger + Label",&panel));
@@ -3268,6 +3275,56 @@ namespace {
     CHECK(style.resolve(2).foreground==std::optional(dark.onSurface));
     CHECK(style.resolve(2).background==std::optional(dark.surface));
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
+  }
+
+  void cssStandardScope() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    CHECK(!throws([]{document::validateRuntimeStyle("@SCOPE (.a) {Label {color:red}}");}));
+    for(auto invalid:{"@scope (.a) {@import 'bad.css';}", "@scope (.a){Label {background:u/**/rl(x)}}",
+      "@scope-x (.a){Label{color:red}}","@scope (.a){@font-face {font-family:x;src:url(x)}}",
+      "@s/**/cope (.a){Label{color:red}}"})
+      CHECK(throws([&]{document::validateRuntimeStyle(invalid);}));
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        .item {color:black}
+        @scope (.inner) {.item {color:blue} > Label {padding:8px} TextInput::placeholder {color:purple}}
+        @scope (.outer) to (.stop) {
+          :scope {background-color:red} .item {color:red}
+          @scope (.inner) { > Label {background-color:lime} #root :scope > Label {margin:3px} }
+        }
+        .item {color:black}
+        @scope (.outer) {.outer {background-color:blue}}
+      )css";
+    },{},{ "app://scope.css" });
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::Panel);style.classes(2,{"outer"});style.place(2,1);
+    style.add(3,Type::Panel);style.classes(3,{"inner"});style.place(3,2);
+    style.add(4,Type::Label);style.classes(4,{"item"});style.place(4,3);
+    style.add(5,Type::Panel);style.classes(5,{"stop"});style.place(5,2);
+    style.add(6,Type::Label);style.classes(6,{"item"});style.place(6,5);
+    style.add(7,Type::Label);style.classes(7,{"item"});style.place(7,2);
+    style.add(8,Type::Label);style.classes(8,{"item"});style.place(8,1);
+    style.add(9,Type::TextInput);style.place(9,3);
+    CHECK((style.resolve(2).background==Color{255,0,0}));
+    auto target=style.resolve(4);
+    CHECK((target.foreground==Color{0,0,255}));CHECK((target.background==Color{0,255,0}));
+    CHECK((style.resolve(6).foreground==Color{0,0,0}));
+    CHECK((style.resolve(7).foreground==Color{255,0,0}));
+    CHECK((style.resolve(8).foreground==Color{0,0,0}));
+    CHECK((style.resolve(9).placeholder==Color{128,0,128}));
+    style.classes(3,{});CHECK((style.resolve(4).foreground==Color{255,0,0}));
+    style.classes(5,{});CHECK((style.resolve(6).foreground==Color{255,0,0}));
+    style.classes(3,"inner");
+    style.boundary(2,true);
+    style.scopedInline(2,"@scope (.outer) {Label.item {color:green}} Label.item {color:blue}");
+    CHECK((style.resolve(4).foreground==Color{0,0,255}));
+    style.boundary(2,false);style.boundary(2,true);
+    style.scopedInline(2,"Label.item {color:blue} @scope (.outer) {Label.item {color:green}}");
+    CHECK((style.resolve(4).foreground==Color{0,128,0}));
+    style.boundary(2,false);style.boundary(2,true);
+    style.scopedInline(2,"@scope (.inner) {Label.item {color:green}} Label.item {color:blue}");
+    CHECK((style.resolve(4).foreground==Color{0,128,0}));
+    CHECK((style.resolve(8).foreground==Color{0,0,0}));
   }
 
   void cssDeviceCmyk() {
@@ -5090,6 +5147,7 @@ int main() try {
   cssRelativeColor();
   cssContrastColor();
   cssDeviceCmyk();
+  cssStandardScope();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();
   cssRichColorPrecision();

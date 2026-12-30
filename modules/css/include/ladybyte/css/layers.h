@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <limits>
 
 namespace ladybyte::css {
   // A sibling index at each layer nesting level, terminated by the
@@ -16,6 +17,7 @@ namespace ladybyte::css {
   struct LayeredRule {
     const Node* rule{};
     LayerRank layer;
+    std::vector<const Node*> scopes; // outermost to innermost @scope rules
   };
 
   // Registry is per cascade origin and encapsulation context. Append
@@ -36,13 +38,16 @@ namespace ladybyte::css {
   };
 
   // The ordering key is intentionally independent of widget selectors.
-  // Source order breaks ties after exact specificity. Inline declarations
+  // Scope proximity follows exact specificity; source order breaks ties. Inline declarations
   // are separately ordered above stylesheet declarations of equal importance.
   struct AuthorPriority {
     bool important{}, inlineStyle{};
     LayerRank layer=LayerRegistry::unlayered();
     std::array<unsigned,3> specificity{};
     std::size_t sourceOrder{};
+    // Unscoped style rules have infinite proximity. Smaller distances
+    // are stronger and outrank source order, not specificity or layers.
+    std::size_t scopeDistance=std::numeric_limits<std::size_t>::max();
   };
 
   LB_CSS_API bool layerRollbackKeyword(std::string_view);

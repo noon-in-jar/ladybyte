@@ -550,6 +550,7 @@ namespace ladybyte::ui {
           bool dynamic{}, raw{};
           PseudoElement pseudo=PseudoElement::None;
           std::size_t layerOrdinal{};
+          ScopePath scopes;
       };
 
       Context::StyleSource source;
@@ -598,13 +599,15 @@ namespace ladybyte::ui {
           if (node.kind != css::NodeKind::StyleRule) {
             throw std::invalid_argument("Expected CSS style rule");
           }
-          auto selector=parseSelector(node.name);
+          auto scopes=compileScopePath(flattened[i].scopes);
+          auto selector=parseScopedSelector(node.name,!scopes.empty());
           for(auto pseudo:{PseudoElement::None,PseudoElement::Before,PseudoElement::After,PseudoElement::Placeholder,PseudoElement::Marker,PseudoElement::Backdrop}) {
             Rule rule;
             static_cast<CssSelector&>(rule)=selector.forPseudo(pseudo);
             if(rule.arms.empty())continue;
             rule.pseudo=pseudo;
             rule.layerOrdinal=i;
+            rule.scopes=scopes;
             rule.declarations=node;
             if(pseudo==PseudoElement::None) {
               validateRule(node,rule.style,false,validateImages);
@@ -830,7 +833,7 @@ namespace ladybyte::ui {
     // Preserve the paint-only toggle path unless attribute or control-state
     // rules may change geometry here or on another retained element.
     auto affects=[](const auto& sheet){
-      return sheet&&std::ranges::any_of(sheet->rules,[](const auto& rule){return rule.hasAttributeTests()||rule.hasControlStatePseudo();});
+      return sheet&&std::ranges::any_of(sheet->rules,[](const auto& rule){return !rule.scopes.empty()||rule.hasAttributeTests()||rule.hasControlStatePseudo();});
     };
     if(context_&&(affects(context_->local_)||std::ranges::any_of(context_->attached_,affects)
       ||std::ranges::any_of(context_->documentStyles_,affects))) {invalidateLayout();return;}
@@ -894,7 +897,7 @@ namespace ladybyte::ui {
     }
     const Element* scope = nullptr;
     Computed computed;
-    struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::Specificity rank; css::LayerRank layer; };
+    struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::ScopeMatchRank rank; css::LayerRank layer; };
     std::vector<Match> matches;
     std::array<std::vector<Match>,5> generatedMatches;
     for (auto e : ancestors | std::views::reverse) {
@@ -907,19 +910,22 @@ namespace ladybyte::ui {
         auto ranks=sheet->hasLayers?registry.append(*sheet->source.sheet):std::vector<css::LayeredRule>{};
         for(auto& rule:sheet->rules) {
           if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::presentationHost(rule.pseudo,target.type_)))continue;
-          auto rank=rule.requiresTree()
-            ?rule.matchingTreeRank(e,detail::retainedSelectorLookup(
-              [siblings=rule.hasSiblingCombinators(),structure=rule.hasStructuralTests(),attributes=rule.hasAttributeTests(),functional=rule.hasFunctionalTests()](detail::SelectorKey key) {
+          const bool scoped=!rule.scopes.empty();
+          std::optional<detail::ScopeMatchRank> rank;
+          if(boundary||scoped||rule.requiresTree()) {
+            rank=detail::matchScopedRule(rule,rule.scopes,e,detail::retainedSelectorLookup(
+              [siblings=scoped||rule.hasSiblingCombinators(),structure=scoped||rule.hasStructuralTests(),attributes=scoped||rule.hasAttributeTests(),functional=scoped||rule.hasFunctionalTests()](detail::SelectorKey key) {
                 return static_cast<const Element*>(key)->selectorNode(siblings,structure,attributes,functional);
-              },rule.hasFunctionalTests()?detail::RichProvider([](detail::SelectorKey key)->const core::RichText* {
+              },(scoped||rule.hasFunctionalTests())?detail::RichProvider([](detail::SelectorKey key)->const core::RichText* {
                 const auto& rich=static_cast<const Element*>(key)->richText();return rich?&*rich:nullptr;
               }):detail::RichProvider{},[this](detail::SelectorKey key)->detail::InlineInteractionState {
                 const auto* element=static_cast<const Element*>(key);
                 return {.focused=element->isFocused()&&element->hasInlineLinks()?element->focusedLink_+1:0,
                   .focusVisible=element->focusVisible(),.hoveredInline=key==cssHover_?cssHoverInline_:0,
                   .activeInline=key==cssActive_?cssActiveInline_:0};
-              }),boundary)
-            :rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root);
+              }),boundary);
+          } else if(auto specificity=rule.matchingRank(e->type_,e->id_,e->classes_,root,state,boundary?e==boundary:root))
+            rank=detail::ScopeMatchRank{*specificity};
           if(rank) {
             Match match{&rule,&sheet->lookup,*rank,detail::sheetLayer(ranks,rule.layerOrdinal)};
             if(rule.pseudo==detail::PseudoElement::None)matches.push_back(std::move(match));
@@ -1094,7 +1100,7 @@ namespace ladybyte::ui {
 
   bool Context::pointerAffectsStyle(const Element* previous,const Element* target) const {
     auto has=[](const auto& sheet) {
-      return std::ranges::any_of(sheet->rules,[](const auto& rule){return rule.hasPointerStatePseudo();});
+      return std::ranges::any_of(sheet->rules,[](const auto& rule){return !rule.scopes.empty()||rule.hasPointerStatePseudo();});
     };
     if((local_&&has(local_))||std::ranges::any_of(attached_,has)||std::ranges::any_of(documentStyles_,has))return true;
     // Scoped sheets only evaluate within their retained scope, including
@@ -1112,12 +1118,12 @@ namespace ladybyte::ui {
     auto affects = [](auto& sheet) {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
-        if (rule.hasFocusStatePseudo()
+        if (!rule.scopes.empty() || (rule.hasFocusStatePseudo()
           && (rule.dynamic || s.padding || s.margin || s.backgroundCurrentColor || s.foregroundCurrentColor || s.backgroundSystem || s.foregroundSystem || s.placeholderSystem || s.placeholderFromText || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family || s.listStyleType
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;
-               }))) {
+               })))) {
           return true;
         }
       }
@@ -1172,11 +1178,11 @@ namespace ladybyte::ui {
       richRanks.push_back(sheet->hasLayers?richRegistry.append(*sheet->source.sheet):std::vector<css::LayeredRule>{});
     auto collect = [sheets=rich.sheets,ranks=std::move(richRanks),lookup=std::move(lookup),scope=rich.scope,
                     globalSheets=rich.globalSheets](const core::RichText::Node& node) {
-      struct RichMatch { detail::Specificity rank; const detail::Sheet::Rule* rule; css::LayerRank layer; };
+      struct RichMatch { detail::ScopeMatchRank rank; const detail::Sheet::Rule* rule; css::LayerRank layer; };
       std::vector<RichMatch> matched;
       for(size_t i=0;i<sheets.size();++i)
         for(const auto& rule:sheets[i]->rules)
-          if(rule.pseudo==detail::PseudoElement::None)if(auto rank=rule.matchingTreeRank(&node,lookup,i<globalSheets?nullptr:scope))
+          if(rule.pseudo==detail::PseudoElement::None)if(auto rank=detail::matchScopedRule(rule,rule.scopes,&node,lookup,i<globalSheets?nullptr:scope))
             matched.push_back({*rank,&rule,detail::sheetLayer(ranks[i],rule.layerOrdinal)});
       std::ranges::stable_sort(matched, {}, &RichMatch::rank);
       std::vector<detail::RankedCssNode> declarations;

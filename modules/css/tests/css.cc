@@ -1,3 +1,4 @@
+#include <ladybyte/css/scope.h>
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
@@ -1881,4 +1882,60 @@ TEST_CASE("Device CMYK parses modern and historical syntax and projects uncalibr
       "device-cmyk(calc(.2 + 20%) 0 0 0)"}) {
     INFO(invalid);CHECK_FALSE(parseColorExpressionTree(invalid));
   }
+}
+
+TEST_CASE("Scope prelude retains balanced root and limit selector lists with optional root") {
+  using namespace ladybyte::css;
+  auto omitted=parseScopePrelude(" /* comment */ ");REQUIRE(omitted);
+  CHECK_FALSE(omitted->start);CHECK_FALSE(omitted->limit);
+  auto root=parseScopePrelude("(.card, :is(#hero, [title='a)']))");REQUIRE(root);
+  CHECK(root->start==".card, :is(#hero, [title='a)'])");CHECK_FALSE(root->limit);
+  auto both=parseScopePrelude(R"((.card) T\6f  (:scope > .stop, [data-state="hidden"]))");
+  REQUIRE(both);CHECK(both->start==".card");CHECK(both->limit==R"(:scope > .stop, [data-state="hidden"])");
+  auto limit=parseScopePrelude("to (.limit)");REQUIRE(limit);
+  CHECK_FALSE(limit->start);CHECK(limit->limit==".limit");
+  for(auto invalid:{"()","( )","(.card","(.card))","(.card) (.limit)",
+      "(.card) from (.limit)","(.card) to","to ()","(.card) to(.limit)",
+      "(.card) to (.limit) .extra","(.card) to (.a) to (.b)",
+      "([id=x)","(.card;)","(.card{foo})"}) {
+    INFO(invalid);CHECK_FALSE(parseScopePrelude(invalid));
+  }
+}
+
+TEST_CASE("Author scope proximity breaks equal-specificity ties before source order") {
+  using namespace ladybyte::css;
+  AuthorPriority unscoped{.specificity={0,1,0},.sourceOrder=99};
+  AuthorPriority near{.specificity={0,1,0},.sourceOrder=1,.scopeDistance=1};
+  AuthorPriority far{.specificity={0,1,0},.sourceOrder=100,.scopeDistance=2};
+  CHECK(compareAuthorPriority(near,unscoped)>0);
+  CHECK(compareAuthorPriority(near,far)>0);
+  AuthorPriority self{.specificity={0,1,0},.scopeDistance=0};
+  CHECK(compareAuthorPriority(self,near)>0);
+  far.specificity={0,2,0};CHECK(compareAuthorPriority(near,far)<0);
+  far.specificity=near.specificity;far.important=true;CHECK(compareAuthorPriority(near,far)<0);
+  far.important=false;far.inlineStyle=true;CHECK(compareAuthorPriority(near,far)<0);
+  far.inlineStyle=false;far.scopeDistance=1;CHECK(compareAuthorPriority(near,far)<0);
+}
+
+TEST_CASE("Scope selector lowering and layer registry keep scope identity and source order") {
+  using namespace ladybyte::css;
+  CHECK(scopeSelectorText("Label, > Button, :scope.hot, &.marked",true)==
+    ":where(:scope) Label, :where(:scope) > Button, :scope.hot, :where(:scope).marked");
+  CHECK(scopeSelectorText("[title=':scope'], :is(:scope, Label)",true)==
+    ":where(:scope) [title=':scope'], :is(:scope, Label)");
+  auto parsed=parse("@scope (.outer) {color:red; @layer x {Label {color:blue}} @scope (.inner) to (.stop) { Button {color:green} }} Label {color:black}");
+  REQUIRE(parsed);auto expanded=expandNesting(*parsed);REQUIRE(expanded);
+  LayerRegistry registry;auto rows=registry.append(*expanded);
+  REQUIRE(rows.size()==4);
+  CHECK(rows[0].rule->name==":where(:scope)");CHECK(rows[0].scopes.size()==1);
+  CHECK(rows[1].rule->name=="Label");CHECK(rows[1].scopes.size()==1);
+  CHECK(rows[1].layer!=LayerRegistry::unlayered());
+  REQUIRE(rows[2].scopes.size()==2);CHECK(rows[2].scopes[1]->value=="(.inner) to (.stop)");
+  CHECK(rows[3].scopes.empty());
+  auto nested=parse("Panel.card { @scope (> Panel) { > Button {color:red} } }");
+  REQUIRE(nested);auto lowered=expandNesting(*nested);REQUIRE(lowered);
+  auto flattened=registry.append(*lowered);
+  REQUIRE(flattened.size()==2);REQUIRE(flattened.back().scopes.size()==1);
+  CHECK(flattened.back().scopes[0]->value=="(:is(Panel.card) > Panel)");
+  CHECK(flattened.back().rule->name==":where(:scope) > Button");
 }

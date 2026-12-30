@@ -1,3 +1,4 @@
+#include <ladybyte/css/scope.h>
 #include <ladybyte/css/layers.h>
 #include <ladybyte/css/lexer.h>
 #include <ladybyte/css/variables.h>
@@ -95,7 +96,7 @@ namespace ladybyte::css {
     auto next=roots_;
     std::vector<LayeredRule> out;
     auto visit=[&](auto&& self,const std::vector<Node>& rules,
-        std::vector<Layer>& siblings,const LayerRank& prefix)->void {
+        std::vector<Layer>& siblings,const LayerRank& prefix,const std::vector<const Node*>& scopes)->void {
       auto enter=[&](const Name& name) {
         auto* children=&siblings;auto path=prefix;
         auto add=[&](std::optional<std::string> segment) {
@@ -116,23 +117,30 @@ namespace ladybyte::css {
       };
       for(const auto& rule:rules) {
         if(rule.kind==NodeKind::Declaration)throw std::invalid_argument("Layer block requires style or at-rules");
+        if(rule.kind==NodeKind::AtRule&&rule.name=="scope") {
+          if(!rule.hasBlock||!parseScopePrelude(rule.value))throw std::invalid_argument("Invalid @scope prelude");
+          auto nested=scopes;nested.push_back(&rule);
+          if(nested.size()>128)throw std::invalid_argument("CSS scope nesting limit");
+          self(self,rule.children,siblings,prefix,nested);
+          continue;
+        }
         if(!layerRule(rule)) {
           auto rank=prefix;rank.push_back(implicit);
-          out.push_back({&rule,std::move(rank)});
+          out.push_back({&rule,std::move(rank),scopes});
           continue;
         }
         auto declared=names(rule.value);
         if(rule.hasBlock) {
           if(declared.size()>1)throw std::invalid_argument("@layer block requires one name or no name");
           auto [children,path]=enter(declared.empty()?Name{}:declared.front());
-          self(self,rule.children,*children,path);
+          self(self,rule.children,*children,path,scopes);
         } else {
           if(declared.empty())throw std::invalid_argument("@layer statement requires names");
           for(const auto& name:declared)(void)enter(name);
         }
       }
     };
-    visit(visit,sheet.rules,next,{});
+    visit(visit,sheet.rules,next,{},{});
     roots_=std::move(next);
     return out;
   }
@@ -147,6 +155,7 @@ namespace ladybyte::css {
   std::strong_ordering compareAuthorPriority(const AuthorPriority& a,const AuthorPriority& b) {
     if(auto order=compareAuthorLayerPriority(a.important,a.inlineStyle,a.layer,b.important,b.inlineStyle,b.layer);order!=0)return order;
     if(auto order=a.specificity<=>b.specificity;order!=0)return order;
+    if(auto order=b.scopeDistance<=>a.scopeDistance;order!=0)return order;
     return a.sourceOrder<=>b.sourceOrder;
   }
 }

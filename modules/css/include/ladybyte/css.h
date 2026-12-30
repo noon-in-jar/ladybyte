@@ -6,3 +6,5 @@
 
 #include <ladybyte/css/layers.h>
 #include <ladybyte/css/nesting.h>
+
+#include <ladybyte/css/scope.h>

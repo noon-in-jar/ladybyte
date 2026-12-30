@@ -2282,10 +2282,74 @@ cascade/layer calculation, including packaged and resource-free scoped
 LBX styles. Web packages lower the same rules before DOM selector
 projection; runtime document/scoped sheets require CSSOM nested
 declarations support for interleaved declarations. Runtime styles still
-reject resource URLs and at-rules, so nested `@layer` is available in
-packaged/direct native sheets rather than resource-free runtime sheets.
-Native conditional groups and standard `@scope` remain staged.
+reject resource URLs and grouping rules other than standard `@scope`,
+so nested `@layer` is available in packaged/direct native sheets rather
+than resource-free runtime sheets. Native conditional groups remain staged.
 See [CSS Nesting](https://www.w3.org/TR/css-nesting-1/).
+
+### Standard CSS scope (Stage 02C3B)
+
+A standard `@scope` rule limits matching to an authored subtree without
+adding the root selector's specificity to every declaration. It is
+independent of a component's existing retained LBX style boundary.
+
+```css
+.status-label { color: #444444; }
+
+@scope (.inner-card) {
+  > Label.status-label { color: #116655; }
+}
+
+@scope (.outer-card) to (.excluded) {
+  :scope { padding: 8px; }
+  Label.status-label { color: #810100; }
+}
+```
+
+The root selector is optional (the document or retained component root
+is used when omitted). The optional `to (...)` selector excludes the
+matching limit and every descendant beyond it. The limit is evaluated
+relative to each individual scope root; overlapping roots are evaluated
+independently. A limit that explicitly matches the root (such as
+`to (:scope)`) excludes that scope completely. Selectors without an
+explicit root reference imply a zero-specificity descendant anchor;
+leading combinators are relative to that same anchor. Use `:scope` to
+match the root itself with pseudo-class specificity, or `&` to refer to
+it with zero specificity under the current Cascade Level 6 draft.
+
+Nested scope rules constrain both scopes; proximity is measured from the
+innermost applicable root. Nested style rules and direct declarations
+inside a scope retain source order. Direct declarations match the scope
+root with zero specificity. In the example, an inner card's equal-
+specificity label color wins over a later outer-card rule because the
+inner root is closer. A higher specificity, cascade layer, importance,
+or inline declaration still takes precedence over that proximity. A
+retained LBX component sheet participates with its own boundary's
+proximity, matching the outer scope used by the Web adapter.
+
+The shared native matcher keeps the component's traversal boundary
+independent of the standard scope root and evaluates ordinary,
+rich-inline, generated and placeholder/marker/backdrop rules through the
+same cascade. A matching root's ancestors can be referenced explicitly
+where CSS allows, without leaking outside the retained component.
+The Web bundler and resource-free runtime stylesheet adapter project
+widget selectors in both root and limit lists, keep authored scope
+groups, and preserve the outer component boundary even inside a nested
+standard scope. Component sheets containing authored scopes receive a
+per-owner guard and are removed when that owner discards its scope;
+ordinary component sheets remain shareable. Resource functions and
+escapes are still prohibited in inline runtime styles. Other runtime
+at-rules, conditional groups, scoped
+`@import` syntax and registration are separate stages.
+
+Native reference checks against the Web Platform Tests scope evaluation
+and grammar cases matched 64 scope results (including a 90-level nested
+scope) and all 43 valid/invalid grammar cases. The targeted scope/semantic
+DOM regression also passed in Chromium 156, including nested and identical
+component boundaries, dynamic roots, limits and resource rejection. The
+full legacy DOM suite reached a separate browser limitation in mixed
+length-percentage trigonometric math; Apple device runtime remains pending. See [CSS Cascade 6 @scope](https://drafts.csswg.org/css-cascade-6/#scoped-styles)
+and [MDN @scope](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@scope).
 
 ### Layer-local rollback
 

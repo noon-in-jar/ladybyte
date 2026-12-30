@@ -20,6 +20,8 @@ function bridge(root, status, bundle) {
     else directionRoot.setAttribute("lang",value);
   }
   const styles = new Map();
+  const ownedComponentScopes=new Map();
+  let nextStyleToken=0;
   const richPending = new Map(), richMounted = new WeakSet();
   const inlineTags = new Set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr ruby rt rp a".split(" "));
   const inlineOwners = new Set(["Label","H1","H2","H3","H4","H5","H6","P","Pre","Blockquote"]);
@@ -575,28 +577,52 @@ function bridge(root, status, bundle) {
     console.error(reason);
   }
 
-  function sheet(uris, scoped) {
-    const key = JSON.stringify([scoped, uris]);
-    if (!styles.has(key)) {
-      const token = prefix + "s" + styles.size;
-      const style = document.createElement("style");
-      const css = uris.map(uri => {
-        if (typeof uri === "object") return runtimeStyle(uri.inline, true);
-        if (!Object.hasOwn(bundle.css, uri)) throw Error("Unknown stylesheet " + uri);
-        if (scoped && !Object.hasOwn(bundle.scoped, uri))
-          throw Error("Move keyframes, font faces and registered properties to a global sheet: " + uri);
-        return (scoped ? bundle.scoped : bundle.css)[uri];
-      }).join("\n");
-      style.textContent = scoped ?
-        '@scope ([data-scope~="' + token + '"]) to (:scope [data-boundary]) {' + css + '}' : css;
-      const firstHeadSheet = headNodes.find(node => node.tagName === "STYLE");
-      if (!scoped && firstHeadSheet) document.head.insertBefore(style, firstHeadSheet);
-      else document.head.append(style);
-      annotateDirectionRules(style.sheet.cssRules);
-      registerLanguageRanges(css);
-      styles.set(key, {token, style});
+  function releaseComponentScope(owner,keep=null) {
+    const key=ownedComponentScopes.get(owner);
+    if(key===undefined||key===keep)return;
+    styles.get(key)?.style.remove();
+    styles.delete(key);ownedComponentScopes.delete(owner);
+  }
+
+  function sheet(uris, scoped, owner=null) {
+    const sharedKey=JSON.stringify([scoped,uris]);
+    // Ordinary retained scopes remain shareable. Authored nested @scope
+    // needs a guard bound to this exact component instance: another
+    // component may reuse the same stylesheet in its ancestor chain.
+    if(styles.has(sharedKey)) {
+      if(owner!==null)releaseComponentScope(owner);
+      return styles.get(sharedKey).token;
     }
-    return styles.get(key).token;
+    const ownerKey=JSON.stringify([scoped,uris,owner]);
+    if(owner!==null&&styles.has(ownerKey)) {
+      releaseComponentScope(owner,ownerKey);
+      return styles.get(ownerKey).token;
+    }
+    const css = uris.map(uri => {
+      if (typeof uri === "object") return runtimeStyle(uri.inline, scoped);
+      if (!Object.hasOwn(bundle.css, uri)) throw Error("Unknown stylesheet " + uri);
+      if (scoped && !Object.hasOwn(bundle.scoped, uri))
+        throw Error("Move keyframes, font faces and registered properties to a global sheet: " + uri);
+      return (scoped ? bundle.scoped : bundle.css)[uri];
+    }).join("\n");
+    const dedicated=scoped&&css.includes(COMPONENT_SCOPE_GUARD);
+    if(dedicated&&owner===null)throw Error("Authored component scope needs a retained owner");
+    const key=dedicated?ownerKey:sharedKey;
+    const token=prefix+"s"+nextStyleToken++;
+    const style=document.createElement("style");
+    const componentGuard=':where([data-scope~="'+token+'"], [data-scope~="'+token+'"] *)';
+    const projected=scoped?css.replaceAll(COMPONENT_SCOPE_GUARD,componentGuard):css;
+    style.textContent=scoped?
+      '@scope ([data-scope~="'+token+'"]) to (:scope [data-boundary]) {'+projected+'}':projected;
+    const firstHeadSheet=headNodes.find(node=>node.tagName==="STYLE");
+    if(!scoped&&firstHeadSheet)document.head.insertBefore(style,firstHeadSheet);
+    else document.head.append(style);
+    annotateDirectionRules(style.sheet.cssRules);
+    registerLanguageRanges(css);
+    if(owner!==null)releaseComponentScope(owner);
+    styles.set(key,{token,style});
+    if(dedicated)ownedComponentScopes.set(owner,key);
+    return token;
   }
 
   function notify(id, event, value) {
@@ -1266,7 +1292,7 @@ function bridge(root, status, bundle) {
   }
 
   function validateCss(text) {
-    if (/[^a-z0-9_#.%:; ,()+/!-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
+    if (/[^a-z0-9_#.%:; ,()*+/!-]|\/\*|(?:url|image-set|src|image|paint|element)\s*\(/i.test(text))
       throw Error("Use a stylesheet for complex CSS or assets");
     for (const declaration of text.split(";")) {
       if (!declaration.trim()) continue;
@@ -1580,6 +1606,7 @@ function bridge(root, status, bundle) {
     }
     return {projected,validation};
   }
+  const COMPONENT_SCOPE_GUARD=":where([data-lb-component-scope-placeholder], [data-lb-component-scope-placeholder] *)";
   function projectRuntimeSelector(selectorText,scoped=false,logical=false,relative=false,level=0,forgiving=false) {
     if(level>16)throw Error("CSS selector nesting exceeds 16 levels");
     if(!selectorText.trim())return "";
@@ -1644,8 +1671,9 @@ function bridge(root, status, bundle) {
         // Restrict *every* compound to the inclusive component scope, not
         // only the subject. Neither condition changes CSS specificity.
         projected=projectStructural(projected,false);
-        if(scoped)projected+=":where(:scope, :scope *)";
-        if(scoped||logical)projected+=authoredElement;
+        if(scoped)projected+=typeof scoped==="string"?scoped:":where(:scope, :scope *)";
+        const anchorOnly=!scoped&&logical&&[":scope",":where(:scope)",":root"].includes(origin.toLowerCase());
+        if(scoped||logical&&!anchorOnly)projected+=authoredElement;
         if(pseudo)projected+="::"+(pseudo[1]||pseudo[2]).toLowerCase();
         return projected;
       });
@@ -1676,7 +1704,7 @@ function bridge(root, status, bundle) {
   // CSSOM serializes nested relative selectors with the explicit parent
   // reference. Split arms and replace only unquoted, unescaped & tokens.
   // Lower before projecting widget types and component boundaries.
-  function runtimeNestedSelector(text,parent) {
+  function runtimeNestedSelector(text,parent,allowRelative=false) {
     const reference=parent===null?":where(:scope)":":is("+parent+")";
     const arms=[];
     let arm="",quote="",brackets=0,parens=0,explicit=false;
@@ -1684,8 +1712,8 @@ function bridge(root, status, bundle) {
       const clean=arm.trim();
       if(!clean)throw Error("Empty nested CSS selector");
       const relative=/^[>+~|]/.test(clean);
-      if(relative&&parent===null)throw Error("Relative selector requires a parent rule");
-      arms.push(parent!==null&&(relative||!explicit)?reference+" "+clean:clean);
+      if(relative&&parent===null&&!allowRelative)throw Error("Relative selector requires a parent rule");
+      arms.push(parent!==null&&(relative||!explicit)?reference+" "+clean:allowRelative&&relative?":where(:scope) "+clean:clean);
       arm="";explicit=false;
     };
     for(let i=0;i<text.length;++i) {
@@ -1712,28 +1740,98 @@ function bridge(root, status, bundle) {
     return result;
   }
 
+  function runtimeScopeSelector(text,relative) {
+    const arms=[];
+    let arm="",quote="",brackets=0,parens=0,explicit=false;
+    const flush=()=>{
+      const clean=arm.trim();
+      if(!clean)throw Error("Empty scoped selector");
+      arms.push(relative&&(/^[>+~|]/.test(clean)||!explicit)?":where(:scope) "+clean:clean);
+      arm="";explicit=false;
+    };
+    for(let i=0;i<text.length;++i) {
+      const ch=text[i];
+      if(ch==="\\") {
+        const escape=text.slice(i).match(/^\\(?:[0-9a-f]{1,6}\s?|[^\r\n\f])/i);
+        if(!escape)throw Error("Invalid CSS selector escape");
+        arm+=escape[0];i+=escape[0].length-1;continue;
+      }
+      if(quote){arm+=ch;if(ch===quote)quote="";continue;}
+      if(ch==="'"||ch==='"'){quote=ch;arm+=ch;continue;}
+      if(ch==="[")++brackets;
+      else if(ch==="]")--brackets;
+      else if(ch==="(")++parens;
+      else if(ch===")")--parens;
+      if(ch===","&&!brackets&&!parens){flush();continue;}
+      if(!brackets&&ch==="&"){arm+=":where(:scope)";explicit=true;}
+      else {
+        if(!brackets&&ch===":"&&/^:scope(?![a-z0-9_-])/i.test(text.slice(i)))explicit=true;
+        arm+=ch;
+      }
+    }
+    flush();
+    return arms.join(", ");
+  }
+
+  function validateRuntimeScopeStyle(source) {
+    if(source.length>1024*1024||/[\\\0]/.test(source))throw Error("Invalid or oversized runtime stylesheet");
+    let clean="",quote="";
+    for(let i=0;i<source.length;++i) {
+      const c=source[i];
+      if(!quote&&source.startsWith("/*",i)) {
+        const end=source.indexOf("*/",i+2);
+        if(end<0)throw Error("Unterminated CSS comment");
+        i=end+1;continue;
+      }
+      if(c==="@"&&(quote||!/^@scope(?=$|[\s({]|\/\*)/i.test(source.slice(i))))
+        throw Error("Use a packaged stylesheet for resource CSS");
+      if(c==="'"||c==='"'){if(!quote)quote=c;else if(quote===c)quote="";}
+      if(!/\s/.test(c))clean+=c.toLowerCase();
+    }
+    if(/(?:url|src|image-set|image|paint|element)\(/.test(clean))
+      throw Error("Use a packaged stylesheet for resource CSS");
+  }
+
   function runtimeStyle(text, scoped = false) {
+    validateRuntimeScopeStyle(text);
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(projectRuntimeAttributes(text));
     if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
     let remaining=8*1024*1024;
     const output=[];
-    const emit=(selector,style)=>{
-      const rule=projectRuntimeSelector(projectRuntimeAttributes(selector),scoped)+" {"+style.cssText+"}";
-      remaining-=rule.length;
+    const charge=(text)=>{
+      remaining-=text.length;
       if(remaining<0)throw Error("Runtime CSS nesting expansion limit");
-      output.push(rule);
+      return text;
     };
-    const visit=(rule,parent=null,depth=0)=>{
-      if(depth>16)throw Error("Runtime CSS nesting exceeds 16 levels");
+    const guard=authoredScope=>scoped?(authoredScope?COMPONENT_SCOPE_GUARD:true):false;
+    const project=(selector,authoredScope,relative=false)=>projectRuntimeSelector(
+      projectRuntimeAttributes(selector),guard(authoredScope),authoredScope,relative);
+    const emit=(selector,style,out,authoredScope)=>{
+      out.push(charge(project(authoredScope?runtimeScopeSelector(selector,true):selector,authoredScope,authoredScope)+" {"+style.cssText+"}"));
+    };
+    const visit=(rule,parent=null,depth=0,out=output,authoredScope=false,styleDepth=0)=>{
+      if(depth>128)throw Error("Runtime CSS grouping exceeds 128 levels");
+      if(styleDepth>16)throw Error("Runtime CSS nesting exceeds 16 levels");
       if(rule instanceof CSSStyleRule) {
-        const selector=runtimeNestedSelector(rule.selectorText,parent);
-        emit(selector,rule.style);
-        for(const child of rule.cssRules||[])visit(child,selector,depth+1);
-      } else if(parent!==null&&typeof CSSNestedDeclarations!=="undefined"&&rule instanceof CSSNestedDeclarations) {
-        // CSSNestedDeclarations matches the exact parent including pseudos,
-        // with per-arm specificity, not a synthesized & selector.
-        emit(parent,rule.style);
+        const selector=runtimeNestedSelector(rule.selectorText,parent,authoredScope);
+        emit(selector,rule.style,out,authoredScope);
+        for(const child of rule.cssRules||[])visit(child,selector,depth+1,out,authoredScope,styleDepth+1);
+      } else if(typeof CSSScopeRule!=="undefined"&&rule instanceof CSSScopeRule) {
+        let start=rule.start===null?(parent||(scoped||authoredScope?":scope":":root")):
+          runtimeNestedSelector(rule.start,parent,authoredScope);
+        if(rule.start!==null&&authoredScope)start=runtimeScopeSelector(start,true);
+        let startText=project(start,true,authoredScope);
+        if(scoped&&!authoredScope&&rule.start!==null)startText=":is("+startText+"):where(:scope, :scope *)";
+        const limit=rule.end===null?null:runtimeScopeSelector(runtimeNestedSelector(rule.end,null,true),true);
+        const header="@scope ("+startText+")"+(limit===null?"":" to ("+project(limit,true,true)+")");
+        const inner=[];
+        for(const child of rule.cssRules)visit(child,null,depth+1,inner,true);
+        out.push(charge(header+"{")+inner.join("\n")+"}");
+      } else if((parent!==null||authoredScope)&&typeof CSSNestedDeclarations!=="undefined"&&rule instanceof CSSNestedDeclarations) {
+        // Preserve the exact parent's specificity; unqualified scope
+        // declarations match the actual scope root with zero specificity.
+        emit(parent||":where(:scope)",rule.style,out,authoredScope);
       } else throw Error("Use a packaged stylesheet for runtime CSS at-rules");
     };
     for(const rule of sheet.cssRules)visit(rule);
@@ -1838,7 +1936,7 @@ function bridge(root, status, bundle) {
         else directionRoot.setAttribute("dir", originalDirection);
         theme("");
         for (const {style} of styles.values()) style.remove();
-        styles.clear();
+        styles.clear();ownedComponentScopes.clear();nextStyleToken=0;
         status.role = "status";
         status.textContent = "";
         scopedSheets.length = 0;
@@ -1856,6 +1954,7 @@ function bridge(root, status, bundle) {
         for (const uri of bundle.global) sheet([uri], false);
         break;
       case "remove":
+        releaseComponentScope(id);
         forgetPicture(id);
         if(canvasViews.has(id)){const v=canvasViews.get(id);v.observer.disconnect();cancelAnimationFrame(v.frame);v.pointer=null;canvasViews.delete(id);}
         if(overlays.has(id)){const o=overlays.get(id);o.requested=false;syncOverlay(id,o);overlays.delete(id);removeOrder(id);}
@@ -2349,10 +2448,10 @@ function bridge(root, status, bundle) {
         updateAutoText(el);
         break;
       case "global": sheet([text], false); break;
-      case "boundary": el.toggleAttribute("data-boundary", !!n); delete el.dataset.scope; break;
+      case "boundary": releaseComponentScope(id);el.toggleAttribute("data-boundary", !!n); delete el.dataset.scope; break;
       case "scope": scopedSheets.push(text); break;
       case "scopeInline": scopedSheets.push({inline:text}); break;
-      case "finishScope": el.dataset.scope = sheet(scopedSheets.splice(0), true); break;
+      case "finishScope": el.dataset.scope = sheet(scopedSheets.splice(0), true,id); break;
       default: throw Error("Unknown DOM operation");
     }
     if (el === documentWindow) {projectAttributes(el, document.documentElement);refreshDocumentLanguage();}

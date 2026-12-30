@@ -1,5 +1,6 @@
 #include <ladybyte/css/nesting.h>
 #include <ladybyte/css/lexer.h>
+#include <ladybyte/css/scope.h>
 #include <ladybyte/css/variables.h>
 
 #include <algorithm>
@@ -15,7 +16,7 @@ namespace ladybyte::css {
       auto name=identifierName(node.name);
       if(!name)return false;
       for(auto& c:*name)if(c>='A'&&c<='Z')c+='a'-'A';
-      return *name=="layer"||*name=="media"||*name=="supports"||*name=="container";
+      return *name=="layer"||*name=="media"||*name=="supports"||*name=="container"||*name=="scope";
     }
     bool hasReference(std::string_view selector) {
       if(!selector.contains('&'))return false;
@@ -29,13 +30,14 @@ namespace ladybyte::css {
       }
       return false;
     }
-    bool nested(const std::vector<Node>& rules) {
+    bool nested(const std::vector<Node>& rules,bool scoped=false) {
       for(const auto& rule:rules) {
+        if(scoped&&rule.kind==NodeKind::Declaration)return true;
         if(rule.kind==NodeKind::StyleRule) {
           if(hasReference(rule.name)||std::ranges::any_of(rule.children,[](const auto& node){
             return node.kind!=NodeKind::Declaration;
           }))return true;
-        } else if(group(rule)&&nested(rule.children))return true;
+        } else if(group(rule)&&nested(rule.children,scoped||rule.name=="scope"))return true;
       }
       return false;
     }
@@ -57,7 +59,7 @@ namespace ladybyte::css {
         output.push_back(std::move(node));
       }
 
-      std::string selector(const Node& rule,std::optional<std::string_view> parent) {
+      std::string selector(const Node& rule,std::optional<std::string_view> parent,bool scoped=false) {
         auto parsed=lex(rule.name);
         if(!parsed)reject(rule,parsed.error().message);
         const auto& tokens=*parsed;
@@ -103,11 +105,15 @@ namespace ladybyte::css {
           }
           const auto head=tokens[first].text;
           const bool relative=head==">"||head=="+"||head=="~"||head=="|";
-          if(relative&&!parent)reject(rule,"Relative selector requires a parent rule");
+          if(relative&&!parent&&!scoped)reject(rule,"Relative selector requires a parent rule");
           if(!result.empty())append(result,", ");
           // A leading combinator implies & even if another & appears later.
           if(parent&&(relative||!explicitReference)) {
             append(result,reference);append(result," ");
+          } else if(scoped&&relative&&!parent) {
+            // A relative parent selector must be absolute before it
+            // becomes the argument to :is() for further nesting.
+            append(result,":where(:scope) ");
           }
           append(result,arm);
           first=i+1;
@@ -135,6 +141,7 @@ namespace ladybyte::css {
           flush();
           if(child.kind==NodeKind::StyleRule)style(child,parent,output,depth+1);
           else if(group(child)) {
+            if(child.name=="scope") { scopeBlock(child,parent,output,depth+1);continue; }
             // Nested grouping rules carry the nearest style selector.
             // Direct declarations retain pseudo-elements and per-arm
             // specificity, unlike an authored & child selector.
@@ -147,9 +154,9 @@ namespace ladybyte::css {
         flush();
       }
       void style(const Node& rule,std::optional<std::string_view> parent,
-          std::vector<Node>& output,unsigned depth) {
+          std::vector<Node>& output,unsigned depth,bool scoped=false) {
         if(depth>maxDepth)reject(rule,"CSS nesting exceeds 16 levels");
-        auto name=selector(rule,parent);
+        auto name=selector(rule,parent,scoped);
         // Keep an empty leading selector when the original rule contains
         // only nested rules. The backend still validates the parent itself.
         if(rule.children.empty()||rule.children.front().kind!=NodeKind::Declaration) {
@@ -158,17 +165,46 @@ namespace ladybyte::css {
         }
         body(rule,rule.children,name,output,depth);
       }
-      void sheet(const std::vector<Node>& input,std::vector<Node>& output,unsigned depth=0) {
+      void scopeBlock(const Node& rule,std::optional<std::string_view> parent,
+          std::vector<Node>& output,unsigned depth) {
+        auto prelude=parseScopePrelude(rule.value);
+        if(!prelude)reject(rule,"Invalid @scope prelude");
+        Node copy=rule;copy.children.clear();
+        // A scope nested inside a style rule has its root selector
+        // relative to that style rule, not its scoped style children.
+        if(parent) {
+          if(prelude->start) {
+            Node root=rule;root.name=*prelude->start;
+            prelude->start=selector(root,parent);
+          } else prelude->start=std::string(*parent);
+          copy.value="("+*prelude->start+")";
+          if(prelude->limit)copy.value+=" to ("+*prelude->limit+")";
+        }
+        sheet(rule.children,copy.children,depth+1,true);
+        add(rule,output,std::move(copy));
+      }
+
+      void sheet(const std::vector<Node>& input,std::vector<Node>& output,unsigned depth=0,bool scoped=false) {
         if(depth>128)throw Diagnostic{{},"Stylesheet nesting exceeds 128 levels"};
+        std::vector<Node> declarations;
+        auto flush=[&] {
+          if(declarations.empty())return;
+          Node root{NodeKind::StyleRule,declarations.front().range,":where(:scope)",{},false,true,std::move(declarations),{}};
+          add(root,output,std::move(root));declarations.clear();
+        };
         for(const auto& rule:input) {
-          if(rule.kind==NodeKind::StyleRule)style(rule,std::nullopt,output,0);
+          if(scoped&&rule.kind==NodeKind::Declaration){declarations.push_back(rule);continue;}
+          flush();
+          if(rule.kind==NodeKind::StyleRule)style(rule,std::nullopt,output,0,scoped);
           else if(group(rule)) {
+            if(rule.name=="scope") {scopeBlock(rule,std::nullopt,output,depth+1);continue;}
             Node copy=rule;
             copy.children.clear();
-            sheet(rule.children,copy.children,depth+1);
+            sheet(rule.children,copy.children,depth+1,scoped);
             add(rule,output,std::move(copy));
           } else add(rule,output,rule);
         }
+        flush();
       }
     };
   }
