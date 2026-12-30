@@ -50,6 +50,50 @@ try {
   assert.equal(packed.status,0,packed.stderr);
   const data=JSON.parse(readFileSync(join(site,"resources.json"),"utf8"));
   const script=readFileSync(join(site,"dom.js"),"utf8").replace(/window\.ladybyte = mountLadybyte\([^\n]*\);/,"");
+  const runtimeHead=`
+    Panel#target{--runtime-base:yes}
+    @supports selector(Body > Panel) and selector(CheckBox:checked) {Panel#target{--runtime-body:yes}}
+    @supports selector(Panel:is(Label, NoSuchWidget)) {Panel#target{--runtime-strict:bad}}
+    @supports selector(Panel:is(Label, :bogus)) {Panel#target{--runtime-strict:bad}}
+    @supports selector(Panel:is(Label, > Button)) {Panel#target{--runtime-strict:bad}}
+    @supports selector(Label:nth-child(1 of Unknown)) {Panel#target{--runtime-strict:bad}}
+    @supports selector(Panel:has(:has(Label))) {Panel#target{--runtime-strict:bad}}
+    @supports selector(Label::placeholder) or selector(Strong::before) {Panel#target{--runtime-strict:bad}}
+    @supports selector(Label, Button) or selector(Label:dir(auto)) or selector(Label:lang(123)) {Panel#target{--runtime-strict:bad}}
+    @supports selector(ScrollBar) or selector(input) {Panel#target{--runtime-strict:bad}}
+    @supports not selector(Panel:where(Label, NoSuchWidget)) {Panel#target{--runtime-negation:yes}}
+    @supports (selector(Panel:has(> Label)) and selector(Label:nth-child(2n of Button, Label))) or selector(NoSuchWidget) {
+      Panel#target{--runtime-nested:yes}
+    }
+    @supports selector(TextInput::placeholder) and selector(Strong) and selector(Label:lang(en, "fa")) {
+      Panel#target{--runtime-rich:yes}
+    }
+    @supports selector(TextInput[required]) and selector(Label[name="Ladybyte" s]) and selector(Label:dir(rtl)) {
+      Panel#target{--runtime-attribute:yes}
+    }
+    @supports selector(Panel/**/ > /**/Label) {Panel#target{--runtime-comment:yes}}
+    @supports (--probe: selector([disabled])) {Panel#target{--runtime-literal:yes}}
+    @supports unknown(selector(Panel)) {Panel#target{--runtime-unknown:bad}}
+    @supports selector/**/(Panel) {Panel#target{--runtime-unknown:bad}}
+    @supports selector (Panel) {Panel#target{--runtime-unknown:bad}}
+    @supports selector(Unknown) {@layer high;}
+    @layer low {Panel#target{--runtime-layer:low}}
+    @layer high {Panel#target{--runtime-layer:high}}
+    Panel#target {
+      @supports selector(Label) {--runtime-child:yes;}
+      @supports selector(Missing) {--runtime-child:bad;}
+    }
+  `;
+  const runtimeScope=`
+    @supports selector(Panel > Label) {
+      :scope{padding:7px;& > Label{color:purple}}
+    }
+    @supports selector(Panel:is(Label, NoSuchWidget)) {
+      :fullscreen{color:red}
+      :scope{padding:99px;}
+    }
+    @supports not selector(Panel:is(Label, :bogus)) {Label{margin:6px;}}
+  `;
   const page=join(workspace,"test.html");
   writeFileSync(page,`<!doctype html><meta charset=utf-8><body>
     <div id="app"></div><p id="status"></p><output id="result">FAILED</output>
@@ -75,6 +119,27 @@ try {
       expect(style.getPropertyValue("--unknown").trim()==="","unknown or non-adjacent function activated");
       expect(getComputedStyle(inside).color==="rgb(0, 0, 255)","component stylesheet selector query");
       expect(getComputedStyle(outside).color!=="rgb(0, 0, 255)","component stylesheet escaped scope");
+      adapter.apply(0,"headBegin","",0);adapter.apply(0,"headStyle",${JSON.stringify(runtimeHead)},0);adapter.apply(0,"headCommit","",0);
+      adapter.apply(2,"boundary","",1);adapter.apply(2,"scopeInline",${JSON.stringify(runtimeScope)},0);adapter.apply(2,"finishScope","",0);
+      for(const name of ["base","body","negation","nested","rich","attribute","comment","literal","child"])
+        expect(style.getPropertyValue("--runtime-"+name).trim()==="yes","runtime selector query failed: "+name);
+      for(const name of ["strict","unknown"])
+        expect(style.getPropertyValue("--runtime-"+name).trim()==="","false runtime selector query: "+name);
+      expect(style.getPropertyValue("--runtime-layer").trim()==="high","false runtime feature established a layer");
+      expect([...document.head.querySelectorAll("style")].some(s=>s.textContent.includes("selector([disabled])")),"runtime declaration value was rewritten");
+      expect(getComputedStyle(scope).paddingTop==="7px","runtime scope selector condition");
+      expect(getComputedStyle(inside).color==="rgb(128, 0, 128)","runtime scoped selection");
+      expect(getComputedStyle(inside).marginTop==="6px","runtime scoped negated condition");
+      expect(getComputedStyle(outside).color!=="rgb(128, 0, 128)","runtime scoped selector escaped");
+      for(const invalid of ['@supports selector(Missing){@property --bad{syntax:"*";inherits:false;}}',
+         '@supports selector(Missing){Label{background-image:url(missing.png)}}',
+         '@supports selector(Missing){@import "bad.css";}',
+         '@supports selector(Missing){Label{background:u/**/rl(x)}}',
+         '@supports selector(Label){:fullscreen{color:red}}']){
+        adapter.apply(2,"boundary","",1);adapter.apply(2,"scopeInline",invalid,0);
+        let rejected=false;try{adapter.apply(2,"finishScope","",0)}catch(_){rejected=true;}
+        expect(rejected,"runtime scope accepted unsafe or active unsupported selector: "+invalid);
+      }
       document.getElementById("result").textContent="SELECTOR_SUPPORTS_PASSED";
     </script></body></html>`);
   const rendered=spawnSync(browser,["--headless=new","--disable-gpu",
@@ -83,5 +148,5 @@ try {
     {encoding:"utf8",timeout:30000,maxBuffer:2**20});
   assert.equal(rendered.status,0,rendered.stderr);
   assert.match(rendered.stdout,/<output id="result">SELECTOR_SUPPORTS_PASSED<\/output>/);
-  console.log("Packaged selector conditions, strict false arms, import and scoped styles passed in Chromium");
+  console.log("Packaged and runtime selector conditions, strict false arms, imports and scoped styles passed in Chromium");
 } finally {rmSync(workspace,{recursive:true,force:true});}

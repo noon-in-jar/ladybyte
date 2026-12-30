@@ -341,11 +341,11 @@ namespace @NAMESPACE@ {
           .lab-scope-label {color:#444444}
           @media (min-width:700px) { Label#lab-scoped-media {padding:16px;color:#116655;} }
           @media (width < 700px) { Label#lab-scoped-media {padding:6px;color:#810100;} }
-          @supports (color:red) {
+          @supports (color:red) and selector(Panel > Label) {
             Label#lab-scoped-feature {color:#116655;padding:12px;}
             @media (width >= 700px) { Label#lab-scoped-feature {padding:20px;} }
           }
-          @supports (ladybyte-unknown-feature:yes) { Label#lab-scoped-feature {color:#810100;padding:0px;} }
+          @supports selector(Panel:is(Label, MissingWidget)) { Label#lab-scoped-feature {color:#810100;padding:0px;} }
 
           @scope (.lab-scope-inner) {
             > Label.lab-scope-label {color:#116655}

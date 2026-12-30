@@ -146,7 +146,15 @@ selects the fallback. The query accepts one complex selector, not a
 comma-separated top-level list. Body's transparent host can introduce
 several projected alternatives; all of them must be supported. Declaration
 values and unknown feature functions are left intact. Browser runtime
-Head/component selector-query projection remains a separate stage.
+Head/component feature groups apply the same authored selector vocabulary
+before CSSOM parsing, so unsupported forgiving-list arms cannot be silently
+dropped. Runtime feature conditions can select ordinary nested/scoped styles
+and Head global registrations/layers. False groups are skipped after the
+resource-free validation of the entire runtime stylesheet; they cannot
+register properties or establish layer order. Runtime escapes, resource
+functions and imports remain prohibited, even in false groups. The browser
+continues to evaluate the projected feature condition using its actual
+selector syntax support.
 
 ## Tokens and source positions
 

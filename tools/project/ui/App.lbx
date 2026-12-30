@@ -25,11 +25,11 @@ namespace @NAMESPACE@ {
         }
         Label#lab-head-media { padding:var(--lab-head-responsive); }
 
-        @supports (color: red) {
+        @supports (color: red) and selector(Panel > Label) {
           @property --lab-head-feature {syntax:"<length>";inherits:false;initial-value:12px;}
           Label#lab-head-feature {color:#116655;padding:var(--lab-head-feature);}
         }
-        @supports (ladybyte-unknown-feature:yes) {
+        @supports selector(Panel:is(Label, MissingWidget)) {
           Label#lab-head-feature {color:#810100;padding:0px;}
         }
 

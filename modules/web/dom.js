@@ -1433,9 +1433,12 @@ function bridge(root, status, bundle) {
     widgetDataAttributes.set(node,[...next.keys()]);
   }
 
-  function projectRuntimeAttributes(source) {
+  function projectRuntimeAttributes(source, featureQueries=false) {
+    const preludes=featureQueries&&/@supports/i.test(source)?runtimeFeaturePreludes(source):null;
     let output="",quote="",depth=0;
     for(let i=0;i<source.length;++i) {
+      const prelude=preludes?.get(i);
+      if(prelude){output+=prelude.text;i=prelude.end-1;continue;}
       const c=source[i];
       if(c==="\\"){output+=source.slice(i,i+2);++i;continue;}
       if(quote){output+=c;if(c===quote)quote="";continue;}
@@ -1773,6 +1776,232 @@ function bridge(root, status, bundle) {
     return arms.join(", ");
   }
 
+  // Runtime CSS is already resource-validated (including escapes) before
+  // this lexer is used. Retain token boundaries before CSSOM can discard
+  // unsupported arms of a forgiving selector list.
+  function featureTokens(source) {
+    const pattern=/\/\*[\s\S]*?\*\/|"[^"\r\n\f]*"|'[^'\r\n\f]*'|[a-z0-9_\u0080-\uFFFF-]+|[ \t\r\n\f]+|[\s\S]/gi;
+    return Array.from(source.matchAll(pattern),match=>{
+      const raw=match[0],c=raw[0];
+      if(c==="'"||c==='"') {
+        if(raw.length<2||raw.at(-1)!==c)throw Error("Unterminated runtime CSS string");
+        return {kind:"string",raw,start:match.index};
+      }
+      const kind=raw.startsWith("/*")?"comment":/^[ \t\r\n\f]$/.test(c)?"space":
+        /^[a-z0-9_\u0080-\uFFFF-]$/i.test(c)?"name":c;
+      return {kind,raw,start:match.index};
+    });
+  }
+  const featureTrivia=t=>t.kind==="space"||t.kind==="comment";
+  const featureRaw=parts=>parts.map(t=>t.raw).join("");
+  const featureIdent=/^(?:[a-z_\u0080-\uFFFF]|-(?:[a-z_\u0080-\uFFFF-]))/i;
+  const featureClosers={"(":")","[":"]","{":"}"};
+  function featureClose(parts,start) {
+    const stack=[];
+    for(let i=start;i<parts.length;++i) {
+      const kind=parts[i].kind;
+      if(Object.hasOwn(featureClosers,kind)) {
+        if(stack.length>=128)throw Error("Runtime feature nesting limit");
+        stack.push(featureClosers[kind]);
+      } else if([")","]","}"].includes(kind)) {
+        if(stack.pop()!==kind)throw Error("Unbalanced runtime feature query");
+        if(!stack.length)return i;
+      }
+    }
+    throw Error("Unclosed runtime feature query");
+  }
+  const featureTypes=new Set([...names.filter(Boolean).map(s=>s.toLowerCase()),...inlineTags,"html","body","menu","popover"]);
+  const featurePseudos=new Set(("root focus focus-visible focus-within scope enabled disabled checked required optional read-only read-write placeholder-shown open popover-open modal valid invalid user-valid user-invalid in-range out-of-range hover active any-link link visited default indeterminate").split(" "));
+  const featureGeneratedHosts=new Set("label button panel toolbar form div address article aside footer header hgroup main nav section search figure figcaption h1 h2 h3 h4 h5 h6 p pre blockquote legend output".split(" "));
+  const featureFalse="(ladybyte-unknown-feature: yes)";
+
+  // Strict feature grammar only. Normal stylesheet rules retain their
+  // existing forgiving :is()/ :where() behavior. Keep the vocabulary and
+  // bounds in sync with bundle.py and the shared native selector matcher.
+  function strictFeatureSelector(parts,listAllowed=false,relative=false,depth=0,inHas=false) {
+    if(depth>16||featureRaw(parts).length>65536)throw Error("Selector feature nesting or size limit");
+    let i=0,compounds=0,arms=0;
+    const canonical=[];
+    const kind=()=>parts[i]?.kind||"end";
+    const take=()=>{const t=parts[i++];canonical.push(t.raw);return t;};
+    const skip=(commentsOnly=false)=>{
+      let space=false;
+      while(kind()==="comment"||(!commentsOnly&&kind()==="space")) {
+        space||=kind()==="space";
+        if(kind()==="space")take();else ++i;
+      }
+      return space;
+    };
+    const ident=()=>{
+      if(kind()!=="name"||!featureIdent.test(parts[i].raw))throw Error("Expected selector identifier");
+      return take().raw.toLowerCase();
+    };
+    const argument=()=>{
+      if(kind()!=="(")throw Error("Expected selector function argument");
+      const end=featureClose(parts,i);
+      const inner=parts.slice(i+1,end);i=end+1;return inner;
+    };
+    const attr=()=>{
+      take();skip();ident();skip();
+      if(kind()!=="]") {
+        if(["~","|","^","$","*"].includes(kind()))take();
+        if(kind()!=="=")throw Error("Invalid selector attribute operator");
+        take();skip();
+        if(kind()==="string")take();else ident();
+        skip();
+        if(kind()==="name"){if(!["i","s"].includes(ident()))throw Error("Invalid selector modifier");skip();}
+      }
+      if(kind()!=="]")throw Error("Expected closing attribute bracket");
+      take();
+    };
+    while(true) {
+      skip();
+      if(relative&&compounds===0&&[">","+","~"].includes(kind())) {take();skip();}
+      let subject=null,present=false,pseudoElement=false,simpleCount=0;
+      if(kind()==="name") {
+        subject=ident();
+        if(!featureTypes.has(subject))throw Error("Unknown Ladybyte selector type");
+        present=true;
+      } else if(kind()==="*"){take();present=true;}
+      skip(true);
+      while(["#",".","[",":"].includes(kind())) {
+        if(++simpleCount>256)throw Error("Too many simple selectors");
+        if(kind()==="#"||kind()===".") {
+          const marker=take().kind;if(marker===".")skip(true);ident();
+        } else if(kind()==="[")attr();
+        else {
+          take();skip(true);
+          const double=kind()===":";if(double){take();skip(true);}
+          const pseudo=ident();
+          if(["before","after"].includes(pseudo)||(double&&["placeholder","marker","backdrop"].includes(pseudo))) {
+            if(depth||relative)throw Error("Pseudo-element cannot be nested");
+            const hosts={placeholder:new Set(["textinput","textarea"]),marker:new Set(["li"]),backdrop:new Set(["dialog"])}[pseudo]||featureGeneratedHosts;
+            if(subject!==null&&!hosts.has(subject))throw Error("Unsupported pseudo-element host");
+            pseudoElement=true;break;
+          }
+          if(double)throw Error("Unsupported pseudo-element");
+          if(["is","where","not","has"].includes(pseudo)) {
+            if(pseudo==="has"&&inHas)throw Error("Nested :has()");
+            canonical.push("("+strictFeatureSelector(argument(),true,pseudo==="has",depth+1,inHas||pseudo==="has")+")");
+          } else if(pseudo==="lang") {
+            const arg=argument();
+            if(arg.some(t=>t.kind==="name"&&!featureIdent.test(t.raw)))throw Error("Invalid language range");
+            const raw=featureRaw(arg);projectLanguageRanges(raw);canonical.push("("+raw+")");
+          } else if(pseudo==="dir") {
+            const arg=argument().filter(t=>!featureTrivia(t));
+            if(arg.length!==1||arg[0].kind!=="name"||!["ltr","rtl"].includes(arg[0].raw.toLowerCase()))
+              throw Error("Invalid direction query");
+            canonical.push("("+arg[0].raw+")");
+          } else if(structuralNames.has(pseudo)&&pseudo.startsWith("nth-")) {
+            let arg=argument(),filter="";
+            const of=arg.findIndex(t=>t.kind==="name"&&t.raw.toLowerCase()==="of");
+            if(of>=0) {
+              if(!["nth-child","nth-last-child"].includes(pseudo))throw Error("Unexpected nth filter");
+              filter=" of "+strictFeatureSelector(arg.slice(of+1),true,false,depth+1,inHas);
+              arg=arg.slice(0,of);
+            }
+            let formula="";
+            for(const t of arg)formula+=t.kind==="comment"?(formula.trim()==="+"?"":" "):t.raw;
+            formula=formula.trim();
+            if(!anPlusB.test(formula)||[...formula.matchAll(/[+-]?\s*\d+/g)].some(t=>{
+              const n=Number(t[0].replace(/\s/g,""));return n<-(2**31)||n>=2**31;
+            }))throw Error("Invalid nth formula");
+            canonical.push("("+formula+filter+")");
+          } else if((!featurePseudos.has(pseudo)&&!structuralNames.has(pseudo))||kind()==="(")
+            throw Error("Unsupported selector pseudo-class");
+        }
+        present=true;skip(true);
+      }
+      if(!present&&!pseudoElement)throw Error("Empty selector compound");
+      const space=skip();
+      if(++compounds>64)throw Error("Too many selector compounds");
+      if(kind()==="end"||kind()===",") {
+        if(++arms>256)throw Error("Too many selector arms");
+        if(kind()==="end")return canonical.join("").trim();
+        if(!listAllowed)throw Error("Expected one complex selector");
+        take();compounds=0;
+      } else if(pseudoElement)throw Error("Terminal pseudo-element expected");
+      else if([">","+","~"].includes(kind()))take();
+      else if(!space)throw Error("Expected selector combinator");
+    }
+  }
+
+  function projectRuntimeSelectorQuery(parts) {
+    try {
+      const selector=strictFeatureSelector(parts);
+      const projected=projectRuntimeSelector(projectRuntimeAttributes(selector));
+      if(projected.length>1024*1024)return featureFalse;
+      // The logical Body host can introduce alternative top-level arms.
+      // Test each one, never put a list in the single-selector function.
+      const tokens=featureTokens(projected),arms=[];
+      let start=0;
+      for(let i=0;i<=tokens.length;++i) {
+        const kind=tokens[i]?.kind||"end";
+        if(Object.hasOwn(featureClosers,kind))i=featureClose(tokens,i);
+        else if(kind===","||kind==="end"){
+          const arm=featureRaw(tokens.slice(start,i)).trim();
+          if(!arm||!CSS.supports("selector("+arm+")"))return featureFalse;
+          arms.push("selector("+arm+")");start=i+1;
+        }
+      }
+      return arms.length===1?arms[0]:"("+arms.join(" and ")+")";
+    } catch(_) {return featureFalse;}
+  }
+
+  function projectRuntimeFeatureCondition(parts,depth=0) {
+    if(depth>64)throw Error("Runtime feature condition nesting limit");
+    const out=[];
+    for(let i=0;i<parts.length;++i) {
+      const t=parts[i];
+      if(t.kind==="name"&&parts[i+1]?.kind==="(") {
+        const end=featureClose(parts,i+1);
+        out.push(t.raw.toLowerCase()==="selector"?projectRuntimeSelectorQuery(parts.slice(i+2,end)):
+          featureRaw(parts.slice(i,end+1)));
+        i=end;
+      } else if(t.kind==="(") {
+        const end=featureClose(parts,i),inner=parts.slice(i+1,end),visible=inner.filter(t=>!featureTrivia(t));
+        const declaration=visible[0]?.kind==="name"&&visible[1]?.kind===":";
+        out.push("("+(declaration?featureRaw(inner):projectRuntimeFeatureCondition(inner,depth+1))+")");
+        i=end;
+      } else out.push(t.raw);
+    }
+    return out.join("");
+  }
+
+  // Locate actual rule preludes without touching declaration data, strings,
+  // comments or unknown function operands. Keep the original attribute
+  // projection's brace depth while replacing each prelude.
+  function runtimeFeaturePreludes(source) {
+    const result=new Map(),parts=featureTokens(source);
+    let atStart=true,valueBlock=false;
+    for(let i=0;i<parts.length;++i) {
+      const t=parts[i];
+      if(featureTrivia(t))continue;
+      if(atStart&&t.kind==="@"&&parts[i+1]?.kind==="name"&&parts[i+1].raw.toLowerCase()==="supports") {
+        let end=i+2;
+        for(;end<parts.length;++end) {
+          const kind=parts[end].kind;
+          if(kind==="{"||kind===";"||kind==="}")break;
+          if(kind==="("||kind==="[")end=featureClose(parts,end);
+        }
+        if(parts[end]?.kind!=="{")throw Error("Expected runtime feature block");
+        const condition=projectRuntimeFeatureCondition(parts.slice(i+2,end));
+        result.set(t.start,{end:parts[end].start,text:"@supports "+condition.trim()});
+        i=end-1;atStart=false;continue;
+      }
+      if(atStart) {
+        let j=i+1;while(parts[j]&&featureTrivia(parts[j]))++j;
+        valueBlock=t.kind==="name"&&(t.raw.startsWith("--")||t.raw.toLowerCase()==="initial-value")&&parts[j]?.kind===":";
+      }
+      if(t.kind==="("||t.kind==="["||(t.kind==="{"&&valueBlock)){
+        i=featureClose(parts,i);atStart=false;continue;
+      }
+      atStart=["{","}",";"].includes(t.kind);
+      if(atStart)valueBlock=false;
+    }
+    return result;
+  }
+
   function validateRuntimeScopeStyle(source, scoped) {
     if(source.length>1024*1024||/[\\\0]/.test(source))throw Error("Invalid or oversized runtime stylesheet");
     let clean="",quote="";
@@ -1796,7 +2025,7 @@ function bridge(root, status, bundle) {
   function runtimeStyle(text, scoped = false) {
     validateRuntimeScopeStyle(text,scoped);
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(projectRuntimeAttributes(text));
+    sheet.replaceSync(projectRuntimeAttributes(text,true));
     if (text.trim() && !sheet.cssRules.length) throw Error("Invalid document stylesheet");
     let remaining=8*1024*1024;
     const output=[];
@@ -1834,6 +2063,10 @@ function bridge(root, status, bundle) {
         for(const child of rule.cssRules)visit(child,parent,depth+1,inner,authoredScope,styleDepth);
         out.push(charge("@media"+(rule.conditionText?" "+rule.conditionText:"")+"{")+inner.join("\n")+"}");
       } else if(typeof CSSSupportsRule!=="undefined"&&rule instanceof CSSSupportsRule) {
+        // The entire source already passed the resource-free policy. A
+        // false feature branch cannot activate rules or establish layer
+        // order, and its unsupported selectors need no projection.
+        if(!CSS.supports(rule.conditionText))return;
         const inner=[];
         for(const child of rule.cssRules)visit(child,parent,depth+1,inner,authoredScope,styleDepth);
         out.push(charge("@supports "+rule.conditionText+"{")+inner.join("\n")+"}");
