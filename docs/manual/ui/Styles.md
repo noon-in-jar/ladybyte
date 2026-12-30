@@ -1738,6 +1738,43 @@ the byte paint boundary. Out-of-gamut native paint is still clipped;
 perceptual gamut mapping and wider color spaces remain separate work.
 Web delegates to browser CSS.
 
+### Lab, LCH, OKLab and OKLCh (Stage 03F4B)
+
+The [CSS Color 4 perceptual color functions](https://www.w3.org/TR/css-color-4/#lab-colors)
+use a lightness axis with two signed Cartesian coordinates (Lab/OKLab)
+or a nonnegative chroma and hue angle (LCH/OKLCh).
+
+```css
+Panel.card {
+  color: lab(44.35772% 36.0479 -58.9859);
+  background-color: oklch(85% 0.04 70deg / 50%);
+  border: 2px solid lch(50 25 90deg);
+}
+Label.caption { color: oklab(50% 0 0); }
+```
+
+| Space | Lightness 100% | Cartesian ±100% or chroma 100% |
+| --- | ---: | ---: |
+| Lab | 100 | ±125 |
+| LCH | 100 | 150 |
+| OKLab | 1 | ±0.4 |
+| OKLCh | 1 | 0.4 |
+
+Numbers use their native coordinate scale; hue takes the same angle syntax
+as HSL. Lightness is clamped to its defined range, and negative polar
+chroma to zero. Signed Cartesian coordinates and positive chroma beyond
+the reference range remain valid. Modern space-separated syntax supports
+`none`, typed channel calculations, and optional slash alpha.
+
+Native conversion evaluates Lab in its D50 white point, adapts it to D65,
+and converts to encoded sRGB. OKLab uses D65 directly. The shared
+floating-point conversion preserves out-of-gamut channels until the byte
+paint boundary. Pure black and white lightness endpoints are displayed
+as such, while the typed coordinates remain available for future
+interpolation. Out-of-gamut paint currently clips (perceptual gamut
+mapping is tracked in 03F4D); the browser uses its native CSS color system.
+Full precision/missing-component propagation remains 03F5.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

@@ -885,6 +885,15 @@ try {
   adapter.apply(500,"css","color:hwb(150 20% 10%);background-color:hwb(45 40% 80%);border:2px solid hwb(.5turn 0% 0%)",0);
   const hwb=getComputedStyle(percentParent);
   expect(hwb.color==="rgb(51, 230, 140)"&&hwb.backgroundColor==="rgb(85, 85, 85)"&&hwb.borderTopColor==="rgb(0, 255, 255)","HWB color and achromatic normalization");
+  const perceptualCss="color:lab(44.35772% 36.0479 -58.9859);background-color:lch(50 0 0 / 50%);border:2px solid oklab(.5 0 0);outline:1px solid oklch(.5443237 .1791460857 -67.6348536deg)";
+  adapter.apply(500,"css",perceptualCss,0);
+  const perceptualReference=document.createElement("div");
+  perceptualReference.style.cssText=perceptualCss;document.body.append(perceptualReference);
+  const actualPerceptual=getComputedStyle(percentParent),expectedPerceptual=getComputedStyle(perceptualReference);
+  for(const name of ["color","backgroundColor","borderTopColor","outlineColor"])
+    expect(actualPerceptual[name]===expectedPerceptual[name],"perceptual browser projection: "+name);
+  expect(CSS.supports("color","lab(44.35772% 36.0479 -58.9859)")&&CSS.supports("color","oklch(.5 .1 30)"),"browser absolute color support");
+  perceptualReference.remove();
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

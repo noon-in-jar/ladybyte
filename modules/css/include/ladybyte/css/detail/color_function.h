@@ -1,5 +1,6 @@
 #pragma once
 #include <ladybyte/css/detail/color.h>
+#include <ladybyte/css/detail/color_conversion.h>
 #include <ladybyte/css/detail/math.h>
 #include <array>
 
@@ -7,10 +8,10 @@ namespace ladybyte::css::detail {
   // Retain full precision and missing channels here. The present renderer
   // projects to byte sRGB; interpolation and wider gamut mapping consume
   // the typed representation in later stages.
-  enum class FunctionalColorSpace { Srgb, Hsl, Hwb };
+  enum class FunctionalColorSpace { Srgb, Hsl, Hwb, Lab, Lch, Oklab, Oklch };
   struct FunctionalColor {
     FunctionalColorSpace space;
-    std::array<std::optional<double>,3> channels; // RGB [0,1]; HSL/HWB degrees, S/L or W/B fractions
+    std::array<std::optional<double>,3> channels; // RGB [0,1]; HSL/HWB degrees, S/L or W/B fractions; Lab/OKLab native coordinate scales
     std::optional<double> alpha=1.;
     bool legacy{};
   };
@@ -58,7 +59,7 @@ namespace ladybyte::css::detail {
     }
   }
 
-  /// Parse exactly one absolute CSS Color 4 RGB/HSL/HWB functional notation.
+  /// Parse exactly one absolute CSS Color 4 RGB/HSL/HWB and perceptual functional notation.
   /// Component separation is based on CSS tokens, not text splitting.
   inline std::optional<FunctionalColor> parseColorFunction(std::string_view source,const LengthContext& context={}) {
     using K=TokenKind;using C=color_function_detail::ChannelKind;
@@ -75,7 +76,13 @@ namespace ladybyte::css::detail {
     if(!name)return {};
     const bool rgb=*name=="rgb"||*name=="rgba";
     const bool hwb=*name=="hwb";
-    if(!rgb&&!hwb&&*name!="hsl"&&*name!="hsla")return {};
+    const bool lab=*name=="lab",lch=*name=="lch",oklab=*name=="oklab",oklch=*name=="oklch";
+    const bool perceptual=lab||lch||oklab||oklch;
+    const bool polar=lch||oklch,ok=oklab||oklch;
+    if(!rgb&&!hwb&&!perceptual&&*name!="hsl"&&*name!="hsla")return {};
+    using Space=FunctionalColorSpace;
+    const Space space=rgb?Space::Srgb:hwb?Space::Hwb:lab?Space::Lab:lch?Space::Lch:
+      oklab?Space::Oklab:oklch?Space::Oklch:Space::Hsl;
 
     size_t i=2;
     auto read=[&]()->std::optional<Channel> {
@@ -104,11 +111,11 @@ namespace ladybyte::css::detail {
     };
     auto first=read();if(!first)return {};
     const bool legacy=take(K::Comma);
-    if(hwb&&legacy)return {};
+    if((hwb||perceptual)&&legacy)return {};
     auto second=read();if(!second||(legacy&&!take(K::Comma)))return {};
     auto third=read();if(!third)return {};
     std::array<Channel,3> values{*first,*second,*third};
-    FunctionalColor result{rgb?FunctionalColorSpace::Srgb:hwb?FunctionalColorSpace::Hwb:FunctionalColorSpace::Hsl,{},1.,legacy};
+    FunctionalColor result{space,{},1.,legacy};
     bool hasAlpha=legacy?take(K::Comma):
       i<tokens.size()&&tokens[i].kind==K::Delimiter&&tokens[i].text=="/";
     if(hasAlpha) {
@@ -126,7 +133,23 @@ namespace ladybyte::css::detail {
     for(size_t n=0;n<3;++n) {
       const auto value=values[n];
       if(value.kind==C::Missing)continue;
-      if(rgb) {
+      if(perceptual) {
+        if(polar&&n==2) {
+          if(value.kind==C::Percentage)return {};
+          result.channels[n]=color_function_detail::hueDegrees(value);
+          continue;
+        }
+        if(value.kind==C::Angle)return {};
+        double coordinate=value.value;
+        if(value.kind==C::Percentage) {
+          // Percentages are relative to each coordinate's CSS reference range.
+          const double scale=n==0?(ok?1.:100.):ok?.4:polar?150.:125.;
+          coordinate=(coordinate/100.)*scale;
+        }
+        if(n==0)coordinate=std::clamp(coordinate,0.,ok?1.:100.);
+        else if(polar)coordinate=std::max(0.,coordinate);
+        result.channels[n]=coordinate;
+      } else if(rgb) {
         if(value.kind==C::Angle)return {};
         result.channels[n]=std::clamp(value.value/(value.kind==C::Percentage?100.:255.),0.,1.);
       } else if(n==0) {
@@ -146,6 +169,16 @@ namespace ladybyte::css::detail {
   inline std::array<double,3> floatingSrgb(const FunctionalColor& color) {
     std::array<double,3> rgb{};
     for(size_t i=0;i<3;++i)rgb[i]=color.channels[i].value_or(0.);
+    using Space=FunctionalColorSpace;
+    using namespace color_conversion;
+    if(color.space==Space::Lab||color.space==Space::Lch) {
+      if(color.space==Space::Lch)rgb=polarToCartesian(rgb);
+      return xyzToEncodedSrgb(transform(bradfordD50ToD65,labToXyzD50(rgb)));
+    }
+    if(color.space==Space::Oklab||color.space==Space::Oklch) {
+      if(color.space==Space::Oklch)rgb=polarToCartesian(rgb);
+      return xyzToEncodedSrgb(oklabToXyzD65(rgb));
+    }
     if(color.space==FunctionalColorSpace::Hsl||color.space==FunctionalColorSpace::Hwb) {
       const bool hwb=color.space==FunctionalColorSpace::Hwb;
       const double h=rgb[0],s=hwb?1.:rgb[1],l=hwb?.5:rgb[2];
@@ -200,6 +233,18 @@ namespace ladybyte::css::detail {
       if(std::isnan(value))value=0;
       return static_cast<std::uint8_t>(std::lround(255*std::clamp(value,0.,1.)));
     };
+    using Space=FunctionalColorSpace;
+    const bool cie=color.space==Space::Lab||color.space==Space::Lch;
+    const bool ok=color.space==Space::Oklab||color.space==Space::Oklch;
+    // At the lightness endpoints CSS specifies display black/white even
+    // when the authored chromatic coordinates are out of gamut. Do not
+    // erase those coordinates in the typed color or floating conversion.
+    if(cie||ok) {
+      const auto lightness=color.channels[0].value_or(0.);
+      const auto alpha=byte(color.alpha.value_or(0.));
+      if(lightness<=0)return {0,0,0,alpha};
+      if(lightness>=(cie?100.:1.))return {255,255,255,alpha};
+    }
     const auto rgb=floatingSrgb(color);
     // Current byte paint clips out-of-gamut channels. Preserve the typed
     // input above for later perceptual gamut mapping and interpolation.

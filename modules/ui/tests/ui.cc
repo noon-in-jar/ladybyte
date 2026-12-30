@@ -145,6 +145,12 @@ TEST_CASE("Functional colors resolve native paint and math against final element
   CHECK(box.style().background==(Color{51,230,140}));
   CHECK(box.style().border==(Color{85,85,85}));
   CHECK_THROWS(box.setCss("color:hwb(0,0%,0%)"));
+  box.setCss("color:lab(44.35772% 36.0479 -58.9859);background:currentColor;border:2px solid oklab(.5 0 0)");
+  CHECK(box.style().foreground==(Color{118,84,205}));CHECK(box.style().background==(Color{118,84,205}));
+  CHECK(box.style().border==(Color{99,99,99}));
+  box.setCss("color:oklch(.5443237 .1791460857 -67.6348536deg);background:lch(50 0 0 / 50%)");
+  CHECK(box.style().foreground==(Color{118,84,205}));CHECK(box.style().background==(Color{119,119,119,128}));
+  CHECK_THROWS(box.setCss("color:lab(50,0,0)"));
 }
 
 TEST_CASE("System colors use the final theme scheme and concrete inheritance throughout native paint", "[css]") {

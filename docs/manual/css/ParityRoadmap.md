@@ -173,7 +173,7 @@ when tests establish its actual grammar and projection.
 | 03F3 | RGB/RGBA and HSL/HSLA functions, legacy/modern syntax, percentages, alpha, typed channel math and contextual font/viewport inputs | Implemented; byte sRGB paint and portable contracts; perceptual gamut mapping and full precision/missing-component propagation into interpolation remain 03F4/5; actual Apple/browser runtime pending |
 | 03F4 | HWB, Lab/LCH, Oklab/OkLCh and explicit color spaces/gamut mapping | In progress |
 | 03F4A | Absolute HWB and reusable floating-point encoded sRGB conversion | Implemented; 314 native tests, Apple portable contracts, generated FeatureLab syntax and installed SDK verified; out-of-gamut native clipping remains until 03F4D; actual Apple/browser runtime pending |
-| 03F4B | Lab/LCH, OKLab/OKLCh and D50/D65 conversion | Pending |
+| 03F4B | Lab/LCH, OKLab/OKLCh and D50/D65 conversion | Implemented; shared native and portable paint contracts; current out-of-gamut clipping, perceptual mapping 03F4D and full interpolation 03F5 pending; actual device/browser runtime pending |
 | 03F4C | Predefined color() spaces | Pending |
 | 03F4D | Perceptual sRGB gamut mapping | Pending |
 | 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | Pending |

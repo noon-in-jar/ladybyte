@@ -3159,6 +3159,16 @@ namespace {
     CHECK(panel.background==std::optional(Color{51,230,140}));
     CHECK(panel.frame.sides[0].color==std::optional(Color{85,85,85}));
     CHECK(throws([&]{style.inlineStyle(2,"color:hwb(0,0%,0%)");}));
+    style.inlineStyle(2,"color:lab(44.35772% 36.0479 -58.9859);background:currentColor;border:2px solid oklab(.5 0 0)");
+    panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{118,84,205}));
+    CHECK(panel.background==std::optional(Color{118,84,205}));
+    CHECK(panel.frame.sides[0].color==std::optional(Color{99,99,99}));
+    style.inlineStyle(2,"color:oklch(.5443237 .1791460857 -67.6348536deg);background:lch(50 0 0 / 50%)");
+    panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{118,84,205}));
+    CHECK(panel.background==std::optional(Color{119,119,119,128}));
+    CHECK(throws([&]{style.inlineStyle(2,"color:lab(50,0,0)");}));
   }
 
   void cssSystemColors() {

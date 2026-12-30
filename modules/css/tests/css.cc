@@ -159,6 +159,80 @@ TEST_CASE("HWB absolute functions preserve channels and convert achromatic color
   CHECK(parseSrgbColor("hwb(calc(1em / 1px * 6) calc(10vw / 1px) 20)",context)==(SrgbColor{102,204,102,255}));
 }
 
+TEST_CASE("Lab LCH and OKLab OKLCh use native coordinates, D50 adaptation and floating sRGB") {
+  using namespace ladybyte::css::detail;
+  using Space=FunctionalColorSpace;
+  // CSS Color 4 §10.9 reference color #7654CD, its two Cartesian
+  // representations, and independently calculated polar equivalents.
+  for(auto notation:{"lab(44.35772% 36.0479 -58.9859)",
+        "lch(44.35772 69.1287747 301.4302453)",
+        "oklab(54.43237% .0681665 -.1656703)",
+        "oklch(.5443237 .1791460857 -67.6348536deg)"}) {
+    INFO(notation);
+    auto color=parseColorFunction(notation);REQUIRE(color);
+    auto rgb=floatingSrgb(*color);
+    CHECK(rgb[0]==Catch::Approx(118./255.).margin(0.000002));
+    CHECK(rgb[1]==Catch::Approx(84./255.).margin(0.000002));
+    CHECK(rgb[2]==Catch::Approx(205./255.).margin(0.000002));
+    CHECK(projectSrgb(*color)==(SrgbColor{118,84,205,255}));
+  }
+  CHECK(parseSrgbColor("lab(50 0 0)")==SrgbColor{119,119,119,255});
+  CHECK(parseSrgbColor("oklab(50% 0 0)")==SrgbColor{99,99,99,255});
+  auto nearBlack=parseColorFunction("lab(1e-20 0 0)");REQUIRE(nearBlack);
+  auto nearBlackRgb=floatingSrgb(*nearBlack);
+  CHECK(std::all_of(nearBlackRgb.begin(),nearBlackRgb.end(),[](double x){return x>0.&&x<1e-18;}));
+  CHECK(parseSrgbColor("lab(-1 100 -100 / 50%)")==SrgbColor{0,0,0,128});
+  CHECK(parseSrgbColor("lch(300 200 70 / .5)")==SrgbColor{255,255,255,128});
+  CHECK(parseSrgbColor("oklab(1.5 .2 -.4)")==SrgbColor{255,255,255,255});
+  CHECK(parseSrgbColor("oklch(-.5 .4 200 / 20%)")==SrgbColor{0,0,0,51});
+  CHECK(parseSrgbColor("lab(none none none / none)")==SrgbColor{0,0,0,0});
+  CHECK(parseSrgbColor("oklch(50% -150% 1turn)")==parseSrgbColor("oklab(.5 0 0)"));
+  CHECK(parseSrgbColor("lch(40 -20 40)")==parseSrgbColor("lab(40 0 0)"));
+  CHECK(parseSrgbColor("lch(50 25 .25turn)")==parseSrgbColor("lab(50 0 25)"));
+  CHECK(parseSrgbColor("oklch(.6 .1 200grad)")==parseSrgbColor("oklab(.6 -.1 0)"));
+  auto l=parseColorFunction("LAB(50% 140% -150% / none)");REQUIRE(l);
+  CHECK(l->space==Space::Lab);CHECK(l->channels[0]==50.);
+  CHECK(*l->channels[1]==Catch::Approx(175.));CHECK(*l->channels[2]==Catch::Approx(-187.5));
+  CHECK_FALSE(l->alpha);
+  auto o=parseColorFunction("oklab(50% 70% -80% / 25%)");REQUIRE(o);
+  CHECK(o->space==Space::Oklab);CHECK(o->channels[0]==.5);
+  CHECK(*o->channels[1]==Catch::Approx(.28));CHECK(*o->channels[2]==Catch::Approx(-.32));
+  CHECK(o->alpha==.25);
+  auto c=parseColorFunction("lch(none 180% -340deg)");REQUIRE(c);
+  CHECK(c->space==Space::Lch);CHECK_FALSE(c->channels[0]);CHECK(c->channels[1]==270.);
+  CHECK(*c->channels[2]==Catch::Approx(20.));
+  auto p=parseColorFunction("oklch(.5 125% none)");REQUIRE(p);
+  CHECK(p->space==Space::Oklch);CHECK(p->channels[1]==.5);CHECK_FALSE(p->channels[2]);
+  auto mixed=parseColorFunction("oklch(calc(25% * 2) calc(10% + 15%) calc(1turn + 90deg) / calc(1 / 4))");
+  REQUIRE(mixed);CHECK(mixed->channels[0]==.5);CHECK(*mixed->channels[1]==Catch::Approx(.1));
+  CHECK(*mixed->channels[2]==Catch::Approx(90.));CHECK(mixed->alpha==.25);
+  // Wide colors must remain wide until paint; the current byte projection
+  // clips them, pending perceptual gamut mapping.
+  auto wide=parseColorFunction("oklch(.65 .4 40)");REQUIRE(wide);
+  auto rgb=floatingSrgb(*wide);CHECK(rgb[0]>1.);CHECK(rgb[1]<0.);
+  auto cieWide=parseColorFunction("lab(50 160 -160)");REQUIRE(cieWide);
+  auto raw=floatingSrgb(*cieWide);
+  CHECK(std::any_of(raw.begin(),raw.end(),[](double x){return x<0.||x>1.;}));
+  for(auto extreme:{"lab(50 1e308 -1e308)","oklab(.5 calc(infinity) calc(-infinity))",
+        "oklch(.7 calc(infinity) 90)","lch(50 1e308 270)"}) {
+    INFO(extreme);auto parsed=parseColorFunction(extreme);REQUIRE(parsed);
+    auto floating=floatingSrgb(*parsed);
+    CHECK(std::all_of(floating.begin(),floating.end(),[](double x){return std::isfinite(x);}));
+  }
+  CHECK(parseColorFunction("lab(calc(infinity) 0 0)")->channels[0]==100.);
+  CHECK(parseColorFunction("oklch(.5 calc(-infinity) 0)")->channels[1]==0.);
+  CHECK(parseColorFunction("oklab(calc(NaN) 0 0)")->channels[0]==0.);
+  LengthContext context;context.em=20;context.viewportWidth=400;context.viewportHeight=300;
+  CHECK(parseSrgbColor("lab(calc(30 + 1em / 1px) 0 0)",context)==SrgbColor{119,119,119,255});
+  CHECK(parseSrgbColor("oklab(calc(10vw / 100px + .1) 0 0)",context)==SrgbColor{99,99,99,255});
+  for(auto invalid:{"lab(50,0,0)","lch(50 25% 60%)","oklab(.5 1deg 0)","oklch(.5 .1 0px)",
+        "lab(50% 0 0 / 3deg)","lab(50 0)","lch(50 0 0 1)","oklch(.5 .1 0 /)",
+        "oklab(.5 calc(10% + 2) 0)","lab(from red l a b)","lch(50 50 0) red",
+        "oklab (.5 0 0)","lab(50px 0 0)","lcha(50 0 0)"}) {
+    INFO(invalid);CHECK_FALSE(parseColorFunction(invalid));
+  }
+}
+
 TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {
   auto tokens = lex("/*a*/\r\n.é #123 -1.5e+2px 50% \\31 foo");
   REQUIRE(tokens);
