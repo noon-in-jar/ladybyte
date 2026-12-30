@@ -1,6 +1,7 @@
 #pragma once
 namespace ladybyte::css { struct Node; namespace detail { struct LengthExpression; enum class SystemColor; } }
 #include <ladybyte/graphics/color.h>
+#include <ladybyte/css/detail/color_value.h>
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/layout_types.h>
 #include <ladybyte/ui/widget_types.h>
@@ -22,6 +23,12 @@ namespace ladybyte::ui {
   namespace detail {
     using SystemColor=css::detail::SystemColor;
     using SystemColorResolver=std::function<std::optional<Color>(SystemColor)>;
+    using ComputedColor=css::detail::FunctionalColor;
+    inline std::optional<ComputedColor> computedSrgb(std::optional<Color> value) {
+      if(!value)return {};
+      return css::detail::srgbColorValue(value->red,value->green,value->blue,value->alpha);
+    }
+
     struct Line {
         std::optional<float> width;
         std::optional<BorderStyle> style;
@@ -220,6 +227,10 @@ namespace ladybyte::ui {
     // own defaults and projections; dimensions and colors have one grammar.
     struct BasicCssStyle {
         std::optional<Color> foreground, background, placeholder;
+        // Exact ordinary CSS colors accompany the byte paint projection.
+        // System colors are captured at their origin; currentColor remains
+        // symbolic until the effective foreground is known.
+        std::optional<ComputedColor> foregroundValue, backgroundValue;
         // A contextual color is a specified value, not an absent override.
         // Keep it through the cascade so declaration order and inheritance
         // cannot prematurely resolve it against an earlier foreground.

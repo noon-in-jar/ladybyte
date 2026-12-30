@@ -1,24 +1,12 @@
 #pragma once
 #include <ladybyte/css/detail/color.h>
+#include <ladybyte/css/detail/color_value.h>
 #include <ladybyte/css/detail/color_conversion.h>
 #include <ladybyte/css/detail/color_gamut.h>
 #include <ladybyte/css/detail/math.h>
 #include <array>
 
 namespace ladybyte::css::detail {
-  // Retain full precision and missing channels here. The present renderer
-  // projects to byte sRGB; interpolation and wider gamut mapping consume
-  // the typed representation in later stages.
-  enum class FunctionalColorSpace { Srgb, Hsl, Hwb, Lab, Lch, Oklab, Oklch,
-    SrgbLinear, DisplayP3, DisplayP3Linear, A98Rgb, ProPhotoRgb, Rec2020, XyzD50, XyzD65 };
-  struct FunctionalColor {
-    FunctionalColorSpace space;
-    std::array<std::optional<double>,3> channels; // RGB/XYZ reference [0,1]; HSL/HWB hue degrees and fractions; Lab/OKLab native coordinate scales
-    std::optional<double> alpha=1.;
-    bool legacy{};
-    bool explicitColor{}; // color() syntax, including its non-clamped sRGB form
-  };
-
   namespace color_function_detail {
     enum class ChannelKind { Number, Percentage, Angle, Missing };
     struct Channel {ChannelKind kind;double value{};};
@@ -300,6 +288,10 @@ namespace ladybyte::css::detail {
     // Map only at the native paint boundary. Authored coordinates, alpha
     // and missing components remain available in the typed representation.
     return {byte(rgb[0]),byte(rgb[1]),byte(rgb[2]),byte(color.alpha.value_or(0.))};
+  }
+  inline std::optional<FunctionalColor> parseAbsoluteColor(std::string_view source,const LengthContext& context={}) {
+    if(auto literal=parseSrgbLiteral(source))return srgbColorValue(literal->red,literal->green,literal->blue,literal->alpha);
+    return parseColorFunction(source,context);
   }
   inline std::optional<SrgbColor> parseSrgbColor(std::string_view source,const LengthContext& context={}) {
     if(auto literal=parseSrgbLiteral(source))return literal;

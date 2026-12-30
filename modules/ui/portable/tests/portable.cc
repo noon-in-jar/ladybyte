@@ -3270,6 +3270,39 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssComputedColorPrecision() {
+    using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #exact { --ink: color(display-p3 1.125 none .3167 / .422); color:var(--ink);
+          background:oklch(.65 .3125 62.125 / none) }
+        #inherit { background-color:inherit }
+        #context { color:currentColor; background-color:currentColor }
+        #context.dark { color-scheme:dark; color:light-dark(red, rgb(127.25 0 0 / .3167)) }
+        @layer base { #reset {color:lab(56.25 109.9 none / .422)} }
+        @layer top { #reset {color:blue;color:revert-layer} }
+      )css";
+    },{},{ "app://color-precision.css" });
+    style.add(1,Type::Panel);style.identity(1,"exact");
+    style.add(2,Type::Panel);style.identity(2,"inherit");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"context");style.place(3,2);
+    style.add(4,Type::Panel);style.identity(4,"reset");style.place(4,1);
+    const auto parent=style.resolve(1),child=style.resolve(2),context=style.resolve(3);
+    CHECK(parent.foregroundValue);CHECK(parent.foregroundValue->space==Space::DisplayP3);
+    CHECK(parent.foregroundValue->channels[0]==1.125);CHECK(!parent.foregroundValue->channels[1]);
+    CHECK(parent.foregroundValue->channels[2]==.3167);CHECK(parent.foregroundValue->alpha==.422);
+    CHECK(child.foregroundValue==parent.foregroundValue);CHECK(child.backgroundValue==parent.backgroundValue);
+    CHECK(context.foregroundValue==parent.foregroundValue);CHECK(context.backgroundValue==parent.foregroundValue);
+    CHECK(context.foreground==parent.foreground);CHECK(context.background==context.foreground);
+    style.classes(3,"dark");const auto dark=style.resolve(3);
+    CHECK(dark.foregroundValue->channels[0]==127.25/255.);CHECK(dark.foregroundValue->alpha==.3167);
+    CHECK(dark.backgroundValue==dark.foregroundValue);
+    auto reset=style.resolve(4);CHECK(reset.foregroundValue->space==Space::Lab);
+    CHECK(reset.foregroundValue->channels[0]==56.25);CHECK(!reset.foregroundValue->channels[2]);
+    style.inlineStyle(4,"color:inherit");CHECK(style.resolve(4).foregroundValue==parent.foregroundValue);
+    style.inlineStyle(4,"color:#1234");CHECK(style.resolve(4).foregroundValue==ladybyte::css::detail::srgbColorValue(17,34,51,68));
+  }
+
   void cssLightDark() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4756,6 +4789,7 @@ int main() try {
   cssPseudoCurrentColor();
   cssSystemColors();
   cssFunctionalColors();
+  cssComputedColorPrecision();
   cssLightDark();
   cssAllReset();
   cssNativeLayers();

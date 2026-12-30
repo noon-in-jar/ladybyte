@@ -159,7 +159,9 @@ target_compile_features(ladybyte-ui PUBLIC cxx_std_23)
 target_include_directories(ladybyte-ui PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
 )
-target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing ladybyte::animation PRIVATE ladybyte::css)
+# The native public theme header includes the renderer-independent CSS
+# color value type. Export its existing CSS dependency to SDK consumers.
+target_link_libraries(ladybyte-ui PUBLIC ladybyte::drawing ladybyte::animation ladybyte::css)
 
 if(BUILD_TESTING)
     add_executable(ladybyte-ui-contract-test tests/contract.cc)

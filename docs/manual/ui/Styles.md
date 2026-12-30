@@ -1773,7 +1773,7 @@ paint boundary. Pure black and white lightness endpoints are displayed
 as such, while the typed coordinates remain available for future
 interpolation. Out-of-gamut paint uses the shared perceptual gamut
 mapper (03F4D); the browser uses its native CSS color system.
-Full precision/missing-component propagation remains 03F5.
+Ordinary foreground/background retain full precision and missingness (03F5B1); other color paths and interpolation remain 03F5.
 
 ### Explicit color spaces (Stage 03F4C)
 
@@ -1811,9 +1811,10 @@ gamma 2.4 for Rec.2020. Linear-light spaces skip source decoding.
 
 The floating-point conversion retains ordinary out-of-gamut channels;
 perceptual gamut mapping occurs at the native paint boundary.
-Full precision through native style storage and
-interpolation is a separate stage (03F5). Web delegates to the
-browser's supported CSS color spaces.
+Ordinary foreground/background retain exact color space, channel values
+and missingness in native style storage alongside the byte sRGB paint
+result (03F5B1). Frame, rich and pseudo colors and interpolation remain
+separate work. Web delegates to the browser's supported CSS color spaces.
 
 ### Native perceptual gamut mapping (Stage 03F4D)
 
@@ -1935,7 +1936,7 @@ remain fixed and legacy theme palettes are not automatically recolored.
 SDL hosts with unknown system theme and standalone UI default to light.
 Actual Apple appearance-change rendering remains to be verified on devices;
 Web delegates to browser CSS. Image-form `light-dark()`, interpolation
-(`color-mix()`), relative colors and full computed color precision are
+(`color-mix()`), relative colors and full precision for frame, rich and pseudo colors are
 separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback

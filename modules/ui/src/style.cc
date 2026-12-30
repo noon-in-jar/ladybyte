@@ -236,6 +236,7 @@ namespace ladybyte::ui {
         std::optional<ImageValue> image;
         std::optional<float> effectiveFont, rootFont;
         std::optional<Color> effectiveForeground;
+        std::optional<detail::ComputedColor> effectiveForegroundValue;
         detail::FontMetricProvider metric,rootMetric;
         detail::LineMetricProvider lineMetric,rootLineMetric;
     };
@@ -368,8 +369,14 @@ namespace ladybyte::ui {
       // color: currentcolor uses the parent's used color. The root falls
       // back to its own native/theme foreground. Inherited symbolic color
       // continues to follow the parent's refreshed effective value.
-      if(result.style.foregroundCurrentColor)result.style.foreground=parent.effectiveForeground;
+      if(result.style.foregroundCurrentColor) {
+        result.style.foreground=parent.effectiveForeground;
+        result.style.foregroundValue=parent.effectiveForegroundValue;
+      }
       result.effectiveForeground=result.style.foreground.value_or(defaultForeground);
+      result.effectiveForegroundValue=result.style.foregroundValue?result.style.foregroundValue:
+        detail::computedSrgb(result.effectiveForeground);
+      if(result.style.backgroundCurrentColor)result.style.backgroundValue=result.effectiveForegroundValue;
       return result;
     }
   }  // namespace
@@ -945,8 +952,11 @@ namespace ladybyte::ui {
       if(!computed.style.foreground&&computed.style.colorScheme&&activeTheme_) {
         const bool preferred=theme_.palette&&theme_.palette->dark;
         if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred)
-          if(auto tokens=activeTheme_->tokens(*used))
+          if(auto tokens=activeTheme_->tokens(*used)) {
             computed.effectiveForeground=Theme::fromTokens(*tokens).resolve(e->type_,e->state()).foreground;
+            computed.effectiveForegroundValue=detail::computedSrgb(computed.effectiveForeground);
+            if(computed.style.backgroundCurrentColor)computed.style.backgroundValue=computed.effectiveForegroundValue;
+          }
       }
     }
     if (rich) {

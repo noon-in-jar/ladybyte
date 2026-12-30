@@ -249,6 +249,45 @@ TEST_CASE("System colors use the final theme scheme and concrete inheritance thr
   CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
+TEST_CASE("Ordinary canvas colors preserve exact values through shared native cascade", "[css]") {
+  using namespace ui;using namespace ui::detail;
+  using Space=css::detail::FunctionalColorSpace;
+  auto declaration=[](std::string key,std::string value) {
+    return css::Node{css::NodeKind::Declaration,{},std::move(key),std::move(value)};
+  };
+  BasicCssStyle parent,child;
+  REQUIRE(applyBasicDeclaration(parent,declaration("color","color(display-p3 1.125 none .3167 / .422)")));
+  REQUIRE(parent.foregroundValue);CHECK(parent.foregroundValue->space==Space::DisplayP3);
+  CHECK(parent.foregroundValue->channels[0]==1.125);CHECK_FALSE(parent.foregroundValue->channels[1]);
+  CHECK(parent.foregroundValue->channels[2]==.3167);CHECK(parent.foregroundValue->alpha==.422);
+  REQUIRE(applyBasicDeclaration(parent,declaration("background-color","oklch(.65 .3125 62.125 / none)")));
+  REQUIRE(parent.backgroundValue);CHECK(parent.backgroundValue->channels[1]==.3125);CHECK_FALSE(parent.backgroundValue->alpha);
+  child.inheritText(parent);CHECK(child.foregroundValue==parent.foregroundValue);CHECK_FALSE(child.backgroundValue);
+  applyComputedBasicDeclaration(child,parent,parent,declaration("background-color","inherit"),"inherit");
+  CHECK(child.backgroundValue==parent.backgroundValue);
+  REQUIRE(applyBasicDeclaration(child,declaration("color","#1234")));
+  CHECK(child.foregroundValue==css::detail::srgbColorValue(17,34,51,68));
+  resetBasicDeclaration(child,parent,"color");CHECK(child.foregroundValue==parent.foregroundValue);
+  REQUIRE(applyBasicDeclaration(child,declaration("color","rgb(127.25 0 0)")));
+  CHECK(child.foreground==Color{127,0,0});CHECK(child.foregroundValue->channels[0]==127.25/255.);
+  REQUIRE(applyBasicDeclaration(child,declaration("background-color","currentColor")));
+  CHECK(child.backgroundCurrentColor);CHECK_FALSE(child.backgroundValue);CHECK_FALSE(child.background);
+  REQUIRE(applyBasicDeclaration(child,declaration("color","CanvasText")));
+  CHECK_FALSE(child.foregroundValue);CHECK(child.foregroundSystem);
+  child.resolveSystemColors([](SystemColor){return std::optional(Color{13,27,42,255});});
+  CHECK(child.foregroundValue==css::detail::srgbColorValue(13,27,42));
+  applyComputedBasicDeclaration(child,parent,parent,declaration("color","var(--missing)"),{});
+  CHECK(child.foregroundValue==parent.foregroundValue);
+  applyComputedBasicDeclaration(child,parent,parent,declaration("background-color","initial"),"initial");
+  CHECK(child.backgroundValue==css::detail::srgbColorValue(0,0,0,0));
+  BasicCssStyle merged;merged.merge(parent);CHECK(merged.foregroundValue==parent.foregroundValue);
+  CHECK(merged.backgroundValue==parent.backgroundValue);
+  Context c;auto& root=c.createElement<Panel>();auto& label=root.createElement<Label>("Precision");
+  c.setStyleSheet(":root {color:rgb(127.25 0 0)} Label {color:currentColor;background-color:currentColor}");
+  c.resize({160,100});c.layout();
+  CHECK(label.style().foreground==Color{127,0,0});CHECK(label.style().background==Color{127,0,0});
+}
+
 TEST_CASE("light-dark uses the final color scheme and inherits computed colors in native UI","[css]") {
   using namespace ui;using graphics::Color;
   Context c;c.setTheme(std::make_shared<MaterialTheme>("system"));
