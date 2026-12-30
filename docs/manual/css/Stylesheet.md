@@ -136,8 +136,17 @@ Resource-free runtime Head and component `<Style>` groups also accept
 conditional global layers and registered properties; component scopes may
 not. Resource functions, escapes and imports remain prohibited in runtime
 styles even inside false groups or query preludes. Native runtime selector
-queries use the native capability predicates. Browser selector-query
-projection into Ladybyte widget selectors remains a separate stage.
+queries use the native capability predicates. Packaged Web styles and conditional imports project supported Ladybyte
+widget and inline selectors before the browser tests them. Unknown widget
+types, unsupported pseudo-elements and invalid nested arms (even within
+`:is()` or `:where()`) test false; ordinary selector matching is unchanged.
+For example, `@supports selector(Panel > Label)` tests the projected
+selector, and `@supports not selector(Panel:is(Label, MissingWidget))`
+selects the fallback. The query accepts one complex selector, not a
+comma-separated top-level list. Body's transparent host can introduce
+several projected alternatives; all of them must be supported. Declaration
+values and unknown feature functions are left intact. Browser runtime
+Head/component selector-query projection remains a separate stage.
 
 ## Tokens and source positions
 

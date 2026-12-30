@@ -496,6 +496,245 @@ def selector(parts, scoped, logical=False, relative=False):
     return project_structural(",".join(result))
 
 
+# Feature tests describe the authored Ladybyte selector vocabulary, not all
+# possible HTML tag names (a browser accepts even a nonexistent widget).
+QUERY_INLINE_TYPES = set("strong em b i code kbd samp small sub sup span br abbr bdi bdo cite data dfn mark q s time u var ins del wbr ruby rt rp a".split())
+QUERY_TYPES = set(TAGS) | QUERY_INLINE_TYPES | {"html", "body"}
+QUERY_SIMPLE_PSEUDOS = set("root focus focus-visible focus-within scope enabled disabled checked required optional read-only read-write placeholder-shown open popover-open modal valid invalid user-valid user-invalid in-range out-of-range hover active any-link link visited default indeterminate".split()) | {s for s in STRUCTURAL if not s.startswith("nth-")}
+QUERY_GENERATED_HOSTS = set("label button panel toolbar form div address article aside footer header hgroup main nav section search figure figcaption h1 h2 h3 h4 h5 h6 p pre blockquote legend output".split())
+QUERY_FALSE = "(ladybyte-unknown-feature: yes)"
+QUERY_IDENT = re.compile(r"^(?:[a-zA-Z_\x80-\U0010ffff]|\\|-(?:[a-zA-Z_\x80-\U0010ffff-]|\\))")
+
+
+def query_selector_valid(parts, *, list_allowed=False, relative=False, depth=0, in_has=False):
+    """Check original syntax before projection, including forgiving-list arms.
+
+    Keep this independent of ordinary style matching, which still permits
+    forgiving lists. The Web substrate tests the resulting projected syntax.
+    """
+    if depth > 16 or sum(len(raw) for _, raw in parts) > 65536:
+        return False
+    i, compounds, arms = 0, 0, 0
+
+    def kind():
+        return parts[i][0] if i < len(parts) else "end"
+
+    def skip(comments_only=False):
+        nonlocal i
+        space = False
+        while kind() == "comment" or (not comments_only and kind() == "space"):
+            space |= kind() == "space"
+            i += 1
+        return space
+
+    def ident():
+        nonlocal i
+        if kind() != "name" or not QUERY_IDENT.match(parts[i][1]):
+            raise ValueError("Expected CSS identifier")
+        value = identifier(parts[i][1])
+        i += 1
+        return value
+
+    def argument():
+        nonlocal i
+        if kind() != "(":
+            raise ValueError("Expected selector function argument")
+        end = _matching_close(parts, i)
+        if end is None:
+            raise ValueError("Unclosed selector function")
+        value = parts[i+1:end]
+        i = end+1
+        return value
+
+    def attribute():
+        nonlocal i
+        i += 1
+        skip()
+        ident()
+        skip()
+        if kind() != "]":
+            if kind() in ("~", "|", "^", "$", "*"):
+                i += 1
+                skip(True)
+            if kind() != "=":
+                raise ValueError("Invalid selector attribute operator")
+            i += 1
+            skip()
+            if kind() == "string":
+                i += 1
+            else:
+                ident()
+            skip()
+            if kind() == "name":
+                if ident() not in ("i", "s"):
+                    raise ValueError("Invalid selector attribute modifier")
+                skip()
+        if kind() != "]":
+            raise ValueError("Expected closing attribute bracket")
+        i += 1
+
+    try:
+        while True:
+            skip()
+            if relative and compounds == 0 and kind() in (">", "+", "~"):
+                i += 1
+                skip()
+            subject = None
+            present = False
+            if kind() == "name":
+                subject = ident()
+                if subject not in QUERY_TYPES:
+                    return False
+                present = True
+            elif kind() == "*":
+                i += 1
+                present = True
+            skip(True)
+            simple_count = 0
+            pseudo_element = False
+            while kind() in ("#", ".", "[", ":"):
+                simple_count += 1
+                if simple_count > 256:
+                    return False
+                if kind() in ("#", "."):
+                    marker = kind()
+                    i += 1
+                    if marker == ".":
+                        skip(True)
+                    ident()
+                elif kind() == "[":
+                    attribute()
+                else:
+                    i += 1
+                    skip(True)
+                    double = kind() == ":"
+                    if double:
+                        i += 1
+                        skip(True)
+                    pseudo = ident()
+                    if pseudo in ("before", "after") or (double and pseudo in ("placeholder", "marker", "backdrop")):
+                        if depth or relative:
+                            return False
+                        hosts = {"placeholder": {"textinput", "textarea"}, "marker": {"li"},
+                                 "backdrop": {"dialog"}}.get(pseudo, QUERY_GENERATED_HOSTS)
+                        if subject is not None and subject not in hosts:
+                            return False
+                        pseudo_element = True
+                        break
+                    if double:
+                        return False
+                    if pseudo in ("is", "where", "not", "has"):
+                        if pseudo == "has" and in_has:
+                            return False
+                        if not query_selector_valid(argument(), list_allowed=True, relative=pseudo=="has",
+                                                    depth=depth+1, in_has=in_has or pseudo=="has"):
+                            return False
+                    elif pseudo == "lang":
+                        arg = argument()
+                        if any(k=="name" and not QUERY_IDENT.match(v) for k,v in arg):
+                            return False
+                        project_language_ranges(arg)
+                    elif pseudo == "dir":
+                        arg = [(k,v) for k,v in argument() if k not in ("space","comment")]
+                        if len(arg)!=1 or arg[0][0]!="name" or identifier(arg[0][1]) not in ("ltr","rtl"):
+                            return False
+                    elif pseudo in STRUCTURAL and pseudo.startswith("nth-"):
+                        arg = argument()
+                        filtered = _nth_filter(arg)
+                        if filtered:
+                            if pseudo not in ("nth-child", "nth-last-child"):
+                                return False
+                            arg, inner = filtered
+                            if not query_selector_valid(inner, list_allowed=True, depth=depth+1, in_has=in_has):
+                                return False
+                        normalized = normalize_nth_formula(arg)
+                        if not normalized or not AN_PLUS_B.fullmatch(normalized):
+                            return False
+                        # Native An+B coefficients are signed 32-bit values.
+                        # Browsers may accept larger values by clamping them.
+                        for number in re.findall(r"[+-]?\s*\d+", normalized):
+                            digits = re.sub(r"\s+", "", number)
+                            if len(digits.lstrip("+-").lstrip("0")) > 10 or not -(2**31) <= int(digits) < 2**31:
+                                return False
+                    elif pseudo not in QUERY_SIMPLE_PSEUDOS or kind() == "(":
+                        return False
+                present = True
+                skip(True)
+            if not present and not pseudo_element:
+                return False
+            space = skip()
+            compounds += 1
+            if compounds > 64:
+                return False
+            if kind() in ("end", ","):
+                arms += 1
+                if kind() == "end":
+                    return arms <= 256
+                if not list_allowed or arms >= 256:
+                    return False
+                i += 1
+                compounds = 0
+            elif pseudo_element:
+                return False
+            elif kind() in (">", "+", "~"):
+                i += 1
+            elif not space:
+                return False
+    except (ValueError, UnicodeError):
+        return False
+
+
+def project_selector_query(parts):
+    if not query_selector_valid(parts):
+        return QUERY_FALSE
+    try:
+        projected = selector(parts, False)
+        # One complex selector per selector() operand. Body transparency can
+        # introduce additional top-level alternatives; require every arm.
+        arms, start, depth = [], 0, 0
+        projected_parts = list(tokens(projected))
+        for i, (kind, _) in enumerate(projected_parts+[("end", "")]):
+            if kind in ("[", "("):
+                depth += 1
+            elif kind in ("]", ")"):
+                depth -= 1
+            if kind=="end" or (kind=="," and depth==0):
+                arms.append("selector("+"".join(raw for _,raw in projected_parts[start:i]).strip()+")")
+                start=i+1
+        return arms[0] if len(arms)==1 else "("+" and ".join(arms)+")"
+    except (ValueError, UnicodeError):
+        return QUERY_FALSE
+
+
+def project_supports_condition(parts, depth=0):
+    """Rewrite only actual selector() feature operands, not declaration data."""
+    if depth > 64:
+        raise ValueError("Feature condition nesting limit exceeded")
+    out, i = [], 0
+    while i < len(parts):
+        kind, raw = parts[i]
+        if kind=="name" and i+1<len(parts) and parts[i+1][0]=="(":
+            end = _matching_close(parts, i+1)
+            if end is None:
+                raise ValueError("Unclosed feature function")
+            out.append(project_selector_query(parts[i+2:end]) if identifier(raw)=="selector"
+                       else "".join(v for _,v in parts[i:end+1]))
+            i=end+1
+        elif kind=="(":
+            end=_matching_close(parts,i)
+            if end is None:
+                raise ValueError("Unclosed feature group")
+            inner=parts[i+1:end]
+            visible=[(k,v) for k,v in inner if k not in ("space","comment")]
+            declaration=len(visible)>=2 and visible[0][0]=="name" and visible[1][0]==":"
+            out.append("("+("".join(v for _,v in inner) if declaration else project_supports_condition(inner,depth+1))+")")
+            i=end+1
+        else:
+            out.append(raw)
+            i+=1
+    return "".join(out)
+
+
 def import_suffix(parts):
     """Parse optional layer, feature query, and media suffixes in order."""
     def skip(i, comments_only=False):
@@ -561,6 +800,7 @@ def import_suffix(parts):
             supports = "".join(raw for _, raw in condition).strip()
             if len(visible) >= 2 and visible[0][0] == "name" and visible[1][0] == ":":
                 supports = "(" + supports + ")"
+            supports = project_supports_condition(list(tokens(supports)))
             i = skip(i + 1)
     if i == len(parts):
         return layer, supports, None
@@ -941,6 +1181,9 @@ def translate(css, uri, assets, load, scoped=False):
                     continue
                 if rule not in ("media", "supports", "layer", "font-face", "keyframes", "container", "property", "scope"):
                     raise ValueError(f"Unsupported CSS rule @{rule}")
+                if rule=="supports":
+                    at = next(j for j,(k,_) in enumerate(pending) if k=="@")
+                    text = "".join(v for _,v in pending[:at+2]) + project_supports_condition(pending[at+2:])
                 if rule=="scope":
                     if kind!="{":raise ValueError("@scope requires a block")
                     start,limit=scope_prelude(pending)

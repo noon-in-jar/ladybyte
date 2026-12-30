@@ -1,7 +1,7 @@
 /* Predeclare the order, then import into the earliest layer. */
 @layer lab-reset, lab-theme;
 @import "feature-lab-reset.css" layer(lab-reset);
-@import "feature-lab-wide.css" layer(lab-theme) supports(color: red) (min-width: 700px);
+@import "feature-lab-wide.css" layer(lab-theme) supports((color: red) and selector(Panel > Label)) (min-width: 700px);
 @import "feature-lab-wide.css" layer(lab-theme) supports(ladybyte-unknown-feature: yes);
 
 @layer lab-reset {
@@ -110,12 +110,12 @@ Label#lab-media-preferences { padding: var(--lab-density-space); }
 
 /* Feature queries use the actual backend's declaration and selector grammar. */
 Label#lab-feature-query { color: #810100; padding: 4px; }
-@supports (color: red) and selector(Label) {
+@supports (color: red) and selector(Panel > Label) {
   Label#lab-feature-query { color: #116655; padding: 12px; }
   @media (min-width: 700px) {
     Label#lab-feature-query { padding: 20px; }
   }
 }
-@supports (ladybyte-unknown-feature: yes) {
+@supports selector(Panel:is(Label, MissingWidget)) {
   Label#lab-feature-query { color: #810100; padding: 0px; }
 }

@@ -553,6 +553,48 @@ include = ["hidden/**"]
         self.assertEqual(css.count('label:where([data-lb="label" i])#probe'), 4)
         self.assertLess(css.index("color:green"), css.index("padding:20px"))
 
+    def test_packaged_selector_feature_queries_are_strict_and_projected(self):
+        (self.resources / "child.css").write_text("Label{padding:9px}")
+        data = self.build(r"""
+            @import "child.css" supports(selector(Panel > Label));
+            @supports s\65 lector(P\61 nel > Label) {Label{color:red}}
+            @supports (selector(Body > Panel) and selector(CheckBox:checked)) {Label{color:green}}
+            @supports selector(Panel:is(Label, MissingWidget)) {Label{color:pink}}
+            @supports not selector(Panel:where(Label, :missing())) {Label{color:blue}}
+            @supports (selector(Panel:has(> Label)) or selector(Label:nth-child(2n of Button, Label))) {Label{color:lime}}
+            @supports (--probe: selector(MissingWidget)) {Label{color:purple}}
+            @supports unknown(selector(MissingWidget)) {Label{color:orange}}
+            @supports selector/**/(Panel) {Label{color:gray}}
+            @supports selector(Label[data-name="MissingWidget"]):foo {Label{color:black}}
+        """)
+        for css in (data["css"]["app://main.css"], data["scoped"]["app://main.css"]):
+            self.assertIn('selector(div:where([data-lb="panel" i]) > label:where([data-lb="label" i]))', css)
+            self.assertIn('selector(Body > div:where([data-lb="panel" i])) and selector(Body:where(body[data-lb="Body" i])', css)
+            self.assertIn('selector(button:where([data-lb="checkbox" i]):is(', css)
+            self.assertIn("@supports (ladybyte-unknown-feature: yes)", css)
+            self.assertIn("@supports not (ladybyte-unknown-feature: yes)", css)
+            self.assertIn(":has(>", css)
+            self.assertIn(":nth-child(2n of", css)
+            self.assertIn("(--probe: selector(MissingWidget))", css)
+            self.assertIn("unknown(selector(MissingWidget))", css)
+            self.assertIn("selector/**/(Panel)", css)
+            self.assertIn('[data-name="MissingWidget"]', css)
+        for query in ("Label, Button", "", "Unknown", "Panel:is(Label, > Button)",
+                      "Panel:where(Label, :bogus)", "Label:nth-child(1 of Unknown)",
+                      "Panel:has(:has(Label))", "Panel:is(Label, #)", "Label::placeholder",
+                      "Strong::before", "Label:lang(123)", "Label:dir(auto)", "Panel:lang()",
+                      "Panel:is(Label,)", "Panel > > Label", "Label[checked~=]",
+                      "Panel:is(Unknown, Label)", "ScrollBar", "input", "Label:nth-child(2147483648n)"):
+            with self.subTest(query=query):
+                self.assertEqual(bundle.project_selector_query(list(bundle.tokens(query))),bundle.QUERY_FALSE)
+        for query in ("Body > Panel", "Window", "Strong", "Label > Em", "Label::before",
+                      "TextInput::placeholder", "Dialog::backdrop", "Li::marker",
+                      "Label:lang(en, 'fa')", "Label:dir(rtl)", "CheckBox:checked",
+                      "Panel:is(Label, Button)", "Panel:has(> Label)", "Label:nth-child(2n of Label, Button)",
+                      "Label[name='Unknown']", ".Unknown", "#Unknown"):
+            with self.subTest(query=query):
+                self.assertNotEqual(bundle.project_selector_query(list(bundle.tokens(query))),bundle.QUERY_FALSE)
+
     def test_media_conditioned_import_wraps_layer_and_preserves_resource_origin(self):
         (self.resources / "parts").mkdir()
         (self.resources / "parts/responsive.css").write_text(
