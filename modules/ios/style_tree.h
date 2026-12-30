@@ -118,6 +118,7 @@ namespace ladybyte::ui::ios_detail {
         css::Stylesheet syntax;
         std::vector<Rule> rules;
         bool hasLayers{},hasRegistrations{},hasMedia{};
+        css::SupportsSelection supports;
       };
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {

@@ -507,3 +507,41 @@ TEST_CASE("Package media imports activate child declarations and layer order on 
   context.resize({800,600});context.layout();
   CHECK(panel.style().foreground==graphics::Color{255,0,0});CHECK(panel.style().padding.left==9.f);CHECK(panel.style().width==21.f);
 }
+
+TEST_CASE("Package supports conditions exclude unavailable resources and preserve font ordinals") {
+  ResourceManager manager;assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto write=[&](std::string key,std::string_view text){manager.vfs.write(key,std::as_bytes(std::span(text)));};
+  write("app://styles/supports.css",R"CSS(
+    @supports (display:grid) {
+      @layer high;
+      @font-face {unsupported-descriptor:bad}
+      UnknownWidget{background-image:linear-gradient(red,blue)}
+      #target{background-image:url(missing.png)}
+    }
+    @layer low{#target{color:red}} @layer high{#target{color:blue}}
+    @supports (color:red) {
+      @media (width >= 700px) {
+        @font-face {font-family:Alias;src:url(wide.ttf)}
+        @property --supported-size{syntax:"<length>";inherits:false;initial-value:21px}
+        #target{padding:9px}
+      }
+      @media (width < 700px) {
+        @font-face {font-family:Alias;src:url(narrow.ttf)}
+      }
+    }
+    #target{width:var(--supported-size,15px);height:30px}
+  )CSS");
+  auto sheet=manager.load<assets::Stylesheet>("app://styles/supports.css");
+  CHECK(sheet->images.empty());REQUIRE(sheet->fonts.size()==2);
+  CHECK(sheet->fonts[0].uri=="app://styles/wide.ttf");CHECK(sheet->fonts[0].layerOrdinal==5);
+  CHECK(sheet->fonts[1].uri=="app://styles/narrow.ttf");CHECK(sheet->fonts[1].layerOrdinal==8);
+  ui::Context context;assets::bindStyles(context,manager);context.attachStyleSheet(sheet->uri);
+  auto& panel=context.createElement<ui::Panel>();panel.setId("target");
+  context.resize({800,600});context.layout();
+  CHECK(panel.style().foreground==graphics::Color{0,0,255});
+  CHECK(panel.style().width==21.f);CHECK(panel.style().padding.left==9.f);
+  context.resize({600,800});context.layout();
+  CHECK(panel.style().width==15.f);CHECK(panel.style().padding.left!=9.f);
+  context.resize({800,600});context.layout();CHECK(panel.style().width==21.f);
+}

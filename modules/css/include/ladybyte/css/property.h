@@ -63,6 +63,7 @@ namespace ladybyte::css {
     public:
       void append(const Stylesheet&,const PropertyValueComputer&);
       void append(const Stylesheet&,const PropertyValueComputer&,const MediaEnvironment&);
+      void append(const Stylesheet&,const PropertyValueComputer&,const MediaEnvironment&,const SupportsSelection&);
       const RegisteredProperties& properties() const { return properties_; }
     private:
       void appendRules(const std::vector<LayeredRule>&,const PropertyValueComputer&);

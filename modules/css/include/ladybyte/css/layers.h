@@ -11,6 +11,7 @@
 
 namespace ladybyte::css {
   struct MediaEnvironment;
+  class SupportsSelection;
   // A sibling index at each layer nesting level, terminated by the
   // implicit final sublayer. Lexicographic order is normal cascade order.
   using LayerRank=std::vector<std::uint32_t>;
@@ -34,6 +35,10 @@ namespace ladybyte::css {
       // including branches skipped during selection.
       std::vector<LayeredRule> appendAllMedia(const Stylesheet&);
       std::vector<LayeredRule> append(const Stylesheet&,const MediaEnvironment&);
+      // Both traversals permanently exclude unsupported feature groups;
+      // the media-aware overload also selects current viewport conditions.
+      std::vector<LayeredRule> appendAllMedia(const Stylesheet&,const SupportsSelection&);
+      std::vector<LayeredRule> append(const Stylesheet&,const MediaEnvironment&,const SupportsSelection&);
       static LayerRank unlayered();
       bool hasLayers() const { return !roots_.empty(); }
     private:
@@ -42,7 +47,7 @@ namespace ladybyte::css {
         std::vector<Layer> children;
       };
       std::vector<Layer> roots_;
-      std::vector<LayeredRule> appendImpl(const Stylesheet&,bool traverseMedia,const MediaEnvironment*);
+      std::vector<LayeredRule> appendImpl(const Stylesheet&,bool traverseMedia,const MediaEnvironment*,const SupportsSelection*);
   };
 
   // The ordering key is intentionally independent of widget selectors.

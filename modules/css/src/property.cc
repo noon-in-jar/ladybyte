@@ -156,6 +156,9 @@ namespace ladybyte::css {
   void PropertyRegistry::append(const Stylesheet& stylesheet,const PropertyValueComputer& compute,const MediaEnvironment& media) {
     appendRules(layers_.append(stylesheet,media),compute);
   }
+  void PropertyRegistry::append(const Stylesheet& stylesheet,const PropertyValueComputer& compute,const MediaEnvironment& media,const SupportsSelection& supports) {
+    appendRules(layers_.append(stylesheet,media,supports),compute);
+  }
   void PropertyRegistry::appendRules(const std::vector<LayeredRule>& flattened,const PropertyValueComputer& compute) {
     for(const auto& item:flattened) {
       auto candidate=parsePropertyRegistrationCandidate(*item.rule);

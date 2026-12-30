@@ -106,3 +106,15 @@ Label#lab-responsive {
   Label#lab-media-preferences { color: #e7cd93; }
 }
 Label#lab-media-preferences { padding: var(--lab-density-space); }
+
+/* Feature queries use the actual backend's declaration and selector grammar. */
+Label#lab-feature-query { color: #810100; padding: 4px; }
+@supports (color: red) and selector(Label) {
+  Label#lab-feature-query { color: #116655; padding: 12px; }
+  @media (min-width: 700px) {
+    Label#lab-feature-query { padding: 20px; }
+  }
+}
+@supports (ladybyte-unknown-feature: yes) {
+  Label#lab-feature-query { color: #810100; padding: 0px; }
+}

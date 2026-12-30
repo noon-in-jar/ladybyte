@@ -1,3 +1,4 @@
+#include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/assets.h>
 #include <ladybyte/css.h>
 #include <ladybyte/graphics/png.h>
@@ -115,6 +116,7 @@ namespace ladybyte::assets {
         if(!expanded)throw ResourceError(location(ctx.uri,expanded.error().range.begin)+" "+expanded.error().message);
         parsed=std::move(expanded);
       }
+      const auto supports=css::compileSupportsSelection(*parsed,ui::detail::sdlSupportsEnvironment());
       auto sheet = std::make_shared<Stylesheet>();
       sheet->uri = ctx.uri;
       sheet->styles.range = parsed->range;
@@ -142,6 +144,16 @@ namespace ladybyte::assets {
             // accept or reject; no layer is flattened into unlayered CSS.
             auto prepare=[&](auto&& self,css::Node& d)->void {
               at=&d;d.sourceUri=ctx.uri;
+              if(css::isSupportsRule(d)&&!supports.matches(d.value)) {
+                // Keep source origins for diagnostics, but never prepare
+                // unavailable image/font declarations in a false group.
+                auto mark=[&](auto&& markSelf,css::Node& node)->void {
+                  node.sourceUri=ctx.uri;
+                  for(auto& child:node.children)markSelf(markSelf,child);
+                };
+                for(auto& child:d.children)mark(mark,child);
+                return;
+              }
               if(d.kind==css::NodeKind::AtRule && d.name=="font-face") {
                 // Descriptors are not ordinary style declarations. Preserve
                 // their exact values and origins for face collection below.
@@ -175,7 +187,8 @@ namespace ladybyte::assets {
       // including reopened names and repeated anonymous imports.
       try {
         css::LayerRegistry registry;
-        auto flattened=registry.appendAllMedia(sheet->styles);
+        const auto allSupports=css::compileSupportsSelection(sheet->styles,ui::detail::sdlSupportsEnvironment());
+        auto flattened=registry.appendAllMedia(sheet->styles,allSupports);
         for(std::size_t i=0;i<flattened.size();++i) {
           const auto& node=*flattened[i].rule;
           if(node.kind!=css::NodeKind::AtRule||node.name!="font-face")continue;

@@ -566,7 +566,10 @@ namespace ladybyte::ui {
     if (!parsed) {
       throw std::invalid_argument(parsed.error().message);
     }
+    const auto supports=css::compileSupportsSelection(*parsed,detail::sdlSupportsEnvironment());
     auto prepare=[&](auto&& self,css::Node& node)->void {
+      // A false feature test must not validate or load unsupported images.
+      if(css::isSupportsRule(node)&&!supports.matches(node.value))return;
       if(node.kind!=css::NodeKind::Declaration) {
         for(auto& child:node.children)self(self,child);
         return;
@@ -598,6 +601,7 @@ namespace ladybyte::ui {
       Context::ImageLookup lookup;
       std::vector<Rule> rules;
       bool hasLayers{},hasRegistrations{},hasMedia{};
+      css::SupportsSelection supports;
 
       explicit Sheet(Context::StyleSource input, const Context::ImageLookup& images = {})
         : source(std::move(input)), lookup(images) {
@@ -626,7 +630,8 @@ namespace ladybyte::ui {
         };
         css::LayerRegistry registry;
         hasMedia=containsMedia(*source.sheet);
-        auto flattened=registry.appendAllMedia(*source.sheet);
+        supports=css::compileSupportsSelection(*source.sheet,detail::sdlSupportsEnvironment());
+        auto flattened=registry.appendAllMedia(*source.sheet,supports);
         hasLayers=registry.hasLayers();
         std::size_t faceIndex=0;
         for (std::size_t i=0;i<flattened.size();++i) {
@@ -711,7 +716,7 @@ namespace ladybyte::ui {
           const auto& source=sheet->source;
           if(source.font)legacy_.push_back(&source);
           if(!packaged)continue;
-          auto ranks=detail::selectAuthorLayers(registry,*source.sheet,sheet->hasLayers,sheet->hasMedia,media);
+          auto ranks=detail::selectAuthorLayers(registry,*source.sheet,sheet->hasLayers,sheet->hasMedia,media,sheet->supports);
           for(std::size_t i=0;i<source.fontFaces.size();++i) {
             const auto& face=source.fontFaces[i];
             if(auto layer=ranks.layer(face.layerOrdinal))
@@ -978,7 +983,7 @@ namespace ladybyte::ui {
         auto compute=[&](const auto& property,std::string_view value,bool initial) {
           return detail::registeredPrimitiveValue(property,value,initial,{},validation);
         };
-        auto append=[&](const auto& sheet){registry->append(*sheet->source.sheet,compute,media);};
+        auto append=[&](const auto& sheet){registry->append(*sheet->source.sheet,compute,media,sheet->supports);};
         if(local_)append(local_);
         for(const auto& sheet:attached_)append(sheet);
         for(const auto& sheet:documentStyles_)append(sheet);
@@ -999,7 +1004,7 @@ namespace ladybyte::ui {
       const bool root=e==root_.get();
       css::LayerRegistry registry;
       auto collect = [&](const auto& sheet, const Element* boundary=nullptr) {
-        auto ranks=detail::selectAuthorLayers(registry,*sheet->source.sheet,sheet->hasLayers,sheet->hasMedia,media);
+        auto ranks=detail::selectAuthorLayers(registry,*sheet->source.sheet,sheet->hasLayers,sheet->hasMedia,media,sheet->supports);
         for(auto& rule:sheet->rules) {
           auto layer=ranks.layer(rule.layerOrdinal);if(!layer)continue;
           if(rule.pseudo!=detail::PseudoElement::None&&(e!=&target||!detail::presentationHost(rule.pseudo,target.type_)))continue;
@@ -1271,7 +1276,7 @@ namespace ladybyte::ui {
     css::LayerRegistry richRegistry;
     std::vector<detail::ActiveAuthorLayers> richRanks;
     for(const auto& sheet:rich.sheets)
-      richRanks.push_back(detail::selectAuthorLayers(richRegistry,*sheet->source.sheet,sheet->hasLayers,sheet->hasMedia,media));
+      richRanks.push_back(detail::selectAuthorLayers(richRegistry,*sheet->source.sheet,sheet->hasLayers,sheet->hasMedia,media,sheet->supports));
     auto collect = [sheets=rich.sheets,ranks=std::move(richRanks),lookup=std::move(lookup),scope=rich.scope,
                     globalSheets=rich.globalSheets](const core::RichText::Node& node) {
       struct RichMatch { detail::ScopeMatchRank rank; const detail::Sheet::Rule* rule; css::LayerRank layer; };

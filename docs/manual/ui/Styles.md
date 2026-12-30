@@ -2495,6 +2495,40 @@ ratios such as `4/3` for portable equality queries.
 See [MDN media queries](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Media_queries/Using)
 and [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/).
 
+### Conditional feature queries
+
+Packaged styles and native direct stylesheet assignment now support
+`@supports` conditions. The browser evaluates packaged CSS using its own
+feature queries; native Ladybyte evaluates against the actual installed
+style engine. For example, a backend can use its supported scrollbar
+property while leaving a fallback unchanged:
+
+```css
+Panel { padding: 8px; }
+@supports (scrollbar-width: thin) {
+  Panel { scrollbar-width: thin; }
+}
+@supports (color: red) and selector(Panel > Label) {
+  @media (width >= 700px) {
+    Panel > Label { color: red; }
+  }
+}
+```
+
+On SDL, the standard scrollbar width values are supported; the portable
+Apple basic style engine does not expose that property. Queries test
+specified values, not actual resource availability or the variables of a
+particular widget. A false group does not apply its declarations, register
+properties, reserve layer precedence or select font faces. Nested media
+conditions still respond to viewport changes. Unknown feature functions
+are false; native `selector()` checks every nested selector arm. The
+generated FeatureLab CSS page includes a green feature-query sample with
+12px padding on narrow windows and 20px on wide windows.
+
+Runtime Head/inline component styles and `@import supports(...)` are not
+yet enabled for feature queries. This is not a claim that arbitrary
+standard CSS declarations or browser capabilities work natively.
+
 ### Registered custom properties
 
 Use the standard block form in a **document-global stylesheet** (packaged

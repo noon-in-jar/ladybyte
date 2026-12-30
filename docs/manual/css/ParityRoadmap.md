@@ -224,9 +224,9 @@ when tests establish its actual grammar and projection.
 | 08A3C2B | supports() import conditions | Pending shared feature queries (08B) |
 | 08B | Native @supports declaration/selector feature queries and conditional groups | In progress |
 | 08B1 | Shared condition grammar and declaration/selector capability predicates | Implemented internally; bounded boolean/general-enclosed evaluation, specified values and single selector grammar; fixture compared to actual Chromium, native renderer capability activation pending |
-| 08B2 | Actual supported native declaration/selector capabilities, active conditional layer/registration/font candidates and style cascade | In progress |
+| 08B2 | Actual supported native declaration/selector capabilities, active conditional layer/registration/font candidates and style cascade | Implemented for packaged and direct native styles; runtime groups and supports() imports remain separate |
 | 08B2A | Native specified-value and strict selector capability predicates | Implemented internally; native SDL grammar and Apple basic style grammar (including contextual lengths and unresolved valid substitutions), explicit unsupported values, strict nested selector support, no loading or computed-value dependencies; conditional cascade activation pending |
-| 08B2B | Active conditional groups, layer/registration/font candidates and native cascade | Pending |
+| 08B2B | Active conditional groups, layer/registration/font candidates and native cascade | Implemented for packaged/direct native styles; static support selections reused across dynamic media, false groups skip resource and style validation and do not establish layer order, stable leaf ordinals and active registration/font candidates; Apple portable, fresh SDK FeatureLab and actual Chromium packaged style reference tested |
 | 08B3 | Resource-free runtime feature-query groups and browser projection | Pending |
 | 08C | Container query style/size and containment semantics | Pending shared layout contracts |
 | 09 | Generated content, marker and counter styles, list images and positions; semantic and accessibility projection | Backlog |

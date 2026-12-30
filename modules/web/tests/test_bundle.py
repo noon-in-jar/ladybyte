@@ -537,6 +537,22 @@ include = ["hidden/**"]
         self.assertIn(data["assets"]["app://theme/font.ttf"],css)
         self.assertNotIn("app://main.css",data["scoped"])
 
+    def test_packaged_feature_query_groups_preserve_nested_cascade(self):
+        data = self.build("""
+            Label#probe{color:red}
+            @supports (color: red) {
+              Label#probe{color:green}
+              @media (min-width: 700px) {Label#probe{padding:20px}}
+            }
+            @supports (ladybyte-unknown-feature: yes) {Label#probe{color:red}}
+        """)
+        css = data["css"]["app://main.css"]
+        self.assertIn("@supports (color: red)", css)
+        self.assertIn("@media (min-width: 700px)", css)
+        self.assertIn("@supports (ladybyte-unknown-feature: yes)", css)
+        self.assertEqual(css.count('label:where([data-lb="label" i])#probe'), 4)
+        self.assertLess(css.index("color:green"), css.index("padding:20px"))
+
     def test_media_conditioned_import_wraps_layer_and_preserves_resource_origin(self):
         (self.resources / "parts").mkdir()
         (self.resources / "parts/responsive.css").write_text(

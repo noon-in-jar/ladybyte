@@ -2585,3 +2585,48 @@ TEST_CASE("CSS supports conditions preserve specified declaration capabilities a
   CHECK_FALSE(matchesSupportsCondition(std::string(65537,' '),env));
   CHECK_FALSE(matchesSupportsCondition("not (foo \"unterminated)",env));
 }
+
+TEST_CASE("Static supports selection shares source ordinals with media and registration cascades") {
+  auto sheet=parse(R"CSS(
+    @supports (display:grid) {
+      @layer high;
+      @layer broken,invalid { Unknown{bogus:syntax} }
+      @scope (bad) { #ignored {color:red} }
+      @property --ignored {syntax:"<length>";inherits:false;initial-value:99px}
+    }
+    @layer low { #box{color:red} }
+    @layer high { #box{color:blue} }
+    @supports (color:red) {
+      @media (width >= 700px) {
+        @property --size {syntax:"<length>";inherits:false;initial-value:21px}
+        #box {padding:9px}
+      }
+    }
+    @supports (color:red) { @media (width < 700px) { #box{padding:3px} } }
+  )CSS");
+  REQUIRE(sheet);
+  unsigned calls=0;
+  auto selection=compileSupportsSelection(*sheet,SupportsEnvironment{[&](std::string_view key,std::string_view value){
+    ++calls;return key=="color"&&value=="red";
+  },{}});
+  CHECK(calls==2);CHECK_FALSE(selection.empty());
+  LayerRegistry compile,wide,narrow;
+  const auto all=compile.appendAllMedia(*sheet,selection);
+  const MediaEnvironment w{{800,600}},n{{600,800}};
+  const auto a=wide.append(*sheet,w,selection),b=narrow.append(*sheet,n,selection);
+  REQUIRE(all.size()==5);REQUIRE(a.size()==4);REQUIRE(b.size()==3);
+  for(std::size_t i=0;i<all.size();++i)CHECK(all[i].sourceOrdinal==i+3);
+  CHECK(a[0].layer<a[1].layer);CHECK(b[0].layer<b[1].layer);
+  CHECK(a.back().sourceOrdinal==6);CHECK(b.back().sourceOrdinal==7);
+  CHECK(calls==2); // no re-evaluation on selection or viewport changes
+  PropertyValueComputer compute=[](const auto& reg,std::string_view value,bool initial){
+    return detail::computeRegisteredPrimitive(reg,value,initial,{});
+  };
+  PropertyRegistry wr,nr;
+  wr.append(*sheet,compute,w,selection);nr.append(*sheet,compute,n,selection);
+  CHECK_FALSE(wr.properties().contains("--ignored"));
+  REQUIRE(wr.properties().contains("--size"));
+  CHECK(wr.properties().at("--size").initialValue=="21px");
+  CHECK_FALSE(nr.properties().contains("--size"));
+  CHECK(calls==2);
+}

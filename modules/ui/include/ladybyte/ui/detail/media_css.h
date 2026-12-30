@@ -1,6 +1,7 @@
 #pragma once
 #include <ladybyte/css/layers.h>
 #include <ladybyte/css/media.h>
+#include <ladybyte/css/supports.h>
 #include <ladybyte/css/variables.h>
 #include <ladybyte/ui/viewport.h>
 
@@ -55,7 +56,8 @@ namespace ladybyte::ui::detail {
     }
   };
   inline ActiveAuthorLayers selectAuthorLayers(css::LayerRegistry& registry,const css::Stylesheet& sheet,
-                                               bool hasLayers,bool hasMedia,const css::MediaEnvironment& media) {
+                                               bool hasLayers,bool hasMedia,const css::MediaEnvironment& media,const css::SupportsSelection& supports = {}) {
+    if(!supports.empty())return {true,registry.append(sheet,media,supports)};
     if(!hasLayers&&!hasMedia)return {};
     return {true,hasMedia?registry.append(sheet,media):registry.append(sheet)};
   }

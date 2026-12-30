@@ -1,4 +1,6 @@
 #include <ladybyte/css/supports.h>
+#include <ladybyte/css/ast.h>
+#include <stdexcept>
 #include <ladybyte/css/lexer.h>
 #include <ladybyte/css/variables.h>
 
@@ -140,4 +142,25 @@ namespace ladybyte::css {
     auto ends=blockEnds(tokens);if(!ends)return false;
     return Evaluator{source,env,tokens,*ends}.condition(tokens,0).value_or(false);
   }
+
+  bool isSupportsRule(const Node& rule) {
+    if(rule.kind!=NodeKind::AtRule)return false;
+    auto name=identifierName(rule.name);
+    if(!name)return false;
+    for(auto& c:*name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+    return *name=="supports";
+  }
+
+  SupportsSelection compileSupportsSelection(const Stylesheet& sheet,const SupportsEnvironment& env) {
+    SupportsSelection selection;
+    auto visit=[&](auto&& self,const Node& node,unsigned depth)->void {
+      if(depth>128)throw std::invalid_argument("CSS group nesting limit");
+      if(isSupportsRule(node)&&!selection.conditions_.contains(node.value))
+        selection.conditions_.emplace(node.value,matchesSupportsCondition(node.value,env));
+      for(const auto& child:node.children)self(self,child,depth+1);
+    };
+    for(const auto& rule:sheet.rules)visit(visit,rule,0);
+    return selection;
+  }
+
 }

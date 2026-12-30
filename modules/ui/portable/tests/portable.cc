@@ -3303,6 +3303,46 @@ namespace {
     CHECK(throws([&]{style.scoped(3,"app://property.css");}));
   }
 
+  void cssNativeSupportsCascade() {
+    using namespace ladybyte;using graphics::Color;
+    std::vector<std::string> warnings;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @supports (background-image:url(unavailable.png)) {
+        @layer high;
+        @layer broken,other {UnknownWidget{unknown:bad}}
+        @property --future {syntax:"<transform-list>";inherits:false;initial-value:translateX(0px)}
+        #target{background-image:url(unavailable.png);unknown:bad}
+      }
+      @layer low{#target{color:red}} @layer high{#target{color:blue}}
+      @supports (color:red) and selector(Panel > Label) {
+        @media (width >= 700px) {
+          @property --supported-size{syntax:"<length>";inherits:false;initial-value:21px}
+          #target{padding:9px}
+          #target::before{content:"Active";color:orange}
+          #supports-rich Span{font-size:23px;color:green}
+        }
+      }
+      #supports-rich Span{font-size:17px;color:blue}
+      @supports (color:red){@media (width >= 700px){#supports-rich Span{font-size:23px;color:green}}}
+      @supports selector(:is(Label,:unknown)){#target{unknown:bad}}
+      @supports not (background-image:url(a.png)){#target{width:var(--supported-size,15px);height:30px}}
+    )CSS";},[&](const std::string& warning){warnings.push_back(warning);},{"app://supports.css"});
+    style.add(1,Type::Panel);style.identity(1,"target");
+    style.add(2,Type::P);style.identity(2,"supports-rich");style.place(2,1);
+    auto rich=core::RichText::mark(core::InlineTag::Span,core::RichText::text("Rich"));
+    style.richText(2,&rich);
+    auto runs=[&]{return rich.runs(true,style.richResolver(2,{16.f,false,false},rich),style.richInitial(2));};
+    style.viewport({800,600});auto wide=style.resolve(1);
+    CHECK(wide.foreground==(Color{0,0,255}));CHECK(wide.width==21.f);
+    CHECK(wide.padding&&wide.padding->left==9.f);CHECK(wide.generatedText[0].text=="Active");
+    CHECK(runs().front().style.scale==23.f/16.f);
+    style.viewport({600,800});auto narrow=style.resolve(1);
+    CHECK(narrow.foreground==(Color{0,0,255}));CHECK(narrow.width==15.f);
+    CHECK(!narrow.padding||narrow.padding->left!=9.f);CHECK(!narrow.generatedText[0].present);
+    CHECK(runs().front().style.scale==17.f/16.f);
+    style.viewport({800,600});CHECK(style.resolve(1).width==21.f);CHECK(warnings.empty());
+  }
+
   void cssFeatureQueryCapabilities() {
     using namespace ladybyte;
     auto env=detail::basicSupportsEnvironment();
@@ -5410,6 +5450,7 @@ int main() try {
   cssRuntimeMediaGroups();
   cssConditionalPackageImport();
   cssFeatureQueryCapabilities();
+  cssNativeSupportsCascade();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

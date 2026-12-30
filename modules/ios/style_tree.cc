@@ -495,7 +495,8 @@ namespace ladybyte::ui::ios_detail {
     css::LayerRegistry registry;
     sheet.hasMedia=detail::containsMedia(sheet.syntax);
     mediaRulesSeen_|=sheet.hasMedia;
-    auto flattened=registry.appendAllMedia(sheet.syntax);
+    sheet.supports=css::compileSupportsSelection(sheet.syntax,detail::basicSupportsEnvironment());
+    auto flattened=registry.appendAllMedia(sheet.syntax,sheet.supports);
     sheet.hasLayers=registry.hasLayers();
     if(flattened.size()>100000)throw std::invalid_argument("Stylesheet rule limit");
     for(std::size_t i=0;i<flattened.size();++i) {
@@ -688,8 +689,8 @@ namespace ladybyte::ui::ios_detail {
         auto compute=[&](const auto& property,std::string_view value,bool initial) {
           return detail::registeredPrimitiveValue(property,value,initial,{},validation);
         };
-        for(const auto& [uri,sheet]:globals_)registry->append(sheet->syntax,compute,media);
-        for(const auto& [uri,sheet]:documentStyles_)registry->append(sheet->syntax,compute,media);
+        for(const auto& [uri,sheet]:globals_)registry->append(sheet->syntax,compute,media,sheet->supports);
+        for(const auto& [uri,sheet]:documentStyles_)registry->append(sheet->syntax,compute,media,sheet->supports);
       }
       propertyRegistry_=std::move(registry);
     }
@@ -705,7 +706,7 @@ namespace ladybyte::ui::ios_detail {
       css::LayerRegistry registry;
       auto collect = [&](const Sheets& sheets, const Node* boundary=nullptr) {
         for(auto& [uri,sheet]:sheets) {
-          auto ranks=detail::selectAuthorLayers(registry,sheet->syntax,sheet->hasLayers,sheet->hasMedia,media);
+          auto ranks=detail::selectAuthorLayers(registry,sheet->syntax,sheet->hasLayers,sheet->hasMedia,media,sheet->supports);
           for(auto& rule:sheet->rules) {
             auto layer=ranks.layer(rule.layerOrdinal);if(!layer)continue;
             if(rule.pseudo!=detail::PseudoElement::None&&
@@ -974,7 +975,7 @@ namespace ladybyte::ui::ios_detail {
     css::LayerRegistry richRegistry;
     std::vector<detail::ActiveAuthorLayers> richRanks;
     for(const auto& [uri,sheet]:layers)
-      richRanks.push_back(detail::selectAuthorLayers(richRegistry,sheet->syntax,sheet->hasLayers,sheet->hasMedia,media));
+      richRanks.push_back(detail::selectAuthorLayers(richRegistry,sheet->syntax,sheet->hasLayers,sheet->hasMedia,media,sheet->supports));
     auto collect=[layers=std::move(layers),ranks=std::move(richRanks),lookup=std::move(lookup),globalSheets,scope](const core::RichText::Node& node) {
       struct RichMatch { detail::ScopeMatchRank rank;const Rule* rule;css::LayerRank layer; };
       std::vector<RichMatch> matches;

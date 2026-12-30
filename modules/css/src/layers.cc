@@ -1,4 +1,5 @@
 #include <ladybyte/css/media.h>
+#include <ladybyte/css/supports.h>
 #include <ladybyte/css/scope.h>
 #include <ladybyte/css/layers.h>
 #include <ladybyte/css/lexer.h>
@@ -93,19 +94,42 @@ namespace ladybyte::css {
   LayerRank LayerRegistry::unlayered(){return {implicit};}
 
   std::vector<LayeredRule> LayerRegistry::append(const Stylesheet& sheet) {
-    return appendImpl(sheet,false,nullptr);
+    return appendImpl(sheet,false,nullptr,nullptr);
   }
   std::vector<LayeredRule> LayerRegistry::appendAllMedia(const Stylesheet& sheet) {
-    return appendImpl(sheet,true,nullptr);
+    return appendImpl(sheet,true,nullptr,nullptr);
   }
   std::vector<LayeredRule> LayerRegistry::append(const Stylesheet& sheet,const MediaEnvironment& media) {
-    return appendImpl(sheet,true,&media);
+    return appendImpl(sheet,true,&media,nullptr);
   }
-  std::vector<LayeredRule> LayerRegistry::appendImpl(const Stylesheet& sheet,bool traverseMedia,const MediaEnvironment* media) {
+  std::vector<LayeredRule> LayerRegistry::appendAllMedia(const Stylesheet& sheet,const SupportsSelection& supports) {
+    return appendImpl(sheet,true,nullptr,&supports);
+  }
+  std::vector<LayeredRule> LayerRegistry::append(const Stylesheet& sheet,const MediaEnvironment& media,const SupportsSelection& supports) {
+    return appendImpl(sheet,true,&media,&supports);
+  }
+  std::vector<LayeredRule> LayerRegistry::appendImpl(const Stylesheet& sheet,bool traverseMedia,const MediaEnvironment* media,const SupportsSelection* supports) {
     // Invalid layer grammar must not partially establish ordering.
     auto next=roots_;
     std::vector<LayeredRule> out;
     std::size_t ordinal=0;
+    // A permanently unsupported group contributes no layers or candidates.
+    // Count its potential leaves without validating grammar which is not
+    // supported on this backend, so later metadata retains its ordinal.
+    auto skip=[&](auto&& self,const std::vector<Node>& rules,unsigned depth)->void {
+      if(depth>128)throw std::invalid_argument("CSS group nesting limit");
+      for(const auto& rule:rules) {
+        if(rule.kind==NodeKind::AtRule) {
+          auto name=identifierName(rule.name);if(name)*name=lower(*name);
+          if(isSupportsRule(rule)||(name&&(*name=="layer"||*name=="scope"||*name=="media"))) {
+            if(rule.hasBlock)self(self,rule.children,depth+1);
+            continue;
+          }
+        }
+        ++ordinal;
+      }
+    };
+
     auto visit=[&](auto&& self,const std::vector<Node>& rules,
         std::vector<Layer>& siblings,const LayerRank& prefix,const std::vector<const Node*>& scopes,bool active,unsigned depth)->void {
       if(depth>128)throw std::invalid_argument("CSS group nesting limit");
@@ -129,6 +153,13 @@ namespace ladybyte::css {
       };
       for(const auto& rule:rules) {
         if(rule.kind==NodeKind::Declaration)throw std::invalid_argument("Layer block requires style or at-rules");
+        if(supports&&isSupportsRule(rule)) {
+          if(rule.hasBlock&&supports->matches(rule.value))
+            self(self,rule.children,siblings,prefix,scopes,active,depth+1);
+          else if(rule.hasBlock)skip(skip,rule.children,depth+1);
+          continue;
+        }
+
         if(traverseMedia&&rule.kind==NodeKind::AtRule) {
           auto name=identifierName(rule.name);
           if(name&&lower(*name)=="media") {

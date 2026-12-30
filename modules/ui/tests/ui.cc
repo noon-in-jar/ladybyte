@@ -5788,24 +5788,32 @@ TEST_CASE("SDL media CSS activates on raw viewport resize and recomputes registe
   CHECK(child.style().foreground==graphics::Color{255,0,0});
 }
 
-TEST_CASE("Media-resolved packaged font aliases follow active leaf ordinals on resize","[css]") {
+TEST_CASE("Media and supports-resolved packaged font aliases follow active leaf ordinals on resize","[css]") {
   using namespace ui;
   Context c;
   c.setStyleLoader([](const std::string&) {
     auto parsed=css::parse(R"CSS(
-      @media (width >= 700px) {
-        @font-face {font-family:Alias;src:url(wide.ttf)}
+      @supports (display:grid) {
+        @font-face {invalid:bad}
       }
-      @media (width < 700px) {
-        @font-face {font-family:Alias;src:url(narrow.ttf)}
+      @supports (color:red) {
+        @media (width >= 700px) {
+          @font-face {font-family:Alias;src:url(wide.ttf)}
+        }
+        @media (width < 700px) {
+          @font-face {font-family:Alias;src:url(narrow.ttf)}
+        }
       }
       Label{font-family:Alias}
     )CSS");
     REQUIRE(parsed);
     Context::StyleSource source{std::make_shared<css::Stylesheet>(std::move(*parsed))};
-    css::LayerRegistry all;auto rules=all.appendAllMedia(*source.sheet);
+    auto supports=css::compileSupportsSelection(*source.sheet,detail::sdlSupportsEnvironment());
+    css::LayerRegistry all;auto rules=all.appendAllMedia(*source.sheet,supports);
     for(const auto& rule:rules)if(rule.rule->name=="font-face")
       source.fontFaces.push_back({rule.sourceOrdinal,"Alias",false,false});
+    REQUIRE(source.fontFaces.size()==2);
+    CHECK(source.fontFaces[0].layerOrdinal==1);CHECK(source.fontFaces[1].layerOrdinal==2);
     source.loadFontFace=[](std::size_t i)->std::optional<std::string>{return i==0?"wide":"narrow";};
     return source;
   },{},{});
@@ -5927,4 +5935,55 @@ TEST_CASE("SDL feature query callbacks use specified native value and selector g
   context.resize({320,200});context.layout();
   CHECK(label.style().foreground==(graphics::Color{255,0,0}));
   CHECK(label.bounds().width==24.f);
+}
+
+TEST_CASE("Native supports groups activate actual styles and skip unsupported resources","[css]") {
+  using namespace ui;
+  Context c;
+  auto& root=c.createElement<Panel>();auto& target=root.createElement<Panel>();
+  target.setId("target");
+  auto& label=root.createElement<P>();label.setId("supports-rich");
+  label.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Rich")));
+  c.setStyleSheet(R"CSS(
+    @supports (display:grid) {
+      @layer high;
+      @layer wrong,also-wrong {UnknownWidget{unknown-prop:garbage}}
+      @property --future {syntax:"<transform-list>";inherits:false;initial-value:translateX(0px)}
+      #target {background-image:linear-gradient(red,blue);display:grid}
+    }
+    @layer low{#target{color:red}} @layer high{#target{color:blue}}
+    @supports (color:red) and selector(Panel > Label) {
+      @media (width >= 700px) {
+        @property --supported-size{syntax:"<length>";inherits:false;initial-value:21px}
+        #target{padding:9px}
+        #target::before {content:"Active";color:orange}
+        #supports-rich Span {color:green;font-size:23px}
+      }
+    }
+    @supports selector(:is(Label,:unknown)){#target{unsupported:yes}}
+    #supports-rich Span{font-size:17px;}
+    @supports (color:red){@media (width >= 700px){#supports-rich Span{font-size:23px;}}}
+    @supports not (display:grid) {#target{width:var(--supported-size,15px);height:30px}}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command){
+      auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color&&glyph->run.fontSize==size;
+    });
+  };
+  c.resize({800,600});c.layout();
+  CHECK(target.style().foreground==graphics::Color{0,0,255});
+  CHECK(target.style().width==21.f);CHECK(target.style().padding.left==9.f);
+  CHECK(target.style().generatedText[0].text=="Active");
+  CHECK(painted(23.f,{0,128,0,255}));
+  c.resize({600,800});c.layout();
+  CHECK(target.style().foreground==graphics::Color{0,0,255});
+  CHECK(target.style().width==15.f);CHECK(target.style().padding.left!=9.f);
+  CHECK_FALSE(target.style().generatedText[0].present);
+  CHECK_FALSE(painted(23.f,{0,128,0,255}));
+  c.resize({800,600});c.layout();CHECK(target.style().width==21.f);
+  // A true query must not bypass normal declaration validation.
+  CHECK_THROWS(c.setStyleSheet("@supports (color:red){Panel{unknown-prop:garbage}}"));
+  CHECK(target.style().width==21.f);
 }

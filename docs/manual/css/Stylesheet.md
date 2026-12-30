@@ -106,9 +106,17 @@ Selector tests require all nested arms to be supported, even in otherwise
 forgiving `:is()` and `:where()` lists, and check explicit pseudo-element hosts.
 Normal style matching retains its forgiving behavior.
 
-Native widget cascade activation is not yet enabled. Browser packaged CSS
-still uses browser evaluation. Do not use the example fixture as a renderer
-support table.
+The native stylesheet engines now compile a static feature selection from
+the source, using the real capability predicates. This selection is reused
+during viewport changes. Conditional traversal includes only supported
+feature groups and currently active media groups. Inactive feature groups
+do not validate unsupported style/resource declarations, register custom
+properties or establish layer precedence. Leaf ordinals remain stable for
+packaged font metadata and the active cascade.
+
+Browser packaged CSS still uses browser evaluation. Do not use the example
+fixture as a renderer support table. Runtime Head/component Style groups
+and conditional `@import supports(...)` remain separate work.
 
 ## Tokens and source positions
 
