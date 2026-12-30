@@ -45,7 +45,9 @@ namespace ladybyte::ui::ios_detail {
       using SystemColorLookup=std::function<std::optional<Color>(int,detail::SystemColor,const BasicCssStyle&)>;
       void setSystemColorLookup(SystemColorLookup lookup){systemColorLookup_=std::move(lookup);}
       using PreferredDarkLookup=std::function<bool()>;
-      void setPreferredDarkLookup(PreferredDarkLookup lookup){preferredDarkLookup_=std::move(lookup);}
+      void setPreferredDarkLookup(PreferredDarkLookup lookup){preferredDarkLookup_=std::move(lookup);propertyRegistry_.reset();}
+      using MediaResolutionLookup=std::function<std::optional<double>()>;
+      void setMediaResolutionLookup(MediaResolutionLookup lookup){mediaResolutionLookup_=std::move(lookup);propertyRegistry_.reset();}
       void reset();
       bool direction(int handle, std::optional<Direction>);
       bool language(int handle,std::optional<std::string>);
@@ -93,10 +95,7 @@ namespace ladybyte::ui::ios_detail {
         auto references=ViewportUnitReferences::fixed(value);references.safeArea=safeArea;
         return viewportUnits(references);
       }
-      bool viewportUnits(ViewportUnitReferences value) {
-        if(viewport_==value)return false;
-        viewport_=value;propertyRegistry_.reset();return true;
-      }
+      bool viewportUnits(ViewportUnitReferences value);
       BasicCssStyle resolve(int handle, State state = {}) const;
       core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
         std::shared_ptr<detail::RichColorStates> colors = {}) const;
@@ -172,11 +171,19 @@ namespace ladybyte::ui::ios_detail {
       ForegroundLookup foregroundLookup_;
       SystemColorLookup systemColorLookup_;
       PreferredDarkLookup preferredDarkLookup_;
+      MediaResolutionLookup mediaResolutionLookup_;
+      mutable std::optional<bool> mediaDark_;
+      mutable std::optional<double> mediaDppx_;
+      // Track the last bridge viewport notification separately: resolving
+      // one widget must not consume the full-tree host-change signal.
+      std::optional<bool> viewportMediaDark_;
+      std::optional<double> viewportMediaDppx_;
+      css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;
       ViewportUnitReferences viewport_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
-      bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
+      bool mediaRulesSeen_{},siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
       int focusedHandle_{},hoveredHandle_{},activeHandle_{};
       std::size_t focusedLink_{};
       std::size_t hoveredLink_{},activeLink_{},hoveredInline_{},activeInline_{};

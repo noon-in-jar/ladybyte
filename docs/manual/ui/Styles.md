@@ -2457,14 +2457,20 @@ size rather than author `font-size`, and viewport units use supplied host
 dimensions. A fixed viewport is used only when there is no distinct-variant
 snapshot; missing variants in an explicit snapshot remain unknown.
 
-Optional resolution, preferred color scheme and reduced motion are implemented
-in the evaluator but not yet connected to the native host providers; queries
-depending on these or other unavailable features remain unknown on native.
-Use the shared viewport subset for portable authoring at this stage. Native
-print, input-feature queries, initial font metrics, conditional package imports,
-runtime Head/scoped media groups, `@supports` and `@container` remain next
-stages. Native validation still checks supported declarations across the
-potential media branches.
+The native hosts provide `resolution` from physical display pixels per
+logical UI unit and `prefers-color-scheme` from the host system appearance.
+A selected Ladybyte theme or per-widget CSS `color-scheme` does not replace
+the system preference. SDL's display-scale and theme-change events trigger
+recascade; Apple portable supports live host callback changes even if the
+logical viewport remains unchanged, with UIKit display-scale/appearance
+and AppKit backing-scale/appearance integration. Device runtime on Apple
+remains unverified.
+
+Reduced motion, print, input and other unavailable media features remain
+unknown on native until their actual host contracts exist. Initial font
+metrics, conditional package imports, runtime Head/scoped media groups,
+`@supports` and `@container` remain next stages. Native validation still
+checks supported declarations across the potential media branches.
 
 Literal aspect-ratio comparison follows deployed browser float precision;
 calculated ratios compare binary operands without relying on a platform-specific

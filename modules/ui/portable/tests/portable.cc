@@ -3303,6 +3303,46 @@ namespace {
     CHECK(throws([&]{style.scoped(3,"app://property.css");}));
   }
 
+  void cssMediaHostPreferences() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) { return R"CSS(
+      @property --dpi {syntax:"<length>";inherits:false;initial-value:11px}
+      @media (min-resolution:2dppx){
+        @property --dpi {syntax:"<length>";inherits:false;initial-value:22px}
+        #preferences{padding:8px}
+      }
+      @media (prefers-color-scheme:light){#preferences{color:green}}
+      @media (prefers-color-scheme:dark){#preferences{color:red}}
+      #preferences{width:var(--dpi);height:30px}
+    )CSS"; },{},{ "app://preferences.css" });
+    // No density callback cost in a document without media queries.
+    ios_detail::StyleTree quiet([](const std::string&){return "Panel{color:red}";},{},{"app://quiet.css"});
+    int densityCalls=0;quiet.setMediaResolutionLookup([&]()->std::optional<double>{++densityCalls;return 2;});
+    quiet.add(1,Type::Panel);quiet.viewport({800,600});(void)quiet.resolve(1);
+    CHECK(densityCalls==0);
+    bool dark=false;double density=1;
+    style.setPreferredDarkLookup([&]{return dark;});
+    style.setMediaResolutionLookup([&]()->std::optional<double>{return density;});
+    // An app-selected dark theme is not a system media preference.
+    auto light=materialTokens("light"),forcedDark=materialTokens("dark");
+    style.setThemeTokens(forcedDark,light,forcedDark);
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"preferences");style.place(2,1);
+    CHECK(style.viewport({800,600}));
+    auto initial=style.resolve(2);CHECK(initial.width==11.f);CHECK(initial.foreground==(Color{0,128,0}));
+    // A prior widget resolve must not consume the full-tree host-change
+    // notification for the bridge when the logical viewport is unchanged.
+    dark=true;density=2;
+    auto changed=style.resolve(2);CHECK(changed.width==22.f);CHECK(changed.foreground==(Color{255,0,0}));
+    CHECK(changed.padding&&changed.padding->left==8.f);
+    CHECK(style.viewport({800,600}));CHECK(!style.viewport({800,600}));
+    style.setThemeTokens(light,light,forcedDark);
+    CHECK(style.resolve(2).foreground==(Color{255,0,0}));
+    dark=false;density=1;
+    CHECK(style.viewport({800,600}));
+    CHECK(style.resolve(2).width==11.f);
+    CHECK(style.resolve(2).foreground==(Color{0,128,0}));
+  }
+
   void cssMediaViewportActivation() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
@@ -5280,6 +5320,7 @@ int main() try {
   cssRegisteredPrimitiveStyles();
   cssRegisteredDocumentHead();
   cssMediaViewportActivation();
+  cssMediaHostPreferences();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

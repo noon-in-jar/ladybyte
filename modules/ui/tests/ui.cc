@@ -5815,3 +5815,32 @@ TEST_CASE("Media-resolved packaged font aliases follow active leaf ordinals on r
   c.resize({600,800});CHECK(label.style().font.family=="narrow");
   c.resize({800,600});CHECK(label.style().font.family=="wide");
 }
+
+TEST_CASE("SDL density media queries follow logical display scale and system preference is not a forced theme","[css]") {
+  using namespace ui;
+  Context c;
+  c.setTheme(std::make_shared<MaterialTheme>("dark"));
+  c.setViewportMetrics({{800,600},{},1});
+  auto& root=c.createElement<Panel>();
+  auto& target=root.createElement<Panel>();target.setId("preferences");
+  c.setStyleSheet(R"CSS(
+    @property --dpi {syntax:"<length>";inherits:false;initial-value:11px}
+    @media (min-resolution:2dppx){
+      @property --dpi {syntax:"<length>";inherits:false;initial-value:22px}
+      #preferences {padding:8px;}
+    }
+    @media (prefers-color-scheme:light){#preferences{color:green}}
+    @media (prefers-color-scheme:dark){#preferences{color:red}}
+    #preferences {width:var(--dpi);height:30px}
+  )CSS");
+  CHECK(target.style().width==11.f);
+  CHECK(target.style().foreground==graphics::Color{0,128,0});
+  c.setViewportMetrics({{800,600},{},2});c.layout();
+  CHECK(target.style().width==22.f);
+  CHECK(target.style().padding.left==8.f);
+  CHECK(target.style().foreground==graphics::Color{0,128,0});
+  c.setTheme(std::make_shared<MaterialTheme>("light"));
+  CHECK(target.style().foreground==graphics::Color{0,128,0});
+  c.setViewportMetrics({{800,600},{},1});c.layout();
+  CHECK(target.style().width==11.f);
+}

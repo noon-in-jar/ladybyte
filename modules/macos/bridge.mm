@@ -2269,6 +2269,12 @@ namespace ladybyte::ui::appkit_detail {
       NSAppearance* appearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;
       return [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
     });
+    next->setMediaResolutionLookup([]()->std::optional<double> {
+      NSWindow* window=host?host.window:nil;
+      if(!window)return {};
+      const auto scale=window.backingScaleFactor;
+      return scale>0?std::optional<double>{double(scale)}:std::nullopt;
+    });
     next->setSystemColorLookup([](int handle,detail::SystemColor role,const BasicCssStyle& appearance)->std::optional<Color> {
       using C=detail::SystemColor;
       NSAppearance* nativeAppearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;

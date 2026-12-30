@@ -1977,6 +1977,12 @@ namespace ladybyte::ui::ios_detail {
       UITraitCollection* traits=surface?surface.traitCollection:UITraitCollection.currentTraitCollection;
       return traits.userInterfaceStyle==UIUserInterfaceStyleDark;
     });
+    next->setMediaResolutionLookup([]()->std::optional<double> {
+      UIView* surface=portable_detail::host;
+      if(!surface)return {};
+      const auto scale=surface.traitCollection.displayScale;
+      return scale>0?std::optional<double>{double(scale)}:std::nullopt;
+    });
     next->setSystemColorLookup([](int handle,detail::SystemColor role,const BasicCssStyle& appearance)->std::optional<Color> {
       using C=detail::SystemColor;
       UIView* surface=portable_detail::host;

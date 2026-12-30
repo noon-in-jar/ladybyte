@@ -462,6 +462,7 @@ namespace @NAMESPACE@ {
           <Label id="lab-typed-child">Registered CSS: green ink and inherited 20px padding</Label>
           <Label id="lab-head-typed-child">Head registration: green ink from the higher layer</Label>
           <Label id="lab-responsive">Responsive CSS: green and 20px at 700px or wider; red and 8px below</Label>
+          <Label id="lab-media-preferences">System appearance sets the ink; 2x density doubles padding independently of app theme</Label>
         </Panel>
         <Panel id="lab-font-relative" class={cssOn.get()?"active":""}>
           <Button id="lab-relative" onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle font</Button>

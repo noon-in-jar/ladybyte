@@ -58,6 +58,28 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
+  css::MediaEnvironment StyleTree::currentMediaEnvironment() const {
+    auto media=detail::mediaEnvironment(viewport_.dynamic,viewport_,true);
+    if(mediaRulesSeen_&&preferredDarkLookup_)media.preferredDark=preferredDarkLookup_();
+    if(mediaRulesSeen_&&mediaResolutionLookup_) {
+      auto scale=mediaResolutionLookup_();
+      if(scale&&std::isfinite(*scale)&&*scale>0)media.resolutionDppx=scale;
+    }
+    if(mediaDark_!=media.preferredDark||mediaDppx_!=media.resolutionDppx) {
+      propertyRegistry_.reset();
+      mediaDark_=media.preferredDark;mediaDppx_=media.resolutionDppx;
+    }
+    return media;
+  }
+  bool StyleTree::viewportUnits(ViewportUnitReferences value) {
+    const bool changed=viewport_!=value;
+    if(changed){viewport_=value;propertyRegistry_.reset();}
+    const auto media=currentMediaEnvironment();
+    const bool hostChanged=viewportMediaDark_!=media.preferredDark||viewportMediaDppx_!=media.resolutionDppx;
+    viewportMediaDark_=media.preferredDark;viewportMediaDppx_=media.resolutionDppx;
+    return changed||hostChanged;
+  }
+
   void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=hoveredInline_=activeInline_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); propertyRegistry_.reset(); themeTokens_.reset();lightTokens_.reset();darkTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
@@ -472,6 +494,7 @@ namespace ladybyte::ui::ios_detail {
     }
     css::LayerRegistry registry;
     sheet.hasMedia=detail::containsMedia(sheet.syntax);
+    mediaRulesSeen_|=sheet.hasMedia;
     auto flattened=registry.appendAllMedia(sheet.syntax);
     sheet.hasLayers=registry.hasLayers();
     if(flattened.size()>100000)throw std::invalid_argument("Stylesheet rule limit");
@@ -656,7 +679,7 @@ namespace ladybyte::ui::ios_detail {
       return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
     };
     const Node* scope = nullptr;
-    const auto media=detail::mediaEnvironment(viewport_.dynamic,viewport_,true);
+    const auto media=currentMediaEnvironment();
     if(!propertyRegistry_) {
       auto registry=std::make_shared<css::PropertyRegistry>();
       const auto hasRegistration=[](const auto& value){return value.second->hasRegistrations;};
@@ -947,7 +970,7 @@ namespace ladybyte::ui::ios_detail {
     },[](detail::SelectorKey key)->const core::RichText*{
       const auto& rich=static_cast<const Node*>(key)->rich;return rich?&*rich:nullptr;
     },[this](detail::SelectorKey key){return inlineInteraction(*static_cast<const Node*>(key));});
-    const auto media=detail::mediaEnvironment(viewport_.dynamic,viewport_,true);
+    const auto media=currentMediaEnvironment();
     css::LayerRegistry richRegistry;
     std::vector<detail::ActiveAuthorLayers> richRanks;
     for(const auto& [uri,sheet]:layers)

@@ -170,7 +170,9 @@ static UIColor* LBStartupColor(NSString* value, UIColor* fallback) {
 }
 - (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
   [super traitCollectionDidChange:previousTraitCollection];
-  if(!_ownsHost||!_context||previousTraitCollection.userInterfaceStyle==self.traitCollection.userInterfaceStyle)return;
+  if(!_ownsHost||!_context)return;
+  if(previousTraitCollection.displayScale!=self.traitCollection.displayScale)[self queueViewport];
+  if(previousTraitCollection.userInterfaceStyle==self.traitCollection.userInterfaceStyle)return;
   __weak LBController* weakSelf=self;
   dispatch_async(dispatch_get_main_queue(), ^{
     LBController* controller=weakSelf;

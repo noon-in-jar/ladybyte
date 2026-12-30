@@ -22,9 +22,12 @@ namespace ladybyte::ui::detail {
       size(references.small),size(references.large),size(references.dynamic)};
     return result;
   }
-  inline css::MediaEnvironment mediaEnvironment(const ViewportMetrics& metrics) {
-    return mediaEnvironment({metrics.size.width,metrics.size.height},metrics.cssViewportReferences(),
+  inline css::MediaEnvironment mediaEnvironment(const ViewportMetrics& metrics,std::optional<bool> systemDark={}) {
+    auto result=mediaEnvironment({metrics.size.width,metrics.size.height},metrics.cssViewportReferences(),
       metrics.viewportVariants.has_value());
+    if(std::isfinite(metrics.pixelRatio)&&metrics.pixelRatio>0)result.resolutionDppx=metrics.pixelRatio;
+    result.preferredDark=systemDark;
+    return result;
   }
 
   inline bool containsMedia(const css::Stylesheet& sheet) {

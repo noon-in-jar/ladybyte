@@ -138,6 +138,7 @@ namespace ladybyte::ui {
   void Context::setHostDark(bool dark) {
     if (hostDark_ == dark) return;
     hostDark_ = dark;
+    propertyRegistry_.reset();
     if (activeTheme_) setTheme(activeTheme_);
     else layoutDirty_ = paintDirty_ = true;
   }

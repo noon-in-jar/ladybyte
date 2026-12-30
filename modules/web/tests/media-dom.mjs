@@ -27,6 +27,15 @@ try {
       #media-rich Span {font-size:17px;color:blue;}
     }
     #media {width:var(--media-size);height:40px}
+    @property --dpi {syntax:"<length>";inherits:false;initial-value:11px}
+    @media (min-resolution:2dppx) {
+      @property --dpi {syntax:"<length>";inherits:false;initial-value:22px}
+      #preferences {padding:8px}
+    }
+    @media (prefers-color-scheme:light){#preferences{color:green}}
+    @media (prefers-color-scheme:dark){#preferences{color:red}}
+    #preferences {width:var(--dpi);height:30px;color-scheme:dark}
+
   `);
   const packed=spawnSync("python3",["-c",
     "import sys;sys.path.insert(0,sys.argv[1]);import bundle;from pathlib import Path;bundle.package(Path(sys.argv[2]),Path(sys.argv[3]),Path(sys.argv[4]),'app://main.css')",
@@ -48,6 +57,7 @@ try {
         return document.getElementById(name);
       }
       const media=node(1,0,"media",0),paragraph=node(2,39,"media-rich",0),span=node(3,18,"span",2);
+      const preferences=node(4,0,"preferences",0);
       const wide=innerWidth>=700,style=getComputedStyle(media),rich=getComputedStyle(span),before=getComputedStyle(media,"::before");
       expect(style.width===(wide?"80px":"30px"),"registered width: "+style.width);
       expect(style.color===(wide?"rgb(255, 0, 0)":"rgb(0, 0, 255)"),"conditional layer order: "+style.color);
@@ -55,15 +65,20 @@ try {
       expect(rich.fontSize===(wide?"23px":"17px"),"conditional rich selector: "+rich.fontSize);
       expect(before.content===(wide?'""':"none"),"conditional generated content: "+before.content);
       if(wide)expect(before.width==="12px"&&before.height==="7px","conditional generated box");
+      const density=matchMedia("(min-resolution:2dppx)").matches;
+      const dark=matchMedia("(prefers-color-scheme:dark)").matches;
+      const stylePrefs=getComputedStyle(preferences);
+      expect(stylePrefs.width===(density?"22px":"11px"),"actual density registration");
+      expect(stylePrefs.color===(dark?"rgb(255, 0, 0)":"rgb(0, 128, 0)"),"host preference independent of forced color-scheme");
       document.getElementById("result").textContent="MEDIA_DOM_PASSED";
     </script></body></html>`);
-  for(const size of ["800,600","600,800"]){
+  for(const [size,extra] of [["800,600",[]],["600,800",[]],["800,600",["--force-device-scale-factor=2"]]]){
     const rendered=spawnSync(browser,["--headless=new","--disable-gpu",
       "--no-first-run","--disable-background-networking","--window-size="+size,
-      "--user-data-dir="+join(workspace,"profile"),"--dump-dom",pathToFileURL(page).href],
+      ...extra,"--user-data-dir="+join(workspace,"profile"),"--dump-dom",pathToFileURL(page).href],
       {encoding:"utf8",timeout:30000,maxBuffer:2**20});
     assert.equal(rendered.status,0,rendered.stderr);
     assert.match(rendered.stdout,/<output id="result">MEDIA_DOM_PASSED<\/output>/);
   }
-  console.log("Packaged responsive DOM styles passed in landscape and portrait");
+  console.log("Packaged responsive DOM styles passed in landscape, portrait and 2x density; host scheme independent of forced color-scheme");
 } finally {rmSync(workspace,{recursive:true,force:true});}

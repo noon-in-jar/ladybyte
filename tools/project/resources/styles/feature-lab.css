@@ -83,3 +83,21 @@ Label#lab-responsive {
   padding: var(--lab-responsive-space);
   border: 1px solid currentColor;
 }
+
+/* Host appearance is a preference, not the selected application theme.
+   Density is physical display pixels per logical UI unit. */
+@property --lab-density-space {
+  syntax: "<length>"; inherits: false; initial-value: 6px;
+}
+@media (min-resolution: 2dppx) {
+  @property --lab-density-space {
+    syntax: "<length>"; inherits: false; initial-value: 12px;
+  }
+}
+@media (prefers-color-scheme: light) {
+  Label#lab-media-preferences { color: #116655; }
+}
+@media (prefers-color-scheme: dark) {
+  Label#lab-media-preferences { color: #e7cd93; }
+}
+Label#lab-media-preferences { padding: var(--lab-density-space); }
