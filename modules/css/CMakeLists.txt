@@ -32,6 +32,9 @@ target_sources(ladybyte-css PUBLIC
     include/ladybyte/css/detail/number.h
     include/ladybyte/css/detail/color.h
     include/ladybyte/css/detail/color_value.h
+    include/ladybyte/css/detail/color_space_conversion.h
+    include/ladybyte/css/detail/color_interpolation.h
+    include/ladybyte/css/detail/color_expression.h
     include/ladybyte/css/detail/length.h
     include/ladybyte/css/detail/math.h
     include/ladybyte/css/lexer.h

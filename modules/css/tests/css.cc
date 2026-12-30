@@ -3,6 +3,9 @@
 #include <ladybyte/css/detail/math.h>
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/color_function.h>
+#include <ladybyte/css/detail/color_space_conversion.h>
+#include <ladybyte/css/detail/color_interpolation.h>
+#include <ladybyte/css/detail/color_expression.h>
 #include <ladybyte/css/detail/light_dark.h>
 #include <ladybyte/css/detail/system_color.h>
 #include <catch2/catch_approx.hpp>
@@ -393,6 +396,165 @@ TEST_CASE("Native sRGB gamut mapping uses OKLCh local MINDE rather than channel 
   const Triple rgb{.21,-.04,.83};
   auto roundtrip=oklabToEncodedSrgb(encodedSrgbToOklab(rgb));
   for(size_t n=0;n<3;++n)CHECK(roundtrip[n]==Catch::Approx(rgb[n]).margin(1e-9));
+}
+
+TEST_CASE("Absolute color-mix expressions parse nested colors weights and interpolation methods") {
+  using namespace ladybyte::css::detail;using Space=FunctionalColorSpace;
+  auto mix=[](std::string_view text,bool dark=false) {
+    auto parsed=parseColorExpression(text,{},dark);REQUIRE(parsed);
+    REQUIRE(std::holds_alternative<FunctionalColor>(*parsed));return std::get<FunctionalColor>(*parsed);
+  };
+  auto srgb=mix("color-mix(in srgb, red, blue)");
+  CHECK(srgb.space==Space::Srgb);CHECK(projectSrgb(srgb)==SrgbColor{128,0,128,255});
+  CHECK(mix("COLOR-MIX(in sRGB, 25% red, blue 75%)").channels[0]==.25);
+  CHECK(mix(R"(color-mix(in s\72 gb, red calc(10% + 15%), blue))").channels[2]==.75);
+  auto defaultSpace=mix("color-mix(red, blue)");CHECK(defaultSpace.space==Space::Oklab);
+  CHECK(defaultSpace==mix("color-mix(in oklab, red, blue)"));
+  auto nested=mix("color-mix(in srgb, color-mix(in srgb,red,blue),lime)");
+  CHECK(nested.channels[0]==.25);CHECK(nested.channels[1]==.5);CHECK(nested.channels[2]==.25);
+  const auto variadic=mix("color-mix(in srgb, red 50%,lime,blue)");
+  CHECK(std::abs(*variadic.channels[0]-.5)<1e-10);CHECK(std::abs(*variadic.channels[1]-.25)<1e-10);CHECK(std::abs(*variadic.channels[2]-.25)<1e-10);
+  CHECK(mix("color-mix(in srgb, red 30%, blue 30%)").alpha==.6);
+  CHECK(mix("color-mix(in srgb, red 0%, blue 0%)").alpha==0.);
+  CHECK(mix("color-mix(in srgb, red calc(-10%), blue 0%)").alpha==0.);
+  CHECK(mix("color-mix(in srgb, red calc(120%), blue)").channels[0]==1.);
+
+  CHECK(mix("color-mix(in srgb, red 50%)").alpha==.5);
+  auto polar=mix("color-mix(in oklch longer hue,oklch(.6 .24 350),oklch(.8 .15 10))");
+  CHECK(polar.channels[2]==180.);
+  auto dark=mix("color-mix(in srgb,light-dark(red,blue),lime)",true);
+  CHECK(dark.channels[0]==0.);CHECK(dark.channels[1]==.5);CHECK(dark.channels[2]==.5);
+  auto light=mix("light-dark(color-mix(in srgb,red,lime), color-mix(in srgb,blue,lime))");
+  CHECK(light.channels[0]==.5);CHECK(light.channels[1]==.5);CHECK(light.channels[2]==0.);
+  auto selected=parseColorExpression("light-dark(color-mix(in srgb,red,lime),currentColor)",{},true);
+  REQUIRE(selected);CHECK(std::holds_alternative<CurrentColorOperand>(*selected));
+  for(auto invalid:{"color-mix()","color-mix(in srgb)","color-mix(in unknown,red,blue)",
+      "color-mix(in srgb shorter hue,red,blue)","color-mix(in oklch unknown hue,red,blue)",
+      "color-mix(in srgb,red 120%,blue)","color-mix(in srgb,red -1%,blue)",
+      "color-mix(in srgb,red 50% 20%,blue)","color-mix(in srgb,red,,blue)",
+      "color-mix(in srgb,red,blue,)","color-mix(in srgb,red,blue) extra",
+      "color-mix(in srgb,red,12px)","light-dark(red,color-mix(in srgb,red,12px))",
+      "color-mix(in srgb,currentColor,blue)","color-mix(in srgb,CanvasText,blue)"}) {
+    INFO(invalid);CHECK_FALSE(parseColorExpression(invalid));
+  }
+}
+
+TEST_CASE("CSS interpolation preserves missing components hue and premultiplied alpha") {
+  using namespace ladybyte::css::detail;
+  using Space=FunctionalColorSpace;
+  auto color=[](std::string_view text){auto value=parseAbsoluteColor(text);REQUIRE(value);return *value;};
+  auto near=[](double a,double b,double tolerance=1e-8){return std::abs(a-b)<=tolerance;};
+  auto red=color("red"),blue=color("blue"),lime=color("lime");
+  auto mixed=interpolateColor(red,blue,Space::Srgb,.5);
+  CHECK(mixed.channels[0]==.5);CHECK(mixed.channels[1]==0.);CHECK(mixed.channels[2]==.5);
+  CHECK(projectSrgb(mixed)==SrgbColor{128,0,128,255});
+  auto linear=interpolateColor(red,blue,Space::SrgbLinear,.5);
+  CHECK(near(*linear.channels[0],.5));CHECK(near(*linear.channels[2],.5));
+  CHECK(projectSrgb(linear)==SrgbColor{188,0,188,255});
+  auto transparent=interpolateColor(red,color("transparent"),Space::Srgb,.5);
+  CHECK(transparent.channels[0]==1.);CHECK(transparent.channels[1]==0.);CHECK(transparent.alpha==.5);
+  auto missing=interpolateColor(color("rgb(none 127.25 0 / none)"),color("rgb(255 0 none / .5)"),Space::Srgb,.5);
+  CHECK(missing.channels[0]==1.);CHECK(near(*missing.channels[1],63.625/255.));
+  CHECK(missing.channels[2]==0.);CHECK(missing.alpha==.5);
+  auto bothMissing=interpolateColor(color("rgb(none 0 none / none)"),color("rgb(none 255 none / none)"),Space::Srgb,.5);
+  CHECK_FALSE(bothMissing.channels[0]);CHECK(bothMissing.channels[1]==.5);CHECK_FALSE(bothMissing.channels[2]);CHECK_FALSE(bothMissing.alpha);
+  auto analogous=interpolationColor(color("lab(50 none none / .5)"),Space::Lch);
+  CHECK(near(*analogous.channels[0],50.));CHECK_FALSE(analogous.channels[1]);CHECK_FALSE(analogous.channels[2]);CHECK(analogous.alpha==.5);
+  auto allMissing=interpolationColor(color("rgb(none none none / .422)"),Space::Oklab);
+  for(auto channel:allMissing.channels)CHECK_FALSE(channel);CHECK(allMissing.alpha==.422);
+  auto missingHue=interpolationColor(color("lch(50 .02 none)"),Space::Oklch);
+  CHECK_FALSE(missingHue.channels[2]);
+  auto rgbMissing=interpolationColor(color("color(display-p3 .7 .5 none)"),Space::Oklch);
+  CHECK(rgbMissing.channels[0]);CHECK(rgbMissing.channels[1]);CHECK(rgbMissing.channels[2]);
+  auto neutral=interpolationColor(color("#777"),Space::Oklch);
+  CHECK(neutral.channels[1]==0.);CHECK_FALSE(neutral.channels[2]);
+  auto greenWhite=interpolateColor(color("white"),color("green"),Space::Hsl,.5);
+  CHECK(near(*greenWhite.channels[0],120.));
+  auto manualPowerless=interpolateColor(color("hsl(180 0% 50%)"),color("hsl(0 100% 50%)"),Space::Hsl,.5);
+  CHECK(manualPowerless.channels[0]==90.);
+  const auto left=color("oklch(.6 .24 350)"),right=color("oklch(.8 .15 10)");
+  CHECK(near(*interpolateColor(left,right,Space::Oklch,.5,HueInterpolation::Shorter).channels[2],0.));
+  CHECK(near(*interpolateColor(left,right,Space::Oklch,.5,HueInterpolation::Longer).channels[2],180.));
+  CHECK(near(*interpolateColor(left,right,Space::Oklch,.5,HueInterpolation::Increasing).channels[2],0.));
+  CHECK(near(*interpolateColor(left,right,Space::Oklch,.5,HueInterpolation::Decreasing).channels[2],180.));
+  CHECK(near(*interpolateColor(left,left,Space::Oklch,.5,HueInterpolation::Longer).channels[2],170.));
+  auto polar=interpolateColor(color("oklch(.6 .24 30)"),color("oklch(.8 .15 90)"),Space::Oklch,.5);
+  CHECK(near(*polar.channels[0],.7));CHECK(near(*polar.channels[1],.195));CHECK(near(*polar.channels[2],60.));
+  auto reference=interpolateColor(color("purple"),color("plum"),Space::Lch,.5);
+  CHECK(near(*reference.channels[0],51.51,.03));CHECK(near(*reference.channels[1],52.21,.03));
+  CHECK(near(*reference.channels[2],325.8,.08));
+  const std::array<ColorMixItem,2> weighted{{{color("rgb(255 0 0 / .7)"),.2},{color("rgb(0 255 0 / .2)"),.6}}};
+  auto weightedMix=mixColorValues(weighted,Space::Srgb);REQUIRE(weightedMix);
+  CHECK(near(*weightedMix->channels[0],.175/.325));CHECK(near(*weightedMix->channels[1],.15/.325));
+  CHECK(near(*weightedMix->alpha,.26));
+  const std::array<ColorMixItem,3> variadic{{{red,.5},{lime,{}},{blue,{}}}};
+  auto three=mixColorValues(variadic,Space::Srgb);REQUIRE(three);
+  CHECK(near(*three->channels[0],.5));CHECK(near(*three->channels[1],.25));CHECK(near(*three->channels[2],.25));CHECK(three->alpha==1.);
+  const std::array<ColorMixItem,2> excess{{{red,.8},{blue,.8}}};
+  auto normalized=mixColorValues(excess,Space::Srgb);REQUIRE(normalized);CHECK(normalized->channels==mixed.channels);CHECK(normalized->alpha==1.);
+  const std::array<ColorMixItem,2> zeros{{{red,0.},{blue,0.}}};
+  auto zero=mixColorValues(zeros,Space::Srgb);REQUIRE(zero);CHECK(zero->alpha==0.);
+  const std::array<ColorMixItem,1> single{{{red,.5}}};
+  auto one=mixColorValues(single,Space::Srgb);REQUIRE(one);CHECK(one->channels==red.channels);CHECK(one->alpha==.5);
+  const std::array<ColorMixItem,2> invalid{{{red,-.1},{blue,.5}}};
+  CHECK_FALSE(mixColorValues(invalid,Space::Srgb));CHECK_FALSE(mixColorValues({},Space::Srgb));
+  // Conversion and interpolation retain the out-of-gamut channels until
+  // the existing perceptual sRGB paint boundary.
+  auto wide=interpolateColor(color("color(display-p3 1.2 -.1 .7)"),color("color(display-p3 1.1 .2 .3)"),Space::DisplayP3,.5);
+  CHECK(near(*wide.channels[0],1.15));CHECK(near(*wide.channels[1],.05));
+}
+
+TEST_CASE("Bidirectional CSS color space conversion preserves precision without gamut clipping") {
+  using namespace ladybyte::css::detail;
+  using Space=FunctionalColorSpace;
+  constexpr Space spaces[]={Space::Srgb,Space::SrgbLinear,Space::DisplayP3,Space::DisplayP3Linear,
+    Space::A98Rgb,Space::ProPhotoRgb,Space::Rec2020,Space::XyzD50,Space::XyzD65,
+    Space::Lab,Space::Lch,Space::Oklab,Space::Oklch,Space::Hsl,Space::Hwb};
+  auto near=[](double a,double b,double tolerance=2e-6){return std::abs(a-b)<=tolerance;};
+  for(auto sample:{"color(srgb .1473 .5412 .7894 / .422)","color(srgb 1.2 -.1 .7 / .422)",
+                   "color(display-p3 1.03 -.1 .5 / .422)"}) {
+    auto source=parseAbsoluteColor(sample);REQUIRE(source);
+    const auto expected=floatingSrgb(*source);
+    for(auto first:spaces) {
+      auto a=convertColorSpace(*source,first);CHECK(a.space==first);CHECK(a.alpha==source->alpha);
+      CHECK(convertColorSpace(a,first)==a);
+      const auto roundtrip=floatingSrgb(a);
+      for(std::size_t channel=0;channel<3;++channel) {
+        INFO(sample);INFO(int(first));INFO(channel);CHECK(near(roundtrip[channel],expected[channel]));
+      }
+      for(auto second:spaces) {
+        auto b=convertColorSpace(a,second);CHECK(b.alpha==source->alpha);
+        const auto back=floatingSrgb(b);
+        for(std::size_t channel=0;channel<3;++channel) {
+          INFO(sample);INFO(int(first));INFO(int(second));INFO(channel);
+          CHECK(near(back[channel],expected[channel]));
+        }
+      }
+    }
+  }
+  auto red=parseAbsoluteColor("red");REQUIRE(red);
+  const auto xyz=convertColorSpace(*red,Space::XyzD65);
+  CHECK(near(*xyz.channels[0],.4123907992659595,1e-12));
+  CHECK(near(*xyz.channels[1],.2126390058715104,1e-12));
+  CHECK(near(*xyz.channels[2],.01933081871559185,1e-12));
+  const auto lab=convertColorSpace(*red,Space::Lab);
+  CHECK(near(*lab.channels[0],54.290542,2e-5));CHECK(near(*lab.channels[1],80.80492,2e-5));
+  CHECK(near(*lab.channels[2],69.890965,2e-5));
+  const auto ok=convertColorSpace(*red,Space::Oklab);
+  CHECK(near(*ok.channels[0],.62795536,1e-7));CHECK(near(*ok.channels[1],.22486306,1e-7));
+  CHECK(near(*ok.channels[2],.12584630,1e-7));
+  const auto hsl=convertColorSpace(*red,Space::Hsl);
+  CHECK(hsl.channels[0]==0.);CHECK(hsl.channels[1]==1.);CHECK(hsl.channels[2]==.5);
+  auto gray=convertColorSpace(*parseAbsoluteColor("#777"),Space::Hwb);
+  CHECK_FALSE(gray.channels[0]);CHECK(near(*gray.channels[1],119./255.));
+  CHECK(near(*gray.channels[2],136./255.));
+  auto missing=parseAbsoluteColor("color(display-p3 1.125 none .3167 / none)");REQUIRE(missing);
+  CHECK(convertColorSpace(*missing,Space::DisplayP3)==*missing);
+  const auto extended=convertColorSpace(*missing,Space::Srgb);CHECK_FALSE(extended.alpha);
+  CHECK(*extended.channels[0]>1.);CHECK(*extended.channels[1]<0.);
+  const auto tiny=parseAbsoluteColor("lab(0.0000000001 0 0)");REQUIRE(tiny);
+  const auto restored=convertColorSpace(convertColorSpace(*tiny,Space::XyzD50),Space::Lab);
+  CHECK(near(*restored.channels[0],1e-10,1e-17));
 }
 
 TEST_CASE("Typed CSS color operands preserve contextual references until exact resolution") {

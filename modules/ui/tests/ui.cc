@@ -249,6 +249,42 @@ TEST_CASE("System colors use the final theme scheme and concrete inheritance thr
   CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
+TEST_CASE("Absolute color-mix resolves through native CSS cascade and presentation paint", "[css]") {
+  using namespace ui;using Space=css::detail::FunctionalColorSpace;
+  Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("mix");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Mixed"),
+    {{"style","color:color-mix(in srgb,red,blue);background-color:color-mix(in srgb,lime,blue)"}}));
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #mix {--ink:color-mix(in srgb, red 25%,blue);color:var(--ink);
+      background:color-mix(in srgb,light-dark(red,blue),lime);color-scheme:dark;
+      border:2px solid color-mix(in srgb-linear,red,blue);
+      outline:1px dotted color-mix(in oklch,oklch(.6 .24 30),oklch(.8 .15 90))}
+    Panel#mix::before {content:"";color:color-mix(in srgb,red,blue);background-color:currentColor;width:12px;height:8px}
+    TextInput::placeholder {color:color-mix(in srgb,red,blue)}
+    Li::marker {color:color-mix(in srgb,red,blue)}
+    Dialog:modal::backdrop {background-color:color-mix(in srgb,red 30%,blue 30%)}
+  )css");
+  c.resize({420,350});c.layout();auto style=box.style();
+  CHECK(style.foreground==Color{64,0,191});CHECK(style.background==Color{0,128,128});
+  CHECK(style.border==Color{188,0,188});
+  REQUIRE(style.frame.outline.colorValue);CHECK(style.frame.outline.colorValue->space==Space::Oklch);
+  CHECK(std::abs(*style.frame.outline.colorValue->channels[0]-.7)<1e-10);CHECK(style.frame.outline.colorValue->channels[2]==60.);
+  CHECK(style.generatedText[0].background==Color{128,0,128});
+  CHECK(style.generatedText[0].colorValue==style.generatedText[0].backgroundValue);
+  CHECK(input.style().placeholder==Color{128,0,128});CHECK(item.style().markerColor==Color{128,0,128});
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{128,0,128,255}&&glyph->run.background==core::InlineColor{0,128,128,255};
+  }));
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==Color{128,0,128,153});
+  CHECK_THROWS(box.setCss("color:color-mix(in srgb, currentColor,blue)"));
+}
+
 TEST_CASE("Generated marker and backdrop colors retain exact computed values", "[css]") {
   using namespace ui;using namespace ui::detail;
   using Space=css::detail::FunctionalColorSpace;

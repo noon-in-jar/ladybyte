@@ -187,7 +187,9 @@ when tests establish its actual grammar and projection.
 | 03F5B3 | Complete exact contextual lookup for interpolation and relative colors | In progress; common typed operands and contextual role lookup implemented; nested deferred expression/context integration pending |
 | 03F5B3A | Shared typed absolute/currentColor/system-color operands and light-dark selection | Implemented; common declaration grammar and exact contextual lookup verified; paint unchanged |
 | 03F5B3B | Property-aware final foreground evaluation and deferred contextual expressions for nested color functions | Pending |
-| 03F5C | color-mix() interpolation in supported color spaces, alpha/hue/missing components | Pending |
+| 03F5C | color-mix() interpolation in supported color spaces, alpha/hue/missing components | In progress; absolute interpolation implemented; nested deferred currentColor/system-color expressions pending |
+| 03F5C1 | Absolute color-mix() across predefined spaces: bidirectional conversion, missing components and sets, powerless hue, premultiplication, hue arcs, weighted variadic/default syntax | Implemented; common native evaluator including nested absolute mixes, color-form light-dark and substituted variables; actual device/browser runtime pending |
+| 03F5C2 | Contextual color-mix() expressions, including inherited currentColor and system-color operands at the correct used-value point (depends on 03F5B3B) | Pending |
 | 03F5D | Relative color syntax and channel math | Pending |
 | 03F5E | light-dark() image form, contrast-color(), custom color profiles and remaining color functions | Pending / image and color profile dependencies |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |

@@ -3270,6 +3270,39 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssAbsoluteColorMix() {
+    using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #mix {--ink:color-mix(in srgb,red 25%,blue);color:var(--ink);color-scheme:dark;
+          background-color:color-mix(in srgb,light-dark(red,blue),lime);
+          border:2px solid color-mix(in srgb-linear,red,blue);
+          outline:1px dotted color-mix(in oklch,oklch(.6 .24 30),oklch(.8 .15 90))}
+        Panel#mix::before {content:"";color:color-mix(in srgb,red,blue);background-color:currentColor;width:12px;height:8px}
+        TextInput::placeholder {color:color-mix(in srgb,red,blue)}
+        Li::marker {color:color-mix(in srgb,red,blue)}
+        Dialog:modal::backdrop {background-color:color-mix(in srgb,red 30%,blue 30%)}
+      )css";
+    },{},{ "app://absolute-mix.css" });
+    style.add(1,Type::Panel);style.identity(1,"mix");
+    style.add(2,Type::TextInput);style.place(2,1);
+    style.add(3,Type::Li);style.place(3,1);
+    style.add(4,Type::Dialog);style.place(4,1);
+    auto panel=style.resolve(1);
+    CHECK(panel.foregroundValue->space==Space::Srgb);CHECK(panel.foregroundValue->channels[0]==.25);
+    CHECK((panel.background==ladybyte::graphics::Color{0,128,128}));
+    CHECK(panel.frame.sides[0].colorValue->space==Space::SrgbLinear);
+    CHECK((panel.frame.sides[0].color==ladybyte::graphics::Color{188,0,188}));
+    CHECK(panel.frame.outline.colorValue->space==Space::Oklch);
+    CHECK(panel.frame.outline.colorValue->channels[2]==60.);
+    CHECK(panel.generatedText[0].colorValue==panel.generatedText[0].backgroundValue);
+    CHECK((style.resolve(2).placeholder==ladybyte::graphics::Color{128,0,128}));
+    CHECK((style.resolve(3).markerColor==ladybyte::graphics::Color{128,0,128}));
+    style.attributeFlag(4,"visible",true);style.attributeFlag(4,"modal",true);
+    auto modal=style.resolve(4);CHECK((modal.backdropColor==ladybyte::graphics::Color{128,0,128,153}));
+    CHECK(modal.backdropColorValue->alpha==.6);
+  }
+
   void cssPresentationColorPrecision() {
     using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4906,6 +4939,7 @@ int main() try {
   cssPseudoCurrentColor();
   cssSystemColors();
   cssFunctionalColors();
+  cssAbsoluteColorMix();
   cssPresentationColorPrecision();
   cssRichColorPrecision();
   cssFrameColorPrecision();

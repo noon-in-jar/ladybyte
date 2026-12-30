@@ -1836,9 +1836,55 @@ color grammar now uses a common typed operand (03F5B3A): absolute
 colors retain their space/channels, while `currentColor` and system roles
 retain their semantic identity until the caller supplies the appropriate
 foreground or host palette. Color-form `light-dark()` selects a typed
-operand after scheme selection. Nested expression evaluation for
-`color-mix()` and relative syntax remains follow-up work. Web delegates
-to the browser's supported CSS color spaces.
+operand after scheme selection. Absolute nested color mixing is available
+as described below; deferred contextual operands for mixing and relative
+syntax remain follow-up work. Web delegates to the browser's supported
+CSS color spaces.
+
+### Absolute color mixing (Stage 03F5C1)
+
+```css
+:root {
+  --primary: #6750a4;
+  --surface: color-mix(in oklab, var(--primary) 12%, white);
+}
+Panel {
+  background-color: var(--surface);
+  color: color-mix(in srgb, #810100 30%, #1b1717);
+  border: 1px solid color-mix(in srgb-linear, red, blue);
+}
+```
+
+All predefined rectangular and polar CSS color spaces are supported
+for absolute `color-mix()`. Mixing uses exact floating channels rather
+than byte sRGB: referenced spaces are converted without gamut clipping,
+analogous individual and grouped missing components are carried forward,
+powerless converted hue is treated as missing, and alpha is premultiplied
+and unpremultiplied according to CSS Color 4. Polar mixing supports
+`shorter hue`, `longer hue`, `increasing hue` and `decreasing hue`.
+
+The modern CSS Color 5 working draft supports omitted weights,
+percentage normalization, one or more colors, default Oklab and
+variadic order-dependent polar mixing. Ladybyte implements that absolute
+syntax; a sum below 100% reduces final alpha, and an all-zero sum is
+transparent according to the current draft. Variables, percentage math,
+nested absolute mixes and color-form `light-dark()` participate in the
+shared native cascade. Native paint continues to use perceptually mapped
+byte sRGB. Browser implementations may lag the newer draft syntax. A comparison
+with literal absolute examples from the
+[Web Platform Tests computed color-mix cases](https://github.com/web-platform-tests/wpt/blob/master/css/css-color/parsing/color-computed-color-mix-function.html)
+matched 445 of 446 selected reference pairs within a 0.002 encoded-sRGB
+and alpha tolerance, with no mismatches among evaluable examples; the
+one skipped case uses the as-yet unsupported `sibling-index()` function.
+This is a numerical reference check, not a browser conformance run.
+
+A nested `currentColor` or system-color operand inside a mix is not yet
+supported natively: it requires a deferred expression evaluated against
+the final originating foreground/palette, including explicit inheritance.
+Direct `currentColor`, system colors and `light-dark()` continue to work
+as ordinary values. Relative color functions are separate work. See the
+[CSS Color 5 mixing specification](https://www.w3.org/TR/css-color-5/#color-mix)
+and [CSS Color 4 interpolation](https://www.w3.org/TR/css-color-4/#interpolation).
 
 ### Native perceptual gamut mapping (Stage 03F4D)
 
@@ -1959,9 +2005,9 @@ native appearance changes trigger reevaluation; fixed token-theme variants
 remain fixed and legacy theme palettes are not automatically recolored.
 SDL hosts with unknown system theme and standalone UI default to light.
 Actual Apple appearance-change rendering remains to be verified on devices;
-Web delegates to browser CSS. Image-form `light-dark()`, interpolation
-(`color-mix()`), relative colors and exact contextual color evaluation
-inside those functions are separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
+Web delegates to browser CSS. Image-form `light-dark()`, relative colors
+and deferred contextual operands inside `color-mix()` remain separate
+follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback
 

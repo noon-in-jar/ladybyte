@@ -471,6 +471,7 @@ namespace @NAMESPACE@ {
             <P>Color spaces: <Span style="color:color(display-p3 0.43 0.5 0.38);background-color:color(srgb-linear 0.7 0.8 0.6 / 50%)">Display P3</Span> <Span style="color:color(xyz-d50 .2004941 .140872 .4470838)">XYZ D50</Span></P>
             <P>Gamut mapping: <Span style="color:oklch(80% .35 30);background-color:color(display-p3 1 1 0)">Wide colors on sRGB</Span></P>
             <P>Adaptive colors: <Span style="color-scheme:light;color:light-dark(blue,cyan);background-color:light-dark(white,black)">Light</Span> <Span style="color-scheme:dark;color:light-dark(blue,cyan);background-color:light-dark(white,black)">Dark</Span></P>
+            <P>Color mixing: <Span style="color:color-mix(in srgb, #810100 70%, black);background-color:color-mix(in srgb, white 80%, plum)">sRGB</Span> <Span style="color:color-mix(in oklch, navy, maroon);background-color:color-mix(in oklch, white 80%, goldenrod)">OKLCh</Span></P>
             <Label>Calculated against current font size</Label>
           </Panel>
           <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle colors and scheme</Button>

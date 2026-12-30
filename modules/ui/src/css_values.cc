@@ -7,6 +7,7 @@
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/color_function.h>
 #include <ladybyte/css/detail/light_dark.h>
+#include <ladybyte/css/detail/color_expression.h>
 #include <ladybyte/css/detail/system_color.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
@@ -128,8 +129,8 @@ namespace ladybyte::ui {
 
     void declaredColor(std::optional<Color>& paint,std::optional<detail::ComputedColor>& value,
       bool& current,std::optional<detail::SystemColor>& role,std::string_view source,
-      const css::detail::LengthContext& references) {
-      auto parsed=css::detail::parseColorOperand(source,references);
+      const css::detail::LengthContext& references,bool dark) {
+      auto parsed=css::detail::parseColorExpression(source,references,dark);
       if(!parsed)throw std::invalid_argument("Invalid or unsupported CSS color");
       current=std::holds_alternative<css::detail::CurrentColorOperand>(*parsed);
       const auto* system=std::get_if<detail::SystemColor>(&*parsed);
@@ -190,7 +191,7 @@ namespace ladybyte::ui {
       }
     }
 
-    Line parseLine(std::string_view property, std::span<const std::string> words, const css::detail::LengthContext& references) {
+    Line parseLine(std::string_view property, std::span<const std::string> words, const css::detail::LengthContext& references,bool dark) {
       Line line;
       for (const auto& word : words) {
         auto style = lineStyle(word);
@@ -201,7 +202,7 @@ namespace ladybyte::ui {
         } else if ((property.empty() || property == "width") && width && !line.width) {
           line.width = lineWidth(word,references);
         } else if ((property.empty() || property == "color") && !line.color && !line.currentColor && !line.systemColor) {
-          declaredColor(line.color,line.colorValue,line.currentColor,line.systemColor,word,references);
+          declaredColor(line.color,line.colorValue,line.currentColor,line.systemColor,word,references,dark);
         } else {
           throw std::invalid_argument("Invalid or repeated line component");
         }
@@ -220,7 +221,7 @@ namespace ladybyte::ui {
       return line;
     }
 
-    void frameDeclaration(detail::Frame& frame, std::string_view key, const std::string& value, const css::detail::LengthContext& references) {
+    void frameDeclaration(detail::Frame& frame, std::string_view key, const std::string& value, const css::detail::LengthContext& references,bool dark) {
       const auto radiusProperty=key=="border-radius" || key.ends_with("-radius");
       auto words=components(value,radiusProperty);
       for(auto& word:words)for(char& c:word)if(c>='A'&&c<='Z')c+='a'-'A';
@@ -264,7 +265,7 @@ namespace ladybyte::ui {
       }
       if (key == "outline" || key == "outline-width" || key == "outline-style"
         || key == "outline-color") {
-        auto line = parseLine(key == "outline" ? std::string_view{} : key.substr(8), words,references);
+        auto line = parseLine(key == "outline" ? std::string_view{} : key.substr(8), words,references,dark);
         if (line.style == BorderStyle::Hidden) {
           throw std::invalid_argument("Invalid outline style");
         }
@@ -272,7 +273,7 @@ namespace ladybyte::ui {
         return;
       }
       if (key == "border") {
-        frame.sides.fill(parseLine({}, words,references));
+        frame.sides.fill(parseLine({}, words,references,dark));
         return;
       }
       if (!key.starts_with("border-")) {
@@ -282,13 +283,13 @@ namespace ladybyte::ui {
       constexpr std::string_view sides[] = {"top", "right", "bottom", "left"};
       for (size_t i = 0; i < 4; ++i) {
         if (key == sides[i]) {
-          frame.sides[i] = parseLine({}, words,references);
+          frame.sides[i] = parseLine({}, words,references,dark);
           return;
         }
         if (key.starts_with(sides[i]) && key.substr(sides[i].size()).starts_with('-')) {
           auto property = key.substr(sides[i].size() + 1);
           if (property == "width" || property == "style" || property == "color") {
-            mergeLine(frame.sides[i], parseLine(property, words,references));
+            mergeLine(frame.sides[i], parseLine(property, words,references,dark));
             return;
           }
         }
@@ -301,7 +302,7 @@ namespace ladybyte::ui {
         if (words.size() == 1) {
           index = 0;
         }
-        mergeLine(frame.sides[i], parseLine(key, {&words[index], 1},references));
+        mergeLine(frame.sides[i], parseLine(key, {&words[index], 1},references,dark));
       }
     }
 
@@ -642,15 +643,12 @@ namespace ladybyte::ui {
         }
         if(rootLine&&fonts.rootLine)references.rootLineHeight=fonts.rootLine();
       }
-      std::optional<std::string> selected;
       if(hasContextualColor(original)) {
         const bool colorProperty=key=="color"||key=="background"||key=="background-color"||
           key=="placeholder-color"||key.starts_with("border")||key.starts_with("outline");
         if(!colorProperty)throw std::invalid_argument("light-dark() requires a color-valued declaration");
-        selected=css::detail::resolveLightDarkColors(original,fonts.darkScheme,references);
-        if(!selected)throw std::invalid_argument("Invalid light-dark() color");
       }
-      const auto& value=selected?*selected:original;
+      const auto& value=original;
       if (key=="all") {
         if(!cssWideValue(value))throw std::invalid_argument("Expected CSS-wide value for all");
         return true;
@@ -686,17 +684,17 @@ namespace ladybyte::ui {
       } else if (key == "font-family") style.family = value;
       else if (key == "color") {
         declaredColor(style.foreground,style.foregroundValue,style.foregroundCurrentColor,
-          style.foregroundSystem,value,references);
+          style.foregroundSystem,value,references,fonts.darkScheme);
       }
       else if (key == "placeholder-color") {
         declaredColor(style.placeholder,style.placeholderValue,style.placeholderFromText,
-          style.placeholderSystem,value,references);
+          style.placeholderSystem,value,references,fonts.darkScheme);
       }
       else if (key == "background-color" || key == "background") {
         declaredColor(style.background,style.backgroundValue,style.backgroundCurrentColor,
-          style.backgroundSystem,value,references);
+          style.backgroundSystem,value,references,fonts.darkScheme);
       }
-      else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references);
+      else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references,fonts.darkScheme);
       else if (key == "gap") {auto parsed=spacingLength(value,references,true);style.gap=parsed.absolute;style.spacingPercentages.gap=parsed.percentage;style.spacingPercentages.gapMath=parsed.math;}
       else if (key == "align-self") {
         auto word=value;
