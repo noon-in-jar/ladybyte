@@ -24,12 +24,14 @@ namespace ladybyte::ui::detail {
     return result;
   }
   inline css::MediaEnvironment mediaEnvironment(const ViewportMetrics& metrics,std::optional<bool> systemDark={},
-                                                 std::optional<bool> reducedMotion={}) {
+                                                 std::optional<bool> reducedMotion={},
+                                                 css::MediaInputCapabilities input={}) {
     auto result=mediaEnvironment({metrics.size.width,metrics.size.height},metrics.cssViewportReferences(),
       metrics.viewportVariants.has_value());
     if(std::isfinite(metrics.pixelRatio)&&metrics.pixelRatio>0)result.resolutionDppx=metrics.pixelRatio;
     result.preferredDark=systemDark;
     result.reducedMotion=reducedMotion;
+    result.input=input;
     return result;
   }
 

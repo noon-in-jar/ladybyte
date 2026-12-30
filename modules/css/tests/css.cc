@@ -2429,6 +2429,50 @@ TEST_CASE("Media queries use viewport values, initial typography and exact range
   CHECK_FALSE(matchesMediaQuery("(prefers-reduced-motion:no-preference)",env));
 }
 
+TEST_CASE("Interaction media queries distinguish primary pointer, hover and the union of available devices") {
+  MediaEnvironment env{{800,600}};
+  using P=MediaPointer;
+  auto check=[&](std::initializer_list<std::string_view> yes,std::initializer_list<std::string_view> no){
+    for(auto q:yes){CAPTURE(q);CHECK(matchesMediaQuery(q,env));}
+    for(auto q:no){CAPTURE(q);CHECK_FALSE(matchesMediaQuery(q,env));}
+  };
+  // No host data is not the same as a known keyboard-only profile.
+  check({},{"(pointer)","(pointer:none)","(hover:none)","(any-pointer:none)","(any-hover:none)",
+       "not (pointer:fine)","not (hover)","not (any-pointer)","not (any-hover: hover)"});
+  env.input={.primaryPointer=P::Coarse,.primaryHover=false,.anyCoarse=true,.anyFine=true,.anyHover=true};
+  check({"(pointer:coarse)","(pointer)","(hover:none)","(any-pointer:coarse) and (any-pointer:fine)",
+         "(any-pointer)","(any-hover:hover)","(any-hover)","not (hover)","(pointer: CoArSe)"},
+        {"(pointer:fine)","(pointer:none)","(hover)","(any-pointer:none)","(any-hover:none)","not (any-pointer:coarse)"});
+  env.input={.primaryPointer=P::Fine,.primaryHover=false,.anyCoarse=false,.anyFine=true,.anyHover=false};
+  check({"(pointer:fine)","(hover:none)","(any-pointer:fine)","(any-hover:none)"},
+        {"(pointer:coarse)","(any-pointer:coarse)","(hover)","(any-hover)"});
+  // A keyboard-first environment may have an optional mouse.
+  env.input={.primaryPointer=P::None,.primaryHover=false,.anyCoarse=false,.anyFine=true,.anyHover=true};
+  check({"(pointer:none)","(hover:none)","not (pointer)","(any-pointer:fine)","(any-hover)"},
+        {"(pointer)","(any-pointer:none)","(any-hover:none)","(hover:hover)"});
+  env.input={.anyCoarse=false,.anyFine=false}; // Proven empty set implies no pointer/hover.
+  check({"(pointer:none)","(hover:none)","(any-pointer:none)","(any-hover:none)","not (any-pointer)"},
+        {"(pointer)","(hover)","(any-pointer)","(any-hover)"});
+  env.input={.anyFine=true}; // Presence of a mouse does not identify primary or rule out touch.
+  check({"(any-pointer:fine)","(any-pointer)","not (any-pointer:none)"},
+        {"(pointer:fine)","not (pointer:fine)","(pointer:none)","(any-pointer:coarse)","not (any-pointer:coarse)","(any-hover:none)"});
+  env.input={.anyCoarse=false};
+  check({"not (any-pointer:coarse)"},{"(any-pointer)","not (any-pointer)","(any-pointer:none)","not (any-pointer:none)"});
+  env.input={.primaryPointer=P::Fine,.primaryHover=true}; // Logical implication, not a second hardware guess.
+  check({"(any-pointer:fine)","(any-hover)","(pointer: \\66 ine)","(hover: HOVER)"},
+        {"(any-pointer:coarse)","not (any-pointer:coarse)","(any-hover:none)"});
+  env.input={.anyHover=true};
+  check({"(any-hover)","(any-pointer)","not (any-pointer:none)"},
+        {"(any-pointer:fine)","(any-pointer:coarse)","(pointer:fine)","(hover)","not (hover)"});
+  env.input={.primaryHover=true,.anyFine=false};
+  check({"(pointer:coarse)","(pointer)","(hover)","(any-pointer:coarse)","(any-hover)"},
+        {"(pointer:fine)","(pointer:none)","(any-pointer:fine)","(any-pointer:none)"});
+  env.input={.anyCoarse=false,.anyHover=true};
+  check({"(any-pointer:fine)","(any-hover)"},{"(pointer:fine)","not (pointer:fine)","(any-pointer:coarse)"});
+  check({"(width>0px) or (pointer:unknown)"},{"(pointer:unknown)","not (pointer:unknown)","not (min-pointer:fine)",
+        "not (pointer = fine)","not (any-hover > hover)","not (hover:fine)","not (any-pointer:1)","not (any-hover:hover none)"});
+}
+
 TEST_CASE("Media traversal preserves leaf identity but only active branches establish layer and registration order") {
   using namespace ladybyte::css::detail;
   auto source=parse(R"CSS(

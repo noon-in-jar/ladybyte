@@ -15,6 +15,17 @@ namespace ladybyte::css {
   };
   enum class MediaType { Screen, Print };
 
+  enum class MediaPointer { None, Coarse, Fine };
+  // Each fact may be unknown independently. In particular, detecting a
+  // mouse does not establish that it is the primary pointing device.
+  // Both anyCoarse and anyFine can be true; false means confirmed absent.
+  struct MediaInputCapabilities {
+    std::optional<MediaPointer> primaryPointer;
+    std::optional<bool> primaryHover;
+    std::optional<bool> anyCoarse,anyFine,anyHover;
+    bool operator==(const MediaInputCapabilities&) const = default;
+  };
+
   // Media queries use host viewport metrics and the initial (not authored
   // document/root) font size. Unknown host capabilities remain absent.
   struct MediaEnvironment {
@@ -26,6 +37,7 @@ namespace ladybyte::css {
     std::optional<MediaViewportVariants> viewportVariants;
     std::optional<double> initialLineHeight,resolutionDppx;
     std::optional<bool> preferredDark,reducedMotion;
+    MediaInputCapabilities input;
   };
 
   // Unknown features/values have three-valued logic inside a query; they
@@ -33,7 +45,6 @@ namespace ladybyte::css {
   enum class MediaTruth { False, True, Unknown };
 
   /// Evaluate the supported media query list against a supplied host
-  /// environment. Invalid queries are nonmatching list members. This
-  /// is an evaluator, not yet a host/cascade integration.
+  /// environment. Invalid queries are nonmatching list members.
   LB_CSS_API bool matchesMediaQuery(std::string_view,const MediaEnvironment&);
 }

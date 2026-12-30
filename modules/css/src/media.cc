@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, ColorScheme, ReducedMotion };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, ColorScheme, ReducedMotion, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -43,6 +43,10 @@ namespace ladybyte::css {
       if(s=="resolution")return Feature::Resolution;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
+      if(s=="pointer")return Feature::Pointer;
+      if(s=="hover")return Feature::Hover;
+      if(s=="any-pointer")return Feature::AnyPointer;
+      if(s=="any-hover")return Feature::AnyHover;
       return {};
     }
     bool rangeFeature(Feature f){
@@ -213,11 +217,69 @@ namespace ladybyte::css {
         auto b=f==Feature::Resolution?resolution(value):length(value);
         return a&&b?truth(compare(*a,op,*b)):T::Unknown;
       }
+      static T known(std::optional<bool> value){return value?truth(*value):T::Unknown;}
+
+      T reportedAnyPrecision(MediaPointer pointer)const{
+        const auto& input=env.input;
+        // A confirmed primary pointing device is necessarily available.
+        if(input.primaryPointer==pointer)return T::True;
+        return known(pointer==MediaPointer::Fine?input.anyFine:input.anyCoarse);
+      }
+      T anyPointerPresence()const{
+        // Hover requires a pointing device, even when its precision is
+        // not yet known. Only a confirmed empty union is false.
+        if(env.input.primaryPointer&&*env.input.primaryPointer!=MediaPointer::None)return T::True;
+        if(env.input.primaryHover==true||env.input.anyHover==true)return T::True;
+        return disjunction(reportedAnyPrecision(MediaPointer::Coarse),reportedAnyPrecision(MediaPointer::Fine));
+      }
+      T anyPointerPrecision(MediaPointer pointer)const{
+        auto value=reportedAnyPrecision(pointer);
+        if(value!=T::Unknown)return value;
+        const auto other=pointer==MediaPointer::Fine?MediaPointer::Coarse:MediaPointer::Fine;
+        // A proven nonempty union with one precision ruled out implies
+        // the other precision, even if its direct report is missing.
+        if(anyPointerPresence()==T::True&&reportedAnyPrecision(other)==T::False)return T::True;
+        return T::Unknown;
+      }
+      T primaryPointerPresence()const{
+        if(env.input.primaryPointer)return truth(*env.input.primaryPointer!=MediaPointer::None);
+        if(env.input.primaryHover==true)return T::True;
+        if(anyPointerPresence()==T::False)return T::False;
+        return T::Unknown;
+      }
+      T pointerValue(MediaPointer pointer)const{
+        if(env.input.primaryPointer)return truth(*env.input.primaryPointer==pointer);
+        auto present=primaryPointerPresence();
+        if(pointer==MediaPointer::None)return negate(present);
+        if(present==T::False||anyPointerPrecision(pointer)==T::False)return T::False;
+        // Presence alone cannot establish primary precision. But if it
+        // is known to point and one of the two precisions is impossible,
+        // the remaining precision is logically determined.
+        const auto other=pointer==MediaPointer::Fine?MediaPointer::Coarse:MediaPointer::Fine;
+        if(present==T::True&&anyPointerPrecision(other)==T::False)return T::True;
+        return T::Unknown;
+      }
+      T anyHoverValue()const{
+        if(env.input.primaryHover==true||env.input.anyHover==true)return T::True;
+        if(env.input.anyHover==false||anyPointerPresence()==T::False)return T::False;
+        return T::Unknown;
+      }
+      T primaryHoverValue()const{
+        if(env.input.primaryPointer==MediaPointer::None)return T::False;
+        if(env.input.primaryHover)return truth(*env.input.primaryHover);
+        if(anyHoverValue()==T::False)return T::False;
+        return T::Unknown;
+      }
+
       T boolean(Feature f)const{
         if(rangeFeature(f)){auto v=actual(f);return v?truth(*v!=0):T::Unknown;}
         if(f==Feature::Orientation)return finiteSize(env.viewport)?T::True:T::Unknown;
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
-        if(f==Feature::ReducedMotion)return env.reducedMotion?truth(*env.reducedMotion):T::Unknown;
+        if(f==Feature::ReducedMotion)return known(env.reducedMotion);
+        if(f==Feature::Pointer)return primaryPointerPresence();
+        if(f==Feature::AnyPointer)return anyPointerPresence();
+        if(f==Feature::Hover)return primaryHoverValue();
+        if(f==Feature::AnyHover)return anyHoverValue();
         return T::Unknown;
       }
       T discrete(Feature f,Tokens value)const{
@@ -233,6 +295,21 @@ namespace ladybyte::css {
         if(f==Feature::ReducedMotion&&env.reducedMotion){
           if(*word!="reduce"&&*word!="no-preference")return T::Unknown;
           return truth((*word=="reduce")==*env.reducedMotion);
+        }
+        if(f==Feature::Pointer||f==Feature::AnyPointer){
+          std::optional<MediaPointer> pointer;
+          if(*word=="none")pointer=MediaPointer::None;
+          else if(*word=="coarse")pointer=MediaPointer::Coarse;
+          else if(*word=="fine")pointer=MediaPointer::Fine;
+          if(!pointer)return T::Unknown;
+          if(f==Feature::Pointer)return pointerValue(*pointer);
+          if(*pointer==MediaPointer::None)return negate(anyPointerPresence());
+          return anyPointerPrecision(*pointer);
+        }
+        if(f==Feature::Hover||f==Feature::AnyHover){
+          if(*word!="hover"&&*word!="none")return T::Unknown;
+          auto value=f==Feature::Hover?primaryHoverValue():anyHoverValue();
+          return *word=="hover"?value:negate(value);
         }
         return T::Unknown;
       }

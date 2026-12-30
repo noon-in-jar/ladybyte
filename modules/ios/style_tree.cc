@@ -66,11 +66,12 @@ namespace ladybyte::ui::ios_detail {
       if(scale&&std::isfinite(*scale)&&*scale>0)media.resolutionDppx=scale;
     }
     if(mediaRulesSeen_&&reducedMotionLookup_)media.reducedMotion=reducedMotionLookup_();
+    if(mediaRulesSeen_&&inputCapabilitiesLookup_)media.input=inputCapabilitiesLookup_();
     if(mediaDark_!=media.preferredDark||mediaDppx_!=media.resolutionDppx||
-        mediaReducedMotion_!=media.reducedMotion) {
+        mediaReducedMotion_!=media.reducedMotion||mediaInput_!=media.input) {
       propertyRegistry_.reset();
       mediaDark_=media.preferredDark;mediaDppx_=media.resolutionDppx;
-      mediaReducedMotion_=media.reducedMotion;
+      mediaReducedMotion_=media.reducedMotion;mediaInput_=media.input;
     }
     return media;
   }
@@ -83,9 +84,9 @@ namespace ladybyte::ui::ios_detail {
   bool StyleTree::refreshMediaEnvironment() {
     const auto media=currentMediaEnvironment();
     const bool hostChanged=viewportMediaDark_!=media.preferredDark||viewportMediaDppx_!=media.resolutionDppx||
-      viewportMediaReducedMotion_!=media.reducedMotion;
+      viewportMediaReducedMotion_!=media.reducedMotion||viewportMediaInput_!=media.input;
     viewportMediaDark_=media.preferredDark;viewportMediaDppx_=media.resolutionDppx;
-    viewportMediaReducedMotion_=media.reducedMotion;
+    viewportMediaReducedMotion_=media.reducedMotion;viewportMediaInput_=media.input;
     return hostChanged;
   }
 

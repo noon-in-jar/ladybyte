@@ -3587,6 +3587,53 @@ namespace {
     CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
   }
 
+  void cssInputHostCapabilities() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;using P= ladybyte::css::MediaPointer;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) { return R"CSS(
+    @property --input-size {syntax:"<length>";inherits:false;initial-value:13px}
+    #input-media {width:var(--input-size);height:40px}
+    @media (pointer:coarse) {@property --input-size {syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (pointer:fine) {@property --input-size {syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (any-pointer:coarse) and (any-pointer:fine) {
+      @layer high,low;
+      Panel#input-media::before {content:"";width:12px;height:7px;background-color:green}
+    }
+    @layer low{#input-media{color:red}} @layer high{#input-media{color:blue}}
+    @media (hover:hover) {#input-rich Span {font-size:23px;color:red}}
+    @media (hover:none) {#input-rich Span {font-size:17px;color:blue}}
+    @media (any-hover) {#input-media{padding:8px}}
+    @media not (any-hover) {#input-media{padding:3px}}
+    )CSS"; },{},{ "app://input-media.css" });
+    ios_detail::StyleTree quiet([](const std::string&){return "Panel{color:red}";},{},{"app://quiet.css"});
+    int calls=0;quiet.setInputCapabilitiesLookup([&]{++calls;return ladybyte::css::MediaInputCapabilities{.primaryPointer=P::Coarse};});
+    quiet.add(1,Type::Panel);quiet.viewport({800,600});(void)quiet.resolve(1);
+    CHECK(!quiet.refreshMediaEnvironment());CHECK(calls==0);
+    ladybyte::css::MediaInputCapabilities input;
+    style.setInputCapabilitiesLookup([&]{return input;});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"input-media");style.place(2,1);
+    style.add(3,Type::P);style.identity(3,"input-rich");style.place(3,1);
+    auto rich=RT::mark(Tag::Span,RT::text("Pointer"));style.richText(3,&rich);
+    auto runs=[&]{return rich.runs(true,style.richResolver(3,{16.f,false,false},rich),style.richInitial(3));};
+    CHECK(style.viewport({800,600}));
+    CHECK(style.resolve(2).width==13.f);
+    input={.primaryPointer=P::Coarse,.primaryHover=false,.anyCoarse=true,.anyFine=true,.anyHover=true};
+    auto mixed=style.resolve(2);CHECK(mixed.width==27.f);CHECK(mixed.padding&&mixed.padding->left==8.f);
+    CHECK(mixed.foreground==(Color{255,0,0}));CHECK(mixed.generatedText[0].width==12.f);
+    CHECK(runs()[0].style.scale==17.f/16.f);
+    // Resolving a widget must not consume the full-tree host notification.
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    input={.primaryPointer=P::Fine,.primaryHover=true,.anyCoarse=false,.anyFine=true,.anyHover=true};
+    CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(2).width==39.f);
+    CHECK(style.resolve(2).foreground==(Color{0,0,255}));CHECK(!style.resolve(2).generatedText[0].present);
+    CHECK(runs()[0].style.scale==23.f/16.f);
+    input={.anyCoarse=false,.anyFine=false};
+    CHECK(style.viewport({800,600}));CHECK(!style.viewport({800,600}));
+    CHECK(style.resolve(2).width==13.f);CHECK(style.resolve(2).padding&&style.resolve(2).padding->left==3.f);
+    input={};CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(2).width==13.f);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+  }
+
   void cssMediaViewportActivation() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
@@ -5566,6 +5613,7 @@ int main() try {
   cssMediaViewportActivation();
   cssMediaHostPreferences();
   cssReducedMotionHostPreference();
+  cssInputHostCapabilities();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();
   cssConditionalPackageImport();

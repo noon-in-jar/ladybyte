@@ -5933,6 +5933,77 @@ TEST_CASE("Reduced-motion media conditions activate the correct packaged font al
   CHECK(label.style().font.family!="reduced");CHECK(label.style().font.family!="normal");
 }
 
+TEST_CASE("Host input media snapshots recascade for mixed pointing devices at the same viewport","[css]") {
+  using namespace ui;using P=css::MediaPointer;
+  Context c;c.resize({800,600});
+  auto& root=c.createElement<Panel>();
+  auto& target=root.createElement<Panel>();target.setId("input-media");
+  auto& rich=root.createElement<ui::P>();rich.setId("input-rich");
+  rich.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Pointer")));
+  c.setStyleSheet(R"CSS(
+    @property --input-size {syntax:"<length>";inherits:false;initial-value:13px}
+    #input-media {width:var(--input-size);height:40px}
+    @media (pointer:coarse) {@property --input-size {syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (pointer:fine) {@property --input-size {syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (any-pointer:coarse) and (any-pointer:fine) {
+      @layer high,low;
+      Panel#input-media::before {content:"";width:12px;height:7px;background-color:green}
+    }
+    @layer low{#input-media{color:red}} @layer high{#input-media{color:blue}}
+    @media (hover:hover) {#input-rich Span {font-size:23px;color:red}}
+    @media (hover:none) {#input-rich Span {font-size:17px;color:blue}}
+    @media (any-hover) {#input-media{padding:8px}}
+    @media not (any-hover) {#input-media{padding:3px}}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command){
+      auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color&&glyph->run.fontSize==size;
+    });
+  };
+  c.layout();CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+  css::MediaInputCapabilities mixed{.primaryPointer=P::Coarse,.primaryHover=false,.anyCoarse=true,.anyFine=true,.anyHover=true};
+  c.setHostInputCapabilities(mixed);CHECK(c.needsLayout());c.layout();
+  CHECK(target.style().width==27.f);CHECK(target.style().padding.left==8.f);
+  CHECK(target.style().foreground==graphics::Color{255,0,0});CHECK(target.style().generatedText[0].width==12.f);
+  CHECK(painted(17.f,{0,0,255,255}));
+  c.setHostInputCapabilities(mixed);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostInputCapabilities({.primaryPointer=P::Fine,.primaryHover=true,.anyCoarse=false,.anyFine=true,.anyHover=true});c.layout();
+  CHECK(target.style().width==39.f);CHECK(target.style().foreground==graphics::Color{0,0,255});
+  CHECK_FALSE(target.style().generatedText[0].present);CHECK(painted(23.f,{255,0,0,255}));
+  c.setHostInputCapabilities({.anyCoarse=false,.anyFine=false});c.layout();
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==3.f);
+  CHECK(painted(17.f,{0,0,255,255}));
+  c.setHostInputCapabilities({});c.layout();
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+}
+
+TEST_CASE("Pointer media snapshots activate the correct packaged font aliases","[css]") {
+  using namespace ui;
+  Context c;
+  c.setStyleLoader([](const std::string&) {
+    auto parsed=css::parse(R"CSS(
+      @media (pointer:coarse) {@font-face{font-family:Alias;src:url(coarse.ttf)}}
+      @media (pointer:fine) {@font-face{font-family:Alias;src:url(fine.ttf)}}
+      Label{font-family:Alias}
+    )CSS");
+    REQUIRE(parsed);
+    Context::StyleSource source{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+    auto supports=css::compileSupportsSelection(*source.sheet,detail::sdlSupportsEnvironment());
+    css::LayerRegistry all;for(const auto& rule:all.appendAllMedia(*source.sheet,supports))
+      if(rule.rule->name=="font-face")source.fontFaces.push_back({rule.sourceOrdinal,"Alias",false,false});
+    REQUIRE(source.fontFaces.size()==2);
+    source.loadFontFace=[](std::size_t i)->std::optional<std::string>{return i==0?"coarse":"fine";};
+    return source;
+  },{},{});
+  c.attachStyleSheet("pointer");
+  auto& label=c.createElement<Panel>().createElement<Label>("Pointer");
+  c.setHostInputCapabilities({.primaryPointer=css::MediaPointer::Coarse});CHECK(label.style().font.family=="coarse");
+  c.setHostInputCapabilities({.primaryPointer=css::MediaPointer::Fine});CHECK(label.style().font.family=="fine");
+  c.setHostInputCapabilities({});CHECK(label.style().font.family!="coarse");CHECK(label.style().font.family!="fine");
+}
+
 TEST_CASE("Resource-free runtime media groups in Head and scoped Style recascade on resize","[css]") {
   using namespace ui;
   Context c;

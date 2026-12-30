@@ -3,6 +3,7 @@
 #include <ladybyte/ui/detail/rich_css.h>
 #include <ladybyte/ui/document.h>
 #include <ladybyte/css/ast.h>
+#include <ladybyte/css/media.h>
 #include <ladybyte/ui/theme_tokens.h>
 
 #include <functional>
@@ -50,6 +51,8 @@ namespace ladybyte::ui::ios_detail {
       void setMediaResolutionLookup(MediaResolutionLookup lookup){mediaResolutionLookup_=std::move(lookup);propertyRegistry_.reset();}
       using ReducedMotionLookup=std::function<std::optional<bool>()>;
       void setReducedMotionLookup(ReducedMotionLookup lookup){reducedMotionLookup_=std::move(lookup);propertyRegistry_.reset();}
+      using InputCapabilitiesLookup=std::function<css::MediaInputCapabilities()>;
+      void setInputCapabilitiesLookup(InputCapabilitiesLookup lookup){inputCapabilitiesLookup_=std::move(lookup);propertyRegistry_.reset();}
       /// Refresh host media preferences even when the viewport is unchanged.
       /// True tells the bridge to reapply the entire retained tree.
       bool refreshMediaEnvironment();
@@ -179,14 +182,17 @@ namespace ladybyte::ui::ios_detail {
       PreferredDarkLookup preferredDarkLookup_;
       MediaResolutionLookup mediaResolutionLookup_;
       ReducedMotionLookup reducedMotionLookup_;
+      InputCapabilitiesLookup inputCapabilitiesLookup_;
       mutable std::optional<bool> mediaDark_;
       mutable std::optional<double> mediaDppx_;
       mutable std::optional<bool> mediaReducedMotion_;
+      mutable css::MediaInputCapabilities mediaInput_;
       // Track the last bridge viewport notification separately: resolving
       // one widget must not consume the full-tree host-change signal.
       std::optional<bool> viewportMediaDark_;
       std::optional<double> viewportMediaDppx_;
       std::optional<bool> viewportMediaReducedMotion_;
+      css::MediaInputCapabilities viewportMediaInput_;
       css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;

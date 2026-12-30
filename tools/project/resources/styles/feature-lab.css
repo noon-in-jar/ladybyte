@@ -119,6 +119,18 @@ Label#lab-motion { color: #777777; padding: 6px; }
 }
 
 
+/* Primary device and the union of available devices are distinct;
+   neutral styling remains when a native host cannot report a fact. */
+Label#lab-pointer-primary { color: #777777; padding: 6px; }
+@media (pointer: coarse) { Label#lab-pointer-primary { color: #810100; padding: 12px; } }
+@media (pointer: fine) { Label#lab-pointer-primary { color: #116655; padding: 8px; } }
+@media (pointer: none) { Label#lab-pointer-primary { color: #634782; padding: 10px; } }
+Label#lab-pointer-any { color: #777777; padding: 6px; }
+@media (any-pointer: fine) and (any-pointer: coarse) {
+  Label#lab-pointer-any { color: #116655; }
+}
+@media (any-hover: hover) { Label#lab-pointer-any { padding: 12px; } }
+
 /* Feature queries use the actual backend's declaration and selector grammar. */
 Label#lab-feature-query { color: #810100; padding: 4px; }
 @supports (color: red) and selector(Panel > Label) {

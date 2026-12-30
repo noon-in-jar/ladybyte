@@ -50,6 +50,19 @@ try {
       #motion-rich Span {font-size:17px;color:blue}
     }
     @media not (prefers-reduced-motion) {#motion{padding:3px}}
+    @property --input-size {syntax:"<length>";inherits:false;initial-value:13px}
+    #input-media {width:var(--input-size);height:40px}
+    @media (pointer:coarse) {@property --input-size {syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (pointer:fine) {@property --input-size {syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (any-pointer:coarse) and (any-pointer:fine) {
+      @layer input-high,input-low;
+      Panel#input-media::before {content:"";width:12px;height:7px;background-color:green;display:block}
+    }
+    @layer input-low{#input-media{color:red}} @layer input-high{#input-media{color:blue}}
+    @media (hover:hover) {#input-rich Span {font-size:23px;color:red}}
+    @media (hover:none) {#input-rich Span {font-size:17px;color:blue}}
+    @media (any-hover) {#input-media{padding:8px}}
+    @media not (any-hover) {#input-media{padding:3px}}
 
   `);
   const packed=spawnSync("python3",["-c",
@@ -82,6 +95,16 @@ try {
       expect(motionStyle.color===(reduced?"rgb(255, 0, 0)":"rgb(0, 0, 255)"),"reduced-motion layer order");
       expect(getComputedStyle(motionSpan).fontSize===(reduced?"23px":"17px"),"reduced-motion rich style");
       expect(motionBefore.content===(reduced?'""':"none"),"reduced-motion generated box");
+      const inputMedia=node(12,0,"input-media",0),inputRich=node(13,39,"input-rich",0),inputSpan=node(14,18,"input-span",13);
+      const coarse=matchMedia("(pointer:coarse)").matches,fine=matchMedia("(pointer:fine)").matches;
+      const hover=matchMedia("(hover:hover)").matches,anyHover=matchMedia("(any-hover:hover)").matches;
+      const mixed=matchMedia("(any-pointer:coarse) and (any-pointer:fine)").matches;
+      const inputStyle=getComputedStyle(inputMedia),inputBefore=getComputedStyle(inputMedia,"::before");
+      expect(inputStyle.width===(coarse?"27px":fine?"39px":"13px"),"primary pointer registered width");
+      expect(inputStyle.paddingTop===(anyHover?"8px":"3px"),"any-hover padding");
+      expect(inputStyle.color===(mixed?"rgb(255, 0, 0)":"rgb(0, 0, 255)"),"mixed pointer layer order");
+      expect(getComputedStyle(inputSpan).fontSize===(hover?"23px":"17px"),"primary hover rich style");
+      expect(inputBefore.content===(mixed?'""':"none"),"mixed pointer generated box");
 
       const wide=innerWidth>=700,style=getComputedStyle(media),rich=getComputedStyle(span),before=getComputedStyle(media,"::before");
       expect(style.width===(wide?"80px":"30px"),"registered width: "+style.width);
@@ -101,15 +124,20 @@ try {
         '@media (width >= 700px){@property --head-media{syntax:"<length>";inherits:false;initial-value:28px}}'+
         '@media (width < 700px){@property --head-media{syntax:"<length>";inherits:false;initial-value:14px}}'+
         '@media (prefers-reduced-motion:reduce){@property --head-motion{syntax:"<length>";inherits:false;initial-value:11px}}'+
-        '#head-child{width:var(--head-media);height:30px;margin:var(--head-motion,2px)}';
+        '@media (pointer:coarse){@property --head-input{syntax:"<length>";inherits:false;initial-value:10px}}'+
+        '@media (pointer:fine){@property --head-input{syntax:"<length>";inherits:false;initial-value:5px}}'+
+        '#head-child{width:var(--head-media);height:30px;margin:var(--head-motion,2px);padding:var(--head-input,2px)}';
       adapter.apply(0,"headBegin","",0);adapter.apply(0,"headStyle",headCss,0);adapter.apply(0,"headCommit","",0);
       const scopedCss='@media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}'+
         '@media (width < 700px){:scope{padding:3px;& > Label{color:blue}}}'+
-        '@media (prefers-reduced-motion:reduce){:scope{margin:7px}}';
+        '@media (prefers-reduced-motion:reduce){:scope{margin:7px}}'+
+        '@media (any-hover:hover){:scope{border:2px solid green}}';
       adapter.apply(6,"boundary","",1);adapter.apply(6,"scopeInline",scopedCss,0);adapter.apply(6,"finishScope","",0);
       expect(getComputedStyle(headChild).width===(wide?"28px":"14px"),"runtime media registration");
       expect(getComputedStyle(headChild).marginTop===(reduced?"11px":"2px"),"runtime reduced-motion registration");
       expect(getComputedStyle(scope).marginTop===(reduced?"7px":"0px"),"scoped reduced-motion condition");
+      expect(getComputedStyle(headChild).paddingTop===(coarse?"10px":fine?"5px":"2px"),"runtime pointer registration");
+      expect(getComputedStyle(scope).borderTopWidth===(anyHover?"2px":"0px"),"runtime scoped any-hover");
       expect(getComputedStyle(scope).paddingTop===(wide?"9px":"3px"),"scoped runtime media root");
       expect(getComputedStyle(inside).color===(wide?"rgb(255, 0, 0)":"rgb(0, 0, 255)"),"scoped media nested selector");
       expect(getComputedStyle(outside).color==="rgb(0, 0, 0)","scoped media leaked outside boundary");
@@ -126,7 +154,7 @@ try {
       expect(rejected,"scoped runtime media registered a document property");
       document.getElementById("result").textContent="MEDIA_DOM_PASSED";
     </script></body></html>`);
-  for(const [size,extra] of [["800,600",[]],["600,800",[]],["800,600",["--force-device-scale-factor=2"]],["800,600",["--force-prefers-reduced-motion"]]]){
+  for(const [size,extra] of [["800,600",[]],["600,800",[]],["800,600",["--force-device-scale-factor=2"]],["800,600",["--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]]]){
     const rendered=spawnSync(browser,["--headless=new","--disable-gpu",
       "--no-first-run","--disable-background-networking","--window-size="+size,
       ...extra,"--user-data-dir="+join(workspace,"profile"),"--dump-dom",pathToFileURL(page).href+"?reduce="+extra.includes("--force-prefers-reduced-motion")],
@@ -134,5 +162,5 @@ try {
     assert.equal(rendered.status,0,rendered.stderr);
     assert.match(rendered.stdout,/<output id="result">MEDIA_DOM_PASSED<\/output>/);
   }
-  console.log("Packaged and safe runtime media DOM styles passed in landscape, portrait, 2x density and reduced motion; host scheme independent of forced color-scheme");
+  console.log("Packaged and safe runtime media DOM styles passed in landscape, portrait, 2x density, reduced motion and observed pointer/hover profiles; host scheme independent of forced color-scheme");
 } finally {rmSync(workspace,{recursive:true,force:true});}

@@ -56,6 +56,12 @@ try {
       '(aspect-ratio < 1/0)','(aspect-ratio > 0/1)','(aspect-ratio:calc(4)/calc(3))',
       '(aspect-ratio:1.3333333333)','(prefers-color-scheme)',
       '(prefers-reduced-motion)','(prefers-reduced-motion:no-preference)',
+      '(pointer)','(pointer:none)','(pointer:coarse)','(pointer:fine)','(hover)','(hover:none)','(hover:hover)',
+      '(any-pointer)','(any-pointer:none)','(any-pointer:coarse)','(any-pointer:fine)','(any-hover)','(any-hover:none)','(any-hover:hover)',
+      '(pointer:coarse) and (hover:none)','(any-pointer:coarse) and (any-pointer:fine)',
+      '(pointer:fine) or (any-pointer:coarse)','not (pointer)','not (hover)','not (any-hover)','not (any-pointer:none)',
+      '(pointer:unknown)','not (pointer:unknown)','not (min-pointer:fine)','not (pointer = fine)',
+      'not (any-hover > hover)','not (hover:fine)','not (any-pointer:1)',
       'not (prefers-reduced-motion)', '(resolution:1x)','(resolution > -1dpi)',
       'not (resolution > -1dpi)','(resolution > calc(-1dpi))',
       '(resolution:calc(48dpi + .5dppx))','(width:50em) and (height:37.5rem)',
@@ -74,15 +80,20 @@ try {
       w,h,dpr:devicePixelRatio,font:parseFloat(getComputedStyle(document.documentElement).fontSize),
       dark:matchMedia('(prefers-color-scheme:dark)').matches,
       reduce:matchMedia('(prefers-reduced-motion:reduce)').matches,
+      primary:['none','coarse','fine'].find(v=>matchMedia('(pointer:'+v+')').matches)||'unknown',
+      hover:matchMedia('(hover:hover)').matches,
+      anyCoarse:matchMedia('(any-pointer:coarse)').matches,
+      anyFine:matchMedia('(any-pointer:fine)').matches,
+      anyHover:matchMedia('(any-hover:hover)').matches,
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
     });
   </script>`);
-  let count=0,precisionDifferences=0;
+  let count=0,precisionDifferences=0;const pointerProfiles=new Set();
   for(const [size,extra] of [
     ["800,600",[]],["600,800",[]],["600,600",[]],
-    ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]]
+    ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]]
   ]){
     const rendered=spawnSync(browser,["--headless=new","--disable-gpu",
       "--no-first-run","--disable-background-networking","--window-size="+size,
@@ -96,8 +107,11 @@ try {
     const result=JSON.parse(text);
     assert.equal(result.targetColor,result.w>=700?"rgb(255, 0, 0)":"rgb(0, 0, 255)");
     assert.equal(result.targetWidth,result.w>=700?"9px":"15px");
+    const flag=value=>value?"1":"0";
+    pointerProfiles.add([result.primary,result.hover,result.anyCoarse,result.anyFine,result.anyHover].join("/"));
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
-      result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font)],{
+      result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
+      result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover)],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);
@@ -118,5 +132,6 @@ try {
       ++count;
     }
   }
+  console.log("Observed browser pointer profiles:",[...pointerProfiles].join(", "));
   console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
 } finally {rmSync(dir,{recursive:true,force:true});}

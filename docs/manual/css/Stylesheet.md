@@ -212,6 +212,50 @@ Windows/Apple/Android OS changes still require runtime verification.
 This stage supplies CSS condition and cascade behavior, not an automatic
 global animation-disable policy.
 
+## Pointer and hover media conditions
+
+[Interaction media features](https://www.w3.org/TR/mediaqueries-4/#mf-interaction)
+can distinguish the primary interaction mechanism from all available pointing
+devices. A touch-first device may also have an accurate mouse attached:
+
+```css
+@media (pointer: coarse) { Button { padding: 12px; } }
+@media (any-pointer: coarse) and (any-pointer: fine) {
+  Label.input-hint { color: green; }
+}
+@media (hover: hover) { Button:hover { color: blue; } }
+```
+
+`pointer` tests the primary device's precision (`none`, `coarse`, or
+`fine`); `hover` tests the primary device's convenient hovering ability.
+`any-pointer` describes the union, so coarse and fine can both match.
+`any-hover` is true if at least one device can conveniently hover, and
+`none` only when none can. Neither query detects keyboards or gamepads
+that do not act as pointers. Boolean forms test for a non-none capability.
+
+Native hosts can supply a typed `css::MediaInputCapabilities` snapshot via
+the SDL host-only `Context::setHostInputCapabilities` method or the shared
+Apple StyleTree lookup. Facts are optional independently; missing data is
+not the same as a confirmed absent capability. Positive evidence from a
+known primary device contributes to the union, but knowing a mouse exists
+does not by itself identify the primary device. A known empty pointer set
+implies no primary pointer or hover. Unknown conditions stay nonmatching
+under a lone negation. Discrete interaction features do not accept ranges
+or min/max prefixes.
+
+A changed snapshot recascades ordinary styles, rich runs, generated
+content, active layers, registered values and font selection without
+requiring a viewport resize; an equal snapshot does not request another
+layout. This stage supplies the common native evaluator and snapshot
+contract. Actual native OS device capability providers are a separate
+stage; without them the native input facts remain unknown. Web evaluates
+the browser's actual interaction media features. The Chromium reference
+test also uses the browser's touch-emulation capability to switch from a
+no-pointer profile to a coarse-pointer profile and back at a fixed
+viewport, verifying live packaged styles, registered values, rich and
+generated boxes, and Head/component scope rules against the native media
+evaluator. This is browser emulation, not physical OS device testing.
+
 ## Tokens and source positions
 
 [lex](api:css::lex) returns [tokens](api:css::Token) including whitespace,

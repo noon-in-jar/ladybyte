@@ -7,6 +7,7 @@
 #include <ladybyte/ui/document.h>
 #include <ladybyte/ui/file_selection.h>
 #include <ladybyte/ui/native_actions.h>
+#include <ladybyte/css/media.h>
 
 #include <chrono>
 #include <functional>
@@ -137,6 +138,9 @@ namespace ladybyte::ui {
       /// Host-only: OS accessibility preference for CSS media queries.
       /// An absent value means the host cannot report this capability.
       void setHostReducedMotion(std::optional<bool> reduce);
+      /// Host-only: primary and available pointing-device capabilities.
+      /// Missing facts are unknown, not a keyboard-only or touch assumption.
+      void setHostInputCapabilities(css::MediaInputCapabilities);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -243,6 +247,7 @@ namespace ladybyte::ui {
       bool preferredDark() const { return theme_.palette ? theme_.palette->dark : hostDark_; }
       bool hostDark_{};
       std::optional<bool> hostReducedMotion_;
+      css::MediaInputCapabilities hostInputCapabilities_;
       std::map<std::string, PortalDestination> destinations_{{"", {}}};
       size_t front_{};
       const PortalDestination& destination(const Portal&) const;
