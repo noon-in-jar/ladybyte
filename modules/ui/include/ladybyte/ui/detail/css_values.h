@@ -2,6 +2,7 @@
 namespace ladybyte::css { struct Node; namespace detail { struct LengthExpression; struct ColorExpression; enum class SystemColor; } }
 #include <ladybyte/graphics/color.h>
 #include <ladybyte/css/detail/color_value.h>
+#include <ladybyte/css/property.h>
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/layout_types.h>
 #include <ladybyte/ui/widget_types.h>
@@ -218,17 +219,17 @@ namespace ladybyte::ui {
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
       const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {},
-      const std::optional<ComputedColor>& inheritedForeground = {});
+      const std::optional<ComputedColor>& inheritedForeground = {}, const css::RegisteredProperties& registry = {});
     struct BasicCssStyle;
     void validateBackdropDeclarations(const css::Node&);
     PseudoColor resolveBackdropColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {});
+      const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {},const css::RegisteredProperties& registry = {});
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     struct BasicCssStyle;
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const BasicCssStyle& origin, const FontLengthReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {});
+      const BasicCssStyle& origin, const FontLengthReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const css::RegisteredProperties& registry = {});
 
     float resolvePercentageSpacing(float absolute, std::optional<double> fraction,
       std::optional<float> reference,const RetainedLength& math={});

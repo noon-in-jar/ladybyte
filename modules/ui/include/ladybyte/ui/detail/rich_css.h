@@ -4,6 +4,7 @@
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
+#include <ladybyte/ui/detail/registered_css.h>
 #include <ladybyte/ui/document.h>
 
 #include <algorithm>
@@ -193,14 +194,14 @@ namespace ladybyte::ui::detail {
   /// declarations capable of changing the native attributed text runs.
   inline core::RichText::Resolver richCssResolver(RichFontBase base,
       css::CustomProperties properties, CollectRichDeclarations collect = {},
-      std::shared_ptr<RichColorStates> colors = {}) {
+      std::shared_ptr<RichColorStates> colors = {}, css::RegisteredProperties registrations = {}) {
     if(!base.foregroundValue)base.foregroundValue=computedSrgb(base.effectiveForeground?
       base.effectiveForeground:base.foreground?std::optional(graphicsColor(*base.foreground)):std::nullopt);
     if(!base.backgroundValue)base.backgroundValue=computedSrgb(base.background);
     if(!colors)colors=std::make_shared<RichColorStates>();
     return [base=std::move(base), properties=std::move(properties), collect=std::move(collect),
             inheritedVariables=std::map<const core::RichText::Node*, css::CustomProperties>{},
-            colors=std::move(colors),
+            colors=std::move(colors), registrations=std::move(registrations),
             computedSchemes=std::map<const core::RichText::Node*,std::optional<ColorScheme>>{}]
       (const core::RichText::Node& node, const core::RichText::Node* ancestor,
         const core::InlineStyle& inherited, const core::InlineStyle& semantic) mutable {
@@ -210,9 +211,6 @@ namespace ladybyte::ui::detail {
       orderAuthorDeclarations(matches);
       const auto& parentVariables = ancestor ? inheritedVariables.at(ancestor) : properties;
       const auto environment=cssEnvironment(base.viewport);
-      auto variables=computeLayerVariables(matches,parentVariables,environment);
-      inheritedVariables.insert_or_assign(&node, variables);
-      const bool rollback=hasComputedLayerRollback(matches,variables,environment);
 
       BasicCssStyle parent, next;
       parent.colorScheme=ancestor?computedSchemes.at(ancestor):base.colorScheme;
@@ -272,6 +270,34 @@ namespace ladybyte::ui::detail {
       });
       const auto parentLine=lazyLineMetric(parent.lineHeight,parent.fontSize,parentMetric);
       const auto authorBase = next;
+      std::optional<RegisteredTypographyResult> typed;
+      css::CustomProperties variables;
+      if(registrations.empty())variables=computeLayerVariables(matches,parentVariables,environment);
+      else {
+        const auto measure=base.measure;
+        RegisteredTypographyInput input{.origin=authorBase,.inherited=parent,.parent=parent,
+          .defaultFont=authorBase.fontSize.value_or(base.size),.parentFont=parent.fontSize.value_or(base.size),
+          .rootFont=base.rootSize.value_or(base.size),.defaultLine=parent.lineHeight,.viewport=base.viewport,
+          .parentMetrics=parentMetric,.rootMetrics=base.rootMetric,.parentLine=parentLine,.rootLine=base.rootLine,
+          .measure=[measure](const BasicCssStyle& face,float size) {
+            text::FontDescriptor descriptor{face.family.value_or(""),size,face.bold.value_or(false),face.italic.value_or(false)};
+            return lazyFontMetrics([measure,descriptor] {
+              return measure&&descriptor.size>0?measure(descriptor):cssFontMetrics({},descriptor.size);
+            });
+          },.preferredDark=base.preferredDark,.systemColorsForScheme=[&base](SystemColor role,std::optional<ColorScheme> scheme) {
+            return base.systemColorsForScheme?base.systemColorsForScheme(role,scheme):
+              base.systemColors?base.systemColors(role):std::nullopt;
+          }};
+        // Ordinary inline properties exclude unsupported widget geometry and all.
+        auto inlineMatches=matches;
+        std::erase_if(inlineMatches,[](const auto& ranked) {
+          return !ranked.node||(!supportsRichDeclaration(ranked.node->name)&&!css::customPropertyName(ranked.node->name));
+        });
+        typed=registeredTypography(inlineMatches,parentVariables,registrations,input,[](const auto&)->const BasicCssStyle* {return nullptr;});
+        variables=std::move(typed->variables);
+      }
+      inheritedVariables.insert_or_assign(&node,variables);
+      const bool rollback=hasComputedLayerRollback(matches,variables,environment);
       applyLayerCascade(next,authorBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* declaration=ranked.node;
         if(!declaration||!supportsRichDeclaration(declaration->name)||declaration->name=="line-height"||
@@ -282,20 +308,24 @@ namespace ladybyte::ui::detail {
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&authorBase,
           {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,base.rootMetric,{},parentLine,base.rootLine,{}});
       });
-      const auto elementMetric=lazyFontMetrics([&base,next] {
+      if(typed) {
+        next.fontSize=typed->fontSize;next.family=typed->face.family;next.bold=typed->face.bold;
+        next.italic=typed->face.italic;next.colorScheme=typed->scheme;
+      }
+      const auto elementMetric=typed?typed->metrics:lazyFontMetrics([&base,next] {
         text::FontDescriptor descriptor{next.family.value_or(""),next.fontSize.value_or(base.size),
           next.bold.value_or(false),next.italic.value_or(false)};
         return base.measure&&descriptor.size>0?base.measure(descriptor):cssFontMetrics({},descriptor.size);
       });
       auto lineMatches=matches;
       std::erase_if(lineMatches,[](const auto& ranked){return !ranked.node||ranked.node->name!="line-height";});
-      next.lineHeight=cascadeLineHeight(lineMatches,variables,rollback,authorBase.lineHeight,parent.lineHeight,
+      next.lineHeight=typed?typed->lineHeight:cascadeLineHeight(lineMatches,variables,rollback,authorBase.lineHeight,parent.lineHeight,
         [](const auto&)->const BasicCssStyle* {return nullptr;},
         {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,
          base.rootMetric,elementMetric,parentLine,base.rootLine,{}});
       // Paint math can depend on the final inline font face/size/line
       // metrics. Resolve its independent cascade after typography.
-      const auto elementLine=lazyLineMetric(next.lineHeight,next.fontSize,elementMetric);
+      const auto elementLine=typed?typed->line:lazyLineMetric(next.lineHeight,next.fontSize,elementMetric);
       FontLengthReferences paintFonts{parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,
         base.viewport,parentMetric,base.rootMetric,elementMetric,parentLine,base.rootLine,elementLine};
       computedSchemes.insert_or_assign(&node,next.colorScheme);

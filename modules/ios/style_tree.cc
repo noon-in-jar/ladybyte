@@ -2,6 +2,7 @@
 #include <ladybyte/ui/detail/system_colors.h>
 #include <ladybyte/css.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
+#include <ladybyte/ui/detail/registered_css.h>
 #include <ladybyte/ui/image_model.h>
 #include <algorithm>
 #include <sstream>
@@ -56,7 +57,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=hoveredInline_=activeInline_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset();lightTokens_.reset();darkTokens_.reset(); }
+  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=hoveredInline_=activeInline_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); propertyRegistry_.reset(); themeTokens_.reset();lightTokens_.reset();darkTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
       auto next = value.value_or(Direction::LeftToRight);
@@ -474,6 +475,11 @@ namespace ladybyte::ui::ios_detail {
     if(flattened.size()>100000)throw std::invalid_argument("Stylesheet rule limit");
     for(std::size_t i=0;i<flattened.size();++i) {
       const auto& node=*flattened[i].rule;
+      if(node.kind==css::NodeKind::AtRule&&node.name=="property") {
+        detail::validateNativeRegistration(node);
+        sheet.hasRegistrations=true;
+        continue;
+      }
       if(node.kind!=css::NodeKind::StyleRule) {
         if(warnUnsupported) {warn("Apple UI CSS skips @"+node.name);continue;}
         throw std::invalid_argument("Expected supported style rule");
@@ -536,6 +542,7 @@ namespace ladybyte::ui::ios_detail {
       next.emplace_back("", std::move(sheet));
     }
     documentStyles_ = std::move(next);
+    propertyRegistry_.reset();
   }
   bool StyleTree::append(Sheets& sheets, const std::string& uri) {
     if (std::ranges::any_of(sheets, [&](const auto& sheet) { return sheet.first == uri; })) return false;
@@ -543,7 +550,10 @@ namespace ladybyte::ui::ios_detail {
     sheets.emplace_back(uri, std::move(sheet));
     return true;
   }
-  bool StyleTree::global(const std::string& uri) { return append(globals_, uri); }
+  bool StyleTree::global(const std::string& uri) {
+    if(!append(globals_,uri))return false;
+    propertyRegistry_.reset();return true;
+  }
   bool StyleTree::boundary(int handle, bool value) {
     auto& node = nodes_.at(handle);
     const bool changed = node.boundary != value || !node.scopes.empty();
@@ -551,7 +561,13 @@ namespace ladybyte::ui::ios_detail {
     node.scopes.clear();
     return changed;
   }
-  bool StyleTree::scoped(int handle, const std::string& uri) { return append(nodes_.at(handle).scopes, uri); }
+  bool StyleTree::scoped(int handle, const std::string& uri) {
+    auto& scopes=nodes_.at(handle).scopes;
+    if(std::ranges::any_of(scopes,[&](const auto& value){return value.first==uri;}))return false;
+    auto sheet=acquire(uri);
+    if(sheet->hasRegistrations)throw std::invalid_argument("Move registered properties to a global stylesheet");
+    scopes.emplace_back(uri,std::move(sheet));return true;
+  }
 
   bool StyleTree::scopedInline(int handle, const std::string& source) {
     document::validateRuntimeStyle(source);
@@ -578,7 +594,7 @@ namespace ladybyte::ui::ios_detail {
   BasicCssStyle StyleTree::resolve(int handle, State state) const {
     return resolveImpl(handle, state);
   }
-  BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope, std::optional<float>* outRootFont,detail::FontMetricProvider* outRootMetric,detail::LineMetricProvider* outRootLine) const {
+  BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope, std::optional<float>* outRootFont,detail::FontMetricProvider* outRootMetric,detail::LineMetricProvider* outRootLine,css::RegisteredProperties* outRegistrations) const {
     std::vector<const Node*> ancestors;
     std::vector<int> handles;
     for (int id = handle; id;) {
@@ -637,6 +653,22 @@ namespace ladybyte::ui::ios_detail {
       return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
     };
     const Node* scope = nullptr;
+    if(!propertyRegistry_) {
+      auto registry=std::make_shared<css::PropertyRegistry>();
+      const auto hasRegistration=[](const auto& value){return value.second->hasRegistrations;};
+      if(std::ranges::any_of(globals_,hasRegistration)||std::ranges::any_of(documentStyles_,hasRegistration)) {
+        detail::RegisteredCssReferences validation;validation.viewport={{1,1},{1,1},{1,1}};validation.colors.validation=true;
+        auto compute=[&](const auto& property,std::string_view value,bool initial) {
+          return detail::registeredPrimitiveValue(property,value,initial,{},validation);
+        };
+        for(const auto& [uri,sheet]:globals_)registry->append(sheet->syntax,compute);
+        for(const auto& [uri,sheet]:documentStyles_)registry->append(sheet->syntax,compute);
+      }
+      propertyRegistry_=std::move(registry);
+    }
+    const auto retainedRegistry=propertyRegistry_;
+    const auto& propertyRegistry=*retainedRegistry;
+    const bool registered=!propertyRegistry.properties().empty();
     struct Match { detail::ScopeMatchRank rank;const Rule* rule;css::LayerRank layer; };
     std::array<std::vector<Match>,5> generatedMatches;
     for (auto it = ancestors.rbegin(); it != ancestors.rend(); ++it) {
@@ -683,14 +715,41 @@ namespace ladybyte::ui::ios_detail {
       append(node->local,{},true);
       detail::orderAuthorDeclarations(ordered);
       const auto environment=detail::cssEnvironment(viewport_);
-      properties=detail::computeLayerVariables(ordered,properties,environment);
-      const bool rollback=detail::hasComputedLayerRollback(ordered,properties,environment);
       BasicCssStyle parent = std::move(result), inherited;
       inherited.inheritText(parent);
       result = node == ancestors.front() ? defaults : BasicCssStyle{};
       result.inheritText(inherited);
       if (isList(node->type)) result.listStyleType = node->type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (node->direction) result.direction = node->direction;
+      const float defaultFont=themeTokens_?widgetTheme(*themeTokens_,node->type).fontSize:
+        node->nativeFontSize.value_or(nativeDefaultFontSize_);
+      const float parentFont=effectiveFont.value_or(defaultFont);
+      const int currentHandle=handles[size_t(std::distance(it,ancestors.rend())-1)];
+      const auto lookup=fontMetricLookup_;
+      const auto initialMetric=detail::lazyFontMetrics([lookup,currentHandle,defaultFont] {
+        return lookup?lookup(currentHandle,{},defaultFont):detail::cssFontMetrics({},defaultFont);
+      });
+      const auto parentMetric=effectiveMetric?effectiveMetric:initialMetric;
+      const auto rootForFontMetric=rootMetric?rootMetric:initialMetric;
+      const auto initialLine=detail::lazyLineMetric({},defaultFont,initialMetric);
+      const auto parentLine=effectiveLine?effectiveLine:initialLine;
+      const auto rootForFontLine=rootLine?rootLine:initialLine;
+      std::optional<detail::RegisteredTypographyResult> typed;
+      if(registered&&!propertyRegistry.properties().empty()) {
+        detail::RegisteredTypographyInput input{.origin=result,.inherited=inherited,.parent=parent,
+          .defaultFont=defaultFont,.parentFont=parentFont,.rootFont=rootFont,.viewport=viewport_,
+          .parentMetrics=parentMetric,.rootMetrics=rootMetric,.parentLine=parentLine,.rootLine=rootLine,
+          .measure=[lookup,currentHandle](const BasicCssStyle& face,float size) {
+            return detail::lazyFontMetrics([lookup,currentHandle,face,size] {
+              return lookup&&size>0?lookup(currentHandle,face,size):detail::cssFontMetrics({},size);
+            });
+          },.preferredDark=preferredDark(),.systemColorsForScheme=[this,currentHandle](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
+            BasicCssStyle appearance;appearance.colorScheme=scheme;return systemColor(currentHandle,role,appearance);
+          }};
+        typed=detail::registeredTypography(ordered,properties,propertyRegistry.properties(),input,[](const Ordered& d){return d.simple;});
+        properties=std::move(typed->variables);
+      } else properties=detail::computeLayerVariables(ordered,properties,environment);
+      const bool rollback=detail::hasComputedLayerRollback(ordered,properties,environment);
       const auto authorBase = result;
       auto valueOf=[&](const css::Node& d) {
         return css::hasSubstitution(d.value)?css::substituteFunctions(d.value,properties,environment):std::optional(d.value);
@@ -705,37 +764,24 @@ namespace ladybyte::ui::ios_detail {
         detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),layerReset?&lower:&authorBase);
       });
       auto resolvedDirection=computedDirection.direction.value_or(direction_);
-      const float defaultFont=themeTokens_?widgetTheme(*themeTokens_,node->type).fontSize:
-        node->nativeFontSize.value_or(nativeDefaultFontSize_);
-      const float parentFont=effectiveFont.value_or(defaultFont);
-      const int currentHandle=handles[size_t(std::distance(it,ancestors.rend())-1)];
-      const auto lookup=fontMetricLookup_;
-      const auto initialMetric=detail::lazyFontMetrics([lookup,currentHandle,defaultFont] {
-        return lookup?lookup(currentHandle,{},defaultFont):detail::cssFontMetrics({},defaultFont);
-      });
-      const auto parentMetric=effectiveMetric?effectiveMetric:initialMetric;
-      const auto rootForFontMetric=rootMetric?rootMetric:initialMetric;
-      const auto initialLine=detail::lazyLineMetric({},defaultFont,initialMetric);
-      const auto parentLine=effectiveLine?effectiveLine:initialLine;
-      const auto rootForFontLine=rootLine?rootLine:initialLine;
-      const auto fontSize=detail::cascadeFontSize(ordered,properties,rollback,result.fontSize,
+      const auto fontSize=typed?typed->fontSize:detail::cascadeFontSize(ordered,properties,rollback,result.fontSize,
         parentFont,rootFont.value_or(defaultFont),[](const Ordered& d){return d.simple;},viewport_,parentMetric,rootForFontMetric,parentLine,rootForFontLine);
-      effectiveFont=fontSize.value_or(defaultFont);
+      effectiveFont=typed?typed->effectiveFont:fontSize.value_or(defaultFont);
       if(!rootFont)rootFont=effectiveFont;
-      auto face=detail::cascadeFontAppearance(ordered,properties,rollback,result,inherited,parent,
+      auto face=typed?typed->face:detail::cascadeFontAppearance(ordered,properties,rollback,result,inherited,parent,
         [](const Ordered& d){return d.simple;},environment);
       const auto size=*effectiveFont;
-      effectiveMetric=detail::lazyFontMetrics([lookup,currentHandle,face=std::move(face),size] {
+      effectiveMetric=typed?typed->metrics:detail::lazyFontMetrics([lookup,currentHandle,face,size] {
         return lookup&&size>0?lookup(currentHandle,face,size):detail::cssFontMetrics({},size);
       });
       if(!rootMetric)rootMetric=effectiveMetric;
       detail::FontLengthReferences fonts{parentFont,rootFont,effectiveFont,viewport_,parentMetric,rootMetric,effectiveMetric,parentLine,rootForFontLine,{}};
-      auto line=detail::cascadeLineHeight(ordered,properties,rollback,result.lineHeight,parent.lineHeight,
+      auto line=typed?typed->lineHeight:detail::cascadeLineHeight(ordered,properties,rollback,result.lineHeight,parent.lineHeight,
         [](const Ordered& d){return d.simple;},fonts);
-      effectiveLine=detail::lazyLineMetric(line,effectiveFont,effectiveMetric);
+      effectiveLine=typed?typed->line:detail::lazyLineMetric(line,effectiveFont,effectiveMetric);
       if(!rootLine)rootLine=effectiveLine;
       fonts.elementLine=effectiveLine;fonts.rootLine=rootLine;
-      const auto finalScheme=detail::cascadeColorScheme(ordered,properties,rollback,result,inherited,parent,
+      const auto finalScheme=typed?typed->scheme:detail::cascadeColorScheme(ordered,properties,rollback,result,inherited,parent,
         [](const Ordered& d){return d.simple;},environment);
       const bool preferred=preferredDark();
       fonts.darkScheme=finalScheme?finalScheme->usedDark(preferred).value_or(preferred):preferred;
@@ -754,6 +800,9 @@ namespace ladybyte::ui::ios_detail {
         else detail::applyBasicDeclaration(state,d,fonts);
       });
       result.fontSize=fontSize;result.lineHeight=line;
+      if(typed) {
+        result.family=face.family;result.bold=face.bold;result.italic=face.italic;result.colorScheme=finalScheme;
+      }
       result.resolveSystemColors([&](detail::SystemColor role){return systemColor(currentHandle,role,result);});
       if(result.foregroundCurrentColor) {
         // With no explicit author foreground, ask the actual host or
@@ -798,7 +847,7 @@ namespace ladybyte::ui::ios_detail {
       pseudoFonts.darkScheme=result.colorScheme?result.colorScheme->usedDark(preferred).value_or(preferred):preferred;
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts,
-          result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)));
+          result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)),propertyRegistry.properties());
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
@@ -807,7 +856,7 @@ namespace ladybyte::ui::ios_detail {
         }
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts,
-          result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)));
+          result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)),propertyRegistry.properties());
         if(color.specified) {
           result.markerColor=color.color;
           result.markerColorValue=color.colorValue?color.colorValue:
@@ -817,7 +866,7 @@ namespace ladybyte::ui::ios_detail {
         auto origin=result;
         if(!origin.foreground)origin.foreground=nativeForeground(handle,result);
         if(!origin.background)origin.background=Color{0,0,0,0};
-        const auto backdrop=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground,resolveSystem,pseudoFonts);
+        const auto backdrop=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground,resolveSystem,pseudoFonts,propertyRegistry.properties());
         result.backdropColor=backdrop.color;result.backdropColorValue=backdrop.colorValue;
       } else {
         auto origin=result;
@@ -829,10 +878,11 @@ namespace ladybyte::ui::ios_detail {
         origin.padding=result.padding.value_or(Insets{});origin.paddingSet.fill(true);
         origin.direction=result.direction.value_or(direction_);
         for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;
-        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,pseudoFonts,initialForeground,resolveSystem);
+        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,pseudoFonts,initialForeground,resolveSystem,propertyRegistry.properties());
       }
     }
     if (out) *out = properties;
+    if(outRegistrations)*outRegistrations=propertyRegistry.properties();
     if (outScope) *outScope = scope;
     if (outRootFont) *outRootFont = rootFont;
     if (outRootMetric) *outRootMetric=rootMetric;
@@ -853,8 +903,9 @@ namespace ladybyte::ui::ios_detail {
   core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
     std::shared_ptr<detail::RichColorStates> colors) const {
     css::CustomProperties properties;
+    css::RegisteredProperties registrations;
     const Node* scope = nullptr;
-    auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize,&base.rootMetric,&base.rootLine);
+    auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize,&base.rootMetric,&base.rootLine,&registrations);
     if(paragraph.fontSize==0.f)base.size=0;
     base.lineHeight=paragraph.lineHeight;
     const auto& node=nodes_.at(handle);
@@ -911,6 +962,6 @@ namespace ladybyte::ui::ios_detail {
       detail::orderAuthorDeclarations(declarations);
       return declarations;
     };
-    return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect),std::move(colors));
+    return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect),std::move(colors),std::move(registrations));
   }
 }

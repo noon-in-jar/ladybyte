@@ -40,3 +40,27 @@ Section.lab-card, #unused-lab-id {
     padding: 8px;
   }
 }
+
+
+/* Packaged document-global registrations: computed values before inheritance. */
+@property --lab-typed-padding {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 8px;
+}
+@property --lab-typed-ink {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #116655;
+}
+#lab-typed-parent {
+  font-size: 20px;
+  --lab-typed-padding: 1em;
+  --lab-typed-ink: #810100;
+}
+#lab-typed-child {
+  font-size: 16px;
+  padding: var(--lab-typed-padding);
+  color: var(--lab-typed-ink);
+  border: 1px solid currentColor;
+}

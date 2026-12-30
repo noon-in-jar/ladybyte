@@ -1,5 +1,6 @@
 #include <ladybyte/css.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
+#include <ladybyte/ui/detail/registered_css.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/text_input.h>
@@ -243,7 +244,8 @@ namespace ladybyte::ui {
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
         std::optional<Direction> direction, Direction fallback, Type type, text::FontDescriptor defaultFont,
         std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics,SystemLookup systemLookup={},bool preferredDark=false,
-        std::function<Color(std::optional<detail::ColorScheme>)> defaultInk={}) {
+        std::function<Color(std::optional<detail::ColorScheme>)> defaultInk={},
+        const css::RegisteredProperties* registrations=nullptr) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -252,13 +254,37 @@ namespace ladybyte::ui {
       }
       const auto& ordered=reordered.empty()?declarations:reordered;
       const auto environment=detail::cssEnvironment(viewport);
-      result.variables=detail::computeLayerVariables(ordered,parent.variables,environment);
-      const bool rollback=detail::hasComputedLayerRollback(ordered,result.variables,environment);
       detail::CssStyle inherited;
       inherited.inheritText(parent.style);
       result.style = inherited;
       if (isList(type)) result.style.listStyleType = type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (direction) result.style.direction = direction;
+      const float parentFont=parent.effectiveFont.value_or(defaultFont.size);
+      const float rootForFont=parent.rootFont.value_or(defaultFont.size);
+      const auto initialMetric=detail::lazyFontMetrics([measure,defaultFont]{return measure(defaultFont);});
+      const auto parentMetric=parent.metric?parent.metric:initialMetric;
+      const auto rootForFontMetric=parent.rootMetric?parent.rootMetric:initialMetric;
+      const auto initialLine=detail::lazyLineMetric(defaultFont.lineHeight,defaultFont.size,initialMetric);
+      const auto parentLine=parent.lineMetric?parent.lineMetric:initialLine;
+      const auto rootForFontLine=parent.rootLineMetric?parent.rootLineMetric:initialLine;
+      std::optional<detail::RegisteredTypographyResult> typed;
+      if(registrations&&!registrations->empty()) {
+        detail::RegisteredTypographyInput input{.origin=result.style,.inherited=inherited,.parent=parent.style,
+          .defaultFont=defaultFont.size,.parentFont=parentFont,.rootFont=parent.rootFont,
+          .imperativeFont=imperativeFont?std::optional(imperativeFont->size):std::nullopt,
+          .defaultLine=defaultFont.lineHeight,.imperativeLine=imperativeFont?imperativeFont->lineHeight:std::nullopt,
+          .viewport=viewport,.parentMetrics=parentMetric,.rootMetrics=parent.rootMetric,
+          .parentLine=parentLine,.rootLine=parent.rootLineMetric,
+          .measure=[measure,defaultFont,imperativeFont](const detail::BasicCssStyle& face,float size) {
+            const auto descriptor=imperativeFont.value_or(styledDescriptor(defaultFont,face,size));
+            return detail::lazyFontMetrics([measure,descriptor]{return measure(descriptor);});
+          },.preferredDark=preferredDark,.systemColorsForScheme=[systemLookup](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
+            return std::optional(systemLookup?systemLookup(role,scheme):systemColorForTheme(Theme{},nullptr,role,scheme));
+          }};
+        typed=detail::registeredTypography(ordered,parent.variables,*registrations,input,[](const Declaration& d){return d.staticStyle;});
+        result.variables=std::move(typed->variables);
+      } else result.variables=detail::computeLayerVariables(ordered,parent.variables,environment);
+      const bool rollback=detail::hasComputedLayerRollback(ordered,result.variables,environment);
       auto valueOf=[&](const css::Node& node) {
         return css::hasSubstitution(node.value)?css::substituteFunctions(node.value,result.variables,environment):std::optional(node.value);
       };
@@ -276,35 +302,26 @@ namespace ladybyte::ui {
             layerReset?&lower:&directionBase);
         });
       const auto resolvedDirection=computedDirection.direction.value_or(fallback);
-      const float parentFont=parent.effectiveFont.value_or(defaultFont.size);
-      const float rootForFont=parent.rootFont.value_or(defaultFont.size);
-      const auto initialMetric=detail::lazyFontMetrics([measure,defaultFont]{return measure(defaultFont);});
-      const auto parentMetric=parent.metric?parent.metric:initialMetric;
-      const auto rootForFontMetric=parent.rootMetric?parent.rootMetric:initialMetric;
-      const auto initialLine=detail::lazyLineMetric(defaultFont.lineHeight,defaultFont.size,initialMetric);
-      const auto parentLine=parent.lineMetric?parent.lineMetric:initialLine;
-      const auto rootForFontLine=parent.rootLineMetric?parent.rootLineMetric:initialLine;
-      const auto fontSize=detail::cascadeFontSize(ordered,result.variables,rollback,
+      const auto fontSize=typed?typed->fontSize:detail::cascadeFontSize(ordered,result.variables,rollback,
         result.style.fontSize,parentFont,rootForFont,[](const Declaration& d){return d.staticStyle;},viewport,parentMetric,rootForFontMetric,parentLine,rootForFontLine);
-      result.effectiveFont=imperativeFont?imperativeFont->size:fontSize.value_or(defaultFont.size);
-      result.rootFont=parent.rootFont.value_or(*result.effectiveFont);
-      const auto face=detail::cascadeFontAppearance(ordered,result.variables,rollback,result.style,inherited,parent.style,
+      result.effectiveFont=typed?typed->effectiveFont:imperativeFont?imperativeFont->size:fontSize.value_or(defaultFont.size);
+      result.rootFont=typed?typed->rootFont:parent.rootFont.value_or(*result.effectiveFont);
+      const auto face=typed?typed->face:detail::cascadeFontAppearance(ordered,result.variables,rollback,result.style,inherited,parent.style,
         [](const Declaration& d){return d.staticStyle;},environment);
       const auto descriptor=imperativeFont.value_or(styledDescriptor(defaultFont,face,*result.effectiveFont));
-      result.metric=detail::lazyFontMetrics([measure,descriptor]{return measure(descriptor);});
-      result.rootMetric=parent.rootMetric?parent.rootMetric:result.metric;
+      result.metric=typed?typed->metrics:detail::lazyFontMetrics([measure,descriptor]{return measure(descriptor);});
+      result.rootMetric=typed?typed->rootMetrics:parent.rootMetric?parent.rootMetric:result.metric;
       detail::FontLengthReferences fonts{parentFont,result.rootFont,result.effectiveFont,viewport,
         parentMetric,result.rootMetric,result.metric,parentLine,rootForFontLine,{}};
-      // Line-height is computed after font size/face, before any geometry
-      // consuming lh. Its own lh/rlh references are parent/initial root.
-      auto line=detail::cascadeLineHeight(ordered,result.variables,rollback,result.style.lineHeight,parent.style.lineHeight,
+      // Line-height is computed after font size/face, before any geometry consuming lh.
+      auto line=typed?typed->lineHeight:detail::cascadeLineHeight(ordered,result.variables,rollback,result.style.lineHeight,parent.style.lineHeight,
         [](const Declaration& d){return d.staticStyle;},fonts);
       if(imperativeFont&&imperativeFont->lineHeight)line=imperativeFont->lineHeight;
       if(!line)line=defaultFont.lineHeight;
-      result.lineMetric=detail::lazyLineMetric(line,result.effectiveFont,result.metric);
-      result.rootLineMetric=parent.rootLineMetric?parent.rootLineMetric:result.lineMetric;
+      result.lineMetric=typed?typed->line:detail::lazyLineMetric(line,result.effectiveFont,result.metric);
+      result.rootLineMetric=typed?typed->rootLine:parent.rootLineMetric?parent.rootLineMetric:result.lineMetric;
       fonts.elementLine=result.lineMetric;fonts.rootLine=result.rootLineMetric;
-      const auto finalScheme=detail::cascadeColorScheme(ordered,result.variables,rollback,result.style,inherited,parent.style,
+      const auto finalScheme=typed?typed->scheme:detail::cascadeColorScheme(ordered,result.variables,rollback,result.style,inherited,parent.style,
         [](const Declaration& d){return d.staticStyle;},environment);
       fonts.darkScheme=finalScheme?finalScheme->usedDark(preferredDark).value_or(preferredDark):preferredDark;
       struct Surface {
@@ -363,6 +380,10 @@ namespace ladybyte::ui {
           }
         });
       result.style=std::move(surface.style);result.style.fontSize=fontSize;result.style.lineHeight=line;result.image=std::move(surface.image);
+      if(typed) {
+        result.style.family=face.family;result.style.bold=face.bold;result.style.italic=face.italic;
+        result.style.colorScheme=finalScheme;
+      }
       result.style.resolveSystemColors([&](detail::SystemColor role) {
         return systemLookup?systemLookup(role,result.style.colorScheme):
           systemColorForTheme(Theme{},nullptr,role,result.style.colorScheme);
@@ -556,7 +577,7 @@ namespace ladybyte::ui {
       Context::StyleSource source;
       Context::ImageLookup lookup;
       std::vector<Rule> rules;
-      bool hasLayers{};
+      bool hasLayers{},hasRegistrations{};
 
       explicit Sheet(Context::StyleSource input, const Context::ImageLookup& images = {})
         : source(std::move(input)), lookup(images) {
@@ -589,6 +610,11 @@ namespace ladybyte::ui {
         std::size_t faceIndex=0;
         for (std::size_t i=0;i<flattened.size();++i) {
           const auto& node=*flattened[i].rule;
+          if(node.kind==css::NodeKind::AtRule&&node.name=="property") {
+            validateNativeRegistration(node);
+            hasRegistrations=true;
+            continue;
+          }
           if(node.kind==css::NodeKind::AtRule&&node.name=="font-face") {
             if(!source.loadFontFace||faceIndex>=source.fontFaces.size()||
                source.fontFaces[faceIndex].layerOrdinal!=i)
@@ -688,6 +714,7 @@ namespace ladybyte::ui {
   void Context::applyStyleSheet(const css::Stylesheet& sheet, const ImageLookup& images) {
     local_ = std::make_shared<detail::Sheet>(StyleSource{std::make_shared<css::Stylesheet>(sheet)},
       images);
+    propertyRegistry_.reset();
     ++revision_;
     layoutDirty_ = paintDirty_ = true;
   }
@@ -709,11 +736,13 @@ namespace ladybyte::ui {
     if (onDocumentTitle) onDocumentTitle(head.title());
     head_ = std::move(head);
     documentStyles_ = std::move(next);
+    propertyRegistry_.reset();
     layoutDirty_ = paintDirty_ = true;
   }
 
   void Context::setStyleLoader(StyleLoader loader, ImageResolver images, StyleIdentity identity) {
     identity_ = std::move(identity);
+    propertyRegistry_.reset();
     ++revision_;
     images_ = std::move(images);
     loader_ = std::move(loader);
@@ -747,6 +776,7 @@ namespace ladybyte::ui {
     }
     attached_ = std::move(next);
     globals_ = std::move(unique);
+    propertyRegistry_.reset();
     layoutDirty_ = paintDirty_ = true;
   }
 
@@ -759,6 +789,7 @@ namespace ladybyte::ui {
     }
     attached_.push_back(acquire(uri));
     globals_.push_back(std::move(uri));
+    propertyRegistry_.reset();
     layoutDirty_ = paintDirty_ = true;
   }
 
@@ -770,20 +801,34 @@ namespace ladybyte::ui {
 
   void Context::reloadStyleSheets() {
     std::vector<std::pair<std::shared_ptr<detail::Sheet>, detail::Sheet>> updates;
+    std::vector<std::pair<std::shared_ptr<detail::Sheet>,StyleSource>> fontUpdates;
+    std::vector<const detail::Sheet*> componentSheets;
+    auto visit=[&](auto&& self,Element* element)->void {
+      if(!element)return;
+      for(const auto& sheet:element->scoped_)componentSheets.push_back(sheet.get());
+      if(auto* panel=dynamic_cast<Panel*>(element))
+        for(auto* child:panel->childElements())self(self,child);
+    };
+    visit(visit,root_.get());
     for (auto& [uri, weak] : sheets_) {
       if (auto live = weak.lock()) {
         auto next = loader_(uri);
         if (next.sheet != live->source.sheet) {
-          updates.emplace_back(live, std::move(next));
-        } else {
-          live->source.font = std::move(next.font);
-          live->source.loadFontFace = std::move(next.loadFontFace);
-        }
+          detail::Sheet replacement(std::move(next));
+          if(replacement.hasRegistrations&&std::ranges::contains(componentSheets,live.get()))
+            throw std::invalid_argument("Move registered properties to a global stylesheet");
+          updates.emplace_back(live,std::move(replacement));
+        } else fontUpdates.emplace_back(live,std::move(next));
       }
     }
+    propertyRegistry_.reset();
     ++revision_;
     for (auto& [live, next] : updates) {
       *live = std::move(next);
+    }
+    for(auto& [live,next]:fontUpdates) {
+      live->source.font=std::move(next.font);
+      live->source.loadFontFace=std::move(next.loadFontFace);
     }
     layoutDirty_ = paintDirty_ = true;
   }
@@ -804,7 +849,9 @@ namespace ladybyte::ui {
         if (context_->identity_) {
           uri = context_->identity_(uri);
         }
-        next.push_back(context_->acquire(uri));
+        auto sheet=context_->acquire(uri);
+        if(sheet->hasRegistrations)throw std::invalid_argument("Move registered properties to a global stylesheet");
+        next.push_back(std::move(sheet));
       }
     }
     scope_ = std::move(uris);
@@ -820,6 +867,7 @@ namespace ladybyte::ui {
 
   struct detail::RichCascade {
       css::CustomProperties properties;
+      css::RegisteredProperties registrations;
       std::vector<std::shared_ptr<detail::Sheet>> sheets;
       detail::BasicCssStyle paragraph;
       std::optional<float> rootFont;
@@ -896,6 +944,27 @@ namespace ladybyte::ui {
       ancestors.push_back(e);
     }
     const Element* scope = nullptr;
+    if(!propertyRegistry_) {
+      auto registry=std::make_shared<css::PropertyRegistry>();
+      const bool hasRegistrations=(local_&&local_->hasRegistrations)||
+        std::ranges::any_of(attached_,[](const auto& sheet){return sheet->hasRegistrations;})||
+        std::ranges::any_of(documentStyles_,[](const auto& sheet){return sheet->hasRegistrations;});
+      if(hasRegistrations) {
+        detail::RegisteredCssReferences validation;
+        validation.viewport={{1,1},{1,1},{1,1}};validation.colors.validation=true;
+        auto compute=[&](const auto& property,std::string_view value,bool initial) {
+          return detail::registeredPrimitiveValue(property,value,initial,{},validation);
+        };
+        auto append=[&](const auto& sheet){registry->append(*sheet->source.sheet,compute);};
+        if(local_)append(local_);
+        for(const auto& sheet:attached_)append(sheet);
+        for(const auto& sheet:documentStyles_)append(sheet);
+      }
+      propertyRegistry_=std::move(registry);
+    }
+    const auto retainedRegistry=propertyRegistry_;
+    const auto& propertyRegistry=*retainedRegistry;
+    const bool registered=!propertyRegistry.properties().empty();
     Computed computed;
     struct Match { const Sheet::Rule* rule; const ImageLookup* lookup; detail::ScopeMatchRank rank; css::LayerRank layer; };
     std::vector<Match> matches;
@@ -963,7 +1032,7 @@ namespace ladybyte::ui {
             if(auto tokens=activeTheme_->tokens(*dark))
               return Theme::fromTokens(*tokens).resolve(e->type_,e->state()).foreground;
           return theme_.resolve(e->type_,e->state()).foreground;
-        });
+        },registered?&propertyRegistry.properties():nullptr);
       if(!computed.style.foreground&&computed.style.colorScheme&&activeTheme_) {
         const bool preferred=theme_.palette&&theme_.palette->dark;
         if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred)
@@ -976,6 +1045,7 @@ namespace ladybyte::ui {
     }
     if (rich) {
       rich->properties = std::move(computed.variables);
+      rich->registrations = propertyRegistry.properties();
       rich->paragraph = computed.style;
       rich->rootFont = computed.rootFont;
       rich->rootMetric=computed.rootMetric;
@@ -1022,13 +1092,13 @@ namespace ladybyte::ui {
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue,propertyRegistry.properties());
         if(color.specified) {
           style.placeholder=color.color.value_or(style.foreground);
           computed.style.placeholderValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
         }
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue,propertyRegistry.properties());
         if(color.specified) {
           style.markerColor=color.color;
           computed.style.markerColorValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
@@ -1040,7 +1110,7 @@ namespace ladybyte::ui {
         origin.backgroundValue=computed.style.backgroundValue?computed.style.backgroundValue:detail::computedSrgb(origin.background);
         origin.backgroundExpression=computed.style.backgroundExpression;
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
-        const auto backdrop=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
+        const auto backdrop=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,propertyRegistry.properties());
         style.backdropColor=backdrop.color;computed.style.backdropColorValue=backdrop.colorValue;
       } else {
         // Use computed CSS values and actual native theme fallbacks. Do not
@@ -1063,7 +1133,7 @@ namespace ladybyte::ui {
         for(size_t corner=0;corner<4;++corner)
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
         style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin,
-          pseudoFonts,initialForeground,resolveSystem);
+          pseudoFonts,initialForeground,resolveSystem,propertyRegistry.properties());
       }
     }
     if (computed.image) {
@@ -1225,7 +1295,7 @@ namespace ladybyte::ui {
     core::InlineStyle initial;
     initial.underline = base.underline;
     initial.strike = base.strike;
-    auto runs = richText_->runs(true, detail::richCssResolver(base, std::move(rich.properties), std::move(collect)), initial);
+    auto runs = richText_->runs(true, detail::richCssResolver(base, std::move(rich.properties), std::move(collect), {}, std::move(rich.registrations)), initial);
     // Resolve packaged font faces only after author family inheritance and
     // semantic weight/style have been computed for every run.
     auto applyFonts = [&](auto&& self, std::vector<core::RichText::Run>& row) -> void {

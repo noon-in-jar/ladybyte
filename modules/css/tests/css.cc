@@ -2,6 +2,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/property_value.h>
+#include <ladybyte/css/detail/property_evaluation.h>
 #include <ladybyte/css/detail/math.h>
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/color_function.h>
@@ -2125,4 +2126,238 @@ TEST_CASE("Registered property registry and shared cascade compute defaults befo
   auto defaults=CustomPropertyCascade{}.compute({}, {},properties,evaluator(childContext));
   CHECK(defaults.at("--order")=="2");CHECK(defaults.at("--scoped")=="3");
   CHECK(defaults.at("--len")=="2px");CHECK_FALSE(defaults.at("--missing"));
+}
+
+TEST_CASE("Registered property dependency tracker marks the active cycle, not its consumers") {
+  using namespace ladybyte::css::detail;
+  PropertyDependencyTracker tracker;
+  const DependencyKey outer{DependencyKind::Variable,"--outer"},a{DependencyKind::Variable,"--a"},
+    b{DependencyKind::Variable,"--b"},font{DependencyKind::FontSize,"font-size"};
+  unsigned calls=0;
+  auto result=tracker.resolve(outer,[&]()->std::optional<std::string> {
+    auto computed=tracker.resolve(a,[&]()->std::optional<std::string> {
+      auto child=tracker.resolve(b,[&]() -> std::optional<std::string> {
+        return tracker.resolve(font,[&]()->std::optional<std::string> {
+          ++calls;
+          auto cycle=tracker.resolve(a,[]{return std::optional(std::string("wrong"));});
+          CHECK_FALSE(cycle);
+          return "fallback";
+        });
+      });
+      CHECK_FALSE(child);return "fallback";
+    });
+    CHECK_FALSE(computed);return "safe";
+  });
+  CHECK(result=="safe");CHECK(calls==1);
+  CHECK(tracker.state(outer)==DependencyState::Computed);
+  CHECK(tracker.state(a)==DependencyState::Cyclic);
+  CHECK(tracker.state(b)==DependencyState::Cyclic);
+  CHECK(tracker.state(font)==DependencyState::Cyclic);
+  CHECK(tracker.resolve(outer,[&]{++calls;return std::optional(std::string("wrong"));})=="safe");
+  CHECK(calls==1);
+  const DependencyKey sameSpelling{DependencyKind::LineHeight,"--a"};
+  CHECK(tracker.resolve(sameSpelling,[]{return std::optional(std::string("12px"));})=="12px");
+  CHECK(tracker.state(sameSpelling)==DependencyState::Computed);
+}
+
+TEST_CASE("Registered property dependency scanner distinguishes syntactic branches from lazy var lookups") {
+  using namespace ladybyte::css::detail;
+  auto units=propertyUnitDependencies(R"CSS(calc(2em + 1rem + 1lh + 1rlh + 2ch + 1rex + 1cqw) "9rcap" /* 2ric */)CSS");
+  CHECK(units.elementFont);CHECK(units.rootFont);CHECK(units.elementMetrics);CHECK(units.rootMetrics);
+  CHECK(units.elementLine);CHECK(units.rootLine);CHECK(units.container);
+  CHECK(propertyUnitDependencies(R"CSS(calc(2px + 1vw) "1em" /* 1ch */)CSS")==PropertyUnitDependencies{});
+  CHECK(propertyUnitDependencies(R"(1\65 m)").elementFont);
+  auto refs=variableReferences(R"CSS(var(--first,var(--Fallback, var(--first))) env(some, var(--inside)) "var(--fake)" /* var(--ignored) */)CSS");
+  CHECK(refs==std::vector<std::string>{"--first","--Fallback","--inside"});
+  std::vector<std::string> looked;
+  auto value=substituteFunctionsWithLookup("var(--first,var(--Fallback))",[&](const std::string& name){
+    looked.push_back(name);
+    return std::optional(std::string("42px"));
+  });
+  CHECK(value=="42px");CHECK(looked==std::vector<std::string>{"--first"});
+}
+
+TEST_CASE("Lazy registered-property evaluation uses actual font dependencies and rejects cycles") {
+  using namespace ladybyte::css::detail;
+  const DependencyKey fontKey{DependencyKind::FontSize,"font-size"},lineKey{DependencyKind::LineHeight,"line-height"};
+  LengthContext independent;independent.em=20.;independent.rem=16.;independent.lineHeight=40.;independent.rootLineHeight=19.;
+  auto definitions=parse(R"CSS(@property --s {syntax:"<length>";inherits:false;initial-value:3px;}
+    @property --inherited {syntax:"<length>";inherits:true;initial-value:2px;}
+    @property --universal {syntax:"*";inherits:false;initial-value:12px;})CSS");
+  REQUIRE(definitions);PropertyRegistry registry;
+  registry.append(*definitions,[&](const auto& reg,std::string_view value,bool initial){return computeRegisteredPrimitive(reg,value,initial,independent);});
+  auto declarations=[](std::string_view source) {
+    auto css=parse(std::string("Panel{")+std::string(source)+"}");REQUIRE(css);
+    CustomPropertyCascade cascade;for(const auto& d:css->rules.front().children)CHECK(cascade.add(d));
+    return cascade.specified();
+  };
+  struct Run {
+    std::optional<std::string> font,line;CustomProperties vars;
+    DependencyState fontState,lineState,sState,nState,uState;
+  };
+  auto run=[&](std::string_view source,std::string fontSize,std::string lineHeight,CustomProperties inherited={}) {
+    std::function<std::optional<std::string>()> evaluateFont,evaluateLine;
+    ContextualPropertyComputer compute=[&](const auto& property,std::string_view value,bool initial,
+        const PropertyUnitDependencies& units,RegisteredPropertyEvaluation& transaction) {
+      auto context=independent;
+      if(!initial&&units.elementFont) {
+        auto font=transaction.external(fontKey,evaluateFont);
+        if(!font)return std::optional<std::string>{};
+        auto length=parseLength(*font);if(!length)return std::optional<std::string>{};
+        context.em=resolveLengthDouble(*length,context);
+      }
+      if(!initial&&units.elementLine) {
+        auto line=transaction.external(lineKey,evaluateLine);
+        if(!line)return std::optional<std::string>{};
+        auto length=parseLength(*line);if(!length)return std::optional<std::string>{};
+        context.lineHeight=resolveLengthDouble(*length,context);
+      }
+      return computeRegisteredPrimitive(property,value,initial,context);
+    };
+    RegisteredPropertyEvaluation transaction(declarations(source),std::move(inherited),{},registry.properties(),compute);
+    evaluateFont=[&]{return transaction.substitute(fontSize);};
+    evaluateLine=[&]{return transaction.substitute(lineHeight);};
+    auto font=transaction.external(fontKey,evaluateFont),line=transaction.external(lineKey,evaluateLine);
+    auto vars=transaction.all();
+    return Run{font,line,std::move(vars),transaction.state(fontKey),transaction.state(lineKey),
+      transaction.state({DependencyKind::Variable,"--s"}),transaction.state({DependencyKind::Variable,"--n"}),
+      transaction.state({DependencyKind::Variable,"--u"})};
+  };
+  auto ordinary=run("--s:2em;","30px","60px");
+  CHECK(ordinary.font=="30px");CHECK(ordinary.vars.at("--s")=="60px");
+  auto cycle=run("--s:2em;","var(--s)","40px");
+  CHECK_FALSE(cycle.font);CHECK(cycle.fontState==DependencyState::Cyclic);
+  CHECK(cycle.vars.at("--s")=="3px");CHECK(cycle.sState==DependencyState::Cyclic);
+  auto lineCycle=run("--s:2lh;","20px","var(--s)");
+  CHECK_FALSE(lineCycle.line);CHECK(lineCycle.lineState==DependencyState::Cyclic);
+  CHECK(lineCycle.vars.at("--s")=="3px");
+  auto transitive=run("--s:2em;--n:var(--s);","var(--n)","40px");
+  CHECK_FALSE(transitive.font);CHECK_FALSE(transitive.vars.at("--n"));
+  CHECK(transitive.nState==DependencyState::Cyclic);
+  CHECK(transitive.vars.at("--s")=="3px");
+  auto untyped=run("--u:2em;--s:var(--u);","var(--s)","40px");
+  CHECK_FALSE(untyped.font);CHECK(untyped.vars.at("--u")=="2em");
+  CHECK(untyped.uState==DependencyState::Computed);
+  auto rootRef=run("--s:2rem;","var(--s)","40px");
+  CHECK(rootRef.font=="32px");CHECK(rootRef.vars.at("--s")=="32px");
+  auto unusedTypedFallback=run("--a:12px;--s:var(--a,2em);","var(--s)","40px");
+  CHECK_FALSE(unusedTypedFallback.font);CHECK(unusedTypedFallback.vars.at("--s")=="3px");
+  auto unusedConsumerFallback=run("--a:12px;--s:2em;","var(--a,var(--s))","40px");
+  CHECK(unusedConsumerFallback.font=="12px");CHECK(unusedConsumerFallback.vars.at("--s")=="24px");
+  auto child=run("--inherited:bad;","40px","80px",{{"--inherited","40px"}});
+  CHECK(child.vars.at("--inherited")=="40px");
+  auto nonInherited=run("--s:var(--universal);","var(--s)","40px",{{"--universal","2em"}});
+  CHECK(nonInherited.font=="12px");CHECK(nonInherited.vars.at("--s")=="12px");
+  CHECK(nonInherited.vars.at("--universal")=="12px");
+  auto staticCycle=run("--a:var(--b,5px);--b:var(--a);--s:var(--a);","20px","40px");
+  CHECK_FALSE(staticCycle.vars.at("--a"));CHECK_FALSE(staticCycle.vars.at("--b"));CHECK(staticCycle.vars.at("--s")=="3px");
+}
+
+TEST_CASE("Registered color values preserve computed precision and contextual color identity") {
+  using namespace ladybyte::css::detail;
+  auto syntax=parsePropertySyntax("<color>");REQUIRE(syntax);
+  PropertyRegistrationCandidate color{"--color",*syntax,true,"red",{}};
+  RegisteredColorContext context;
+  context.darkScheme=[] {return std::optional(true);};
+  context.system=[](SystemColor role)->std::optional<FunctionalColor>{
+    if(role==SystemColor::CanvasText)return srgbColorValue(250,240,230);
+    if(role==SystemColor::Canvas)return srgbColorValue(20,30,40);
+    return {};
+  };
+  auto compute=[&](std::string_view input,bool initial=false) {
+    return computeRegisteredPrimitive(color,input,initial,{},context);
+  };
+  for(auto input:{"rgb(123.456 23.45 56.789 / .123456)","color(display-p3 1.2 -.1 .4 / .9)",
+      "oklch(.65 .3 40 / .5)","lab(52 30 -40)","hsl(35 70% 40% / .73)",
+      "hwb(75 27% 10%)","color(xyz-d50 none .3 .2 / none)",
+      "color-mix(in oklab, oklab(.6 .1 .1), blue)"}) {
+    CAPTURE(input);auto value=compute(input);REQUIRE(value);
+    auto before=parseColorExpressionTree(input);auto after=parseColorExpressionTree(*value);
+    REQUIRE(before);REQUIRE(after);
+    auto a=evaluateColorExpression(*before,{});auto b=evaluateColorExpression(*after,{});
+    REQUIRE(a);REQUIRE(b);CHECK(a->space==b->space);
+    for(size_t n=0;n<3;++n) {
+      CHECK(bool(a->channels[n])==bool(b->channels[n]));
+      if(a->channels[n]&&b->channels[n])CHECK(*a->channels[n]==Catch::Approx(*b->channels[n]).margin(1e-12));
+    }
+    CHECK(bool(a->alpha)==bool(b->alpha));
+    if(a->alpha&&b->alpha)CHECK(*a->alpha==Catch::Approx(*b->alpha).margin(1e-12));
+    CHECK(projectSrgb(*a)==projectSrgb(*b));
+  }
+  CHECK(compute("CURRENTcolor",true)=="currentcolor");
+  auto dark=compute("light-dark(white,Canvas)",true);REQUIRE(dark);
+  CHECK(parseSrgbColor(*dark)==SrgbColor{20,30,40,255});
+  auto mix=compute("color-mix(in srgb, currentColor 25%, CanvasText 75%)");
+  REQUIRE(mix);CHECK(mix->find("currentcolor")!=std::string::npos);CHECK(mix->find("CanvasText")==std::string::npos);
+  for(auto rgb:{srgbColorValue(255,0,0),srgbColorValue(0,255,0)}) {
+    auto tree=parseColorExpressionTree(*mix);REQUIRE(tree);
+    auto actual=evaluateColorExpression(*tree,{rgb,{}});REQUIRE(actual);
+    auto source=parseColorExpressionTree("color-mix(in srgb, currentcolor 25%, CanvasText 75%)");REQUIRE(source);
+    auto expected=evaluateColorExpression(*source,{rgb,context.system});REQUIRE(expected);
+    CHECK(projectSrgb(*actual)==projectSrgb(*expected));
+  }
+  LengthContext refs;refs.em=20.;
+  auto relative=computeRegisteredPrimitive(color,"rgb(from currentcolor calc(r + 1em / 1px) g b)",false,refs,context);
+  REQUIRE(relative);CHECK(relative->find("em")==std::string::npos);
+  auto expression=parseColorExpressionTree(*relative);REQUIRE(expression);
+  auto actual=evaluateColorExpression(*expression,{srgbColorValue(100,20,30),{}});REQUIRE(actual);
+  CHECK(projectSrgb(*actual)==SrgbColor{120,20,30,255});
+  CHECK_FALSE(computeRegisteredPrimitive(color,"rgb(from currentcolor calc(r + 1em / 1px) g b)",true,refs,context));
+  CHECK_FALSE(compute("not-a-color"));
+  CHECK_FALSE(compute("light-dark(red, not-a-color)"));
+  CHECK_FALSE(compute("url(secret.png)"));
+  auto listSyntax=parsePropertySyntax("<color>#");REQUIRE(listSyntax);
+  auto list=computeRegisteredPrimitive({"--colors",*listSyntax,false,{},{}},
+    "color-mix(in srgb, red, blue), CanvasText, currentColor",false,{},context);
+  REQUIRE(list);CHECK(list->find("currentcolor")!=std::string::npos);
+  CHECK(list->find("CanvasText")==std::string::npos);
+}
+
+TEST_CASE("Registered numeric dimensions compute time resolution and nonfinite values") {
+  using namespace ladybyte::css::detail;
+  auto compute=[](std::string_view syntax,std::string_view value) {
+    auto parsed=parsePropertySyntax(syntax);REQUIRE(parsed);
+    return computeRegisteredPrimitive({"--probe",*parsed,false,{},{}},value,false);
+  };
+  CHECK(compute("<time>","calc(1s + 250ms)")=="1.25s");
+  CHECK(compute("<time>","min(500ms, 1s)")=="0.5s");
+  CHECK(compute("<time>","calc(-1s + 250ms)")=="-0.75s");
+  CHECK(compute("<resolution>","calc(96dpi + .5dppx)")=="1.5dppx");
+  CHECK(compute("<number>","calc(500ms / 2s)")=="0.25");
+  CHECK(compute("<number>","calc(10% / 5%)")=="2");
+  CHECK(compute("<length>","calc(3px * 2s / 500ms)")=="12px");
+  CHECK(compute("<resolution>","calc(-1dppx)")=="0dppx");
+  CHECK_FALSE(compute("<resolution>","-1dppx"));
+  CHECK_FALSE(compute("<time>","calc(1px + 1s)"));
+  CHECK_FALSE(compute("<number>","calc(1s / 1px)"));
+  CHECK(compute("<number>","calc(NaN)")=="0");
+  CHECK(compute("<length>","calc(NaN * 1px)")=="0px");
+  CHECK(compute("<length>","calc(infinity * 1px)")=="33554431px");
+  for(auto [syntax,value]:std::array<std::pair<std::string_view,std::string_view>,5>{{
+    {"<number>","calc(infinity)"},{"<time>","calc(infinity * 1s)"},{"<resolution>","calc(infinity * 1dppx)"},
+    {"<percentage>","calc(infinity * 1%)"},{"<angle>","calc(infinity * 1deg)"}}}) {
+    CAPTURE(syntax);auto result=compute(syntax,value);REQUIRE(result);
+    CHECK(result->find("inf")==std::string::npos);CHECK(result->find("nan")==std::string::npos);
+  }
+}
+
+TEST_CASE("Registered computed layer rollback evaluates only selected lower dependencies") {
+  using namespace ladybyte::css::detail;
+  auto syntax=parsePropertySyntax("<length>");REQUIRE(syntax);
+  RegisteredProperties registry{{"--r",{"--r",*syntax,false,"3px",{}}}};
+  auto run=[&](std::string y) {
+    CustomProperties specified{{"--r","var(--missing,revert-layer)"},{"--y",std::move(y)},{"--ok","2px"},{"--z","var(--y)"}};
+    RegisteredPropertyEvaluation transaction(std::move(specified),{}, {},registry,
+        [](const auto& property,std::string_view value,bool initial,const auto&,auto&) {
+          return computeRegisteredPrimitive(property,value,initial,{});
+        },{{"--r",{"var(--y,1px)"}}});
+    const auto font=transaction.substitute("var(--z,20px)");
+    const auto all=transaction.all();return std::pair{font,all};
+  };
+  auto [safe,values]=run("var(--ok,var(--r))");
+  CHECK(safe=="2px");CHECK(values.at("--r")=="2px");
+  CHECK(values.at("--y")=="2px");CHECK(values.at("--z")=="2px");
+  auto [cycle,cycled]=run("var(--r)");
+  CHECK(cycle=="20px");CHECK(cycled.at("--r")=="3px");
+  CHECK_FALSE(cycled.at("--y"));CHECK_FALSE(cycled.at("--z"));
 }

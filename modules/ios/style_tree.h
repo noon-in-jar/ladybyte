@@ -118,7 +118,7 @@ namespace ladybyte::ui::ios_detail {
       struct Sheet {
         css::Stylesheet syntax;
         std::vector<Rule> rules;
-        bool hasLayers{};
+        bool hasLayers{},hasRegistrations{};
       };
       using Sheets = std::vector<std::pair<std::string, std::shared_ptr<const Sheet>>>;
       struct Node {
@@ -146,7 +146,7 @@ namespace ladybyte::ui::ios_detail {
           std::vector<core::RichText::InlineRange> inlineRanges;
           Sheets scopes;
       };
-      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr, std::optional<float>* rootFont = nullptr,detail::FontMetricProvider* rootMetric=nullptr,detail::LineMetricProvider* rootLine=nullptr) const;
+      BasicCssStyle resolveImpl(int handle, State, css::CustomProperties* = nullptr, const Node** scope = nullptr, std::optional<float>* rootFont = nullptr,detail::FontMetricProvider* rootMetric=nullptr,detail::LineMetricProvider* rootLine=nullptr,css::RegisteredProperties* registrations=nullptr) const;
       State selectorState(const Node&) const;
       detail::InlineInteractionState inlineInteraction(const Node&) const;
       void observeSelector(const detail::CssSelector&, std::string_view source);
@@ -162,6 +162,7 @@ namespace ladybyte::ui::ios_detail {
       std::set<std::string> warnings_, loading_;
       std::map<std::string, std::shared_ptr<const Sheet>> cache_;
       Sheets manifest_, globals_, documentStyles_;
+      mutable std::shared_ptr<const css::PropertyRegistry> propertyRegistry_;
       std::map<int, Node> nodes_;
       Direction direction_ = Direction::LeftToRight;
       std::string language_;

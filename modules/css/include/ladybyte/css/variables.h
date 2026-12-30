@@ -3,6 +3,7 @@
 #include <ladybyte/css/export.h>
 #include <ladybyte/css/property.h>
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -35,12 +36,24 @@ namespace ladybyte::css {
   LB_CSS_API std::optional<std::string> substituteFunctions(std::string_view,
     const CustomProperties&, const EnvironmentValues& = {});
 
+  /// Resolve values lazily from a computed-value transaction. Unused
+  /// fallbacks are not evaluated, preserving the actual consumer dependency.
+  using VariableLookup = std::function<std::optional<std::string>(const std::string&)>;
+  LB_CSS_API std::optional<std::string> substituteFunctionsWithLookup(std::string_view,
+    const VariableLookup&,const EnvironmentValues& = {});
+  /// All syntactic var() references, including unused fallback branches.
+  /// This intentionally differs from the lazy consumer lookup above.
+  LB_CSS_API std::vector<std::string> variableReferences(std::string_view);
+
   /// Feed matching declarations in ascending specificity/source order, then
   /// inline declarations. Important custom declarations win over non-important
   /// ones on this element. Inherited values have already been computed.
   class LB_CSS_API CustomPropertyCascade {
     public:
       bool add(const Node&);
+      /// Winning specified tokens before substitution; importance and source
+      /// order have already been applied by add().
+      CustomProperties specified() const;
       CustomProperties compute(const CustomProperties& inherited = {}) const;
       CustomProperties compute(const CustomProperties& inherited, const EnvironmentValues&) const;
       CustomProperties compute(const CustomProperties& inherited,const EnvironmentValues&,

@@ -3277,6 +3277,75 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssRegisteredPrimitiveStyles() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"CSS(
+        @property --len {syntax:"<length>";inherits:true;initial-value:5px;}
+        @property --n {syntax:"<number>";inherits:false;initial-value:6;}
+        @property --cycle {syntax:"<length>";inherits:false;initial-value:3px;}
+        :root {font-size:20px;--len:2em;--n:9;}
+        #inherited {font-size:40px;width:var(--len);height:calc(var(--n)*1px);}
+        #invalid {font-size:40px;--len:bad;--n:bad;width:var(--len);height:calc(var(--n)*1px);}
+        #cyclic {--cycle:2em;font-size:var(--cycle);width:var(--cycle);height:20px}
+        #winner {--cycle:2em;font-size:var(--cycle);font-size:30px;width:var(--cycle);height:20px}
+      )CSS";
+    },{},{"app://property.css"});
+    style.add(1,Type::Panel);
+    style.add(2,Type::Panel);style.identity(2,"inherited");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"invalid");style.place(3,1);
+    style.add(4,Type::Panel);style.identity(4,"cyclic");style.place(4,1);
+    style.add(5,Type::Panel);style.identity(5,"winner");style.place(5,1);
+    auto inherited=style.resolve(2);CHECK(inherited.fontSize==40.f);CHECK(inherited.width==40.f);CHECK(inherited.height==6.f);
+    auto invalid=style.resolve(3);CHECK(invalid.width==40.f);CHECK(invalid.height==6.f);
+    auto cyclic=style.resolve(4);CHECK(cyclic.fontSize==20.f);CHECK(cyclic.width==3.f);
+    auto winner=style.resolve(5);CHECK(winner.fontSize==30.f);CHECK(winner.width==60.f);
+    CHECK(throws([&]{style.scoped(3,"app://property.css");}));
+  }
+
+  void cssRegisteredColorAndPresentations() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    auto light=materialTokens("light"),dark=materialTokens("dark");
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"CSS(
+        @property --len {syntax:"<length>";inherits:true;initial-value:5px;}
+        @property --n {syntax:"<number>";inherits:false;initial-value:6;}
+        @property --ink {syntax:"<color>";inherits:false;initial-value:blue;}
+        @property --frozen {syntax:"<color>";inherits:true;initial-value:CanvasText;}
+        @property --dynamic {syntax:"<color>";inherits:true;initial-value:currentcolor;}
+        :root{font-size:20px;--len:2em;--n:9;--ink:red;color-scheme:dark;--frozen:CanvasText;--dynamic:color-mix(in srgb,currentcolor,white);}
+        #rich{font-size:30px;--n:12;--ink:red;color:green;}
+        #generated{--n:12;--ink:red;}
+        Panel#generated::before{content:"";width:var(--len);height:calc(var(--n)*1px);background-color:var(--ink);}
+        TextInput{--ink:red;} TextInput::placeholder{color:var(--ink);}
+        #child{color-scheme:light;color:blue;background:var(--frozen);border:1px solid var(--dynamic);}
+      )CSS";
+    },{},{"app://property.css"});
+    style.setThemeTokens(light,light,dark);
+    style.add(1,Type::Panel);
+    style.add(2,Type::P);style.identity(2,"rich");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"generated");style.place(3,1);
+    style.add(4,Type::TextInput);style.place(4,1);
+    style.add(5,Type::Label);style.identity(5,"child");style.place(5,1);
+    auto generated=style.resolve(3).generatedText[0];
+    CHECK(generated.width==40.f);CHECK(generated.height==6.f);
+    CHECK(generated.background==std::optional(Color{0,0,255,255}));
+    CHECK(style.resolve(4).placeholder==std::optional(Color{0,0,255,255}));
+    const auto child=style.resolve(5);
+    CHECK(child.background==std::optional(dark.onSurface));
+    CHECK(child.frame.sides[0].color==std::optional(Color{128,128,255,255}));
+    auto rich=RT::mark(Tag::Span,RT::text("Inherited size"),{{"style","font-size:var(--len);color:var(--ink)"}});
+    style.richText(2,&rich);
+    auto runs=rich.runs(true,style.richResolver(2,{30.f,false,false},rich),style.richInitial(2));
+    CHECK(runs.size()==1);CHECK(runs[0].style.scale==40.f/30.f);
+    CHECK(runs[0].style.foreground==detail::inlineColor(Color{0,0,255,255}));
+    auto cycle=RT::mark(Tag::Span,RT::text("Cycle"),{{"style","--len:2em;font-size:var(--len);color:red"}});
+    style.richText(2,&cycle);
+    runs=cycle.runs(true,style.richResolver(2,{30.f,false,false},cycle),style.richInitial(2));
+    CHECK(runs.size()==1);CHECK(runs[0].style.scale==1.f);
+  }
+
   void cssStandardScope() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     CHECK(!throws([]{document::validateRuntimeStyle("@SCOPE (.a) {Label {color:red}}");}));
@@ -5148,6 +5217,8 @@ int main() try {
   cssContrastColor();
   cssDeviceCmyk();
   cssStandardScope();
+  cssRegisteredPrimitiveStyles();
+  cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();
   cssRichColorPrecision();

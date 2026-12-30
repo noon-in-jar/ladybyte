@@ -5,6 +5,7 @@
 #include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/rich_css.h>
 #include <ladybyte/ui/detail/system_colors.h>
+#include <ladybyte/ui/detail/registered_css.h>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
@@ -5454,4 +5455,256 @@ TEST_CASE("Standard CSS scope binds roots and limits with proximity before sourc
   outer.setStyleScope({declarative::inlineStyleSource("@scope (.inner) {.item {color:green}} .item {color:blue}")});
   c.layout();CHECK(target.style().foreground==Color{0,128,0});
   CHECK(outside.style().foreground==Color{0,0,0});
+}
+
+TEST_CASE("Lazy font cascade evaluates only actual winners and selected layer rollback","[css]") {
+  using namespace ui::detail;
+  auto source=css::parse(R"CSS(Panel {font-size:var(--loser);font-size:30px;line-height:var(--unused);line-height:1.5;})CSS");
+  REQUIRE(source);std::vector<RankedCssNode> ordered;
+  for(const auto& declaration:source->rules.front().children)ordered.push_back({&declaration});
+  auto cached=[](const auto&)->const BasicCssStyle* {return nullptr;};
+  std::vector<std::string> calls;
+  auto substitute=[&](const css::Node& node)->std::optional<std::string> {calls.push_back(node.value);return node.value;};
+  CHECK(lazyCascadeFontSize(ordered,20.f,20.f,16.f,cached,substitute)==30.f);
+  CHECK(calls==std::vector<std::string>{"30px"});
+  calls.clear();
+  auto line=lazyCascadeLineHeight(ordered,text::LineHeight{text::LineHeight::Kind::Factor,2.f},text::LineHeight{text::LineHeight::Kind::Factor,2.f},cached,substitute,
+    FontLengthReferences{20.f,16.f,30.f});
+  REQUIRE(line);CHECK(line==(text::LineHeight{text::LineHeight::Kind::Factor,1.5f}));
+  CHECK(calls==std::vector<std::string>{"1.5"});
+
+  auto layers=css::parse(R"CSS(@layer base,theme;@layer base {Panel{font-size:14px;}}
+    @layer theme {Panel{font-size:18px;}} Panel{font-size:var(--rollback);})CSS");
+  REQUIRE(layers);
+  css::LayerRegistry registry;auto flattened=registry.append(*layers);ordered.clear();
+  for(const auto& rule:flattened)
+    for(const auto& d:rule.rule->children)ordered.push_back({&d,rule.layer==css::LayerRegistry::unlayered()?css::LayerRank{}:rule.layer});
+  orderAuthorDeclarations(ordered);calls.clear();
+  auto dynamic=[&](const css::Node& node)->std::optional<std::string>{
+    calls.push_back(node.value);return node.value=="var(--rollback)"?std::optional(std::string("revert-layer")):std::optional(node.value);
+  };
+  CHECK(lazyCascadeFontSize(ordered,20.f,20.f,16.f,cached,dynamic)==18.f);
+  CHECK(calls==std::vector<std::string>{"var(--rollback)","18px"});
+  ordered.back().inlineStyle=true;
+  calls.clear();CHECK(lazyCascadeFontSize(ordered,20.f,20.f,16.f,cached,dynamic)==18.f);
+  CHECK(calls==std::vector<std::string>{"var(--rollback)","18px"});
+}
+
+TEST_CASE("Registered primitive context uses lazy ordinary font cascade and actual host references","[css]") {
+  using namespace ui::detail;
+  using namespace css::detail;
+  const DependencyKey fontKey{DependencyKind::FontSize,"font-size"};
+  auto definitions=css::parse(R"CSS(@property --s {syntax:"<length>";inherits:false;initial-value:3px;})CSS");
+  REQUIRE(definitions);css::PropertyRegistry registry;
+  RegisteredCssReferences neutral;neutral.viewport={{800,600},{800,600},{800,600}};
+  registry.append(*definitions,[&](const auto& reg,std::string_view value,bool initial){
+    return registeredPrimitiveValue(reg,value,initial,{},neutral);
+  });
+  auto run=[&](std::string_view declarations) {
+    auto tree=css::parse(std::string("Panel{")+std::string(declarations)+"}");
+    REQUIRE(tree);std::vector<RankedCssNode> ordered;
+    for(const auto& declaration:tree->rules.front().children)ordered.push_back({&declaration});
+    orderAuthorDeclarations(ordered);
+    std::function<std::optional<std::string>()> evaluateFont;
+    RegisteredPropertyEvaluation transaction(layeredVariableCascade(ordered).specified(),{}, {},registry.properties(),
+      [&](const auto& reg,std::string_view value,bool initial,const auto& deps,auto& evaluation) {
+        RegisteredCssReferences refs=neutral;
+        refs.elementFont=[&]()->std::optional<float>{
+          auto computed=evaluation.external(fontKey,evaluateFont);if(!computed)return {};
+          auto length=parseLength(*computed);if(!length)return {};
+          auto px=resolveLengthDouble(*length,{});return px?std::optional(float(*px)):std::nullopt;
+        };
+        refs.rootFont=[] {return std::optional(16.f);};
+        refs.elementMetrics=[] {return ui::detail::FontMetricReferences{7,9,10,20,24};};
+        refs.elementLine=[] {return std::optional(40.f);};
+        return registeredPrimitiveValue(reg,value,initial,deps,refs);
+      });
+    auto cached=[](const auto&)->const BasicCssStyle*{return nullptr;};
+    evaluateFont=[&]()->std::optional<std::string>{
+      auto value=lazyCascadeFontSize(ordered,20.f,20.f,16.f,cached,[&](const css::Node& node){return transaction.substitute(node.value);},neutral.viewport);
+      if(!value)return {};
+      return std::to_string(*value)+"px";
+    };
+    auto font=transaction.external(fontKey,evaluateFont);
+    return std::pair{font,transaction.all()};
+  };
+  auto [font,vars]=run("--s:2em;font-size:var(--s);font-size:30px;");
+  REQUIRE(font);CHECK(parseLength(*font)->value==30.f);CHECK(vars.at("--s")=="60px");
+  auto [cyclicFont,cyclicVars]=run("--s:2em;font-size:var(--s);");
+  CHECK_FALSE(cyclicFont);CHECK(cyclicVars.at("--s")=="3px");
+  auto [rootFont,rootVars]=run("--s:2rem;font-size:var(--s);");
+  REQUIRE(rootFont);CHECK(parseLength(*rootFont)->value==32.f);CHECK(rootVars.at("--s")=="32px");
+  auto [viewportFont,viewportVars]=run("--s:2vw;font-size:var(--s);");
+  REQUIRE(viewportFont);CHECK(parseLength(*viewportFont)->value==16.f);CHECK(viewportVars.at("--s")=="16px");
+  auto [metricFont,metricVars]=run("--s:3ch;font-size:20px;");
+  REQUIRE(metricFont);CHECK(metricVars.at("--s")=="30px");
+  auto [lineFont,lineVars]=run("--s:2lh;font-size:20px;");
+  REQUIRE(lineFont);CHECK(lineVars.at("--s")=="80px");
+}
+
+TEST_CASE("Shared registered typography prelude resolves font face, line and root references before native geometry","[css]") {
+  using namespace ui::detail;
+  auto definitions=css::parse(R"CSS(@property --s {syntax:"<length>";inherits:false;initial-value:3px;}
+    @property --family {syntax:"<custom-ident>";inherits:false;initial-value:serif;})CSS");
+  REQUIRE(definitions);css::PropertyRegistry registry;
+  RegisteredCssReferences neutral;neutral.viewport={{800,600},{800,600},{800,600}};
+  registry.append(*definitions,[&](const auto& reg,std::string_view value,bool initial){
+    return registeredPrimitiveValue(reg,value,initial,{},neutral);
+  });
+  RegisteredTypographyInput input;
+  input.defaultFont=input.parentFont=20;input.rootFont=16;
+  input.origin.fontSize=input.inherited.fontSize=input.parent.fontSize=20.f;
+  input.origin.lineHeight=input.inherited.lineHeight=input.parent.lineHeight=text::LineHeight{text::LineHeight::Kind::Factor,2.f};
+  input.viewport=neutral.viewport;
+  input.parentMetrics=[] {return FontMetricReferences{10,12,10,20,24};};
+  input.rootMetrics=[] {return FontMetricReferences{8,10,8,16,19};};
+  input.parentLine=[] {return std::optional(40.f);};
+  input.rootLine=[] {return std::optional(19.f);};
+  input.measure=[](const BasicCssStyle& face,float size)->FontMetricProvider {
+    const auto ch=face.family=="monospace"?size*.6f:size*.5f;
+    return [size,ch]{return FontMetricReferences{size*.5f,size*.6f,ch,size,size*1.2f};};
+  };
+  auto run=[&](std::string_view declarations,RegisteredTypographyInput settings) {
+    auto tree=css::parse(std::string("Panel{")+std::string(declarations)+"}");
+    REQUIRE(tree);std::vector<RankedCssNode> ordered;
+    for(const auto& declaration:tree->rules.front().children)ordered.push_back({&declaration});
+    orderAuthorDeclarations(ordered);
+    return registeredTypography(ordered,{},registry.properties(),settings,
+      [](const auto&)->const BasicCssStyle*{return nullptr;});
+  };
+  auto normal=run("--s:2em;font-size:30px;",input);
+  CHECK(normal.effectiveFont==30.f);CHECK(normal.variables.at("--s")=="60px");
+  REQUIRE(normal.line);CHECK(normal.line()==60.f);
+  auto cycle=run("--s:2em;font-size:var(--s);",input);
+  CHECK(cycle.effectiveFont==20.f);CHECK(cycle.variables.at("--s")=="3px");
+  auto losing=run("--s:2em;font-size:var(--s);font-size:30px;",input);
+  CHECK(losing.effectiveFont==30.f);CHECK(losing.variables.at("--s")=="60px");
+  auto lineCycle=run("--s:2lh;line-height:var(--s);",input);
+  CHECK(lineCycle.variables.at("--s")=="3px");REQUIRE(lineCycle.line);CHECK(lineCycle.line()==40.f);
+  auto fontLhCycle=run("--s:2lh;font-size:var(--s);line-height:20px;",input);
+  CHECK(fontLhCycle.effectiveFont==20.f);CHECK(fontLhCycle.variables.at("--s")=="3px");
+  REQUIRE(fontLhCycle.line);CHECK(fontLhCycle.line()==20.f);
+  auto line=run("--s:2lh;line-height:1.5;font-size:30px;",input);
+  CHECK(line.variables.at("--s")=="90px");
+  auto rootRef=run("--s:2rem;font-size:var(--s);",input);
+  CHECK(rootRef.effectiveFont==32.f);CHECK(rootRef.variables.at("--s")=="32px");
+  auto root=input;root.rootFont.reset();root.rootMetrics={};root.rootLine={};
+  auto rootCycle=run("--s:2rem;font-size:var(--s);",root);
+  CHECK(rootCycle.effectiveFont==20.f);CHECK(rootCycle.variables.at("--s")=="3px");
+  auto measured=run("--family:monospace;font-family:var(--family);--s:2ch;font-size:20px;",input);
+  CHECK(measured.face.family=="monospace");CHECK(measured.variables.at("--s")=="24px");
+  REQUIRE(measured.metrics);CHECK(measured.metrics().ch==12.f);
+}
+
+TEST_CASE("SDL registered CSS variables use originating typography and document defaults","[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();
+  auto& inherited=root.createElement<Panel>();inherited.setId("inherit");
+  auto& invalid=root.createElement<Panel>();invalid.setId("invalid");
+  auto& cyclic=root.createElement<Panel>();cyclic.setId("cyclic");
+  auto& winner=root.createElement<Panel>();winner.setId("winner");
+  c.setStyleSheet(R"CSS(
+    @property --len {syntax:"<length>";inherits:true;initial-value:5px;}
+    @property --n {syntax:"<number>";inherits:false;initial-value:6;}
+    @property --cycle {syntax:"<length>";inherits:false;initial-value:3px;}
+    :root {font-size:20px;--len:2em;--n:9;}
+    #inherit {font-size:40px;width:var(--len);height:calc(var(--n)*1px);}
+    #invalid {font-size:40px;--len:bad;--n:bad;width:var(--len);height:calc(var(--n)*1px);}
+    #cyclic {--cycle:2em;font-size:var(--cycle);width:var(--cycle);height:20px}
+    #winner {--cycle:2em;font-size:var(--cycle);font-size:30px;width:var(--cycle);height:20px}
+  )CSS");
+  c.resize({400,300});c.layout();
+  CHECK(inherited.style().font.size==40.f);CHECK(inherited.style().width==40.f);CHECK(inherited.style().height==6.f);
+  CHECK(invalid.style().width==40.f);CHECK(invalid.style().height==6.f);
+  CHECK(cyclic.style().font.size==20.f);CHECK(cyclic.style().width==3.f);
+  CHECK(winner.style().font.size==30.f);CHECK(winner.style().width==60.f);
+  c.setStyleSheet(R"CSS(:root {font-size:20px;--len:2em;} #inherit{font-size:40px;width:var(--len);height:20px;})CSS");c.layout();
+  CHECK(inherited.style().width==80.f);
+}
+
+TEST_CASE("Registered colors and lengths reach native generated and rich presentations", "[css]") {
+  using namespace ui;using core::RichText;using core::InlineTag;
+  auto material=std::make_shared<MaterialTheme>("system");
+  auto dark=*material->tokens(true),light=*material->tokens(false);
+  Context c;c.setTheme(material);auto& root=c.createElement<Panel>();
+  auto& p=root.createElement<P>();p.setId("rich");
+  auto& box=root.createElement<Panel>();box.setId("generated");
+  auto& editor=root.createElement<TextInput>();editor.setPlaceholder("Hint");
+  auto& child=root.createElement<Label>();child.setId("child");child.setText("Child");
+  c.setStyleSheet(R"CSS(
+    @property --len {syntax:"<length>";inherits:true;initial-value:5px;}
+    @property --n {syntax:"<number>";inherits:false;initial-value:6;}
+    @property --ink {syntax:"<color>";inherits:false;initial-value:blue;}
+    @property --frozen {syntax:"<color>";inherits:true;initial-value:CanvasText;}
+    @property --dynamic {syntax:"<color>";inherits:true;initial-value:currentcolor;}
+    :root{font-size:20px;--len:2em;--n:9;--ink:red;color-scheme:dark;--frozen:CanvasText;--dynamic:color-mix(in srgb,currentcolor,white);}
+    #rich{font-size:30px;--n:12;--ink:red;color:green;}
+    #generated{--n:12;--ink:red;}
+    Panel#generated::before{content:"";width:var(--len);height:calc(var(--n)*1px);background-color:var(--ink);}
+    TextInput{--ink:red;} TextInput::placeholder{color:var(--ink);}
+    #child{color-scheme:light;color:blue;background:var(--frozen);border:1px solid var(--dynamic);}
+  )CSS");
+  p.setRichText(RichText::mark(InlineTag::Span,RichText::text("Inherited size"),
+    {{"style","font-size:var(--len);color:var(--ink)"}}));
+  c.resize({600,280});c.layout();
+  CHECK(box.style().generatedText[0].width==40.f);
+  CHECK(box.style().generatedText[0].height==6.f);
+  CHECK(box.style().generatedText[0].background==std::optional(graphics::Color{0,0,255,255}));
+  CHECK(editor.style().placeholder==graphics::Color{0,0,255,255});
+  CHECK(child.style().background==dark.onSurface);
+  CHECK(child.style().border==graphics::Color{128,128,255,255});
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  bool found=false;for(const auto& command:paints.commands())
+    if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.foreground==core::InlineColor{0,0,255,255}&&glyph->run.fontSize==40.f)found=true;
+  CHECK(found);
+  p.setRichText(RichText::mark(InlineTag::Span,RichText::text("Local cycle"),
+    {{"style","--len:2em;font-size:var(--len);color:red"}}));
+  c.layout();paints.clear();c.paint(canvas);found=false;
+  for(const auto& command:paints.commands())
+    if(auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.foreground==core::InlineColor{255,0,0,255}&&glyph->run.fontSize==30.f)found=true;
+  CHECK(found);
+}
+
+TEST_CASE("Registered styles reload and detach without leaking into component scopes", "[css]") {
+  using namespace ui;
+  Context c;
+  std::map<std::string,std::string> files{
+    {"global","@property --measure {syntax:\"<length>\";inherits:false;initial-value:11px;}"},
+    {"scope","Button {width:var(--measure,7px);}"}
+  };
+  c.setStyleLoader([&](const std::string& uri) {
+    auto parsed=css::parse(files.at(uri));REQUIRE(parsed);
+    return Context::StyleSource{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+  },{},{});
+  auto& root=c.createElement<Panel>();auto& boundary=root.createElement<Panel>();
+  auto& target=boundary.createElement<Button>("registered");
+  boundary.setStyleScope({"scope"});
+  c.attachStyleSheet("global");c.resize({300,200});c.layout();
+  CHECK(target.style().width==11.f);
+  files["global"]="@property --measure {syntax:\"<length>\";inherits:false;initial-value:21px;}";
+  c.reloadStyleSheets();c.layout();CHECK(target.style().width==21.f);
+  files["scope"]="@property --measure {syntax:\"<length>\";inherits:false;initial-value:99px;} Button {width:99px;}";
+  CHECK_THROWS_AS(c.reloadStyleSheets(),std::invalid_argument);
+  c.layout();CHECK(target.style().width==21.f);
+  files["scope"]="Button {width:var(--measure,7px);}";
+  c.detachStyleSheet("global");c.layout();CHECK(target.style().width==7.f);
+  CHECK_THROWS_AS(c.setStyleSheet("@property --image {syntax:\"<image>\";inherits:false;initial-value:url(app://img.png);}"),std::invalid_argument);
+}
+
+TEST_CASE("Registered variables honor computed layer rollback", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();auto& target=root.createElement<Button>("Rollback");
+  c.setStyleSheet(R"CSS(
+    @property --r {syntax:"<length>";inherits:false;initial-value:3px;}
+    @layer base,theme;
+    @layer base {Button {--r:15px;--u:6px;}}
+    @layer theme {Button {--r:var(--missing,revert-layer);--u:var(--missing,revert-layer);}}
+    Button {width:var(--r);height:var(--u);}
+  )CSS");
+  c.resize({300,200});c.layout();
+  CHECK(target.style().width==15.f);CHECK(target.style().height==6.f);
+  target.setCss("--r:var(--missing,revert-layer);--u:var(--missing,revert-layer);");c.layout();
+  CHECK(target.style().width==15.f);CHECK(target.style().height==6.f);
+  target.setCss("--r:var(--missing,revert);--u:var(--missing,revert);");c.layout();
+  CHECK(target.style().width==3.f);
 }

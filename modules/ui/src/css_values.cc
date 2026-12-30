@@ -1,4 +1,5 @@
 #include <ladybyte/ui/detail/layer_cascade.h>
+#include <ladybyte/ui/detail/registered_css.h>
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/css/ast.h>
 #include <ladybyte/css/lexer.h>
@@ -1685,10 +1686,28 @@ namespace ladybyte::ui {
         const css::Node* declaration{};
         std::optional<std::string> value;
       };
+      css::CustomProperties pseudoVariables(const std::vector<RankedCssNode>& declarations,
+          const css::CustomProperties& inherited,const FontLengthReferences& fonts,const css::RegisteredProperties& registry,const SystemColorResolver& resolver) {
+        const auto environment=cssEnvironment(fonts.viewport);
+        if(registry.empty())return computeLayerVariables(declarations,inherited,environment);
+        RegisteredCssReferences refs;
+        refs.viewport=fonts.viewport;
+        refs.elementFont=[&]{return fonts.element;};refs.rootFont=[&]{return fonts.root;};
+        refs.elementMetrics=fonts.elementMetrics;refs.rootMetrics=fonts.rootMetrics;
+        refs.elementLine=fonts.elementLine;refs.rootLine=fonts.rootLine;
+        refs.colors.darkScheme=[&]{return std::optional(fonts.darkScheme);};
+        refs.colors.system=[&](SystemColor role){return resolver?computedSrgb(resolver(role)):std::nullopt;};
+        auto layers=registeredVariableLayers(declarations);
+        css::detail::RegisteredPropertyEvaluation evaluation(std::move(layers.specified),
+          inherited,environment,registry,[&](const auto& property,std::string_view value,bool initial,const auto& deps,auto&){
+            return registeredPrimitiveValue(property,value,initial,deps,refs);
+          },std::move(layers.fallbacks));
+        return evaluation.all();
+      }
       PseudoValue winningPseudoValue(const std::vector<RankedCssNode>& declarations,
-        const css::CustomProperties& inherited,std::string_view property,const ViewportUnitReferences& viewport) {
-        const auto environment=cssEnvironment(viewport);
-        auto properties=computeLayerVariables(declarations,inherited,environment);
+        const css::CustomProperties& inherited,std::string_view property,const FontLengthReferences& fonts,const css::RegisteredProperties& registry,const SystemColorResolver& resolver) {
+        const auto environment=cssEnvironment(fonts.viewport);
+        auto properties=pseudoVariables(declarations,inherited,fonts,registry,resolver);
         const bool rollback=hasComputedLayerRollback(declarations,properties,environment);
         PseudoValue winner;const PseudoValue origin;
         applyLayerCascade(winner,origin,declarations,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
@@ -1749,9 +1768,9 @@ namespace ladybyte::ui {
 
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin, const FontLengthReferences& fonts,
-      std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
+      std::optional<Color> initialForeground,const SystemColorResolver& resolver,const css::RegisteredProperties& registry) {
       const auto environment=cssEnvironment(fonts.viewport);
-      auto properties=computeLayerVariables(declarations,inherited,environment);
+      auto properties=pseudoVariables(declarations,inherited,fonts,registry,resolver);
       const bool rollback=hasComputedLayerRollback(declarations,properties,environment);
       struct Presentation {GeneratedText result;BasicCssStyle box;};
       Presentation presentation;const Presentation authorBase;
@@ -1814,8 +1833,9 @@ namespace ladybyte::ui {
     }
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const ViewportUnitReferences& viewport,std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts,
-      const std::optional<ComputedColor>& inheritedForeground) {
-      auto winner=winningPseudoValue(declarations,inherited,"color",viewport);
+      const std::optional<ComputedColor>& inheritedForeground,const css::RegisteredProperties& registry) {
+      auto contextual=fonts;contextual.viewport=viewport;
+      auto winner=winningPseudoValue(declarations,inherited,"color",contextual,registry,resolver);
       if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
       // A reverted hint must use the native placeholder appearance, not
       // the originating editor's foreground. Marker rollback is analogous.
@@ -1831,13 +1851,14 @@ namespace ladybyte::ui {
     }
     PseudoColor resolveBackdropColor(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin,const ViewportUnitReferences& viewport,
-      std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts) {
+      std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts,const css::RegisteredProperties& registry) {
       // CSS Position 4 inherits from the originating element, including
       // custom properties. The native UA scrim remains the author baseline.
-      auto winner=winningPseudoValue(declarations,inherited,"background-color",viewport);
+      auto contextual=fonts;contextual.viewport=viewport;
+      auto winner=winningPseudoValue(declarations,inherited,"background-color",contextual,registry,resolver);
       if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
       auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground,resolver,fonts,
-        origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground));
+        origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground),registry);
       if(!foreground.color) {
         foreground.color=origin.foreground;
         foreground.colorValue=origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground);

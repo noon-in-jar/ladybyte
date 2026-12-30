@@ -1,5 +1,7 @@
 #include <ladybyte/css/detail/property_value.h>
+#include <ladybyte/css/detail/property_dependencies.h>
 #include <ladybyte/css/detail/math.h>
+#include <ladybyte/css/detail/color_expression.h>
 #include <ladybyte/css/variables.h>
 
 #include <cmath>
@@ -131,18 +133,9 @@ namespace ladybyte::css::detail {
     }
     bool independent(std::string_view source) {
       if(hasSubstitution(source))return false;
-      auto tokens=lex(source);if(!tokens)return false;
-      for(const auto& token:*tokens)if(token.kind==K::Dimension) {
-        auto parsed=dimension(token);
-        if(!parsed)return false;
-        const auto& unit=parsed->unit;
-        // Font metrics and container query units require computed properties
-        // of a specific originating element. Viewport units don't.
-        if(unit=="em"||unit=="rem"||unit=="ex"||unit=="rex"||unit=="ch"||unit=="rch"||
-          unit=="cap"||unit=="rcap"||unit=="ic"||unit=="ric"||unit=="lh"||unit=="rlh"||unit.starts_with("cq"))
-          return false;
-      }
-      return true;
+      const auto units=propertyUnitDependencies(source);
+      return !units.elementFont&&!units.rootFont&&!units.elementMetrics&&!units.rootMetrics&&
+        !units.elementLine&&!units.rootLine&&!units.container;
     }
     std::optional<std::string> retainedLength(std::string_view source,const LengthContext& context) {
       auto tokens=lex(source);if(!tokens)return {};
@@ -159,11 +152,121 @@ namespace ladybyte::css::detail {
       }
       return result;
     }
-    std::optional<std::string> scalar(const PropertySyntaxComponent& type,std::string_view source,const LengthContext& context) {
+    // Preserve computed precision, space and missingness through var().
+    // In particular, do not quantize to the native byte-paint projection.
+    std::string_view spaceName(FunctionalColorSpace space) {
+      using S=FunctionalColorSpace;
+      switch(space) {
+        case S::Srgb:return "srgb";case S::SrgbLinear:return "srgb-linear";
+        case S::Hsl:return "hsl";case S::Hwb:return "hwb";case S::Lab:return "lab";
+        case S::Lch:return "lch";case S::Oklab:return "oklab";case S::Oklch:return "oklch";
+        case S::DisplayP3:return "display-p3";case S::DisplayP3Linear:return "display-p3-linear";
+        case S::A98Rgb:return "a98-rgb";case S::ProPhotoRgb:return "prophoto-rgb";
+        case S::Rec2020:return "rec2020";case S::XyzD50:return "xyz-d50";case S::XyzD65:return "xyz-d65";
+      }
+      return "";
+    }
+    bool namedColorFunction(FunctionalColorSpace s) {
+      using S=FunctionalColorSpace;
+      return s==S::Hsl||s==S::Hwb||s==S::Lab||s==S::Lch||s==S::Oklab||s==S::Oklch;
+    }
+    std::optional<std::string> serializedColor(const FunctionalColor& color) {
+      using S=FunctionalColorSpace;
+      auto name=spaceName(color.space);
+      if(name.empty())return {};
+      auto component=[](const std::optional<double>& x,double scale,std::string_view unit)->std::optional<std::string> {
+        if(!x)return "none";
+        double v=*x*scale;
+        if(!std::isfinite(v))return {};
+        return numeric(v)+std::string(unit);
+      };
+      // rgb()/hsl() can preserve their original form, but extended srgb
+      // coordinates must be serialized as color(srgb ...), not clamped.
+      const bool rgb=color.space==S::Srgb&&!color.explicitColor;
+      const bool polarRgb=color.space==S::Hsl||color.space==S::Hwb;
+      std::string result=rgb?"rgb(":namedColorFunction(color.space)?std::string(name)+"(":"color("+std::string(name)+" ";
+      for(std::size_t n=0;n<3;++n) {
+        if(n)result+=' ';
+        const bool percentage=polarRgb&&n>0;
+        auto text=component(color.channels[n],rgb?255.:percentage?100.:1.,percentage?"%":"");
+        if(!text)return {};
+        result+=*text;
+      }
+      auto alpha=component(color.alpha,1.,"");if(!alpha)return {};
+      return result+" / "+*alpha+")";
+    }
+    // Serialize unresolved currentColor-dependent expressions after
+    // freezing all other contextual coordinates at their origin. A
+    // descendant can change its foreground, but not the original system
+    // palette, light/dark branch, font metric or computed mix weight.
+    std::optional<std::string> serializedColorExpression(const ColorExpression& expression,const ColorLookup& lookup,
+        unsigned depth=0) {
+      if(depth>32)return {};
+      if(auto color=evaluateColorExpression(expression,lookup))return serializedColor(*color);
+      if(expression.operand) {
+        if(std::holds_alternative<CurrentColorOperand>(*expression.operand))return "currentcolor";
+        return {}; // a system role without an actual host color is invalid here
+      }
+      if(expression.contrast||expression.relative) {
+        if(expression.children.size()!=1)return {};
+        auto child=serializedColorExpression(expression.children.front(),lookup,depth+1);
+        if(!child)return {};
+        if(expression.contrast)return "contrast-color("+*child+")";
+        const auto& relative=*expression.relative;
+        const auto name=spaceName(relative.space);
+        const bool extended=!relative.rgb&&!relative.alphaOnly&&!namedColorFunction(relative.space);
+        std::string result=relative.alphaOnly?"alpha(from ":relative.rgb?"rgb(from ":
+          extended?"color(from ":std::string(name)+"(from ";
+        result+=*child;
+        if(extended)result+=" "+std::string(name);
+        if(!relative.alphaOnly)for(const auto& channel:relative.channels) {
+          auto frozen=retainedLength(channel,relative.references);if(!frozen)return {};
+          result+=" "+*frozen;
+        }
+        if(relative.alpha) {
+          auto frozen=retainedLength(*relative.alpha,relative.references);if(!frozen)return {};
+          result+=" / "+*frozen;
+        }
+        return result+")";
+      }
+      std::string result="color-mix(in "+std::string(spaceName(expression.space));
+      if(interpolation_detail::hueIndex(expression.space)) {
+        auto hue=expression.hue==HueInterpolation::Shorter?"shorter":expression.hue==HueInterpolation::Longer?"longer":
+          expression.hue==HueInterpolation::Increasing?"increasing":"decreasing";
+        result+=" "+std::string(hue)+" hue";
+      }
+      for(const auto& child:expression.children) {
+        auto resolved=serializedColorExpression(child,lookup,depth+1);if(!resolved)return {};
+        result+=", "+*resolved;
+        if(child.weight)result+=" "+numeric(*child.weight*100.)+"%";
+      }
+      return result+")";
+    }
+    std::optional<std::string> registeredColor(std::string_view source,const LengthContext& context,
+        const RegisteredColorContext& color) {
+      bool dark=false;
+      if(hasLightDark(source)&&color.darkScheme) {
+        auto chosen=color.darkScheme();if(!chosen)return {};
+        dark=*chosen;
+      }
+      auto tree=parseColorExpressionTree(source,context,dark);
+      if(!tree)return {};
+      // Validation may use a dummy palette solely to check grammar.
+      // No validation value is used as the actual computed registration.
+      ColorLookup lookup;
+      lookup.system=color.system;
+      if(color.validation&&!lookup.system)lookup.system=[](SystemColor){return std::optional(srgbColorValue(0,0,0));};
+      freezeSystemOperands(*tree,lookup);
+      // Do not supply currentColor to the lookup: it remains a symbolic
+      // computed color and resolves at the element consuming var().
+      return serializedColorExpression(*tree,{});
+    }
+    std::optional<std::string> scalar(const PropertySyntaxComponent& type,std::string_view source,const LengthContext& context,const RegisteredColorContext& color) {
       source=trimmed(source);
       if(source.empty())return {};
       auto simple=one(source);
       const auto kind=type.type;
+      if(kind==T::Color)return registeredColor(source,context,color);
       if(kind==T::Literal||kind==T::CustomIdent) {
         if(!simple||simple->kind!=K::Identifier)return {};
         auto decoded=identifierName(simple->text);
@@ -174,25 +277,8 @@ namespace ladybyte::css::detail {
         if(!simple||simple->kind!=K::String||!stringValue(simple->text))return {};
         return std::string(simple->text);
       }
-      if(kind==T::Time||kind==T::Resolution) {
-        // Literal dimensions can already be canonicalized. Typed math for
-        // time/resolution requires those dimensions in the shared math algebra.
-        if(!simple)return {};
-        auto val=dimension(*simple);if(!val)return {};
-        auto n=val->value;
-        if(kind==T::Time) {
-          if(val->unit=="ms")n/=1000.;
-          else if(val->unit!="s")return {};
-          return numeric(n)+"s";
-        }
-        if(n<0)return {};
-        if(val->unit=="dpi")n/=96.;
-        else if(val->unit=="dpcm")n*=2.54/96.;
-        else if(val->unit!="dppx"&&val->unit!="x")return {};
-        return numeric(n)+"dppx";
-      }
       if(kind!=T::Length&&kind!=T::LengthPercentage&&kind!=T::Percentage&&
-         kind!=T::Angle&&kind!=T::Number&&kind!=T::Integer)return {};
+         kind!=T::Angle&&kind!=T::Number&&kind!=T::Integer&&kind!=T::Time&&kind!=T::Resolution)return {};
       // Unitless literal zero is a length; calc(0) is still a number.
       if((kind==T::Length||kind==T::LengthPercentage)&&simple&&simple->kind==K::Number) {
         auto text=simple->text;if(text.starts_with('+'))text.remove_prefix(1);
@@ -206,39 +292,78 @@ namespace ladybyte::css::detail {
           double n{};if(number(text,n))computed=MathValue{MathKind::Number,n};
         } else if(simple->kind==K::Dimension||simple->kind==K::Percentage) {
           if(auto angle=angleRadians(simple->text))computed=MathValue{MathKind::Angle,*angle};
+          else if(auto value=timeOrResolution(simple->text))computed=*value;
           else if(auto length=parseLength(simple->text)) {
             if(length->unit==LengthUnit::Percent)computed=MathValue{MathKind::Percentage,length->value};
             else if(auto pixels=resolveLengthDouble(*length,refs))computed=MathValue{MathKind::Length,*pixels};
           }
         }
-      } else computed=evaluateMath(source,refs,kind==T::LengthPercentage);
+      } else {
+        // Registered percentages are independent of any consuming property.
+        // First try pure numeric type algebra (including percentage ratios).
+        // Only a length-percentage syntax permits deferred mixed dimensions.
+        computed=evaluateMath(source,refs,false,{}, {.independentPercentages=true,.preserveInfinity=true});
+        if(!computed&&kind==T::LengthPercentage)
+          computed=evaluateMath(source,refs,true,{}, {.preserveInfinity=true});
+      }
       if(!computed)return {};
       using MK=MathKind;
-      const auto n=computed->value;
+      const auto finite=[](double n,double limit) {
+        if(std::isnan(n))return 0.;
+        return std::clamp(n,-limit,limit);
+      };
+      // The spec allows implementation-specific finite ranges. Keep
+      // registered computed values separate from the tighter, safe native
+      // layout and typography ranges applied by their eventual consumer.
+      const double n=computed->value;
+      const auto numberLimit=std::numeric_limits<double>::max();
+      const auto floatLimit=double(std::numeric_limits<float>::max());
+      if(kind==T::Time)return computed->kind==MK::Time?std::optional(numeric(finite(n,numberLimit))+"s"):std::nullopt;
+      if(kind==T::Resolution) {
+        if(computed->kind!=MK::Resolution||(simple&&n<0))return {};
+        return numeric(std::max(0.,finite(n,numberLimit)))+"dppx";
+      }
       if(kind==T::Length||kind==T::LengthPercentage) {
         if(computed->kind==MK::Length) {
           if(!computed->expression.instructions.empty())return retainedLength(source,refs);
-          return numeric(n)+"px";
+          return numeric(std::isfinite(n)?n:finite(n,33554431.))+"px";
         }
-        if(kind==T::LengthPercentage&&computed->kind==MK::Percentage)return numeric(n)+"%";
+        if(kind==T::LengthPercentage&&computed->kind==MK::Percentage)return numeric(finite(n,floatLimit))+"%";
         return {};
       }
-      if(kind==T::Percentage)return computed->kind==MK::Percentage?std::optional(numeric(n)+"%"):std::nullopt;
-      if(kind==T::Angle)return computed->kind==MK::Angle?std::optional(numeric(n*180./std::numbers::pi_v<double>)+"deg"):std::nullopt;
+      if(kind==T::Percentage)return computed->kind==MK::Percentage?std::optional(numeric(finite(n,floatLimit))+"%"):std::nullopt;
+      if(kind==T::Angle)return computed->kind==MK::Angle?std::optional(numeric(finite(n*180./std::numbers::pi_v<double>,floatLimit))+"deg"):std::nullopt;
       if(computed->kind!=MK::Number)return {};
       if(kind==T::Integer) {
         if(simple&&(simple->kind!=K::Number||simple->text.find_first_of(".eE")!=std::string_view::npos))return {};
         std::ostringstream stream;stream.imbue(std::locale::classic());
-        const auto rounded=std::floor(n+.5);
+        const auto rounded=std::floor(finite(n,numberLimit)+.5);
         stream<<std::fixed<<std::setprecision(0)<<(rounded==0?0.:rounded);
         return stream.str();
       }
-      return numeric(n);
+      return numeric(finite(n,numberLimit));
     }
   }
 
+  PropertyUnitDependencies propertyUnitDependencies(std::string_view source) {
+    PropertyUnitDependencies result;
+    auto tokens=lex(source);if(!tokens)return result;
+    for(const auto& token:*tokens)if(token.kind==K::Dimension) {
+      auto parsed=dimension(token);if(!parsed)continue;
+      const auto& unit=parsed->unit;
+      if(unit=="em")result.elementFont=true;
+      else if(unit=="rem")result.rootFont=true;
+      else if(unit=="ex"||unit=="ch"||unit=="cap"||unit=="ic")result.elementMetrics=true;
+      else if(unit=="rex"||unit=="rch"||unit=="rcap"||unit=="ric")result.rootMetrics=true;
+      else if(unit=="lh")result.elementLine=true;
+      else if(unit=="rlh")result.rootLine=true;
+      else if(unit=="cqw"||unit=="cqh"||unit=="cqi"||unit=="cqb"||unit=="cqmin"||unit=="cqmax")result.container=true;
+    }
+    return result;
+  }
+
   std::optional<std::string> computeRegisteredPrimitive(const PropertyRegistrationCandidate& property,
-      std::string_view source,bool initial,const LengthContext& context) {
+      std::string_view source,bool initial,const LengthContext& context,const RegisteredColorContext& color) {
     if(source.size()>1024*1024)return {};
     if(property.syntax.universal)return lex(source)?std::optional(std::string(source)):std::nullopt;
     if(initial&&!independent(source))return {};
@@ -246,7 +371,7 @@ namespace ladybyte::css::detail {
       auto items=values(source,type.multiplier);if(!items)continue;
       std::string result;bool valid=true;
       for(auto item:*items) {
-        auto value=scalar(type,item,context);
+        auto value=scalar(type,item,context,color);
         if(!value){valid=false;break;}
         if(!result.empty())result+=type.multiplier==M::CommaList?", ":" ";
         if(result.size()+value->size()>1024*1024){valid=false;break;}

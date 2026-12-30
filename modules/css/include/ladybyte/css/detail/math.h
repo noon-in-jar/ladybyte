@@ -11,7 +11,7 @@
 namespace ladybyte::css::detail {
   // A percentage remains a percentage until its owner supplies a basis.
   // This evaluator never manufactures a containing-block dimension.
-  enum class MathKind { Number, Length, Percentage, Angle, Compound };
+  enum class MathKind { Number, Length, Percentage, Angle, Time, Resolution, Compound };
   // Compact postorder program emitted only for genuinely mixed lengths.
   // Non-percentage leaves have already been resolved at computed-value time.
   enum class LengthOp { Constant, Fraction, Add, Subtract, Multiply, Divide, Min, Max,
@@ -157,12 +157,12 @@ namespace ladybyte::css::detail {
   // Only calculations may temporarily carry compound dimensions. At the
   // public result boundary, the exponents must reduce to a supported type.
   struct DimensionPowers {
-    int length{},angle{},percentage{};
+    int length{},angle{},percentage{},time{},resolution{};
     bool operator==(const DimensionPowers&)const=default;
   };
   struct MathValue {
     MathKind kind{};
-    double value{}; // canonical logical px, percentage points or radians
+    double value{}; // canonical logical px, percentage points, radians, seconds or dppx
     LengthExpression expression; // nonempty only when a layout basis is required
     DimensionPowers powers; // meaningful only for Compound
   };
@@ -170,6 +170,8 @@ namespace ladybyte::css::detail {
     if(v.kind==MathKind::Length)return {1,0};
     if(v.kind==MathKind::Angle)return {0,1};
     if(v.kind==MathKind::Percentage)return {0,0,1};
+    if(v.kind==MathKind::Time)return {0,0,0,1};
+    if(v.kind==MathKind::Resolution)return {0,0,0,0,1};
     if(v.kind==MathKind::Compound)return v.powers;
     return {};
   }
@@ -178,6 +180,8 @@ namespace ladybyte::css::detail {
     if(p==DimensionPowers{1,0})return MathKind::Length;
     if(p==DimensionPowers{0,1})return MathKind::Angle;
     if(p==DimensionPowers{0,0,1})return MathKind::Percentage;
+    if(p==DimensionPowers{0,0,0,1})return MathKind::Time;
+    if(p==DimensionPowers{0,0,0,0,1})return MathKind::Resolution;
     return MathKind::Compound;
   }
 
@@ -194,7 +198,8 @@ namespace ladybyte::css::detail {
 
   // The lexer has already validated this as a dimension token. Locate the
   // numeric prefix without locale-sensitive parsing or consuming unit escapes.
-  inline std::optional<double> angleRadians(std::string_view value) {
+  struct NumericDimension { double magnitude{};std::string unit; };
+  inline std::optional<NumericDimension> numericDimension(std::string_view value) {
     if(value.starts_with('+'))value.remove_prefix(1);
     auto digit=[](char c){return c>='0'&&c<='9';};
     size_t i=value.starts_with('-')?1:0;
@@ -208,6 +213,13 @@ namespace ladybyte::css::detail {
     }
     auto suffix=css::identifierName(value.substr(i));if(!suffix)return {};
     for(char& c:*suffix)if(c>='A'&&c<='Z')c+='a'-'A';
+    double n{};if(!number(value.substr(0,i),n))return {};
+    return NumericDimension{n==0?0.:n,std::move(*suffix)};
+  }
+
+  inline std::optional<double> angleRadians(std::string_view value) {
+    auto parsed=numericDimension(value);if(!parsed)return {};
+    const auto* suffix=&parsed->unit;
     constexpr double pi=std::numbers::pi_v<double>;
     double factor{};
     if(*suffix=="deg")factor=pi/180;
@@ -215,13 +227,22 @@ namespace ladybyte::css::detail {
     else if(*suffix=="rad")factor=1;
     else if(*suffix=="turn")factor=2*pi;
     else return {};
-    double n{};if(!number(value.substr(0,i),n))return {};
-    const double radians=(n==0?0.0:n)*factor;
+    const double radians=parsed->magnitude*factor;
     return std::isfinite(radians)?std::optional(radians):std::nullopt;
   }
 
+  inline std::optional<MathValue> timeOrResolution(std::string_view value) {
+    auto dim=numericDimension(value);if(!dim)return {};
+    const auto& unit=dim->unit;
+    if(unit=="s"||unit=="ms")return MathValue{MathKind::Time,dim->magnitude/(unit=="ms"?1000.:1.)};
+    if(unit=="dpi")return MathValue{MathKind::Resolution,dim->magnitude/96.};
+    if(unit=="dpcm")return MathValue{MathKind::Resolution,dim->magnitude*(2.54/96.)};
+    if(unit=="dppx"||unit=="x")return MathValue{MathKind::Resolution,dim->magnitude};
+    return {};
+  }
+
   /// Parse calc-sum/product/value using the CSS lexer (not a token split
-  /// on punctuation). Supported types: number, length, percentage and angle;
+  /// on punctuation). Supported types: number, length, percentage, angle, time and resolution;
   /// integer-exponent compound products and inverses may appear inside
   /// calculations but must cancel to a supported final type.
   /// Arbitrary nesting and argument counts are bounded before evaluation.
@@ -440,7 +461,10 @@ namespace ladybyte::css::detail {
         }
         if(token.kind!=K::Dimension&&token.kind!=K::Percentage)return {};
         ++i;
-        if(token.kind==K::Dimension)if(auto angle=angleRadians(token.text))return checked(Kind::Angle,*angle);
+        if(token.kind==K::Dimension) {
+          if(auto angle=angleRadians(token.text))return checked(Kind::Angle,*angle);
+          if(auto dimensional=timeOrResolution(token.text))return dimensional;
+        }
         auto length=parseLength(token.text);if(!length)return {};
         if(length->value==0)length->value=0.0; // authored -0 is unsigned CSS zero
         if(length->unit==LengthUnit::Percent)return checked(Kind::Percentage,length->value);
@@ -478,10 +502,11 @@ namespace ladybyte::css::detail {
             if(!independentPercentages&&b->kind==Kind::Percentage&&!toLength(*b))return {};
             const auto left=dimensionPowers(*a),right=dimensionPowers(*b);
             const int sign=divide?-1:1;
-            const DimensionPowers powers{left.length+sign*right.length,left.angle+sign*right.angle,left.percentage+sign*right.percentage};
+            const DimensionPowers powers{left.length+sign*right.length,left.angle+sign*right.angle,left.percentage+sign*right.percentage,
+              left.time+sign*right.time,left.resolution+sign*right.resolution};
             // Each leaf contributes at most one exponent; bound explicitly
             // rather than allow a future parser extension to overflow.
-            if(std::abs(powers.length)>1024||std::abs(powers.angle)>1024||std::abs(powers.percentage)>1024)return {};
+            if(std::abs(powers.length)>1024||std::abs(powers.angle)>1024||std::abs(powers.percentage)>1024||std::abs(powers.time)>1024||std::abs(powers.resolution)>1024)return {};
             a=binary(std::move(*a),std::move(*b),dimensionKind(powers),op,powers);
           }
           if(!a)return {};

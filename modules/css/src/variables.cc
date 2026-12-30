@@ -1,5 +1,6 @@
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/lexer.h>
+#include <ladybyte/css/detail/property_evaluation.h>
 
 #include <algorithm>
 #include <charconv>
@@ -208,6 +209,23 @@ namespace ladybyte::css {
       return found == properties.end() ? std::nullopt : found->second;
     },environment,budget);
   }
+  std::optional<std::string> substituteFunctionsWithLookup(std::string_view value,
+      const VariableLookup& lookup,const EnvironmentValues& environment) {
+    if(!lookup)return {};
+    size_t budget=maxExpansion;
+    return substitute(value,lookup,environment,budget);
+  }
+  std::vector<std::string> variableReferences(std::string_view value) {
+    std::vector<std::string> result;
+    if(value.size()>maxValue)return result;
+    auto ts=lex(value);if(!ts)return result;
+    std::set<std::string,std::less<>> seen;
+    for(size_t i=0;i+1<ts->size();++i)if(namedFunction(*ts,i,"var")) {
+      auto parsed=call(*ts,i,ts->size()-1);
+      if(parsed&&seen.insert(parsed->name).second)result.push_back(std::move(parsed->name));
+    }
+    return result;
+  }
   bool CustomPropertyCascade::add(const Node& d) {
     if (d.kind != NodeKind::Declaration) return false;
     auto name = customPropertyName(d.name);
@@ -217,29 +235,19 @@ namespace ladybyte::css {
       entries_.insert_or_assign(std::move(*name),Entry{d.value,d.important});
     return true;
   }
+  CustomProperties CustomPropertyCascade::specified() const {
+    CustomProperties result;
+    for(const auto& [name,entry]:entries_)result.emplace(name,entry.value);
+    return result;
+  }
   CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited) const {
     return compute(inherited,{});
   }
   CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited, const EnvironmentValues& environment) const {
-    return compute(inherited,environment,{},{});
-  }
-  CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited,const EnvironmentValues& environment,
-      const RegisteredProperties& registered,const PropertyValueComputer& computeValue) const {
     CustomProperties result = inherited;
-    auto initial=[&](const PropertyRegistrationCandidate& property)->std::optional<std::string> {
-      if(!property.initialValue)return {};
-      return computeValue?computeValue(property,*property.initialValue,true):std::nullopt;
+    auto inherit=[&](const std::string& name)->std::optional<std::string> {
+      auto old=inherited.find(name);return old==inherited.end()?std::nullopt:old->second;
     };
-    auto inherit=[&](const std::string& name,const PropertyRegistrationCandidate* property)->std::optional<std::string> {
-      auto found=inherited.find(name);
-      return found!=inherited.end()?found->second:property?initial(*property):std::nullopt;
-    };
-    auto defaultValue=[&](const std::string& name,const PropertyRegistrationCandidate* property)->std::optional<std::string> {
-      return !property||property->inherits?inherit(name,property):initial(*property);
-    };
-    // Default a registered property even when no matching declaration exists.
-    // The inherited map is made of already-computed token streams.
-    for(const auto& [name,property]:registered)result.insert_or_assign(name,defaultValue(name,&property));
     std::map<std::string,std::vector<std::string>,std::less<>> edges;
     // Include references in unused fallbacks in the dependency graph.
     for (const auto& [name,entry] : entries_) {
@@ -274,32 +282,33 @@ namespace ladybyte::css {
       computed.insert(name);
       auto& value = result[name];
       auto word=decodedKeyword(local->second.value);
-      auto found=registered.find(name);
-      const auto* property=found==registered.end()?nullptr:&found->second;
-      if(depth>=maxDepth||invalid.contains(name))value=property?defaultValue(name,property):std::nullopt;
-      else if(keyword(word,"initial"))value=property?initial(*property):std::nullopt;
-      else if(keyword(word,"inherit"))value=inherit(name,property);
-      else if(keyword(word,"unset")||keyword(word,"revert")||keyword(word,"revert-layer"))value=defaultValue(name,property);
+      if(depth>=maxDepth||invalid.contains(name)||keyword(word,"initial"))value.reset();
+      else if(keyword(word,"inherit")||keyword(word,"unset")||keyword(word,"revert")||keyword(word,"revert-layer"))value=inherit(name);
       else {
         value.reset();
         ++depth;
         value=substitute(local->second.value,evaluate,environment,budget);
         --depth;
-        bool explicitDefault=false;
         if(value) {
           const auto substituted=decodedKeyword(*value);
-          if(keyword(substituted,"initial")){explicitDefault=true;value=property?initial(*property):std::nullopt;}
-          else if(keyword(substituted,"inherit")){explicitDefault=true;value=inherit(name,property);}
-          else if(keyword(substituted,"unset")||keyword(substituted,"revert")||keyword(substituted,"revert-layer")) {
-            explicitDefault=true;value=defaultValue(name,property);
-          }
-          else if(property)value=computeValue?computeValue(*property,*value,false):std::nullopt;
+          if(keyword(substituted,"initial"))value.reset();
+          else if(keyword(substituted,"inherit")||keyword(substituted,"unset")||keyword(substituted,"revert")||keyword(substituted,"revert-layer"))
+            value=inherit(name);
         }
-        if(property&&!value&&!explicitDefault)value=defaultValue(name,property);
       }
       return value;
     };
     for (const auto& [name,entry] : entries_) (void)evaluate(name);
     return result;
   }
+  CustomProperties CustomPropertyCascade::compute(const CustomProperties& inherited,const EnvironmentValues& environment,
+      const RegisteredProperties& registered,const PropertyValueComputer& computeValue) const {
+    if(registered.empty())return compute(inherited,environment);
+    detail::RegisteredPropertyEvaluation transaction(specified(),inherited,environment,registered,
+      [&computeValue](const auto& property,std::string_view value,bool initial,const auto&,auto&) {
+        return computeValue?computeValue(property,value,initial):std::nullopt;
+      });
+    return transaction.all();
+  }
+
 }

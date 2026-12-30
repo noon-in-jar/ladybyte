@@ -2,6 +2,7 @@
 #include <ladybyte/css/layers.h>
 #include <ladybyte/css/lexer.h>
 #include <ladybyte/css/variables.h>
+#include <ladybyte/css/detail/property_evaluation.h>
 #include <ladybyte/ui/detail/css_values.h>
 #include <map>
 #include <algorithm>
@@ -81,6 +82,51 @@ namespace ladybyte::ui::detail {
     }
   }
 
+  // Build a winning-declaration chain without evaluating var() or typed
+  // values. Computing a losing font-size declaration would introduce a
+  // dependency cycle that CSS never observes. The rollback pointer is the
+  // same normal-prefix/sheet snapshot as applyLayerCascade, so only the
+  // actually selected candidate (and selected rollback) needs evaluation.
+  template<class D> struct LazyAuthorWinners {
+    struct Entry {const D* declaration{};std::size_t rollback{};};
+    std::vector<Entry> entries{{}};
+    std::size_t winner{};
+  };
+
+  template<class D,class Matches>
+  LazyAuthorWinners<D> lazyAuthorWinners(const std::vector<D>& ordered,Matches matches) {
+    LazyAuthorWinners<D> result;
+    std::size_t current{};
+    const std::size_t origin{};
+    applyLayerCascade(current,origin,ordered,true,[&](auto& winning,const auto& d,const auto& lower) {
+      if(!matches(d))return;
+      if(d.node&&layerRollbackKeyword(d.node->value)) {
+        winning=lower;
+        return;
+      }
+      result.entries.push_back({&d,lower});
+      winning=result.entries.size()-1;
+    });
+    result.winner=current;
+    return result;
+  }
+
+  template<class D> struct ResolvedLazyWinner {
+    const D* declaration{};
+    std::optional<std::string> value;
+  };
+
+  template<class D,class Evaluate>
+  ResolvedLazyWinner<D> resolveLazyAuthorWinner(const LazyAuthorWinners<D>& chain,Evaluate evaluate) {
+    for(auto i=chain.winner;i;) {
+      const auto& entry=chain.entries.at(i);
+      auto value=evaluate(*entry.declaration);
+      if(value&&layerRollbackKeyword(*value))i=entry.rollback;
+      else return {entry.declaration,std::move(value)};
+    }
+    return {};
+  }
+
   // Only standardized values supplied by the actual host are exposed.
   // Never query process environment variables or approximate future insets.
   inline css::EnvironmentValues cssEnvironment(const ViewportUnitReferences& viewport) {
@@ -101,7 +147,7 @@ namespace ladybyte::ui::detail {
   }
 
   template<class D>
-  css::CustomProperties computeLayerVariables(const std::vector<D>& ordered,const css::CustomProperties& inherited,const css::EnvironmentValues& environment={}) {
+  css::CustomPropertyCascade layeredVariableCascade(const std::vector<D>& ordered) {
     const bool rollback=std::ranges::any_of(ordered,[](const auto& d){
       return d.node&&css::customPropertyName(d.node->name)&&layerRollbackKeyword(d.node->value);
     });
@@ -123,7 +169,49 @@ namespace ladybyte::ui::detail {
       });
       for(const auto& [name,node]:winners)cascade.add(*node);
     }
-    return cascade.compute(inherited,environment);
+    return cascade;
+  }
+
+  struct RegisteredVariableLayers {
+    css::CustomProperties specified;
+    css::detail::PropertyLayerFallbacks fallbacks;
+  };
+  template<class D>
+  RegisteredVariableLayers registeredVariableLayers(const std::vector<D>& ordered) {
+    // When no candidate can substitute to a CSS-wide keyword, the
+    // existing literal rollback path avoids allocating layer chains.
+    if(std::ranges::none_of(ordered,[](const auto& d) {
+      return d.node&&css::customPropertyName(d.node->name)&&css::hasSubstitution(d.node->value);
+    }))return {layeredVariableCascade(ordered).specified(),{}};
+    using Winners=std::map<std::string,std::size_t,std::less<>>;
+    struct Entry {const css::Node* node{};std::size_t rollback{};};
+    std::vector<Entry> entries{{}};
+    Winners winners;const Winners origin;
+    applyLayerCascade(winners,origin,ordered,true,[&](auto& current,const auto& d,const auto& lower) {
+      if(!d.node)return;
+      auto name=css::customPropertyName(d.node->name);if(!name)return;
+      auto found=lower.find(*name);
+      const auto fallback=found==lower.end()?0:found->second;
+      if(layerRollbackKeyword(d.node->value)) {
+        if(fallback)current.insert_or_assign(*name,fallback);else current.erase(*name);
+      } else {
+        entries.push_back({d.node,fallback});
+        current.insert_or_assign(*name,entries.size()-1);
+      }
+    });
+    RegisteredVariableLayers result;
+    for(const auto& [name,index]:winners) {
+      result.specified.emplace(name,entries[index].node->value);
+      if(!entries[index].rollback)continue;
+      auto& chain=result.fallbacks[name];
+      for(auto i=entries[index].rollback;i;i=entries[i].rollback)chain.push_back(entries[i].node->value);
+    }
+    return result;
+  }
+
+  template<class D>
+  css::CustomProperties computeLayerVariables(const std::vector<D>& ordered,const css::CustomProperties& inherited,const css::EnvironmentValues& environment={}) {
+    return layeredVariableCascade(ordered).compute(inherited,environment);
   }
 
   template<class D>
@@ -171,6 +259,59 @@ namespace ladybyte::ui::detail {
       current=next.fontSize;
     });
     return size;
+  }
+
+  // Registered-property dependency evaluation must compute only a winning
+  // ordinary longhand: an overwritten declaration cannot create a cycle.
+  // The caller supplies lazy substitution for the actual element transaction.
+  template<class D,class CachedStyle,class Substitute>
+  std::optional<float> lazyCascadeFontSize(const std::vector<D>& ordered,
+      std::optional<float> origin,float parentFont,float rootForFont,CachedStyle cachedStyle,Substitute substitute,
+      ViewportUnitReferences viewport={},FontMetricProvider parentMetrics={},FontMetricProvider rootMetrics={},
+      LineMetricProvider parentLine={},LineMetricProvider rootLine={}) {
+    auto chain=lazyAuthorWinners(ordered,[&](const auto& d) {
+      if(const auto* cached=cachedStyle(d))return cached->fontSize.has_value();
+      return d.node&&(d.node->name=="font-size"||d.node->name=="all");
+    });
+    auto winner=resolveLazyAuthorWinner(chain,[&](const auto& d) {
+      return d.node?substitute(*d.node):std::optional<std::string>{};
+    });
+    if(!winner.declaration)return origin;
+    if(const auto* simple=cachedStyle(*winner.declaration))return simple->fontSize;
+    auto node=*winner.declaration->node;
+    if(node.name=="all") {
+      node.name="font-size";
+      if(winner.value&&!cssWideValue(*winner.value))winner.value.reset();
+    }
+    BasicCssStyle next,inherited,baseline;
+    next.fontSize=origin;inherited.fontSize=parentFont;baseline.fontSize=origin;
+    applyComputedBasicDeclaration(next,inherited,inherited,node,std::move(winner.value),&baseline,
+      {parentFont,rootForFont,{},viewport,parentMetrics,rootMetrics,{},parentLine,rootLine,{}});
+    return next.fontSize;
+  }
+
+  template<class D,class CachedStyle,class Substitute>
+  std::optional<text::LineHeight> lazyCascadeLineHeight(const std::vector<D>& ordered,
+      std::optional<text::LineHeight> origin,std::optional<text::LineHeight> inheritedValue,CachedStyle cachedStyle,
+      Substitute substitute,const FontLengthReferences& fonts) {
+    auto chain=lazyAuthorWinners(ordered,[&](const auto& d) {
+      if(const auto* cached=cachedStyle(d))return cached->lineHeight.has_value();
+      return d.node&&(d.node->name=="line-height"||d.node->name=="all");
+    });
+    auto winner=resolveLazyAuthorWinner(chain,[&](const auto& d) {
+      return d.node?substitute(*d.node):std::optional<std::string>{};
+    });
+    if(!winner.declaration)return origin;
+    if(const auto* simple=cachedStyle(*winner.declaration))return simple->lineHeight;
+    auto node=*winner.declaration->node;
+    if(node.name=="all") {
+      node.name="line-height";
+      if(winner.value&&!cssWideValue(*winner.value))winner.value.reset();
+    }
+    BasicCssStyle next,inherited,baseline;
+    next.lineHeight=origin;inherited.lineHeight=inheritedValue;baseline.lineHeight=origin;
+    applyComputedBasicDeclaration(next,inherited,inherited,node,std::move(winner.value),&baseline,fonts);
+    return next.lineHeight;
   }
 
   template<class D,class CachedStyle>
@@ -255,6 +396,63 @@ namespace ladybyte::ui::detail {
       } else applyComputedBasicDeclaration(current,inherited,parent,node,value,reset?&lower:&origin);
     });
     return face;
+  }
+
+  template<class D,class CachedStyle,class Substitute>
+  void lazyCascadeFontAppearanceProperty(BasicCssStyle& result,const std::vector<D>& ordered,
+      std::string_view property,const BasicCssStyle& origin,const BasicCssStyle& inherited,
+      const BasicCssStyle& parent,CachedStyle cached,Substitute substitute) {
+    auto chain=lazyAuthorWinners(ordered,[&](const auto& d) {
+      if(const auto* simple=cached(d)) {
+        if(property=="font-family")return simple->family.has_value();
+        if(property=="font-weight")return simple->bold.has_value();
+        return simple->italic.has_value();
+      }
+      return d.node&&(d.node->name==property||d.node->name=="all");
+    });
+    auto winner=resolveLazyAuthorWinner(chain,[&](const auto& d) {
+      return d.node?substitute(*d.node):std::optional<std::string>{};
+    });
+    if(!winner.declaration)return;
+    if(const auto* simple=cached(*winner.declaration)) {
+      if(property=="font-family")result.family=simple->family;
+      else if(property=="font-weight")result.bold=simple->bold;
+      else result.italic=simple->italic;
+      return;
+    }
+    auto node=*winner.declaration->node;
+    if(node.name=="all"&&winner.value&&!cssWideValue(*winner.value))winner.value.reset();
+    node.name=property;
+    applyComputedBasicDeclaration(result,inherited,parent,node,std::move(winner.value),&origin);
+  }
+
+  template<class D,class CachedStyle,class Substitute>
+  BasicCssStyle lazyCascadeFontAppearance(const std::vector<D>& ordered,const BasicCssStyle& origin,
+      const BasicCssStyle& inherited,const BasicCssStyle& parent,CachedStyle cached,Substitute substitute) {
+    auto result=origin;
+    for(const std::string_view property:{"font-family","font-weight","font-style"})
+      lazyCascadeFontAppearanceProperty(result,ordered,property,origin,inherited,parent,cached,substitute);
+    return result;
+  }
+
+  template<class D,class CachedStyle,class Substitute>
+  std::optional<ColorScheme> lazyCascadeColorScheme(const std::vector<D>& ordered,const BasicCssStyle& origin,
+      const BasicCssStyle& inherited,const BasicCssStyle& parent,CachedStyle cached,Substitute substitute) {
+    auto chain=lazyAuthorWinners(ordered,[&](const auto& d) {
+      if(const auto* simple=cached(d))return simple->colorScheme.has_value();
+      return d.node&&(d.node->name=="color-scheme"||d.node->name=="all");
+    });
+    auto winner=resolveLazyAuthorWinner(chain,[&](const auto& d) {
+      return d.node?substitute(*d.node):std::optional<std::string>{};
+    });
+    if(!winner.declaration)return origin.colorScheme;
+    if(const auto* simple=cached(*winner.declaration))return simple->colorScheme;
+    auto node=*winner.declaration->node;
+    if(node.name=="all"&&winner.value&&!cssWideValue(*winner.value))winner.value.reset();
+    node.name="color-scheme";
+    auto result=origin;
+    applyComputedBasicDeclaration(result,inherited,parent,node,std::move(winner.value),&origin);
+    return result.colorScheme;
   }
 
   inline std::vector<const css::Node*> orderedCssNodes(std::vector<RankedCssNode> declarations) {

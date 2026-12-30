@@ -16,6 +16,7 @@
 namespace ladybyte::css {
   struct Stylesheet;
   struct Node;
+  class PropertyRegistry;
 }  // namespace ladybyte::css
 
 namespace ladybyte::application { class WindowUiHost; }
@@ -265,6 +266,7 @@ namespace ladybyte::ui {
       std::shared_ptr<detail::Sheet> local_;
       std::vector<std::string> globals_;
       std::vector<std::shared_ptr<detail::Sheet>> attached_;
+      mutable std::shared_ptr<const css::PropertyRegistry> propertyRegistry_;
       std::map<std::string, std::weak_ptr<detail::Sheet>> sheets_;
       StyleLoader loader_;
       ImageResolver images_;

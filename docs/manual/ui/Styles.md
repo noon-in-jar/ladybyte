@@ -2424,24 +2424,62 @@ Native-only properties return to native defaults. Malformed `var()` syntax
 and malformed non-variable values still reject native stylesheet replacement
 atomically. SDL, UIKit and AppKit share variable resolution and the existing
 supported property grammars; Web uses browser CSS, including its broader
-property support. Native `@property` is not yet an enabled authoring
-feature. Stage 02C3C1A adds its internal parser, document registry and
-computed primitive foundation: ordered type alternatives, literal identifiers,
-list multipliers, case-sensitive registrations, normal layer precedence and
-inherited/initial/default values before variable substitution. It can compute
-number, integer, length, percentage, length-percentage, angle, string,
-identifier and literal time/resolution values; typed colors, resource and
-transform values, time/resolution math and nonfinite registrations remain
-separate work. Relative length values receive their originating element's
-context before inheritance. Connecting that context, font/line-height
-dependency cycles, scope lifetime, rich/pseudo styles and animation to the
-actual native cascade is Stage 02C3C1B; this foundation alone is not native
-`@property` parity. The interoperable browser block form requires
-`syntax` and `inherits`, plus `initial-value` unless syntax is universal.
-The newer editor-draft multi-name/statement syntax is not enabled. Web
-packaged global registrations preserve descriptor blocks and validate resource
-URLs; component-scoped registration and inline runtime registration remain
-restricted. See [CSS Properties and Values API Level 1](https://www.w3.org/TR/css-properties-values-api-1/)
+property support.
+
+### Registered custom properties
+
+Use the standard block form in a **packaged document-global stylesheet**:
+
+```css
+@property --card-padding {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 8px;
+}
+@property --card-accent {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: #116655;
+}
+.card { font-size: 20px; --card-padding: 1em; --card-accent: blue; }
+.card > Label {
+  padding: var(--card-padding);
+  color: var(--card-accent);
+}
+```
+
+The child inherits the computed 20px padding, not a new evaluation of
+`1em`, and uses the initial green accent because the accent is non-inheriting.
+Missing or invalid registered declarations default according to their registration;
+a variable fallback is not used if the registered variable has a valid initial
+or inherited value. Font-size and line-height dependencies are evaluated lazily
+with cycle detection. Registered colors preserve their functional color space;
+system colors and `light-dark()` use the originating element's scheme and
+palette, while symbolic `currentColor` resolves where the consuming property
+uses it. Registered variables participate in supported ordinary, rich inline
+and pseudo styles and in layer rollback. Registrations follow normal layer and
+source precedence and are case-sensitive.
+
+SDL and the shared UIKit/AppKit portable cascade support `*`, literal
+identifiers, ordered alternatives, list multipliers and the types
+`<number>`, `<integer>`, `<length>`, `<percentage>`,
+`<length-percentage>`, `<angle>`, `<string>`, `<custom-ident>`,
+`<time>`, `<resolution>` and `<color>`. Numeric calculations use the
+same typed evaluator as ordinary declarations; nonfinite results normalize to
+the supported finite domain (precise implementation limits may differ from
+browsers). Actual geometry and font sizes retain their existing safe limits.
+The browser evaluates packaged registrations using its own CSS engine.
+
+The interoperable block form requires `syntax` and `inherits`, plus
+`initial-value` unless syntax is universal. Initial values must be computationally
+independent. The newer draft multi-name/statement syntax is not enabled.
+Native typed image/URL/transform registrations and registered-value animation
+interpolation are not implemented yet; valid unsupported typed registrations
+are diagnosed rather than silently treated as universal. Component-scoped and
+inline runtime registration remain restricted, and conditional registration is
+a separate stage. For portable authoring, stay within the shared supported
+subset. Packaged Web blocks preserve descriptors and validate resource URLs.
+See [CSS Properties and Values API Level 1](https://www.w3.org/TR/css-properties-values-api-1/)
 and [MDN @property](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@property).
 Browser inline styles
 retain their simple-value safety policy; use packaged stylesheets for complex

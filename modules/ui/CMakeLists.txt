@@ -68,6 +68,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/detail/font_metrics.h
     include/ladybyte/ui/detail/zero_text_projection.h
     include/ladybyte/ui/detail/layer_cascade.h
+    include/ladybyte/ui/detail/registered_css.h
     include/ladybyte/ui/detail/rich_css.h
     include/ladybyte/ui/imperative_contract.h
     include/ladybyte/ui/startup.h
