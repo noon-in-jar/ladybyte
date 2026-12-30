@@ -11,6 +11,16 @@
 
 #import "startup_panel.h"
 
+@interface LBMacAppearanceHost : NSView
+@property(nonatomic,copy) void (^appearanceChanged)(void);
+@end
+@implementation LBMacAppearanceHost
+- (void)viewDidChangeEffectiveAppearance {
+  [super viewDidChangeEffectiveAppearance];
+  if(self.appearanceChanged)self.appearanceChanged();
+}
+@end
+
 @interface LBMacApplication : NSObject <NSApplicationDelegate, NSWindowDelegate> {
   std::unique_ptr<ladybyte::ui::Context> _context;
   NSWindow* _window;
@@ -45,6 +55,19 @@
     | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
                                           backing:NSBackingStoreBuffered
                                             defer:NO];
+  auto* appearanceHost=[[LBMacAppearanceHost alloc] initWithFrame:_window.contentView.bounds];
+  appearanceHost.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+  _window.contentView=appearanceHost;
+  __weak LBMacApplication* weakAppearanceOwner=self;
+  appearanceHost.appearanceChanged=^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+      LBMacApplication* owner=weakAppearanceOwner;
+      if(!owner||!owner->_ownsHost||!owner->_context)return;
+      try {
+        ladybyte::ui::portable_detail::projectTheme(owner->_context->activeTheme().get());
+      } catch(const std::exception& e) {ladybyte::ui::appkit_detail::showError(e.what());}
+    });
+  };
   _window.releasedWhenClosed = NO;
   _window.acceptsMouseMovedEvents = YES;
   _window.delegate = self;

@@ -246,6 +246,7 @@ namespace ladybyte::application {
       SDL_ShowOpenFileDialog(selectedDialog,raw,window,filtered?&raw->filter:nullptr,filtered?1:0,nullptr,options.multiple);
 #endif
     };
+    ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
     syncSize();
   }
 
@@ -284,6 +285,8 @@ namespace ladybyte::application {
     if (dynamic_cast<const WindowFocusLostEvent*>(&e)
       || dynamic_cast<const WindowHiddenEvent*>(&e)) {
       ui_.dispatchEvent(ui::Input{Action::Cancel});
+    } else if (dynamic_cast<const WindowThemeChangedEvent*>(&e)) {
+      ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
     } else if (dynamic_cast<const WindowMouseLeaveEvent*>(&e)) {
       ui_.dispatchEvent(ui::Input{Action::Leave});
     } else if (dynamic_cast<const WindowResizedEvent*>(&e)

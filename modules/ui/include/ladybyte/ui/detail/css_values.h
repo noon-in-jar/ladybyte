@@ -187,12 +187,15 @@ namespace ladybyte::ui {
         FontMetricProvider parentMetrics,rootMetrics,elementMetrics;
         LineMetricProvider parentLine,rootLine,elementLine;
         bool validation{};
+        bool darkScheme{}; // final used scheme for contextual color evaluation
     };
     // Grammar validation only: never cache or project these dummy lengths.
     inline const FontMetricProvider validationMetrics=[] {return FontMetricReferences{1,1,1,1,1};};
     inline const LineMetricProvider validationLine=[] {return std::optional(1.f);};
     inline const FontLengthReferences validationFontLengths{1.f,1.f,1.f,{{1.f,1.f},{1.f,1.f},{1.f,1.f}},validationMetrics,validationMetrics,validationMetrics,validationLine,validationLine,validationLine,true};
     bool hasContextualLength(std::string_view);
+    bool hasContextualColor(std::string_view);
+    inline bool hasContextualValue(std::string_view v){return hasContextualLength(v)||hasContextualColor(v);}
 
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,

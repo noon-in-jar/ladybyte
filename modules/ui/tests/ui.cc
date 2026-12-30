@@ -249,6 +249,66 @@ TEST_CASE("System colors use the final theme scheme and concrete inheritance thr
   CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
+TEST_CASE("light-dark uses the final color scheme and inherits computed colors in native UI","[css]") {
+  using namespace ui;using graphics::Color;
+  Context c;c.setTheme(std::make_shared<MaterialTheme>("system"));
+  auto& root=c.createElement<Panel>();root.setId("ld-root");
+  auto& box=root.createElement<Panel>();box.setId("ld-box");
+  auto& child=box.createElement<Panel>();child.setId("ld-child");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Adaptive"),
+    {{"style","color-scheme:light;color:light-dark(#123456,#fedcba);background-color:light-dark(#abcdef,#112233)"}}));
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #ld-root { color-scheme:light dark; --surface:light-dark(white,black); }
+    #ld-box { color:light-dark(red,blue); background:var(--surface);
+      border:2px solid light-dark(green,yellow); outline-color:light-dark(currentColor,CanvasText);
+      color-scheme:dark; }
+    #ld-box.light { color-scheme:light }
+    #ld-box.auto { color-scheme:light dark }
+    #ld-child { color-scheme:light; background-color:light-dark(currentColor,black) }
+    Panel#ld-box::before { content:"";color:light-dark(red,blue); background-color:light-dark(green,yellow);width:10px;height:8px }
+    TextInput::placeholder { color:light-dark(red,currentColor) }
+    Li::marker { color:light-dark(red,blue) }
+    Dialog { color-scheme:dark }
+    Dialog:modal::backdrop { background-color:light-dark(#11111180,#22222280) }
+  )css");
+  c.resize({420,350});c.layout();
+  CHECK(box.style().foreground==Color{0,0,255});CHECK(box.style().background==Color{0,0,0});
+  CHECK(box.style().border==Color{255,255,0});
+  CHECK(box.style().frame.outline.color==std::optional(materialTokens("dark").onSurface));
+  CHECK(child.style().foreground==Color{0,0,255});CHECK(child.style().background==Color{0,0,255});
+  CHECK(box.style().generatedText[0].color==std::optional(Color{0,0,255}));
+  CHECK(box.style().generatedText[0].background==std::optional(Color{255,255,0}));
+  CHECK(input.style().placeholder==input.style().foreground);
+  CHECK(item.style().markerColor==std::optional(Color{0,0,255}));
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  bool found=false;for(const auto& command:paints.commands())
+    if(const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);glyph&&glyph->run.background==core::InlineColor{171,205,239,255}) {
+      found=true;CHECK(glyph->run.foreground==core::InlineColor{18,52,86,255});
+    }
+  CHECK(found);
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==std::optional(Color{34,34,34,128}));
+  dialog.setOpen(false);
+  box.setClasses({"light"});c.layout();
+  CHECK(box.style().foreground==Color{255,0,0});CHECK(box.style().background==Color{255,255,255});
+  CHECK(box.style().border==Color{0,128,0});
+  CHECK(box.style().frame.outline.currentColor); // currentColor symbolic
+  CHECK(box.style().generatedText[0].color==std::optional(Color{255,0,0}));
+  CHECK(input.style().placeholder==Color{255,0,0});
+  box.setClasses({"auto"});c.setTheme(MaterialTheme("dark"));c.layout();
+  CHECK(box.style().foreground==Color{0,0,255});
+  c.setTheme(MaterialTheme("light"));c.layout();CHECK(box.style().foreground==Color{255,0,0});
+  box.setCss("color:light-dark(red,blue);color-scheme:dark;--invalid:1px;background-color:light-dark(white,var(--invalid))");
+  CHECK(box.style().foreground==Color{0,0,255});CHECK(box.style().background==Color{0,0,0,0});
+  CHECK_THROWS(box.setCss("color:light-dark(red,1px)"));
+  CHECK_THROWS(box.setCss("font-family:light-dark(red,blue)"));
+  c.setStyleSheet("@layer base { #ld-box {color-scheme:dark;color:light-dark(red,blue)} } @layer top {#ld-box {color-scheme:light;color-scheme:revert-layer}}");
+  box.setCss("");CHECK(box.style().foreground==Color{0,0,255});
+}
+
 TEST_CASE("Pseudo currentcolor resolves final foreground and inherits modern backdrop context", "[css]") {
   using namespace ui;using graphics::Color;
   Context c;Theme theme;theme.panel.foreground={20,30,40};c.setTheme(theme);

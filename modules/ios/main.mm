@@ -168,6 +168,18 @@ static UIColor* LBStartupColor(NSString* value, UIColor* fallback) {
   }
   [self queueViewport];
 }
+- (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
+  [super traitCollectionDidChange:previousTraitCollection];
+  if(!_ownsHost||!_context||previousTraitCollection.userInterfaceStyle==self.traitCollection.userInterfaceStyle)return;
+  __weak LBController* weakSelf=self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    LBController* controller=weakSelf;
+    if(!controller||!controller->_ownsHost||!controller->_context)return;
+    try {
+      ladybyte::ui::portable_detail::projectTheme(controller->_context->activeTheme().get());
+    } catch (const std::exception& e) {ladybyte::ui::ios_detail::showError(e.what());}
+  });
+}
 - (void)viewSafeAreaInsetsDidChange {
   [super viewSafeAreaInsetsDidChange];
   [self queueViewport];

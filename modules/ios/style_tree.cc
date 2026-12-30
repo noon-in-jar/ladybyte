@@ -399,7 +399,7 @@ namespace ladybyte::ui::ios_detail {
       } else if ((detail::cssWideValue(declaration.value)||detail::layerRollbackKeyword(declaration.value)) && detail::supportsBasicDeclaration(declaration.name)) {
         result.raw.push_back(declaration); result.dynamic=true;
       } else {
-        const bool relative=detail::hasContextualLength(declaration.value);
+        const bool relative=detail::hasContextualValue(declaration.value);
         BasicCssStyle probe;
         if (relative ? detail::applyBasicDeclaration(probe,declaration,detail::validationFontLengths)
                      : detail::applyBasicDeclaration(result.simple,declaration)) {
@@ -726,6 +726,10 @@ namespace ladybyte::ui::ios_detail {
       effectiveLine=detail::lazyLineMetric(line,effectiveFont,effectiveMetric);
       if(!rootLine)rootLine=effectiveLine;
       fonts.elementLine=effectiveLine;fonts.rootLine=rootLine;
+      const auto finalScheme=detail::cascadeColorScheme(ordered,properties,rollback,result,inherited,parent,
+        [](const Ordered& d){return d.simple;},environment);
+      const bool preferred=preferredDark();
+      fonts.darkScheme=finalScheme?finalScheme->usedDark(preferred).value_or(preferred):preferred;
       detail::applyLayerCascade(result,authorBase,ordered,rollback,[&](auto& state,const auto& declaration,const auto& lower) {
         if(declaration.simple){state.merge(*declaration.simple);return;}
         const auto& d=*declaration.node;
@@ -736,7 +740,7 @@ namespace ladybyte::ui::ios_detail {
         const auto* base=layerReset?&lower:&authorBase;
         if(detail::logicalDeclaration(d.name))
           detail::applyLogicalDeclaration(state,inherited,parent,d,std::move(value),resolvedDirection,base,fonts);
-        else if(layerReset||css::hasSubstitution(d.value)||d.name=="direction"||detail::cssWideValue(d.value)||detail::hasContextualLength(d.value))
+        else if(layerReset||css::hasSubstitution(d.value)||d.name=="direction"||detail::cssWideValue(d.value)||detail::hasContextualValue(d.value))
           detail::applyComputedBasicDeclaration(state,inherited,parent,d,std::move(value),base,fonts);
         else detail::applyBasicDeclaration(state,d,fonts);
       });
@@ -763,7 +767,9 @@ namespace ladybyte::ui::ios_detail {
       auto initialStyle=result;initialStyle.foreground.reset();initialStyle.foregroundCurrentColor=false;
       const auto initialForeground=nativeForeground(handle,initialStyle);
       const auto resolveSystem=[&](detail::SystemColor role){return systemColor(handle,role,result);};
-      const detail::FontLengthReferences pseudoFonts{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine};
+      detail::FontLengthReferences pseudoFonts{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine};
+      const bool preferred=preferredDark();
+      pseudoFonts.darkScheme=result.colorScheme?result.colorScheme->usedDark(preferred).value_or(preferred):preferred;
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts);
         if(color.specified) {
@@ -823,6 +829,11 @@ namespace ladybyte::ui::ios_detail {
     base.background=paragraph.background;
     base.backgroundCurrentColor=paragraph.backgroundCurrentColor;
     base.systemColors=[this,handle,paragraph](detail::SystemColor role){return systemColor(handle,role,paragraph);};
+    base.colorScheme=paragraph.colorScheme;base.preferredDark=preferredDark();
+    base.systemColorsForScheme=[this,handle,paragraph](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
+      auto appearance=paragraph;appearance.colorScheme=scheme;
+      return systemColor(handle,role,appearance);
+    };
     auto lookupMetric=fontMetricLookup_;
     if(!base.measure)base.measure=[lookupMetric,handle](const text::FontDescriptor& font) {
       BasicCssStyle face; if(!font.family.empty())face.family=font.family;

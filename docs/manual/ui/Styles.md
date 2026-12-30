@@ -1898,13 +1898,45 @@ the system appearance when both light and dark are offered; a single
 supported scheme requests the corresponding native appearance for the
 subtree. SDL's legacy theme retains its existing palette; an installed
 adaptive token theme can select its light or dark variant for a subtree.
-SDL currently has a light fallback rather than querying host appearance
-in the standalone UI module. Web uses standard browser color-scheme.
+The SDL application host queries SDL's system theme and refreshes adaptive
+themes on system-theme events; standalone UI without a host defaults to
+light. UIKit and AppKit obtain their native host appearance and request a
+style refresh when it changes. Web uses standard browser color-scheme.
 Unknown custom scheme identifiers are valid declarations but have no
 native treatment. CSS-wide `initial`, `inherit`, `unset` and variable
-substitution follow the shared cascade. Full system-preference event
-integration, forced-color policy and `light-dark()` remain separate
-CSS parity work. See the [MDN color-scheme reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme).
+substitution follow the shared cascade. Forced-color policy remains
+separate. See the [MDN color-scheme reference](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/color-scheme).
+
+### Light and dark colors
+
+```css
+:root {
+  color-scheme: light dark;
+  --surface: light-dark(#fff, #171a20);
+}
+Panel {
+  background-color: var(--surface);
+  color: light-dark(#24252a, #f3f4f6);
+  border: 1px solid light-dark(#ddd, #454b53);
+}
+.preview-light { color-scheme: light; }
+```
+
+Native color-valued declarations resolve `light-dark(light, dark)` against
+the final cascaded, inherited color scheme, independent of declaration
+order, including cascade layers and variable substitution. Both branches
+must be valid colors. Nested color-form selections, supported absolute
+color functions, `currentColor` and system colors are accepted. Rich inline
+runs can choose their own scheme; generated content, markers, placeholders
+and dialog backdrops use their originating context. An inherited computed
+color is not reselected by its descendants. Adaptive theme variants and
+native appearance changes trigger reevaluation; fixed token-theme variants
+remain fixed and legacy theme palettes are not automatically recolored.
+SDL hosts with unknown system theme and standalone UI default to light.
+Actual Apple appearance-change rendering remains to be verified on devices;
+Web delegates to browser CSS. Image-form `light-dark()`, interpolation
+(`color-mix()`), relative colors and full computed color precision are
+separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback
 

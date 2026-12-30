@@ -3270,6 +3270,63 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssLightDark() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #ld-root { color-scheme:light dark; --surface:light-dark(white,black); }
+        #ld-box {color:light-dark(red,blue);background:var(--surface);
+          border:2px solid light-dark(green,yellow);outline-color:light-dark(currentColor,CanvasText);
+          color-scheme:dark}
+        #ld-box.light {color-scheme:light}
+        #ld-box.auto {color-scheme:light dark}
+        #ld-child {color-scheme:light;background-color:light-dark(currentColor,black)}
+        Panel#ld-box::before {content:"";color:light-dark(red,blue);background-color:light-dark(green,yellow);width:10px;height:8px}
+        TextInput::placeholder {color:light-dark(red,currentColor)}
+        Li::marker {color:light-dark(red,blue)}
+        Dialog {color-scheme:dark}
+        Dialog:modal::backdrop {background-color:light-dark(#11111180,#22222280)}
+      )css";
+    },{},{ "app://light-dark.css" });
+    auto light=materialTokens("light"),dark=materialTokens("dark");
+    style.setThemeTokens(light,light,dark);
+    style.add(1,Type::Panel);style.identity(1,"ld-root");
+    style.add(2,Type::Panel);style.identity(2,"ld-box");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"ld-child");style.place(3,2);
+    style.add(4,Type::TextInput);style.place(4,2);
+    style.add(5,Type::Li);style.place(5,2);
+    style.add(6,Type::Dialog);style.place(6,1);
+    style.add(7,Type::P);style.place(7,2);
+    auto panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{0,0,255}));CHECK(panel.background==std::optional(Color{0,0,0}));
+    CHECK(panel.frame.sides[0].color==std::optional(Color{255,255,0}));
+    CHECK(panel.frame.outline.color==std::optional(dark.onSurface));
+    CHECK(style.resolve(3).foreground==std::optional(Color{0,0,255}));
+    CHECK(style.resolve(3).background==std::optional(Color{0,0,255}));
+    CHECK(panel.generatedText[0].color==std::optional(Color{0,0,255}));
+    CHECK(panel.generatedText[0].background==std::optional(Color{255,255,0}));
+    CHECK(style.resolve(4).placeholderFromText);CHECK(style.resolve(5).markerColor==std::optional(Color{0,0,255}));
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    auto rich=RT::mark(Tag::Span,RT::text("Adaptive"),
+      {{"style","color-scheme:light;color:light-dark(#123456,#fedcba);background-color:light-dark(#abcdef,#112233)"}});
+    style.richText(7,&rich);auto runs=rich.runs(true,style.richResolver(7,{16.f,false,false},rich));
+    CHECK(runs.size()==1);CHECK((runs[0].style.foreground==ladybyte::core::InlineColor{18,52,86,255}));
+    CHECK((runs[0].style.background==ladybyte::core::InlineColor{171,205,239,255}));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK(style.resolve(6).backdropColor==std::optional(Color{34,34,34,128}));
+    style.classes(2,"light");panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{255,0,0}));CHECK(panel.background==std::optional(Color{255,255,255}));
+    CHECK(panel.frame.outline.currentColor);CHECK(style.resolve(4).placeholder==std::optional(Color{255,0,0}));
+    style.classes(2,"auto");style.setThemeTokens(dark,light,dark);
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,0,255}));
+    style.setThemeTokens(light,light,dark);CHECK(style.resolve(2).foreground==std::optional(Color{255,0,0}));
+    style.setThemeTokens(std::nullopt);bool prefersDark=true;
+    style.setPreferredDarkLookup([&]{return prefersDark;});
+    CHECK(style.resolve(2).foreground==std::optional(Color{0,0,255}));
+    prefersDark=false;CHECK(style.resolve(2).foreground==std::optional(Color{255,0,0}));
+    CHECK(throws([&]{style.inlineStyle(2,"color:light-dark(red,1px)");}));
+  }
+
   void cssPseudoCurrentColor() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4699,6 +4756,7 @@ int main() try {
   cssPseudoCurrentColor();
   cssSystemColors();
   cssFunctionalColors();
+  cssLightDark();
   cssAllReset();
   cssNativeLayers();
   cssLayeredImports();

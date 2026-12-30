@@ -125,15 +125,21 @@ namespace ladybyte::ui {
   }
 
   void Context::setTheme(std::shared_ptr<const Theme> theme) {
-    // SDL currently uses the light fallback for a host system preference.
     Theme next;
     if (theme) {
-      auto tokens = theme->tokens(false);
+      auto tokens = theme->tokens(hostDark_);
       next = tokens ? Theme::fromTokens(*tokens) : *theme;
     }
     theme_ = std::move(next);
     activeTheme_ = std::move(theme);
     layoutDirty_ = paintDirty_ = true;
+  }
+
+  void Context::setHostDark(bool dark) {
+    if (hostDark_ == dark) return;
+    hostDark_ = dark;
+    if (activeTheme_) setTheme(activeTheme_);
+    else layoutDirty_ = paintDirty_ = true;
   }
 
   void Context::resize(Size size) {

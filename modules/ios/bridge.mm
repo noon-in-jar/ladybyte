@@ -1957,9 +1957,12 @@ namespace ladybyte::ui::ios_detail {
           if(ink){native=ink;break;}
         }
       }
-      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
-        traits=[UITraitCollection traitCollectionWithTraitsFromCollections:@[traits,
-          [UITraitCollection traitCollectionWithUserInterfaceStyle:(*forced?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight)]]];
+      const bool preferred=portable_detail::host?
+        portable_detail::host.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark:
+        UITraitCollection.currentTraitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
+      const bool used=appearance.colorScheme?appearance.colorScheme->usedDark(preferred).value_or(preferred):preferred;
+      traits=[UITraitCollection traitCollectionWithTraitsFromCollections:@[traits,
+        [UITraitCollection traitCollectionWithUserInterfaceStyle:(used?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight)]]];
       native=[native resolvedColorWithTraitCollection:traits];
       CGFloat r=0,g=0,b=0,a=0;
       if(![native getRed:&r green:&g blue:&b alpha:&a]) {
@@ -1969,14 +1972,22 @@ namespace ladybyte::ui::ios_detail {
       auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
       return Color{byte(r),byte(g),byte(b),byte(a)};
     });
+    next->setPreferredDarkLookup([] {
+      UIView* surface=portable_detail::host;
+      UITraitCollection* traits=surface?surface.traitCollection:UITraitCollection.currentTraitCollection;
+      return traits.userInterfaceStyle==UIUserInterfaceStyleDark;
+    });
     next->setSystemColorLookup([](int handle,detail::SystemColor role,const BasicCssStyle& appearance)->std::optional<Color> {
       using C=detail::SystemColor;
       UIView* surface=portable_detail::host;
       if(auto found=portable_detail::views.find(handle);found!=portable_detail::views.end())surface=found->second->container;
       UITraitCollection* traits=surface?surface.traitCollection:UITraitCollection.currentTraitCollection;
-      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
-        traits=[UITraitCollection traitCollectionWithTraitsFromCollections:@[traits,
-          [UITraitCollection traitCollectionWithUserInterfaceStyle:(*forced?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight)]]];
+      const bool preferred=portable_detail::host?
+        portable_detail::host.traitCollection.userInterfaceStyle==UIUserInterfaceStyleDark:
+        UITraitCollection.currentTraitCollection.userInterfaceStyle==UIUserInterfaceStyleDark;
+      const bool used=appearance.colorScheme?appearance.colorScheme->usedDark(preferred).value_or(preferred):preferred;
+      traits=[UITraitCollection traitCollectionWithTraitsFromCollections:@[traits,
+        [UITraitCollection traitCollectionWithUserInterfaceStyle:(used?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight)]]];
       UIColor* accent=surface.tintColor ?: UIColor.systemBlueColor;
       UIColor* native=UIColor.labelColor;
       bool contrast=false;

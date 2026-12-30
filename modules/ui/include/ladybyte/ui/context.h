@@ -18,6 +18,8 @@ namespace ladybyte::css {
   struct Node;
 }  // namespace ladybyte::css
 
+namespace ladybyte::application { class WindowUiHost; }
+
 namespace ladybyte::ui {
   namespace detail { struct RichCascade; }
   /// Optional main-thread source of retained tree updates.
@@ -232,6 +234,10 @@ namespace ladybyte::ui {
 
     private:
       friend class Portal;
+      friend class ladybyte::application::WindowUiHost;
+      void setHostDark(bool dark);
+      bool preferredDark() const { return theme_.palette ? theme_.palette->dark : hostDark_; }
+      bool hostDark_{};
       std::map<std::string, PortalDestination> destinations_{{"", {}}};
       size_t front_{};
       const PortalDestination& destination(const Portal&) const;

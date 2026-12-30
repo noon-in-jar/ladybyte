@@ -146,7 +146,7 @@ namespace ladybyte::ui {
           if (!url) throw std::invalid_argument(url.error().message);
           if (requireBase && !url->contains("://") && !d.sourceUri.contains("://"))
             throw std::invalid_argument("Relative background-image requires a base URI");
-        } else if (detail::hasContextualLength(d.value)) {
+        } else if (detail::hasContextualValue(d.value)) {
           detail::CssStyle probe;
           applyDeclaration(probe,d,detail::validationFontLengths);
         } else applyDeclaration(staticStyle,d);
@@ -155,7 +155,7 @@ namespace ladybyte::ui {
 
     bool dynamicRule(const css::Node& node) {
       return std::ranges::any_of(node.children, [](const auto& d) {
-        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasSubstitution(d.value) || detail::hasContextualLength(d.value);
+        return d.important || d.name == "direction" || detail::logicalDeclaration(d.name) || detail::cssWideValue(d.value) || detail::layerRollbackKeyword(d.value) || css::customPropertyName(d.name) || css::hasSubstitution(d.value) || detail::hasContextualValue(d.value);
       });
     }
     bool imageRule(const css::Node& node) {
@@ -241,7 +241,7 @@ namespace ladybyte::ui {
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
         std::optional<Direction> direction, Direction fallback, Type type, text::FontDescriptor defaultFont,
-        std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics,SystemLookup systemLookup={}) {
+        std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics,SystemLookup systemLookup={},bool preferredDark=false) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -302,6 +302,9 @@ namespace ladybyte::ui {
       result.lineMetric=detail::lazyLineMetric(line,result.effectiveFont,result.metric);
       result.rootLineMetric=parent.rootLineMetric?parent.rootLineMetric:result.lineMetric;
       fonts.elementLine=result.lineMetric;fonts.rootLine=result.rootLineMetric;
+      const auto finalScheme=detail::cascadeColorScheme(ordered,result.variables,rollback,result.style,inherited,parent.style,
+        [](const Declaration& d){return d.staticStyle;},environment);
+      fonts.darkScheme=finalScheme?finalScheme->usedDark(preferredDark).value_or(preferredDark):preferredDark;
       struct Surface {
         detail::CssStyle style;
         std::optional<ImageValue> image;
@@ -343,7 +346,7 @@ namespace ladybyte::ui {
             detail::applyLogicalDeclaration(state.style,inherited,parent.style,node,std::move(value),resolvedDirection,&resetBase.style,fonts);
           else if(node.name=="direction"||((layerReset||detail::cssWideValue(node.value))&&detail::supportsBasicDeclaration(node.name)))
             detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style,fonts);
-          else if(!deferred&&!layerReset&&!detail::cssWideValue(node.value)&&!detail::hasContextualLength(node.value))applyDeclaration(state.style,node,fonts);
+          else if(!deferred&&!layerReset&&!detail::cssWideValue(node.value)&&!detail::hasContextualValue(node.value))applyDeclaration(state.style,node,fonts);
           else if(detail::supportsBasicDeclaration(node.name))
             detail::applyComputedBasicDeclaration(state.style,inherited,parent.style,node,std::move(value),&resetBase.style,fonts);
           else if(value&&detail::cssWideValue(*value)) {
@@ -396,6 +399,7 @@ namespace ladybyte::ui {
     if (foreground) {
       s.foreground = *foreground;
     }
+    if(placeholderFromText)s.placeholder=s.foreground;
     if (backgroundCurrentColor) {
       s.backgroundCurrentColor=true;
       s.background=s.foreground;
@@ -937,7 +941,7 @@ namespace ladybyte::ui {
           return detail::cssFontMetrics(text_.fontMetrics(font),font.size);
         },[this](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
           return systemColorForTheme(theme_,activeTheme_.get(),role,scheme);
-        });
+        },preferredDark());
       if(!computed.style.foreground&&computed.style.colorScheme&&activeTheme_) {
         const bool preferred=theme_.palette&&theme_.palette->dark;
         if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred)
@@ -976,9 +980,12 @@ namespace ladybyte::ui {
     }
     const auto initialForeground=style.foreground;
     const auto resolveSystem=systemResolver(this,computed.style.colorScheme);
-    const detail::FontLengthReferences pseudoFonts{computed.effectiveFont,computed.rootFont,computed.effectiveFont,
+    detail::FontLengthReferences pseudoFonts{computed.effectiveFont,computed.rootFont,computed.effectiveFont,
       viewportMetrics().cssViewportReferences(),computed.metric,computed.rootMetric,computed.metric,
       computed.lineMetric,computed.rootLineMetric,computed.lineMetric};
+    const bool preferredDark=this->preferredDark();
+    pseudoFonts.darkScheme=computed.style.colorScheme?
+      computed.style.colorScheme->usedDark(preferredDark).value_or(preferredDark):preferredDark;
     computed.style.apply(style,containingBlock);
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
@@ -1074,7 +1081,7 @@ namespace ladybyte::ui {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
         if (rule.hasFocusStatePseudo()
-          && (rule.dynamic || s.padding || s.margin || s.backgroundCurrentColor || s.foregroundCurrentColor || s.backgroundSystem || s.foregroundSystem || s.placeholderSystem || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
+          && (rule.dynamic || s.padding || s.margin || s.backgroundCurrentColor || s.foregroundCurrentColor || s.backgroundSystem || s.foregroundSystem || s.placeholderSystem || s.placeholderFromText || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family || s.listStyleType
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;
@@ -1157,6 +1164,12 @@ namespace ladybyte::ui {
     base.background=style.background;
     base.backgroundCurrentColor=style.backgroundCurrentColor;
     base.systemColors=systemResolver(context_,rich.paragraph.colorScheme);
+    base.colorScheme=rich.paragraph.colorScheme;
+    base.preferredDark=context_&&context_->preferredDark();
+    base.systemColorsForScheme=[context=context_](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
+      return context?systemColorForTheme(context->theme(),context->activeTheme().get(),role,scheme):
+        systemColorForTheme(Theme{},nullptr,role,scheme);
+    };
     if(context_)base.viewport=context_->viewportMetrics().cssViewportReferences();
     base.rootMetric=rich.rootMetric;
     base.rootLine=rich.rootLineMetric;base.lineHeight=style.font.lineHeight;

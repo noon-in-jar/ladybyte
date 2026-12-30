@@ -912,6 +912,12 @@ try {
     getComputedStyle(percentParent).backgroundColor===getComputedStyle(wideReference).backgroundColor,
     "wide authored colors reach actual browser CSS instead of native sRGB clipping");
   wideReference.remove();
+  adapter.apply(500,"css","color:light-dark(red,blue);background-color:light-dark(white,black);color-scheme:dark",0);
+  adapter.apply(501,"css","color:inherit;color-scheme:light;background-color:light-dark(currentColor,black)",0);
+  expect(getComputedStyle(percentParent).color==="rgb(0, 0, 255)"&&getComputedStyle(percentParent).backgroundColor==="rgb(0, 0, 0)","light-dark uses the final browser color scheme");
+  expect(getComputedStyle(percentChild).color==="rgb(0, 0, 255)"&&getComputedStyle(percentChild).backgroundColor==="rgb(0, 0, 255)","inherited selected color is not reselected by child scheme");
+  adapter.apply(500,"css","color:light-dark(red,blue);background-color:light-dark(white,black);color-scheme:light",0);
+  expect(getComputedStyle(percentParent).color==="rgb(255, 0, 0)"&&getComputedStyle(percentChild).color==="rgb(255, 0, 0)","light-dark changes when the scheme changes");
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

@@ -176,7 +176,12 @@ when tests establish its actual grammar and projection.
 | 03F4B | Lab/LCH, OKLab/OKLCh and D50/D65 conversion | Implemented; shared native and portable paint contracts; perceptual mapping 03F4D implemented; full interpolation 03F5 pending; actual device/browser runtime pending |
 | 03F4C | Predefined color() spaces | Implemented; ten CSS Color 4 identifiers, typed coordinates, transfer curves and floating native sRGB conversion; native gamut mapping implemented in 03F4D; actual Apple/browser runtime pending |
 | 03F4D | Perceptual sRGB gamut mapping | Implemented; CSS Color 4 binary search local MINDE, exact in-gamut preservation, extended HSL/HWB, endpoint and alpha handling; native and portable regression coverage; actual Apple/browser runtime pending |
-| 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | Pending |
+| 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | In progress; color form implemented, remaining precision/interpolation/relative and image form pending |
+| 03F5A | light-dark() color form, final inherited color-scheme and host appearance preferences | Implemented; shared native/portable color cascade, SDL application theme event and Apple host refresh integration; real Apple/browser runtime pending; image form deferred |
+| 03F5B | Floating computed-color precision and missing component propagation through native cascade/inheritance | Pending |
+| 03F5C | color-mix() interpolation in supported color spaces, alpha/hue/missing components | Pending |
+| 03F5D | Relative color syntax and channel math | Pending |
+| 03F5E | light-dark() image form, contrast-color(), custom color profiles and remaining color functions | Pending / image and color profile dependencies |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
 | 04-Language | Canonical language registry aliases and rich inline language authoring; preserve language inheritance and matching | Backlog / typography and locale dependency |
 | 04-Ruby | Independent UIKit/AppKit attributed annotation rows and hit geometry; preserve native typography, wrapping, bidi and atomic logical selection; verify real Xcode/device rendering | Backlog / Apple renderer dependency |

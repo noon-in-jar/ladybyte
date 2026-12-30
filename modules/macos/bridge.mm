@@ -2252,8 +2252,10 @@ namespace ladybyte::ui::appkit_detail {
         else if(v.editor&&v.editor.defaultColor)native=v.editor.defaultColor;
         else if(v.control)native=NSColor.controlTextColor;
       }
-      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
-        nativeAppearance=[NSAppearance appearanceNamed:(*forced?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)];
+      NSAppearance* preferredAppearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;
+      const bool preferred=[[preferredAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+      const bool used=appearance.colorScheme?appearance.colorScheme->usedDark(preferred).value_or(preferred):preferred;
+      nativeAppearance=[NSAppearance appearanceNamed:(used?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)];
       __block NSColor* rgb=nil;
       if(@available(macOS 11.0,*)) {
         if(nativeAppearance)[nativeAppearance performAsCurrentDrawingAppearance:^{rgb=[native colorUsingColorSpace:NSColorSpace.sRGBColorSpace];}];
@@ -2263,12 +2265,18 @@ namespace ladybyte::ui::appkit_detail {
       auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
       return Color{byte(rgb.redComponent),byte(rgb.greenComponent),byte(rgb.blueComponent),byte(rgb.alphaComponent)};
     });
+    next->setPreferredDarkLookup([] {
+      NSAppearance* appearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;
+      return [[appearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+    });
     next->setSystemColorLookup([](int handle,detail::SystemColor role,const BasicCssStyle& appearance)->std::optional<Color> {
       using C=detail::SystemColor;
       NSAppearance* nativeAppearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;
       if(auto found=views.find(handle);found!=views.end())nativeAppearance=found->second->container.effectiveAppearance;
-      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
-        nativeAppearance=[NSAppearance appearanceNamed:(*forced?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)];
+      NSAppearance* preferredAppearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;
+      const bool preferred=[[preferredAppearance bestMatchFromAppearancesWithNames:@[NSAppearanceNameAqua,NSAppearanceNameDarkAqua]] isEqualToString:NSAppearanceNameDarkAqua];
+      const bool used=appearance.colorScheme?appearance.colorScheme->usedDark(preferred).value_or(preferred):preferred;
+      nativeAppearance=[NSAppearance appearanceNamed:(used?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)];
       NSColor* accent=NSColor.selectedControlColor;
       if(@available(macOS 10.14,*))accent=NSColor.controlAccentColor;
       NSColor* native=NSColor.labelColor;

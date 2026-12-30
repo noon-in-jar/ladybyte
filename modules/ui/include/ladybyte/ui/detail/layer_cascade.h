@@ -205,6 +205,32 @@ namespace ladybyte::ui::detail {
   }
 
   template<class D,class CachedStyle>
+  std::optional<ColorScheme> cascadeColorScheme(const std::vector<D>& ordered,
+      const css::CustomProperties& properties,bool rollback,const BasicCssStyle& origin,
+      const BasicCssStyle& inherited,const BasicCssStyle& parent,CachedStyle cached,
+      const css::EnvironmentValues& environment) {
+    auto state=origin;
+    applyLayerCascade(state,origin,ordered,rollback,[&](auto& current,const auto& d,const auto& lower) {
+      if(const auto* simple=cached(d)) {
+        if(simple->colorScheme)current.colorScheme=simple->colorScheme;
+        return;
+      }
+      if(!d.node||(d.node->name!="color-scheme"&&d.node->name!="all"))return;
+      auto value=css::hasSubstitution(d.node->value)?css::substituteFunctions(d.node->value,properties,environment):
+        std::optional(d.node->value);
+      const bool reset=value&&layerRollbackKeyword(*value);
+      if(reset)value="revert";
+      auto node=*d.node;
+      if(node.name=="all") {
+        if(value&&!cssWideValue(*value))value.reset();
+        node.name="color-scheme";
+      }
+      applyComputedBasicDeclaration(current,inherited,parent,node,std::move(value),reset?&lower:&origin);
+    });
+    return state.colorScheme;
+  }
+
+  template<class D,class CachedStyle>
   BasicCssStyle cascadeFontAppearance(const std::vector<D>& ordered,
       const css::CustomProperties& properties,bool rollback,const BasicCssStyle& origin,
       const BasicCssStyle& inherited,const BasicCssStyle& parent,CachedStyle cached,

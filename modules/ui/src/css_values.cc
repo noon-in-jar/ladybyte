@@ -6,6 +6,7 @@
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/color_function.h>
+#include <ladybyte/css/detail/light_dark.h>
 #include <ladybyte/css/detail/system_color.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
@@ -567,7 +568,7 @@ namespace ladybyte::ui {
       if (src.background||src.backgroundCurrentColor||src.backgroundSystem) {background=src.background;backgroundCurrentColor=src.backgroundCurrentColor;backgroundSystem=src.backgroundSystem;}
       if (src.underline) underline = src.underline;
       if (src.strike) strike = src.strike;
-      if (src.placeholder||src.placeholderSystem) {placeholder=src.placeholder;placeholderSystem=src.placeholderSystem;}
+      if (src.placeholder||src.placeholderSystem||src.placeholderFromText) {placeholder=src.placeholder;placeholderSystem=src.placeholderSystem;placeholderFromText=src.placeholderFromText;}
       if (src.widthSet || src.width || src.percentages.width || src.percentages.widthMath) { width=src.width; percentages.width=src.percentages.width; percentages.widthMath=src.percentages.widthMath; widthSet=true; }
       if (src.heightSet || src.height || src.percentages.height || src.percentages.heightMath) { height=src.height; percentages.height=src.percentages.height; percentages.heightMath=src.percentages.heightMath; heightSet=true; }
       if (src.gap||src.spacingPercentages.relativeGap()) {gap=src.gap;spacingPercentages.gap=src.spacingPercentages.gap;spacingPercentages.gapMath=src.spacingPercentages.gapMath;}
@@ -580,6 +581,8 @@ namespace ladybyte::ui {
       mergeEdges(margin,marginSet,spacingPercentages.margin,spacingPercentages.marginMath,src.margin,src.marginSet,src.spacingPercentages.margin,src.spacingPercentages.marginMath);
       mergeFrame(frame, src.frame);
     }
+
+    bool hasContextualColor(std::string_view value) {return css::detail::hasLightDark(value);}
 
     bool hasContextualLength(std::string_view value) {
       auto tokens=css::lex(value);
@@ -597,9 +600,9 @@ namespace ladybyte::ui {
       css::detail::LengthContext references{fonts.element,fonts.root,{},viewport.large.width,viewport.large.height,
         viewport.small.width,viewport.small.height,viewport.dynamic.width,viewport.dynamic.height};
       const auto& key = declaration.name;
-      const auto& value = declaration.value;
+      const auto& original = declaration.value;
       // Do not load fonts for ordinary pixel/percentage/viewport values.
-      if(auto tokens=css::lex(value)) {
+      if(auto tokens=css::lex(original)) {
         bool local=false,root=false,localLine=false,rootLine=false;
         for(const auto& token:*tokens)if(token.kind==css::TokenKind::Dimension)
           if(auto length=css::detail::parseLength(token.text);length) {
@@ -619,6 +622,15 @@ namespace ladybyte::ui {
         }
         if(rootLine&&fonts.rootLine)references.rootLineHeight=fonts.rootLine();
       }
+      std::optional<std::string> selected;
+      if(hasContextualColor(original)) {
+        const bool colorProperty=key=="color"||key=="background"||key=="background-color"||
+          key=="placeholder-color"||key.starts_with("border")||key.starts_with("outline");
+        if(!colorProperty)throw std::invalid_argument("light-dark() requires a color-valued declaration");
+        selected=css::detail::resolveLightDarkColors(original,fonts.darkScheme,references);
+        if(!selected)throw std::invalid_argument("Invalid light-dark() color");
+      }
+      const auto& value=selected?*selected:original;
       if (key=="all") {
         if(!cssWideValue(value))throw std::invalid_argument("Expected CSS-wide value for all");
         return true;
@@ -660,7 +672,8 @@ namespace ladybyte::ui {
       }
       else if (key == "placeholder-color") {
         style.placeholderSystem=css::detail::systemColor(value);
-        style.placeholder=style.placeholderSystem?std::nullopt:std::optional(color(value,references));
+        style.placeholderFromText=css::detail::colorKeyword(value)=="currentcolor";
+        style.placeholder=style.placeholderSystem||style.placeholderFromText?std::nullopt:std::optional(color(value,references));
       }
       else if (key == "background-color" || key == "background") {
         style.backgroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
@@ -804,7 +817,7 @@ namespace ladybyte::ui {
       else if (key == "font-family") dest.family = base.family;
       else if (key == "list-style-type" || key == "list-style") dest.listStyleType = base.listStyleType;
       else if (key == "color") {dest.foreground=base.foreground;dest.foregroundCurrentColor=base.foregroundCurrentColor;dest.foregroundSystem=base.foregroundSystem;}
-      else if (key == "placeholder-color") {dest.placeholder=base.placeholder;dest.placeholderSystem=base.placeholderSystem;}
+      else if (key == "placeholder-color") {dest.placeholder=base.placeholder;dest.placeholderSystem=base.placeholderSystem;dest.placeholderFromText=base.placeholderFromText;}
       else if (key == "background" || key == "background-color") {dest.background=base.background;dest.backgroundCurrentColor=base.backgroundCurrentColor;dest.backgroundSystem=base.backgroundSystem;}
       else if (key == "gap") {dest.gap=base.gap;dest.spacingPercentages.gap=base.spacingPercentages.gap;dest.spacingPercentages.gapMath=base.spacingPercentages.gapMath;}
       else if (key == "align-self") {dest.alignSelf=base.alignSelf;dest.alignSelfSet=true;}

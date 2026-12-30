@@ -15,7 +15,7 @@
 namespace ladybyte::ui::detail {
   /// Only paint and text properties are meaningful to retained inline runs.
   inline bool supportsRichDeclaration(std::string_view key) {
-    return key == "color" || key == "background-color" || key == "font-family"
+    return key == "color" || key == "background-color" || key == "color-scheme" || key == "font-family"
       || key == "line-height" || key == "font-size" || key == "font-weight" || key == "font-style"
       || key == "text-decoration" || key == "text-decoration-line";
   }
@@ -170,6 +170,9 @@ namespace ladybyte::ui::detail {
     std::optional<Color> effectiveForeground, initialForeground, background;
     bool backgroundCurrentColor{};
     SystemColorResolver systemColors;
+    std::optional<ColorScheme> colorScheme;
+    bool preferredDark{};
+    std::function<std::optional<Color>(SystemColor,std::optional<ColorScheme>)> systemColorsForScheme;
   };
 
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -180,7 +183,8 @@ namespace ladybyte::ui::detail {
       css::CustomProperties properties, CollectRichDeclarations collect = {}) {
     return [base=std::move(base), properties=std::move(properties), collect=std::move(collect),
             inheritedVariables=std::map<const core::RichText::Node*, css::CustomProperties>{},
-            computedBackgrounds=std::map<const core::RichText::Node*,std::pair<std::optional<Color>,bool>>{}]
+            computedBackgrounds=std::map<const core::RichText::Node*,std::pair<std::optional<Color>,bool>>{},
+            computedSchemes=std::map<const core::RichText::Node*,std::optional<ColorScheme>>{}]
       (const core::RichText::Node& node, const core::RichText::Node* ancestor,
         const core::InlineStyle& inherited, const core::InlineStyle& semantic) mutable {
       auto local = node.attribute("style").empty() ? std::vector<css::Node>{} : parseRichDeclarations(node.attribute("style"));
@@ -194,6 +198,7 @@ namespace ladybyte::ui::detail {
       const bool rollback=hasComputedLayerRollback(matches,variables,environment);
 
       BasicCssStyle parent, next;
+      parent.colorScheme=ancestor?computedSchemes.at(ancestor):base.colorScheme;
       auto color = inherited.foreground ? inherited.foreground : base.foreground;
       if (color) parent.foreground = graphicsColor(*color);
       // Author inheritance uses the parent's computed background token,
@@ -265,8 +270,10 @@ namespace ladybyte::ui::detail {
       // Paint math can depend on the final inline font face/size/line
       // metrics. Resolve its independent cascade after typography.
       const auto elementLine=lazyLineMetric(next.lineHeight,next.fontSize,elementMetric);
-      const FontLengthReferences paintFonts{parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,
+      FontLengthReferences paintFonts{parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,
         base.viewport,parentMetric,base.rootMetric,elementMetric,parentLine,base.rootLine,elementLine};
+      computedSchemes.insert_or_assign(&node,next.colorScheme);
+      paintFonts.darkScheme=next.colorScheme?next.colorScheme->usedDark(base.preferredDark).value_or(base.preferredDark):base.preferredDark;
       const auto paintBase=next;
       applyLayerCascade(next,paintBase,matches,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* declaration=ranked.node;
@@ -278,7 +285,9 @@ namespace ladybyte::ui::detail {
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&paintBase,paintFonts);
         if(initialColor&&base.initialForeground)state.foreground=base.initialForeground;
       });
-      next.resolveSystemColors(base.systemColors);
+      next.resolveSystemColors(base.systemColorsForScheme?SystemColorResolver([&](SystemColor role) {
+        return base.systemColorsForScheme(role,next.colorScheme);
+      }):base.systemColors);
       if(next.foregroundCurrentColor)next.foreground=parent.foreground;
       computedBackgrounds.insert_or_assign(&node,std::pair{next.background,next.backgroundCurrentColor});
       if(next.backgroundCurrentColor)next.background=next.foreground?next.foreground:base.effectiveForeground;

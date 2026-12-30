@@ -44,6 +44,8 @@ namespace ladybyte::ui::ios_detail {
       void setForegroundLookup(ForegroundLookup lookup){foregroundLookup_=std::move(lookup);}
       using SystemColorLookup=std::function<std::optional<Color>(int,detail::SystemColor,const BasicCssStyle&)>;
       void setSystemColorLookup(SystemColorLookup lookup){systemColorLookup_=std::move(lookup);}
+      using PreferredDarkLookup=std::function<bool()>;
+      void setPreferredDarkLookup(PreferredDarkLookup lookup){preferredDarkLookup_=std::move(lookup);}
       void reset();
       bool direction(int handle, std::optional<Direction>);
       bool language(int handle,std::optional<std::string>);
@@ -166,6 +168,8 @@ namespace ladybyte::ui::ios_detail {
       FontMetricLookup fontMetricLookup_;
       ForegroundLookup foregroundLookup_;
       SystemColorLookup systemColorLookup_;
+      PreferredDarkLookup preferredDarkLookup_;
+      bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;
       ViewportUnitReferences viewport_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.

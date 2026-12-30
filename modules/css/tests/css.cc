@@ -3,6 +3,7 @@
 #include <ladybyte/css/detail/math.h>
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/color_function.h>
+#include <ladybyte/css/detail/light_dark.h>
 #include <ladybyte/css/detail/system_color.h>
 #include <catch2/catch_approx.hpp>
 
@@ -392,6 +393,32 @@ TEST_CASE("Native sRGB gamut mapping uses OKLCh local MINDE rather than channel 
   const Triple rgb{.21,-.04,.83};
   auto roundtrip=oklabToEncodedSrgb(encodedSrgbToOklab(rgb));
   for(size_t n=0;n<3;++n)CHECK(roundtrip[n]==Catch::Approx(rgb[n]).margin(1e-9));
+}
+
+TEST_CASE("light-dark validates both color branches and selects lexical color values") {
+  using namespace ladybyte::css::detail;
+  CHECK(resolveLightDarkColors("light-dark(white, black)",false)=="white");
+  CHECK(resolveLightDarkColors("light-dark(white, black)",true)=="black");
+  CHECK(resolveLightDarkColors("light-dark(rgb(1,2,3), light-dark(currentColor,CanvasText))",true)=="CanvasText");
+  CHECK(resolveLightDarkColors("light-dark(light-dark(red,blue),orange)",false)=="red");
+  CHECK(resolveLightDarkColors("light-dark(currentColor,CanvasText)",false)=="currentColor");
+  CHECK(resolveLightDarkColors("LIGHT-DARK(/*a*/ red /*b*/, #1234)",true)=="#1234");
+  CHECK(resolveLightDarkColors(std::string("l")+char(92)+"69 ght-dark(blue, red)",true)=="red");
+  auto shorthand=resolveLightDarkColors("1px solid light-dark(rgb(1,2,3), oklch(.5 .1 30))",true);
+  REQUIRE(shorthand);CHECK(shorthand->find("oklch(.5 .1 30)")!=std::string::npos);
+  CHECK(shorthand->find("rgb(")==std::string::npos);
+  CHECK(hasLightDark("outline light-dark(red,blue)"));
+  CHECK_FALSE(hasLightDark(R"css(url("light-dark(red,blue)"))css"));
+  CHECK_FALSE(hasLightDark("light-dark (red,blue)"));
+  for(auto invalid:{"light-dark(red)","light-dark(red,blue,green)","light-dark(,red)",
+                    "light-dark(red,)","light-dark(red,garbage)","light-dark(garbage,red)",
+                    "light-dark(red,none)","light-dark(red,inherit)","light-dark(red,1px)",
+                    "light-dark(red,light-dark(blue,1px))",R"css(light-dark(red,url("a.png")))css",
+                    "light-dark(red, rgb(1,2))","light-dark(red, rgb(1,2,3)"}) {
+    INFO(invalid);CHECK_FALSE(resolveLightDarkColors(invalid,false));CHECK_FALSE(resolveLightDarkColors(invalid,true));
+  }
+  LengthContext ctx;ctx.em=20;
+  CHECK(resolveLightDarkColors("light-dark(red,rgb(calc(1em / 1px) 0 0))",true,ctx)=="rgb(calc(1em / 1px) 0 0)");
 }
 
 TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {
