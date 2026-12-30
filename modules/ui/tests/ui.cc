@@ -5314,3 +5314,42 @@ TEST_CASE("Relative colors use exact inherited and final native foreground acros
   CHECK(box.style().background==Color{110,50,70,128});
   CHECK(child.style().background==Color{0,255,0,128});
 }
+
+TEST_CASE("Contrast-color follows native foreground cascade and inherited contextual presentation", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();root.setId("contrast-root");
+  auto& box=root.createElement<Panel>();box.setId("contrast-box");
+  auto& child=box.createElement<Panel>();child.setId("contrast-child");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Contrast"),
+    {{"style","color:contrast-color(currentColor);background-color:contrast-color(currentColor)"}}));
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #contrast-root {color:black}
+    #contrast-box {color:contrast-color(currentColor);background:contrast-color(currentColor);
+      border:1px solid contrast-color(currentColor)}
+    #contrast-child {color:black;background-color:inherit}
+    TextInput::placeholder {color:contrast-color(currentColor)}
+    Panel#contrast-box::before {content:"";color:contrast-color(currentColor);
+      background-color:contrast-color(currentColor);width:10px;height:8px}
+    Li::marker {color:contrast-color(currentColor)}
+    Dialog:modal::backdrop {color:contrast-color(currentColor);background-color:contrast-color(currentColor)}
+  )css");
+  c.resize({420,350});c.layout();
+  CHECK(box.style().foreground==Color{255,255,255});CHECK(box.style().background==Color{0,0,0});
+  CHECK(box.style().border==Color{0,0,0});CHECK(child.style().background==Color{255,255,255});
+  CHECK(input.style().placeholder==Color{0,0,0});CHECK(item.style().markerColor==Color{0,0,0});
+  REQUIRE_FALSE(box.style().generatedText.empty());
+  CHECK(box.style().generatedText[0].color==Color{0,0,0});CHECK(box.style().generatedText[0].background==Color{255,255,255});
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{0,0,0,255}&&glyph->run.background==core::InlineColor{255,255,255,255};
+  }));
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==Color{0,0,0});dialog.setOpen(false);
+  root.setCss("color:white");c.layout();
+  CHECK(box.style().foreground==Color{0,0,0});CHECK(box.style().background==Color{255,255,255});
+  CHECK(child.style().background==Color{255,255,255});
+}

@@ -107,6 +107,22 @@ namespace ladybyte::css::detail {
     }
   }
 
+  // CSS Color 5 leaves the contrast metric to the user agent. Choose
+  // black/white against the exact native sRGB paint (including gamut
+  // mapping), using WCAG relative luminance; ties prefer white.
+  // This is a solid-color comparison, not compositing against a page.
+  inline FunctionalColor contrastColor(const FunctionalColor& background) {
+    const auto rgb=projectSrgb(background);
+    const auto linear=[](std::uint8_t channel) {
+      return color_conversion::decodeSrgb(channel/255.);
+    };
+    const double luminance=.2126*linear(rgb.red)+.7152*linear(rgb.green)+.0722*linear(rgb.blue);
+    const double blackContrast=(luminance+.05)/.05;
+    const double whiteContrast=1.05/(luminance+.05);
+    const std::uint8_t result=blackContrast>whiteContrast?0:255;
+    return srgbColorValue(result,result,result);
+  }
+
   // A chosen light-dark() branch, literal or semantic operand, or an
   // ordered weighted mix. Keep the tree until its actual contextual
   // operands are known; never substitute an arbitrary byte color.
@@ -117,12 +133,19 @@ namespace ladybyte::css::detail {
     std::vector<ColorExpression> children;
     std::optional<double> weight; // a child's normalized-input fraction
     std::optional<RelativeColor> relative;
+    bool contrast{};
     bool operator==(const ColorExpression&) const = default;
   };
 
   inline std::optional<FunctionalColor> evaluateColorExpression(const ColorExpression& expression,
                                                                  const ColorLookup& lookup) {
     if(expression.operand)return resolveColorOperand(*expression.operand,lookup);
+    if(expression.contrast) {
+      if(expression.children.size()!=1)return {};
+      auto background=evaluateColorExpression(expression.children.front(),lookup);
+      if(!background)return {};
+      return contrastColor(*background);
+    }
     if(expression.relative) {
       if(expression.children.size()!=1)return {};
       auto origin=evaluateColorExpression(expression.children.front(),lookup);
@@ -192,6 +215,14 @@ namespace ladybyte::css::detail {
       auto close=light_dark_detail::closing(tokens,1,tokens.size());
       if(!close||*close+1!=tokens.size())return {};
       auto span=[&](Range range){return light_dark_detail::span(source,tokens,range.first,range.second);};
+
+      if(name=="contrast-color") {
+        if(*close==2)return {};
+        auto background=expression(span({2,*close}),refs,dark,depth+1);
+        if(!background)return {};
+        ColorExpression result;result.contrast=true;
+        result.children.push_back(std::move(*background));return result;
+      }
 
       // Relative syntax uses an origin followed by channel expressions,
       // not a comma-separated legacy argument list.

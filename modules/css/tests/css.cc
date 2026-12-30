@@ -1781,3 +1781,62 @@ TEST_CASE("Relative contextual colors resolve nested origins and freeze system r
   REQUIRE(selected);auto selectedValue=evaluateColorExpression(*selected,child);REQUIRE(selectedValue);
   CHECK(projectSrgb(*selectedValue)==SrgbColor{0,255,0,128});
 }
+
+TEST_CASE("Contrast-color selects black or white against native solid gamut-mapped color") {
+  using namespace ladybyte::css::detail;
+  auto contrast=[](std::string_view text) {
+    auto parsed=parseColorExpression(text);REQUIRE(parsed);
+    REQUIRE(std::holds_alternative<FunctionalColor>(*parsed));return projectSrgb(std::get<FunctionalColor>(*parsed));
+  };
+  CHECK(contrast("contrast-color(white)")==SrgbColor{0,0,0,255});
+  CHECK(contrast("contrast-color(black)")==SrgbColor{255,255,255,255});
+  CHECK(contrast("contrast-color(#767676)")==SrgbColor{0,0,0,255});
+  CHECK(contrast("contrast-color(#757575)")==SrgbColor{255,255,255,255});
+  CHECK(contrast("contrast-color(transparent)")==SrgbColor{255,255,255,255});
+  CHECK(contrast("contrast-color(rgba(255,255,255,.2))")==SrgbColor{0,0,0,255});
+  CHECK(contrast("contrast-color(color(srgb 10 10 10))")==SrgbColor{0,0,0,255});
+  CHECK(contrast("contrast-color(color(srgb -10 -10 -10))")==SrgbColor{255,255,255,255});
+  CHECK(contrast("contrast-color(contrast-color(black))")==SrgbColor{0,0,0,255});
+  CHECK(contrast("contrast-color(rgb(from black r g b))")==SrgbColor{255,255,255,255});
+  CHECK(contrast("rgb(from contrast-color(blue) r g b / .5)")==SrgbColor{255,255,255,128});
+  CHECK(contrast("color-mix(in srgb,contrast-color(blue),red)")==SrgbColor{255,128,128,255});
+  CHECK(contrast(R"(CONTRAST-\63 OLOR(WHITE))")==SrgbColor{0,0,0,255});
+  for(auto invalid:{"contrast-color()","contrast-color( )","contrast-color(red,blue)",
+      "contrast-color(red blue)","contrast-color(42)","contrast-color(none)",
+      "contrast-color(red / .5)","contrast-color(contrast-color())"})
+    { INFO(invalid);CHECK_FALSE(parseColorExpressionTree(invalid)); }
+  // Exhaustive grey steps and a substantial RGB lattice guarantee that
+  // the chosen opaque endpoint maximizes this metric and meets AA contrast.
+  auto check=[](int r,int g,int b) {
+    auto origin=srgbColorValue(r,g,b);
+    auto result=projectSrgb(contrastColor(origin));
+    auto linear=[](double channel){channel/=255.;return channel<=.04045?channel/12.92:std::pow((channel+.055)/1.055,2.4);};
+    const auto y=.2126*linear(r)+.7152*linear(g)+.0722*linear(b);
+    const auto black=(y+.05)/.05,white=1.05/(y+.05);
+    CHECK(result.red==(black>white?0:255));
+    CHECK(result.red==result.green);CHECK(result.red==result.blue);CHECK(result.alpha==255);
+    CHECK((result.red==0?black:white)>=4.5);
+  };
+  for(int grey=0;grey<256;++grey)check(grey,grey,grey);
+  for(int r=0;r<=255;r+=17)for(int g=0;g<=255;g+=17)for(int b=0;b<=255;b+=17)check(r,g,b);
+}
+
+TEST_CASE("Contrast-color defers currentColor and freezes originating system roles") {
+  using namespace ladybyte::css::detail;
+  auto tree=parseColorExpressionTree("contrast-color(color-mix(in srgb,currentColor,CanvasText))");
+  REQUIRE(tree);CHECK_FALSE(evaluateColorExpression(*tree,{}));
+  ColorLookup origin{srgbColorValue(0,0,0),[](SystemColor){return std::optional(srgbColorValue(255,255,255));}};
+  auto first=evaluateColorExpression(*tree,origin);REQUIRE(first);
+  CHECK(projectSrgb(*first)==SrgbColor{0,0,0,255});
+  CHECK(freezeSystemOperands(*tree,origin));
+  ColorLookup child{srgbColorValue(0,0,0),[](SystemColor){return std::optional(srgbColorValue(0,0,0));}};
+  auto inherited=evaluateColorExpression(*tree,child);REQUIRE(inherited);
+  CHECK(projectSrgb(*inherited)==SrgbColor{0,0,0,255});
+  auto contextual=parseColorExpressionTree("contrast-color(currentColor)");
+  REQUIRE(contextual);CHECK_FALSE(evaluateColorExpression(*contextual,{}));
+  auto dark=evaluateColorExpression(*contextual,child);REQUIRE(dark);
+  CHECK(projectSrgb(*dark)==SrgbColor{255,255,255,255});
+  child.current=srgbColorValue(255,255,255);
+  auto light=evaluateColorExpression(*contextual,child);REQUIRE(light);
+  CHECK(projectSrgb(*light)==SrgbColor{0,0,0,255});
+}

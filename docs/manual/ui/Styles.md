@@ -1954,6 +1954,37 @@ reference checks, not a browser conformance run. Actual browser and Apple
 device runtime remain pending. See [CSS Color 5 relative
 colors](https://www.w3.org/TR/css-color-5/#relative-colors).
 
+### Automatic contrasting colors (Stage 03F5E1)
+
+Use `contrast-color()` to choose opaque black or white for a solid color:
+
+```css
+Panel.card {
+  --surface: light-dark(#eee7d9, #241f2a);
+  background-color: var(--surface);
+  color: contrast-color(var(--surface));
+}
+```
+
+CSS Color 5 leaves the contrast metric to the user agent. Ladybyte
+compares relative luminance against black and white using the actual
+gamut-mapped native sRGB paint, picks the higher contrast ratio, and
+prefers white at a tie. Nested colors, relative colors, system roles
+and `currentColor` are supported; deferred origin colors use the same
+cascade rules as other contextual color expressions. The function treats
+the supplied color as a solid swatch, independently of its alpha. It
+does not inspect the actual composited background, and does not guarantee
+legibility for small text or images. Web delegates to the browser's
+own contrast algorithm, which can choose differently near the threshold.
+
+The native test lattice covered 4,352 opaque RGB and grayscale samples,
+including the transition between adjacent grays, and checked a contrast
+ratio of at least 4.5:1 for the chosen endpoint. All 17 selected WPT computed
+reference values resolved to an allowed opaque black/white result, all 17
+valid values parsed and all 9 invalid cases were rejected. These checks are
+not a browser conformance run. See [CSS Color 5 contrast-color()](https://www.w3.org/TR/css-color-5/#contrast-color)
+and [MDN contrast-color()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/contrast-color).
+
 ### Native perceptual gamut mapping (Stage 03F4D)
 
 The native sRGB paint path uses [CSS Color 4 binary search with local

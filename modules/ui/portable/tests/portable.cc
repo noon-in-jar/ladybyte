@@ -3270,6 +3270,42 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssContrastColor() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #root {color:black}
+        #box {color:contrast-color(currentColor);background-color:contrast-color(currentColor);
+          border:1px solid contrast-color(currentColor)}
+        #child {color:black;background-color:inherit}
+        TextInput::placeholder {color:contrast-color(currentColor)}
+        Panel#box::before {content:"";color:contrast-color(currentColor);
+          background-color:contrast-color(currentColor);width:10px;height:8px}
+        Li::marker {color:contrast-color(currentColor)}
+        Dialog:modal::backdrop {color:contrast-color(currentColor);background-color:contrast-color(currentColor)}
+      )css";
+    },{},{ "app://contrast.css" });
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::Panel);style.identity(2,"box");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"child");style.place(3,2);
+    style.add(4,Type::TextInput);style.place(4,2);
+    style.add(5,Type::Li);style.place(5,2);
+    style.add(6,Type::Dialog);style.place(6,1);
+    auto panel=style.resolve(2);
+    CHECK((panel.foreground==Color{255,255,255}));CHECK((panel.background==Color{0,0,0}));
+    CHECK((panel.frame.sides[0].color==Color{0,0,0}));
+    CHECK((style.resolve(3).background==Color{255,255,255}));
+    CHECK((style.resolve(4).placeholder==Color{0,0,0}));
+    CHECK((style.resolve(5).markerColor==Color{0,0,0}));
+    CHECK((panel.generatedText[0].background==Color{255,255,255}));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK((style.resolve(6).backdropColor==Color{0,0,0}));
+    style.inlineStyle(1,"color:white");
+    CHECK((style.resolve(2).foreground==Color{0,0,0}));
+    CHECK((style.resolve(2).background==Color{255,255,255}));
+    CHECK((style.resolve(3).background==Color{255,255,255}));
+  }
+
   void cssRelativeColor() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -5020,6 +5056,7 @@ int main() try {
   cssFunctionalColors();
   cssDeferredColorMix();
   cssRelativeColor();
+  cssContrastColor();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();
   cssRichColorPrecision();
