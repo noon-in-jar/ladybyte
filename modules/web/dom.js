@@ -1783,7 +1783,7 @@ function bridge(root, status, bundle) {
         if(end<0)throw Error("Unterminated CSS comment");
         i=end+1;continue;
       }
-      if(c==="@"&&(quote||!(/^@(?:scope|media)(?=$|[\s({]|\/\*)/i.test(source.slice(i))||
+      if(c==="@"&&(quote||!(/^@(?:scope|media|supports)(?=$|[\s({]|\/\*)/i.test(source.slice(i))||
         !scoped&&/^@(?:layer(?=$|[\s{;]|\/\*)|property(?=$|\s|\/\*))/i.test(source.slice(i)))))
         throw Error("Use a packaged stylesheet for resource CSS");
       if(c==="'"||c==='"'){if(!quote)quote=c;else if(quote===c)quote="";}
@@ -1833,6 +1833,10 @@ function bridge(root, status, bundle) {
         const inner=[];
         for(const child of rule.cssRules)visit(child,parent,depth+1,inner,authoredScope,styleDepth);
         out.push(charge("@media"+(rule.conditionText?" "+rule.conditionText:"")+"{")+inner.join("\n")+"}");
+      } else if(typeof CSSSupportsRule!=="undefined"&&rule instanceof CSSSupportsRule) {
+        const inner=[];
+        for(const child of rule.cssRules)visit(child,parent,depth+1,inner,authoredScope,styleDepth);
+        out.push(charge("@supports "+rule.conditionText+"{")+inner.join("\n")+"}");
       } else if(!scoped&&typeof CSSLayerBlockRule!=="undefined"&&rule instanceof CSSLayerBlockRule) {
         const inner=[];
         for(const child of rule.cssRules)visit(child,parent,depth+1,inner,authoredScope,styleDepth);

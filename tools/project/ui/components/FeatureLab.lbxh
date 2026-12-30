@@ -341,6 +341,11 @@ namespace @NAMESPACE@ {
           .lab-scope-label {color:#444444}
           @media (min-width:700px) { Label#lab-scoped-media {padding:16px;color:#116655;} }
           @media (width < 700px) { Label#lab-scoped-media {padding:6px;color:#810100;} }
+          @supports (color:red) {
+            Label#lab-scoped-feature {color:#116655;padding:12px;}
+            @media (width >= 700px) { Label#lab-scoped-feature {padding:20px;} }
+          }
+          @supports (ladybyte-unknown-feature:yes) { Label#lab-scoped-feature {color:#810100;padding:0px;} }
 
           @scope (.lab-scope-inner) {
             > Label.lab-scope-label {color:#116655}
@@ -469,6 +474,8 @@ namespace @NAMESPACE@ {
           <Label id="lab-media-preferences">System appearance sets the ink; 2x density doubles padding independently of app theme</Label>
           <Label id="lab-head-media">Runtime Head media: global registered padding changes with viewport width</Label>
           <Label id="lab-scoped-media">Scoped inline Style media: own component reacts without leaking outside</Label>
+          <Label id="lab-head-feature">Runtime Head feature: green and registered 12px padding</Label>
+          <Label id="lab-scoped-feature">Runtime scoped feature: green, 12px or 20px when wide</Label>
           <Label id="lab-conditional-import">Conditional import: green and 16px only when the wide package layer is active</Label>
         </Panel>
         <Panel id="lab-font-relative" class={cssOn.get()?"active":""}>

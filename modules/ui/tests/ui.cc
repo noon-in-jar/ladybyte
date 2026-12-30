@@ -5893,6 +5893,52 @@ TEST_CASE("Resource-free runtime media groups in Head and scoped Style recascade
   CHECK_THROWS(declarative::inlineStyleSource("@media (width>0px){@layer a{Label{color:red}}}"));
 }
 
+TEST_CASE("Runtime supports groups apply safe Head and scoped Style feature conditions","[css]") {
+  using namespace ui;
+  Context c;
+  const auto head=document::makeHead(document::Style(R"CSS(
+    Label{color:black}
+    @supports (ladybyte-unknown-feature:yes) {
+      @layer high;
+      @property --head-feature{syntax:"<length>";inherits:false;initial-value:99px}
+      #head-child{unknown:bad}
+    }
+    @layer low{#head-child{color:red}} @layer high{#head-child{color:blue}}
+    @supports (color:red) and selector(Panel) {
+      @media (width >= 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:28px}}
+      @media (width < 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:14px}}
+    }
+    #head-child{width:var(--head-feature,5px);height:30px}
+  )CSS"));
+  c.setHead(head);c.resize({800,600});
+  auto& root=c.createElement<Panel>();
+  auto& child=root.createElement<Panel>();child.setId("head-child");
+  auto& scope=root.createElement<Panel>();
+  auto& inside=scope.createElement<Label>("inside");auto& outside=root.createElement<Label>("outside");
+  scope.setStyleScope({declarative::inlineStyleSource(R"CSS(
+    @supports (ladybyte-unknown-feature:yes){:scope{padding:99px;Label{color:green}}}
+    @SUPPORTS (color:red) {
+      @media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}
+      @media (width < 700px){:scope{padding:3px;& > Label{color:blue}}}
+    }
+  )CSS")});
+  c.layout();CHECK(child.style().width==28.f);CHECK(child.style().foreground==graphics::Color{0,0,255});
+  CHECK(scope.style().padding.left==9.f);CHECK(inside.style().foreground==graphics::Color{255,0,0});
+  CHECK(outside.style().foreground==graphics::Color{0,0,0});
+  c.resize({600,800});c.layout();CHECK(child.style().width==14.f);CHECK(scope.style().padding.left==3.f);
+  CHECK(inside.style().foreground==graphics::Color{0,0,255});CHECK(outside.style().foreground==graphics::Color{0,0,0});
+  for(auto invalid:{"@supports (ladybyte-unknown-feature:yes){@import 'bad.css';}",
+      "@supports (background-image:url(missing.png)){Label{color:red}}",
+      "@supports (ladybyte-unknown-feature:yes){Label{background:u/**/rl(x)}}",
+      "@supports-x (color:red){Label{color:red}}"}) {
+    INFO(invalid);CHECK_THROWS(document::makeHead(document::Style(invalid)));
+  }
+  CHECK_THROWS(declarative::inlineStyleSource("@supports (ladybyte-unknown-feature:yes){@property --x{syntax:\"*\";inherits:false}}"));
+  CHECK_THROWS(declarative::inlineStyleSource("@supports (ladybyte-unknown-feature:yes){@layer a{Label{color:red}}}"));
+  CHECK_THROWS(document::validateRuntimeStyle("@supports (color:red){Label{color:red}}",false));
+  c.resize({800,600});c.layout();CHECK(child.style().width==28.f);
+}
+
 TEST_CASE("SDL feature query callbacks use specified native value and selector grammar", "[css]") {
   using namespace ui;
   auto env=detail::sdlSupportsEnvironment();

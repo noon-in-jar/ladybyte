@@ -2478,8 +2478,7 @@ remains unverified.
 
 Reduced motion, print, input and other unavailable media features remain
 unknown on native until their actual host contracts exist. Initial font
-metrics, `supports()` package imports, `@supports` and `@container` remain
-next stages. Resource-free runtime Head and component media groups support
+metrics and `@container` remain separate work. Resource-free runtime Head and component media groups support
 the same native viewport/density/system-appearance subset, including nested
 selectors. Head may contain conditional global registrations and layers;
 component scopes cannot declare global registrations or layer groups. Native validation still
@@ -2525,9 +2524,14 @@ are false; native `selector()` checks every nested selector arm. The
 generated FeatureLab CSS page includes a green feature-query sample with
 12px padding on narrow windows and 20px on wide windows.
 
-Runtime Head/inline component styles and `@import supports(...)` are not
-yet enabled for feature queries. This is not a claim that arbitrary
-standard CSS declarations or browser capabilities work natively.
+Runtime Head and inline component styles accept resource-free feature
+groups, including media queries within them. Conditional global layer
+and property registrations are Head-only. Resource functions, imports
+and escapes remain forbidden even in false runtime groups; package CSS
+is required for resources. Packaged `@import supports(...)` may combine
+a feature query and media condition. Browser `selector()` projection
+into Ladybyte widgets remains a separate stage. This is not a claim
+that arbitrary standard CSS declarations work natively.
 
 ### Registered custom properties
 

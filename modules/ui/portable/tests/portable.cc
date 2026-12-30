@@ -3457,6 +3457,47 @@ namespace {
     style.viewport({800,600});CHECK(style.resolve(2).width==28.f);
   }
 
+  void cssRuntimeSupportsGroups() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    const auto head=document::makeHead(document::Style(R"CSS(
+      Label{color:black}
+      @supports (ladybyte-unknown-feature:yes){@layer high;#head-child{invalid:bad}}
+      @layer low{#head-child{color:red}} @layer high{#head-child{color:blue}}
+      @supports (color:red) and selector(Panel) {
+        @media (width >= 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:28px}}
+        @media (width < 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:14px}}
+      }
+      #head-child{width:var(--head-feature,5px);height:30px}
+    )CSS"));
+    ios_detail::StyleTree style([](const std::string&){return "";},{},{});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"head-child");style.place(2,1);
+    style.add(3,Type::Panel);style.place(3,1);style.boundary(3,true);
+    style.add(4,Type::Label);style.place(4,3);
+    style.add(5,Type::Label);style.place(5,1);
+    style.setDocumentStyles(head.styles());
+    CHECK(style.scopedInline(3,R"CSS(
+      @supports (ladybyte-unknown-feature:yes){:scope{padding:99px}}
+      @supports (color:red){
+        @media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}
+        @media (width < 700px){:scope{padding:3px;& > Label{color:blue}}}
+      }
+    )CSS"));
+    style.viewport({800,600});CHECK(style.resolve(2).width==28.f);CHECK(style.resolve(2).foreground==(Color{0,0,255}));
+    CHECK(style.resolve(3).padding&&style.resolve(3).padding->left==9.f);
+    CHECK(style.resolve(4).foreground==(Color{255,0,0}));CHECK(style.resolve(5).foreground==(Color{0,0,0}));
+    style.viewport({600,800});CHECK(style.resolve(2).width==14.f);CHECK(style.resolve(3).padding&&style.resolve(3).padding->left==3.f);
+    CHECK(style.resolve(4).foreground==(Color{0,0,255}));CHECK(style.resolve(5).foreground==(Color{0,0,0}));
+    for(auto invalid:{"@supports (ladybyte-unknown-feature:yes){@import 'bad.css';}",
+        "@supports (background-image:url(missing.png)){Label{color:red}}",
+        "@supports (ladybyte-unknown-feature:yes){Label{background:u/**/rl(x)}}",
+        "@supports-x (color:red){Label{color:red}}"})
+      CHECK(throws([&]{style.setDocumentStyles({{false,invalid}});}));
+    CHECK(style.resolve(2).width==14.f);
+    CHECK(throws([&]{style.scopedInline(3,"@supports (ladybyte-unknown-feature:yes){@property --x{syntax:\"*\";inherits:false}}");}));
+    CHECK(throws([&]{style.scopedInline(3,"@supports (ladybyte-unknown-feature:yes){@layer a{Label{color:red}}}");}));
+    style.viewport({800,600});CHECK(style.resolve(2).width==28.f);
+  }
+
   void cssMediaHostPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) { return R"CSS(
@@ -5476,6 +5517,7 @@ int main() try {
   cssMediaViewportActivation();
   cssMediaHostPreferences();
   cssRuntimeMediaGroups();
+  cssRuntimeSupportsGroups();
   cssConditionalPackageImport();
   cssFeatureQueryCapabilities();
   cssNativeSupportsCascade();

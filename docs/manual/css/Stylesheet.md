@@ -131,8 +131,13 @@ not an image request. The Web packager prepares declared local sheets at
 build time and wraps the imported rules in browser feature and media
 conditions; the browser evaluates the query and applies only matching rules.
 Actual resource references within the child still follow package validation.
-Runtime Head/component Style feature groups and projected selector-query
-capabilities remain separate work; runtime imports are not permitted.
+Resource-free runtime Head and component `<Style>` groups also accept
+`@supports` with nested media and ordinary selectors. Head may declare
+conditional global layers and registered properties; component scopes may
+not. Resource functions, escapes and imports remain prohibited in runtime
+styles even inside false groups or query preludes. Native runtime selector
+queries use the native capability predicates. Browser selector-query
+projection into Ladybyte widget selectors remains a separate stage.
 
 ## Tokens and source positions
 
