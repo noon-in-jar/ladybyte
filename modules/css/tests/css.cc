@@ -207,7 +207,7 @@ TEST_CASE("Lab LCH and OKLab OKLCh use native coordinates, D50 adaptation and fl
   REQUIRE(mixed);CHECK(mixed->channels[0]==.5);CHECK(*mixed->channels[1]==Catch::Approx(.1));
   CHECK(*mixed->channels[2]==Catch::Approx(90.));CHECK(mixed->alpha==.25);
   // Wide colors must remain wide until paint; the current byte projection
-  // clips them, pending perceptual gamut mapping.
+  // maps them only at the actual-value paint boundary.
   auto wide=parseColorFunction("oklch(.65 .4 40)");REQUIRE(wide);
   auto rgb=floatingSrgb(*wide);CHECK(rgb[0]>1.);CHECK(rgb[1]<0.);
   auto cieWide=parseColorFunction("lab(50 160 -160)");REQUIRE(cieWide);
@@ -261,7 +261,7 @@ TEST_CASE("Explicit color() preserves RGB and XYZ coordinates and converts prede
   }
   CHECK_FALSE(parseColorFunction("rgb(255 0 0)")->explicitColor);
   CHECK(parseSrgbColor(R"(CoLoR(s\72 gb 100% 0 50% / 25%))")==SrgbColor{255,0,128,64});
-  CHECK(parseSrgbColor("color(SRGB 1.25 -10% .25)")==SrgbColor{255,0,64,255});
+  CHECK(parseSrgbColor("color(SRGB 1.25 -10% .25)")==SrgbColor{255,118,115,255});
   auto raw=parseColorFunction("color(srgb 1.25 -.1 none)");REQUIRE(raw);
   CHECK(floatingSrgb(*raw)==std::array<double,3>{1.25,-.1,0.});
   // CSS Color 4 §10.9 reference #7654CD, D50 and D65 XYZ.
@@ -316,6 +316,82 @@ TEST_CASE("Explicit color() preserves RGB and XYZ coordinates and converts prede
       "color(--custom 1 0 0)","color(srgb 0 0 0) red","color (srgb 0 0 0)",
       "color(from red srgb r g b)","color(lab 50 0 0)","color(srgb(0 0 0))","srgb(0 0 0)"})
     CHECK_FALSE(parseColorFunction(invalid));
+}
+
+TEST_CASE("Native sRGB gamut mapping uses OKLCh local MINDE rather than channel clipping") {
+  using namespace ladybyte::css::detail;
+  using namespace color_conversion;
+  // Reference MINDE results published beside the WPT canvas sRGB gamut
+  // mapping cases (CSS Color 4 §14.2). Compare to within one 8-bit step.
+  struct Reference {std::string_view text;SrgbColor expected;};
+  constexpr Reference references[]{
+    {"oklch(90% .35 0)",{255,200,220,255}},
+    {"oklch(80% .35 30)",{255,154,136,255}},
+    {"oklch(80% .35 300)",{204,167,255,255}},
+    {"oklch(90% .3 240)",{175,230,255,255}},
+    {"oklch(40% .35 210)",{0,84,98,255}},
+    {"oklch(60% .35 60)",{195,98,0,255}}
+  };
+  auto near=[](SrgbColor a,SrgbColor b) {
+    return std::abs(int(a.red)-int(b.red))<=1&&std::abs(int(a.green)-int(b.green))<=1&&
+      std::abs(int(a.blue)-int(b.blue))<=1&&a.alpha==b.alpha;
+  };
+  for(auto example:references) {
+    INFO(example.text);auto typed=parseColorFunction(example.text);REQUIRE(typed);
+    const auto rgb=floatingSrgb(*typed);CHECK_FALSE(inSrgbGamut(rgb));
+    const auto mapped=gamutMapSrgb(rgb);CHECK(inSrgbGamut(mapped));
+    CHECK(mapped!=clipSrgb(rgb));
+    const auto original=encodedSrgbToOklab(rgb),actual=encodedSrgbToOklab(mapped);
+    CHECK(std::abs(original[0]-actual[0])<.021);
+    CHECK(std::hypot(actual[1],actual[2])<std::hypot(original[1],original[2]));
+    CHECK(near(projectSrgb(*typed),example.expected));
+  }
+  // Existing sRGB content must have bit-exact unmodified channels.
+  for(int r=0;r<=10;++r)for(int g=0;g<=10;++g)for(int b=0;b<=10;++b) {
+    Triple rgb{r/10.,g/10.,b/10.};CHECK(gamutMapSrgb(rgb)==rgb);
+  }
+  CHECK(gamutMapSrgb({1.005,.5,.5})==Triple{1.,.5,.5});
+  CHECK(parseSrgbColor("rgb(300 -20 10)")==SrgbColor{255,0,10,255});
+  CHECK(parseSrgbColor("rgb(200 100 50)")==SrgbColor{200,100,50,255});
+  CHECK(parseSrgbColor("#7654cd")==SrgbColor{118,84,205,255});
+  CHECK(parseSrgbColor("oklch(80% .35 30 / 40%)")==SrgbColor{255,154,136,102});
+  CHECK(parseSrgbColor("oklch(100% .4 100)")==SrgbColor{255,255,255,255});
+  CHECK(parseSrgbColor("oklch(0% .4 100 / 20%)")==SrgbColor{0,0,0,51});
+  CHECK(parseSrgbColor("oklch(.9999999999990905 .4 105.5)")==SrgbColor{255,255,255,255});
+  // Extended HSL and HWB must reach the mapping boundary, not pre-clamp
+  // lightness, whiteness or saturation.
+  const auto hsl=parseColorFunction("hsl(0 100% 120%)");REQUIRE(hsl);
+  const auto ext=floatingSrgb(*hsl);
+  CHECK(ext[0]==Catch::Approx(1.));CHECK(ext[1]==Catch::Approx(1.4));CHECK(ext[2]==Catch::Approx(1.4));
+  for(auto notation:{"hsl(120 150% 50%)","hwb(150 -20% 5%)",
+          "color(display-p3 1 0 0)","color(display-p3 1 1 0)",
+          "color(rec2020 .54 .9 0)","color(prophoto-rgb .2 1 .1)",
+          "lab(60 130 -95)"}) {
+    INFO(notation);auto typed=parseColorFunction(notation);REQUIRE(typed);
+    const auto raw=floatingSrgb(*typed);CHECK_FALSE(inSrgbGamut(raw));
+    const auto mapped=gamutMapSrgb(raw);CHECK(inSrgbGamut(mapped));
+    auto authored=encodedSrgbToOklab(raw),paint=encodedSrgbToOklab(mapped);
+    // Small out-of-gamut excursions can legitimately use the local
+    // clip, but only if it is within one perceptual JND.
+    if(authored[0]>0.&&authored[0]<1.) {
+      CHECK(std::abs(authored[0]-paint[0])<.021);
+      if(mapped==clipSrgb(raw))CHECK(deltaEOk(authored,paint)<.02);
+    }
+  }
+  // Extreme input must stay bounded and finite irrespective of conversion
+  // overflow, even when its chroma is many orders above the sRGB cube.
+  for(auto notation:{"color(srgb calc(infinity) 0 0)","oklch(.5 1e308 90)",
+          "oklab(.5 1e308 -1e308)","hsl(120 calc(infinity) -10)",
+          "hwb(0 calc(-infinity) calc(infinity))"}) {
+    INFO(notation);auto parsed=parseColorFunction(notation);REQUIRE(parsed);
+    auto mapped=gamutMapSrgb(floatingSrgb(*parsed));CHECK(inSrgbGamut(mapped));
+    CHECK(projectSrgb(*parsed).alpha==255);
+  }
+  // Matrix round trip: retain near-zero and negative components as well
+  // as nominal sRGB values.
+  const Triple rgb{.21,-.04,.83};
+  auto roundtrip=oklabToEncodedSrgb(encodedSrgbToOklab(rgb));
+  for(size_t n=0;n<3;++n)CHECK(roundtrip[n]==Catch::Approx(rgb[n]).margin(1e-9));
 }
 
 TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {

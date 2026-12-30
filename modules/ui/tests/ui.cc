@@ -110,6 +110,10 @@ TEST_CASE("Functional colors resolve native paint and math against final element
     Li::marker {color:rgba(12, 34, 56, .5)}
     Dialog {font-size:20px}
     Dialog:modal::backdrop {background-color:rgb(calc(1em / 1px) 20 30 / 50%)}
+    Panel#functional-colors.gamut::before {color:oklch(90% .35 0);background-color:color(display-p3 1 1 0)}
+    #functional-colors.gamut TextInput::placeholder {color:oklch(80% .35 30)}
+    #functional-colors.gamut Li::marker {color:color(display-p3 1 0 0)}
+    Dialog.gamut:modal::backdrop {background-color:oklch(80% .35 30 / 40%)}
   )css");
   c.resize({400,360});c.layout();
   CHECK(box.style().foreground==(Color{120,0,0}));
@@ -157,6 +161,28 @@ TEST_CASE("Functional colors resolve native paint and math against final element
   box.setCss("color:color(display-p3 .6 .6 .6);background:color(srgb-linear .5 .5 .5 / 50%)");
   CHECK(box.style().foreground==(Color{153,153,153}));CHECK(box.style().background==(Color{188,188,188,128}));
   CHECK_THROWS(box.setCss("color:color(srgb 0,0,0)"));
+  box.setCss("color:oklch(80% .35 30);background:currentColor;border:2px solid oklch(90% .35 0 / 50%)");
+  CHECK(box.style().foreground==(Color{255,154,136}));CHECK(box.style().background==(Color{255,154,136}));
+  CHECK(box.style().border==(Color{255,200,220,128}));
+  box.setCss("color:color(display-p3 1 0 0);background:color(display-p3 1 1 0)");
+  CHECK(box.style().foreground==(Color{255,11,12}));CHECK(box.style().background==(Color{254,255,0}));
+  box.setClasses({"gamut"});
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Wide color"),
+    {{"style","color:oklch(80% .35 30);background-color:color(display-p3 1 1 0)"}}));
+  c.layout();
+  CHECK(box.style().generatedText[0].color==std::optional(Color{255,200,220}));
+  CHECK(box.style().generatedText[0].background==std::optional(Color{254,255,0}));
+  CHECK(input.style().placeholder==(Color{255,154,136}));
+  CHECK(item.style().markerColor==std::optional(Color{255,11,12}));
+  graphics::DisplayList widePaint;graphics::Canvas wideCanvas(widePaint);c.paint(wideCanvas);
+  bool wideGlyph=false;
+  for(const auto& command:widePaint.commands())
+    if(auto g=std::get_if<graphics::DrawGlyphRun>(&command);g&&g->run.background==core::InlineColor{254,255,0,255}) {
+      wideGlyph=true;CHECK(g->run.foreground==(core::InlineColor{255,154,136,255}));
+    }
+  CHECK(wideGlyph);
+  dialog.setClasses({"gamut"});dialog.setOpen(true);c.layout();
+  CHECK(dialog.style().backdropColor==std::optional(Color{255,154,136,102}));
 }
 
 TEST_CASE("System colors use the final theme scheme and concrete inheritance throughout native paint", "[css]") {

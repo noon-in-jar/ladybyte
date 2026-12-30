@@ -3119,6 +3119,10 @@ namespace {
         Li::marker {color:rgba(12, 34, 56, .5)}
         Dialog {font-size:20px}
         Dialog:modal::backdrop {background-color:rgb(calc(1em / 1px) 20 30 / 50%)}
+        Panel#functional.gamut::before {color:oklch(90% .35 0);background-color:color(display-p3 1 1 0)}
+        #functional.gamut TextInput::placeholder {color:oklch(80% .35 30)}
+        #functional.gamut Li::marker {color:color(display-p3 1 0 0)}
+        Dialog.gamut:modal::backdrop {background-color:oklch(80% .35 30 / 40%)}
       )css";
     },{},{ "app://functional-colors.css" });
     style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"functional");style.place(2,1);
@@ -3179,6 +3183,29 @@ namespace {
     CHECK(panel.foreground==std::optional(Color{153,153,153}));
     CHECK(panel.background==std::optional(Color{188,188,188,128}));
     CHECK(throws([&]{style.inlineStyle(2,"color:color(srgb 0,0,0)");}));
+    style.inlineStyle(2,"color:oklch(80% .35 30);background:currentColor;border:2px solid oklch(90% .35 0 / 50%)");
+    panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{255,154,136}));
+    CHECK(panel.background==std::optional(Color{255,154,136}));
+    CHECK(panel.frame.sides[0].color==std::optional(Color{255,200,220,128}));
+    style.inlineStyle(2,"color:color(display-p3 1 0 0);background:color(display-p3 1 1 0)");
+    panel=style.resolve(2);
+    CHECK(panel.foreground==std::optional(Color{255,11,12}));
+    CHECK(panel.background==std::optional(Color{254,255,0}));
+    style.classes(2,"gamut");panel=style.resolve(2);
+    CHECK(panel.generatedText[0].color==std::optional(Color{255,200,220}));
+    CHECK(panel.generatedText[0].background==std::optional(Color{254,255,0}));
+    CHECK(style.resolve(3).placeholder==std::optional(Color{255,154,136}));
+    CHECK(style.resolve(4).markerColor==std::optional(Color{255,11,12}));
+    auto wideRich=RT::mark(Tag::Span,RT::text("Wide color"),
+      {{"style","color:oklch(80% .35 30);background-color:color(display-p3 1 1 0)"}});
+    style.richText(5,&wideRich);
+    auto wideRuns=wideRich.runs(true,style.richResolver(5,{20.f,false,false},wideRich));
+    CHECK(wideRuns.size()==1);
+    CHECK((wideRuns[0].style.foreground==ladybyte::core::InlineColor{255,154,136,255}));
+    CHECK((wideRuns[0].style.background==ladybyte::core::InlineColor{254,255,0,255}));
+    style.classes(6,"gamut");
+    CHECK(style.resolve(6).backdropColor==std::optional(Color{255,154,136,102}));
   }
 
   void cssSystemColors() {

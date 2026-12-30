@@ -31,6 +31,11 @@ namespace ladybyte::css::detail::color_conversion {
     {-851781./878810.,1648619./878810.,36519./878810.},
     {705./12673.,-2585./12673.,705./667.}
   }};
+  inline constexpr Matrix linearSrgbToXyzD65{{
+    {506752./1228815.,87881./245763.,12673./70218.},
+    {87098./409605.,175762./245763.,12673./175545.},
+    {7918./409605.,87881./737289.,1001167./1053270.}
+  }};
   // Linear RGB to XYZ matrices from the primary chromaticities and
   // reference white in CSS Color 4 §10 and §19.
   inline constexpr Matrix linearP3ToXyzD65{{
@@ -62,6 +67,17 @@ namespace ladybyte::css::detail::color_conversion {
     {1.2268798758459243,-0.5578149944602171,0.2813910456659647},
     {-0.0405757452148008,1.1122868032803170,-0.0717110580655164},
     {-0.0763729366746601,-0.4214933324022432,1.5869240198367816}
+  }};
+
+  inline constexpr Matrix xyzD65ToLms{{
+    {0.8190224379967030,0.3619062600528904,-0.1288737815209879},
+    {0.0329836539323885,0.9292868615863434,0.0361446663506424},
+    {0.0481771893596242,0.2642395317527308,0.6335478284694309}
+  }};
+  inline constexpr Matrix rootLmsToOklab{{
+    {0.2104542683093140,0.7936177747023054,-0.0040720430116193},
+    {1.9779985324311684,-2.4285922420485799,0.4505937096174110},
+    {0.0259040424655478,0.7827717124575296,-0.8086757549230774}
   }};
 
   // This guard is only for the numeric conversion, not the typed CSS
@@ -157,6 +173,22 @@ namespace ladybyte::css::detail::color_conversion {
     auto lms=transform(oklabToRootLms,safeCoordinates(lab));
     for(auto& channel:lms)channel=channel*channel*channel;
     return transform(lmsToXyzD65,lms);
+  }
+
+  inline Triple xyzD65ToOklab(Triple xyz) {
+    auto root=transform(xyzD65ToLms,xyz);
+    for(auto& channel:root)channel=std::cbrt(channel);
+    return transform(rootLmsToOklab,root);
+  }
+
+  inline Triple encodedSrgbToOklab(Triple encoded) {
+    encoded=safeCoordinates(encoded);
+    for(auto& channel:encoded)channel=decodeSrgb(channel);
+    return xyzD65ToOklab(transform(linearSrgbToXyzD65,encoded));
+  }
+
+  inline Triple oklabToEncodedSrgb(Triple lab) {
+    return xyzToEncodedSrgb(oklabToXyzD65(lab));
   }
 
   inline Triple polarToCartesian(Triple lch) {

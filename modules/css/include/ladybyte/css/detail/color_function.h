@@ -1,6 +1,7 @@
 #pragma once
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/css/detail/color_conversion.h>
+#include <ladybyte/css/detail/color_gamut.h>
 #include <ladybyte/css/detail/math.h>
 #include <array>
 
@@ -221,13 +222,16 @@ namespace ladybyte::css::detail {
     }
     if(color.space==FunctionalColorSpace::Hsl||color.space==FunctionalColorSpace::Hwb) {
       const bool hwb=color.space==FunctionalColorSpace::Hwb;
-      const double h=rgb[0],s=hwb?1.:rgb[1],l=hwb?.5:rgb[2];
+      const double h=rgb[0],s=hwb?1.:std::min(rgb[1],1e98),
+        l=hwb?.5:std::clamp(rgb[2],-1e98,1e98);
       const double white=rgb[1],black=rgb[2];
-      if(l<=0)rgb.fill(0.);
-      else if(l>=1)rgb.fill(1.);
+      if(l==0.)rgb.fill(0.);
+      else if(l==1.)rgb.fill(1.);
       else {
         const double segment=h/60.;
-        const double chroma=(1.-std::abs(2*l-1))*s;
+        // Equivalent to the CSS HSL conversion on every finite L,
+        // including L outside [0,1] and tiny values near black.
+        const double chroma=2.*std::min(l,1.-l)*s;
         const double secondary=1.-std::abs(std::fmod(segment,2.)-1.);
         const auto sector=static_cast<int>(segment)%6;
         constexpr double low=0.,high=1.;
@@ -285,9 +289,16 @@ namespace ladybyte::css::detail {
       if(lightness<=0)return {0,0,0,alpha};
       if(lightness>=(cie?100.:1.))return {255,255,255,alpha};
     }
-    const auto rgb=floatingSrgb(color);
-    // Current byte paint clips out-of-gamut channels. Preserve the typed
-    // input above for later perceptual gamut mapping and interpolation.
+    std::optional<color_conversion::Triple> authoredOklab;
+    if(ok) {
+      color_conversion::Triple coordinates{};
+      for(size_t n=0;n<3;++n)coordinates[n]=color.channels[n].value_or(0.);
+      if(color.space==Space::Oklch)coordinates=color_conversion::polarToCartesian(coordinates);
+      authoredOklab=coordinates;
+    }
+    const auto rgb=color_conversion::gamutMapSrgb(floatingSrgb(color),authoredOklab);
+    // Map only at the native paint boundary. Authored coordinates, alpha
+    // and missing components remain available in the typed representation.
     return {byte(rgb[0]),byte(rgb[1]),byte(rgb[2]),byte(color.alpha.value_or(0.))};
   }
   inline std::optional<SrgbColor> parseSrgbColor(std::string_view source,const LengthContext& context={}) {

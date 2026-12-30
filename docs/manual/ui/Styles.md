@@ -1708,10 +1708,10 @@ Panel.card {
 
 The parser retains canonical floating-point channels and missingness
 in its intermediate typed color. The existing native style/painter then
-projects to byte sRGB; HSL values outside the sRGB gamut use bounded
-lightness and clipped channel paint. Perceptual gamut mapping and
-retaining full precision/missingness through the cascade and interpolation
-are tracked in 03F4/5. Web delegates to actual browser CSS; native SDL paint and
+projects to byte sRGB using the gamut mapper described below. HSL
+values outside the sRGB gamut retain their extended conversion before
+actual-value mapping. Retaining full precision/missingness through
+the cascade and interpolation is tracked in 03F5. Web delegates to actual browser CSS; native SDL paint and
 Apple portable contracts are tested, but actual Apple and browser
 runtime verification remains pending.
 
@@ -1734,8 +1734,8 @@ Whiteness and blackness are retained without individual clamping.
 When their sum reaches 100%, their ratio determines an achromatic gray,
 independent of hue. Missing channels and typed math use the same path
 as RGB/HSL. Conversion now exposes floating-point encoded sRGB before
-the byte paint boundary. Out-of-gamut native paint is still clipped;
-perceptual gamut mapping and wider color spaces remain separate work.
+the byte paint boundary. Out-of-gamut colors use the shared perceptual
+mapper (03F4D).
 Web delegates to browser CSS.
 
 ### Lab, LCH, OKLab and OKLCh (Stage 03F4B)
@@ -1771,8 +1771,8 @@ and converts to encoded sRGB. OKLab uses D65 directly. The shared
 floating-point conversion preserves out-of-gamut channels until the byte
 paint boundary. Pure black and white lightness endpoints are displayed
 as such, while the typed coordinates remain available for future
-interpolation. Out-of-gamut paint currently clips (perceptual gamut
-mapping is tracked in 03F4D); the browser uses its native CSS color system.
+interpolation. Out-of-gamut paint uses the shared perceptual gamut
+mapper (03F4D); the browser uses its native CSS color system.
 Full precision/missing-component propagation remains 03F5.
 
 ### Explicit color spaces (Stage 03F4C)
@@ -1810,10 +1810,38 @@ exponent, and current CSS Color 4 specifies display-referred BT.1886
 gamma 2.4 for Rec.2020. Linear-light spaces skip source decoding.
 
 The floating-point conversion retains ordinary out-of-gamut channels;
-current native byte paint clips, with perceptual gamut mapping
-tracked in 03F4D. Full precision through native style storage and
+perceptual gamut mapping occurs at the native paint boundary.
+Full precision through native style storage and
 interpolation is a separate stage (03F5). Web delegates to the
 browser's supported CSS color spaces.
+
+### Native perceptual gamut mapping (Stage 03F4D)
+
+The native sRGB paint path uses [CSS Color 4 binary search with local
+MINDE](https://www.w3.org/TR/css-color-4/#css-gamut-mapping), one of the
+standard permitted mapping methods. It preserves colors already within
+sRGB exactly and reduces chroma along a constant OKLCh lightness/hue
+direction for out-of-gamut colors. A local clip is accepted only when
+its OKLab color difference is below the 0.02 just-noticeable threshold;
+the search converges to a chroma tolerance of 0.0001. Black and white
+lightness endpoints and numerical endpoint noise are handled explicitly.
+
+```css
+Panel.card {
+  color: oklch(80% 0.35 30);
+  background-color: color(display-p3 1 1 0);
+}
+```
+
+Author colors remain floating-point in their original space until
+conversion and mapping to the existing native 8-bit sRGB painter.
+Alpha is unchanged. The mapper also covers extended HSL/HWB and
+explicit `color(srgb ...)` values. RGB channel clamping at the
+`rgb()` grammar boundary remains unchanged.
+The Web backend forwards the authored color to the browser, which can
+use a different standard mapping algorithm and the actual display gamut.
+Native high-precision/wide-gamut rendering and precision-preserving
+cascade/interpolation are not part of this stage.
 
 ### Environment values and safe-area insets
 

@@ -905,6 +905,13 @@ try {
     expect(actual.color===expected.color&&actual.backgroundColor===expected.backgroundColor,"explicit color projection: "+name);
   }
   explicitReference.remove();
+  const wideReference=document.createElement("div");document.body.append(wideReference);
+  const wideCss="color:oklch(80% .35 30);background:color(display-p3 1 1 0)";
+  adapter.apply(500,"css",wideCss,0);wideReference.style.cssText=wideCss;
+  expect(getComputedStyle(percentParent).color===getComputedStyle(wideReference).color&&
+    getComputedStyle(percentParent).backgroundColor===getComputedStyle(wideReference).backgroundColor,
+    "wide authored colors reach actual browser CSS instead of native sRGB clipping");
+  wideReference.remove();
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");
