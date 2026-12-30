@@ -1175,6 +1175,8 @@ namespace ladybyte::ui {
     base.effectiveForeground=style.foreground;
     base.initialForeground=(context_?context_->theme():Theme{}).resolve(type_,state()).foreground;
     base.background=style.background;
+    base.foregroundValue=rich.paragraph.foregroundValue?rich.paragraph.foregroundValue:detail::computedSrgb(base.effectiveForeground);
+    base.backgroundValue=rich.paragraph.backgroundValue?rich.paragraph.backgroundValue:detail::computedSrgb(base.background);
     base.backgroundCurrentColor=style.backgroundCurrentColor;
     base.systemColors=systemResolver(context_,rich.paragraph.colorScheme);
     base.colorScheme=rich.paragraph.colorScheme;

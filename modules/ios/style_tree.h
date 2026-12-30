@@ -98,7 +98,8 @@ namespace ladybyte::ui::ios_detail {
         viewport_=value;return true;
       }
       BasicCssStyle resolve(int handle, State state = {}) const;
-      core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich) const;
+      core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
+        std::shared_ptr<detail::RichColorStates> colors = {}) const;
       core::InlineStyle richInitial(int handle) const;
       void warn(std::string);
     private:

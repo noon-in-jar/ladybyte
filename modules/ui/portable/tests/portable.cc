@@ -3270,6 +3270,41 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssRichColorPrecision() {
+    using namespace ladybyte::ui;using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    using Space=ladybyte::css::detail::FunctionalColorSpace;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        P {color:color(display-p3 1.125 none .3167 / .422);background:rgb(30.25 40.25 50.25 / .5)}
+        #host {color:inherit;background-color:inherit}
+        #outer {color:rgb(127.25 0 0 / .3167);background-color:currentColor}
+        #child {color:currentColor;background-color:inherit}
+        @layer base { #layer {color:lab(56.25 109.9 none / .422)} }
+        @layer top { #layer {color:red;color:revert-layer} }
+      )css";
+    },{},{ "app://rich-precision.css" });
+    style.add(1,Type::P);
+    auto rich=RT::join(RT::mark(Tag::Span,RT::text("Host"),{{"id","host"}}),
+      RT::mark(Tag::Span,RT::mark(Tag::Span,RT::text("Child"),{{"id","child"}}),{{"id","outer"}}),
+      RT::mark(Tag::Span,RT::text("Layer"),{{"id","layer"}}));
+    style.richText(1,&rich);
+    auto colors=std::make_shared<detail::RichColorStates>();
+    auto runs=rich.runs(true,style.richResolver(1,{16.f,false,false},rich,colors));
+    auto state=[&](std::string_view id)->const detail::RichComputedColors& {
+      const auto it=std::ranges::find_if(*colors,[&](const auto& pair){return pair.first->attribute("id")==id;});
+      CHECK(it!=colors->end());return it->second;
+    };
+    const auto paragraph=style.resolve(1);
+    CHECK(state("host").foreground==paragraph.foregroundValue);CHECK(state("host").background==paragraph.backgroundValue);
+    CHECK(state("outer").foreground->channels[0]==127.25/255.);CHECK(state("outer").foreground->alpha==.3167);
+    CHECK(state("outer").foreground==state("outer").background);
+    CHECK(state("child").foreground==state("outer").foreground);CHECK(state("child").background==state("outer").background);
+    CHECK(state("layer").foreground->space==Space::Lab);CHECK(!state("layer").foreground->channels[2]);
+    auto found=std::ranges::find_if(runs,[](const auto& run){return run.text.find("Child")!=std::string::npos;});
+    CHECK(found!=runs.end());CHECK((found->style.foreground==ladybyte::core::InlineColor{127,0,0,81}));
+    CHECK((found->style.background==ladybyte::core::InlineColor{127,0,0,81}));
+  }
+
   void cssFrameColorPrecision() {
     using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4833,6 +4868,7 @@ int main() try {
   cssPseudoCurrentColor();
   cssSystemColors();
   cssFunctionalColors();
+  cssRichColorPrecision();
   cssFrameColorPrecision();
   cssComputedColorPrecision();
   cssLightDark();

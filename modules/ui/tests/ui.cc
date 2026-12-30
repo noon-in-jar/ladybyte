@@ -249,6 +249,59 @@ TEST_CASE("System colors use the final theme scheme and concrete inheritance thr
   CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
+TEST_CASE("Rich inline colors retain exact inherited author values and preserve flattened paint", "[css]") {
+  using namespace ui;using namespace ui::detail;
+  using RT=core::RichText;using Tag=core::InlineTag;
+  using Space=css::detail::FunctionalColorSpace;
+  auto span=[](std::string id,std::string css,RT content) {
+    return RT::mark(Tag::Span,std::move(content),{{"id",std::move(id)},{"style",std::move(css)}});
+  };
+  auto rich=RT::join(
+    span("host","color:inherit;background-color:inherit",RT::text("Host")),
+    span("outer","color:color(display-p3 1.125 none .3167 / .422);background-color:currentColor",
+      RT::join(span("child","color:rgb(127.25 0 0 / .3167);background-color:inherit",RT::text("Child")),
+        span("plain","",RT::text("Plain")),
+        span("invalid","color:var(--missing);background-color:inherit",RT::text("Invalid")))),
+    span("initial","color:initial;background-color:currentColor",RT::text("Initial")),
+    RT::mark(Tag::Mark,RT::text("Mark"),{{"id","mark"}}),
+    span("dark","color-scheme:dark;color:light-dark(red,lab(56.25 109.9 none / .422))",RT::text("Dark"))
+  );
+  RichFontBase base{16};base.effectiveForeground=Color{127,0,0};base.initialForeground=Color{13,27,42};
+  base.foregroundValue=ComputedColor{Space::Srgb,{127.25/255.,0.,0.},1.};
+  base.background=Color{30,40,50,128};
+  base.backgroundValue=ComputedColor{Space::Srgb,{30.25/255.,40.25/255.,50.25/255.},.5};
+  auto colors=std::make_shared<RichColorStates>();
+  auto runs=rich.runs(true,richCssResolver(base,{},{},colors));
+  auto state=[&](std::string_view id)->const RichComputedColors& {
+    const auto it=std::ranges::find_if(*colors,[&](const auto& pair){return pair.first->attribute("id")==id;});
+    REQUIRE(it!=colors->end());return it->second;
+  };
+  CHECK(state("host").foreground==base.foregroundValue);CHECK(state("host").background==base.backgroundValue);
+  const auto& outer=state("outer");REQUIRE(outer.foreground);CHECK(outer.foreground->space==Space::DisplayP3);
+  CHECK(outer.foreground->channels[0]==1.125);CHECK_FALSE(outer.foreground->channels[1]);
+  CHECK(outer.foreground->alpha==.422);CHECK(outer.background==outer.foreground);
+  CHECK(outer.backgroundCurrentColor);
+  const auto& child=state("child");CHECK(child.foreground->channels[0]==127.25/255.);
+  CHECK(child.foreground->alpha==.3167);CHECK(child.background==child.foreground);
+  CHECK(state("plain").foreground==outer.foreground);CHECK_FALSE(state("plain").background);
+  CHECK(state("invalid").foreground==outer.foreground);CHECK(state("invalid").background==outer.foreground);
+  CHECK(state("initial").foreground==css::detail::srgbColorValue(13,27,42));
+  CHECK(state("initial").background==state("initial").foreground);
+  CHECK(state("mark").foreground==css::detail::srgbColorValue(0,0,0));
+  CHECK(state("mark").background==css::detail::srgbColorValue(255,255,0));
+  CHECK(state("dark").foreground->space==Space::Lab);CHECK_FALSE(state("dark").foreground->channels[2]);
+  const auto found=std::ranges::find_if(runs,[](const auto& run){return run.text.find("Child")!=std::string::npos;});
+  REQUIRE(found!=runs.end());CHECK(found->style.foreground==core::InlineColor{127,0,0,81});
+  CHECK(found->style.background==core::InlineColor{127,0,0,81});
+  Context c;auto& root=c.createElement<Panel>();auto& para=root.createElement<P>();para.setRichText(rich);
+  para.setCss("color:rgb(127.25 0 0);background-color:rgb(30.25 40.25 50.25 / .5)");
+  c.resize({800,200});c.layout();graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{127,0,0,81}&&glyph->run.background==core::InlineColor{127,0,0,81};
+  }));
+}
+
 TEST_CASE("Exact frame and placeholder colors keep channels through native cascade", "[css]") {
   using namespace ui;using namespace ui::detail;
   using Space=css::detail::FunctionalColorSpace;

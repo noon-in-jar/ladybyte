@@ -173,17 +173,32 @@ namespace ladybyte::ui::detail {
     std::optional<ColorScheme> colorScheme;
     bool preferredDark{};
     std::function<std::optional<Color>(SystemColor,std::optional<ColorScheme>)> systemColorsForScheme;
+    std::optional<ComputedColor> foregroundValue,backgroundValue;
+
   };
 
+  // Keep the computed author background distinct from the flattened
+  // background of a glyph, which can include an ancestor's paint.
+  struct RichComputedColors {
+    std::optional<ComputedColor> foreground,background;
+    std::optional<Color> backgroundPaint;
+    bool backgroundCurrentColor{};
+  };
+  using RichColorStates=std::map<const core::RichText::Node*,RichComputedColors>;
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
 
   /// Same selector rank/custom-property cascade as widgets, then project only
   /// declarations capable of changing the native attributed text runs.
   inline core::RichText::Resolver richCssResolver(RichFontBase base,
-      css::CustomProperties properties, CollectRichDeclarations collect = {}) {
+      css::CustomProperties properties, CollectRichDeclarations collect = {},
+      std::shared_ptr<RichColorStates> colors = {}) {
+    if(!base.foregroundValue)base.foregroundValue=computedSrgb(base.effectiveForeground?
+      base.effectiveForeground:base.foreground?std::optional(graphicsColor(*base.foreground)):std::nullopt);
+    if(!base.backgroundValue)base.backgroundValue=computedSrgb(base.background);
+    if(!colors)colors=std::make_shared<RichColorStates>();
     return [base=std::move(base), properties=std::move(properties), collect=std::move(collect),
             inheritedVariables=std::map<const core::RichText::Node*, css::CustomProperties>{},
-            computedBackgrounds=std::map<const core::RichText::Node*,std::pair<std::optional<Color>,bool>>{},
+            colors=std::move(colors),
             computedSchemes=std::map<const core::RichText::Node*,std::optional<ColorScheme>>{}]
       (const core::RichText::Node& node, const core::RichText::Node* ancestor,
         const core::InlineStyle& inherited, const core::InlineStyle& semantic) mutable {
@@ -203,10 +218,12 @@ namespace ladybyte::ui::detail {
       if (color) parent.foreground = graphicsColor(*color);
       // Author inheritance uses the parent's computed background token,
       // not the already-flattened paint of an ancestor behind this run.
-      const auto parentBackground=ancestor ? computedBackgrounds.at(ancestor)
-        : std::pair{base.background,base.backgroundCurrentColor};
-      parent.background=parentBackground.first;
-      parent.backgroundCurrentColor=parentBackground.second;
+      const auto parentColors=ancestor?colors->at(ancestor):RichComputedColors{
+        base.foregroundValue,base.backgroundValue,base.background,base.backgroundCurrentColor};
+      parent.foregroundValue=parentColors.foreground?parentColors.foreground:computedSrgb(parent.foreground);
+      parent.background=parentColors.backgroundPaint;
+      parent.backgroundValue=parentColors.background;
+      parent.backgroundCurrentColor=parentColors.backgroundCurrentColor;
       parent.bold = inherited.boldOverride.value_or(inherited.bold || base.bold);
       parent.italic = inherited.italicOverride.value_or(inherited.italic || base.italic);
       parent.family = inherited.family ? inherited.family
@@ -219,6 +236,7 @@ namespace ladybyte::ui::detail {
       // Background is not inherited automatically. Descendant glyphs
       // still paint over the ancestor's resolved background below.
       next.background.reset();
+      next.backgroundValue.reset();
       next.backgroundCurrentColor=false;
       next.fontSize = semantic.fontSize.value_or(semantic.scale * base.size);
       next.underline = semantic.underline || base.underline;
@@ -229,16 +247,20 @@ namespace ladybyte::ui::detail {
         case core::InlineTag::Dfn: case core::InlineTag::Var: next.italic = true; break;
         case core::InlineTag::Code: case core::InlineTag::Kbd: case core::InlineTag::Samp:
           next.family = "monospace"; break;
-        case core::InlineTag::Mark: next.foreground = Color{0,0,0}; next.background = Color{255,255,0}; break;
+        case core::InlineTag::Mark:
+          next.foreground=Color{0,0,0};next.foregroundValue=computedSrgb(next.foreground);
+          next.background=Color{255,255,0};next.backgroundValue=computedSrgb(next.background);break;
         default: break;
       }
       // Preserve defaults added by future phrasing nodes (e.g. hyperlink).
       if (!inherited.bold && semantic.bold) next.bold = true;
       if (!inherited.italic && semantic.italic) next.italic = true;
-      if (semantic.foreground != inherited.foreground && semantic.foreground)
-        next.foreground = graphicsColor(*semantic.foreground);
-      if (semantic.background != inherited.background && semantic.background)
-        next.background = graphicsColor(*semantic.background);
+      if (semantic.foreground != inherited.foreground && semantic.foreground) {
+        next.foreground=graphicsColor(*semantic.foreground);next.foregroundValue=computedSrgb(next.foreground);
+      }
+      if (semantic.background != inherited.background && semantic.background) {
+        next.background=graphicsColor(*semantic.background);next.backgroundValue=computedSrgb(next.background);
+      }
       const auto parentMetric=lazyFontMetrics([&base,parent] {
         text::FontDescriptor descriptor{parent.family.value_or(""),parent.fontSize.value_or(base.size),
           parent.bold.value_or(false),parent.italic.value_or(false)};
@@ -283,13 +305,21 @@ namespace ladybyte::ui::detail {
         if(layerReset)value="revert";
         const bool initialColor=declaration->name=="color"&&value&&css::detail::colorKeyword(*value)=="initial";
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&paintBase,paintFonts);
-        if(initialColor&&base.initialForeground)state.foreground=base.initialForeground;
+        if(initialColor&&base.initialForeground) {
+          state.foreground=base.initialForeground;state.foregroundValue=computedSrgb(state.foreground);
+        }
       });
       next.resolveSystemColors(base.systemColorsForScheme?SystemColorResolver([&](SystemColor role) {
         return base.systemColorsForScheme(role,next.colorScheme);
       }):base.systemColors);
-      if(next.foregroundCurrentColor)next.foreground=parent.foreground;
-      computedBackgrounds.insert_or_assign(&node,std::pair{next.background,next.backgroundCurrentColor});
+      if(next.foregroundCurrentColor) {
+        next.foreground=parent.foreground;next.foregroundValue=parent.foregroundValue;
+      }
+      const auto effective=next.foregroundValue?next.foregroundValue:
+        next.foreground?computedSrgb(next.foreground):base.foregroundValue;
+      next.resolveContextColors(effective);
+      colors->insert_or_assign(&node,RichComputedColors{
+        effective,next.backgroundValue,next.background,next.backgroundCurrentColor});
       if(next.backgroundCurrentColor)next.background=next.foreground?next.foreground:base.effectiveForeground;
 
       auto result = semantic;

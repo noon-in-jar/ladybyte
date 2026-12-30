@@ -1773,9 +1773,9 @@ paint boundary. Pure black and white lightness endpoints are displayed
 as such, while the typed coordinates remain available for future
 interpolation. Out-of-gamut paint uses the shared perceptual gamut
 mapper (03F4D); the browser uses its native CSS color system.
-Ordinary foreground/background (03F5B1) and frame/placeholder colors
-(03F5B2A) retain exact channels and missingness; other presentation paths
-and interpolation remain 03F5.
+Ordinary foreground/background (03F5B1), frame/placeholder colors
+(03F5B2A) and rich inline colors (03F5B2B) retain exact channels and
+missingness; remaining presentation paths and interpolation remain 03F5.
 
 ### Explicit color spaces (Stage 03F4C)
 
@@ -1819,9 +1819,14 @@ result (03F5B1). Frame borders, outlines and placeholder colors retain
 the same computed color representation (03F5B2A) through logical and
 physical shorthands, inheritance, layer rollback, resets, and the final
 foreground for symbolic `currentColor`. Native theme roles are resolved at
-the originating element, and paint remains byte sRGB. Rich inline colors,
-generated content, markers, backdrops and interpolation remain separate
-work. Web delegates to the browser's supported CSS color spaces.
+the originating element, and paint remains byte sRGB. Rich inline
+foreground/background (03F5B2B) preserve those channels through nested
+runs, scoped variables, layers, semantic defaults and inherited or local
+color schemes. The resolver keeps the author's computed background
+separately from flattened glyph paint, so explicit inheritance and
+symbolic `currentColor` retain the correct color even when visible bytes
+match. Generated content, markers, backdrops and interpolation remain
+separate work. Web delegates to the browser's supported CSS color spaces.
 
 ### Native perceptual gamut mapping (Stage 03F4D)
 
@@ -1943,7 +1948,7 @@ remain fixed and legacy theme palettes are not automatically recolored.
 SDL hosts with unknown system theme and standalone UI default to light.
 Actual Apple appearance-change rendering remains to be verified on devices;
 Web delegates to browser CSS. Image-form `light-dark()`, interpolation
-(`color-mix()`), relative colors and full precision for rich, generated, marker and backdrop colors are
+(`color-mix()`), relative colors and full precision for generated, marker and backdrop colors are
 separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback

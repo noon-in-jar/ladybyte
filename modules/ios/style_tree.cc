@@ -829,7 +829,8 @@ namespace ladybyte::ui::ios_detail {
     return initial;
   }
 
-  core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base, const core::RichText& rich) const {
+  core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
+    std::shared_ptr<detail::RichColorStates> colors) const {
     css::CustomProperties properties;
     const Node* scope = nullptr;
     auto paragraph = resolveImpl(handle, {}, &properties, &scope, &base.rootSize,&base.rootMetric,&base.rootLine);
@@ -841,6 +842,8 @@ namespace ladybyte::ui::ios_detail {
     base.effectiveForeground=paragraph.foreground?paragraph.foreground:base.initialForeground;
     if(!base.effectiveForeground&&base.foreground)base.effectiveForeground=detail::graphicsColor(*base.foreground);
     base.background=paragraph.background;
+    base.foregroundValue=paragraph.foregroundValue?paragraph.foregroundValue:detail::computedSrgb(base.effectiveForeground);
+    base.backgroundValue=paragraph.backgroundValue?paragraph.backgroundValue:detail::computedSrgb(base.background);
     base.backgroundCurrentColor=paragraph.backgroundCurrentColor;
     base.systemColors=[this,handle,paragraph](detail::SystemColor role){return systemColor(handle,role,paragraph);};
     base.colorScheme=paragraph.colorScheme;base.preferredDark=preferredDark();
@@ -886,6 +889,6 @@ namespace ladybyte::ui::ios_detail {
       detail::orderAuthorDeclarations(declarations);
       return declarations;
     };
-    return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect));
+    return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect),std::move(colors));
   }
 }
