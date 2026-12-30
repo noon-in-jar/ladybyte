@@ -63,6 +63,44 @@ literal comma-separated arguments.
 
 Piecewise `linear()`, escaped function names, expressions and lists are deferred.
 
+## Feature-query grammar
+
+The shared `css::matchesSupportsCondition(condition, environment)`
+evaluates the condition grammar of
+[CSS Conditional Rules Level 3](https://www.w3.org/TR/css-conditional-3/)
+and the [Level 4 selector extension](https://www.w3.org/TR/css-conditional-4/).
+Supply declaration and selector capability predicates for the installed
+style engine. The callbacks receive the complete specified declaration
+value (not a resolved or computed value) or one complex selector.
+
+For example, the following is a small **grammar-only capability fixture**:
+
+```cpp
+css::SupportsEnvironment fixture{
+  [](std::string_view property, std::string_view value) {
+    return property == "color" && value == "red";
+  },
+  [](std::string_view selector) { return selector == ".card"; }
+};
+bool matches = css::matchesSupportsCondition(
+  "(color: red) and selector(.card)", fixture);
+```
+
+Standard property names are decoded and case-folded; custom property names
+retain case. Declaration priority is ignored and the value is preserved
+for validation by the caller. Parenthesized and nested conditions support
+`not`, `and` and `or`; ungrouped mixtures of `and` and `or` are invalid.
+Unknown general-enclosed operands evaluate to false. Malformed delimiters,
+unterminated input and excessive token/nesting sizes are rejected, matching
+Ladybyte's strict stylesheet parser rather than CSSOM EOF recovery.
+Unimplemented feature functions do not match. A feature query must not load
+resources or depend on an element's computed variable values.
+
+This is the internal shared condition evaluator; native widget cascade
+activation and real engine capability checks are not yet enabled. Browser
+packaged CSS still uses browser evaluation. Do not use the example fixture
+as a renderer support table.
+
 ## Tokens and source positions
 
 [lex](api:css::lex) returns [tokens](api:css::Token) including whitespace,

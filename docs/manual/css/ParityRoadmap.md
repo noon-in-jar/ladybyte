@@ -222,7 +222,10 @@ when tests establish its actual grammar and projection.
 | 08A3C2 | Conditional package import media/supports and layer semantics | In progress |
 | 08A3C2A | Packaged media-conditioned imports with optional named/anonymous layer | Implemented; conditional outer layer order and registered/face metadata, source origins, resize/rotation activation and real Chromium packaged projection; runtime imports remain prohibited |
 | 08A3C2B | supports() import conditions | Pending shared feature queries (08B) |
-| 08B | Native @supports declaration/selector feature queries and conditional groups | Pending |
+| 08B | Native @supports declaration/selector feature queries and conditional groups | In progress |
+| 08B1 | Shared condition grammar and declaration/selector capability predicates | Implemented internally; bounded boolean/general-enclosed evaluation, specified values and single selector grammar; fixture compared to actual Chromium, native renderer capability activation pending |
+| 08B2 | Actual supported native declaration/selector capabilities, active conditional layer/registration/font candidates and style cascade | Pending |
+| 08B3 | Resource-free runtime feature-query groups and browser projection | Pending |
 | 08C | Container query style/size and containment semantics | Pending shared layout contracts |
 | 09 | Generated content, marker and counter styles, list images and positions; semantic and accessibility projection | Backlog |
 | 10 | Box sizing, intrinsic/min/max/aspect sizes, physical and logical margins/padding/insets, normal flow/display/position/z-index and box alignment; finish layout-independent properties first | **Deferred: layout** |

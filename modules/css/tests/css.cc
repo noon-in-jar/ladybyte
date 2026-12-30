@@ -2537,3 +2537,51 @@ TEST_CASE("Media-conditioned package imports preserve source and only active lay
   CHECK_FALSE(value->layer);CHECK(value->media==std::optional<std::string>{"screen and (orientation:portrait)"});
   CHECK_FALSE(parse("@import 'x' supports(display:grid) screen;"));
 }
+
+TEST_CASE("CSS supports conditions preserve specified declaration capabilities and boolean grammar") {
+  SupportsEnvironment env;
+  env.declaration=[](std::string_view property,std::string_view value){
+    if(property.starts_with("--"))return property=="--x"||property=="--Case";
+    if(property=="color")return value=="red"||value=="blue"||value=="RED"||
+      value=="var(--missing)";
+    return property=="display"&&value=="flex";
+  };
+  env.selector=[](std::string_view selector){
+    return selector==".foo"||selector=="Panel > Button"||selector==":is(.foo,.bar)";
+  };
+  const std::pair<std::string_view,bool> cases[]={
+    {"(color: red)",true},{"(COLOR: red)",true},{"(color: RED!important)",true},
+    {"(color: red !/**/\\69mportant)",true},{"(c\\6flor:red)",true},
+    {"(color: red;)",false},{"(color: red; color: blue)",false},{"(color:)",false},
+    {"(--x:)",true},{"(--x: !important)",true},{"(--x: {a:b})",true},
+    {"(--Case: a)",true},{"(--case: a)",false},{"(--x: a ! b)",false},{"(--x: a;b)",false},
+    {"(color: var(--missing))",true},{"(color: var())",false},{"(color:url(foo))",false},
+    {"not (nonsense: yes)",true},{"not (color: red;)",true},{"not ()",true},
+    {"not (123)",true},{"not (not (color:red) garbage)",true},
+    {"not ((color:red) garbage)",true},
+    {"not ((color:red) and (color:red) or (color:red))",true},
+    {"(color:red)and(color:red)",false},{"(color:red)and (color:red)",true},
+    {"(color:red)/**/and/**/(color:red)",true},{"(color:red) AND (color:blue)",true},
+    {"not(color:red)",false},{"not not(color:red)",true},
+    {"not (color:red) or (color:red)",false},
+    {"(color:red) or (color:red) and (color:red)",false},
+    {"(color:red) or ((color:blue) and (color:red))",true},
+    {"(color:red) and ((display:grid) or (display:flex))",true},
+    {"selector(.foo)",true},{"selector(.foo,.bar)",false},{"selector(:is(.foo,.bar))",true},
+    {"selector(:is(.foo,:nonsense))",false},{"selector(Panel > Button)",true},
+    {"not selector(:nonsense)",true},{"selector (div)",false},{"not selector (div)",false},
+    {"unknown(foo)",false},{"not unknown(foo)",true},{"not (unknown(foo))",true},
+    {"not (foo { bar })",true},{"not (foo [bar])",true},{"not (foo [bar))",false},
+    {"not (color: red !important !important)",true},{"not (color: [)])",false},
+    {"color:red",false},{"(color:red), (color:blue)",false},
+    {"not (color:red) and unknown(foo)",false},{"font-tech(variations)",false},
+    {"not font-format(woff2)",true},{"not selector()",true},{"",false},
+    {"not (color:red",false}
+  };
+  for(auto [query,expected]:cases){CAPTURE(query);CHECK(matchesSupportsCondition(query,env)==expected);}
+  CHECK_FALSE(matchesSupportsCondition("(color:red)",{}));
+  CHECK(matchesSupportsCondition("not (color:red)",{}));
+  CHECK_FALSE(matchesSupportsCondition(std::string(65,'(')+"color:red"+std::string(65,')'),env));
+  CHECK_FALSE(matchesSupportsCondition(std::string(65537,' '),env));
+  CHECK_FALSE(matchesSupportsCondition("not (foo \"unterminated)",env));
+}

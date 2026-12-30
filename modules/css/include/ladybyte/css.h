@@ -12,3 +12,4 @@
 #include <ladybyte/css/property.h>
 
 #include <ladybyte/css/media.h>
+#include <ladybyte/css/supports.h>
