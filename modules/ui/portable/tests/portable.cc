@@ -3303,6 +3303,41 @@ namespace {
     CHECK(throws([&]{style.scoped(3,"app://property.css");}));
   }
 
+  void cssRuntimeMediaGroups() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    const auto head=document::makeHead(document::Style(R"CSS(
+      Label{color:black}
+      @media (width >= 700px){@property --head-media{syntax:"<length>";inherits:false;initial-value:28px}}
+      @media (width < 700px){@property --head-media{syntax:"<length>";inherits:false;initial-value:14px}}
+      #head-child{width:var(--head-media);height:30px}
+    )CSS"));
+    ios_detail::StyleTree style([](const std::string&){return "";},{},{});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"head-child");style.place(2,1);
+    style.add(3,Type::Panel);style.place(3,1);style.boundary(3,true);
+    style.add(4,Type::Label);style.place(4,3);
+    style.add(5,Type::Label);style.place(5,1);
+    style.setDocumentStyles(head.styles());
+    CHECK(style.scopedInline(3,R"CSS(
+      @media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}
+      @media (width < 700px){:scope{padding:3px;& > Label{color:blue}}}
+    )CSS"));
+    style.viewport({800,600});
+    CHECK(style.resolve(2).width==28.f);
+    CHECK(style.resolve(3).padding&&style.resolve(3).padding->left==9.f);
+    CHECK(style.resolve(4).foreground==(Color{255,0,0}));
+    CHECK(style.resolve(5).foreground==(Color{0,0,0}));
+    style.viewport({600,800});
+    CHECK(style.resolve(2).width==14.f);
+    CHECK(style.resolve(3).padding&&style.resolve(3).padding->left==3.f);
+    CHECK(style.resolve(4).foreground==(Color{0,0,255}));
+    CHECK(style.resolve(5).foreground==(Color{0,0,0}));
+    CHECK(throws([&]{style.setDocumentStyles({{false,"@media (width>0px){@import 'bad.css';}"}});}));
+    CHECK(style.resolve(2).width==14.f);
+    CHECK(throws([&]{style.scopedInline(3,"@media (width>0px){@property --x{syntax:\"*\";inherits:false}}");}));
+    CHECK(throws([&]{style.scopedInline(3,"@media (width>0px){@layer a{Label{color:red}}}");}));
+    style.viewport({800,600});CHECK(style.resolve(2).width==28.f);
+  }
+
   void cssMediaHostPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) { return R"CSS(
@@ -5321,6 +5356,7 @@ int main() try {
   cssRegisteredDocumentHead();
   cssMediaViewportActivation();
   cssMediaHostPreferences();
+  cssRuntimeMediaGroups();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

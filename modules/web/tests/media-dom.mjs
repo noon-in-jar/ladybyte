@@ -70,6 +70,31 @@ try {
       const stylePrefs=getComputedStyle(preferences);
       expect(stylePrefs.width===(density?"22px":"11px"),"actual density registration");
       expect(stylePrefs.color===(dark?"rgb(255, 0, 0)":"rgb(0, 128, 0)"),"host preference independent of forced color-scheme");
+      const headChild=node(5,0,"head-child",0);
+      const scope=node(6,0,"scope-root",0),inside=node(7,2,"inside",6),outside=node(8,2,"outside",0);
+      const headCss='Label{color:black}'+
+        '@media (width >= 700px){@property --head-media{syntax:"<length>";inherits:false;initial-value:28px}}'+
+        '@media (width < 700px){@property --head-media{syntax:"<length>";inherits:false;initial-value:14px}}'+
+        '#head-child{width:var(--head-media);height:30px}';
+      adapter.apply(0,"headBegin","",0);adapter.apply(0,"headStyle",headCss,0);adapter.apply(0,"headCommit","",0);
+      const scopedCss='@media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}'+
+        '@media (width < 700px){:scope{padding:3px;& > Label{color:blue}}}';
+      adapter.apply(6,"boundary","",1);adapter.apply(6,"scopeInline",scopedCss,0);adapter.apply(6,"finishScope","",0);
+      expect(getComputedStyle(headChild).width===(wide?"28px":"14px"),"runtime media registration");
+      expect(getComputedStyle(scope).paddingTop===(wide?"9px":"3px"),"scoped runtime media root");
+      expect(getComputedStyle(inside).color===(wide?"rgb(255, 0, 0)":"rgb(0, 0, 255)"),"scoped media nested selector");
+      expect(getComputedStyle(outside).color==="rgb(0, 0, 0)","scoped media leaked outside boundary");
+      for(const unsafe of ['@media (width>0px){@import "bad.css";}', '@media (width>0px){Label{background:u/**/rl(x)}}',
+        '@media-x (width>0px){Label{color:red}}']){
+        adapter.apply(0,"headBegin","",0);adapter.apply(0,"headStyle",unsafe,0);
+        let rejected=false;try{adapter.apply(0,"headCommit","",0)}catch(_){rejected=true}
+        expect(rejected,"unsafe runtime media accepted");
+        expect(getComputedStyle(headChild).width===(wide?"28px":"14px"),"invalid Head erased active media registration");
+      }
+      adapter.apply(6,"boundary","",1);
+      adapter.apply(6,"scopeInline",'@media (width>0px){@property --x{syntax:"*";inherits:false}}',0);
+      let rejected=false;try{adapter.apply(6,"finishScope","",0)}catch(_){rejected=true}
+      expect(rejected,"scoped runtime media registered a document property");
       document.getElementById("result").textContent="MEDIA_DOM_PASSED";
     </script></body></html>`);
   for(const [size,extra] of [["800,600",[]],["600,800",[]],["800,600",["--force-device-scale-factor=2"]]]){
@@ -80,5 +105,5 @@ try {
     assert.equal(rendered.status,0,rendered.stderr);
     assert.match(rendered.stdout,/<output id="result">MEDIA_DOM_PASSED<\/output>/);
   }
-  console.log("Packaged responsive DOM styles passed in landscape, portrait and 2x density; host scheme independent of forced color-scheme");
+  console.log("Packaged and safe runtime media DOM styles passed in landscape, portrait and 2x density; host scheme independent of forced color-scheme");
 } finally {rmSync(workspace,{recursive:true,force:true});}

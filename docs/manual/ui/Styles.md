@@ -2223,7 +2223,8 @@ Document-global resource-free runtime `Head` styles also accept layer
 statements and named, nested or anonymous blocks. Scoped runtime component
 styles do not accept layer groups yet. Web uses standard browser layer
 priority for both packaged and document-global runtime stylesheets.
-Conditional groups remain staged. Packaged unconditional imports
+Viewport/density/system-appearance media groups are supported; other
+conditional groups remain staged. Packaged unconditional imports
 can assign imported rules to named or anonymous layers.
 
 ### Layered imports
@@ -2283,9 +2284,9 @@ LBX styles. Web packages lower the same rules before DOM selector
 projection; runtime document/scoped sheets require CSSOM nested
 declarations support for interleaved declarations. Runtime styles still
 reject resource URLs and unimplemented grouping rules. Standard `@scope`
-is supported, and document-global runtime Head supports nested `@layer`
-blocks and statements. Component-scoped runtime layer groups and native
-conditional groups remain staged.
+and `@media` are supported, and document-global runtime Head additionally
+supports nested `@layer` blocks and statements. Component-scoped runtime
+layer groups and other conditional groups remain staged.
 See [CSS Nesting](https://www.w3.org/TR/css-nesting-1/).
 
 ### Standard CSS scope (Stage 02C3B)
@@ -2339,9 +2340,9 @@ groups, and preserve the outer component boundary even inside a nested
 standard scope. Component sheets containing authored scopes receive a
 per-owner guard and are removed when that owner discards its scope;
 ordinary component sheets remain shareable. Resource functions and
-escapes are still prohibited in inline runtime styles. Other runtime
-at-rules, conditional groups, scoped
-`@import` syntax and registration are separate stages.
+escapes are still prohibited in inline runtime styles. Resource-free
+`@media` groups are supported inside runtime sheets; other conditional
+groups, scoped `@import` syntax and scoped registration are separate stages.
 
 Native reference checks against the Web Platform Tests scope evaluation
 and grammar cases matched 64 scope results (including a 90-level nested
@@ -2429,7 +2430,8 @@ property support.
 
 ### Responsive media queries
 
-Use standard `@media` rules in packaged stylesheets:
+Use standard `@media` rules in packaged stylesheets or resource-free runtime
+LBX `<Head><Style>` and component-scoped `<Style>` blocks:
 
 ```css
 .card { padding: 8px; }
@@ -2468,8 +2470,11 @@ remains unverified.
 
 Reduced motion, print, input and other unavailable media features remain
 unknown on native until their actual host contracts exist. Initial font
-metrics, conditional package imports, runtime Head/scoped media groups,
-`@supports` and `@container` remain next stages. Native validation still
+metrics, conditional package imports, `@supports` and `@container` remain
+next stages. Resource-free runtime Head and component media groups support
+the same native viewport/density/system-appearance subset, including nested
+selectors. Head may contain conditional global registrations and layers;
+component scopes cannot declare global registrations or layer groups. Native validation still
 checks supported declarations across the potential media branches.
 
 Literal aspect-ratio comparison follows deployed browser float precision;
@@ -2814,7 +2819,7 @@ source order, after lexical scoped sheets; global and author stylesheet
 specificity and per-element declarations follow the existing cascade.
 
 Component inline Style uses the resource-free runtime CSS subset, including
-nested selectors and standard `@scope`.
+nested selectors, standard `@scope` and responsive `@media` groups.
 Ordinary CSS comments and braces are literal (not C++ interpolation).
 Use packaged `@style scoped` styles for imports, URLs, fonts and other
 resource-dependent rules. Runtime component layer and registration rules,

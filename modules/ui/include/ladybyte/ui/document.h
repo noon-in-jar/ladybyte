@@ -49,8 +49,8 @@ namespace ladybyte::ui::document {
       std::string value;
   };
 
-  /// Resource-free runtime CSS: nested selectors and @scope in component
-  /// styles, plus document-global @layer and @property in Head. Escapes,
+  /// Resource-free runtime CSS: nested selectors, @scope and @media in
+  /// component styles, plus document-global @layer and @property in Head. Escapes,
   /// resource functions and all other at-rules remain forbidden.
   /// Comments are removed for the security check only; the CSS parser
   /// still receives the original source.
@@ -79,7 +79,7 @@ namespace ladybyte::ui::document {
           auto tail=source.substr(i+keyword.size());
           return tail.empty()||tail.starts_with("/*")||delimiters.find(tail.front())!=std::string_view::npos;
         };
-        bool permitted=(allowScope&&matches("@scope"," \t\r\n\f({"))||
+        bool permitted=(allowScope&&(matches("@scope"," \t\r\n\f({")||matches("@media"," \t\r\n\f({")))||
           (allowDocumentGroups&&(matches("@layer"," \t\r\n\f{;")||
             matches("@property"," \t\r\n\f")));
         if(!permitted)throw std::invalid_argument("Use a packaged stylesheet for resource CSS");

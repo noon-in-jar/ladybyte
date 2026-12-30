@@ -59,7 +59,7 @@ in focus or require mounting six invisible views.
 | Title | One optional UTF-8 title | SDL window title, AppKit window title, UIKit view-controller title (no artificial title bar), browser document title |
 | Meta | Named metadata, or the fixed UTF-8 charset | Retained on native; real named meta tags on Web, host's existing charset is preserved |
 | Link | Packaged stylesheet or a single icon | Shared CSS loader on native and packaged CSS projected into style nodes on Web; a real browser favicon link. Native runtime icon override is not yet implemented; installed app icons remain configured by the host |
-| Style | Resource-free author CSS, nested selectors, @scope, document @layer and @property | Shared native cascade and browser CSSOM projection |
+| Style | Resource-free author CSS, nested selectors, @scope, @media, document @layer and @property | Shared native cascade and browser CSSOM projection |
 | Base | Canonical public package directory URI | Resolves relative head Link resources and explicit `context.head().resolve(...)` calls; does not replace the browser's real base URL |
 
 The head's stylesheet order follows declaration order and comes after
@@ -105,7 +105,7 @@ security boundaries are not changed by metadata.
 
 Runtime Style is resource-free: no imports, URL-producing functions or
 escaped resource names. Ordinary CSS comments, nested selectors and
-standard `@scope` are allowed. Document-global Head additionally permits
+standard `@scope` and `@media` are allowed. Document-global Head additionally permits
 `@layer` and `@property`; other at-rules remain restricted. The ordinary
 packaged stylesheet path performs resource substitution. Metadata is written as DOM text and
 attributes, never interpreted as application-provided HTML. The Web adapter

@@ -5844,3 +5844,43 @@ TEST_CASE("SDL density media queries follow logical display scale and system pre
   c.setViewportMetrics({{800,600},{},1});c.layout();
   CHECK(target.style().width==11.f);
 }
+
+TEST_CASE("Resource-free runtime media groups in Head and scoped Style recascade on resize","[css]") {
+  using namespace ui;
+  Context c;
+  const auto head=document::makeHead(document::Style(R"CSS(
+    Label {color:black}
+    @media (width >= 700px) {
+      @property --head-media {syntax:"<length>";inherits:false;initial-value:28px}
+    }
+    @media (width < 700px) {
+      @property --head-media {syntax:"<length>";inherits:false;initial-value:14px}
+    }
+    #head-child{width:var(--head-media);height:30px}
+  )CSS"));
+  c.setHead(head);
+  c.resize({800,600});
+  auto& root=c.createElement<Panel>();
+  auto& headChild=root.createElement<Panel>();headChild.setId("head-child");
+  auto& scope=root.createElement<Panel>();
+  auto& inside=scope.createElement<Label>("inside");
+  auto& outside=root.createElement<Label>("outside");
+  const auto runtime=R"CSS(
+    @media (width >= 700px) { :scope{padding:9px; & > Label {color:red}}}
+    @media (width < 700px) { :scope{padding:3px; & > Label {color:blue}}}
+  )CSS";
+  scope.setStyleScope({declarative::inlineStyleSource(runtime)});
+  c.layout();
+  CHECK(headChild.style().width==28.f);CHECK(scope.style().padding.left==9.f);
+  CHECK(inside.style().foreground==graphics::Color{255,0,0});CHECK(outside.style().foreground==graphics::Color{0,0,0});
+  c.resize({600,800});c.layout();
+  CHECK(headChild.style().width==14.f);CHECK(scope.style().padding.left==3.f);
+  CHECK(inside.style().foreground==graphics::Color{0,0,255});CHECK(outside.style().foreground==graphics::Color{0,0,0});
+  c.resize({800,600});c.layout();CHECK(headChild.style().width==28.f);
+  CHECK(inside.style().foreground==graphics::Color{255,0,0});
+  CHECK_THROWS(document::makeHead(document::Style("@media (width>0px){@import 'bad.css';}")));
+  CHECK_THROWS(document::makeHead(document::Style("@media (width>0px){Label{background:u/**/rl(x)}}")));
+  CHECK_THROWS(document::makeHead(document::Style("@media-x (width>0px){Label{color:red}}")));
+  CHECK_THROWS(declarative::inlineStyleSource("@media (width>0px){@property --x{syntax:\"*\";inherits:false}}"));
+  CHECK_THROWS(declarative::inlineStyleSource("@media (width>0px){@layer a{Label{color:red}}}"));
+}

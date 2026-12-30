@@ -15,6 +15,16 @@ namespace @NAMESPACE@ {
       <Link rel="icon" href="builtin://icons/mark.png"/>
       <Style>{R"CSS(
         main { gap:8px; }
+        @media (min-width:700px) {
+          @property --lab-head-responsive { syntax:"<length>"; inherits:false; initial-value:16px; }
+          Label#lab-head-media { color:#116655; }
+        }
+        @media (width < 700px) {
+          @property --lab-head-responsive { syntax:"<length>"; inherits:false; initial-value:6px; }
+          Label#lab-head-media { color:#810100; }
+        }
+        Label#lab-head-media { padding:var(--lab-head-responsive); }
+
         @layer lab-head-low, lab-head-high;
         @layer lab-head-high {
           @property --lab-head-ink {
