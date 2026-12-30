@@ -5,6 +5,7 @@
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/number.h>
 #include <ladybyte/css/detail/color.h>
+#include <ladybyte/css/detail/system_color.h>
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
 
@@ -165,9 +166,10 @@ namespace ladybyte::ui {
       if (src.style) {
         dest.style = src.style;
       }
-      if (src.color || src.currentColor) {
+      if (src.color || src.currentColor || src.systemColor) {
         dest.color = src.color;
         dest.currentColor = src.currentColor;
+        dest.systemColor = src.systemColor;
       }
     }
 
@@ -181,9 +183,11 @@ namespace ladybyte::ui {
           line.style = *style;
         } else if ((property.empty() || property == "width") && width && !line.width) {
           line.width = lineWidth(word,references);
-        } else if ((property.empty() || property == "color") && !line.color && !line.currentColor) {
+        } else if ((property.empty() || property == "color") && !line.color && !line.currentColor && !line.systemColor) {
           if (css::detail::colorKeyword(word) == "currentcolor") {
             line.currentColor = true;
+          } else if(auto role=css::detail::systemColor(word)) {
+            line.systemColor=role;
           } else {
             line.color = color(word);
           }
@@ -198,7 +202,7 @@ namespace ladybyte::ui {
         if (!line.style) {
           line.style = BorderStyle::None;
         }
-        if (!line.color) {
+        if (!line.color && !line.systemColor) {
           line.currentColor = true;
         }
       }
@@ -532,8 +536,21 @@ namespace ladybyte::ui {
       return result;
     }
 
+    void BasicCssStyle::resolveSystemColors(const SystemColorResolver& resolver) {
+      auto resolve=[&](auto& literal,auto& role) {
+        if(role) {
+          literal=resolver?resolver(*role):std::nullopt;
+          role.reset();
+        }
+      };
+      resolve(foreground,foregroundSystem);resolve(background,backgroundSystem);
+      resolve(placeholder,placeholderSystem);
+      for(auto& side:frame.sides)resolve(side.color,side.systemColor);
+      resolve(frame.outline.color,frame.outline.systemColor);
+    }
+
     void BasicCssStyle::inheritText(const BasicCssStyle& src) {
-      if (src.foreground||src.foregroundCurrentColor) {foreground=src.foreground;foregroundCurrentColor=src.foregroundCurrentColor;}
+      if (src.foreground||src.foregroundCurrentColor||src.foregroundSystem) {foreground=src.foreground;foregroundCurrentColor=src.foregroundCurrentColor;foregroundSystem=src.foregroundSystem;}
       if (src.family) family = src.family;
       if (src.fontSize) fontSize = src.fontSize;
       if(src.lineHeight)lineHeight=src.lineHeight;
@@ -546,10 +563,10 @@ namespace ladybyte::ui {
 
     void BasicCssStyle::merge(const BasicCssStyle& src) {
       inheritText(src);
-      if (src.background||src.backgroundCurrentColor) {background=src.background;backgroundCurrentColor=src.backgroundCurrentColor;}
+      if (src.background||src.backgroundCurrentColor||src.backgroundSystem) {background=src.background;backgroundCurrentColor=src.backgroundCurrentColor;backgroundSystem=src.backgroundSystem;}
       if (src.underline) underline = src.underline;
       if (src.strike) strike = src.strike;
-      if (src.placeholder) placeholder = src.placeholder;
+      if (src.placeholder||src.placeholderSystem) {placeholder=src.placeholder;placeholderSystem=src.placeholderSystem;}
       if (src.widthSet || src.width || src.percentages.width || src.percentages.widthMath) { width=src.width; percentages.width=src.percentages.width; percentages.widthMath=src.percentages.widthMath; widthSet=true; }
       if (src.heightSet || src.height || src.percentages.height || src.percentages.heightMath) { height=src.height; percentages.height=src.percentages.height; percentages.heightMath=src.percentages.heightMath; heightSet=true; }
       if (src.gap||src.spacingPercentages.relativeGap()) {gap=src.gap;spacingPercentages.gap=src.spacingPercentages.gap;spacingPercentages.gapMath=src.spacingPercentages.gapMath;}
@@ -636,13 +653,18 @@ namespace ladybyte::ui {
       } else if (key == "font-family") style.family = value;
       else if (key == "color") {
         style.foregroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
-        if(style.foregroundCurrentColor)style.foreground.reset();
+        style.foregroundSystem=css::detail::systemColor(value);
+        if(style.foregroundCurrentColor||style.foregroundSystem)style.foreground.reset();
         else style.foreground=color(value);
       }
-      else if (key == "placeholder-color") style.placeholder = color(value);
+      else if (key == "placeholder-color") {
+        style.placeholderSystem=css::detail::systemColor(value);
+        style.placeholder=style.placeholderSystem?std::nullopt:std::optional(color(value));
+      }
       else if (key == "background-color" || key == "background") {
         style.backgroundCurrentColor=css::detail::colorKeyword(value)=="currentcolor";
-        if(style.backgroundCurrentColor)style.background.reset();
+        style.backgroundSystem=css::detail::systemColor(value);
+        if(style.backgroundCurrentColor||style.backgroundSystem)style.background.reset();
         else style.background=color(value);
       }
       else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references);
@@ -780,9 +802,9 @@ namespace ladybyte::ui {
       else if (key == "direction") dest.direction = base.direction;
       else if (key == "font-family") dest.family = base.family;
       else if (key == "list-style-type" || key == "list-style") dest.listStyleType = base.listStyleType;
-      else if (key == "color") {dest.foreground=base.foreground;dest.foregroundCurrentColor=base.foregroundCurrentColor;}
-      else if (key == "placeholder-color") dest.placeholder = base.placeholder;
-      else if (key == "background" || key == "background-color") {dest.background=base.background;dest.backgroundCurrentColor=base.backgroundCurrentColor;}
+      else if (key == "color") {dest.foreground=base.foreground;dest.foregroundCurrentColor=base.foregroundCurrentColor;dest.foregroundSystem=base.foregroundSystem;}
+      else if (key == "placeholder-color") {dest.placeholder=base.placeholder;dest.placeholderSystem=base.placeholderSystem;}
+      else if (key == "background" || key == "background-color") {dest.background=base.background;dest.backgroundCurrentColor=base.backgroundCurrentColor;dest.backgroundSystem=base.backgroundSystem;}
       else if (key == "gap") {dest.gap=base.gap;dest.spacingPercentages.gap=base.spacingPercentages.gap;dest.spacingPercentages.gapMath=base.spacingPercentages.gapMath;}
       else if (key == "align-self") {dest.alignSelf=base.alignSelf;dest.alignSelfSet=true;}
       else if (key == "padding") {dest.padding=base.padding;dest.paddingSet=base.paddingSet;dest.spacingPercentages.padding=base.spacingPercentages.padding;dest.spacingPercentages.paddingMath=base.spacingPercentages.paddingMath;}
@@ -819,7 +841,7 @@ namespace ladybyte::ui {
           if (suffix.empty()) line = from;
           else if (suffix == "-width") line.width = from.width;
           else if (suffix == "-style") line.style = from.style;
-          else if (suffix == "-color") { line.color = from.color; line.currentColor = from.currentColor; }
+          else if (suffix == "-color") { line.color = from.color; line.currentColor = from.currentColor; line.systemColor=from.systemColor; }
         };
         if (key == "outline-offset") dest.frame.offset = base.frame.offset;
         else if (key.starts_with("outline")) resetLine(dest.frame.outline,base.frame.outline,key.substr(7));
@@ -881,6 +903,7 @@ namespace ladybyte::ui {
       // Text inherited from an unstyled parent uses native defaults.
       unset.foreground = inheritedText.foreground;
       unset.foregroundCurrentColor=inheritedText.foregroundCurrentColor;
+      unset.foregroundSystem=inheritedText.foregroundSystem;
       unset.family = inheritedText.family;
       unset.fontSize = inheritedText.fontSize;
       unset.lineHeight=inheritedText.lineHeight;
@@ -1604,14 +1627,14 @@ namespace ladybyte::ui {
         return winner;
       }
       std::optional<Color> pseudoForeground(const css::Node& declaration,
-        const std::optional<std::string>& value,std::optional<Color> initialForeground) {
+        const std::optional<std::string>& value,std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
         if(!value)return {};
         const auto keyword=css::detail::colorKeyword(*value);
         if(keyword=="initial")return initialForeground;
         if(keyword=="currentcolor"||keyword=="inherit"||keyword=="unset"||keyword=="revert")return {};
         try {
           auto resolved=declaration;resolved.value=*value;BasicCssStyle color;
-          if(applyBasicDeclaration(color,resolved))return color.foreground;
+          if(applyBasicDeclaration(color,resolved)){color.resolveSystemColors(resolver);return color.foreground;}
         } catch(const std::invalid_argument&) {}
         return {};
       }
@@ -1647,7 +1670,7 @@ namespace ladybyte::ui {
 
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin, const FontLengthReferences& fonts,
-      std::optional<Color> initialForeground) {
+      std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
       const auto environment=cssEnvironment(fonts.viewport);
       auto properties=computeLayerVariables(declarations,inherited,environment);
       const bool rollback=hasComputedLayerRollback(declarations,properties,environment);
@@ -1674,11 +1697,12 @@ namespace ladybyte::ui {
             origin.direction.value_or(Direction::LeftToRight),layerReset?&lower.box:&authorBase.box,fonts);
         } else {
           if(layerReset){state.result.color=lower.result.color;return;}
-          state.result.color=pseudoForeground(*d,value,initialForeground);
+          state.result.color=pseudoForeground(*d,value,initialForeground,resolver);
         }
       });
       auto& result=presentation.result;
-      const auto& boxStyle=presentation.box;
+      auto& boxStyle=presentation.box;
+      boxStyle.resolveSystemColors(resolver);
       result.background=boxStyle.backgroundCurrentColor?result.color?result.color:origin.foreground:boxStyle.background;
       result.padding=boxStyle.padding.value_or(Insets{});
       result.paddingPercentages=boxStyle.spacingPercentages.padding;result.paddingMath=boxStyle.spacingPercentages.paddingMath;
@@ -1699,12 +1723,12 @@ namespace ladybyte::ui {
           throw std::invalid_argument("This presentation pseudo-element currently supports color only");
     }
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>& declarations,
-      const css::CustomProperties& inherited,const ViewportUnitReferences& viewport,std::optional<Color> initialForeground) {
+      const css::CustomProperties& inherited,const ViewportUnitReferences& viewport,std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
       auto winner=winningPseudoValue(declarations,inherited,"color",viewport);
       if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
       // A reverted hint must use the native placeholder appearance, not
       // the originating editor's foreground. Marker rollback is analogous.
-      return {true,pseudoForeground(*winner.declaration,winner.value,initialForeground)};
+      return {true,pseudoForeground(*winner.declaration,winner.value,initialForeground,resolver)};
     }
 
     void validateBackdropDeclarations(const css::Node& rule) {
@@ -1715,17 +1739,18 @@ namespace ladybyte::ui {
     }
     std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin,const ViewportUnitReferences& viewport,
-      std::optional<Color> initialForeground) {
+      std::optional<Color> initialForeground,const SystemColorResolver& resolver) {
       // CSS Position 4 inherits from the originating element, including
       // custom properties. The native UA scrim remains the author baseline.
       auto winner=winningPseudoValue(declarations,inherited,"background-color",viewport);
       if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
-      auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground).color;
+      auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground,resolver).color;
       if(!foreground)foreground=origin.foreground;
       BasicCssStyle box;
       auto value=winner.value;
       if(value)if(auto keyword=css::detail::colorKeyword(*value);keyword&&cssWideValue(*keyword))value=*keyword;
       applyComputedBasicDeclaration(box,{},origin,*winner.declaration,std::move(value));
+      box.resolveSystemColors(resolver);
       const auto background=box.backgroundCurrentColor?foreground:box.background;
       return background.value_or(Color{0,0,0,0});
     }

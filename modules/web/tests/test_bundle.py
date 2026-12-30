@@ -94,6 +94,12 @@ include = ["hidden/**"]
             self.assertNotIn('::marker:where',css)
             self.assertIn('color:currentColor',css.replace(" ",""))
 
+    def test_system_colors_preserve_browser_semantics(self):
+        result=self.build('Panel {color:CanvasText;background:Canvas;border:2px solid ButtonBorder;color-scheme:dark;--ink:AccentColor} Panel::before {content:"";color:AccentColorText;background-color:var(--ink)} Dialog:modal::backdrop {background-color:Mark;color:MarkText} TextInput::placeholder {color:FieldText}')
+        for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):
+            normalized=css.replace(" ","")
+            for declaration in ("color:CanvasText","background:Canvas","border:2pxsolidButtonBorder","color-scheme:dark","--ink:AccentColor","background-color:var(--ink)","background-color:Mark","color:MarkText","color:FieldText"):
+                self.assertIn(declaration,normalized)
     def test_backdrop_pseudo_element(self):
         result=self.build('Dialog {--scrim:#12345680;background-color:currentColor} Dialog:modal::backdrop {background-color:#12345680} Dialog.contextual::backdrop {background-color:currentColor;color:var(--scrim)} Dialog.inherited::backdrop {background-color:inherit;color:tomato}')
         for css in (result["css"]["app://main.css"],result["scoped"]["app://main.css"]):

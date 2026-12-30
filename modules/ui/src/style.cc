@@ -6,6 +6,7 @@
 #include <ladybyte/ui/button.h>
 #include <ladybyte/ui/radio_button.h>
 #include <ladybyte/ui/detail/rich_css.h>
+#include <ladybyte/ui/detail/system_colors.h>
 
 #include <algorithm>
 #include <charconv>
@@ -193,6 +194,42 @@ namespace ladybyte::ui {
       if(appearance.italic)font.italic=*appearance.italic;
       return font;
     }
+    Color systemColorForTheme(const Theme& theme,const Theme* active,detail::SystemColor role,
+      std::optional<detail::ColorScheme> scheme) {
+      using C=detail::SystemColor;
+      const bool preferred=theme.palette&&theme.palette->dark;
+      if(active&&scheme)if(auto dark=scheme->usedDark(preferred);dark&&*dark!=preferred)
+        if(auto tokens=active->tokens(*dark))return detail::themeSystemColor(*tokens,role);
+      if(theme.palette)return detail::themeSystemColor(*theme.palette,role);
+      // The legacy SDL renderer has no OS system palette. Its own actual
+      // widget theme is the UA palette; map missing roles to related ones.
+      const auto button=theme.resolve(Type::Button,{}),field=theme.resolve(Type::TextInput,{});
+      switch(role) {
+        case C::Canvas:return theme.panel.background;
+        case C::CanvasText:return theme.label.foreground;
+        case C::ButtonFace:return button.background;
+        case C::ButtonText:return button.foreground;
+        case C::ButtonBorder:return button.border;
+        case C::Field:return field.background;
+        case C::FieldText:return field.foreground;
+        case C::GrayText:return theme.disabled;
+        case C::Highlight:case C::SelectedItem:return theme.pressed;
+        case C::HighlightText:case C::SelectedItemText:return detail::contrastingSystemInk(theme.pressed);
+        case C::Mark:return theme.hover;
+        case C::MarkText:return detail::contrastingSystemInk(theme.hover);
+        case C::AccentColor:case C::LinkText:case C::ActiveText:case C::VisitedText:return theme.focus;
+        case C::AccentColorText:return detail::contrastingSystemInk(theme.focus);
+      }
+      return theme.label.foreground;
+    }
+    using SystemLookup=std::function<Color(detail::SystemColor,std::optional<detail::ColorScheme>)>;
+    detail::SystemColorResolver systemResolver(const Context* context,std::optional<detail::ColorScheme> scheme) {
+      return [context,scheme](detail::SystemColor role) {
+        return context?systemColorForTheme(context->theme(),context->activeTheme().get(),role,scheme):
+          systemColorForTheme(Theme{},nullptr,role,scheme);
+      };
+    }
+
     struct Computed {
         detail::CssStyle style;
         css::CustomProperties variables;
@@ -204,7 +241,7 @@ namespace ladybyte::ui {
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
         std::optional<Direction> direction, Direction fallback, Type type, text::FontDescriptor defaultFont,
-        std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics) {
+        std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics,SystemLookup systemLookup={}) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -321,6 +358,10 @@ namespace ladybyte::ui {
           }
         });
       result.style=std::move(surface.style);result.style.fontSize=fontSize;result.style.lineHeight=line;result.image=std::move(surface.image);
+      result.style.resolveSystemColors([&](detail::SystemColor role) {
+        return systemLookup?systemLookup(role,result.style.colorScheme):
+          systemColorForTheme(Theme{},nullptr,role,result.style.colorScheme);
+      });
       // color: currentcolor uses the parent's used color. The root falls
       // back to its own native/theme foreground. Inherited symbolic color
       // continues to follow the parent's refreshed effective value.
@@ -894,6 +935,8 @@ namespace ladybyte::ui {
         [this,metricSheets=std::move(metricSheets),explicitFont=bool(e->font_)](text::FontDescriptor font) {
           if(!explicitFont)font.family=FontCascade(metricSheets).resolve(font.family,font.bold,font.italic);
           return detail::cssFontMetrics(text_.fontMetrics(font),font.size);
+        },[this](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
+          return systemColorForTheme(theme_,activeTheme_.get(),role,scheme);
         });
       if(!computed.style.foreground&&computed.style.colorScheme&&activeTheme_) {
         const bool preferred=theme_.palette&&theme_.palette->dark;
@@ -932,6 +975,7 @@ namespace ladybyte::ui {
       }
     }
     const auto initialForeground=style.foreground;
+    const auto resolveSystem=systemResolver(this,computed.style.colorScheme);
     computed.style.apply(style,containingBlock);
     for(size_t i=0;i<generatedMatches.size();++i) {
       auto& rules=generatedMatches[i];
@@ -943,16 +987,16 @@ namespace ladybyte::ui {
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem);
         if(color.specified)style.placeholder=color.color.value_or(style.foreground);
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem);
         if(color.specified)style.markerColor=color.color;
       } else if(i==4) {
         detail::BasicCssStyle origin;
         origin.foreground=style.foreground;origin.background=style.background;
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
-        style.backdropColor=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground);
+        style.backdropColor=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem);
       } else {
         // Use computed CSS values and actual native theme fallbacks. Do not
         // read laid-out bounds: an automatic width must remain automatic.
@@ -972,7 +1016,7 @@ namespace ladybyte::ui {
           origin.frame.corners[corner]=style.frame.corners[corner].value_or(style.radius);
         style.generatedText[i]=detail::resolveGeneratedText(declarations,computed.variables,origin,
           {computed.effectiveFont,computed.rootFont,computed.effectiveFont,
-           viewportMetrics().cssViewportReferences(),computed.metric,computed.rootMetric,computed.metric,computed.lineMetric,computed.rootLineMetric,computed.lineMetric},initialForeground);
+           viewportMetrics().cssViewportReferences(),computed.metric,computed.rootMetric,computed.metric,computed.lineMetric,computed.rootLineMetric,computed.lineMetric},initialForeground,resolveSystem);
       }
     }
     if (computed.image) {
@@ -1028,7 +1072,7 @@ namespace ladybyte::ui {
       for (auto& rule : sheet->rules) {
         auto& s = rule.style;
         if (rule.hasFocusStatePseudo()
-          && (rule.dynamic || s.padding || s.margin || s.backgroundCurrentColor || s.foregroundCurrentColor || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
+          && (rule.dynamic || s.padding || s.margin || s.backgroundCurrentColor || s.foregroundCurrentColor || s.backgroundSystem || s.foregroundSystem || s.placeholderSystem || s.widthSet || s.heightSet || s.width || s.height || s.minWidth || s.maxWidth || s.minHeight || s.maxHeight || s.alignSelfSet || s.alignSelf || s.gap || s.scrollX || s.scrollY || s.scrollbarWidth || s.scrollbarSize || s.fontSize
             || s.bold || s.italic || s.family || s.listStyleType
             || std::ranges::any_of(s.frame.sides, [](const detail::Line& line) {
                  return line.width || line.style;
@@ -1110,6 +1154,7 @@ namespace ladybyte::ui {
     base.initialForeground=(context_?context_->theme():Theme{}).resolve(type_,state()).foreground;
     base.background=style.background;
     base.backgroundCurrentColor=style.backgroundCurrentColor;
+    base.systemColors=systemResolver(context_,rich.paragraph.colorScheme);
     if(context_)base.viewport=context_->viewportMetrics().cssViewportReferences();
     base.rootMetric=rich.rootMetric;
     base.rootLine=rich.rootLineMetric;base.lineHeight=style.font.lineHeight;

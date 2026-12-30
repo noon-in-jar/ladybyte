@@ -1,4 +1,5 @@
 #include "style_tree.h"
+#include <ladybyte/ui/detail/system_colors.h>
 #include <ladybyte/css.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/image_model.h>
@@ -55,7 +56,7 @@ namespace ladybyte::ui::ios_detail {
     for (const auto& uri : manifest) append(manifest_, uri);
     reset();
   }
-  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=hoveredInline_=activeInline_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset(); }
+  void StyleTree::reset() { focusedHandle_=hoveredHandle_=activeHandle_=0;hoveredLink_=activeLink_=focusedLink_=hoveredInline_=activeInline_=0;focusVisible_=false;nodes_.clear(); globals_ = manifest_; direction_ = Direction::LeftToRight; language_.clear(); documentStyles_.clear(); themeTokens_.reset();lightTokens_.reset();darkTokens_.reset(); }
   bool StyleTree::direction(int handle, std::optional<Direction> value) {
     if (!handle) {
       auto next = value.value_or(Direction::LeftToRight);
@@ -561,6 +562,17 @@ namespace ladybyte::ui::ios_detail {
     return true;
   }
 
+  std::optional<Color> StyleTree::systemColor(int handle,detail::SystemColor role,const BasicCssStyle& appearance) const {
+    if(themeTokens_) {
+      if(appearance.colorScheme)if(auto dark=appearance.colorScheme->usedDark(themeTokens_->dark);dark) {
+        const auto& variant=*dark?darkTokens_:lightTokens_;
+        if(variant)return detail::themeSystemColor(*variant,role);
+      }
+      return detail::themeSystemColor(*themeTokens_,role);
+    }
+    return systemColorLookup_?systemColorLookup_(handle,role,appearance):std::nullopt;
+  }
+
   BasicCssStyle StyleTree::resolve(int handle, State state) const {
     return resolveImpl(handle, state);
   }
@@ -729,6 +741,7 @@ namespace ladybyte::ui::ios_detail {
         else detail::applyBasicDeclaration(state,d,fonts);
       });
       result.fontSize=fontSize;result.lineHeight=line;
+      result.resolveSystemColors([&](detail::SystemColor role){return systemColor(currentHandle,role,result);});
       if(result.foregroundCurrentColor) {
         // With no explicit author foreground, ask the actual host or
         // selected token theme for the inherited used color.
@@ -749,20 +762,21 @@ namespace ladybyte::ui::ios_detail {
       const auto& declarations=ranked;
       auto initialStyle=result;initialStyle.foreground.reset();initialStyle.foregroundCurrentColor=false;
       const auto initialForeground=nativeForeground(handle,initialStyle);
+      const auto resolveSystem=[&](detail::SystemColor role){return systemColor(handle,role,result);};
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem);
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
         }
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem);
         if(color.specified)result.markerColor=color.color;
       } else if(i==4) {
         auto origin=result;
         if(!origin.foreground)origin.foreground=nativeForeground(handle,result);
         if(!origin.background)origin.background=Color{0,0,0,0};
-        result.backdropColor=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground);
+        result.backdropColor=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground,resolveSystem);
       } else {
         auto origin=result;
         // An absent background is transparent and an unset edge is zero
@@ -773,7 +787,7 @@ namespace ladybyte::ui::ios_detail {
         origin.padding=result.padding.value_or(Insets{});origin.paddingSet.fill(true);
         origin.direction=result.direction.value_or(direction_);
         for(auto& corner:origin.frame.corners)if(!corner)corner=0.f;
-        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine},initialForeground);
+        result.generatedText[i]=detail::resolveGeneratedText(declarations,properties,origin,{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine},initialForeground,resolveSystem);
       }
     }
     if (out) *out = properties;
@@ -807,6 +821,7 @@ namespace ladybyte::ui::ios_detail {
     if(!base.effectiveForeground&&base.foreground)base.effectiveForeground=detail::graphicsColor(*base.foreground);
     base.background=paragraph.background;
     base.backgroundCurrentColor=paragraph.backgroundCurrentColor;
+    base.systemColors=[this,handle,paragraph](detail::SystemColor role){return systemColor(handle,role,paragraph);};
     auto lookupMetric=fontMetricLookup_;
     if(!base.measure)base.measure=[lookupMetric,handle](const text::FontDescriptor& font) {
       BasicCssStyle face; if(!font.family.empty())face.family=font.family;

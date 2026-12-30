@@ -1,5 +1,5 @@
 #pragma once
-namespace ladybyte::css { struct Node; namespace detail { struct LengthExpression; } }
+namespace ladybyte::css { struct Node; namespace detail { struct LengthExpression; enum class SystemColor; } }
 #include <ladybyte/graphics/color.h>
 #include <ladybyte/core/rich_text.h>
 #include <ladybyte/ui/layout_types.h>
@@ -20,11 +20,14 @@ namespace ladybyte::ui {
   using graphics::Color;
   enum class BorderStyle { None, Hidden, Solid, Dashed, Dotted };
   namespace detail {
+    using SystemColor=css::detail::SystemColor;
+    using SystemColorResolver=std::function<std::optional<Color>(SystemColor)>;
     struct Line {
         std::optional<float> width;
         std::optional<BorderStyle> style;
         std::optional<Color> color;
         bool currentColor{};
+        std::optional<SystemColor> systemColor;
         bool operator==(const Line&) const = default;
     };
     struct RetainedLength {
@@ -178,12 +181,12 @@ namespace ladybyte::ui {
     void validateColorPseudoDeclarations(const css::Node&);
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {});
+      const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {});
     struct BasicCssStyle;
     void validateBackdropDeclarations(const css::Node&);
     std::optional<Color> resolveBackdropColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {});
+      const BasicCssStyle& origin,const ViewportUnitReferences& = {},std::optional<Color> initialForeground = {}, const SystemColorResolver& = {});
     void validateGeneratedDeclarations(const css::Node&,bool boxStyles=false);
     // Context for font-relative lengths. A missing reference is not zero.
     // Font-size uses parent/root; other lengths use the final element/root.
@@ -203,7 +206,7 @@ namespace ladybyte::ui {
     struct BasicCssStyle;
     GeneratedText resolveGeneratedText(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const BasicCssStyle& origin, const FontLengthReferences& = {}, std::optional<Color> initialForeground = {});
+      const BasicCssStyle& origin, const FontLengthReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {});
 
     float resolvePercentageSpacing(float absolute, std::optional<double> fraction,
       std::optional<float> reference,const RetainedLength& math={});
@@ -218,6 +221,9 @@ namespace ladybyte::ui {
         // Keep it through the cascade so declaration order and inheritance
         // cannot prematurely resolve it against an earlier foreground.
         bool foregroundCurrentColor{}, backgroundCurrentColor{};
+        std::optional<SystemColor> foregroundSystem,backgroundSystem,placeholderSystem;
+        // System colors are computed at the originating element, before inheritance.
+        void resolveSystemColors(const SystemColorResolver&);
         bool placeholderFromText{};
         std::optional<Color> markerColor, backdropColor;
         GeneratedTextPair generatedText;

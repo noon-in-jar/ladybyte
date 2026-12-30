@@ -5,6 +5,7 @@
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
+#include <ladybyte/ui/detail/system_colors.h>
 #include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
@@ -1814,10 +1815,10 @@ namespace ladybyte::ui::portable_detail {
     return [appearance isEqualToString:NSAppearanceNameDarkAqua];
   }
 
-  void applyTheme(std::optional<ThemeTokens> tokens) {
+  void applyTheme(std::optional<ThemeTokens> tokens,std::optional<ThemeTokens> light,std::optional<ThemeTokens> dark) {
     mainThread();
     if (!styles || !host) throw std::logic_error("Theme host not connected");
-    styles->setThemeTokens(std::move(tokens));
+    styles->setThemeTokens(std::move(tokens),std::move(light),std::move(dark));
     refreshStyles();
   }
 
@@ -2261,6 +2262,45 @@ namespace ladybyte::ui::appkit_detail {
       if(!rgb)return {};
       auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
       return Color{byte(rgb.redComponent),byte(rgb.greenComponent),byte(rgb.blueComponent),byte(rgb.alphaComponent)};
+    });
+    next->setSystemColorLookup([](int handle,detail::SystemColor role,const BasicCssStyle& appearance)->std::optional<Color> {
+      using C=detail::SystemColor;
+      NSAppearance* nativeAppearance=host?host.effectiveAppearance:NSAppearance.currentAppearance;
+      if(auto found=views.find(handle);found!=views.end())nativeAppearance=found->second->container.effectiveAppearance;
+      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
+        nativeAppearance=[NSAppearance appearanceNamed:(*forced?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)];
+      NSColor* accent=NSColor.selectedControlColor;
+      if(@available(macOS 10.14,*))accent=NSColor.controlAccentColor;
+      NSColor* native=NSColor.labelColor;
+      bool contrast=false;
+      switch(role) {
+        case C::Canvas:native=NSColor.windowBackgroundColor;break;
+        case C::CanvasText:native=NSColor.labelColor;break;
+        case C::Field:native=NSColor.textBackgroundColor;break;
+        case C::FieldText:native=NSColor.textColor;break;
+        case C::ButtonFace:native=NSColor.controlBackgroundColor;break;
+        case C::ButtonText:native=NSColor.controlTextColor;break;
+        case C::ButtonBorder:native=NSColor.separatorColor;break;
+        case C::GrayText:native=NSColor.disabledControlTextColor;break;
+        case C::LinkText:case C::ActiveText:case C::VisitedText:native=NSColor.linkColor;break;
+        case C::Highlight:native=NSColor.selectedTextBackgroundColor;break;
+        case C::HighlightText:native=NSColor.selectedTextColor;break;
+        case C::SelectedItem:native=NSColor.selectedControlColor;break;
+        case C::SelectedItemText:native=NSColor.selectedControlTextColor;break;
+        case C::AccentColor:native=accent;break;
+        case C::AccentColorText:native=accent;contrast=true;break;
+        case C::Mark:native=NSColor.findHighlightColor;break;
+        case C::MarkText:native=NSColor.findHighlightColor;contrast=true;break;
+      }
+      __block NSColor* rgb=nil;
+      if(@available(macOS 11.0,*)) {
+        if(nativeAppearance)[nativeAppearance performAsCurrentDrawingAppearance:^{rgb=[native colorUsingColorSpace:NSColorSpace.sRGBColorSpace];}];
+        else rgb=[native colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+      } else rgb=[native colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+      if(!rgb)return {};
+      auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
+      const Color value{byte(rgb.redComponent),byte(rgb.greenComponent),byte(rgb.blueComponent),byte(rgb.alphaComponent)};
+      return contrast?detail::contrastingSystemInk(value):value;
     });
     const auto safe=view.safeAreaInsets;
     next->viewport({float(view.bounds.size.width),float(view.bounds.size.height)},Insets{float(safe.left),float(safe.top),float(safe.right),float(safe.bottom)});

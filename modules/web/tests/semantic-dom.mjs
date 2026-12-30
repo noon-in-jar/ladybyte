@@ -868,6 +868,15 @@ try {
   adapter.apply(90,"richClose","",0);adapter.apply(90,"richCommit","",0);
   const richCurrentParent=rich.querySelector("#rich-current-parent"),richCurrentChild=rich.querySelector("#rich-current-child"),richCurrentInherit=rich.querySelector("#rich-current-inherit");
   expect(getComputedStyle(richCurrentParent).backgroundColor==="rgb(0, 128, 128)"&&getComputedStyle(richCurrentChild).backgroundColor==="rgba(0, 0, 0, 0)"&&getComputedStyle(richCurrentInherit).backgroundColor==="rgb(255, 99, 71)","rich currentcolor preserves contextual background inheritance");
+  adapter.apply(500,"css","color-scheme:dark;color:CanvasText;background-color:Canvas;border:2px solid ButtonBorder",0);
+  adapter.apply(501,"css","color-scheme:light;color:inherit;background-color:inherit;border-color:inherit",0);
+  const reference=document.createElement("div");
+  reference.style.cssText="color-scheme:dark;color:CanvasText;background-color:Canvas;border:2px solid ButtonBorder";
+  document.body.append(reference);
+  const actualSystem=getComputedStyle(percentParent),expectedSystem=getComputedStyle(reference);
+  expect(actualSystem.color===expectedSystem.color&&actualSystem.backgroundColor===expectedSystem.backgroundColor&&actualSystem.borderTopColor===expectedSystem.borderTopColor,"system keywords are resolved by the browser's used color scheme");
+  expect(getComputedStyle(percentChild).backgroundColor===actualSystem.backgroundColor&&getComputedStyle(percentChild).color===actualSystem.color,"system color inheritance retains an originating computed color");
+  reference.remove();
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

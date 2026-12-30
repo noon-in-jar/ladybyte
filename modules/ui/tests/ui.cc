@@ -4,6 +4,7 @@
 #include <ladybyte/ui/detail/font_metrics.h>
 #include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/rich_css.h>
+#include <ladybyte/ui/detail/system_colors.h>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
@@ -87,6 +88,70 @@ TEST_CASE("Ordinary currentcolor resolves after cascade and inherits the actual 
   c.setStyleSheet("@layer base {#current {color:purple;background-color:currentcolor}} @layer top {#current {background-color:red;background-color:revert-layer;color:green}}");
   card.setCss("");CHECK(card.style().background==(Color{0,128,0}));
   card.setCss("color:blue!important;background-color:currentcolor");CHECK(card.style().background==(Color{0,0,255}));
+}
+
+TEST_CASE("System colors use the final theme scheme and concrete inheritance throughout native paint", "[css]") {
+  using namespace ui;using graphics::Color;
+  auto dark=materialTokens("dark"),light=materialTokens("light");
+  Context c;c.setTheme(std::make_shared<MaterialTheme>("system"));
+  auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("system");
+  auto& child=box.createElement<Panel>();child.setId("system-child");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Mark"),
+    {{"style","color:MarkText;background-color:Mark"}}));
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Modal");
+  c.setStyleSheet(R"css(
+    #system {color:C\61 nvasText;background:Canvas;border:2px solid ButtonBorder;
+      outline:1px solid AccentColor;--ink:AccentColor;color-scheme:dark;padding:4px;}
+    #system.light {color-scheme:light}
+    #system-child {color-scheme:light;background-color:inherit;border-color:inherit;color:currentColor}
+    #system-child.own {color:CanvasText;background-color:currentColor}
+    Panel#system::before {content:"";width:20px;height:8px;color:AccentColorText;background-color:var(--ink)}
+    TextInput {placeholder-color:GrayText}
+    TextInput::placeholder {color:FieldText}
+    Li::marker {color:LinkText}
+    Dialog {color-scheme:dark}
+    Dialog:modal::backdrop {color:AccentColor;background-color:currentColor}
+  )css");
+  c.resize({480,360});c.layout();
+  CHECK(box.style().foreground==dark.onSurface);
+  CHECK(box.style().background==dark.surface);
+  CHECK(box.style().border==dark.outline);
+  CHECK(box.style().frame.outline.color==std::optional(dark.primary));
+  CHECK(child.style().foreground==dark.onSurface);
+  CHECK(child.style().background==dark.surface);
+  CHECK(child.style().border==dark.outline);
+  CHECK(box.style().generatedText[0].background==std::optional(dark.primary));
+  CHECK(box.style().generatedText[0].color==std::optional(dark.onPrimary));
+  CHECK(input.style().placeholder==dark.onSurface);
+  CHECK(item.style().markerColor==std::optional(dark.primary));
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  bool found=false;for(const auto& command:paints.commands())
+    if(auto g=std::get_if<graphics::DrawGlyphRun>(&command);g&&g->run.background==detail::inlineColor(dark.secondaryContainer)) {
+      found=true;CHECK(g->run.foreground==detail::inlineColor(dark.onSecondaryContainer));
+    }
+  CHECK(found);
+  child.setClasses({"own"});CHECK(child.style().background==light.onSurface);
+  box.setClasses({"light"});CHECK(box.style().background==light.surface);
+  CHECK(box.style().generatedText[0].background==std::optional(light.primary));
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==std::optional(dark.primary));
+  dialog.setOpen(false);
+  box.setCss("color:ActiveCaption;background-color:InfoText;outline-color:ActiveBorder");
+  CHECK(box.style().foreground==light.surface);CHECK(box.style().background==light.onSurface);
+  CHECK(box.style().frame.outline.color==std::optional(light.outline));
+  box.setCss("color:red;background:Canvas;background-color:var(--unknown);border-inline-start-color:ButtonText");
+  CHECK(box.style().background==(Color{0,0,0,0}));CHECK(box.style().foreground==(Color{255,0,0}));
+  CHECK(box.style().frame.sides[3].color==std::optional(light.onPrimary));
+  box.setCss("color:CanvasText;background:Canvas;background-color:revert");
+  CHECK(box.style().background==light.surface);
+  Theme custom;custom.panel.background={13,22,31};custom.label.foreground={210,220,230};custom.focus={31,51,71};
+  c.setTheme(custom);box.setCss("color:CanvasText;background:Canvas;outline-color:AccentColor");
+  CHECK(box.style().foreground==custom.label.foreground);
+  CHECK(box.style().background==custom.panel.background);
+  CHECK(box.style().frame.outline.color==std::optional(custom.focus));
+  CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
 TEST_CASE("Pseudo currentcolor resolves final foreground and inherits modern backdrop context", "[css]") {

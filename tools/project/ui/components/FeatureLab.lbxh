@@ -375,6 +375,9 @@ namespace @NAMESPACE@ {
           #lab-current-color { color:Teal; background-color:currentColor; padding:8px; }
           #lab-named-colors.active #lab-current-color { color:Tomato; }
           Panel#lab-current-color::before { content:""; background-color:inherit; color:Orchid; width:24px; height:8px; }
+          Panel#lab-system-colors { color-scheme:light; color:CanvasText; background:Canvas; border:2px solid ButtonBorder; padding:8px; }
+          Panel#lab-system-colors.active { color-scheme:dark; }
+          Panel#lab-system-colors::before { content:""; color:AccentColorText; background-color:AccentColor; width:24px; height:8px; }
           #lab-zero-rich, #lab-zero-rich-recovery { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
           #lab-zero-plain.active #lab-zero-rich, #lab-zero-plain.active #lab-zero-rich-recovery { font-size:16px; }
           #lab-zero-caption { font-size:0; line-height:20px; background-color:#dbeafe; padding:4px; }
@@ -454,7 +457,11 @@ namespace @NAMESPACE@ {
           <P>CSS named colors: <Span style="color:Orchid;background-color:PapayaWhip">Orchid</Span> and inherited ink.</P>
           <Panel id="lab-current-color"><Label css="color:white">Foreground-driven background</Label></Panel>
           <P css="color:Teal"><Span style="background-color:currentColor"><Span style="color:White">White on teal </Span><Span style="color:Tomato;background-color:inherit"><Span style="color:White">White on tomato</Span></Span></Span></P>
-          <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle named colors</Button>
+          <Panel id="lab-system-colors" class={cssOn.get()?"active":""}>
+            <P>System colors: <Span style="background-color:Mark;color:MarkText">marked text</Span></P>
+            <Button css="background:ButtonFace;color:ButtonText">Theme button</Button>
+          </Panel>
+          <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle colors and scheme</Button>
         </Panel>
         <Panel id="lab-zero-plain" class={cssOn.get()?"active":""}>
           <Label id="lab-zero-caption" text={"First\nSecond"}/>

@@ -2,10 +2,42 @@
 #include <ladybyte/css/detail/length.h>
 #include <ladybyte/css/detail/math.h>
 #include <ladybyte/css/detail/color.h>
+#include <ladybyte/css/detail/system_color.h>
 #include <catch2/catch_approx.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte::css;
+
+TEST_CASE("CSS system color roles are lexical semantic values with standard aliases") {
+  using namespace ladybyte::css::detail;
+  using C=SystemColor;
+  constexpr std::pair<std::string_view,C> cases[]={
+    {"AccentColor",C::AccentColor},{"AccentColorText",C::AccentColorText},{"ActiveText",C::ActiveText},
+    {"ButtonBorder",C::ButtonBorder},{"ButtonFace",C::ButtonFace},{"ButtonText",C::ButtonText},
+    {"Canvas",C::Canvas},{"CanvasText",C::CanvasText},{"Field",C::Field},{"FieldText",C::FieldText},
+    {"GrayText",C::GrayText},{"Highlight",C::Highlight},{"HighlightText",C::HighlightText},
+    {"LinkText",C::LinkText},{"Mark",C::Mark},{"MarkText",C::MarkText},
+    {"SelectedItem",C::SelectedItem},{"SelectedItemText",C::SelectedItemText},{"VisitedText",C::VisitedText},
+    {"ActiveBorder",C::ButtonBorder},{"ActiveCaption",C::Canvas},{"AppWorkspace",C::Canvas},
+    {"Background",C::Canvas},{"ButtonHighlight",C::ButtonFace},{"ButtonShadow",C::ButtonFace},
+    {"CaptionText",C::CanvasText},{"InactiveBorder",C::ButtonBorder},{"InactiveCaption",C::Canvas},
+    {"InactiveCaptionText",C::GrayText},{"InfoBackground",C::Canvas},{"InfoText",C::CanvasText},
+    {"Menu",C::Canvas},{"MenuText",C::CanvasText},{"Scrollbar",C::Canvas},
+    {"ThreeDDarkShadow",C::ButtonBorder},{"ThreeDFace",C::ButtonFace},{"ThreeDHighlight",C::ButtonBorder},
+    {"ThreeDLightShadow",C::ButtonBorder},{"ThreeDShadow",C::ButtonBorder},
+    {"Window",C::Canvas},{"WindowFrame",C::ButtonBorder},{"WindowText",C::CanvasText}
+  };
+  CHECK(std::size(cases)==42);
+  for(auto [name,role]:cases) {
+    CHECK(systemColor(name)==role);
+    CHECK(!parseSrgbLiteral(name));
+    std::string upper(name);for(auto& c:upper)if(c>='a'&&c<='z')c+='A'-'a';
+    CHECK(systemColor(upper)==role);
+  }
+  CHECK(systemColor(R"(C\61 nvasText)")==C::CanvasText);
+  CHECK(!systemColor("currentColor"));CHECK(!systemColor("canvas/**/text"));
+  CHECK(!systemColor("Canvas Text"));CHECK(!systemColor("red"));
+}
 
 TEST_CASE("CSS named palette and hexadecimal literals use exact lexical sRGB") {
   using namespace ladybyte::css::detail;

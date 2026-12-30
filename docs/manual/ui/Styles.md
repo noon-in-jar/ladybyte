@@ -1627,6 +1627,48 @@ computed background values are transparent. Native SDL paint and shared
 Apple contracts are tested; real UIKit/AppKit and browser rendering
 remain to be verified on those runtimes.
 
+### System colors (Stage 03F2B)
+
+All 19 [CSS Color 4 system colors](https://www.w3.org/TR/css-color-4/#css-system-colors)
+and the 23 specified deprecated aliases are supported in the implemented
+color declarations. For example:
+
+```css
+Panel.card {
+  color-scheme: light dark;
+  color: CanvasText;
+  background: Canvas;
+  border: 1px solid ButtonBorder;
+}
+Button.primary { background-color: AccentColor; color: AccentColorText; }
+TextInput::placeholder { color: GrayText; }
+```
+
+These are semantic color roles, resolved at computation time using the
+element's final color scheme, so a descendant explicitly inheriting a
+system color receives the originating element's computed color even if
+the descendant has a different scheme. `currentColor` remains a separate
+contextual value. They also work inside the supported border/outline
+shorthands, rich inline runs, generated boxes, markers, placeholders and
+dialog backdrops.
+
+SDL uses its existing widget theme as its UA palette, including custom
+tokens and supported light/dark variants. The legacy SDL theme has no
+OS palette or alternate colors; the closest related focus/pressed/hover
+roles stand in for links, accent, selections and marks. UIKit and AppKit
+use native semantic colors resolved with the view's traits or appearance;
+UIKit approximates selected text/items with the current tint, and Mark
+with system yellow. AppKit uses selected text/control colors and the
+native find highlight. Where a role has no paired native foreground,
+contrast is derived from the background. All link roles deliberately
+avoid history-dependent coloring. A selected token theme uses its own
+semantic roles and supported variants, rather than a hardcoded external
+palette. Web retains the browser's system colors, which may have different
+RGB values. The `accent-color` property, forced-colors mode and OS
+palette integration beyond SDL's existing theme are separate work.
+Actual UIKit/AppKit and browser rendering, including live OS-only accent
+and appearance-change notifications, are not verified by the portable tests.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

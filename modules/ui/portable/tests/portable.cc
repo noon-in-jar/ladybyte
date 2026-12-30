@@ -14,6 +14,8 @@
 #include "semantic_list_form.h"
 #include <ladybyte/ui/detail/list_marker.h>
 #include <ladybyte/ui/detail/font_metrics.h>
+#include <ladybyte/ui/detail/system_colors.h>
+#include <ladybyte/ui/detail/rich_css.h>
 #include <ladybyte/ui/detail/zero_text_projection.h>
 #include "document_head.h"
 #include "scoped_form.h"
@@ -103,7 +105,7 @@ namespace ladybyte::ui::portable_detail {
   void removeWidget(int id) noexcept { views.erase(id); }
 
   bool systemDark() { return false; }
-  void applyTheme(std::optional<ThemeTokens> tokens) {
+  void applyTheme(std::optional<ThemeTokens> tokens,std::optional<ThemeTokens>,std::optional<ThemeTokens>) {
     projectedTheme = std::move(tokens);
     ++themeProjections;
   }
@@ -3103,6 +3105,68 @@ namespace {
     CHECK(style.resolve(3).backdropColor==std::optional(Color{255,0,0}));
   }
 
+  void cssSystemColors() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using C=detail::SystemColor;
+    auto light=materialTokens("light"),dark=materialTokens("dark");
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #sys {color:CanvasText;background-color:Canvas;border:2px solid ButtonBorder;color-scheme:dark;--ink:AccentColor}
+        #sys.light {color-scheme:light}
+        #child {color-scheme:light;color:currentColor;background-color:inherit;border-color:inherit}
+        #child.own {color:CanvasText;background-color:currentColor}
+        Panel#sys::before {content:"";background-color:var(--ink);color:AccentColorText;width:10px;height:8px}
+        TextInput::placeholder {color:FieldText}
+        Li::marker {color:LinkText}
+        Dialog {color-scheme:dark}
+        Dialog:modal::backdrop {color:AccentColor;background-color:currentColor}
+      )css";
+    },{},{ "app://system-colors.css" });
+    style.setThemeTokens(light,light,dark);
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"sys");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"child");style.place(3,2);
+    style.add(4,Type::TextInput);style.place(4,2);style.add(5,Type::Li);style.place(5,2);
+    style.add(6,Type::Dialog);style.place(6,1);
+    style.add(7,Type::P);style.place(7,2);
+    auto parent=style.resolve(2),child=style.resolve(3);
+    CHECK(parent.foreground==std::optional(dark.onSurface));
+    CHECK(parent.background==std::optional(dark.surface));
+    CHECK(parent.frame.sides[0].color==std::optional(dark.outline));
+    CHECK(child.foreground==std::optional(dark.onSurface));
+    CHECK(child.background==std::optional(dark.surface));
+    CHECK(child.frame.sides[0].color==std::optional(dark.outline));
+    CHECK(parent.generatedText[0].background==std::optional(dark.primary));
+    CHECK(parent.generatedText[0].color==std::optional(dark.onPrimary));
+    CHECK(style.resolve(4).placeholder==std::optional(dark.onSurface));
+    CHECK(style.resolve(5).markerColor==std::optional(dark.primary));
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    auto rich=RT::mark(Tag::Span,RT::text("Mark"),{{"style","color:MarkText;background-color:Mark"}});
+    style.richText(7,&rich);
+    auto runs=rich.runs(true,style.richResolver(7,{16.f,false,false},rich));
+    CHECK(runs.size()==1);
+    CHECK(runs[0].style.foreground==detail::inlineColor(dark.onSecondaryContainer));
+    CHECK(runs[0].style.background==detail::inlineColor(dark.secondaryContainer));
+    style.classes(3,"own");CHECK(style.resolve(3).background==std::optional(light.onSurface));
+    style.classes(2,"light");CHECK(style.resolve(2).background==std::optional(light.surface));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK(style.resolve(6).backdropColor==std::optional(dark.primary));
+    style.setThemeTokens(std::nullopt);
+    // Simulated actual host palette lookup: independent of widget type
+    // and inherited as concrete color, not recalculated against child scheme.
+    style.setSystemColorLookup([&](int, C role,const ios_detail::BasicCssStyle& appearance)->std::optional<Color> {
+      const auto& palette=appearance.colorScheme&&appearance.colorScheme->usedDark(false).value_or(false)?dark:light;
+      return detail::themeSystemColor(palette,role);
+    });
+    style.classes(2,"");style.classes(3,"");
+    CHECK(style.resolve(2).foreground==std::optional(dark.onSurface));
+    CHECK(style.resolve(3).foreground==std::optional(dark.onSurface));
+    CHECK(style.resolve(6).backdropColor==std::optional(dark.primary));
+    style.inlineStyle(2,"color:InfoText;background:Window;outline:1px solid WindowFrame");
+    CHECK(style.resolve(2).foreground==std::optional(dark.onSurface));
+    CHECK(style.resolve(2).background==std::optional(dark.surface));
+    CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
+  }
+
   void cssPseudoCurrentColor() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4530,6 +4594,7 @@ int main() try {
   cssPseudoRevert();
   cssPseudoOriginInheritance();
   cssPseudoCurrentColor();
+  cssSystemColors();
   cssAllReset();
   cssNativeLayers();
   cssLayeredImports();

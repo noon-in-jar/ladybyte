@@ -10,6 +10,7 @@
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
+#include <ladybyte/ui/detail/system_colors.h>
 #include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/overlay_projection.h>
 #include "../ui/portable/apple_inline_links.h"
@@ -1551,10 +1552,10 @@ namespace ladybyte::ui::portable_detail {
     return host.traitCollection.userInterfaceStyle == UIUserInterfaceStyleDark;
   }
 
-  void applyTheme(std::optional<ThemeTokens> tokens) {
+  void applyTheme(std::optional<ThemeTokens> tokens,std::optional<ThemeTokens> light,std::optional<ThemeTokens> dark) {
     mainThread();
     if (!styles || !host) throw std::logic_error("Theme host not connected");
-    styles->setThemeTokens(std::move(tokens));
+    styles->setThemeTokens(std::move(tokens),std::move(light),std::move(dark));
     refreshStyles();
   }
 
@@ -1967,6 +1968,39 @@ namespace ladybyte::ui::ios_detail {
       }
       auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
       return Color{byte(r),byte(g),byte(b),byte(a)};
+    });
+    next->setSystemColorLookup([](int handle,detail::SystemColor role,const BasicCssStyle& appearance)->std::optional<Color> {
+      using C=detail::SystemColor;
+      UIView* surface=portable_detail::host;
+      if(auto found=portable_detail::views.find(handle);found!=portable_detail::views.end())surface=found->second->container;
+      UITraitCollection* traits=surface?surface.traitCollection:UITraitCollection.currentTraitCollection;
+      if(auto forced=appearance.colorScheme?appearance.colorScheme->forcedDark():std::nullopt)
+        traits=[UITraitCollection traitCollectionWithTraitsFromCollections:@[traits,
+          [UITraitCollection traitCollectionWithUserInterfaceStyle:(*forced?UIUserInterfaceStyleDark:UIUserInterfaceStyleLight)]]];
+      UIColor* accent=surface.tintColor ?: UIColor.systemBlueColor;
+      UIColor* native=UIColor.labelColor;
+      bool contrast=false;
+      switch(role) {
+        case C::Canvas:case C::Field:native=UIColor.systemBackgroundColor;break;
+        case C::CanvasText:case C::FieldText:case C::ButtonText:native=UIColor.labelColor;break;
+        case C::ButtonFace:native=UIColor.secondarySystemBackgroundColor;break;
+        case C::ButtonBorder:native=UIColor.separatorColor;break;
+        case C::GrayText:native=UIColor.secondaryLabelColor;break;
+        case C::LinkText:case C::VisitedText:case C::ActiveText:native=UIColor.linkColor;break;
+        case C::AccentColor:case C::SelectedItem:case C::Highlight:native=accent;break;
+        case C::AccentColorText:case C::SelectedItemText:case C::HighlightText:native=accent;contrast=true;break;
+        case C::Mark:native=UIColor.systemYellowColor;break;
+        case C::MarkText:native=UIColor.systemYellowColor;contrast=true;break;
+      }
+      native=[native resolvedColorWithTraitCollection:traits];
+      CGFloat r=0,g=0,b=0,a=0;
+      if(![native getRed:&r green:&g blue:&b alpha:&a]) {
+        if(![native getWhite:&r alpha:&a])return {};
+        g=b=r;
+      }
+      auto byte=[](CGFloat v){return std::uint8_t(std::round(std::clamp(double(v),0.,1.)*255));};
+      const Color value{byte(r),byte(g),byte(b),byte(a)};
+      return contrast?detail::contrastingSystemInk(value):value;
     });
     if (!portable_detail::host) portable_detail::hostBackground = view.backgroundColor;
     portable_detail::host = view;

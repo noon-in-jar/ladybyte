@@ -24,11 +24,26 @@ namespace ladybyte::ui::portable_detail {
   bool ownsDeclarativeRoot(Context*);
   // Every adapter accepts renderer-neutral tokens, not a catalog of themes.
   bool systemDark();
+#if defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+  void applyTheme(std::optional<ThemeTokens>,std::optional<ThemeTokens> light={},std::optional<ThemeTokens> dark={});
+#else
   void applyTheme(std::optional<ThemeTokens>);
+#endif
   inline void projectTheme(const ThemeDefinition* theme) {
-    auto tokens = theme ? theme->tokens(systemDark()) : std::nullopt;
-    if (tokens) validateThemeTokens(*tokens);
+    const bool darkPreference=theme&&systemDark();
+    auto tokens=theme?theme->tokens(darkPreference):std::nullopt;
+    if(tokens)validateThemeTokens(*tokens);
+#if defined(LB_UI_IOS) || defined(LB_UI_APPKIT)
+    // Keep both supported palettes available to an element with an
+    // explicit CSS color-scheme (the selected theme still owns variants).
+    auto light=tokens?(darkPreference?theme->tokens(false):tokens):std::nullopt;
+    auto dark=tokens?(darkPreference?tokens:theme->tokens(true)):std::nullopt;
+    if(light)validateThemeTokens(*light);
+    if(dark)validateThemeTokens(*dark);
+    applyTheme(std::move(tokens),std::move(light),std::move(dark));
+#else
     applyTheme(std::move(tokens));
+#endif
   }
   void clear();
   bool publishViewport(ViewportMetrics);

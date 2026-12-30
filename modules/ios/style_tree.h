@@ -42,10 +42,14 @@ namespace ladybyte::ui::ios_detail {
       void setFontMetricLookup(FontMetricLookup lookup) {fontMetricLookup_=std::move(lookup);}
       using ForegroundLookup=std::function<std::optional<Color>(int,const BasicCssStyle&)>;
       void setForegroundLookup(ForegroundLookup lookup){foregroundLookup_=std::move(lookup);}
+      using SystemColorLookup=std::function<std::optional<Color>(int,detail::SystemColor,const BasicCssStyle&)>;
+      void setSystemColorLookup(SystemColorLookup lookup){systemColorLookup_=std::move(lookup);}
       void reset();
       bool direction(int handle, std::optional<Direction>);
       bool language(int handle,std::optional<std::string>);
-      void setThemeTokens(std::optional<ThemeTokens> tokens) { themeTokens_ = std::move(tokens); }
+      void setThemeTokens(std::optional<ThemeTokens> tokens,std::optional<ThemeTokens> light={},std::optional<ThemeTokens> dark={}) {
+        themeTokens_=std::move(tokens);lightTokens_=std::move(light);darkTokens_=std::move(dark);
+      }
       void add(int handle, Type, std::optional<float> nativeFontSize = {});
       void remove(int handle);
       bool place(int handle, int parent, std::optional<size_t> index = {});
@@ -157,10 +161,12 @@ namespace ladybyte::ui::ios_detail {
       std::map<int, Node> nodes_;
       Direction direction_ = Direction::LeftToRight;
       std::string language_;
-      std::optional<ThemeTokens> themeTokens_;
+      std::optional<ThemeTokens> themeTokens_,lightTokens_,darkTokens_;
       float nativeDefaultFontSize_;
       FontMetricLookup fontMetricLookup_;
       ForegroundLookup foregroundLookup_;
+      SystemColorLookup systemColorLookup_;
+      std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;
       ViewportUnitReferences viewport_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};

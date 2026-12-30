@@ -169,6 +169,7 @@ namespace ladybyte::ui::detail {
     // attributed runs into explicit foreground overrides.
     std::optional<Color> effectiveForeground, initialForeground, background;
     bool backgroundCurrentColor{};
+    SystemColorResolver systemColors;
   };
 
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -262,6 +263,7 @@ namespace ladybyte::ui::detail {
         [](const auto&)->const BasicCssStyle* {return nullptr;},
         {parent.fontSize,base.rootSize.value_or(base.size),next.fontSize,base.viewport,parentMetric,
          base.rootMetric,elementMetric,parentLine,base.rootLine,{}});
+      next.resolveSystemColors(base.systemColors);
       if(next.foregroundCurrentColor)next.foreground=parent.foreground;
       computedBackgrounds.insert_or_assign(&node,std::pair{next.background,next.backgroundCurrentColor});
       if(next.backgroundCurrentColor)next.background=next.foreground?next.foreground:base.effectiveForeground;
