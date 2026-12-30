@@ -233,6 +233,91 @@ TEST_CASE("Lab LCH and OKLab OKLCh use native coordinates, D50 adaptation and fl
   }
 }
 
+TEST_CASE("Explicit color() preserves RGB and XYZ coordinates and converts predefined color spaces") {
+  using namespace ladybyte::css::detail;
+  using Space=FunctionalColorSpace;
+  constexpr std::pair<std::string_view,Space> spaces[]{
+    {"srgb",Space::Srgb},{"srgb-linear",Space::SrgbLinear},
+    {"display-p3",Space::DisplayP3},{"display-p3-linear",Space::DisplayP3Linear},
+    {"a98-rgb",Space::A98Rgb},{"prophoto-rgb",Space::ProPhotoRgb},
+    {"rec2020",Space::Rec2020},{"xyz",Space::XyzD65},
+    {"xyz-d50",Space::XyzD50},{"xyz-d65",Space::XyzD65}
+  };
+  for(auto [name,space]:spaces) {
+    auto prefix="color("+std::string(name)+" ";
+    auto typed=parseColorFunction(prefix+"120% -25% none / 30%)");REQUIRE(typed);
+    CHECK(typed->space==space);CHECK(typed->explicitColor);CHECK_FALSE(typed->legacy);
+    CHECK(typed->channels[0]==1.2);CHECK(typed->channels[1]==-.25);
+    CHECK_FALSE(typed->channels[2]);CHECK(typed->alpha==.3);
+    CHECK(parseSrgbColor(prefix+"0 0 0)")==SrgbColor{0,0,0,255});
+    CHECK(parseSrgbColor(prefix+"none none none / none)")==SrgbColor{0,0,0,0});
+    auto math=parseColorFunction(prefix+"calc(125% * 2) calc(-.5) calc(NaN) / calc(1 / 4))");
+    REQUIRE(math);CHECK(math->channels[0]==2.5);CHECK(math->channels[1]==-.5);
+    CHECK(math->channels[2]==0.);CHECK(math->alpha==.25);
+    for(auto invalid:{"0 0","0,0,0","0 0 0 0","0deg 0 0","0 0 0 / 1deg","0 0 0 /",
+                       "0 0 0 / .5 extra","calc(10% + 1) 0 0","0 1px 0"}) {
+      INFO(prefix+invalid+")");CHECK_FALSE(parseColorFunction(prefix+invalid+")"));
+    }
+  }
+  CHECK_FALSE(parseColorFunction("rgb(255 0 0)")->explicitColor);
+  CHECK(parseSrgbColor(R"(CoLoR(s\72 gb 100% 0 50% / 25%))")==SrgbColor{255,0,128,64});
+  CHECK(parseSrgbColor("color(SRGB 1.25 -10% .25)")==SrgbColor{255,0,64,255});
+  auto raw=parseColorFunction("color(srgb 1.25 -.1 none)");REQUIRE(raw);
+  CHECK(floatingSrgb(*raw)==std::array<double,3>{1.25,-.1,0.});
+  // CSS Color 4 §10.9 reference #7654CD, D50 and D65 XYZ.
+  CHECK(parseSrgbColor("color(xyz-d50 .2004941 .140872 .4470838)")==SrgbColor{118,84,205,255});
+  CHECK(parseSrgbColor("color(xyz .216595 .1459994 .594365)")==SrgbColor{118,84,205,255});
+  CHECK(parseSrgbColor("color(xyz-d65 .216595 .1459994 .594365)")==SrgbColor{118,84,205,255});
+  CHECK(parseSrgbColor("color(xyz-d50 .9642957 1 .8251046)")==SrgbColor{255,255,255,255});
+  CHECK(parseSrgbColor("color(xyz-d65 .9504559 1 1.089058)")==SrgbColor{255,255,255,255});
+  for(auto name:{"srgb","srgb-linear","display-p3","display-p3-linear","a98-rgb","prophoto-rgb","rec2020"})
+    CHECK(parseSrgbColor("color("+std::string(name)+" 1 1 1)")==SrgbColor{255,255,255,255});
+  // W3C measured leaf in §1.3: equivalent RGB spaces despite different
+  // primaries and white points. Published coordinates are rounded;
+  // compare with a tolerance that accounts for their decimal precision.
+  for(auto notation:{"color(display-p3 .43313 .50108 .37950)",
+        "color(a98-rgb .44091 .49971 .37408)",
+        "color(prophoto-rgb .36589 .41717 .31333)",
+        "color(rec2020 .47428 .52316 .41425)"}) {
+    INFO(notation);auto typed=parseColorFunction(notation);REQUIRE(typed);
+    auto rgb=floatingSrgb(*typed);
+    CHECK(rgb[0]==Catch::Approx(.41587).margin(.00012));
+    CHECK(rgb[1]==Catch::Approx(.503670).margin(.00012));
+    CHECK(rgb[2]==Catch::Approx(.36664).margin(.00012));
+  }
+  // Neutral ramp distinguishes each nonlinear transfer function.
+  CHECK(parseSrgbColor("color(srgb-linear .5 .5 .5)")==SrgbColor{188,188,188,255});
+  CHECK(parseSrgbColor("color(a98-rgb .5 .5 .5)")==SrgbColor{129,129,129,255});
+  CHECK(parseSrgbColor("color(rec2020 .5 .5 .5)")==SrgbColor{120,120,120,255});
+  CHECK(parseSrgbColor("color(prophoto-rgb .02 .02 .02)")==SrgbColor{4,4,4,255});
+  using namespace color_conversion;
+  CHECK(decodeSrgb(-.02)==Catch::Approx(-.02/12.92));
+  CHECK(decodeProPhoto(-.02)==Catch::Approx(-.02/16.));
+  CHECK(decodeProPhoto(-.5)==Catch::Approx(-std::pow(.5,1.8)));
+  CHECK(decodeA98(-.5)==Catch::Approx(-std::pow(.5,563./256.)));
+  CHECK(decodeRec2020(-.5)==Catch::Approx(-std::pow(.5,2.4)));
+  auto p3=parseColorFunction("color(display-p3 .6 .2 .3)");REQUIRE(p3);
+  auto p3Linear=parseColorFunction("color(display-p3-linear .31854677812509186 .033104766570885055 .07323895587840543)");
+  REQUIRE(p3Linear);auto a=floatingSrgb(*p3),b=floatingSrgb(*p3Linear);
+  for(size_t n=0;n<3;++n)CHECK(a[n]==Catch::Approx(b[n]).margin(1e-10));
+  auto yellow=parseColorFunction("color(display-p3 1 1 0)");REQUIRE(yellow);
+  CHECK(floatingSrgb(*yellow)[2]==Catch::Approx(-.3463).margin(.0001));
+  auto negative=parseColorFunction("color(srgb-linear -.02 1.2 .0)");REQUIRE(negative);
+  auto wide=floatingSrgb(*negative);CHECK(wide[0]<0.);CHECK(wide[1]>1.);
+  for(auto text:{"color(xyz-d65 1e308 -1e308 1e308)","color(rec2020 calc(infinity) calc(-infinity) 0)",
+      "color(display-p3 1e308 -1e308 0)","color(prophoto-rgb calc(infinity) 0 0)"}) {
+    INFO(text);auto typed=parseColorFunction(text);REQUIRE(typed);
+    auto rgb=floatingSrgb(*typed);
+    CHECK(std::all_of(rgb.begin(),rgb.end(),[](double x){return std::isfinite(x);}));
+  }
+  LengthContext context;context.em=20;context.viewportWidth=400;context.viewportHeight=300;
+  CHECK(parseSrgbColor("color(srgb calc(1em / 100px) calc(10vw / 100px) 25%)",context)==SrgbColor{51,102,64,255});
+  for(auto invalid:{"color(1 1 1)","color()","color(srgb)","color(displayp3 1 0 0)",
+      "color(--custom 1 0 0)","color(srgb 0 0 0) red","color (srgb 0 0 0)",
+      "color(from red srgb r g b)","color(lab 50 0 0)","color(srgb(0 0 0))","srgb(0 0 0)"})
+    CHECK_FALSE(parseColorFunction(invalid));
+}
+
 TEST_CASE("Lexer preserves spelling, units, escapes and CRLF byte positions") {
   auto tokens = lex("/*a*/\r\n.é #123 -1.5e+2px 50% \\31 foo");
   REQUIRE(tokens);

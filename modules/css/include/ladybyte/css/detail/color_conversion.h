@@ -31,6 +31,28 @@ namespace ladybyte::css::detail::color_conversion {
     {-851781./878810.,1648619./878810.,36519./878810.},
     {705./12673.,-2585./12673.,705./667.}
   }};
+  // Linear RGB to XYZ matrices from the primary chromaticities and
+  // reference white in CSS Color 4 §10 and §19.
+  inline constexpr Matrix linearP3ToXyzD65{{
+    {608311./1250200.,189793./714400.,198249./1000160.},
+    {35783./156275.,247089./357200.,198249./2500400.},
+    {0.,32229./714400.,5220557./5000800.}
+  }};
+  inline constexpr Matrix linearA98ToXyzD65{{
+    {573536./994567.,263643./1420810.,187206./994567.},
+    {591459./1989134.,6239551./9945670.,374412./4972835.},
+    {53769./1989134.,351524./4972835.,4929758./4972835.}
+  }};
+  inline constexpr Matrix linearProPhotoToXyzD50{{
+    {0.79776664490064230,0.13518129740053308,0.03134773412839220},
+    {0.28807482881940130,0.71183523424187300,0.00008993693872564},
+    {0.,0.,0.82510460251046020}
+  }};
+  inline constexpr Matrix linearRec2020ToXyzD65{{
+    {63426534./99577255.,20160776./139408157.,47086771./278816314.},
+    {26158966./99577255.,472592308./697040785.,8267143./139408157.},
+    {0.,19567812./697040785.,295819943./278816314.}
+  }};
   inline constexpr Matrix oklabToRootLms{{
     {1.,0.3963377773761749,0.2158037573099136},
     {1.,-0.1055613458156586,-0.0638541728258133},
@@ -62,6 +84,27 @@ namespace ladybyte::css::detail::color_conversion {
     return value;
   }
 
+  inline double decodeSrgb(double encoded) {
+    const double m=std::abs(encoded);
+    const double linear=m<=0.04045?m/12.92:std::pow((m+0.055)/1.055,2.4);
+    return std::copysign(linear,encoded);
+  }
+
+  inline double decodeA98(double encoded) {
+    return std::copysign(std::pow(std::abs(encoded),563./256.),encoded);
+  }
+
+  inline double decodeProPhoto(double encoded) {
+    const double m=std::abs(encoded);
+    return m<=16./512.?encoded/16.:std::copysign(std::pow(m,1.8),encoded);
+  }
+
+  inline double decodeRec2020(double encoded) {
+    // The current CSS Color 4 §10.8 specifies the display-referred
+    // BT.1886 gamma 2.4, not the earlier piecewise camera OETF.
+    return std::copysign(std::pow(std::abs(encoded),2.4),encoded);
+  }
+
   inline double encodeSrgb(double linear) {
     const double magnitude=std::abs(linear);
     const double encoded=magnitude<=0.0031308?12.92*magnitude:
@@ -73,6 +116,23 @@ namespace ladybyte::css::detail::color_conversion {
     auto result=transform(xyzD65ToLinearSrgb,xyz);
     for(auto& channel:result)channel=encodeSrgb(channel);
     return result;
+  }
+
+  inline Triple linearToEncodedSrgb(Triple linear) {
+    for(auto& channel:linear)channel=encodeSrgb(channel);
+    return linear;
+  }
+
+  // Convert an authored RGB triple with its transfer curve and white point.
+  // Limit only numerically extreme inputs at the conversion boundary.
+  using Transfer=double(*)(double);
+  inline Triple rgbToEncodedSrgb(Triple input,const Matrix& primaries,
+                                Transfer decode=nullptr,bool d50=false) {
+    input=safeCoordinates(input);
+    if(decode)for(auto& channel:input)channel=decode(channel);
+    auto xyz=transform(primaries,input);
+    if(d50)xyz=transform(bradfordD50ToD65,xyz);
+    return xyzToEncodedSrgb(xyz);
   }
 
   inline Triple labToXyzD50(Triple lab) {

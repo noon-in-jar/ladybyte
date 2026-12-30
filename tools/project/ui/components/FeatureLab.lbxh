@@ -468,6 +468,7 @@ namespace @NAMESPACE@ {
             <P>Functional colors: <Span style="color:rgb(30 20% 100 / 80%);background-color:hsl(45 80% 75%)">RGB and HSL</Span></P>
             <P>HWB: <Span style="color:hwb(150 20% 10%);background-color:hwb(45 40% 80% / 35%)">Hue, white, black</Span></P>
             <P>Perceptual colors: <Span style="color:lab(44.35772% 36.0479 -58.9859);background-color:lch(85 15 70 / 50%)">Lab/LCH</Span> <Span style="color:oklab(.5443237 .0681665 -.1656703);background-color:oklch(.85 .04 70 / 50%)">OKLab/OKLCh</Span></P>
+            <P>Color spaces: <Span style="color:color(display-p3 0.43 0.5 0.38);background-color:color(srgb-linear 0.7 0.8 0.6 / 50%)">Display P3</Span> <Span style="color:color(xyz-d50 .2004941 .140872 .4470838)">XYZ D50</Span></P>
             <Label>Calculated against current font size</Label>
           </Panel>
           <Button onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle colors and scheme</Button>

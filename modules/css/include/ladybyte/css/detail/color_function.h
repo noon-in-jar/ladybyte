@@ -8,12 +8,14 @@ namespace ladybyte::css::detail {
   // Retain full precision and missing channels here. The present renderer
   // projects to byte sRGB; interpolation and wider gamut mapping consume
   // the typed representation in later stages.
-  enum class FunctionalColorSpace { Srgb, Hsl, Hwb, Lab, Lch, Oklab, Oklch };
+  enum class FunctionalColorSpace { Srgb, Hsl, Hwb, Lab, Lch, Oklab, Oklch,
+    SrgbLinear, DisplayP3, DisplayP3Linear, A98Rgb, ProPhotoRgb, Rec2020, XyzD50, XyzD65 };
   struct FunctionalColor {
     FunctionalColorSpace space;
-    std::array<std::optional<double>,3> channels; // RGB [0,1]; HSL/HWB degrees, S/L or W/B fractions; Lab/OKLab native coordinate scales
+    std::array<std::optional<double>,3> channels; // RGB/XYZ reference [0,1]; HSL/HWB hue degrees and fractions; Lab/OKLab native coordinate scales
     std::optional<double> alpha=1.;
     bool legacy{};
+    bool explicitColor{}; // color() syntax, including its non-clamped sRGB form
   };
 
   namespace color_function_detail {
@@ -47,6 +49,19 @@ namespace ladybyte::css::detail {
       }
     }
 
+    inline std::optional<FunctionalColorSpace> predefinedSpace(std::string_view name) {
+      using Space=FunctionalColorSpace;
+      constexpr std::pair<std::string_view,Space> spaces[]{
+        {"srgb",Space::Srgb},{"srgb-linear",Space::SrgbLinear},
+        {"display-p3",Space::DisplayP3},{"display-p3-linear",Space::DisplayP3Linear},
+        {"a98-rgb",Space::A98Rgb},{"prophoto-rgb",Space::ProPhotoRgb},
+        {"rec2020",Space::Rec2020},{"xyz",Space::XyzD65},
+        {"xyz-d50",Space::XyzD50},{"xyz-d65",Space::XyzD65}
+      };
+      for(auto [keyword,space]:spaces)if(name==keyword)return space;
+      return {};
+    }
+
     inline double hueDegrees(Channel hue) {
       if(!std::isfinite(hue.value))return 0.;
       if(hue.kind==ChannelKind::Angle) {
@@ -59,7 +74,7 @@ namespace ladybyte::css::detail {
     }
   }
 
-  /// Parse exactly one absolute CSS Color 4 RGB/HSL/HWB and perceptual functional notation.
+  /// Parse exactly one CSS Color 4 absolute functional notation.
   /// Component separation is based on CSS tokens, not text splitting.
   inline std::optional<FunctionalColor> parseColorFunction(std::string_view source,const LengthContext& context={}) {
     using K=TokenKind;using C=color_function_detail::ChannelKind;
@@ -79,12 +94,21 @@ namespace ladybyte::css::detail {
     const bool lab=*name=="lab",lch=*name=="lch",oklab=*name=="oklab",oklch=*name=="oklch";
     const bool perceptual=lab||lch||oklab||oklch;
     const bool polar=lch||oklch,ok=oklab||oklch;
-    if(!rgb&&!hwb&&!perceptual&&*name!="hsl"&&*name!="hsla")return {};
+    const bool explicitColor=*name=="color";
+    if(!rgb&&!hwb&&!perceptual&&!explicitColor&&*name!="hsl"&&*name!="hsla")return {};
     using Space=FunctionalColorSpace;
-    const Space space=rgb?Space::Srgb:hwb?Space::Hwb:lab?Space::Lab:lch?Space::Lch:
+    Space space=rgb?Space::Srgb:hwb?Space::Hwb:lab?Space::Lab:lch?Space::Lch:
       oklab?Space::Oklab:oklch?Space::Oklch:Space::Hsl;
 
     size_t i=2;
+    if(explicitColor) {
+      if(i>=tokens.size()||tokens[i].kind!=K::Identifier)return {};
+      auto keyword=colorKeyword(tokens[i++].text);
+      if(!keyword)return {};
+      auto predefined=color_function_detail::predefinedSpace(*keyword);
+      if(!predefined)return {};
+      space=*predefined;
+    }
     auto read=[&]()->std::optional<Channel> {
       if(i>=tokens.size())return {};
       const auto begin=tokens[i].range.begin.offset;
@@ -111,11 +135,11 @@ namespace ladybyte::css::detail {
     };
     auto first=read();if(!first)return {};
     const bool legacy=take(K::Comma);
-    if((hwb||perceptual)&&legacy)return {};
+    if((hwb||perceptual||explicitColor)&&legacy)return {};
     auto second=read();if(!second||(legacy&&!take(K::Comma)))return {};
     auto third=read();if(!third)return {};
     std::array<Channel,3> values{*first,*second,*third};
-    FunctionalColor result{space,{},1.,legacy};
+    FunctionalColor result{space,{},1.,legacy,explicitColor};
     bool hasAlpha=legacy?take(K::Comma):
       i<tokens.size()&&tokens[i].kind==K::Delimiter&&tokens[i].text=="/";
     if(hasAlpha) {
@@ -133,7 +157,12 @@ namespace ladybyte::css::detail {
     for(size_t n=0;n<3;++n) {
       const auto value=values[n];
       if(value.kind==C::Missing)continue;
-      if(perceptual) {
+      if(explicitColor) {
+        if(value.kind==C::Angle)return {};
+        // Explicit color coordinates outside the reference range remain
+        // valid and must survive until actual-value gamut mapping.
+        result.channels[n]=value.value/(value.kind==C::Percentage?100.:1.);
+      } else if(perceptual) {
         if(polar&&n==2) {
           if(value.kind==C::Percentage)return {};
           result.channels[n]=color_function_detail::hueDegrees(value);
@@ -171,6 +200,17 @@ namespace ladybyte::css::detail {
     for(size_t i=0;i<3;++i)rgb[i]=color.channels[i].value_or(0.);
     using Space=FunctionalColorSpace;
     using namespace color_conversion;
+    switch(color.space) {
+      case Space::SrgbLinear:return linearToEncodedSrgb(rgb);
+      case Space::DisplayP3:return rgbToEncodedSrgb(rgb,linearP3ToXyzD65,decodeSrgb);
+      case Space::DisplayP3Linear:return rgbToEncodedSrgb(rgb,linearP3ToXyzD65);
+      case Space::A98Rgb:return rgbToEncodedSrgb(rgb,linearA98ToXyzD65,decodeA98);
+      case Space::ProPhotoRgb:return rgbToEncodedSrgb(rgb,linearProPhotoToXyzD50,decodeProPhoto,true);
+      case Space::Rec2020:return rgbToEncodedSrgb(rgb,linearRec2020ToXyzD65,decodeRec2020);
+      case Space::XyzD50:return xyzToEncodedSrgb(transform(bradfordD50ToD65,safeCoordinates(rgb)));
+      case Space::XyzD65:return xyzToEncodedSrgb(safeCoordinates(rgb));
+      default:break;
+    }
     if(color.space==Space::Lab||color.space==Space::Lch) {
       if(color.space==Space::Lch)rgb=polarToCartesian(rgb);
       return xyzToEncodedSrgb(transform(bradfordD50ToD65,labToXyzD50(rgb)));

@@ -1775,6 +1775,46 @@ interpolation. Out-of-gamut paint currently clips (perceptual gamut
 mapping is tracked in 03F4D); the browser uses its native CSS color system.
 Full precision/missing-component propagation remains 03F5.
 
+### Explicit color spaces (Stage 03F4C)
+
+The [CSS Color 4 color() function](https://www.w3.org/TR/css-color-4/#color-function)
+accepts an explicit predefined space and three number, percentage, or
+`none` coordinates, followed by optional slash alpha. The available
+identifiers are:
+
+- `srgb`, `srgb-linear`
+- `display-p3`, `display-p3-linear`
+- `a98-rgb`, `prophoto-rgb`, `rec2020`
+- `xyz` (D65 alias), `xyz-d65`, `xyz-d50`
+
+```css
+Panel.card {
+  color: color(display-p3 0.43 0.5 0.38);
+  background-color: color(srgb-linear 70% 80% 60% / 50%);
+  border: 2px solid color(xyz-d50 0.2004941 0.140872 0.4470838);
+}
+```
+
+All ten identifiers use 0–1 as the percentage reference range. Negative
+coordinates and coordinates above 1 remain valid and are preserved in
+the typed representation; unlike `rgb()`, explicit `color(srgb ...)`
+does not clamp its authored channels. Typed channel math, missing
+components and alpha share the previous parser. Custom profile and
+relative color notation are not implemented in this stage.
+
+Native conversion decodes each RGB transfer curve and converts its
+primaries to XYZ, adapting ProPhoto or XYZ D50 into D65 before encoded
+sRGB. Display P3 uses the same nonlinear transfer curve as sRGB; A98
+uses the 563/256 exponent, ProPhoto uses its linear toe and 1.8
+exponent, and current CSS Color 4 specifies display-referred BT.1886
+gamma 2.4 for Rec.2020. Linear-light spaces skip source decoding.
+
+The floating-point conversion retains ordinary out-of-gamut channels;
+current native byte paint clips, with perceptual gamut mapping
+tracked in 03F4D. Full precision through native style storage and
+interpolation is a separate stage (03F5). Web delegates to the
+browser's supported CSS color spaces.
+
 ### Environment values and safe-area insets
 
 Use `env()` in supported declarations or custom properties:

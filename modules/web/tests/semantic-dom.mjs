@@ -894,6 +894,17 @@ try {
     expect(actualPerceptual[name]===expectedPerceptual[name],"perceptual browser projection: "+name);
   expect(CSS.supports("color","lab(44.35772% 36.0479 -58.9859)")&&CSS.supports("color","oklch(.5 .1 30)"),"browser absolute color support");
   perceptualReference.remove();
+  const explicitReference=document.createElement("div");document.body.append(explicitReference);
+  for(const name of ["srgb","srgb-linear","display-p3","display-p3-linear","a98-rgb","prophoto-rgb","rec2020","xyz","xyz-d50","xyz-d65"]) {
+    const css="color:color("+name+" 0.2 0.3 0.4 / 50%);background:color("+name+" 0.4 0.3 0.2)";
+    // Browser versions that do not yet implement a space cannot validate
+    // it; the DOM bridge still forwards the literal without translation.
+    if(!CSS.supports("color","color("+name+" .2 .3 .4)"))continue;
+    adapter.apply(500,"css",css,0);explicitReference.style.cssText=css;
+    const actual=getComputedStyle(percentParent),expected=getComputedStyle(explicitReference);
+    expect(actual.color===expected.color&&actual.backgroundColor===expected.backgroundColor,"explicit color projection: "+name);
+  }
+  explicitReference.remove();
   document.getElementById("result").textContent="SEMANTIC_DOM_PASSED";
 </script></body></html>`;
   const path = join(workspace, "test.html");

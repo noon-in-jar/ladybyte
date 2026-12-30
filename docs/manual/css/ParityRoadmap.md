@@ -174,7 +174,7 @@ when tests establish its actual grammar and projection.
 | 03F4 | HWB, Lab/LCH, Oklab/OkLCh and explicit color spaces/gamut mapping | In progress |
 | 03F4A | Absolute HWB and reusable floating-point encoded sRGB conversion | Implemented; 314 native tests, Apple portable contracts, generated FeatureLab syntax and installed SDK verified; out-of-gamut native clipping remains until 03F4D; actual Apple/browser runtime pending |
 | 03F4B | Lab/LCH, OKLab/OKLCh and D50/D65 conversion | Implemented; shared native and portable paint contracts; current out-of-gamut clipping, perceptual mapping 03F4D and full interpolation 03F5 pending; actual device/browser runtime pending |
-| 03F4C | Predefined color() spaces | Pending |
+| 03F4C | Predefined color() spaces | Implemented; ten CSS Color 4 identifiers, typed coordinates, transfer curves and floating native sRGB conversion; byte clipping remains until 03F4D; actual Apple/browser runtime pending |
 | 03F4D | Perceptual sRGB gamut mapping | Pending |
 | 03F5 | Relative colors, color-mix(), light-dark(), context and interpolation | Pending |
 | 04 | Typography and text: font shorthand/family/size/weight/style variants, font-face descriptors, exact physical face identity and Apple bundled face registration, line-height, text alignment/indent/spacing/transform/wrapping, decoration and shadows, bidi and ruby; accessible text and selection | Backlog |
