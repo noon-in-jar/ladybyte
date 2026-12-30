@@ -18,6 +18,8 @@ namespace ladybyte::css {
     std::string uri;
     // nullopt = unlayered, empty = anonymous, otherwise an authored layer name.
     std::optional<std::string> layer;
+    // Media query list (absent for unconditional imports).
+    std::optional<std::string> media;
   };
   LB_CSS_API std::expected<ImportRule, Diagnostic> parseImport(const Node&);
   /// Insert already expanded imported rules, preserving each declaration's origin.

@@ -2224,8 +2224,8 @@ statements and named, nested or anonymous blocks. Scoped runtime component
 styles do not accept layer groups yet. Web uses standard browser layer
 priority for both packaged and document-global runtime stylesheets.
 Viewport/density/system-appearance media groups are supported; other
-conditional groups remain staged. Packaged unconditional imports
-can assign imported rules to named or anonymous layers.
+conditional groups remain staged. Packaged unconditional and media-conditioned
+imports can assign imported rules to named or anonymous layers.
 
 ### Layered imports
 
@@ -2233,6 +2233,7 @@ can assign imported rules to named or anonymous layers.
     @import "reset.css" layer(reset);
     @import url("theme.css") layer(theme);
     @import "local.css" layer;
+    @import "wide.css" layer(theme) screen and (min-width: 700px);
 
 Declare the layer order before the import list. Named imports reopen the
 same layer, including dotted nested names; bare `layer` creates a fresh
@@ -2241,8 +2242,15 @@ own resource URI, and any layers in an imported stylesheet nest under
 the import layer. These rules participate in the same normal/important
 cascade and layer-local rollback as explicit layer blocks. Web bundles
 expand imports into real CSS layer blocks after rewriting resource URLs.
-Only packaged, unconditional imports are supported in this slice.
-Conditional imports remain separate. SDL also retains packaged
+A media query list after the URL and optional layer conditionally applies
+the imported declarations and their name-defining rules. The media
+condition encloses the import layer itself: if the query is false, a new
+layer introduced only by that import does not reserve a cascade position.
+Native and Web packaged resource processing prepare these local resource
+trees before application, rather than issuing conditional network requests.
+Imports remain top-level package resources before style rules; inline
+runtime imports and external URLs are prohibited. The `supports()`
+import condition remains unsupported until shared feature queries exist. SDL also retains packaged
 `@font-face` rules within their layers and selects matching registered
 faces by normal layer order, then source order (not declaration
 specificity or importance). This includes named/nested and repeated
@@ -2470,7 +2478,7 @@ remains unverified.
 
 Reduced motion, print, input and other unavailable media features remain
 unknown on native until their actual host contracts exist. Initial font
-metrics, conditional package imports, `@supports` and `@container` remain
+metrics, `supports()` package imports, `@supports` and `@container` remain
 next stages. Resource-free runtime Head and component media groups support
 the same native viewport/density/system-appearance subset, including nested
 selectors. Head may contain conditional global registrations and layers;

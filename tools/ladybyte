@@ -99,7 +99,8 @@ Run ladybyte run to launch. Use Home, Back and Next to test each page. The lab i
             continue
         name = src.relative_to(template).as_posix()
         lab_only = {"ui/App.lbx", "ui/components/FeatureLab.lbxh", "ui/components/NativeLab.lbxh",
-                    "resources/styles/feature-lab.css", "resources/styles/feature-lab-reset.css", "resources/styles/main.css"}
+                    "resources/styles/feature-lab.css", "resources/styles/feature-lab-reset.css",
+                    "resources/styles/feature-lab-wide.css", "resources/styles/main.css"}
         if kind == "library" and (name == "src/main.cpp" or name in lab_only):
             continue
         if name in ("ui/App.library.lbx", "resources/styles/main.library.css"):

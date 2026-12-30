@@ -117,7 +117,7 @@ when tests establish its actual grammar and projection.
 | 02C3C1B2 | Registered image/URL/transform types and registered-value animation interpolation | Pending shared resource/transform and animation contracts; native validation diagnoses these unsupported typed registrations |
 | 02C3C2 | Safe resource-free runtime groups and active conditional group/import registration | In progress |
 | 02C3C2A | Resource-free document Head @layer statements/blocks and @property registrations | Implemented; same global cascade, nested selector projection and resource-policy checks; component-scoped runtime groups remain restricted |
-| 02C3C2B | Safe scoped runtime group semantics and active conditional group/import registration | In progress; 08A1/A2 native viewport conditional activation implemented; remaining host features, scoped runtime layer order and conditional imports remain pending; safe runtime media groups implemented in 08A3C1 |
+| 02C3C2B | Safe scoped runtime group semantics and active conditional group/import registration | In progress; 08A1/A2 native viewport conditional activation implemented; remaining host features, scoped runtime layer order and supports() imports remain pending; safe runtime media groups and media-conditioned package imports implemented in 08A3C1/C2A |
 | 03 | Typed values and functions (color-scheme accelerated for Linguora startup): use one stylesheet across all targets and resolve values rather than only accepting syntax | In progress; prioritize before remaining 02C3 work |
 | 03A | Typed length parsing and absolute units; use standard CSS reference-pixel conversions in the shared evaluator | Implemented and tested; contextual values handled in 03B/03C; Apple device and browser runtime unverified |
 | 03B | Font-relative units: computed font-size against parent and root (including percentages), then em/rem for ordinary shared lengths, logical aliases, shorthands and supported generated/rich styles | Implemented and tested; native Apple device and browser runtime unverified; geometry percentages remain 03C |
@@ -219,7 +219,9 @@ when tests establish its actual grammar and projection.
 | 08A3B | Remaining actual host reduced-motion/input/media feature providers | Pending |
 | 08A3C | Resource-free runtime media groups and conditional package imports | In progress |
 | 08A3C1 | Resource-free runtime Head and component-scoped media groups | Implemented; shared responsive selection, nested selector projection and conditional global registrations, safe resource policy; scoped layer/registration definitions remain prohibited |
-| 08A3C2 | Conditional package import media/supports and layer semantics | Pending |
+| 08A3C2 | Conditional package import media/supports and layer semantics | In progress |
+| 08A3C2A | Packaged media-conditioned imports with optional named/anonymous layer | Implemented; conditional outer layer order and registered/face metadata, source origins, resize/rotation activation and real Chromium packaged projection; runtime imports remain prohibited |
+| 08A3C2B | supports() import conditions | Pending shared feature queries (08B) |
 | 08B | Native @supports declaration/selector feature queries and conditional groups | Pending |
 | 08C | Container query style/size and containment semantics | Pending shared layout contracts |
 | 09 | Generated content, marker and counter styles, list images and positions; semantic and accessibility projection | Backlog |

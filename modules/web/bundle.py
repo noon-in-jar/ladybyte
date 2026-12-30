@@ -496,8 +496,8 @@ def selector(parts, scoped, logical=False, relative=False):
     return project_structural(",".join(result))
 
 
-def import_layer(parts):
-    """Parse the optional layer suffix without interpreting conditions or URLs."""
+def import_suffix(parts):
+    """Parse optional layer and media suffixes; supports() remains separate."""
     def skip(i, comments_only=False):
         while i < len(parts) and (parts[i][0] == "comment" or
                                   (not comments_only and parts[i][0] == "space")):
@@ -505,35 +505,50 @@ def import_layer(parts):
         return i
 
     i = skip(0)
-    if i == len(parts):
-        return None
-    if parts[i][0] != "name" or identifier(parts[i][1]) != "layer":
-        raise ValueError("Unsupported import condition")
-    i += 1
-    if i == len(parts) or parts[i][0] != "(":
-        if skip(i) == len(parts):
-            return ""
-        raise ValueError("Unsupported import condition")
-    start = i + 1
-    i = skip(start)
-    # A CSS identifier may begin with an escape, non-ASCII, or a hyphen
-    # followed by an identifier start; a digit token is not an identifier.
-    initial = r"(?:[a-zA-Z_\x80-\U0010ffff]|\\)"
-    name_start = re.compile(r"^(?:" + initial + r"|-(?:-|" + initial + r"))")
-    reserved = {"initial", "inherit", "unset", "revert", "revert-layer"}
-    while True:
-        if (i == len(parts) or parts[i][0] != "name" or
-                not name_start.match(parts[i][1]) or identifier(parts[i][1]) in reserved):
-            raise ValueError("Invalid @import layer name")
-        i = skip(i + 1, True)
-        if i < len(parts) and parts[i][0] == ".":
-            i = skip(i + 1, True)
-            continue
-        break
+    layer = None
+    if i < len(parts) and parts[i][0] == "name" and identifier(parts[i][1]) == "layer":
+        i += 1
+        layer = ""
+        if i < len(parts) and parts[i][0] == "(":
+            start = i + 1
+            i = skip(start)
+            # A CSS identifier may begin with an escape, non-ASCII, or a hyphen
+            # followed by an identifier start; a digit token is not an identifier.
+            initial = r"(?:[a-zA-Z_\x80-\U0010ffff]|\\)"
+            name_start = re.compile(r"^(?:" + initial + r"|-(?:-|" + initial + r"))")
+            reserved = {"initial", "inherit", "unset", "revert", "revert-layer"}
+            while True:
+                if (i == len(parts) or parts[i][0] != "name" or
+                        not name_start.match(parts[i][1]) or identifier(parts[i][1]) in reserved):
+                    raise ValueError("Invalid @import layer name")
+                i = skip(i + 1, True)
+                if i < len(parts) and parts[i][0] == ".":
+                    i = skip(i + 1, True)
+                    continue
+                break
+            i = skip(i)
+            if i == len(parts) or parts[i][0] != ")":
+                raise ValueError("Invalid layer() in @import")
+            layer = "".join(raw for _, raw in parts[start:i])
+            i += 1
     i = skip(i)
-    if i == len(parts) or parts[i][0] != ")" or skip(i + 1) != len(parts):
-        raise ValueError("Invalid layer() or unsupported import condition")
-    return "".join(raw for _, raw in parts[start:i])
+    if i == len(parts):
+        return layer, None
+    if parts[i][0] not in ("name", "("):
+        raise ValueError("Expected media query list after @import")
+    if parts[i][0] == "name" and identifier(parts[i][1]) == "supports":
+        nxt = skip(i + 1)
+        if nxt < len(parts) and parts[nxt][0] == "(":
+            raise ValueError("Unsupported import supports() condition")
+    for pos in range(i, len(parts)):
+        kind, raw = parts[pos]
+        if kind in ("@", "{", "}", ";"):
+            raise ValueError("Invalid @import media condition")
+        if kind == "name" and identifier(raw) in ("url", "src", "image-set", "image", "paint", "element"):
+            nxt = skip(pos + 1)
+            if nxt < len(parts) and parts[nxt][0] == "(":
+                raise ValueError("Resource function in @import media condition")
+    return layer, "".join(raw for _, raw in parts[i:]).strip()
 
 
 COMPONENT_SCOPE_GUARD = ':where([data-lb-component-scope-placeholder], [data-lb-component-scope-placeholder] *)'
@@ -823,6 +838,8 @@ def translate(css, uri, assets, load, scoped=False):
             if ("\\" in raw and not import_function) or raw.lower() in ("image-set", "-webkit-image-set", "src", "image", "paint"):
                 raise ValueError(f"Unsupported CSS function {raw}")
             if raw.lower() == "url" or (import_function and identifier(raw) == "url"):
+                if pending_at_rule(pending) == "import" and (stack or len([k for k, _ in pending if k not in ("space", "comment")]) != 2):
+                    raise ValueError("Resource function in @import media condition")
                 i += 1
                 path = []
                 while i < len(parts) and parts[i][0] != ")":
@@ -866,14 +883,18 @@ def translate(css, uri, assets, load, scoped=False):
                     raise GlobalOnly()
                 if rule == "import":
                     if stack or kind != ";" or imports_closed or len(content) < 3 or content[2][0] != "string":
-                        raise ValueError("Use a top-level unconditional @import before style rules")
+                        raise ValueError("Use a top-level @import before style rules")
                     significant = [j for j, (k, _) in enumerate(pending) if k not in ("space", "comment")]
-                    layer = import_layer(pending[significant[2]+1:])
+                    layer, media = import_suffix(pending[significant[2]+1:])
                     child = load(resolve(uri, content[2][1][1:-1]))
                     expanded_size += len(child)
                     if expanded_size > 16 * 1024 * 1024:
                         raise ValueError("Stylesheet import expansion limit exceeded")
-                    out.append(child if layer is None else "@layer " + layer + "{" + child + "}")
+                    if layer is not None:
+                        child = "@layer " + layer + "{" + child + "}"
+                    if media is not None:
+                        child = "@media " + media + "{" + child + "}"
+                    out.append(child)
                     saw_import = True
                     pending.clear()
                     continue

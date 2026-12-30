@@ -537,12 +537,29 @@ include = ["hidden/**"]
         self.assertIn(data["assets"]["app://theme/font.ttf"],css)
         self.assertNotIn("app://main.css",data["scoped"])
 
+    def test_media_conditioned_import_wraps_layer_and_preserves_resource_origin(self):
+        (self.resources / "parts").mkdir()
+        (self.resources / "parts/responsive.css").write_text(
+            '#target{padding:9px} @font-face{font-family:Alias;src:url(face.ttf)}')
+        (self.resources / "parts/face.ttf").write_bytes(b"\0\1\0\0test data")
+        data=self.build('@import "parts/responsive.css" layer(high) (width >= 700px);'
+                        '@layer low{#target{color:red}} @layer high{#target{color:blue}}')
+        css=data["css"]["app://main.css"]
+        self.assertIn('@media (width >= 700px){@layer high{',css)
+        self.assertIn(data["assets"]["app://parts/face.ttf"],css)
+        self.assertNotIn("app://main.css",data["scoped"])
+        (self.resources / "plain.css").write_text("Label{color:red}")
+        data=self.build('@import "plain.css" screen and (orientation:portrait);')
+        self.assertIn('@media screen and (orientation:portrait){',data["css"]["app://main.css"])
+        data=self.build('@import "plain.css" layer (width >= 700px);')
+        self.assertIn('@media (width >= 700px){@layer {',data["css"]["app://main.css"])
+
     def test_layered_import_rejects_bad_grammar_and_external_resources(self):
         (self.resources / "child.css").write_text("Label {color:red}")
         for css in ('@import "child.css" layer();', '@import "child.css" layer(a,b);',
                     '@import "child.css" layer(a .b);', '@import "child.css" layer(inherit);',
-                    '@import "child.css" layer(2);', '@import "child.css" layer(a) screen;',
-                    '@import "child.css" layer (a);', '@import "child.css" layer supports(display:grid);',
+                    '@import "child.css" layer(2);', '@import "child.css" layer supports(display:grid);',
+                    '@import "child.css" screen and (foo:url(evil));',
                     '@layer a{} @import "child.css" layer(a);', '@import "child.css"; @layer a; @import "child.css";',
                     '@import "https://example.org/a.css" layer(a);', '@import "main.css" layer(a);'):
             with self.subTest(css=css), self.assertRaises(ValueError):

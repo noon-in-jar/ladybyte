@@ -243,7 +243,7 @@ TEST_CASE("Lazy custom and environment fallback URLs use the consuming sheet and
   CHECK(state() == ResourceState::Unloaded);
 }
 
-TEST_CASE("Invalid imports report the dependency chain and reject conditions and escapes") {
+TEST_CASE("Invalid imports report dependency chains and reject unsupported feature conditions and escapes") {
   ResourceManager manager;
   assets::registerLoaders(manager);
   manager.vfs.mount("app://", std::make_shared<MemoryMount>());
@@ -262,8 +262,9 @@ TEST_CASE("Invalid imports report the dependency chain and reject conditions and
     CHECK(message.contains("app://b:1:1"));
     CHECK(message.contains("app://c:1:1"));
   }
+  write("x","Label{color:red}");
   for (auto css :
-    {"@import 'x' screen;", "@import '../x';", "@import 'unknown://x';", "@import 'missing';"}) {
+    {"@import 'x' supports(display:grid);", "@import '../x';", "@import 'unknown://x';", "@import 'missing';", "@import 'missing' print;"}) {
     write("bad", css);
     CHECK_THROWS(manager.load<assets::Stylesheet>("app://bad"));
   }
@@ -476,4 +477,33 @@ TEST_CASE("Packaged conditional font metadata retains stable source ordinals") {
   REQUIRE(w.size()==2);REQUIRE(n.size()==2);
   CHECK(w[0].sourceOrdinal==sheet->fonts[0].layerOrdinal);
   CHECK(n[1].sourceOrdinal==sheet->fonts[1].layerOrdinal);
+}
+
+TEST_CASE("Package media imports activate child declarations and layer order on resize") {
+  ResourceManager manager;assets::registerLoaders(manager);
+  manager.vfs.mount("app://",std::make_shared<MemoryMount>());
+  auto write=[&](std::string key,std::string_view text){manager.vfs.write(key,std::as_bytes(std::span(text)));};
+  write("app://styles/main.css",R"CSS(
+    @import "parts/responsive.css" layer(high) (width >= 700px);
+    @layer low {#target{color:red}}
+    @layer high {#target{color:blue}}
+    #target{width:var(--import-size,15px);height:30px}
+  )CSS");
+  write("app://styles/parts/responsive.css",R"CSS(
+    #target{padding:9px}
+    @property --import-size {syntax:"<length>";inherits:false;initial-value:21px}
+    @font-face {font-family:Alias;src:url(face.ttf)}
+  )CSS");
+  auto sheet=manager.load<assets::Stylesheet>("app://styles/main.css");
+  REQUIRE(sheet->fonts.size()==1);
+  CHECK(sheet->fonts[0].uri=="app://styles/parts/face.ttf");
+  CHECK(sheet->fonts[0].layerOrdinal==2);
+  ui::Context context;assets::bindStyles(context,manager);context.attachStyleSheet(sheet->uri);
+  auto& panel=context.createElement<ui::Panel>();panel.setId("target");
+  context.resize({800,600});context.layout();
+  CHECK(panel.style().foreground==graphics::Color{255,0,0});CHECK(panel.style().padding.left==9.f);CHECK(panel.style().width==21.f);
+  context.resize({600,800});context.layout();
+  CHECK(panel.style().foreground==graphics::Color{0,0,255});CHECK(panel.style().padding.left!=9.f);CHECK(panel.style().width==15.f);
+  context.resize({800,600});context.layout();
+  CHECK(panel.style().foreground==graphics::Color{255,0,0});CHECK(panel.style().padding.left==9.f);CHECK(panel.style().width==21.f);
 }

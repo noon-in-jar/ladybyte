@@ -94,7 +94,13 @@ establish order before the import list. Nested and repeated imports
 contribute at each occurrence. `@import "palette.css" layer(theme);`
 assigns the imported rules to a named layer, while `layer` without a name
 creates a fresh anonymous layer. An imported file may establish nested
-layers. Conditional imports are rejected. The loader rejects imports that expand nested syntax,
+layers. Package imports may also use a media query list after the URL and
+optional layer, for example `@import "wide.css" layer(theme) (min-width:700px);`.
+An inactive conditional import does not establish its import layer, nor does
+it apply declarations or register its names. Packaged child CSS is prepared
+locally so it is available when viewport or supported host metrics change.
+The `supports()` condition and runtime inline imports are still rejected.
+The loader rejects imports that expand nested syntax,
 face or image lists beyond 100,000 entries. Inspect `Stylesheet::imports`
 for direct dependencies and `fonts` and `images` for static references.
 A URL stored in a variable resolves from the consuming declaration after

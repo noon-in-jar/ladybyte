@@ -1,0 +1,8 @@
+/* This package is applied only at the wide media condition in the import. */
+@property --lab-import-space {
+  syntax: "<length>"; inherits: false; initial-value: 16px;
+}
+Label#lab-conditional-import {
+  color: #116655;
+  padding: var(--lab-import-space);
+}

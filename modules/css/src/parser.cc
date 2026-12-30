@@ -255,32 +255,52 @@ namespace ladybyte::css {
     auto normalized=d;normalized.name="import";
     auto path=parseUrl(normalized,url);
     if(!path)return std::unexpected(path.error());
-    ImportRule result{std::move(*path),std::nullopt};
+    ImportRule result{std::move(*path),std::nullopt,std::nullopt};
     skip();
     if(t[i].kind==K::End)return result;
-    if(t[i].kind!=K::Identifier||keyword(t[i].text)!="layer")
-      return error("Unsupported import condition");
-    ++i;
-    result.layer.emplace();
-    if(t[i].kind==K::OpenParen) {
-      const auto start=t[i++].range.end.offset;
-      while(t[i].kind!=K::End&&t[i].kind!=K::CloseParen)++i;
-      if(t[i].kind!=K::CloseParen)return error("Expected closing layer() parenthesis");
-      auto name=d.value.substr(start,t[i].range.begin.offset-start);
-      // The layer registry is the authority on the dotted name grammar.
-      // Unlike an anonymous block, layer() must contain exactly one name.
-      try {
-        LayerRegistry registry;
-        (void)registry.append(Stylesheet{{},{Node{NodeKind::AtRule,{},"layer",name}}});
-        auto nameTokens=lex(name);
-        for(const auto& token:*nameTokens)
-          if(token.kind==K::Comma)return error("layer() requires exactly one name");
-      } catch(const std::invalid_argument& e) {return error(e.what());}
-      *result.layer=std::move(name);
+    if(t[i].kind==K::Identifier&&keyword(t[i].text)=="layer") {
       ++i;
+      result.layer.emplace();
+      // A function token needs adjacency. Whitespace/comments after layer
+      // denote an anonymous layer followed by a media query.
+      if(t[i].kind==K::OpenParen&&t[i-1].range.end.offset==t[i].range.begin.offset) {
+        const auto start=t[i++].range.end.offset;
+        while(t[i].kind!=K::End&&t[i].kind!=K::CloseParen)++i;
+        if(t[i].kind!=K::CloseParen)return error("Expected closing layer() parenthesis");
+        auto name=d.value.substr(start,t[i].range.begin.offset-start);
+        try {
+          LayerRegistry registry;
+          (void)registry.append(Stylesheet{{},{Node{NodeKind::AtRule,{},"layer",name}}});
+          auto nameTokens=lex(name);
+          for(const auto& token:*nameTokens)
+            if(token.kind==K::Comma)return error("layer() requires exactly one name");
+        } catch(const std::invalid_argument& e) {return error(e.what());}
+        *result.layer=std::move(name);++i;
+      }
     }
     skip();
-    if(t[i].kind!=K::End)return error("Unsupported import condition");
+    if(t[i].kind==K::End)return result;
+    if(t[i].kind!=K::Identifier&&t[i].kind!=K::OpenParen)
+      return error("Expected media query list after @import");
+    if(t[i].kind==K::Identifier&&keyword(t[i].text)=="supports") {
+      std::size_t next=i+1;while(trivia(t[next].kind))++next;
+      if(t[next].kind==K::OpenParen)return error("Unsupported import supports() condition");
+    }
+    // Media queries never need resource-producing functions. Keep the
+    // package resource policy before expanding any imported stylesheet.
+    for(std::size_t pos=i;t[pos].kind!=K::End;++pos) {
+      auto kind=t[pos].kind;
+      if(kind==K::AtKeyword||kind==K::OpenBrace||kind==K::CloseBrace||kind==K::Semicolon)
+        return error("Invalid @import media condition");
+      if(kind==K::Identifier) {
+        const auto name=keyword(t[pos].text);
+        if(name=="url"||name=="src"||name=="image-set"||name=="image"||name=="paint"||name=="element") {
+          auto next=pos+1;while(trivia(t[next].kind))++next;
+          if(t[next].kind==K::OpenParen)return error("Resource function in @import media condition");
+        }
+      }
+    }
+    result.media=d.value.substr(t[i].range.begin.offset);
     return result;
   }
 
@@ -297,14 +317,25 @@ namespace ladybyte::css {
       }
     };
     visit(visit,destination.rules,0);
-    if(rule.layer)++count;
-    visit(visit,imported.rules,rule.layer?1:0);
+    const unsigned wrappers=unsigned(rule.layer.has_value())+unsigned(rule.media.has_value());
+    count+=wrappers;
+    visit(visit,imported.rules,wrappers);
     if(count>100000)throw std::invalid_argument("Stylesheet import expansion limit");
-    if(rule.layer) {
-      Node wrapper{NodeKind::AtRule,at.range,"layer",*rule.layer,false,true,
-        imported.rules,at.sourceUri};
-      destination.rules.push_back(std::move(wrapper));
-    } else destination.rules.insert(destination.rules.end(),imported.rules.begin(),imported.rules.end());
+    if(!wrappers) {
+      destination.rules.insert(destination.rules.end(),imported.rules.begin(),imported.rules.end());
+      return;
+    }
+    auto rules=imported.rules;
+    auto wrap=[&](std::string name,const std::string& value) {
+      Node wrapper{NodeKind::AtRule,at.range,std::move(name),value,false,true,
+        std::move(rules),at.sourceUri};
+      rules.clear();rules.push_back(std::move(wrapper));
+    };
+    if(rule.layer)wrap("layer",*rule.layer);
+    // The condition must enclose the layer declaration itself so an
+    // inactive import does not establish a layer's position in the cascade.
+    if(rule.media)wrap("media",*rule.media);
+    destination.rules.push_back(std::move(rules.front()));
   }
 
   std::expected<std::string, Diagnostic> parseUrl(const Node& d, std::string_view value) {

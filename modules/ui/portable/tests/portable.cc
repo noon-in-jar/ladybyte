@@ -3303,6 +3303,30 @@ namespace {
     CHECK(throws([&]{style.scoped(3,"app://property.css");}));
   }
 
+  void cssConditionalPackageImport() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    std::map<std::string,std::string> files{
+      {"app://styles/main.css",R"CSS(
+        @import "parts/responsive.css" layer(high) (width >= 700px);
+        @layer low{#target{color:red}} @layer high{#target{color:blue}}
+        #target{width:var(--import-size,15px);height:30px}
+      )CSS"},
+      {"app://styles/parts/responsive.css",R"CSS(
+        #target{padding:9px}
+        @property --import-size{syntax:"<length>";inherits:false;initial-value:21px}
+      )CSS"}
+    };
+    ios_detail::StyleTree style([&](const std::string& uri){return files.at(uri);},{},{"app://styles/main.css"});
+    style.add(1,Type::Panel);style.identity(1,"target");
+    style.viewport({800,600});auto wide=style.resolve(1);
+    CHECK(wide.foreground==(Color{255,0,0}));CHECK(wide.width==21.f);
+    CHECK(wide.padding&&wide.padding->left==9.f);
+    style.viewport({600,800});auto narrow=style.resolve(1);
+    CHECK(narrow.foreground==(Color{0,0,255}));CHECK(narrow.width==15.f);
+    CHECK(!narrow.padding||narrow.padding->left!=9.f);
+    style.viewport({800,600});CHECK(style.resolve(1).width==21.f);
+  }
+
   void cssRuntimeMediaGroups() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     const auto head=document::makeHead(document::Style(R"CSS(
@@ -5357,6 +5381,7 @@ int main() try {
   cssMediaViewportActivation();
   cssMediaHostPreferences();
   cssRuntimeMediaGroups();
+  cssConditionalPackageImport();
   cssRegisteredColorAndPresentations();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();

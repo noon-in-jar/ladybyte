@@ -759,7 +759,8 @@ TEST_CASE("CSS escapes decode before virtual path validation") {
   Node node{};
   CHECK(parseUrl(node, R"(url(app://images/\61 .png))") == "app://images/a.png");
   CHECK(parseUrl(node, R"(url('app://images/a\ b.png'))") == "app://images/a b.png");
-  CHECK_FALSE(parse("@import url(theme.css) screen;"));
+  auto media=parse("@import url(theme.css) screen;");REQUIRE(media);
+  CHECK(parseImport(media->rules.front())->media==std::optional<std::string>{"screen"});
 }
 
 TEST_CASE("Timing functions consume owned CSS declaration values") {
@@ -1001,10 +1002,10 @@ TEST_CASE("Layered import syntax obeys the import list and validates layer names
   REQUIRE(escaped);
   CHECK(parseImport(escaped->rules.front())->layer==std::optional<std::string>{R"(th\65 me.inner)"});
   for(auto source:{"@import 'x' layer();","@import 'x' layer(a,b);","@import 'x' layer(a .b);",
-    "@import 'x' layer(inherit);","@import 'x' layer(2);","@import 'x' layer (x);",
-    "@import 'x' layer(a) screen;","@import 'x' layer supports(display:grid);",
+    "@import 'x' layer(inherit);","@import 'x' layer(2);",
+    "@import 'x' layer supports(display:grid);","@import 'x' screen and (foo:url(evil));",
     "@layer base{} @import 'x' layer(base);","@import 'x'; @layer a; @import 'y';",
-    "@layer a { @import 'x' layer; }","@layer a; @import 'x' screen;"}) {
+    "@layer a { @import 'x' layer; }"}) {
     INFO(source);CHECK_FALSE(parse(source));
   }
 }
@@ -2493,4 +2494,46 @@ TEST_CASE("Media traversal preserves leaf identity but only active branches esta
   CHECK(wr[0].layer>wr[1].layer);
   CHECK(nr[0].layer<nr[1].layer);
   CHECK(wr[0].sourceOrdinal==0);CHECK(nr[1].sourceOrdinal==1);
+}
+
+TEST_CASE("Media-conditioned package imports preserve source and only active layer order") {
+  auto main=parse(R"CSS(
+    @import "parts/child.css" layer(high) (width >= 700px);
+    @layer low {#target{color:red}}
+    @layer high {#target{color:blue}}
+  )CSS");
+  auto child=parse("#target{padding:9px}");
+  REQUIRE(main);REQUIRE(child);
+  auto spec=parseImport(main->rules.front());REQUIRE(spec);
+  CHECK(spec->uri=="parts/child.css");
+  CHECK(spec->layer==std::optional<std::string>{"high"});
+  CHECK(spec->media==std::optional<std::string>{"(width >= 700px)"});
+  child->rules.front().sourceUri="app://parts/child.css";
+  child->rules.front().children.front().sourceUri="app://parts/child.css";
+  Stylesheet expanded;
+  appendImportedRules(expanded,main->rules.front(),*spec,*child);
+  expanded.rules.insert(expanded.rules.end(),main->rules.begin()+1,main->rules.end());
+  REQUIRE(expanded.rules.size()==3);
+  CHECK(expanded.rules.front().name=="media");
+  CHECK(expanded.rules.front().children.front().name=="layer");
+  auto& inner=expanded.rules.front().children.front().children.front();
+  CHECK(inner.sourceUri=="app://parts/child.css");
+  CHECK(inner.children.front().sourceUri=="app://parts/child.css");
+  LayerRegistry w,n;
+  auto wide=w.append(expanded,MediaEnvironment{{800,600}}),narrow=n.append(expanded,MediaEnvironment{{600,800}});
+  REQUIRE(wide.size()==3);REQUIRE(narrow.size()==2);
+  CHECK(wide[0].sourceOrdinal==0);
+  CHECK(narrow[0].sourceOrdinal==1);
+  CHECK(wide[1].layer>wide[2].layer); // high first when the conditional import is active
+  CHECK(narrow[0].layer<narrow[1].layer); // no inactive layer declaration
+  for(auto text:{"@import 'x' layer (width >= 700px);","@import 'x' layer/**/(width >= 700px);"}){
+    auto anonymous=parse(text);REQUIRE(anonymous);
+    auto value=parseImport(anonymous->rules.front());REQUIRE(value);
+    CHECK(value->layer==std::optional<std::string>{""});
+    CHECK(value->media==std::optional<std::string>{"(width >= 700px)"});
+  }
+  auto plain=parse("@layer earlier;@import 'x' screen and (orientation:portrait);");
+  REQUIRE(plain);auto value=parseImport(plain->rules.back());REQUIRE(value);
+  CHECK_FALSE(value->layer);CHECK(value->media==std::optional<std::string>{"screen and (orientation:portrait)"});
+  CHECK_FALSE(parse("@import 'x' supports(display:grid) screen;"));
 }

@@ -468,6 +468,7 @@ namespace @NAMESPACE@ {
           <Label id="lab-media-preferences">System appearance sets the ink; 2x density doubles padding independently of app theme</Label>
           <Label id="lab-head-media">Runtime Head media: global registered padding changes with viewport width</Label>
           <Label id="lab-scoped-media">Scoped inline Style media: own component reacts without leaking outside</Label>
+          <Label id="lab-conditional-import">Conditional import: green and 16px only when the wide package layer is active</Label>
         </Panel>
         <Panel id="lab-font-relative" class={cssOn.get()?"active":""}>
           <Button id="lab-relative" onClick={[this]{cssOn.set(!cssOn.get());}}>Toggle font</Button>

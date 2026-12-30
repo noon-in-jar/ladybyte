@@ -1,6 +1,11 @@
 /* Predeclare the order, then import into the earliest layer. */
 @layer lab-reset, lab-theme;
 @import "feature-lab-reset.css" layer(lab-reset);
+@import "feature-lab-wide.css" layer(lab-theme) (min-width: 700px);
+
+@layer lab-reset {
+  Label#lab-conditional-import { color: #810100; padding: 4px; }
+}
 
 .lab-shell { gap: 8px; }
 .lab-card { background-color: white; border: 1px solid #CEBEC0; border-radius: 8px; padding: 10px; gap: 8px; }
