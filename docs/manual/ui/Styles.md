@@ -1836,9 +1836,8 @@ color grammar now uses a common typed operand (03F5B3A): absolute
 colors retain their space/channels, while `currentColor` and system roles
 retain their semantic identity until the caller supplies the appropriate
 foreground or host palette. Color-form `light-dark()` selects a typed
-operand after scheme selection. Absolute nested color mixing is available
-as described below; deferred contextual operands for mixing and relative
-syntax remain follow-up work. Web delegates to the browser's supported
+operand after scheme selection. Both absolute and deferred contextual
+color mixes are described below; relative syntax remains follow-up work. Web delegates to the browser's supported
 CSS color spaces.
 
 ### Absolute color mixing (Stage 03F5C1)
@@ -1878,11 +1877,27 @@ and alpha tolerance, with no mismatches among evaluable examples; the
 one skipped case uses the as-yet unsupported `sibling-index()` function.
 This is a numerical reference check, not a browser conformance run.
 
-A nested `currentColor` or system-color operand inside a mix is not yet
-supported natively: it requires a deferred expression evaluated against
-the final originating foreground/palette, including explicit inheritance.
-Direct `currentColor`, system colors and `light-dark()` continue to work
-as ordinary values. Relative color functions are separate work. See the
+### Contextual color mixing (Stage 03F5C2)
+
+```css
+Panel {
+  color: color-mix(in srgb, currentColor, blue);
+  background-color: color-mix(in srgb, currentColor 20%, white);
+  border-color: color-mix(in srgb, CanvasText, currentColor);
+}
+```
+
+Nested `currentColor` and system-color operands are retained as typed
+expressions until the correct context is known. In a `color` declaration,
+`currentColor` uses the resolved inherited foreground (or the root native
+default); in a background, frame or presentation declaration it uses
+the element's final foreground, independent of declaration order. An
+explicitly inherited background mix still resolves its symbolic
+`currentColor` against the descendant's foreground. System roles are
+fixed at the originating element and survive inheritance without
+switching to a descendant palette. Rich inline content, placeholders,
+generated boxes, markers and backdrops use the same expression evaluator.
+Relative color functions are separate work. See the
 [CSS Color 5 mixing specification](https://www.w3.org/TR/css-color-5/#color-mix)
 and [CSS Color 4 interpolation](https://www.w3.org/TR/css-color-4/#interpolation).
 
@@ -2005,9 +2020,8 @@ native appearance changes trigger reevaluation; fixed token-theme variants
 remain fixed and legacy theme palettes are not automatically recolored.
 SDL hosts with unknown system theme and standalone UI default to light.
 Actual Apple appearance-change rendering remains to be verified on devices;
-Web delegates to browser CSS. Image-form `light-dark()`, relative colors
-and deferred contextual operands inside `color-mix()` remain separate
-follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
+Web delegates to browser CSS. Image-form `light-dark()` and relative
+colors remain separate follow-up work. See [MDN light-dark()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/color_value/light-dark).
 
 ### Author-origin rollback
 

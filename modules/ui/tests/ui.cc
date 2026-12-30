@@ -249,6 +249,44 @@ TEST_CASE("System colors use the final theme scheme and concrete inheritance thr
   CHECK_THROWS(box.setCss("color:Canvas Text"));
 }
 
+TEST_CASE("Deferred contextual color mixes resolve final and inherited foreground across native presentation", "[css]") {
+  using namespace ui;
+  Context c;auto& root=c.createElement<Panel>();root.setId("mix-root");
+  auto& box=root.createElement<Panel>();box.setId("mixed-context");
+  auto& child=box.createElement<Panel>();child.setId("mixed-child");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& para=box.createElement<P>();
+  para.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Mixed"),
+    {{"style","color:color-mix(in srgb,currentColor,white);background-color:color-mix(in srgb,currentColor,black)"}}));
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"css(
+    #mix-root {color:red}
+    #mixed-context {background:color-mix(in srgb,currentColor,white);
+      color:color-mix(in srgb,currentColor,blue);
+      border:2px solid color-mix(in srgb,currentColor,black)}
+    #mixed-child {color:lime;background-color:inherit}
+    TextInput::placeholder {color:color-mix(in srgb,currentColor,white)}
+    Panel#mixed-context::before {content:"";color:color-mix(in srgb,currentColor,white);background-color:color-mix(in srgb,currentColor,black);width:10px;height:8px}
+    Li::marker {color:color-mix(in srgb,currentColor,white)}
+    Dialog:modal::backdrop {color:color-mix(in srgb,currentColor,blue);background-color:color-mix(in srgb,currentColor,white)}
+  )css");
+  c.resize({420,350});c.layout();
+  CHECK(box.style().foreground==Color{128,0,128});CHECK(box.style().background==Color{191,128,191});
+  CHECK(box.style().border==Color{64,0,64});CHECK(child.style().background==Color{128,255,128});
+  CHECK(input.style().placeholder==Color{191,128,191});CHECK(item.style().markerColor==Color{191,128,191});
+  CHECK(box.style().generatedText[0].color==Color{191,128,191});
+  CHECK(box.style().generatedText[0].background==Color{96,64,96});
+  graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+  CHECK(std::ranges::any_of(paints.commands(),[](const auto& command){
+    auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+    return glyph&&glyph->run.foreground==core::InlineColor{191,128,191,255}&&glyph->run.background==core::InlineColor{96,64,96,255};
+  }));
+  dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==Color{191,128,191});dialog.setOpen(false);
+  root.setCss("color:blue");c.layout();CHECK(box.style().foreground==Color{0,0,255});
+  CHECK(box.style().background==Color{128,128,255});CHECK(child.style().background==Color{128,255,128});
+}
+
 TEST_CASE("Absolute color-mix resolves through native CSS cascade and presentation paint", "[css]") {
   using namespace ui;using Space=css::detail::FunctionalColorSpace;
   Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("mix");
@@ -282,7 +320,8 @@ TEST_CASE("Absolute color-mix resolves through native CSS cascade and presentati
     return glyph&&glyph->run.foreground==core::InlineColor{128,0,128,255}&&glyph->run.background==core::InlineColor{0,128,128,255};
   }));
   dialog.setOpen(true);c.layout();CHECK(dialog.style().backdropColor==Color{128,0,128,153});
-  CHECK_THROWS(box.setCss("color:color-mix(in srgb, currentColor,blue)"));
+  root.setCss("color:red");box.setCss("color:color-mix(in srgb,currentColor,blue)");
+  CHECK(box.style().foreground==Color{128,0,128});
 }
 
 TEST_CASE("Generated marker and backdrop colors retain exact computed values", "[css]") {

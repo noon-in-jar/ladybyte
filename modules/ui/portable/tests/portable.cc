@@ -3270,6 +3270,47 @@ namespace {
     CHECK(style.resolve(2).frame.outline.color==std::optional(dark.outline));
   }
 
+  void cssDeferredColorMix() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    ios_detail::StyleTree style([](const std::string&) {
+      return R"css(
+        #root {color:red;color-scheme:dark}
+        #box {color:color-mix(in srgb,currentColor,blue);
+          background:color-mix(in srgb,CanvasText,currentColor);
+          border:2px solid color-mix(in srgb,currentColor,black)}
+        #child {color:lime;color-scheme:light;background-color:inherit}
+        Panel#box::before {content:"";color:color-mix(in srgb,currentColor,white);
+          background-color:color-mix(in srgb,currentColor,black);width:10px;height:8px}
+        TextInput::placeholder {color:color-mix(in srgb,currentColor,white)}
+        Li::marker {color:color-mix(in srgb,currentColor,white)}
+        Dialog:modal::backdrop {color:color-mix(in srgb,currentColor,blue);background-color:color-mix(in srgb,currentColor,white)}
+      )css";
+    },{},{ "app://contextual-mix.css" });
+    auto light=materialTokens("light"),dark=materialTokens("dark");style.setThemeTokens(light,light,dark);
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::Panel);style.identity(2,"box");style.place(2,1);
+    style.add(3,Type::Panel);style.identity(3,"child");style.place(3,2);
+    style.add(4,Type::TextInput);style.place(4,2);
+    style.add(5,Type::Li);style.place(5,2);
+    style.add(6,Type::Dialog);style.place(6,1);
+    auto panel=style.resolve(2);
+    CHECK((panel.foreground==Color{128,0,128}));CHECK(!panel.foregroundExpression);
+    CHECK(panel.backgroundExpression);CHECK((panel.frame.sides[0].color==Color{64,0,64}));
+    auto child=style.resolve(3);CHECK(child.backgroundExpression);
+    // CanvasText resolves at the parent's dark scheme, then the
+    // inherited currentColor expression uses the child's green ink.
+    CHECK(child.backgroundValue->channels[0]==dark.onSurface.red/510.);
+    CHECK(std::abs(*child.backgroundValue->channels[1]-(dark.onSurface.green/255.+1.)/2.)<1e-10);
+    CHECK(child.backgroundValue->channels[2]==dark.onSurface.blue/510.);
+    CHECK((panel.generatedText[0].background==Color{96,64,96}));
+    CHECK((style.resolve(4).placeholder==Color{191,128,191}));
+    CHECK((style.resolve(5).markerColor==Color{191,128,191}));
+    style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
+    CHECK((style.resolve(6).backdropColor==Color{191,128,191}));
+    style.inlineStyle(1,"color:blue");CHECK((style.resolve(2).foreground==Color{0,0,255}));
+    CHECK(style.resolve(3).backgroundValue==child.backgroundValue);
+  }
+
   void cssAbsoluteColorMix() {
     using namespace ladybyte::ui;using Space=ladybyte::css::detail::FunctionalColorSpace;
     ios_detail::StyleTree style([](const std::string&) {
@@ -4939,6 +4980,7 @@ int main() try {
   cssPseudoCurrentColor();
   cssSystemColors();
   cssFunctionalColors();
+  cssDeferredColorMix();
   cssAbsoluteColorMix();
   cssPresentationColorPrecision();
   cssRichColorPrecision();

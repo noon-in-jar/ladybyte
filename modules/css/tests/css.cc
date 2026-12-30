@@ -398,6 +398,24 @@ TEST_CASE("Native sRGB gamut mapping uses OKLCh local MINDE rather than channel 
   for(size_t n=0;n<3;++n)CHECK(roundtrip[n]==Catch::Approx(rgb[n]).margin(1e-9));
 }
 
+TEST_CASE("Deferred color-mix trees resolve exact currentColor and freeze system roles at origin") {
+  using namespace ladybyte::css::detail;using Space=FunctionalColorSpace;
+  auto tree=parseColorExpressionTree("color-mix(in srgb,CanvasText,currentColor)");
+  REQUIRE(tree);CHECK_FALSE(evaluateColorExpression(*tree,{}));
+  ColorLookup origin{srgbColorValue(255,0,0),[](SystemColor){return std::optional(srgbColorValue(0,0,255));}};
+  auto first=evaluateColorExpression(*tree,origin);REQUIRE(first);
+  CHECK(projectSrgb(*first)==SrgbColor{128,0,128,255});
+  CHECK(freezeSystemOperands(*tree,origin));
+  ColorLookup child{srgbColorValue(0,255,0),[](SystemColor){return std::optional(srgbColorValue(255,255,255));}};
+  auto inherited=evaluateColorExpression(*tree,child);REQUIRE(inherited);
+  CHECK(projectSrgb(*inherited)==SrgbColor{0,128,128,255});
+  CHECK_FALSE(freezeSystemOperands(*tree,child));
+  auto nested=parseColorExpressionTree("light-dark(blue,color-mix(in srgb,currentColor,red))",{},true);
+  REQUIRE(nested);auto selected=evaluateColorExpression(*nested,child);
+  REQUIRE(selected);CHECK(projectSrgb(*selected)==SrgbColor{128,128,0,255});
+  auto copied=*tree;CHECK(copied==*tree);
+}
+
 TEST_CASE("Absolute color-mix expressions parse nested colors weights and interpolation methods") {
   using namespace ladybyte::css::detail;using Space=FunctionalColorSpace;
   auto mix=[](std::string_view text,bool dark=false) {

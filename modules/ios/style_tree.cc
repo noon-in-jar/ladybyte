@@ -626,6 +626,10 @@ namespace ladybyte::ui::ios_detail {
       if(resolved.foreground)return resolved.foreground;
       if(themeTokens_) {
         const auto& node=nodes_.at(id);
+        if(resolved.colorScheme)if(auto dark=resolved.colorScheme->usedDark(themeTokens_->dark);dark) {
+          const auto& variant=*dark?darkTokens_:lightTokens_;
+          if(variant)return widgetTheme(*variant,node.type,selectorState(node)).foreground;
+        }
         return widgetTheme(*themeTokens_,node.type,selectorState(node)).foreground;
       }
       return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
@@ -756,8 +760,13 @@ namespace ladybyte::ui::ios_detail {
       // A computed currentColor is still a symbolic CSS value; retain
       // the exact effective foreground for all contextual presentation
       // colors at this ancestor before applying the next element.
-      if(result.backgroundCurrentColor||result.placeholderFromText||result.frame.outline.currentColor||
-         std::ranges::any_of(result.frame.sides,[](const detail::Line& line){return line.currentColor;}))
+      if(result.foregroundExpression) {
+        const auto parentInk=node->parent?(parent.foregroundValue?parent.foregroundValue:
+          detail::computedSrgb(nativeForeground(node->parent,parent))):
+          detail::computedSrgb(nativeForeground(currentHandle,result));
+        result.resolveForegroundExpression(parentInk);
+      }
+      if(result.needsContextColors())
         result.resolveContextColors(result.foregroundValue?result.foregroundValue:
           detail::computedSrgb(nativeForeground(currentHandle,result)));
     }
@@ -776,14 +785,15 @@ namespace ladybyte::ui::ios_detail {
         for(const auto& declaration:match.rule->declarations.raw)ranked.push_back({&declaration,match.layer});
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
-      auto initialStyle=result;initialStyle.foreground.reset();initialStyle.foregroundValue.reset();initialStyle.foregroundCurrentColor=false;
+      auto initialStyle=result;initialStyle.foreground.reset();initialStyle.foregroundValue.reset();initialStyle.foregroundExpression={};initialStyle.foregroundCurrentColor=false;
       const auto initialForeground=nativeForeground(handle,initialStyle);
       const auto resolveSystem=[&](detail::SystemColor role){return systemColor(handle,role,result);};
       detail::FontLengthReferences pseudoFonts{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine};
       const bool preferred=preferredDark();
       pseudoFonts.darkScheme=result.colorScheme?result.colorScheme->usedDark(preferred).value_or(preferred):preferred;
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts,
+          result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)));
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
@@ -791,7 +801,8 @@ namespace ladybyte::ui::ios_detail {
             result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result));
         }
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts);
+        const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts,
+          result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)));
         if(color.specified) {
           result.markerColor=color.color;
           result.markerColorValue=color.colorValue?color.colorValue:
@@ -849,6 +860,7 @@ namespace ladybyte::ui::ios_detail {
     base.background=paragraph.background;
     base.foregroundValue=paragraph.foregroundValue?paragraph.foregroundValue:detail::computedSrgb(base.effectiveForeground);
     base.backgroundValue=paragraph.backgroundValue?paragraph.backgroundValue:detail::computedSrgb(base.background);
+    base.backgroundExpression=paragraph.backgroundExpression;
     base.backgroundCurrentColor=paragraph.backgroundCurrentColor;
     base.systemColors=[this,handle,paragraph](detail::SystemColor role){return systemColor(handle,role,paragraph);};
     base.colorScheme=paragraph.colorScheme;base.preferredDark=preferredDark();

@@ -242,7 +242,8 @@ namespace ladybyte::ui {
     };
     Computed compute(const Computed& parent, const std::vector<Declaration>& declarations,
         std::optional<Direction> direction, Direction fallback, Type type, text::FontDescriptor defaultFont,
-        std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics,SystemLookup systemLookup={},bool preferredDark=false) {
+        std::optional<text::FontDescriptor> imperativeFont,Color defaultForeground,ViewportUnitReferences viewport={},MeasureFont measure=standaloneMetrics,SystemLookup systemLookup={},bool preferredDark=false,
+        std::function<Color(std::optional<detail::ColorScheme>)> defaultInk={}) {
       Computed result;
       std::vector<Declaration> reordered;
       if(detail::needsAuthorOrdering(declarations)) {
@@ -373,6 +374,9 @@ namespace ladybyte::ui {
         result.style.foreground=parent.effectiveForeground;
         result.style.foregroundValue=parent.effectiveForegroundValue;
       }
+      if(defaultInk)defaultForeground=defaultInk(result.style.colorScheme);
+      result.style.resolveForegroundExpression(parent.effectiveForegroundValue?parent.effectiveForegroundValue:
+        detail::computedSrgb(defaultForeground));
       result.effectiveForeground=result.style.foreground.value_or(defaultForeground);
       result.effectiveForegroundValue=result.style.foregroundValue?result.style.foregroundValue:
         detail::computedSrgb(result.effectiveForeground);
@@ -948,7 +952,12 @@ namespace ladybyte::ui {
           return detail::cssFontMetrics(text_.fontMetrics(font),font.size);
         },[this](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
           return systemColorForTheme(theme_,activeTheme_.get(),role,scheme);
-        },preferredDark());
+        },preferredDark(),[this,e](std::optional<detail::ColorScheme> scheme) {
+          if(activeTheme_&&scheme)if(auto dark=scheme->usedDark(preferredDark());dark)
+            if(auto tokens=activeTheme_->tokens(*dark))
+              return Theme::fromTokens(*tokens).resolve(e->type_,e->state()).foreground;
+          return theme_.resolve(e->type_,e->state()).foreground;
+        });
       if(!computed.style.foreground&&computed.style.colorScheme&&activeTheme_) {
         const bool preferred=theme_.palette&&theme_.palette->dark;
         if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred)
@@ -1007,13 +1016,13 @@ namespace ladybyte::ui {
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
       if(i==2) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue);
         if(color.specified) {
           style.placeholder=color.color.value_or(style.foreground);
           computed.style.placeholderValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
         }
       } else if(i==3) {
-        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
+        const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue);
         if(color.specified) {
           style.markerColor=color.color;
           computed.style.markerColorValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
@@ -1023,6 +1032,7 @@ namespace ladybyte::ui {
         origin.foreground=style.foreground;origin.background=style.background;
         origin.foregroundValue=computed.effectiveForegroundValue;
         origin.backgroundValue=computed.style.backgroundValue?computed.style.backgroundValue:detail::computedSrgb(origin.background);
+        origin.backgroundExpression=computed.style.backgroundExpression;
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
         const auto backdrop=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts);
         style.backdropColor=backdrop.color;computed.style.backdropColorValue=backdrop.colorValue;
@@ -1034,6 +1044,7 @@ namespace ladybyte::ui {
         origin.background=style.background;
         origin.foregroundValue=computed.effectiveForegroundValue;
         origin.backgroundValue=computed.style.backgroundValue?computed.style.backgroundValue:detail::computedSrgb(origin.background);
+        origin.backgroundExpression=computed.style.backgroundExpression;
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
         origin.padding=style.padding;origin.paddingSet.fill(true);
         origin.width=style.width;origin.height=style.height;
@@ -1185,6 +1196,7 @@ namespace ladybyte::ui {
     base.background=style.background;
     base.foregroundValue=rich.paragraph.foregroundValue?rich.paragraph.foregroundValue:detail::computedSrgb(base.effectiveForeground);
     base.backgroundValue=rich.paragraph.backgroundValue?rich.paragraph.backgroundValue:detail::computedSrgb(base.background);
+    base.backgroundExpression=rich.paragraph.backgroundExpression;
     base.backgroundCurrentColor=style.backgroundCurrentColor;
     base.systemColors=systemResolver(context_,rich.paragraph.colorScheme);
     base.colorScheme=rich.paragraph.colorScheme;

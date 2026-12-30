@@ -174,6 +174,7 @@ namespace ladybyte::ui::detail {
     bool preferredDark{};
     std::function<std::optional<Color>(SystemColor,std::optional<ColorScheme>)> systemColorsForScheme;
     std::optional<ComputedColor> foregroundValue,backgroundValue;
+    RetainedColor backgroundExpression;
 
   };
 
@@ -183,6 +184,7 @@ namespace ladybyte::ui::detail {
     std::optional<ComputedColor> foreground,background;
     std::optional<Color> backgroundPaint;
     bool backgroundCurrentColor{};
+    RetainedColor backgroundExpression;
   };
   using RichColorStates=std::map<const core::RichText::Node*,RichComputedColors>;
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -219,11 +221,12 @@ namespace ladybyte::ui::detail {
       // Author inheritance uses the parent's computed background token,
       // not the already-flattened paint of an ancestor behind this run.
       const auto parentColors=ancestor?colors->at(ancestor):RichComputedColors{
-        base.foregroundValue,base.backgroundValue,base.background,base.backgroundCurrentColor};
+        base.foregroundValue,base.backgroundValue,base.background,base.backgroundCurrentColor,base.backgroundExpression};
       parent.foregroundValue=parentColors.foreground?parentColors.foreground:computedSrgb(parent.foreground);
       parent.background=parentColors.backgroundPaint;
       parent.backgroundValue=parentColors.background;
       parent.backgroundCurrentColor=parentColors.backgroundCurrentColor;
+      parent.backgroundExpression=parentColors.backgroundExpression;
       parent.bold = inherited.boldOverride.value_or(inherited.bold || base.bold);
       parent.italic = inherited.italicOverride.value_or(inherited.italic || base.italic);
       parent.family = inherited.family ? inherited.family
@@ -237,6 +240,7 @@ namespace ladybyte::ui::detail {
       // still paint over the ancestor's resolved background below.
       next.background.reset();
       next.backgroundValue.reset();
+      next.backgroundExpression={};
       next.backgroundCurrentColor=false;
       next.fontSize = semantic.fontSize.value_or(semantic.scale * base.size);
       next.underline = semantic.underline || base.underline;
@@ -315,11 +319,12 @@ namespace ladybyte::ui::detail {
       if(next.foregroundCurrentColor) {
         next.foreground=parent.foreground;next.foregroundValue=parent.foregroundValue;
       }
+      next.resolveForegroundExpression(parent.foregroundValue);
       const auto effective=next.foregroundValue?next.foregroundValue:
         next.foreground?computedSrgb(next.foreground):base.foregroundValue;
       next.resolveContextColors(effective);
       colors->insert_or_assign(&node,RichComputedColors{
-        effective,next.backgroundValue,next.background,next.backgroundCurrentColor});
+        effective,next.backgroundValue,next.background,next.backgroundCurrentColor,next.backgroundExpression});
       if(next.backgroundCurrentColor)next.background=next.foreground?next.foreground:base.effectiveForeground;
 
       auto result = semantic;

@@ -1,5 +1,5 @@
 #pragma once
-namespace ladybyte::css { struct Node; namespace detail { struct LengthExpression; enum class SystemColor; } }
+namespace ladybyte::css { struct Node; namespace detail { struct LengthExpression; struct ColorExpression; enum class SystemColor; } }
 #include <ladybyte/graphics/color.h>
 #include <ladybyte/css/detail/color_value.h>
 #include <ladybyte/core/rich_text.h>
@@ -29,6 +29,12 @@ namespace ladybyte::ui {
       return css::detail::srgbColorValue(value->red,value->green,value->blue,value->alpha);
     }
 
+    struct RetainedColor {
+        std::shared_ptr<const css::detail::ColorExpression> expression;
+        explicit operator bool() const { return bool(expression); }
+        bool operator==(const RetainedColor&) const;
+    };
+
     struct Line {
         std::optional<float> width;
         std::optional<BorderStyle> style;
@@ -36,6 +42,7 @@ namespace ladybyte::ui {
         bool currentColor{};
         std::optional<SystemColor> systemColor;
         std::optional<ComputedColor> colorValue;
+        RetainedColor colorExpression;
         bool operator==(const Line&) const = default;
     };
     struct RetainedLength {
@@ -209,7 +216,8 @@ namespace ladybyte::ui {
 
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>&,
       const std::map<std::string,std::optional<std::string>,std::less<>>& inherited,
-      const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {});
+      const ViewportUnitReferences& = {}, std::optional<Color> initialForeground = {}, const SystemColorResolver& = {},const FontLengthReferences& = {},
+      const std::optional<ComputedColor>& inheritedForeground = {});
     struct BasicCssStyle;
     void validateBackdropDeclarations(const css::Node&);
     PseudoColor resolveBackdropColor(const std::vector<RankedCssNode>&,
@@ -234,6 +242,7 @@ namespace ladybyte::ui {
         // System colors are captured at their origin; currentColor remains
         // symbolic until the effective foreground is known.
         std::optional<ComputedColor> foregroundValue, backgroundValue, placeholderValue;
+        RetainedColor foregroundExpression,backgroundExpression,placeholderExpression;
         // A contextual color is a specified value, not an absent override.
         // Keep it through the cascade so declaration order and inheritance
         // cannot prematurely resolve it against an earlier foreground.
@@ -241,6 +250,8 @@ namespace ladybyte::ui {
         std::optional<SystemColor> foregroundSystem,backgroundSystem,placeholderSystem;
         // System colors are computed at the originating element, before inheritance.
         void resolveSystemColors(const SystemColorResolver&);
+        void resolveForegroundExpression(const std::optional<ComputedColor>& inherited);
+        bool needsContextColors() const;
         // Retain symbolic currentColor for resets/inheritance and paint,
         // but attach the exact final foreground at this computed element.
         void resolveContextColors(const std::optional<ComputedColor>& foreground);

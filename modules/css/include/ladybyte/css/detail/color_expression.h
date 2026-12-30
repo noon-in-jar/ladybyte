@@ -4,6 +4,45 @@
 #include <ladybyte/css/detail/light_dark.h>
 
 namespace ladybyte::css::detail {
+  // A chosen light-dark() branch, literal or semantic operand, or an
+  // ordered weighted mix. Keep the tree until its actual contextual
+  // operands are known; never substitute an arbitrary byte color.
+  struct ColorExpression {
+    std::optional<ColorOperand> operand;
+    FunctionalColorSpace space{FunctionalColorSpace::Oklab};
+    HueInterpolation hue{HueInterpolation::Shorter};
+    std::vector<ColorExpression> children;
+    std::optional<double> weight; // a child's normalized-input fraction
+    bool operator==(const ColorExpression&) const = default;
+  };
+
+  inline std::optional<FunctionalColor> evaluateColorExpression(const ColorExpression& expression,
+                                                                 const ColorLookup& lookup) {
+    if(expression.operand)return resolveColorOperand(*expression.operand,lookup);
+    std::vector<ColorMixItem> items;items.reserve(expression.children.size());
+    for(const auto& child:expression.children) {
+      auto value=evaluateColorExpression(child,lookup);
+      if(!value)return {};
+      items.push_back({std::move(*value),child.weight});
+    }
+    return mixColorValues(items,expression.space,expression.hue);
+  }
+
+  // System colors are computed at the originating element, even when
+  // currentColor inside the same expression must remain deferred.
+  inline bool freezeSystemOperands(ColorExpression& expression,const ColorLookup& lookup) {
+    if(expression.operand) {
+      if(std::holds_alternative<SystemColor>(*expression.operand))
+        if(auto resolved=resolveColorOperand(*expression.operand,lookup)) {
+          expression.operand=std::move(*resolved);return true;
+        }
+      return false;
+    }
+    bool changed=false;
+    for(auto& child:expression.children)changed=freezeSystemOperands(child,lookup)||changed;
+    return changed;
+  }
+
   namespace color_expression_detail {
     using K=TokenKind;
     using Range=std::pair<std::size_t,std::size_t>;
@@ -26,10 +65,10 @@ namespace ladybyte::css::detail {
       return {};
     }
 
-    inline std::optional<ColorOperand> expression(std::string_view source,const LengthContext& refs,
+    inline std::optional<ColorExpression> expression(std::string_view source,const LengthContext& refs,
                                                    bool dark,unsigned depth) {
       if(source.size()>65536||depth>32)return {};
-      if(auto leaf=parseColorOperand(source,refs))return leaf;
+      if(auto leaf=parseColorOperand(source,refs))return ColorExpression{std::move(leaf)};
       auto lexed=lex(source);
       if(!lexed||lexed->size()>4096)return {};
       std::vector<Token> tokens;
@@ -100,7 +139,7 @@ namespace ladybyte::css::detail {
         } else if(!std::isfinite(percentage)||percentage<0.||percentage>100.)return {};
         return percentage/100.;
       };
-      std::vector<ColorMixItem> items;
+      ColorExpression mix;mix.space=space;mix.hue=method;mix.children.reserve(args.size()-firstItem);
       for(std::size_t n=firstItem;n<args.size();++n) {
         const auto [startItem,endItem]=args[n];
         // An item has a color and optionally a single percentage, in
@@ -127,20 +166,24 @@ namespace ladybyte::css::detail {
         }
         auto operand=expression(span(colorRange),refs,dark,depth+1);
         if(!operand)return {};
-        // This absolute-color evaluator must not guess currentColor or
-        // resolve system roles early. Deferred nested contextual operands
-        // will use the separate property-aware lookup stage.
-        const auto* literal=std::get_if<FunctionalColor>(&*operand);
-        if(!literal)return {};
-        items.push_back({*literal,weight});
+        operand->weight=weight;
+        mix.children.push_back(std::move(*operand));
       }
-      if(auto result=mixColorValues(items,space,method))return std::move(*result);
-      return {};
+      return mix;
     }
+  }
+
+  inline std::optional<ColorExpression> parseColorExpressionTree(std::string_view source,
+      const LengthContext& refs={},bool dark=false) {
+    return color_expression_detail::expression(source,refs,dark,0);
   }
 
   inline std::optional<ColorOperand> parseColorExpression(std::string_view source,
       const LengthContext& refs={},bool dark=false) {
-    return color_expression_detail::expression(source,refs,dark,0);
+    auto tree=parseColorExpressionTree(source,refs,dark);
+    if(!tree)return {};
+    if(tree->operand)return std::move(tree->operand);
+    if(auto value=evaluateColorExpression(*tree,{}))return std::move(*value);
+    return {};
   }
 }
