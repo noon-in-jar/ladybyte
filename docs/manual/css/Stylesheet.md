@@ -516,8 +516,16 @@ AppKit's privately owned multiline NSTextView uses the public
 [selected text attributes](https://developer.apple.com/documentation/appkit/nstextview/selectedtextattributes)
 and [insertion point color](https://developer.apple.com/documentation/appkit/nstextview/insertionpointcolor),
 retaining the original attributes and caret color. The shared
-single-line field editor is intentionally deferred until its editing
-session can be scoped to the owning control and safely restored.
+single-line field editor now borrows paint only for its confirmed
+native owning field and current first responder. The per-editor lease
+captures and restores only the three changed color channels; it
+preserves other selection attributes and does not overwrite a channel
+already reset by AppKit. End-editing callbacks block reentrant styling
+until a new confirmed editing session, and secure-field replacement,
+disable, opt-out and disconnect release the lease. A stale release
+cannot modify another control's lease. Portable ownership tests cover
+these transitions; actual AppKit editing-session rendering still
+requires native SDK/device verification.
 No change is made to text storage, selection ranges, IME or responder
 behavior by the palette projection. Physical Apple rendering remains pending.
 `@supports (forced-color-adjust: none)` deliberately

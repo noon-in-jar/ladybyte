@@ -1,5 +1,7 @@
 #import "appkit_editor.h"
 #import "appkit_dropdown.h"
+#import <objc/runtime.h>
+#include "field_editor_paint.h"
 
 #include <algorithm>
 #include <stdexcept>
@@ -44,6 +46,85 @@ namespace {
     return range;
   }
 }  // namespace
+
+// A lease belongs to the actual shared NSTextView, not the widget or the
+// window. Only color channels are retained; no input text or selection
+// ranges are copied. The owner is weak so the editor never retains a field.
+@interface LBFieldPaintLease : NSObject
+@property(nonatomic,weak) NSTextField* owner;
+@property(nonatomic,strong) NSColor* originalCaret;
+@property(nonatomic,strong) NSColor* originalSelection;
+@property(nonatomic,strong) NSColor* originalInk;
+@property(nonatomic,strong) NSColor* appliedCaret;
+@property(nonatomic,strong) NSColor* appliedSelection;
+@property(nonatomic,strong) NSColor* appliedInk;
+@end
+@implementation LBFieldPaintLease
+@end
+
+namespace {
+  using namespace ladybyte::ui::appkit_detail;
+  char fieldPaintLeaseKey;
+  std::uintptr_t paintIdentity(id view) {
+    return reinterpret_cast<std::uintptr_t>((__bridge void*)view);
+  }
+  bool samePaint(NSColor* a,NSColor* b) { return a==b||[a isEqual:b]; }
+  LBFieldPaintLease* fieldPaintLease(NSTextView* editor) {
+    return editor?(LBFieldPaintLease*)objc_getAssociatedObject(editor,&fieldPaintLeaseKey):nil;
+  }
+  void setFieldPaintAttribute(NSMutableDictionary<NSString*,id>* attrs,NSString* key,NSColor* value) {
+    if(value)attrs[key]=value;else [attrs removeObjectForKey:key];
+  }
+  void restoreLease(NSTextView* editor,LBFieldPaintLease* lease) {
+    if(!editor||fieldPaintLease(editor)!=lease)return;
+    // Preserve other attributes, and don't overwrite a channel AppKit has
+    // already reset. This is safe even if a stale lease is being retired
+    // immediately before a newly confirmed owner's capture.
+    NSMutableDictionary<NSString*,id>* attrs=[editor.selectedTextAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
+    if(restoreFieldEditorPaint(true,samePaint(attrs[NSBackgroundColorAttributeName],lease.appliedSelection)))
+      setFieldPaintAttribute(attrs,NSBackgroundColorAttributeName,lease.originalSelection);
+    if(restoreFieldEditorPaint(true,samePaint(attrs[NSForegroundColorAttributeName],lease.appliedInk)))
+      setFieldPaintAttribute(attrs,NSForegroundColorAttributeName,lease.originalInk);
+    if(![attrs isEqual:editor.selectedTextAttributes])editor.selectedTextAttributes=attrs;
+    if(restoreFieldEditorPaint(true,samePaint(editor.insertionPointColor,lease.appliedCaret)))
+      editor.insertionPointColor=lease.originalCaret;
+    objc_setAssociatedObject(editor,&fieldPaintLeaseKey,nil,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [editor setNeedsDisplay:YES];
+  }
+  void releaseFieldPaint(NSTextField* owner,NSTextView* editor) {
+    auto* lease=fieldPaintLease(editor);
+    if(lease&&ownsFieldEditorPaint(paintIdentity(owner),paintIdentity(lease.owner)))restoreLease(editor,lease);
+  }
+  bool applyFieldPaint(NSTextField* owner,NSTextView* editor,NSColor* caret,NSColor* selection,NSColor* ink) {
+    if(!owner||!editor||owner.currentEditor!=editor||owner.window.firstResponder!=editor||!editor.isFieldEditor)
+      return false;
+    auto* lease=fieldPaintLease(editor);
+    if(lease&&!ownsFieldEditorPaint(paintIdentity(owner),paintIdentity(lease.owner))) {
+      restoreLease(editor,lease);lease=nil;
+    }
+    NSMutableDictionary<NSString*,id>* attrs=[editor.selectedTextAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
+    if(!lease) {
+      lease=[[LBFieldPaintLease alloc]init];lease.owner=owner;
+      lease.originalCaret=editor.insertionPointColor;
+      lease.originalSelection=attrs[NSBackgroundColorAttributeName];
+      lease.originalInk=attrs[NSForegroundColorAttributeName];
+      objc_setAssociatedObject(editor,&fieldPaintLeaseKey,lease,OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    } else {
+      // If the platform updated its defaults during this session, capture
+      // the new baseline before reapplying a changed palette.
+      if(!samePaint(editor.insertionPointColor,lease.appliedCaret))lease.originalCaret=editor.insertionPointColor;
+      if(!samePaint(attrs[NSBackgroundColorAttributeName],lease.appliedSelection))lease.originalSelection=attrs[NSBackgroundColorAttributeName];
+      if(!samePaint(attrs[NSForegroundColorAttributeName],lease.appliedInk))lease.originalInk=attrs[NSForegroundColorAttributeName];
+    }
+    lease.appliedCaret=caret;lease.appliedSelection=selection;lease.appliedInk=ink;
+    setFieldPaintAttribute(attrs,NSBackgroundColorAttributeName,selection);
+    setFieldPaintAttribute(attrs,NSForegroundColorAttributeName,ink);
+    if(![attrs isEqual:editor.selectedTextAttributes])editor.selectedTextAttributes=attrs;
+    if(!samePaint(editor.insertionPointColor,caret))editor.insertionPointColor=caret;
+    [editor setNeedsDisplay:YES];
+    return true;
+  }
+}
 
 @interface LBMacTextView : NSTextView
 @property (nonatomic, copy) NSString* hint;
@@ -101,6 +182,11 @@ namespace {
   NSDictionary<NSString*,id>* _originalSelectionAttributes;
   NSColor* _originalCaretColor;
   BOOL _forcedEditorPaint;
+  NSColor* _requestedCaret;
+  NSColor* _requestedSelection;
+  NSColor* _requestedInk;
+  __weak NSTextView* _leasedFieldEditor;
+  ladybyte::ui::appkit_detail::FieldEditorPaintSession _fieldPaintSession;
   NSRange _snapshot, _pending;
   BOOL _enabled, _readOnly, _password, _acceptTab, _acceptEnter, _projecting, _composing;
   NSInteger _direction;
@@ -321,10 +407,37 @@ namespace {
   _field.frame = frame;
 }
 
+- (void)releaseSharedFieldPaint {
+  NSTextView* editor=_leasedFieldEditor;
+  if(editor)releaseFieldPaint(_field,editor);
+  _leasedFieldEditor=nil;
+}
+
+- (void)endSharedFieldPaint {
+  NSTextView* editor=[self editingView] ?: _leasedFieldEditor;
+  if(!_area)_fieldPaintSession.end(paintIdentity(_field),paintIdentity(editor));
+  [self releaseSharedFieldPaint];
+}
+
+- (void)refreshSharedFieldPaint {
+  if(_area)return;
+  NSTextView* editor=[self editingView];
+  const bool confirmed=editor&&_field.currentEditor==editor&&_field.window.firstResponder==editor&&editor.isFieldEditor;
+  const bool eligible=_fieldPaintSession.canPaint(paintIdentity(_field),paintIdentity(editor),confirmed,_enabled);
+  if(!eligible||!_requestedCaret||!_requestedSelection||!_requestedInk) {
+    [self releaseSharedFieldPaint];return;
+  }
+  if(_leasedFieldEditor&&_leasedFieldEditor!=editor)[self releaseSharedFieldPaint];
+  if(applyFieldPaint(_field,editor,_requestedCaret,_requestedSelection,_requestedInk))
+    _leasedFieldEditor=editor;
+  else [self releaseSharedFieldPaint];
+}
+
 - (void)replaceField:(BOOL)secure {
   BOOL focused = _field.currentEditor != nil;
   NSRange range = [self selection];
   _projecting = YES;
+  [self endSharedFieldPaint];
   _field.delegate = nil;
   if (focused) {
     [_field.window makeFirstResponder:nil];
@@ -352,6 +465,7 @@ namespace {
     _pending = range;
   }
   _projecting = NO;
+  [self refreshSharedFieldPaint];
 }
 
 - (void)styleFont:(NSFont*)font color:(NSColor*)color placeholderColor:(NSColor*)placeholder {
@@ -376,11 +490,13 @@ namespace {
   }
 }
 
-// The multiline NSTextView is privately owned. Never alter the shared
-// window field editor here: its palette would leak into other controls
-// unless leased and restored across the native editing lifecycle.
+// Multiline uses its own native text view; single-line palette is a
+// lease on the currently confirmed shared field editor.
 - (void)setForcedCaret:(NSColor*)caret selection:(NSColor*)selection ink:(NSColor*)ink {
-  if(!_area)return;
+  if(!_area) {
+    _requestedCaret=caret;_requestedSelection=selection;_requestedInk=ink;
+    [self refreshSharedFieldPaint];return;
+  }
   if(caret&&selection&&ink) {
     if(!_forcedEditorPaint) {
       _originalSelectionAttributes=[_area.selectedTextAttributes copy];
@@ -405,6 +521,7 @@ namespace {
   if (_enabled == enabled) {
     return;
   }
+  if(!enabled)[self endSharedFieldPaint];
   _enabled = enabled;
   _field.enabled = enabled;
   _field.editable = [self canEdit];
@@ -416,7 +533,7 @@ namespace {
     if ([self editingView] && self.controlView.window.firstResponder == [self editingView]) {
       [self.controlView.window makeFirstResponder:nil];
     }
-  }
+  } else [self refreshSharedFieldPaint];
 }
 
 - (void)changed {
@@ -458,6 +575,15 @@ namespace {
 }
 
 - (void)controlTextDidBeginEditing:(NSNotification*)note {
+  if(note.object==_field) {
+    // NSFieldEditor is supplied by the native delegate notification, but
+    // verify it against the current editor rather than assuming ownership.
+    NSTextView* editor=[self editingView];
+    if(editor&&(!note.userInfo[@"NSFieldEditor"]||note.userInfo[@"NSFieldEditor"]==editor)) {
+      _fieldPaintSession.begin(paintIdentity(_field),paintIdentity(editor));
+      [self refreshSharedFieldPaint];
+    }
+  }
   _directionPending = YES;
   [self updateTextDirection];
   if (_pending.location != NSNotFound) {
@@ -469,10 +595,29 @@ namespace {
 }
 
 - (void)controlTextDidChange:(NSNotification*)note {
+  // A genuine edit after an attempted end confirms editing has continued.
+  if(note.object==_field&&!_projecting) {
+    NSTextView* editor=[self editingView];
+    if(editor&&_field.window.firstResponder==editor) {
+      _fieldPaintSession.begin(paintIdentity(_field),paintIdentity(editor));
+      [self refreshSharedFieldPaint];
+    }
+  }
   [self changed];
 }
 
+- (BOOL)control:(NSControl*)control textShouldEndEditing:(NSText*)editor {
+  // Called before AppKit relinquishes the shared editor. Do not retain our
+  // palette while native validation/commit or a focus handoff runs.
+  if(control==_field) {
+    _fieldPaintSession.end(paintIdentity(_field),paintIdentity(editor));
+    [self releaseSharedFieldPaint];
+  }
+  return YES;
+}
+
 - (void)controlTextDidEndEditing:(NSNotification*)note {
+  if(note.object==_field)[self endSharedFieldPaint];
   [self changed];
 }
 
@@ -578,6 +723,7 @@ namespace {
     _field.editable = [self canEdit];
     _area.editable = [self canEdit];
     [self updateSuggestionButton];
+    [self refreshSharedFieldPaint];
   } else if (op == "inputKind" || op == "required") {
     // AppKit's native field retains editable ISO drafts; shared C++ validates submission.
   } else if (op == "password") {
@@ -613,6 +759,8 @@ namespace {
 }
 
 - (void)disconnect {
+  [self endSharedFieldPaint];
+  _requestedCaret=nil;_requestedSelection=nil;_requestedInk=nil;
   _action = nil;
   _displayedEmptyAction = nil;
   _suggestionAction = nil;
@@ -630,6 +778,7 @@ namespace {
 }
 
 - (void)dealloc {
+  [self releaseSharedFieldPaint];
   if (_selectionObserver) {
     [NSNotificationCenter.defaultCenter removeObserver:_selectionObserver];
   }

@@ -27,6 +27,7 @@
 #include "../../../macos/projection.h"
 #include "../../../macos/layout_projection.h"
 #include "../../../macos/spin_projection.h"
+#include "../../../macos/field_editor_paint.h"
 #include "../../../web/canvas_frame.h"
 #include "canvas_form.h"
 
@@ -4063,6 +4064,56 @@ namespace {
     CHECK(style.resolveUsed(4).style.placeholderFromText);
   }
 
+  void cssAppKitFieldEditorPaintOwnership() {
+    using namespace ladybyte::ui::appkit_detail;
+    FieldEditorPaintSession first,second;
+    constexpr auto a=1u,b=2u,secure=3u,editor=10u,secureEditor=11u;
+    CHECK(!first.canPaint(a,0,false,true));
+    CHECK(!first.canPaint(a,editor,false,true)); // native owner not confirmed
+    CHECK(first.canPaint(a,editor,true,true));
+    CHECK(!first.canPaint(a,editor,true,false));
+    first.begin(a,editor);
+    CHECK(first.canPaint(a,editor,true,true));
+    first.end(a,editor);
+    // AppKit still reports current editor during commit/reentrant styles;
+    // a late palette replacement cannot borrow it again.
+    CHECK(!first.canPaint(a,editor,true,true));
+    CHECK(!first.canPaint(a,secureEditor,false,true)); // unverified observation cannot unblock
+    CHECK(!first.canPaint(a,editor,true,true));
+    CHECK(second.canPaint(b,editor,true,true)); // distinct confirmed owner
+    second.begin(b,editor);
+    CHECK(ownsFieldEditorPaint(b,b));CHECK(!ownsFieldEditorPaint(a,b));
+    CHECK(!ownsFieldEditorPaint(0,0));CHECK(!ownsFieldEditorPaint(a,0));
+    CHECK(!restoreFieldEditorPaint(false,true)); // stale release
+    CHECK(!restoreFieldEditorPaint(true,false)); // platform reset a channel
+    CHECK(restoreFieldEditorPaint(true,true)); // our value remains
+    // Reentrant blur/disable cannot reinstall until a new confirmed edit.
+    second.end(b,editor);
+    CHECK(!second.canPaint(b,editor,true,false));
+    CHECK(!second.canPaint(b,editor,true,true));
+    CHECK(!second.canPaint(b,0,false,true));
+    CHECK(second.canPaint(b,editor,true,true));
+    // Same object can re-enter editing without a detached poll.
+    first.begin(a,editor);
+    CHECK(first.canPaint(a,editor,true,true));
+    first.end(a,editor);
+    CHECK(!first.canPaint(a,editor,true,true));
+    first.begin(a,editor);
+    CHECK(first.canPaint(a,editor,true,true));
+    // A native secure-field replacement has a different owner and may
+    // retain/reuse the same native editor; never restore the old owner's lease.
+    first.end(a,editor);
+    CHECK(first.canPaint(secure,editor,true,true));
+    CHECK(!ownsFieldEditorPaint(a,secure));CHECK(ownsFieldEditorPaint(secure,secure));
+    first.end(secure,editor);
+    CHECK(!first.canPaint(secure,editor,true,true));
+    CHECK(first.canPaint(secure,secureEditor,true,true));
+    CHECK(!first.canPaint(secure,secureEditor,false,true));
+    // Color-channel restoration preserves changes to other channel(s).
+    for(bool owner:{false,true})for(bool unchanged:{false,true})
+      CHECK(restoreFieldEditorPaint(owner,unchanged)==(owner&&unchanged));
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6113,6 +6164,7 @@ int main() try {
   cssAppleForcedFrameAndFocus();
   cssAppleForcedControlPaint();
   cssAppleForcedEditorPaint();
+  cssAppKitFieldEditorPaintOwnership();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();
