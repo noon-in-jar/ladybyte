@@ -3767,6 +3767,11 @@ namespace {
       #preserve{forced-color-adjust:preserve-parent-color;color:inherit;background:currentColor}
       #system{forced-color-adjust:none;color:LinkText;background-color:Field}
       #disabled{color:#445566}
+      #inherit{color:inherit;background-color:red}
+      #system-button{color:LinkText;background-color:red}
+      #explicit-fill{background-color:Field}
+      #role-parent{color:LinkText}
+      #preserve-button{color:inherit;forced-color-adjust:preserve-parent-color;background-color:red}
       #unknown{forced-color-adjust:none}
       #unknown-child{color:inherit;forced-color-adjust:preserve-parent-color}
       @media (forced-colors:active){#root{width:333px}}
@@ -3781,6 +3786,13 @@ namespace {
     style.add(8,Type::TextInput);style.identity(8,"disabled");style.place(8,6);
     style.add(9,Type::Panel);style.identity(9,"unknown");
     style.add(10,Type::Label);style.identity(10,"unknown-child");style.place(10,9);
+    style.add(11,Type::Button);style.identity(11,"inherit");style.place(11,1);
+    style.add(12,Type::TextInput);style.identity(12,"inherit");style.place(12,1);
+    style.add(13,Type::Button);style.identity(13,"system-button");style.place(13,1);
+    style.add(14,Type::Button);style.identity(14,"explicit-fill");style.place(14,1);
+    style.add(15,Type::Panel);style.identity(15,"role-parent");style.place(15,1);
+    style.add(16,Type::Button);style.identity(16,"inherit");style.place(16,15);
+    style.add(17,Type::Button);style.identity(17,"preserve-button");style.place(17,1);
     style.viewport({640,480});
     const Color red{200,20,30},canvas{235,240,245},canvasInk{10,20,30},buttonFace{210,220,230},
       buttonInk{40,50,60},field{215,225,235},fieldInk{75,85,95},gray{95,96,98},link{40,90,160};
@@ -3824,6 +3836,15 @@ namespace {
     CHECK(style.resolveUsed(7).style.foreground==buttonInk);CHECK(style.resolveUsed(7).style.background==buttonFace);
     CHECK(style.resolveUsed(8,{.disabled=true}).style.foreground==gray);
     CHECK(style.resolveUsed(8,{.disabled=true}).style.background==field);
+    CHECK(style.resolveUsed(11).style.foreground==buttonInk);CHECK(style.resolveUsed(11).style.background==buttonFace);
+    CHECK(style.resolveUsed(11,{.disabled=true}).style.foreground==gray);
+    CHECK(style.resolveUsed(11,{.disabled=true}).style.background==buttonFace);
+    CHECK(style.resolveUsed(12).style.foreground==fieldInk);CHECK(style.resolveUsed(12).style.background==field);
+    CHECK(style.resolveUsed(13).style.foreground==link);CHECK(style.resolveUsed(13).style.background==buttonFace);
+    CHECK(style.resolveUsed(14).style.background==field);
+    CHECK(style.resolveUsed(16).style.foreground==link);CHECK(style.resolveUsed(16).style.background==buttonFace);
+    CHECK(style.resolveUsed(17).style.foreground==canvasInk);CHECK(style.resolveUsed(17).style.background==(Color{255,0,0}));
+    CHECK(style.resolve(11).foreground==red);CHECK(style.resolve(11).background==(Color{255,0,0}));
     CHECK(!style.resolveUsed(9).ink);CHECK(!style.resolveUsed(10).ink);
     CHECK(!style.resolveUsed(10).style.foreground);
     auto replacement=std::make_shared<detail::ForcedPalette>(*palette);

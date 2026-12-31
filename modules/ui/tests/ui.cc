@@ -185,6 +185,53 @@ TEST_CASE("Injected palette changes actual SDL ordinary fill and glyph paint whi
   CHECK_FALSE(root.style().forcedUsedInkRole);
 }
 
+TEST_CASE("Forced ordinary controls keep semantic ink and surface despite inherited author color","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({640,480});c.setTheme(MaterialTheme("light"));
+  auto& root=c.createElement<Panel>();root.setCss("color:#c8141e");
+  auto& button=root.createElement<Button>("Button");
+  auto& disabled=root.createElement<Button>("Disabled");disabled.setEnabled(false);
+  auto& field=root.createElement<TextInput>();field.setCss("color:inherit;background-color:rgba(20,30,40,.5)");
+  auto& system=root.createElement<Button>("System");system.setCss("color:LinkText;background-color:red");
+  auto& explicitFill=root.createElement<Button>("Explicit");explicitFill.setCss("background-color:Field");
+  auto& opt=root.createElement<Button>("Opt");opt.setCss("color:inherit;forced-color-adjust:none;background-color:red");
+  auto& preserve=root.createElement<Button>("Preserve");preserve.setCss("color:inherit;forced-color-adjust:preserve-parent-color;background-color:red");
+  auto& parent=root.createElement<Panel>();parent.setCss("color:LinkText");
+  auto& inherited=parent.createElement<Button>("Inherited system");inherited.setCss("color:inherit;background-color:red");
+  button.setCss("color:inherit;background-color:red");
+  disabled.setCss("color:inherit;background-color:red");
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t n=0;n<ForcedPalette::size;++n)
+    palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  CHECK(button.style().foreground==palette->get(C::ButtonText));
+  CHECK(button.style().background==palette->get(C::ButtonFace));
+  CHECK(disabled.style().foreground==palette->get(C::GrayText));
+  CHECK(disabled.style().background==palette->get(C::ButtonFace));
+  CHECK(field.style().foreground==palette->get(C::FieldText));
+  auto translucent=*palette->get(C::Field);translucent.alpha=128;
+  CHECK(field.style().background==translucent);
+  CHECK(system.style().foreground==palette->get(C::LinkText));
+  CHECK(system.style().background==palette->get(C::ButtonFace));
+  CHECK(explicitFill.style().background==palette->get(C::Field));
+  CHECK(opt.style().foreground==Color{200,20,30});CHECK(opt.style().background==Color{255,0,0});
+  CHECK(preserve.style().foreground==palette->get(C::CanvasText));CHECK(preserve.style().background==Color{255,0,0});
+  CHECK(inherited.style().foreground==palette->get(C::LinkText));
+  CHECK(inherited.style().background==palette->get(C::ButtonFace));
+  graphics::DisplayList paints;graphics::Canvas viewport(paints);button.paint(viewport);
+  bool fill=false,ink=false;
+  for(const auto& command:paints.commands()) {
+    if(auto r=std::get_if<graphics::DrawRect>(&command);r&&r->paint.color==palette->get(C::ButtonFace))fill=true;
+    if(auto r=std::get_if<graphics::DrawPath>(&command);r&&r->paint.color==palette->get(C::ButtonFace))fill=true;
+    if(auto g=std::get_if<graphics::DrawGlyphRun>(&command))
+      ink|=g->run.foreground.value_or(inlineColor(g->color))==inlineColor(*palette->get(C::ButtonText));
+  }
+  CHECK(fill);CHECK(ink);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK(button.style().foreground==Color{200,20,30});CHECK(button.style().background==Color{255,0,0});
+}
+
 TEST_CASE("Forced palette paints each border and native focus ring without changing geometry","[css]") {
   using namespace ui;using namespace ui::detail;
   using graphics::Color;using C=SystemColor;

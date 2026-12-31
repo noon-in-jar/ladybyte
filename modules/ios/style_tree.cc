@@ -686,8 +686,8 @@ namespace ladybyte::ui::ios_detail {
     if(adjust!=A::Auto&&!author&&!paint.foregroundComputedSystem&&
         !(adjust==A::PreserveParentColor&&paint.foregroundInherits&&parentInk))
       return result; // no native author color is known; keep the native defaults
-    result.ink=detail::forcedInk(*forcedPalette_,adjust,authorFallback,paint.foregroundComputedSystem,
-        state.disabled?K::Disabled:kind,paint.foregroundInherits,parentInk);
+    result.ink=detail::forcedWidgetInk(*forcedPalette_,adjust,authorFallback,paint.foregroundComputedSystem,
+        kind,state.disabled,paint.foregroundInherits,parentInk);
     if(!result.ink)return result;
     // Do not install an invented fallback foreground into an opted-out
     // native widget. Preserve absent native paint unless forcing or
@@ -705,7 +705,7 @@ namespace ladybyte::ui::ios_detail {
     }
     if(authorBackground) {
       if(paint.backgroundCurrentColor&&adjust!=A::Auto)result.surface=detail::ForcedPaintColor{result.ink->color,result.ink->role};
-      else result.surface=detail::forcedBackground(*forcedPalette_,adjust,*authorBackground,
+      else result.surface=detail::forcedWidgetBackground(*forcedPalette_,adjust,*authorBackground,
           paint.backgroundComputedSystem,*result.ink,kind);
     }
     if(result.surface) {

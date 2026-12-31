@@ -468,7 +468,15 @@ remain pending. Apple portable StyleTree now exposes a separate ordinary
 used-paint projection without modifying the author cascade. Private
 palette tests preserve system roles, background alpha, inherited
 opt-outs and the native default when color is unavailable, including
-palette replacement and removal. Actual UIKit/AppKit presentation
+palette replacement and removal. Ordinary native buttons and fields now
+establish their own semantic ink and surface independently of inherited
+arbitrary author text colors. Explicit system colors remain intact,
+including inherited system foregrounds; a LinkText foreground does not
+replace a ButtonFace surface. Disabled native controls retain GrayText;
+author background alpha, opt-outs and preserve-parent-color are retained.
+The same shared semantic rules feed SDL and Apple portable paint, with
+real Chromium control-role comparisons against its own system palette
+(not fixed RGB values). Actual UIKit/AppKit presentation
 integration remains pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 

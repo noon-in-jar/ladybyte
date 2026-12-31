@@ -48,6 +48,12 @@ try {
     TextInput#reset-hint::placeholder{forced-color-adjust:auto;color:inherit}
     Dialog#forced-dialog::backdrop{forced-color-adjust:none;color:inherit;background-color:currentColor}
     TextInput#gray-reference::placeholder{color:GrayText}
+    Button#semantic-button,Button#semantic-disabled,TextInput#semantic-field{color:inherit;background-color:rgb(10,200,30)}
+    Button#semantic-system{color:LinkText;background-color:rgb(10,200,30)}
+    Panel#button-reference{color:ButtonText;background-color:ButtonFace}
+    Panel#field-reference{color:FieldText;background-color:Field}
+    Panel#link-reference{color:LinkText;background-color:ButtonFace}
+    Panel#disabled-reference{color:GrayText}
   `);
   const packed=spawnSync("python3",["-c",
     "import sys;sys.path.insert(0,sys.argv[1]);import bundle;from pathlib import Path;bundle.package(Path(sys.argv[2]),Path(sys.argv[3]),Path(sys.argv[4]),'app://main.css')",
@@ -73,6 +79,11 @@ try {
       const list=node(14,44,"marker-list",0),marker=node(15,46,"forced-marker",14);
       const hint=node(16,8,"forced-hint",0),resetHint=node(17,8,"reset-hint",0),grayReference=node(18,8,"gray-reference",0);
       const dialog=node(19,77,"forced-dialog",0);
+      const semanticButton=node(20,3,"semantic-button",8),semanticDisabled=node(21,3,"semantic-disabled",8);
+      const semanticField=node(22,8,"semantic-field",8),semanticSystem=node(23,3,"semantic-system",8);
+      const buttonReference=node(24,0,"button-reference",0),fieldReference=node(25,0,"field-reference",0);
+      const linkReference=node(26,0,"link-reference",0),disabledReference=node(27,0,"disabled-reference",0);
+      semanticDisabled.disabled=true;
       hint.placeholder="Hint";resetHint.placeholder="Reset hint";grayReference.placeholder="Gray";
       dialog.showModal();
       adapter.apply(0,"headBegin","",0);
@@ -117,6 +128,10 @@ try {
           pseudoOpt:pseudo(forced,"::before"),pseudoPreserve:pseudo(forced,"::after"),pseudoReset:pseudo(optout,"::before"),
           marker:pseudo(marker,"::marker"),hint:pseudo(hint,"::placeholder"),resetHint:pseudo(resetHint,"::placeholder"),
           grayReference:pseudo(grayReference,"::placeholder"),backdrop:pseudo(dialog,"::backdrop"),
+          semanticButton:pseudo(semanticButton,null),semanticDisabled:pseudo(semanticDisabled,null),
+          semanticField:pseudo(semanticField,null),semanticSystem:pseudo(semanticSystem,null),
+          buttonReference:pseudo(buttonReference,null),fieldReference:pseudo(fieldReference,null),
+          linkReference:pseudo(linkReference,null),disabledReference:pseudo(disabledReference,null),
           results:queries.map(q=>[q,match(q)]),
           width:getComputedStyle(target).width,color:getComputedStyle(target).color,
           before:getComputedStyle(target,"::before").content,rich:getComputedStyle(span).fontSize,
@@ -195,6 +210,15 @@ try {
     assert.equal(s.hint[0],"none");assert.equal(s.hint[1],s.optoutColor);
     assert.equal(s.resetHint[0],"auto");assert.equal(s.resetHint[1],active?s.grayReference[1]:s.optoutColor);
     assert.deepEqual(s.backdrop,["none",s.optoutColor,s.optoutColor]);
+    if(active) {
+      // Compare semantic roles rather than assuming a particular OS palette.
+      assert.deepEqual(s.semanticButton.slice(1),s.buttonReference.slice(1));
+      assert.deepEqual(s.semanticField.slice(1),s.fieldReference.slice(1));
+      assert.deepEqual(s.semanticSystem.slice(1),s.linkReference.slice(1));
+      assert.equal(s.semanticDisabled[1],s.disabledReference[1]);
+      // Chromium may dim a disabled control's background with alpha.
+      assert.equal(s.semanticDisabled[2].replace(/^rgba\(([^,]+, [^,]+, [^,]+), [^)]+\)$/,"rgb($1)"),s.buttonReference[2]);
+    }
     if(!checkOrdinary)return;
     const more=s.contrast==="more";
     assert.equal(s.width,more?"27px":s.contrast==="less"?"39px":s.contrast==="custom"?"45px":s.contrast==="no-preference"?"15px":"13px");

@@ -468,12 +468,12 @@ namespace ladybyte::ui {
         const auto parentStyle=parent_->style();
         parentInk=ForcedPaintColor{parentStyle.foreground,parentStyle.forcedUsedInkRole};
       }
-      if(auto ink=forcedInk(*palette,s.forcedColorAdjust,s.foreground,s.foregroundComputedSystem,
-          role,s.foregroundInherits,parentInk)) {
+      if(auto ink=forcedWidgetInk(*palette,s.forcedColorAdjust,s.foreground,s.foregroundComputedSystem,
+          kind,interaction.disabled,s.foregroundInherits,parentInk)) {
         const auto authorBackground=s.background;
         const auto authorForeground=s.foreground;
         s.foreground=ink->color;s.forcedUsedInkRole=ink->role;
-        if(auto fill=forcedBackground(*palette,s.forcedColorAdjust,authorBackground,
+        if(auto fill=forcedWidgetBackground(*palette,s.forcedColorAdjust,authorBackground,
               s.backgroundComputedSystem,*ink,kind))s.background=fill->color;
         // Opted-out currentColor follows the used color per the property;
         // forced auto backgrounds must retain the paired role instead.

@@ -99,6 +99,20 @@ namespace ladybyte::ui::detail {
     return ForcedPaintColor{*palette.get(role),role};
   }
 
+  // Ordinary controls establish their own semantic UA roles; inheriting
+  // arbitrary authored ink from a canvas must not turn a control into a
+  // canvas. Inline/pseudo descendants still use forcedInk and inherit the
+  // actual used role. Explicit system keywords and opt-outs remain intact.
+  inline std::optional<ForcedPaintColor> forcedWidgetInk(const ForcedPalette& palette,
+      ForcedColorAdjust adjust,Color author,std::optional<SystemColor> authoredRole,
+      ForcedInkKind kind,bool disabled,bool inheritsColor=false,
+      std::optional<ForcedPaintColor> parent={}) {
+    const bool ownRole=kind==ForcedInkKind::Button||kind==ForcedInkKind::Field||disabled;
+    return forcedInk(palette,adjust,author,authoredRole,
+        disabled?ForcedInkKind::Disabled:kind,
+        inheritsColor&&!(adjust==ForcedColorAdjust::Auto&&ownRole),parent);
+  }
+
   inline std::optional<ForcedPaintColor> forcedBackground(const ForcedPalette& palette,
       ForcedColorAdjust adjust,Color author,std::optional<SystemColor> authoredRole,
       ForcedPaintColor ink,ForcedInkKind surfaceKind=ForcedInkKind::Canvas) {
@@ -114,4 +128,22 @@ namespace ladybyte::ui::detail {
     color.alpha=author.alpha; // preserve the author's transparency
     return ForcedPaintColor{color,role};
   }
+
+  // A control's surface has a semantic role independent of its text.
+  // An explicit system foreground (e.g. LinkText) does not turn a button
+  // into a canvas; an explicit system background still takes precedence.
+  inline std::optional<ForcedPaintColor> forcedWidgetBackground(const ForcedPalette& palette,
+      ForcedColorAdjust adjust,Color author,std::optional<SystemColor> authoredRole,
+      ForcedPaintColor ink,ForcedInkKind kind) {
+    if(!palette.complete())return {};
+    if(adjust==ForcedColorAdjust::Auto&&!authoredRole&&
+        (kind==ForcedInkKind::Button||kind==ForcedInkKind::Field)) {
+      const auto role=kind==ForcedInkKind::Button?SystemColor::ButtonFace:SystemColor::Field;
+      auto color=*palette.get(role);
+      color.alpha=author.alpha;
+      return ForcedPaintColor{color,role};
+    }
+    return forcedBackground(palette,adjust,author,authoredRole,ink,kind);
+  }
+
 }
