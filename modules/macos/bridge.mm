@@ -227,6 +227,10 @@ namespace ladybyte::ui::portable_detail {
         NSColor* defaultMeterWarning = nil;
         NSColor* defaultMeterCritical = nil;
         bool forcedMeterPaint{};
+        bool forcedDatePaint{};
+        NSColor* originalDateBackground=nil;
+        NSColor* originalDateText=nil;
+        BOOL originalDateDrawsBackground=NO;
         NSColor* defaultTint = nil;
         BOOL defaultBordered = NO;
         NSBezelStyle defaultBezel{};
@@ -641,12 +645,35 @@ namespace ladybyte::ui::portable_detail {
         [v.editor setForcedSuggestionPaint:v.presentation.choice];
       } else if (v.spin) {
         [v.spin styleFont:styledFont(v.spin.defaultFont, s) color:foreground];
+        [v.spin setForcedFieldBackground:v.presentation.picker?color(v.presentation.picker->field):nil];
       } else if (v.dropdown) {
         [v.dropdown styleFont:styledFont(v.defaultFont, s) color:foreground];
         [v.dropdown setForcedChoicePaint:v.presentation.choice];
         v.dropdown.view.bordered =
           v.defaultBordered && !(paint.suppressNative || customFrame || customRadius);
       }
+      if(v.type==Type::DatePicker) {
+        auto* picker=(NSDatePicker*)v.control;
+        if(auto& palette=v.presentation.picker;palette) {
+          if(!v.forcedDatePaint) {
+            v.originalDateBackground=picker.backgroundColor;
+            v.originalDateText=picker.textColor;
+            v.originalDateDrawsBackground=picker.drawsBackground;
+          }
+          picker.drawsBackground=YES;
+          picker.backgroundColor=color(palette->field);
+          picker.textColor=color(palette->fieldInk);
+          v.forcedDatePaint=true;
+        } else if(v.forcedDatePaint) {
+          picker.backgroundColor=v.originalDateBackground;
+          picker.textColor=v.originalDateText;
+          picker.drawsBackground=v.originalDateDrawsBackground;
+          v.originalDateBackground=nil;v.originalDateText=nil;v.forcedDatePaint=false;
+        }
+      }
+      // NSColorWell's color and the system color panel are owned by the
+      // application and OS respectively; only the outer CSS surface/focus
+      // cue is projected. Never modify the literal swatch for contrast.
       if (v.caption) {
         const auto& before=s.generatedText[0];const auto& after=s.generatedText[1];
         auto zero=detail::plainZeroTextSize(s.fontSize,s.lineHeight,bool(v.rich),v.text,before.text,after.text);

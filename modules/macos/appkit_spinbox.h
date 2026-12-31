@@ -12,6 +12,7 @@
 @property (nonatomic, readonly) NSFont* defaultFont;
 - (void)layout;
 - (void)styleFont:(NSFont*)font color:(NSColor*)color;
+- (void)setForcedFieldBackground:(NSColor*)background;
 - (void)setAccessibleName:(NSString*)name;
 - (void)apply:(std::string_view)op number:(double)number;
 - (void)setRangeStateAction:(void (^)(ladybyte::ui::RangeConstraintState))action;

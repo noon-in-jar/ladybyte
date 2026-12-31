@@ -4186,6 +4186,69 @@ namespace {
     CHECK(projection.selected()==next);
   }
 
+  void cssAppleForcedPickerPaint() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;
+    StyleTree style([](const std::string&) {return R"CSS(
+      #root{color:#c8141e}
+      #spin{width:160px;color:LinkText;background-color:rgba(1,2,3,.5)}
+      #off{forced-color-adjust:none}
+      #auto{forced-color-adjust:auto}
+      #preserve{color:inherit;forced-color-adjust:preserve-parent-color}
+    )CSS";},{},{"app://forced-picker.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::SpinBox);style.identity(2,"spin");style.place(2,1);
+    style.add(3,Type::DatePicker);style.place(3,1);
+    style.add(4,Type::ColorPicker);style.place(4,1);
+    style.add(5,Type::ComboBox);style.place(5,1);
+    style.add(6,Type::Panel);style.identity(6,"off");style.place(6,1);
+    style.add(7,Type::DatePicker);style.place(7,6);
+    style.add(8,Type::SpinBox);style.identity(8,"auto");style.place(8,6);
+    style.add(9,Type::ColorPicker);style.identity(9,"preserve");style.place(9,1);
+    CHECK(!style.resolveUsed(2).picker);CHECK(!style.resolveUsed(3).picker);CHECK(!style.resolveUsed(4).picker);
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    const auto field=*palette->get(C::Field),ink=*palette->get(C::FieldText),
+      face=*palette->get(C::ButtonFace),buttonInk=*palette->get(C::ButtonText),
+      gray=*palette->get(C::GrayText),highlight=*palette->get(C::Highlight),
+      highlightInk=*palette->get(C::HighlightText);
+    CHECK(style.setForcedPaletteForTesting(palette));
+    const auto spin=style.resolveUsed(2),date=style.resolveUsed(3),well=style.resolveUsed(4);
+    CHECK(spin.picker.has_value());CHECK(date.picker==spin.picker);CHECK(well.picker==spin.picker);
+    CHECK(!style.resolveUsed(5).picker);CHECK(!style.resolveUsed(7).picker);CHECK(!style.resolveUsed(9).picker);
+    CHECK(style.resolveUsed(8).picker==spin.picker);
+    CHECK(spin.picker->field==field);CHECK(spin.picker->fieldInk==ink);
+    CHECK(spin.picker->button(false)==(ForcedPickerPaint::Button{face,buttonInk}));
+    CHECK(spin.picker->button(true)==(ForcedPickerPaint::Button{highlight,highlightInk}));
+    CHECK(spin.picker->button(true,false)==(ForcedPickerPaint::Button{face,gray}));
+    CHECK(spin.picker->accent()==highlight);
+    CHECK(spin.style.foreground==palette->get(C::LinkText));
+    CHECK(spin.style.background->alpha==128);CHECK(spin.picker->field.alpha==255);
+    CHECK(style.resolve(2).background->alpha==128);
+    for(int id:{2,3,4}) {
+      auto disabled=style.resolveUsed(id,{.disabled=true});
+      CHECK(disabled.picker.has_value());CHECK(disabled.picker->disabled);
+      CHECK(disabled.picker->fieldInk==gray);CHECK(disabled.picker->accent()==gray);
+      for(bool pressed:{false,true})CHECK(disabled.picker->button(pressed)==(ForcedPickerPaint::Button{face,gray}));
+    }
+    CHECK(style.attributeFlag(1,"enabled",false));
+    for(int id:{2,3,4})CHECK(style.resolveUsed(id).picker->disabled);
+    CHECK(style.attributeFlag(1,"enabled",true));
+    // A paint revision changes neither the author's geometry nor its
+    // cascade. Color picker data is not a palette operand.
+    const auto author=style.resolve(2);
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::Field,Color{4,5,6});replacement->set(C::Highlight,Color{25,26,27});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    CHECK(style.resolveUsed(2).picker->field==(Color{4,5,6}));
+    CHECK(style.resolveUsed(3).picker->accent()==(Color{25,26,27}));
+    CHECK(style.resolveUsed(4).picker->accent()==(Color{25,26,27}));
+    CHECK(style.resolve(2)==author);
+    CHECK(style.setForcedPaletteForTesting({}));
+    for(int id:{2,3,4,8})CHECK(!style.resolveUsed(id).picker);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6238,6 +6301,7 @@ int main() try {
   cssAppleForcedEditorPaint();
   cssAppKitFieldEditorPaintOwnership();
   cssAppleForcedChoicePaint();
+  cssAppleForcedPickerPaint();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

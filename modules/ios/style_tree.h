@@ -45,6 +45,23 @@ namespace ladybyte::ui::ios_detail {
     Color caret,selection,selectedText;
     bool operator==(const ForcedEditorPaint&) const = default;
   };
+  // Native stepper/picker sub-control channels. Literal selected colors
+  // are application data and never pass through this projection.
+  struct ForcedPickerPaint {
+    Color field,fieldInk,buttonFace,buttonInk,disabledInk,highlight,highlightInk;
+    bool disabled{};
+    bool operator==(const ForcedPickerPaint&) const = default;
+    struct Button {
+      Color background,foreground;
+      bool operator==(const Button&) const = default;
+    };
+    Button button(bool pressed,bool enabled=true) const {
+      const bool active=enabled&&!disabled;
+      return {active&&pressed?highlight:buttonFace,
+        !active?disabledInk:pressed?highlightInk:buttonInk};
+    }
+    Color accent() const { return disabled?disabledInk:highlight; }
+  };
   struct UsedStyle {
     BasicCssStyle style;
     std::optional<detail::ForcedPaintColor> ink,surface;
@@ -53,6 +70,7 @@ namespace ladybyte::ui::ios_detail {
     std::optional<ForcedControlPaint> control;
     std::optional<ForcedEditorPaint> editor;
     std::optional<ForcedChoicePaint> choice;
+    std::optional<ForcedPickerPaint> picker;
     bool operator==(const UsedStyle&) const = default;
   };
   // Preserve the author box geometry and existing unsupported mixed-side

@@ -1,5 +1,6 @@
 #import "uikit_numeric.h"
 #include "numeric_projection.h"
+#include "uikit_style.h"
 
 #include <initializer_list>
 #include <optional>
@@ -51,6 +52,19 @@ namespace {
 }
 - (void)cancel:(UIKeyCommand*)sender { if (self.command) self.command(0, 0); }
 @end
+
+// Use the original native system buttons and public state-specific paint.
+// A one-point solid color image is stretched by UIButton; input tracking,
+// native keyboard activation and accessibility remain the system's job.
+namespace {
+  UIImage* solidButtonBackground(UIColor* color) {
+    UIGraphicsImageRenderer* renderer=[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1,1)];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
+      [color setFill];
+      UIRectFill(CGRectMake(0,0,1,1));
+    }];
+  }
+}
 
 // UIKit has separate native controls for known and unknown progress.
 // Keep a single accessible wrapper and use the native activity indicator
@@ -117,6 +131,9 @@ namespace {
   LBSpinField* _field;
   UIButton* _minus;
   UIButton* _plus;
+  std::optional<ios_detail::ForcedPickerPaint> _forcedPickerPaint;
+  UIColor* _originalFieldBackground;
+  BOOL _forcedFieldPaint;
   NSString* _committed;
   ios_detail::SliderGesture _gesture;
   void (^_action)(int, double);
@@ -242,6 +259,44 @@ namespace {
   } else if(_forcedProgressPaint) {
     _progress.progressTintColor=_originalProgressTint;_progress.trackTintColor=_originalTrackTint;
     _progressHost.activity.color=_originalActivityColor;_forcedProgressPaint=NO;
+  }
+}
+
+- (void)setForcedPickerPaint:(const std::optional<ios_detail::ForcedPickerPaint>&)paint {
+  if(!_field)return;
+  for(UIButton* button:{_minus,_plus}) {
+    if(paint) {
+      // StyleTarget has already updated the normal title from author CSS,
+      // so always project the separate semantic button foreground.
+      [button setTitleColor:ios_detail::uiColor(paint->button(false).foreground) forState:UIControlStateNormal];
+      if(_forcedPickerPaint!=paint) {
+        for(UIControlState state:std::initializer_list<UIControlState>{UIControlStateNormal,UIControlStateHighlighted,UIControlStateDisabled,
+                        static_cast<UIControlState>(UIControlStateHighlighted|UIControlStateDisabled)}) {
+          const auto colors=paint->button(bool(state&UIControlStateHighlighted),!(state&UIControlStateDisabled));
+          [button setBackgroundImage:solidButtonBackground(ios_detail::uiColor(colors.background)) forState:state];
+          if(state!=UIControlStateNormal)
+            [button setTitleColor:ios_detail::uiColor(colors.foreground) forState:state];
+        }
+      }
+    } else if(_forcedPickerPaint) {
+      // These system buttons have no custom images or alternate title
+      // colors at construction. Normal title was restored by StyleTarget.
+      for(UIControlState state:std::initializer_list<UIControlState>{UIControlStateNormal,UIControlStateHighlighted,UIControlStateDisabled,
+                      static_cast<UIControlState>(UIControlStateHighlighted|UIControlStateDisabled)}) {
+        [button setBackgroundImage:nil forState:state];
+        if(state!=UIControlStateNormal)[button setTitleColor:nil forState:state];
+      }
+    }
+  }
+  _forcedPickerPaint=paint;
+  if(paint) {
+    if(!_forcedFieldPaint)_originalFieldBackground=_field.backgroundColor;
+    _field.backgroundColor=ios_detail::uiColor(paint->field);
+    _field.tintColor=ios_detail::uiColor(paint->fieldInk);
+    _forcedFieldPaint=YES;
+  } else if(_forcedFieldPaint) {
+    _field.backgroundColor=_originalFieldBackground;
+    _field.tintColor=nil;_originalFieldBackground=nil;_forcedFieldPaint=NO;
   }
 }
 

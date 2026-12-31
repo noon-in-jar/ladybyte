@@ -59,6 +59,8 @@ namespace {
   LBMacDirectionStepper* _stepper;
   NSFont* _defaultFont;
   NSColor* _defaultColor;
+  NSColor* _originalFieldBackground;
+  BOOL _forcedFieldPaint;
   NSString* _committed;
   double _value;
   Range _range;
@@ -133,6 +135,17 @@ namespace {
   _field.textColor = color ?: _defaultColor;
 }
 
+- (void)setForcedFieldBackground:(NSColor*)background {
+  // NSStepper has no public per-glyph/pressed color API. Keep the native
+  // stepper appearance intact rather than replacing it with drawn buttons.
+  if(background) {
+    if(!_forcedFieldPaint)_originalFieldBackground=_field.backgroundColor;
+    _field.backgroundColor=background;_forcedFieldPaint=YES;
+  } else if(_forcedFieldPaint) {
+    _field.backgroundColor=_originalFieldBackground;
+    _originalFieldBackground=nil;_forcedFieldPaint=NO;
+  }
+}
 - (void)setAccessibleName:(NSString*)name {
   NSString* label = name.length ? name : @"Value";
   [_field setAccessibilityLabel:label];

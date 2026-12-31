@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #include <ladybyte/ui/contract.h>
 #include <string_view>
+#include "style_tree.h"
 
 // Projection only: the common C++ range model owns values and dispatch.
 @interface LBUIKitNumber : NSObject <UITextFieldDelegate>
@@ -13,5 +14,6 @@
 - (void)setEnabled:(BOOL)enabled;
 - (void)setPresented:(BOOL)presented;
 - (void)setForcedProgressTint:(UIColor*)fill track:(UIColor*)track;
+- (void)setForcedPickerPaint:(const std::optional<ladybyte::ui::ios_detail::ForcedPickerPaint>&)paint;
 - (void)disconnect;
 @end

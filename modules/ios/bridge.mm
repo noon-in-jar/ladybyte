@@ -122,6 +122,7 @@ namespace ladybyte::ui::portable_detail {
         ios_detail::UsedStyle presentation;
         ios_detail::UniformBorder border;
         UIView* forcedFocusView=nil;
+        bool forcedPickerTint{};
         std::vector<ios_detail::StyleTarget> appearance;
         float spacing{};
         UIControl* control = nil;
@@ -911,6 +912,17 @@ namespace ladybyte::ui::portable_detail {
         const auto& control=v.presentation.control;
         [v.numeric setForcedProgressTint:control?ios_detail::uiColor(control->active):nil
                                    track:control?ios_detail::uiColor(control->track):nil];
+      }
+      if(v.type==Type::SpinBox&&v.numeric)[v.numeric setForcedPickerPaint:v.presentation.picker];
+      if(v.type==Type::DatePicker||v.type==Type::ColorPicker) {
+        if(auto& picker=v.presentation.picker;picker) {
+          v.control.tintColor=ios_detail::uiColor(picker->accent());
+          v.forcedPickerTint=true;
+        } else if(v.forcedPickerTint) {
+          // Restore inherited native tint; never assign selectedColor or
+          // reach into UIKit's private calendar/color-picker subviews.
+          v.control.tintColor=nil;v.forcedPickerTint=false;
+        }
       }
       if ((v.type == Type::Label || isTextBlock(v.type))) applyLabelDirection(v);
       if(v.type==Type::Button)projectButtonTitle(v);

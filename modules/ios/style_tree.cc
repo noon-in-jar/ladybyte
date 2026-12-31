@@ -792,6 +792,12 @@ namespace ladybyte::ui::ios_detail {
       result.choice=ForcedChoicePaint{*forcedPalette_->get(C::Field),*forcedPalette_->get(C::FieldText),
         *forcedPalette_->get(C::GrayText),*forcedPalette_->get(C::Highlight),
         *forcedPalette_->get(C::HighlightText),*forcedPalette_->get(C::ButtonBorder)};
+    if(adjust==A::Auto&&(node.type==Type::SpinBox||node.type==Type::ColorPicker||node.type==Type::DatePicker))
+      result.picker=ForcedPickerPaint{*forcedPalette_->get(C::Field),
+        *forcedPalette_->get(state.disabled?C::GrayText:C::FieldText),
+        *forcedPalette_->get(C::ButtonFace),*forcedPalette_->get(C::ButtonText),
+        *forcedPalette_->get(C::GrayText),*forcedPalette_->get(C::Highlight),
+        *forcedPalette_->get(C::HighlightText),state.disabled};
     if(adjust==A::Auto&&detail::placeholderHost(node.type))
       result.editor=ForcedEditorPaint{result.ink->color,*forcedPalette_->get(C::Highlight),
         *forcedPalette_->get(C::HighlightText)};
