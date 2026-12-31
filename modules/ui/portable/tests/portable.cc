@@ -3705,6 +3705,8 @@ namespace {
     ios_detail::StyleTree style([](const std::string&) {return R"CSS(
       @property --a11y-size {syntax:"<length>";inherits:false;initial-value:13px}
       #a11y{width:var(--a11y-size);height:40px}
+      @media (forced-colors:none){#a11y{margin-top:5px}}
+      @media (forced-colors:active){#a11y{margin-top:99px}}
       @media (prefers-contrast:no-preference) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:27px}}
       @media (prefers-contrast:more) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:39px}}
       @media (prefers-contrast:less) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:31px}}
@@ -3743,6 +3745,7 @@ namespace {
     preferences=appleAccessibilityPreferences(true,true);
     auto changed=style.resolve(2);
     CHECK(changed.width==39.f);CHECK(changed.padding->left==8.f);
+    CHECK(changed.margin&&changed.margin->top==5.f);
     CHECK(changed.foreground==(Color{255,0,0}));CHECK(changed.generatedText[0].width==12.f);
     CHECK(runs()[0].style.scale==23.f/16.f);
     CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());

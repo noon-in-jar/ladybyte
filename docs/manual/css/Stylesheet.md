@@ -390,8 +390,29 @@ Web evaluates the browser's real conditions. The Chromium test changes
 all four contrast states and both transparency states at a fixed
 viewport, comparing the actual browser media queries to the native
 reference and checking packaged and resource-free Head/component styles.
-A user preference is not a forced palette: `forced-colors: active` and `forced-color-adjust` require
-actual enforced renderer behavior and remain separately tracked.
+## Forced colors media condition
+
+[CSS Color Adjustment](https://www.w3.org/TR/css-color-adjust-1/) and
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) define
+`forced-colors: none | active`. A boolean `(forced-colors)` matches active;
+unknown keywords and range syntax do not match. The native media evaluator
+takes a separate renderer fact: `css::MediaForcedColors`. Its default is
+inactive because native renderers do not yet enforce a user palette.
+Consequently `@media (forced-colors: none)` works on native even when
+the OS requests higher contrast. Never set active merely because a
+host high-contrast setting is enabled.
+
+When the renderer actually enforces a palette, an active mode uses
+the palette's independently determined contrast classification
+(`more`, `less`, or `custom` if unclassified), instead of the host's
+ordinary preference. Active is exercised in the evaluator, not yet
+enabled by the native UI. On Web, the browser already enforces its
+palette and honors `forced-color-adjust: none`; real Chromium tests
+exercise active/inactive media, palette colors and opt-out. DevTools
+emulates features independently, so the test supplies a coherent active
+forced-color and custom-contrast profile explicitly.
+Native used-color enforcement and the inherited `forced-color-adjust`
+property remain separate implementation steps.
 
 ## Tokens and source positions
 

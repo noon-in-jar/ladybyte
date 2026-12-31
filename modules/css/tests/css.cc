@@ -2513,6 +2513,37 @@ TEST_CASE("Media accessibility preferences have independent discrete and unknown
     "not (prefers-contrast:more less)"});
 }
 
+TEST_CASE("Forced colors media reflects actual renderer palette enforcement") {
+  MediaEnvironment env{{800,600}};
+  using C=MediaContrast;
+  auto check=[&](std::initializer_list<std::string_view> yes,std::initializer_list<std::string_view> no){
+    for(auto q:yes){CAPTURE(q);CHECK(matchesMediaQuery(q,env));}
+    for(auto q:no){CAPTURE(q);CHECK_FALSE(matchesMediaQuery(q,env));}
+  };
+  check({"(forced-colors:none)","not (forced-colors)","not (forced-colors:active)"},
+    {"(forced-colors:active)","(forced-colors)","not (forced-colors:none)"});
+  env.accessibility.contrast=C::More;
+  check({"(forced-colors:none) and (prefers-contrast:more)"},
+    {"(forced-colors:active)","(prefers-contrast:custom)"});
+  env.forcedColors={.active=true};
+  check({"(forced-colors)","(forced-colors:ACTIVE)","(prefers-contrast:custom)",
+    "(forced-colors:active) and (prefers-contrast:custom)"},
+    {"(forced-colors:none)","not (forced-colors)","(prefers-contrast:more)","(prefers-contrast:no-preference)"});
+  env.forcedColors.paletteContrast=C::Less;
+  check({"(prefers-contrast:less)","(forced-colors:active) and (prefers-contrast:less)"},
+    {"(prefers-contrast:custom)","(prefers-contrast:more)"});
+  env.forcedColors.paletteContrast=C::More;
+  check({"(prefers-contrast:more)","(forced-colors) and (prefers-contrast)"},
+    {"(prefers-contrast:less)","(prefers-contrast:custom)"});
+  env.forcedColors.paletteContrast=C::NoPreference;
+  check({"(prefers-contrast:custom)"},{"(prefers-contrast:no-preference)"});
+  env.forcedColors={.active=false,.paletteContrast=C::Less};
+  check({"(forced-colors:none)","(prefers-contrast:more)"},{"(prefers-contrast:less)"});
+  check({"(width>0px) or (forced-colors:unknown)"},
+    {"not (forced-colors:unknown)","not (forced-colors = active)","not (min-forced-colors:active)",
+    "not (max-forced-colors:none)","not (forced-colors:1)","not (forced-colors:active none)"});
+}
+
 TEST_CASE("Media traversal preserves leaf identity but only active branches establish layer and registration order") {
   using namespace ladybyte::css::detail;
   auto source=parse(R"CSS(

@@ -6014,6 +6014,8 @@ TEST_CASE("Host accessibility preferences recascade contrast and transparency at
   c.setStyleSheet(R"CSS(
     @property --a11y-size {syntax:"<length>";inherits:false;initial-value:13px}
     #a11y {width:var(--a11y-size);height:40px}
+    @media (forced-colors:none) {#a11y{margin-top:5px}}
+    @media (forced-colors:active) {#a11y{margin-top:99px}}
     @media (prefers-contrast:no-preference) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:27px}}
     @media (prefers-contrast:more) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:39px}}
     @media (prefers-contrast:less) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:31px}}
@@ -6043,6 +6045,7 @@ TEST_CASE("Host accessibility preferences recascade contrast and transparency at
   css::MediaAccessibilityPreferences accessible{.contrast=Contrast::More,.reducedTransparency=true};
   c.setHostAccessibilityPreferences(accessible);c.layout();
   CHECK(target.style().width==39.f);CHECK(target.style().padding.left==8.f);
+  REQUIRE(target.style().margin.has_value());CHECK(target.style().margin->top==5.f); // high contrast is not a forced palette
   CHECK(target.style().foreground==graphics::Color{255,0,0});CHECK(target.style().generatedText[0].width==12.f);
   CHECK(painted(23.f,{255,0,0,255}));
   c.setHostAccessibilityPreferences(accessible);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());

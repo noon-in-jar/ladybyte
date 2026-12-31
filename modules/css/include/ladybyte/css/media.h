@@ -35,6 +35,15 @@ namespace ladybyte::css {
     bool operator==(const MediaAccessibilityPreferences&) const = default;
   };
 
+  // This is a renderer fact, not an operating-system preference. Only an
+  // actually enforced user palette may activate it. While active, contrast
+  // comes from the chosen palette; an unclassified palette is custom.
+  struct MediaForcedColors {
+    bool active{};
+    std::optional<MediaContrast> paletteContrast;
+    bool operator==(const MediaForcedColors&) const = default;
+  };
+
   // Media queries use host viewport metrics and the initial (not authored
   // document/root) font size. Unknown host capabilities remain absent.
   struct MediaEnvironment {
@@ -48,6 +57,7 @@ namespace ladybyte::css {
     std::optional<bool> preferredDark,reducedMotion;
     MediaInputCapabilities input;
     MediaAccessibilityPreferences accessibility;
+    MediaForcedColors forcedColors;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

@@ -30,6 +30,11 @@ try {
     @layer low{Panel#target{color:red}} @layer high{Panel#target{color:blue}}
     P#rich Span{font-size:17px}
     @media (prefers-reduced-transparency:reduce){P#rich Span{font-size:23px}}
+    Panel#forced-auto,Panel#forced-optout{width:19px;color:rgb(200,20,30);background-color:rgb(10,200,30)}
+    Panel#forced-optout{forced-color-adjust:none}
+    @media (forced-colors:active){Panel#forced-auto,Panel#forced-optout{width:37px}}
+    @media (forced-colors:none){Panel#forced-auto,Panel#forced-optout{width:23px}}
+    Panel#canvas-reference{color:CanvasText;background-color:Canvas}
   `);
   const packed=spawnSync("python3",["-c",
     "import sys;sys.path.insert(0,sys.argv[1]);import bundle;from pathlib import Path;bundle.package(Path(sys.argv[2]),Path(sys.argv[3]),Path(sys.argv[4]),'app://main.css')",
@@ -50,6 +55,7 @@ try {
       }
       const target=node(1,0,"target",0),para=node(2,39,"rich",0),span=node(3,18,"span",2);
       const head=node(4,0,"head-child",0),scope=node(5,0,"scope-root",0),inside=node(6,2,"inside",5),outside=node(7,2,"outside",0);
+      const forced=node(8,0,"forced-auto",0),optout=node(9,0,"forced-optout",0),palette=node(10,0,"canvas-reference",0);
       adapter.apply(0,"headBegin","",0);
       adapter.apply(0,"headStyle",'Label{color:black}'+
         '@media (prefers-contrast:more){@property --head-pointer{syntax:"<length>";inherits:false;initial-value:11px}}'+
@@ -67,7 +73,11 @@ try {
           "(prefers-contrast:less) or (prefers-reduced-transparency)",
           "not (prefers-contrast:high)","not (min-prefers-contrast:more)",
           "not (prefers-contrast = more)","not (prefers-reduced-transparency:more)",
-          "not (prefers-reduced-transparency = reduce)"];
+          "not (prefers-reduced-transparency = reduce)",
+          "(forced-colors)","(forced-colors:none)","(forced-colors:active)","not (forced-colors)",
+          "(forced-colors:active) and (prefers-contrast)",
+          "(forced-colors:none) and (prefers-contrast:more)",
+          "not (min-forced-colors:active)","not (forced-colors = active)","not (forced-colors:invalid)"];
         const match=q=>matchMedia(q).matches;
         return {w:innerWidth,h:innerHeight,dpr:devicePixelRatio,font:parseFloat(getComputedStyle(document.documentElement).fontSize),
           dark:match("(prefers-color-scheme:dark)"),reduce:match("(prefers-reduced-motion:reduce)"),
@@ -75,6 +85,11 @@ try {
           anyCoarse:match("(any-pointer:coarse)"),anyFine:match("(any-pointer:fine)"),anyHover:match("(any-hover:hover)"),
           contrast:["no-preference","more","less","custom"].find(v=>match("(prefers-contrast:"+v+")"))||"unknown",
           transparency:match("(prefers-reduced-transparency:reduce)")?"1":match("(prefers-reduced-transparency:no-preference)")?"0":"unknown",
+          forcedColors:match("(forced-colors:active)")?"active":"none",
+          forcedWidth:getComputedStyle(forced).width,optoutWidth:getComputedStyle(optout).width,
+          forcedColor:getComputedStyle(forced).color,forcedBg:getComputedStyle(forced).backgroundColor,
+          optoutColor:getComputedStyle(optout).color,optoutBg:getComputedStyle(optout).backgroundColor,
+          paletteColor:getComputedStyle(palette).color,paletteBg:getComputedStyle(palette).backgroundColor,
           results:queries.map(q=>[q,match(q)]),
           width:getComputedStyle(target).width,color:getComputedStyle(target).color,
           before:getComputedStyle(target,"::before").content,rich:getComputedStyle(span).fontSize,
@@ -127,13 +142,20 @@ try {
     assert.ok(!result.exceptionDetails,JSON.stringify(result.exceptionDetails));
     return result.result.value;
   }
-  function verify(s){
+  function verify(s,checkOrdinary=true){
     const f=v=>v?"1":"0";
     const native=spawnSync(probe,[String(s.w),String(s.h),String(s.dpr),s.dark?"dark":"light",
-      s.reduce?"reduce":"no-preference",String(s.font),s.primary,f(s.hover),f(s.anyCoarse),f(s.anyFine),f(s.anyHover),s.contrast,s.transparency],
+      s.reduce?"reduce":"no-preference",String(s.font),s.primary,f(s.hover),f(s.anyCoarse),f(s.anyFine),f(s.anyHover),s.contrast,s.transparency,s.forcedColors],
       {input:s.results.map(([q])=>q).join("\n")+"\n",encoding:"utf8"});
     assert.equal(native.status,0,native.stderr);
     assert.deepEqual(native.stdout.trim().split("\n"),s.results.map(([,match])=>f(match)));
+    const active=s.forcedColors==="active";
+    assert.equal(s.forcedWidth,active?"37px":"23px");
+    assert.equal(s.optoutWidth,s.forcedWidth);
+    assert.equal(s.optoutColor,"rgb(200, 20, 30)");assert.equal(s.optoutBg,"rgb(10, 200, 30)");
+    assert.equal(s.forcedColor,active?s.paletteColor:s.optoutColor);
+    assert.equal(s.forcedBg,active?s.paletteBg:s.optoutBg);
+    if(!checkOrdinary)return;
     const more=s.contrast==="more";
     assert.equal(s.width,more?"27px":s.contrast==="less"?"39px":s.contrast==="custom"?"45px":s.contrast==="no-preference"?"15px":"13px");
     assert.equal(s.color,more?"rgb(255, 0, 0)":"rgb(0, 0, 255)");
@@ -153,10 +175,19 @@ try {
     assert.equal(changed.transparency,transparency==="reduce"?"1":"0");
     assert.deepEqual([changed.w,changed.h],[initial.w,initial.h],"Preferences must not resize the viewport");
   }
+  // DevTools emulates features independently; set a coherent forced-color
+  // profile explicitly rather than treating an emulated flag as OS evidence.
+  await call("Emulation.setEmulatedMedia",{features:[{name:"forced-colors",value:"active"},
+    {name:"prefers-contrast",value:"custom"}]},sessionId);
+  const forced=await snapshot();verify(forced,false);
+  assert.equal(forced.forcedColors,"active");assert.notEqual(forced.contrast,"no-preference");
+  assert.deepEqual([forced.w,forced.h],[initial.w,initial.h]);
+  await call("Emulation.setEmulatedMedia",{features:[{name:"forced-colors",value:"none"}]},sessionId);
+  const unforced=await snapshot();verify(unforced,false);assert.equal(unforced.forcedColors,"none");
   await call("Emulation.setEmulatedMedia",{features:[]},sessionId);
   const restored=await snapshot();verify(restored);
   assert.deepEqual(restored,initial,"Original media and cascade state must be restored");
-  console.log("Chromium actual emulated accessibility preference changes: all four contrast and both transparency states; fixed viewport, native reference and live packaged/Head/scope cascade passed");
+  console.log("Chromium actual emulated accessibility preference changes: all four contrast and both transparency states, forced colors and opt-out; fixed viewport, native media reference and live cascade passed");
 } finally {
   clearTimeout(timeout);
   if(child?.pid&&child.exitCode===null&&child.signalCode===null){
