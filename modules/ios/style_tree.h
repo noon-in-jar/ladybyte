@@ -37,7 +37,13 @@ namespace ladybyte::ui::ios_detail {
   struct UsedStyle {
     BasicCssStyle style;
     std::optional<detail::ForcedPaintColor> ink,surface;
+    // Supplemental native keyboard-focus cue, not CSS outline support.
+    std::optional<Color> focusRing;
+    bool operator==(const UsedStyle&) const = default;
   };
+  // Preserve the author box geometry and existing unsupported mixed-side
+  // policy; the native surface only receives safely uniform used paint.
+  UniformBorder presentationBorder(const UniformBorder& author,const UsedStyle&);
 
   /// Renderer-independent projection of the native basic style cascade.
   /// The scene provides only bundled stylesheet bytes; no URL fetching.
@@ -87,7 +93,7 @@ namespace ladybyte::ui::ios_detail {
       // The host supplies the actual authored owner of native focus,
       // not a request to change native focus.
       bool focus(int handle,bool visible,std::size_t link=0);
-      bool requiresFocusRefresh() const { return focusRulesSeen_; }
+      bool requiresFocusRefresh() const { return focusRulesSeen_||bool(forcedPalette_); }
       bool pointerState(int hovered,int active,std::size_t hoverLink=0,std::size_t activeLink=0,
         std::size_t hoverInline=0,std::size_t activeInline=0);
       bool requiresPointerRefresh() const { return pointerRulesSeen_; }
@@ -118,6 +124,7 @@ namespace ladybyte::ui::ios_detail {
       // Apple increase-contrast alone is not a forced-color palette.
       bool setForcedPaletteForTesting(std::shared_ptr<const detail::ForcedPalette>);
       UsedStyle resolveUsed(int handle, State state = {}) const;
+      UsedStyle resolveUsed(int handle, State state,const BasicCssStyle& author) const;
       core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
         std::shared_ptr<detail::RichColorStates> colors = {}) const;
       core::InlineStyle richInitial(int handle) const;

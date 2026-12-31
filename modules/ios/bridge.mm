@@ -1,5 +1,6 @@
 #import "uikit_host.h"
 #import <CoreFoundation/CoreFoundation.h>
+#import <QuartzCore/QuartzCore.h>
 #import "uikit_editor.h"
 #import "uikit_numeric.h"
 #import "uikit_dropdown.h"
@@ -118,7 +119,9 @@ namespace ladybyte::ui::portable_detail {
         UIView* surface;
         UIView* content;
         ios_detail::BasicCssStyle style;
+        ios_detail::UsedStyle presentation;
         ios_detail::UniformBorder border;
+        UIView* forcedFocusView=nil;
         std::vector<ios_detail::StyleTarget> appearance;
         float spacing{};
         UIControl* control = nil;
@@ -231,7 +234,7 @@ namespace ladybyte::ui::portable_detail {
       // A root background covers the scene, including outside the safe area.
       // An absent CSS background restores the original dynamic UIKit color.
       if (UIView* view = host) {
-        auto color = sceneRoot ? ios_detail::backgroundPaint(sceneRoot->style, true, sceneRoot->visible).scene : std::nullopt;
+        auto color = sceneRoot ? ios_detail::backgroundPaint(sceneRoot->presentation.style, true, sceneRoot->visible).scene : std::nullopt;
         view.backgroundColor = color ? ios_detail::uiColor(*color) : hostBackground;
       }
     }
@@ -855,8 +858,25 @@ namespace ladybyte::ui::portable_detail {
       return v.style.backdropColor?ios_detail::uiColor(*v.style.backdropColor):[UIColor colorWithWhite:0 alpha:.4];
     }
 
+    void refreshForcedFocus(View& v) {
+      if(!v.presentation.focusRing) {
+        [v.forcedFocusView removeFromSuperview];v.forcedFocusView=nil;return;
+      }
+      if(!v.forcedFocusView) {
+        auto* cue=[[UIView alloc] initWithFrame:v.container.bounds];
+        cue.autoresizingMask=UIViewAutoresizingFlexibleWidth|UIViewAutoresizingFlexibleHeight;
+        cue.userInteractionEnabled=NO;cue.isAccessibilityElement=NO;
+        cue.backgroundColor=UIColor.clearColor;
+        v.forcedFocusView=cue;[v.container addSubview:cue];
+      }
+      v.forcedFocusView.layer.borderWidth=2;
+      v.forcedFocusView.layer.borderColor=ios_detail::uiColor(*v.presentation.focusRing).CGColor;
+      v.forcedFocusView.layer.cornerRadius=v.border.radius;
+    }
+
     void applyAppearance(View& v) {
       const auto& style = v.style;
+      const auto& paintStyle=v.presentation.style;
       if(v.overlayBackdrop)v.overlayBackdrop.backgroundColor=modalBackdropColor(v);
       const auto semantic = style.direction == Direction::RightToLeft
         ? UISemanticContentAttributeForceRightToLeft : UISemanticContentAttributeForceLeftToRight;
@@ -872,30 +892,36 @@ namespace ladybyte::ui::portable_detail {
         return radius.has_value();
       });
       // Paint the root background only once on the host (important for alpha).
-      const auto paint = ios_detail::backgroundPaint(style, sceneRoot == &v, v.visible);
-      ios_detail::paintSurface(v.surface, paint.surface, v.border);
+      const auto paint = ios_detail::backgroundPaint(paintStyle, sceneRoot == &v, v.visible);
+      ios_detail::paintSurface(v.surface, paint.surface, ios_detail::presentationBorder(v.border,v.presentation));
+      refreshForcedFocus(v);
       if (sceneRoot == &v) refreshHostBackground();
+      // Rich content still resolves from the author cascade; its palette
+      // projection is a separate stage. Ordinary text uses the used copy.
+      const auto& nativePaint=v.rich?style:paintStyle;
       std::optional<ios_detail::BasicCssStyle> nativeStyle;
       if(style.fontSize==0.f&&(v.type==Type::Label||isTextBlock(v.type)||v.type==Type::Button)) {
-        nativeStyle=style;nativeStyle->fontSize.reset();
+        nativeStyle=nativePaint;nativeStyle->fontSize.reset();
       }
       for (auto& target : v.appearance)
-        target.apply(nativeStyle?*nativeStyle:style, customFrame || customRadius, paint.suppressNative, *styles);
+        target.apply(nativeStyle?*nativeStyle:nativePaint, customFrame || customRadius, paint.suppressNative, *styles);
       if ((v.type == Type::Label || isTextBlock(v.type))) applyLabelDirection(v);
       if(v.type==Type::Button)projectButtonTitle(v);
       if (v.editor) [v.editor setTextDirection:style.textDirection ?
         (*style.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
       if (isRuleType(v.type))
-        v.content.backgroundColor = style.foreground ? ios_detail::uiColor(*style.foreground) : UIColor.separatorColor;
+        v.content.backgroundColor = paintStyle.foreground ? ios_detail::uiColor(*paintStyle.foreground) : UIColor.separatorColor;
       if (isToggleButton(v.type)) updateToggle(v);
       if (isPanel(v.type)) ((UIStackView*)v.content).spacing = panelGap(v);
       updateGeneratedBoxes(v);
     }
 
     void refreshStyle(int handle, View& v) {
-      auto next = styles->resolve(handle, {.disabled = !enabled(v), .checked = v.checked});
-      if (next == v.style && !v.rich) { layout(v); return; }
-      v.style = std::move(next);
+      State state{.disabled = !enabled(v), .checked = v.checked};
+      auto next = styles->resolve(handle,state);
+      auto presentation=styles->resolveUsed(handle,state,next);
+      if (next == v.style && presentation==v.presentation && !v.rich) { layout(v); return; }
+      v.style = std::move(next);v.presentation=std::move(presentation);
       v.border = ios_detail::uniformBorder(v.style);
       if (v.border.mixedSides) styles->warn("UIKit CSS skips mixed-side or non-solid borders");
       if (v.border.outline) styles->warn("UIKit CSS skips outlines");
@@ -966,8 +992,10 @@ namespace ladybyte::ui::portable_detail {
       auto found=views.find(static_cast<int>(v.tag));
       if(found!=views.end()&&found->second->container==v&&isOverlayType(found->second->type)&&
          !found->second->overlay.interactive)return nil;
-      for(UIView* child in v.subviews.reverseObjectEnumerator)
+      for(UIView* child in v.subviews.reverseObjectEnumerator) {
+        if(found!=views.end()&&found->second->container==v&&child==found->second->forcedFocusView)continue;
         if(auto* hit=pointerBox(child,windowPoint))return hit;
+      }
       return v;
     }
 

@@ -3860,6 +3860,70 @@ namespace {
     CHECK(style.resolve(5).foreground==(Color{7,8,9}));
   }
 
+  void cssAppleForcedFrameAndFocus() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;
+    StyleTree style([](const std::string&) {return R"CSS(
+      #root{color:#c8141e;background:rgba(20,30,40,.5)}
+      #button{color:inherit;border:3px solid red;border-radius:4px 8px;padding:7px;outline:1px dotted blue}
+      #system{border:2px solid LinkText}
+      #current{border:2px solid currentColor}
+      #mixed{border:2px solid red;border-right-color:blue}
+      #opt{forced-color-adjust:none;border:2px solid red;background:blue}
+      #plain{color:inherit}
+    )CSS";},{},{"app://forced-frame.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    for(int id=2;id<=7;++id){style.add(id,Type::Button);style.place(id,1);}
+    style.identity(2,"button");style.identity(3,"system");style.identity(4,"current");
+    style.identity(5,"mixed");style.identity(6,"opt");style.identity(7,"plain");
+    style.setSystemColorLookup([](int,C role,const detail::BasicCssStyle&) -> std::optional<Color> {
+      if(role==C::LinkText)return Color{7,8,9};return {};
+    });
+    const auto author=style.resolve(2);
+    const auto originalBorder=uniformBorder(author);
+    CHECK(!style.requiresFocusRefresh());
+    CHECK(style.resolveUsed(2).style==author);
+    CHECK(presentationBorder(originalBorder,style.resolveUsed(2))==originalBorder);
+    CHECK(!style.resolveUsed(2).focusRing);
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    CHECK(style.setForcedPaletteForTesting(palette));CHECK(style.requiresFocusRefresh());
+    auto used=style.resolveUsed(2,{},author);
+    auto border=presentationBorder(originalBorder,used);
+    CHECK(border.color==palette->get(C::ButtonBorder));CHECK(border.width==originalBorder.width);
+    CHECK(border.radius==originalBorder.radius);CHECK(border.mixedCorners==originalBorder.mixedCorners);
+    CHECK(border.cornerShape==originalBorder.cornerShape);CHECK(border.outline==originalBorder.outline);
+    CHECK(used.style.padding==author.padding);CHECK(used.style.frame.outline==author.frame.outline);
+    CHECK(style.resolve(2)==author);CHECK(!used.focusRing);
+    CHECK(style.resolveUsed(2,{.disabled=true}).style.frame.sides[0].color==palette->get(C::GrayText));
+    CHECK(presentationBorder(uniformBorder(style.resolve(3)),style.resolveUsed(3)).color==palette->get(C::LinkText));
+    CHECK(presentationBorder(uniformBorder(style.resolve(4)),style.resolveUsed(4)).color==palette->get(C::ButtonText));
+    const auto mixed=uniformBorder(style.resolve(5));
+    CHECK(mixed.mixedSides);CHECK(presentationBorder(mixed,style.resolveUsed(5)).mixedSides);
+    CHECK(presentationBorder(mixed,style.resolveUsed(5)).width==mixed.width);
+    CHECK(presentationBorder(uniformBorder(style.resolve(6)),style.resolveUsed(6)).color==(Color{255,0,0}));
+    CHECK(style.resolveUsed(7).style.frame==style.resolve(7).frame); // no invented geometry
+    auto root=backgroundPaint(style.resolveUsed(1).style,true,true);
+    auto canvas=*palette->get(C::Canvas);canvas.alpha=128;
+    CHECK(root.scene==canvas);CHECK(!root.surface);CHECK(root.suppressNative);
+    CHECK(!backgroundPaint(style.resolveUsed(1).style,true,false).scene);
+    CHECK(style.focus(2,true));
+    CHECK(style.resolveUsed(2).focusRing==palette->get(C::Highlight));CHECK(style.resolve(2)==author);
+    CHECK(!style.resolveUsed(3).focusRing);CHECK(!style.resolveUsed(2,{.disabled=true}).focusRing);
+    CHECK(style.focus(2,false));CHECK(!style.resolveUsed(2).focusRing);
+    CHECK(style.focus(6,true));CHECK(!style.resolveUsed(6).focusRing);
+    CHECK(style.focus(7,true));CHECK(style.resolveUsed(7).focusRing==palette->get(C::Highlight));
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::Highlight,Color{4,5,6});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    CHECK(style.resolveUsed(7).focusRing==(Color{4,5,6}));
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(!style.requiresFocusRefresh());CHECK(!style.resolveUsed(7).focusRing);
+    CHECK(style.resolveUsed(2).style==author);
+    CHECK(presentationBorder(originalBorder,style.resolveUsed(2))==originalBorder);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -5907,6 +5971,7 @@ int main() try {
   cssInputHostCapabilities();
   cssForcedColorAdjustment();
   cssAppleForcedUsedColors();
+  cssAppleForcedFrameAndFocus();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

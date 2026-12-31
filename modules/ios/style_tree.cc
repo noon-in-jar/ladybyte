@@ -41,6 +41,18 @@ namespace ladybyte::ui::ios_detail {
     return result;
   }
 
+  UniformBorder presentationBorder(const UniformBorder& author,const UsedStyle& used) {
+    auto paint=author;
+    const auto resolved=uniformBorder(used.style);
+    if(!author.mixedSides&&!resolved.mixedSides)paint.color=resolved.color;
+    else if(resolved.mixedSides) {
+      // Avoid pretending to support a nonuniform native stroke, while the
+      // stored author border remains the layout contract.
+      paint.width=0;paint.color.reset();
+    }
+    return paint;
+  }
+
   namespace {
     std::string reference(const std::string& base, std::string path) {
       if (!path.contains("://")) {
@@ -661,11 +673,16 @@ namespace ladybyte::ui::ios_detail {
   }
 
   UsedStyle StyleTree::resolveUsed(int handle,State state) const {
-    UsedStyle result{resolve(handle,state)};
+    return resolveUsed(handle,state,resolve(handle,state));
+  }
+
+  UsedStyle StyleTree::resolveUsed(int handle,State state,const BasicCssStyle& authorStyle) const {
+    UsedStyle result{authorStyle};
     if(!forcedPalette_)return result;
     const auto& node=nodes_.at(handle);
     const auto interaction=selectorState(node);
     state.disabled|=interaction.disabled;
+    state.focusVisible|=interaction.focusVisible;
     using K=detail::ForcedInkKind;using A=detail::ForcedColorAdjust;using C=detail::SystemColor;
     auto& paint=result.style;
     const auto adjust=paint.forcedColorAdjust.value_or(A::Auto);
@@ -714,6 +731,21 @@ namespace ladybyte::ui::ios_detail {
       // from used foreground. The author result retains the symbolic bit.
       paint.backgroundCurrentColor=false;
     }
+    // Paint only: do not introduce a border declaration, change geometry,
+    // or mutate the author cascade. Native mixed/dashed/outline CSS paint
+    // remains outside the current uniform-border presentation contract.
+    const bool control=kind==K::Button||kind==K::Field;
+    const auto borderRole=state.disabled&&control?C::GrayText:
+      control?C::ButtonBorder:result.ink->role.value_or(C::CanvasText);
+    for(auto& line:paint.frame.sides) {
+      if(!line.width&&!line.style&&!line.color&&!line.currentColor&&!line.computedSystem)continue;
+      if(line.computedSystem) {
+        line.color=forcedPalette_->get(*line.computedSystem);line.currentColor=false;
+      } else if(line.currentColor)line.color=result.ink->color;
+      else if(adjust==A::Auto)line.color=forcedPalette_->get(borderRole);
+    }
+    if(adjust==A::Auto&&state.focusVisible&&!state.disabled)
+      result.focusRing=forcedPalette_->get(C::Highlight);
     return result;
   }
   BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope, std::optional<float>* outRootFont,detail::FontMetricProvider* outRootMetric,detail::LineMetricProvider* outRootLine,css::RegisteredProperties* outRegistrations) const {

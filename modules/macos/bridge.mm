@@ -78,6 +78,14 @@ using namespace ladybyte::ui;
 
 @end
 
+// A supplemental palette focus cue never participates in input or the
+// accessibility tree. Native controls retain their responder behavior.
+@interface LBMacForcedFocusView : NSView
+@end
+@implementation LBMacForcedFocusView
+- (NSView*)hitTest:(NSPoint)point { (void)point;return nil; }
+@end
+
 // Native progress animation follows the actual view presentation.
 @interface LBMacProgress : NSProgressIndicator
 - (void)refreshAnimation;
@@ -219,7 +227,9 @@ namespace ladybyte::ui::portable_detail {
         BOOL defaultBordered = NO;
         NSBezelStyle defaultBezel{};
         BasicCssStyle style;
+        ios_detail::UsedStyle presentation;
         ios_detail::UniformBorder border;
+        LBMacForcedFocusView* forcedFocusView=nil;
         Orientation orientation = Orientation::Vertical;
         Box box;
         SizeReference contentReference,containingReference;
@@ -367,7 +377,7 @@ namespace ladybyte::ui::portable_detail {
         return;
       }
       auto brush = sceneRoot
-        ? ios_detail::backgroundPaint(record(sceneRoot).style, true, record(sceneRoot).visible)
+        ? ios_detail::backgroundPaint(record(sceneRoot).presentation.style, true, record(sceneRoot).visible)
             .scene
         : std::nullopt;
       // Explicit scene color covers the window content without changing the
@@ -551,17 +561,37 @@ namespace ladybyte::ui::portable_detail {
       }
     }
 
+    void refreshForcedFocus(View& v) {
+      if(!v.presentation.focusRing) {
+        [v.forcedFocusView removeFromSuperview];v.forcedFocusView=nil;return;
+      }
+      if(!v.forcedFocusView) {
+        auto* cue=[[LBMacForcedFocusView alloc] initWithFrame:v.container.bounds];
+        cue.wantsLayer=YES;
+        cue.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
+        [cue setAccessibilityElement:NO];
+        v.forcedFocusView=cue;
+        [v.container addSubview:cue positioned:NSWindowAbove relativeTo:nil];
+      }
+      v.forcedFocusView.layer.borderWidth=2;
+      v.forcedFocusView.layer.borderColor=color(*v.presentation.focusRing).CGColor;
+      v.forcedFocusView.layer.cornerRadius=v.border.radius;
+    }
+
     void applyAppearance(int id, View& v) {
-      const auto& s = v.style;
+      const auto& author=v.style;
+      const auto& s=v.rich?author:v.presentation.style;
+      const auto& paintStyle=v.presentation.style;
+      const auto border=ios_detail::presentationBorder(v.border,v.presentation);
       auto forced=s.colorScheme?s.colorScheme->forcedDark():std::nullopt;
       v.container.appearance=forced?[NSAppearance appearanceNamed:(*forced?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)]:nil;
       const auto direction = s.direction == Direction::RightToLeft
         ? NSUserInterfaceLayoutDirectionRightToLeft : NSUserInterfaceLayoutDirectionLeftToRight;
       v.container.userInterfaceLayoutDirection = v.surface.userInterfaceLayoutDirection =
         v.content.userInterfaceLayoutDirection = direction;
-      auto paint = ios_detail::backgroundPaint(s, sceneRoot == id, v.visible);
+      auto paint = ios_detail::backgroundPaint(paintStyle, sceneRoot == id, v.visible);
       const bool customFrame =
-        !v.border.mixedSides && std::ranges::any_of(s.frame.sides, [](const auto& line) {
+        !v.border.mixedSides && std::ranges::any_of(author.frame.sides, [](const auto& line) {
           return line.width || line.style || line.color || line.currentColor;
         });
       const bool customRadius =
@@ -574,21 +604,22 @@ namespace ladybyte::ui::portable_detail {
       if (surface) {
         v.surface.wantsLayer = YES;
       }
-      if(v.surface.layer && v.border.cornerShape) {
-        paintCssCornerLayer(v.surface.layer,*v.border.cornerShape,
+      if(v.surface.layer && border.cornerShape) {
+        paintCssCornerLayer(v.surface.layer,*border.cornerShape,
           paint.surface?color(*paint.surface).CGColor:nullptr,
-          v.border.color?color(*v.border.color).CGColor:NSColor.labelColor.CGColor,v.border.width);
+          border.color?color(*border.color).CGColor:NSColor.labelColor.CGColor,border.width);
       } else if (v.surface.layer) {
         clearCssCornerLayer(v.surface.layer);
         v.surface.layer.backgroundColor = paint.surface ? color(*paint.surface).CGColor : nullptr;
-        v.surface.layer.borderWidth = v.border.width;
+        v.surface.layer.borderWidth = border.width;
         v.surface.layer.borderColor =
-          v.border.color ? color(*v.border.color).CGColor : NSColor.labelColor.CGColor;
-        v.surface.layer.cornerRadius = v.border.radius;
+          border.color ? color(*border.color).CGColor : NSColor.labelColor.CGColor;
+        v.surface.layer.cornerRadius = border.radius;
       }
       if (!surface) {
         v.surface.wantsLayer = NO;
       }
+      refreshForcedFocus(v);
       if (sceneRoot == id) {
         refreshHost();
       }
@@ -918,10 +949,11 @@ namespace ladybyte::ui::portable_detail {
       v.container.frame = nsFrame(frame);
       v.surface.frame = NSMakeRect(0, 0, frame.width, frame.height);
       if(v.border.cornerShape && v.surface.layer) {
-        const auto paint=ios_detail::backgroundPaint(v.style,sceneRoot && record(sceneRoot).container==v.container,v.visible);
-        paintCssCornerLayer(v.surface.layer,*v.border.cornerShape,
+        const auto paint=ios_detail::backgroundPaint(v.presentation.style,sceneRoot && record(sceneRoot).container==v.container,v.visible);
+        const auto border=ios_detail::presentationBorder(v.border,v.presentation);
+        paintCssCornerLayer(v.surface.layer,*border.cornerShape,
           paint.surface?color(*paint.surface).CGColor:nullptr,
-          v.border.color?color(*v.border.color).CGColor:NSColor.labelColor.CGColor,v.border.width);
+          border.color?color(*border.color).CGColor:NSColor.labelColor.CGColor,border.width);
       }
       const auto e = innerInsets(v);
       const Size size{std::max(0.f, frame.width - e.left - e.right),
@@ -1164,11 +1196,13 @@ namespace ladybyte::ui::portable_detail {
             continue;
           }
         }
-        auto next = styles->resolve(id, {.disabled = !effective(*v), .checked = v->checked});
-        if (next == v->style && !v->rich) {
+        State state{.disabled = !effective(*v), .checked = v->checked};
+        auto next = styles->resolve(id,state);
+        auto presentation=styles->resolveUsed(id,state,next);
+        if (next == v->style && presentation==v->presentation && !v->rich) {
           continue;
         }
-        v->style = std::move(next);
+        v->style = std::move(next);v->presentation=std::move(presentation);
         v->border = ios_detail::uniformBorder(v->style);
         if (v->border.mixedSides) {
           styles->warn("AppKit CSS skips mixed-side or non-solid borders");
@@ -1211,7 +1245,7 @@ namespace ladybyte::ui::portable_detail {
     // It includes native disabled/noninteractive boxes without making them
     // receive events. visibleRect incorporates NSClipView scroll clipping.
     NSView* pointerBox(NSView* v,NSPoint windowPoint) {
-      if(!v||v.hidden||!NSPointInRect([v convertPoint:windowPoint fromView:nil],v.visibleRect))return nil;
+      if(!v||v.hidden||[v isKindOfClass:LBMacForcedFocusView.class]||!NSPointInRect([v convertPoint:windowPoint fromView:nil],v.visibleRect))return nil;
       if([v isKindOfClass:LBInlineLinkButton.class]) {
         // An anchor can wrap into disjoint lines; its bounding union is
         // not a hit region. Use the same CoreText fragments as activation.

@@ -463,8 +463,8 @@ tested with active and inactive mode. Existing SDL UI paint paths have
 been audited, including native menu/picker/selection and scroll indicators;
 images, literal color swatches and app-owned canvas drawing retain their
 data colors. Custom selection pseudo-element styling is outside this
-implemented declaration subset. Native Apple rendering and host activation
-remain pending. Apple portable StyleTree now exposes a separate ordinary
+implemented declaration subset. Native Apple host activation and actual SDK/device rendering
+validation remain pending. Apple portable StyleTree now exposes a separate ordinary
 used-paint projection without modifying the author cascade. Private
 palette tests preserve system roles, background alpha, inherited
 opt-outs and the native default when color is unavailable, including
@@ -476,8 +476,18 @@ replace a ButtonFace surface. Disabled native controls retain GrayText;
 author background alpha, opt-outs and preserve-parent-color are retained.
 The same shared semantic rules feed SDL and Apple portable paint, with
 real Chromium control-role comparisons against its own system palette
-(not fixed RGB values). Actual UIKit/AppKit presentation
-integration remains pending; `@supports (forced-color-adjust: none)` deliberately
+(not fixed RGB values). The UIKit and AppKit bridges now retain the author style for layout
+and a distinct used presentation snapshot for scene/surface paint,
+ordinary text and uniform solid borders. The author border width and
+corner geometry remain the layout contract; mixed-side/non-solid
+borders and CSS outlines are still outside the Apple paint subset.
+A complete injected palette enables a supplemental Highlight focus
+cue for native keyboard focus, separate from authored CSS outlines.
+The cue is non-interactive, is removed on opt-out or palette removal,
+and does not replace native responder behavior. Portable Apple tests
+exercise palette replacement, disabled state, hidden scene and
+inactive paint equality. Actual Apple SDK/device validation and
+remaining native control, interaction and rich/pseudo paint are pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions
