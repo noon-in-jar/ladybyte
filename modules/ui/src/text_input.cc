@@ -1,3 +1,4 @@
+#include "forced_palette_access.h"
 #include <ladybyte/ui/form.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/text_input.h>
@@ -103,9 +104,13 @@ namespace ladybyte::ui {
     if (!suggestionsOpen() || !suggestionText_ || !context_) return;
     const auto popup = suggestionsPopup_.bounds();
     auto& theme = context_->theme();
+    const auto s=style();
+    const auto* forced=detail::ForcedPaletteAccess::automatic(context_,s);
+    using C=detail::SystemColor;
     c.save();
     c.clipRect(popup);
-    c.drawRect(popup, {theme.palette ? theme.palette->surfaceContainer : theme.button.background});
+    c.drawRect(popup, {forced?*forced->get(C::Field):
+      theme.palette ? theme.palette->surfaceContainer : theme.button.background});
     auto range = suggestionViewport_.visible();
     suggestionLayouts_.retain(range);
     for (auto index = range.first; index < range.end; ++index) {
@@ -116,9 +121,12 @@ namespace ladybyte::ui {
           (value.text == value.submittedValue() ? value.text : value.submittedValue() + " — " + value.text));
       });
       float y = popup.y + float(suggestionViewport_.start(index) - suggestionViewport_.offset());
-      if (static_cast<int>(index) == suggestionHighlight_) c.drawRect({popup.x, y, popup.width, suggestionRowHeight_}, {theme.pressed});
-      auto color = style().foreground;
-      if (entry.inactive) color.alpha /= 2;
+      const bool highlighted=static_cast<int>(index)==suggestionHighlight_&&(!forced||!entry.inactive);
+      if (highlighted)c.drawRect({popup.x,y,popup.width,suggestionRowHeight_},
+        {forced?*forced->get(C::Highlight):theme.pressed});
+      auto color=s.foreground;
+      if(forced)color=*forced->get(entry.inactive?C::GrayText:highlighted?C::HighlightText:C::FieldText);
+      else if(entry.inactive)color.alpha/=2;
       c.drawText(label, {popup.x + 8, y + (suggestionRowHeight_ - label.size.height) / 2}, color);
     }
     c.restore();
@@ -278,16 +286,30 @@ namespace ladybyte::ui {
     bool composing = !editor_.preedit().empty();
     auto start =
       displayOffset(composing ? std::min(editor_.anchor(), editor_.caret()) : editor_.anchor());
-    for (auto r : layout_.selection(start, caret)) {
+    const auto selection=layout_.selection(start,caret);
+    const auto* forced=detail::ForcedPaletteAccess::automatic(context_,s);
+    using C=detail::SystemColor;
+    for (auto r : selection) {
       if (composing) {
         r.y += r.height - 1;
         r.height = 1;
       }
-      canvas.drawRect(r, {composing ? s.foreground : s.widgetTheme
-        ? s.widgetTheme->selection : Color{135, 181, 255, 140}});
+      canvas.drawRect(r,{composing?s.foreground:forced?*forced->get(C::Highlight):
+        s.widgetTheme?s.widgetTheme->selection:Color{135,181,255,140}});
     }
     canvas.drawText(hint_, {}, s.placeholder);
     canvas.drawText(layout_, {}, s.foreground);
+    if(forced&&!composing) {
+      // Text layout already accounts for grapheme boundaries, wrapping
+      // and bidi visual fragments. Repaint only the selected glyph
+      // fragments through those clips, rather than recoloring all text.
+      for(const auto& r:selection) {
+        canvas.save();
+        canvas.clipRect(r);
+        canvas.drawText(layout_,{},*forced->get(C::HighlightText));
+        canvas.restore();
+      }
+    }
     if (isFocused() && caretVisible_) {
       canvas.drawRect(layout_.cursor(caret), {s.foreground});
     }

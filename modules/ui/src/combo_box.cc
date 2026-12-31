@@ -1,3 +1,4 @@
+#include "forced_palette_access.h"
 #include <ladybyte/ui/combo_box.h>
 #include <ladybyte/ui/context.h>
 
@@ -185,21 +186,25 @@ namespace ladybyte::ui {
     }
     auto& theme = context_->theme();
     auto s = style();
+    const auto* forced=detail::ForcedPaletteAccess::automatic(context_,s);
+    using C=detail::SystemColor;
     c.save();
     auto popup = floating_.bounds();
     c.clipRect(popup);
-    c.drawRect(popup, {theme.palette ? theme.palette->surfaceContainer : theme.button.background});
+    c.drawRect(popup,{forced?*forced->get(C::Field):
+      theme.palette?theme.palette->surfaceContainer:theme.button.background});
     auto range = viewport_.visible();
     labels_.retain(range);
     for (auto index = range.first; index < range.end; ++index) {
       auto& label = labels_.get(index, [&](auto i) { return text_.shape(choiceRows().row(static_cast<int>(i)).label); });
       float y = popup.y + float(viewport_.start(index) - viewport_.offset());
       const auto& row = choiceRows().row(static_cast<int>(index));
-      if (row.index >= 0 && row.index == highlight_) {
-        c.drawRect({popup.x, y, popup.width, rowHeight_}, {theme.pressed});
-      }
-      auto color = s.foreground;
-      if (row.disabled) color.alpha /= 2;
+      const bool highlighted=row.index>=0&&row.index==highlight_&&(!forced||!row.disabled);
+      if(highlighted)c.drawRect({popup.x,y,popup.width,rowHeight_},
+        {forced?*forced->get(C::Highlight):theme.pressed});
+      auto color=s.foreground;
+      if(forced)color=*forced->get(row.disabled?C::GrayText:highlighted?C::HighlightText:C::FieldText);
+      else if(row.disabled)color.alpha/=2;
       c.drawText(label, {popup.x + (row.grouped ? 20.f : 8.f), y + (rowHeight_ - label.size.height) / 2}, color);
     }
     c.restore();

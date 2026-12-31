@@ -300,6 +300,100 @@ TEST_CASE("Forced palette uses distinct toggle and range paint roles in legacy a
   CHECK_FALSE(has(toggle,active));CHECK_FALSE(has(slider,active));
 }
 
+TEST_CASE("Forced editor selection paints paired highlight ink only inside selected glyph clips","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({400,250});auto& root=c.createElement<Panel>();
+  auto& input=root.createElement<TextInput>();input.setValue("ABCDE");
+  input.setCss("width:180px;color:#0f2233");
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t n=0;n<ForcedPalette::size;++n)palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+  const Color highlight{45,95,160},onHighlight{255,240,230},fieldInk{15,45,75},author{15,34,51};
+  palette->set(C::FieldText,fieldInk);palette->set(C::Highlight,highlight);palette->set(C::HighlightText,onHighlight);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  REQUIRE(input.requestFocus());input.select(1,3);c.layout();
+  auto record=[&]() {graphics::DisplayList l;graphics::Canvas canvas(l);input.paint(canvas);return l;};
+  auto checkColors=[&](const graphics::DisplayList& l,Color selectedColor,Color ordinaryColor) {
+    bool fill=false,ordinary=false,selected=false;
+    float clip=-1;
+    for(const auto& cmd:l.commands()) {
+      if(auto d=std::get_if<graphics::DrawRect>(&cmd);d&&d->paint.color==highlight&&
+         d->rect.width>1&&d->rect.width<input.bounds().width)fill=true;
+      if(auto r=std::get_if<graphics::ClipRect>(&cmd))clip=r->rect.width;
+      if(auto g=std::get_if<graphics::DrawGlyphRun>(&cmd)) {
+        const auto ink=g->run.foreground.value_or(inlineColor(g->color));
+        if(ink==inlineColor(ordinaryColor))ordinary=true;
+        if(ink==inlineColor(selectedColor)) {
+          selected=true;CHECK(clip>0);CHECK(clip<input.bounds().width);
+        }
+      }
+    }
+    CHECK(fill);CHECK(ordinary);CHECK(selected);
+  };
+  checkColors(record(),onHighlight,fieldInk);
+  input.select(2,2);c.layout();
+  auto hasInk=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto g=std::get_if<graphics::DrawGlyphRun>(&cmd);
+      return g&&g->run.foreground.value_or(inlineColor(g->color))==inlineColor(color);
+    });
+  };
+  CHECK_FALSE(hasInk(record(),onHighlight));CHECK(hasInk(record(),fieldInk));
+  input.setReadOnly(true);input.select(0,2);c.layout();
+  checkColors(record(),onHighlight,fieldInk);
+  input.setCss("width:180px;color:#0f2233;forced-color-adjust:none");c.layout();
+  auto opted=record();CHECK(hasInk(opted,author));CHECK_FALSE(hasInk(opted,onHighlight));
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK(hasInk(record(),author));
+}
+
+TEST_CASE("Forced popup options retain distinct normal highlighted and disabled text palettes","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({420,420});auto& root=c.createElement<Panel>();
+  auto& combo=root.createElement<ComboBox>();
+  combo.setOptions({Option("First"),Option("Disabled").disabled(),Option("Third")});
+  auto& input=root.createElement<TextInput>();
+  input.setSuggestions(Datalist({Option("Suggest"),Option("Inactive").disabled(),Option("Other")}));
+  input.setValue("free");
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t n=0;n<ForcedPalette::size;++n)palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+  const Color field{230,235,240},fieldInk{15,45,75},highlight{45,95,160},onHighlight{255,240,230},gray{95,96,98};
+  palette->set(C::Field,field);palette->set(C::FieldText,fieldInk);
+  palette->set(C::Highlight,highlight);palette->set(C::HighlightText,onHighlight);palette->set(C::GrayText,gray);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  auto display=[&](){graphics::DisplayList l;graphics::Canvas canvas(l);c.paint(canvas);return l;};
+  auto hasFill=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto r=std::get_if<graphics::DrawRect>(&cmd);return r&&r->paint.color==color;
+    });
+  };
+  auto hasInk=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto g=std::get_if<graphics::DrawGlyphRun>(&cmd);
+      return g&&g->run.foreground.value_or(inlineColor(g->color))==inlineColor(color);
+    });
+  };
+  auto check=[&](const graphics::DisplayList& l) {
+    CHECK(hasFill(l,field));CHECK(hasFill(l,highlight));
+    CHECK(hasInk(l,fieldInk));CHECK(hasInk(l,onHighlight));CHECK(hasInk(l,gray));
+  };
+  REQUIRE(combo.requestFocus());
+  c.dispatchEvent(Input{Action::KeyDown,{},13});REQUIRE(combo.isOpen());
+  check(display());
+  combo.setCss("forced-color-adjust:none");c.layout();
+  CHECK_FALSE(hasInk(display(),onHighlight));CHECK_FALSE(hasInk(display(),gray));
+  c.dispatchEvent(Input{Action::KeyDown,{},27});CHECK_FALSE(combo.isOpen());
+  REQUIRE(input.requestFocus());c.dispatchEvent(Input{Action::KeyDown,{},0x40000051});
+  REQUIRE(input.suggestionsOpen());check(display());
+  input.setCss("forced-color-adjust:none");c.layout();
+  CHECK_FALSE(hasInk(display(),onHighlight));CHECK_FALSE(hasInk(display(),gray));
+  CHECK(input.value()=="free");
+  c.dispatchEvent(Input{Action::KeyDown,{},27});CHECK_FALSE(input.suggestionsOpen());
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK_FALSE(hasInk(display(),onHighlight));
+}
+
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {
   using namespace ui;using graphics::Color;
   Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("colors");

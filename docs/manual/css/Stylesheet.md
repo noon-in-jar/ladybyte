@@ -430,8 +430,12 @@ without adjusting border widths, offsets, radii or dash patterns. Native
 toggle indicators, range/progress tracks, selected fills and pressed
 stepper paint project local palette colors for legacy and token themes.
 Live palette replacement and author opt-outs are exercised against
-recorded drawing commands. Editor selection/popup/menu/picker,
-rich/generated/pseudo paint, native Apple rendering and host activation
+recorded drawing commands. SDL text selection uses paired Highlight
+and HighlightText, clipping the selected glyph repaint to existing visual
+selection rectangles without changing caret, shaping or IME underline.
+ComboBox/Select and datalist popups use Field/FieldText, with highlighted
+and disabled rows using Highlight/HighlightText and GrayText respectively.
+Menu/picker, rich/generated/pseudo paint, native Apple rendering and host activation
 remain pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 

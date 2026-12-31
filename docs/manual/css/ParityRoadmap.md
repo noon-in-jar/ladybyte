@@ -242,7 +242,9 @@ when tests establish its actual grammar and projection.
 | 08A3B3B2B1 | Retain resolved system roles and ordinary SDL used fill/text paint | Implemented; ordinary CSS system-role inheritance/reset, tested private palette injection, actual display-list fills and glyphs, explicit system colors and opt-outs; Apple portable metadata tested |
 | 08A3B3B2B2 | SDL borders, outline, focus, interactive widget and selection paint | In progress; frame/focus and base controls implemented; editor selection/popups and menu/picker paint pending |
 | 08A3B3B2B2A | SDL frame, native focus, toggle/range/stepper indicator paint and live palette replacement | Implemented; preserve geometry, explicit semantic roles, opt-out; use actual widget display-list paint for legacy and token themes; global active mode still disabled |
-| 08A3B3B2B2B | SDL editor selection, popup/menu/picker and remaining direct interaction paints | Pending; preserve selected-text contrast and opt-out; actual palette still private injection |
+| 08A3B3B2B2B | SDL editor selection, popup/menu/picker and remaining direct interaction paints | In progress; editor selection and ComboBox/Select/datalist popup paints implemented; menu/picker pending |
+| 08A3B3B2B2B1 | SDL editor selection and dropdown/suggestion popup roles | Implemented; selected text over Highlight uses clipped HighlightText, IME underline untouched; Field/FieldText and disabled GrayText popup rows; opt-outs and actual paint tested |
+| 08A3B3B2B2B2 | SDL menu/picker and remaining raw theme interaction paints | Pending; preserve authored color swatches, menu CSS boundary, opt-out and distinct selected ink |
 | 08A3B3B2B3 | SDL rich/generated/pseudo, root canvas and complete renderer activation | Pending; retain rich roles, preserve inherited used ink and opt-outs; enable media only after real renderer coverage |
 | 08A3B3B2C | Portable Apple used-color enforcement and native-renderer integration | Pending; avoid active mode before actual enforcement |
 | 08A3B3B3 | Actual host palette activation and native-platform verification | Pending; use documented host palette facts and never infer forced colors from contrast alone |
