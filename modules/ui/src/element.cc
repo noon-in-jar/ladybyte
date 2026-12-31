@@ -481,9 +481,39 @@ namespace ladybyte::ui {
         // The frame retains the author-projected geometry. Use palette
         // roles for actual paints, including keyboard focus treatment.
         forceFrame(s,*palette,kind,interaction);
+        // Presentation nodes retain their own computed system role and
+        // inherit used host ink only when color really inherits.
+        for(auto& generated:s.generatedText)if(generated.present) {
+          auto pseudo=forcedInk(*palette,s.forcedColorAdjust,
+            generated.color.value_or(ink->color),generated.colorRole,role,generated.colorInherits,*ink);
+          if(!pseudo)continue;
+          if(generated.color||s.forcedColorAdjust==ForcedColorAdjust::Auto)generated.color=pseudo->color;
+          if(generated.background) {
+            if(generated.backgroundCurrentColor&&s.forcedColorAdjust!=ForcedColorAdjust::Auto)
+              generated.background=pseudo->color;
+            else if(auto fill=forcedBackground(*palette,s.forcedColorAdjust,*generated.background,
+                generated.backgroundRole,*pseudo,kind))generated.background=fill->color;
+          }
+        }
+        if(s.markerColor)if(auto marker=forcedInk(*palette,s.forcedColorAdjust,*s.markerColor,
+            s.markerComputedSystem,role))s.markerColor=marker->color;
+        if(s.placeholderPseudoInherits)s.placeholder=ink->color;
+        if(type_==Type::Dialog) {
+          const auto& backdrop=s.backdropPresentation;
+          auto pseudo=forcedInk(*palette,s.forcedColorAdjust,backdrop.foreground.value_or(ink->color),
+              backdrop.foregroundRole,ForcedInkKind::Canvas,backdrop.foregroundInherits,*ink);
+          if(pseudo) {
+            if(backdrop.currentColor&&s.forcedColorAdjust!=ForcedColorAdjust::Auto)
+              s.backdropColor=pseudo->color;
+            else if(s.backdropColor||s.forcedColorAdjust==ForcedColorAdjust::Auto)
+              if(auto fill=forcedBackground(*palette,s.forcedColorAdjust,
+                  s.backdropColor.value_or(Color{0,0,0,90}),backdrop.role,*pseudo))
+                s.backdropColor=fill->color;
+          }
+        }
         if(s.forcedColorAdjust==ForcedColorAdjust::Auto) {
           using C=SystemColor;
-          if(!s.placeholderComputedSystem)s.placeholder=*palette->get(C::GrayText);
+          if(!s.placeholderComputedSystem&&!s.placeholderPseudoInherits)s.placeholder=*palette->get(C::GrayText);
           if(s.widgetTheme) {
             auto& w=*s.widgetTheme; // local copy, never mutate the Theme
             w.foreground=s.foreground;w.background=s.background;w.border=s.border;

@@ -151,6 +151,8 @@ namespace ladybyte::ui {
         RetainedEdges paddingMath;
         std::optional<Frame> cornerShape;
         std::optional<ComputedColor> colorValue,backgroundValue;
+        std::optional<SystemColor> colorRole,backgroundRole;
+        bool colorInherits{true},backgroundCurrentColor{};
         bool relativeGeometry() const;
         Constraints resolvedLimits(SizeReference) const;
         Insets resolvedPadding(SizeReference) const;
@@ -200,6 +202,13 @@ namespace ladybyte::ui {
       bool specified{};
       std::optional<Color> color;
       std::optional<ComputedColor> colorValue;
+      std::optional<SystemColor> role;
+      bool inherits{true};
+      // Backdrop background may depend on its own separately cascaded ink.
+      bool currentColor{};
+      std::optional<Color> foreground;
+      std::optional<SystemColor> foregroundRole;
+      bool foregroundInherits{true};
     };
     struct RankedCssNode;
     void validateColorPseudoDeclarations(const css::Node&);

@@ -1,3 +1,4 @@
+#include "forced_palette_access.h"
 #include <ladybyte/ui/image_model.h>
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/popup.h>
@@ -248,6 +249,13 @@ namespace ladybyte::ui {
     const auto& insets = metrics.safeArea;
     const bool inset = insets != Insets{};
     const bool visibleRoot = root_ && root_->visible_ && !dynamic_cast<Portal*>(root_.get());
+    // The automatic forced canvas covers the entire drawable, including
+    // transparent root backgrounds, explicit smaller roots and safe areas.
+    // An opted-out root retains the original renderer clear and author paint.
+    if(auto palette=detail::ForcedPaletteAccess::palette(this);
+        palette&&(!root_||root_->style().forcedColorAdjust==detail::ForcedColorAdjust::Auto))
+      canvas.drawRect({0,0,metrics.size.width,metrics.size.height},
+        {*palette->get(detail::SystemColor::Canvas)});
     if (inset) {
       // Extend the root's surface color, not interactive content, into the
       // four nonoverlapping unsafe strips. The drawable stays full-size.

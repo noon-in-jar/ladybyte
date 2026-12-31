@@ -54,6 +54,9 @@ namespace ladybyte::ui {
       std::optional<WidgetTheme> widgetTheme;
       float minimumHeight{};
       std::optional<Color> markerColor, backdropColor;
+      std::optional<detail::SystemColor> markerComputedSystem;
+      bool placeholderPseudoInherits{};
+      detail::PseudoColor backdropPresentation;
       detail::PercentageDimensions percentages;
       detail::PercentageSpacing spacingPercentages;
       bool backgroundCurrentColor{};

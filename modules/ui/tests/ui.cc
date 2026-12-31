@@ -527,6 +527,85 @@ TEST_CASE("Forced rich inline runs retain author colors and project distinct sem
   REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();CHECK(hasInk(display(),Color{161,32,48}));CHECK_FALSE(hasInk(display(),markText));
 }
 
+TEST_CASE("Forced pseudo presentation and root canvas preserve semantic roles and original opt-outs","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.setViewportMetrics({{640,480},{12,24,16,8},1});
+  auto& root=c.createElement<Panel>();root.setCss("background-color:transparent");
+  auto& box=root.createElement<Panel>();box.setId("box");
+  auto& label=box.createElement<Label>("Content");label.setId("label");
+  auto& list=box.createElement<Ol>();auto& item=list.createElement<Li>();item.createElement<Label>("Row");
+  auto& input=box.createElement<TextInput>();input.setPlaceholder("Hint");
+  auto& inherited=box.createElement<TextInput>();inherited.setId("inherit");inherited.setPlaceholder("Inherited");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"CSS(
+    Panel#box::before {content:"Before";color:LinkText;background-color:rgba(2,3,4,.5);padding:3px}
+    Panel#box::after {content:"After";color:currentColor;background-color:Field;padding:3px}
+    Label#label::before {content:"Prefix ";color:HighlightText}
+    Li::marker {color:HighlightText}
+    TextInput::placeholder {color:LinkText}
+    TextInput#inherit::placeholder {color:inherit}
+    Dialog:modal::backdrop {color:HighlightText;background-color:rgba(1,2,3,.4)}
+    Dialog.system:modal::backdrop {background-color:Field}
+    Dialog.current:modal::backdrop {color:inherit;background-color:currentColor}
+  )CSS");
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t n=0;n<ForcedPalette::size;++n)palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+  const Color canvasColor{235,240,245},canvasInk{17,26,38},link{40,90,160},field{215,220,225},
+    fieldInk{60,70,80},highlight{45,95,160},highlightText{255,240,230};
+  palette->set(C::Canvas,canvasColor);palette->set(C::CanvasText,canvasInk);
+  palette->set(C::LinkText,link);palette->set(C::Field,field);palette->set(C::FieldText,fieldInk);
+  palette->set(C::Highlight,highlight);palette->set(C::HighlightText,highlightText);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  const auto b=box.style();
+  CHECK(b.generatedText[0].colorRole==C::LinkText);
+  CHECK(b.generatedText[0].color==link);CHECK(b.generatedText[0].background==Color{235,240,245,128});
+  CHECK(b.generatedText[1].colorInherits);CHECK(b.generatedText[1].color==canvasInk);
+  CHECK(b.generatedText[1].backgroundRole==C::Field);CHECK(b.generatedText[1].background==field);
+  REQUIRE(b.generatedText[0].backgroundValue);CHECK(b.generatedText[0].backgroundValue->channels[0]==2./255.);
+  CHECK(b.generatedText[0].backgroundValue->alpha==.5);
+  CHECK(item.style().markerColor==highlightText);CHECK(item.style().markerComputedSystem==C::HighlightText);
+  CHECK(input.style().placeholder==link);CHECK(inherited.style().placeholder==fieldInk);
+  auto display=[&](){graphics::DisplayList l;graphics::Canvas canvas(l);c.paint(canvas);return l;};
+  auto hasInk=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto g=std::get_if<graphics::DrawGlyphRun>(&cmd);
+      return g&&g->run.foreground.value_or(inlineColor(g->color))==inlineColor(color);
+    });
+  };
+  auto fullFill=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto r=std::get_if<graphics::DrawRect>(&cmd);
+      return r&&r->rect.x==0&&r->rect.y==0&&r->rect.width==640&&r->rect.height==480&&r->paint.color==color;
+    });
+  };
+  auto painted=display();CHECK(fullFill(painted,canvasColor));
+  CHECK(std::ranges::any_of(painted.commands(),[&](const auto& cmd) {
+    auto r=std::get_if<graphics::DrawRect>(&cmd);return r&&r->paint.color==Color{235,240,245,128};
+  }));
+  CHECK(hasInk(painted,link));CHECK(hasInk(painted,highlightText));CHECK(hasInk(painted,fieldInk));
+  REQUIRE(root.style().background.alpha==0);
+  dialog.setOpen(true);c.layout();
+  CHECK(dialog.style().backdropColor==Color{45,95,160,102});
+  CHECK(fullFill(display(),Color{45,95,160,102}));
+  dialog.setClasses({"system"});c.layout();CHECK(dialog.style().backdropPresentation.role==C::Field);
+  CHECK(fullFill(display(),field));
+  dialog.setClasses({"current"});c.layout();CHECK(dialog.style().backdropPresentation.currentColor);CHECK(dialog.style().backdropColor==canvasColor);
+  CHECK(fullFill(display(),canvasColor));
+  dialog.setClasses({});c.layout();
+  root.setCss("background-color:transparent;forced-color-adjust:none");c.layout();
+  CHECK_FALSE(fullFill(display(),canvasColor));
+  CHECK(box.style().generatedText[0].background==Color{2,3,4,128});
+  CHECK(dialog.style().backdropColor==Color{1,2,3,102});
+  CHECK(fullFill(display(),Color{1,2,3,102}));
+  root.setCss("background-color:transparent");c.layout();
+  auto replacement=std::make_shared<ForcedPalette>(*palette);replacement->set(C::Canvas,Color{250,251,252});
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,replacement));c.layout();
+  CHECK(fullFill(display(),Color{250,251,252}));CHECK_FALSE(fullFill(display(),canvasColor));
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK_FALSE(fullFill(display(),Color{250,251,252}));CHECK(dialog.style().backdropColor==Color{1,2,3,102});
+}
+
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {
   using namespace ui;using graphics::Color;
   Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("colors");

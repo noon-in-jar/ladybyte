@@ -444,9 +444,15 @@ foregrounds and semantic system roles separately from used ink, so nested
 opt-outs restore authored colors, preserve-parent-color uses inherited
 paint, and links and marked text use LinkText and Mark/MarkText. The
 projected colors are retained in actual glyph runs, including their
-backgrounds, and refreshed on palette replacement. Generated/pseudo/root
-canvas paint, native Apple rendering and host activation
-remain pending; `@supports (forced-color-adjust: none)` deliberately
+backgrounds, and refreshed on palette replacement. Generated text/boxes,
+list markers, placeholders and dialog backdrops retain explicitly resolved
+system roles separately from author-computed channels. Inherited
+pseudo color follows the host's used ink; auto backdrop adjustment
+preserves the author alpha. The native forced canvas covers the entire
+drawable (including transparent roots and safe areas) while respecting
+root opt-out. Direct pseudo-element opt-out syntax within its applicable
+property subsets, native Apple rendering and host activation remain
+pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions

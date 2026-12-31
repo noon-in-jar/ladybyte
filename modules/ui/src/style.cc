@@ -1146,12 +1146,15 @@ namespace ladybyte::ui {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue,propertyRegistry.properties());
         if(color.specified) {
           style.placeholder=color.color.value_or(style.foreground);
+          style.placeholderComputedSystem=color.role;
+          style.placeholderPseudoInherits=color.inherits;
           computed.style.placeholderValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
         }
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue,propertyRegistry.properties());
         if(color.specified) {
           style.markerColor=color.color;
+          style.markerComputedSystem=color.role;
           computed.style.markerColorValue=color.colorValue?color.colorValue:computed.effectiveForegroundValue;
         }
       } else if(i==4) {
@@ -1161,8 +1164,11 @@ namespace ladybyte::ui {
         origin.backgroundValue=computed.style.backgroundValue?computed.style.backgroundValue:detail::computedSrgb(origin.background);
         origin.backgroundExpression=computed.style.backgroundExpression;
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
+        origin.foregroundComputedSystem=computed.style.foregroundComputedSystem;
+        origin.backgroundComputedSystem=computed.style.backgroundComputedSystem;
         const auto backdrop=detail::resolveBackdropColor(declarations,computed.variables,origin,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,propertyRegistry.properties());
-        style.backdropColor=backdrop.color;computed.style.backdropColorValue=backdrop.colorValue;
+        style.backdropColor=backdrop.color;style.backdropPresentation=backdrop;
+        computed.style.backdropColorValue=backdrop.colorValue;
       } else {
         // Use computed CSS values and actual native theme fallbacks. Do not
         // read laid-out bounds: an automatic width must remain automatic.
@@ -1173,6 +1179,8 @@ namespace ladybyte::ui {
         origin.backgroundValue=computed.style.backgroundValue?computed.style.backgroundValue:detail::computedSrgb(origin.background);
         origin.backgroundExpression=computed.style.backgroundExpression;
         origin.backgroundCurrentColor=computed.style.backgroundCurrentColor;
+        origin.foregroundComputedSystem=computed.style.foregroundComputedSystem;
+        origin.backgroundComputedSystem=computed.style.backgroundComputedSystem;
         origin.padding=style.padding;origin.paddingSet.fill(true);
         origin.width=style.width;origin.height=style.height;
         origin.minWidth=style.minWidth;origin.maxWidth=style.maxWidth;

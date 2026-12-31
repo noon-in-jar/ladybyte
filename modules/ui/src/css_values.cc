@@ -1798,14 +1798,14 @@ namespace ladybyte::ui {
         const std::optional<ComputedColor>& inheritedForeground) {
         if(!value)return {};
         const auto keyword=css::detail::colorKeyword(*value);
-        if(keyword=="initial")return {true,initialForeground,computedSrgb(initialForeground)};
+        if(keyword=="initial")return {true,initialForeground,computedSrgb(initialForeground),{},false};
         if(keyword=="currentcolor"||keyword=="inherit"||keyword=="unset"||keyword=="revert")return {};
         try {
           auto resolved=declaration;resolved.value=*value;BasicCssStyle color;
           if(applyBasicDeclaration(color,resolved,fonts)) {
             color.resolveSystemColors(resolver);
             color.resolveForegroundExpression(inheritedForeground?inheritedForeground:computedSrgb(initialForeground));
-            return {true,color.foreground,color.foregroundValue};
+            return {true,color.foreground,color.foregroundValue,color.foregroundComputedSystem,false};
           }
         } catch(const std::invalid_argument&) {}
         return {};
@@ -1869,11 +1869,13 @@ namespace ladybyte::ui {
             origin.direction.value_or(Direction::LeftToRight),layerReset?&lower.box:&authorBase.box,fonts);
         } else {
           if(layerReset) {
-            state.result.color=lower.result.color;state.result.colorValue=lower.result.colorValue;return;
+            state.result.color=lower.result.color;state.result.colorValue=lower.result.colorValue;
+            state.result.colorRole=lower.result.colorRole;state.result.colorInherits=lower.result.colorInherits;return;
           }
           const auto color=pseudoForeground(*d,value,initialForeground,resolver,fonts,
             origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground));
           state.result.color=color.color;state.result.colorValue=color.colorValue;
+          state.result.colorRole=color.role;state.result.colorInherits=color.inherits;
         }
       });
       auto& result=presentation.result;
@@ -1885,6 +1887,8 @@ namespace ladybyte::ui {
       if(result.present)result.colorValue=ink;
       boxStyle.resolveContextColors(ink);
       result.background=boxStyle.backgroundCurrentColor?result.color?result.color:origin.foreground:boxStyle.background;
+      result.backgroundCurrentColor=boxStyle.backgroundCurrentColor;
+      result.backgroundRole=boxStyle.backgroundComputedSystem;
       result.backgroundValue=boxStyle.backgroundCurrentColor?ink:
         boxStyle.backgroundValue?boxStyle.backgroundValue:computedSrgb(result.background);
       result.padding=boxStyle.padding.value_or(Insets{});
@@ -1946,7 +1950,8 @@ namespace ladybyte::ui {
       const auto background=box.backgroundCurrentColor?foreground.color:box.background;
       const auto paint=background.value_or(Color{0,0,0,0});
       const auto exact=box.backgroundCurrentColor?foreground.colorValue:box.backgroundValue;
-      return {true,paint,exact?exact:computedSrgb(paint)};
+      return {true,paint,exact?exact:computedSrgb(paint),box.backgroundComputedSystem,false,
+        box.backgroundCurrentColor,foreground.color,foreground.role,foreground.inherits};
     }
 
     CssSelector CssSelector::forPseudo(PseudoElement kind) const {
