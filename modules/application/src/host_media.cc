@@ -1,4 +1,5 @@
 #include "host_media.h"
+#include "host_forced_palette_sampler.h"
 #include <string_view>
 #include <memory>
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -10,6 +11,7 @@ namespace ladybyte::application::detail {
     ReducedMotionSampler motion;
     InputCapabilitySampler input;
     AccessibilityPreferenceSampler accessibility;
+    ForcedPaletteSampler forced;
   }
 
   css::MediaInputCapabilities readSdlInputCapabilities() noexcept {
@@ -71,7 +73,14 @@ namespace ladybyte::application::detail {
     motion.refresh(context, now, readNativeReducedMotion);
     input.refresh(context, now, readSdlInputCapabilities);
     accessibility.refresh(context, now, readNativeAccessibilityPreferences);
+    forced.refresh(context,now,[] {
+#if defined(_WIN32)
+      const auto* driver=SDL_GetCurrentVideoDriver();
+      if(driver&&std::string_view(driver)=="windows")return readWindowsForcedPalette();
+#endif
+      return HostForcedPalette{};
+    });
   }
 
-  void resetHostMedia() noexcept { motion.reset(); input.reset(); accessibility.reset(); resetNativeHostMedia(); }
+  void resetHostMedia() noexcept { motion.reset(); input.reset(); accessibility.reset(); forced.reset(); resetNativeHostMedia(); }
 }

@@ -185,6 +185,67 @@ TEST_CASE("Injected palette changes actual SDL ordinary fill and glyph paint whi
   CHECK_FALSE(root.style().forcedUsedInkRole);
 }
 
+TEST_CASE("Actual host palette drives ordinary rich and pseudo media cascades together","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({640,480});
+  auto& root=c.createElement<Panel>();root.setId("scene");
+  auto& rich=root.createElement<P>();rich.setId("rich");
+  rich.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Host")));
+  auto& opt=root.createElement<Label>("Optout");opt.setId("opt");
+  c.setStyleSheet(R"CSS(
+    #scene{color:#c8141e;background:#0ac81e;width:200px;height:200px}
+    #opt{forced-color-adjust:none;color-scheme:light dark;color:light-dark(#14283c,#5a7896)}
+    #rich Span{font-size:17px;color:#010203}
+    @media (forced-colors:active) {
+      @layer active{#scene{border-radius:8px}}
+      #rich Span{font-size:23px;color:LinkText}
+      Panel#scene::before{content:"";width:12px;height:7px;background-color:Highlight}
+    }
+    @media (forced-colors:active) and (prefers-contrast:custom){#scene{width:333px}}
+    @media (forced-colors:active) and (prefers-color-scheme:dark){#scene{height:250px}}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command){
+      const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color&&glyph->run.fontSize==size;
+    });
+  };
+  c.layout();
+  CHECK(root.style().width==200.f);CHECK(root.style().height==200.f);
+  CHECK_FALSE(root.style().generatedText[0].present);
+  CHECK(painted(17,{1,2,3,255}));
+  const auto originalOpt=opt.style().foreground;
+  auto palette=std::make_shared<ForcedPalette>();
+  CHECK_FALSE(ForcedPaletteAccess::setFromHost(c,palette));
+  for(std::size_t i=0;i<ForcedPalette::size;++i)palette->set(static_cast<C>(i),Color{static_cast<std::uint8_t>(i+1),0,0});
+  const Color canvas{12,34,56},ink{221,232,243},link{100,140,220},mark{60,100,140};
+  palette->set(C::Canvas,canvas);palette->set(C::CanvasText,ink);palette->set(C::LinkText,link);palette->set(C::Highlight,mark);
+  palette->contrast=css::MediaContrast::Custom;
+  REQUIRE(ForcedPaletteAccess::setFromHost(c,palette));c.layout();
+  CHECK(root.style().width==333.f);CHECK(root.style().height==250.f);CHECK(root.style().radius==8.f);
+  CHECK(root.style().foreground==ink);CHECK(root.style().background==canvas);
+  CHECK(root.style().generatedText[0].present);CHECK(root.style().generatedText[0].width==12.f);
+  CHECK(root.style().generatedText[0].background==mark);
+  CHECK(opt.style().foreground==Color{90,120,150});
+  CHECK(painted(23,inlineColor(link)));
+  auto next=std::make_shared<ForcedPalette>(*palette);
+  next->set(C::Canvas,{255,255,255});next->set(C::LinkText,{30,40,50});
+  next->contrast=css::MediaContrast::More;
+  REQUIRE(ForcedPaletteAccess::setFromHost(c,next));c.layout();
+  CHECK(root.style().width==200.f);CHECK(root.style().height==200.f);
+  CHECK(root.style().background==Color{255,255,255});
+  CHECK(opt.style().foreground==Color{20,40,60});
+  CHECK(painted(23,{30,40,50,255}));
+  REQUIRE(ForcedPaletteAccess::setFromHost(c,{}));c.layout();
+  CHECK(root.style().width==200.f);CHECK(root.style().height==200.f);
+  CHECK(root.style().radius==0.f);CHECK_FALSE(root.style().generatedText[0].present);
+  CHECK(root.style().foreground==Color{200,20,30});CHECK(root.style().background==Color{10,200,30});
+  CHECK(opt.style().foreground==originalOpt);
+  CHECK(painted(17,{1,2,3,255}));
+}
+
 TEST_CASE("Forced ordinary controls keep semantic ink and surface despite inherited author color","[css]") {
   using namespace ui;using namespace ui::detail;
   using graphics::Color;using C=SystemColor;

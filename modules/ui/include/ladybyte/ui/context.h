@@ -252,9 +252,10 @@ namespace ladybyte::ui {
       std::optional<bool> hostReducedMotion_;
       css::MediaInputCapabilities hostInputCapabilities_;
       css::MediaAccessibilityPreferences hostAccessibilityPreferences_;
-      // Private renderer palette. Until every SDL paint path is wired,
-      // only internal verification can inject it; media mode stays none.
+      // Keep synthetic paint verification separate from the actual host
+      // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;
+      std::shared_ptr<const detail::ForcedPalette> hostForcedPalette_;
       std::map<std::string, PortalDestination> destinations_{{"", {}}};
       size_t front_{};
       const PortalDestination& destination(const Portal&) const;

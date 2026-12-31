@@ -397,16 +397,17 @@ reference and checking packaged and resource-free Head/component styles.
 `forced-colors: none | active`. A boolean `(forced-colors)` matches active;
 unknown keywords and range syntax do not match. The native media evaluator
 takes a separate renderer fact: `css::MediaForcedColors`. Its default is
-inactive because native renderers do not yet enforce a user palette.
-Consequently `@media (forced-colors: none)` works on native even when
-the OS requests higher contrast. Never set active merely because a
-host high-contrast setting is enabled.
+inactive unless the renderer has a complete, actually enforced host
+palette. The Windows SDL host now enables it from a stable contrast-theme
+snapshot. Other native hosts remain inactive even when their independent
+contrast preference increases. Never infer active from that preference alone.
 
 When the renderer actually enforces a palette, an active mode uses
 the palette's independently determined contrast classification
 (`more`, `less`, or `custom` if unclassified), instead of the host's
-ordinary preference. Active is exercised in the evaluator, not yet
-enabled by the native UI. On Web, the browser already enforces its
+ordinary preference. Native SDL activation is covered with controlled
+host snapshots, while physical Windows validation is pending.
+On Web, the browser already enforces its
 palette and honors `forced-color-adjust: none`; real Chromium tests
 exercise active/inactive media, palette colors and opt-out. DevTools
 emulates features independently, so the test supplies a coherent active
@@ -556,11 +557,21 @@ These aliases reflect available contrast-theme colors, not independent
 Windows settings. The actual Canvas/CanvasText contrast ratio classifies
 the palette as more (at least 7:1), less (at most 2.5:1), or custom
 (otherwise), consistent with [Chromium's Windows policy](https://chromium.googlesource.com/chromium/src/+/refs/tags/130.0.6723.39/ui/native_theme/native_theme_win.cc). Pure native tests
-cover the mapping and torn samples; this provider does not yet activate
-native renderer media/paint. Physical Windows validation is pending.
+cover the mapping and torn samples. The SDL Windows video driver shares
+one immutable sampled snapshot across visible windows, using the existing
+one-second host sampling interval. A complete active snapshot drives both
+used paint and the same ordinary/rich media environment, including
+conditional registered properties, layers, fonts and generated content.
+Clearly dark/light Canvas determines the preferred color scheme; for
+intermediate lightness the ordinary host preference is used. Turning the
+contrast theme off (or losing a coherent snapshot) restores the ordinary
+palette and media. Private injected palettes remain independent and never
+activate the media query. No activation is inferred for dummy/offscreen,
+Apple, Linux or Android hosts. Physical Windows validation is pending.
 
-`@supports (forced-color-adjust: none)` deliberately
-does not claim native support until that behavior is implemented.
+`@supports (forced-color-adjust: none)` remains conservatively false
+in the native static capability evaluator pending backend-specific
+capability reporting and verification.
 
 ## Tokens and source positions
 

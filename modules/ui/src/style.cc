@@ -982,7 +982,7 @@ namespace ladybyte::ui {
       ancestors.push_back(e);
     }
     const Element* scope = nullptr;
-    const auto media=detail::mediaEnvironment(viewportMetrics(),hostDark_,hostReducedMotion_,hostInputCapabilities_,hostAccessibilityPreferences_);
+    const auto media=detail::ForcedPaletteAccess::media(this);
     if(!propertyRegistry_) {
       auto registry=std::make_shared<css::PropertyRegistry>();
       const bool hasRegistrations=(local_&&local_->hasRegistrations)||
@@ -1068,15 +1068,15 @@ namespace ladybyte::ui {
         },[this](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
           if(auto palette=detail::ForcedPaletteAccess::palette(this))return *palette->get(role);
           return systemColorForTheme(theme_,activeTheme_.get(),role,scheme);
-        },preferredDark(),[this,e](std::optional<detail::ColorScheme> scheme) {
-          if(activeTheme_&&scheme)if(auto dark=scheme->usedDark(preferredDark());dark)
+        },detail::ForcedPaletteAccess::preferredDark(this),[this,e](std::optional<detail::ColorScheme> scheme) {
+          if(activeTheme_&&scheme)if(auto dark=scheme->usedDark(detail::ForcedPaletteAccess::preferredDark(this));dark)
             if(auto tokens=activeTheme_->tokens(*dark))
               return Theme::fromTokens(*tokens).resolve(e->type_,e->state()).foreground;
           return theme_.resolve(e->type_,e->state()).foreground;
         },registered?&propertyRegistry.properties():nullptr);
       if(!computed.style.foreground&&computed.style.colorScheme&&activeTheme_) {
-        const bool preferred=theme_.palette&&theme_.palette->dark;
-        if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred)
+        const bool preferred=detail::ForcedPaletteAccess::preferredDark(this);
+        if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=bool(theme_.palette&&theme_.palette->dark))
           if(auto tokens=activeTheme_->tokens(*used)) {
             computed.effectiveForeground=Theme::fromTokens(*tokens).resolve(e->type_,e->state()).foreground;
             computed.effectiveForegroundValue=detail::computedSrgb(computed.effectiveForeground);
@@ -1091,7 +1091,7 @@ namespace ladybyte::ui {
       rich->authorForeground=computed.effectiveForeground;
       auto authorTheme=theme_;
       if(activeTheme_&&computed.style.colorScheme)
-        if(auto dark=computed.style.colorScheme->usedDark(preferredDark());dark)
+        if(auto dark=computed.style.colorScheme->usedDark(detail::ForcedPaletteAccess::preferredDark(this));dark)
           if(auto tokens=activeTheme_->tokens(*dark))authorTheme=Theme::fromTokens(*tokens);
       auto authorSurface=authorTheme.resolve(target.type_,target.state()).background;
       if(&target==root_.get()&&isSemanticContainer(target.type_)&&authorTheme.palette)
@@ -1113,8 +1113,8 @@ namespace ladybyte::ui {
     // token theme. Legacy SDL themes have only their authored/default
     // palette: do not substitute a different design or recolor CSS surfaces.
     if(computed.style.colorScheme&&activeTheme_) {
-      const bool preferred=theme_.palette&&theme_.palette->dark;
-      if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=preferred) {
+      const bool preferred=detail::ForcedPaletteAccess::preferredDark(this);
+      if(auto used=computed.style.colorScheme->usedDark(preferred);used&&*used!=bool(theme_.palette&&theme_.palette->dark)) {
         if(auto tokens=activeTheme_->tokens(*used)) {
           auto next=Theme::fromTokens(*tokens).resolve(target.type_,target.state());
           next.margin=next.margin.value_or(target.box_.margin);
@@ -1129,7 +1129,7 @@ namespace ladybyte::ui {
     detail::FontLengthReferences pseudoFonts{computed.effectiveFont,computed.rootFont,computed.effectiveFont,
       viewportMetrics().cssViewportReferences(),computed.metric,computed.rootMetric,computed.metric,
       computed.lineMetric,computed.rootLineMetric,computed.lineMetric};
-    const bool preferredDark=this->preferredDark();
+    const bool preferredDark=detail::ForcedPaletteAccess::preferredDark(this);
     pseudoFonts.darkScheme=computed.style.colorScheme?
       computed.style.colorScheme->usedDark(preferredDark).value_or(preferredDark):preferredDark;
     computed.style.apply(style,containingBlock);
@@ -1302,11 +1302,7 @@ namespace ladybyte::ui {
           .activeInline=key==ctx->cssActive_?ctx->cssActiveInline_:0};
       return {};
     });
-    const auto media=detail::mediaEnvironment(context_?context_->viewportMetrics():ViewportMetrics{},
-      context_?std::optional<bool>{context_->hostDark_}:std::nullopt,
-      context_?context_->hostReducedMotion_:std::nullopt,
-      context_?context_->hostInputCapabilities_:css::MediaInputCapabilities{},
-      context_?context_->hostAccessibilityPreferences_:css::MediaAccessibilityPreferences{});
+    const auto media=detail::ForcedPaletteAccess::media(context_);
     css::LayerRegistry richRegistry;
     std::vector<detail::ActiveAuthorLayers> richRanks;
     for(const auto& sheet:rich.sheets)
@@ -1355,7 +1351,7 @@ namespace ladybyte::ui {
       if(type_==Type::Button||type_==Type::Summary)base.hostInkKind=detail::ForcedInkKind::Button;
       if(state().disabled)base.hostInkKind=detail::ForcedInkKind::Disabled;
     }
-    base.preferredDark=context_&&context_->preferredDark();
+    base.preferredDark=detail::ForcedPaletteAccess::preferredDark(context_);
     base.systemColorsForScheme=[context=context_](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
       if(auto palette=detail::ForcedPaletteAccess::palette(context))return *palette->get(role);
       return context?systemColorForTheme(context->theme(),context->activeTheme().get(),role,scheme):

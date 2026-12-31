@@ -6,6 +6,7 @@
 
 #include "../src/host_media.h"
 #include "../src/host_forced_palette.h"
+#include "../src/host_forced_palette_sampler.h"
 #include "../../ui/portable/apple_media_accessibility.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../src/host_media_portal.h"
@@ -1540,4 +1541,87 @@ TEST_CASE("Windows contrast sampling never publishes a torn or missing palette")
   mode={true,true,true};colors[2].reset();
   const auto incomplete=sample();
   CHECK(incomplete.requested==true);CHECK_FALSE(incomplete.palette);
+}
+
+TEST_CASE("Shared host forced palette sampling updates live SDL media and paint in every window") {
+  using namespace application::detail;
+  using Access=ui::detail::ForcedPaletteAccess;
+  using Color=ui::Color;
+  using Contrast=css::MediaContrast;
+  using namespace std::chrono_literals;
+  ForcedPaletteSampler sampler;
+  ForcedPaletteSampler::Clock::time_point now{};
+  WindowsContrastColors colors{Color{0,0,0},Color{255,255,255},Color{16,32,48},
+    Color{240,224,208},Color{136,144,152},Color{37,81,123},Color{250,245,240},Color{48,220,180}};
+  HostForcedPalette observed;
+  int reads=0;
+  auto reader=[&]{++reads;return observed;};
+  ui::Context first,second;
+  first.resize({800,600});second.resize({800,600});
+  auto& a=first.createElement<ui::Panel>();a.setId("forced");
+  auto& b=second.createElement<ui::Panel>();b.setId("forced");
+  const auto sheet=R"CSS(
+    #forced{width:var(--measure);height:40px;color:red;background:blue;padding:3px}
+    @media (forced-colors:none){@property --measure{syntax:"<length>";inherits:false;initial-value:11px}}
+    @media (forced-colors:active){@property --measure{syntax:"<length>";inherits:false;initial-value:37px}}
+    @media (prefers-contrast:more){#forced{padding:9px}}
+    @media (prefers-contrast:less){#forced{padding:13px}}
+    @media (prefers-contrast:custom){#forced{padding:17px}}
+    @media (prefers-color-scheme:dark){#forced{height:61px}}
+  )CSS";
+  first.setStyleSheet(sheet);second.setStyleSheet(sheet);
+  first.setHostAccessibilityPreferences({Contrast::Less,false});
+  second.setHostAccessibilityPreferences({Contrast::Less,false});
+  auto refresh=[&](ui::Context& context,ForcedPaletteSampler::Clock::time_point at){
+    sampler.refresh(context,at,reader);context.layout();
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);context.paint(canvas);
+  };
+  auto check=[&](ui::Context& context,ui::Panel& panel,bool active,float width,float height,float padding,Color ink,Color fill) {
+    CHECK(Access::media(&context).forcedColors.active==active);
+    CHECK(panel.style().width==width);CHECK(panel.style().height==height);
+    CHECK(panel.style().padding.left==padding);
+    CHECK(panel.style().foreground==ink);CHECK(panel.style().background==fill);
+  };
+  auto normal=[&](ui::Context& context,ui::Panel& panel){check(context,panel,false,11,40,13,{255,0,0},{0,0,255});};
+  refresh(first,now);refresh(second,now);
+  CHECK(reads==1);normal(first,a);normal(second,b);
+  observed={true,windowsForcedPalette(colors)};
+  refresh(first,now+999ms);CHECK(reads==1);normal(first,a);
+  refresh(first,now+1s);refresh(second,now+1s);
+  CHECK(reads==2);CHECK(Access::activeHost(&first)==Access::activeHost(&second));
+  check(first,a,true,37,61,9,{255,255,255},{0,0,0});
+  check(second,b,true,37,61,9,{255,255,255},{0,0,0});
+  sampler.refresh(first,now+2s,reader);CHECK(reads==3);
+  CHECK_FALSE(first.needsLayout());CHECK_FALSE(first.needsRedraw());
+  // Palette replacement without resizing, including light Canvas and less contrast.
+  colors[0]=Color{255,255,255};colors[1]=Color{240,240,240};
+  observed.palette=windowsForcedPalette(colors);
+  refresh(first,now+3s);refresh(second,now+3s);
+  CHECK(reads==4);
+  check(first,a,true,37,40,13,{240,240,240},{255,255,255});
+  check(second,b,true,37,40,13,{240,240,240},{255,255,255});
+  // Host data alone or an incorrect complete palette with mode off must
+  // never turn a forced-colors media query on.
+  observed.requested=false;
+  refresh(first,now+4s);refresh(second,now+4s);normal(first,a);normal(second,b);
+  observed.requested=true;
+  refresh(first,now+5s);CHECK(Access::activeHost(&first));
+  observed.requested.reset();
+  refresh(first,now+6s);normal(first,a);
+  observed.requested=true;observed.palette=ui::detail::ForcedPalette{};
+  refresh(first,now+7s);normal(first,a);
+
+  // The renderer injection used by existing paint tests is independent.
+  auto injected=std::make_shared<const ui::detail::ForcedPalette>(*windowsForcedPalette(colors));
+  REQUIRE(Access::setForTesting(first,injected));
+  refresh(first,now+8s);CHECK_FALSE(Access::media(&first).forcedColors.active);
+  CHECK(a.style().width==11.f);CHECK(a.style().foreground==Color{240,240,240});
+  observed.palette=windowsForcedPalette(colors);
+  refresh(first,now+9s);CHECK_FALSE(Access::media(&first).forcedColors.active);
+  CHECK(Access::palette(&first)==injected.get());CHECK_FALSE(first.needsLayout());
+  REQUIRE(Access::setForTesting(first,{}));CHECK(first.needsLayout());
+  CHECK(Access::media(&first).forcedColors.active);
+  first.layout();CHECK(a.style().width==37.f);
+  sampler.reset();observed={};
+  refresh(first,now+9s+1ms);normal(first,a);
 }
