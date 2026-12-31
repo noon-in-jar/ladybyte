@@ -2,6 +2,7 @@
 #include <ladybyte/platform/clipboard.h>
 
 #include "host_media.h"
+#include "host_output.h"
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_dialog.h>
@@ -203,6 +204,7 @@ namespace ladybyte::application {
   WindowUiHost::WindowUiHost(Window& window)
     : id_(window.getId()),
       surface_(window),
+      windowOutput_(std::make_unique<detail::WindowOutputSampler>()),
       connection_(window.getEventDispatcher().subscribe<PlatformEvent>([this](const auto& e) {
         onEvent(e);
       })) {
@@ -250,6 +252,7 @@ namespace ladybyte::application {
     };
     ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
     detail::refreshHostMedia(ui_);
+    detail::refreshWindowOutput(*windowOutput_,ui_,nativeWindow);
     syncSize();
   }
 
@@ -301,6 +304,11 @@ namespace ladybyte::application {
       || dynamic_cast<const WindowDisplayChangedEvent*>(&e)
       || dynamic_cast<const WindowExposedEvent*>(&e) || dynamic_cast<const WindowRestoredEvent*>(&e)
       || dynamic_cast<const WindowShownEvent*>(&e)) {
+      if(dynamic_cast<const WindowDisplayChangedEvent*>(&e)||
+          dynamic_cast<const WindowRestoredEvent*>(&e)||dynamic_cast<const WindowShownEvent*>(&e)) {
+        windowOutput_->reset();
+        detail::refreshWindowOutput(*windowOutput_,ui_,SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value)));
+      }
       syncSize();
     } else if (auto* mouse = dynamic_cast<const MouseEvent*>(&e)) {
       const auto safe = ui_.viewportMetrics().safeArea;
@@ -351,6 +359,7 @@ namespace ladybyte::application {
 
   core::Result<bool, std::string> WindowUiHost::renderIfNeeded() {
     detail::refreshHostMedia(ui_);
+    detail::refreshWindowOutput(*windowOutput_,ui_,SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value)));
     ui_.advanceAnimations(std::chrono::steady_clock::now());
     ui_.update();
     auto* field = dynamic_cast<ui::TextInput*>(ui_.focusManager().focused());

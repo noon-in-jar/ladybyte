@@ -360,10 +360,47 @@ whereas unknown remains unknown even under simple negation. A changed
 snapshot recascades ordinary/rich styles, generated content, layers,
 registered properties and font aliases without changing the viewport.
 Unchanged values do not request another layout. The typed evaluator
-and native/portable cascade are implemented; actual host output providers
-are a separate stage. Do not equate the renderer's own texture format,
-CSS color calculation precision, app theme or display scale with
-physical output depth. Web uses actual browser media queries.
+and native/portable cascade are implemented. Windows SDL now supplies
+per-window output facts; remaining host providers are tracked separately.
+Do not equate the renderer's own texture format, CSS color calculation
+precision, app theme or display scale with physical output depth. Web uses
+actual browser media queries.
+
+### Windows desktop output acquisition
+
+For actual SDL Windows windows, the native HWND selects the largest
+intersecting desktop monitor via
+[MonitorFromWindow](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-monitorfromwindow)
+without substituting the primary monitor when none intersects. Each
+window retains its own one-second sample; a monitor identity change or
+window display-change/show/restore notification immediately refreshes
+it. A missing output clears the facts. Equality avoids extra layout
+and paint work, and two windows on different displays do not share
+a global palette-depth snapshot.
+
+The optional system DXGI 1.6 interface
+[IDXGIOutput6::GetDesc1](https://learn.microsoft.com/windows/win32/api/dxgi1_6/nf-dxgi1_6-idxgioutput6-getdesc1)
+exposes [BitsPerColor](https://learn.microsoft.com/windows/win32/api/dxgi1_6/ns-dxgi1_6-dxgi_output_desc1)
+for the current display wire format. Match the exact attached monitor,
+accept its documented SDR/advanced-color RGB spaces, reject conflicting
+or stale output descriptions and use a current factory. This reports the
+OS's exposed wire precision, not a guarantee of the panel's internal
+precision, HDR reproduction or swap-chain format. Old SDKs or missing
+interfaces leave the wire depth unknown.
+
+A [monitor-specific GDI device context](https://learn.microsoft.com/windows/win32/gdi/hmonitor-and-the-device-context)
+provides the [RASTERCAPS/RC_PALETTE and SIZEPALETTE facts](https://learn.microsoft.com/windows/win32/api/wingdi/nf-wingdi-getdevicecaps).
+A confirmed non-palette device reports color-index zero; confirmed
+palette use with a positive entry count reports that count. For a known
+color wire output, monochrome is zero. Report color depth from the wire
+only when the device is confirmed non-indexed, because indexed output
+requires the lookup table's component precision, which is not supplied
+by these APIs. No total GDI bits-per-pixel, renderer texture, gamma LUT
+or guessed bit depths are interpreted as output component depth. The
+provider uses only Windows system libraries, and dummy/offscreen hosts
+remain unknown. Portable mapping and per-window sampling tests are
+covered; actual Windows SDK compilation and hardware runtime validation
+remain pending.
 
 ## Contrast and reduced-transparency media conditions
 

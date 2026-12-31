@@ -7,6 +7,7 @@
 #include "../src/host_media.h"
 #include "../src/host_forced_palette.h"
 #include "../src/host_forced_palette_sampler.h"
+#include "../src/host_output.h"
 #include "../../ui/portable/apple_media_accessibility.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../src/host_media_portal.h"
@@ -1624,4 +1625,85 @@ TEST_CASE("Shared host forced palette sampling updates live SDL media and paint 
   first.layout();CHECK(a.style().width==37.f);
   sampler.reset();observed={};
   refresh(first,now+9s+1ms);normal(first,a);
+}
+
+TEST_CASE("Windows output facts distinguish indexed palette and actual color wire precision") {
+  using application::detail::WindowsOutputFacts;
+  using Output=css::MediaOutputCapabilities;
+  CHECK(WindowsOutputFacts{}.capabilities()==Output{});
+  CHECK((WindowsOutputFacts{.paletteBased=false}.capabilities()==Output{.colorIndexEntries=0}));
+  CHECK((WindowsOutputFacts{.paletteBased=true}.capabilities()==Output{}));
+  CHECK((WindowsOutputFacts{.paletteBased=true,.paletteEntries=0}.capabilities()==Output{}));
+  CHECK((WindowsOutputFacts{.paletteBased=true,.paletteEntries=256}.capabilities()==Output{.colorIndexEntries=256}));
+  CHECK((WindowsOutputFacts{.paletteEntries=256}.capabilities()==Output{}));
+  CHECK((WindowsOutputFacts{.colorWireBits=0,.paletteBased=false}.capabilities()==Output{.colorIndexEntries=0}));
+  CHECK((WindowsOutputFacts{.colorWireBits=8}.capabilities()==Output{.monochromeBits=0}));
+  CHECK((WindowsOutputFacts{.colorWireBits=8,.paletteBased=false}.capabilities()==Output{8,0,0}));
+  CHECK((WindowsOutputFacts{.colorWireBits=10,.paletteBased=false}.capabilities()==Output{10,0,0}));
+  CHECK((WindowsOutputFacts{.colorWireBits=12,.paletteBased=false,.paletteEntries=256}.capabilities()==Output{12,0,0}));
+  CHECK((WindowsOutputFacts{.colorWireBits=8,.paletteBased=true,.paletteEntries=256}.capabilities()==
+    Output{.monochromeBits=0,.colorIndexEntries=256}));
+  // An indexed output's wire depth is not the lookup table precision.
+  CHECK_FALSE(WindowsOutputFacts{.colorWireBits=10,.paletteBased=true}.capabilities().colorBits);
+}
+
+TEST_CASE("Window output sampling refreshes on monitor changes without sharing other windows' facts") {
+  using namespace application::detail;
+  using Output=css::MediaOutputCapabilities;
+  using namespace std::chrono_literals;
+  WindowOutputSampler a,b;
+  WindowOutputSampler::Clock::time_point now{};
+  ui::Context first,second;
+  first.resize({800,600});second.resize({800,600});
+  auto& x=first.createElement<ui::Panel>();x.setId("out");
+  auto& y=second.createElement<ui::Panel>();y.setId("out");
+  const auto sheet=R"CSS(
+    #out{width:13px;height:40px}
+    @media (color >= 8){#out{width:40px}}
+    @media (color >= 10){#out{width:60px}}
+    @media (monochrome > 0){#out{width:27px}}
+    @media (color-index:0){#out{padding:3px}}
+    @media (color-index >= 256){#out{padding:9px}}
+    @media not (color){#out{margin-top:5px}}
+  )CSS";
+  first.setStyleSheet(sheet);second.setStyleSheet(sheet);
+  Output firstMonitor{8,0,0},secondMonitor{10,0,0};
+  int reads=0;
+  auto reader=[&](OutputIdentity key) {
+    ++reads;
+    return key==11?firstMonitor:key==22?secondMonitor:Output{};
+  };
+  auto refresh=[&](auto& sampler,ui::Context& context,auto at,OutputIdentity key) {
+    sampler.refresh(context,at,key,reader);context.layout();
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);context.paint(canvas);
+  };
+  refresh(a,first,now,11);refresh(b,second,now,22);
+  CHECK(reads==2);CHECK(x.style().width==40.f);CHECK(y.style().width==60.f);
+  CHECK(x.style().padding.left==3.f);CHECK(y.style().padding.left==3.f);
+  refresh(a,first,now+10ms,11);CHECK(reads==2);
+  CHECK_FALSE(first.needsLayout());CHECK_FALSE(first.needsRedraw());
+  // Moving to the second screen must sample immediately even inside
+  // the one-second cadence; the other context is not mutated.
+  secondMonitor={.colorBits=0,.monochromeBits=4,.colorIndexEntries=0};
+  refresh(a,first,now+100ms,22);CHECK(reads==3);
+  CHECK(x.style().width==27.f);CHECK(y.style().width==60.f);
+  CHECK((x.style().margin&&x.style().margin->top==5.f));
+  refresh(b,second,now+150ms,22);CHECK(reads==3);CHECK(y.style().width==60.f);
+  refresh(b,second,now+1s,22);CHECK(reads==4);CHECK(y.style().width==27.f);
+  refresh(a,first,now+1s,0);CHECK(reads==4);
+  CHECK(x.style().width==13.f);CHECK(x.style().padding.left==0.f);
+  CHECK(y.style().width==27.f);
+  // A reused monitor identity after removal is sampled afresh.
+  firstMonitor={.colorBits=2,.colorIndexEntries=256};
+  refresh(a,first,now+1s+1ms,11);CHECK(reads==5);
+  CHECK(x.style().width==13.f);CHECK(x.style().padding.left==9.f);
+  // Force re-sampling after a platform display notification.
+  firstMonitor={10,0,0};a.reset();
+  refresh(a,first,now+1s+2ms,11);CHECK(reads==6);
+  CHECK(x.style().width==60.f);CHECK(y.style().width==27.f);
+  firstMonitor={};
+  refresh(a,first,now+2s+2ms,11);CHECK(reads==7);
+  CHECK(x.style().width==13.f);CHECK(x.style().padding.left==0.f);
+  a.refresh(first,now+3s+2ms,11,reader);CHECK(reads==8);
+  CHECK_FALSE(first.needsLayout());CHECK_FALSE(first.needsRedraw());
 }

@@ -10,11 +10,13 @@
 #include <chrono>
 #include <functional>
 #include <map>
+#include <memory>
 #include <utility>
 #include <vector>
 
 /// Main-thread desktop hosting and scheduling.
 namespace ladybyte::application {
+  namespace detail { class WindowOutputSampler; }
   /// Optional adapter for already opened gamepads. One adapter targets one UI context.
   class LB_APPLICATION_API GamepadNavigation {
     public:
@@ -92,6 +94,7 @@ namespace ladybyte::application {
       bool closeRequested_{}, nativeCloseRequested_{}, backRequested_{}, typing_{};
       float scale_ = 1;
       math::Vec2 toLogical_{1, 1};
+      std::unique_ptr<detail::WindowOutputSampler> windowOutput_;
       core::EventConnection connection_;
   };
 
