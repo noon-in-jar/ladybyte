@@ -257,7 +257,23 @@ touch/mouse/pen IDs and indirect touchpad gestures are not counted as
 direct touchscreen evidence. Pen precision/hover, missing evidence and
 unsupported video drivers (including dummy/offscreen) remain unknown;
 absence from an incomplete device inventory is not proof of no input.
-Physical Linux device testing and remaining OS providers are pending.
+On Windows, the host uses [Raw Input device enumeration](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getrawinputdevicelist)
+and the [pointer digitizer inventory](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getpointerdevices)
+when available, with ready digitizer flags as a fallback. Mouse-port
+presence alone is not proof of a cursor; remote sessions and unclassified
+pen input preserve unknown facts. A local touchscreen with no detected
+Raw Input mouse uses a touch-first primary policy; a detected cursor uses
+fine-first. No changes to native input routing are required.
+Android enumerates [enabled, nonvirtual InputDevice sources](https://developer.android.com/reference/android/view/InputDevice)
+and chooses touch first when direct touch is present, otherwise a known
+mouse/trackpad. Combined source masks are interpreted explicitly; a pen
+or drawing tablet does not automatically imply a fine or hovering pointer.
+An enumeration race keeps observed positives without inferring absent
+devices. The native classifier tests cover mixed input, hotplug,
+keyboard-only and unknown observations. Physical Linux, Windows and
+Android device testing, Windows/Android SDK builds, and Apple providers
+remain pending; the Android JNI bridge also passed a host syntax check
+against real OpenJDK JNI headers, not an Android NDK/device build.
 Web evaluates
 the browser's actual interaction media features. The Chromium reference
 test also uses the browser's touch-emulation capability to switch from a

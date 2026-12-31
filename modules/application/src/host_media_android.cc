@@ -46,5 +46,60 @@ namespace ladybyte::application::detail {
     if (env->ExceptionCheck() || !std::isfinite(scale) || scale < 0.f) return {};
     return scale == 0.f;
   }
+  css::MediaInputCapabilities readNativeInputCapabilities() noexcept {
+    auto* env=static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if (!env || env->ExceptionCheck()) return {};
+    if (env->PushLocalFrame(12)<0) {
+      if (env->ExceptionCheck()) env->ExceptionClear();
+      return {};
+    }
+    struct LocalFrame {
+      JNIEnv* env;
+      ~LocalFrame() {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->PopLocalFrame(nullptr);
+      }
+    } frame{env};
+
+    auto cls=env->FindClass("android/view/InputDevice");
+    if (!cls || env->ExceptionCheck()) return {};
+    auto idsMethod=env->GetStaticMethodID(cls,"getDeviceIds","()[I");
+    if (!idsMethod || env->ExceptionCheck()) return {};
+    auto deviceMethod=env->GetStaticMethodID(cls,"getDevice","(I)Landroid/view/InputDevice;");
+    if (!deviceMethod || env->ExceptionCheck()) return {};
+    auto sourcesMethod=env->GetMethodID(cls,"getSources","()I");
+    if (!sourcesMethod || env->ExceptionCheck()) return {};
+    auto virtualMethod=env->GetMethodID(cls,"isVirtual","()Z");
+    if (!virtualMethod || env->ExceptionCheck()) return {};
+    // isEnabled is available from API 27; Ladybyte supports API 28+.
+    auto enabledMethod=env->GetMethodID(cls,"isEnabled","()Z");
+    if (!enabledMethod || env->ExceptionCheck()) return {};
+    auto ids=static_cast<jintArray>(env->CallStaticObjectMethod(cls,idsMethod));
+    if (!ids || env->ExceptionCheck()) return {};
+    const jsize count=env->GetArrayLength(ids);
+    if (env->ExceptionCheck()) return {};
+
+    AndroidDeviceFacts facts;
+    for (jsize i=0;i<count;++i) {
+      jint id{};
+      env->GetIntArrayRegion(ids,i,1,&id);
+      if (env->ExceptionCheck()) {facts.partial=true;break;}
+      auto device=env->CallStaticObjectMethod(cls,deviceMethod,id);
+      if (env->ExceptionCheck()) {facts.partial=true;break;}
+      if (!device) {facts.partial=true;continue;} // removed during enumeration
+      const auto virtualDevice=env->CallBooleanMethod(device,virtualMethod);
+      if (env->ExceptionCheck()) {facts.partial=true;break;}
+      const auto enabled=env->CallBooleanMethod(device,enabledMethod);
+      if (env->ExceptionCheck()) {facts.partial=true;break;}
+      const auto sources=env->CallIntMethod(device,sourcesMethod);
+      if (env->ExceptionCheck()) {facts.partial=true;break;}
+      facts.observe(static_cast<std::uint32_t>(sources),virtualDevice==JNI_TRUE,enabled==JNI_TRUE);
+      env->DeleteLocalRef(device);
+    }
+    // A partial inventory still proves positive observations; negative
+    // assertions stay unknown until a subsequent complete read.
+    return facts.capabilities();
+  }
+
   void resetNativeHostMedia() noexcept {}
 }

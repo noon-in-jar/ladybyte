@@ -2,6 +2,7 @@
 
 #include <ladybyte/ui/context.h>
 #include <chrono>
+#include <cstdint>
 #include <optional>
 #include <utility>
 #include <SDL3/SDL.h>
@@ -101,6 +102,74 @@ namespace ladybyte::application::detail {
       type == SDL_TOUCH_DEVICE_DIRECT;
   }
 
+  // Android InputDevice.getSources() contains both type and class bits.
+  // Never test only the shared low-order pointer class bit.
+  struct AndroidDeviceFacts {
+    static constexpr std::uint32_t touchscreen=0x00001002, mouse=0x00002002,
+      stylus=0x00004002, bluetoothStylus=0x0000c002, touchpad=0x00100008,
+      mouseRelative=0x00020004;
+    static constexpr std::uint32_t pointerClass=0x00000002, positionClass=0x00000008;
+    // Public keyboard, D-pad, gamepad, joystick, trackball navigation,
+    // touch navigation, rotary, HDMI and sensor source types.
+    static constexpr std::uint32_t knownNonPointer=0x00000101|0x00000201|0x00000401|
+      0x01000010|0x00010004|0x00200000|0x00400000|0x02000001|0x04000000;
+    static constexpr std::uint32_t knownSources=knownNonPointer|touchscreen|mouse|
+      stylus|bluetoothStylus|touchpad|mouseRelative;
+    bool cursor{}, touch{}, ambiguous{}, partial{};
+
+    void observe(std::uint32_t sources, bool virtualDevice, bool enabled) {
+      if (virtualDevice || !enabled) return;
+      const auto has=[&](std::uint32_t mask){return (sources & mask)==mask;};
+      const bool pen=has(stylus)||has(bluetoothStylus);
+      const bool cursorSource=has(mouse);
+      touch |= has(touchscreen);
+      // A drawing tablet can expose both SOURCE_MOUSE and SOURCE_STYLUS.
+      // Its source bits alone cannot prove convenient hover or fine accuracy.
+      cursor |= cursorSource && !pen;
+      ambiguous |= sources==0 || (sources & ~knownSources)!=0 ||
+        pen || (has(touchpad)&&!cursorSource) ||
+        (has(mouseRelative)&&!cursorSource) ||
+        ((sources & pointerClass)!=0 && !has(touchscreen) && !cursorSource && !pen) ||
+        ((sources & positionClass)!=0 && !has(touchpad));
+    }
+
+    css::MediaInputCapabilities capabilities() const {
+      PointerFacts facts;
+      if (cursor) facts.cursor=true;
+      else if (!partial && !ambiguous) facts.cursor=false;
+      if (touch) facts.directTouch=true;
+      else if (!partial) facts.directTouch=false;
+      if (!partial && !ambiguous)
+        facts.additionalCoarse=facts.additionalFine=facts.additionalHover=false;
+      return inputCapabilities(facts,PrimaryInputPolicy::TouchFirst);
+    }
+  };
+
+  struct WindowsDeviceFacts {
+    // Successful inventories can rule out touch or a pen digitizer.
+    std::optional<bool> rawMouse, touch, pen;
+    bool precisionTouchpad{}, mouseMetricAbsent{}, remoteSession{};
+
+    css::MediaInputCapabilities capabilities() const {
+      PointerFacts facts;
+      if (rawMouse==true || precisionTouchpad) facts.cursor=true;
+      // The Win32 mouse metric can be positive for a port or virtual device.
+      // Raw Input may omit remote-session input, so it cannot prove absence alone.
+      else if (rawMouse==false && mouseMetricAbsent && !remoteSession) facts.cursor=false;
+      facts.directTouch=remoteSession && touch==false?std::nullopt:touch;
+      if (pen==false && !remoteSession)
+        facts.additionalCoarse=facts.additionalFine=facts.additionalHover=false;
+      // Choose touch when a directly observed touchscreen is available and
+      // the complete local Raw Input list lacks a mouse (e.g. a tablet).
+      // This is a primary-device policy, not proof the union lacks a cursor.
+      const bool touchFirst=touch==true && rawMouse==false && !precisionTouchpad && !remoteSession;
+      return inputCapabilities(facts,touchFirst?PrimaryInputPolicy::TouchFirst:PrimaryInputPolicy::CursorFirst);
+    }
+  };
+
+#if defined(_WIN32) || defined(__ANDROID__)
+  css::MediaInputCapabilities readNativeInputCapabilities() noexcept;
+#endif
   css::MediaInputCapabilities readSdlInputCapabilities() noexcept;
   void refreshHostMedia(ui::Context&);
   void resetHostMedia() noexcept;

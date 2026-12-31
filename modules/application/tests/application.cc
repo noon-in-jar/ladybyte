@@ -155,6 +155,94 @@ TEST_CASE("Input capability classification preserves mixed and incomplete device
   CHECK_FALSE(directTouchId(42,SDL_TOUCH_DEVICE_INDIRECT_RELATIVE));
 }
 
+TEST_CASE("Android source classification handles real enabled devices and independent capabilities") {
+  using application::detail::AndroidDeviceFacts;
+  using P=css::MediaPointer;
+  using D=AndroidDeviceFacts;
+  D phone;
+  phone.observe(D::touchscreen,false,true);
+  auto caps=phone.capabilities();
+  CHECK(caps.primaryPointer==P::Coarse);CHECK(caps.primaryHover==false);
+  CHECK(caps.anyCoarse==true);CHECK(caps.anyFine==false);CHECK(caps.anyHover==false);
+  // Mouse emulation from disabled or virtual devices does not change it.
+  phone.observe(D::mouse,true,true);phone.observe(D::mouse,false,false);
+  CHECK(phone.capabilities()==caps);
+  // Combined touchpad and mouse source, not a second direct screen.
+  phone.observe(D::mouse|D::touchpad,false,true);
+  caps=phone.capabilities();
+  CHECK(caps.primaryPointer==P::Coarse);CHECK(caps.primaryHover==false);
+  CHECK(caps.anyFine==true);CHECK(caps.anyHover==true);CHECK(caps.anyCoarse==true);
+  D desktop;
+  desktop.observe(D::mouse|D::touchpad,false,true);
+  caps=desktop.capabilities();
+  CHECK(caps.primaryPointer==P::Fine);CHECK(caps.primaryHover==true);
+  CHECK(caps.anyCoarse==false);CHECK(caps.anyFine==true);
+  D tablet;
+  tablet.observe(D::touchscreen|D::stylus,false,true);
+  caps=tablet.capabilities();
+  CHECK(caps.primaryPointer==P::Coarse);
+  CHECK(caps.anyCoarse==true);CHECK_FALSE(caps.anyFine.has_value());CHECK_FALSE(caps.anyHover.has_value());
+  D drawingTablet;
+  drawingTablet.observe(D::mouse|D::stylus,false,true);
+  caps=drawingTablet.capabilities();
+  CHECK_FALSE(caps.primaryPointer.has_value());
+  CHECK_FALSE(caps.anyFine.has_value());CHECK_FALSE(caps.anyHover.has_value());
+  D bluetooth;
+  bluetooth.observe(D::bluetoothStylus,false,true);
+  CHECK_FALSE(bluetooth.capabilities().anyFine.has_value());
+  D keyboard;
+  keyboard.observe(0x00000101,false,true);
+  keyboard.observe(0x01000010|0x00000401,false,true);
+  CHECK(keyboard.capabilities().primaryPointer==P::None);
+  // A class bit alone is not a mouse or screen. Future source types
+  // and a hotplug race in enumeration cannot prove an absent capability.
+  D unknown;
+  unknown.observe(D::pointerClass,false,true);
+  CHECK_FALSE(unknown.capabilities().primaryPointer.has_value());
+  CHECK_FALSE(unknown.capabilities().anyCoarse.has_value());
+  D partial;
+  partial.observe(D::mouse,false,true);partial.partial=true;
+  caps=partial.capabilities();
+  CHECK(caps.anyFine==true);CHECK(caps.anyHover==true);
+  CHECK_FALSE(caps.anyCoarse.has_value());CHECK_FALSE(caps.primaryPointer.has_value());
+  partial.observe(D::touchscreen,false,true);
+  CHECK(partial.capabilities().primaryPointer==P::Coarse);
+  D future;
+  future.observe(D::touchscreen|0x10000000,false,true);
+  CHECK_FALSE(future.capabilities().anyFine.has_value());
+}
+
+TEST_CASE("Windows input policy uses Raw Input and digitizer evidence rather than a mouse port") {
+  using application::detail::WindowsDeviceFacts;
+  using P=css::MediaPointer;
+  using D=WindowsDeviceFacts;
+  CHECK(D{}.capabilities()==css::MediaInputCapabilities{});
+  auto mouse=D{.rawMouse=true,.touch=false,.pen=false}.capabilities();
+  CHECK(mouse.primaryPointer==P::Fine);CHECK(mouse.primaryHover==true);
+  CHECK(mouse.anyCoarse==false);CHECK(mouse.anyFine==true);CHECK(mouse.anyHover==true);
+  auto slate=D{.rawMouse=false,.touch=true,.pen=false}.capabilities();
+  CHECK(slate.primaryPointer==P::Coarse);CHECK(slate.primaryHover==false);
+  CHECK(slate.anyCoarse==true);
+  CHECK_FALSE(slate.anyFine.has_value()); // virtual port may expose a cursor
+  CHECK_FALSE(slate.anyHover.has_value());
+  auto mixed=D{.rawMouse=true,.touch=true,.pen=false}.capabilities();
+  CHECK(mixed.primaryPointer==P::Fine);CHECK(mixed.anyCoarse==true);CHECK(mixed.anyFine==true);
+  auto pad=D{.rawMouse=false,.touch=true,.pen=false,.precisionTouchpad=true}.capabilities();
+  CHECK(pad.primaryPointer==P::Fine);CHECK(pad.anyCoarse==true);CHECK(pad.anyFine==true);
+  auto pen=D{.rawMouse=false,.touch=false,.pen=true,.mouseMetricAbsent=true}.capabilities();
+  CHECK_FALSE(pen.primaryPointer.has_value());CHECK_FALSE(pen.anyFine.has_value());
+  CHECK_FALSE(pen.anyHover.has_value());
+  auto remote=D{.rawMouse=false,.touch=true,.pen=false,.mouseMetricAbsent=true,.remoteSession=true}.capabilities();
+  CHECK_FALSE(remote.primaryPointer.has_value());CHECK(remote.anyCoarse==true);
+  CHECK_FALSE(remote.anyFine.has_value());
+  auto remoteEmpty=D{.rawMouse=false,.touch=false,.pen=false,.mouseMetricAbsent=true,.remoteSession=true}.capabilities();
+  CHECK(remoteEmpty==css::MediaInputCapabilities{});
+  auto none=D{.rawMouse=false,.touch=false,.pen=false,.mouseMetricAbsent=true}.capabilities();
+  CHECK(none.primaryPointer==P::None);CHECK(none.anyFine==false);CHECK(none.anyHover==false);
+  auto failed=D{.touch=true,.pen=false}.capabilities();
+  CHECK(failed.anyCoarse==true);CHECK_FALSE(failed.primaryPointer.has_value());
+}
+
 TEST_CASE("Shared input capability sampling changes CSS at a fixed viewport across windows") {
   using namespace application::detail;
   using namespace std::chrono_literals;

@@ -9,10 +9,14 @@ namespace ladybyte::application::detail {
   }
 
   css::MediaInputCapabilities readSdlInputCapabilities() noexcept {
-#if defined(__linux__) && !defined(__ANDROID__)
     const auto* driver = SDL_GetCurrentVideoDriver();
     if (!driver) return {};
     const std::string_view video{driver};
+#if defined(_WIN32)
+    return video == "windows" ? readNativeInputCapabilities() : css::MediaInputCapabilities{};
+#elif defined(__ANDROID__)
+    return video == "android" ? readNativeInputCapabilities() : css::MediaInputCapabilities{};
+#elif defined(__linux__)
     const bool wayland = video == "wayland";
     const bool x11 = video == "x11";
     if (!wayland && !x11) return {}; // dummy/offscreen or unverified drivers
