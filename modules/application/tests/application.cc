@@ -5,6 +5,7 @@
 #include <ladybyte/application/splash.h>
 
 #include "../src/host_media.h"
+#include "../src/host_forced_palette.h"
 #include "../../ui/portable/apple_media_accessibility.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../src/host_media_portal.h"
@@ -1456,4 +1457,87 @@ TEST_CASE("Native action dispatch is reentrancy-safe and unsupported hosts canno
   CHECK(calls == 1);
   listener.disconnect();
   CHECK(actions.dispatch(ui::NativeAction::Back));
+}
+
+TEST_CASE("Windows contrast theme snapshot uses only observed opaque system colors") {
+  using namespace application::detail;
+  using Role=css::detail::SystemColor;
+  using Native=WindowsContrastColor;
+  using Color=ui::Color;
+  using Contrast=css::MediaContrast;
+  WindowsContrastColors colors{Color{0,0,0},Color{255,255,255},Color{16,32,48},
+    Color{240,224,208},Color{136,144,152},Color{37,81,123},Color{250,245,240},Color{48,220,180}};
+  const auto at=[&](Native k){return colors[static_cast<std::size_t>(k)];};
+  const auto palette=windowsForcedPalette(colors);
+  REQUIRE(palette);
+  CHECK(palette->complete());
+  CHECK(palette->canvasDark()==true);
+  CHECK(palette->contrast==Contrast::More);
+  CHECK(palette->get(Role::Canvas)==at(Native::Window));
+  CHECK(palette->get(Role::CanvasText)==at(Native::WindowText));
+  CHECK(palette->get(Role::Field)==at(Native::Window));
+  CHECK(palette->get(Role::FieldText)==at(Native::WindowText));
+  CHECK(palette->get(Role::ButtonFace)==at(Native::ButtonFace));
+  CHECK(palette->get(Role::ButtonText)==at(Native::ButtonText));
+  CHECK(palette->get(Role::ButtonBorder)==at(Native::ButtonText));
+  CHECK(palette->get(Role::GrayText)==at(Native::GrayText));
+  for(auto role:{Role::Highlight,Role::SelectedItem,Role::AccentColor,Role::Mark})
+    CHECK(palette->get(role)==at(Native::Highlight));
+  for(auto role:{Role::HighlightText,Role::SelectedItemText,Role::AccentColorText,Role::MarkText})
+    CHECK(palette->get(role)==at(Native::HighlightText));
+  for(auto role:{Role::LinkText,Role::VisitedText,Role::ActiveText})
+    CHECK(palette->get(role)==at(Native::Hotlight));
+  for(std::size_t i=0;i<colors.size();++i) {
+    auto incomplete=colors;incomplete[i].reset();
+    CHECK_FALSE(windowsForcedPalette(incomplete));
+    incomplete=colors;incomplete[i]->alpha=254;
+    CHECK_FALSE(windowsForcedPalette(incomplete));
+  }
+  std::swap(colors[0],colors[1]);
+  CHECK(windowsForcedPalette(colors)->canvasDark()==false);
+  CHECK(windowsForcedPalette(colors)->contrast==Contrast::More);
+  colors[0]=Color{0,0,0};colors[1]=Color{32,32,32};
+  CHECK(windowsForcedPalette(colors)->contrast==Contrast::Less);
+  colors[1]=Color{112,112,112};
+  CHECK(windowsForcedPalette(colors)->contrast==Contrast::Custom);
+}
+
+TEST_CASE("Windows contrast sampling never publishes a torn or missing palette") {
+  using namespace application::detail;
+  using Color=ui::Color;
+  WindowsContrastColors colors{Color{255,255,255},Color{0,0,0},Color{31,31,31},
+    Color{255,255,255},Color{100,100,100},Color{0,0,255},Color{255,255,255},Color{0,0,128}};
+  std::array<std::optional<bool>,3> mode{true,true,true};
+  int modes=0,reads=0;
+  bool changeColors=false;
+  auto sample=[&] {
+    modes=reads=0;
+    return sampleWindowsForcedPalette([&]{return mode.at(modes++);},[&]{
+      auto out=colors;
+      if(++reads==2&&changeColors)out[0]=Color{0,0,0};
+      return out;
+    });
+  };
+  auto observed=sample();
+  CHECK(observed.requested==true);REQUIRE(observed.palette);
+  CHECK(observed.palette==windowsForcedPalette(colors));
+  CHECK(modes==3);CHECK(reads==2);
+  CHECK(sample()==observed);
+  changeColors=true;
+  auto torn=sample();
+  CHECK(torn.requested==true);CHECK_FALSE(torn.palette);
+  changeColors=false;
+  for(std::size_t i=0;i<mode.size();++i) {
+    mode={true,true,true};mode[i]=false;
+    auto off=sample();
+    CHECK(off.requested==false);CHECK_FALSE(off.palette);
+    CHECK(reads==int(i));
+    mode={true,true,true};mode[i].reset();
+    auto unknown=sample();
+    CHECK_FALSE(unknown.requested);CHECK_FALSE(unknown.palette);
+    CHECK(reads==int(i));
+  }
+  mode={true,true,true};colors[2].reset();
+  const auto incomplete=sample();
+  CHECK(incomplete.requested==true);CHECK_FALSE(incomplete.palette);
 }

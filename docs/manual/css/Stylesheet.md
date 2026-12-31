@@ -543,6 +543,22 @@ runtime, OS-owned popup chrome and remaining stepper/picker paint are
 not claimed as verified.
 No change is made to text storage, selection ranges, IME or responder
 behavior by the palette projection. Physical Apple rendering remains pending.
+The Windows host now has a contrast-theme palette acquisition provider.
+It uses [SPI_GETHIGHCONTRAST](https://learn.microsoft.com/windows/win32/winauto/high-contrast-parameter)
+and the documented [GetSysColor](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-getsyscolor)
+roles for window, button, disabled text, selection, and hyperlink colors.
+It accepts a stable observation of the enabled mode and two identical
+complete, opaque color sets; a missing preference or inconsistent sample
+cannot supply a palette. Field and Canvas share the window pair;
+active/visited links share the hyperlink ink, ButtonBorder uses button
+ink, and Mark, SelectedItem and AccentColor use the selection pair.
+These aliases reflect available contrast-theme colors, not independent
+Windows settings. The actual Canvas/CanvasText contrast ratio classifies
+the palette as more (at least 7:1), less (at most 2.5:1), or custom
+(otherwise), consistent with [Chromium's Windows policy](https://chromium.googlesource.com/chromium/src/+/refs/tags/130.0.6723.39/ui/native_theme/native_theme_win.cc). Pure native tests
+cover the mapping and torn samples; this provider does not yet activate
+native renderer media/paint. Physical Windows validation is pending.
+
 `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 

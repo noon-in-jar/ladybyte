@@ -2,6 +2,7 @@
 #define NOMINMAX
 #endif
 #include "host_media.h"
+#include "host_forced_palette.h"
 
 #include <windows.h>
 #include <vector>
@@ -92,12 +93,42 @@ namespace ladybyte::application::detail {
     }
     return facts.capabilities();
   }
+  namespace {
+    std::optional<bool> readContrastTheme() noexcept {
+      HIGHCONTRASTW settings{};
+      settings.cbSize=sizeof(settings);
+      if(!SystemParametersInfoW(SPI_GETHIGHCONTRAST,settings.cbSize,&settings,0))return {};
+      return (settings.dwFlags & HCF_HIGHCONTRASTON)!=0;
+    }
+    WindowsContrastColors readContrastColors() noexcept {
+      WindowsContrastColors colors;
+      using C=WindowsContrastColor;
+      const auto read=[&](C role,int index) {
+        // These are supported, documented Win32 indices. RGB 0 is valid
+        // black, not a failure code. COLORREF has no alpha channel.
+        const auto color=GetSysColor(index);
+        colors[static_cast<std::size_t>(role)]=ui::Color{
+          GetRValue(color),GetGValue(color),GetBValue(color),255};
+      };
+      read(C::Window,COLOR_WINDOW);
+      read(C::WindowText,COLOR_WINDOWTEXT);
+      read(C::ButtonFace,COLOR_BTNFACE);
+      read(C::ButtonText,COLOR_BTNTEXT);
+      read(C::GrayText,COLOR_GRAYTEXT);
+      read(C::Highlight,COLOR_HIGHLIGHT);
+      read(C::HighlightText,COLOR_HIGHLIGHTTEXT);
+      read(C::Hotlight,COLOR_HOTLIGHT);
+      return colors;
+    }
+  }
+
+  HostForcedPalette readWindowsForcedPalette() noexcept {
+    return sampleWindowsForcedPalette(readContrastTheme,readContrastColors);
+  }
+
   css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept {
-    HIGHCONTRASTW settings{};
-    settings.cbSize=sizeof(settings);
-    std::optional<bool> highContrast, advancedEffects;
-    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, settings.cbSize, &settings, 0))
-      highContrast=(settings.dwFlags & HCF_HIGHCONTRASTON)!=0;
+    const auto highContrast=readContrastTheme();
+    std::optional<bool> advancedEffects;
 #if defined(LB_HAS_WINRT_UI_SETTINGS)
     auto initialized=RoInitialize(RO_INIT_SINGLETHREADED);
     if (initialized==RPC_E_CHANGED_MODE) initialized=RoInitialize(RO_INIT_MULTITHREADED);
