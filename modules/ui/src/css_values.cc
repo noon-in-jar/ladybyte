@@ -1793,6 +1793,15 @@ namespace ladybyte::ui {
         });
         return winner;
       }
+      std::optional<ForcedColorAdjust> pseudoAdjustment(const std::optional<std::string>& value) {
+        if(!value)return {};
+        const auto keyword=css::detail::colorKeyword(*value);
+        if(keyword=="auto"||keyword=="initial")return ForcedColorAdjust::Auto;
+        if(keyword=="none")return ForcedColorAdjust::None;
+        if(keyword=="preserve-parent-color")return ForcedColorAdjust::PreserveParentColor;
+        // Inherit, unset, revert and invalid computed values inherit the host.
+        return {};
+      }
       PseudoColor pseudoForeground(const css::Node& declaration,
         const std::optional<std::string>& value,std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts,
         const std::optional<ComputedColor>& inheritedForeground) {
@@ -1816,17 +1825,21 @@ namespace ladybyte::ui {
       for(const auto& d:rule.children) {
         if(d.kind!=css::NodeKind::Declaration)
           throw std::invalid_argument("Generated text requires simple declarations");
-        if(d.name!="content"&&d.name!="color"&&!css::customPropertyName(d.name)&&
+        if(d.name!="content"&&d.name!="color"&&d.name!="forced-color-adjust"&&!css::customPropertyName(d.name)&&
            !(boxStyles&&generatedBoxProperty(d.name)))
           throw std::invalid_argument("Unsupported generated-text declaration: "+d.name);
         if(!css::validSubstitutionSyntax(d.value))throw std::invalid_argument("Invalid generated content var()/env()");
         if(css::customPropertyName(d.name)||css::hasSubstitution(d.value))continue;
-        const auto keyword=(d.name=="color"||d.name=="background-color")?
+        const auto keyword=(d.name=="color"||d.name=="background-color"||d.name=="forced-color-adjust")?
           css::detail::colorKeyword(d.value).value_or(asciiLower(d.value)):asciiLower(d.value);
         if(keyword=="revert" || layerRollbackKeyword(d.value) || (d.name=="content" && (keyword=="initial"||keyword=="unset"||keyword=="inherit")) ||
            (generatedBoxProperty(d.name) && cssWideValue(keyword)) ||
-           (d.name=="color" && cssWideValue(keyword)))continue;
-        if(d.name=="content") (void)generatedString(d.value);
+           ((d.name=="color"||d.name=="forced-color-adjust") && cssWideValue(keyword)))continue;
+        if(d.name=="forced-color-adjust") {
+          BasicCssStyle probe;
+          if(!applyBasicDeclaration(probe,d,validationFontLengths))
+            throw std::invalid_argument("Unsupported pseudo forced-color-adjust value");
+        } else if(d.name=="content") (void)generatedString(d.value);
         else if(generatedBoxProperty(d.name)) {
           BasicCssStyle probe;
           for(const auto& part:physicalDeclarations(d,Direction::LeftToRight,d.value))
@@ -1850,10 +1863,12 @@ namespace ladybyte::ui {
       Presentation presentation;const Presentation authorBase;
       applyLayerCascade(presentation,authorBase,declarations,rollback,[&](auto& state,const auto& ranked,const auto& lower) {
         const auto* d=ranked.node;
-        if(!d||(d->name!="content"&&d->name!="color"&&!generatedBoxProperty(d->name)))return;
+        if(!d||(d->name!="content"&&d->name!="color"&&d->name!="forced-color-adjust"&&!generatedBoxProperty(d->name)))return;
         auto value=css::hasSubstitution(d->value)?css::substituteFunctions(d->value,properties,environment):std::optional(d->value);
         const bool layerReset=value&&layerRollbackKeyword(*value);
-        if(d->name=="content") {
+        if(d->name=="forced-color-adjust") {
+          state.result.adjustment=layerReset?lower.result.adjustment:pseudoAdjustment(value);
+        } else if(d->name=="content") {
           if(layerReset){state.result.text=lower.result.text;state.result.present=lower.result.present;return;}
           state.result.text.clear();state.result.present=false;
           try {
@@ -1906,26 +1921,30 @@ namespace ladybyte::ui {
     void validateColorPseudoDeclarations(const css::Node& rule) {
       validateGeneratedDeclarations(rule);
       for(const auto& declaration:rule.children)
-        if(declaration.name!="color"&&!css::customPropertyName(declaration.name))
-          throw std::invalid_argument("This presentation pseudo-element currently supports color only");
+        if(declaration.name!="color"&&declaration.name!="forced-color-adjust"&&!css::customPropertyName(declaration.name))
+          throw std::invalid_argument("This presentation pseudo-element currently supports color and forced-color-adjust only");
     }
     PseudoColor resolvePseudoColor(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const ViewportUnitReferences& viewport,std::optional<Color> initialForeground,const SystemColorResolver& resolver,const FontLengthReferences& fonts,
       const std::optional<ComputedColor>& inheritedForeground,const css::RegisteredProperties& registry) {
       auto contextual=fonts;contextual.viewport=viewport;
       auto winner=winningPseudoValue(declarations,inherited,"color",contextual,registry,resolver);
-      if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
+      const auto adjustment=pseudoAdjustment(winningPseudoValue(declarations,inherited,
+        "forced-color-adjust",contextual,registry,resolver).value);
+      if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert")) {
+        PseudoColor result;result.adjustment=adjustment;return result;
+      }
       // A reverted hint must use the native placeholder appearance, not
       // the originating editor's foreground. Marker rollback is analogous.
       auto result=pseudoForeground(*winner.declaration,winner.value,initialForeground,resolver,fonts,inheritedForeground);
-      result.specified=true;return result;
+      result.specified=true;result.adjustment=adjustment;return result;
     }
 
     void validateBackdropDeclarations(const css::Node& rule) {
       validateGeneratedDeclarations(rule,true);
       for(const auto& declaration:rule.children)
-        if(declaration.name!="background-color"&&declaration.name!="color"&&!css::customPropertyName(declaration.name))
-          throw std::invalid_argument("Backdrop pseudo-element currently supports color and background-color only");
+        if(declaration.name!="background-color"&&declaration.name!="color"&&declaration.name!="forced-color-adjust"&&!css::customPropertyName(declaration.name))
+          throw std::invalid_argument("Unsupported backdrop presentation property");
     }
     PseudoColor resolveBackdropColor(const std::vector<RankedCssNode>& declarations,
       const css::CustomProperties& inherited,const BasicCssStyle& origin,const ViewportUnitReferences& viewport,
@@ -1934,12 +1953,16 @@ namespace ladybyte::ui {
       // custom properties. The native UA scrim remains the author baseline.
       auto contextual=fonts;contextual.viewport=viewport;
       auto winner=winningPseudoValue(declarations,inherited,"background-color",contextual,registry,resolver);
-      if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert"))return {};
       auto foreground=resolvePseudoColor(declarations,inherited,viewport,initialForeground,resolver,fonts,
         origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground),registry);
       if(!foreground.color) {
         foreground.color=origin.foreground;
         foreground.colorValue=origin.foregroundValue?origin.foregroundValue:computedSrgb(origin.foreground);
+      }
+      // Color/adjustment-only rules still influence the native default scrim.
+      if(!winner.declaration || (winner.value&&css::detail::colorKeyword(*winner.value)=="revert")) {
+        PseudoColor result;result.foreground=foreground.color;result.foregroundRole=foreground.role;
+        result.foregroundInherits=foreground.inherits;result.adjustment=foreground.adjustment;return result;
       }
       BasicCssStyle box;
       auto value=winner.value;
@@ -1951,7 +1974,7 @@ namespace ladybyte::ui {
       const auto paint=background.value_or(Color{0,0,0,0});
       const auto exact=box.backgroundCurrentColor?foreground.colorValue:box.backgroundValue;
       return {true,paint,exact?exact:computedSrgb(paint),box.backgroundComputedSystem,false,
-        box.backgroundCurrentColor,foreground.color,foreground.role,foreground.inherits};
+        box.backgroundCurrentColor,foreground.color,foreground.role,foreground.inherits,foreground.adjustment};
     }
 
     CssSelector CssSelector::forPseudo(PseudoElement kind) const {

@@ -446,13 +446,25 @@ paint, and links and marked text use LinkText and Mark/MarkText. The
 projected colors are retained in actual glyph runs, including their
 backgrounds, and refreshed on palette replacement. Generated text/boxes,
 list markers, placeholders and dialog backdrops retain explicitly resolved
-system roles separately from author-computed channels. Inherited
-pseudo color follows the host's used ink; auto backdrop adjustment
-preserves the author alpha. The native forced canvas covers the entire
+system roles separately from author-computed channels. Generated
+and backdrop inherited ink follows the host's used ink in preserve-parent-color
+and its original author ink when opted out. Automatic placeholder ink uses
+GrayText unless an explicit (including inherited) system-color role
+applies. Auto backdrop adjustment preserves author alpha. The native forced canvas covers the entire
 drawable (including transparent roots and safe areas) while respecting
-root opt-out. Direct pseudo-element opt-out syntax within its applicable
-property subsets, native Apple rendering and host activation remain
-pending; `@supports (forced-color-adjust: none)` deliberately
+root opt-out. Direct forced-color-adjust declarations are supported on
+before/after, placeholder and backdrop; initial resets to auto, variables
+and cascade layer rollback work, and marker inherits the originating
+element's adjustment (Chromium ignores a directly authored marker value).
+This follows the applicable pseudo-element subset in
+[CSS Pseudo-Elements](https://www.w3.org/TR/css-pseudo-4/) and
+[CSS Lists](https://www.w3.org/TR/css-lists-3/); actual Chromium is
+tested with active and inactive mode. Existing SDL UI paint paths have
+been audited, including native menu/picker/selection and scroll indicators;
+images, literal color swatches and app-owned canvas drawing retain their
+data colors. Custom selection pseudo-element styling is outside this
+implemented declaration subset. Native Apple rendering and host activation
+remain pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions

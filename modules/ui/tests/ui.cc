@@ -552,9 +552,9 @@ TEST_CASE("Forced pseudo presentation and root canvas preserve semantic roles an
   auto palette=std::make_shared<ForcedPalette>();
   for(std::size_t n=0;n<ForcedPalette::size;++n)palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
   const Color canvasColor{235,240,245},canvasInk{17,26,38},link{40,90,160},field{215,220,225},
-    fieldInk{60,70,80},highlight{45,95,160},highlightText{255,240,230};
+    fieldInk{60,70,80},gray{95,96,98},highlight{45,95,160},highlightText{255,240,230};
   palette->set(C::Canvas,canvasColor);palette->set(C::CanvasText,canvasInk);
-  palette->set(C::LinkText,link);palette->set(C::Field,field);palette->set(C::FieldText,fieldInk);
+  palette->set(C::LinkText,link);palette->set(C::Field,field);palette->set(C::FieldText,fieldInk);palette->set(C::GrayText,gray);
   palette->set(C::Highlight,highlight);palette->set(C::HighlightText,highlightText);
   REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
   const auto b=box.style();
@@ -565,7 +565,7 @@ TEST_CASE("Forced pseudo presentation and root canvas preserve semantic roles an
   REQUIRE(b.generatedText[0].backgroundValue);CHECK(b.generatedText[0].backgroundValue->channels[0]==2./255.);
   CHECK(b.generatedText[0].backgroundValue->alpha==.5);
   CHECK(item.style().markerColor==highlightText);CHECK(item.style().markerComputedSystem==C::HighlightText);
-  CHECK(input.style().placeholder==link);CHECK(inherited.style().placeholder==fieldInk);
+  CHECK(input.style().placeholder==link);CHECK(inherited.style().placeholder==gray);
   auto display=[&](){graphics::DisplayList l;graphics::Canvas canvas(l);c.paint(canvas);return l;};
   auto hasInk=[](const graphics::DisplayList& l,Color color) {
     return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
@@ -583,7 +583,7 @@ TEST_CASE("Forced pseudo presentation and root canvas preserve semantic roles an
   CHECK(std::ranges::any_of(painted.commands(),[&](const auto& cmd) {
     auto r=std::get_if<graphics::DrawRect>(&cmd);return r&&r->paint.color==Color{235,240,245,128};
   }));
-  CHECK(hasInk(painted,link));CHECK(hasInk(painted,highlightText));CHECK(hasInk(painted,fieldInk));
+  CHECK(hasInk(painted,link));CHECK(hasInk(painted,highlightText));CHECK(hasInk(painted,gray));
   REQUIRE(root.style().background.alpha==0);
   dialog.setOpen(true);c.layout();
   CHECK(dialog.style().backdropColor==Color{45,95,160,102});
@@ -604,6 +604,86 @@ TEST_CASE("Forced pseudo presentation and root canvas preserve semantic roles an
   CHECK(fullFill(display(),Color{250,251,252}));CHECK_FALSE(fullFill(display(),canvasColor));
   REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
   CHECK_FALSE(fullFill(display(),Color{250,251,252}));CHECK(dialog.style().backdropColor==Color{1,2,3,102});
+}
+
+TEST_CASE("Direct pseudo adjustments follow author inheritance and browser applicability","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;using A=ForcedColorAdjust;
+  Context c;c.resize({640,480});
+  auto& root=c.createElement<Panel>();
+  auto& host=root.createElement<Panel>();host.setId("host");
+  auto& reset=root.createElement<Panel>();reset.setId("reset");
+  auto& layered=root.createElement<Label>("Layer");layered.setId("layered");
+  auto& list=root.createElement<Ol>();auto& item=list.createElement<Li>();item.setId("marker");item.createElement<Label>("Row");
+  auto& field=root.createElement<TextInput>();field.setId("hint");field.setPlaceholder("Hint");
+  auto& resetHint=root.createElement<TextInput>();resetHint.setId("reset-hint");resetHint.setPlaceholder("Reset hint");
+  auto& systemHint=root.createElement<TextInput>();systemHint.setId("system-hint");systemHint.setPlaceholder("System hint");
+  auto& dialog=root.createElement<Dialog>();dialog.setModal(true);dialog.createElement<Label>("Dialog");
+  c.setStyleSheet(R"CSS(
+    Panel#host,Panel#reset,Label#layered,Li#marker,TextInput#hint,TextInput#reset-hint,Dialog {color:#c8141e}
+    Panel#host {--adjust:none}
+    Panel#host::before {content:"Opt out";forced-color-adjust:var(--adjust);color:inherit;background-color:#010203}
+    Panel#host::after {content:"Preserve";forced-color-adjust:preserve-parent-color;color:inherit;background-color:currentColor}
+    Panel#reset {forced-color-adjust:none}
+    Panel#reset::before {content:"Auto reset";forced-color-adjust:initial;color:inherit}
+    Panel#reset::after {content:"Inherited";forced-color-adjust:var(--missing);color:inherit}
+    @layer early,late;
+    @layer early { Label#layered::before {content:"Layer ";forced-color-adjust:none;color:inherit} }
+    @layer late { Label#layered::before {forced-color-adjust:auto;forced-color-adjust:revert-layer} }
+    Li#marker::marker {forced-color-adjust:none;color:#14283c}
+    TextInput#hint::placeholder {forced-color-adjust:none;color:inherit}
+    TextInput#reset-hint {forced-color-adjust:none}
+    TextInput#reset-hint::placeholder {forced-color-adjust:auto;color:inherit}
+    TextInput#system-hint {color:LinkText}
+    TextInput#system-hint::placeholder {forced-color-adjust:auto;color:inherit}
+    Dialog:modal::backdrop {forced-color-adjust:none;color:inherit;background-color:currentColor}
+    Dialog.default:modal::backdrop {background-color:revert}
+  )CSS");
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t n=0;n<ForcedPalette::size;++n)palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+  const Color canvasText{15,45,75},gray{95,96,98},link{40,90,160},author{200,20,30};
+  palette->set(C::CanvasText,canvasText);palette->set(C::GrayText,gray);palette->set(C::LinkText,link);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  CHECK(host.style().foreground==canvasText);
+  CHECK(host.style().generatedText[0].adjustment==A::None);
+  CHECK(host.style().generatedText[0].color==author);
+  CHECK(host.style().generatedText[0].background==Color{1,2,3});
+  CHECK(host.style().generatedText[1].adjustment==A::PreserveParentColor);
+  CHECK(host.style().generatedText[1].color==canvasText);
+  CHECK(host.style().generatedText[1].background==canvasText);
+  CHECK(reset.style().foreground==author);
+  CHECK(reset.style().generatedText[0].adjustment==A::Auto);
+  CHECK(reset.style().generatedText[0].color==canvasText);
+  CHECK_FALSE(reset.style().generatedText[1].adjustment);
+  CHECK(reset.style().generatedText[1].color==author);
+  CHECK(layered.style().generatedText[0].adjustment==A::None);
+  CHECK(layered.style().generatedText[0].color==author);
+  CHECK(field.style().placeholder==author);
+  CHECK(resetHint.style().placeholder==gray);
+  CHECK(systemHint.style().placeholder==link);
+  CHECK(item.style().markerColor==canvasText); // direct marker opt-out ignored
+  item.setCss("forced-color-adjust:none");c.layout();
+  CHECK(item.style().markerColor==Color{20,40,60});
+  auto display=[&](){graphics::DisplayList l;graphics::Canvas canvas(l);c.paint(canvas);return l;};
+  auto hasInk=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto g=std::get_if<graphics::DrawGlyphRun>(&cmd);
+      return g&&g->run.foreground.value_or(inlineColor(g->color))==inlineColor(color);
+    });
+  };
+  auto painted=display();CHECK(hasInk(painted,author));CHECK(hasInk(painted,canvasText));CHECK(hasInk(painted,gray));
+  dialog.setOpen(true);c.layout();
+  CHECK(dialog.style().backdropColor==author);
+  auto modal=display();CHECK(std::ranges::any_of(modal.commands(),[&](const auto& cmd) {
+    auto r=std::get_if<graphics::DrawRect>(&cmd);return r&&r->rect.width==640&&r->rect.height==480&&r->paint.color==author;
+  }));
+  dialog.setClasses({"default"});c.layout();CHECK(dialog.style().backdropPresentation.adjustment==A::None);
+  CHECK_FALSE(dialog.style().backdropColor); // native default scrim retained
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK(host.style().foreground==author);CHECK_FALSE(host.style().generatedText[0].color);
+  CHECK(reset.style().generatedText[0].adjustment==A::Auto);
+  CHECK(resetHint.style().placeholder==author);
+  CHECK_THROWS(c.setStyleSheet("Panel::before{content:'bad';forced-color-adjust:unsupported}"));
 }
 
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {

@@ -38,6 +38,16 @@ try {
     @media (forced-colors:active){Panel#forced-auto,Panel#forced-optout{width:37px}}
     @media (forced-colors:none){Panel#forced-auto,Panel#forced-optout{width:23px}}
     Panel#canvas-reference{color:CanvasText;background-color:Canvas}
+    Panel#forced-auto::before{content:"";forced-color-adjust:var(--pseudo-adjust,none);color:inherit;background-color:rgb(1,2,3)}
+    Panel#forced-auto::after{content:"";forced-color-adjust:preserve-parent-color;color:inherit;background-color:rgb(1,2,3)}
+    Panel#forced-optout::before{content:"";forced-color-adjust:initial;color:inherit}
+    Li#forced-marker,TextInput#forced-hint,TextInput#reset-hint,Dialog#forced-dialog{color:rgb(200,20,30)}
+    Li#forced-marker::marker{forced-color-adjust:none;color:rgb(20,40,60)}
+    TextInput#forced-hint::placeholder{forced-color-adjust:none;color:inherit}
+    TextInput#reset-hint{forced-color-adjust:none}
+    TextInput#reset-hint::placeholder{forced-color-adjust:auto;color:inherit}
+    Dialog#forced-dialog::backdrop{forced-color-adjust:none;color:inherit;background-color:currentColor}
+    TextInput#gray-reference::placeholder{color:GrayText}
   `);
   const packed=spawnSync("python3",["-c",
     "import sys;sys.path.insert(0,sys.argv[1]);import bundle;from pathlib import Path;bundle.package(Path(sys.argv[2]),Path(sys.argv[3]),Path(sys.argv[4]),'app://main.css')",
@@ -60,6 +70,11 @@ try {
       const head=node(4,0,"head-child",0),scope=node(5,0,"scope-root",0),inside=node(6,2,"inside",5),outside=node(7,2,"outside",0);
       const forced=node(8,0,"forced-auto",0),optout=node(9,0,"forced-optout",0),palette=node(10,0,"canvas-reference",0);
       const preserve=node(11,0,"forced-preserve",8),inherited=node(12,0,"forced-inherited",9),reset=node(13,0,"forced-reset",9);
+      const list=node(14,44,"marker-list",0),marker=node(15,46,"forced-marker",14);
+      const hint=node(16,8,"forced-hint",0),resetHint=node(17,8,"reset-hint",0),grayReference=node(18,8,"gray-reference",0);
+      const dialog=node(19,77,"forced-dialog",0);
+      hint.placeholder="Hint";resetHint.placeholder="Reset hint";grayReference.placeholder="Gray";
+      dialog.showModal();
       adapter.apply(0,"headBegin","",0);
       adapter.apply(0,"headStyle",'Label{color:black}'+
         '@media (prefers-contrast:more){@property --head-pointer{syntax:"<length>";inherits:false;initial-value:11px}}'+
@@ -83,6 +98,7 @@ try {
           "(forced-colors:none) and (prefers-contrast:more)",
           "not (min-forced-colors:active)","not (forced-colors = active)","not (forced-colors:invalid)"];
         const match=q=>matchMedia(q).matches;
+        const pseudo=(e,name)=>{const s=getComputedStyle(e,name);return [s.forcedColorAdjust,s.color,s.backgroundColor]};
         return {w:innerWidth,h:innerHeight,dpr:devicePixelRatio,font:parseFloat(getComputedStyle(document.documentElement).fontSize),
           dark:match("(prefers-color-scheme:dark)"),reduce:match("(prefers-reduced-motion:reduce)"),
           primary:["none","coarse","fine"].find(v=>match("(pointer:"+v+")"))||"unknown",hover:match("(hover:hover)"),
@@ -98,6 +114,9 @@ try {
           inheritedColor:getComputedStyle(inherited).color,inheritedBg:getComputedStyle(inherited).backgroundColor,
           resetColor:getComputedStyle(reset).color,resetBg:getComputedStyle(reset).backgroundColor,
           adjustments:[preserve,inherited,reset].map(e=>getComputedStyle(e).forcedColorAdjust),
+          pseudoOpt:pseudo(forced,"::before"),pseudoPreserve:pseudo(forced,"::after"),pseudoReset:pseudo(optout,"::before"),
+          marker:pseudo(marker,"::marker"),hint:pseudo(hint,"::placeholder"),resetHint:pseudo(resetHint,"::placeholder"),
+          grayReference:pseudo(grayReference,"::placeholder"),backdrop:pseudo(dialog,"::backdrop"),
           results:queries.map(q=>[q,match(q)]),
           width:getComputedStyle(target).width,color:getComputedStyle(target).color,
           before:getComputedStyle(target,"::before").content,rich:getComputedStyle(span).fontSize,
@@ -168,6 +187,14 @@ try {
     assert.equal(s.inheritedColor,s.optoutColor);assert.equal(s.inheritedBg,"rgb(21, 43, 65)");
     assert.equal(s.resetColor,active?s.paletteColor:s.optoutColor);
     assert.equal(s.resetBg,active?s.paletteBg:"rgb(21, 43, 65)");
+    assert.deepEqual(s.pseudoOpt,["none",s.optoutColor,"rgb(1, 2, 3)"]);
+    assert.deepEqual(s.pseudoPreserve,["preserve-parent-color",s.forcedColor,"rgb(1, 2, 3)"]);
+    assert.equal(s.pseudoReset[0],"auto");assert.equal(s.pseudoReset[1],s.forcedColor);
+    // Chromium ignores direct forced-color-adjust on ::marker and inherits the host.
+    assert.equal(s.marker[0],"auto");assert.equal(s.marker[1],active?s.paletteColor:"rgb(20, 40, 60)");
+    assert.equal(s.hint[0],"none");assert.equal(s.hint[1],s.optoutColor);
+    assert.equal(s.resetHint[0],"auto");assert.equal(s.resetHint[1],active?s.grayReference[1]:s.optoutColor);
+    assert.deepEqual(s.backdrop,["none",s.optoutColor,s.optoutColor]);
     if(!checkOrdinary)return;
     const more=s.contrast==="more";
     assert.equal(s.width,more?"27px":s.contrast==="less"?"39px":s.contrast==="custom"?"45px":s.contrast==="no-preference"?"15px":"13px");
@@ -200,7 +227,7 @@ try {
   await call("Emulation.setEmulatedMedia",{features:[]},sessionId);
   const restored=await snapshot();verify(restored);
   assert.deepEqual(restored,initial,"Original media and cascade state must be restored");
-  console.log("Chromium actual emulated accessibility preference changes: all four contrast and both transparency states, forced colors and opt-out; fixed viewport, native media reference and live cascade passed");
+  console.log("Chromium actual emulated accessibility preference changes: all four contrast and both transparency states, forced colors and direct pseudo opt-outs; fixed viewport, native media reference and live cascade passed");
 } finally {
   clearTimeout(timeout);
   if(child?.pid&&child.exitCode===null&&child.signalCode===null){

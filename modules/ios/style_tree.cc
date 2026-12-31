@@ -897,6 +897,7 @@ namespace ladybyte::ui::ios_detail {
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts,
           result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)),propertyRegistry.properties());
+        result.placeholderPresentation=color;
         if(color.specified) {
           result.placeholder=color.color;
           result.placeholderFromText=!color.color;
@@ -906,6 +907,9 @@ namespace ladybyte::ui::ios_detail {
       } else if(i==3) {
         const auto color=detail::resolvePseudoColor(declarations,properties,viewport_,initialForeground,resolveSystem,pseudoFonts,
           result.foregroundValue?result.foregroundValue:detail::computedSrgb(nativeForeground(handle,result)),propertyRegistry.properties());
+        result.markerPresentation=color;
+        // Chromium ignores direct forced-color-adjust on ::marker.
+        result.markerPresentation.adjustment.reset();
         if(color.specified) {
           result.markerColor=color.color;
           result.markerColorValue=color.colorValue?color.colorValue:
@@ -916,7 +920,7 @@ namespace ladybyte::ui::ios_detail {
         if(!origin.foreground)origin.foreground=nativeForeground(handle,result);
         if(!origin.background)origin.background=Color{0,0,0,0};
         const auto backdrop=detail::resolveBackdropColor(declarations,properties,origin,viewport_,initialForeground,resolveSystem,pseudoFonts,propertyRegistry.properties());
-        result.backdropColor=backdrop.color;result.backdropColorValue=backdrop.colorValue;
+        result.backdropColor=backdrop.color;result.backdropColorValue=backdrop.colorValue;result.backdropPresentation=backdrop;
       } else {
         auto origin=result;
         // An absent background is transparent and an unset edge is zero

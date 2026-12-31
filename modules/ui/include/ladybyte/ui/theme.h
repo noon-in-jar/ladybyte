@@ -56,6 +56,7 @@ namespace ladybyte::ui {
       std::optional<Color> markerColor, backdropColor;
       std::optional<detail::SystemColor> markerComputedSystem;
       bool placeholderPseudoInherits{};
+      std::optional<detail::ForcedColorAdjust> placeholderForcedColorAdjust;
       detail::PseudoColor backdropPresentation;
       detail::PercentageDimensions percentages;
       detail::PercentageSpacing spacingPercentages;

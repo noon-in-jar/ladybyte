@@ -1144,6 +1144,7 @@ namespace ladybyte::ui {
       const auto& declarations=ranked;
       if(i==2) {
         const auto color=detail::resolvePseudoColor(declarations,computed.variables,viewportMetrics().cssViewportReferences(),initialForeground,resolveSystem,pseudoFonts,computed.effectiveForegroundValue,propertyRegistry.properties());
+        style.placeholderForcedColorAdjust=color.adjustment;
         if(color.specified) {
           style.placeholder=color.color.value_or(style.foreground);
           style.placeholderComputedSystem=color.role;

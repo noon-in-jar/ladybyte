@@ -153,6 +153,9 @@ namespace ladybyte::ui {
         std::optional<ComputedColor> colorValue,backgroundValue;
         std::optional<SystemColor> colorRole,backgroundRole;
         bool colorInherits{true},backgroundCurrentColor{};
+        // Missing adjustment inherits the originating element, including
+        // CSS-wide rollback. Explicit initial is Auto, not missing.
+        std::optional<ForcedColorAdjust> adjustment;
         bool relativeGeometry() const;
         Constraints resolvedLimits(SizeReference) const;
         Insets resolvedPadding(SizeReference) const;
@@ -209,6 +212,8 @@ namespace ladybyte::ui {
       std::optional<Color> foreground;
       std::optional<SystemColor> foregroundRole;
       bool foregroundInherits{true};
+      std::optional<ForcedColorAdjust> adjustment;
+      bool operator==(const PseudoColor&) const = default;
     };
     struct RankedCssNode;
     void validateColorPseudoDeclarations(const css::Node&);
@@ -278,6 +283,9 @@ namespace ladybyte::ui {
         bool placeholderFromText{};
         std::optional<Color> markerColor, backdropColor;
         std::optional<ComputedColor> markerColorValue,backdropColorValue;
+        // Presentation metadata survives portable computation; native Apple
+        // used-color enforcement is a separate renderer stage.
+        PseudoColor placeholderPresentation,markerPresentation,backdropPresentation;
         GeneratedTextPair generatedText;
         // Backend token projection, not CSS declarations or inherited text.
         std::optional<Color> themeIndicator, themeOnIndicator, themeTrack;

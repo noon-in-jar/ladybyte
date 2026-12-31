@@ -471,6 +471,7 @@ namespace ladybyte::ui {
       if(auto ink=forcedInk(*palette,s.forcedColorAdjust,s.foreground,s.foregroundComputedSystem,
           role,s.foregroundInherits,parentInk)) {
         const auto authorBackground=s.background;
+        const auto authorForeground=s.foreground;
         s.foreground=ink->color;s.forcedUsedInkRole=ink->role;
         if(auto fill=forcedBackground(*palette,s.forcedColorAdjust,authorBackground,
               s.backgroundComputedSystem,*ink,kind))s.background=fill->color;
@@ -484,36 +485,49 @@ namespace ladybyte::ui {
         // Presentation nodes retain their own computed system role and
         // inherit used host ink only when color really inherits.
         for(auto& generated:s.generatedText)if(generated.present) {
-          auto pseudo=forcedInk(*palette,s.forcedColorAdjust,
-            generated.color.value_or(ink->color),generated.colorRole,role,generated.colorInherits,*ink);
+          const auto adjust=generated.adjustment.value_or(s.forcedColorAdjust);
+          auto pseudo=forcedInk(*palette,adjust,
+            generated.color.value_or(authorForeground),
+            generated.colorInherits?s.foregroundComputedSystem:generated.colorRole,role,generated.colorInherits,*ink);
           if(!pseudo)continue;
-          if(generated.color||s.forcedColorAdjust==ForcedColorAdjust::Auto)generated.color=pseudo->color;
+          generated.color=pseudo->color;
           if(generated.background) {
-            if(generated.backgroundCurrentColor&&s.forcedColorAdjust!=ForcedColorAdjust::Auto)
+            if(generated.backgroundCurrentColor&&adjust!=ForcedColorAdjust::Auto)
               generated.background=pseudo->color;
-            else if(auto fill=forcedBackground(*palette,s.forcedColorAdjust,*generated.background,
+            else if(auto fill=forcedBackground(*palette,adjust,*generated.background,
                 generated.backgroundRole,*pseudo,kind))generated.background=fill->color;
           }
         }
         if(s.markerColor)if(auto marker=forcedInk(*palette,s.forcedColorAdjust,*s.markerColor,
             s.markerComputedSystem,role))s.markerColor=marker->color;
-        if(s.placeholderPseudoInherits)s.placeholder=ink->color;
+        // The placeholder UA role is GrayText, even when an arbitrary
+        // inherited author color is forced; inherited system keywords are
+        // kept, and preserve-parent-color still inherits actual used ink.
+        const auto placeholderAdjust=s.placeholderForcedColorAdjust.value_or(s.forcedColorAdjust);
+        if(auto hint=forcedInk(*palette,placeholderAdjust,
+            s.placeholderPseudoInherits?authorForeground:s.placeholder,
+            s.placeholderPseudoInherits?s.foregroundComputedSystem:s.placeholderComputedSystem,
+            ForcedInkKind::Disabled,
+            s.placeholderPseudoInherits&&placeholderAdjust==ForcedColorAdjust::PreserveParentColor,*ink))
+          s.placeholder=hint->color;
+        if(s.widgetTheme)s.widgetTheme->placeholder=s.placeholder;
         if(type_==Type::Dialog) {
           const auto& backdrop=s.backdropPresentation;
-          auto pseudo=forcedInk(*palette,s.forcedColorAdjust,backdrop.foreground.value_or(ink->color),
-              backdrop.foregroundRole,ForcedInkKind::Canvas,backdrop.foregroundInherits,*ink);
+          const auto adjust=backdrop.adjustment.value_or(s.forcedColorAdjust);
+          auto pseudo=forcedInk(*palette,adjust,backdrop.foreground.value_or(authorForeground),
+              backdrop.foregroundInherits?s.foregroundComputedSystem:backdrop.foregroundRole,
+              ForcedInkKind::Canvas,backdrop.foregroundInherits,*ink);
           if(pseudo) {
-            if(backdrop.currentColor&&s.forcedColorAdjust!=ForcedColorAdjust::Auto)
+            if(backdrop.currentColor&&adjust!=ForcedColorAdjust::Auto)
               s.backdropColor=pseudo->color;
-            else if(s.backdropColor||s.forcedColorAdjust==ForcedColorAdjust::Auto)
-              if(auto fill=forcedBackground(*palette,s.forcedColorAdjust,
+            else if(s.backdropColor||adjust==ForcedColorAdjust::Auto)
+              if(auto fill=forcedBackground(*palette,adjust,
                   s.backdropColor.value_or(Color{0,0,0,90}),backdrop.role,*pseudo))
                 s.backdropColor=fill->color;
           }
         }
         if(s.forcedColorAdjust==ForcedColorAdjust::Auto) {
           using C=SystemColor;
-          if(!s.placeholderComputedSystem&&!s.placeholderPseudoInherits)s.placeholder=*palette->get(C::GrayText);
           if(s.widgetTheme) {
             auto& w=*s.widgetTheme; // local copy, never mutate the Theme
             w.foreground=s.foreground;w.background=s.background;w.border=s.border;

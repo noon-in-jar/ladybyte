@@ -3721,14 +3721,27 @@ namespace {
       @layer high{#child{forced-color-adjust:auto;forced-color-adjust:revert-layer}}
       #rich{color:red}
       #inline{forced-color-adjust:var(--mode,auto)}
+      Panel#child::before{content:"Visible";forced-color-adjust:initial;color:inherit}
+      TextInput#hint::placeholder{forced-color-adjust:none;color:inherit}
+      Li#marker::marker{forced-color-adjust:auto;color:blue}
+      Dialog#dialog::backdrop{forced-color-adjust:preserve-parent-color;color:inherit;background-color:currentColor}
     )CSS";},{},{"app://adjust.css"});
     style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"child");style.place(2,1);
     style.add(3,Type::P);style.identity(3,"rich");style.place(3,2);
+    style.add(4,Type::TextInput);style.identity(4,"hint");style.place(4,2);
+    style.add(5,Type::Li);style.identity(5,"marker");style.place(5,2);
+    style.add(6,Type::Dialog);style.identity(6,"dialog");style.place(6,2);
     style.viewport({800,600});
     CHECK(style.resolve(1).forcedColorAdjust==A::None);
     CHECK(style.resolve(2).forcedColorAdjust==A::PreserveParentColor);
     CHECK(style.resolve(3).forcedColorAdjust==A::PreserveParentColor);
     CHECK(style.resolve(3).foreground==(ladybyte::graphics::Color{255,0,0}));
+    CHECK(style.resolve(2).generatedText[0].adjustment==A::Auto);
+    CHECK(style.resolve(4).placeholderPresentation.adjustment==A::None);
+    CHECK(style.resolve(4).placeholderPresentation.inherits);
+    CHECK(!style.resolve(5).markerPresentation.adjustment);
+    CHECK(style.resolve(6).backdropPresentation.adjustment==A::PreserveParentColor);
+    CHECK(style.resolve(6).backdropPresentation.currentColor);
     auto rich=RT::mark(Tag::Span,RT::mark(Tag::Span,RT::text("Inherited"),{{"id","nested"}}),
       {{"id","inline"},{"style","--mode:none;forced-color-adjust:var(--mode)"}});
     style.richText(3,&rich);
