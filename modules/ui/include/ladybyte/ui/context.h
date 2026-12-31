@@ -23,7 +23,7 @@ namespace ladybyte::css {
 namespace ladybyte::application { class WindowUiHost; }
 
 namespace ladybyte::ui {
-  namespace detail { struct RichCascade; }
+  namespace detail { struct RichCascade; struct ForcedPalette; struct ForcedPaletteAccess; }
   /// Optional main-thread source of retained tree updates.
   struct UpdateDriver {
       virtual ~UpdateDriver() = default;
@@ -42,6 +42,7 @@ namespace ladybyte::ui {
       friend class FocusManager;
       friend class FocusScope;
       friend class ProgressBar;
+      friend struct detail::ForcedPaletteAccess;
 
     public:
       Context() = default;
@@ -251,6 +252,9 @@ namespace ladybyte::ui {
       std::optional<bool> hostReducedMotion_;
       css::MediaInputCapabilities hostInputCapabilities_;
       css::MediaAccessibilityPreferences hostAccessibilityPreferences_;
+      // Private renderer palette. Until every SDL paint path is wired,
+      // only internal verification can inject it; media mode stays none.
+      std::shared_ptr<const detail::ForcedPalette> forcedPalette_;
       std::map<std::string, PortalDestination> destinations_{{"", {}}};
       size_t front_{};
       const PortalDestination& destination(const Portal&) const;

@@ -46,6 +46,8 @@ namespace ladybyte::ui {
         std::optional<SystemColor> systemColor;
         std::optional<ComputedColor> colorValue;
         RetainedColor colorExpression;
+        // Resolved author system role; the pending role remains separate.
+        std::optional<SystemColor> computedSystem;
         bool operator==(const Line&) const = default;
     };
     struct RetainedLength {
@@ -253,6 +255,10 @@ namespace ladybyte::ui {
         // cannot prematurely resolve it against an earlier foreground.
         bool foregroundCurrentColor{}, backgroundCurrentColor{};
         std::optional<SystemColor> foregroundSystem,backgroundSystem,placeholderSystem;
+        std::optional<SystemColor> foregroundComputedSystem,backgroundComputedSystem,placeholderComputedSystem;
+        // An inherited color is distinct from a native default or an
+        // explicitly authored color with coincident RGB channels.
+        bool foregroundInherits{};
         // System colors are computed at the originating element, before inheritance.
         void resolveSystemColors(const SystemColorResolver&);
         void resolveForegroundExpression(const std::optional<ComputedColor>& inherited);

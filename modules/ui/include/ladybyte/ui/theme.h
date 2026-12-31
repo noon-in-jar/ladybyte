@@ -58,6 +58,10 @@ namespace ladybyte::ui {
       detail::PercentageSpacing spacingPercentages;
       bool backgroundCurrentColor{};
       detail::ForcedColorAdjust forcedColorAdjust=detail::ForcedColorAdjust::Auto;
+      std::optional<detail::SystemColor> foregroundComputedSystem,backgroundComputedSystem,placeholderComputedSystem;
+      bool foregroundInherits{};
+      // Used paint metadata is distinct from the original author role.
+      std::optional<detail::SystemColor> forcedUsedInkRole;
   };
 
   /// Base styles and interaction colors for one tree.

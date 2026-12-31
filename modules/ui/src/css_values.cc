@@ -194,6 +194,7 @@ namespace ladybyte::ui {
         dest.colorExpression=src.colorExpression;
         dest.currentColor = src.currentColor;
         dest.systemColor = src.systemColor;
+        dest.computedSystem=src.computedSystem;
       }
     }
 
@@ -562,10 +563,11 @@ namespace ladybyte::ui {
       const css::detail::ColorLookup lookup{{},[&](SystemColor role) {
         return computedSrgb(resolver?resolver(role):std::nullopt);
       }};
-      auto resolve=[&](auto& literal,auto& value,auto& role,RetainedColor& retained) {
+      auto resolve=[&](auto& literal,auto& value,auto& role,auto& computedRole,RetainedColor& retained) {
         if(role) {
           value=css::detail::resolveColorOperand(css::detail::ColorOperand{*role},lookup);
           literal=value?std::optional(paintColor(*value)):std::nullopt;
+          computedRole=value?role:std::nullopt;
           role.reset();
         }
         if(!retained)return;
@@ -578,11 +580,11 @@ namespace ladybyte::ui {
           value=std::move(resolved);literal=paintColor(*value);retained={};
         }
       };
-      resolve(foreground,foregroundValue,foregroundSystem,foregroundExpression);
-      resolve(background,backgroundValue,backgroundSystem,backgroundExpression);
-      resolve(placeholder,placeholderValue,placeholderSystem,placeholderExpression);
-      for(auto& side:frame.sides)resolve(side.color,side.colorValue,side.systemColor,side.colorExpression);
-      resolve(frame.outline.color,frame.outline.colorValue,frame.outline.systemColor,frame.outline.colorExpression);
+      resolve(foreground,foregroundValue,foregroundSystem,foregroundComputedSystem,foregroundExpression);
+      resolve(background,backgroundValue,backgroundSystem,backgroundComputedSystem,backgroundExpression);
+      resolve(placeholder,placeholderValue,placeholderSystem,placeholderComputedSystem,placeholderExpression);
+      for(auto& side:frame.sides)resolve(side.color,side.colorValue,side.systemColor,side.computedSystem,side.colorExpression);
+      resolve(frame.outline.color,frame.outline.colorValue,frame.outline.systemColor,frame.outline.computedSystem,frame.outline.colorExpression);
     }
 
     void BasicCssStyle::resolveForegroundExpression(const std::optional<ComputedColor>& inherited) {
@@ -618,7 +620,7 @@ namespace ladybyte::ui {
     }
 
     void BasicCssStyle::inheritText(const BasicCssStyle& src) {
-      if (src.foreground||src.foregroundCurrentColor||src.foregroundSystem||src.foregroundExpression) {foreground=src.foreground;foregroundValue=src.foregroundValue;foregroundExpression=src.foregroundExpression;foregroundCurrentColor=src.foregroundCurrentColor;foregroundSystem=src.foregroundSystem;}
+      if (src.foreground||src.foregroundCurrentColor||src.foregroundSystem||src.foregroundExpression) {foreground=src.foreground;foregroundValue=src.foregroundValue;foregroundExpression=src.foregroundExpression;foregroundCurrentColor=src.foregroundCurrentColor;foregroundSystem=src.foregroundSystem;foregroundComputedSystem=src.foregroundComputedSystem;foregroundInherits=src.foregroundInherits;}
       if (src.family) family = src.family;
       if (src.fontSize) fontSize = src.fontSize;
       if(src.lineHeight)lineHeight=src.lineHeight;
@@ -632,10 +634,10 @@ namespace ladybyte::ui {
 
     void BasicCssStyle::merge(const BasicCssStyle& src) {
       inheritText(src);
-      if (src.background||src.backgroundCurrentColor||src.backgroundSystem||src.backgroundExpression) {background=src.background;backgroundValue=src.backgroundValue;backgroundExpression=src.backgroundExpression;backgroundCurrentColor=src.backgroundCurrentColor;backgroundSystem=src.backgroundSystem;}
+      if (src.background||src.backgroundCurrentColor||src.backgroundSystem||src.backgroundExpression) {background=src.background;backgroundValue=src.backgroundValue;backgroundExpression=src.backgroundExpression;backgroundCurrentColor=src.backgroundCurrentColor;backgroundSystem=src.backgroundSystem;backgroundComputedSystem=src.backgroundComputedSystem;}
       if (src.underline) underline = src.underline;
       if (src.strike) strike = src.strike;
-      if (src.placeholder||src.placeholderSystem||src.placeholderFromText||src.placeholderExpression) {placeholder=src.placeholder;placeholderValue=src.placeholderValue;placeholderExpression=src.placeholderExpression;placeholderSystem=src.placeholderSystem;placeholderFromText=src.placeholderFromText;}
+      if (src.placeholder||src.placeholderSystem||src.placeholderFromText||src.placeholderExpression) {placeholder=src.placeholder;placeholderValue=src.placeholderValue;placeholderExpression=src.placeholderExpression;placeholderSystem=src.placeholderSystem;placeholderComputedSystem=src.placeholderComputedSystem;placeholderFromText=src.placeholderFromText;}
       if (src.widthSet || src.width || src.percentages.width || src.percentages.widthMath) { width=src.width; percentages.width=src.percentages.width; percentages.widthMath=src.percentages.widthMath; widthSet=true; }
       if (src.heightSet || src.height || src.percentages.height || src.percentages.heightMath) { height=src.height; percentages.height=src.percentages.height; percentages.heightMath=src.percentages.heightMath; heightSet=true; }
       if (src.gap||src.spacingPercentages.relativeGap()) {gap=src.gap;spacingPercentages.gap=src.spacingPercentages.gap;spacingPercentages.gapMath=src.spacingPercentages.gapMath;}
@@ -737,14 +739,17 @@ namespace ladybyte::ui {
       else if (key == "color") {
         declaredColor(style.foreground,style.foregroundValue,style.foregroundCurrentColor,
           style.foregroundSystem,style.foregroundExpression,value,references,fonts.darkScheme);
+        style.foregroundComputedSystem.reset();style.foregroundInherits=style.foregroundCurrentColor;
       }
       else if (key == "placeholder-color") {
         declaredColor(style.placeholder,style.placeholderValue,style.placeholderFromText,
           style.placeholderSystem,style.placeholderExpression,value,references,fonts.darkScheme);
+        style.placeholderComputedSystem.reset();
       }
       else if (key == "background-color" || key == "background") {
         declaredColor(style.background,style.backgroundValue,style.backgroundCurrentColor,
           style.backgroundSystem,style.backgroundExpression,value,references,fonts.darkScheme);
+        style.backgroundComputedSystem.reset();
       }
       else if (key.starts_with("border") || key.starts_with("outline")) frameDeclaration(style.frame, key, value,references,fonts.darkScheme);
       else if (key == "gap") {auto parsed=spacingLength(value,references,true);style.gap=parsed.absolute;style.spacingPercentages.gap=parsed.percentage;style.spacingPercentages.gapMath=parsed.math;}
@@ -922,9 +927,9 @@ namespace ladybyte::ui {
       else if (key == "direction") dest.direction = base.direction;
       else if (key == "font-family") dest.family = base.family;
       else if (key == "list-style-type" || key == "list-style") dest.listStyleType = base.listStyleType;
-      else if (key == "color") {dest.foreground=base.foreground;dest.foregroundValue=base.foregroundValue;dest.foregroundExpression=base.foregroundExpression;dest.foregroundCurrentColor=base.foregroundCurrentColor;dest.foregroundSystem=base.foregroundSystem;}
-      else if (key == "placeholder-color") {dest.placeholder=base.placeholder;dest.placeholderValue=base.placeholderValue;dest.placeholderExpression=base.placeholderExpression;dest.placeholderSystem=base.placeholderSystem;dest.placeholderFromText=base.placeholderFromText;}
-      else if (key == "background" || key == "background-color") {dest.background=base.background;dest.backgroundValue=base.backgroundValue;dest.backgroundExpression=base.backgroundExpression;dest.backgroundCurrentColor=base.backgroundCurrentColor;dest.backgroundSystem=base.backgroundSystem;}
+      else if (key == "color") {dest.foreground=base.foreground;dest.foregroundValue=base.foregroundValue;dest.foregroundExpression=base.foregroundExpression;dest.foregroundCurrentColor=base.foregroundCurrentColor;dest.foregroundSystem=base.foregroundSystem;dest.foregroundComputedSystem=base.foregroundComputedSystem;dest.foregroundInherits=base.foregroundInherits;}
+      else if (key == "placeholder-color") {dest.placeholder=base.placeholder;dest.placeholderValue=base.placeholderValue;dest.placeholderExpression=base.placeholderExpression;dest.placeholderSystem=base.placeholderSystem;dest.placeholderComputedSystem=base.placeholderComputedSystem;dest.placeholderFromText=base.placeholderFromText;}
+      else if (key == "background" || key == "background-color") {dest.background=base.background;dest.backgroundValue=base.backgroundValue;dest.backgroundExpression=base.backgroundExpression;dest.backgroundCurrentColor=base.backgroundCurrentColor;dest.backgroundSystem=base.backgroundSystem;dest.backgroundComputedSystem=base.backgroundComputedSystem;}
       else if (key == "gap") {dest.gap=base.gap;dest.spacingPercentages.gap=base.spacingPercentages.gap;dest.spacingPercentages.gapMath=base.spacingPercentages.gapMath;}
       else if (key == "align-self") {dest.alignSelf=base.alignSelf;dest.alignSelfSet=true;}
       else if (key == "padding") {dest.padding=base.padding;dest.paddingSet=base.paddingSet;dest.spacingPercentages.padding=base.spacingPercentages.padding;dest.spacingPercentages.paddingMath=base.spacingPercentages.paddingMath;}
@@ -961,7 +966,7 @@ namespace ladybyte::ui {
           if (suffix.empty()) line = from;
           else if (suffix == "-width") line.width = from.width;
           else if (suffix == "-style") line.style = from.style;
-          else if (suffix == "-color") { line.color = from.color; line.colorValue=from.colorValue; line.colorExpression=from.colorExpression; line.currentColor = from.currentColor; line.systemColor=from.systemColor; }
+          else if (suffix == "-color") { line.color = from.color; line.colorValue=from.colorValue; line.colorExpression=from.colorExpression; line.currentColor = from.currentColor; line.systemColor=from.systemColor;line.computedSystem=from.computedSystem; }
         };
         if (key == "outline-offset") dest.frame.offset = base.frame.offset;
         else if (key.starts_with("outline")) resetLine(dest.frame.outline,base.frame.outline,key.substr(7));
@@ -1028,6 +1033,8 @@ namespace ladybyte::ui {
       unset.foregroundExpression=inheritedText.foregroundExpression;
       unset.foregroundCurrentColor=inheritedText.foregroundCurrentColor;
       unset.foregroundSystem=inheritedText.foregroundSystem;
+      unset.foregroundComputedSystem=inheritedText.foregroundComputedSystem;
+      unset.foregroundInherits=true;
       unset.family = inheritedText.family;
       unset.fontSize = inheritedText.fontSize;
       unset.lineHeight=inheritedText.lineHeight;
@@ -1041,7 +1048,7 @@ namespace ladybyte::ui {
         std::string word = *value;
         for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
         if (word == "initial") { resetBasicDeclaration(style, initial, declaration.name); return; }
-        if (word == "inherit") { resetBasicDeclaration(style, parent, declaration.name); return; }
+        if (word == "inherit") { resetBasicDeclaration(style, parent, declaration.name); if(declaration.name=="color")style.foregroundInherits=true;return; }
         if (word == "unset") { resetBasicDeclaration(style, unset, declaration.name); return; }
         if (word == "revert") {
           // Roll back the author origin to the

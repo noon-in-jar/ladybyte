@@ -419,9 +419,14 @@ inactive. The internal typed palette projection preserves semantic
 system color roles, the original background alpha, author opt-outs
 and inherited used text colors. Chromium comparison additionally checks inherited opt-out, explicit auto reset and preserve-parent-color. A palette must contain all opaque
 system roles before it can be used, and clearly dark/light Canvas
-colors are classified using CIE Lab lightness. Actual native paint
-integration, generated/pseudo painting and host palette activation
-remain pending; `@supports (forced-color-adjust: none)` deliberately
+colors are classified using CIE Lab lightness. Ordinary SDL fill and text paint now use that projection when a
+complete palette is injected through a private renderer test boundary.
+The native cascade retains the originating system role separately
+from its resolved author color, including inherited ordinary
+foregrounds, border sides and outline. Test injection deliberately
+does not activate `forced-colors`; actual control/focus/border,
+rich/generated/pseudo paint, native Apple rendering and host
+activation remain pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions

@@ -6,6 +6,7 @@
 #include <ladybyte/ui/detail/rich_css.h>
 #include <ladybyte/ui/detail/system_colors.h>
 #include <ladybyte/ui/detail/forced_colors.h>
+#include "../src/forced_palette_access.h"
 #include <ladybyte/ui/detail/registered_css.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -103,6 +104,85 @@ TEST_CASE("Forced palette used-color projection preserves author values and sema
   CHECK(forceBackgroundRole(C::AccentColor)==C::AccentColorText);
   CHECK(forceBackgroundRole(C::VisitedText)==C::Canvas);
   CHECK(arbitrary==Color{100,30,50,128});
+}
+
+TEST_CASE("Explicit system color roles survive ordinary cascade without changing author colors","[css]") {
+  using namespace ui;using C=detail::SystemColor;
+  Context c;auto& root=c.createElement<Panel>();auto& child=root.createElement<Panel>();
+  root.setCss("color:CanvasText;background:Canvas;border:2px solid ButtonBorder");
+  child.setCss("color:inherit;background:Field;outline:1px solid Highlight");
+  const auto parent=root.style(),inherited=child.style();
+  CHECK(parent.foregroundComputedSystem==C::CanvasText);
+  CHECK(parent.backgroundComputedSystem==C::Canvas);
+  CHECK(parent.frame.sides[0].computedSystem==C::ButtonBorder);
+  CHECK(inherited.foregroundComputedSystem==C::CanvasText);
+  CHECK(inherited.foregroundInherits);
+  CHECK(inherited.foreground==parent.foreground);
+  CHECK(inherited.backgroundComputedSystem==C::Field);
+  CHECK(inherited.frame.outline.computedSystem==C::Highlight);
+  child.setCss("color:currentColor;background-color:inherit");
+  CHECK(child.style().foregroundComputedSystem==C::CanvasText);
+  CHECK(child.style().backgroundComputedSystem==C::Canvas);
+  child.setCss("color:rgb(32,39,52);background:color-mix(in srgb,Canvas,Canvas)");
+  CHECK_FALSE(child.style().foregroundComputedSystem);
+  CHECK_FALSE(child.style().foregroundInherits);
+  CHECK_FALSE(child.style().backgroundComputedSystem);
+  child.setCss("border:2px solid ButtonBorder;border-top-color:red;outline:1px solid FieldText;outline-color:blue");
+  CHECK_FALSE(child.style().frame.sides[0].computedSystem);
+  CHECK(child.style().frame.sides[1].computedSystem==C::ButtonBorder);
+  CHECK_FALSE(child.style().frame.outline.computedSystem);
+}
+
+TEST_CASE("Injected palette changes actual SDL ordinary fill and glyph paint while author opt-outs survive","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({640,480});
+  auto& root=c.createElement<Panel>();root.setId("root");
+  auto& normal=root.createElement<Label>("Normal");normal.setId("normal");
+  auto& optout=root.createElement<Label>("Optout");optout.setId("optout");
+  auto& preserve=root.createElement<Label>("Preserve");preserve.setId("preserve");
+  auto& system=root.createElement<Label>("System");system.setId("system");
+  c.setStyleSheet(R"CSS(
+    #root{color:#c8141e;background:#0ac81e;width:200px;height:200px}
+    #optout{forced-color-adjust:none;background:#15304a}
+    #preserve{forced-color-adjust:preserve-parent-color;background:#213243}
+    #system{forced-color-adjust:none;color:LinkText;background:Canvas}
+    @media (forced-colors:active){#root{width:333px}}
+  )CSS");
+  const Color authorInk{200,20,30},authorFill{10,200,30},canvas{12,34,56},canvasInk{221,232,243},link{100,140,220};
+  CHECK(root.style().foreground==authorInk);CHECK(root.style().background==authorFill);
+  const auto initialSystem=system.style().foreground;
+  auto palette=std::make_shared<ForcedPalette>();
+  CHECK_FALSE(ForcedPaletteAccess::setForTesting(c,palette));
+  for(std::size_t i=0;i<ForcedPalette::size;++i)palette->set(static_cast<C>(i),Color{static_cast<std::uint8_t>(i+1),0,0});
+  palette->set(C::Canvas,canvas);palette->set(C::CanvasText,canvasInk);palette->set(C::LinkText,link);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  CHECK(root.style().foreground==canvasInk);CHECK(root.style().background==canvas);
+  CHECK(root.style().width==200.f); // partial paint path is not a global forced mode
+  CHECK(normal.style().foreground==canvasInk);CHECK(normal.style().forcedUsedInkRole==C::CanvasText);
+  CHECK(optout.style().foreground==authorInk);CHECK(optout.style().background==Color{21,48,74});
+  CHECK(preserve.style().foreground==canvasInk);CHECK(preserve.style().background==Color{33,50,67});
+  CHECK(system.style().foreground==link);CHECK(system.style().background==canvas);
+  graphics::DisplayList paints;graphics::Canvas viewport(paints);c.paint(viewport);
+  bool surface=false,normalText=false,authorText=false,linkText=false;
+  std::string observed;unsigned count=0;
+  for(const auto& command:paints.commands()) {
+    if(auto r=std::get_if<graphics::DrawRect>(&command);r&&r->paint.color==canvas)surface=true;
+    if(auto g=std::get_if<graphics::DrawGlyphRun>(&command)) {
+      const auto ink=g->run.foreground.value_or(inlineColor(g->color));
+      ++count;observed+=std::to_string(ink.red)+","+std::to_string(ink.green)+","+std::to_string(ink.blue)+"; ";
+      normalText|=ink==inlineColor(canvasInk);
+      authorText|=ink==inlineColor(authorInk);
+      linkText|=ink==inlineColor(link);
+    }
+  }
+  INFO("Glyph count: "<<count<<"; colors: "<<observed);
+  CAPTURE(normal.bounds().width,normal.bounds().height,optout.bounds().height,system.bounds().height);
+  CHECK(surface);CHECK(normalText);CHECK(authorText);CHECK(linkText);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK(root.style().foreground==authorInk);CHECK(root.style().background==authorFill);
+  CHECK(system.style().foreground==initialSystem);
+  CHECK_FALSE(root.style().forcedUsedInkRole);
 }
 
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {

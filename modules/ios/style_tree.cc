@@ -762,8 +762,11 @@ namespace ladybyte::ui::ios_detail {
       const auto environment=detail::cssEnvironment(viewport_);
       BasicCssStyle parent = std::move(result), inherited;
       inherited.inheritText(parent);
+      inherited.foregroundInherits=bool(inherited.foreground||inherited.foregroundCurrentColor||
+        inherited.foregroundSystem||inherited.foregroundExpression);
       result = node == ancestors.front() ? defaults : BasicCssStyle{};
       result.inheritText(inherited);
+      result.foregroundInherits=inherited.foregroundInherits;
       if (isList(node->type)) result.listStyleType = node->type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (node->direction) result.direction = node->direction;
       const float defaultFont=themeTokens_?widgetTheme(*themeTokens_,node->type).fontSize:
@@ -853,6 +856,7 @@ namespace ladybyte::ui::ios_detail {
         // With no explicit author foreground, ask the actual host or
         // selected token theme for the inherited used color.
         result.foreground=node->parent?nativeForeground(node->parent,parent):nativeForeground(currentHandle,result);
+        result.foregroundComputedSystem=parent.foregroundComputedSystem;
         result.foregroundValue=node->parent&&parent.foregroundValue?parent.foregroundValue:
           detail::computedSrgb(result.foreground);
       }
@@ -884,7 +888,7 @@ namespace ladybyte::ui::ios_detail {
         for(const auto& declaration:match.rule->declarations.raw)ranked.push_back({&declaration,match.layer});
       detail::orderAuthorDeclarations(ranked);
       const auto& declarations=ranked;
-      auto initialStyle=result;initialStyle.foreground.reset();initialStyle.foregroundValue.reset();initialStyle.foregroundExpression={};initialStyle.foregroundCurrentColor=false;
+      auto initialStyle=result;initialStyle.foreground.reset();initialStyle.foregroundValue.reset();initialStyle.foregroundComputedSystem.reset();initialStyle.foregroundExpression={};initialStyle.foregroundCurrentColor=false;
       const auto initialForeground=nativeForeground(handle,initialStyle);
       const auto resolveSystem=[&](detail::SystemColor role){return systemColor(handle,role,result);};
       detail::FontLengthReferences pseudoFonts{effectiveFont,rootFont,effectiveFont,viewport_,effectiveMetric,rootMetric,effectiveMetric,effectiveLine,rootLine,effectiveLine};

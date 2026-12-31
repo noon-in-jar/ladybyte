@@ -3244,6 +3244,13 @@ namespace {
     CHECK(parent.foreground==std::optional(dark.onSurface));
     CHECK(parent.background==std::optional(dark.surface));
     CHECK(parent.frame.sides[0].color==std::optional(dark.outline));
+    CHECK(parent.foregroundComputedSystem==C::CanvasText);
+    CHECK(parent.backgroundComputedSystem==C::Canvas);
+    CHECK(parent.frame.sides[0].computedSystem==C::ButtonBorder);
+    CHECK(child.foregroundComputedSystem==C::CanvasText);
+    CHECK(child.backgroundComputedSystem==C::Canvas);
+    CHECK(child.frame.sides[0].computedSystem==C::ButtonBorder);
+    CHECK(child.foregroundInherits);
     CHECK(child.foreground==std::optional(dark.onSurface));
     CHECK(child.background==std::optional(dark.surface));
     CHECK(child.frame.sides[0].color==std::optional(dark.outline));
@@ -3259,6 +3266,14 @@ namespace {
     CHECK(runs[0].style.foreground==detail::inlineColor(dark.onSecondaryContainer));
     CHECK(runs[0].style.background==detail::inlineColor(dark.secondaryContainer));
     style.classes(3,"own");CHECK(style.resolve(3).background==std::optional(light.onSurface));
+    CHECK(style.resolve(3).foregroundComputedSystem==C::CanvasText);
+    CHECK(!style.resolve(3).foregroundInherits);
+    CHECK(!style.resolve(3).backgroundComputedSystem); // currentColor is not an explicit system keyword
+    style.inlineStyle(3,"color:red;background:blue;border-color:green");
+    CHECK(!style.resolve(3).foregroundComputedSystem);
+    CHECK(!style.resolve(3).backgroundComputedSystem);
+    CHECK(!style.resolve(3).frame.sides[0].computedSystem);
+    style.inlineStyle(3,"");
     style.classes(2,"light");CHECK(style.resolve(2).background==std::optional(light.surface));
     style.attributeFlag(6,"visible",true);style.attributeFlag(6,"modal",true);
     CHECK(style.resolve(6).backdropColor==std::optional(dark.primary));

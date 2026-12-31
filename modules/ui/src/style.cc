@@ -1,3 +1,4 @@
+#include "forced_palette_access.h"
 #include <ladybyte/css.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/detail/registered_css.h>
@@ -227,6 +228,7 @@ namespace ladybyte::ui {
     using SystemLookup=std::function<Color(detail::SystemColor,std::optional<detail::ColorScheme>)>;
     detail::SystemColorResolver systemResolver(const Context* context,std::optional<detail::ColorScheme> scheme) {
       return [context,scheme](detail::SystemColor role) {
+        if(auto palette=detail::ForcedPaletteAccess::palette(context))return *palette->get(role);
         return context?systemColorForTheme(context->theme(),context->activeTheme().get(),role,scheme):
           systemColorForTheme(Theme{},nullptr,role,scheme);
       };
@@ -257,6 +259,8 @@ namespace ladybyte::ui {
       const auto environment=detail::cssEnvironment(viewport);
       detail::CssStyle inherited;
       inherited.inheritText(parent.style);
+      inherited.foregroundInherits=bool(inherited.foreground||inherited.foregroundCurrentColor||
+        inherited.foregroundSystem||inherited.foregroundExpression);
       result.style = inherited;
       if (isList(type)) result.style.listStyleType = type == Type::Ol ? ListStyle::Decimal : ListStyle::Disc;
       if (direction) result.style.direction = direction;
@@ -395,6 +399,7 @@ namespace ladybyte::ui {
       if(result.style.foregroundCurrentColor) {
         result.style.foreground=parent.effectiveForeground;
         result.style.foregroundValue=parent.effectiveForegroundValue;
+        result.style.foregroundComputedSystem=parent.style.foregroundComputedSystem;
       }
       if(defaultInk)defaultForeground=defaultInk(result.style.colorScheme);
       result.style.resolveForegroundExpression(parent.effectiveForegroundValue?parent.effectiveForegroundValue:
@@ -433,6 +438,10 @@ namespace ladybyte::ui {
     }
     if (colorScheme) s.colorScheme=colorScheme;
     if (forcedColorAdjust) s.forcedColorAdjust=*forcedColorAdjust;
+    s.foregroundComputedSystem=foregroundComputedSystem;
+    s.backgroundComputedSystem=backgroundComputedSystem;
+    s.placeholderComputedSystem=placeholderComputedSystem;
+    s.foregroundInherits=foregroundInherits;
     if (listStyleType) s.listStyleType = listStyleType;
     if (property) {
       s.transition.property = *property;
@@ -1056,6 +1065,7 @@ namespace ladybyte::ui {
           if(!explicitFont)font.family=FontCascade(metricSheets,media).resolve(font.family,font.bold,font.italic);
           return detail::cssFontMetrics(text_.fontMetrics(font),font.size);
         },[this](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
+          if(auto palette=detail::ForcedPaletteAccess::palette(this))return *palette->get(role);
           return systemColorForTheme(theme_,activeTheme_.get(),role,scheme);
         },preferredDark(),[this,e](std::optional<detail::ColorScheme> scheme) {
           if(activeTheme_&&scheme)if(auto dark=scheme->usedDark(preferredDark());dark)
@@ -1315,6 +1325,7 @@ namespace ladybyte::ui {
     base.forcedColorAdjust=rich.paragraph.forcedColorAdjust;
     base.preferredDark=context_&&context_->preferredDark();
     base.systemColorsForScheme=[context=context_](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
+      if(auto palette=detail::ForcedPaletteAccess::palette(context))return *palette->get(role);
       return context?systemColorForTheme(context->theme(),context->activeTheme().get(),role,scheme):
         systemColorForTheme(Theme{},nullptr,role,scheme);
     };

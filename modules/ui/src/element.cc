@@ -1,3 +1,4 @@
+#include "forced_palette_access.h"
 #include <ladybyte/ui/context.h>
 #include <ladybyte/ui/element.h>
 #include <ladybyte/ui/text_input.h>
@@ -407,12 +408,44 @@ namespace ladybyte::ui {
     if (background_) {
       s.background = *background_;
       s.backgroundCurrentColor=false;
+      s.backgroundComputedSystem.reset();
     }
     resolveFrame(s);
     if (context_) {
       animate(s);
     }
     if(s.backgroundCurrentColor)s.background=s.foreground;
+    // Test-injected ordinary used paint only. The computed cascade above
+    // remains unchanged; widget/pseudo/inline paths will be integrated
+    // before native forced-colors media can be activated.
+    if(auto palette=ForcedPaletteAccess::palette(context_)) {
+      ForcedInkKind kind=ForcedInkKind::Canvas;
+      switch(type_) {
+        case Type::Button:case Type::Summary:case Type::ComboBox:case Type::Select:
+        case Type::CheckBox:case Type::RadioButton:case Type::Switch:case Type::FileInput:
+          kind=ForcedInkKind::Button;break;
+        case Type::TextInput:case Type::TextArea:case Type::SpinBox:
+          kind=ForcedInkKind::Field;break;
+        default:break;
+      }
+      const auto role=interaction.disabled?ForcedInkKind::Disabled:kind;
+      std::optional<ForcedPaintColor> parentInk;
+      if(s.foregroundInherits&&parent_) {
+        const auto parentStyle=parent_->style();
+        parentInk=ForcedPaintColor{parentStyle.foreground,parentStyle.forcedUsedInkRole};
+      }
+      if(auto ink=forcedInk(*palette,s.forcedColorAdjust,s.foreground,s.foregroundComputedSystem,
+          role,s.foregroundInherits,parentInk)) {
+        const auto authorBackground=s.background;
+        s.foreground=ink->color;s.forcedUsedInkRole=ink->role;
+        if(auto fill=forcedBackground(*palette,s.forcedColorAdjust,authorBackground,
+              s.backgroundComputedSystem,*ink,kind))s.background=fill->color;
+        // Opted-out currentColor follows the used color per the property;
+        // forced auto backgrounds must retain the paired role instead.
+        if(s.backgroundCurrentColor&&s.forcedColorAdjust!=ForcedColorAdjust::Auto)
+          s.background=s.foreground;
+      }
+    }
     return s;
   }
 
