@@ -73,9 +73,31 @@ try {
       'only (width > 0px)','screen or print','and','not and','only and',
       '(orientation: landscape) and (height > 0px)',
       '(width: 800px) or (unknown-feature:value)','(width: 800px) or ()',
+      '(color)','(color:8)','(color:0)','(color:8.0)','not (color:8.0)','(color:8e0)','not (color:8e0)',
+      '(color:+008)','(color:8px)','not (color:8px)','(min-color:8)','(max-color:8)',
+      '(color > -1)','(color < -1)','not (color:-1)','(min-color:-1)','(max-color:-1)',
+      '(7 < color <= 8)','(9 > color >= 8)','not (7 < color >= 8)','(color = 8)',
+      '(color:calc(7.5))','(color:calc(8.49))','(color:calc(8.5))','(color:calc(15/2))',
+      '(color:calc(1px / 1px * 8))','(color:calc(8px))','not (color:calc(8px))',
+      '(color:calc(NaN))','not (color:calc(NaN))','(color < calc(infinity))','(color > calc(-infinity))',
+      '(color < 99999999999999999999999999999999999999999999)','(color:min(8,9))','(color:round(8.1))','(color:clamp(7,8,9))',
+      '(color-index)','(color-index:0)','not (color-index)','(color-index:calc(-0.5))','(color-index:calc(NaN))',
+      '(color-index >= 256)','(max-color-index:-1)','(color-index:calc(-1/0))',
+      '(monochrome)','(monochrome:0)','not (monochrome)','(monochrome:calc(0.49))',
+      '(min-monochrome:2)','(color) and (monochrome:0)','(color-index:0) or (monochrome)',
       '(aspect-ratio < 1/calc(-1))','(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
+    // Read the browser's own integer facts, not an assumed 8-bit device.
+    function outputValue(name) {
+      let low=0,high=2147483647;
+      while(low<high) {
+        const mid=Math.floor(low+(high-low)/2);
+        if(matchMedia('('+name+' <= '+mid+')').matches)high=mid;
+        else low=mid+1;
+      }
+      return matchMedia('('+name+':'+low+')').matches?low:'unknown';
+    }
     document.querySelector('#result').textContent=JSON.stringify({
       w,h,dpr:devicePixelRatio,font:parseFloat(getComputedStyle(document.documentElement).fontSize),
       dark:matchMedia('(prefers-color-scheme:dark)').matches,
@@ -85,6 +107,7 @@ try {
       anyCoarse:matchMedia('(any-pointer:coarse)').matches,
       anyFine:matchMedia('(any-pointer:fine)').matches,
       anyHover:matchMedia('(any-hover:hover)').matches,
+      output:['color','monochrome','color-index'].map(outputValue),
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
@@ -111,7 +134,8 @@ try {
     pointerProfiles.add([result.primary,result.hover,result.anyCoarse,result.anyFine,result.anyHover].join("/"));
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
-      result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover)],{
+      result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
+      "unknown","unknown","none",...result.output.map(String)],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);

@@ -1,6 +1,7 @@
 #pragma once
 #include <ladybyte/css/export.h>
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -44,6 +45,13 @@ namespace ladybyte::css {
     bool operator==(const MediaForcedColors&) const = default;
   };
 
+  // Actual output-device facts, independent of CSS color precision and
+  // application surface format. Zero is a reported absence, not unknown.
+  struct MediaOutputCapabilities {
+    std::optional<std::uint32_t> colorBits,monochromeBits,colorIndexEntries;
+    bool operator==(const MediaOutputCapabilities&) const = default;
+  };
+
   // Media queries use host viewport metrics and the initial (not authored
   // document/root) font size. Unknown host capabilities remain absent.
   struct MediaEnvironment {
@@ -58,6 +66,7 @@ namespace ladybyte::css {
     MediaInputCapabilities input;
     MediaAccessibilityPreferences accessibility;
     MediaForcedColors forcedColors;
+    MediaOutputCapabilities output;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

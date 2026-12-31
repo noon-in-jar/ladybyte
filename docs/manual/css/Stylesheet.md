@@ -327,6 +327,44 @@ viewport, verifying live packaged styles, registered values, rich and
 generated boxes, and Head/component scope rules against the native media
 evaluator. This is browser emulation, not physical OS device testing.
 
+## Output color-depth media conditions
+
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#color)
+defines three independent integer range features for the output device:
+
+- [`color`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/color):
+  the minimum bit count among color components, including the lookup
+  table's components for indexed color; zero for a confirmed non-color output.
+- [`monochrome`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/monochrome):
+  bits per pixel of a monochrome frame buffer; zero on a known non-monochrome output.
+- [`color-index`](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@media/color-index):
+  number of color lookup entries; zero if the output has no such table.
+
+```css
+@media (color >= 8) { Panel { border-width: 1px; } }
+@media (monochrome > 0) { Label { color: black; } }
+@media (min-color-index: 256) { Panel { background-color: white; } }
+```
+
+All support boolean, exact, min/max and comparison/range syntax.
+A valid negative operand compares against the nonnegative output fact;
+a fractional or exponent literal is not an integer. Number-valued CSS
+math rounds to the nearest integer with ties toward positive infinity,
+using the signed 32-bit CSS integer range. The existing math engine
+handles infinities and NaN at the calculation boundary.
+
+The renderer receives independent optional facts through
+`css::MediaOutputCapabilities`, `Context::setHostOutputCapabilities` or
+the Apple portable StyleTree output lookup. Zero is reported absence,
+whereas unknown remains unknown even under simple negation. A changed
+snapshot recascades ordinary/rich styles, generated content, layers,
+registered properties and font aliases without changing the viewport.
+Unchanged values do not request another layout. The typed evaluator
+and native/portable cascade are implemented; actual host output providers
+are a separate stage. Do not equate the renderer's own texture format,
+CSS color calculation precision, app theme or display scale with
+physical output depth. Web uses actual browser media queries.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes

@@ -165,6 +165,13 @@ namespace ladybyte::ui {
     layoutDirty_ = paintDirty_ = true;
   }
 
+  void Context::setHostOutputCapabilities(css::MediaOutputCapabilities output) {
+    if(hostOutputCapabilities_==output)return;
+    hostOutputCapabilities_=output;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

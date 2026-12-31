@@ -23,6 +23,7 @@ namespace ladybyte::ui::detail {
         context?context->hostReducedMotion_:std::nullopt,
         context?context->hostInputCapabilities_:css::MediaInputCapabilities{},
         context?context->hostAccessibilityPreferences_:css::MediaAccessibilityPreferences{});
+      if(context)result.output=context->hostOutputCapabilities_;
       if(auto host=activeHost(context)) {
         result.forcedColors={true,host->contrast};
         if(auto dark=host->canvasDark())result.preferredDark=dark;

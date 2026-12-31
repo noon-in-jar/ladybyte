@@ -1,10 +1,11 @@
 // Test-only bridge for media-reference.mjs; not installed as an SDK tool.
 #include <ladybyte/css/media.h>
 #include <iostream>
+#include <limits>
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -35,7 +36,7 @@ int main(int argc,char** argv){
       else if(contrast=="custom")env.accessibility.contrast=C::Custom;
       else if(contrast!="unknown")return 2;
       env.accessibility.reducedTransparency=flag(argv[13]);
-      if(argc==15) {
+      if(argc>=15) {
         const auto mode=std::string_view(argv[14]);
         if(mode=="active") {
           env.forcedColors.active=true;
@@ -43,6 +44,15 @@ int main(int argc,char** argv){
         } else if(mode!="none") return 2;
       }
     }
+  }
+  if(argc==18) {
+    auto output=[](std::string_view text)->std::optional<std::uint32_t>{
+      if(text=="unknown")return {};
+      auto value=std::stoull(std::string(text));
+      if(value>std::numeric_limits<std::uint32_t>::max())throw std::out_of_range("output");
+      return static_cast<std::uint32_t>(value);
+    };
+    env.output={output(argv[15]),output(argv[16]),output(argv[17])};
   }
   std::string query;
   while(std::getline(std::cin,query))

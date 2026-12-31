@@ -6793,6 +6793,84 @@ TEST_CASE("Pointer media snapshots activate the correct packaged font aliases","
   c.setHostInputCapabilities({});CHECK(label.style().font.family!="coarse");CHECK(label.style().font.family!="fine");
 }
 
+TEST_CASE("Host output capabilities recascade at a fixed viewport without inventing unknown facts","[css]") {
+  using namespace ui;using Output=css::MediaOutputCapabilities;
+  Context c;c.resize({800,600});
+  auto& root=c.createElement<Panel>();
+  auto& target=root.createElement<Panel>();target.setId("out");
+  auto& rich=root.createElement<P>();rich.setId("out-rich");
+  rich.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Output")));
+  c.setStyleSheet(R"CSS(
+    @property --output-size{syntax:"<length>";inherits:false;initial-value:13px}
+    #out{width:var(--output-size);height:40px}
+    @media (color >= 8) {
+      @property --output-size{syntax:"<length>";inherits:false;initial-value:39px}
+      @layer high,low;
+      Panel#out::before{content:"";width:12px;height:7px;background-color:green}
+      #out-rich Span{font-size:23px;color:red}
+    }
+    @layer low{#out{color:red}} @layer high{#out{color:blue}}
+    @media (monochrome > 0) {
+      @property --output-size{syntax:"<length>";inherits:false;initial-value:27px}
+      #out-rich Span{font-size:17px;color:blue}
+    }
+    @media (color-index >= 256){#out{padding:9px}}
+    @media (color-index:0){#out{padding:3px}}
+    @media not (color){#out{margin-top:5px}}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command){
+      const auto* glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color&&glyph->run.fontSize==size;
+    });
+  };
+  c.layout();CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+  CHECK_FALSE(target.style().generatedText[0].present);
+  CHECK(target.style().foreground==graphics::Color{0,0,255});
+  Output normal{8,0,0};c.setHostOutputCapabilities(normal);CHECK(c.needsLayout());c.layout();
+  CHECK(target.style().width==39.f);CHECK(target.style().padding.left==3.f);
+  CHECK(target.style().foreground==graphics::Color{255,0,0});CHECK(target.style().generatedText[0].width==12.f);
+  CHECK(painted(23,{255,0,0,255}));
+  c.setHostOutputCapabilities(normal);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostOutputCapabilities({.colorBits=0,.monochromeBits=4,.colorIndexEntries=0});c.layout();
+  CHECK(target.style().width==27.f);CHECK(target.style().padding.left==3.f);
+  REQUIRE(target.style().margin);CHECK(target.style().margin->top==5.f);
+  CHECK(target.style().foreground==graphics::Color{0,0,255});CHECK_FALSE(target.style().generatedText[0].present);
+  CHECK(painted(17,{0,0,255,255}));
+  c.setHostOutputCapabilities({.colorBits=2,.colorIndexEntries=256});c.layout();
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==9.f);
+  c.setHostOutputCapabilities({});c.layout();
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+  CHECK_FALSE(target.style().generatedText[0].present);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}
+
+TEST_CASE("Output media capabilities activate conditional packaged font aliases","[css]") {
+  using namespace ui;
+  Context c;
+  c.setStyleLoader([](const std::string&) {
+    auto parsed=css::parse(R"CSS(
+      @media (color >= 8) {@font-face{font-family:Alias;src:url(color.ttf)}}
+      @media (monochrome) {@font-face{font-family:Alias;src:url(mono.ttf)}}
+      Label{font-family:Alias}
+    )CSS");
+    REQUIRE(parsed);
+    Context::StyleSource source{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+    auto supports=css::compileSupportsSelection(*source.sheet,detail::sdlSupportsEnvironment());
+    css::LayerRegistry all;for(const auto& rule:all.appendAllMedia(*source.sheet,supports))
+      if(rule.rule->name=="font-face")source.fontFaces.push_back({rule.sourceOrdinal,"Alias",false,false});
+    REQUIRE(source.fontFaces.size()==2);
+    source.loadFontFace=[](std::size_t i)->std::optional<std::string>{return i==0?"color":"mono";};
+    return source;
+  },{},{});
+  c.attachStyleSheet("output");
+  auto& label=c.createElement<Panel>().createElement<Label>("Output");
+  c.setHostOutputCapabilities({8,0,0});CHECK(label.style().font.family=="color");
+  c.setHostOutputCapabilities({0,4,0});CHECK(label.style().font.family=="mono");
+  c.setHostOutputCapabilities({});CHECK(label.style().font.family!="color");CHECK(label.style().font.family!="mono");
+}
+
 TEST_CASE("Host accessibility preferences recascade contrast and transparency at a fixed viewport","[css]") {
   using namespace ui;using Contrast=css::MediaContrast;
   Context c;c.resize({800,600});

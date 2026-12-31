@@ -109,6 +109,8 @@ namespace ladybyte::ui::ios_detail {
       void setInputCapabilitiesLookup(InputCapabilitiesLookup lookup){inputCapabilitiesLookup_=std::move(lookup);propertyRegistry_.reset();}
       using AccessibilityPreferencesLookup=std::function<css::MediaAccessibilityPreferences()>;
       void setAccessibilityPreferencesLookup(AccessibilityPreferencesLookup lookup){accessibilityPreferencesLookup_=std::move(lookup);propertyRegistry_.reset();}
+      using OutputCapabilitiesLookup=std::function<css::MediaOutputCapabilities()>;
+      void setOutputCapabilitiesLookup(OutputCapabilitiesLookup lookup){outputCapabilitiesLookup_=std::move(lookup);propertyRegistry_.reset();}
       /// Refresh host media preferences even when the viewport is unchanged.
       /// True tells the bridge to reapply the entire retained tree.
       bool refreshMediaEnvironment();
@@ -255,11 +257,13 @@ namespace ladybyte::ui::ios_detail {
       ReducedMotionLookup reducedMotionLookup_;
       InputCapabilitiesLookup inputCapabilitiesLookup_;
       AccessibilityPreferencesLookup accessibilityPreferencesLookup_;
+      OutputCapabilitiesLookup outputCapabilitiesLookup_;
       mutable std::optional<bool> mediaDark_;
       mutable std::optional<double> mediaDppx_;
       mutable std::optional<bool> mediaReducedMotion_;
       mutable css::MediaInputCapabilities mediaInput_;
       mutable css::MediaAccessibilityPreferences mediaAccessibility_;
+      mutable css::MediaOutputCapabilities mediaOutput_;
       // Track the last bridge viewport notification separately: resolving
       // one widget must not consume the full-tree host-change signal.
       std::optional<bool> viewportMediaDark_;
@@ -267,6 +271,7 @@ namespace ladybyte::ui::ios_detail {
       std::optional<bool> viewportMediaReducedMotion_;
       css::MediaInputCapabilities viewportMediaInput_;
       css::MediaAccessibilityPreferences viewportMediaAccessibility_;
+      css::MediaOutputCapabilities viewportMediaOutput_;
       css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;

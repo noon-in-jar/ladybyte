@@ -2544,6 +2544,47 @@ TEST_CASE("Forced colors media reflects actual renderer palette enforcement") {
     "not (max-forced-colors:none)","not (forced-colors:1)","not (forced-colors:active none)"});
 }
 
+TEST_CASE("Output color depth media queries keep integer values and unknown facts distinct") {
+  MediaEnvironment env{{800,600}};
+  auto check=[&](std::initializer_list<std::string_view> yes,std::initializer_list<std::string_view> no){
+    for(auto q:yes){CAPTURE(q);CHECK(matchesMediaQuery(q,env));}
+    for(auto q:no){CAPTURE(q);CHECK_FALSE(matchesMediaQuery(q,env));}
+  };
+  check({"(width:800px) or (color)","not ((color) and (width > 10000px))"},
+    {"(color)","not (color)","(color:0)","not (color:0)","(min-color:-1)",
+     "(monochrome)","not (monochrome)","(monochrome:0)","not (monochrome:0)",
+     "(color-index:0)","not (color-index:0)","(color-index > -1)","not (color-index)"});
+  env.output={8,0,0};
+  check({"(color)","(color:8)","(COLOR:+008)","(color = 8)","(min-color:8)",
+         "(max-color:8)","(color >= 8)","(7 < color <= 8)","(9 > color >= 8)",
+         "(color > -1)","(min-color:-1)","not (color:-1)","not (max-color:-1)",
+         "(color:calc(7.5))","(color:calc(8.49))","(color:calc(15/2))","(color:min(8,9))",
+         "(color:round(8.1))","(color:clamp(7,8,9))","(color:calc(1px / 1px * 8))",
+         "(color < calc(infinity))","(color > calc(-infinity))",
+         "(color < 999999999999999999999999999999999999999999999999)",
+         "not (color:calc(NaN))","(monochrome:0)","not (monochrome)",
+         "(color-index:0)","not (color-index)","(color-index:calc(-0.5))",
+         "(monochrome:calc(0.49))","(color-index:calc(NaN))"},
+    {"(color:0)","(min-color:9)","(color > 8)","(max-color:-1)","(color:-1)",
+     "(color < -1)","(color:calc(8.5))","(color:8.0)","not (color:8.0)",
+     "(color:8e0)","not (color:8e0)","(color:8px)","not (color:8px)",
+     "not (color:calc(8px))","not (color:8%)","not (min-color)",
+     "not (color:var(--depth))","not (color:8 8)","not (color:calc(8 + ))",
+     "not (7 < color >= 8)","not (color:calc(8.1%))",
+     "(monochrome)","(color-index)","(color-index:calc(-1/0))"});
+  env.output={.colorBits=2,.colorIndexEntries=256};
+  check({"(color:2) and (color-index:256)","(color-index >= 256)","(255 < color-index <= 256)",
+         "(min-color-index:256)","(color-index)"},
+    {"(color:8)","(monochrome:0)","not (monochrome)","(color-index:0)","(color-index > 256)"});
+  env.output={.colorBits=0,.monochromeBits=4,.colorIndexEntries=0};env.type=MediaType::Print;
+  check({"print and (monochrome)","(monochrome:4)","(min-monochrome:2)",
+         "(color:0) and (monochrome > 0)","not (color)","(color-index:0)"},
+    {"screen and (monochrome)","(color)","(monochrome:0)","(min-monochrome:5)","(color-index)"});
+  env.output.colorIndexEntries=std::numeric_limits<std::uint32_t>::max();
+  check({"(color-index:2147483647)","(color-index:99999999999999999999)"},
+    {"(color-index > 2147483647)"});
+}
+
 TEST_CASE("Media traversal preserves leaf identity but only active branches establish layer and registration order") {
   using namespace ladybyte::css::detail;
   auto source=parse(R"CSS(

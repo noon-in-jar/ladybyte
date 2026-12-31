@@ -144,6 +144,8 @@ namespace ladybyte::ui {
       void setHostInputCapabilities(css::MediaInputCapabilities);
       // Host-only contrast and transparency preferences, not custom theme.
       void setHostAccessibilityPreferences(css::MediaAccessibilityPreferences);
+      /// Host-only: output display facts, independent of the viewport and renderer pixel format.
+      void setHostOutputCapabilities(css::MediaOutputCapabilities);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -252,6 +254,7 @@ namespace ladybyte::ui {
       std::optional<bool> hostReducedMotion_;
       css::MediaInputCapabilities hostInputCapabilities_;
       css::MediaAccessibilityPreferences hostAccessibilityPreferences_;
+      css::MediaOutputCapabilities hostOutputCapabilities_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;

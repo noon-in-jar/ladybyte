@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -41,6 +41,9 @@ namespace ladybyte::css {
       if(s=="aspect-ratio")return Feature::AspectRatio;
       if(s=="orientation")return Feature::Orientation;
       if(s=="resolution")return Feature::Resolution;
+      if(s=="color")return Feature::Color;
+      if(s=="monochrome")return Feature::Monochrome;
+      if(s=="color-index")return Feature::ColorIndex;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -52,8 +55,11 @@ namespace ladybyte::css {
       if(s=="any-hover")return Feature::AnyHover;
       return {};
     }
+    bool integerFeature(Feature f) {
+      return f==Feature::Color||f==Feature::Monochrome||f==Feature::ColorIndex;
+    }
     bool rangeFeature(Feature f){
-      return f==Feature::Width||f==Feature::Height||f==Feature::AspectRatio||f==Feature::Resolution;
+      return f==Feature::Width||f==Feature::Height||f==Feature::AspectRatio||f==Feature::Resolution||integerFeature(f);
     }
     Compare reverse(Compare c){
       switch(c){case Compare::Lt:return Compare::Gt;case Compare::Le:return Compare::Ge;
@@ -160,6 +166,34 @@ namespace ladybyte::css {
         if(!v||v->kind!=detail::MathKind::Number||!v->expression.instructions.empty())return {};
         return v->value;
       }
+      // CSS <integer> literals are syntactically integral (not 8.0 or
+      // 8e0). Math-valued integers round nearest, ties toward +infinity.
+      // Bound the representable CSS integer range before conversion.
+      static constexpr long double minInteger=std::numeric_limits<std::int32_t>::min();
+      static constexpr long double maxInteger=std::numeric_limits<std::int32_t>::max();
+      std::optional<long double> integer(Tokens t)const {
+        if(t.size()==1&&t.front().kind==K::Number) {
+          auto raw=t.front().text;
+          const bool negative=raw.starts_with('-');
+          if(negative||raw.starts_with('+'))raw.remove_prefix(1);
+          if(raw.empty())return {};
+          const auto bound=negative?-minInteger:maxInteger;
+          long double magnitude=0;
+          for(char c:raw) {
+            if(c<'0'||c>'9')return {};
+            magnitude=std::min(bound,magnitude*10+(c-'0'));
+          }
+          return negative?-magnitude:magnitude;
+        }
+        auto value=number(t);
+        if(!value)return {};
+        if(std::isnan(*value))return 0;
+        return std::floor(std::clamp(*value,minInteger,maxInteger)+.5L);
+      }
+      static std::optional<long double> outputInteger(std::optional<std::uint32_t> value) {
+        if(!value)return {};
+        return std::min(static_cast<long double>(*value),maxInteger);
+      }
       std::optional<Ratio> ratio(Tokens t)const{
         std::optional<std::size_t> slash;
         for(std::size_t i=0;i<t.size();++i){
@@ -202,6 +236,9 @@ namespace ladybyte::css {
               return static_cast<long double>(env.viewport.width)/env.viewport.height;
             }break;
           case Feature::Resolution:if(env.resolutionDppx&&std::isfinite(*env.resolutionDppx)&&*env.resolutionDppx>=0)return *env.resolutionDppx;break;
+          case Feature::Color:return outputInteger(env.output.colorBits);
+          case Feature::Monochrome:return outputInteger(env.output.monochromeBits);
+          case Feature::ColorIndex:return outputInteger(env.output.colorIndexEntries);
           default:break;
         }
         return {};
@@ -217,7 +254,7 @@ namespace ladybyte::css {
           return truth(compareRatio({env.viewport.width,env.viewport.height},op,*b,literal));
         }
         auto a=actual(f);
-        auto b=f==Feature::Resolution?resolution(value):length(value);
+        auto b=integerFeature(f)?integer(value):f==Feature::Resolution?resolution(value):length(value);
         return a&&b?truth(compare(*a,op,*b)):T::Unknown;
       }
       static T known(std::optional<bool> value){return value?truth(*value):T::Unknown;}

@@ -4559,6 +4559,57 @@ namespace {
     CHECK(!usedBackgroundPaint(style.resolveUsed(1),true,false).scene);
   }
 
+  void cssOutputMediaCapabilities() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using Output=ladybyte::css::MediaOutputCapabilities;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) {return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #out{width:var(--size);height:40px}
+      @media (color >= 8) {
+        @property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        @layer high,low;
+        Panel#out::before{content:"";width:12px;height:7px;background-color:green}
+        #rich Span{font-size:23px;color:red}
+      }
+      @layer low{#out{color:red}} @layer high{#out{color:blue}}
+      @media (monochrome > 0) {
+        @property --size{syntax:"<length>";inherits:false;initial-value:27px}
+        #rich Span{font-size:17px;color:blue}
+      }
+      @media (color-index >= 256){#out{padding:9px}}
+      @media (color-index:0){#out{padding:3px}}
+      @media not (color){#out{margin-top:5px}}
+    )CSS";},{},{"app://out.css"});
+    ios_detail::StyleTree quiet([](const std::string&){return "Panel{color:red}";},{},{"app://quiet.css"});
+    int reads=0;quiet.setOutputCapabilitiesLookup([&]{++reads;return Output{8,0,0};});
+    quiet.add(1,Type::Panel);quiet.viewport({800,600});(void)quiet.resolve(1);
+    CHECK(!quiet.refreshMediaEnvironment());CHECK(reads==0);
+    Output output;style.setOutputCapabilitiesLookup([&]{return output;});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"out");style.place(2,1);
+    style.add(3,Type::P);style.identity(3,"rich");style.place(3,1);
+    auto rich=RT::mark(Tag::Span,RT::text("Output"));style.richText(3,&rich);
+    auto runs=[&]{return rich.runs(true,style.richResolver(3,{16.f,false,false},rich),style.richInitial(3));};
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(2).width==13.f);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+    output={8,0,0};
+    auto changed=style.resolve(2);
+    CHECK(changed.width==39.f);CHECK(changed.padding->left==3.f);
+    CHECK(changed.foreground==(Color{255,0,0}));CHECK(changed.generatedText[0].width==12.f);
+    CHECK(runs()[0].style.scale==23.f/16.f);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    output={0,4,0};CHECK(style.refreshMediaEnvironment());
+    changed=style.resolve(2);CHECK(changed.width==27.f);CHECK(changed.padding->left==3.f);
+    CHECK(changed.margin&&changed.margin->top==5.f);
+    CHECK(changed.foreground==(Color{0,0,255}));CHECK(!changed.generatedText[0].present);
+    CHECK(runs()[0].style.scale==17.f/16.f);
+    output={.colorBits=2,.colorIndexEntries=256};CHECK(style.refreshMediaEnvironment());
+    CHECK(style.resolve(2).width==13.f);CHECK(style.resolve(2).padding->left==9.f);
+    output={};CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.resolve(2).width==13.f);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6615,6 +6666,7 @@ int main() try {
   cssAppleForcedRichPaint();
   cssAppleForcedPseudoPaint();
   cssAppleForcedScenePaint();
+  cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();
