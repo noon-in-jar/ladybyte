@@ -528,7 +528,8 @@ namespace ladybyte::ui::portable_detail {
         const auto parentType = v.parent ? record(v.parent).type : Type::Element;
         auto marker = detail::listMarker(parentType, v.style.listStyleType, v.markerOrdinal);
         v.listMarker.text = stringValue(marker);
-        const auto ink=v.style.markerColor?v.style.markerColor:v.style.foreground;
+        const auto& paint=v.presentation.style;
+        const auto ink=paint.markerColor?paint.markerColor:paint.foreground;
         v.listMarker.textColor=ink?ios_detail::uiColor(*ink):UIColor.labelColor;
         v.listMarker.hidden = marker.empty();
         if (!marker.empty()) {
@@ -676,8 +677,8 @@ namespace ladybyte::ui::portable_detail {
     void applyLabelDirection(View& v) {
       auto* label = (LBLinkLabel*)v.content;
       const auto direction = v.style.textDirection;
-      const auto& before=v.style.generatedText[0];
-      const auto& after=v.style.generatedText[1];
+      const auto& before=v.presentation.style.generatedText[0];
+      const auto& after=v.presentation.style.generatedText[1];
       auto zero=detail::plainZeroTextSize(v.style.fontSize,v.style.lineHeight,bool(v.rich),v.text,before.text,after.text);
       if (!direction && !v.rich && before.text.empty() && after.text.empty()&&!hasExplicitLineHeight(v.style.lineHeight)) {
         label.attributedText = nil;
@@ -693,16 +694,16 @@ namespace ladybyte::ui::portable_detail {
         label.textAlignment = paragraph.alignment;
         paragraphLineHeight(paragraph,v.style.lineHeight,v.style.fontSize.value_or(float(label.font.pointSize)),bool(v.rich));
         if(v.rich)label.attributedText=attributedRichText(*v.rich,label.font,label.textColor,paragraph,
-          styles->richUsedResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richUsedInitial(v.styleHandle),styles->requiresPointerRefresh(),v.style.generatedText,v.style.fontSize,v.style.lineHeight,&zero);
+          styles->richUsedResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richUsedInitial(v.styleHandle),styles->requiresPointerRefresh(),v.presentation.style.generatedText,v.style.fontSize,v.style.lineHeight,&zero,styles->richInitial(v.styleHandle));
         else {
           auto* attributed=[[NSMutableAttributedString alloc] init];
-          auto append=[&](const std::string& text,std::optional<graphics::Color> color={}) {
+          auto append=[&](const std::string& text,std::optional<graphics::Color> color={},bool nativeFallback=false) {
             if(text.empty())return;
             [attributed appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text)
               attributes:@{NSParagraphStyleAttributeName:paragraph,NSFontAttributeName:label.font,
-                NSForegroundColorAttributeName:color?ios_detail::uiColor(*color):label.textColor}]];
+                NSForegroundColorAttributeName:color?ios_detail::uiColor(*color):nativeFallback?UIColor.labelColor:label.textColor}]];
           };
-          append(before.text,before.color);append(v.text);append(after.text,after.color);
+          append(before.text,before.color,v.presentation.generatedNativeInk[0]);append(v.text);append(after.text,after.color,v.presentation.generatedNativeInk[1]);
           label.attributedText=attributed;
         }
       }
@@ -714,8 +715,8 @@ namespace ladybyte::ui::portable_detail {
     void projectButtonTitle(View& v) {
       auto* button=(UIButton*)v.control;
       auto* configuration=button.configuration;
-      const auto& before=v.style.generatedText[0];
-      const auto& after=v.style.generatedText[1];
+      const auto& before=v.presentation.style.generatedText[0];
+      const auto& after=v.presentation.style.generatedText[1];
       if(v.style.fontSize==0.f) {
         // Only the visual title is empty. The native button still owns
         // its action, configuration, image, insets and accessibility name.
@@ -726,12 +727,13 @@ namespace ladybyte::ui::portable_detail {
         configuration.title=stringValue(v.text);
       } else {
         auto* title=[[NSMutableAttributedString alloc] init];
-        auto append=[&](const std::string& text,std::optional<graphics::Color> color={}) {
+        auto append=[&](const std::string& text,std::optional<graphics::Color> color={},bool nativeFallback=false) {
           if(text.empty())return;
-          NSDictionary* attributes=color?@{NSForegroundColorAttributeName:ios_detail::uiColor(*color)}:@{};
+          NSDictionary* attributes=color?@{NSForegroundColorAttributeName:ios_detail::uiColor(*color)}:
+            nativeFallback?@{NSForegroundColorAttributeName:UIColor.labelColor}:@{};
           [title appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text) attributes:attributes]];
         };
-        append(before.text,before.color);append(v.text);append(after.text,after.color);
+        append(before.text,before.color,v.presentation.generatedNativeInk[0]);append(v.text);append(after.text,after.color,v.presentation.generatedNativeInk[1]);
         configuration.title=nil;
         configuration.attributedTitle=title;
       }
@@ -751,7 +753,7 @@ namespace ladybyte::ui::portable_detail {
       const auto reference=contentReference(v);
       v.lastGeneratedReference=reference;
       for(std::size_t i=0;i<2;++i) {
-        const auto& spec=v.style.generatedText[i];
+        const auto& spec=v.presentation.style.generatedText[i];
         if(!spec.present) {
           if(v.generatedBox[i]) {
             [NSLayoutConstraint deactivateConstraints:v.generatedConstraints[i]];
@@ -796,6 +798,7 @@ namespace ladybyte::ui::portable_detail {
         ios_detail::BasicCssStyle textStyle;
         textStyle.inheritText(v.style);
         if(spec.color)textStyle.foreground=spec.color;
+        else if(v.presentation.generatedNativeInk[i])textStyle.foreground.reset();
         ios_detail::StyleTarget(label).apply(textStyle,false,true,*styles);
         label.semanticContentAttribute=v.style.direction==Direction::RightToLeft
           ?UISemanticContentAttributeForceRightToLeft:UISemanticContentAttributeForceLeftToRight;
@@ -857,7 +860,9 @@ namespace ladybyte::ui::portable_detail {
 
     UIColor* modalBackdropColor(const View& v) {
       if(!v.overlay.modal)return UIColor.clearColor;
-      return v.style.backdropColor?ios_detail::uiColor(*v.style.backdropColor):[UIColor colorWithWhite:0 alpha:.4];
+      auto paint=v.presentation.style.backdropColor;
+      if(!paint)paint=v.presentation.defaultModalBackdrop;
+      return paint?ios_detail::uiColor(*paint):[UIColor colorWithWhite:0 alpha:.4];
     }
 
     void refreshForcedFocus(View& v) {

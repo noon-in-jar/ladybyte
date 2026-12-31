@@ -537,7 +537,7 @@ namespace ladybyte::ui::portable_detail {
     void updateGeneratedBoxes(View& v) {
       if(!detail::generatedContainerHost(v.type))return;
       for(std::size_t i=0;i<2;++i) {
-        const auto& spec=v.style.generatedText[i];
+        const auto& spec=v.presentation.style.generatedText[i];
         if(!spec.present) {
           [v.generatedBox[i] removeFromSuperview];
           v.generatedBox[i]=nil;v.generatedLabel[i]=nil;
@@ -675,7 +675,7 @@ namespace ladybyte::ui::portable_detail {
       // application and OS respectively; only the outer CSS surface/focus
       // cue is projected. Never modify the literal swatch for contrast.
       if (v.caption) {
-        const auto& before=s.generatedText[0];const auto& after=s.generatedText[1];
+        const auto& before=v.presentation.style.generatedText[0];const auto& after=v.presentation.style.generatedText[1];
         auto zero=detail::plainZeroTextSize(s.fontSize,s.lineHeight,bool(v.rich),v.text,before.text,after.text);
         const bool label=(v.type==Type::Label||isTextBlock(v.type));
         v.caption.font = label&&s.fontSize==0.f?v.defaultFont:styledFont(v.defaultFont,s);
@@ -690,22 +690,22 @@ namespace ladybyte::ui::portable_detail {
           paragraph.baseWritingDirection = v.caption.baseWritingDirection;
           paragraphLineHeight(paragraph,s.lineHeight,s.fontSize.value_or(float(v.caption.font.pointSize)),true);
           v.caption.attributedStringValue = attributedRichText(*v.rich, v.caption.font, v.caption.textColor, paragraph,
-            styles->richUsedResolver(id, richFontBase(v.caption.font), *v.rich), styles->richUsedInitial(id), styles->requiresPointerRefresh(),v.style.generatedText,s.fontSize,s.lineHeight,&zero);
+            styles->richUsedResolver(id, richFontBase(v.caption.font), *v.rich), styles->richUsedInitial(id), styles->requiresPointerRefresh(),v.presentation.style.generatedText,s.fontSize,s.lineHeight,&zero,styles->richInitial(id));
         } else if(detail::generatedTextHost(v.type)) {
-          const auto& before=s.generatedText[0]; const auto& after=s.generatedText[1];
+          const auto& before=v.presentation.style.generatedText[0]; const auto& after=v.presentation.style.generatedText[1];
           if(before.text.empty()&&after.text.empty()&&!hasExplicitLineHeight(s.lineHeight))v.caption.stringValue=stringValue(v.text);
           else {
             auto* paragraph=[[NSMutableParagraphStyle alloc] init];
             paragraph.alignment=v.caption.alignment;paragraph.baseWritingDirection=v.caption.baseWritingDirection;
             paragraphLineHeight(paragraph,s.lineHeight,s.fontSize.value_or(float(v.caption.font.pointSize)),false);
             auto* attributed=[[NSMutableAttributedString alloc] init];
-            auto append=[&](const std::string& text,std::optional<graphics::Color> ink={}) {
+            auto append=[&](const std::string& text,std::optional<graphics::Color> ink={},bool nativeFallback=false) {
               if(text.empty())return;
               [attributed appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text)
                 attributes:@{NSParagraphStyleAttributeName:paragraph,NSFontAttributeName:v.caption.font,
-                  NSForegroundColorAttributeName:ink?color(*ink):v.caption.textColor}]];
+                  NSForegroundColorAttributeName:ink?color(*ink):nativeFallback?(v.defaultText?:NSColor.labelColor):v.caption.textColor}]];
             };
-            append(before.text,before.color);append(v.text);append(after.text,after.color);
+            append(before.text,before.color,v.presentation.generatedNativeInk[0]);append(v.text);append(after.text,after.color,v.presentation.generatedNativeInk[1]);
             v.caption.attributedStringValue=attributed;
           }
         }
@@ -741,21 +741,21 @@ namespace ladybyte::ui::portable_detail {
           title=s.direction==Direction::RightToLeft?[NSString stringWithFormat:@"%@ %@",title,symbol]:[NSString stringWithFormat:@"%@ %@",symbol,title];
           button.accessibilityValue=details.disclosureOpen?@"Expanded":@"Collapsed";
         }
-        const auto& before=s.generatedText[0];
-        const auto& after=s.generatedText[1];
+        const auto& before=v.presentation.style.generatedText[0];
+        const auto& after=v.presentation.style.generatedText[1];
         if(v.type==Type::Button&&s.fontSize==0.f) {
           button.attributedTitle=[[NSAttributedString alloc] initWithString:@""];
           button.title=@"";
         } else if(v.type==Type::Button&&(!before.text.empty()||!after.text.empty())) {
           auto* attributed=[[NSMutableAttributedString alloc] init];
-          auto append=[&](const std::string& text,std::optional<graphics::Color> ink={}) {
+          auto append=[&](const std::string& text,std::optional<graphics::Color> ink={},bool nativeFallback=false) {
             if(text.empty())return;
             auto* attributes=[NSMutableDictionary dictionary];
             if(font)attributes[NSFontAttributeName]=font;
-            if(auto* resolved=ink?color(*ink):foreground)attributes[NSForegroundColorAttributeName]=resolved;
+            if(auto* resolved=ink?color(*ink):nativeFallback?NSColor.controlTextColor:foreground)attributes[NSForegroundColorAttributeName]=resolved;
             [attributed appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text) attributes:attributes]];
           };
-          append(before.text,before.color);append(v.text);append(after.text,after.color);
+          append(before.text,before.color,v.presentation.generatedNativeInk[0]);append(v.text);append(after.text,after.color,v.presentation.generatedNativeInk[1]);
           button.attributedTitle=attributed;
         } else if (foreground) {
           NSMutableDictionary* attributes = [NSMutableDictionary dictionary];
@@ -817,7 +817,8 @@ namespace ladybyte::ui::portable_detail {
       v.listMarker.hidden = marker.empty();
       if (marker.empty()) return 0;
       v.listMarker.font = styledFont([NSFont systemFontOfSize:NSFont.systemFontSize], v.style);
-      const auto ink=v.style.markerColor?v.style.markerColor:v.style.foreground;
+      const auto& paint=v.presentation.style;
+      const auto ink=paint.markerColor?paint.markerColor:paint.foreground;
       v.listMarker.textColor=ink?color(*ink):NSColor.labelColor;
       const bool rtl = v.style.direction == Direction::RightToLeft;
       v.listMarker.alignment = rtl ? NSTextAlignmentLeft : NSTextAlignmentRight;
@@ -1087,14 +1088,14 @@ namespace ladybyte::ui::portable_detail {
         }}
         auto frame=detail::overlayFrame(o,viewport,measure(v,viewport.width,{viewport.width,viewport.height}),anchor,v.style.direction==Direction::RightToLeft);
         arrangeFrame(v,{float(area.origin.x)+frame.x,float([host isFlipped]?area.origin.y+frame.y:NSMaxY(area)-frame.y-frame.height),frame.width,frame.height});
-        if(o.modal&&v.style.backdropColor) {
+        if(o.modal&&v.presentation.style.backdropColor) {
           if(!v.overlayBackdrop) {
             v.overlayBackdrop=[[LBMacBackdrop alloc] initWithFrame:host.bounds];
             v.overlayBackdrop.wantsLayer=YES;
             [v.overlayBackdrop setAccessibilityElement:NO];
           }
           v.overlayBackdrop.frame=host.bounds;
-          v.overlayBackdrop.layer.backgroundColor=color(*v.style.backdropColor).CGColor;
+          v.overlayBackdrop.layer.backgroundColor=color(*v.presentation.style.backdropColor).CGColor;
           [host addSubview:v.overlayBackdrop positioned:NSWindowAbove relativeTo:nil];
         } else if(v.overlayBackdrop) {
           [v.overlayBackdrop removeFromSuperview];v.overlayBackdrop=nil;

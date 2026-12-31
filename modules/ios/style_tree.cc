@@ -726,14 +726,71 @@ namespace ladybyte::ui::ios_detail {
         paint.placeholderFromText=false;
       }
     };
+    auto projectPseudos=[&] {
+      const auto role=state.disabled?K::Disabled:kind;
+      auto pseudoInk=[&](A mode,std::optional<Color> ink,std::optional<C> system,
+                         K semantic,bool inherits) -> std::optional<detail::ForcedPaintColor> {
+        const bool preserve=mode==A::PreserveParentColor&&inherits&&result.ink;
+        if(mode!=A::Auto&&!ink&&!system&&!preserve)return {};
+        return detail::forcedInk(*forcedPalette_,mode,ink.value_or(Color{}),system,
+          semantic,inherits,result.ink);
+      };
+      for(std::size_t i=0;i<paint.generatedText.size();++i) {
+        auto& generated=paint.generatedText[i];
+        if(!generated.present)continue;
+        const auto mode=generated.adjustment.value_or(adjust);
+        const auto ink=pseudoInk(mode,generated.colorInherits?author:generated.color,
+          generated.colorInherits?authorStyle.foregroundComputedSystem:generated.colorRole,role,generated.colorInherits);
+        if(!ink) {
+          // A native default without an sRGB conversion still belongs to
+          // an opted-out pseudo. Don't inherit the forced host paint.
+          result.generatedNativeInk[i]=true;
+          continue;
+        }
+        generated.color=ink->color;
+        if(generated.backgroundCurrentColor&&mode!=A::Auto)generated.background=ink->color;
+        else if(generated.background||generated.backgroundCurrentColor) {
+          if(auto fill=detail::forcedBackground(*forcedPalette_,mode,
+              generated.background.value_or(ink->color),generated.backgroundRole,*ink,kind))
+            generated.background=fill->color;
+        }
+      }
+      if(node.type==Type::Li) {
+        const auto& spec=authorStyle.markerPresentation;
+        // Direct ::marker adjustment is ignored (matches Chromium).
+        // Without an explicit marker color, inherit actual host ink.
+        if(!spec.specified||spec.inherits) {
+          if(result.ink)paint.markerColor=result.ink->color;
+        } else if(auto marker=pseudoInk(adjust,authorStyle.markerColor,spec.role,role,false))
+          paint.markerColor=marker->color;
+      }
+      if(node.type==Type::Dialog) {
+        const auto& spec=authorStyle.backdropPresentation;
+        const auto mode=spec.adjustment.value_or(adjust);
+        const auto ink=pseudoInk(mode,spec.foregroundInherits?author:spec.foreground,
+          spec.foregroundInherits?authorStyle.foregroundComputedSystem:spec.foregroundRole,
+          K::Canvas,spec.foregroundInherits);
+        if(!ink)return;
+        if(spec.currentColor&&mode!=A::Auto)paint.backdropColor=ink->color;
+        else if(authorStyle.backdropColor) {
+          if(auto fill=detail::forcedBackground(*forcedPalette_,mode,*authorStyle.backdropColor,spec.role,*ink))
+            paint.backdropColor=fill->color;
+        } else if(mode==A::Auto) {
+          // UIKit's original default alpha is .4 (102/255). The AppKit
+          // bridge preserves absence of an authored scrim.
+          if(auto fill=detail::forcedBackground(*forcedPalette_,mode,Color{0,0,0,102},spec.role,*ink))
+            result.defaultModalBackdrop=fill->color;
+        }
+      }
+    };
     if(adjust!=A::Auto&&!author&&!paint.foregroundComputedSystem&&
         !(adjust==A::PreserveParentColor&&paint.foregroundInherits&&parentInk)) {
-      projectHint();
+      projectHint();projectPseudos();
       return result; // no native author color is known; keep the native defaults
     }
     result.ink=detail::forcedWidgetInk(*forcedPalette_,adjust,authorFallback,paint.foregroundComputedSystem,
         kind,state.disabled,paint.foregroundInherits,parentInk);
-    projectHint();
+    projectHint();projectPseudos();
     if(!result.ink)return result;
     // Do not install an invented fallback foreground into an opted-out
     // native widget. Preserve absent native paint unless forcing or

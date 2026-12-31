@@ -4363,6 +4363,108 @@ namespace {
     CHECK(describe(render(true))==describe(render(false)));
   }
 
+  void cssAppleForcedPseudoPaint() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;using A=detail::ForcedColorAdjust;
+    StyleTree style([](const std::string&) {return R"CSS(
+      #root{color:#112233}
+      #box{color:#a12030}
+      Panel#box::before{content:"prefix";color:rgba(20,30,40,.5);background-color:rgba(50,60,70,.5);width:45px;padding:4px;border-radius:6px}
+      Panel#box::after{content:"";color:inherit;background-color:currentColor;forced-color-adjust:preserve-parent-color;height:16px}
+      #off{color:#445566;forced-color-adjust:none}
+      Panel#off::before{content:"auto";forced-color-adjust:initial;background-color:#abcdef;color:FieldText}
+      Panel#off::after{content:"off";color:inherit;background-color:currentColor}
+      #direct{color:#aabbcc}
+      Panel#direct::before{content:"none";forced-color-adjust:none;color:inherit;background-color:currentColor}
+      Panel#direct::after{content:"explicit";forced-color-adjust:none;color:LinkText;background-color:Field}
+      #marker{color:#a12030}
+      #marker::marker{color:red;forced-color-adjust:none}
+      #markerOff{color:#112233;forced-color-adjust:none}
+      #markerOff::marker{color:red;forced-color-adjust:auto}
+      #dialog{color:#123456}
+      #dialog::backdrop{color:inherit;background-color:currentColor;forced-color-adjust:preserve-parent-color}
+      #dialogAuto::backdrop{background-color:rgba(0,0,0,.4)}
+      #dialogOff::backdrop{forced-color-adjust:none;background-color:rgba(15,25,35,.4)}
+      #dialogSystem::backdrop{color:FieldText;background-color:Field}
+      #defaultOff::backdrop{forced-color-adjust:none}
+      #unknown{forced-color-adjust:none}
+      Panel#unknown::before{content:"direct auto";forced-color-adjust:auto}
+      Panel#unknown::after{content:"native"}
+    )CSS";},{},{"app://forced-pseudo.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    const Type types[]={Type::Panel,Type::Panel,Type::Panel,Type::Li,Type::Li,Type::Li,
+      Type::Dialog,Type::Dialog,Type::Dialog,Type::Dialog,Type::Dialog,Type::Dialog,Type::Panel};
+    const char* names[]={"box","off","direct","marker","markerOff","markerDefault",
+      "dialog","dialogAuto","dialogOff","dialogSystem","default","defaultOff","unknown"};
+    for(int i=0;i<13;++i) {
+      style.add(i+2,types[i]);style.identity(i+2,names[i]);
+      if(i!=12)style.place(i+2,1);
+    }
+    const auto boxAuthor=style.resolve(2);
+    CHECK(boxAuthor.generatedText[0].present);CHECK(boxAuthor.generatedText[1].present);
+    CHECK(style.resolveUsed(2).style==boxAuthor);
+    CHECK(!style.resolveUsed(12).defaultModalBackdrop);
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    const auto canvas=*palette->get(C::Canvas),ink=*palette->get(C::CanvasText),
+      field=*palette->get(C::Field),fieldInk=*palette->get(C::FieldText),link=*palette->get(C::LinkText);
+    auto half=canvas;half.alpha=128;auto scrim=canvas;scrim.alpha=102;
+    CHECK(style.setForcedPaletteForTesting(palette));
+    const auto box=style.resolveUsed(2);
+    auto& prefix=box.style.generatedText[0];auto& suffix=box.style.generatedText[1];
+    CHECK(prefix.color==ink);CHECK(prefix.background==half);
+    CHECK(prefix.colorValue==boxAuthor.generatedText[0].colorValue);
+    CHECK(prefix.backgroundValue==boxAuthor.generatedText[0].backgroundValue);
+    CHECK(prefix.text==boxAuthor.generatedText[0].text);CHECK(prefix.width==45.f);
+    CHECK(prefix.padding==boxAuthor.generatedText[0].padding);CHECK(prefix.radius==6.f);
+    CHECK(prefix.resolvedLimits({300,300})==boxAuthor.generatedText[0].resolvedLimits({300,300}));
+    CHECK(suffix.present);CHECK(suffix.text.empty());CHECK(suffix.height==16.f);
+    CHECK(suffix.color==ink);CHECK(suffix.background==ink);
+    CHECK(style.resolve(2)==boxAuthor);
+    auto off=style.resolveUsed(3);
+    CHECK(off.style.foreground==(Color{68,85,102}));CHECK(off.style.generatedText[0].color==fieldInk);
+    CHECK(off.style.generatedText[0].background==field);
+    CHECK(off.style.generatedText[1].color==(Color{68,85,102}));
+    CHECK(off.style.generatedText[1].background==(Color{68,85,102}));
+    auto direct=style.resolveUsed(4);
+    CHECK(direct.style.foreground==ink);
+    CHECK(direct.style.generatedText[0].color==(Color{170,187,204}));
+    CHECK(direct.style.generatedText[0].background==(Color{170,187,204}));
+    CHECK(direct.style.generatedText[1].color==link);CHECK(direct.style.generatedText[1].background==field);
+    CHECK(style.resolveUsed(5).style.markerColor==ink);
+    CHECK(style.resolveUsed(6).style.markerColor==(Color{255,0,0}));
+    CHECK(style.resolveUsed(7).style.markerColor==ink);
+    CHECK(!style.resolve(5).markerPresentation.adjustment);
+    CHECK(style.resolveUsed(8).style.backdropColor==ink);
+    CHECK(style.resolveUsed(9).style.backdropColor==scrim);
+    CHECK(style.resolveUsed(10).style.backdropColor==(Color{15,25,35,102}));
+    CHECK(style.resolveUsed(11).style.backdropColor==field);
+    CHECK(!style.resolveUsed(12).style.backdropColor);
+    CHECK(style.resolveUsed(12).defaultModalBackdrop==scrim);
+    CHECK(!style.resolveUsed(13).defaultModalBackdrop);
+    CHECK(!style.resolveUsed(14).ink);
+    CHECK(style.resolveUsed(14).style.generatedText[0].color==ink);
+    CHECK(!style.resolveUsed(14).style.generatedText[1].color);
+    CHECK(style.resolveUsed(14).generatedNativeInk[1]);
+    // Geometry and origin paint do not change, even after palette replacement.
+    CHECK(style.attributeFlag(1,"enabled",false));
+    CHECK(style.resolveUsed(2).style.generatedText[0].color==palette->get(C::GrayText));
+    CHECK(style.resolveUsed(5).style.markerColor==palette->get(C::GrayText));
+    CHECK(style.attributeFlag(1,"enabled",true));
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::CanvasText,Color{4,5,6});replacement->set(C::Canvas,Color{230,235,240});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    CHECK(style.resolveUsed(2).style.generatedText[0].color==(Color{4,5,6}));
+    CHECK(style.resolveUsed(5).style.markerColor==(Color{4,5,6}));
+    CHECK(style.resolveUsed(9).style.backdropColor==(Color{230,235,240,102}));
+    CHECK(style.resolveUsed(12).defaultModalBackdrop==(Color{230,235,240,102}));
+    CHECK(style.resolve(2)==boxAuthor);
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(boxAuthor.generatedText[0].present);CHECK(boxAuthor.generatedText[1].present);
+    CHECK(style.resolveUsed(2).style==boxAuthor);CHECK(!style.resolveUsed(12).defaultModalBackdrop);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6417,6 +6519,7 @@ int main() try {
   cssAppleForcedChoicePaint();
   cssAppleForcedPickerPaint();
   cssAppleForcedRichPaint();
+  cssAppleForcedPseudoPaint();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

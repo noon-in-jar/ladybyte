@@ -186,10 +186,11 @@ namespace ladybyte::ui::portable_detail {
       LBRichFont* base, LBRichColor* color, NSParagraphStyle* paragraph,
       core::RichText::Resolver resolver = {}, core::InlineStyle initial = {}, bool trackInline=false,
       const detail::GeneratedTextPair& generated={},std::optional<float> logicalSize={},
-      std::optional<text::LineHeight> logicalLineHeight={},std::optional<Size>* uniformZero=nullptr) {
+      std::optional<text::LineHeight> logicalLineHeight={},std::optional<Size>* uniformZero=nullptr,
+      std::optional<core::InlineStyle> generatedInitial={}) {
     const auto paragraphSize=logicalSize.value_or(float(base.pointSize));
     if(paragraphSize==0)initial.fontSize=0.f;
-    auto runs=detail::decorateRichRuns(rich.runs(true,std::move(resolver),initial),generated,initial);
+    auto runs=detail::decorateRichRuns(rich.runs(true,std::move(resolver),initial),generated,generatedInitial.value_or(initial));
     if(uniformZero)*uniformZero=detail::uniformZeroRichTextSize(paragraphSize,logicalLineHeight,runs);
     auto* text=attributedRichRuns(runs,base,color,paragraph,paragraphSize);
     if(!trackInline||!text.length)return text;

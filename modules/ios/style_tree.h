@@ -71,6 +71,10 @@ namespace ladybyte::ui::ios_detail {
     std::optional<ForcedEditorPaint> editor;
     std::optional<ForcedChoicePaint> choice;
     std::optional<ForcedPickerPaint> picker;
+    // UIKit already has a default dimming scrim. AppKit only paints an
+    // authored backdrop; don't create one merely because a palette exists.
+    std::optional<Color> defaultModalBackdrop;
+    std::array<bool,2> generatedNativeInk{};
     bool operator==(const UsedStyle&) const = default;
   };
   // Preserve the author box geometry and existing unsupported mixed-side
