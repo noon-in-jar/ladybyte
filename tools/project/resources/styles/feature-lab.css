@@ -130,6 +130,13 @@ Label#lab-pointer-any { color: #777777; padding: 6px; }
   Label#lab-pointer-any { color: #116655; }
 }
 @media (any-hover: hover) { Label#lab-pointer-any { padding: 12px; } }
+Label#lab-contrast, Label#lab-transparency { color: #777777; padding: 6px; }
+@media (prefers-contrast: more) { Label#lab-contrast { color: #810100; } }
+@media (prefers-contrast: less) { Label#lab-contrast { color: #225588; } }
+@media (prefers-contrast: custom) { Label#lab-contrast { color: #634782; } }
+@media (prefers-contrast: no-preference) { Label#lab-contrast { color: #116655; } }
+@media (prefers-reduced-transparency: reduce) { Label#lab-transparency { color: #810100; padding: 12px; } }
+@media (prefers-reduced-transparency: no-preference) { Label#lab-transparency { color: #116655; } }
 
 /* Feature queries use the actual backend's declaration and selector grammar. */
 Label#lab-feature-query { color: #810100; padding: 4px; }

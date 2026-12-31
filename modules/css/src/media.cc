@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, ColorScheme, ReducedMotion, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -43,6 +43,8 @@ namespace ladybyte::css {
       if(s=="resolution")return Feature::Resolution;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
+      if(s=="prefers-contrast")return Feature::Contrast;
+      if(s=="prefers-reduced-transparency")return Feature::ReducedTransparency;
       if(s=="pointer")return Feature::Pointer;
       if(s=="hover")return Feature::Hover;
       if(s=="any-pointer")return Feature::AnyPointer;
@@ -276,6 +278,9 @@ namespace ladybyte::css {
         if(f==Feature::Orientation)return finiteSize(env.viewport)?T::True:T::Unknown;
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
+        if(f==Feature::Contrast)return env.accessibility.contrast?
+          truth(*env.accessibility.contrast!=MediaContrast::NoPreference):T::Unknown;
+        if(f==Feature::ReducedTransparency)return known(env.accessibility.reducedTransparency);
         if(f==Feature::Pointer)return primaryPointerPresence();
         if(f==Feature::AnyPointer)return anyPointerPresence();
         if(f==Feature::Hover)return primaryHoverValue();
@@ -295,6 +300,20 @@ namespace ladybyte::css {
         if(f==Feature::ReducedMotion&&env.reducedMotion){
           if(*word!="reduce"&&*word!="no-preference")return T::Unknown;
           return truth((*word=="reduce")==*env.reducedMotion);
+        }
+        if(f==Feature::Contrast){
+          std::optional<MediaContrast> contrast;
+          if(*word=="no-preference")contrast=MediaContrast::NoPreference;
+          else if(*word=="more")contrast=MediaContrast::More;
+          else if(*word=="less")contrast=MediaContrast::Less;
+          else if(*word=="custom")contrast=MediaContrast::Custom;
+          if(!contrast||!env.accessibility.contrast)return T::Unknown;
+          return truth(*contrast==*env.accessibility.contrast);
+        }
+        if(f==Feature::ReducedTransparency){
+          if(*word!="reduce"&&*word!="no-preference")return T::Unknown;
+          if(!env.accessibility.reducedTransparency)return T::Unknown;
+          return truth((*word=="reduce")==*env.accessibility.reducedTransparency);
         }
         if(f==Feature::Pointer||f==Feature::AnyPointer){
           std::optional<MediaPointer> pointer;

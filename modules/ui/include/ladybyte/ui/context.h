@@ -141,6 +141,8 @@ namespace ladybyte::ui {
       /// Host-only: primary and available pointing-device capabilities.
       /// Missing facts are unknown, not a keyboard-only or touch assumption.
       void setHostInputCapabilities(css::MediaInputCapabilities);
+      // Host-only contrast and transparency preferences, not custom theme.
+      void setHostAccessibilityPreferences(css::MediaAccessibilityPreferences);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -248,6 +250,7 @@ namespace ladybyte::ui {
       bool hostDark_{};
       std::optional<bool> hostReducedMotion_;
       css::MediaInputCapabilities hostInputCapabilities_;
+      css::MediaAccessibilityPreferences hostAccessibilityPreferences_;
       std::map<std::string, PortalDestination> destinations_{{"", {}}};
       size_t front_{};
       const PortalDestination& destination(const Portal&) const;

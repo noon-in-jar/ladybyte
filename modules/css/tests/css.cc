@@ -2473,6 +2473,46 @@ TEST_CASE("Interaction media queries distinguish primary pointer, hover and the 
         "not (pointer = fine)","not (any-hover > hover)","not (hover:fine)","not (any-pointer:1)","not (any-hover:hover none)"});
 }
 
+TEST_CASE("Media accessibility preferences have independent discrete and unknown semantics") {
+  MediaEnvironment env{{800,600}};
+  using C=MediaContrast;
+  auto check=[&](std::initializer_list<std::string_view> yes,std::initializer_list<std::string_view> no){
+    for(auto q:yes){CAPTURE(q);CHECK(matchesMediaQuery(q,env));}
+    for(auto q:no){CAPTURE(q);CHECK_FALSE(matchesMediaQuery(q,env));}
+  };
+  check({},{"(prefers-contrast)","not (prefers-contrast)","(prefers-contrast:no-preference)",
+    "not (prefers-contrast:more)","(prefers-reduced-transparency)","not (prefers-reduced-transparency)",
+    "(prefers-reduced-transparency:no-preference)","not (prefers-reduced-transparency:reduce)"});
+  env.accessibility={.contrast=C::NoPreference,.reducedTransparency=false};
+  check({"(prefers-contrast:no-preference)","not (prefers-contrast)",
+    "(prefers-reduced-transparency:no-preference)","not (prefers-reduced-transparency)"},
+    {"(prefers-contrast)","(prefers-contrast:more)","(prefers-contrast:less)","(prefers-contrast:custom)",
+    "(prefers-reduced-transparency)","(prefers-reduced-transparency:reduce)"});
+  env.accessibility={.contrast=C::More,.reducedTransparency=true};
+  check({"(prefers-contrast)","(prefers-contrast:more)","(prefers-contrast:MORE)",
+    "(prefers-reduced-transparency:reduce)","(prefers-reduced-transparency)",
+    "(prefers-contrast:more) and (prefers-reduced-transparency:reduce)",
+    "not (prefers-contrast:less)","screen and (prefers-contrast:more)"},
+    {"(prefers-contrast:no-preference)","(prefers-contrast:less)","(prefers-contrast:custom)",
+    "(prefers-reduced-transparency:no-preference)","not (prefers-reduced-transparency)"});
+  env.accessibility={.contrast=C::Less};
+  check({"(prefers-contrast:less)","(prefers-contrast)","not (prefers-contrast:more)"},
+    {"(prefers-contrast:custom)","(prefers-reduced-transparency)","not (prefers-reduced-transparency)"});
+  env.accessibility={.contrast=C::Custom,.reducedTransparency=false};
+  check({"(prefers-contrast:custom)","(prefers-contrast)","(prefers-reduced-transparency:no-preference)"},
+    {"(prefers-contrast:more)","(prefers-contrast:less)","(prefers-contrast:no-preference)","(prefers-reduced-transparency)"});
+  env.accessibility={.reducedTransparency=true};
+  check({"(prefers-reduced-transparency)","(prefers-contrast:more) or (prefers-reduced-transparency)"},
+    {"(prefers-contrast)","not (prefers-contrast)","(prefers-contrast:no-preference)",
+    "(prefers-contrast:more) and (prefers-reduced-transparency)"});
+  env.accessibility={.contrast=C::More,.reducedTransparency=true};
+  check({},{"not (prefers-contrast:high)","not (min-prefers-contrast:more)",
+    "not (prefers-contrast = more)","not (prefers-contrast > less)",
+    "not (prefers-reduced-transparency:more)","not (max-prefers-reduced-transparency:reduce)",
+    "not (prefers-reduced-transparency = reduce)","not (prefers-reduced-transparency:1)",
+    "not (prefers-contrast:more less)"});
+}
+
 TEST_CASE("Media traversal preserves leaf identity but only active branches establish layer and registration order") {
   using namespace ladybyte::css::detail;
   auto source=parse(R"CSS(

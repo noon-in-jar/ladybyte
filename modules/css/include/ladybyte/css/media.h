@@ -26,6 +26,15 @@ namespace ladybyte::css {
     bool operator==(const MediaInputCapabilities&) const = default;
   };
 
+  // These are host accessibility preferences, independent of the app
+  // theme and actual forced-color rendering. Unknown is not no-preference.
+  enum class MediaContrast { NoPreference, More, Less, Custom };
+  struct MediaAccessibilityPreferences {
+    std::optional<MediaContrast> contrast;
+    std::optional<bool> reducedTransparency;
+    bool operator==(const MediaAccessibilityPreferences&) const = default;
+  };
+
   // Media queries use host viewport metrics and the initial (not authored
   // document/root) font size. Unknown host capabilities remain absent.
   struct MediaEnvironment {
@@ -38,6 +47,7 @@ namespace ladybyte::css {
     std::optional<double> initialLineHeight,resolutionDppx;
     std::optional<bool> preferredDark,reducedMotion;
     MediaInputCapabilities input;
+    MediaAccessibilityPreferences accessibility;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

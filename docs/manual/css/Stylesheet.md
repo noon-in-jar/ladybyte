@@ -327,6 +327,43 @@ viewport, verifying live packaged styles, registered values, rich and
 generated boxes, and Head/component scope rules against the native media
 evaluator. This is browser emulation, not physical OS device testing.
 
+## Contrast and reduced-transparency media conditions
+
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes
+discrete accessibility preferences that can alter an authored style
+without changing the viewport or application theme:
+
+```css
+@media (prefers-contrast: more) {
+  Button { border-width: 2px; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  Panel { background-color: #ffffff; }
+}
+```
+
+`prefers-contrast` accepts `no-preference`, `more`, `less` and `custom`;
+`prefers-reduced-transparency` accepts `no-preference` and `reduce`.
+Their boolean forms match a preference other than no-preference.
+Ranges, min/max prefixes and unrecognized values do not match, including
+under a lone negation. An unavailable host fact stays unknown rather
+than being treated as no-preference; the two facts are independent.
+
+Native hosts use a typed `css::MediaAccessibilityPreferences` snapshot
+via `Context::setHostAccessibilityPreferences` or the Apple StyleTree
+lookup. A changed snapshot invalidates ordinary and rich styles, generated
+content, active layers, registered values and font selection at the same
+viewport. An unchanged snapshot does not request another layout. The
+FeatureLab contrast and transparency indicators remain neutral when
+there is no host evidence. This stage establishes the common evaluator
+and cascade; actual OS preference sources are a separate step.
+Web evaluates the browser's real conditions. The Chromium test changes
+all four contrast states and both transparency states at a fixed
+viewport, comparing the actual browser media queries to the native
+reference and checking packaged and resource-free Head/component styles.
+A user preference is not a forced palette: `forced-colors: active` and `forced-color-adjust` require
+actual enforced renderer behavior and remain separately tracked.
+
 ## Tokens and source positions
 
 [lex](api:css::lex) returns [tokens](api:css::Token) including whitespace,

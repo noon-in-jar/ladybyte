@@ -3696,6 +3696,62 @@ namespace {
     CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
   }
 
+  void cssAccessibilityMediaPreferences() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using Contrast=ladybyte::css::MediaContrast;
+    using Preferences=ladybyte::css::MediaAccessibilityPreferences;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) {return R"CSS(
+      @property --a11y-size {syntax:"<length>";inherits:false;initial-value:13px}
+      #a11y{width:var(--a11y-size);height:40px}
+      @media (prefers-contrast:no-preference) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (prefers-contrast:more) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:39px}}
+      @media (prefers-contrast:less) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:31px}}
+      @media (prefers-contrast:custom) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:45px}}
+      @media (prefers-contrast:more) and (prefers-reduced-transparency:reduce) {
+        @layer high,low;
+        Panel#a11y::before{content:"";width:12px;height:7px;background-color:green}
+      }
+      @layer low{#a11y{color:red}} @layer high{#a11y{color:blue}}
+      @media (prefers-reduced-transparency:reduce){#a11y{padding:8px}#a11y-rich Span{font-size:23px;color:red}}
+      @media (prefers-reduced-transparency:no-preference){#a11y-rich Span{font-size:17px;color:blue}}
+      @media not (prefers-reduced-transparency){#a11y{padding:3px}}
+    )CSS";},{},{"app://a11y.css"});
+    ios_detail::StyleTree quiet([](const std::string&){return "Panel{color:red}";},{},{"app://quiet.css"});
+    int calls=0;quiet.setAccessibilityPreferencesLookup([&]{++calls;return Preferences{.contrast=Contrast::More};});
+    quiet.add(1,Type::Panel);quiet.viewport({800,600});(void)quiet.resolve(1);
+    CHECK(!quiet.refreshMediaEnvironment());CHECK(calls==0);
+    Preferences preferences;
+    style.setAccessibilityPreferencesLookup([&]{return preferences;});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"a11y");style.place(2,1);
+    style.add(3,Type::P);style.identity(3,"a11y-rich");style.place(3,1);
+    auto rich=RT::mark(Tag::Span,RT::text("Contrast"));style.richText(3,&rich);
+    auto runs=[&]{return rich.runs(true,style.richResolver(3,{16.f,false,false},rich),style.richInitial(3));};
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(2).width==13.f);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+    preferences={.contrast=Contrast::NoPreference,.reducedTransparency=false};
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.resolve(2).width==27.f);CHECK(style.resolve(2).padding->left==3.f);
+    CHECK(runs()[0].style.scale==17.f/16.f);
+    preferences={.contrast=Contrast::More,.reducedTransparency=true};
+    auto changed=style.resolve(2);
+    CHECK(changed.width==39.f);CHECK(changed.padding->left==8.f);
+    CHECK(changed.foreground==(Color{255,0,0}));CHECK(changed.generatedText[0].width==12.f);
+    CHECK(runs()[0].style.scale==23.f/16.f);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    preferences={.contrast=Contrast::Less,.reducedTransparency=false};
+    CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(2).width==31.f);
+    CHECK(style.resolve(2).foreground==(Color{0,0,255}));CHECK(!style.resolve(2).generatedText[0].present);
+    preferences={.contrast=Contrast::Custom};CHECK(style.refreshMediaEnvironment());
+    CHECK(style.resolve(2).width==45.f);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+    preferences={.reducedTransparency=true};CHECK(style.viewport({800,600}));
+    CHECK(!style.viewport({800,600}));CHECK(style.resolve(2).width==13.f);
+    CHECK(style.resolve(2).padding->left==8.f);
+    preferences={};CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(2).width==13.f);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+  }
+
   void cssMediaViewportActivation() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
@@ -5676,6 +5732,7 @@ int main() try {
   cssMediaHostPreferences();
   cssReducedMotionHostPreference();
   cssInputHostCapabilities();
+  cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();
   cssConditionalPackageImport();

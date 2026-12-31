@@ -157,6 +157,13 @@ namespace ladybyte::ui {
     layoutDirty_ = paintDirty_ = true;
   }
 
+  void Context::setHostAccessibilityPreferences(css::MediaAccessibilityPreferences preferences) {
+    if (hostAccessibilityPreferences_ == preferences) return;
+    hostAccessibilityPreferences_ = preferences;
+    propertyRegistry_.reset();
+    layoutDirty_ = paintDirty_ = true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

@@ -4,13 +4,13 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12)return 2;
+  if(argc!=7&&argc!=12&&argc!=14)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
   env.reducedMotion=std::string_view(argv[5])=="reduce";
   env.initialFontSize=std::stod(argv[6]);
-  if(argc==12){
+  if(argc==12||argc==14){
     using P=ladybyte::css::MediaPointer;
     auto primary=std::string_view(argv[7]);
     if(primary=="none")env.input.primaryPointer=P::None;
@@ -26,6 +26,16 @@ int main(int argc,char** argv){
     env.input.anyCoarse=flag(argv[9]);
     env.input.anyFine=flag(argv[10]);
     env.input.anyHover=flag(argv[11]);
+    if(argc==14){
+      using C=ladybyte::css::MediaContrast;
+      const auto contrast=std::string_view(argv[12]);
+      if(contrast=="no-preference")env.accessibility.contrast=C::NoPreference;
+      else if(contrast=="more")env.accessibility.contrast=C::More;
+      else if(contrast=="less")env.accessibility.contrast=C::Less;
+      else if(contrast=="custom")env.accessibility.contrast=C::Custom;
+      else if(contrast!="unknown")return 2;
+      env.accessibility.reducedTransparency=flag(argv[13]);
+    }
   }
   std::string query;
   while(std::getline(std::cin,query))

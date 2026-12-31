@@ -475,6 +475,8 @@ namespace @NAMESPACE@ {
           <Label id="lab-motion">Reduced motion: red with 8px padding when enabled, green with 12px when disabled, neutral when unknown</Label>
           <Label id="lab-pointer-primary">Primary pointer: coarse red, fine green, no pointer purple, unknown neutral</Label>
           <Label id="lab-pointer-any">Available devices: green when both coarse and fine; 12px padding if any can hover</Label>
+          <Label id="lab-contrast">Contrast: more red, less blue, custom purple, no preference green, unknown neutral</Label>
+          <Label id="lab-transparency">Reduced transparency: red and 12px padding when reduce; green for no preference, unknown neutral</Label>
           <Label id="lab-head-media">Runtime Head media: global registered padding changes with viewport width</Label>
           <Label id="lab-scoped-media">Scoped inline Style media: own component reacts without leaking outside</Label>
           <Label id="lab-head-feature">Runtime Head feature: green and registered 12px padding</Label>

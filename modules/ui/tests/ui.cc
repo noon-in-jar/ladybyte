@@ -6004,6 +6004,85 @@ TEST_CASE("Pointer media snapshots activate the correct packaged font aliases","
   c.setHostInputCapabilities({});CHECK(label.style().font.family!="coarse");CHECK(label.style().font.family!="fine");
 }
 
+TEST_CASE("Host accessibility preferences recascade contrast and transparency at a fixed viewport","[css]") {
+  using namespace ui;using Contrast=css::MediaContrast;
+  Context c;c.resize({800,600});
+  auto& root=c.createElement<Panel>();
+  auto& target=root.createElement<Panel>();target.setId("a11y");
+  auto& rich=root.createElement<P>();rich.setId("a11y-rich");
+  rich.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Contrast")));
+  c.setStyleSheet(R"CSS(
+    @property --a11y-size {syntax:"<length>";inherits:false;initial-value:13px}
+    #a11y {width:var(--a11y-size);height:40px}
+    @media (prefers-contrast:no-preference) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (prefers-contrast:more) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (prefers-contrast:less) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:31px}}
+    @media (prefers-contrast:custom) {@property --a11y-size{syntax:"<length>";inherits:false;initial-value:45px}}
+    @media (prefers-contrast:more) and (prefers-reduced-transparency:reduce) {
+      @layer high,low;
+      Panel#a11y::before {content:"";width:12px;height:7px;background-color:green}
+    }
+    @layer low{#a11y{color:red}} @layer high{#a11y{color:blue}}
+    @media (prefers-reduced-transparency:reduce) {#a11y{padding:8px} #a11y-rich Span{font-size:23px;color:red}}
+    @media (prefers-reduced-transparency:no-preference) {#a11y-rich Span{font-size:17px;color:blue}}
+    @media not (prefers-reduced-transparency) {#a11y{padding:3px}}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList paints;graphics::Canvas canvas(paints);c.paint(canvas);
+    return std::ranges::any_of(paints.commands(),[&](const auto& command){
+      auto glyph=std::get_if<graphics::DrawGlyphRun>(&command);
+      return glyph&&glyph->run.foreground==color&&glyph->run.fontSize==size;
+    });
+  };
+  c.layout();CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+  css::MediaAccessibilityPreferences normal{.contrast=Contrast::NoPreference,.reducedTransparency=false};
+  c.setHostAccessibilityPreferences(normal);CHECK(c.needsLayout());c.layout();
+  CHECK(target.style().width==27.f);CHECK(target.style().padding.left==3.f);
+  CHECK(painted(17.f,{0,0,255,255}));
+  c.setHostAccessibilityPreferences(normal);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  css::MediaAccessibilityPreferences accessible{.contrast=Contrast::More,.reducedTransparency=true};
+  c.setHostAccessibilityPreferences(accessible);c.layout();
+  CHECK(target.style().width==39.f);CHECK(target.style().padding.left==8.f);
+  CHECK(target.style().foreground==graphics::Color{255,0,0});CHECK(target.style().generatedText[0].width==12.f);
+  CHECK(painted(23.f,{255,0,0,255}));
+  c.setHostAccessibilityPreferences(accessible);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostAccessibilityPreferences({.contrast=Contrast::Less,.reducedTransparency=false});c.layout();
+  CHECK(target.style().width==31.f);CHECK(target.style().foreground==graphics::Color{0,0,255});
+  CHECK_FALSE(target.style().generatedText[0].present);CHECK(target.style().padding.left==3.f);
+  c.setHostAccessibilityPreferences({.contrast=Contrast::Custom});c.layout();
+  CHECK(target.style().width==45.f);CHECK(target.style().padding.left==0.f);
+  c.setHostAccessibilityPreferences({.reducedTransparency=true});c.layout();
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==8.f);
+  c.setHostAccessibilityPreferences({});c.layout();
+  CHECK(target.style().width==13.f);CHECK(target.style().padding.left==0.f);
+}
+
+TEST_CASE("Accessibility media preferences activate correct packaged font aliases","[css]") {
+  using namespace ui;
+  Context c;
+  c.setStyleLoader([](const std::string&) {
+    auto parsed=css::parse(R"CSS(
+      @media (prefers-contrast:more) {@font-face{font-family:Alias;src:url(contrast.ttf)}}
+      @media (prefers-contrast:less) and (prefers-reduced-transparency:reduce) {@font-face{font-family:Alias;src:url(clear.ttf)}}
+      Label{font-family:Alias}
+    )CSS");
+    REQUIRE(parsed);
+    Context::StyleSource source{std::make_shared<css::Stylesheet>(std::move(*parsed))};
+    auto supports=css::compileSupportsSelection(*source.sheet,detail::sdlSupportsEnvironment());
+    css::LayerRegistry all;for(const auto& rule:all.appendAllMedia(*source.sheet,supports))
+      if(rule.rule->name=="font-face")source.fontFaces.push_back({rule.sourceOrdinal,"Alias",false,false});
+    REQUIRE(source.fontFaces.size()==2);
+    source.loadFontFace=[](std::size_t i)->std::optional<std::string>{return i==0?"contrast":"clear";};
+    return source;
+  },{},{});
+  c.attachStyleSheet("a11y");
+  auto& label=c.createElement<Panel>().createElement<Label>("Contrast");
+  c.setHostAccessibilityPreferences({.contrast=css::MediaContrast::More});CHECK(label.style().font.family=="contrast");
+  c.setHostAccessibilityPreferences({.contrast=css::MediaContrast::Less,.reducedTransparency=true});CHECK(label.style().font.family=="clear");
+  c.setHostAccessibilityPreferences({});
+  CHECK(label.style().font.family!="contrast");CHECK(label.style().font.family!="clear");
+}
+
 TEST_CASE("Resource-free runtime media groups in Head and scoped Style recascade on resize","[css]") {
   using namespace ui;
   Context c;
