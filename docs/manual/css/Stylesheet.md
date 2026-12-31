@@ -252,8 +252,19 @@ not change with the last input event. On Linux Wayland, SDL's actual
 seat pointer and direct touchscreen capabilities provide the cursor-first
 primary policy and affirmative union facts. X11 SDL may report a virtual
 master pointer, so its direct touchscreen registrations contribute positive
-coarse evidence without assuming a real mouse or primary device. Simulated
-touch/mouse/pen IDs and indirect touchpad gestures are not counted as
+coarse evidence without assuming a real mouse. When the X11 backend has
+negotiated XInput2, an optional local checked XCB query uses SDL's existing
+display connection to identify an enabled, attached slave pointer with
+relative X/Y and button classes and the Xorg input-driver
+[Device Node property](https://cgit.freedesktop.org/xorg/driver/xf86-input-libinput/tree/man/libinput.man?id=c674db53d9f092b0227d24aed58ef5f37ad53a71).
+Only property names are queried; no node path or device file is read.
+A direct-touch, master, floating, disabled or unbacked synthetic pointer
+does not qualify. This supplies positive fine/hover evidence for supported
+local Xorg devices, not a guarantee of every X11/XWayland, remote or pen
+profile. Missing runtime libraries, unrecognized classes, hotplug errors
+and incomplete inventories leave facts unknown. No XInput2 development
+headers, extra mandatory dependencies, or event routing changes are
+needed. Simulated touch/mouse/pen IDs and indirect touchpad gestures are not counted as
 direct touchscreen evidence. Pen precision/hover, missing evidence and
 unsupported video drivers (including dummy/offscreen) remain unknown;
 absence from an incomplete device inventory is not proof of no input.
@@ -270,7 +281,8 @@ mouse/trackpad. Combined source masks are interpreted explicitly; a pen
 or drawing tablet does not automatically imply a fine or hovering pointer.
 An enumeration race keeps observed positives without inferring absent
 devices. The native classifier tests cover mixed input, hotplug,
-keyboard-only and unknown observations. Physical Linux, Windows and
+keyboard-only and unknown observations. The XInput2 reply parser and
+actual XCB library ABI/accessors were verified with generated system headers. Physical Linux, Windows and
 Android device testing, Windows/Android SDK builds, and Apple providers
 remain pending; the Android JNI bridge also passed a host syntax check
 against real OpenJDK JNI headers, not an Android NDK/device build.

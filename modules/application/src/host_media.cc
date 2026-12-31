@@ -1,6 +1,9 @@
 #include "host_media.h"
 #include <string_view>
 #include <memory>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "host_media_x11.h"
+#endif
 
 namespace ladybyte::application::detail {
   namespace {
@@ -18,8 +21,8 @@ namespace ladybyte::application::detail {
     return video == "android" ? readNativeInputCapabilities() : css::MediaInputCapabilities{};
 #elif defined(__linux__)
     const bool wayland = video == "wayland";
-    const bool x11 = video == "x11";
-    if (!wayland && !x11) return {}; // dummy/offscreen or unverified drivers
+    const bool x11Driver = video == "x11";
+    if (!wayland && !x11Driver) return {}; // dummy/offscreen or unverified drivers
 
     PointerFacts facts;
     if (wayland) {
@@ -34,6 +37,7 @@ namespace ladybyte::application::detail {
           if (realMouseId(mice.get()[i])) { facts.cursor = true; break; }
       }
     }
+    if (x11Driver && x11::cursorAvailable()) facts.cursor = true;
     int count = 0;
     std::unique_ptr<SDL_TouchID, decltype(&SDL_free)> touches(SDL_GetTouchDevices(&count), SDL_free);
     if (touches) {
@@ -50,8 +54,8 @@ namespace ladybyte::application::detail {
         if (type == SDL_TOUCH_DEVICE_INVALID) facts.directTouch.reset();
       }
     }
-    // Pen precision/hover and an X11 virtual cursor's hardware backing are
-    // not established by these SDL lists. Keep those facts unknown.
+    // Pen precision/hover and unproven X11 cursor mechanisms remain
+    // unknown. A failed or empty optional XInput query is not absence.
     return inputCapabilities(facts, PrimaryInputPolicy::CursorFirst);
 #else
     return {};

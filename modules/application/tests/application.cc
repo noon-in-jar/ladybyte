@@ -7,6 +7,29 @@
 #include "../src/host_media.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../src/host_media_portal.h"
+#include "../src/host_media_x11.h"
+// Optional ABI assertions when the desktop's generated XCB headers are
+// already installed. No build dependency is introduced.
+#if __has_include(<xcb/xinput.h>)
+#include <xcb/xinput.h>
+static_assert(sizeof(xcb_input_xi_query_device_cookie_t)==sizeof(ladybyte::application::detail::x11::Cookie));
+static_assert(sizeof(xcb_input_xi_list_properties_cookie_t)==sizeof(ladybyte::application::detail::x11::Cookie));
+static_assert(sizeof(xcb_intern_atom_cookie_t)==sizeof(ladybyte::application::detail::x11::Cookie));
+static_assert(offsetof(xcb_intern_atom_reply_t,atom)==8);
+static_assert(sizeof(xcb_input_xi_query_device_reply_t)==32 && offsetof(xcb_input_xi_query_device_reply_t,num_infos)==8);
+static_assert(sizeof(xcb_input_xi_list_properties_reply_t)==32 && offsetof(xcb_input_xi_list_properties_reply_t,num_properties)==8);
+static_assert(sizeof(xcb_input_xi_device_info_t)==12);
+static_assert(offsetof(xcb_input_xi_device_info_t,deviceid)==0 && offsetof(xcb_input_xi_device_info_t,type)==2);
+static_assert(offsetof(xcb_input_xi_device_info_t,attachment)==4 && offsetof(xcb_input_xi_device_info_t,num_classes)==6);
+static_assert(offsetof(xcb_input_xi_device_info_t,name_len)==8 && offsetof(xcb_input_xi_device_info_t,enabled)==10);
+static_assert(offsetof(xcb_input_device_class_t,len)==2 && offsetof(xcb_input_device_class_t,sourceid)==4);
+static_assert(sizeof(xcb_input_valuator_class_t)==44 && offsetof(xcb_input_valuator_class_t,label)==8 && offsetof(xcb_input_valuator_class_t,mode)==40);
+static_assert(sizeof(xcb_input_touch_class_t)==8 && offsetof(xcb_input_touch_class_t,mode)==6);
+static_assert(sizeof(xcb_input_button_class_t)==8 && offsetof(xcb_input_button_class_t,num_buttons)==6);
+static_assert(XCB_INPUT_DEVICE_TYPE_SLAVE_POINTER==3);
+static_assert(XCB_INPUT_DEVICE_CLASS_TYPE_BUTTON==1 && XCB_INPUT_DEVICE_CLASS_TYPE_VALUATOR==2 && XCB_INPUT_DEVICE_CLASS_TYPE_TOUCH==8);
+static_assert(XCB_INPUT_VALUATOR_MODE_RELATIVE==0 && XCB_INPUT_TOUCH_MODE_DIRECT==1);
+#endif
 #endif
 
 #include <SDL3/SDL.h>
@@ -305,6 +328,95 @@ TEST_CASE("SDL dummy driver never invents a fine or coarse input device") {
 }
 
 #if defined(__linux__) && !defined(__ANDROID__)
+TEST_CASE("XInput2 cursor evidence rejects master, direct touch, disabled and unbacked synthetic devices") {
+  using namespace application::detail::x11;
+  using Packet=std::vector<std::byte>;
+  auto put=[]<class T>(Packet& bytes,std::size_t offset,T value){
+    REQUIRE(offset+sizeof(T)<=bytes.size());
+    std::memcpy(bytes.data()+offset,&value,sizeof(T));
+  };
+  constexpr Atom relX=71,relY=72,node=101;
+  auto device=[&](Device id,std::uint16_t type,bool enabled,bool direct,
+                  bool relative,bool buttons,Device classSource=0){
+    Packet bytes(16);
+    const auto source=classSource?classSource:id;
+    put(bytes,0,id);put(bytes,2,type);put(bytes,4,Device{2});
+    put(bytes,6,std::uint16_t{static_cast<std::uint16_t>(3+(direct?1:0))});
+    put(bytes,8,std::uint16_t{3});put(bytes,10,static_cast<std::uint8_t>(enabled?1:0));
+    // 12-byte device header + 3-byte name + alignment padding.
+    auto button=bytes.size();bytes.resize(button+(buttons?16:8));
+    put(bytes,button,std::uint16_t{1});put(bytes,button+2,static_cast<std::uint16_t>(buttons?4:2));
+    put(bytes,button+4,source);put(bytes,button+6,static_cast<std::uint16_t>(buttons?1:0));
+    for(auto axis:{relX,relY}){
+      auto v=bytes.size();bytes.resize(v+44);
+      put(bytes,v,std::uint16_t{2});put(bytes,v+2,std::uint16_t{11});
+      put(bytes,v+4,source);put(bytes,v+8,axis);
+      put(bytes,v+40,static_cast<std::uint8_t>(relative?0:1));
+    }
+    if(direct){
+      const auto t=bytes.size();bytes.resize(t+8);
+      put(bytes,t,std::uint16_t{8});put(bytes,t+2,std::uint16_t{2});
+      put(bytes,t+4,source);put(bytes,t+6,std::uint8_t{1});
+    }
+    return bytes;
+  };
+  auto packet=[&](std::initializer_list<Packet> devices){
+    Packet bytes(32);
+    put(bytes,0,std::uint8_t{1});
+    put(bytes,8,static_cast<std::uint16_t>(devices.size()));
+    for(const auto& d:devices)bytes.insert(bytes.end(),d.begin(),d.end());
+    put(bytes,4,static_cast<std::uint32_t>((bytes.size()-32)/4));
+    return bytes;
+  };
+  auto sample=packet({
+    device(3,1,true,false,true,true), // master pointer
+    device(4,3,true,false,true,true), // physically backed candidate
+    device(5,3,true,true,true,true),  // touchscreen emulating pointer
+    device(6,3,false,false,true,true),
+    device(7,3,true,false,false,true), // absolute tablet, no relative cursor
+    device(8,3,true,false,true,false),
+    device(9,5,true,false,true,true), // floating slave
+    device(10,3,true,false,true,true,4), // another source's classes
+    device(11,3,true,false,true,true) // XTEST-shaped slave; no Device Node
+  });
+  CHECK(cursorCandidates(sample,{relX,relY})==std::vector<Device>{4,11});
+  CHECK(cursorCandidates(sample,{0,relY}).empty());
+  CHECK(cursorCandidates(sample,{relX,relX}).empty());
+  auto invalid=sample;invalid.pop_back();
+  CHECK(cursorCandidates(invalid,{relX,relY}).empty());
+  invalid=sample;put(invalid,32+16+2,std::uint16_t{0}); // zero class length
+  CHECK(cursorCandidates(invalid,{relX,relY}).empty());
+  auto props=[&](std::initializer_list<Atom> atoms){
+    Packet bytes(32+4*atoms.size());
+    put(bytes,0,std::uint8_t{1});
+    put(bytes,4,static_cast<std::uint32_t>(atoms.size()));
+    put(bytes,8,static_cast<std::uint16_t>(atoms.size()));
+    std::size_t offset=32;
+    for(auto atom:atoms){put(bytes,offset,atom);offset+=4;}
+    return bytes;
+  };
+  CHECK(hasProperty(props({33,node,42}),node));
+  CHECK_FALSE(hasProperty(props({33,42}),node)); // synthetic device
+  CHECK_FALSE(hasProperty(props({}),node));
+  CHECK_FALSE(hasProperty(props({node}),0));
+  auto malformed=props({node});put(malformed,8,std::uint16_t{9});
+  CHECK_FALSE(hasProperty(malformed,node));
+  CHECK(localDisplay(":0.0"));CHECK(localDisplay("unix:1"));
+  CHECK(localDisplay("unix/:1.0"));
+  CHECK_FALSE(localDisplay("localhost:10.0"));
+  CHECK_FALSE(localDisplay("remote.example:0"));
+  CHECK_FALSE(localDisplay(""));
+}
+
+TEST_CASE("Optional XInput2 runtime resolves real checked XCB request symbols") {
+  application::detail::x11::Api api;
+  if(!api.available()) SKIP("Optional X11/XCB input runtime missing");
+  CHECK(api.available());
+  // Native display negotiation cannot be tested with dummy video, and an
+  // absent display must not cause a network request or invent a cursor.
+  CHECK_FALSE(api.cursor(nullptr));
+}
+
 TEST_CASE("Linux portal reduced-motion reply decoding uses the documented real GVariant types") {
   using application::detail::portal::Gio;
   using application::detail::portal::Variant;
