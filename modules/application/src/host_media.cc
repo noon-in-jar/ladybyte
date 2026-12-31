@@ -9,6 +9,7 @@ namespace ladybyte::application::detail {
   namespace {
     ReducedMotionSampler motion;
     InputCapabilitySampler input;
+    AccessibilityPreferenceSampler accessibility;
   }
 
   css::MediaInputCapabilities readSdlInputCapabilities() noexcept {
@@ -69,7 +70,8 @@ namespace ladybyte::application::detail {
     const auto now = ReducedMotionSampler::Clock::now();
     motion.refresh(context, now, readNativeReducedMotion);
     input.refresh(context, now, readSdlInputCapabilities);
+    accessibility.refresh(context, now, readNativeAccessibilityPreferences);
   }
 
-  void resetHostMedia() noexcept { motion.reset(); input.reset(); resetNativeHostMedia(); }
+  void resetHostMedia() noexcept { motion.reset(); input.reset(); accessibility.reset(); resetNativeHostMedia(); }
 }

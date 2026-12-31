@@ -12,6 +12,7 @@ namespace ladybyte::application::detail {
   // Unsupported or unreadable hosts return an absent value.
   std::optional<bool> readNativeReducedMotion() noexcept;
   void resetNativeHostMedia() noexcept;
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept;
 
   // One main-thread sample is shared by all SDL windows, including windows
   // created outside Application. The event loop already wakes periodically;
@@ -52,6 +53,14 @@ namespace ladybyte::application::detail {
       void refresh(ui::Context& context, Clock::time_point now, Reader&& reader) {
         // Deliver cached facts to all windows, including newly shown ones.
         context.setHostInputCapabilities(sample(now, std::forward<Reader>(reader)));
+      }
+  };
+
+  class AccessibilityPreferenceSampler : public HostMediaSampler<css::MediaAccessibilityPreferences> {
+    public:
+      template<class Reader>
+      void refresh(ui::Context& context, Clock::time_point now, Reader&& reader) {
+        context.setHostAccessibilityPreferences(sample(now, std::forward<Reader>(reader)));
       }
   };
 

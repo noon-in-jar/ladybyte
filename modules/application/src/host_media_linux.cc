@@ -67,5 +67,7 @@ namespace ladybyte::application::detail {
       return preference->request();
     } catch(...) {return {};}
   }
+  // Other native OS sources are connected separately; absence is unknown.
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept { return {}; }
   void resetNativeHostMedia() noexcept {preference.reset();}
 }

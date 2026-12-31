@@ -83,5 +83,7 @@ namespace ladybyte::application::detail {
     }
     return facts.capabilities();
   }
+  // Other native OS sources are connected separately; absence is unknown.
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept { return {}; }
   void resetNativeHostMedia() noexcept {}
 }

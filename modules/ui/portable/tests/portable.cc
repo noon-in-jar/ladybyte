@@ -5,6 +5,7 @@
 #include "../bridge.h"
 #include "../inline_utf16.h"
 #include "../apple_media_input.h"
+#include "../apple_media_accessibility.h"
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
@@ -3729,11 +3730,17 @@ namespace {
     auto runs=[&]{return rich.runs(true,style.richResolver(3,{16.f,false,false},rich),style.richInitial(3));};
     CHECK(style.viewport({800,600}));CHECK(style.resolve(2).width==13.f);
     CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
-    preferences={.contrast=Contrast::NoPreference,.reducedTransparency=false};
+    using portable_detail::appleAccessibilityPreferences;
+    CHECK(appleAccessibilityPreferences({}, {})==Preferences{});
+    CHECK(appleAccessibilityPreferences(true,{}).contrast==Contrast::More);
+    CHECK(!appleAccessibilityPreferences(true,{}).reducedTransparency.has_value());
+    CHECK(appleAccessibilityPreferences({},false).reducedTransparency==false);
+    CHECK(!appleAccessibilityPreferences({},false).contrast.has_value());
+    preferences=appleAccessibilityPreferences(false,false);
     CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
     CHECK(style.resolve(2).width==27.f);CHECK(style.resolve(2).padding->left==3.f);
     CHECK(runs()[0].style.scale==17.f/16.f);
-    preferences={.contrast=Contrast::More,.reducedTransparency=true};
+    preferences=appleAccessibilityPreferences(true,true);
     auto changed=style.resolve(2);
     CHECK(changed.width==39.f);CHECK(changed.padding->left==8.f);
     CHECK(changed.foreground==(Color{255,0,0}));CHECK(changed.generatedText[0].width==12.f);

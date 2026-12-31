@@ -355,8 +355,20 @@ lookup. A changed snapshot invalidates ordinary and rich styles, generated
 content, active layers, registered values and font selection at the same
 viewport. An unchanged snapshot does not request another layout. The
 FeatureLab contrast and transparency indicators remain neutral when
-there is no host evidence. This stage establishes the common evaluator
-and cascade; actual OS preference sources are a separate step.
+there is no host evidence. UIKit reads the public
+[Increase Contrast](https://developer.apple.com/documentation/uikit/uiaccessibility/isdarkersystemcolorsenabled?language=objc)
+and [Reduce Transparency](https://developer.apple.com/documentation/uikit/uiaccessibility/isreducetransparencyenabled?language=objc)
+preferences and refreshes the coherent snapshot on their change notifications
+and app/scene activation. AppKit reads NSWorkspace
+[Increase Contrast](https://developer.apple.com/documentation/appkit/nsworkspace/accessibilitydisplayshouldincreasecontrast?language=objc)
+and [Reduce Transparency](https://developer.apple.com/documentation/appkit/nsworkspace/accessibilitydisplayshouldreducetransparency?changes=_3&language=objc)
+and refreshes on its accessibility display notification. SDL on Apple
+uses the shared main-thread one-second sampling. An enabled Increase
+Contrast preference is `more`, disabled is `no-preference`; Reduce
+Transparency maps independently. No forced palette, custom or less
+contrast is inferred from these settings. Portable mapping/cascade tests
+pass, actual Apple SDK/device runtime and other native OS providers
+remain pending.
 Web evaluates the browser's real conditions. The Chromium test changes
 all four contrast states and both transparency states at a fixed
 viewport, comparing the actual browser media queries to the native

@@ -5,6 +5,7 @@
 #include <ladybyte/application/splash.h>
 
 #include "../src/host_media.h"
+#include "../../ui/portable/apple_media_accessibility.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../src/host_media_portal.h"
 #include "../src/host_media_x11.h"
@@ -264,6 +265,54 @@ TEST_CASE("Windows input policy uses Raw Input and digitizer evidence rather tha
   CHECK(none.primaryPointer==P::None);CHECK(none.anyFine==false);CHECK(none.anyHover==false);
   auto failed=D{.touch=true,.pen=false}.capabilities();
   CHECK(failed.anyCoarse==true);CHECK_FALSE(failed.primaryPointer.has_value());
+}
+
+TEST_CASE("Shared accessibility preference sampling refreshes all windows and preserves unknown facts") {
+  using application::detail::AccessibilityPreferenceSampler;
+  using ui::portable_detail::appleAccessibilityPreferences;
+  using namespace std::chrono_literals;
+  AccessibilityPreferenceSampler sampler;
+  AccessibilityPreferenceSampler::Clock::time_point now{};
+  std::optional<bool> contrast,transparency;
+  int reads=0;
+  auto reader=[&]{++reads;return appleAccessibilityPreferences(contrast,transparency);};
+  ui::Context first,second;
+  first.resize({800,600});second.resize({800,600});
+  auto& a=first.createElement<ui::Panel>();a.setId("a11y");
+  auto& b=second.createElement<ui::Panel>();b.setId("a11y");
+  const auto sheet=R"CSS(
+    #a11y{width:13px}
+    @media (prefers-contrast:no-preference){#a11y{width:27px}}
+    @media (prefers-contrast:more){#a11y{width:39px}}
+    @media (prefers-reduced-transparency:reduce){#a11y{padding:8px}}
+    @media (prefers-reduced-transparency:no-preference){#a11y{padding:3px}}
+  )CSS";
+  first.setStyleSheet(sheet);second.setStyleSheet(sheet);
+  auto sync=[&](ui::Context& context,AccessibilityPreferenceSampler::Clock::time_point at){
+    sampler.refresh(context,at,reader);context.layout();
+  };
+  sync(first,now);sync(second,now);
+  CHECK(reads==1);CHECK(a.style().width==13.f);CHECK(b.style().width==13.f);
+  contrast=false;transparency=false;
+  sync(first,now+999ms);CHECK(reads==1);CHECK(a.style().width==13.f);
+  sync(first,now+1s);sync(second,now+1s);CHECK(reads==2);
+  CHECK(a.style().width==27.f);CHECK(b.style().width==27.f);CHECK(a.style().padding.left==3.f);
+  sampler.refresh(first,now+1s+1ms,reader);CHECK_FALSE(first.needsLayout());
+  contrast=true;
+  sync(first,now+2s);CHECK(reads==3);CHECK(a.style().width==39.f);
+  CHECK(b.style().width==27.f);
+  sync(second,now+2s+100ms);CHECK(reads==3);CHECK(b.style().width==39.f);
+  transparency=true;
+  sync(first,now+3s);sync(second,now+3s);CHECK(reads==4);
+  CHECK(a.style().padding.left==8.f);CHECK(b.style().padding.left==8.f);
+  contrast.reset();
+  sync(first,now+4s);sync(second,now+4s);CHECK(reads==5);
+  CHECK(a.style().width==13.f);CHECK(b.style().width==13.f);CHECK(a.style().padding.left==8.f);
+  transparency.reset();
+  sync(first,now+5s);sync(second,now+5s);CHECK(reads==6);
+  CHECK(a.style().padding.left==0.f);CHECK(b.style().padding.left==0.f);
+  sampler.reset();contrast=true;
+  sync(first,now+5s+1ms);CHECK(reads==7);CHECK(a.style().width==39.f);
 }
 
 TEST_CASE("Shared input capability sampling changes CSS at a fixed viewport across windows") {

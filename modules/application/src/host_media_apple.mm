@@ -7,6 +7,7 @@
 #import <AppKit/AppKit.h>
 #endif
 #include "../../ui/portable/apple_media_input_native.h"
+#include "../../ui/portable/apple_media_accessibility_native.h"
 
 namespace ladybyte::application::detail {
   std::optional<bool> readNativeReducedMotion() noexcept {
@@ -28,6 +29,9 @@ namespace ladybyte::application::detail {
 #else
     return ui::portable_detail::readMacInputCapabilities();
 #endif
+  }
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept {
+    return ui::portable_detail::readAppleAccessibilityPreferences();
   }
   void resetNativeHostMedia() noexcept {}
 }

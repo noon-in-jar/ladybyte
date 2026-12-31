@@ -5,5 +5,7 @@ namespace ladybyte::application::detail {
 #if defined(__APPLE__)
   css::MediaInputCapabilities readNativeInputCapabilities() noexcept { return {}; }
 #endif
+  // Other native OS sources are connected separately; absence is unknown.
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept { return {}; }
   void resetNativeHostMedia() noexcept {}
 }

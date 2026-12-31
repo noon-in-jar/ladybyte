@@ -8,6 +8,7 @@
 #include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
+#include "../ui/portable/apple_media_accessibility_native.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -181,6 +182,7 @@ namespace ladybyte::ui::portable_detail {
     NSArray* inputCapabilityObservers=nil;
     std::uint64_t inputCapabilityEpoch=0;
     css::MediaInputCapabilities nativeInputCapabilities;
+    css::MediaAccessibilityPreferences nativeAccessibilityPreferences;
     __weak UIResponder* rememberedResponder=nil;
     bool rescanResponder=true;
     LBPointerHover* hoverTarget=nil;
@@ -1990,6 +1992,8 @@ namespace ladybyte::ui::ios_detail {
     // widget or rich-text style resolution.
     portable_detail::nativeInputCapabilities=portable_detail::readUIKitInputCapabilities();
     next->setInputCapabilitiesLookup([] {return portable_detail::nativeInputCapabilities;});
+    portable_detail::nativeAccessibilityPreferences=portable_detail::readAppleAccessibilityPreferences();
+    next->setAccessibilityPreferencesLookup([] {return portable_detail::nativeAccessibilityPreferences;});
     next->setMediaResolutionLookup([]()->std::optional<double> {
       UIView* surface=portable_detail::host;
       if(!surface)return {};
@@ -2062,7 +2066,9 @@ namespace ladybyte::ui::ios_detail {
     // the most recently used input. Reactivation also resamples devices
     // that connected while the app/scene was suspended.
     NSMutableArray<NSNotificationName>* inputNames=[NSMutableArray arrayWithArray:
-      @[UIApplicationDidBecomeActiveNotification,UISceneDidActivateNotification]];
+      @[UIApplicationDidBecomeActiveNotification,UISceneDidActivateNotification,
+        UIAccessibilityDarkerSystemColorsStatusDidChangeNotification,
+        UIAccessibilityReduceTransparencyStatusDidChangeNotification]];
     if(@available(iOS 14.0,*)) {
       [inputNames addObject:GCMouseDidConnectNotification];
       [inputNames addObject:GCMouseDidDisconnectNotification];
@@ -2072,6 +2078,7 @@ namespace ladybyte::ui::ios_detail {
       if(inputCapabilityEpoch!=inputEpoch||!observedHost||host!=observedHost||!styles)return;
       try {
         nativeInputCapabilities=readUIKitInputCapabilities();
+        nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
         if(styles->refreshMediaEnvironment())refreshStyles();
       }
       catch(const std::exception& e){NSLog(@"Ladybyte input capabilities: %s",e.what());}
@@ -2097,6 +2104,7 @@ namespace ladybyte::ui::ios_detail {
         [NSNotificationCenter.defaultCenter removeObserver:token];
       portable_detail::inputCapabilityObservers=nil;
       portable_detail::nativeInputCapabilities={};
+      portable_detail::nativeAccessibilityPreferences={};
       portable_detail::stopFocusObservation();
       portable_detail::reset();
       portable_detail::styles.reset();

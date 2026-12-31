@@ -2,6 +2,7 @@
 #include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
+#include "../ui/portable/apple_media_accessibility_native.h"
 #include "../ui/portable/apple_css_radius.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
@@ -268,6 +269,7 @@ namespace ladybyte::ui::portable_detail {
     NSArray* inputCapabilityObservers=nil;
     std::uint64_t inputCapabilityEpoch=0;
     css::MediaInputCapabilities nativeInputCapabilities;
+    css::MediaAccessibilityPreferences nativeAccessibilityPreferences;
     std::unique_ptr<MacInputObservation> inputDeviceObservation;
     bool layoutQueued = false;
     bool layingOut = false;
@@ -2282,6 +2284,8 @@ namespace ladybyte::ui::appkit_detail {
     });
     nativeInputCapabilities=readMacInputCapabilities();
     next->setInputCapabilitiesLookup([] {return nativeInputCapabilities;});
+    nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
+    next->setAccessibilityPreferencesLookup([] {return nativeAccessibilityPreferences;});
     next->setMediaResolutionLookup([]()->std::optional<double> {
       NSWindow* window=host?host.window:nil;
       if(!window)return {};
@@ -2366,7 +2370,10 @@ namespace ladybyte::ui::appkit_detail {
       addObserverForName:NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification object:workspace
       queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) {
         if(!observedHost||host!=observedHost||!styles)return;
-        try {if(styles->refreshMediaEnvironment())refreshStyles();}
+        try {
+          nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
+          if(styles->refreshMediaEnvironment())refreshStyles();
+        }
         catch(const std::exception& e){NSLog(@"Ladybyte media preference: %s",e.what());}
         catch(...){NSLog(@"Ladybyte media preference refresh failed");}
       }];
@@ -2378,6 +2385,7 @@ namespace ladybyte::ui::appkit_detail {
       if(inputCapabilityEpoch!=inputEpoch||!observedHost||host!=observedHost||!styles)return;
       try {
         nativeInputCapabilities=readMacInputCapabilities();
+        nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
         if(styles->refreshMediaEnvironment())refreshStyles();
       }
       catch(const std::exception& e){NSLog(@"Ladybyte input capabilities: %s",e.what());}
@@ -2412,6 +2420,7 @@ namespace ladybyte::ui::appkit_detail {
         [NSNotificationCenter.defaultCenter removeObserver:token];
       inputCapabilityObservers=nil;
       nativeInputCapabilities={};
+      nativeAccessibilityPreferences={};
       stopFocusObservation();
       reset();
       if (clipFrameObserver) {
