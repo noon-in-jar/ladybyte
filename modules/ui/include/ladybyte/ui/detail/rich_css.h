@@ -178,8 +178,8 @@ namespace ladybyte::ui::detail {
     std::optional<ComputedColor> foregroundValue,backgroundValue;
     RetainedColor backgroundExpression;
     std::optional<ForcedColorAdjust> forcedColorAdjust;
-    // Internal SDL used-paint projection; absent for existing Apple/inactive
-    // resolvers. The pointer is valid for this synchronous run flattening.
+    // Internal native used-paint projection; absent for author/inactive
+    // resolvers. The pointer is valid for this run flattening.
     const ForcedPalette* forcedPalette{};
     ForcedInkKind hostInkKind{ForcedInkKind::Canvas};
     std::optional<ForcedPaintColor> hostUsedInk;
@@ -389,9 +389,14 @@ namespace ladybyte::ui::detail {
           if(node.tag==core::InlineTag::Mark)kind=ForcedInkKind::Mark;
           else if(semantic.link)kind=ForcedInkKind::Link;
         }
-        const auto author=next.foreground.value_or(base.effectiveForeground.value_or(Color{}));
-        if(auto ink=forcedInk(*base.forcedPalette,adjust,author,next.foregroundComputedSystem,
-            kind,next.foregroundInherits,parentColors.usedInk)) {
+        // An Apple native foreground may not be representable as sRGB.
+        // On opt-out preserve the unknown native fallback rather than
+        // manufacturing black. Auto and explicit system roles are known.
+        const auto author=next.foreground?next.foreground:parentColors.authorForegroundPaint;
+        const bool preserve=adjust==ForcedColorAdjust::PreserveParentColor&&next.foregroundInherits&&parentColors.usedInk;
+        if(auto ink=(adjust==ForcedColorAdjust::Auto||author||next.foregroundComputedSystem||preserve)
+            ?forcedInk(*base.forcedPalette,adjust,author.value_or(Color{}),next.foregroundComputedSystem,
+              kind,next.foregroundInherits,parentColors.usedInk):std::nullopt) {
           colors->at(&node).usedInk=ink;
           next.foreground=ink->color;
           if(next.background) {

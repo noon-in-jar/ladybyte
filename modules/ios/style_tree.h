@@ -158,8 +158,15 @@ namespace ladybyte::ui::ios_detail {
       UsedStyle resolveUsed(int handle, State state = {}) const;
       UsedStyle resolveUsed(int handle, State state,const BasicCssStyle& author) const;
       core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
-        std::shared_ptr<detail::RichColorStates> colors = {}) const;
+        std::shared_ptr<detail::RichColorStates> colors = {}, bool usedPaint = false) const;
+      // The author resolver remains available for computed styles. Native
+      // attributed text uses the same cascade with separate used paint.
+      core::RichText::Resolver richUsedResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
+        std::shared_ptr<detail::RichColorStates> colors = {}) const {
+        return richResolver(handle,std::move(base),rich,std::move(colors),true);
+      }
       core::InlineStyle richInitial(int handle) const;
+      core::InlineStyle richUsedInitial(int handle) const;
       void warn(std::string);
     private:
       struct Declarations {

@@ -4249,6 +4249,120 @@ namespace {
     for(int id:{2,3,4,8})CHECK(!style.resolveUsed(id).picker);
   }
 
+  void cssAppleForcedRichPaint() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    auto span=[](std::string id,std::string css,RT child) {
+      return RT::mark(Tag::Span,std::move(child),{{"id",std::move(id)},{"style",std::move(css)}});
+    };
+    StyleTree style([](const std::string&) {return R"CSS(
+      #host{color:#112233;font-size:16px;line-height:1.5}
+      #outer{color:rgb(161.25 32 48 / .6);background-color:rgba(240,176,192,.5)}
+      #layer{--mode:none}
+      @layer base{#layer{forced-color-adjust:var(--mode)}}
+      @layer top{#layer{forced-color-adjust:auto;forced-color-adjust:revert-layer}}
+      #unknown{forced-color-adjust:auto}
+    )CSS";},{},{"app://forced-rich.css"});
+    style.add(1,Type::Panel);style.add(2,Type::P);style.identity(2,"host");style.place(2,1);
+    style.add(3,Type::P);style.identity(3,"unknown");
+    auto rich=RT::join("Plain 😀 ",span("outer","",RT::join("Outer ",
+      span("opt","forced-color-adjust:none;background-color:currentColor",RT::text("Opt ")),
+      span("preserve","forced-color-adjust:preserve-parent-color;background-color:currentColor",RT::text("Preserve ")),
+      span("nested","forced-color-adjust:none;color:#405060",RT::join("Custom ",
+        span("reset","forced-color-adjust:auto",RT::text("Reset ")))),
+      span("layer","",RT::text("Layer ")))),
+      RT::mark(Tag::A,RT::mark(Tag::Strong,RT::text("Link ")),{{"href","#next"},{"id","link"}}),
+      RT::mark(Tag::Mark,RT::text("Marked "),{{"id","mark"}}),
+      span("system","forced-color-adjust:none;color:FieldText;background-color:Field",RT::text("System ")),
+      RT::mark(Tag::Ruby,RT::join(span("rubybase","",RT::text("漢")),
+        RT::mark(Tag::Rt,span("reading","forced-color-adjust:none;color:#334455",RT::text("かん"))))));
+    style.richText(2,&rich);
+    auto render=[&](bool used,std::shared_ptr<detail::RichColorStates> states={}) {
+      return rich.runs(true,used?style.richUsedResolver(2,{16.f,false,false},rich,states):
+        style.richResolver(2,{16.f,false,false},rich,states),used?style.richUsedInitial(2):style.richInitial(2));
+    };
+    auto describe=[](const auto& runs) {
+      // Ignore segmentation caused by differing paint: every byte must
+      // retain the same text, metrics, link ordinal, rise and decorations.
+      std::vector<std::pair<char,ladybyte::core::InlineStyle>> bytes;
+      auto visit=[&](auto&& self,const auto& row)->void {
+        for(auto& run:row) {
+          auto fmt=run.style;fmt.foreground.reset();fmt.background.reset();
+          for(char c:run.text)bytes.emplace_back(c,fmt);
+          if(run.ruby){self(self,run.ruby->base);self(self,run.ruby->annotation);}
+        }
+      };visit(visit,runs);return bytes;
+    };
+    CHECK(describe(render(true))==describe(render(false)));
+    CHECK(style.richUsedInitial(2)==style.richInitial(2));
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    const auto canvas=*palette->get(C::Canvas),ink=*palette->get(C::CanvasText),
+      mark=*palette->get(C::Mark),markInk=*palette->get(C::MarkText),
+      link=*palette->get(C::LinkText),field=*palette->get(C::Field),
+      fieldInk=*palette->get(C::FieldText);
+    CHECK(style.setForcedPaletteForTesting(palette));
+    auto authorStates=std::make_shared<detail::RichColorStates>(),usedStates=std::make_shared<detail::RichColorStates>();
+    auto author=render(false,authorStates),used=render(true,usedStates);
+    auto state=[&](const auto& states,std::string_view id)->const detail::RichComputedColors& {
+      auto it=std::ranges::find_if(*states,[&](auto& pair){return pair.first->attribute("id")==id;});
+      CHECK(it!=states->end());return it->second;
+    };
+    auto run=[&](const auto& runs,std::string_view part)->const RT::Run& {
+      auto it=std::ranges::find_if(runs,[&](auto& r){return r.text.find(part)!=std::string::npos;});
+      CHECK(it!=runs.end());return *it;
+    };
+    CHECK(describe(author)==describe(used));
+    CHECK(run(used,"Plain").style.foreground==detail::inlineColor(ink));
+    CHECK(run(author,"Plain").style.foreground==std::nullopt);
+    CHECK(run(used,"Outer").style.foreground==detail::inlineColor(ink));
+    auto half=canvas;half.alpha=128;
+    CHECK(run(used,"Outer").style.background==detail::inlineColor(half));
+    CHECK(run(used,"Opt").style.foreground==(ladybyte::core::InlineColor{161,32,48,153}));
+    CHECK(run(used,"Opt").style.background==run(used,"Opt").style.foreground);
+    CHECK(run(used,"Preserve").style.foreground==detail::inlineColor(ink));
+    CHECK(run(used,"Preserve").style.background==detail::inlineColor(ink));
+    CHECK(run(used,"Custom").style.foreground==(ladybyte::core::InlineColor{64,80,96,255}));
+    CHECK(run(used,"Reset").style.foreground==detail::inlineColor(ink));
+    CHECK(run(used,"Layer").style.foreground==(ladybyte::core::InlineColor{161,32,48,153}));
+    CHECK(run(used,"Link").style.foreground==detail::inlineColor(link));
+    CHECK(run(used,"Link").style.link==1);CHECK(run(used,"Link").style.underline);
+    CHECK(run(used,"Marked").style.foreground==detail::inlineColor(markInk));
+    CHECK(run(used,"Marked").style.background==detail::inlineColor(mark));
+    CHECK(run(used,"System").style.foreground==detail::inlineColor(fieldInk));
+    CHECK(run(used,"System").style.background==detail::inlineColor(field));
+    for(auto id:{"outer","opt","preserve","nested","reset","layer","link","mark","system","rubybase","reading"}) {
+      auto& a=state(authorStates,id);auto& u=state(usedStates,id);
+      CHECK(a.foreground==u.foreground);CHECK(a.background==u.background);
+      CHECK(a.authorForegroundPaint==u.authorForegroundPaint);CHECK(!a.usedInk);
+    }
+    const auto& ruby=run(used,"漢").ruby;CHECK(bool(ruby));
+    CHECK(run(ruby->base,"漢").style.foreground==detail::inlineColor(ink));
+    CHECK(run(ruby->annotation,"かん").style.foreground==(ladybyte::core::InlineColor{51,68,85,255}));
+    CHECK(style.attributeFlag(1,"enabled",false));
+    auto disabled=render(true);
+    CHECK(run(disabled,"Plain").style.foreground==detail::inlineColor(*palette->get(C::GrayText)));
+    CHECK(run(disabled,"Link").style.foreground==detail::inlineColor(*palette->get(C::GrayText)));
+    CHECK(style.attributeFlag(1,"enabled",true));
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::CanvasText,Color{4,5,6});replacement->set(C::LinkText,Color{25,26,27});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    auto changed=render(true);CHECK(run(changed,"Plain").style.foreground==(ladybyte::core::InlineColor{4,5,6,255}));
+    CHECK(run(changed,"Link").style.foreground==(ladybyte::core::InlineColor{25,26,27,255}));
+    CHECK(run(changed,"Opt").style.foreground==run(used,"Opt").style.foreground);
+    // A native default that cannot be converted to sRGB must stay native
+    // inside an opted-out child, rather than becoming arbitrary black.
+    auto unknown=span("off","forced-color-adjust:none",RT::text("Unknown"));
+    style.richText(3,&unknown);
+    auto unknownRuns=unknown.runs(true,style.richUsedResolver(3,{16.f,false,false},unknown),style.richUsedInitial(3));
+    CHECK(!unknownRuns[0].style.foreground);
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(style.richUsedInitial(2)==style.richInitial(2));
+    CHECK(describe(render(true))==describe(render(false)));
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6302,6 +6416,7 @@ int main() try {
   cssAppKitFieldEditorPaintOwnership();
   cssAppleForcedChoicePaint();
   cssAppleForcedPickerPaint();
+  cssAppleForcedRichPaint();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

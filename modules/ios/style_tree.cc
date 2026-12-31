@@ -1109,8 +1109,17 @@ namespace ladybyte::ui::ios_detail {
     return initial;
   }
 
+  core::InlineStyle StyleTree::richUsedInitial(int handle) const {
+    auto initial=richInitial(handle);
+    // Unwrapped root text has no resolver callback. Give only the output
+    // run the used host ink; author inheritance is stored separately.
+    if(forcedPalette_)if(auto ink=resolveUsed(handle).ink)
+      initial.foreground=detail::inlineColor(ink->color);
+    return initial;
+  }
+
   core::RichText::Resolver StyleTree::richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
-    std::shared_ptr<detail::RichColorStates> colors) const {
+    std::shared_ptr<detail::RichColorStates> colors,bool usedPaint) const {
     css::CustomProperties properties;
     css::RegisteredProperties registrations;
     const Node* scope = nullptr;
@@ -1130,10 +1139,35 @@ namespace ladybyte::ui::ios_detail {
     base.systemColors=[this,handle,paragraph](detail::SystemColor role){return systemColor(handle,role,paragraph);};
     base.colorScheme=paragraph.colorScheme;base.preferredDark=preferredDark();
     base.forcedColorAdjust=paragraph.forcedColorAdjust;
+    auto palette=usedPaint?forcedPalette_:nullptr;
+    if(palette) {
+      // Read author/native defaults, not the already-recolored native
+      // attributed string. The CSS author token/value remains untouched.
+      base.forcedPalette=palette.get();
+      auto initial=paragraph;
+      initial.foreground.reset();
+      base.initialForeground=nativeForeground(handle,initial);
+      base.effectiveForeground=nativeForeground(handle,paragraph);
+      if(!base.effectiveForeground&&base.foreground)base.effectiveForeground=detail::graphicsColor(*base.foreground);
+      base.foregroundValue=paragraph.foregroundValue?paragraph.foregroundValue:detail::computedSrgb(base.effectiveForeground);
+      base.foregroundRole=paragraph.foregroundComputedSystem;
+      base.backgroundRole=paragraph.backgroundComputedSystem;
+      base.hostUsedInk=resolveUsed(handle,{},paragraph).ink;
+      if(node.type==Type::Button||node.type==Type::Summary)base.hostInkKind=detail::ForcedInkKind::Button;
+      if(selectorState(node).disabled)base.hostInkKind=detail::ForcedInkKind::Disabled;
+    }
     base.systemColorsForScheme=[this,handle,paragraph](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
       auto appearance=paragraph;appearance.colorScheme=scheme;
       return systemColor(handle,role,appearance);
     };
+    if(palette) {
+      // Both author system-keyword resolution and used paint consume the
+      // same retained palette snapshot for this attributed string.
+      base.systemColors=[palette](detail::SystemColor role){return palette->get(role);};
+      base.systemColorsForScheme=[palette](detail::SystemColor role,std::optional<detail::ColorScheme>) {
+        return palette->get(role);
+      };
+    }
     auto lookupMetric=fontMetricLookup_;
     if(!base.measure)base.measure=[lookupMetric,handle](const text::FontDescriptor& font) {
       BasicCssStyle face; if(!font.family.empty())face.family=font.family;
@@ -1174,6 +1208,10 @@ namespace ladybyte::ui::ios_detail {
       detail::orderAuthorDeclarations(declarations);
       return declarations;
     };
-    return detail::richCssResolver(std::move(base), std::move(properties), std::move(collect),std::move(colors),std::move(registrations));
+    auto resolver=detail::richCssResolver(std::move(base), std::move(properties), std::move(collect),std::move(colors),std::move(registrations));
+    if(!palette)return resolver;
+    // Keep the palette alive for the lifetime of the returned resolver.
+    return [palette=std::move(palette),resolver=std::move(resolver)](const auto& node,const auto* ancestor,
+        const auto& inherited,const auto& semantic) {return resolver(node,ancestor,inherited,semantic);};
   }
 }

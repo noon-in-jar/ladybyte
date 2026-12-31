@@ -693,7 +693,7 @@ namespace ladybyte::ui::portable_detail {
         label.textAlignment = paragraph.alignment;
         paragraphLineHeight(paragraph,v.style.lineHeight,v.style.fontSize.value_or(float(label.font.pointSize)),bool(v.rich));
         if(v.rich)label.attributedText=attributedRichText(*v.rich,label.font,label.textColor,paragraph,
-          styles->richResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richInitial(v.styleHandle),styles->requiresPointerRefresh(),v.style.generatedText,v.style.fontSize,v.style.lineHeight,&zero);
+          styles->richUsedResolver(v.styleHandle,richFontBase(label.font),*v.rich),styles->richUsedInitial(v.styleHandle),styles->requiresPointerRefresh(),v.style.generatedText,v.style.fontSize,v.style.lineHeight,&zero);
         else {
           auto* attributed=[[NSMutableAttributedString alloc] init];
           auto append=[&](const std::string& text,std::optional<graphics::Color> color={}) {
@@ -898,8 +898,9 @@ namespace ladybyte::ui::portable_detail {
       ios_detail::paintSurface(v.surface, paint.surface, ios_detail::presentationBorder(v.border,v.presentation));
       refreshForcedFocus(v);
       if (sceneRoot == &v) refreshHostBackground();
-      // Rich content still resolves from the author cascade; its palette
-      // projection is a separate stage. Ordinary text uses the used copy.
+      // Keep native font and author fallback for rich content; its
+      // attributed runs use the separate rich used-paint resolver.
+      // Ordinary text uses the already projected style copy.
       const auto& nativePaint=v.rich?style:paintStyle;
       std::optional<ios_detail::BasicCssStyle> nativeStyle;
       if(style.fontSize==0.f&&(v.type==Type::Label||isTextBlock(v.type)||v.type==Type::Button)) {
