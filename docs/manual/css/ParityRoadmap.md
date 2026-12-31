@@ -245,7 +245,9 @@ when tests establish its actual grammar and projection.
 | 08A3B3B2B2B | SDL editor selection, popup/menu/picker and remaining direct interaction paints | Implemented; editor selection, dropdown/suggestion, menu and picker popup roles tested |
 | 08A3B3B2B2B1 | SDL editor selection and dropdown/suggestion popup roles | Implemented; selected text over Highlight uses clipped HighlightText, IME underline untouched; Field/FieldText and disabled GrayText popup rows; opt-outs and actual paint tested |
 | 08A3B3B2B2B2 | SDL menu/picker and remaining raw theme interaction paints | Implemented; menu canvas/highlight/disabled/border roles, inherited opt-out without author MenuBar CSS, picker Field/FieldText and selected date HighlightText; literal color swatches retained; actual display-list paint tested |
-| 08A3B3B2B3 | SDL rich/generated/pseudo, root canvas and complete renderer activation | Pending; retain rich roles, preserve inherited used ink and opt-outs; enable media only after real renderer coverage |
+| 08A3B3B2B3 | SDL rich/generated/pseudo, root canvas and complete renderer activation | In progress; rich inline palette paint implemented, generated/pseudo/root paint pending; enable media only after real renderer coverage |
+| 08A3B3B2B3A | SDL rich inline author/used color separation | Implemented; inherited opt-outs and preserve-parent-color, LinkText/MarkText and Mark backgrounds, explicit system roles, glyph paint and live palette replacement tested |
+| 08A3B3B2B3B | SDL generated, marker, backdrop and root canvas paint | Pending; project distinct computed/used color and root opt-out; keep mode inactive until completed |
 | 08A3B3B2C | Portable Apple used-color enforcement and native-renderer integration | Pending; avoid active mode before actual enforcement |
 | 08A3B3B3 | Actual host palette activation and native-platform verification | Pending; use documented host palette facts and never infer forced colors from contrast alone |
 | 08A3B3C | Remaining standard output/environment media features | Pending; audit color-depth/gamut/dynamic-range, display mode, update, and other features against actual renderer and host capabilities |

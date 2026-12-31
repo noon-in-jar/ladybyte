@@ -439,7 +439,13 @@ Native menu tabs and popup rows use Canvas/CanvasText, Highlight/HighlightText,
 GrayText and ButtonBorder; MenuBar still excludes author CSS but honors
 inherited forced-color opt-out. Picker popups use Field/FieldText and
 selected calendar days use Highlight/HighlightText. ColorPicker preserves
-actual color swatch data. Rich/generated/pseudo paint, native Apple rendering and host activation
+actual color swatch data. SDL rich inline text retains author-computed
+foregrounds and semantic system roles separately from used ink, so nested
+opt-outs restore authored colors, preserve-parent-color uses inherited
+paint, and links and marked text use LinkText and Mark/MarkText. The
+projected colors are retained in actual glyph runs, including their
+backgrounds, and refreshed on palette replacement. Generated/pseudo/root
+canvas paint, native Apple rendering and host activation
 remain pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 

@@ -3,6 +3,7 @@
 #include <ladybyte/css.h>
 #include <ladybyte/css/detail/color.h>
 #include <ladybyte/ui/detail/css_values.h>
+#include <ladybyte/ui/detail/forced_colors.h>
 #include <ladybyte/ui/detail/layer_cascade.h>
 #include <ladybyte/ui/detail/registered_css.h>
 #include <ladybyte/ui/document.h>
@@ -177,7 +178,12 @@ namespace ladybyte::ui::detail {
     std::optional<ComputedColor> foregroundValue,backgroundValue;
     RetainedColor backgroundExpression;
     std::optional<ForcedColorAdjust> forcedColorAdjust;
-
+    // Internal SDL used-paint projection; absent for existing Apple/inactive
+    // resolvers. The pointer is valid for this synchronous run flattening.
+    const ForcedPalette* forcedPalette{};
+    ForcedInkKind hostInkKind{ForcedInkKind::Canvas};
+    std::optional<ForcedPaintColor> hostUsedInk;
+    std::optional<SystemColor> foregroundRole,backgroundRole;
   };
 
   // Keep the computed author background distinct from the flattened
@@ -188,6 +194,9 @@ namespace ladybyte::ui::detail {
     bool backgroundCurrentColor{};
     RetainedColor backgroundExpression;
     std::optional<ForcedColorAdjust> forcedColorAdjust;
+    std::optional<Color> authorForegroundPaint;
+    std::optional<SystemColor> foregroundRole,backgroundRole;
+    std::optional<ForcedPaintColor> usedInk;
   };
   using RichColorStates=std::map<const core::RichText::Node*,RichComputedColors>;
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -221,7 +230,12 @@ namespace ladybyte::ui::detail {
       // Author inheritance uses the parent's computed background token,
       // not the already-flattened paint of an ancestor behind this run.
       const auto parentColors=ancestor?colors->at(ancestor):RichComputedColors{
-        base.foregroundValue,base.backgroundValue,base.background,base.backgroundCurrentColor,base.backgroundExpression,base.forcedColorAdjust};
+        base.foregroundValue,base.backgroundValue,base.background,base.backgroundCurrentColor,base.backgroundExpression,base.forcedColorAdjust,
+        base.effectiveForeground,base.foregroundRole,base.backgroundRole,base.hostUsedInk};
+      if(base.forcedPalette)parent.foreground=parentColors.authorForegroundPaint;
+      parent.foregroundComputedSystem=parentColors.foregroundRole;
+      parent.backgroundComputedSystem=parentColors.backgroundRole;
+      parent.foregroundInherits=true;
       parent.forcedColorAdjust=parentColors.forcedColorAdjust;
       parent.foregroundValue=parentColors.foreground?parentColors.foreground:computedSrgb(parent.foreground);
       parent.background=parentColors.backgroundPaint;
@@ -241,6 +255,7 @@ namespace ladybyte::ui::detail {
       // still paint over the ancestor's resolved background below.
       next.background.reset();
       next.backgroundValue.reset();
+      next.backgroundComputedSystem.reset();
       next.backgroundExpression={};
       next.backgroundCurrentColor=false;
       next.fontSize = semantic.fontSize.value_or(semantic.scale * base.size);
@@ -254,7 +269,11 @@ namespace ladybyte::ui::detail {
           next.family = "monospace"; break;
         case core::InlineTag::Mark:
           next.foreground=Color{0,0,0};next.foregroundValue=computedSrgb(next.foreground);
+          next.foregroundComputedSystem.reset();next.foregroundInherits=false;
           next.background=Color{255,255,0};next.backgroundValue=computedSrgb(next.background);break;
+        case core::InlineTag::A:
+          if(base.forcedPalette) {next.foregroundInherits=false;next.foregroundComputedSystem.reset();}
+          break;
         default: break;
       }
       // Preserve defaults added by future phrasing nodes (e.g. hyperlink).
@@ -262,6 +281,7 @@ namespace ladybyte::ui::detail {
       if (!inherited.italic && semantic.italic) next.italic = true;
       if (semantic.foreground != inherited.foreground && semantic.foreground) {
         next.foreground=graphicsColor(*semantic.foreground);next.foregroundValue=computedSrgb(next.foreground);
+        next.foregroundComputedSystem.reset();next.foregroundInherits=false;
       }
       if (semantic.background != inherited.background && semantic.background) {
         next.background=graphicsColor(*semantic.background);next.backgroundValue=computedSrgb(next.background);
@@ -344,6 +364,7 @@ namespace ladybyte::ui::detail {
         applyComputedBasicDeclaration(state,parent,parent,*declaration,std::move(value),layerReset?&lower:&paintBase,paintFonts);
         if(initialColor&&base.initialForeground) {
           state.foreground=base.initialForeground;state.foregroundValue=computedSrgb(state.foreground);
+          state.foregroundComputedSystem.reset();state.foregroundInherits=false;
         }
       });
       next.resolveSystemColors(base.systemColorsForScheme?SystemColorResolver([&](SystemColor role) {
@@ -351,14 +372,36 @@ namespace ladybyte::ui::detail {
       }):base.systemColors);
       if(next.foregroundCurrentColor) {
         next.foreground=parent.foreground;next.foregroundValue=parent.foregroundValue;
+        next.foregroundComputedSystem=parent.foregroundComputedSystem;
       }
       next.resolveForegroundExpression(parent.foregroundValue);
       const auto effective=next.foregroundValue?next.foregroundValue:
         next.foreground?computedSrgb(next.foreground):base.foregroundValue;
       next.resolveContextColors(effective);
       colors->insert_or_assign(&node,RichComputedColors{
-        effective,next.backgroundValue,next.background,next.backgroundCurrentColor,next.backgroundExpression,next.forcedColorAdjust});
+        effective,next.backgroundValue,next.background,next.backgroundCurrentColor,next.backgroundExpression,next.forcedColorAdjust,
+        next.foreground?next.foreground:parentColors.authorForegroundPaint,next.foregroundComputedSystem,next.backgroundComputedSystem,{}});
       if(next.backgroundCurrentColor)next.background=next.foreground?next.foreground:base.effectiveForeground;
+      if(base.forcedPalette) {
+        const auto adjust=next.forcedColorAdjust.value_or(ForcedColorAdjust::Auto);
+        auto kind=base.hostInkKind;
+        if(kind!=ForcedInkKind::Disabled) {
+          if(node.tag==core::InlineTag::Mark)kind=ForcedInkKind::Mark;
+          else if(semantic.link)kind=ForcedInkKind::Link;
+        }
+        const auto author=next.foreground.value_or(base.effectiveForeground.value_or(Color{}));
+        if(auto ink=forcedInk(*base.forcedPalette,adjust,author,next.foregroundComputedSystem,
+            kind,next.foregroundInherits,parentColors.usedInk)) {
+          colors->at(&node).usedInk=ink;
+          next.foreground=ink->color;
+          if(next.background) {
+            if(next.backgroundCurrentColor&&adjust!=ForcedColorAdjust::Auto)
+              next.background=ink->color;
+            else if(auto fill=forcedBackground(*base.forcedPalette,adjust,*next.background,
+                      next.backgroundComputedSystem,*ink,kind))next.background=fill->color;
+          }
+        }
+      }
 
       auto result = semantic;
       result.lineHeight = next.lineHeight;

@@ -453,6 +453,80 @@ TEST_CASE("Forced menu and picker popup surfaces use paired system roles without
   CHECK(hasFill(display(),Color{255,0,0}));
 }
 
+TEST_CASE("Forced rich inline runs retain author colors and project distinct semantic ink","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;using RT=core::RichText;using Tag=core::InlineTag;
+  auto span=[](std::string id,std::string css,RT child) {
+    return RT::mark(Tag::Span,std::move(child),{{"id",std::move(id)},{"style",std::move(css)}});
+  };
+  auto rich=RT::join(
+    span("parent","color:#a12030;background-color:#f0b0c0",RT::join("Outer ",
+      span("opt","forced-color-adjust:none",RT::text("Opt ")),
+      span("preserve","forced-color-adjust:preserve-parent-color",RT::text("Preserve ")),
+      span("nested","forced-color-adjust:none;color:#405060",RT::join("Custom ",
+        span("reset","forced-color-adjust:auto",RT::text("Reset ")))))),
+    RT::mark(Tag::A,RT::text("Link "),{{"href","#next"},{"id","link"}}),
+    RT::mark(Tag::Mark,RT::text("Marked "),{{"id","mark"}}),
+    span("system","color:FieldText;background-color:Field",RT::text("System")));
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t n=0;n<ForcedPalette::size;++n)palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+  const Color canvasText{15,45,75},canvas{235,240,245},linkText{40,90,160},mark{255,240,120},markText{45,22,10},
+    field{215,220,225},fieldText{60,70,80},buttonText{100,110,120};
+  palette->set(C::CanvasText,canvasText);palette->set(C::Canvas,canvas);
+  palette->set(C::LinkText,linkText);palette->set(C::Mark,mark);palette->set(C::MarkText,markText);
+  palette->set(C::Field,field);palette->set(C::FieldText,fieldText);palette->set(C::ButtonText,buttonText);
+  RichFontBase base{16};base.effectiveForeground=Color{17,18,19};base.foregroundValue=computedSrgb(base.effectiveForeground);
+  base.forcedPalette=palette.get();base.hostUsedInk=ForcedPaintColor{canvasText,C::CanvasText};
+  base.systemColors=[&](C role){return palette->get(role);};
+  auto states=std::make_shared<RichColorStates>();
+  auto runs=rich.runs(true,richCssResolver(base,{},{},states));
+  auto state=[&](std::string_view id)->const RichComputedColors& {
+    auto it=std::ranges::find_if(*states,[&](const auto& pair){return pair.first->attribute("id")==id;});
+    REQUIRE(it!=states->end());return it->second;
+  };
+  CHECK(state("parent").authorForegroundPaint==Color{161,32,48});
+  CHECK(state("opt").authorForegroundPaint==Color{161,32,48});
+  CHECK(state("opt").usedInk->color==Color{161,32,48});
+  CHECK(state("preserve").usedInk->role==C::CanvasText);
+  CHECK(state("nested").usedInk->color==Color{64,80,96});
+  CHECK(state("reset").authorForegroundPaint==Color{64,80,96});
+  CHECK(state("reset").usedInk->role==C::CanvasText);
+  CHECK(state("link").usedInk->role==C::LinkText);
+  CHECK(state("mark").usedInk->role==C::MarkText);
+  CHECK(state("system").usedInk->role==C::FieldText);
+  CHECK(state("system").backgroundRole==C::Field);
+  auto run=[&](std::string_view substring)->const core::RichText::Run& {
+    auto it=std::ranges::find_if(runs,[&](const auto& r){return r.text.find(substring)!=std::string::npos;});
+    REQUIRE(it!=runs.end());return *it;
+  };
+  CHECK(run("Outer").style.background==inlineColor(canvas));
+  CHECK(run("Marked").style.background==inlineColor(mark));
+  CHECK(run("System").style.background==inlineColor(field));
+  Context c;c.resize({1000,250});auto& root=c.createElement<Panel>();
+  auto& para=root.createElement<P>();para.setRichText(rich);para.setCss("color:#112233");
+  auto& label=root.createElement<Label>("");label.setRichText(span("label","",RT::text("Label")));
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  auto display=[&](){graphics::DisplayList l;graphics::Canvas canvas(l);c.paint(canvas);return l;};
+  auto hasInk=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto g=std::get_if<graphics::DrawGlyphRun>(&cmd);
+      return g&&g->run.foreground.value_or(inlineColor(g->color))==inlineColor(color);
+    });
+  };
+  auto painted=display();
+  for(auto ink:{canvasText,linkText,markText,fieldText,Color{161,32,48},Color{64,80,96}})
+    CHECK(hasInk(painted,ink));
+  auto hasBackground=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto g=std::get_if<graphics::DrawGlyphRun>(&cmd);return g&&g->run.background==inlineColor(color);
+    });
+  };
+  CHECK(hasBackground(painted,mark));CHECK(hasBackground(painted,field));CHECK(hasBackground(painted,canvas));
+  auto replacement=std::make_shared<ForcedPalette>(*palette);replacement->set(C::LinkText,Color{41,91,161});
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,replacement));c.layout();CHECK(hasInk(display(),Color{41,91,161}));CHECK_FALSE(hasInk(display(),linkText));
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();CHECK(hasInk(display(),Color{161,32,48}));CHECK_FALSE(hasInk(display(),markText));
+}
+
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {
   using namespace ui;using graphics::Color;
   Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("colors");

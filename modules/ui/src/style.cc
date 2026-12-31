@@ -907,6 +907,7 @@ namespace ladybyte::ui {
       css::RegisteredProperties registrations;
       std::vector<std::shared_ptr<detail::Sheet>> sheets;
       detail::BasicCssStyle paragraph;
+      std::optional<Color> authorForeground,authorBackground;
       std::optional<float> rootFont;
       detail::FontMetricProvider rootMetric;
       detail::LineMetricProvider rootLineMetric;
@@ -1087,6 +1088,16 @@ namespace ladybyte::ui {
       rich->properties = std::move(computed.variables);
       rich->registrations = propertyRegistry.properties();
       rich->paragraph = computed.style;
+      rich->authorForeground=computed.effectiveForeground;
+      auto authorTheme=theme_;
+      if(activeTheme_&&computed.style.colorScheme)
+        if(auto dark=computed.style.colorScheme->usedDark(preferredDark());dark)
+          if(auto tokens=activeTheme_->tokens(*dark))authorTheme=Theme::fromTokens(*tokens);
+      auto authorSurface=authorTheme.resolve(target.type_,target.state()).background;
+      if(&target==root_.get()&&isSemanticContainer(target.type_)&&authorTheme.palette)
+        authorSurface=authorTheme.palette->surface;
+      rich->authorBackground=target.background_.value_or(computed.style.background.value_or(authorSurface));
+      if(computed.style.backgroundCurrentColor&&!target.background_)rich->authorBackground=rich->authorForeground;
       rich->rootFont = computed.rootFont;
       rich->rootMetric=computed.rootMetric;
       rich->rootLineMetric=computed.rootLineMetric;
@@ -1323,6 +1334,18 @@ namespace ladybyte::ui {
     base.systemColors=systemResolver(context_,rich.paragraph.colorScheme);
     base.colorScheme=rich.paragraph.colorScheme;
     base.forcedColorAdjust=rich.paragraph.forcedColorAdjust;
+    if(auto palette=detail::ForcedPaletteAccess::palette(context_)) {
+      base.forcedPalette=palette;
+      base.effectiveForeground=rich.authorForeground.value_or(style.foreground);
+      base.background=rich.authorBackground.value_or(style.background);
+      base.foregroundValue=rich.paragraph.foregroundValue?rich.paragraph.foregroundValue:detail::computedSrgb(base.effectiveForeground);
+      base.backgroundValue=rich.paragraph.backgroundValue?rich.paragraph.backgroundValue:detail::computedSrgb(base.background);
+      base.foregroundRole=rich.paragraph.foregroundComputedSystem;
+      base.backgroundRole=rich.paragraph.backgroundComputedSystem;
+      base.hostUsedInk=detail::ForcedPaintColor{style.foreground,style.forcedUsedInkRole};
+      if(type_==Type::Button||type_==Type::Summary)base.hostInkKind=detail::ForcedInkKind::Button;
+      if(state().disabled)base.hostInkKind=detail::ForcedInkKind::Disabled;
+    }
     base.preferredDark=context_&&context_->preferredDark();
     base.systemColorsForScheme=[context=context_](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
       if(auto palette=detail::ForcedPaletteAccess::palette(context))return *palette->get(role);
