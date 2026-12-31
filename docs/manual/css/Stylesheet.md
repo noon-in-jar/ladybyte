@@ -246,9 +246,19 @@ or min/max prefixes.
 A changed snapshot recascades ordinary styles, rich runs, generated
 content, active layers, registered values and font selection without
 requiring a viewport resize; an equal snapshot does not request another
-layout. This stage supplies the common native evaluator and snapshot
-contract. Actual native OS device capability providers are a separate
-stage; without them the native input facts remain unknown. Web evaluates
+layout. SDL windows share one main-thread capability sample per second;
+newly shown windows receive the latest snapshot. The primary policy does
+not change with the last input event. On Linux Wayland, SDL's actual
+seat pointer and direct touchscreen capabilities provide the cursor-first
+primary policy and affirmative union facts. X11 SDL may report a virtual
+master pointer, so its direct touchscreen registrations contribute positive
+coarse evidence without assuming a real mouse or primary device. Simulated
+touch/mouse/pen IDs and indirect touchpad gestures are not counted as
+direct touchscreen evidence. Pen precision/hover, missing evidence and
+unsupported video drivers (including dummy/offscreen) remain unknown;
+absence from an incomplete device inventory is not proof of no input.
+Physical Linux device testing and remaining OS providers are pending.
+Web evaluates
 the browser's actual interaction media features. The Chromium reference
 test also uses the browser's touch-emulation capability to switch from a
 no-pointer profile to a coarse-pointer profile and back at a fixed

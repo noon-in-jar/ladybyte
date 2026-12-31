@@ -105,6 +105,117 @@ TEST_CASE("Shared native media sampling refreshes all windows without redundant 
   sync(first,now+3s+1ms);CHECK(reads==5);CHECK(a.style().width==27.f);
 }
 
+TEST_CASE("Input capability classification preserves mixed and incomplete device facts") {
+  using namespace application::detail;
+  using P = css::MediaPointer;
+  using Policy = PrimaryInputPolicy;
+  const auto desktop = Policy::CursorFirst;
+  const auto mobile = Policy::TouchFirst;
+
+  CHECK(inputCapabilities({}, desktop) == css::MediaInputCapabilities{});
+  auto mouse = inputCapabilities({.cursor=true}, desktop);
+  CHECK(mouse.primaryPointer == P::Fine);
+  CHECK(mouse.primaryHover == true);
+  CHECK(mouse.anyFine == true);
+  CHECK(mouse.anyHover == true);
+  CHECK_FALSE(mouse.anyCoarse.has_value());
+  auto touch = inputCapabilities({.cursor=false,.directTouch=true}, desktop);
+  CHECK(touch.primaryPointer == P::Coarse);
+  CHECK(touch.primaryHover == false);
+  CHECK(touch.anyCoarse == true);
+  CHECK_FALSE(touch.anyFine.has_value());
+  CHECK_FALSE(touch.anyHover.has_value());
+  auto partial = inputCapabilities({.directTouch=true}, desktop);
+  CHECK(partial.anyCoarse == true);
+  CHECK_FALSE(partial.primaryPointer.has_value());
+  CHECK_FALSE(partial.primaryHover.has_value());
+  auto mixed = inputCapabilities({.cursor=true,.directTouch=true}, desktop);
+  CHECK(mixed.primaryPointer == P::Fine);
+  CHECK(mixed.anyFine == true); CHECK(mixed.anyCoarse == true);
+  CHECK(mixed.anyHover == true);
+  mixed = inputCapabilities({.cursor=true,.directTouch=true}, mobile);
+  CHECK(mixed.primaryPointer == P::Coarse);
+  CHECK(mixed.primaryHover == false);
+  CHECK(mixed.anyFine == true); CHECK(mixed.anyCoarse == true);
+  CHECK(mixed.anyHover == true);
+  auto empty = inputCapabilities({false,false,false,false,false}, desktop);
+  CHECK(empty.primaryPointer == P::None);
+  CHECK(empty.primaryHover == false);
+  CHECK(empty.anyCoarse == false); CHECK(empty.anyFine == false); CHECK(empty.anyHover == false);
+  CHECK(inputCapabilities({.cursor=false,.directTouch=false},desktop) == css::MediaInputCapabilities{});
+
+  CHECK(realMouseId(42));
+  CHECK_FALSE(realMouseId(0));
+  CHECK_FALSE(realMouseId(SDL_TOUCH_MOUSEID));
+  CHECK_FALSE(realMouseId(SDL_PEN_MOUSEID));
+  CHECK(directTouchId(42,SDL_TOUCH_DEVICE_DIRECT));
+  CHECK_FALSE(directTouchId(SDL_MOUSE_TOUCHID,SDL_TOUCH_DEVICE_DIRECT));
+  CHECK_FALSE(directTouchId(SDL_PEN_TOUCHID,SDL_TOUCH_DEVICE_DIRECT));
+  CHECK_FALSE(directTouchId(42,SDL_TOUCH_DEVICE_INDIRECT_ABSOLUTE));
+  CHECK_FALSE(directTouchId(42,SDL_TOUCH_DEVICE_INDIRECT_RELATIVE));
+}
+
+TEST_CASE("Shared input capability sampling changes CSS at a fixed viewport across windows") {
+  using namespace application::detail;
+  using namespace std::chrono_literals;
+  InputCapabilitySampler sampler;
+  InputCapabilitySampler::Clock::time_point now{};
+  PointerFacts facts;
+  int reads=0;
+  auto reader=[&]{++reads;return inputCapabilities(facts,PrimaryInputPolicy::CursorFirst);};
+  ui::Context first,second;
+  first.resize({800,600});second.resize({800,600});
+  auto& a=first.createElement<ui::Panel>();a.setId("input");
+  auto& b=second.createElement<ui::Panel>();b.setId("input");
+  const auto sheet=R"CSS(
+    #input{width:13px}
+    @media (pointer:fine){#input{width:27px}}
+    @media (pointer:coarse){#input{width:39px}}
+    @media (any-pointer:fine) and (any-pointer:coarse){#input{width:51px}}
+  )CSS";
+  first.setStyleSheet(sheet);second.setStyleSheet(sheet);
+  auto sync=[&](ui::Context& context,InputCapabilitySampler::Clock::time_point at){
+    sampler.refresh(context,at,reader);context.layout();
+  };
+  sync(first,now);sync(second,now);
+  CHECK(reads==1);CHECK(a.style().width==13.f);CHECK(b.style().width==13.f);
+  facts.cursor=true;
+  sync(first,now+999ms);CHECK(reads==1);CHECK(a.style().width==13.f);
+  sync(first,now+1s);sync(second,now+1s);CHECK(reads==2);
+  CHECK(a.style().width==27.f);CHECK(b.style().width==27.f);
+  sampler.refresh(first,now+1s+1ms,reader);CHECK_FALSE(first.needsLayout());
+  facts.directTouch=true;
+  sync(first,now+2s);CHECK(reads==3);CHECK(a.style().width==51.f);
+  CHECK(b.style().width==27.f);
+  sync(second,now+2s+100ms);CHECK(reads==3);CHECK(b.style().width==51.f);
+  facts.cursor=false;
+  sync(first,now+3s);sync(second,now+3s);CHECK(reads==4);
+  CHECK(a.style().width==39.f);CHECK(b.style().width==39.f);
+  facts={};
+  sync(first,now+4s);sync(second,now+4s);CHECK(reads==5);
+  CHECK(a.style().width==13.f);CHECK(b.style().width==13.f);
+  sampler.reset();facts.cursor=true;
+  sync(first,now+4s+1ms);CHECK(reads==6);CHECK(a.style().width==27.f);
+}
+
+TEST_CASE("SDL dummy driver never invents a fine or coarse input device") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto window=app.createWindow();REQUIRE(window);
+  auto& host=**window;auto& context=host.ui();
+  auto& panel=host.createElement<ui::Panel>();panel.setId("input");
+  context.setStyleSheet(R"CSS(
+    #input{width:13px}
+    @media (pointer:fine){#input{width:27px}}
+    @media (pointer:coarse){#input{width:39px}}
+    @media (pointer:none){#input{width:51px}}
+  )CSS");
+  context.setHostInputCapabilities({.primaryPointer=css::MediaPointer::Fine});
+  CHECK(panel.style().width==27.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(panel.style().width==13.f);
+}
+
 #if defined(__linux__) && !defined(__ANDROID__)
 TEST_CASE("Linux portal reduced-motion reply decoding uses the documented real GVariant types") {
   using application::detail::portal::Gio;
