@@ -379,15 +379,14 @@ namespace ladybyte::ui::portable_detail {
       else [accessibilityView(v) setAccessibilityLabel:text.empty() ? nil : stringValue(text)];
     }
 
-    void refreshHost() {
+    void refreshHost(bool restoreNative=false) {
       NSView* view = host;
       if (!view) {
         return;
       }
-      auto brush = sceneRoot
-        ? ios_detail::backgroundPaint(record(sceneRoot).presentation.style, true, record(sceneRoot).visible)
-            .scene
-        : std::nullopt;
+      auto brush=restoreNative?std::nullopt:
+        sceneRoot?ios_detail::usedBackgroundPaint(record(sceneRoot).presentation,true,record(sceneRoot).visible).scene:
+        styles?styles->forcedSceneCanvas():std::nullopt;
       // Explicit scene color covers the window content without changing the
       // native title bar/toolbar materials or respecting a fixed aspect ratio.
       if (brush) {
@@ -488,7 +487,7 @@ namespace ladybyte::ui::portable_detail {
       }
       views.clear();
       sceneRoot = 0;
-      refreshHost();
+      refreshHost(true);
       if (styles) {
         styles->reset();
       }
@@ -589,7 +588,6 @@ namespace ladybyte::ui::portable_detail {
     void applyAppearance(int id, View& v) {
       const auto& author=v.style;
       const auto& s=v.rich?author:v.presentation.style;
-      const auto& paintStyle=v.presentation.style;
       const auto border=ios_detail::presentationBorder(v.border,v.presentation);
       auto forced=s.colorScheme?s.colorScheme->forcedDark():std::nullopt;
       v.container.appearance=forced?[NSAppearance appearanceNamed:(*forced?NSAppearanceNameDarkAqua:NSAppearanceNameAqua)]:nil;
@@ -597,7 +595,7 @@ namespace ladybyte::ui::portable_detail {
         ? NSUserInterfaceLayoutDirectionRightToLeft : NSUserInterfaceLayoutDirectionLeftToRight;
       v.container.userInterfaceLayoutDirection = v.surface.userInterfaceLayoutDirection =
         v.content.userInterfaceLayoutDirection = direction;
-      auto paint = ios_detail::backgroundPaint(paintStyle, sceneRoot == id, v.visible);
+      auto paint = ios_detail::usedBackgroundPaint(v.presentation, sceneRoot == id, v.visible);
       const bool customFrame =
         !v.border.mixedSides && std::ranges::any_of(author.frame.sides, [](const auto& line) {
           return line.width || line.style || line.color || line.currentColor;
@@ -998,7 +996,7 @@ namespace ladybyte::ui::portable_detail {
       v.container.frame = nsFrame(frame);
       v.surface.frame = NSMakeRect(0, 0, frame.width, frame.height);
       if(v.border.cornerShape && v.surface.layer) {
-        const auto paint=ios_detail::backgroundPaint(v.presentation.style,sceneRoot && record(sceneRoot).container==v.container,v.visible);
+        const auto paint=ios_detail::usedBackgroundPaint(v.presentation,sceneRoot && record(sceneRoot).container==v.container,v.visible);
         const auto border=ios_detail::presentationBorder(v.border,v.presentation);
         paintCssCornerLayer(v.surface.layer,*border.cornerShape,
           paint.surface?color(*paint.surface).CGColor:nullptr,
@@ -1048,7 +1046,10 @@ namespace ladybyte::ui::portable_detail {
           const auto& frame=frames[i];const auto& spec=v.style.generatedText[index];
           auto* box=v.generatedBox[index];auto* label=v.generatedLabel[index];
           box.frame=nsFrame(frame);
-          if(spec.cornerShape)paintCssCornerLayer(box.layer,*spec.cornerShape,spec.background?color(*spec.background).CGColor:nullptr,nullptr,0);
+          // Repaint relative/elliptical corner paths after resizing from
+          // the used brush, not the original author color.
+          const auto& usedSpec=v.presentation.style.generatedText[index];
+          if(spec.cornerShape)paintCssCornerLayer(box.layer,*spec.cornerShape,usedSpec.background?color(*usedSpec.background).CGColor:nullptr,nullptr,0);
           const auto padding=spec.resolvedPadding(reference);
           const float w=std::max(0.f,frame.width-padding.left-padding.right);
           const float h=std::max(0.f,frame.height-padding.top-padding.bottom);
@@ -1262,6 +1263,7 @@ namespace ladybyte::ui::portable_detail {
         applyAppearance(id, *v);
         layout(*v);
       }
+      if(!sceneRoot)refreshHost();
     }
 
     int authoredFocusOwner(NSView* view,std::size_t& link) {

@@ -15,6 +15,28 @@ namespace ladybyte::ui::ios_detail {
     return {{}, background, background.has_value()};
   }
 
+  BackgroundPaint usedBackgroundPaint(const UsedStyle& used,bool sceneRoot,bool visible) {
+    auto paint=backgroundPaint(used.style,sceneRoot,visible);
+    if(!sceneRoot||!used.sceneCanvas)return paint;
+    const auto canvas=*used.sceneCanvas;
+    if(!paint.scene)paint.scene=canvas;
+    else {
+      const auto root=*paint.scene;
+      // The validated palette supplies an opaque Canvas. Blend the
+      // already-projected brush once, retaining the original brush/alpha
+      // in UsedStyle for other presentation and author comparisons.
+      const unsigned alpha=root.alpha;
+      auto channel=[alpha](unsigned src,unsigned dst) {
+        return static_cast<std::uint8_t>((src*alpha+dst*(255-alpha)+127)/255);
+      };
+      paint.scene=Color{channel(root.red,canvas.red),channel(root.green,canvas.green),
+        channel(root.blue,canvas.blue),255};
+    }
+    // A native root content background must not paint over the baseline.
+    paint.suppressNative=true;
+    return paint;
+  }
+
   UniformBorder uniformBorder(const BasicCssStyle& style) {
     UniformBorder result;
     struct Edge { float width{}; BorderStyle kind = BorderStyle::Solid; std::optional<Color> color; bool operator==(const Edge&) const = default; };
@@ -688,6 +710,7 @@ namespace ladybyte::ui::ios_detail {
     using K=detail::ForcedInkKind;using A=detail::ForcedColorAdjust;using C=detail::SystemColor;
     auto& paint=result.style;
     const auto adjust=paint.forcedColorAdjust.value_or(A::Auto);
+    if(adjust==A::Auto)result.sceneCanvas=forcedPalette_->get(C::Canvas);
     auto kind=K::Canvas;
     switch(node.type) {
       case Type::Button:case Type::Summary:case Type::CheckBox:case Type::RadioButton:case Type::Switch:
@@ -803,7 +826,10 @@ namespace ladybyte::ui::ios_detail {
       // An absent container/text surface stays transparent. Root scene
       // and native controls have a real surface even without author CSS.
       if(kind==K::Button||kind==K::Field)authorBackground=Color{0,0,0,255};
-      else if(!node.parent)
+      else if(!node.parent||node.type==Type::Toolbar)
+        // The UIKit toolbar otherwise retains its OS background in the
+        // middle of the forced scene. A toolbar is a canvas surface,
+        // not a button; preserve its native material outside auto mode.
         result.surface=detail::ForcedPaintColor{*forcedPalette_->get(C::Canvas),C::Canvas};
     }
     if(authorBackground) {

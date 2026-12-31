@@ -74,12 +74,17 @@ namespace ladybyte::ui::ios_detail {
     // UIKit already has a default dimming scrim. AppKit only paints an
     // authored backdrop; don't create one merely because a palette exists.
     std::optional<Color> defaultModalBackdrop;
+    // Opaque viewport baseline, separate from the authored root brush.
+    std::optional<Color> sceneCanvas;
     std::array<bool,2> generatedNativeInk{};
     bool operator==(const UsedStyle&) const = default;
   };
   // Preserve the author box geometry and existing unsupported mixed-side
   // policy; the native surface only receives safely uniform used paint.
   UniformBorder presentationBorder(const UniformBorder& author,const UsedStyle&);
+  // Composite a used root brush exactly once over the forced Canvas so
+  // a clear/translucent root cannot expose the unforced native host.
+  BackgroundPaint usedBackgroundPaint(const UsedStyle&,bool sceneRoot,bool visible);
 
   /// Renderer-independent projection of the native basic style cascade.
   /// The scene provides only bundled stylesheet bytes; no URL fetching.
@@ -159,6 +164,9 @@ namespace ladybyte::ui::ios_detail {
       // Internal renderer test boundary. Never sets the actual media mode;
       // Apple increase-contrast alone is not a forced-color palette.
       bool setForcedPaletteForTesting(std::shared_ptr<const detail::ForcedPalette>);
+      std::optional<Color> forcedSceneCanvas() const {
+        return forcedPalette_?forcedPalette_->get(detail::SystemColor::Canvas):std::nullopt;
+      }
       UsedStyle resolveUsed(int handle, State state = {}) const;
       UsedStyle resolveUsed(int handle, State state,const BasicCssStyle& author) const;
       core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,

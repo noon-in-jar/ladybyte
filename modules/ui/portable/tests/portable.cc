@@ -4465,6 +4465,100 @@ namespace {
     CHECK(style.resolveUsed(2).style==boxAuthor);CHECK(!style.resolveUsed(12).defaultModalBackdrop);
   }
 
+  void cssAppleForcedScenePaint() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;
+    StyleTree style([](const std::string&) {return R"CSS(
+      #root{background-color:rgba(20,30,40,.5);width:100px;height:80px}
+      #transparent{background-color:transparent}
+      #system{background-color:Field}
+      #off{forced-color-adjust:none;background-color:rgba(120,130,140,.4)}
+      #preserve{forced-color-adjust:preserve-parent-color;background-color:transparent}
+      #child{background-color:rgba(20,30,40,.5)}
+      #toolbarOff{forced-color-adjust:none}
+      #toolbarTransparent{background-color:transparent}
+      Panel#corner::before{content:"";background-color:#ff0000;border-radius:20% / 10%;width:40px;height:20px}
+      #canvas{background-color:#123456}
+    )CSS";},{},{"app://forced-scene.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::Panel);style.identity(2,"transparent");
+    style.add(3,Type::Panel);style.identity(3,"system");
+    style.add(4,Type::Panel);style.identity(4,"off");
+    style.add(5,Type::Panel);style.identity(5,"preserve");
+    style.add(6,Type::Panel);style.identity(6,"child");style.place(6,1);
+    style.add(7,Type::Toolbar);style.place(7,1);
+    style.add(8,Type::Toolbar);style.identity(8,"toolbarOff");style.place(8,1);
+    style.add(9,Type::Toolbar);style.identity(9,"toolbarTransparent");style.place(9,1);
+    style.add(10,Type::Panel);style.identity(10,"corner");style.place(10,1);
+    style.add(11,Type::Canvas);style.identity(11,"canvas");style.place(11,1);
+    style.add(12,Type::Panel);
+    style.viewport({800,600},Insets{18,22,12,16});
+    const auto author=style.resolve(1);
+    CHECK(!style.forcedSceneCanvas());
+    CHECK(usedBackgroundPaint(style.resolveUsed(1),true,true).scene==author.background);
+    CHECK(!usedBackgroundPaint(style.resolveUsed(1),true,false).scene);
+    CHECK(!usedBackgroundPaint(style.resolveUsed(7),false,true).surface);
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    const Color canvas{200,210,220},field{50,100,150};
+    palette->set(C::Canvas,canvas);palette->set(C::Field,field);
+    CHECK(style.setForcedPaletteForTesting(palette));
+    CHECK(style.forcedSceneCanvas()==canvas);
+    const auto root=style.resolveUsed(1);
+    CHECK(root.sceneCanvas==canvas);CHECK(root.style.background->alpha==128);
+    CHECK(root.style.width==100.f);CHECK(root.style.height==80.f);
+    auto paint=usedBackgroundPaint(root,true,true);
+    CHECK(paint.scene==canvas);CHECK(!paint.surface);CHECK(paint.suppressNative);
+    CHECK(usedBackgroundPaint(root,true,false).scene==canvas);
+    auto transparent=style.resolveUsed(2);
+    CHECK(transparent.style.background->alpha==0);
+    CHECK(usedBackgroundPaint(transparent,true,true).scene==canvas);
+    CHECK(usedBackgroundPaint(style.resolveUsed(3),true,true).scene==field);
+    // Verify one exact source-over operation for a different translucent
+    // brush (the byte projection can retain explicit system colors).
+    auto mixed=root;mixed.style.background=Color{20,30,40,128};
+    CHECK(usedBackgroundPaint(mixed,true,true).scene==(Color{110,120,130,255}));
+    CHECK(mixed.style.background==(Color{20,30,40,128}));
+    CHECK(!usedBackgroundPaint(mixed,true,true).surface);
+    CHECK(usedBackgroundPaint(mixed,false,true).surface==mixed.style.background);
+    CHECK(!usedBackgroundPaint(mixed,false,true).scene);
+    auto off=style.resolveUsed(4);
+    CHECK(!off.sceneCanvas);CHECK(usedBackgroundPaint(off,true,true).scene==(Color{120,130,140,102}));
+    CHECK(!usedBackgroundPaint(off,true,false).scene);
+    CHECK(!style.resolveUsed(5).sceneCanvas);
+    CHECK(usedBackgroundPaint(style.resolveUsed(5),true,true).scene==(Color{0,0,0,0}));
+    CHECK(!usedBackgroundPaint(style.resolveUsed(6),false,true).scene);
+    CHECK(usedBackgroundPaint(style.resolveUsed(6),false,true).surface->alpha==128);
+    CHECK(usedBackgroundPaint(style.resolveUsed(7),false,true).surface==canvas);
+    CHECK(usedBackgroundPaint(style.resolveUsed(7),false,true).suppressNative);
+    CHECK(!usedBackgroundPaint(style.resolveUsed(8),false,true).surface);
+    CHECK(usedBackgroundPaint(style.resolveUsed(9),false,true).surface->alpha==0);
+    const auto cornerAuthor=style.resolve(10);
+    auto corner=style.resolveUsed(10).style.generatedText[0];
+    CHECK(corner.cornerShape.has_value());CHECK(corner.cornerShape==cornerAuthor.generatedText[0].cornerShape);
+    CHECK(corner.background==canvas);CHECK(corner.width==40.f);CHECK(corner.height==20.f);
+    CHECK(usedBackgroundPaint(style.resolveUsed(11),false,true).surface==canvas);
+    CHECK(style.resolve(11).background==(Color{18,52,86}));
+    CHECK(usedBackgroundPaint(style.resolveUsed(12),true,true).scene==canvas);
+    CHECK(style.viewport({640,480},Insets{0,10,0,0}));
+    CHECK(usedBackgroundPaint(style.resolveUsed(1),true,true).scene==canvas);
+    CHECK(style.resolve(1).width==author.width);CHECK(style.resolve(1).height==author.height);
+    CHECK(style.resolve(10)==cornerAuthor);
+    auto changed=std::make_shared<detail::ForcedPalette>(*palette);
+    changed->set(C::Canvas,Color{4,5,6});
+    CHECK(style.setForcedPaletteForTesting(changed));
+    CHECK(style.forcedSceneCanvas()==(Color{4,5,6}));
+    CHECK(usedBackgroundPaint(style.resolveUsed(1),true,true).scene==(Color{4,5,6}));
+    CHECK(style.resolveUsed(10).style.generatedText[0].background==(Color{4,5,6}));
+    CHECK(style.resolve(1)==author);
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(!style.forcedSceneCanvas());CHECK(!style.resolveUsed(1).sceneCanvas);
+    CHECK(usedBackgroundPaint(style.resolveUsed(1),true,true).scene==author.background);
+    CHECK(!usedBackgroundPaint(style.resolveUsed(7),false,true).surface);
+    CHECK(!usedBackgroundPaint(style.resolveUsed(1),true,false).scene);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6520,6 +6614,7 @@ int main() try {
   cssAppleForcedPickerPaint();
   cssAppleForcedRichPaint();
   cssAppleForcedPseudoPaint();
+  cssAppleForcedScenePaint();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

@@ -231,11 +231,13 @@ namespace ladybyte::ui::portable_detail {
       return v.control ? v.control : v.content;
     }
 
-    void refreshHostBackground() {
+    void refreshHostBackground(bool restoreNative=false) {
       // A root background covers the scene, including outside the safe area.
       // An absent CSS background restores the original dynamic UIKit color.
       if (UIView* view = host) {
-        auto color = sceneRoot ? ios_detail::backgroundPaint(sceneRoot->presentation.style, true, sceneRoot->visible).scene : std::nullopt;
+        auto color=restoreNative?std::nullopt:
+          sceneRoot?ios_detail::usedBackgroundPaint(sceneRoot->presentation,true,sceneRoot->visible).scene:
+          styles?styles->forcedSceneCanvas():std::nullopt;
         view.backgroundColor = color ? ios_detail::uiColor(*color) : hostBackground;
       }
     }
@@ -286,7 +288,7 @@ namespace ladybyte::ui::portable_detail {
       }
       views.clear();
       sceneRoot = nullptr;
-      refreshHostBackground();
+      refreshHostBackground(true);
       if (styles) styles->reset();
       [errorView removeFromSuperview];
       errorView = nil;
@@ -701,7 +703,7 @@ namespace ladybyte::ui::portable_detail {
             if(text.empty())return;
             [attributed appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text)
               attributes:@{NSParagraphStyleAttributeName:paragraph,NSFontAttributeName:label.font,
-                NSForegroundColorAttributeName:color?ios_detail::uiColor(*color):nativeFallback?UIColor.labelColor:label.textColor}]];
+                NSForegroundColorAttributeName:color?ios_detail::uiColor(*color):nativeFallback?(v.appearance.empty()?UIColor.labelColor:(v.appearance.front().textColor?:UIColor.labelColor)):label.textColor}]];
           };
           append(before.text,before.color,v.presentation.generatedNativeInk[0]);append(v.text);append(after.text,after.color,v.presentation.generatedNativeInk[1]);
           label.attributedText=attributed;
@@ -730,7 +732,8 @@ namespace ladybyte::ui::portable_detail {
         auto append=[&](const std::string& text,std::optional<graphics::Color> color={},bool nativeFallback=false) {
           if(text.empty())return;
           NSDictionary* attributes=color?@{NSForegroundColorAttributeName:ios_detail::uiColor(*color)}:
-            nativeFallback?@{NSForegroundColorAttributeName:UIColor.labelColor}:@{};
+            nativeFallback?@{NSForegroundColorAttributeName:
+              (v.appearance.empty()?button.tintColor:(v.appearance.front().button.baseForegroundColor?:button.tintColor))?:UIColor.labelColor}:@{};
           [title appendAttributedString:[[NSAttributedString alloc] initWithString:stringValue(text) attributes:attributes]];
         };
         append(before.text,before.color,v.presentation.generatedNativeInk[0]);append(v.text);append(after.text,after.color,v.presentation.generatedNativeInk[1]);
@@ -899,7 +902,7 @@ namespace ladybyte::ui::portable_detail {
         return radius.has_value();
       });
       // Paint the root background only once on the host (important for alpha).
-      const auto paint = ios_detail::backgroundPaint(paintStyle, sceneRoot == &v, v.visible);
+      const auto paint = ios_detail::usedBackgroundPaint(v.presentation, sceneRoot == &v, v.visible);
       ios_detail::paintSurface(v.surface, paint.surface, ios_detail::presentationBorder(v.border,v.presentation));
       refreshForcedFocus(v);
       if (sceneRoot == &v) refreshHostBackground();
@@ -973,6 +976,7 @@ namespace ladybyte::ui::portable_detail {
         }
         refreshStyle(handle, *v);
       }
+      if(!sceneRoot)refreshHostBackground();
     }
 
     // A child's insertion or removal can change its parent's :empty
