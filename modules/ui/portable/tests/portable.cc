@@ -4114,6 +4114,78 @@ namespace {
       CHECK(restoreFieldEditorPaint(owner,unchanged)==(owner&&unchanged));
   }
 
+  void cssAppleForcedChoicePaint() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;
+    StyleTree style([](const std::string&) {return R"CSS(
+      #root{color:#c8141e}
+      #combo{color:LinkText;background-color:rgba(1,2,3,.5)}
+      #opt{forced-color-adjust:none}
+      #preserve{color:inherit;forced-color-adjust:preserve-parent-color}
+      #auto{forced-color-adjust:auto}
+    )CSS";},{},{"app://forced-choice.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::ComboBox);style.identity(2,"combo");style.place(2,1);
+    style.add(3,Type::Select);style.place(3,1);
+    style.add(4,Type::TextInput);style.place(4,1);
+    style.add(5,Type::TextArea);style.place(5,1);
+    style.add(6,Type::ComboBox);style.identity(6,"opt");style.place(6,1);
+    style.add(7,Type::TextInput);style.identity(7,"preserve");style.place(7,1);
+    style.add(8,Type::Select);style.identity(8,"auto");style.place(8,6);
+    CHECK(!style.resolveUsed(2).choice);CHECK(!style.resolveUsed(4).choice);
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    const auto field=*palette->get(C::Field),ink=*palette->get(C::FieldText),
+      gray=*palette->get(C::GrayText),highlight=*palette->get(C::Highlight),
+      highlightInk=*palette->get(C::HighlightText),buttonBorder=*palette->get(C::ButtonBorder);
+    CHECK(style.setForcedPaletteForTesting(palette));
+    const auto combo=style.resolveUsed(2);
+    CHECK(combo.choice.has_value());CHECK(combo.choice->surface==field);CHECK(combo.choice->ink==ink);
+    CHECK(combo.choice->disabledInk==gray);CHECK(combo.choice->highlight==highlight);
+    CHECK(combo.choice->highlightInk==highlightInk);CHECK(combo.choice->border==buttonBorder);
+    CHECK(combo.style.foreground==palette->get(C::LinkText));
+    CHECK(combo.style.background->alpha==128);CHECK(combo.choice->surface.alpha==255);
+    CHECK(style.resolveUsed(3).choice==combo.choice);CHECK(style.resolveUsed(4).choice==combo.choice);
+    CHECK(!style.resolveUsed(5).choice);CHECK(!style.resolveUsed(6).choice);CHECK(!style.resolveUsed(7).choice);
+    CHECK(style.resolveUsed(8).choice==combo.choice);
+    PickerProjection projection;
+    projection.begin();
+    projection.group("Grouped",false);projection.append("First");projection.append("Disabled",true);projection.endGroup();
+    projection.group("Disabled group",true);projection.append("Inactive");projection.endGroup();
+    for(int i=0;i<25000;++i)projection.append("Item "+std::to_string(i));
+    projection.commit(0);
+    const auto count=projection.count(),rows=projection.rowCount();
+    const auto initial=projection.initialHighlight();
+    CHECK(initial==0);CHECK(projection.rowFor(0)==1);
+    const auto normal=combo.choice->row(projection.row(1),false);
+    CHECK(normal.background==field);CHECK(normal.foreground==ink);CHECK(!normal.highlighted);
+    const auto active=combo.choice->row(projection.row(1),true);
+    CHECK(active.background==highlight);CHECK(active.foreground==highlightInk);CHECK(active.highlighted);
+    for(int row:{0,2,3,4}) {
+      auto paint=combo.choice->row(projection.row(row),true);
+      CHECK(paint.background==field);CHECK(paint.foreground==gray);CHECK(!paint.highlighted);
+    }
+    CHECK(projection.advance(initial,1)==3);CHECK(projection.selected()==0);
+    projection.select(24999);
+    const auto next=projection.initialHighlight();
+    const auto lastPaint=combo.choice->row(projection.row(projection.rowFor(next)),true);
+    CHECK(lastPaint==active);CHECK(projection.count()==count);CHECK(projection.rowCount()==rows);
+    // Replacing a palette only changes paint, without rebuilding option
+    // data, changing selected value, highlight, row count or geometry.
+    const auto placement=pickerPlacement({0,0,320,640},{14,80,100,44},rows,44);
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::Field,Color{4,5,6});replacement->set(C::HighlightText,Color{25,26,27});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    const auto changed=style.resolveUsed(2).choice;
+    CHECK(changed->surface==(Color{4,5,6}));CHECK(changed->row(projection.row(projection.rowFor(next)),true).foreground==(Color{25,26,27}));
+    CHECK(projection.selected()==next);CHECK(projection.count()==count);
+    CHECK(pickerPlacement({0,0,320,640},{14,80,100,44},rows,44)==placement);
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(!style.resolveUsed(2).choice);CHECK(!style.resolveUsed(4).choice);
+    CHECK(projection.selected()==next);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6165,6 +6237,7 @@ int main() try {
   cssAppleForcedControlPaint();
   cssAppleForcedEditorPaint();
   cssAppKitFieldEditorPaintOwnership();
+  cssAppleForcedChoicePaint();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

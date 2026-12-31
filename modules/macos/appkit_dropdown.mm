@@ -5,7 +5,11 @@
 
 #include "../ios/picker_projection.h"
 
+using ladybyte::ui::ios_detail::ForcedChoicePaint;
 namespace {
+  NSColor* popupColor(ladybyte::graphics::Color c) {
+    return [NSColor colorWithSRGBRed:c.red/255.0 green:c.green/255.0 blue:c.blue/255.0 alpha:c.alpha/255.0];
+  }
   NSString* labelText(std::string_view value) {
     auto* text = [[NSString alloc] initWithBytes:value.data()
                                           length:value.size()
@@ -41,6 +45,23 @@ namespace {
 
 @end
 
+// Native NSTableView still owns keyboard navigation, selection, scrolling
+// and reuse. Its public row drawing hooks accept an optional palette.
+@interface LBMacPaletteRow : NSTableRowView
+@property(nonatomic,strong) NSColor* forcedBackground;
+@property(nonatomic,strong) NSColor* forcedSelection;
+@end
+@implementation LBMacPaletteRow
+- (void)drawBackgroundInRect:(NSRect)dirty {
+  if(!self.forcedBackground){[super drawBackgroundInRect:dirty];return;}
+  [self.forcedBackground setFill];NSRectFill(dirty);
+}
+- (void)drawSelectionInRect:(NSRect)dirty {
+  if(!self.forcedSelection){[super drawSelectionInRect:dirty];return;}
+  [self.forcedSelection setFill];NSRectFill(dirty);
+}
+@end
+
 static __weak LBMacDropdown* activeDropdown;
 
 @implementation LBMacDropdown {
@@ -53,6 +74,10 @@ static __weak LBMacDropdown* activeDropdown;
   BOOL _enabled, _suggestionMode;
   NSFont* _font;
   NSColor* _color;
+  std::optional<ForcedChoicePaint> _forcedChoice;
+  NSColor* _nativeTableBackground;
+  NSColor* _nativeScrollBackground;
+  __weak NSScrollView* _scroll;
 }
 
 - (instancetype)initWithAction:(void (^)(int))action {
@@ -98,6 +123,43 @@ static __weak LBMacDropdown* activeDropdown;
   _font = font;
   _color = color;
   [self refreshTitle];
+}
+
+- (void)configureRowPaint:(LBMacPaletteRow*)view row:(NSInteger)row {
+  if(!view||row<0||row>=_projection.rowCount())return;
+  const auto& entry=_projection.row(static_cast<int>(row));
+  view.forcedBackground=_forcedChoice?popupColor(_forcedChoice->surface):nil;
+  view.forcedSelection=_forcedChoice?popupColor(entry.disabled||entry.index<0?
+    _forcedChoice->surface:_forcedChoice->highlight):nil;
+  [view setNeedsDisplay:YES];
+}
+
+- (void)configureCellPaint:(NSTextField*)cell row:(NSInteger)row {
+  if(!cell||row<0||row>=_projection.rowCount())return;
+  const auto& entry=_projection.row(static_cast<int>(row));
+  cell.textColor=_forcedChoice?popupColor(_forcedChoice->row(entry,_table.selectedRow==row).foreground):
+    entry.disabled?NSColor.secondaryLabelColor:NSColor.labelColor;
+}
+
+- (void)refreshAvailablePaint {
+  // Native enumeration visits only realized row views. Never reload data
+  // or request creation of a cell during a palette/selection change.
+  [_table enumerateAvailableRowViewsUsingBlock:^(NSTableRowView* rowView,NSInteger row) {
+    if([rowView isKindOfClass:LBMacPaletteRow.class])[self configureRowPaint:(LBMacPaletteRow*)rowView row:row];
+    [self configureCellPaint:(NSTextField*)[_table viewAtColumn:0 row:row makeIfNecessary:NO] row:row];
+  }];
+}
+
+- (void)applyTablePaint {
+  if(!_table)return;
+  _table.backgroundColor=_forcedChoice?popupColor(_forcedChoice->surface):_nativeTableBackground;
+  _scroll.backgroundColor=_forcedChoice?popupColor(_forcedChoice->surface):_nativeScrollBackground;
+  [self refreshAvailablePaint];
+}
+
+- (void)setForcedChoicePaint:(const std::optional<ForcedChoicePaint>&)paint {
+  if(_forcedChoice==paint)return;
+  _forcedChoice=paint;[self applyTablePaint];
 }
 
 - (void)apply:(std::string_view)op data:(const std::string&)data number:(double)number {
@@ -171,6 +233,8 @@ static __weak LBMacDropdown* activeDropdown;
   scroll.autohidesScrollers = YES;
   scroll.automaticallyAdjustsContentInsets = NO;
   _table = [[LBMacTable alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+  _scroll=scroll;
+  _nativeTableBackground=_table.backgroundColor;_nativeScrollBackground=scroll.backgroundColor;
   _table.rowHeight = rowHeight;
   _table.intercellSpacing = NSMakeSize(0, 0);
   _table.usesAutomaticRowHeights = NO;
@@ -197,6 +261,7 @@ static __weak LBMacDropdown* activeDropdown;
     [picker closeRestoringFocus:YES];
   };
   scroll.documentView = _table;
+  [self applyTablePaint];
   NSViewController* controller = [[NSViewController alloc] init];
   controller.view = scroll;
   _popover = [[NSPopover alloc] init];
@@ -230,9 +295,24 @@ static __weak LBMacDropdown* activeDropdown;
   }
   const auto& entry = _projection.row(static_cast<int>(row));
   cell.stringValue = labelText(entry.grouped ? "    " + entry.label : entry.label);
-  cell.textColor = entry.disabled ? NSColor.secondaryLabelColor : NSColor.labelColor;
+  [self configureCellPaint:cell row:row];
   cell.font = entry.index < 0 ? [NSFont boldSystemFontOfSize:NSFont.systemFontSize] : [NSFont systemFontOfSize:NSFont.systemFontSize];
   return cell;
+}
+
+- (NSTableRowView*)tableView:(NSTableView*)table rowViewForRow:(NSInteger)row {
+  LBMacPaletteRow* view=(LBMacPaletteRow*)[table makeViewWithIdentifier:@"LadybytePaletteRow" owner:self];
+  if(!view) {view=[[LBMacPaletteRow alloc]initWithFrame:NSZeroRect];view.identifier=@"LadybytePaletteRow";}
+  [self configureRowPaint:view row:row];
+  return view;
+}
+- (void)tableView:(NSTableView*)table didAddRowView:(NSTableRowView*)view forRow:(NSInteger)row {
+  if(table!=_table)return;
+  if([view isKindOfClass:LBMacPaletteRow.class])[self configureRowPaint:(LBMacPaletteRow*)view row:row];
+  [self configureCellPaint:(NSTextField*)[table viewAtColumn:0 row:row makeIfNecessary:NO] row:row];
+}
+- (void)tableViewSelectionDidChange:(NSNotification*)note {
+  if(note.object==_table&&_forcedChoice)[self refreshAvailablePaint];
 }
 
 - (BOOL)tableView:(NSTableView*)table shouldSelectRow:(NSInteger)row {
@@ -265,7 +345,7 @@ static __weak LBMacDropdown* activeDropdown;
   _table.delegate = nil;
   _table.choose = nil;
   _table.cancel = nil;
-  _table = nil;
+  _table = nil;_scroll=nil;_nativeTableBackground=nil;_nativeScrollBackground=nil;
   popover.delegate = nil;
   [popover close];
   if(_openAction)_openAction(NO);

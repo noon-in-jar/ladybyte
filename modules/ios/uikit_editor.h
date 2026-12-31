@@ -1,5 +1,7 @@
 #pragma once
 #import <UIKit/UIKit.h>
+#include "choice_paint.h"
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -17,6 +19,7 @@
 - (std::string)readText;
 - (void)apply:(std::string_view)operation data:(const std::string&)data number:(double)number;
 - (void)setEnabled:(BOOL)enabled;
+- (void)setForcedSuggestionPaint:(const std::optional<ladybyte::ui::ios_detail::ForcedChoicePaint>&)paint;
 - (void)setForcedCaretTint:(UIColor*)tint;
 // -1: natural, 0: explicit LTR, 1: explicit RTL.
 - (void)setTextDirection:(NSInteger)direction;

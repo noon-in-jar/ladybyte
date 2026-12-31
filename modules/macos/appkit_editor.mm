@@ -168,6 +168,7 @@ namespace {
   NSView* _view;
   NSTextField* _field;
   LBMacDropdown* _suggestionPicker;
+  std::optional<ladybyte::ui::ios_detail::ForcedChoicePaint> _suggestionPaint;
   void (^_suggestionAction)(int);
   NSUInteger _suggestionCount;
   std::string _suggestionValue;
@@ -389,6 +390,11 @@ namespace {
 
 - (void)setSuggestionAction:(void (^)(int))action {
   _suggestionAction = [action copy];
+}
+
+- (void)setForcedSuggestionPaint:(const std::optional<ladybyte::ui::ios_detail::ForcedChoicePaint>&)paint {
+  _suggestionPaint=paint;
+  [_suggestionPicker setForcedChoicePaint:_suggestionPaint];
 }
 
 - (void)updateSuggestionButton {
@@ -687,6 +693,7 @@ namespace {
         if (action) action(index);
       }];
       [_suggestionPicker setSuggestionMode];
+      [_suggestionPicker setForcedChoicePaint:_suggestionPaint];
     }
     [_suggestionPicker apply:"optionsBegin" data:std::string{} number:0];
   } else if (op == "suggestion") {

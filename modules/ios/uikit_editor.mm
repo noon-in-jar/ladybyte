@@ -104,6 +104,7 @@ namespace {
 @implementation LBUIKitEditor {
   LBTextField* _field;
   LBUIKitDropdown* _suggestionPicker;
+  std::optional<ladybyte::ui::ios_detail::ForcedChoicePaint> _suggestionPaint;
   __weak UIView* _suggestionHost;
   void (^_suggestionAction)(int);
   NSUInteger _suggestionCount;
@@ -334,6 +335,11 @@ namespace {
   _suggestionAction = [action copy];
 }
 
+- (void)setForcedSuggestionPaint:(const std::optional<ladybyte::ui::ios_detail::ForcedChoicePaint>&)paint {
+  _suggestionPaint=paint;
+  [_suggestionPicker setForcedChoicePaint:_suggestionPaint];
+}
+
 - (void)updateSuggestionButton {
   if (!_field) return;
   BOOL show = _suggestionCount && _enabled && !_readOnly && !_field.secureTextEntry;
@@ -398,6 +404,7 @@ namespace {
         if (action) action(index);
       }];
       [_suggestionPicker setSuggestionMode];
+      [_suggestionPicker setForcedChoicePaint:_suggestionPaint];
     }
     [_suggestionPicker apply:"optionsBegin" data:std::string{} number:0];
   } else if (op == "suggestion") {

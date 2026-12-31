@@ -526,6 +526,21 @@ disable, opt-out and disconnect release the lease. A stale release
 cannot modify another control's lease. Portable ownership tests cover
 these transitions; actual AppKit editing-session rendering still
 requires native SDK/device verification.
+The Apple ComboBox, Select and TextInput suggestion popup use a
+separate optional choice palette: Field/FieldText surface and row ink,
+Highlight/HighlightText for the active selectable row, GrayText for
+disabled rows/group headings, and ButtonBorder for existing UIKit
+separators. The UIKit native table cell uses public background/content
+configuration and accessory tint, returning to native configuration
+when the palette is absent. AppKit native row views use public
+[background and selection drawing hooks](https://developer.apple.com/documentation/appkit/nstablerowview)
+with native table navigation, scroll and selection unchanged. Palette
+updates repaint only existing/recycled rows, never reload option data
+or allocate one view per item; suggestions receive the same palette
+even when their picker is created later. The popup contract is covered
+with large grouped data and palette replacement/removal. Native Apple
+runtime, OS-owned popup chrome and remaining stepper/picker paint are
+not claimed as verified.
 No change is made to text storage, selection ranges, IME or responder
 behavior by the palette projection. Physical Apple rendering remains pending.
 `@supports (forced-color-adjust: none)` deliberately

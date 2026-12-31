@@ -788,6 +788,10 @@ namespace ladybyte::ui::ios_detail {
         else result.control=ForcedControlPaint{active,*forcedPalette_->get(C::ButtonBorder),active,on,active};
       }
     }
+    if(adjust==A::Auto&&(node.type==Type::ComboBox||node.type==Type::Select||node.type==Type::TextInput))
+      result.choice=ForcedChoicePaint{*forcedPalette_->get(C::Field),*forcedPalette_->get(C::FieldText),
+        *forcedPalette_->get(C::GrayText),*forcedPalette_->get(C::Highlight),
+        *forcedPalette_->get(C::HighlightText),*forcedPalette_->get(C::ButtonBorder)};
     if(adjust==A::Auto&&detail::placeholderHost(node.type))
       result.editor=ForcedEditorPaint{result.ink->color,*forcedPalette_->get(C::Highlight),
         *forcedPalette_->get(C::HighlightText)};

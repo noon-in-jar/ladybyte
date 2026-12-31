@@ -1,4 +1,5 @@
 #pragma once
+#include "choice_paint.h"
 #include <ladybyte/ui/detail/css_values.h>
 #include <ladybyte/ui/detail/rich_css.h>
 #include <ladybyte/ui/document.h>
@@ -51,6 +52,7 @@ namespace ladybyte::ui::ios_detail {
     std::optional<Color> focusRing;
     std::optional<ForcedControlPaint> control;
     std::optional<ForcedEditorPaint> editor;
+    std::optional<ForcedChoicePaint> choice;
     bool operator==(const UsedStyle&) const = default;
   };
   // Preserve the author box geometry and existing unsupported mixed-side

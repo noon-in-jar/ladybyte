@@ -638,10 +638,12 @@ namespace ladybyte::ui::portable_detail {
         [v.editor setForcedCaret:editor?color(editor->caret):nil
                        selection:editor?color(editor->selection):nil
                              ink:editor?color(editor->selectedText):nil];
+        [v.editor setForcedSuggestionPaint:v.presentation.choice];
       } else if (v.spin) {
         [v.spin styleFont:styledFont(v.spin.defaultFont, s) color:foreground];
       } else if (v.dropdown) {
         [v.dropdown styleFont:styledFont(v.defaultFont, s) color:foreground];
+        [v.dropdown setForcedChoicePaint:v.presentation.choice];
         v.dropdown.view.bordered =
           v.defaultBordered && !(paint.suppressNative || customFrame || customRadius);
       }

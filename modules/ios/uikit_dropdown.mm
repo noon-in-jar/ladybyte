@@ -1,6 +1,7 @@
 #import "uikit_dropdown.h"
 #import "uikit_host.h"
 #include "picker_projection.h"
+#import "uikit_style.h"
 
 #include <limits>
 
@@ -56,6 +57,39 @@ namespace {
 - (BOOL)accessibilityPerformEscape { [self cancel:nil]; return YES; }
 @end
 
+// Keep the native table cell and its reuse contract. Only the public
+// background/content paint is replaced while a complete palette exists.
+@interface LBPickerCell : UITableViewCell
+- (void)applyForcedPaint:(const std::optional<ForcedChoicePaint::Row>&)paint;
+@end
+@implementation LBPickerCell {
+  UIBackgroundConfiguration* _originalBackground;
+  BOOL _originalContentUpdates,_originalBackgroundUpdates,_forcedPaint;
+}
+- (void)applyForcedPaint:(const std::optional<ForcedChoicePaint::Row>&)paint {
+  if(paint) {
+    if(!_forcedPaint) {
+      _originalBackground=[self.backgroundConfiguration copy];
+      _originalContentUpdates=self.automaticallyUpdatesContentConfiguration;
+      _originalBackgroundUpdates=self.automaticallyUpdatesBackgroundConfiguration;
+      _forcedPaint=YES;
+    }
+    self.automaticallyUpdatesContentConfiguration=NO;
+    self.automaticallyUpdatesBackgroundConfiguration=NO;
+    auto* config=[UIBackgroundConfiguration clearConfiguration];
+    config.backgroundColor=uiColor(paint->background);
+    self.backgroundConfiguration=config;
+    self.tintColor=uiColor(paint->foreground); // native selected checkmark
+  } else if(_forcedPaint) {
+    self.backgroundConfiguration=_originalBackground;
+    self.automaticallyUpdatesContentConfiguration=_originalContentUpdates;
+    self.automaticallyUpdatesBackgroundConfiguration=_originalBackgroundUpdates;
+    self.tintColor=nil; // cells inherit the native tint before palette injection
+    _originalBackground=nil;_forcedPaint=NO;
+  }
+}
+@end
+
 // The single-scene portable host has at most one active dropdown. Weak
 // ownership avoids retaining old widget trees or the scene.
 static __weak LBUIKitDropdown* activePicker;
@@ -67,6 +101,10 @@ static __weak LBUIKitDropdown* activePicker;
   UITableView* _table;
   PickerProjection _projection;
   int _highlight;
+  NSInteger _pressedRow;
+  std::optional<ForcedChoicePaint> _forcedChoice;
+  UIColor* _nativeTableBackground;
+  UIColor* _nativeSeparatorColor;
   BOOL _enabled, _suggestionMode;
   void (^_action)(int);
   void (^_openAction)(BOOL);
@@ -77,7 +115,7 @@ static __weak LBUIKitDropdown* activePicker;
   _host = host;
   _action = [action copy];
   _enabled = YES;
-  _highlight = -1;
+  _highlight = -1;_pressedRow=-1;
   _button = [UIButton buttonWithType:UIButtonTypeSystem];
   UIButtonConfiguration* configuration = [UIButtonConfiguration borderedButtonConfiguration];
   configuration.image = [UIImage systemImageNamed:@"chevron.down"];
@@ -133,11 +171,32 @@ static __weak LBUIKitDropdown* activePicker;
   if (!CGRectEqualToRect(_table.frame, frame)) _table.frame = frame;
 }
 
+- (void)refreshVisiblePaint {
+  for(UITableViewCell* cell in _table.visibleCells) {
+    NSIndexPath* path=[_table indexPathForCell:cell];
+    if(path&&path.row>=0&&path.row<_projection.rowCount())
+      [self configureCell:cell index:static_cast<int>(path.row)];
+  }
+}
+
+- (void)applyTablePaint {
+  if(!_table)return;
+  _table.backgroundColor=_forcedChoice?uiColor(_forcedChoice->surface):_nativeTableBackground;
+  _table.separatorColor=_forcedChoice?uiColor(_forcedChoice->border):_nativeSeparatorColor;
+  [self refreshVisiblePaint];
+}
+
+- (void)setForcedChoicePaint:(const std::optional<ForcedChoicePaint>&)paint {
+  if(_forcedChoice==paint)return;
+  _forcedChoice=paint;[self applyTablePaint];
+}
+
 - (void)revealHighlight {
-  if (!self.isOpen || _highlight < 0 || _highlight >= _projection.count()) return;
+  if (!self.isOpen || _highlight < 0 || _highlight >= _projection.count()) { [self refreshVisiblePaint];return; }
   NSIndexPath* path = [NSIndexPath indexPathForRow:_projection.rowFor(_highlight) inSection:0];
   [_table selectRowAtIndexPath:path animated:NO scrollPosition:UITableViewScrollPositionNone];
   [_table scrollToRowAtIndexPath:path atScrollPosition:UITableViewScrollPositionNone animated:NO];
+  if(_forcedChoice)[self refreshVisiblePaint];
 }
 
 - (void)openPicker {
@@ -149,7 +208,7 @@ static __weak LBUIKitDropdown* activePicker;
   LBUIKitDropdown* previous = activePicker;
   [previous close];
   activePicker = self;
-  _highlight = _projection.initialHighlight();
+  _highlight = _projection.initialHighlight();_pressedRow=-1;
   _overlay = [[LBPickerOverlay alloc] initWithFrame:host.bounds];
   _overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
   _overlay.backgroundColor = UIColor.clearColor;
@@ -184,8 +243,10 @@ static __weak LBUIKitDropdown* activePicker;
   _table.sectionHeaderTopPadding = 0;
   _table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
   _table.backgroundColor = UIColor.secondarySystemBackgroundColor;
+  _nativeTableBackground=_table.backgroundColor;_nativeSeparatorColor=_table.separatorColor;
+  [self applyTablePaint];
   _table.clipsToBounds = YES;
-  [_table registerClass:UITableViewCell.class forCellReuseIdentifier:@"LadybyteOption"];
+  [_table registerClass:LBPickerCell.class forCellReuseIdentifier:@"LadybyteOption"];
   [_overlay addSubview:_table];
   [host addSubview:_overlay];
   [self position];
@@ -217,7 +278,8 @@ static __weak LBUIKitDropdown* activePicker;
   _table.delegate = nil;
   _table.dataSource = nil;
   _table = nil;
-  _highlight = -1;
+  _highlight = -1;_pressedRow=-1;
+  _nativeTableBackground=nil;_nativeSeparatorColor=nil;
   [overlay resignFirstResponder];
   [overlay removeFromSuperview];
   if(_openAction)_openAction(NO);
@@ -259,10 +321,13 @@ static __weak LBUIKitDropdown* activePicker;
   UIListContentConfiguration* content = [UIListContentConfiguration cellConfiguration];
   const auto& row = _projection.row(index);
   content.text = labelText(row.label);
-  content.textProperties.color = row.disabled ? UIColor.secondaryLabelColor : UIColor.labelColor;
+  const auto paint=_forcedChoice?std::optional(_forcedChoice->row(row,
+    _pressedRow>=0?_pressedRow==index:row.index==_highlight)):std::nullopt;
+  [(LBPickerCell*)cell applyForcedPaint:paint];
+  content.textProperties.color = paint?uiColor(paint->foreground):row.disabled ? UIColor.secondaryLabelColor : UIColor.labelColor;
   if (row.index < 0) content.textProperties.font = [UIFont boldSystemFontOfSize:UIFont.systemFontSize];
   cell.indentationLevel = row.grouped ? 1 : 0;
-  cell.selectionStyle = row.disabled ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
+  cell.selectionStyle = (paint||row.disabled) ? UITableViewCellSelectionStyleNone : UITableViewCellSelectionStyleDefault;
   content.textProperties.numberOfLines = 1;
   content.textProperties.lineBreakMode = NSLineBreakByTruncatingTail;
   cell.contentConfiguration = content;
@@ -276,11 +341,22 @@ static __weak LBUIKitDropdown* activePicker;
   if (table == _table && path.row >= 0 && path.row < _projection.rowCount())
     [self configureCell:cell index:static_cast<int>(path.row)];
   else {
+    [(LBPickerCell*)cell applyForcedPaint:std::nullopt];
     cell.contentConfiguration = nil;
     cell.accessibilityLabel = nil;
     cell.accessoryType = UITableViewCellAccessoryNone;
   }
   return cell;
+}
+- (void)tableView:(UITableView*)table didHighlightRowAtIndexPath:(NSIndexPath*)path {
+  if(table!=_table||path.row<0||path.row>=_projection.rowCount()||_projection.row(static_cast<int>(path.row)).disabled)return;
+  _pressedRow=path.row;
+  if(_forcedChoice)[self refreshVisiblePaint];
+}
+- (void)tableView:(UITableView*)table didUnhighlightRowAtIndexPath:(NSIndexPath*)path {
+  if(table!=_table||_pressedRow!=path.row)return;
+  _pressedRow=-1;
+  if(_forcedChoice)[self refreshVisiblePaint];
 }
 - (NSIndexPath*)tableView:(UITableView*)table willSelectRowAtIndexPath:(NSIndexPath*)path {
   if (table != _table || path.row < 0 || path.row >= _projection.rowCount() ||

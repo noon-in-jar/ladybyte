@@ -1,5 +1,7 @@
 #pragma once
 #import <AppKit/AppKit.h>
+#include "../ios/choice_paint.h"
+#include <optional>
 #include <string>
 
 @interface LBMacDropdown : NSObject <NSTableViewDataSource, NSTableViewDelegate, NSPopoverDelegate>
@@ -12,6 +14,7 @@
 - (void)setSuggestionMode;
 - (void)setOpenAction:(void (^)(BOOL))action;
 - (void)setEnabled:(BOOL)enabled;
+- (void)setForcedChoicePaint:(const std::optional<ladybyte::ui::ios_detail::ForcedChoicePaint>&)paint;
 - (void)close;
 - (void)disconnect;
 @end

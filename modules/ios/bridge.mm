@@ -918,7 +918,9 @@ namespace ladybyte::ui::portable_detail {
         [v.editor setTextDirection:style.textDirection ?
           (*style.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
         [v.editor setForcedCaretTint:v.presentation.editor?ios_detail::uiColor(v.presentation.editor->caret):nil];
+        [v.editor setForcedSuggestionPaint:v.presentation.choice];
       }
+      if(v.dropdown)[v.dropdown setForcedChoicePaint:v.presentation.choice];
       if (isRuleType(v.type))
         v.content.backgroundColor = paintStyle.foreground ? ios_detail::uiColor(*paintStyle.foreground) : UIColor.separatorColor;
       if (isToggleButton(v.type)) updateToggle(v);
