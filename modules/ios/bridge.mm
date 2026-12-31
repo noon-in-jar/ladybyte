@@ -914,8 +914,11 @@ namespace ladybyte::ui::portable_detail {
       }
       if ((v.type == Type::Label || isTextBlock(v.type))) applyLabelDirection(v);
       if(v.type==Type::Button)projectButtonTitle(v);
-      if (v.editor) [v.editor setTextDirection:style.textDirection ?
-        (*style.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
+      if (v.editor) {
+        [v.editor setTextDirection:style.textDirection ?
+          (*style.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
+        [v.editor setForcedCaretTint:v.presentation.editor?ios_detail::uiColor(v.presentation.editor->caret):nil];
+      }
       if (isRuleType(v.type))
         v.content.backgroundColor = paintStyle.foreground ? ios_detail::uiColor(*paintStyle.foreground) : UIColor.separatorColor;
       if (isToggleButton(v.type)) updateToggle(v);
@@ -1912,7 +1915,7 @@ namespace ladybyte::ui::portable_detail {
       if (op == "placeholder") {
         v.placeholder = data;
         updateAccessibility(v);
-        if (v.style.placeholder||v.style.placeholderFromText) applyAppearance(v);
+        if (v.presentation.style.placeholder||v.presentation.style.placeholderFromText) applyAppearance(v);
       }
     } else {
       const auto before = v.box;

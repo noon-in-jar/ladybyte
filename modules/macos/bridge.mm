@@ -634,6 +634,10 @@ namespace ladybyte::ui::portable_detail {
            placeholderColor:s.placeholderFromText ? (foreground ?: v.editor.defaultColor) : s.placeholder ? color(*s.placeholder) : nil];
         [v.editor setTextDirection:s.textDirection ?
           (*s.textDirection == Direction::RightToLeft ? 1 : 0) : -1];
+        const auto& editor=v.presentation.editor;
+        [v.editor setForcedCaret:editor?color(editor->caret):nil
+                       selection:editor?color(editor->selection):nil
+                             ink:editor?color(editor->selectedText):nil];
       } else if (v.spin) {
         [v.spin styleFont:styledFont(v.spin.defaultFont, s) color:foreground];
       } else if (v.dropdown) {

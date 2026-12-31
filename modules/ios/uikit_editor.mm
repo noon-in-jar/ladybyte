@@ -120,6 +120,7 @@ namespace {
   BOOL _enabled, _readOnly, _acceptEnter, _projecting, _composing, _wrapConfigured, _wrap;
   NSInteger _direction;
   BOOL _directionPending;
+  BOOL _forcedCaretTint;
 }
 
 - (instancetype)initWithMultiline:(BOOL)multiline action:(void (^)(int))action {
@@ -344,6 +345,18 @@ namespace {
     __weak LBUIKitDropdown* picker = _suggestionPicker;
     _field.showSuggestions = ^{ [picker.view sendActionsForControlEvents:UIControlEventPrimaryActionTriggered]; };
   } else _field.showSuggestions = nil;
+}
+
+// UITextField and UITextView are owned by this editor. UIColor tint is
+// UIKit's public caret/selection accent; the OS retains ownership of
+// the exact selection fill and selected glyph colors.
+- (void)setForcedCaretTint:(UIColor*)tint {
+  if(tint) {
+    self.controlView.tintColor=tint;_forcedCaretTint=YES;
+  } else if(_forcedCaretTint) {
+    // These controls are created with inherited tint.
+    self.controlView.tintColor=nil;_forcedCaretTint=NO;
+  }
 }
 
 - (void)setEnabled:(BOOL)enabled {

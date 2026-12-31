@@ -502,7 +502,24 @@ in supported appearances, native button content tint and
 are used. AppKit switch and progress-indicator colors remain OS-owned;
 unexposed channels (including native knob/track and glyph interiors)
 are not claimed as enforced. No private API, custom-drawn replacement,
-or global theme change is used. Physical Apple rendering remains pending.
+or global theme change is used. The Apple portable editor projection
+independently evaluates the placeholder's direct adjustment: automatic
+GrayText, explicit/inherited system roles, author opt-out, and
+preserve-parent-color. A direct auto reset works even when the host
+has opted out and the native author foreground is unknown. Author
+values and the symbolic inheritance bit stay separate from the used
+hint. Active editor decoration carries used caret ink and
+Highlight/HighlightText selection roles. UIKit bridges set the native
+editor's public inherited tint and restore it on removal; actual
+selection fill and selected glyph colors remain OS-owned there.
+AppKit's privately owned multiline NSTextView uses the public
+[selected text attributes](https://developer.apple.com/documentation/appkit/nstextview/selectedtextattributes)
+and [insertion point color](https://developer.apple.com/documentation/appkit/nstextview/insertionpointcolor),
+retaining the original attributes and caret color. The shared
+single-line field editor is intentionally deferred until its editing
+session can be scoped to the owning control and safely restored.
+No change is made to text storage, selection ranges, IME or responder
+behavior by the palette projection. Physical Apple rendering remains pending.
 `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 

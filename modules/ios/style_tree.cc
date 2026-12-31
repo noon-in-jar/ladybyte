@@ -702,11 +702,38 @@ namespace ladybyte::ui::ios_detail {
     std::optional<detail::ForcedPaintColor> parentInk;
     if(node.parent&&paint.foregroundInherits)
       parentInk=resolveUsed(node.parent,selectorState(nodes_.at(node.parent))).ink;
+    // The placeholder can explicitly reset the host's adjustment. Keep
+    // this projection independent of the host's ordinary ink and avoid
+    // manufacturing a native author color when the lookup is absent.
+    auto projectHint=[&] {
+      if(!detail::placeholderHost(node.type))return;
+      const auto& spec=authorStyle.placeholderPresentation;
+      const auto hintAdjust=spec.adjustment.value_or(adjust);
+      const bool inherits=spec.specified?spec.inherits:authorStyle.placeholderFromText;
+      const auto hint= inherits?author:authorStyle.placeholder;
+      const auto role=inherits?authorStyle.foregroundComputedSystem:
+        spec.specified?spec.role:authorStyle.placeholderComputedSystem;
+      const bool preserve=hintAdjust==A::PreserveParentColor&&inherits&&result.ink;
+      if(hintAdjust!=A::Auto&&!hint&&!role&&!preserve) {
+        // The native default is unknown. Don't accidentally inherit a
+        // forced foreground into an author-opted-out hint.
+        if(inherits&&adjust==A::Auto)paint.placeholderFromText=false;
+        return;
+      }
+      if(auto used=detail::forcedInk(*forcedPalette_,hintAdjust,hint.value_or(Color{}),role,
+          K::Disabled,preserve,result.ink)) {
+        paint.placeholder=used->color;
+        paint.placeholderFromText=false;
+      }
+    };
     if(adjust!=A::Auto&&!author&&!paint.foregroundComputedSystem&&
-        !(adjust==A::PreserveParentColor&&paint.foregroundInherits&&parentInk))
+        !(adjust==A::PreserveParentColor&&paint.foregroundInherits&&parentInk)) {
+      projectHint();
       return result; // no native author color is known; keep the native defaults
+    }
     result.ink=detail::forcedWidgetInk(*forcedPalette_,adjust,authorFallback,paint.foregroundComputedSystem,
         kind,state.disabled,paint.foregroundInherits,parentInk);
+    projectHint();
     if(!result.ink)return result;
     // Do not install an invented fallback foreground into an opted-out
     // native widget. Preserve absent native paint unless forcing or
@@ -761,6 +788,9 @@ namespace ladybyte::ui::ios_detail {
         else result.control=ForcedControlPaint{active,*forcedPalette_->get(C::ButtonBorder),active,on,active};
       }
     }
+    if(adjust==A::Auto&&detail::placeholderHost(node.type))
+      result.editor=ForcedEditorPaint{result.ink->color,*forcedPalette_->get(C::Highlight),
+        *forcedPalette_->get(C::HighlightText)};
     if(adjust==A::Auto&&state.focusVisible&&!state.disabled)
       result.focusRing=forcedPalette_->get(C::Highlight);
     return result;

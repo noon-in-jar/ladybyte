@@ -3991,6 +3991,78 @@ namespace {
     CHECK(!style.resolveUsed(5).control);
   }
 
+  void cssAppleForcedEditorPaint() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;
+    StyleTree style([](const std::string&) {return R"CSS(
+      #root{color:#c8141e}
+      #literal::placeholder{color:rgb(10,20,30)}
+      #inherit::placeholder{color:inherit}
+      #system::placeholder{color:LinkText}
+      #off::placeholder{color:inherit;forced-color-adjust:none}
+      #preserve::placeholder{color:inherit;forced-color-adjust:preserve-parent-color}
+      #host-off{forced-color-adjust:none}
+      #host-off::placeholder{color:inherit;forced-color-adjust:initial}
+      #host-none{forced-color-adjust:none}
+      #system-parent{color:LinkText}
+      #system-inherited{color:inherit}
+      #system-inherited::placeholder{color:inherit}
+      #legacy{placeholder-color:LinkText}
+      #unknown{forced-color-adjust:none}
+      #unknown::placeholder{forced-color-adjust:auto}
+      #literal-off::placeholder{color:#123456;forced-color-adjust:none}
+      #layered::placeholder{color:inherit;forced-color-adjust:var(--hint,none)}
+      #caret-system{color:LinkText}
+    )CSS";},{},{"app://forced-editor.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    const char* names[]={"default","literal","inherit","system","off","preserve","host-off",
+      "host-none","system-parent","system-inherited","legacy","unknown","literal-off","layered","caret-system"};
+    for(int i=0;i<15;++i){style.add(i+2,i==8?Type::Panel:i%2?Type::TextArea:Type::TextInput);style.identity(i+2,names[i]);
+      if(i!=11)style.place(i+2,i==9?10:1);}
+    const Color red{200,20,30};
+    auto unforced=style.resolve(2);
+    CHECK(!style.resolveUsed(2).editor);CHECK(style.resolveUsed(2).style==unforced);
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    const auto gray=*palette->get(C::GrayText),fieldInk=*palette->get(C::FieldText),
+      link=*palette->get(C::LinkText),highlight=*palette->get(C::Highlight),
+      selected=*palette->get(C::HighlightText);
+    CHECK(style.setForcedPaletteForTesting(palette));
+    auto editor=style.resolveUsed(2);
+    CHECK(editor.style.placeholder==gray);CHECK(editor.editor.has_value());
+    CHECK(editor.editor->caret==fieldInk);CHECK(editor.editor->selection==highlight);
+    CHECK(editor.editor->selectedText==selected);CHECK(style.resolve(2)==unforced);
+    CHECK(style.resolveUsed(3).style.placeholder==gray);CHECK(style.resolve(3).placeholder==(Color{10,20,30}));
+    CHECK(style.resolveUsed(4).style.placeholder==gray);CHECK(style.resolve(4).placeholderFromText);
+    CHECK(!style.resolveUsed(4).style.placeholderFromText);
+    CHECK(style.resolveUsed(5).style.placeholder==link);
+    CHECK(style.resolveUsed(6).style.placeholder==red);CHECK(!style.resolveUsed(6).style.placeholderFromText);
+    CHECK(style.resolveUsed(7).style.placeholder==fieldInk);
+    CHECK(style.resolveUsed(8).style.placeholder==gray);CHECK(!style.resolveUsed(8).editor);
+    CHECK(!style.resolveUsed(9).editor);CHECK(style.resolveUsed(9).style.placeholder==style.resolve(9).placeholder);
+    CHECK(style.resolveUsed(11).style.placeholder==link);
+    CHECK(style.resolveUsed(12).style.placeholder==link);
+    CHECK(!style.resolveUsed(13).editor);CHECK(style.resolveUsed(13).style.placeholder==gray);
+    CHECK(style.resolveUsed(14).style.placeholder==(Color{18,52,86}));
+    CHECK(style.resolveUsed(15).style.placeholder==red);
+    CHECK(style.resolveUsed(16).editor->caret==link);
+    CHECK(style.resolveUsed(2,{.disabled=true}).editor->caret==gray);
+    CHECK(style.resolveUsed(2,{.disabled=true}).editor->selection==highlight);
+    CHECK(style.attributeFlag(1,"enabled",false));
+    CHECK(style.resolveUsed(2).editor->caret==gray);
+    CHECK(style.attributeFlag(1,"enabled",true));
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::GrayText,Color{4,5,6});replacement->set(C::Highlight,Color{25,26,27});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    CHECK(style.resolveUsed(2).style.placeholder==(Color{4,5,6}));
+    CHECK(style.resolveUsed(2).editor->selection==(Color{25,26,27}));
+    CHECK(style.resolveUsed(6).style.placeholder==red);
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(style.resolveUsed(2).style==unforced);CHECK(!style.resolveUsed(2).editor);
+    CHECK(style.resolveUsed(4).style.placeholderFromText);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -6040,6 +6112,7 @@ int main() try {
   cssAppleForcedUsedColors();
   cssAppleForcedFrameAndFocus();
   cssAppleForcedControlPaint();
+  cssAppleForcedEditorPaint();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

@@ -98,6 +98,9 @@ namespace {
   NSFont* _font;
   NSColor* _color;
   NSColor* _placeholderColor;
+  NSDictionary<NSString*,id>* _originalSelectionAttributes;
+  NSColor* _originalCaretColor;
+  BOOL _forcedEditorPaint;
   NSRange _snapshot, _pending;
   BOOL _enabled, _readOnly, _password, _acceptTab, _acceptEnter, _projecting, _composing;
   NSInteger _direction;
@@ -370,6 +373,31 @@ namespace {
     } else {
       _field.placeholderString = _placeholder;
     }
+  }
+}
+
+// The multiline NSTextView is privately owned. Never alter the shared
+// window field editor here: its palette would leak into other controls
+// unless leased and restored across the native editing lifecycle.
+- (void)setForcedCaret:(NSColor*)caret selection:(NSColor*)selection ink:(NSColor*)ink {
+  if(!_area)return;
+  if(caret&&selection&&ink) {
+    if(!_forcedEditorPaint) {
+      _originalSelectionAttributes=[_area.selectedTextAttributes copy];
+      _originalCaretColor=_area.insertionPointColor;
+      _forcedEditorPaint=YES;
+    }
+    NSMutableDictionary<NSString*,id>* attributes=[_originalSelectionAttributes mutableCopy] ?: [NSMutableDictionary dictionary];
+    attributes[NSBackgroundColorAttributeName]=selection;
+    attributes[NSForegroundColorAttributeName]=ink;
+    _area.selectedTextAttributes=attributes;
+    _area.insertionPointColor=caret;
+    [_area setNeedsDisplay:YES];
+  } else if(_forcedEditorPaint) {
+    _area.selectedTextAttributes=_originalSelectionAttributes ?: @{};
+    _area.insertionPointColor=_originalCaretColor;
+    _originalSelectionAttributes=nil;_originalCaretColor=nil;_forcedEditorPaint=NO;
+    [_area setNeedsDisplay:YES];
   }
 }
 

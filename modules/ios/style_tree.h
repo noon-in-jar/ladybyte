@@ -40,12 +40,17 @@ namespace ladybyte::ui::ios_detail {
     Color active, track, indicator, onIndicator, thumb;
     bool operator==(const ForcedControlPaint&) const = default;
   };
+  struct ForcedEditorPaint {
+    Color caret,selection,selectedText;
+    bool operator==(const ForcedEditorPaint&) const = default;
+  };
   struct UsedStyle {
     BasicCssStyle style;
     std::optional<detail::ForcedPaintColor> ink,surface;
     // Supplemental native keyboard-focus cue, not CSS outline support.
     std::optional<Color> focusRing;
     std::optional<ForcedControlPaint> control;
+    std::optional<ForcedEditorPaint> editor;
     bool operator==(const UsedStyle&) const = default;
   };
   // Preserve the author box geometry and existing unsupported mixed-side
