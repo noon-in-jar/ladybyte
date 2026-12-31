@@ -85,6 +85,35 @@ namespace ladybyte::ui {
       }
     }
 
+    // The resolved frame has already collapsed equal sides into its
+    // legacy border field. Project paint only, never widths, offsets,
+    // radius, dashed/dotted patterns or hidden side geometry.
+    void forceFrame(Style& s,const ForcedPalette& palette,ForcedInkKind kind,State interaction) {
+      using C=SystemColor;
+      const auto ink=s.foreground;
+      const bool control=kind==ForcedInkKind::Button||kind==ForcedInkKind::Field;
+      const bool legacyFocus=interaction.focusVisible&&!s.widgetTheme;
+      const auto borderRole=legacyFocus?C::Highlight:interaction.disabled&&control?C::GrayText:
+        control?C::ButtonBorder:s.forcedUsedInkRole.value_or(C::CanvasText);
+      const auto authorBorder=s.border;
+      std::array<Color,4> sides;
+      for(std::size_t i=0;i<sides.size();++i) {
+        const auto& line=s.frame.sides[i];
+        if(line.computedSystem)sides[i]=*palette.get(*line.computedSystem);
+        else if(line.currentColor)sides[i]=ink;
+        else if(s.forcedColorAdjust==ForcedColorAdjust::Auto)sides[i]=*palette.get(borderRole);
+        else sides[i]=line.color.value_or(authorBorder);
+      }
+      s.border=sides[0];
+      for(std::size_t i=0;i<sides.size();++i)
+        s.frame.sides[i].color=sides[i]==s.border?std::nullopt:std::optional(sides[i]);
+      auto& outline=s.frame.outline;
+      if(outline.computedSystem)outline.color=palette.get(*outline.computedSystem);
+      else if(outline.currentColor)outline.color=ink;
+      else if(s.forcedColorAdjust==ForcedColorAdjust::Auto)outline.color=interaction.focusVisible?
+        palette.get(C::Highlight):palette.get(s.forcedUsedInkRole.value_or(C::CanvasText));
+    }
+
     Edge edge(const Style& s, size_t i) {
       auto& line = s.frame.sides[i];
       return resolveLine(line,
@@ -423,6 +452,7 @@ namespace ladybyte::ui {
       switch(type_) {
         case Type::Button:case Type::Summary:case Type::ComboBox:case Type::Select:
         case Type::CheckBox:case Type::RadioButton:case Type::Switch:case Type::FileInput:
+        case Type::ColorPicker:case Type::DatePicker:
           kind=ForcedInkKind::Button;break;
         case Type::TextInput:case Type::TextArea:case Type::SpinBox:
           kind=ForcedInkKind::Field;break;
@@ -444,6 +474,22 @@ namespace ladybyte::ui {
         // forced auto backgrounds must retain the paired role instead.
         if(s.backgroundCurrentColor&&s.forcedColorAdjust!=ForcedColorAdjust::Auto)
           s.background=s.foreground;
+        // The frame retains the author-projected geometry. Use palette
+        // roles for actual paints, including keyboard focus treatment.
+        forceFrame(s,*palette,kind,interaction);
+        if(s.forcedColorAdjust==ForcedColorAdjust::Auto) {
+          using C=SystemColor;
+          if(!s.placeholderComputedSystem)s.placeholder=*palette->get(C::GrayText);
+          if(s.widgetTheme) {
+            auto& w=*s.widgetTheme; // local copy, never mutate the Theme
+            w.foreground=s.foreground;w.background=s.background;w.border=s.border;
+            w.placeholder=s.placeholder;
+            const bool checked=interaction.checked||interaction.indeterminate;
+            w.indicator=*palette->get(interaction.disabled?C::GrayText:checked?C::Highlight:C::ButtonText);
+            w.onIndicator=*palette->get(interaction.disabled?C::ButtonFace:checked?C::HighlightText:C::ButtonFace);
+            w.inactiveTrack=*palette->get(C::ButtonFace);
+          }
+        }
       }
     }
     return s;

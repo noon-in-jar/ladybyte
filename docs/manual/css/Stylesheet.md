@@ -424,9 +424,15 @@ complete palette is injected through a private renderer test boundary.
 The native cascade retains the originating system role separately
 from its resolved author color, including inherited ordinary
 foregrounds, border sides and outline. Test injection deliberately
-does not activate `forced-colors`; actual control/focus/border,
-rich/generated/pseudo paint, native Apple rendering and host
-activation remain pending; `@supports (forced-color-adjust: none)` deliberately
+does not activate `forced-colors`; ordinary border side and outline paint now follows retained system roles,
+currentColor, native button/field border roles and keyboard-focus colors
+without adjusting border widths, offsets, radii or dash patterns. Native
+toggle indicators, range/progress tracks, selected fills and pressed
+stepper paint project local palette colors for legacy and token themes.
+Live palette replacement and author opt-outs are exercised against
+recorded drawing commands. Editor selection/popup/menu/picker,
+rich/generated/pseudo paint, native Apple rendering and host activation
+remain pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions

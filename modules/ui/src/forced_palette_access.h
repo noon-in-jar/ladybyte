@@ -9,6 +9,9 @@ namespace ladybyte::ui::detail {
     static const ForcedPalette* palette(const Context* context) {
       return context?context->forcedPalette_.get():nullptr;
     }
+    static const ForcedPalette* automatic(const Context* context,const Style& style) {
+      return style.forcedColorAdjust==ForcedColorAdjust::Auto?palette(context):nullptr;
+    }
     static bool setForTesting(Context& context,std::shared_ptr<const ForcedPalette> palette) {
       if(palette&&!palette->complete())return false;
       if(context.forcedPalette_==palette||

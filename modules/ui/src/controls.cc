@@ -1,3 +1,4 @@
+#include "forced_palette_access.h"
 #include <ladybyte/ui/detail/numeric_range.h>
 #include <ladybyte/ui/panel.h>
 #include <ladybyte/ui/context.h>
@@ -101,6 +102,31 @@ namespace ladybyte::ui {
           }
         }
       }
+    } else if (auto palette=detail::ForcedPaletteAccess::automatic(context_,s)) {
+      using C=detail::SystemColor;
+      const bool disabled=state().disabled;
+      const auto base=*palette->get(C::ButtonFace);
+      const auto ink=*palette->get(disabled?C::GrayText:C::ButtonText);
+      const auto active=*palette->get(disabled?C::GrayText:C::Highlight);
+      const auto onActive=*palette->get(disabled?C::ButtonFace:C::HighlightText);
+      if(toggle) {
+        c.drawRoundedRect({x,y,34,18},9,{checked()?active:base});
+        c.drawRoundedRect({x,y,34,18},9,{checked()?active:ink,1,graphics::PaintStyle::Stroke});
+        c.drawRoundedRect({x+(checked()?18:2),y+2,14,14},7,{checked()?onActive:ink});
+      } else {
+        const Rect icon{x+1,y+1,16,16};
+        if(!radio&&(checked()||indeterminate))c.drawRoundedRect(icon,3,{active});
+        else c.drawRoundedRect(icon,radio?8:3,{ink,2,graphics::PaintStyle::Stroke});
+        if(indeterminate)c.drawRoundedRect({x+4,y+8,10,2},1,{onActive});
+        else if(checked()) {
+          if(radio)c.drawRoundedRect({x+4,y+4,10,10},5,{active});
+          else {
+            c.save();c.transform({.position={x+8,y+12},.rotation=-std::numbers::pi_v<float>/4});
+            c.drawRoundedRect({-1,-6,2,7},1,{onActive});
+            c.drawRoundedRect({-1,-1,10,2},1,{onActive});c.restore();
+          }
+        }
+      }
     } else if (toggle) {
       c.drawRoundedRect({x, y, 34, 18}, 9, {checked() ? s.foreground : s.border});
       c.drawRoundedRect({x + (checked() ? 18 : 2), y + 2, 14, 14}, 7, {s.background});
@@ -183,15 +209,21 @@ namespace ladybyte::ui {
     float h = std::min(s.widgetTheme ? 4.f : (thumb ? 4.f : 10.f), r.height);
     auto width = r.width - 2 * radius;
     float x = r.x + radius, y = r.y + (r.height - h) / 2;
-    c.drawRoundedRect({x, y, width, h}, h / 2, {s.border});
+    auto track=s.border,active=s.foreground;
+    if(auto palette=detail::ForcedPaletteAccess::automatic(context_,s)) {
+      using C=detail::SystemColor;
+      track=*palette->get(C::ButtonBorder);
+      active=*palette->get(state().disabled?C::GrayText:C::Highlight);
+    }
+    c.drawRoundedRect({x, y, width, h}, h / 2, {track});
     float fill = width * fraction();
     if (fill > 0) {
-      c.drawRoundedRect({x, y, fill, h}, h / 2, {s.foreground});
+      c.drawRoundedRect({x, y, fill, h}, h / 2, {active});
     }
     if (thumb) {
       c.drawRoundedRect({x + fill - radius, r.y + r.height / 2 - radius, 2 * radius, 2 * radius},
         radius,
-        {s.foreground});
+        {active});
     }
   }
 
@@ -209,7 +241,13 @@ namespace ladybyte::ui {
     const auto s=style();
     const float h=std::min(s.widgetTheme?4.f:10.f,r.height);
     const float y=r.y+(r.height-h)/2;
-    canvas.drawRoundedRect({r.x,y,r.width,h},h/2,{s.border});
+    auto track=s.border,active=s.foreground;
+    if(auto palette=detail::ForcedPaletteAccess::automatic(context_,s)) {
+      using C=detail::SystemColor;
+      track=*palette->get(C::ButtonBorder);
+      active=*palette->get(state().disabled?C::GrayText:C::Highlight);
+    }
+    canvas.drawRoundedRect({r.x,y,r.width,h},h/2,{track});
     // A travelling segment denotes activity, not a completion fraction.
     // Use the existing host clock; detached/hidden bars do not renew frames.
     float phase=0;
@@ -221,7 +259,7 @@ namespace ladybyte::ui {
       context_->progressFrame_=std::min(context_->progressFrame_,now+std::chrono::milliseconds(32));
     }
     const float segment=r.width/3;
-    canvas.drawRoundedRect({r.x+(r.width-segment)*phase,y,segment,h},h/2,{s.foreground});
+    canvas.drawRoundedRect({r.x+(r.width-segment)*phase,y,segment,h},h/2,{active});
   }
 
   bool Slider::onEvent(const Input& e) {
@@ -327,13 +365,18 @@ namespace ladybyte::ui {
     c.clipRect(r);
     for (int sign : {-1, 1}) {
       float x = sign < 0 ? r.x + edge / 2 : r.x + r.width - edge / 2;
+      auto ink=s.foreground;
       if (s.widgetTheme && sign == pressed_) {
         auto layer = themeMix(s.background, s.foreground, s.widgetTheme->pressedOpacity);
+        if(auto palette=detail::ForcedPaletteAccess::automatic(context_,s)) {
+          layer=*palette->get(detail::SystemColor::Highlight);
+          ink=*palette->get(detail::SystemColor::HighlightText);
+        }
         c.drawRoundedRect({x-edge/2, r.y, edge, r.height}, s.radius, {layer});
       }
-      c.drawRect({x - 5, y - 1, 10, 2}, {s.foreground});
+      c.drawRect({x - 5, y - 1, 10, 2}, {ink});
       if (sign > 0) {
-        c.drawRect({x - 1, y - 5, 2, 10}, {s.foreground});
+        c.drawRect({x - 1, y - 5, 2, 10}, {ink});
       }
     }
     c.clipRect({r.x + edge, r.y, r.width - 2 * edge, r.height});

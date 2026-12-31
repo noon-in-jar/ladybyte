@@ -185,6 +185,121 @@ TEST_CASE("Injected palette changes actual SDL ordinary fill and glyph paint whi
   CHECK_FALSE(root.style().forcedUsedInkRole);
 }
 
+TEST_CASE("Forced palette paints each border and native focus ring without changing geometry","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({640,480});
+  c.setTheme(MaterialTheme("light"));
+  auto& root=c.createElement<Panel>();
+  auto& button=root.createElement<Button>("Focus");
+  auto& styled=root.createElement<Button>("Styled");
+  styled.setCss("border:2px solid red;border-right:3px dashed currentColor;"
+    "border-bottom-color:AccentColor;outline:1px dotted LinkText;outline-offset:3px;border-radius:4px");
+  const auto ordinary=styled.style();
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t i=0;i<ForcedPalette::size;++i)palette->set(static_cast<C>(i),Color{static_cast<std::uint8_t>(i+1),31,71});
+  palette->set(C::Canvas,{240,240,240});palette->set(C::CanvasText,{18,19,20});
+  palette->set(C::ButtonFace,{220,221,222});palette->set(C::ButtonText,{21,22,23});
+  palette->set(C::FieldText,{61,62,63});
+  palette->set(C::ButtonBorder,{90,91,92});palette->set(C::Highlight,{12,101,88});
+  palette->set(C::AccentColor,{85,11,101});palette->set(C::LinkText,{23,70,130});
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  REQUIRE(button.requestFocus());c.layout();
+  auto focus=button.style();CHECK(focus.frame.outline.width==2);
+  CHECK(focus.frame.outline.color==palette->get(C::Highlight));
+  const auto frame=styled.style();
+  CHECK(frame.borderWidth==ordinary.borderWidth);CHECK(frame.radius==ordinary.radius);
+  CHECK(frame.frame.sides[1].width==ordinary.frame.sides[1].width);
+  CHECK(frame.frame.sides[1].style==BorderStyle::Dashed);
+  CHECK(frame.frame.offset==ordinary.frame.offset);
+  CHECK(frame.border==palette->get(C::ButtonBorder));
+  CHECK(frame.frame.sides[1].currentColor);
+  CHECK(frame.foreground==palette->get(C::ButtonText));
+  CHECK(frame.frame.sides[2].color==palette->get(C::AccentColor));
+  CHECK(frame.frame.outline.color==palette->get(C::LinkText));
+  auto paints=[&](Element& element) {
+    graphics::DisplayList l;graphics::Canvas recorder(l);element.paint(recorder);return l;
+  };
+  auto has=[&](const graphics::DisplayList& l,Color wanted,bool stroke=false) {
+    for(const auto& cmd:l.commands()) {
+      const graphics::Paint* p=nullptr;
+      if(auto d=std::get_if<graphics::DrawRect>(&cmd))p=&d->paint;
+      if(auto d=std::get_if<graphics::DrawPath>(&cmd))p=&d->paint;
+      if(auto d=std::get_if<graphics::DrawEllipse>(&cmd))p=&d->paint;
+      if(p&&p->color==wanted&&(!stroke||p->style==graphics::PaintStyle::Stroke))return true;
+    }
+    return false;
+  };
+  auto rendered=paints(styled);
+  CHECK(has(rendered,*palette->get(C::ButtonBorder)));
+  CHECK(has(rendered,*palette->get(C::ButtonText),true));
+  CHECK(has(rendered,*palette->get(C::AccentColor)));
+  CHECK(has(rendered,*palette->get(C::LinkText),true));
+  CHECK(has(paints(button),*palette->get(C::Highlight),true));
+  // Swap the complete palette while focus and viewport stay unchanged.
+  auto replacement=std::make_shared<ForcedPalette>(*palette);
+  replacement->set(C::Canvas,{10,11,12});replacement->set(C::CanvasText,{240,241,242});
+  replacement->set(C::ButtonText,{241,221,201});replacement->set(C::ButtonBorder,{100,210,220});
+  replacement->set(C::Highlight,{221,190,10});
+  const auto viewport=c.viewport();
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,replacement));c.layout();
+  CHECK(c.viewport()==viewport);CHECK(button.focusVisible());
+  CHECK(styled.style().border==replacement->get(C::ButtonBorder));
+  CHECK(has(paints(button),*replacement->get(C::Highlight),true));
+  CHECK_FALSE(has(paints(button),*palette->get(C::Highlight),true));
+  styled.setCss("forced-color-adjust:none;border:2px solid red;outline:1px dotted blue");
+  c.layout();CHECK(styled.style().border==Color{255,0,0});
+  CHECK(styled.style().frame.outline.color==Color{0,0,255});
+  CHECK(has(paints(styled),Color{255,0,0}));CHECK(has(paints(styled),Color{0,0,255},true));
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK(button.style().frame.outline.color==materialTokens("light").primary);
+  CHECK(c.viewport()==viewport);
+}
+
+TEST_CASE("Forced palette uses distinct toggle and range paint roles in legacy and token themes","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({640,480});auto& root=c.createElement<Panel>();
+  auto& checkbox=root.createElement<CheckBox>("Checked",true);
+  auto& toggle=root.createElement<Switch>("On",true);
+  auto& slider=root.createElement<Slider>();slider.setValue(50);
+  auto& progress=root.createElement<ProgressBar>();progress.setValue(50);
+  auto& field=root.createElement<TextInput>();field.setPlaceholder("Hint");
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t i=0;i<ForcedPalette::size;++i)palette->set(static_cast<C>(i),Color{static_cast<std::uint8_t>(i+1),44,81});
+  const Color active{80,90,100},onActive{201,211,221},border{150,160,170},gray{38,45,57};
+  palette->set(C::Highlight,active);palette->set(C::HighlightText,onActive);
+  palette->set(C::ButtonBorder,border);palette->set(C::GrayText,gray);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));
+  auto has=[&](Element& element,Color color) {
+    graphics::DisplayList list;graphics::Canvas canvas(list);element.paint(canvas);
+    return std::ranges::any_of(list.commands(),[&](const auto& cmd) {
+      if(auto d=std::get_if<graphics::DrawRect>(&cmd))return d->paint.color==color;
+      if(auto d=std::get_if<graphics::DrawPath>(&cmd))return d->paint.color==color;
+      if(auto d=std::get_if<graphics::DrawEllipse>(&cmd))return d->paint.color==color;
+      return false;
+    });
+  };
+  for(bool token:{false,true}) {
+    if(token)c.setTheme(MaterialTheme("light"));else c.setTheme(Theme{});
+    c.layout();
+    CHECK(checkbox.style().foreground==palette->get(C::ButtonText));
+    CHECK(field.style().foreground==palette->get(C::FieldText));
+    CHECK(field.style().placeholder==gray);
+    CHECK(has(checkbox,active));CHECK(has(checkbox,onActive));
+    CHECK(has(toggle,active));CHECK(has(toggle,onActive));
+    CHECK(has(slider,border));CHECK(has(slider,active));
+    CHECK(has(progress,border));CHECK(has(progress,active));
+    progress.setIndeterminate(true);CHECK(has(progress,active));progress.setIndeterminate(false);
+    checkbox.setEnabled(false);c.layout();CHECK(has(checkbox,gray));CHECK_FALSE(has(checkbox,active));
+    checkbox.setEnabled(true);
+  }
+  checkbox.setCss("forced-color-adjust:none");c.layout();CHECK_FALSE(has(checkbox,active));
+  CHECK(checkbox.style().widgetTheme->indicator==materialTokens("light").primary);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK_FALSE(has(toggle,active));CHECK_FALSE(has(slider,active));
+}
+
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {
   using namespace ui;using graphics::Color;
   Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("colors");
