@@ -965,6 +965,7 @@ namespace ladybyte::ui::ios_detail {
     base.backgroundCurrentColor=paragraph.backgroundCurrentColor;
     base.systemColors=[this,handle,paragraph](detail::SystemColor role){return systemColor(handle,role,paragraph);};
     base.colorScheme=paragraph.colorScheme;base.preferredDark=preferredDark();
+    base.forcedColorAdjust=paragraph.forcedColorAdjust;
     base.systemColorsForScheme=[this,handle,paragraph](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
       auto appearance=paragraph;appearance.colorScheme=scheme;
       return systemColor(handle,role,appearance);

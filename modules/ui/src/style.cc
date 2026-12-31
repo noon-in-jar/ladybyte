@@ -432,6 +432,7 @@ namespace ladybyte::ui {
       s.textDirection = direction;
     }
     if (colorScheme) s.colorScheme=colorScheme;
+    if (forcedColorAdjust) s.forcedColorAdjust=*forcedColorAdjust;
     if (listStyleType) s.listStyleType = listStyleType;
     if (property) {
       s.transition.property = *property;
@@ -1311,6 +1312,7 @@ namespace ladybyte::ui {
     base.backgroundCurrentColor=style.backgroundCurrentColor;
     base.systemColors=systemResolver(context_,rich.paragraph.colorScheme);
     base.colorScheme=rich.paragraph.colorScheme;
+    base.forcedColorAdjust=rich.paragraph.forcedColorAdjust;
     base.preferredDark=context_&&context_->preferredDark();
     base.systemColorsForScheme=[context=context_](detail::SystemColor role,std::optional<detail::ColorScheme> scheme) {
       return context?systemColorForTheme(context->theme(),context->activeTheme().get(),role,scheme):

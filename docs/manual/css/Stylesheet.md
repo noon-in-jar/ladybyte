@@ -411,8 +411,18 @@ palette and honors `forced-color-adjust: none`; real Chromium tests
 exercise active/inactive media, palette colors and opt-out. DevTools
 emulates features independently, so the test supplies a coherent active
 forced-color and custom-contrast profile explicitly.
-Native used-color enforcement and the inherited `forced-color-adjust`
-property remain separate implementation steps.
+The native shared cascade now accepts the inherited
+`forced-color-adjust: auto | none | preserve-parent-color` property.
+It follows ordinary, rich-inline, variable, CSS-wide and layer
+resolution; author colors are unchanged while forced colors are
+inactive. The internal typed palette projection preserves semantic
+system color roles, the original background alpha, author opt-outs
+and inherited used text colors. Chromium comparison additionally checks inherited opt-out, explicit auto reset and preserve-parent-color. A palette must contain all opaque
+system roles before it can be used, and clearly dark/light Canvas
+colors are classified using CIE Lab lightness. Actual native paint
+integration, generated/pseudo painting and host palette activation
+remain pending; `@supports (forced-color-adjust: none)` deliberately
+does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions
 

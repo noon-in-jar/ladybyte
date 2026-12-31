@@ -57,6 +57,7 @@ namespace ladybyte::ui {
       detail::PercentageDimensions percentages;
       detail::PercentageSpacing spacingPercentages;
       bool backgroundCurrentColor{};
+      detail::ForcedColorAdjust forcedColorAdjust=detail::ForcedColorAdjust::Auto;
   };
 
   /// Base styles and interaction colors for one tree.

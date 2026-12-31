@@ -3697,6 +3697,38 @@ namespace {
     CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
   }
 
+  void cssForcedColorAdjustment() {
+    using namespace ladybyte::ui;using A=detail::ForcedColorAdjust;
+    using RT=ladybyte::core::RichText;using Tag=ladybyte::core::InlineTag;
+    ios_detail::StyleTree style([](const std::string&) {return R"CSS(
+      :root{forced-color-adjust:none}
+      @layer base{#child{forced-color-adjust:preserve-parent-color}}
+      @layer high{#child{forced-color-adjust:auto;forced-color-adjust:revert-layer}}
+      #rich{color:red}
+      #inline{forced-color-adjust:var(--mode,auto)}
+    )CSS";},{},{"app://adjust.css"});
+    style.add(1,Type::Panel);style.add(2,Type::Panel);style.identity(2,"child");style.place(2,1);
+    style.add(3,Type::P);style.identity(3,"rich");style.place(3,2);
+    style.viewport({800,600});
+    CHECK(style.resolve(1).forcedColorAdjust==A::None);
+    CHECK(style.resolve(2).forcedColorAdjust==A::PreserveParentColor);
+    CHECK(style.resolve(3).forcedColorAdjust==A::PreserveParentColor);
+    CHECK(style.resolve(3).foreground==(ladybyte::graphics::Color{255,0,0}));
+    auto rich=RT::mark(Tag::Span,RT::mark(Tag::Span,RT::text("Inherited"),{{"id","nested"}}),
+      {{"id","inline"},{"style","--mode:none;forced-color-adjust:var(--mode)"}});
+    style.richText(3,&rich);
+    auto colors=std::make_shared<detail::RichColorStates>();
+    auto runs=rich.runs(true,style.richResolver(3,{16.f,false,false},rich,colors));
+    CHECK(!runs.empty());
+    unsigned checked=0;
+    for(const auto& [node,state]:*colors)
+      if(node->attribute("id")=="nested"||node->attribute("id")=="inline") {
+        CHECK(state.forcedColorAdjust==A::None);++checked;
+      }
+    CHECK(checked==2);
+    CHECK(!detail::basicSupportsEnvironment().declaration("forced-color-adjust","none"));
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -5742,6 +5774,7 @@ int main() try {
   cssMediaHostPreferences();
   cssReducedMotionHostPreference();
   cssInputHostCapabilities();
+  cssForcedColorAdjustment();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

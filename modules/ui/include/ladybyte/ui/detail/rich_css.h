@@ -16,7 +16,7 @@
 namespace ladybyte::ui::detail {
   /// Only paint and text properties are meaningful to retained inline runs.
   inline bool supportsRichDeclaration(std::string_view key) {
-    return key == "color" || key == "background-color" || key == "color-scheme" || key == "font-family"
+    return key == "color" || key == "background-color" || key == "color-scheme" || key == "forced-color-adjust" || key == "font-family"
       || key == "line-height" || key == "font-size" || key == "font-weight" || key == "font-style"
       || key == "text-decoration" || key == "text-decoration-line";
   }
@@ -176,6 +176,7 @@ namespace ladybyte::ui::detail {
     std::function<std::optional<Color>(SystemColor,std::optional<ColorScheme>)> systemColorsForScheme;
     std::optional<ComputedColor> foregroundValue,backgroundValue;
     RetainedColor backgroundExpression;
+    std::optional<ForcedColorAdjust> forcedColorAdjust;
 
   };
 
@@ -186,6 +187,7 @@ namespace ladybyte::ui::detail {
     std::optional<Color> backgroundPaint;
     bool backgroundCurrentColor{};
     RetainedColor backgroundExpression;
+    std::optional<ForcedColorAdjust> forcedColorAdjust;
   };
   using RichColorStates=std::map<const core::RichText::Node*,RichComputedColors>;
   using CollectRichDeclarations = std::function<std::vector<RankedCssNode>(const core::RichText::Node&)>;
@@ -219,7 +221,8 @@ namespace ladybyte::ui::detail {
       // Author inheritance uses the parent's computed background token,
       // not the already-flattened paint of an ancestor behind this run.
       const auto parentColors=ancestor?colors->at(ancestor):RichComputedColors{
-        base.foregroundValue,base.backgroundValue,base.background,base.backgroundCurrentColor,base.backgroundExpression};
+        base.foregroundValue,base.backgroundValue,base.background,base.backgroundCurrentColor,base.backgroundExpression,base.forcedColorAdjust};
+      parent.forcedColorAdjust=parentColors.forcedColorAdjust;
       parent.foregroundValue=parentColors.foreground?parentColors.foreground:computedSrgb(parent.foreground);
       parent.background=parentColors.backgroundPaint;
       parent.backgroundValue=parentColors.background;
@@ -354,7 +357,7 @@ namespace ladybyte::ui::detail {
         next.foreground?computedSrgb(next.foreground):base.foregroundValue;
       next.resolveContextColors(effective);
       colors->insert_or_assign(&node,RichComputedColors{
-        effective,next.backgroundValue,next.background,next.backgroundCurrentColor,next.backgroundExpression});
+        effective,next.backgroundValue,next.background,next.backgroundCurrentColor,next.backgroundExpression,next.forcedColorAdjust});
       if(next.backgroundCurrentColor)next.background=next.foreground?next.foreground:base.effectiveForeground;
 
       auto result = semantic;

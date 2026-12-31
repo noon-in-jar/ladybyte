@@ -5,10 +5,105 @@
 #include <ladybyte/ui/detail/zero_text_projection.h>
 #include <ladybyte/ui/detail/rich_css.h>
 #include <ladybyte/ui/detail/system_colors.h>
+#include <ladybyte/ui/detail/forced_colors.h>
 #include <ladybyte/ui/detail/registered_css.h>
 
 #include <catch2/catch_test_macros.hpp>
 using namespace ladybyte;
+
+TEST_CASE("Forced color adjustment is computed and inherited before renderer activation","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using A=ForcedColorAdjust;
+  Context c;auto& root=c.createElement<Panel>();auto& leaf=root.createElement<Panel>();
+  auto& inner=leaf.createElement<Panel>();leaf.setId("leaf");inner.setId("inner");
+  c.setStyleSheet(R"CSS(
+    :root{forced-color-adjust:none}
+    @layer base{#leaf{forced-color-adjust:preserve-parent-color}}
+    @layer top{#leaf{forced-color-adjust:auto;forced-color-adjust:revert-layer}}
+    #inner{color:red;background:blue}
+  )CSS");
+  CHECK(root.style().forcedColorAdjust==A::None);
+  CHECK(leaf.style().forcedColorAdjust==A::PreserveParentColor);
+  CHECK(inner.style().forcedColorAdjust==A::PreserveParentColor);
+  CHECK(inner.style().foreground==graphics::Color{255,0,0});
+  CHECK(inner.style().background==graphics::Color{0,0,255});
+  leaf.setCss("forced-color-adjust: AUTO");CHECK(inner.style().forcedColorAdjust==A::Auto);
+  leaf.setCss("forced-color-adjust:inherit");CHECK(inner.style().forcedColorAdjust==A::None);
+  leaf.setCss("forced-color-adjust:initial");CHECK(inner.style().forcedColorAdjust==A::Auto);
+  leaf.setCss("forced-color-adjust:unset");CHECK(inner.style().forcedColorAdjust==A::None);
+  leaf.setCss("forced-color-adjust:revert");CHECK(inner.style().forcedColorAdjust==A::None);
+  leaf.setCss("--mode:preserve-parent-color;forced-color-adjust:var(--mode)");
+  CHECK(inner.style().forcedColorAdjust==A::PreserveParentColor);
+  leaf.setCss("forced-color-adjust:var(--missing)");CHECK(inner.style().forcedColorAdjust==A::None);
+  leaf.setCss("forced-color-adjust:var(--bad, 42)");CHECK(inner.style().forcedColorAdjust==A::None);
+  leaf.setCss("forced-color-adjust:none;all:initial");CHECK(leaf.style().forcedColorAdjust==A::Auto);
+  for(auto invalid:{"auto none","42","inherit auto","preserve","\"none\"","auto()"}) {
+    CHECK_THROWS_AS(leaf.setCss(std::string("forced-color-adjust:")+invalid),std::invalid_argument);
+    CHECK(leaf.style().forcedColorAdjust==A::Auto);
+  }
+  // Accept the declaration without falsely promising paint support.
+  CHECK_FALSE(basicSupportsEnvironment().declaration("forced-color-adjust","none"));
+  CHECK_FALSE(sdlSupportsEnvironment().declaration("forced-color-adjust","none"));
+  using RT=core::RichText;using Tag=core::InlineTag;
+  auto span=[](std::string id,std::string css,RT content) {
+    return RT::mark(Tag::Span,std::move(content),{{"id",std::move(id)},{"style",std::move(css)}});
+  };
+  auto rich=span("outer","forced-color-adjust:none;color:blue",RT::join(
+    span("child","",RT::text("Inherited")),
+    span("preserve","forced-color-adjust:preserve-parent-color",RT::text("Preserve")),
+    span("reset","forced-color-adjust:initial",RT::text("Auto"))));
+  RichFontBase base{16};base.forcedColorAdjust=A::Auto;
+  auto colors=std::make_shared<RichColorStates>();
+  auto runs=rich.runs(true,richCssResolver(base,{},{},colors));
+  auto state=[&](std::string_view id) {
+    auto it=std::ranges::find_if(*colors,[&](const auto& pair){return pair.first->attribute("id")==id;});
+    REQUIRE(it!=colors->end());return it->second.forcedColorAdjust;
+  };
+  CHECK(state("outer")==A::None);CHECK(state("child")==A::None);
+  CHECK(state("preserve")==A::PreserveParentColor);CHECK(state("reset")==A::Auto);
+  CHECK(runs.size()>0);
+}
+
+TEST_CASE("Forced palette used-color projection preserves author values and semantic pairs","[css]") {
+  using namespace ui::detail;using graphics::Color;
+  using A=ForcedColorAdjust;using C=SystemColor;using K=ForcedInkKind;
+  ForcedPalette p;
+  CHECK_FALSE(p.complete());CHECK_FALSE(p.canvasDark());
+  const Color arbitrary{100,30,50,128};
+  CHECK_FALSE(forcedInk(p,A::Auto,arbitrary,{},K::Canvas));
+  for(std::size_t i=0;i<ForcedPalette::size;++i)p.set(static_cast<C>(i),Color{static_cast<std::uint8_t>(i+1),0,0});
+  p.set(C::Canvas,Color{255,255,255});p.set(C::CanvasText,Color{0,0,0});
+  CHECK(p.complete());CHECK(p.canvasDark()==false);
+  p.set(C::Canvas,Color{0,0,0});CHECK(p.canvasDark()==true);
+  p.set(C::Canvas,Color{128,128,128});CHECK_FALSE(p.canvasDark());
+  p.set(C::Canvas,Color{0,0,0,100});CHECK_FALSE(p.complete());
+  CHECK_FALSE(p.canvasDark());p.set(C::Canvas,Color{255,255,255});
+  auto ink=forcedInk(p,A::Auto,arbitrary,{},K::Button);REQUIRE(ink);
+  CHECK(ink->role==C::ButtonText);CHECK(ink->color==p.get(C::ButtonText));
+  auto backdrop=forcedBackground(p,A::Auto,arbitrary,{},*ink);REQUIRE(backdrop);
+  CHECK(backdrop->role==C::ButtonFace);CHECK(backdrop->color.alpha==128);
+  CHECK(backdrop->color.red==p.get(C::ButtonFace)->red);
+  auto transparent=forcedBackground(p,A::Auto,Color{0,0,0,0},{},*ink);
+  REQUIRE(transparent);CHECK(transparent->color.alpha==0);
+  auto inherited=forcedInk(p,A::Auto,arbitrary,{},K::Canvas,true,ink);
+  CHECK(inherited==ink);
+  auto explicitRole=forcedInk(p,A::Auto,arbitrary,C::LinkText,K::Canvas,true,ink);
+  REQUIRE(explicitRole);CHECK(explicitRole->role==C::LinkText);
+  auto optout=forcedInk(p,A::None,arbitrary,{},K::Canvas,true,ink);
+  REQUIRE(optout);CHECK(optout->color==arbitrary);CHECK_FALSE(optout->role);
+  CHECK(forcedBackground(p,A::None,arbitrary,{},*ink)->color==arbitrary);
+  CHECK(forcedInk(p,A::PreserveParentColor,arbitrary,{},K::Canvas,true,ink)==ink);
+  CHECK(forcedInk(p,A::PreserveParentColor,arbitrary,{},K::Canvas,false,ink)==optout);
+  CHECK(forcedInk(p,A::None,arbitrary,C::LinkText,K::Canvas)==explicitRole);
+  const auto disabled=forcedInk(p,A::Auto,arbitrary,{},K::Disabled);
+  REQUIRE(disabled);CHECK(disabled->role==C::GrayText);
+  CHECK(forcedBackground(p,A::Auto,arbitrary,{},*disabled,K::Field)->role==C::Field);
+  CHECK(forceBackgroundRole(C::HighlightText)==C::Highlight);
+  CHECK(forceBackgroundRole(C::Canvas)==C::CanvasText);
+  CHECK(forceBackgroundRole(C::AccentColor)==C::AccentColorText);
+  CHECK(forceBackgroundRole(C::VisitedText)==C::Canvas);
+  CHECK(arbitrary==Color{100,30,50,128});
+}
 
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {
   using namespace ui;using graphics::Color;

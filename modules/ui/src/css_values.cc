@@ -626,6 +626,7 @@ namespace ladybyte::ui {
       if (src.italic) italic = src.italic;
       if (src.direction) direction = src.direction;
       if (src.colorScheme) colorScheme=src.colorScheme;
+      if (src.forcedColorAdjust) forcedColorAdjust=src.forcedColorAdjust;
       if (src.listStyleType) listStyleType = src.listStyleType;
     }
 
@@ -704,6 +705,12 @@ namespace ladybyte::ui {
           if (!applyBasicDeclaration(style,d,fonts)) throw std::invalid_argument("Unsupported logical declaration");
       } else if (key == "color-scheme") {
         style.colorScheme=parseColorScheme(value);
+      } else if (key == "forced-color-adjust") {
+        const auto word=css::detail::colorKeyword(value);
+        if(word=="auto")style.forcedColorAdjust=ForcedColorAdjust::Auto;
+        else if(word=="none")style.forcedColorAdjust=ForcedColorAdjust::None;
+        else if(word=="preserve-parent-color")style.forcedColorAdjust=ForcedColorAdjust::PreserveParentColor;
+        else throw std::invalid_argument("Expected forced-color-adjust: auto, none or preserve-parent-color");
       } else if (key == "direction") {
         auto word = value;
         for (auto& c : word) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
@@ -852,7 +859,7 @@ namespace ladybyte::ui {
     }
 
     bool supportsBasicDeclaration(std::string_view key) {
-      constexpr std::string_view properties[] = {"all", "color-scheme", "direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
+      constexpr std::string_view properties[] = {"all", "color-scheme", "forced-color-adjust", "direction", "align-self", "font-family", "color", "placeholder-color", "list-style-type", "list-style",
         "background-color", "background", "gap", "padding", "margin", "width", "height",
         "font-size", "line-height", "font-weight", "font-style", "text-decoration", "text-decoration-line", "outline", "outline-width", "outline-color",
         "outline-style", "outline-offset", "border", "border-width", "border-color", "border-style",
@@ -871,6 +878,9 @@ namespace ladybyte::ui {
 
     bool supportsBasicValue(std::string_view property,std::string_view value) {
       if(property.starts_with("--")&&property.size()>2)return css::validSubstitutionSyntax(value);
+      // The declaration participates in the cascade already, but feature
+      // queries must not promise a forced palette until paint enforcement.
+      if(property=="forced-color-adjust")return false;
       if(!supportsBasicDeclaration(property)||value.empty())return false;
       if(css::hasSubstitution(value))return css::validSubstitutionSyntax(value);
       if(cssWideValue(value)||layerRollbackKeyword(value))return true;
@@ -908,6 +918,7 @@ namespace ladybyte::ui {
 
     void resetBasicDeclaration(BasicCssStyle& dest, const BasicCssStyle& base, std::string_view key) {
       if (key == "color-scheme") dest.colorScheme=base.colorScheme;
+      else if (key == "forced-color-adjust") dest.forcedColorAdjust=base.forcedColorAdjust;
       else if (key == "direction") dest.direction = base.direction;
       else if (key == "font-family") dest.family = base.family;
       else if (key == "list-style-type" || key == "list-style") dest.listStyleType = base.listStyleType;
@@ -976,7 +987,7 @@ namespace ladybyte::ui {
         // custom properties and nonstandard native properties are excluded.
         // Expand at computed-value time in cascade order, after var().
         if(value&&!cssWideValue(*value))value.reset();
-        constexpr std::string_view properties[]={"color-scheme","font-family",
+        constexpr std::string_view properties[]={"color-scheme","forced-color-adjust","font-family",
           "list-style-type","color","background-color","gap","align-self",
           "padding","margin","width","height","min-width","min-height",
           "max-width","max-height","font-size","line-height","font-weight","font-style",
@@ -1003,6 +1014,7 @@ namespace ladybyte::ui {
       initial.underline = initial.strike = false;
       initial.direction = Direction::LeftToRight;
       initial.colorScheme=ColorScheme{};
+      initial.forcedColorAdjust=ForcedColorAdjust::Auto;
       initial.listStyleType = ListStyle::Disc;
       Line line{3.f,BorderStyle::None,{},true};
       initial.frame.sides.fill(line);
@@ -1023,6 +1035,7 @@ namespace ladybyte::ui {
       unset.italic = inheritedText.italic;
       unset.direction = parent.direction;
       unset.colorScheme=parent.colorScheme;
+      unset.forcedColorAdjust=parent.forcedColorAdjust;
       unset.listStyleType = inheritedText.listStyleType;
       if (value) {
         std::string word = *value;

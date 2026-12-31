@@ -85,6 +85,8 @@ namespace ladybyte::ui {
 
     // Supported light/dark alternatives in CSS preference order.
     // Unknown custom scheme identifiers are valid but not implemented.
+    enum class ForcedColorAdjust { Auto, None, PreserveParentColor };
+
     struct ColorScheme {
         bool light{},dark{},firstDark{},only{};
         std::optional<bool> usedDark(bool preferredDark) const {
@@ -282,6 +284,8 @@ namespace ladybyte::ui {
         std::optional<bool> bold, italic, underline, strike;
         std::optional<Direction> direction;
         std::optional<ColorScheme> colorScheme;
+        // Inherited computed opt-out; actual palette enforcement is separate.
+        std::optional<ForcedColorAdjust> forcedColorAdjust;
         std::optional<ListStyle> listStyleType;
         std::optional<Align> alignSelf;
         bool alignSelfSet{};

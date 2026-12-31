@@ -32,6 +32,9 @@ try {
     @media (prefers-reduced-transparency:reduce){P#rich Span{font-size:23px}}
     Panel#forced-auto,Panel#forced-optout{width:19px;color:rgb(200,20,30);background-color:rgb(10,200,30)}
     Panel#forced-optout{forced-color-adjust:none}
+    Panel#forced-preserve{forced-color-adjust:preserve-parent-color;background-color:rgb(21,43,65)}
+    Panel#forced-inherited{background-color:rgb(21,43,65)}
+    Panel#forced-reset{forced-color-adjust:auto;background-color:rgb(21,43,65)}
     @media (forced-colors:active){Panel#forced-auto,Panel#forced-optout{width:37px}}
     @media (forced-colors:none){Panel#forced-auto,Panel#forced-optout{width:23px}}
     Panel#canvas-reference{color:CanvasText;background-color:Canvas}
@@ -56,6 +59,7 @@ try {
       const target=node(1,0,"target",0),para=node(2,39,"rich",0),span=node(3,18,"span",2);
       const head=node(4,0,"head-child",0),scope=node(5,0,"scope-root",0),inside=node(6,2,"inside",5),outside=node(7,2,"outside",0);
       const forced=node(8,0,"forced-auto",0),optout=node(9,0,"forced-optout",0),palette=node(10,0,"canvas-reference",0);
+      const preserve=node(11,0,"forced-preserve",8),inherited=node(12,0,"forced-inherited",9),reset=node(13,0,"forced-reset",9);
       adapter.apply(0,"headBegin","",0);
       adapter.apply(0,"headStyle",'Label{color:black}'+
         '@media (prefers-contrast:more){@property --head-pointer{syntax:"<length>";inherits:false;initial-value:11px}}'+
@@ -90,6 +94,10 @@ try {
           forcedColor:getComputedStyle(forced).color,forcedBg:getComputedStyle(forced).backgroundColor,
           optoutColor:getComputedStyle(optout).color,optoutBg:getComputedStyle(optout).backgroundColor,
           paletteColor:getComputedStyle(palette).color,paletteBg:getComputedStyle(palette).backgroundColor,
+          preserveColor:getComputedStyle(preserve).color,preserveBg:getComputedStyle(preserve).backgroundColor,
+          inheritedColor:getComputedStyle(inherited).color,inheritedBg:getComputedStyle(inherited).backgroundColor,
+          resetColor:getComputedStyle(reset).color,resetBg:getComputedStyle(reset).backgroundColor,
+          adjustments:[preserve,inherited,reset].map(e=>getComputedStyle(e).forcedColorAdjust),
           results:queries.map(q=>[q,match(q)]),
           width:getComputedStyle(target).width,color:getComputedStyle(target).color,
           before:getComputedStyle(target,"::before").content,rich:getComputedStyle(span).fontSize,
@@ -155,6 +163,11 @@ try {
     assert.equal(s.optoutColor,"rgb(200, 20, 30)");assert.equal(s.optoutBg,"rgb(10, 200, 30)");
     assert.equal(s.forcedColor,active?s.paletteColor:s.optoutColor);
     assert.equal(s.forcedBg,active?s.paletteBg:s.optoutBg);
+    assert.deepEqual(s.adjustments,["preserve-parent-color","none","auto"]);
+    assert.equal(s.preserveColor,s.forcedColor);assert.equal(s.preserveBg,"rgb(21, 43, 65)");
+    assert.equal(s.inheritedColor,s.optoutColor);assert.equal(s.inheritedBg,"rgb(21, 43, 65)");
+    assert.equal(s.resetColor,active?s.paletteColor:s.optoutColor);
+    assert.equal(s.resetBg,active?s.paletteBg:"rgb(21, 43, 65)");
     if(!checkOrdinary)return;
     const more=s.contrast==="more";
     assert.equal(s.width,more?"27px":s.contrast==="less"?"39px":s.contrast==="custom"?"45px":s.contrast==="no-preference"?"15px":"13px");
