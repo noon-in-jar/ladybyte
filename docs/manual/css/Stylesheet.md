@@ -298,8 +298,26 @@ SDL iOS shares the same policy with its one-second native sampling and
 respects the host's existing indirect-input opt-in. An iOS app running on
 a Mac, Catalyst, or an unrecognized interface idiom remains unclassified
 rather than inventing touch based on a phone/pad layout. The portable
-classifier and live cascade are tested; real iOS SDK/device builds and
-AppKit/SDL macOS input providers remain pending.
+classifier and live cascade are tested; real iOS SDK/device builds remain
+pending.
+
+On macOS, AppKit and SDL read selected [IOKit registry usage-pair metadata](https://developer.apple.com/documentation/iokit/kiohiddeviceusagepairskey)
+for registered HID devices with recognized physical transports. Complete
+mouse or indirect touchpad application collections provide positive fine
+and hover evidence; a real direct touchscreen supplies positive coarse
+union evidence, not proof that a cursor is absent. Pen/direct-touch mouse
+aliases, incomplete usage pairs and [GameController synthetic HID devices](https://developer.apple.com/documentation/gamecontroller/kiohidgcsyntheticdevicekey)
+do not establish a fine pointer. Apple documents
+[Mac touch-to-mouse emulation](https://developer.apple.com/documentation/technotes/tn3216-supporting-touch-input-for-games-on-macos?changes=__3),
+so Ladybyte does not treat the macOS GCMouse inventory as physical hardware
+or change native touch routing just to classify CSS. No HID device is
+opened, no input reports or identities are read, and no input-monitoring
+permission is requested. AppKit observes IOKit device appearance/removal
+and app activation/display changes to refresh its coherent snapshot; SDL
+macOS uses the shared main-thread sample. Unknown transports, unavailable
+metadata, Sidecar/remote/pen capabilities and absent evidence stay unknown.
+Portable classifier and same-viewport live cascade tests pass; actual Mac
+SDK and hardware runtime remain unverified.
 
 Web evaluates
 the browser's actual interaction media features. The Chromium reference

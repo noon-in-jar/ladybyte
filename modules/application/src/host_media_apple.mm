@@ -3,10 +3,10 @@
 #import <TargetConditionals.h>
 #if TARGET_OS_IPHONE
 #import <UIKit/UIKit.h>
-#include "../../ui/portable/apple_media_input_native.h"
 #else
 #import <AppKit/AppKit.h>
 #endif
+#include "../../ui/portable/apple_media_input_native.h"
 
 namespace ladybyte::application::detail {
   std::optional<bool> readNativeReducedMotion() noexcept {
@@ -26,8 +26,7 @@ namespace ladybyte::application::detail {
       objectForInfoDictionaryKey:@"UIApplicationSupportsIndirectInputEvents"] boolValue];
     return ui::portable_detail::readUIKitInputCapabilities(indirect);
 #else
-    // Native Mac cursor/touch enumeration is the next separate stage.
-    return {};
+    return ui::portable_detail::readMacInputCapabilities();
 #endif
   }
   void resetNativeHostMedia() noexcept {}

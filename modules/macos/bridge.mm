@@ -1,6 +1,7 @@
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_font_metrics.h"
+#include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_css_radius.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
@@ -17,6 +18,7 @@
 #import <QuartzCore/QuartzCore.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #import <dispatch/dispatch.h>
 #include <limits>
 #include <map>
@@ -263,6 +265,10 @@ namespace ladybyte::ui::portable_detail {
     LBMacFlippedView* document;
     id clipFrameObserver;
     id reducedMotionObserver=nil;
+    NSArray* inputCapabilityObservers=nil;
+    std::uint64_t inputCapabilityEpoch=0;
+    css::MediaInputCapabilities nativeInputCapabilities;
+    std::unique_ptr<MacInputObservation> inputDeviceObservation;
     bool layoutQueued = false;
     bool layingOut = false;
     void layoutHost();
@@ -2274,6 +2280,8 @@ namespace ladybyte::ui::appkit_detail {
       if(@available(macOS 10.12,*))return bool(NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion);
       return {};
     });
+    nativeInputCapabilities=readMacInputCapabilities();
+    next->setInputCapabilitiesLookup([] {return nativeInputCapabilities;});
     next->setMediaResolutionLookup([]()->std::optional<double> {
       NSWindow* window=host?host.window:nil;
       if(!window)return {};
@@ -2362,6 +2370,32 @@ namespace ladybyte::ui::appkit_detail {
         catch(const std::exception& e){NSLog(@"Ladybyte media preference: %s",e.what());}
         catch(...){NSLog(@"Ladybyte media preference refresh failed");}
       }];
+
+    for(id token in inputCapabilityObservers)
+      [NSNotificationCenter.defaultCenter removeObserver:token];
+    const auto inputEpoch=++inputCapabilityEpoch;
+    auto refreshInput=^(NSNotification*) {
+      if(inputCapabilityEpoch!=inputEpoch||!observedHost||host!=observedHost||!styles)return;
+      try {
+        nativeInputCapabilities=readMacInputCapabilities();
+        if(styles->refreshMediaEnvironment())refreshStyles();
+      }
+      catch(const std::exception& e){NSLog(@"Ladybyte input capabilities: %s",e.what());}
+      catch(...){NSLog(@"Ladybyte input capability refresh failed");}
+    };
+    NSMutableArray* inputTokens=[NSMutableArray array];
+    for(NSNotificationName name in @[NSApplicationDidBecomeActiveNotification,
+                                    NSApplicationDidChangeScreenParametersNotification])
+      [inputTokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:refreshInput]];
+    inputCapabilityObservers=inputTokens;
+    inputDeviceObservation=std::make_unique<MacInputObservation>();
+    // Actual IOKit device connectivity, independent of GameController
+    // touch-to-mouse emulation. If notifications are unavailable, the
+    // activation/display observers still provide conservative resampling.
+    if(!inputDeviceObservation->start([refreshInput]{refreshInput(nil);}))
+      inputDeviceObservation.reset();
+    refreshInput(nil); // close the registration/sample race
   }
 
   void releaseHost() noexcept {
@@ -2372,6 +2406,12 @@ namespace ladybyte::ui::appkit_detail {
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:reducedMotionObserver];
         reducedMotionObserver=nil;
       }
+      ++inputCapabilityEpoch;
+      inputDeviceObservation.reset();
+      for(id token in inputCapabilityObservers)
+        [NSNotificationCenter.defaultCenter removeObserver:token];
+      inputCapabilityObservers=nil;
+      nativeInputCapabilities={};
       stopFocusObservation();
       reset();
       if (clipFrameObserver) {
