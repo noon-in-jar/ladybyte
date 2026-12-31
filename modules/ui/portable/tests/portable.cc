@@ -3757,6 +3757,88 @@ namespace {
     CHECK(!detail::basicSupportsEnvironment().declaration("forced-color-adjust","none"));
   }
 
+  void cssAppleForcedUsedColors() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using C=detail::SystemColor;using A=detail::ForcedColorAdjust;
+    ios_detail::StyleTree style([](const std::string&) {return R"CSS(
+      #root{color:#c8141e;background-color:currentColor}
+      #normal{color:inherit;background-color:rgba(20,30,40,.5)}
+      #none{forced-color-adjust:none;background:#123456}
+      #preserve{forced-color-adjust:preserve-parent-color;color:inherit;background:currentColor}
+      #system{forced-color-adjust:none;color:LinkText;background-color:Field}
+      #disabled{color:#445566}
+      #unknown{forced-color-adjust:none}
+      #unknown-child{color:inherit;forced-color-adjust:preserve-parent-color}
+      @media (forced-colors:active){#root{width:333px}}
+    )CSS";},{},{"app://forced-used.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    style.add(2,Type::Label);style.identity(2,"normal");style.place(2,1);
+    style.add(3,Type::Label);style.identity(3,"none");style.place(3,1);
+    style.add(4,Type::Label);style.identity(4,"preserve");style.place(4,1);
+    style.add(5,Type::Label);style.identity(5,"system");style.place(5,1);
+    style.add(6,Type::Panel);
+    style.add(7,Type::Button);style.place(7,6);
+    style.add(8,Type::TextInput);style.identity(8,"disabled");style.place(8,6);
+    style.add(9,Type::Panel);style.identity(9,"unknown");
+    style.add(10,Type::Label);style.identity(10,"unknown-child");style.place(10,9);
+    style.viewport({640,480});
+    const Color red{200,20,30},canvas{235,240,245},canvasInk{10,20,30},buttonFace{210,220,230},
+      buttonInk{40,50,60},field{215,225,235},fieldInk{75,85,95},gray{95,96,98},link{40,90,160};
+    style.setSystemColorLookup([](int, C role,const detail::BasicCssStyle&) -> std::optional<Color> {
+      if(role==C::LinkText)return Color{7,8,9};
+      if(role==C::Field)return Color{100,110,120};
+      return std::nullopt;
+    });
+    const auto inactive=style.resolve(1);
+    CHECK(style.resolveUsed(1).style==inactive);CHECK(!style.resolveUsed(1).ink);
+    CHECK(style.resolve(5).foreground==(Color{7,8,9}));
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    CHECK(!style.setForcedPaletteForTesting(palette));
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    palette->set(C::Canvas,canvas);palette->set(C::CanvasText,canvasInk);
+    palette->set(C::ButtonFace,buttonFace);palette->set(C::ButtonText,buttonInk);
+    palette->set(C::Field,field);palette->set(C::FieldText,fieldInk);palette->set(C::GrayText,gray);palette->set(C::LinkText,link);
+    CHECK(style.setForcedPaletteForTesting(palette));
+    const auto root=style.resolveUsed(1);
+    CHECK(root.style.foreground==canvasInk);CHECK(root.ink->role==C::CanvasText);
+    CHECK(root.style.background==canvas);CHECK(root.surface->role==C::Canvas);
+    CHECK(!root.style.backgroundCurrentColor);
+    CHECK(ios_detail::backgroundPaint(root.style,true,true).scene==canvas);
+    CHECK(style.resolve(1)==inactive);CHECK(style.resolve(1).backgroundCurrentColor);
+    CHECK(!style.resolve(1).width); // no native forced-colors media activation
+    const auto normal=style.resolveUsed(2);
+    CHECK(normal.style.foreground==canvasInk);CHECK(normal.style.background==(Color{235,240,245,128}));
+    CHECK(normal.style.backgroundValue==style.resolve(2).backgroundValue);
+    CHECK(style.resolve(2).foreground==red);
+    const auto none=style.resolveUsed(3);
+    CHECK(none.style.foreground==red);CHECK(none.style.background==(Color{18,52,86}));
+    CHECK(!none.ink->role);
+    const auto preserve=style.resolveUsed(4);
+    CHECK(preserve.style.foreground==canvasInk);CHECK(preserve.style.background==canvasInk);
+    CHECK(preserve.ink->role==C::CanvasText);CHECK(style.resolve(4).foreground==red);
+    const auto system=style.resolveUsed(5);
+    CHECK(system.style.foreground==link);CHECK(system.style.background==field);
+    CHECK(system.ink->role==C::LinkText);CHECK(system.surface->role==C::Field);
+    CHECK(style.resolveUsed(6).style.background==canvas);
+    CHECK(style.resolveUsed(7).style.foreground==buttonInk);CHECK(style.resolveUsed(7).style.background==buttonFace);
+    CHECK(style.resolveUsed(8,{.disabled=true}).style.foreground==gray);
+    CHECK(style.resolveUsed(8,{.disabled=true}).style.background==field);
+    CHECK(!style.resolveUsed(9).ink);CHECK(!style.resolveUsed(10).ink);
+    CHECK(!style.resolveUsed(10).style.foreground);
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::CanvasText,Color{12,34,56});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    CHECK(style.resolveUsed(2).style.foreground==(Color{12,34,56}));CHECK(style.resolve(2).foreground==red);
+    style.setThemeTokens(materialTokens("dark"));
+    CHECK(style.resolveUsed(7).style.foreground==buttonInk);
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(style.resolveUsed(7).style==style.resolve(7));CHECK(!style.resolveUsed(7).ink);
+    style.setThemeTokens(std::nullopt);
+    CHECK(style.resolveUsed(1).style==inactive);
+    CHECK(style.resolve(5).foreground==(Color{7,8,9}));
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -5803,6 +5885,7 @@ int main() try {
   cssReducedMotionHostPreference();
   cssInputHostCapabilities();
   cssForcedColorAdjustment();
+  cssAppleForcedUsedColors();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

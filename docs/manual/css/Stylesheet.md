@@ -464,7 +464,12 @@ been audited, including native menu/picker/selection and scroll indicators;
 images, literal color swatches and app-owned canvas drawing retain their
 data colors. Custom selection pseudo-element styling is outside this
 implemented declaration subset. Native Apple rendering and host activation
-remain pending; `@supports (forced-color-adjust: none)` deliberately
+remain pending. Apple portable StyleTree now exposes a separate ordinary
+used-paint projection without modifying the author cascade. Private
+palette tests preserve system roles, background alpha, inherited
+opt-outs and the native default when color is unavailable, including
+palette replacement and removal. Actual UIKit/AppKit presentation
+integration remains pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions

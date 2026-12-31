@@ -624,6 +624,7 @@ namespace ladybyte::ui::ios_detail {
   }
 
   std::optional<Color> StyleTree::systemColor(int handle,detail::SystemColor role,const BasicCssStyle& appearance) const {
+    if(forcedPalette_)return forcedPalette_->get(role);
     if(themeTokens_) {
       if(appearance.colorScheme)if(auto dark=appearance.colorScheme->usedDark(themeTokens_->dark);dark) {
         const auto& variant=*dark?darkTokens_:lightTokens_;
@@ -636,6 +637,84 @@ namespace ladybyte::ui::ios_detail {
 
   BasicCssStyle StyleTree::resolve(int handle, State state) const {
     return resolveImpl(handle, state);
+  }
+
+  std::optional<Color> StyleTree::nativeForeground(int id,const BasicCssStyle& resolved) const {
+    if(resolved.foreground)return resolved.foreground;
+    if(themeTokens_) {
+      const auto& node=nodes_.at(id);
+      if(resolved.colorScheme)if(auto dark=resolved.colorScheme->usedDark(themeTokens_->dark);dark) {
+        const auto& variant=*dark?darkTokens_:lightTokens_;
+        if(variant)return widgetTheme(*variant,node.type,selectorState(node)).foreground;
+      }
+      return widgetTheme(*themeTokens_,node.type,selectorState(node)).foreground;
+    }
+    return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
+  }
+
+  bool StyleTree::setForcedPaletteForTesting(std::shared_ptr<const detail::ForcedPalette> palette) {
+    if(palette&&!palette->complete())return false;
+    if(forcedPalette_==palette||(forcedPalette_&&palette&&*forcedPalette_==*palette))return true;
+    forcedPalette_=std::move(palette);
+    propertyRegistry_.reset();
+    return true;
+  }
+
+  UsedStyle StyleTree::resolveUsed(int handle,State state) const {
+    UsedStyle result{resolve(handle,state)};
+    if(!forcedPalette_)return result;
+    const auto& node=nodes_.at(handle);
+    const auto interaction=selectorState(node);
+    state.disabled|=interaction.disabled;
+    using K=detail::ForcedInkKind;using A=detail::ForcedColorAdjust;using C=detail::SystemColor;
+    auto& paint=result.style;
+    const auto adjust=paint.forcedColorAdjust.value_or(A::Auto);
+    auto kind=K::Canvas;
+    switch(node.type) {
+      case Type::Button:case Type::Summary:case Type::CheckBox:case Type::RadioButton:case Type::Switch:
+      case Type::FileInput:case Type::ComboBox:case Type::Select:case Type::ColorPicker:case Type::DatePicker:
+        kind=K::Button;break;
+      case Type::TextInput:case Type::TextArea:case Type::SpinBox:
+        kind=K::Field;break;
+      default:break;
+    }
+    const auto author=nativeForeground(handle,paint);
+    const auto authorFallback=author.value_or(Color{});
+    std::optional<detail::ForcedPaintColor> parentInk;
+    if(node.parent&&paint.foregroundInherits)
+      parentInk=resolveUsed(node.parent,selectorState(nodes_.at(node.parent))).ink;
+    if(adjust!=A::Auto&&!author&&!paint.foregroundComputedSystem&&
+        !(adjust==A::PreserveParentColor&&paint.foregroundInherits&&parentInk))
+      return result; // no native author color is known; keep the native defaults
+    result.ink=detail::forcedInk(*forcedPalette_,adjust,authorFallback,paint.foregroundComputedSystem,
+        state.disabled?K::Disabled:kind,paint.foregroundInherits,parentInk);
+    if(!result.ink)return result;
+    // Do not install an invented fallback foreground into an opted-out
+    // native widget. Preserve absent native paint unless forcing or
+    // preserving an actually inherited used parent color.
+    if(adjust==A::Auto||paint.foreground||paint.foregroundComputedSystem||
+        (adjust==A::PreserveParentColor&&paint.foregroundInherits&&parentInk))
+      paint.foreground=result.ink->color;
+    auto authorBackground=paint.background;
+    if(adjust==A::Auto&&!authorBackground) {
+      // An absent container/text surface stays transparent. Root scene
+      // and native controls have a real surface even without author CSS.
+      if(kind==K::Button||kind==K::Field)authorBackground=Color{0,0,0,255};
+      else if(!node.parent)
+        result.surface=detail::ForcedPaintColor{*forcedPalette_->get(C::Canvas),C::Canvas};
+    }
+    if(authorBackground) {
+      if(paint.backgroundCurrentColor&&adjust!=A::Auto)result.surface=detail::ForcedPaintColor{result.ink->color,result.ink->role};
+      else result.surface=detail::forcedBackground(*forcedPalette_,adjust,*authorBackground,
+          paint.backgroundComputedSystem,*result.ink,kind);
+    }
+    if(result.surface) {
+      paint.background=result.surface->color;
+      // Presentation must not recompute the already projected background
+      // from used foreground. The author result retains the symbolic bit.
+      paint.backgroundCurrentColor=false;
+    }
+    return result;
   }
   BasicCssStyle StyleTree::resolveImpl(int handle, State state, css::CustomProperties* out, const Node** outScope, std::optional<float>* outRootFont,detail::FontMetricProvider* outRootMetric,detail::LineMetricProvider* outRootLine,css::RegisteredProperties* outRegistrations) const {
     std::vector<const Node*> ancestors;
@@ -683,18 +762,6 @@ namespace ladybyte::ui::ios_detail {
       if (a.minimumHeight) defaults.themeMinimumHeight = a.minimumHeight;
 
     }
-    auto nativeForeground=[&](int id,const BasicCssStyle& resolved)->std::optional<Color> {
-      if(resolved.foreground)return resolved.foreground;
-      if(themeTokens_) {
-        const auto& node=nodes_.at(id);
-        if(resolved.colorScheme)if(auto dark=resolved.colorScheme->usedDark(themeTokens_->dark);dark) {
-          const auto& variant=*dark?darkTokens_:lightTokens_;
-          if(variant)return widgetTheme(*variant,node.type,selectorState(node)).foreground;
-        }
-        return widgetTheme(*themeTokens_,node.type,selectorState(node)).foreground;
-      }
-      return foregroundLookup_?foregroundLookup_(id,resolved):std::nullopt;
-    };
     const Node* scope = nullptr;
     const auto media=currentMediaEnvironment();
     if(!propertyRegistry_) {

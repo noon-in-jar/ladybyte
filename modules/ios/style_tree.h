@@ -32,6 +32,13 @@ namespace ladybyte::ui::ios_detail {
   };
   BackgroundPaint backgroundPaint(const BasicCssStyle&, bool sceneRoot, bool visible);
 
+  // Private portable presentation result: the CSS cascade stays authored,
+  // while byte paint and semantic used roles are a separate copy.
+  struct UsedStyle {
+    BasicCssStyle style;
+    std::optional<detail::ForcedPaintColor> ink,surface;
+  };
+
   /// Renderer-independent projection of the native basic style cascade.
   /// The scene provides only bundled stylesheet bytes; no URL fetching.
   class StyleTree {
@@ -107,6 +114,10 @@ namespace ladybyte::ui::ios_detail {
       }
       bool viewportUnits(ViewportUnitReferences value);
       BasicCssStyle resolve(int handle, State state = {}) const;
+      // Internal renderer test boundary. Never sets the actual media mode;
+      // Apple increase-contrast alone is not a forced-color palette.
+      bool setForcedPaletteForTesting(std::shared_ptr<const detail::ForcedPalette>);
+      UsedStyle resolveUsed(int handle, State state = {}) const;
       core::RichText::Resolver richResolver(int handle, detail::RichFontBase base, const core::RichText& rich,
         std::shared_ptr<detail::RichColorStates> colors = {}) const;
       core::InlineStyle richInitial(int handle) const;
@@ -201,6 +212,8 @@ namespace ladybyte::ui::ios_detail {
       css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;
+      std::optional<Color> nativeForeground(int,const BasicCssStyle&) const;
+      std::shared_ptr<const detail::ForcedPalette> forcedPalette_;
       ViewportUnitReferences viewport_;
       // Conservative, monotonic flag also covers cached/reused stylesheets.
       bool mediaRulesSeen_{},siblingRulesSeen_{},structuralRulesSeen_{},attributeRulesSeen_{},functionalRulesSeen_{},controlStateRulesSeen_{},directionRulesSeen_{},validationRulesSeen_{},focusRulesSeen_{},pointerRulesSeen_{};
