@@ -16,9 +16,9 @@ namespace ladybyte::ui::ios_detail {
       UIButtonConfiguration* button = nil;
       UITextBorderStyle fieldBorder = UITextBorderStyleNone;
       BOOL dynamicType = NO;
-      bool placeholder{}, root{}, placeholderStyled{};
+      bool placeholder{}, root{}, placeholderStyled{}, forcedSwitchTint{};
       StyleTarget(UIView*, bool root = false, bool placeholder = false);
-      void apply(const BasicCssStyle&, bool customFrame, bool suppressBackground, StyleTree&);
+      void apply(const BasicCssStyle&, bool customFrame, bool suppressBackground, StyleTree&, const ForcedControlPaint* = nullptr);
   };
   UIFont* fontFor(UIFont*,const BasicCssStyle&,StyleTree&);
   UIColor* uiColor(Color);

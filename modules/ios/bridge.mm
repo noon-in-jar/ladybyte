@@ -378,8 +378,9 @@ namespace ladybyte::ui::portable_detail {
           : (v.checked ? @"largecircle.fill.circle" : @"circle");
         UIButtonConfiguration* configuration = button.configuration;
         UIImage* image = [UIImage systemImageNamed:symbol];
-        if (v.style.themeIndicator)
-          image = [image imageWithTintColor:ios_detail::uiColor(*v.style.themeIndicator)
+        const auto indicator=v.presentation.control?std::optional(v.presentation.control->indicator):v.style.themeIndicator;
+        if (indicator)
+          image = [image imageWithTintColor:ios_detail::uiColor(*indicator)
             renderingMode:UIImageRenderingModeAlwaysOriginal];
         configuration.image = image;
         button.configuration = configuration;
@@ -904,7 +905,13 @@ namespace ladybyte::ui::portable_detail {
         nativeStyle=nativePaint;nativeStyle->fontSize.reset();
       }
       for (auto& target : v.appearance)
-        target.apply(nativeStyle?*nativeStyle:nativePaint, customFrame || customRadius, paint.suppressNative, *styles);
+        target.apply(nativeStyle?*nativeStyle:nativePaint, customFrame || customRadius, paint.suppressNative, *styles,
+          v.presentation.control?&*v.presentation.control:nullptr);
+      if(v.type==Type::ProgressBar&&v.numeric) {
+        const auto& control=v.presentation.control;
+        [v.numeric setForcedProgressTint:control?ios_detail::uiColor(control->active):nil
+                                   track:control?ios_detail::uiColor(control->track):nil];
+      }
       if ((v.type == Type::Label || isTextBlock(v.type))) applyLabelDirection(v);
       if(v.type==Type::Button)projectButtonTitle(v);
       if (v.editor) [v.editor setTextDirection:style.textDirection ?

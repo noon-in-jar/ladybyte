@@ -223,6 +223,10 @@ namespace ladybyte::ui::portable_detail {
         NSFont* defaultFont = nil;
         NSColor* defaultText = nil;
         NSColor* defaultTrack = nil;
+        NSColor* defaultMeterFill = nil;
+        NSColor* defaultMeterWarning = nil;
+        NSColor* defaultMeterCritical = nil;
+        bool forcedMeterPaint{};
         NSColor* defaultTint = nil;
         BOOL defaultBordered = NO;
         NSBezelStyle defaultBezel{};
@@ -679,7 +683,8 @@ namespace ladybyte::ui::portable_detail {
         NSFont* font = v.type==Type::Button&&s.fontSize==0.f?v.defaultFont:styledFont(v.defaultFont,s);
         button.font = font;
         if (v.type == Type::CheckBox || v.type == Type::RadioButton)
-          button.contentTintColor = s.themeIndicator ? color(*s.themeIndicator) : v.defaultTint;
+          button.contentTintColor = v.presentation.control ? color(v.presentation.control->indicator)
+            : s.themeIndicator ? color(*s.themeIndicator) : v.defaultTint;
         // Replacing a push-button bezel is opt-in. The check/radio glyphs
         // remain native even when their enclosing surface has a CSS color.
         if (v.type == Type::Button || v.type == Type::FileInput) {
@@ -732,7 +737,17 @@ namespace ladybyte::ui::portable_detail {
         }
         if(v.type==Type::Button)accessibility(v);
       } else if (v.type == Type::Slider) {
-        ((NSSlider*)v.control).trackFillColor = foreground ?: v.defaultTrack;
+        ((NSSlider*)v.control).trackFillColor = v.presentation.control ? color(v.presentation.control->active)
+          : foreground ?: v.defaultTrack;
+      } else if(v.type==Type::Meter) {
+        auto* meter=(NSLevelIndicator*)v.content;
+        if(v.presentation.control) {
+          meter.fillColor=meter.warningFillColor=meter.criticalFillColor=color(v.presentation.control->active);
+          v.forcedMeterPaint=true;
+        } else if(v.forcedMeterPaint) {
+          meter.fillColor=v.defaultMeterFill;meter.warningFillColor=v.defaultMeterWarning;
+          meter.criticalFillColor=v.defaultMeterCritical;v.forcedMeterPaint=false;
+        }
       } else if (isRuleType(v.type)) {
         NSBox* separator = (NSBox*)v.content;
         if (foreground) {
@@ -1657,6 +1672,8 @@ namespace ladybyte::ui::portable_detail {
       meter.editable = NO;
       meter.warningValue = 1;
       meter.criticalValue = 1;
+      v->defaultMeterFill=meter.fillColor;v->defaultMeterWarning=meter.warningFillColor;
+      v->defaultMeterCritical=meter.criticalFillColor;
       v->content = meter;
     } else if (type == Type::ProgressBar) {
       NSProgressIndicator* progress = [[LBMacProgress alloc] init];

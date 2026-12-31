@@ -487,7 +487,23 @@ The cue is non-interactive, is removed on opt-out or palette removal,
 and does not replace native responder behavior. Portable Apple tests
 exercise palette replacement, disabled state, hidden scene and
 inactive paint equality. Actual Apple SDK/device validation and
-remaining native control, interaction and rich/pseudo paint are pending; `@supports (forced-color-adjust: none)` deliberately
+remaining native control, interaction and rich/pseudo paint are pending.
+Portable toggle and range paint now has a distinct optional control
+palette: checked/mixed indicators and active range fill use Highlight,
+disabled indicators GrayText, switch thumbs use paired HighlightText
+when checked, and range tracks use ButtonBorder. Theme tokens and
+authored text color are unchanged. UIKit source wiring covers the native
+checkbox/radio symbol tint, switch on/thumb and inherited off-outline
+tint, slider track/thumb, meter, determinate progress and indeterminate
+activity color; palette removal restores existing native defaults. On
+AppKit the public [slider track fill](https://developer.apple.com/documentation/appkit/nsslider/trackfillcolor)
+in supported appearances, native button content tint and
+[meter fill colors](https://developer.apple.com/documentation/appkit/nslevelindicator/fillcolor)
+are used. AppKit switch and progress-indicator colors remain OS-owned;
+unexposed channels (including native knob/track and glyph interiors)
+are not claimed as enforced. No private API, custom-drawn replacement,
+or global theme change is used. Physical Apple rendering remains pending.
+`@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
 ## Tokens and source positions

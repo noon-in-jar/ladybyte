@@ -683,6 +683,8 @@ namespace ladybyte::ui::ios_detail {
     const auto interaction=selectorState(node);
     state.disabled|=interaction.disabled;
     state.focusVisible|=interaction.focusVisible;
+    state.checked|=interaction.checked;
+    state.indeterminate|=interaction.indeterminate;
     using K=detail::ForcedInkKind;using A=detail::ForcedColorAdjust;using C=detail::SystemColor;
     auto& paint=result.style;
     const auto adjust=paint.forcedColorAdjust.value_or(A::Auto);
@@ -743,6 +745,21 @@ namespace ladybyte::ui::ios_detail {
         line.color=forcedPalette_->get(*line.computedSystem);line.currentColor=false;
       } else if(line.currentColor)line.color=result.ink->color;
       else if(adjust==A::Auto)line.color=forcedPalette_->get(borderRole);
+    }
+    if(adjust==A::Auto) {
+      // Match the native SDL semantic roles, independently of author text
+      // and the presence of a token theme. No range/value changes occur.
+      const bool toggle=node.type==Type::CheckBox||node.type==Type::RadioButton||node.type==Type::Switch;
+      const bool range=node.type==Type::Slider||node.type==Type::ProgressBar||node.type==Type::Meter;
+      if(toggle||range) {
+        const auto active=*forcedPalette_->get(state.disabled?C::GrayText:C::Highlight);
+        const auto ink=*forcedPalette_->get(state.disabled?C::GrayText:C::ButtonText);
+        const auto on=*forcedPalette_->get(state.disabled?C::ButtonFace:C::HighlightText);
+        const bool selected=state.checked||(node.type==Type::CheckBox&&state.indeterminate);
+        if(toggle)result.control=ForcedControlPaint{active,*forcedPalette_->get(C::ButtonFace),
+          selected?active:ink,on,selected?on:ink};
+        else result.control=ForcedControlPaint{active,*forcedPalette_->get(C::ButtonBorder),active,on,active};
+      }
     }
     if(adjust==A::Auto&&state.focusVisible&&!state.disabled)
       result.focusRing=forcedPalette_->get(C::Highlight);

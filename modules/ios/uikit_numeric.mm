@@ -109,6 +109,10 @@ namespace {
   UISlider* _slider;
   UIProgressView* _progress;
   LBUIKitProgressHost* _progressHost;
+  UIColor* _originalProgressTint;
+  UIColor* _originalTrackTint;
+  UIColor* _originalActivityColor;
+  BOOL _forcedProgressPaint;
   BOOL _indeterminate;
   LBSpinField* _field;
   UIButton* _minus;
@@ -153,6 +157,9 @@ namespace {
     if(!_meter) {
       _progressHost=[[LBUIKitProgressHost alloc] init];
       _progress=_progressHost.progress;
+      _originalProgressTint=_progress.progressTintColor;
+      _originalTrackTint=_progress.trackTintColor;
+      _originalActivityColor=_progressHost.activity.color;
       _view=_progressHost;
     } else {
       _progress = [[UIProgressView alloc] initWithProgressViewStyle:UIProgressViewStyleDefault];
@@ -223,6 +230,20 @@ namespace {
 
 - (UIView*)view { return _view; }
 - (UIView*)controlView { return _field ? (UIView*)_field : _view; }
+
+// The determinate progress and indeterminate spinner are children of a
+// native wrapper. Palette changes affect both without switching mode or
+// synthesizing a progress fraction. Meter/slider use StyleTarget directly.
+- (void)setForcedProgressTint:(UIColor*)fill track:(UIColor*)track {
+  if(!_progressHost)return;
+  if(fill&&track) {
+    _progress.progressTintColor=fill;_progress.trackTintColor=track;
+    _progressHost.activity.color=fill;_forcedProgressPaint=YES;
+  } else if(_forcedProgressPaint) {
+    _progress.progressTintColor=_originalProgressTint;_progress.trackTintColor=_originalTrackTint;
+    _progressHost.activity.color=_originalActivityColor;_forcedProgressPaint=NO;
+  }
+}
 
 - (void)project {
   if (_slider) {

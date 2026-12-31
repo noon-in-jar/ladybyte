@@ -12,5 +12,6 @@
 - (void)setRangeStateAction:(void (^)(ladybyte::ui::RangeConstraintState))action;
 - (void)setEnabled:(BOOL)enabled;
 - (void)setPresented:(BOOL)presented;
+- (void)setForcedProgressTint:(UIColor*)fill track:(UIColor*)track;
 - (void)disconnect;
 @end

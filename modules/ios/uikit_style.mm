@@ -127,7 +127,7 @@ namespace ladybyte::ui::ios_detail {
     }
   }
 
-  void StyleTarget::apply(const BasicCssStyle& style, bool customFrame, bool suppressBackground, StyleTree& tree) {
+  void StyleTarget::apply(const BasicCssStyle& style, bool customFrame, bool suppressBackground, StyleTree& tree, const ForcedControlPaint* forced) {
     const auto selectedColor = placeholder ? style.placeholder : style.foreground;
     UIColor* foreground = selectedColor ? uiColor(*selectedColor) : nil;
     if(placeholder&&style.placeholderFromText)
@@ -198,19 +198,23 @@ namespace ladybyte::ui::ios_detail {
       }
     } else if ([view isKindOfClass:UISlider.class]) {
       auto* slider = (UISlider*)view;
-      slider.minimumTrackTintColor = foreground ?: track;
-      slider.maximumTrackTintColor = style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
-      slider.thumbTintColor = style.themeIndicator ? foreground : thumb;
+      slider.minimumTrackTintColor = forced ? uiColor(forced->active) : foreground ?: track;
+      slider.maximumTrackTintColor = forced ? uiColor(forced->track) : style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
+      slider.thumbTintColor = forced ? uiColor(forced->thumb) : style.themeIndicator ? foreground : thumb;
     } else if ([view isKindOfClass:UIProgressView.class]) {
       auto* progress = (UIProgressView*)view;
-      progress.progressTintColor = foreground ?: track;
-      progress.trackTintColor = style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
+      progress.progressTintColor = forced ? uiColor(forced->active) : foreground ?: track;
+      progress.trackTintColor = forced ? uiColor(forced->track) : style.themeTrack ? uiColor(*style.themeTrack) : inactiveTrack;
     } else if ([view isKindOfClass:UISwitch.class]) {
       auto* control = (UISwitch*)view;
       // The theme indicator follows checked and disabled state; text keeps
       // its independent authored foreground.
-      control.onTintColor = style.themeIndicator ? uiColor(*style.themeIndicator) : foreground ?: track;
-      control.thumbTintColor = style.themeOnIndicator ? uiColor(*style.themeOnIndicator) : thumb;
+      control.onTintColor = forced ? uiColor(forced->active) : style.themeIndicator ? uiColor(*style.themeIndicator) : foreground ?: track;
+      control.thumbTintColor = forced ? uiColor(forced->thumb) : style.themeOnIndicator ? uiColor(*style.themeOnIndicator) : thumb;
+      // The public tint controls the off-state outline where UIKit honors
+      // it. Restore inherited tint when the private palette is removed.
+      if(forced) {control.tintColor=uiColor(forced->indicator);forcedSwitchTint=true;}
+      else if(forcedSwitchTint) {control.tintColor=nil;forcedSwitchTint=false;}
     }
   }
 

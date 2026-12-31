@@ -3924,6 +3924,73 @@ namespace {
     CHECK(presentationBorder(originalBorder,style.resolveUsed(2))==originalBorder);
   }
 
+  void cssAppleForcedControlPaint() {
+    using namespace ladybyte::ui;using ladybyte::graphics::Color;
+    using namespace ios_detail;using C=detail::SystemColor;
+    StyleTree style([](const std::string&) {return R"CSS(
+      #root{color:#c8141e}
+      #check{color:inherit} #slider{color:LinkText}
+      #opt{forced-color-adjust:none;color:red}
+      #preserve{forced-color-adjust:preserve-parent-color;color:inherit}
+    )CSS";},{},{"app://forced-controls.css"});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    const Type types[]={Type::CheckBox,Type::RadioButton,Type::Switch,Type::Slider,
+      Type::ProgressBar,Type::Meter,Type::CheckBox,Type::Slider,Type::Label};
+    const char* names[]={"check","radio","switch","slider","progress","meter","opt","preserve","label"};
+    for(int i=0;i<9;++i){style.add(i+2,types[i]);style.identity(i+2,names[i]);style.place(i+2,1);}
+    const auto unforced=style.resolve(2);
+    CHECK(!style.resolveUsed(2).control);
+    auto palette=std::make_shared<detail::ForcedPalette>();
+    for(std::size_t n=0;n<detail::ForcedPalette::size;++n)
+      palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+    const auto highlight=*palette->get(C::Highlight),on=*palette->get(C::HighlightText),
+      buttonText=*palette->get(C::ButtonText),buttonFace=*palette->get(C::ButtonFace),
+      border=*palette->get(C::ButtonBorder),disabled=*palette->get(C::GrayText);
+    CHECK(style.setForcedPaletteForTesting(palette));
+    auto check=style.resolveUsed(2);
+    CHECK(check.control.has_value());CHECK(check.control->indicator==buttonText);
+    CHECK(check.control->active==highlight);CHECK(check.control->track==buttonFace);
+    CHECK(check.control->thumb==buttonText);CHECK(check.control->onIndicator==on);
+    CHECK(check.style.foreground==buttonText);CHECK(style.resolve(2)==unforced);
+    CHECK(style.attributeFlag(2,"checked",true));
+    CHECK(style.resolveUsed(2).control->indicator==highlight);
+    CHECK(style.resolveUsed(2).control->thumb==on);
+    CHECK(style.attributeFlag(2,"checked",false));CHECK(style.attributeFlag(2,"indeterminate",true));
+    CHECK(style.resolveUsed(2).control->indicator==highlight);CHECK(style.resolveUsed(2).control->onIndicator==on);
+    CHECK(style.attributeFlag(2,"enabled",false));
+    CHECK(style.resolveUsed(2).control->indicator==disabled);CHECK(style.resolveUsed(2).control->onIndicator==buttonFace);
+    CHECK(style.attributeFlag(2,"enabled",true));
+    CHECK(style.resolveUsed(3).control->indicator==buttonText);
+    CHECK(style.attributeFlag(3,"checked",true));CHECK(style.resolveUsed(3).control->indicator==highlight);
+    CHECK(style.resolveUsed(4).control->thumb==buttonText);
+    CHECK(style.attributeFlag(4,"checked",true));CHECK(style.resolveUsed(4).control->thumb==on);
+    for(int id=5;id<=7;++id) {
+      auto paint=style.resolveUsed(id).control;
+      CHECK(paint.has_value());CHECK(paint->active==highlight);CHECK(paint->track==border);CHECK(paint->thumb==highlight);
+      CHECK(style.resolveUsed(id,{.disabled=true}).control->active==disabled);
+    }
+    CHECK(style.resolveUsed(5).style.foreground==palette->get(C::LinkText));
+    CHECK(style.attributeFlag(6,"indeterminate",true));CHECK(style.resolveUsed(6).control->active==highlight);
+    CHECK(!style.resolveUsed(8).control);CHECK(!style.resolveUsed(9).control);CHECK(!style.resolveUsed(10).control);
+    CHECK(style.attributeFlag(1,"enabled",false));
+    CHECK(style.resolveUsed(4).control->active==disabled);CHECK(style.resolveUsed(4).control->thumb==buttonFace);
+    CHECK(style.resolveUsed(5).control->active==disabled);
+    CHECK(style.attributeFlag(1,"enabled",true));
+    style.setThemeTokens(materialTokens("dark"));
+    const auto themed=style.resolve(4,{.checked=true});
+    CHECK(style.resolveUsed(4,{.checked=true}).control->thumb==on);
+    CHECK(style.resolveUsed(4,{.checked=true}).style.themeIndicator==themed.themeIndicator);
+    CHECK(style.resolve(4,{.checked=true})==themed);
+    auto replacement=std::make_shared<detail::ForcedPalette>(*palette);
+    replacement->set(C::Highlight,Color{4,5,6});
+    CHECK(style.setForcedPaletteForTesting(replacement));
+    CHECK(style.resolveUsed(5).control->active==(Color{4,5,6}));
+    CHECK(style.resolveUsed(4).control->active==(Color{4,5,6}));
+    CHECK(style.setForcedPaletteForTesting({}));
+    CHECK(!style.resolveUsed(4).control);CHECK(style.resolveUsed(4,{.checked=true}).style==style.resolve(4,{.checked=true}));
+    CHECK(!style.resolveUsed(5).control);
+  }
+
   void cssAccessibilityMediaPreferences() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Contrast=ladybyte::css::MediaContrast;
@@ -5972,6 +6039,7 @@ int main() try {
   cssForcedColorAdjustment();
   cssAppleForcedUsedColors();
   cssAppleForcedFrameAndFocus();
+  cssAppleForcedControlPaint();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
   cssRuntimeSupportsGroups();

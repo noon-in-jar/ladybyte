@@ -34,11 +34,18 @@ namespace ladybyte::ui::ios_detail {
 
   // Private portable presentation result: the CSS cascade stays authored,
   // while byte paint and semantic used roles are a separate copy.
+  // Native control decoration is independent of ordinary text paint.
+  // The host may expose only a subset of these roles through public APIs.
+  struct ForcedControlPaint {
+    Color active, track, indicator, onIndicator, thumb;
+    bool operator==(const ForcedControlPaint&) const = default;
+  };
   struct UsedStyle {
     BasicCssStyle style;
     std::optional<detail::ForcedPaintColor> ink,surface;
     // Supplemental native keyboard-focus cue, not CSS outline support.
     std::optional<Color> focusRing;
+    std::optional<ForcedControlPaint> control;
     bool operator==(const UsedStyle&) const = default;
   };
   // Preserve the author box geometry and existing unsupported mixed-side
