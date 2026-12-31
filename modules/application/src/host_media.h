@@ -2,6 +2,7 @@
 
 #include <ladybyte/ui/context.h>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -63,6 +64,25 @@ namespace ladybyte::application::detail {
         context.setHostAccessibilityPreferences(sample(now, std::forward<Reader>(reader)));
       }
   };
+
+  // Host contrast preferences do not imply that a forced palette is active.
+  inline std::optional<css::MediaContrast> increasedContrast(std::optional<bool> increased) {
+    if (!increased) return {};
+    return *increased ? css::MediaContrast::More : css::MediaContrast::NoPreference;
+  }
+  inline std::optional<css::MediaContrast> androidContrast(float value) {
+    if (!std::isfinite(value) || value < -1.f || value > 1.f) return {};
+    if (value > 0.f) return css::MediaContrast::More;
+    if (value < 0.f) return css::MediaContrast::Less;
+    return css::MediaContrast::NoPreference;
+  }
+  inline css::MediaAccessibilityPreferences windowsAccessibilityPreferences(
+      std::optional<bool> highContrast, std::optional<bool> advancedEffects) {
+    css::MediaAccessibilityPreferences out;
+    out.contrast = increasedContrast(highContrast);
+    if (advancedEffects) out.reducedTransparency = !*advancedEffects;
+    return out;
+  }
 
   enum class PrimaryInputPolicy { CursorFirst, TouchFirst };
   struct PointerFacts {

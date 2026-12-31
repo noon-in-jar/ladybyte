@@ -10,13 +10,18 @@
 
 namespace ladybyte::application::detail {
   namespace {
+    struct PortalSnapshot {
+      std::optional<bool> motion;
+      css::MediaAccessibilityPreferences accessibility;
+    };
     class PortalPreference {
       portal::Gio api_;
       std::unique_ptr<portal::Cancellable,void(*)(void*)> cancellation_{api_.makeCancellable(),api_.unrefObject};
       std::mutex mutex_;
       std::condition_variable ready_;
       bool pending_{};
-      std::optional<bool> latest_;
+      PortalSnapshot latest_;
+      std::optional<ReducedMotionSampler::Clock::time_point> requestedAt_;
       std::jthread worker_;
 
       void run(std::stop_token stop) {
@@ -26,7 +31,10 @@ namespace ladybyte::application::detail {
           if(stop.stop_requested())break;
           pending_=false;
           lock.unlock();
-          auto value=api_.read(cancellation_.get());
+          PortalSnapshot value;
+          value.motion=api_.read(cancellation_.get(),"reduced-motion");
+          value.accessibility.contrast=increasedContrast(api_.read(cancellation_.get(),"contrast"));
+          // The appearance portal does not define reduced transparency.
           lock.lock();
           latest_=value;
         }
@@ -45,10 +53,16 @@ namespace ladybyte::application::detail {
         ready_.notify_one();
         if(worker_.joinable())worker_.join();
       }
-      std::optional<bool> request() {
+      PortalSnapshot request() {
         std::lock_guard lock(mutex_);
-        pending_=true;
-        ready_.notify_one();
+        const auto now=ReducedMotionSampler::Clock::now();
+        // Both samplers request the same coherent pair. Keep one pending
+        // refresh at most, with no second query for the other preference.
+        if(!requestedAt_||now-*requestedAt_>=ReducedMotionSampler::interval) {
+          requestedAt_=now;
+          pending_=true;
+          ready_.notify_one();
+        }
         return latest_;
       }
     };
@@ -58,7 +72,7 @@ namespace ladybyte::application::detail {
     std::unique_ptr<PortalPreference> preference;
   }
 
-  std::optional<bool> readNativeReducedMotion() noexcept {
+  static PortalSnapshot readPortalPreferences() noexcept {
     // Don't autolaunch a session bus for a headless/no-session process.
     const auto* address=std::getenv("DBUS_SESSION_BUS_ADDRESS");
     if(!address||!*address)return {};
@@ -67,7 +81,11 @@ namespace ladybyte::application::detail {
       return preference->request();
     } catch(...) {return {};}
   }
-  // Other native OS sources are connected separately; absence is unknown.
-  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept { return {}; }
+  std::optional<bool> readNativeReducedMotion() noexcept {
+    return readPortalPreferences().motion;
+  }
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept {
+    return readPortalPreferences().accessibility;
+  }
   void resetNativeHostMedia() noexcept {preference.reset();}
 }

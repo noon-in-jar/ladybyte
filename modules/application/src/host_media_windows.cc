@@ -6,6 +6,15 @@
 #include <windows.h>
 #include <vector>
 
+// The optional C++/WinRT projection is supplied by the Windows SDK, not
+// a bundled dependency. Older SDKs and non-MSVC toolchains keep this fact
+// unknown instead of guessing from undocumented registry settings.
+#if defined(_MSC_VER) && __has_include(<winrt/Windows.UI.ViewManagement.h>)
+#include <roapi.h>
+#include <winrt/Windows.UI.ViewManagement.h>
+#define LB_HAS_WINRT_UI_SETTINGS 1
+#endif
+
 namespace ladybyte::application::detail {
   std::optional<bool> readNativeReducedMotion() noexcept {
     BOOL enabled = FALSE;
@@ -83,7 +92,26 @@ namespace ladybyte::application::detail {
     }
     return facts.capabilities();
   }
-  // Other native OS sources are connected separately; absence is unknown.
-  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept { return {}; }
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept {
+    HIGHCONTRASTW settings{};
+    settings.cbSize=sizeof(settings);
+    std::optional<bool> highContrast, advancedEffects;
+    if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, settings.cbSize, &settings, 0))
+      highContrast=(settings.dwFlags & HCF_HIGHCONTRASTON)!=0;
+#if defined(LB_HAS_WINRT_UI_SETTINGS)
+    auto initialized=RoInitialize(RO_INIT_SINGLETHREADED);
+    if (initialized==RPC_E_CHANGED_MODE) initialized=RoInitialize(RO_INIT_MULTITHREADED);
+    if (SUCCEEDED(initialized)) {
+      struct Apartment { ~Apartment() { RoUninitialize(); } } apartment;
+      try {
+        // Windows 10 1703+: this public property reads the system's
+        // Transparency effects setting. Unsupported interfaces throw.
+        advancedEffects=winrt::Windows::UI::ViewManagement::UISettings().AdvancedEffectsEnabled();
+      } catch (...) {}
+    }
+#endif
+    // High contrast alone is not evidence that Ladybyte enforces a palette.
+    return windowsAccessibilityPreferences(highContrast,advancedEffects);
+  }
   void resetNativeHostMedia() noexcept {}
 }

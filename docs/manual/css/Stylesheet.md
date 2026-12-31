@@ -367,8 +367,25 @@ uses the shared main-thread one-second sampling. An enabled Increase
 Contrast preference is `more`, disabled is `no-preference`; Reduce
 Transparency maps independently. No forced palette, custom or less
 contrast is inferred from these settings. Portable mapping/cascade tests
-pass, actual Apple SDK/device runtime and other native OS providers
-remain pending.
+pass; actual Apple SDK/device runtime remains pending.
+On Windows, the public [SPI_GETHIGHCONTRAST](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-systemparametersinfow)
+setting provides `more` or `no-preference` independently of the
+optional Windows SDK C++/WinRT [UISettings.AdvancedEffectsEnabled](https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.advancedeffectsenabled)
+property (Windows 10 version 1703 and later), which reports whether
+system transparency effects are enabled. Missing interfaces, failed
+queries or SDKs without the projection leave the respective fact unknown.
+On Android API 34+, [UiModeManager.getContrast()](https://developer.android.com/reference/android/app/UiModeManager#getContrast())
+provides a finite value from -1 to 1: negative is `less`, positive is
+`more`, zero is `no-preference`. API 28–33 remain supported with
+unknown contrast. Linux shares the optional asynchronous
+[XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)
+worker for reduced motion and contrast (`org.freedesktop.appearance`,
+`contrast`: 1 higher, 0 or other documented enum values normal).
+Missing/malformed portal values remain unknown; rendering never waits
+for D-Bus. Linux and Android do not fabricate reduced transparency
+when the public host setting is unavailable. Native classifier and
+headless tests exercise these independent preferences; actual Windows,
+Android and Linux desktop portal sessions require device verification.
 Web evaluates the browser's real conditions. The Chromium test changes
 all four contrast states and both transparency states at a fixed
 viewport, comparing the actual browser media queries to the native

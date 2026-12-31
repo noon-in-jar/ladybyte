@@ -57,7 +57,7 @@ namespace ladybyte::application::detail::portal {
       cancel=symbol<decltype(cancel)>("g_cancellable_cancel");
     }
 
-    std::optional<bool> read(Cancellable* cancellation) {
+    std::optional<bool> read(Cancellable* cancellation, const char* key) {
       constexpr int sessionBus=2; // G_BUS_TYPE_SESSION
       auto connection=std::unique_ptr<Connection,decltype(unrefObject)>(
         bus(sessionBus,cancellation,nullptr),unrefObject);
@@ -67,7 +67,7 @@ namespace ladybyte::application::detail::portal {
         return std::unique_ptr<Variant,decltype(unrefVariant)>(call(connection.get(),
           "org.freedesktop.portal.Desktop","/org/freedesktop/portal/desktop",
           "org.freedesktop.portal.Settings",method,
-          makeVariant("(ss)","org.freedesktop.appearance","reduced-motion"),
+          makeVariant("(ss)","org.freedesktop.appearance",key),
           nullptr,0,350,cancellation,nullptr),unrefVariant);
       };
       auto reply=request("ReadOne");
@@ -86,7 +86,7 @@ namespace ladybyte::application::detail::portal {
       if(legacy&&value&&std::strcmp(type(value.get()),"v")==0)
         value.reset(unwrap(value.get()));
       if(!value||std::strcmp(type(value.get()),"u")!=0)return {};
-      // Portal enum: 0=no preference, 1=reduce; other uint32 values
+      // Both reduced-motion and contrast: 0=no preference, 1=requested; other uint32 values
       // map to no preference per its spec. Missing/malformed replies
       // above are unknown and never fabricated as no preference.
       return uint32(value.get())==1;

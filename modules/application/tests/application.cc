@@ -267,6 +267,63 @@ TEST_CASE("Windows input policy uses Raw Input and digitizer evidence rather tha
   CHECK(failed.anyCoarse==true);CHECK_FALSE(failed.primaryPointer.has_value());
 }
 
+TEST_CASE("Native accessibility providers preserve independent and unknown host preferences") {
+  using namespace application::detail;
+  using C=css::MediaContrast;
+  CHECK_FALSE(increasedContrast({}).has_value());
+  CHECK(increasedContrast(false)==C::NoPreference);
+  CHECK(increasedContrast(true)==C::More);
+  CHECK(androidContrast(-1.f)==C::Less);
+  CHECK(androidContrast(-0.2f)==C::Less);
+  CHECK(androidContrast(-0.f)==C::NoPreference);
+  CHECK(androidContrast(0.f)==C::NoPreference);
+  CHECK(androidContrast(0.25f)==C::More);
+  CHECK(androidContrast(1.f)==C::More);
+  CHECK_FALSE(androidContrast(1.01f).has_value());
+  CHECK_FALSE(androidContrast(-1.01f).has_value());
+  CHECK_FALSE(androidContrast(std::numeric_limits<float>::quiet_NaN()).has_value());
+  CHECK_FALSE(androidContrast(std::numeric_limits<float>::infinity()).has_value());
+  CHECK_FALSE(androidContrast(-std::numeric_limits<float>::infinity()).has_value());
+  auto unknown=windowsAccessibilityPreferences({},{});
+  CHECK_FALSE(unknown.contrast.has_value());
+  CHECK_FALSE(unknown.reducedTransparency.has_value());
+  auto high=windowsAccessibilityPreferences(true,{});
+  CHECK(high.contrast==C::More);
+  CHECK_FALSE(high.reducedTransparency.has_value());
+  auto effects=windowsAccessibilityPreferences({},true);
+  CHECK_FALSE(effects.contrast.has_value());
+  CHECK(effects.reducedTransparency==false);
+  auto reduced=windowsAccessibilityPreferences(false,false);
+  CHECK(reduced.contrast==C::NoPreference);
+  CHECK(reduced.reducedTransparency==true);
+  auto both=windowsAccessibilityPreferences(true,false);
+  CHECK(both.contrast==C::More);
+  CHECK(both.reducedTransparency==true);
+
+  ui::Context context;
+  context.resize({800,600});
+  auto& panel=context.createElement<ui::Panel>();panel.setId("a11y");
+  context.setStyleSheet(R"CSS(
+    #a11y { width:13px }
+    @media (prefers-contrast:less) { #a11y { width:23px } }
+    @media (prefers-contrast:more) { #a11y { width:37px } }
+    @media (prefers-contrast:no-preference) { #a11y { width:49px } }
+    @media (prefers-contrast:custom) { #a11y { width:61px } }
+    @media (prefers-reduced-transparency:reduce) { #a11y { padding:8px } }
+  )CSS");
+  context.setHostAccessibilityPreferences(both);context.layout();
+  CHECK(panel.style().width==37.f);CHECK(panel.style().padding.left==8.f);
+  css::MediaAccessibilityPreferences android;
+  android.contrast=androidContrast(-0.5f);
+  context.setHostAccessibilityPreferences(android);context.layout();
+  CHECK(panel.style().width==23.f);CHECK(panel.style().padding.left==0.f);
+  android.contrast=androidContrast(0.f);
+  context.setHostAccessibilityPreferences(android);context.layout();
+  CHECK(panel.style().width==49.f);
+  context.setHostAccessibilityPreferences(unknown);context.layout();
+  CHECK(panel.style().width==13.f);
+}
+
 TEST_CASE("Shared accessibility preference sampling refreshes all windows and preserves unknown facts") {
   using application::detail::AccessibilityPreferenceSampler;
   using ui::portable_detail::appleAccessibilityPreferences;
@@ -466,7 +523,7 @@ TEST_CASE("Optional XInput2 runtime resolves real checked XCB request symbols") 
   CHECK_FALSE(api.cursor(nullptr));
 }
 
-TEST_CASE("Linux portal reduced-motion reply decoding uses the documented real GVariant types") {
+TEST_CASE("Linux portal contrast and reduced-motion decoding uses the documented real GVariant types") {
   using application::detail::portal::Gio;
   using application::detail::portal::Variant;
   std::unique_ptr<Gio> api;
@@ -484,9 +541,16 @@ TEST_CASE("Linux portal reduced-motion reply decoding uses the documented real G
   CHECK_FALSE(decode(api->makeVariant("(v)",api->makeVariant("s","1"))).has_value());
   CHECK_FALSE(decode(api->makeVariant("(u)",1u)).has_value());
   CHECK_FALSE(api->decode(nullptr,false).has_value());
+  using C=css::MediaContrast;
+  using application::detail::increasedContrast;
+  CHECK(increasedContrast(decode(api->makeVariant("(v)",api->makeVariant("u",1u))))==C::More);
+  CHECK(increasedContrast(decode(api->makeVariant("(v)",api->makeVariant("u",0u))))==C::NoPreference);
+  CHECK(increasedContrast(decode(api->makeVariant("(v)",api->makeVariant("u",77u))))==C::NoPreference);
+  CHECK(increasedContrast(decode(api->makeVariant("(v)",api->makeVariant("v",api->makeVariant("u",1u))),true))==C::More);
+  CHECK_FALSE(increasedContrast(decode(api->makeVariant("(v)",api->makeVariant("s","1")))).has_value());
 }
 
-TEST_CASE("SDL headless host keeps an unavailable reduced-motion preference unknown") {
+TEST_CASE("SDL headless host keeps unavailable accessibility preferences unknown") {
   const auto* address=std::getenv("DBUS_SESSION_BUS_ADDRESS");
   if(address&&*address)SKIP("This check requires a headless process without a session bus");
   REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
@@ -498,10 +562,18 @@ TEST_CASE("SDL headless host keeps an unavailable reduced-motion preference unkn
     #motion{width:13px}
     @media (prefers-reduced-motion:no-preference){#motion{width:27px}}
     @media (prefers-reduced-motion:reduce){#motion{width:39px}}
+    @media (prefers-contrast:more){#motion{padding:9px}}
+    @media (prefers-contrast:no-preference){#motion{padding:3px}}
+    @media (prefers-reduced-transparency:reduce){#motion{height:45px}}
+    @media (prefers-reduced-transparency:no-preference){#motion{height:25px}}
   )CSS");
   context.setHostReducedMotion(true);CHECK(panel.style().width==39.f);
+  context.setHostAccessibilityPreferences({css::MediaContrast::More,true});
+  CHECK(panel.style().padding.left==9.f);CHECK(panel.style().height==45.f);
   REQUIRE(host.renderIfNeeded().has_value());
   CHECK(panel.style().width==13.f);
+  CHECK(panel.style().padding.left==0.f);
+  CHECK(panel.style().height!=25.f);CHECK(panel.style().height!=45.f);
 }
 #endif
 

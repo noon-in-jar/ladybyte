@@ -101,7 +101,52 @@ namespace ladybyte::application::detail {
     return facts.capabilities();
   }
 
-  // Other native OS sources are connected separately; absence is unknown.
-  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept { return {}; }
+  css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept {
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if (!env || env->ExceptionCheck()) return {};
+    if (env->PushLocalFrame(12) < 0) {
+      if (env->ExceptionCheck()) env->ExceptionClear();
+      return {};
+    }
+    struct LocalFrame {
+      JNIEnv* env;
+      ~LocalFrame() {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->PopLocalFrame(nullptr);
+      }
+    } frame{env};
+
+    // UiModeManager.getContrast() was introduced in API 34. Older
+    // devices remain supported; don't infer contrast from text settings.
+    auto version = env->FindClass("android/os/Build$VERSION");
+    if (!version || env->ExceptionCheck()) return {};
+    auto sdk = env->GetStaticFieldID(version, "SDK_INT", "I");
+    if (!sdk || env->ExceptionCheck()) return {};
+    auto api = env->GetStaticIntField(version, sdk);
+    if (env->ExceptionCheck() || api < 34) return {};
+
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (!activity || env->ExceptionCheck()) return {};
+    auto activityClass = env->GetObjectClass(activity);
+    if (!activityClass || env->ExceptionCheck()) return {};
+    auto getService = env->GetMethodID(activityClass, "getSystemService",
+      "(Ljava/lang/String;)Ljava/lang/Object;");
+    if (!getService || env->ExceptionCheck()) return {};
+    auto name = env->NewStringUTF("uimode");
+    if (!name || env->ExceptionCheck()) return {};
+    auto service = env->CallObjectMethod(activity, getService, name);
+    if (!service || env->ExceptionCheck()) return {};
+    auto serviceClass = env->FindClass("android/app/UiModeManager");
+    if (!serviceClass || env->ExceptionCheck()) return {};
+    if (!env->IsInstanceOf(service, serviceClass) || env->ExceptionCheck()) return {};
+    auto getContrast = env->GetMethodID(serviceClass, "getContrast", "()F");
+    if (!getContrast || env->ExceptionCheck()) return {};
+    auto level = env->CallFloatMethod(service, getContrast);
+    if (env->ExceptionCheck()) return {};
+    // Android has no equivalent public global transparency preference.
+    css::MediaAccessibilityPreferences out;
+    out.contrast = androidContrast(level);
+    return out;
+  }
   void resetNativeHostMedia() noexcept {}
 }
