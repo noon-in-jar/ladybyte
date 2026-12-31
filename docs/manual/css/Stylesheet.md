@@ -569,9 +569,51 @@ palette and media. Private injected palettes remain independent and never
 activate the media query. No activation is inferred for dummy/offscreen,
 Apple, Linux or Android hosts. Physical Windows validation is pending.
 
-`@supports (forced-color-adjust: none)` remains conservatively false
-in the native static capability evaluator pending backend-specific
-capability reporting and verification.
+### Host capability and feature queries
+
+Forced colors are distinct from a high-contrast appearance or a normal
+system theme. [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#forced-colors)
+requires enforcement of a user-selected limited palette. The native
+host audit therefore distinguishes the following:
+
+- **Windows SDL:** real contrast-theme palette, active when the documented
+  flag and coherent opaque colors are present. Physical Windows builds
+  and runtime checks are still required.
+- **macOS/iOS (AppKit, UIKit and SDL fallback):** the public
+  [AppKit Increase Contrast](https://developer.apple.com/documentation/appkit/nsworkspace/accessibilitydisplayshouldincreasecontrast)
+  and [UIKit Increase Contrast](https://developer.apple.com/documentation/uikit/uiaccessibility/isdarkersystemcolorsenabled)
+  preferences request more contrast, and
+  [dynamic semantic system colors](https://developer.apple.com/design/human-interface-guidelines/color/)
+  adapt to appearances. These are not evidence of a user-limited forced
+  palette. Keep native controls and their OS-owned presentation; expose
+  `prefers-contrast` independently, never fabricate active forced colors.
+- **Android SDL:** [UiModeManager.getContrast](https://developer.android.com/reference/android/app/UiModeManager#getContrast())
+  reports a contrast level (API 34+); Android's
+  [dynamic themes](https://developer.android.com/design/ui/mobile/guides/styles/themes)
+  produce a general color scheme, not a forced limited user palette.
+  Keep the contrast preference and do not activate forced colors.
+- **Linux SDL:** the [XDG Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)
+  exposes contrast, accent and appearance preferences, not a complete
+  forced palette. [GNOME](https://developer.gnome.org/hig/guidelines/ui-styling.html)
+  high-contrast styling and [KDE KColorScheme](https://api.kde.org/kcolorscheme.html)
+  are toolkit-specific appearance APIs; a selected theme does not prove
+  enforced limited-palette mode. Do not add toolkit dependencies or
+  infer from theme names.
+- **Web:** query the browser; no Ladybyte-side forced palette inference.
+
+`@supports (forced-color-adjust: none)` now reports true for SDL's
+implemented property regardless of the current host mode, including on
+SDL hosts where no forced palette is available. CSS-wide values, valid
+substitution syntax and the three supported keywords use the actual
+declaration validator; unsupported values remain false. The same
+capability is used by packaged imports, direct styles and runtime LBX
+Head/scoped Style. Use `@media (forced-colors: active)` to detect actual
+activation, not `@supports`. UIKit/AppKit's basic capability remains
+conservatively false: the grammar and available native paint projection
+are tested, but these backends do not expose a complete actual forced
+palette and some native paint channels are OS-owned. Web delegates both
+queries to the browser. Actual OS/device validation remains separate
+from tested source-level capability.
 
 ## Tokens and source positions
 

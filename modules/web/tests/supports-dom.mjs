@@ -24,6 +24,11 @@ try {
     <script>${script}</script>
     <script>
       const expect=(ok,message)=>{if(!ok){document.getElementById("result").textContent=message;throw Error(message)}};
+      for(const value of ["auto","none","PRESERVE-PARENT-COLOR","inherit","INITIAL","unset","revert","revert-layer",
+        "var(--mode)","var(--mode, none)","env(safe-area-inset-left, none)"])
+        expect(CSS.supports("forced-color-adjust",value),"valid forced-color-adjust: "+value);
+      for(const value of ["","bogus","auto none","inherit none","42","auto()",'"none"',"var()","env()"])
+        expect(!CSS.supports("forced-color-adjust",value),"invalid forced-color-adjust: "+value);
       const root=document.querySelector("#app"),adapter=bridge(root,document.querySelector("#status"),${JSON.stringify(data)});
       adapter.apply(0,"start","",0);
       function node(id,type,name,parent){
@@ -34,12 +39,13 @@ try {
       const headCss='Label{color:black}'+
         '@supports (ladybyte-unknown-feature:yes){@layer high;@property --head-feature{syntax:"<length>";inherits:false;initial-value:99px}}'+
         '@layer low{#head-child{color:red}} @layer high{#head-child{color:blue}}'+
-        '@supports (color:red){@media (width >= 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:28px}}'+
+        '@supports (forced-color-adjust:preserve-parent-color){@media (width >= 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:28px}}'+
         '@media (width < 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:14px}}}'+
-        '#head-child{width:var(--head-feature,5px);height:30px}';
+        '#head-child{width:var(--head-feature,5px);height:30px}'+
+        '@supports (forced-color-adjust:bogus){#head-child{width:999px}}';
       adapter.apply(0,"headBegin","",0);adapter.apply(0,"headStyle",headCss,0);adapter.apply(0,"headCommit","",0);
       const scopedCss='@supports (ladybyte-unknown-feature:yes){:scope{padding:99px;Label{color:green}}}'+
-        '@SUPPORTS (color:red){@media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}'+
+        '@SUPPORTS (forced-color-adjust:auto){@media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}'+
         '@media (width < 700px){:scope{padding:3px;& > Label{color:blue}}}}';
       adapter.apply(2,"boundary","",1);adapter.apply(2,"scopeInline",scopedCss,0);adapter.apply(2,"finishScope","",0);
       const wide=innerWidth>=700;

@@ -551,8 +551,8 @@ TEST_CASE("Package feature-conditioned imports skip absent children and activate
   manager.vfs.mount("app://",std::make_shared<MemoryMount>());
   auto write=[&](std::string key,std::string_view text){manager.vfs.write(key,std::as_bytes(std::span(text)));};
   write("app://styles/main.css",R"CSS(
-    @import "absent.css" layer(low) supports(display:grid);
-    @import "parts/active.css" layer(high) supports((background-image:url(unavailable.png)) and selector(Panel)) (width >= 700px);
+    @import "absent.css" layer(low) supports(forced-color-adjust:bogus);
+    @import "parts/active.css" layer(high) supports((background-image:url(unavailable.png)) and selector(Panel) and (forced-color-adjust:preserve-parent-color)) (width >= 700px);
     @layer low{#target{color:red}} @layer high{#target{color:blue}}
     #target{width:var(--import-size,15px);height:30px}
   )CSS");

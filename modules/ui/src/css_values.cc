@@ -883,8 +883,9 @@ namespace ladybyte::ui {
 
     bool supportsBasicValue(std::string_view property,std::string_view value) {
       if(property.starts_with("--")&&property.size()>2)return css::validSubstitutionSyntax(value);
-      // The declaration participates in the cascade already, but feature
-      // queries must not promise a forced palette until paint enforcement.
+      // This is the portable/basic renderer capability, not the SDL
+      // validator. Apple accepts the grammar but has no active host
+      // palette and not all native paint channels are exposed.
       if(property=="forced-color-adjust")return false;
       if(!supportsBasicDeclaration(property)||value.empty())return false;
       if(css::hasSubstitution(value))return css::validSubstitutionSyntax(value);

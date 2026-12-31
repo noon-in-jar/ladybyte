@@ -42,9 +42,10 @@ TEST_CASE("Forced color adjustment is computed and inherited before renderer act
     CHECK_THROWS_AS(leaf.setCss(std::string("forced-color-adjust:")+invalid),std::invalid_argument);
     CHECK(leaf.style().forcedColorAdjust==A::Auto);
   }
-  // Accept the declaration without falsely promising paint support.
+  // Portable Apple is conservative; SDL implements the property even
+  // when the host does not activate forced colors.
   CHECK_FALSE(basicSupportsEnvironment().declaration("forced-color-adjust","none"));
-  CHECK_FALSE(sdlSupportsEnvironment().declaration("forced-color-adjust","none"));
+  CHECK(sdlSupportsEnvironment().declaration("forced-color-adjust","none"));
   using RT=core::RichText;using Tag=core::InlineTag;
   auto span=[](std::string id,std::string css,RT content) {
     return RT::mark(Tag::Span,std::move(content),{{"id",std::move(id)},{"style",std::move(css)}});
@@ -197,11 +198,15 @@ TEST_CASE("Actual host palette drives ordinary rich and pseudo media cascades to
     #scene{color:#c8141e;background:#0ac81e;width:200px;height:200px}
     #opt{forced-color-adjust:none;color-scheme:light dark;color:light-dark(#14283c,#5a7896)}
     #rich Span{font-size:17px;color:#010203}
-    @media (forced-colors:active) {
-      @layer active{#scene{border-radius:8px}}
-      #rich Span{font-size:23px;color:LinkText}
-      Panel#scene::before{content:"";width:12px;height:7px;background-color:Highlight}
+    @supports (forced-color-adjust:none) {
+      @media (forced-colors:active) {
+        @layer active{#scene{border-radius:8px}}
+        #rich Span{font-size:23px;color:LinkText}
+        Panel#scene::before{content:"";width:12px;height:7px;background-color:Highlight}
+      }
     }
+    @supports not (forced-color-adjust:auto) {#scene{width:999px}}
+    @supports (forced-color-adjust:bogus) {#scene{width:998px}}
     @media (forced-colors:active) and (prefers-contrast:custom){#scene{width:333px}}
     @media (forced-colors:active) and (prefers-color-scheme:dark){#scene{height:250px}}
   )CSS");
@@ -6921,7 +6926,7 @@ TEST_CASE("Runtime supports groups apply safe Head and scoped Style feature cond
       #head-child{unknown:bad}
     }
     @layer low{#head-child{color:red}} @layer high{#head-child{color:blue}}
-    @supports (color:red) and selector(Panel) {
+    @supports (forced-color-adjust:preserve-parent-color) and selector(Panel) {
       @media (width >= 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:28px}}
       @media (width < 700px){@property --head-feature{syntax:"<length>";inherits:false;initial-value:14px}}
     }
@@ -6934,7 +6939,7 @@ TEST_CASE("Runtime supports groups apply safe Head and scoped Style feature cond
   auto& inside=scope.createElement<Label>("inside");auto& outside=root.createElement<Label>("outside");
   scope.setStyleScope({declarative::inlineStyleSource(R"CSS(
     @supports (ladybyte-unknown-feature:yes){:scope{padding:99px;Label{color:green}}}
-    @SUPPORTS (color:red) {
+    @SUPPORTS (forced-color-adjust:auto) {
       @media (width >= 700px){:scope{padding:9px;& > Label{color:red}}}
       @media (width < 700px){:scope{padding:3px;& > Label{color:blue}}}
     }
@@ -6971,6 +6976,21 @@ TEST_CASE("SDL feature query callbacks use specified native value and selector g
     {"(--Case:)",true},{"(--Case:var(--other))",true},{"(--Case:var())",false},
     {"(--Case\\:suffix: value)",true},{"(unknown:var(--missing))",false},
     {"(color:revert-layer)",true},{"(all:inherit)",true},{"(all:bogus)",false},
+    {"(forced-color-adjust:auto)",true},{"(forced-color-adjust:none)",true},
+    {"(FORCED-COLOR-ADJUST:PRESERVE-PARENT-COLOR)",true},
+    {"(forced-color-adjust:inherit)",true},{"(forced-color-adjust:INITIAL)",true},
+    {"(forced-color-adjust:unset)",true},{"(forced-color-adjust:revert)",true},
+    {"(forced-color-adjust:revert-layer)",true},{"(forced-color-adjust:auto!important)",true},
+    {"(forced-color-adjust:var(--mode))",true},{"(forced-color-adjust:var(--mode, none))",true},
+    {"(forced-color-adjust:env(safe-area-inset-left, none))",true},
+    {"(forced-color-adjust:)",false},{"(forced-color-adjust:bogus)",false},
+    {"(forced-color-adjust:auto none)",false},{"(forced-color-adjust:inherit none)",false},
+    {"(forced-color-adjust:42)",false},{"(forced-color-adjust:auto())",false},
+    {"(forced-color-adjust:\"none\")",false},{"(forced-color-adjust:var())",false},
+    {"(forced-color-adjust:env())",false},{"not (forced-color-adjust:bogus)",true},
+    {"(forced-color-adjust:none) and selector(Panel)",true},
+    {"(forced-color-adjust:none) and selector(Missing)",false},
+
     {"(display:grid)",false},{"(color:not-a-color)",false},
     {"(background-image:url(unknown.png))",true},{"(background-image:linear-gradient(red,blue))",false},
     {"(overflow:auto)",true},{"(overflow:visible)",false},

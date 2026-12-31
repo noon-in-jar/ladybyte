@@ -414,7 +414,14 @@ namespace ladybyte::ui {
 
   css::SupportsEnvironment detail::sdlSupportsEnvironment() {
     return {[](std::string_view property,std::string_view value) {
-      if((property.starts_with("--")&&property.size()>2)||detail::supportsBasicDeclaration(property))
+      // SDL has a complete used-color projection and an actual host
+      // activation path. Feature support describes renderer capability,
+      // not whether this particular OS/user has enabled a contrast theme.
+      // Use the ordinary SDL validator for this property; the portable
+      // Apple basic capability remains conservative until its host
+      // enforcement contract is complete.
+      if(property!="forced-color-adjust"&&
+         ((property.starts_with("--")&&property.size()>2)||detail::supportsBasicDeclaration(property)))
         return detail::supportsBasicValue(property,value);
       if(!supportsDeclaration(property)||value.empty())return false;
       try {
