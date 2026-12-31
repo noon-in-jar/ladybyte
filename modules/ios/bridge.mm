@@ -7,6 +7,7 @@
 #include "../ui/portable/bridge.h"
 #include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_font_metrics.h"
+#include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <memory>
@@ -176,6 +178,9 @@ namespace ladybyte::ui::portable_detail {
     CFRunLoopObserverRef focusObserver=nullptr;
     NSArray* focusNotifications=nil;
     id reducedMotionObserver=nil;
+    NSArray* inputCapabilityObservers=nil;
+    std::uint64_t inputCapabilityEpoch=0;
+    css::MediaInputCapabilities nativeInputCapabilities;
     __weak UIResponder* rememberedResponder=nil;
     bool rescanResponder=true;
     LBPointerHover* hoverTarget=nil;
@@ -1981,6 +1986,10 @@ namespace ladybyte::ui::ios_detail {
     next->setReducedMotionLookup([]()->std::optional<bool> {
       return bool(UIAccessibilityIsReduceMotionEnabled());
     });
+    // Resolve from one coherent host snapshot, not an OS device read per
+    // widget or rich-text style resolution.
+    portable_detail::nativeInputCapabilities=portable_detail::readUIKitInputCapabilities();
+    next->setInputCapabilitiesLookup([] {return portable_detail::nativeInputCapabilities;});
     next->setMediaResolutionLookup([]()->std::optional<double> {
       UIView* surface=portable_detail::host;
       if(!surface)return {};
@@ -2044,6 +2053,36 @@ namespace ladybyte::ui::ios_detail {
         catch(const std::exception& e){NSLog(@"Ladybyte media preference: %s",e.what());}
         catch(...){NSLog(@"Ladybyte media preference refresh failed");}
       }];
+
+    for(id token in portable_detail::inputCapabilityObservers)
+      [NSNotificationCenter.defaultCenter removeObserver:token];
+    const auto inputEpoch=++portable_detail::inputCapabilityEpoch;
+    NSMutableArray* inputTokens=[NSMutableArray array];
+    // GameController notifications report real connection changes, not
+    // the most recently used input. Reactivation also resamples devices
+    // that connected while the app/scene was suspended.
+    NSMutableArray<NSNotificationName>* inputNames=[NSMutableArray arrayWithArray:
+      @[UIApplicationDidBecomeActiveNotification,UISceneDidActivateNotification]];
+    if(@available(iOS 14.0,*)) {
+      [inputNames addObject:GCMouseDidConnectNotification];
+      [inputNames addObject:GCMouseDidDisconnectNotification];
+    }
+    auto refreshInput=^(NSNotification*) {
+      using namespace portable_detail;
+      if(inputCapabilityEpoch!=inputEpoch||!observedHost||host!=observedHost||!styles)return;
+      try {
+        nativeInputCapabilities=readUIKitInputCapabilities();
+        if(styles->refreshMediaEnvironment())refreshStyles();
+      }
+      catch(const std::exception& e){NSLog(@"Ladybyte input capabilities: %s",e.what());}
+      catch(...){NSLog(@"Ladybyte input capability refresh failed");}
+    };
+    for(NSNotificationName name in inputNames)
+      [inputTokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil
+        queue:NSOperationQueue.mainQueue usingBlock:refreshInput]];
+    portable_detail::inputCapabilityObservers=inputTokens;
+    // Close the registration/sample race; an unchanged snapshot is cheap.
+    refreshInput(nil);
   }
 
   void releaseHost() noexcept {
@@ -2053,6 +2092,11 @@ namespace ladybyte::ui::ios_detail {
         [NSNotificationCenter.defaultCenter removeObserver:portable_detail::reducedMotionObserver];
         portable_detail::reducedMotionObserver=nil;
       }
+      ++portable_detail::inputCapabilityEpoch;
+      for(id token in portable_detail::inputCapabilityObservers)
+        [NSNotificationCenter.defaultCenter removeObserver:token];
+      portable_detail::inputCapabilityObservers=nil;
+      portable_detail::nativeInputCapabilities={};
       portable_detail::stopFocusObservation();
       portable_detail::reset();
       portable_detail::styles.reset();

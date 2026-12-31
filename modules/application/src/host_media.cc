@@ -19,6 +19,9 @@ namespace ladybyte::application::detail {
     return video == "windows" ? readNativeInputCapabilities() : css::MediaInputCapabilities{};
 #elif defined(__ANDROID__)
     return video == "android" ? readNativeInputCapabilities() : css::MediaInputCapabilities{};
+#elif defined(__APPLE__)
+    return video == "uikit" || video == "cocoa" ?
+      readNativeInputCapabilities() : css::MediaInputCapabilities{};
 #elif defined(__linux__)
     const bool wayland = video == "wayland";
     const bool x11Driver = video == "x11";

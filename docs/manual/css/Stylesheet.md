@@ -283,9 +283,24 @@ An enumeration race keeps observed positives without inferring absent
 devices. The native classifier tests cover mixed input, hotplug,
 keyboard-only and unknown observations. The XInput2 reply parser and
 actual XCB library ABI/accessors were verified with generated system headers. Physical Linux, Windows and
-Android device testing, Windows/Android SDK builds, and Apple providers
-remain pending; the Android JNI bridge also passed a host syntax check
-against real OpenJDK JNI headers, not an Android NDK/device build.
+Android device testing and Windows/Android SDK builds remain pending;
+the Android JNI bridge passed a host syntax check against real OpenJDK
+JNI headers, not an Android NDK/device build.
+
+UIKit phone/pad interfaces use a touch-first primary policy, independent
+of display size or last-used device. Connected mice reported by
+[GameController GCMouse](https://developer.apple.com/documentation/gamecontroller/gcmouse)
+supply positive fine/hover union evidence; no connected mouse does not
+prove that a pen or other fine/hovering device is absent. UIKit holds one
+coherent cached snapshot and refreshes it on mouse connection/disconnection
+and app/scene activation; a changed snapshot recascades without a resize.
+SDL iOS shares the same policy with its one-second native sampling and
+respects the host's existing indirect-input opt-in. An iOS app running on
+a Mac, Catalyst, or an unrecognized interface idiom remains unclassified
+rather than inventing touch based on a phone/pad layout. The portable
+classifier and live cascade are tested; real iOS SDK/device builds and
+AppKit/SDL macOS input providers remain pending.
+
 Web evaluates
 the browser's actual interaction media features. The Chromium reference
 test also uses the browser's touch-emulation capability to switch from a

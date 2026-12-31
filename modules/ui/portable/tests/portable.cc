@@ -4,6 +4,7 @@
 
 #include "../bridge.h"
 #include "../inline_utf16.h"
+#include "../apple_media_input.h"
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
@@ -3617,12 +3618,32 @@ namespace {
     auto runs=[&]{return rich.runs(true,style.richResolver(3,{16.f,false,false},rich),style.richInitial(3));};
     CHECK(style.viewport({800,600}));
     CHECK(style.resolve(2).width==13.f);
-    input={.primaryPointer=P::Coarse,.primaryHover=false,.anyCoarse=true,.anyFine=true,.anyHover=true};
+    using portable_detail::UIKitInputHost;
+    using portable_detail::uiKitInputCapabilities;
+    // Mac-hosted iOS/Catalyst or a non-touch idiom must not fabricate a
+    // touchscreen even if a possibly emulated mouse is in the inventory.
+    CHECK(uiKitInputCapabilities(UIKitInputHost::Unclassified,true)==ladybyte::css::MediaInputCapabilities{});
+    input=uiKitInputCapabilities(UIKitInputHost::Touch,false);
+    CHECK(input.primaryPointer==P::Coarse);CHECK(input.primaryHover==false);
+    CHECK(input.anyCoarse==true);CHECK(!input.anyFine.has_value());CHECK(!input.anyHover.has_value());
+    CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(2).width==27.f);
+    CHECK(!style.resolve(2).generatedText[0].present);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+    CHECK(runs()[0].style.scale==17.f/16.f);
+    input=uiKitInputCapabilities(UIKitInputHost::Touch,true);
     auto mixed=style.resolve(2);CHECK(mixed.width==27.f);CHECK(mixed.padding&&mixed.padding->left==8.f);
     CHECK(mixed.foreground==(Color{255,0,0}));CHECK(mixed.generatedText[0].width==12.f);
     CHECK(runs()[0].style.scale==17.f/16.f);
     // Resolving a widget must not consume the full-tree host notification.
     CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    // Disconnect: retain the direct-touch primary, remove mouse-positive
+    // facts and recascade without a viewport change or a spurious none.
+    input=uiKitInputCapabilities(UIKitInputHost::Touch,false);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.resolve(2).width==27.f);
+    CHECK(!style.resolve(2).generatedText[0].present);
+    CHECK(!style.resolve(2).padding||style.resolve(2).padding->left==0.f);
+    CHECK(runs()[0].style.scale==17.f/16.f);
     input={.primaryPointer=P::Fine,.primaryHover=true,.anyCoarse=false,.anyFine=true,.anyHover=true};
     CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(2).width==39.f);
     CHECK(style.resolve(2).foreground==(Color{0,0,255}));CHECK(!style.resolve(2).generatedText[0].present);

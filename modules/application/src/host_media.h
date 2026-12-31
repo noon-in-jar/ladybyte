@@ -167,7 +167,7 @@ namespace ladybyte::application::detail {
     }
   };
 
-#if defined(_WIN32) || defined(__ANDROID__)
+#if defined(_WIN32) || defined(__ANDROID__) || defined(__APPLE__)
   css::MediaInputCapabilities readNativeInputCapabilities() noexcept;
 #endif
   css::MediaInputCapabilities readSdlInputCapabilities() noexcept;
