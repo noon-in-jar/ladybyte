@@ -3,6 +3,7 @@
 #include <ladybyte/ui/menu/menu_popup.h>
 
 #include <algorithm>
+#include "../forced_palette_access.h"
 
 namespace ladybyte::ui {
   void MenuBar::clearMenus() {
@@ -61,23 +62,25 @@ namespace ladybyte::ui {
     c.save();
     c.clipRect(bounds_);
     auto theme = context_ ? context_->theme() : Theme{};
+    const auto resolved=style();
+    const auto* forced=detail::ForcedPaletteAccess::automatic(context_,resolved);
+    using C=detail::SystemColor;
     for (auto& menu : menus_) {
       auto r = menu->tab_;
-      if (!controller_.open_.empty() && controller_.open_.front() == menu.get()) {
-        c.drawRect(r, {theme.pressed});
-      } else if (controller_.tab_ == menu.get()) {
-        c.drawRect(r, {theme.hover});
-      }
+      const bool open=!controller_.open_.empty()&&controller_.open_.front()==menu.get();
+      const bool hovered=controller_.tab_==menu.get();
+      if(open||hovered) c.drawRect(r,{forced?*forced->get(C::Highlight):open?theme.pressed:theme.hover});
       c.drawText(menu->title_,
         {r.x + 10, r.y + (r.height - menu->title_.size.height) / 2},
-        style().foreground);
+        forced&&(open||hovered)?*forced->get(C::HighlightText):resolved.foreground);
     }
     c.restore();
   }
 
   void MenuBar::paintPopups(graphics::Canvas& c) const {
     for (auto* menu : controller_.open_) {
-      MenuPopup::paint(*menu, c, context_->theme(), controller_.hover_);
+      MenuPopup::paint(*menu, c, context_->theme(), controller_.hover_,
+        detail::ForcedPaletteAccess::automatic(context_,style()));
     }
   }
 

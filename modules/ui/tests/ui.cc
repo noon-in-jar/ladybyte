@@ -394,6 +394,65 @@ TEST_CASE("Forced popup options retain distinct normal highlighted and disabled 
   CHECK_FALSE(hasInk(display(),onHighlight));
 }
 
+TEST_CASE("Forced menu and picker popup surfaces use paired system roles without changing color data","[css]") {
+  using namespace ui;using namespace ui::detail;
+  using graphics::Color;using C=SystemColor;
+  Context c;c.resize({640,480});
+  auto& root=c.createElement<Panel>();
+  auto& bar=root.createElement<MenuBar>();
+  auto& menu=bar.addMenu("File");
+  auto& checked=menu.addItem("Checked",MenuItemType::Checkable);checked.setChecked(true);
+  menu.addItem("Disabled").setEnabled(false);menu.addSeparator();menu.addItem("Normal");
+  auto& date=root.createElement<DatePicker>(std::chrono::year{2026}/12/15);
+  auto& picker=root.createElement<ColorPicker>(Color{255,0,0});
+  auto palette=std::make_shared<ForcedPalette>();
+  for(std::size_t n=0;n<ForcedPalette::size;++n)palette->set(static_cast<C>(n),Color{static_cast<std::uint8_t>(n+1),31,71});
+  const Color canvasColor{230,235,240},canvasInk{17,26,38},field{215,220,225},fieldInk{15,45,75},
+    highlight{45,95,160},onHighlight{255,240,230},gray{95,96,98},border{120,130,140};
+  palette->set(C::Canvas,canvasColor);palette->set(C::CanvasText,canvasInk);
+  palette->set(C::Field,field);palette->set(C::FieldText,fieldInk);
+  palette->set(C::Highlight,highlight);palette->set(C::HighlightText,onHighlight);
+  palette->set(C::GrayText,gray);palette->set(C::ButtonBorder,border);
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,palette));c.layout();
+  auto display=[&](){graphics::DisplayList l;graphics::Canvas canvas(l);c.paint(canvas);return l;};
+  auto hasFill=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto r=std::get_if<graphics::DrawRect>(&cmd);return r&&r->paint.color==color;
+    });
+  };
+  auto hasInk=[](const graphics::DisplayList& l,Color color) {
+    return std::ranges::any_of(l.commands(),[&](const auto& cmd) {
+      auto g=std::get_if<graphics::DrawGlyphRun>(&cmd);
+      return g&&g->run.foreground.value_or(inlineColor(g->color))==inlineColor(color);
+    });
+  };
+  const auto top=bar.bounds();
+  const Vec2 tab{top.x+16,top.y+8};
+  REQUIRE(c.dispatchEvent(Input{Action::Down,tab}));
+  REQUIRE(c.dispatchEvent(Input{Action::Up,tab}));
+  c.dispatchEvent(Input{Action::Move,{top.x+16,top.y+top.height+8}});
+  auto menuPaint=display();
+  CHECK(hasFill(menuPaint,canvasColor));CHECK(hasFill(menuPaint,highlight));CHECK(hasFill(menuPaint,border));
+  CHECK(hasInk(menuPaint,canvasInk));CHECK(hasInk(menuPaint,onHighlight));CHECK(hasInk(menuPaint,gray));
+  CHECK_THROWS_AS(bar.setCss("forced-color-adjust:auto"),std::invalid_argument);
+  root.setCss("forced-color-adjust:none");c.layout();
+  auto opted=display();CHECK_FALSE(hasInk(opted,onHighlight));CHECK_FALSE(hasInk(opted,gray));
+  root.setCss("");c.layout();CHECK(hasInk(display(),onHighlight));
+  c.dispatchEvent(Input{Action::KeyDown,{},27});
+  REQUIRE(date.requestFocus());c.dispatchEvent(Input{Action::KeyDown,{},13});REQUIRE(date.isOpen());
+  auto datePaint=display();
+  CHECK(hasFill(datePaint,field));CHECK(hasFill(datePaint,highlight));CHECK(hasInk(datePaint,fieldInk));CHECK(hasInk(datePaint,onHighlight));
+  date.setCss("forced-color-adjust:none");c.layout();
+  CHECK_FALSE(hasInk(display(),onHighlight));
+  date.setCss("");c.dispatchEvent(Input{Action::KeyDown,{},27});CHECK_FALSE(date.isOpen());
+  REQUIRE(picker.requestFocus());c.dispatchEvent(Input{Action::KeyDown,{},13});REQUIRE(picker.isOpen());
+  auto colorPaint=display();CHECK(hasFill(colorPaint,field));CHECK(hasFill(colorPaint,highlight));CHECK(hasFill(colorPaint,Color{255,0,0}));CHECK(hasFill(colorPaint,Color{0,255,255}));
+  CHECK(picker.value()==Color{255,0,0});
+  picker.setCss("forced-color-adjust:none");c.layout();CHECK_FALSE(hasFill(display(),highlight));CHECK(hasFill(display(),Color{0,255,255}));
+  REQUIRE(ForcedPaletteAccess::setForTesting(c,{}));c.layout();
+  CHECK(hasFill(display(),Color{255,0,0}));
+}
+
 TEST_CASE("Named CSS colors share native paint cascade and pseudo presentation", "[css]") {
   using namespace ui;using graphics::Color;
   Context c;auto& root=c.createElement<Panel>();auto& box=root.createElement<Panel>();box.setId("colors");

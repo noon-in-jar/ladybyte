@@ -416,6 +416,10 @@ namespace ladybyte::ui {
     if (context_) {
       s.direction = context_->direction();
       context_->cascade(*this, s,nullptr,containingBlock);
+      // MenuBar is excluded from author CSS, but its paint must honor the
+      // inherited accessibility opt-out without applying other CSS rules.
+      if(type_==Type::MenuBar&&parent_&&ForcedPaletteAccess::palette(context_))
+        s.forcedColorAdjust=parent_->style().forcedColorAdjust;
     } else {
       applyInlineCss(s,containingBlock);
     }

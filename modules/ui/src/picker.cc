@@ -6,6 +6,7 @@
 #include <format>
 
 #include "control_keys.h"
+#include "forced_palette_access.h"
 #include "layout.h"
 
 namespace ladybyte::ui {
@@ -19,8 +20,10 @@ namespace ladybyte::ui {
         c.save();
         c.clipRect(r);
         const auto& theme = context_->theme();
-        c.drawRect(r, {theme.palette ? theme.palette->surfaceContainer : theme.button.background});
+        const auto* forced=ForcedPaletteAccess::automatic(context_,style());
+        c.drawRect(r, {forced?*forced->get(SystemColor::Field):theme.palette ? theme.palette->surfaceContainer : theme.button.background});
         drawGrid(c);
+        if(forced)c.drawRect(r,{*forced->get(SystemColor::ButtonBorder),1,graphics::PaintStyle::Stroke});
         c.restore();
       };
     }
@@ -51,7 +54,8 @@ namespace ladybyte::ui {
     }
 
     void Picker::mark(graphics::Canvas& c, int index) const {
-      c.drawRect(cell(index), {context_->theme().pressed});
+      const auto* forced=ForcedPaletteAccess::automatic(context_,style());
+      c.drawRect(cell(index), {forced?*forced->get(SystemColor::Highlight):context_->theme().pressed});
     }
 
     bool Picker::onEvent(const Input& e) {
@@ -333,8 +337,12 @@ namespace ladybyte::ui {
   }
 
   void DatePicker::drawGrid(graphics::Canvas& c) const {
-    auto color = style().foreground;
+    const auto resolved=style();
+    const auto* forced=detail::ForcedPaletteAccess::automatic(context_,resolved);
+    using C=detail::SystemColor;
+    const int selected=firstCell()+int(unsigned(cursor_.day()))-1;
     auto draw = [&](int index, const text::TextLayout& label) {
+      auto color=forced?*forced->get(index==selected?C::HighlightText:C::FieldText):resolved.foreground;
       auto r = cell(index);
       c.drawText(label,
         {r.x + (r.width - label.size.width) / 2, r.y + (r.height - label.size.height) / 2},

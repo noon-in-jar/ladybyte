@@ -435,7 +435,11 @@ and HighlightText, clipping the selected glyph repaint to existing visual
 selection rectangles without changing caret, shaping or IME underline.
 ComboBox/Select and datalist popups use Field/FieldText, with highlighted
 and disabled rows using Highlight/HighlightText and GrayText respectively.
-Menu/picker, rich/generated/pseudo paint, native Apple rendering and host activation
+Native menu tabs and popup rows use Canvas/CanvasText, Highlight/HighlightText,
+GrayText and ButtonBorder; MenuBar still excludes author CSS but honors
+inherited forced-color opt-out. Picker popups use Field/FieldText and
+selected calendar days use Highlight/HighlightText. ColorPicker preserves
+actual color swatch data. Rich/generated/pseudo paint, native Apple rendering and host activation
 remain pending; `@supports (forced-color-adjust: none)` deliberately
 does not claim native support until that behavior is implemented.
 
