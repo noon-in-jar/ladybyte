@@ -104,12 +104,13 @@ namespace ladybyte::ui::ios_detail {
     if(mediaRulesSeen_&&accessibilityPreferencesLookup_)media.accessibility=accessibilityPreferencesLookup_();
     if(mediaRulesSeen_&&outputCapabilitiesLookup_)media.output=outputCapabilitiesLookup_();
     if(mediaRulesSeen_&&rendererColorLookup_)media.rendererColor=rendererColorLookup_();
+    if(mediaRulesSeen_&&videoColorLookup_)media.video=videoColorLookup_();
     if(mediaDark_!=media.preferredDark||mediaDppx_!=media.resolutionDppx||
         mediaReducedMotion_!=media.reducedMotion||mediaInput_!=media.input||
-        mediaAccessibility_!=media.accessibility||mediaOutput_!=media.output||mediaRendererColor_!=media.rendererColor) {
+        mediaAccessibility_!=media.accessibility||mediaOutput_!=media.output||mediaRendererColor_!=media.rendererColor||mediaVideoColor_!=media.video) {
       propertyRegistry_.reset();
       mediaDark_=media.preferredDark;mediaDppx_=media.resolutionDppx;
-      mediaReducedMotion_=media.reducedMotion;mediaInput_=media.input;mediaAccessibility_=media.accessibility;mediaOutput_=media.output;mediaRendererColor_=media.rendererColor;
+      mediaReducedMotion_=media.reducedMotion;mediaInput_=media.input;mediaAccessibility_=media.accessibility;mediaOutput_=media.output;mediaRendererColor_=media.rendererColor;mediaVideoColor_=media.video;
     }
     return media;
   }
@@ -124,10 +125,10 @@ namespace ladybyte::ui::ios_detail {
     const bool hostChanged=viewportMediaDark_!=media.preferredDark||viewportMediaDppx_!=media.resolutionDppx||
       viewportMediaReducedMotion_!=media.reducedMotion||viewportMediaInput_!=media.input||
       viewportMediaAccessibility_!=media.accessibility||viewportMediaOutput_!=media.output||
-      viewportMediaRendererColor_!=media.rendererColor;
+      viewportMediaRendererColor_!=media.rendererColor||viewportMediaVideoColor_!=media.video;
     viewportMediaDark_=media.preferredDark;viewportMediaDppx_=media.resolutionDppx;
     viewportMediaReducedMotion_=media.reducedMotion;viewportMediaInput_=media.input;
-    viewportMediaAccessibility_=media.accessibility;viewportMediaOutput_=media.output;viewportMediaRendererColor_=media.rendererColor;
+    viewportMediaAccessibility_=media.accessibility;viewportMediaOutput_=media.output;viewportMediaRendererColor_=media.rendererColor;viewportMediaVideoColor_=media.video;
     return hostChanged;
   }
 

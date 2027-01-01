@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -54,7 +54,7 @@ int main(int argc,char** argv){
     };
     env.output={output(argv[15]),output(argv[16]),output(argv[17])};
   }
-  if(argc==23) {
+  if(argc>=23) {
     auto flag=[](std::string_view value)->std::optional<bool>{
       if(value=="1")return true;
       if(value=="0")return false;
@@ -64,6 +64,11 @@ int main(int argc,char** argv){
     // measured intersection to both sides of the test-only evaluator.
     env.output.visual={flag(argv[18]),flag(argv[19]),flag(argv[20]),flag(argv[21]),flag(argv[22])};
     env.rendererColor=env.output.visual;
+    if(argc==28) {
+      env.video.plane=ladybyte::css::MediaVideoPlane::Independent;
+      env.video.renderer={flag(argv[23]),flag(argv[24]),flag(argv[25]),flag(argv[26]),flag(argv[27])};
+      env.video.output=env.video.renderer;
+    }
   }
   std::string query;
   while(std::getline(std::cin,query))

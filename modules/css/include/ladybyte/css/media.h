@@ -54,6 +54,16 @@ namespace ladybyte::css {
     bool operator==(const MediaColorCapabilities&) const = default;
   };
 
+  // Explicit video presentation topology. A host without verified video
+  // playback leaves this unknown; shared means playback really uses the
+  // same presentation capabilities as graphics, not merely no second API.
+  enum class MediaVideoPlane { Unknown, Shared, Independent };
+  struct MediaVideoCapabilities {
+    MediaVideoPlane plane{};
+    MediaColorCapabilities renderer,output;
+    bool operator==(const MediaVideoCapabilities&) const = default;
+  };
+
   // Actual output-device facts, independent of CSS color precision and
   // application surface format. Zero is a reported absence, not unknown.
   struct MediaOutputCapabilities {
@@ -78,6 +88,7 @@ namespace ladybyte::css {
     MediaForcedColors forcedColors;
     MediaOutputCapabilities output;
     MediaColorCapabilities rendererColor;
+    MediaVideoCapabilities video;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

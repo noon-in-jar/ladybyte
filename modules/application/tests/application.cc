@@ -1805,6 +1805,10 @@ TEST_CASE("SDL authored CSS renderer independently limits gamut and dynamic rang
     @media not (dynamic-range:high){#visual{margin:5px}}
     @media not (color-gamut){#visual{padding:9px}}
     @media not (dynamic-range){#visual{height:77px}}
+    @media (video-dynamic-range:standard){#visual{height:88px}}
+    @media not (video-dynamic-range:high){#visual{padding:12px}}
+    @media (video-color-gamut:srgb){#visual{width:95px}}
+    @media not (video-color-gamut:p3){#visual{padding:15px}}
   )CSS";
   // A standalone layout Context has no presentation pipeline.
   ui::Context standalone;standalone.resize({800,600});

@@ -7193,3 +7193,31 @@ TEST_CASE("Renderer and output color capabilities independently recascade at a f
   CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Video media changes recascade independently of graphics at fixed viewport","[css]") {
+  using namespace ui;using V=css::MediaVideoPlane;using A=css::MediaColorCapabilities;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("video");
+  c.setStyleSheet(R"CSS(
+    @property --vsize{syntax:"<length>";inherits:false;initial-value:13px}
+    #video{width:var(--vsize);height:17px}
+    @media (video-color-gamut:srgb){@property --vsize{syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (video-color-gamut:p3){@property --vsize{syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (video-dynamic-range:standard){#video{padding:3px}}
+    @media (video-dynamic-range:high){#video{padding:9px} Panel#video::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (dynamic-range:high){#video{height:91px}}
+  )CSS");
+  const A sdr{.srgb=true,.p3=false,.standardRange=true,.highRange=false};
+  const A hdr{.rec2020=true,.highRange=true};
+  c.setRendererColorCapabilities(sdr);c.setHostOutputCapabilities({.visual=hdr});
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
+  c.setVideoColorCapabilities({V::Independent,hdr,hdr});c.layout();
+  CHECK(p.style().width==39.f);CHECK(p.style().padding.left==9.f);
+  CHECK(p.style().generatedText[0].present);CHECK(p.style().height==17.f);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setVideoColorCapabilities({V::Independent,hdr,hdr});CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setVideoColorCapabilities({V::Shared});CHECK(c.needsLayout());c.layout();
+  CHECK(p.style().width==27.f);CHECK(p.style().padding.left==3.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setVideoColorCapabilities({});c.layout();CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

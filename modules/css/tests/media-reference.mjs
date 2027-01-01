@@ -92,6 +92,14 @@ try {
       '(dynamic-range:high) and (dynamic-range:standard)','not (dynamic-range:high)',
       'not (dynamic-range:hdr)','not (min-dynamic-range:standard)','not (dynamic-range = high)',
       '(color-gamut:p3) or (dynamic-range:high)',
+      '(video-color-gamut)','not (video-color-gamut)','(video-color-gamut:srgb)','(video-color-gamut:p3)','(video-color-gamut:rec2020)',
+      'not (video-color-gamut:srgb)','not (video-color-gamut:p3)','not (video-color-gamut:rec2020)',
+      'not (min-video-color-gamut:p3)','not (video-color-gamut = srgb)','not (video-color-gamut:none)',
+      '(video-dynamic-range)','not (video-dynamic-range)','(video-dynamic-range:standard)','(video-dynamic-range:high)',
+      'not (video-dynamic-range:standard)','not (video-dynamic-range:high)',
+      '(video-dynamic-range:high) and (video-dynamic-range:standard)',
+      'not (min-video-dynamic-range:standard)','not (video-dynamic-range = high)','not (video-dynamic-range:hdr)',
+      '(video-dynamic-range:high) or (color-gamut:srgb)',
       '(aspect-ratio < 1/calc(-1))','(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
@@ -105,6 +113,13 @@ try {
       }
       return matchMedia('('+name+':'+low+')').matches?low:'unknown';
     }
+    // If a browser does not implement a feature then both a positive and
+    // a negated query fail: preserve that as unknown, not false support.
+    function observed(query) {
+      if(matchMedia(query).matches)return true;
+      if(matchMedia('not '+query).matches)return false;
+      return null;
+    }
     document.querySelector('#result').textContent=JSON.stringify({
       w,h,dpr:devicePixelRatio,font:parseFloat(getComputedStyle(document.documentElement).fontSize),
       dark:matchMedia('(prefers-color-scheme:dark)').matches,
@@ -117,12 +132,14 @@ try {
       output:['color','monochrome','color-index'].map(outputValue),
       visual:['(color-gamut:srgb)','(color-gamut:p3)','(color-gamut:rec2020)',
         '(dynamic-range:standard)','(dynamic-range:high)'].map(q=>matchMedia(q).matches),
+      video:['(video-color-gamut:srgb)','(video-color-gamut:p3)','(video-color-gamut:rec2020)',
+        '(video-dynamic-range:standard)','(video-dynamic-range:high)'].map(observed),
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
     });
   </script>`);
-  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set();
+  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set();
   for(const [size,extra] of [
     ["800,600",[]],["600,800",[]],["600,600",[]],
     ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]],
@@ -140,13 +157,14 @@ try {
     const result=JSON.parse(text);
     assert.equal(result.targetColor,result.w>=700?"rgb(255, 0, 0)":"rgb(0, 0, 255)");
     assert.equal(result.targetWidth,result.w>=700?"9px":"15px");
-    const flag=value=>value?"1":"0";
+    const flag=value=>value===null?"unknown":value?"1":"0";
     pointerProfiles.add([result.primary,result.hover,result.anyCoarse,result.anyFine,result.anyHover].join("/"));
     visualProfiles.add(result.visual.join("/"));
+    videoProfiles.add(result.video.map(v=>v===null?"unknown":v).join("/"));
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
       result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
-      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag)],{
+      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag)],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);
@@ -169,5 +187,6 @@ try {
   }
   console.log("Observed browser pointer profiles:",[...pointerProfiles].join(", "));
   console.log("Observed browser gamut/range profiles:",[...visualProfiles].join(", "));
+  console.log("Observed browser video gamut/range profiles:",[...videoProfiles].join(", "));
   console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
 } finally {rmSync(dir,{recursive:true,force:true});}

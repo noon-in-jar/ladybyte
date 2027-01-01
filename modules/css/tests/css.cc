@@ -2861,3 +2861,34 @@ TEST_CASE("Output gamut and dynamic range are cumulative intersections of render
       "not (video-color-gamut:srgb)","not (video-dynamic-range:high)"});
   yes({"(color-gamut:p3) or (unknown-feature)","(color-gamut:rec2020) and (dynamic-range:high)"});
 }
+
+TEST_CASE("Video-prefixed media use only verified topology and effective presentation facts") {
+  MediaEnvironment env{{800,600}};
+  auto yes=[&](std::initializer_list<const char*> qs){for(auto q:qs){CAPTURE(q);CHECK(matchesMediaQuery(q,env));}};
+  auto no=[&](std::initializer_list<const char*> qs){for(auto q:qs){CAPTURE(q);CHECK_FALSE(matchesMediaQuery(q,env));}};
+  const MediaColorCapabilities sdr{.srgb=true,.p3=false,.standardRange=true,.highRange=false};
+  const MediaColorCapabilities hdr{.rec2020=true,.highRange=true};
+  env.rendererColor=sdr;env.output.visual=hdr;
+  no({"(video-color-gamut)","not (video-color-gamut)","(video-color-gamut:srgb)","not (video-color-gamut:srgb)",
+      "(video-dynamic-range:standard)","not (video-dynamic-range:standard)","(video-dynamic-range:high)","not (video-dynamic-range:high)"});
+  env.video={MediaVideoPlane::Shared,hdr,hdr}; // separate facts ignored for a confirmed shared plane
+  yes({"(video-color-gamut:srgb)","(video-color-gamut)","(video-dynamic-range)","(video-dynamic-range:standard)",
+       "not (video-color-gamut:p3)","not (video-color-gamut:rec2020)","not (video-dynamic-range:high)"});
+  no({"(video-color-gamut:p3)","(video-dynamic-range:high)"});
+  env.video={MediaVideoPlane::Independent,hdr,hdr};
+  yes({"(video-color-gamut:srgb) and (video-color-gamut:p3) and (video-color-gamut:rec2020)",
+       "(video-dynamic-range:standard) and (video-dynamic-range:high)","(VIDEO-DYNAMIC-RANGE:HIGH)",
+       "(video-dynamic-range:high) and (not (dynamic-range:high))"});
+  env.video.output={.p3=true,.standardRange=true,.highRange=false};
+  yes({"(video-color-gamut:p3)","(video-color-gamut:srgb)","not (video-dynamic-range:high)"});
+  no({"(video-color-gamut:rec2020)","not (video-color-gamut:rec2020)"});
+  env.video.output={};no({"(video-dynamic-range:standard)","not (video-dynamic-range:standard)"});
+  env.video.renderer=sdr;yes({"not (video-dynamic-range:high)","not (video-color-gamut:p3)"});
+  env.video.renderer=hdr;env.video.output={.srgb=false,.rec2020=true,.standardRange=false,.highRange=true};
+  no({"(video-color-gamut)","not (video-color-gamut)","(video-dynamic-range)","not (video-dynamic-range)"});
+  env.video.output=hdr;
+  no({"not (video-color-gamut:none)","not (video-dynamic-range:hdr)","not (min-video-color-gamut:p3)",
+      "not (video-color-gamut = srgb)","not (video-dynamic-range > standard)","not (video-dynamic-range:)",
+      "not (video-color-gamut:srgb p3)","not (video-dynamic-range:1)"});
+  env.video={};yes({"(video-color-gamut:srgb) or (color-gamut:srgb)"});
+}

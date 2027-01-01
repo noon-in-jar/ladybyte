@@ -4693,6 +4693,39 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssVideoColorCapabilities() {
+    using namespace ladybyte::ui;
+    using A=ladybyte::css::MediaColorCapabilities;
+    using V=ladybyte::css::MediaVideoPlane;
+    using C=ladybyte::css::MediaVideoCapabilities;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --vsize{syntax:"<length>";inherits:false;initial-value:13px}
+      #video{width:var(--vsize);height:17px}
+      @media (video-color-gamut:srgb){@property --vsize{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (video-color-gamut:p3){@property --vsize{syntax:"<length>";inherits:false;initial-value:39px}}
+      @media (video-dynamic-range:standard){#video{padding:3px}}
+      @media (video-dynamic-range:high){#video{padding:9px} Panel#video::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (dynamic-range:high){#video{height:91px}}
+    )CSS";},{},{"app://video.css"});
+    const A sdr{.srgb=true,.p3=false,.standardRange=true,.highRange=false};
+    const A hdr{.rec2020=true,.highRange=true};
+    C video;
+    style.setRendererColorLookup([&]{return sdr;});
+    style.setOutputCapabilitiesLookup([&]{return ladybyte::css::MediaOutputCapabilities{.visual=hdr};});
+    style.setVideoColorLookup([&]{return video;});
+    style.add(1,Type::Panel);style.identity(1,"video");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);
+    video={V::Independent,hdr,hdr};
+    auto wide=style.resolve(1);CHECK(wide.width==39.f);CHECK(wide.padding->left==9.f);
+    CHECK(wide.generatedText[0].present);CHECK(wide.height==17.f);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    video={V::Shared};CHECK(style.refreshMediaEnvironment());
+    auto narrow=style.resolve(1);CHECK(narrow.width==27.f);CHECK(narrow.padding->left==3.f);
+    CHECK(!narrow.generatedText[0].present);
+    video={};CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssOutputMediaCapabilities() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Output=ladybyte::css::MediaOutputCapabilities;
@@ -6804,6 +6837,7 @@ int main() try {
   cssUnknownAppleScreenOutput();
   cssNativeRendererColorCeiling();
   cssEffectiveColorCapabilities();
+  cssVideoColorCapabilities();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();

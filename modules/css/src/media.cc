@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -46,6 +46,8 @@ namespace ladybyte::css {
       if(s=="color-index")return Feature::ColorIndex;
       if(s=="color-gamut")return Feature::ColorGamut;
       if(s=="dynamic-range")return Feature::DynamicRange;
+      if(s=="video-color-gamut")return Feature::VideoColorGamut;
+      if(s=="video-dynamic-range")return Feature::VideoDynamicRange;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -287,6 +289,21 @@ namespace ladybyte::css {
         return conjunction(dynamicRange(env.rendererColor,threshold),dynamicRange(env.output.visual,threshold));
       }
 
+      T videoColorGamut(std::size_t threshold)const{
+        switch(env.video.plane) {
+          case MediaVideoPlane::Shared:return effectiveColorGamut(threshold);
+          case MediaVideoPlane::Independent:return conjunction(colorGamut(env.video.renderer,threshold),colorGamut(env.video.output,threshold));
+          default:return T::Unknown;
+        }
+      }
+      T videoDynamicRange(std::size_t threshold)const{
+        switch(env.video.plane) {
+          case MediaVideoPlane::Shared:return effectiveDynamicRange(threshold);
+          case MediaVideoPlane::Independent:return conjunction(dynamicRange(env.video.renderer,threshold),dynamicRange(env.video.output,threshold));
+          default:return T::Unknown;
+        }
+      }
+
       T reportedAnyPrecision(MediaPointer pointer)const{
         const auto& input=env.input;
         // A confirmed primary pointing device is necessarily available.
@@ -349,6 +366,8 @@ namespace ladybyte::css {
         if(f==Feature::Orientation)return finiteSize(env.viewport)?T::True:T::Unknown;
         if(f==Feature::ColorGamut)return effectiveColorGamut(0);
         if(f==Feature::DynamicRange)return effectiveDynamicRange(0);
+        if(f==Feature::VideoColorGamut)return videoColorGamut(0);
+        if(f==Feature::VideoDynamicRange)return videoDynamicRange(0);
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -367,15 +386,17 @@ namespace ladybyte::css {
           if(*word!="portrait"&&*word!="landscape")return T::Unknown;
           return truth((*word=="portrait")==(env.viewport.height>=env.viewport.width));
         }
-        if(f==Feature::ColorGamut){
-          if(*word=="srgb")return effectiveColorGamut(0);
-          if(*word=="p3")return effectiveColorGamut(1);
-          if(*word=="rec2020")return effectiveColorGamut(2);
+        if(f==Feature::ColorGamut||f==Feature::VideoColorGamut){
+          auto evaluate=[&](std::size_t threshold){return f==Feature::VideoColorGamut?videoColorGamut(threshold):effectiveColorGamut(threshold);};
+          if(*word=="srgb")return evaluate(0);
+          if(*word=="p3")return evaluate(1);
+          if(*word=="rec2020")return evaluate(2);
           return T::Unknown;
         }
-        if(f==Feature::DynamicRange){
-          if(*word=="standard")return effectiveDynamicRange(0);
-          if(*word=="high")return effectiveDynamicRange(1);
+        if(f==Feature::DynamicRange||f==Feature::VideoDynamicRange){
+          auto evaluate=[&](std::size_t threshold){return f==Feature::VideoDynamicRange?videoDynamicRange(threshold):effectiveDynamicRange(threshold);};
+          if(*word=="standard")return evaluate(0);
+          if(*word=="high")return evaluate(1);
           return T::Unknown;
         }
         if(f==Feature::ColorScheme&&env.preferredDark){

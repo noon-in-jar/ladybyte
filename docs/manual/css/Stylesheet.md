@@ -517,8 +517,19 @@ P3, Rec.2020 or HDR support. Unsupported, detached and headless outputs
 remain unknown. Physical native platform validation is still pending.
 Use unconditional base declarations for unknown capabilities. Web uses browser media
 queries.
-The video-specific features are deferred until the video presentation
-pipeline is audited.
+[Video-prefixed features](https://www.w3.org/TR/mediaqueries-5/#video-prefixed-features)
+use the same discrete values as their graphics counterparts. A verified
+shared presentation plane uses the graphics facts; a verified independent
+video plane requires its own renderer and output evidence. The shared
+evaluator and native/portable cascade support both through a separate
+host snapshot. The current native framework does not yet implement a
+video playback pipeline, so its video queries remain unknown, even under
+negation; no video capability is inferred from graphics. Web delegates
+queries to the browser, including the separate Web startup video. The
+headless Chromium reference build reported both video-prefixed features
+as unknown under all tested graphics profiles; the native evaluator also
+passes controlled positive, negative, and conflicting video evidence. Native
+provider integration remains deferred until a real media backend exists.
 
 ## Contrast and reduced-transparency media conditions
 
