@@ -23,6 +23,13 @@ try {
     @media (update:fast){@property --update-width{syntax:"<length>";inherits:false;initial-value:39px}
       Panel#update-target::before{content:"";display:block;width:12px;height:7px;background-color:green}}
     @media not (update){Panel#update-target{height:91px}}
+    @property --overflow-width {syntax:"<length>";inherits:false;initial-value:13px}
+    Panel#overflow-target{width:var(--overflow-width);height:17px}
+    @media (overflow-block:scroll){@property --overflow-width{syntax:"<length>";inherits:false;initial-value:27px}
+      Panel#overflow-target::before{content:"";display:block;width:12px;height:7px;background-color:green}}
+    @media (overflow-block:paged){@property --overflow-width{syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (overflow-inline:scroll){Panel#overflow-target{height:91px}}
+    @media not (overflow-inline){Panel#overflow-target{height:29px}}
     @property --input-width {syntax:"<length>";inherits:false;initial-value:13px}
     Panel#target{width:var(--input-width);height:40px}
     @media (prefers-contrast:no-preference){@property --input-width{syntax:"<length>";inherits:false;initial-value:15px}}
@@ -89,7 +96,7 @@ try {
       const semanticField=node(22,8,"semantic-field",8),semanticSystem=node(23,3,"semantic-system",8);
       const buttonReference=node(24,0,"button-reference",0),fieldReference=node(25,0,"field-reference",0);
       const linkReference=node(26,0,"link-reference",0),disabledReference=node(27,0,"disabled-reference",0);
-      const updateTarget=node(28,0,"update-target",0);
+      const updateTarget=node(28,0,"update-target",0),overflowTarget=node(29,0,"overflow-target",0);
       semanticDisabled.disabled=true;
       hint.placeholder="Hint";resetHint.placeholder="Reset hint";grayReference.placeholder="Gray";
       dialog.showModal();
@@ -104,14 +111,21 @@ try {
       window.readUpdate=()=>{
         const queries=["(update)","not (update)","(update:none)","(update:slow)","(update:fast)",
           "not (update:none)","not (update:slow)","not (update:fast)","screen and (update:fast)",
-          "print and (update:none)","not (min-update:fast)","not (update = fast)"];
+          "print and (update:none)","not (min-update:fast)","not (update = fast)",
+          "(overflow-block)","not (overflow-block)","(overflow-block:none)","(overflow-block:scroll)","(overflow-block:paged)",
+          "(overflow-inline)","not (overflow-inline)","(overflow-inline:none)","(overflow-inline:scroll)",
+          "not (overflow-inline:paged)","not (min-overflow-block:scroll)","not (overflow-inline = scroll)"];
         const match=q=>matchMedia(q).matches;
         const type=match("print")?"print":"screen";
         const capability=["none","slow","fast"].find(v=>match("(update:"+v+")"))||"unknown";
-        return {type,capability,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,
+        const block=["none","scroll","paged"].find(v=>match("(overflow-block:"+v+")"))||"unknown";
+        const inlineAxis=["none","scroll"].find(v=>match("(overflow-inline:"+v+")"))||"unknown";
+        return {type,capability,block,inlineAxis,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,
           font:parseFloat(getComputedStyle(document.documentElement).fontSize),
           width:getComputedStyle(updateTarget).width,height:getComputedStyle(updateTarget).height,
           before:getComputedStyle(updateTarget,"::before").content,
+          overflowWidth:getComputedStyle(overflowTarget).width,overflowHeight:getComputedStyle(overflowTarget).height,
+          overflowBefore:getComputedStyle(overflowTarget,"::before").content,
           results:queries.map(q=>[q,match(q)])};
       };
       window.readAccessibility=()=>{
@@ -283,23 +297,36 @@ try {
     assert.equal(s.type,type);assert.equal(s.capability,capability);
     const native=spawnSync(probe,[String(s.w),String(s.h),String(s.dpr),"light","no-preference",
       String(s.font),"unknown","unknown","unknown","unknown","unknown","unknown","unknown","none",
-      ...Array(3+5+5).fill("unknown"),"unknown",s.capability,s.type],
+      ...Array(3+5+5).fill("unknown"),"unknown",s.capability,s.type,s.block,s.inlineAxis],
       {input:s.results.map(([q])=>q).join("\n")+"\n",encoding:"utf8"});
     assert.equal(native.status,0,native.stderr);
     assert.deepEqual(native.stdout.trim().split("\n"),s.results.map(([,match])=>match?"1":"0"));
     assert.equal(s.width,capability==="fast"?"39px":capability==="slow"?"27px":"13px");
     assert.equal(s.height,capability==="none"?"91px":"17px");
     assert.equal(s.before,capability==="fast"?'""':"none");
+    assert.equal(s.overflowWidth,s.block==="scroll"?"27px":s.block==="paged"?"39px":"13px");
+    assert.equal(s.overflowHeight,s.inlineAxis==="scroll"?"91px":s.inlineAxis==="none"?"29px":"17px");
+    assert.equal(s.overflowBefore,s.block==="scroll"?'""':"none");
   }
   const screen=await updateSnapshot();verifyUpdate(screen,"screen","fast");
+  assert.equal(screen.block,"scroll");assert.equal(screen.inlineAxis,"scroll");
+  // Author overflow rules must not change the UA affordances.
+  for(const mode of ["hidden","scroll"]){
+    await call("Runtime.evaluate",{expression:`document.documentElement.style.overflow="${mode}"`},sessionId);
+    const changed=await updateSnapshot();
+    assert.deepEqual([changed.block,changed.inlineAxis],[screen.block,screen.inlineAxis]);
+    verifyUpdate(changed,"screen","fast");
+  }
+  await call("Runtime.evaluate",{expression:'document.documentElement.style.removeProperty("overflow")'},sessionId);
   // Browser's actual print media behavior, not an injected update value.
   await call("Emulation.setEmulatedMedia",{media:"print",features:[]},sessionId);
   const print=await updateSnapshot();verifyUpdate(print,"print","none");
+  assert.equal(print.block,"paged");assert.equal(print.inlineAxis,"none");
   assert.deepEqual([print.w,print.h],[screen.w,screen.h]);
   await call("Emulation.setEmulatedMedia",{media:"screen",features:[]},sessionId);
   const resumed=await updateSnapshot();verifyUpdate(resumed,"screen","fast");
   assert.deepEqual(resumed,screen);
-  console.log("Chromium screen/print update media and live packaged registration/generated cascade passed");
+  console.log("Chromium screen/print update and overflow media, author overflow independence and live packaged registration/generated cascade passed");
 
 } finally {
   clearTimeout(timeout);

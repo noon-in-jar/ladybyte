@@ -7270,3 +7270,29 @@ TEST_CASE("Update capability recascades independently of motion and viewport","[
   c.setHostUpdateCapability({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Host overflow media changes recascade without authored overflow feedback","[css]") {
+  using namespace ui;using B=css::MediaOverflowBlock;using I=css::MediaOverflowInline;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("overflow-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #overflow-probe{width:var(--size);height:17px}
+    @media (overflow-block:scroll){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+      :root{overflow:hidden} Panel#overflow-probe::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (overflow-block:paged){@property --size{syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (overflow-inline:scroll){#overflow-probe{height:91px}}
+    @media not (overflow-inline){#overflow-probe{height:29px}}
+  )CSS");
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  c.setHostOverflowCapabilities({B::Scroll,{}});c.layout();
+  CHECK(p.style().width==27.f);CHECK(p.style().height==17.f);CHECK(p.style().generatedText[0].present);
+  c.setHostOverflowCapabilities({B::Scroll,I::Scroll});c.layout();
+  CHECK(p.style().width==27.f);CHECK(p.style().height==91.f);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostOverflowCapabilities({B::Scroll,I::Scroll});CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostOverflowCapabilities({B::Paged,I::None});c.layout();
+  CHECK(p.style().width==39.f);CHECK(p.style().height==29.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostOverflowCapabilities({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

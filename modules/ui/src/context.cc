@@ -200,6 +200,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostOverflowCapabilities(css::MediaOverflowCapabilities capability) {
+    if(hostOverflowCapabilities_==capability)return;
+    hostOverflowCapabilities_=capability;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

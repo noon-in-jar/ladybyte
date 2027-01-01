@@ -112,7 +112,13 @@ try {
       '(update:fast) and (width >= 1px)','(update:slow) or (update:fast)',
       'not (update:unknown)','not (update:1)','not (min-update:fast)','not (max-update:slow)',
       'not (update = fast)','not (update > slow)','not (update:slow fast)','not (update:)',
-      '(aspect-ratio < 1/calc(-1))','(aspect-ratio:calc(4/3))',
+      '(overflow-block)','not (overflow-block)','(overflow-block:none)','(overflow-block:scroll)','(overflow-block:paged)',
+      'not (overflow-block:none)','not (overflow-block:scroll)','not (overflow-block:paged)',
+      '(overflow-inline)','not (overflow-inline)','(overflow-inline:none)','(overflow-inline:scroll)',
+      'not (overflow-inline:none)','not (overflow-inline:scroll)','not (overflow-inline:paged)',
+      'not (min-overflow-block:scroll)','not (overflow-inline = scroll)','(OVERFLOW-BLOCK:SCROLL)',
+      '(overflow-block:scroll) and (overflow-inline:scroll)',
+      '(aspect-ratio < 1/calc(-1))' ,'(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
     // Read the browser's own integer facts, not an assumed 8-bit device.
@@ -148,6 +154,8 @@ try {
         '(video-dynamic-range:standard)','(video-dynamic-range:high)'].map(observed),
       displayMode:["fullscreen","standalone","minimal-ui","browser","picture-in-picture","window-controls-overlay","tabbed","unframed"].find(v=>matchMedia("(display-mode:"+v+")").matches)||"unknown",
       update:["none","slow","fast"].find(v=>matchMedia("(update:"+v+")").matches)||"unknown",
+      overflowBlock:["none","scroll","paged"].find(v=>matchMedia("(overflow-block:"+v+")").matches)||"unknown",
+      overflowInline:["none","scroll"].find(v=>matchMedia("(overflow-inline:"+v+")").matches)||"unknown",
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
@@ -180,7 +188,7 @@ try {
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
       result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
-      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update],{
+      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update,"screen",result.overflowBlock,result.overflowInline],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);

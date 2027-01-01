@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -50,6 +50,8 @@ namespace ladybyte::css {
       if(s=="video-dynamic-range")return Feature::VideoDynamicRange;
       if(s=="display-mode")return Feature::DisplayMode;
       if(s=="update")return Feature::Update;
+      if(s=="overflow-block")return Feature::OverflowBlock;
+      if(s=="overflow-inline")return Feature::OverflowInline;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -372,6 +374,8 @@ namespace ladybyte::css {
         if(f==Feature::VideoDynamicRange)return videoDynamicRange(0);
         if(f==Feature::DisplayMode)return env.displayMode?T::True:T::Unknown;
         if(f==Feature::Update)return env.update?truth(*env.update!=MediaUpdate::None):T::Unknown;
+        if(f==Feature::OverflowBlock)return env.overflow.block?truth(*env.overflow.block!=MediaOverflowBlock::None):T::Unknown;
+        if(f==Feature::OverflowInline)return env.overflow.inlineAxis?truth(*env.overflow.inlineAxis!=MediaOverflowInline::None):T::Unknown;
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -425,6 +429,23 @@ namespace ladybyte::css {
           else if(*word=="fast")capability=U::Fast;
           if(!capability||!env.update)return T::Unknown;
           return truth(*capability==*env.update);
+        }
+        if(f==Feature::OverflowBlock){
+          using O=MediaOverflowBlock;
+          std::optional<O> mode;
+          if(*word=="none")mode=O::None;
+          else if(*word=="scroll")mode=O::Scroll;
+          else if(*word=="paged")mode=O::Paged;
+          if(!mode||!env.overflow.block)return T::Unknown;
+          return truth(*mode==*env.overflow.block);
+        }
+        if(f==Feature::OverflowInline){
+          using O=MediaOverflowInline;
+          std::optional<O> mode;
+          if(*word=="none")mode=O::None;
+          else if(*word=="scroll")mode=O::Scroll;
+          if(!mode||!env.overflow.inlineAxis)return T::Unknown;
+          return truth(*mode==*env.overflow.inlineAxis);
         }
         if(f==Feature::ColorScheme&&env.preferredDark){
           if(*word!="light"&&*word!="dark")return T::Unknown;

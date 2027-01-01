@@ -2976,3 +2976,48 @@ TEST_CASE("Update media describes actual presentation update ability") {
   env.update=U::None;CHECK(matchesMediaQuery("print and (update:none)",env));
   CHECK(matchesMediaQuery("not (update)",env));CHECK_FALSE(matchesMediaQuery("screen and (update:none)",env));
 }
+
+TEST_CASE("Overflow media queries describe independent host affordances") {
+  using B=MediaOverflowBlock;using I=MediaOverflowInline;
+  MediaEnvironment e{{800,600}};
+  const std::pair<B,const char*> blocks[]{{B::None,"none"},{B::Scroll,"scroll"},{B::Paged,"paged"}};
+  const std::pair<I,const char*> inlines[]{{I::None,"none"},{I::Scroll,"scroll"}};
+  for(auto q:{"(overflow-block)","not (overflow-block)","(overflow-inline)","not (overflow-inline)",
+      "(overflow-block:scroll)","not (overflow-block:scroll)","(overflow-inline:none)","not (overflow-inline:none)"})
+    CHECK_FALSE(matchesMediaQuery(q,e));
+  for(auto [b,bn]:blocks)for(auto [i,in]:inlines){
+    e.overflow={b,i};
+    CHECK(matchesMediaQuery("(overflow-block)",e)==(b!=B::None));
+    CHECK(matchesMediaQuery("not (overflow-block)",e)==(b==B::None));
+    CHECK(matchesMediaQuery("(overflow-inline)",e)==(i!=I::None));
+    CHECK(matchesMediaQuery("not (overflow-inline)",e)==(i==I::None));
+    for(auto [v,n]:blocks){
+      const auto q=std::string("(overflow-block:")+n+")";
+      CHECK(matchesMediaQuery(q,e)==(b==v));
+      CHECK(matchesMediaQuery("not "+q,e)==(b!=v));
+    }
+    for(auto [v,n]:inlines){
+      const auto q=std::string("(overflow-inline:")+n+")";
+      CHECK(matchesMediaQuery(q,e)==(i==v));
+      CHECK(matchesMediaQuery("not "+q,e)==(i!=v));
+    }
+  }
+  e.overflow={B::Paged,{}};
+  CHECK(matchesMediaQuery("(OVERFLOW-BLOCK:PAGED)",e));
+  CHECK_FALSE(matchesMediaQuery("not (overflow-inline:none)",e));
+  CHECK(matchesMediaQuery("(overflow-block:paged) or (overflow-inline:scroll)",e));
+  CHECK_FALSE(matchesMediaQuery("(overflow-block:paged) and (overflow-inline:scroll)",e));
+  e.overflow={{},I::Scroll};
+  CHECK(matchesMediaQuery("(overflow-inline:scroll)",e));
+  CHECK_FALSE(matchesMediaQuery("not (overflow-block:none)",e));
+  for(auto q:{"not (overflow-inline:paged)","not (overflow-block:clip)",
+      "not (min-overflow-block:scroll)","not (max-overflow-inline:scroll)",
+      "not (overflow-block = scroll)","not (overflow-inline > none)",
+      "not (overflow-inline:1)","not (overflow-block:scroll paged)","not (overflow-inline:)"})
+    CHECK_FALSE(matchesMediaQuery(q,e));
+  e.type=MediaType::Print;
+  CHECK_FALSE(matchesMediaQuery("print and (overflow-block:paged)",e));
+  e.overflow={B::Paged,I::None};
+  CHECK(matchesMediaQuery("print and (overflow-block:paged) and (overflow-inline:none)",e));
+  e.viewport={600,800};CHECK(matchesMediaQuery("(overflow-block:paged)",e));
+}

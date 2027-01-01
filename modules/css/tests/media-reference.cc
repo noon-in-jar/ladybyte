@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -95,6 +95,18 @@ int main(int argc,char** argv){
     const auto type=std::string_view(argv[30]);
     if(type=="print")env.type=ladybyte::css::MediaType::Print;
     else if(type!="screen")return 2;
+  }
+  if(argc>=33){
+    using B=ladybyte::css::MediaOverflowBlock;
+    using I=ladybyte::css::MediaOverflowInline;
+    const auto block=std::string_view(argv[31]),inlineAxis=std::string_view(argv[32]);
+    if(block=="none")env.overflow.block=B::None;
+    else if(block=="scroll")env.overflow.block=B::Scroll;
+    else if(block=="paged")env.overflow.block=B::Paged;
+    else if(block!="unknown")return 2;
+    if(inlineAxis=="none")env.overflow.inlineAxis=I::None;
+    else if(inlineAxis=="scroll")env.overflow.inlineAxis=I::Scroll;
+    else if(inlineAxis!="unknown")return 2;
   }
   std::string query;
   while(std::getline(std::cin,query))

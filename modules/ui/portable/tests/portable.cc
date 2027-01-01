@@ -4810,6 +4810,31 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssOverflowCapabilities() {
+    using namespace ladybyte::ui;using B=ladybyte::css::MediaOverflowBlock;using I=ladybyte::css::MediaOverflowInline;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #overflow-probe{width:var(--size);height:17px}
+      @media (overflow-block:scroll){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+        :root{overflow:hidden} Panel#overflow-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (overflow-block:paged){@property --size{syntax:"<length>";inherits:false;initial-value:39px}}
+      @media (overflow-inline:scroll){#overflow-probe{height:91px}}
+      @media not (overflow-inline){#overflow-probe{height:29px}}
+    )CSS";},{},{"app://overflow.css"});
+    ladybyte::css::MediaOverflowCapabilities capability;
+    style.setOverflowCapabilitiesLookup([&]{return capability;});
+    style.add(1,Type::Panel);style.identity(1,"overflow-probe");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    capability={B::Scroll,{}};CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    CHECK(style.resolve(1).height==17.f);CHECK(style.resolve(1).generatedText[0].present);
+    capability={B::Scroll,I::Scroll};CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==91.f);
+    CHECK(!style.refreshMediaEnvironment());
+    capability={B::Paged,I::None};CHECK(style.refreshMediaEnvironment());
+    CHECK(style.resolve(1).width==39.f);CHECK(style.resolve(1).height==29.f);CHECK(!style.resolve(1).generatedText[0].present);
+    capability={};CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssDisplayMode() {
     using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -6983,6 +7008,7 @@ int main() try {
   cssVideoColorCapabilities();
   cssDisplayMode();
   cssUpdateCapability();
+  cssOverflowCapabilities();
   cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();
   cssOutputMediaCapabilities();

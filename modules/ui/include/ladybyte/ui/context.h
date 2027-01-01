@@ -154,6 +154,8 @@ namespace ladybyte::ui {
       void setHostDisplayMode(std::optional<css::MediaDisplayMode>);
       /// Actual presentation update capability, absent when unverified.
       void setHostUpdateCapability(std::optional<css::MediaUpdate>);
+      /// Host overflow affordances; not the authored overflow property.
+      void setHostOverflowCapabilities(css::MediaOverflowCapabilities);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -267,6 +269,7 @@ namespace ladybyte::ui {
       css::MediaVideoCapabilities videoColorCapabilities_;
       std::optional<css::MediaDisplayMode> hostDisplayMode_;
       std::optional<css::MediaUpdate> hostUpdateCapability_;
+      css::MediaOverflowCapabilities hostOverflowCapabilities_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;

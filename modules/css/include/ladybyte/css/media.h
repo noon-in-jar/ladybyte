@@ -28,6 +28,16 @@ namespace ladybyte::css {
   // independent of refresh-rate numbers, motion preferences or geometry.
   enum class MediaUpdate { None, Slow, Fast };
 
+  // UA/output overflow affordances of the initial containing block.
+  // Independent of authored overflow properties and current content size.
+  enum class MediaOverflowBlock { None, Scroll, Paged };
+  enum class MediaOverflowInline { None, Scroll };
+  struct MediaOverflowCapabilities {
+    std::optional<MediaOverflowBlock> block;
+    std::optional<MediaOverflowInline> inlineAxis;
+    bool operator==(const MediaOverflowCapabilities&) const = default;
+  };
+
   enum class MediaPointer { None, Coarse, Fine };
   // Each fact may be unknown independently. In particular, detecting a
   // mouse does not establish that it is the primary pointing device.
@@ -103,6 +113,7 @@ namespace ladybyte::css {
     MediaVideoCapabilities video;
     std::optional<MediaDisplayMode> displayMode;
     std::optional<MediaUpdate> update;
+    MediaOverflowCapabilities overflow;
   };
 
   // Unknown features/values have three-valued logic inside a query; they
