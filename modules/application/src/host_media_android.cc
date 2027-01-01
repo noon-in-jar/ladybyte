@@ -1,5 +1,6 @@
 #include "host_media.h"
 #include "host_output.h"
+#include "host_display_mode.h"
 
 #include <SDL3/SDL_system.h>
 #include <jni.h>
@@ -200,6 +201,48 @@ namespace ladybyte::application::detail {
     // isWideColorGamut does not identify a specific reference gamut,
     // and supported HDR formats do not establish actual CSS presentation.
     return withVisualOutput({},true);
+  }
+  std::optional<css::MediaDisplayMode> readAndroidWindowDisplayMode(SDL_Window* window) noexcept {
+    if(!window)return {};
+    const auto native=[&] {
+      return SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+        SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER,nullptr);
+    };
+    const auto id=SDL_GetWindowID(window);
+    auto* surface=native();
+    if(!id||!surface||SDL_GetWindowFromID(id)!=window)return {};
+    const auto flags=SDL_GetWindowFlags(window);
+    if(flags&(SDL_WINDOW_HIDDEN|SDL_WINDOW_MINIMIZED|SDL_WINDOW_EXTERNAL|
+             SDL_WINDOW_TOOLTIP|SDL_WINDOW_POPUP_MENU))return {};
+    auto* env=static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if(!env||env->ExceptionCheck())return {};
+    if(env->PushLocalFrame(8)<0) {
+      if(env->ExceptionCheck())env->ExceptionClear();
+      return {};
+    }
+    struct LocalFrame {
+      JNIEnv* env;
+      ~LocalFrame(){if(env->ExceptionCheck())env->ExceptionClear();env->PopLocalFrame(nullptr);}
+    } frame{env};
+    auto activity=static_cast<jobject>(SDL_GetAndroidActivity());
+    if(!activity||env->ExceptionCheck())return {};
+    auto cls=env->GetObjectClass(activity);
+    if(!cls||env->ExceptionCheck())return {};
+    // A custom SDLActivity without the generated getter is unsupported,
+    // not evidence of fullscreen or standalone. No View calls here.
+    auto getter=env->GetMethodID(cls,"getLadybytePresentationSnapshot","()J");
+    if(!getter||env->ExceptionCheck())return {};
+    auto before=env->CallLongMethod(activity,getter);
+    if(env->ExceptionCheck())return {};
+    auto current=static_cast<jobject>(SDL_GetAndroidActivity());
+    if(!current||env->ExceptionCheck()||!env->IsSameObject(current,activity))return {};
+    if(SDL_GetWindowFromID(id)!=window||native()!=surface||SDL_GetWindowFlags(window)!=flags)return {};
+    auto after=env->CallLongMethod(current,getter);
+    if(env->ExceptionCheck())return {};
+    auto finalActivity=static_cast<jobject>(SDL_GetAndroidActivity());
+    if(!finalActivity||env->ExceptionCheck()||!env->IsSameObject(finalActivity,activity))return {};
+    if(SDL_GetWindowFromID(id)!=window||native()!=surface||SDL_GetWindowFlags(window)!=flags)return {};
+    return classifyAndroidPresentation(true,flags,std::uint64_t(before),std::uint64_t(after));
   }
   void resetNativeHostMedia() noexcept {}
 }

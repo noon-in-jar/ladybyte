@@ -567,10 +567,21 @@ actual visible root-controller window in its own attached
 as standalone, including multitasking/windowed presentation. Background,
 hidden and detached windows remain unknown. SDL UIKit uses the same scene
 observation, but leaves fullscreen/borderless style requests unclassified:
-status-bar styling is not proof of fullscreen. Android requires a separate
-native Activity/window observation, because its SDL surface property can
-outlive the surface. Actual Apple SDK and physical native validation are
-pending.
+status-bar styling is not proof of fullscreen. Android's generated
+Activity observes its own started lifecycle and exact attached visible
+decor/SDL view, aggregated visibility, and created/ready valid Surface
+on the UI thread. It clears the snapshot before surface destruction,
+detachment or Activity stop. A volatile generation/mode snapshot is
+read through JNI; the render thread does not access Android View state.
+This avoids relying on SDL's native window property alone, which can
+outlive a destroyed surface. A confirmed live native shell is standalone;
+actual [Activity PiP state](https://developer.android.com/develop/ui/views/picture-in-picture)
+is recognized without adding a PiP-launch feature. A fullscreen or
+borderless request alone is ambiguous and remains unknown. The
+[Activity lifecycle](https://developer.android.com/guide/components/activities/activity-lifecycle)
+and [SurfaceHolder callbacks](https://developer.android.com/reference/android/view/SurfaceHolder.Callback)
+provide the lifecycle evidence. Actual Apple SDK, Android NDK/device
+and physical native validation are pending.
 A bare UI context does not assume any presentation mode. Web delegates to actual browser media
 queries, not the requested manifest mode. Use unconditional base
 declarations when the presentation is unknown.

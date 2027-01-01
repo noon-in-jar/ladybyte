@@ -2,6 +2,7 @@ package org.ladybyte;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
@@ -23,6 +24,8 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.ProgressBar;
 import android.view.WindowInsets;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 
 import org.libsdl.app.SDLActivity;
 import org.libsdl.app.SDLSurface;
@@ -33,6 +36,74 @@ public class LadybyteActivity extends SDLActivity {
     private static final int FILE_REQUEST = 0x4c46;
     private int pendingFiles = 0;
     private Runnable unregisterBack;
+    private final PresentationSnapshot presentation = new PresentationSnapshot();
+    // Mutated only on Android's UI thread. The JNI getter reads the
+    // volatile generation/mode snapshot and never touches a View.
+    private SafeSurface presentationSurface;
+    private boolean presentationStarted;
+
+    public final long getLadybytePresentationSnapshot() {
+        return presentation.read();
+    }
+
+    private void refreshPresentation() {
+        SafeSurface surface = presentationSurface;
+        if (!presentationStarted || isFinishing() || isDestroyed() ||
+                mBrokenLibraries || surface == null || mSurface != surface) {
+            presentation.clear();
+            return;
+        }
+        View decor = getWindow() != null ? getWindow().peekDecorView() : null;
+        boolean attached = decor != null && decor.isAttachedToWindow() &&
+                surface.isAttachedToWindow() && surface.getRootView() == decor &&
+                surface.getWindowToken() != null &&
+                surface.getWindowToken().equals(decor.getWindowToken());
+        boolean shown = attached && decor.isShown() && surface.isShown() &&
+                surface.getWindowVisibility() == View.VISIBLE && surface.aggregatedVisible;
+        Surface nativeSurface = surface.getHolder().getSurface();
+        presentation.observe(true, true, surface.surfaceCreated && surface.mIsSurfaceReady,
+                attached, shown, nativeSurface != null && nativeSurface.isValid(),
+                isInPictureInPictureMode());
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        presentationStarted = true;
+        refreshPresentation();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        refreshPresentation();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        // A paused Activity can remain visible in multi-window or PiP.
+        refreshPresentation();
+    }
+
+    @Override protected void onStop() {
+        presentationStarted = false;
+        presentation.clear();
+        super.onStop();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        refreshPresentation();
+    }
+
+    @Override public void onPictureInPictureModeChanged(boolean inPip, Configuration configuration) {
+        super.onPictureInPictureModeChanged(inPip, configuration);
+        refreshPresentation();
+    }
+
+    @Override public void onMultiWindowModeChanged(boolean inMultiWindow, Configuration configuration) {
+        super.onMultiWindowModeChanged(inMultiWindow, configuration);
+        refreshPresentation();
+    }
+
     private static native void selectedFiles(int request, int status, byte[][] names,
                                              byte[][] types, long[] sizes, int[] descriptors);
 
@@ -245,6 +316,9 @@ public class LadybyteActivity extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
+        presentationStarted = false;
+        presentation.clear();
+        presentationSurface = null;
         if (unregisterBack != null) { unregisterBack.run(); unregisterBack = null; }
         finishLadybyteSplash();
         if (pendingFiles != 0) {
@@ -257,18 +331,82 @@ public class LadybyteActivity extends SDLActivity {
 
     @Override
     protected SDLSurface createSDLSurface(Context context) {
-        return new SafeSurface(context);
+        presentation.clear();
+        presentationSurface = new SafeSurface(context, this);
+        return presentationSurface;
     }
 
     private static final class SafeSurface extends SDLSurface {
-        SafeSurface(Context context) {
+        private final LadybyteActivity activity;
+        private boolean surfaceCreated;
+        private boolean aggregatedVisible;
+
+        SafeSurface(Context context, LadybyteActivity activity) {
             super(context);
+            this.activity = activity;
+        }
+
+        private void refreshPresentation() {
+            if (activity != null && activity.presentationSurface == this)
+                activity.refreshPresentation();
+        }
+
+        private void clearPresentation() {
+            if (activity != null && activity.presentationSurface == this)
+                activity.presentation.clear();
+        }
+
+        @Override public void surfaceCreated(SurfaceHolder holder) {
+            clearPresentation();
+            super.surfaceCreated(holder);
+            surfaceCreated = true;
+            refreshPresentation();
+        }
+
+        @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+            super.surfaceChanged(holder, format, width, height);
+            refreshPresentation();
+        }
+
+        @Override public void surfaceDestroyed(SurfaceHolder holder) {
+            // Clear before SDL releases its surface (the SDL window
+            // property can still contain the former native pointer).
+            surfaceCreated = false;
+            clearPresentation();
+            super.surfaceDestroyed(holder);
+        }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            refreshPresentation();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            surfaceCreated = false;
+            aggregatedVisible = false;
+            clearPresentation();
+            super.onDetachedFromWindow();
+        }
+
+        @Override public void onVisibilityAggregated(boolean visible) {
+            aggregatedVisible = visible;
+            if (!visible) clearPresentation();
+            super.onVisibilityAggregated(visible);
+            refreshPresentation();
+        }
+
+        @Override protected void onWindowVisibilityChanged(int visibility) {
+            if (visibility != View.VISIBLE) clearPresentation();
+            super.onWindowVisibilityChanged(visibility);
+            refreshPresentation();
         }
 
         @Override
         public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
             if (Build.VERSION.SDK_INT >= 30) {
-                return super.onApplyWindowInsets(view, insets);
+                WindowInsets result = super.onApplyWindowInsets(view, insets);
+                refreshPresentation();
+                return result;
             }
 
             // Use dispatched surface insets, not absolute screen insets.
@@ -296,6 +434,7 @@ public class LadybyteActivity extends SDLActivity {
                 bottom = Math.max(bottom, Math.max(gestures.bottom, Math.max(mandatory.bottom, tappable.bottom)));
             }
             SDLActivity.onNativeInsetsChanged(left, right, top, bottom);
+            refreshPresentation();
             return insets;
         }
     }

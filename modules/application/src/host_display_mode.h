@@ -30,8 +30,22 @@ namespace ladybyte::application::detail {
     return flags&SDL_WINDOW_FULLSCREEN?D::Fullscreen:D::Standalone;
   }
 
+  inline std::optional<css::MediaDisplayMode> classifyAndroidPresentation(
+      bool nativeSurface,SDL_WindowFlags flags,std::uint64_t before,std::uint64_t after) noexcept {
+    using D=css::MediaDisplayMode;
+    if(!nativeSurface||before!=after||(flags&(SDL_WINDOW_HIDDEN|SDL_WINDOW_MINIMIZED|
+        SDL_WINDOW_EXTERNAL|SDL_WINDOW_TOOLTIP|SDL_WINDOW_POPUP_MENU)))return {};
+    // The low two bits are an observed mode; upper bits identify the
+    // UI-thread lifecycle publication, including surface replacement.
+    const auto code=after&3u;
+    if(code==2)return D::PictureInPicture; // actual Activity PiP state
+    if(code!=1||(flags&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_BORDERLESS)))return {};
+    return D::Standalone;
+  }
 #if defined(__APPLE__) && TARGET_OS_IOS
   std::optional<css::MediaDisplayMode> readUIKitWindowDisplayMode(SDL_Window*) noexcept;
+#elif defined(__ANDROID__)
+  std::optional<css::MediaDisplayMode> readAndroidWindowDisplayMode(SDL_Window*) noexcept;
 #endif
   inline std::optional<css::MediaDisplayMode> windowDisplayMode(SDL_Window* window) noexcept {
     const auto* name=SDL_GetCurrentVideoDriver();
@@ -43,9 +57,10 @@ namespace ladybyte::application::detail {
     if(!id||SDL_GetWindowFromID(id)!=window)return {};
 #if defined(__APPLE__) && TARGET_OS_IOS
     if(driver=="uikit")return readUIKitWindowDisplayMode(window);
+#elif defined(__ANDROID__)
+    if(driver=="android")return readAndroidWindowDisplayMode(window);
 #endif
-    // Android's SDL native window property may outlive its surface;
-    // a separate live Activity/window observation is still required.
+    // Unhandled mobile drivers have no native presentation observation.
     if(host!=DisplayModeHost::Desktop)return {};
     const auto properties=SDL_GetWindowProperties(window);
     if(!properties)return {};

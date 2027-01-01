@@ -1899,3 +1899,28 @@ TEST_CASE("SDL dummy presentation never matches a mode even after fullscreen req
   application::detail::refreshWindowDisplayMode(context,nullptr);
   CHECK_FALSE(context.needsLayout());CHECK_FALSE(context.needsRedraw());
 }
+
+TEST_CASE("Android presentation accepts only a coherent live Activity snapshot") {
+  using application::detail::classifyAndroidPresentation;
+  using D=css::MediaDisplayMode;
+  constexpr std::uint64_t standalone=5,pip=10,unknown=12,restored=17;
+  CHECK(classifyAndroidPresentation(true,0,standalone,standalone)==D::Standalone);
+  CHECK(classifyAndroidPresentation(true,SDL_WINDOW_MAXIMIZED,standalone,standalone)==D::Standalone);
+  CHECK_FALSE(classifyAndroidPresentation(false,0,standalone,standalone));
+  CHECK_FALSE(classifyAndroidPresentation(true,0,unknown,unknown));
+  CHECK_FALSE(classifyAndroidPresentation(true,0,standalone,restored));
+  CHECK_FALSE(classifyAndroidPresentation(true,0,standalone,unknown));
+  CHECK_FALSE(classifyAndroidPresentation(true,0,unknown,restored));
+  CHECK_FALSE(classifyAndroidPresentation(true,0,7,7)); // reserved mode
+  CHECK_FALSE(classifyAndroidPresentation(true,SDL_WINDOW_FULLSCREEN,standalone,standalone));
+  CHECK_FALSE(classifyAndroidPresentation(true,SDL_WINDOW_BORDERLESS,standalone,standalone));
+  CHECK(classifyAndroidPresentation(true,0,pip,pip)==D::PictureInPicture);
+  CHECK(classifyAndroidPresentation(true,SDL_WINDOW_FULLSCREEN,pip,pip)==D::PictureInPicture);
+  CHECK_FALSE(classifyAndroidPresentation(true,0,pip,standalone));
+  for(auto flag:{SDL_WINDOW_HIDDEN,SDL_WINDOW_MINIMIZED,SDL_WINDOW_EXTERNAL,
+                 SDL_WINDOW_TOOLTIP,SDL_WINDOW_POPUP_MENU}) {
+    CAPTURE(flag);
+    CHECK_FALSE(classifyAndroidPresentation(true,flag,standalone,standalone));
+    CHECK_FALSE(classifyAndroidPresentation(true,flag,pip,pip));
+  }
+}

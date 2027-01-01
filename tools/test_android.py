@@ -4,6 +4,7 @@ import hashlib
 import io
 from pathlib import Path
 import struct
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -111,6 +112,34 @@ class Android(unittest.TestCase):
             self.assertIn("PRIORITY_DEFAULT, callback", java)
             self.assertIn("SDLActivity.onNativeKeyUp(KeyEvent.KEYCODE_BACK)", java)
             self.assertIn("unregisterBack.run()", java)
+
+    def test_presentation_snapshot_and_generated_source(self):
+        template = CLI.parent / "platforms/android"
+        with tempfile.TemporaryDirectory() as work:
+            stage = Path(work) / "stage"
+            android.stage_android_project(template, stage, "org.example.probe",
+                "Probe", "0.1.0", "35", "9.1.1", "35.0.0", "9.3.1")
+            java_dir = stage / "src/main/java/org/ladybyte"
+            helper = java_dir / "PresentationSnapshot.java"
+            self.assertEqual(helper.read_bytes(),
+                (template / "src/main/java/org/ladybyte/PresentationSnapshot.java").read_bytes())
+            activity = (java_dir / "LadybyteActivity.java").read_text()
+            self.assertIn("getLadybytePresentationSnapshot()", activity)
+            self.assertIn("surface.getRootView() == decor", activity)
+            self.assertIn("surfaceCreated = false;\n            clearPresentation();\n            super.surfaceDestroyed(holder);", activity)
+            self.assertIn("presentation.clear();\n        super.onStop();", activity)
+            java = shutil.which("java")
+            javac = shutil.which("javac")
+            if not java:
+                self.skipTest("Host JDK not available for pure-Java snapshot test")
+            compiler = [javac] if javac else [java, "-m", "jdk.compiler/com.sun.tools.javac.Main"]
+            if subprocess.run(compiler + ["-version"], capture_output=True).returncode:
+                self.skipTest("Host Java compiler unavailable")
+            classes = Path(work) / "classes"
+            classes.mkdir()
+            source = CLI.parent / "android-tests/PresentationSnapshotTest.java"
+            subprocess.run(compiler + ["-d", str(classes), str(helper), str(source)], check=True)
+            subprocess.run([java, "-cp", str(classes), "org.ladybyte.PresentationSnapshotTest"], check=True)
 
     def test_abis(self):
         self.assertEqual(android.selected_abis(None), list(android.ABIS))
