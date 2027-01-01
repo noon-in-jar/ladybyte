@@ -42,10 +42,22 @@ namespace ladybyte::application::detail {
     if(code!=1||(flags&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_BORDERLESS)))return {};
     return D::Standalone;
   }
+  inline std::optional<bool> classifyAndroidInversion(
+      bool nativeSurface,SDL_WindowFlags flags,std::uint64_t before,std::uint64_t after) noexcept {
+    if(!nativeSurface||before!=after||(flags&(SDL_WINDOW_HIDDEN|SDL_WINDOW_MINIMIZED|
+        SDL_WINDOW_EXTERNAL|SDL_WINDOW_TOOLTIP|SDL_WINDOW_POPUP_MENU)))return {};
+    switch(after&3u) {
+      case 1:return false;
+      case 2:return true;
+      default:return {};
+    }
+  }
 #if defined(__APPLE__) && TARGET_OS_IOS
+  std::optional<bool> readUIKitWindowInversion(SDL_Window*) noexcept;
   std::optional<css::MediaDisplayMode> readUIKitWindowDisplayMode(SDL_Window*) noexcept;
 #elif defined(__ANDROID__)
   std::optional<css::MediaDisplayMode> readAndroidWindowDisplayMode(SDL_Window*) noexcept;
+  std::optional<bool> readAndroidWindowInversion(SDL_Window*) noexcept;
 #endif
   inline std::optional<css::MediaDisplayMode> windowDisplayMode(SDL_Window* window) noexcept {
     const auto* name=SDL_GetCurrentVideoDriver();
@@ -80,7 +92,25 @@ namespace ladybyte::application::detail {
     return classifyDisplayMode(host,native,SDL_GetWindowFlags(window));
   }
 
+  inline std::optional<bool> windowInvertedColors(SDL_Window* window) noexcept {
+    const auto* name=SDL_GetCurrentVideoDriver();
+    if(!window||!name)return {};
+    const auto id=SDL_GetWindowID(window);
+    if(!id||SDL_GetWindowFromID(id)!=window)return {};
+    const auto flags=SDL_GetWindowFlags(window);
+    if(flags&(SDL_WINDOW_HIDDEN|SDL_WINDOW_MINIMIZED|SDL_WINDOW_EXTERNAL|
+             SDL_WINDOW_TOOLTIP|SDL_WINDOW_POPUP_MENU))return {};
+#if defined(__APPLE__) && TARGET_OS_IOS
+    if(std::string_view(name)=="uikit")return readUIKitWindowInversion(window);
+#elif defined(__ANDROID__)
+    if(std::string_view(name)=="android")return readAndroidWindowInversion(window);
+#endif
+    // No reliable full-output evidence on desktop or software hosts.
+    return {};
+  }
+
   inline void refreshWindowDisplayMode(ui::Context& context,SDL_Window* window) {
     context.setHostDisplayMode(windowDisplayMode(window));
+    context.setHostInvertedColors(windowInvertedColors(window));
   }
 }

@@ -2075,6 +2075,9 @@ namespace ladybyte::ui::ios_detail {
     next->setDisplayModeLookup([] {
       return portable_detail::readUIKitDisplayMode(portable_detail::host?portable_detail::host.window:nil);
     });
+    next->setInvertedColorsLookup([] {
+      return portable_detail::readUIKitInvertedColors(portable_detail::host?portable_detail::host.window:nil);
+    });
     next->setOverflowCapabilitiesLookup([]()->css::MediaOverflowCapabilities {
       if(!NSThread.isMainThread)return {};
       using namespace portable_detail;
@@ -2169,6 +2172,7 @@ namespace ladybyte::ui::ios_detail {
         UIWindowDidBecomeVisibleNotification,UIWindowDidBecomeHiddenNotification,
         UIAccessibilityDarkerSystemColorsStatusDidChangeNotification,
         UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+        UIAccessibilityInvertColorsStatusDidChangeNotification,
         UIScreenDidConnectNotification,UIScreenDidDisconnectNotification,UIScreenModeDidChangeNotification]];
     if(@available(iOS 14.0,*)) {
       [inputNames addObject:GCMouseDidConnectNotification];

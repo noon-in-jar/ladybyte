@@ -28,3 +28,19 @@ final class PresentationSnapshot {
 
     long read() { return value; }
 }
+
+/** Independent full-inversion snapshot; only a verified primary, live
+ * presentation is eligible. Strict values: absent or malformed is unknown. */
+final class InversionSnapshot {
+    private volatile long value;
+    void observe(boolean associated, String setting) {
+        publish(!associated ? 0 : "0".equals(setting) ? 1 : "1".equals(setting) ? 2 : 0);
+    }
+    void clear() { publish(0); }
+    private void publish(int mode) {
+        long previous = value;
+        if ((previous & 3L) != mode)
+            value = ((previous & ~3L) + 4L) | mode;
+    }
+    long read() { return value; }
+}

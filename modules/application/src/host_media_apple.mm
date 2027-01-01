@@ -71,6 +71,9 @@ namespace ladybyte::application::detail {
     return ui::portable_detail::readUIKitDisplayMode(native,
       bool(flags&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_BORDERLESS)));
   }
+  std::optional<bool> readUIKitWindowInversion(SDL_Window* window) noexcept {
+    return ui::portable_detail::readUIKitInvertedColors(uiKitWindow(window));
+  }
   OutputIdentity uiKitOutputIdentity(SDL_Window* window) noexcept {
     return ui::portable_detail::uiKitScreenIdentity(uiKitWindow(window));
   }

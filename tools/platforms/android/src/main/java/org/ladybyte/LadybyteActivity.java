@@ -4,6 +4,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.database.Cursor;
+import android.database.ContentObserver;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.view.Display;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 import android.provider.OpenableColumns;
@@ -37,6 +43,10 @@ public class LadybyteActivity extends SDLActivity {
     private int pendingFiles = 0;
     private Runnable unregisterBack;
     private final PresentationSnapshot presentation = new PresentationSnapshot();
+    private final InversionSnapshot inversion = new InversionSnapshot();
+    private ContentObserver inversionObserver;
+    private DisplayManager inversionDisplayManager;
+    private DisplayManager.DisplayListener inversionDisplayListener;
     // Mutated only on Android's UI thread. The JNI getter reads the
     // volatile generation/mode snapshot and never touches a View.
     private SafeSurface presentationSurface;
@@ -46,10 +56,62 @@ public class LadybyteActivity extends SDLActivity {
         return presentation.read();
     }
 
+    public final long getLadybyteInversionSnapshot() {
+        return inversion.read();
+    }
+
+    private void startInversionObservation() {
+        if (inversionObserver != null || mBrokenLibraries) return;
+        ContentObserver observer = new ContentObserver(new Handler(Looper.getMainLooper())) {
+            @Override public void onChange(boolean selfChange) {
+                if (inversionObserver == this) refreshPresentation();
+            }
+        };
+        try {
+            getContentResolver().registerContentObserver(Settings.Secure.getUriFor(
+                    Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED), false, observer);
+            inversionObserver = observer;
+            DisplayManager manager = getSystemService(DisplayManager.class);
+            if (manager == null) { stopInversionObservation(); return; }
+            DisplayManager.DisplayListener listener = new DisplayManager.DisplayListener() {
+                private void changed() {
+                    if (inversionDisplayListener == this) refreshPresentation();
+                }
+                @Override public void onDisplayAdded(int id) { changed(); }
+                @Override public void onDisplayRemoved(int id) { changed(); }
+                @Override public void onDisplayChanged(int id) { changed(); }
+            };
+            manager.registerDisplayListener(listener, new Handler(Looper.getMainLooper()));
+            inversionDisplayManager = manager;
+            inversionDisplayListener = listener;
+        } catch (RuntimeException unavailable) {
+            stopInversionObservation();
+        }
+    }
+
+    private void stopInversionObservation() {
+        ContentObserver old = inversionObserver;
+        inversionObserver = null;
+        inversion.clear();
+        DisplayManager manager = inversionDisplayManager;
+        DisplayManager.DisplayListener listener = inversionDisplayListener;
+        inversionDisplayManager = null;
+        inversionDisplayListener = null;
+        if (manager != null && listener != null) {
+            try { manager.unregisterDisplayListener(listener); }
+            catch (RuntimeException unavailable) { /* no retained state */ }
+        }
+        if (old != null) {
+            try { getContentResolver().unregisterContentObserver(old); }
+            catch (RuntimeException unavailable) { /* no retained state */ }
+        }
+    }
+
     private void refreshPresentation() {
         SafeSurface surface = presentationSurface;
         if (!presentationStarted || isFinishing() || isDestroyed() ||
                 mBrokenLibraries || surface == null || mSurface != surface) {
+            inversion.clear();
             presentation.clear();
             return;
         }
@@ -64,11 +126,25 @@ public class LadybyteActivity extends SDLActivity {
         presentation.observe(true, true, surface.surfaceCreated && surface.mIsSurfaceReady,
                 attached, shown, nativeSurface != null && nativeSurface.isValid(),
                 isInPictureInPictureMode());
+        // The global preference is documented for the device display.
+        // Never infer that a secondary/virtual display has applied it.
+        Display display = surface.getDisplay();
+        boolean eligible = (presentation.read() & 3L) != 0 && inversionObserver != null &&
+                inversionDisplayListener != null && display != null && display.isValid() && display.getDisplayId() == Display.DEFAULT_DISPLAY;
+        String setting = null;
+        if (eligible) {
+            try {
+                setting = Settings.Secure.getString(getContentResolver(),
+                        Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED);
+            } catch (RuntimeException unavailable) { /* unknown */ }
+        }
+        inversion.observe(eligible, setting);
     }
 
     @Override protected void onStart() {
         super.onStart();
         presentationStarted = true;
+        startInversionObservation();
         refreshPresentation();
     }
 
@@ -85,8 +161,14 @@ public class LadybyteActivity extends SDLActivity {
 
     @Override protected void onStop() {
         presentationStarted = false;
+        stopInversionObservation();
         presentation.clear();
         super.onStop();
+    }
+
+    @Override public void onConfigurationChanged(Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        refreshPresentation();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {
@@ -317,6 +399,7 @@ public class LadybyteActivity extends SDLActivity {
 
     @Override protected void onDestroy() {
         presentationStarted = false;
+        stopInversionObservation();
         presentation.clear();
         presentationSurface = null;
         if (unregisterBack != null) { unregisterBack.run(); unregisterBack = null; }
@@ -331,6 +414,7 @@ public class LadybyteActivity extends SDLActivity {
 
     @Override
     protected SDLSurface createSDLSurface(Context context) {
+        inversion.clear();
         presentation.clear();
         presentationSurface = new SafeSurface(context, this);
         return presentationSurface;
@@ -352,8 +436,10 @@ public class LadybyteActivity extends SDLActivity {
         }
 
         private void clearPresentation() {
-            if (activity != null && activity.presentationSurface == this)
+            if (activity != null && activity.presentationSurface == this) {
+                activity.inversion.clear();
                 activity.presentation.clear();
+            }
         }
 
         @Override public void surfaceCreated(SurfaceHolder holder) {

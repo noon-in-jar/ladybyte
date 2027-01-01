@@ -4875,8 +4875,15 @@ namespace {
         Panel#inversion-probe::before{content:"";width:12px;height:7px;background-color:green}}
       @media not (inverted-colors){#inversion-probe{height:29px}}
     )CSS";},{},{"app://inversion.css"});
+    using portable_detail::fullOutputInversion;
+    CHECK(!fullOutputInversion(false,true));
+    CHECK(!fullOutputInversion(false,false));
+    CHECK(!fullOutputInversion(true,{}));
+    CHECK(fullOutputInversion(true,true)==true);
+    CHECK(fullOutputInversion(true,false)==false);
+    bool associated=true;
     std::optional<bool> inverted;
-    style.setInvertedColorsLookup([&]{return inverted;});
+    style.setInvertedColorsLookup([&]{return fullOutputInversion(associated,inverted);});
     style.add(1,Type::Panel);style.identity(1,"inversion-probe");
     CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
     inverted=true;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
@@ -4884,6 +4891,8 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
     inverted=false;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
     CHECK(style.resolve(1).height==29.f);CHECK(!style.resolve(1).generatedText[0].present);
+    associated=false;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);
+    associated=true;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==29.f);
     inverted.reset();CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);
     CHECK(!style.refreshMediaEnvironment());
   }

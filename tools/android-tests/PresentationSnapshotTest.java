@@ -11,6 +11,21 @@ public final class PresentationSnapshotTest {
     }
 
     public static void main(String[] args) throws InterruptedException {
+        InversionSnapshot inversion = new InversionSnapshot();
+        check((inversion.read() & 3L) == 0);
+        inversion.observe(true,"0"); check((inversion.read() & 3L) == 1);
+        long off = inversion.read();
+        inversion.observe(true,"0"); check(inversion.read() == off);
+        inversion.observe(true,"1"); check((inversion.read() & 3L) == 2);
+        long on = inversion.read();
+        for (String invalid : new String[]{null,"","2","true"," 1","01"}) {
+            inversion.observe(true,invalid); check((inversion.read() & 3L) == 0);
+            inversion.observe(true,"1"); check((inversion.read() & 3L) == 2 && inversion.read() != on);
+            on = inversion.read();
+        }
+        inversion.observe(false,"1"); check((inversion.read() & 3L) == 0);
+        inversion.observe(true,"1"); check(inversion.read() != on);
+        inversion.clear(); check((inversion.read() & 3L) == 0);
         PresentationSnapshot snapshot = new PresentationSnapshot();
         mode(snapshot, PresentationSnapshot.UNKNOWN);
         snapshot.observe(true,true,true,true,true,true,false);

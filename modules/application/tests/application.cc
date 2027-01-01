@@ -2007,3 +2007,45 @@ TEST_CASE("SDL root scroll affordance queries are independent of authored overfl
   REQUIRE(SDL_SetWindowSize(native,400,250));context.invalidatePaint();
   REQUIRE(host.renderIfNeeded().has_value());CHECK(child.style().padding.left==9.f);
 }
+
+TEST_CASE("Android full inversion requires a coherent live primary presentation snapshot") {
+  using application::detail::classifyAndroidInversion;
+  constexpr std::uint64_t off=5,on=10,unknown=12,restored=18;
+  CHECK(classifyAndroidInversion(true,0,off,off)==false);
+  CHECK(classifyAndroidInversion(true,0,on,on)==true);
+  CHECK_FALSE(classifyAndroidInversion(true,0,unknown,unknown));
+  CHECK_FALSE(classifyAndroidInversion(true,0,on,restored));
+  CHECK_FALSE(classifyAndroidInversion(true,0,off,on));
+  CHECK_FALSE(classifyAndroidInversion(true,0,7,7));
+  CHECK_FALSE(classifyAndroidInversion(false,0,on,on));
+  CHECK(classifyAndroidInversion(true,SDL_WINDOW_FULLSCREEN,on,on)==true);
+  for(auto flag:{SDL_WINDOW_HIDDEN,SDL_WINDOW_MINIMIZED,SDL_WINDOW_EXTERNAL,
+                 SDL_WINDOW_TOOLTIP,SDL_WINDOW_POPUP_MENU}) {
+    CHECK_FALSE(classifyAndroidInversion(true,flag,on,on));
+    CHECK_FALSE(classifyAndroidInversion(true,flag,off,off));
+  }
+}
+
+TEST_CASE("SDL software window does not infer actual output inversion from authored colors") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  auto& p=host.createElement<ui::Panel>();p.setId("inv");
+  context.setStyleSheet(R"CSS(
+    :root{color-scheme:dark}
+    #inv{width:13px;height:17px}
+    @media (inverted-colors){#inv{width:27px}}
+    @media not (inverted-colors){#inv{height:31px}}
+  )CSS");
+  context.layout();
+  CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  CHECK_FALSE(application::detail::windowInvertedColors(native));
+  context.setHostInvertedColors(true);context.layout();CHECK(p.style().width==27.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  context.setHostInvertedColors(false);context.layout();CHECK(p.style().height==31.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(p.style().height==17.f);
+}

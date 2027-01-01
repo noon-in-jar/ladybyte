@@ -202,7 +202,9 @@ namespace ladybyte::application::detail {
     // and supported HDR formats do not establish actual CSS presentation.
     return withVisualOutput({},true);
   }
-  std::optional<css::MediaDisplayMode> readAndroidWindowDisplayMode(SDL_Window* window) noexcept {
+  template<class Classifier>
+  auto readAndroidWindowSnapshot(SDL_Window* window,const char* method,Classifier classify) noexcept
+      -> decltype(classify(false,SDL_WindowFlags{},std::uint64_t{},std::uint64_t{})) {
     if(!window)return {};
     const auto native=[&] {
       return SDL_GetPointerProperty(SDL_GetWindowProperties(window),
@@ -230,7 +232,7 @@ namespace ladybyte::application::detail {
     if(!cls||env->ExceptionCheck())return {};
     // A custom SDLActivity without the generated getter is unsupported,
     // not evidence of fullscreen or standalone. No View calls here.
-    auto getter=env->GetMethodID(cls,"getLadybytePresentationSnapshot","()J");
+    auto getter=env->GetMethodID(cls,method,"()J");
     if(!getter||env->ExceptionCheck())return {};
     auto before=env->CallLongMethod(activity,getter);
     if(env->ExceptionCheck())return {};
@@ -242,7 +244,13 @@ namespace ladybyte::application::detail {
     auto finalActivity=static_cast<jobject>(SDL_GetAndroidActivity());
     if(!finalActivity||env->ExceptionCheck()||!env->IsSameObject(finalActivity,activity))return {};
     if(SDL_GetWindowFromID(id)!=window||native()!=surface||SDL_GetWindowFlags(window)!=flags)return {};
-    return classifyAndroidPresentation(true,flags,std::uint64_t(before),std::uint64_t(after));
+    return classify(true,flags,std::uint64_t(before),std::uint64_t(after));
+  }
+  std::optional<css::MediaDisplayMode> readAndroidWindowDisplayMode(SDL_Window* window) noexcept {
+    return readAndroidWindowSnapshot(window,"getLadybytePresentationSnapshot",classifyAndroidPresentation);
+  }
+  std::optional<bool> readAndroidWindowInversion(SDL_Window* window) noexcept {
+    return readAndroidWindowSnapshot(window,"getLadybyteInversionSnapshot",classifyAndroidInversion);
   }
   void resetNativeHostMedia() noexcept {}
 }
