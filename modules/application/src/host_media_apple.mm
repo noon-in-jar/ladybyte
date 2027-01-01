@@ -1,4 +1,5 @@
 #include "host_output.h"
+#include "host_display_mode.h"
 
 #import <TargetConditionals.h>
 #if TARGET_OS_IPHONE
@@ -10,6 +11,7 @@
 #include "../../ui/portable/apple_media_accessibility_native.h"
 #if TARGET_OS_OSX || TARGET_OS_IOS
 #include "../../ui/portable/apple_media_output_native.h"
+#include "../../ui/portable/apple_media_presentation_native.h"
 #endif
 
 namespace ladybyte::application::detail {
@@ -57,6 +59,17 @@ namespace ladybyte::application::detail {
       return (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
         SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER,nullptr);
     }
+  }
+  std::optional<css::MediaDisplayMode> readUIKitWindowDisplayMode(SDL_Window* window) noexcept {
+    auto* native=uiKitWindow(window);
+    if(!native)return {};
+    const auto flags=SDL_GetWindowFlags(window);
+    if(flags&(SDL_WINDOW_HIDDEN|SDL_WINDOW_MINIMIZED|SDL_WINDOW_EXTERNAL|
+             SDL_WINDOW_TOOLTIP|SDL_WINDOW_POPUP_MENU))return {};
+    // SDL UIKit's fullscreen/borderless flags control status bar styling,
+    // not verified full-display presentation.
+    return ui::portable_detail::readUIKitDisplayMode(native,
+      bool(flags&(SDL_WINDOW_FULLSCREEN|SDL_WINDOW_BORDERLESS)));
   }
   OutputIdentity uiKitOutputIdentity(SDL_Window* window) noexcept {
     return ui::portable_detail::uiKitScreenIdentity(uiKitWindow(window));

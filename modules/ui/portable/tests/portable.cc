@@ -7,6 +7,7 @@
 #include "../apple_media_input.h"
 #include "../apple_media_accessibility.h"
 #include "../apple_media_output.h"
+#include "../apple_media_presentation.h"
 #include <ladybyte/ui/detail/native_css_color.h>
 #include "basic_form.h"
 #include "toggle_form.h"
@@ -4693,6 +4694,58 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void appleDisplayModeProviders() {
+    using namespace ladybyte::ui::portable_detail;
+    using D=ladybyte::css::MediaDisplayMode;using S=AppleScenePresentation;
+    const MacPresentationFacts standalone{true,true,false,false};
+    const MacPresentationFacts fullscreen{true,true,false,true};
+    CHECK(standalone.mode()==D::Standalone);CHECK(fullscreen.mode()==D::Fullscreen);
+    for(bool full:{false,true}) {
+      CHECK(!(MacPresentationFacts{false,true,false,full}.mode()));
+      CHECK(!(MacPresentationFacts{true,false,false,full}.mode()));
+      CHECK(!(MacPresentationFacts{true,true,true,full}.mode()));
+    }
+    for(auto scene:{S::ForegroundActive,S::ForegroundInactive}) {
+      CHECK((UIKitPresentationFacts{true,true,true,scene,false}.mode()==D::Standalone));
+      CHECK(!(UIKitPresentationFacts{false,true,true,scene,false}.mode()));
+      CHECK(!(UIKitPresentationFacts{true,false,true,scene,false}.mode()));
+      CHECK(!(UIKitPresentationFacts{true,true,false,scene,false}.mode()));
+      CHECK(!(UIKitPresentationFacts{true,true,true,scene,true}.mode()));
+    }
+    for(auto scene:{S::Unknown,S::Unattached,S::Background})
+      CHECK(!(UIKitPresentationFacts{true,true,true,scene,false}.mode()));
+    // Verify independent live lifecycle and exact mode through the same
+    // portable style path used by both native Apple bridges.
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --w{syntax:"<length>";inherits:false;initial-value:13px}
+      #mode{width:var(--w);height:17px}
+      @media (display-mode:standalone){@property --w{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (display-mode:fullscreen){@property --w{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#mode::before{content:"";width:12px;height:7px;background-color:green}}
+      @media not (display-mode:fullscreen){#mode{height:31px}}
+    )CSS";},{},{"app://presentation.css"});
+    MacPresentationFacts mac=standalone;
+    UIKitPresentationFacts ios{true,true,true,S::ForegroundActive,false};
+    bool useMac=true;
+    style.setDisplayModeLookup([&]{return useMac?mac.mode():ios.mode();});
+    style.add(1,Type::Panel);style.identity(1,"mode");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==27.f);CHECK(style.resolve(1).height==31.f);
+    mac=fullscreen;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==39.f);
+    CHECK(style.resolve(1).generatedText[0].present);CHECK(style.resolve(1).height==17.f);
+    mac.miniaturized=true;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    CHECK(!style.resolve(1).generatedText[0].present);CHECK(style.resolve(1).height==17.f);
+    mac.miniaturized=false;mac.fullscreen=false;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    useMac=false;CHECK(!style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    ios.scene=S::ForegroundInactive;CHECK(!style.refreshMediaEnvironment());
+    ios.scene=S::Background;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    ios.scene=S::ForegroundActive;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    ios.ambiguousFullscreenRequest=true;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    ios.ambiguousFullscreenRequest=false;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    ios.attached=false;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssDisplayMode() {
     using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -6865,6 +6918,7 @@ int main() try {
   cssEffectiveColorCapabilities();
   cssVideoColorCapabilities();
   cssDisplayMode();
+  appleDisplayModeProviders();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();

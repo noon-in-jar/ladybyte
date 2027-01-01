@@ -5,6 +5,7 @@
 #include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_media_accessibility_native.h"
 #include "../ui/portable/apple_media_output_native.h"
+#include "../ui/portable/apple_media_presentation_native.h"
 #include "../ui/portable/apple_css_radius.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
@@ -2382,6 +2383,9 @@ namespace ladybyte::ui::appkit_detail {
     // Native controls may have system-owned paint, but authored CSS colors
     // are mapped to the shared SDR sRGB byte representation.
     next->setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
+    next->setDisplayModeLookup([] {
+      return readMacDisplayMode(host?host.window:nil);
+    });
     next->setMediaResolutionLookup([]()->std::optional<double> {
       NSWindow* window=host?host.window:nil;
       if(!window)return {};
@@ -2480,7 +2484,12 @@ namespace ladybyte::ui::appkit_detail {
     auto refreshInput=^(NSNotification* note) {
       if(inputCapabilityEpoch!=inputEpoch||!observedHost||host!=observedHost||!styles)return;
       const bool windowChange=[note.name isEqualToString:NSWindowDidChangeScreenNotification]||
-        [note.name isEqualToString:NSWindowDidChangeBackingPropertiesNotification];
+        [note.name isEqualToString:NSWindowDidChangeBackingPropertiesNotification]||
+        [note.name isEqualToString:NSWindowDidEnterFullScreenNotification]||
+        [note.name isEqualToString:NSWindowDidExitFullScreenNotification]||
+        [note.name isEqualToString:NSWindowDidMiniaturizeNotification]||
+        [note.name isEqualToString:NSWindowDidDeminiaturizeNotification]||
+        [note.name isEqualToString:NSWindowDidChangeOcclusionStateNotification];
       if(windowChange&&note.object!=observedHost.window)return;
       try {
         if(!windowChange) {
@@ -2495,8 +2504,12 @@ namespace ladybyte::ui::appkit_detail {
     NSMutableArray* inputTokens=[NSMutableArray array];
     for(NSNotificationName name in @[NSApplicationDidBecomeActiveNotification,
                                     NSApplicationDidChangeScreenParametersNotification,
+                                    NSApplicationDidHideNotification,NSApplicationDidUnhideNotification,
                                     NSWindowDidChangeScreenNotification,
-                                    NSWindowDidChangeBackingPropertiesNotification])
+                                    NSWindowDidChangeBackingPropertiesNotification,
+                                    NSWindowDidEnterFullScreenNotification,NSWindowDidExitFullScreenNotification,
+                                    NSWindowDidMiniaturizeNotification,NSWindowDidDeminiaturizeNotification,
+                                    NSWindowDidChangeOcclusionStateNotification])
       [inputTokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil
         queue:NSOperationQueue.mainQueue usingBlock:refreshInput]];
     inputCapabilityObservers=inputTokens;
@@ -2539,6 +2552,11 @@ namespace ladybyte::ui::appkit_detail {
       originalHostBackground = nil;
     } catch (...) {
     }
+  }
+
+  void refreshDisplayMedia() {
+    using namespace portable_detail;
+    if(styles&&host&&styles->refreshMediaEnvironment())refreshStyles();
   }
 
   void resizeHost() {

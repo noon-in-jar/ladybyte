@@ -199,6 +199,11 @@ static UIColor* LBStartupColor(NSString* value, UIColor* fallback) {
   }
   [self queueViewport];
 }
+- (void)viewDidDisappear:(BOOL)animated {
+  [super viewDidDisappear:animated];
+  // Window attachment can change without a new viewport size.
+  [self queueViewport];
+}
 - (bool)syncViewport {
   const CGSize size = self.view.bounds.size;
   const UIEdgeInsets insets = self.view.safeAreaInsets;

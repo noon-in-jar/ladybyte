@@ -13,8 +13,13 @@
 
 @interface LBMacAppearanceHost : NSView
 @property(nonatomic,copy) void (^appearanceChanged)(void);
+@property(nonatomic,copy) void (^presentationChanged)(void);
 @end
 @implementation LBMacAppearanceHost
+- (void)viewDidMoveToWindow {
+  [super viewDidMoveToWindow];
+  if(self.presentationChanged)self.presentationChanged();
+}
 - (void)viewDidChangeEffectiveAppearance {
   [super viewDidChangeEffectiveAppearance];
   if(self.appearanceChanged)self.appearanceChanged();
@@ -59,6 +64,7 @@
   appearanceHost.autoresizingMask=NSViewWidthSizable|NSViewHeightSizable;
   _window.contentView=appearanceHost;
   __weak LBMacApplication* weakAppearanceOwner=self;
+  appearanceHost.presentationChanged=^{ [weakAppearanceOwner queueViewport]; };
   appearanceHost.appearanceChanged=^{
     dispatch_async(dispatch_get_main_queue(), ^{
       LBMacApplication* owner=weakAppearanceOwner;
@@ -180,6 +186,9 @@
       if ([application syncViewport]) {
         application->_context->update();
         ladybyte::ui::appkit_detail::resizeHost();
+      } else if(application->_ownsHost) {
+        // Presentation can change without altering viewport metrics.
+        ladybyte::ui::appkit_detail::refreshDisplayMedia();
       }
     } catch (const std::exception& e) {
       ladybyte::ui::appkit_detail::showError(e.what());

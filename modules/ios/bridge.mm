@@ -12,6 +12,7 @@
 #include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_media_accessibility_native.h"
 #include "../ui/portable/apple_media_output_native.h"
+#include "../ui/portable/apple_media_presentation_native.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -2071,6 +2072,9 @@ namespace ladybyte::ui::ios_detail {
     // Native controls may have system-owned paint, but authored CSS colors
     // are mapped to the shared SDR sRGB byte representation.
     next->setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
+    next->setDisplayModeLookup([] {
+      return portable_detail::readUIKitDisplayMode(portable_detail::host?portable_detail::host.window:nil);
+    });
     next->setMediaResolutionLookup([]()->std::optional<double> {
       UIView* surface=portable_detail::host;
       if(!surface)return {};
@@ -2144,6 +2148,9 @@ namespace ladybyte::ui::ios_detail {
     // that connected while the app/scene was suspended.
     NSMutableArray<NSNotificationName>* inputNames=[NSMutableArray arrayWithArray:
       @[UIApplicationDidBecomeActiveNotification,UISceneDidActivateNotification,
+        UISceneWillDeactivateNotification,UISceneWillEnterForegroundNotification,
+        UISceneDidEnterBackgroundNotification,UISceneDidDisconnectNotification,
+        UIWindowDidBecomeVisibleNotification,UIWindowDidBecomeHiddenNotification,
         UIAccessibilityDarkerSystemColorsStatusDidChangeNotification,
         UIAccessibilityReduceTransparencyStatusDidChangeNotification,
         UIScreenDidConnectNotification,UIScreenDidDisconnectNotification,UIScreenModeDidChangeNotification]];
@@ -2151,12 +2158,27 @@ namespace ladybyte::ui::ios_detail {
       [inputNames addObject:GCMouseDidConnectNotification];
       [inputNames addObject:GCMouseDidDisconnectNotification];
     }
-    auto refreshInput=^(NSNotification*) {
+    auto refreshInput=^(NSNotification* note) {
       using namespace portable_detail;
       if(inputCapabilityEpoch!=inputEpoch||!observedHost||host!=observedHost||!styles)return;
+      const bool windowChange=[note.name isEqualToString:UIWindowDidBecomeVisibleNotification]||
+        [note.name isEqualToString:UIWindowDidBecomeHiddenNotification];
+      const bool sceneChange=[note.name isEqualToString:UISceneDidActivateNotification]||
+        [note.name isEqualToString:UISceneWillDeactivateNotification]||
+        [note.name isEqualToString:UISceneWillEnterForegroundNotification]||
+        [note.name isEqualToString:UISceneDidEnterBackgroundNotification]||
+        [note.name isEqualToString:UISceneDidDisconnectNotification];
+      // Read only the current bound window. If it has just detached,
+      // allow the lifecycle notification to clear the old snapshot.
+      UIWindow* currentWindow=observedHost.window;
+      UIWindowScene* currentScene=currentWindow.windowScene;
+      if(windowChange&&currentWindow&&note.object!=currentWindow)return;
+      if(sceneChange&&currentScene&&note.object!=currentScene)return;
       try {
-        nativeInputCapabilities=readUIKitInputCapabilities();
-        nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
+        if(!windowChange&&(!sceneChange||[note.name isEqualToString:UISceneDidActivateNotification])) {
+          nativeInputCapabilities=readUIKitInputCapabilities();
+          nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
+        }
         if(styles->refreshMediaEnvironment())refreshStyles();
       }
       catch(const std::exception& e){NSLog(@"Ladybyte input capabilities: %s",e.what());}

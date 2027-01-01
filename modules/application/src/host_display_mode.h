@@ -3,6 +3,9 @@
 #include <ladybyte/ui/context.h>
 #include <SDL3/SDL_video.h>
 #include <string_view>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace ladybyte::application::detail {
   // SDL desktop fullscreen is an applied window state. Mobile SDL
@@ -27,18 +30,23 @@ namespace ladybyte::application::detail {
     return flags&SDL_WINDOW_FULLSCREEN?D::Fullscreen:D::Standalone;
   }
 
+#if defined(__APPLE__) && TARGET_OS_IOS
+  std::optional<css::MediaDisplayMode> readUIKitWindowDisplayMode(SDL_Window*) noexcept;
+#endif
   inline std::optional<css::MediaDisplayMode> windowDisplayMode(SDL_Window* window) noexcept {
     const auto* name=SDL_GetCurrentVideoDriver();
     if(!window||!name)return {};
     const std::string_view driver(name);
     const auto host=displayModeHost(driver);
-    // Mobile requires a native scene/activity presentation observation.
-    // In SDL 3.2 Android the native window property can even outlive its
-    // surface (onNativeSurfaceDestroyed clears internal data, not the
-    // property), and UIKit fullscreen is a status-bar style request.
-    if(host!=DisplayModeHost::Desktop)return {};
+    if(host==DisplayModeHost::Unknown)return {};
     const auto id=SDL_GetWindowID(window);
     if(!id||SDL_GetWindowFromID(id)!=window)return {};
+#if defined(__APPLE__) && TARGET_OS_IOS
+    if(driver=="uikit")return readUIKitWindowDisplayMode(window);
+#endif
+    // Android's SDL native window property may outlive its surface;
+    // a separate live Activity/window observation is still required.
+    if(host!=DisplayModeHost::Desktop)return {};
     const auto properties=SDL_GetWindowProperties(window);
     if(!properties)return {};
     const auto pointer=[&](const char* key){

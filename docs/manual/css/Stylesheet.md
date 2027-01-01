@@ -556,9 +556,21 @@ The actual native window/surface (and Wayland toplevel) must exist.
 Hidden or minimized windows may retain pending fullscreen requests, so
 they are unclassified, as are external, popup and headless windows.
 Maximized or borderless alone is not fullscreen. Host snapshots update
-on presentation events and before rendering. SDL mobile style requests
-and native surface pointers do not prove a live applied fullscreen
-presentation; mobile and native Apple providers remain separate tasks.
+on presentation events and before rendering. Native AppKit uses the
+actual bound window's [fullscreen style](https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/fullscreen)
+and [onscreen visibility](https://developer.apple.com/documentation/appkit/nswindow/isvisible),
+not zoom or window geometry; hidden/minimized windows are unclassified.
+Exact window notifications and fixed-viewport refresh cover fullscreen,
+visibility and native view attachment changes. Native UIKit uses the
+actual visible root-controller window in its own attached
+[foreground scene](https://developer.apple.com/documentation/uikit/uiscene/activationstate-swift.property)
+as standalone, including multitasking/windowed presentation. Background,
+hidden and detached windows remain unknown. SDL UIKit uses the same scene
+observation, but leaves fullscreen/borderless style requests unclassified:
+status-bar styling is not proof of fullscreen. Android requires a separate
+native Activity/window observation, because its SDL surface property can
+outlive the surface. Actual Apple SDK and physical native validation are
+pending.
 A bare UI context does not assume any presentation mode. Web delegates to actual browser media
 queries, not the requested manifest mode. Use unconditional base
 declarations when the presentation is unknown.
