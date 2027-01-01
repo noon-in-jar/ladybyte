@@ -310,7 +310,9 @@ namespace ladybyte::application {
       || dynamic_cast<const WindowShownEvent*>(&e)) {
       if(dynamic_cast<const WindowDisplayChangedEvent*>(&e)||
           dynamic_cast<const WindowRestoredEvent*>(&e)||dynamic_cast<const WindowShownEvent*>(&e)) {
-        windowOutput_->reset();
+        if(auto* changed=dynamic_cast<const WindowDisplayChangedEvent*>(&e))
+          windowOutput_->observeDisplayChange(changed->displayId);
+        else windowOutput_->reset();
         detail::refreshWindowOutput(*windowOutput_,ui_,SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value)));
       }
       syncSize();

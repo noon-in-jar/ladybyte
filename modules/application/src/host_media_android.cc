@@ -1,4 +1,5 @@
 #include "host_media.h"
+#include "host_output.h"
 
 #include <SDL3/SDL_system.h>
 #include <jni.h>
@@ -147,6 +148,58 @@ namespace ladybyte::application::detail {
     css::MediaAccessibilityPreferences out;
     out.contrast = androidContrast(level);
     return out;
+  }
+  css::MediaOutputCapabilities readAndroidOutputCapabilities(SDL_Window* window,OutputIdentity expected) noexcept {
+    // SDL Android supports one Activity/native window. The WindowManager
+    // acquired from that Activity is attached to its display, even on a
+    // secondary screen; never ask a global manager for DEFAULT_DISPLAY.
+    if(!window||!expected)return {};
+    auto current=[&] {
+      return reinterpret_cast<OutputIdentity>(SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+        SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER,nullptr));
+    };
+    if(current()!=expected)return {};
+    auto* env=static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if(!env||env->ExceptionCheck())return {};
+    if(env->PushLocalFrame(12)<0) {
+      if(env->ExceptionCheck())env->ExceptionClear();
+      return {};
+    }
+    struct LocalFrame {
+      JNIEnv* env;
+      ~LocalFrame(){if(env->ExceptionCheck())env->ExceptionClear();env->PopLocalFrame(nullptr);}
+    } frame{env};
+    auto activity=static_cast<jobject>(SDL_GetAndroidActivity());
+    if(!activity||env->ExceptionCheck())return {};
+    auto cls=env->GetObjectClass(activity);
+    if(!cls||env->ExceptionCheck())return {};
+    auto getManager=env->GetMethodID(cls,"getWindowManager","()Landroid/view/WindowManager;");
+    if(!getManager||env->ExceptionCheck())return {};
+    auto manager=env->CallObjectMethod(activity,getManager);
+    if(!manager||env->ExceptionCheck())return {};
+    auto managerClass=env->GetObjectClass(manager);
+    if(!managerClass||env->ExceptionCheck())return {};
+    auto getDisplay=env->GetMethodID(managerClass,"getDefaultDisplay","()Landroid/view/Display;");
+    if(!getDisplay||env->ExceptionCheck())return {};
+    auto display=env->CallObjectMethod(manager,getDisplay);
+    if(!display||env->ExceptionCheck())return {};
+    auto displayClass=env->GetObjectClass(display);
+    if(!displayClass||env->ExceptionCheck())return {};
+    auto valid=env->GetMethodID(displayClass,"isValid","()Z");
+    if(!valid||env->ExceptionCheck())return {};
+    auto getId=env->GetMethodID(displayClass,"getDisplayId","()I");
+    if(!getId||env->ExceptionCheck())return {};
+    auto id=env->CallIntMethod(display,getId);
+    if(env->ExceptionCheck()||id<0)return {};
+    if(env->CallBooleanMethod(display,valid)!=JNI_TRUE||env->ExceptionCheck())return {};
+    auto again=env->CallObjectMethod(manager,getDisplay);
+    if(!again||env->ExceptionCheck())return {};
+    auto second=env->CallIntMethod(again,getId);
+    if(env->ExceptionCheck()||second!=id)return {};
+    if(env->CallBooleanMethod(again,valid)!=JNI_TRUE||env->ExceptionCheck()||current()!=expected)return {};
+    // isWideColorGamut does not identify a specific reference gamut,
+    // and supported HDR formats do not establish actual CSS presentation.
+    return withVisualOutput({},true);
   }
   void resetNativeHostMedia() noexcept {}
 }

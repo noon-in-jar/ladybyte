@@ -1647,6 +1647,44 @@ TEST_CASE("Windows output facts distinguish indexed palette and actual color wir
   CHECK_FALSE(WindowsOutputFacts{.colorWireBits=10,.paletteBased=true}.capabilities().colorBits);
 }
 
+TEST_CASE("Native visual output evidence does not invent display gamut or HDR") {
+  using namespace application::detail;
+  using Output=css::MediaOutputCapabilities;
+  using B=LinuxDisplayBackend;
+  const auto screen=SDL_Rect{-1920,0,1920,1080};
+  CHECK(windowIntersectsDisplay({-40,20,80,40},screen));
+  CHECK_FALSE(windowIntersectsDisplay({0,20,80,40},screen));
+  CHECK_FALSE(windowIntersectsDisplay({-2000,20,40,40},screen));
+  CHECK_FALSE(windowIntersectsDisplay({-100,20,0,40},screen));
+  CHECK_FALSE(windowIntersectsDisplay({-100,20,40,40},{-1920,0,0,1080}));
+  CHECK(windowIntersectsDisplay({2147483640,0,40,20},{2147483645,0,4,20}));
+  CHECK(linuxVisualOutputIdentity(B::X11,true,true,8,true,true,0)==8);
+  CHECK(linuxVisualOutputIdentity(B::X11,true,true,8,true,false,8)==0);
+  CHECK(linuxVisualOutputIdentity(B::X11,false,true,8,true,true,8)==0);
+  CHECK(linuxVisualOutputIdentity(B::X11,true,false,8,true,true,8)==0);
+  CHECK(linuxVisualOutputIdentity(B::X11,true,true,0,true,true,0)==0);
+  CHECK(linuxVisualOutputIdentity(B::X11,true,true,8,false,true,8)==0);
+  CHECK(linuxVisualOutputIdentity(B::Unknown,true,true,8,true,true,8)==0);
+  CHECK(linuxVisualOutputIdentity(B::Wayland,true,true,8,true,true,0)==0);
+  CHECK(linuxVisualOutputIdentity(B::Wayland,true,true,8,true,false,8)==8);
+  CHECK(linuxVisualOutputIdentity(B::Wayland,true,true,8,true,true,9)==0);
+  CHECK(linuxVisualOutputIdentity(B::Wayland,true,true,8,false,false,8)==0);
+  CHECK(linuxVisualOutputIdentity(B::Wayland,false,true,8,true,false,8)==0);
+  CHECK(withVisualOutput({},false)==Output{});
+  CHECK((withVisualOutput({},true)==Output{.visual={.standardRange=true}}));
+  auto windows=withVisualOutput(WindowsOutputFacts{.colorWireBits=10,.paletteBased=false}.capabilities(),true);
+  CHECK((windows==Output{10,0,0,{.standardRange=true}}));
+  CHECK_FALSE(windows.visual.srgb.has_value());CHECK_FALSE(windows.visual.p3.has_value());
+  CHECK_FALSE(windows.visual.rec2020.has_value());CHECK_FALSE(windows.visual.highRange.has_value());
+  // Display-change evidence is per-window, survives routine refresh,
+  // and a different reported display cannot reuse that event.
+  WindowOutputSampler a,b;
+  a.observeDisplayChange(8);CHECK(a.observedDisplay()==8);CHECK(b.observedDisplay()==0);
+  a.reset();CHECK(a.observedDisplay()==8);
+  a.observeDisplayChange(9);CHECK(a.observedDisplay()==9);
+  a.observeDisplayChange(0);CHECK(a.observedDisplay()==0);
+}
+
 TEST_CASE("Window output sampling refreshes on monitor changes without sharing other windows' facts") {
   using namespace application::detail;
   using Output=css::MediaOutputCapabilities;
@@ -1782,6 +1820,8 @@ TEST_CASE("SDL authored CSS renderer independently limits gamut and dynamic rang
   REQUIRE(panel.style().margin);CHECK(panel.style().margin->left==5.f);
   // Even an HDR Rec.2020-capable display cannot widen the authored
   // byte-sRGB Cairo/SDL presentation pipeline.
+  context.setHostOutputCapabilities(application::detail::withVisualOutput({},true));context.layout();
+  CHECK(panel.style().width==13.f);CHECK(panel.style().height==31.f);
   context.setHostOutputCapabilities({.visual={.rec2020=true,.highRange=true}});context.layout();
   CHECK(panel.style().width==27.f);CHECK(panel.style().height==31.f);
   CHECK(panel.style().padding.left==3.f);

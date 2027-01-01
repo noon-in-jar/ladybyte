@@ -22,10 +22,41 @@ namespace ladybyte::application::detail {
       }));
     }
     void reset() noexcept {sampler_.reset();identity_=0;}
+    // Wayland emits a display-change event from actual surface output
+    // enter events. SDL's generic display getter can fall back to primary.
+    void observeDisplayChange(SDL_DisplayID display) noexcept {observedDisplay_=display;reset();}
+    SDL_DisplayID observedDisplay() const noexcept {return observedDisplay_;}
   private:
     OutputIdentity identity_{};
+    SDL_DisplayID observedDisplay_{};
     HostMediaSampler<css::MediaOutputCapabilities> sampler_;
   };
+
+  // Standard range matches any visual device. No screen gamut or HDR
+  // threshold is inferred from a window, pixel format, or bit depth.
+  inline css::MediaOutputCapabilities withVisualOutput(css::MediaOutputCapabilities result,
+      bool associated) noexcept {
+    if(associated)result.visual.standardRange=true;
+    return result;
+  }
+
+  inline bool windowIntersectsDisplay(const SDL_Rect& window,const SDL_Rect& display) noexcept {
+    if(window.w<=0||window.h<=0||display.w<=0||display.h<=0)return false;
+    return std::int64_t(window.x)<std::int64_t(display.x)+display.w&&
+      std::int64_t(display.x)<std::int64_t(window.x)+window.w&&
+      std::int64_t(window.y)<std::int64_t(display.y)+display.h&&
+      std::int64_t(display.y)<std::int64_t(window.y)+window.h;
+  }
+
+  enum class LinuxDisplayBackend { Unknown, X11, Wayland };
+  inline OutputIdentity linuxVisualOutputIdentity(LinuxDisplayBackend backend,bool visible,
+      bool nativeSurface,SDL_DisplayID reported,bool validDisplay,
+      bool intersects,SDL_DisplayID observed) noexcept {
+    if(!visible||!nativeSurface||!reported||!validDisplay)return 0;
+    if(backend==LinuxDisplayBackend::X11&&intersects)return reported;
+    if(backend==LinuxDisplayBackend::Wayland&&observed==reported)return reported;
+    return 0;
+  }
 
   // Windows can independently report the active display wire depth
   // and whether the specific output device uses an indexed palette.
@@ -51,6 +82,8 @@ namespace ladybyte::application::detail {
 #if defined(_WIN32)
   OutputIdentity windowsOutputIdentity(SDL_Window*) noexcept;
   css::MediaOutputCapabilities readWindowsOutputCapabilities(OutputIdentity) noexcept;
+#elif defined(__ANDROID__)
+  css::MediaOutputCapabilities readAndroidOutputCapabilities(SDL_Window*,OutputIdentity) noexcept;
 #elif defined(__APPLE__) && TARGET_OS_OSX
   OutputIdentity macOutputIdentity(SDL_Window*) noexcept;
   css::MediaOutputCapabilities readMacOutputCapabilities(SDL_Window*,OutputIdentity) noexcept;

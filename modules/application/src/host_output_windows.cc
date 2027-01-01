@@ -120,6 +120,6 @@ namespace ladybyte::application::detail {
     // stale sample to a window on a different physical display.
     if(!monitorInfo(monitor,after)||std::wcscmp(before.szDevice,after.szDevice)!=0||
         !EqualRect(&before.rcMonitor,&after.rcMonitor))return {};
-    return facts.capabilities();
+    return withVisualOutput(facts.capabilities(),true);
   }
 }

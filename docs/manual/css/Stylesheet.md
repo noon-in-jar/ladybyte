@@ -503,8 +503,19 @@ sRGB use the documented display capabilities. Neither screen API proves
 Rec.2020 or HDR, and the authored renderer ceiling remains independent.
 Screen configuration, backing properties, scene activation and viewport/trait
 changes refresh the applicable snapshots. Physical Apple device testing
-remains pending. Other SDL display providers are the next stage; use unconditional
-base declarations for unknown capabilities. Web uses browser media
+remains pending. Windows confirms visual output through the exact
+[window monitor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-monitorfromwindow)
+without changing independent depth/palette observations. SDL X11 validates
+actual window/display intersection; Wayland requires a native surface and
+a matching compositor-fed SDL display-change event, because
+[SDL_GetDisplayForWindow](https://wiki.libsdl.org/SDL3/SDL_GetDisplayForWindow)
+can fall back to another display. Android uses the actual SDL native window
+and the Activity's [WindowManager display](https://developer.android.com/reference/android/view/WindowManager#getDefaultDisplay())
+with stable display id and validity, rather than a global primary display.
+These visual providers establish standard range but not specific sRGB,
+P3, Rec.2020 or HDR support. Unsupported, detached and headless outputs
+remain unknown. Physical native platform validation is still pending.
+Use unconditional base declarations for unknown capabilities. Web uses browser media
 queries.
 The video-specific features are deferred until the video presentation
 pipeline is audited.
