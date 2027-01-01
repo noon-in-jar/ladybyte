@@ -4993,6 +4993,34 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssScripting() {
+    using namespace ladybyte::ui;using B=ladybyte::css::MediaScripting;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #script-probe{width:var(--size);height:17px;background-color:white}
+      @media (scripting){#script-probe{height:29px}}
+      @media (scripting:none){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (scripting:initial-only){@property --size{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (scripting:enabled){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#script-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media not (scripting){#script-probe{height:19px}}
+    )CSS";},{},{"app://script-media.css"});
+    std::optional<B> mode;
+    style.setScriptingLookup([&]{return mode;});
+    style.add(1,Type::Panel);style.identity(1,"script-probe");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    mode=B::None;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==21.f);CHECK(style.resolve(1).height==19.f);
+    mode=B::InitialOnly;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    CHECK(style.resolve(1).height==29.f);CHECK(!style.resolve(1).generatedText[0].present);
+    mode=B::Enabled;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==39.f);
+    CHECK(style.resolve(1).height==29.f);CHECK(style.resolve(1).generatedText[0].present);
+    CHECK(!style.refreshMediaEnvironment());
+    mode=B::None;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==21.f);
+    CHECK(style.resolve(1).height==19.f);CHECK(!style.resolve(1).generatedText[0].present);
+    mode.reset();CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);CHECK(style.resolve(1).width==13.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssNavControlsWithoutProvider() {
     using namespace ladybyte::ui;using N=ladybyte::css::MediaNavControls;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7198,6 +7226,7 @@ int main() try {
   cssInvertedColors();
   cssEnvironmentBlending();
   cssNavControls();
+  cssScripting();
   cssNavControlsWithoutProvider();
   cssEnvironmentBlendingWithoutProvider();
   cssUpdateCapabilityWithoutProvider();

@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, Scripting, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -55,6 +55,7 @@ namespace ladybyte::css {
       if(s=="inverted-colors")return Feature::InvertedColors;
       if(s=="environment-blending")return Feature::EnvironmentBlending;
       if(s=="nav-controls")return Feature::NavControls;
+      if(s=="scripting")return Feature::Scripting;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -382,6 +383,7 @@ namespace ladybyte::css {
         if(f==Feature::InvertedColors)return known(env.invertedColors);
         if(f==Feature::EnvironmentBlending)return env.environmentBlending?T::True:T::Unknown;
         if(f==Feature::NavControls)return env.navControls?truth(*env.navControls!=MediaNavControls::None):T::Unknown;
+        if(f==Feature::Scripting)return env.scripting?truth(*env.scripting!=MediaScripting::None):T::Unknown;
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -469,6 +471,15 @@ namespace ladybyte::css {
         if(f==Feature::NavControls){
           if(*word!="none"&&*word!="back")return T::Unknown;
           return env.navControls?truth(*env.navControls==(*word=="back"?MediaNavControls::Back:MediaNavControls::None)):T::Unknown;
+        }
+        if(f==Feature::Scripting){
+          using S=MediaScripting;
+          std::optional<S> mode;
+          if(*word=="none")mode=S::None;
+          else if(*word=="initial-only")mode=S::InitialOnly;
+          else if(*word=="enabled")mode=S::Enabled;
+          if(!mode||!env.scripting)return T::Unknown;
+          return truth(*mode==*env.scripting);
         }
         if(f==Feature::ColorScheme&&env.preferredDark){
           if(*word!="light"&&*word!="dark")return T::Unknown;

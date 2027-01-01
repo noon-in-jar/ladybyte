@@ -131,6 +131,10 @@ try {
       'not (nav-controls:none)','not (nav-controls:back)','(NAV-CONTROLS:BACK)',
       'not (nav-controls:back-button)','not (navigation-controls:back)','not (min-nav-controls:back)',
       'not (nav-controls = back)','(nav-controls:back) or (width >= 1px)',
+      '(scripting)','not (scripting)','(scripting:none)','(scripting:initial-only)','(scripting:enabled)',
+      'not (scripting:none)','not (scripting:initial-only)','not (scripting:enabled)','(SCRIPTING:ENABLED)',
+      'not (scripting:javascript)','not (scripting:1)','not (min-scripting:enabled)',
+      'not (scripting = enabled)','(scripting:enabled) or (width >= 1px)',
       '(aspect-ratio < 1/calc(-1))'   ,'(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
@@ -172,12 +176,13 @@ try {
       invertedColors:["none","inverted"].find(v=>matchMedia("(inverted-colors:"+v+")").matches)||"unknown",
       environmentBlending:["opaque","additive","subtractive"].find(v=>matchMedia("(environment-blending:"+v+")").matches)||"unknown",
       navControls:["none","back"].find(v=>matchMedia("(nav-controls:"+v+")").matches)||"unknown",
+      scripting:["none","initial-only","enabled"].find(v=>matchMedia("(scripting:"+v+")").matches)||"unknown",
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
     });
   </script>`);
-  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set(),updateModes=new Set(),inversionModes=new Set(),blendingModes=new Set(),navModes=new Set();
+  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set(),updateModes=new Set(),inversionModes=new Set(),blendingModes=new Set(),navModes=new Set(),scriptingModes=new Set();
   for(const [size,extra] of [
     ["800,600",[]],["600,800",[]],["600,600",[]],
     ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]],
@@ -192,7 +197,7 @@ try {
     assert.ok(match,rendered.stdout);
     const text=match[1].replaceAll("&lt;","<").replaceAll("&gt;",">")
       .replaceAll("&quot;",'"').replaceAll("&#39;","'").replaceAll("&amp;","&");
-    const result=JSON.parse(text);inversionModes.add(result.invertedColors);blendingModes.add(result.environmentBlending);navModes.add(result.navControls);
+    const result=JSON.parse(text);inversionModes.add(result.invertedColors);blendingModes.add(result.environmentBlending);navModes.add(result.navControls);scriptingModes.add(result.scripting);
     assert.equal(result.targetColor,result.w>=700?"rgb(255, 0, 0)":"rgb(0, 0, 255)");
     assert.equal(result.targetWidth,result.w>=700?"9px":"15px");
     const flag=value=>value===null?"unknown":value?"1":"0";
@@ -204,7 +209,7 @@ try {
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
       result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
-      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update,"screen",result.overflowBlock,result.overflowInline,result.invertedColors,result.environmentBlending,result.navControls],{
+      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update,"screen",result.overflowBlock,result.overflowInline,result.invertedColors,result.environmentBlending,result.navControls,result.scripting],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);
@@ -233,5 +238,6 @@ try {
   console.log("Observed browser inversion modes:",[...inversionModes].join(", "));
   console.log("Observed browser environment blending:",[...blendingModes].join(", "));
   console.log("Observed browser nav-controls:",[...navModes].join(", "));
+  console.log("Observed browser scripting:",[...scriptingModes].join(", "));
   console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
 } finally {rmSync(dir,{recursive:true,force:true});}

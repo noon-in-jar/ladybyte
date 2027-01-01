@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36&&argc!=37)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -127,6 +127,14 @@ int main(int argc,char** argv){
     const auto value=std::string_view(argv[35]);
     if(value=="none")env.navControls=N::None;
     else if(value=="back")env.navControls=N::Back;
+    else if(value!="unknown")return 2;
+  }
+  if(argc>=37){
+    using S=ladybyte::css::MediaScripting;
+    const auto value=std::string_view(argv[36]);
+    if(value=="none")env.scripting=S::None;
+    else if(value=="initial-only")env.scripting=S::InitialOnly;
+    else if(value=="enabled")env.scripting=S::Enabled;
     else if(value!="unknown")return 2;
   }
   std::string query;

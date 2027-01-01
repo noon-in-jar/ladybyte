@@ -33,6 +33,8 @@ namespace ladybyte::css {
   enum class MediaEnvironmentBlending { Opaque, Additive, Subtractive };
   // Discoverable UA-provided navigation controls, independent of history.
   enum class MediaNavControls { None, Back };
+  // Scripting of the current document, not compiled application logic.
+  enum class MediaScripting { None, InitialOnly, Enabled };
   enum class MediaOverflowBlock { None, Scroll, Paged };
   enum class MediaOverflowInline { None, Scroll };
   struct MediaOverflowCapabilities {
@@ -122,6 +124,7 @@ namespace ladybyte::css {
     // Physical display medium, not alpha, material or authored blending.
     std::optional<MediaEnvironmentBlending> environmentBlending;
     std::optional<MediaNavControls> navControls;
+    std::optional<MediaScripting> scripting;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

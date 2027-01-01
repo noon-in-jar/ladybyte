@@ -7366,3 +7366,29 @@ TEST_CASE("Host nav controls recascade registered and generated styles at fixed 
   c.setHostNavControls({});c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Host scripting recascades registered and generated styles at fixed viewport","[css]") {
+  using namespace ui;using S=css::MediaScripting;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("script-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #script-probe{width:var(--size);height:17px}
+    @media (scripting){#script-probe{height:29px}}
+    @media not (scripting){#script-probe{height:19px}}
+    @media (scripting:none){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (scripting:initial-only){@property --size{syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (scripting:enabled){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#script-probe::before{content:"";width:12px;height:7px;background-color:green}}
+  )CSS");
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  c.setHostScripting(S::None);c.layout();CHECK(p.style().width==21.f);CHECK(p.style().height==19.f);
+  c.setHostScripting(S::InitialOnly);c.layout();CHECK(p.style().width==27.f);CHECK(p.style().height==29.f);
+  CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostScripting(S::Enabled);c.layout();CHECK(p.style().width==39.f);CHECK(p.style().height==29.f);CHECK(p.style().generatedText[0].present);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostScripting(S::Enabled);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostScripting(S::None);c.layout();CHECK(p.style().width==21.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostScripting({});c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

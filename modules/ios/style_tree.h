@@ -127,6 +127,8 @@ namespace ladybyte::ui::ios_detail {
       void setEnvironmentBlendingLookup(EnvironmentBlendingLookup lookup){environmentBlendingLookup_=std::move(lookup);propertyRegistry_.reset();}
       using NavControlsLookup=std::function<std::optional<css::MediaNavControls>()>;
       void setNavControlsLookup(NavControlsLookup lookup){navControlsLookup_=std::move(lookup);propertyRegistry_.reset();}
+      using ScriptingLookup=std::function<std::optional<css::MediaScripting>()>;
+      void setScriptingLookup(ScriptingLookup lookup){scriptingLookup_=std::move(lookup);propertyRegistry_.reset();}
       /// Refresh host media preferences even when the viewport is unchanged.
       /// True tells the bridge to reapply the entire retained tree.
       bool refreshMediaEnvironment();
@@ -282,6 +284,7 @@ namespace ladybyte::ui::ios_detail {
       InvertedColorsLookup invertedColorsLookup_;
       EnvironmentBlendingLookup environmentBlendingLookup_;
       NavControlsLookup navControlsLookup_;
+      ScriptingLookup scriptingLookup_;
       mutable std::optional<bool> mediaDark_;
       mutable std::optional<double> mediaDppx_;
       mutable std::optional<bool> mediaReducedMotion_;
@@ -296,6 +299,7 @@ namespace ladybyte::ui::ios_detail {
       mutable std::optional<bool> mediaInvertedColors_;
       mutable std::optional<css::MediaEnvironmentBlending> mediaEnvironmentBlending_;
       mutable std::optional<css::MediaNavControls> mediaNavControls_;
+      mutable std::optional<css::MediaScripting> mediaScripting_;
       // Track the last bridge viewport notification separately: resolving
       // one widget must not consume the full-tree host-change signal.
       std::optional<bool> viewportMediaDark_;
@@ -312,6 +316,7 @@ namespace ladybyte::ui::ios_detail {
       std::optional<bool> viewportMediaInvertedColors_;
       std::optional<css::MediaEnvironmentBlending> viewportMediaEnvironmentBlending_;
       std::optional<css::MediaNavControls> viewportMediaNavControls_;
+      std::optional<css::MediaScripting> viewportMediaScripting_;
       css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;

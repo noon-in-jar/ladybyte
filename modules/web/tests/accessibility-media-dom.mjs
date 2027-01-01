@@ -328,6 +328,69 @@ try {
   assert.deepEqual(resumed,screen);
   console.log("Chromium screen/print update and overflow media, author overflow independence and live packaged registration/generated cascade passed");
 
+  // Separate static document: disabling script execution must not require a
+  // page-side script to observe CSS. CDP reads the actual computed style.
+  const scriptingPage=join(workspace,"scripting.html");
+  writeFileSync(scriptingPage,`<!doctype html><meta charset="utf-8">
+    <style>
+      @property --script-width{syntax:"<length>";inherits:false;initial-value:13px}
+      #scripting-target{width:var(--script-width);height:17px}
+      @media (scripting:none){@property --script-width{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (scripting:initial-only){@property --script-width{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (scripting:enabled){@property --script-width{syntax:"<length>";inherits:false;initial-value:39px}}
+      @media (scripting){#scripting-target{height:29px}}
+      @media not (scripting){#scripting-target{height:19px}}
+    </style>
+    <div id="scripting-target" data-ran="no"></div>
+    <script>document.getElementById("scripting-target").setAttribute("data-ran","yes")</script>`);
+  await call("DOM.enable",{},sessionId);
+  await call("CSS.enable",{},sessionId);
+  async function scriptSnapshot(disabled){
+    await call("Emulation.setScriptExecutionDisabled",{value:disabled},sessionId);
+    const url=pathToFileURL(scriptingPage).href+(disabled?"?disabled":"?enabled");
+    await call("Page.navigate",{url},sessionId);
+    for(let i=0;i<100;++i){
+      try {
+        const {root}=await call("DOM.getDocument",{},sessionId);
+        if(root.documentURL===url){
+          const {nodeId}=await call("DOM.querySelector",{nodeId:root.nodeId,selector:"#scripting-target"},sessionId);
+          if(nodeId){
+            const {attributes}=await call("DOM.getAttributes",{nodeId},sessionId);
+            const ran=attributes[attributes.indexOf("data-ran")+1];
+            if(ran===(disabled?"no":"yes")){
+              const {computedStyle}=await call("CSS.getComputedStyleForNode",{nodeId},sessionId);
+              const css=Object.fromEntries(computedStyle.map(({name,value})=>[name,value]));
+              return {width:css.width,height:css.height,ran};
+            }
+          }
+        }
+      } catch(error) {
+        if(!String(error).includes("Could not find node with given id"))throw error;
+      }
+      await new Promise(r=>setTimeout(r,20));
+    }
+    throw Error("Scripting media test document not ready");
+  }
+  const enabled=await scriptSnapshot(false);
+  assert.deepEqual(enabled,{width:"39px",height:"29px",ran:"yes"});
+  const disabled=await scriptSnapshot(true);
+  assert.deepEqual(disabled,{width:"21px",height:"19px",ran:"no"});
+  const reenabled=await scriptSnapshot(false);
+  assert.deepEqual(reenabled,enabled);
+  for(const observed of [enabled,disabled,reenabled]){
+    const scripting={"21px":"none","27px":"initial-only","39px":"enabled"}[observed.width];
+    const native=spawnSync(probe,["800","600","1","light","no-preference","16",
+      "unknown","unknown","unknown","unknown","unknown","unknown","unknown","none",
+      ...Array(3+5+5).fill("unknown"),"unknown","unknown","screen",
+      "unknown","unknown","unknown","unknown","unknown",scripting],
+      {input:"(scripting:none)\n(scripting:initial-only)\n(scripting:enabled)\n(scripting)\nnot (scripting)\n",encoding:"utf8"});
+    assert.equal(native.status,0,native.stderr);
+    assert.deepEqual(native.stdout.trim().split("\n"),[
+      observed.width==="21px",observed.width==="27px",observed.width==="39px",
+      observed.height==="29px",observed.height==="19px"].map(v=>v?"1":"0"));
+  }
+  console.log("Chromium actual document scripting enabled/disabled/re-enabled, static CSS and conditional registration passed");
+
 } finally {
   clearTimeout(timeout);
   if(child?.pid&&child.exitCode===null&&child.signalCode===null){

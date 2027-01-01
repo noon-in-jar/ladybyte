@@ -162,6 +162,8 @@ namespace ladybyte::ui {
       void setHostEnvironmentBlending(std::optional<css::MediaEnvironmentBlending>);
       /// Discoverable host-provided Back controls, not app-authored navigation.
       void setHostNavControls(std::optional<css::MediaNavControls>);
+      /// Actual document scripting capability; does not activate a scripting engine.
+      void setHostScripting(std::optional<css::MediaScripting>);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -279,6 +281,7 @@ namespace ladybyte::ui {
       std::optional<bool> hostInvertedColors_;
       std::optional<css::MediaEnvironmentBlending> hostEnvironmentBlending_;
       std::optional<css::MediaNavControls> hostNavControls_;
+      std::optional<css::MediaScripting> hostScripting_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;

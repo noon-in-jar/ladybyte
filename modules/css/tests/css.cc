@@ -3117,3 +3117,33 @@ TEST_CASE("Nav controls queries distinguish discoverable Back from none and unkn
   CHECK(matchesMediaQuery("(nav-controls:back) or (width:800px)",e));
   CHECK_FALSE(matchesMediaQuery("(nav-controls:back) and (width:800px)",e));
 }
+
+TEST_CASE("Scripting media queries describe document script lifetime, not application interactivity") {
+  using S=MediaScripting;
+  MediaEnvironment e{{800,600}};
+  e.displayMode=MediaDisplayMode::Standalone;
+  e.navControls=MediaNavControls::Back;
+  for(auto q:{"(scripting)","not (scripting)","(scripting:none)","not (scripting:none)",
+      "(scripting:initial-only)","not (scripting:initial-only)",
+      "(scripting:enabled)","not (scripting:enabled)"})
+    CHECK_FALSE(matchesMediaQuery(q,e));
+  const std::pair<S,const char*> modes[]{{S::None,"none"},{S::InitialOnly,"initial-only"},{S::Enabled,"enabled"}};
+  for(auto [mode,name]:modes){
+    e.scripting=mode;
+    CHECK(matchesMediaQuery("(scripting)",e)==(mode!=S::None));
+    CHECK(matchesMediaQuery("not (scripting)",e)==(mode==S::None));
+    for(auto [value,word]:modes){
+      const auto q=std::string("(scripting:")+word+")";
+      CHECK(matchesMediaQuery(q,e)==(mode==value));
+      CHECK(matchesMediaQuery("not "+q,e)==(mode!=value));
+    }
+    for(auto q:{"not (scripting:javascript)","not (scripting:1)","not (scripting:enabled none)",
+        "not (scripting:)","not (min-scripting:enabled)","not (max-scripting:none)",
+        "not (scripting = enabled)","not (scripting > none)"})
+      CHECK_FALSE(matchesMediaQuery(q,e));
+  }
+  CHECK(matchesMediaQuery("(SCRIPTING:ENABLED)",e));
+  e.scripting.reset();
+  CHECK(matchesMediaQuery("(scripting:enabled) or (width:800px)",e));
+  CHECK_FALSE(matchesMediaQuery("(scripting:enabled) and (width:800px)",e));
+}

@@ -228,6 +228,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostScripting(std::optional<css::MediaScripting> scripting) {
+    if(hostScripting_==scripting)return;
+    hostScripting_=scripting;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }
