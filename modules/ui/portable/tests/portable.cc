@@ -4993,6 +4993,34 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssNavControlsWithoutProvider() {
+    using namespace ladybyte::ui;using N=ladybyte::css::MediaNavControls;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      #shell{width:13px;height:17px}
+      @media (nav-controls:none){#shell{width:21px}}
+      @media (nav-controls:back){#shell{width:27px}}
+      @media (nav-controls){#shell{height:29px}}
+      @media not (nav-controls){#shell{height:19px}}
+    )CSS";},{},{"app://nav-shell.css"});
+    style.setDisplayModeLookup([]()->std::optional<ladybyte::css::MediaDisplayMode>{
+      return ladybyte::css::MediaDisplayMode::Standalone;});
+    style.add(1,Type::Panel);style.identity(1,"shell");
+    style.add(2,Type::Button);style.identity(2,"authored-back");style.place(2,1);
+    auto unknown=[&] {CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);};
+    CHECK(style.viewport({800,600}));unknown();CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.viewport({400,250}));unknown();
+    std::optional<N> verified;
+    style.setNavControlsLookup([&]{return verified;});
+    verified=N::Back;CHECK(style.refreshMediaEnvironment());
+    CHECK(style.resolve(1).width==27.f);CHECK(style.resolve(1).height==29.f);
+    CHECK(style.viewport({600,400}));CHECK(style.resolve(1).width==27.f);
+    CHECK(!style.refreshMediaEnvironment());
+    verified=N::None;CHECK(style.refreshMediaEnvironment());
+    CHECK(style.resolve(1).width==21.f);CHECK(style.resolve(1).height==19.f);
+    style.setNavControlsLookup({});CHECK(style.refreshMediaEnvironment());unknown();
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssDisplayMode() {
     using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7170,6 +7198,7 @@ int main() try {
   cssInvertedColors();
   cssEnvironmentBlending();
   cssNavControls();
+  cssNavControlsWithoutProvider();
   cssEnvironmentBlendingWithoutProvider();
   cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();

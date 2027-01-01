@@ -2090,3 +2090,48 @@ TEST_CASE("SDL software presentation does not establish a physical environment b
   context.setHostEnvironmentBlending({});context.layout();unknown();
   REQUIRE(host.renderIfNeeded().has_value());unknown();
 }
+
+TEST_CASE("SDL authored navigation is not evidence of discoverable host Back controls") {
+  using N=css::MediaNavControls;
+  namespace d=ui::declarative;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  REQUIRE(std::string_view(SDL_GetCurrentVideoDriver())=="dummy");
+  auto controller=std::make_shared<ui::NavigationController>();
+  auto factory=[](const ui::NavigationEntry& entry){return d::Label(entry.destination);};
+  controller->add("home",{factory});controller->add("details",{factory});
+  REQUIRE(controller->push("home"));REQUIRE(controller->push("details"));
+  auto& root=host.createElement<ui::Panel>();root.setId("nav-shell");
+  auto& back=root.createElement<ui::Button>("Back");back.setId("authored-back");
+  auto& region=root.createElement<ui::NavigationRegion>();region.setController(controller);
+  region.createElement<ui::Label>("Details");
+  context.setStyleSheet(R"CSS(
+    #nav-shell{width:13px;height:17px}
+    @media (nav-controls:none){#nav-shell{width:21px}}
+    @media (nav-controls:back){#nav-shell{width:27px}}
+    @media (nav-controls){#nav-shell{height:29px}}
+    @media not (nav-controls){#nav-shell{height:19px}}
+  )CSS");
+  const auto unknown=[&] {
+    CHECK(root.style().width==13.f);CHECK(root.style().height==17.f);
+  };
+  context.layout();unknown();REQUIRE(host.renderIfNeeded().has_value());unknown();
+  CHECK(context.handleNativeBack());CHECK(controller->current()->destination=="home");
+  context.layout();unknown();
+  CHECK_FALSE(context.handleNativeBack());
+  context.setHostNavControls(N::Back);context.layout();
+  CHECK(root.style().width==27.f);CHECK(root.style().height==29.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(root.style().width==27.f);CHECK(root.style().height==29.f);
+  REQUIRE(SDL_SetWindowSize(native,400,250));context.invalidatePaint();
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(root.style().width==27.f);CHECK(root.style().height==29.f);
+  REQUIRE(controller->push("details"));context.layout();
+  CHECK(context.handleNativeBack());context.layout();CHECK(root.style().width==27.f);
+  context.setHostNavControls(N::None);context.layout();
+  CHECK(root.style().width==21.f);CHECK(root.style().height==19.f);
+  REQUIRE(host.renderIfNeeded().has_value());CHECK(root.style().width==21.f);
+  context.setHostNavControls({});context.layout();unknown();
+}
