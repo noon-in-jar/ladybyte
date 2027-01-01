@@ -452,6 +452,42 @@ The native source audit is complete; the missing public providers and
 physical platform verification are tracked as limitations, not claimed
 implemented. Gamut and dynamic-range information is a separate stage.
 
+## Color gamut and dynamic range media conditions
+
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#color-gamut)
+defines discrete cumulative capability tests, not equality with an
+exclusive display profile. A supported Rec.2020 gamut also matches P3
+and sRGB; a confirmed below-sRGB device matches none. High dynamic
+range also matches standard range, which matches visual devices.
+
+```css
+Panel { background-color: #7463a0; }
+@media (color-gamut: p3) {
+  Panel { background-color: color(display-p3 .48 .32 .72); }
+}
+@media (dynamic-range: high) { Label { color: white; } }
+```
+
+The native evaluator intersects independently supplied renderer and
+output capability snapshots (`MediaColorCapabilities`). True requires
+evidence for both; a known false on either side prevents support. A
+higher positive threshold implies lower ones; a lower negative
+threshold rules out higher ones. Undetermined or contradictory
+evidence is not treated as absence, including under negation. Boolean
+conditions test the lowest threshold. Range syntax and unknown
+keywords are invalid for these discrete features. Host or renderer
+updates trigger the shared ordinary/rich/pseudo, registered-property,
+layer and font-selection cascade without viewport resizing.
+
+Native renderer/device providers are a separate stage. At this point
+native graphics use 8-bit sRGB channels and wide CSS color values
+can be mapped into sRGB; display HDR/P3 support does not prove that
+the app can present those colors or brightness. Do not infer HDR
+from display bit depth. Until actual capabilities are established,
+prefer unconditional base declarations. Web uses browser media queries.
+The video-specific features are deferred until the video presentation
+pipeline is audited.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes

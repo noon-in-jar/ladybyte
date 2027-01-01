@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -45,7 +45,7 @@ int main(int argc,char** argv){
       }
     }
   }
-  if(argc==18) {
+  if(argc>=18) {
     auto output=[](std::string_view text)->std::optional<std::uint32_t>{
       if(text=="unknown")return {};
       auto value=std::stoull(std::string(text));
@@ -53,6 +53,17 @@ int main(int argc,char** argv){
       return static_cast<std::uint32_t>(value);
     };
     env.output={output(argv[15]),output(argv[16]),output(argv[17])};
+  }
+  if(argc==23) {
+    auto flag=[](std::string_view value)->std::optional<bool>{
+      if(value=="1")return true;
+      if(value=="0")return false;
+      return {};
+    };
+    // Browser observations are effective UA/output facts. Feed that
+    // measured intersection to both sides of the test-only evaluator.
+    env.output.visual={flag(argv[18]),flag(argv[19]),flag(argv[20]),flag(argv[21]),flag(argv[22])};
+    env.rendererColor=env.output.visual;
   }
   std::string query;
   while(std::getline(std::cin,query))

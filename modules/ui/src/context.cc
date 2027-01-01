@@ -172,6 +172,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setRendererColorCapabilities(css::MediaColorCapabilities renderer) {
+    if(rendererColorCapabilities_==renderer)return;
+    rendererColorCapabilities_=renderer;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

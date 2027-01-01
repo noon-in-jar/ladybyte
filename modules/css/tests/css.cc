@@ -2819,3 +2819,45 @@ TEST_CASE("Import feature conditions normalize declarations and enclose media an
     INFO(invalid);CHECK_FALSE(parse(invalid));
   }
 }
+
+TEST_CASE("Output gamut and dynamic range are cumulative intersections of renderer and display evidence") {
+  MediaEnvironment env{{800,600}};
+  auto yes=[&](std::initializer_list<const char*> queries){for(auto q:queries){CAPTURE(q);CHECK(matchesMediaQuery(q,env));}};
+  auto no=[&](std::initializer_list<const char*> queries){for(auto q:queries){CAPTURE(q);CHECK_FALSE(matchesMediaQuery(q,env));}};
+  no({"(color-gamut)","not (color-gamut)","(color-gamut:srgb)","not (color-gamut:srgb)",
+      "(dynamic-range)","not (dynamic-range)","(dynamic-range:standard)","not (dynamic-range:high)"});
+  // Neither a depth fact nor a screen-only capability proves presentation.
+  env.output={10,0,0,{.rec2020=true,.highRange=true}};
+  no({"(color-gamut:srgb)","(color-gamut:p3)","(color-gamut:rec2020)","(dynamic-range:standard)","(dynamic-range:high)"});
+  env.rendererColor={.srgb=true,.p3=false,.standardRange=true,.highRange=false};
+  yes({"(color-gamut)","(COLOR-GAMUT:SRGB)","(dynamic-range)","(dynamic-range:standard)",
+       "not (color-gamut:p3)","not (color-gamut:rec2020)","not (dynamic-range:high)"});
+  no({"(color-gamut:p3)","(color-gamut:rec2020)","(dynamic-range:high)","not (color-gamut)","not (dynamic-range)"});
+  // The renderer alone rules out wider/higher output, but does not prove sRGB.
+  env.output.visual={};
+  yes({"not (color-gamut:p3)","not (color-gamut:rec2020)","not (dynamic-range:high)"});
+  no({"(color-gamut)","not (color-gamut)","(dynamic-range:standard)","not (dynamic-range:standard)"});
+  // A positive higher threshold implies every lower one; absence of a
+  // still wider gamut is not implied by that positive threshold.
+  env.rendererColor={.rec2020=true,.highRange=true};
+  env.output.visual={.p3=true,.highRange=true};
+  yes({"(color-gamut:srgb)","(color-gamut:p3)","(color-gamut)","(dynamic-range:high) and (dynamic-range:standard)","(dynamic-range)"});
+  no({"(color-gamut:rec2020)","not (color-gamut:rec2020)","not (dynamic-range:standard)"});
+  env.output.visual.rec2020=true;
+  yes({"(color-gamut:rec2020) and (color-gamut:srgb) and (color-gamut:p3)","(dynamic-range:HIGH)"});
+  // Confirmed below-sRGB output has a false boolean, not an invented "none" keyword.
+  env.output.visual={.srgb=false,.standardRange=false};
+  yes({"not (color-gamut)","not (color-gamut:p3)","not (color-gamut:rec2020)","not (dynamic-range)","not (dynamic-range:high)"});
+  no({"(color-gamut:srgb)","(dynamic-range:standard)","(color-gamut:none)","not (color-gamut:none)"});
+  // Conflicting evidence produces unknown at the disputed thresholds.
+  env.output.visual={.srgb=false,.rec2020=true,.standardRange=false,.highRange=true};
+  no({"(color-gamut)","not (color-gamut)","(color-gamut:p3)","not (color-gamut:p3)",
+      "(color-gamut:rec2020)","not (color-gamut:rec2020)","(dynamic-range)","not (dynamic-range)",
+      "(dynamic-range:high)","not (dynamic-range:high)"});
+  env.output.visual={.rec2020=true,.highRange=true};
+  no({"not (min-color-gamut:p3)","not (max-dynamic-range:high)","not (color-gamut = p3)",
+      "not (dynamic-range > standard)","not (color-gamut:1)","not (color-gamut:srgb p3)",
+      "not (color-gamut:srgb!important)","not (dynamic-range:hdr)","not (dynamic-range:)",
+      "not (video-color-gamut:srgb)","not (video-dynamic-range:high)"});
+  yes({"(color-gamut:p3) or (unknown-feature)","(color-gamut:rec2020) and (dynamic-range:high)"});
+}

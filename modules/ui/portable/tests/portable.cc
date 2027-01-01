@@ -4609,6 +4609,37 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssEffectiveColorCapabilities() {
+    using namespace ladybyte::ui;
+    using A=ladybyte::css::MediaColorCapabilities;
+    using O=ladybyte::css::MediaOutputCapabilities;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --gsize{syntax:"<length>";inherits:false;initial-value:13px}
+      #gamut{width:var(--gsize);height:17px}
+      @media (color-gamut:srgb){@property --gsize{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (color-gamut:p3){@property --gsize{syntax:"<length>";inherits:false;initial-value:39px}}
+      @media (color-gamut:rec2020){@property --gsize{syntax:"<length>";inherits:false;initial-value:51px}}
+      @media (dynamic-range:standard){#gamut{padding:3px}}
+      @media (dynamic-range:high){#gamut{padding:9px} Panel#gamut::before{content:"";width:12px;height:7px;background-color:green}}
+    )CSS";},{},{"app://gamut.css"});
+    O display;A renderer;
+    style.setOutputCapabilitiesLookup([&]{return display;});
+    style.setRendererColorLookup([&]{return renderer;});
+    style.add(1,Type::Panel);style.identity(1,"gamut");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);
+    display.visual={.rec2020=true,.highRange=true};
+    CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    renderer={.srgb=true,.p3=false,.standardRange=true,.highRange=false};
+    CHECK(style.resolve(1).width==27.f);CHECK(style.resolve(1).padding->left==3.f);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    renderer={.rec2020=true,.highRange=true};CHECK(style.refreshMediaEnvironment());
+    auto wide=style.resolve(1);CHECK(wide.width==51.f);CHECK(wide.padding->left==9.f);CHECK(wide.generatedText[0].present);
+    display.visual={.p3=true,.rec2020=false,.standardRange=true,.highRange=false};CHECK(style.refreshMediaEnvironment());
+    auto limited=style.resolve(1);CHECK(limited.width==39.f);CHECK(limited.padding->left==3.f);CHECK(!limited.generatedText[0].present);
+    renderer={};CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssOutputMediaCapabilities() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Output=ladybyte::css::MediaOutputCapabilities;
@@ -6718,6 +6749,7 @@ int main() try {
   cssAppleForcedScenePaint();
   appleScreenOutputDepth();
   cssUnknownAppleScreenOutput();
+  cssEffectiveColorCapabilities();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();

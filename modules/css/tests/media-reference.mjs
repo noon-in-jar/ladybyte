@@ -85,6 +85,13 @@ try {
       '(color-index >= 256)','(max-color-index:-1)','(color-index:calc(-1/0))',
       '(monochrome)','(monochrome:0)','not (monochrome)','(monochrome:calc(0.49))',
       '(min-monochrome:2)','(color) and (monochrome:0)','(color-index:0) or (monochrome)',
+      '(color-gamut)','not (color-gamut)','(color-gamut:srgb)','(color-gamut:p3)','(color-gamut:rec2020)',
+      '(color-gamut:P3)','(color-gamut:srgb) and (color-gamut:p3)','not (color-gamut:rec2020)',
+      'not (min-color-gamut:srgb)','not (color-gamut = p3)','not (color-gamut:none)','not (color-gamut:srgb p3)',
+      '(dynamic-range)','not (dynamic-range)','(dynamic-range:standard)','(dynamic-range:high)',
+      '(dynamic-range:high) and (dynamic-range:standard)','not (dynamic-range:high)',
+      'not (dynamic-range:hdr)','not (min-dynamic-range:standard)','not (dynamic-range = high)',
+      '(color-gamut:p3) or (dynamic-range:high)',
       '(aspect-ratio < 1/calc(-1))','(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
@@ -108,15 +115,18 @@ try {
       anyFine:matchMedia('(any-pointer:fine)').matches,
       anyHover:matchMedia('(any-hover:hover)').matches,
       output:['color','monochrome','color-index'].map(outputValue),
+      visual:['(color-gamut:srgb)','(color-gamut:p3)','(color-gamut:rec2020)',
+        '(dynamic-range:standard)','(dynamic-range:high)'].map(q=>matchMedia(q).matches),
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
     });
   </script>`);
-  let count=0,precisionDifferences=0;const pointerProfiles=new Set();
+  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set();
   for(const [size,extra] of [
     ["800,600",[]],["600,800",[]],["600,600",[]],
-    ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]]
+    ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]],
+    ["800,600",["--force-color-profile=display-p3-d65"]],["800,600",["--force-color-profile=rec2020"]],["800,600",["--force-color-profile=hdr10"]]
   ]){
     const rendered=spawnSync(browser,["--headless=new","--disable-gpu",
       "--no-first-run","--disable-background-networking","--window-size="+size,
@@ -132,10 +142,11 @@ try {
     assert.equal(result.targetWidth,result.w>=700?"9px":"15px");
     const flag=value=>value?"1":"0";
     pointerProfiles.add([result.primary,result.hover,result.anyCoarse,result.anyFine,result.anyHover].join("/"));
+    visualProfiles.add(result.visual.join("/"));
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
       result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
-      "unknown","unknown","none",...result.output.map(String)],{
+      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag)],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);
@@ -157,5 +168,6 @@ try {
     }
   }
   console.log("Observed browser pointer profiles:",[...pointerProfiles].join(", "));
+  console.log("Observed browser gamut/range profiles:",[...visualProfiles].join(", "));
   console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
 } finally {rmSync(dir,{recursive:true,force:true});}

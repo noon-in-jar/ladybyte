@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -44,6 +44,8 @@ namespace ladybyte::css {
       if(s=="color")return Feature::Color;
       if(s=="monochrome")return Feature::Monochrome;
       if(s=="color-index")return Feature::ColorIndex;
+      if(s=="color-gamut")return Feature::ColorGamut;
+      if(s=="dynamic-range")return Feature::DynamicRange;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -259,6 +261,32 @@ namespace ladybyte::css {
       }
       static T known(std::optional<bool> value){return value?truth(*value):T::Unknown;}
 
+      // Each cumulative threshold has positive evidence at or above it
+      // and negative evidence at or below it. Inconsistent observations
+      // do not prove either claim (including under negation).
+      static T orderedCapability(std::span<const std::optional<bool>> facts,std::size_t threshold) {
+        bool yes=false,no=false;
+        for(std::size_t i=0;i<facts.size();++i) {
+          yes|=i>=threshold&&facts[i]==true;
+          no|=i<=threshold&&facts[i]==false;
+        }
+        return yes==no?T::Unknown:truth(yes);
+      }
+      static T colorGamut(const MediaColorCapabilities& facts,std::size_t threshold) {
+        const std::optional<bool> values[]{facts.srgb,facts.p3,facts.rec2020};
+        return orderedCapability(values,threshold);
+      }
+      static T dynamicRange(const MediaColorCapabilities& facts,std::size_t threshold) {
+        const std::optional<bool> values[]{facts.standardRange,facts.highRange};
+        return orderedCapability(values,threshold);
+      }
+      T effectiveColorGamut(std::size_t threshold)const{
+        return conjunction(colorGamut(env.rendererColor,threshold),colorGamut(env.output.visual,threshold));
+      }
+      T effectiveDynamicRange(std::size_t threshold)const{
+        return conjunction(dynamicRange(env.rendererColor,threshold),dynamicRange(env.output.visual,threshold));
+      }
+
       T reportedAnyPrecision(MediaPointer pointer)const{
         const auto& input=env.input;
         // A confirmed primary pointing device is necessarily available.
@@ -319,6 +347,8 @@ namespace ladybyte::css {
       T boolean(Feature f)const{
         if(rangeFeature(f)){auto v=actual(f);return v?truth(*v!=0):T::Unknown;}
         if(f==Feature::Orientation)return finiteSize(env.viewport)?T::True:T::Unknown;
+        if(f==Feature::ColorGamut)return effectiveColorGamut(0);
+        if(f==Feature::DynamicRange)return effectiveDynamicRange(0);
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -336,6 +366,17 @@ namespace ladybyte::css {
         if(f==Feature::Orientation&&finiteSize(env.viewport)){
           if(*word!="portrait"&&*word!="landscape")return T::Unknown;
           return truth((*word=="portrait")==(env.viewport.height>=env.viewport.width));
+        }
+        if(f==Feature::ColorGamut){
+          if(*word=="srgb")return effectiveColorGamut(0);
+          if(*word=="p3")return effectiveColorGamut(1);
+          if(*word=="rec2020")return effectiveColorGamut(2);
+          return T::Unknown;
+        }
+        if(f==Feature::DynamicRange){
+          if(*word=="standard")return effectiveDynamicRange(0);
+          if(*word=="high")return effectiveDynamicRange(1);
+          return T::Unknown;
         }
         if(f==Feature::ColorScheme&&env.preferredDark){
           if(*word!="light"&&*word!="dark")return T::Unknown;

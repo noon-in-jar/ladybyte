@@ -7148,3 +7148,48 @@ TEST_CASE("Native supports groups activate actual styles and skip unsupported re
   CHECK_THROWS(c.setStyleSheet("@supports (color:red){Panel{unknown-prop:garbage}}"));
   CHECK(target.style().width==21.f);
 }
+
+TEST_CASE("Renderer and output color capabilities independently recascade at a fixed viewport","[css]") {
+  using namespace ui;using A=css::MediaColorCapabilities;using O=css::MediaOutputCapabilities;
+  Context c;c.resize({800,600});
+  auto& root=c.createElement<Panel>();auto& p=root.createElement<Panel>();p.setId("gamut");
+  auto& rich=root.createElement<P>();rich.setId("range-rich");
+  rich.setRichText(core::RichText::mark(core::InlineTag::Span,core::RichText::text("Range")));
+  c.setStyleSheet(R"CSS(
+    @property --gsize{syntax:"<length>";inherits:false;initial-value:13px}
+    #gamut{width:var(--gsize);height:17px}
+    @media (color-gamut:srgb){@property --gsize{syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (color-gamut:p3){@property --gsize{syntax:"<length>";inherits:false;initial-value:39px}}
+    @media (color-gamut:rec2020){@property --gsize{syntax:"<length>";inherits:false;initial-value:51px}}
+    @media (dynamic-range:standard){#gamut{padding:3px}}
+    @media (dynamic-range:high){
+      #gamut{padding:9px} Panel#gamut::before{content:"";width:12px;height:7px;background-color:green}
+      #range-rich Span{font-size:23px;color:red}
+    }
+    @media not (dynamic-range:high){#range-rich Span{font-size:17px;color:blue}}
+  )CSS");
+  auto painted=[&](float size,core::InlineColor color){
+    graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+    return std::ranges::any_of(list.commands(),[&](const auto& command){
+      auto* run=std::get_if<graphics::DrawGlyphRun>(&command);
+      return run&&run->run.foreground==color&&run->run.fontSize==size;
+    });
+  };
+  O wide{.visual={.rec2020=true,.highRange=true}};
+  A sdr{.srgb=true,.p3=false,.standardRange=true,.highRange=false};
+  A hdr{.rec2020=true,.highRange=true};
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
+  c.setHostOutputCapabilities(wide);c.layout();CHECK(p.style().width==13.f);
+  c.setRendererColorCapabilities(sdr);c.layout();
+  CHECK(p.style().width==27.f);CHECK(p.style().padding.left==3.f);
+  CHECK_FALSE(p.style().generatedText[0].present);CHECK(painted(17,{0,0,255,255}));
+  c.setRendererColorCapabilities(sdr);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setRendererColorCapabilities(hdr);CHECK(c.needsLayout());c.layout();
+  CHECK(p.style().width==51.f);CHECK(p.style().padding.left==9.f);
+  CHECK(p.style().generatedText[0].present);CHECK(painted(23,{255,0,0,255}));
+  c.setHostOutputCapabilities({.visual={.p3=true,.rec2020=false,.standardRange=true,.highRange=false}});c.layout();
+  CHECK(p.style().width==39.f);CHECK(p.style().padding.left==3.f);CHECK_FALSE(p.style().generatedText[0].present);CHECK(painted(17,{0,0,255,255}));
+  c.setHostOutputCapabilities({});c.layout();
+  CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

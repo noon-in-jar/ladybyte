@@ -45,10 +45,20 @@ namespace ladybyte::css {
     bool operator==(const MediaForcedColors&) const = default;
   };
 
+  // Component color-gamut and dynamic-range support. Higher supported
+  // gamuts imply the lower gamuts; high range implies standard range.
+  // Each claim is evidence, not a guessed default. Renderer and output
+  // are independent, and only their intersection can match a query.
+  struct MediaColorCapabilities {
+    std::optional<bool> srgb,p3,rec2020,standardRange,highRange;
+    bool operator==(const MediaColorCapabilities&) const = default;
+  };
+
   // Actual output-device facts, independent of CSS color precision and
   // application surface format. Zero is a reported absence, not unknown.
   struct MediaOutputCapabilities {
     std::optional<std::uint32_t> colorBits,monochromeBits,colorIndexEntries;
+    MediaColorCapabilities visual;
     bool operator==(const MediaOutputCapabilities&) const = default;
   };
 
@@ -67,6 +77,7 @@ namespace ladybyte::css {
     MediaAccessibilityPreferences accessibility;
     MediaForcedColors forcedColors;
     MediaOutputCapabilities output;
+    MediaColorCapabilities rendererColor;
   };
 
   // Unknown features/values have three-valued logic inside a query; they
