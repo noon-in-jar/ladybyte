@@ -8,6 +8,7 @@
 #include "../src/host_forced_palette.h"
 #include "../src/host_forced_palette_sampler.h"
 #include "../src/host_output.h"
+#include "../src/host_display_mode.h"
 #include "../../ui/portable/apple_media_accessibility.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../src/host_media_portal.h"
@@ -1833,4 +1834,68 @@ TEST_CASE("SDL authored CSS renderer independently limits gamut and dynamic rang
   REQUIRE(host.renderIfNeeded().has_value());
   CHECK(panel.style().width==13.f);CHECK(panel.style().height==17.f);
   CHECK(panel.style().padding.left==3.f);CHECK(panel.style().margin->left==5.f);
+}
+
+TEST_CASE("SDL display mode requires an applied desktop fullscreen state or native application shell") {
+  using namespace application::detail;
+  using D=css::MediaDisplayMode;using H=DisplayModeHost;
+  for(auto driver:{"windows","cocoa","x11","wayland"}) {
+    CAPTURE(driver);
+    CHECK(displayModeHost(driver)==H::Desktop);
+  }
+  for(auto driver:{"android","uikit"})CHECK(displayModeHost(driver)==H::Mobile);
+  for(auto driver:{"","dummy","offscreen","kmsdrm","emscripten","unknown"})
+    CHECK(displayModeHost(driver)==H::Unknown);
+  CHECK(classifyDisplayMode(H::Desktop,true,0)==D::Standalone);
+  CHECK(classifyDisplayMode(H::Desktop,true,SDL_WINDOW_MAXIMIZED)==D::Standalone);
+  CHECK(classifyDisplayMode(H::Desktop,true,SDL_WINDOW_BORDERLESS|SDL_WINDOW_ALWAYS_ON_TOP)==D::Standalone);
+  CHECK(classifyDisplayMode(H::Desktop,true,SDL_WINDOW_FULLSCREEN)==D::Fullscreen);
+  CHECK(classifyDisplayMode(H::Desktop,true,SDL_WINDOW_FULLSCREEN|SDL_WINDOW_BORDERLESS)==D::Fullscreen);
+  for(auto flag:{SDL_WINDOW_HIDDEN,SDL_WINDOW_MINIMIZED,SDL_WINDOW_EXTERNAL,SDL_WINDOW_TOOLTIP,SDL_WINDOW_POPUP_MENU}) {
+    CAPTURE(flag);
+    CHECK_FALSE(classifyDisplayMode(H::Desktop,true,flag));
+    CHECK_FALSE(classifyDisplayMode(H::Desktop,true,flag|SDL_WINDOW_FULLSCREEN));
+    CHECK_FALSE(classifyDisplayMode(H::Mobile,true,flag));
+  }
+  CHECK_FALSE(classifyDisplayMode(H::Unknown,true,SDL_WINDOW_FULLSCREEN));
+  CHECK_FALSE(classifyDisplayMode(H::Desktop,false,SDL_WINDOW_FULLSCREEN));
+  CHECK_FALSE(classifyDisplayMode(H::Mobile,false,0));
+  CHECK_FALSE(classifyDisplayMode(H::Mobile,true,0));
+  CHECK_FALSE(classifyDisplayMode(H::Mobile,true,SDL_WINDOW_MAXIMIZED));
+  CHECK_FALSE(classifyDisplayMode(H::Mobile,true,SDL_WINDOW_FULLSCREEN));
+  CHECK_FALSE(classifyDisplayMode(H::Mobile,true,SDL_WINDOW_BORDERLESS));
+}
+
+TEST_CASE("SDL dummy presentation never matches a mode even after fullscreen request") {
+  using D=css::MediaDisplayMode;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  REQUIRE(std::string_view(SDL_GetCurrentVideoDriver())=="dummy");
+  auto& p=host.createElement<ui::Panel>();p.setId("mode");
+  context.setStyleSheet(R"CSS(
+    #mode{width:13px;height:17px}
+    @media (display-mode){#mode{height:31px}}
+    @media (display-mode:standalone){#mode{width:27px}}
+    @media (display-mode:fullscreen){#mode{width:39px}}
+    @media not (display-mode:fullscreen){#mode{padding:9px}}
+    @media not (display-mode){#mode{padding:3px}}
+  )CSS");
+  context.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  context.setHostDisplayMode(D::Fullscreen);context.layout();CHECK(p.style().width==39.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);CHECK(p.style().padding.left==0.f);
+  REQUIRE(SDL_HideWindow(native));
+  REQUIRE(SDL_SetWindowFullscreen(native,true));
+  CHECK((SDL_GetWindowFlags(native)&SDL_WINDOW_FULLSCREEN)!=0);
+  CHECK_FALSE(application::detail::windowDisplayMode(native));
+  REQUIRE(SDL_SetWindowFullscreen(native,false));
+  REQUIRE(SDL_ShowWindow(native));
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
+  context.layout();graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  application::detail::refreshWindowDisplayMode(context,nullptr);
+  CHECK_FALSE(context.needsLayout());CHECK_FALSE(context.needsRedraw());
 }

@@ -550,8 +550,16 @@ of viewport size. Boolean syntax is true for a known mode, while an
 absent host observation remains unknown even under negation. Native
 Context and the shared Apple style tree recascade registered properties
 and generated content when the snapshot changes. Native host source
-integration is a separate pending stage; a bare UI context does not
-assume any presentation mode. Web delegates to actual browser media
+now maps visible Windows, Cocoa, X11 and Wayland SDL desktop application
+windows to standalone or fullscreen using the applied SDL window flag.
+The actual native window/surface (and Wayland toplevel) must exist.
+Hidden or minimized windows may retain pending fullscreen requests, so
+they are unclassified, as are external, popup and headless windows.
+Maximized or borderless alone is not fullscreen. Host snapshots update
+on presentation events and before rendering. SDL mobile style requests
+and native surface pointers do not prove a live applied fullscreen
+presentation; mobile and native Apple providers remain separate tasks.
+A bare UI context does not assume any presentation mode. Web delegates to actual browser media
 queries, not the requested manifest mode. Use unconditional base
 declarations when the presentation is unknown.
 

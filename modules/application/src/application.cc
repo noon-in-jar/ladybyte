@@ -3,6 +3,7 @@
 
 #include "host_media.h"
 #include "host_output.h"
+#include "host_display_mode.h"
 #include <ladybyte/ui/detail/native_css_color.h>
 
 #include <SDL3/SDL_events.h>
@@ -270,6 +271,7 @@ namespace ladybyte::application {
 
   void WindowUiHost::syncSize() {
     auto* window = SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value));
+    detail::refreshWindowDisplayMode(ui_,window);
     int w, h, pw, ph;
     if (!window || !SDL_GetWindowSize(window, &w, &h)
       || !SDL_GetWindowSizeInPixels(window, &pw, &ph) || w <= 0 || h <= 0) {
@@ -292,6 +294,8 @@ namespace ladybyte::application {
 
   void WindowUiHost::onEvent(const PlatformEvent& e) {
     using ui::Action;
+    if (dynamic_cast<const WindowHiddenEvent*>(&e)||dynamic_cast<const WindowMinimizedEvent*>(&e))
+      detail::refreshWindowDisplayMode(ui_,SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value)));
     if (dynamic_cast<const WindowFocusLostEvent*>(&e)
       || dynamic_cast<const WindowHiddenEvent*>(&e)) {
       ui_.dispatchEvent(ui::Input{Action::Cancel});
@@ -365,7 +369,9 @@ namespace ladybyte::application {
 
   core::Result<bool, std::string> WindowUiHost::renderIfNeeded() {
     detail::refreshHostMedia(ui_);
-    detail::refreshWindowOutput(*windowOutput_,ui_,SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value)));
+    auto* nativeWindow=SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value));
+    detail::refreshWindowOutput(*windowOutput_,ui_,nativeWindow);
+    detail::refreshWindowDisplayMode(ui_,nativeWindow);
     ui_.advanceAnimations(std::chrono::steady_clock::now());
     ui_.update();
     auto* field = dynamic_cast<ui::TextInput*>(ui_.focusManager().focused());
