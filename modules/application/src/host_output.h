@@ -54,6 +54,9 @@ namespace ladybyte::application::detail {
 #elif defined(__APPLE__) && TARGET_OS_OSX
   OutputIdentity macOutputIdentity(SDL_Window*) noexcept;
   css::MediaOutputCapabilities readMacOutputCapabilities(SDL_Window*,OutputIdentity) noexcept;
+#elif defined(__APPLE__) && TARGET_OS_IOS
+  OutputIdentity uiKitOutputIdentity(SDL_Window*) noexcept;
+  css::MediaOutputCapabilities readUIKitOutputCapabilities(SDL_Window*,OutputIdentity) noexcept;
 #endif
   void refreshWindowOutput(WindowOutputSampler&,ui::Context&,SDL_Window*);
 }

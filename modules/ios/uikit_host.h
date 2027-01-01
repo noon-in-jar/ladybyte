@@ -7,6 +7,7 @@ namespace ladybyte::ui::ios_detail {
   void bindHost(UIView* view, NSDictionary* assets, NSArray<NSString*>* globals);
   void releaseHost() noexcept;
   void layoutPopups();
+  void refreshDisplayMedia();
   // Generated application event observation never consumes native events.
   void observePointerEvent(UIEvent*) noexcept;
   void pointerLayoutChanged() noexcept;

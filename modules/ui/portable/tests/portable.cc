@@ -4600,7 +4600,7 @@ namespace {
       @media (color-index > 0){#out{padding:9px}}
       @media not (color-index){#out{padding:5px}}
     )CSS";},{},{"app://unknown.css"});
-    // No lookup is the contract for UIKit. Resolution and scale remain
+    // No output lookup means unknown depth. Resolution and scale remain
     // effective independently, with no inferred component precision.
     style.setMediaResolutionLookup([]{return std::optional<double>{3};});
     style.add(1,Type::Panel);style.identity(1,"out");
@@ -4627,6 +4627,20 @@ namespace {
     )CSS";};
     ios_detail::StyleTree style(source,{},{"app://visual.css"});
     O display;
+    using namespace portable_detail;
+    using G=AppleDisplayGamut;
+    CHECK(appleScreenColor(false,true,true)==A{});
+    CHECK((appleScreenColor(true)==A{{},{},{},true,{}}));
+    CHECK((appleScreenColor(true,true,false)==A{true,false,{},true,{}}));
+    CHECK((appleScreenColor(true,true,true)==A{true,true,{},true,{}}));
+    CHECK(appleUIKitScreenOutput(false,G::P3)==O{});
+    CHECK((appleUIKitScreenOutput(true,G::SRGB)==O{{},{},{},{true,false,{},true,{}}}));
+    CHECK((appleUIKitScreenOutput(true,G::P3)==O{{},{},{},{true,true,{},true,{}}}));
+    CHECK((appleUIKitScreenOutput(true,G::Unknown)==O{{},{},{},{{},{},{},true,{}}}));
+    O macDepth=AppleScreenDepthFacts{AppleScreenDepthModel::DirectRGB,10,32}.capabilities();
+    macDepth.visual=appleScreenColor(true,true,true);
+    CHECK(macDepth.colorBits==10);CHECK(macDepth.visual.p3==true);
+    CHECK(!macDepth.visual.highRange);CHECK(!macDepth.visual.rec2020);
     style.setOutputCapabilitiesLookup([&]{return display;});
     style.add(1,Type::Panel);style.identity(1,"visual");
     CHECK(style.viewport({800,600}));auto bare=style.resolve(1);
@@ -4635,6 +4649,12 @@ namespace {
     style.setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
     CHECK(style.refreshMediaEnvironment());auto sdr=style.resolve(1);
     CHECK(sdr.width==13.f);CHECK(sdr.height==17.f);CHECK(sdr.padding->left==3.f);CHECK(sdr.margin->left==5.f);
+    display=appleUIKitScreenOutput(true,G::Unknown);CHECK(style.refreshMediaEnvironment());
+    sdr=style.resolve(1);CHECK(sdr.width==13.f);CHECK(sdr.height==31.f);
+    display=appleUIKitScreenOutput(true,G::SRGB);CHECK(style.refreshMediaEnvironment());
+    sdr=style.resolve(1);CHECK(sdr.width==27.f);CHECK(sdr.height==31.f);
+    display=appleUIKitScreenOutput(true,G::P3);CHECK(style.refreshMediaEnvironment());
+    sdr=style.resolve(1);CHECK(sdr.width==27.f);CHECK(sdr.height==31.f);
     display.visual={.rec2020=true,.highRange=true};CHECK(style.refreshMediaEnvironment());
     sdr=style.resolve(1);CHECK(sdr.width==27.f);CHECK(sdr.height==31.f);CHECK(sdr.padding->left==3.f);CHECK(sdr.margin->left==5.f);
     display={};CHECK(style.refreshMediaEnvironment());sdr=style.resolve(1);

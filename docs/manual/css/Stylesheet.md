@@ -444,7 +444,7 @@ depth or palette-entry count reliably:
   the screen's component precision; avoid a main-screen fallback.
 
 The SDL host clears the three facts on unsupported/headless video
-drivers; UIKit leaves its output lookup absent. Web uses browser media
+drivers; UIKit leaves its depth and palette facts absent. Web uses browser media
 queries. Unknown facts do not match either positive or negated conditions,
 and are distinct from confirmed zero. Use a base stylesheet declaration
 as the fallback, not `@media not (color)` as an unknown-depth fallback.
@@ -492,7 +492,18 @@ P3, Rec.2020 or high-range queries; their negations match when the
 renderer limitation is known. A standalone layout context does not
 claim a renderer. Missing actual display evidence can still leave
 sRGB/standard range unknown, including on the headless SDL dummy
-driver. Actual display providers are the next stage; use unconditional
+driver. AppKit and the SDL Cocoa host query the actual window's
+[NSScreen gamut](https://developer.apple.com/documentation/appkit/nsscreen/canrepresent%28_%3A%29)
+independently of its depth. UIKit and SDL UIKit read the actual window
+scene's [screen](https://developer.apple.com/documentation/uikit/uiwindowscene)
+and [display gamut](https://developer.apple.com/documentation/uikit/uitraitcollection/displaygamut),
+not the app's overridden view traits or the primary display. A known visual
+screen establishes standard range even when gamut is unspecified; P3 and
+sRGB use the documented display capabilities. Neither screen API proves
+Rec.2020 or HDR, and the authored renderer ceiling remains independent.
+Screen configuration, backing properties, scene activation and viewport/trait
+changes refresh the applicable snapshots. Physical Apple device testing
+remains pending. Other SDL display providers are the next stage; use unconditional
 base declarations for unknown capabilities. Web uses browser media
 queries.
 The video-specific features are deferred until the video presentation

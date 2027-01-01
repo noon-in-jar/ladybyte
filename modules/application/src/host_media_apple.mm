@@ -8,7 +8,7 @@
 #endif
 #include "../../ui/portable/apple_media_input_native.h"
 #include "../../ui/portable/apple_media_accessibility_native.h"
-#if TARGET_OS_OSX
+#if TARGET_OS_OSX || TARGET_OS_IOS
 #include "../../ui/portable/apple_media_output_native.h"
 #endif
 
@@ -49,6 +49,20 @@ namespace ladybyte::application::detail {
   }
   css::MediaOutputCapabilities readMacOutputCapabilities(SDL_Window* window,OutputIdentity key) noexcept {
     return ui::portable_detail::readMacScreenOutput(cocoaWindow(window),key);
+  }
+#elif TARGET_OS_IOS
+  namespace {
+    UIWindow* uiKitWindow(SDL_Window* window) noexcept {
+      if(!window||!NSThread.isMainThread)return nil;
+      return (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+        SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER,nullptr);
+    }
+  }
+  OutputIdentity uiKitOutputIdentity(SDL_Window* window) noexcept {
+    return ui::portable_detail::uiKitScreenIdentity(uiKitWindow(window));
+  }
+  css::MediaOutputCapabilities readUIKitOutputCapabilities(SDL_Window* window,OutputIdentity key) noexcept {
+    return ui::portable_detail::readUIKitScreenOutput(uiKitWindow(window),key);
   }
 #endif
   void resetNativeHostMedia() noexcept {}

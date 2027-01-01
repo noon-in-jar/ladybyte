@@ -12,11 +12,15 @@ namespace ladybyte::application::detail {
     const auto* driver=SDL_GetCurrentVideoDriver();
     if(window&&driver&&std::string_view(driver)=="cocoa")
       output=macOutputIdentity(window);
+#elif defined(__APPLE__) && TARGET_OS_IOS
+    const auto* driver=SDL_GetCurrentVideoDriver();
+    if(window&&driver&&std::string_view(driver)=="uikit")
+      output=uiKitOutputIdentity(window);
 #else
-    // No trustworthy per-output depth provider on Linux, Android or iOS.
+    // No trustworthy per-output depth provider on Linux or Android.
     // SDL display modes describe an application pixel format, Android
     // Display.getPixelFormat() is fixed RGBA_8888, and X11 visuals, Wayland
-    // buffer formats and UIKit render formats do not establish monitor depth.
+    // buffer formats do not establish monitor depth.
     // Deliberately clear rather than sample the synthetic format or return 0.
     (void)window;
 #endif
@@ -25,6 +29,8 @@ namespace ladybyte::application::detail {
       return readWindowsOutputCapabilities(key);
 #elif defined(__APPLE__) && TARGET_OS_OSX
       return readMacOutputCapabilities(window,key);
+#elif defined(__APPLE__) && TARGET_OS_IOS
+      return readUIKitOutputCapabilities(window,key);
 #else
       (void)key;return css::MediaOutputCapabilities{};
 #endif

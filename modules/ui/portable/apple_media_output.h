@@ -3,6 +3,25 @@
 #include <ladybyte/css/media.h>
 
 namespace ladybyte::ui::portable_detail {
+  // Display gamut is independent of sample precision, and ordinary
+  // visual output establishes standard range without establishing HDR.
+  inline css::MediaColorCapabilities appleScreenColor(bool associated,
+      std::optional<bool> srgb={},std::optional<bool> p3={}) noexcept {
+    if(!associated)return {};
+    return {.srgb=srgb,.p3=p3,.standardRange=true};
+  }
+  enum class AppleDisplayGamut { Unknown, SRGB, P3 };
+  inline css::MediaOutputCapabilities appleUIKitScreenOutput(bool associated,
+      AppleDisplayGamut gamut) noexcept {
+    if(!associated)return {};
+    css::MediaOutputCapabilities result;
+    switch(gamut) {
+      case AppleDisplayGamut::SRGB:result.visual=appleScreenColor(true,true,false);break;
+      case AppleDisplayGamut::P3:result.visual=appleScreenColor(true,true,true);break;
+      default:result.visual=appleScreenColor(true);break;
+    }
+    return result;
+  }
   enum class AppleScreenDepthModel { Unknown, DirectRGB, DirectGray };
   // Only documented current screen depth, never a window backing store,
   // color profile gamut, supported maximum depth, or GPU texture format.

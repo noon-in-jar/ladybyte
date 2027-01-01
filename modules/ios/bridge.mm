@@ -11,6 +11,7 @@
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_media_accessibility_native.h"
+#include "../ui/portable/apple_media_output_native.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
 #include <ladybyte/ui/detail/list_marker.h>
@@ -1961,6 +1962,10 @@ namespace ladybyte::ui::portable_detail {
 }
 
 namespace ladybyte::ui::ios_detail {
+  void refreshDisplayMedia() {
+    using namespace portable_detail;
+    if(styles&&host&&styles->refreshMediaEnvironment())refreshStyles();
+  }
   void observePointerEvent(UIEvent* event) noexcept {
     try {portable_detail::observeNativePointer(event);}
     catch(const std::exception& e){NSLog(@"Ladybyte pointer: %s",e.what());}
@@ -2057,9 +2062,12 @@ namespace ladybyte::ui::ios_detail {
     next->setInputCapabilitiesLookup([] {return portable_detail::nativeInputCapabilities;});
     portable_detail::nativeAccessibilityPreferences=portable_detail::readAppleAccessibilityPreferences();
     next->setAccessibilityPreferencesLookup([] {return portable_detail::nativeAccessibilityPreferences;});
-    // UIScreen/traits expose scale, gamut and other display metadata, but
-    // no reliable current output depth or color-table entry count. Leave the
-    // output lookup absent; a UIKit/Metal layer's format is not screen depth.
+    // Only the actual UIWindowScene's screen supplies display gamut.
+    // Component depth and palette capacity remain independently unknown.
+    next->setOutputCapabilitiesLookup([] {
+      UIWindow* window=portable_detail::host?portable_detail::host.window:nil;
+      return portable_detail::readUIKitScreenOutput(window,portable_detail::uiKitScreenIdentity(window));
+    });
     // Native controls may have system-owned paint, but authored CSS colors
     // are mapped to the shared SDR sRGB byte representation.
     next->setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
@@ -2137,7 +2145,8 @@ namespace ladybyte::ui::ios_detail {
     NSMutableArray<NSNotificationName>* inputNames=[NSMutableArray arrayWithArray:
       @[UIApplicationDidBecomeActiveNotification,UISceneDidActivateNotification,
         UIAccessibilityDarkerSystemColorsStatusDidChangeNotification,
-        UIAccessibilityReduceTransparencyStatusDidChangeNotification]];
+        UIAccessibilityReduceTransparencyStatusDidChangeNotification,
+        UIScreenDidConnectNotification,UIScreenDidDisconnectNotification,UIScreenModeDidChangeNotification]];
     if(@available(iOS 14.0,*)) {
       [inputNames addObject:GCMouseDidConnectNotification];
       [inputNames addObject:GCMouseDidDisconnectNotification];

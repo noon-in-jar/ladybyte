@@ -171,7 +171,9 @@ static UIColor* LBStartupColor(NSString* value, UIColor* fallback) {
 - (void)traitCollectionDidChange:(UITraitCollection*)previousTraitCollection {
   [super traitCollectionDidChange:previousTraitCollection];
   if(!_ownsHost||!_context)return;
-  if(previousTraitCollection.displayScale!=self.traitCollection.displayScale)[self queueViewport];
+  // Refresh actual scene screen facts even when dimensions are unchanged.
+  if(previousTraitCollection.displayScale!=self.traitCollection.displayScale||
+     previousTraitCollection.displayGamut!=self.traitCollection.displayGamut)[self queueViewport];
   if(previousTraitCollection.userInterfaceStyle==self.traitCollection.userInterfaceStyle)return;
   __weak LBController* weakSelf=self;
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -217,6 +219,9 @@ static UIColor* LBStartupColor(NSString* value, UIColor* fallback) {
       if ([controller syncViewport]) {
         if(controller->_ownsHost)ladybyte::ui::ios_detail::pointerLayoutChanged();
         controller->_context->update();
+      } else if(controller->_ownsHost) {
+        // A screen/gamut change need not change viewport metrics.
+        ladybyte::ui::ios_detail::refreshDisplayMedia();
       }
     } catch (const std::exception& e) {
       ladybyte::ui::ios_detail::showError(e.what());
@@ -250,6 +255,13 @@ static UIColor* LBStartupColor(NSString* value, UIColor* fallback) {
   self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene*)scene];
   self.window.rootViewController = [[LBController alloc] init];
   [self.window makeKeyAndVisible];
+}
+- (void)windowScene:(UIWindowScene*)scene
+    didUpdateCoordinateSpace:(id<UICoordinateSpace>)previousCoordinateSpace
+        interfaceOrientation:(UIInterfaceOrientation)previousInterfaceOrientation
+             traitCollection:(UITraitCollection*)previousTraitCollection {
+  (void)scene;(void)previousCoordinateSpace;(void)previousInterfaceOrientation;(void)previousTraitCollection;
+  [(LBController*)self.window.rootViewController queueViewport];
 }
 - (void)sceneWillResignActive:(UIScene*)scene {
   (void)scene;
