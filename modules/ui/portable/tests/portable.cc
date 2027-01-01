@@ -9,6 +9,7 @@
 #include "../apple_media_output.h"
 #include "../apple_media_presentation.h"
 #include <ladybyte/ui/detail/native_css_color.h>
+#include <ladybyte/ui/detail/native_css_scripting.h>
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
@@ -5021,6 +5022,37 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssOwnedDocumentScripting() {
+    using namespace ladybyte::ui;using S=ladybyte::css::MediaScripting;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #owned{width:var(--size);height:17px}
+      @media (scripting:none){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (scripting:initial-only){@property --size{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (scripting:enabled){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#owned::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (scripting){#owned{height:29px}}
+      @media not (scripting){#owned{height:19px}}
+    )CSS";},{},{"app://owned-document.css"});
+    style.add(1,Type::Panel);style.identity(1,"owned");
+    style.add(2,Type::Button);style.place(2,1);
+    auto unknown=[&]{CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);};
+    CHECK(style.viewport({800,600}));unknown();
+    style.setScriptingLookup([]{return detail::nativeDocumentScripting();});
+    CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==21.f);CHECK(style.resolve(1).height==19.f);
+    CHECK(style.viewport({390,844}));CHECK(style.resolve(1).width==21.f);
+    CHECK(!style.refreshMediaEnvironment());
+    std::optional<S> verified=S::Enabled;
+    style.setScriptingLookup([&]{return verified;});
+    CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==39.f);
+    CHECK(style.resolve(1).height==29.f);CHECK(style.resolve(1).generatedText[0].present);
+    verified=S::InitialOnly;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    CHECK(!style.resolve(1).generatedText[0].present);
+    CHECK(style.viewport({844,390}));CHECK(style.resolve(1).width==27.f);
+    style.setScriptingLookup({});CHECK(style.refreshMediaEnvironment());unknown();
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssNavControlsWithoutProvider() {
     using namespace ladybyte::ui;using N=ladybyte::css::MediaNavControls;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7227,6 +7259,7 @@ int main() try {
   cssEnvironmentBlending();
   cssNavControls();
   cssScripting();
+  cssOwnedDocumentScripting();
   cssNavControlsWithoutProvider();
   cssEnvironmentBlendingWithoutProvider();
   cssUpdateCapabilityWithoutProvider();

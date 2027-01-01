@@ -5,6 +5,7 @@
 #include "host_output.h"
 #include "host_display_mode.h"
 #include <ladybyte/ui/detail/native_css_color.h>
+#include <ladybyte/ui/detail/native_css_scripting.h>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_dialog.h>
@@ -261,6 +262,9 @@ namespace ladybyte::application {
     // visibility, or the current root's opt-in overflow style. Do not
     // resample it on layout or override explicit embedding host facts.
     ui_.setHostOverflowCapabilities({css::MediaOverflowBlock::Scroll,css::MediaOverflowInline::Scroll});
+    // The owned native document pipeline never executes document scripts.
+    // Set once; a verified explicit host snapshot may replace it.
+    ui_.setHostScripting(ui::detail::nativeDocumentScripting());
     ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
     detail::refreshHostMedia(ui_);
     detail::refreshWindowOutput(*windowOutput_,ui_,nativeWindow);

@@ -2135,3 +2135,44 @@ TEST_CASE("SDL authored navigation is not evidence of discoverable host Back con
   REQUIRE(host.renderIfNeeded().has_value());CHECK(root.style().width==21.f);
   context.setHostNavControls({});context.layout();unknown();
 }
+
+TEST_CASE("Owned SDL document has no document scripting but retains compiled C++ interactivity") {
+  using S=css::MediaScripting;
+  namespace d=ui::declarative;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  d::State<int> count{0};
+  d::ElementRef<ui::Button> button;
+  d::setContent(context,d::Button().id("compiled").ref(button)
+    .bindText(count,[](int n){return std::to_string(n);})
+    .onClick([count](const auto&){count.set(count.get()+1);}));
+  context.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:113px}
+    #compiled{width:var(--size);height:47px}
+    @media (scripting:none){@property --size{syntax:"<length>";inherits:false;initial-value:121px}}
+    @media (scripting:initial-only){@property --size{syntax:"<length>";inherits:false;initial-value:127px}}
+    @media (scripting:enabled){@property --size{syntax:"<length>";inherits:false;initial-value:139px}}
+    @media (scripting){#compiled{height:59px}}
+    @media not (scripting){#compiled{height:49px}}
+  )CSS");
+  context.layout();REQUIRE(button.get());
+  auto check=[&](float width,float height){
+    CHECK(button.get()->style().width==width);CHECK(button.get()->style().height==height);
+  };
+  check(121.f,49.f);REQUIRE(host.renderIfNeeded().has_value());
+  context.dispatchEvent(ui::Input(ui::Action::Down,{5,5}));
+  context.dispatchEvent(ui::Input(ui::Action::Up,{5,5}));
+  context.update();CHECK(count.get()==1);CHECK(button.get()->text()=="1");
+  check(121.f,49.f);REQUIRE(host.renderIfNeeded().has_value());
+  REQUIRE(SDL_SetWindowSize(native,400,250));context.invalidatePaint();
+  REQUIRE(host.renderIfNeeded().has_value());check(121.f,49.f);
+  context.setHostScripting(S::Enabled);context.layout();check(139.f,59.f);
+  REQUIRE(host.renderIfNeeded().has_value());check(139.f,59.f);
+  context.setHostScripting(S::InitialOnly);context.layout();check(127.f,59.f);
+  REQUIRE(SDL_SetWindowSize(native,600,400));context.invalidatePaint();
+  REQUIRE(host.renderIfNeeded().has_value());check(127.f,59.f);
+  context.setHostScripting({});context.layout();check(113.f,47.f);
+  REQUIRE(host.renderIfNeeded().has_value());check(113.f,47.f);
+}

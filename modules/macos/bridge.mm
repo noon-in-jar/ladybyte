@@ -1,5 +1,6 @@
 #include "../ui/portable/bridge.h"
 #include <ladybyte/ui/detail/native_css_color.h>
+#include <ladybyte/ui/detail/native_css_scripting.h>
 #include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
@@ -2383,6 +2384,8 @@ namespace ladybyte::ui::appkit_detail {
     // Native controls may have system-owned paint, but authored CSS colors
     // are mapped to the shared SDR sRGB byte representation.
     next->setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
+    // The bridge owns a native widget document, not a script interpreter.
+    next->setScriptingLookup([]{return detail::nativeDocumentScripting();});
     next->setDisplayModeLookup([] {
       return readMacDisplayMode(host?host.window:nil);
     });
