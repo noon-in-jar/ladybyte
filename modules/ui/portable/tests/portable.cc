@@ -7,6 +7,7 @@
 #include "../apple_media_input.h"
 #include "../apple_media_accessibility.h"
 #include "../apple_media_output.h"
+#include <ladybyte/ui/detail/native_css_color.h>
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
@@ -4609,6 +4610,38 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssNativeRendererColorCeiling() {
+    using namespace ladybyte::ui;
+    using O=ladybyte::css::MediaOutputCapabilities;
+    using A=ladybyte::css::MediaColorCapabilities;
+    const auto source=[](const std::string&){return R"CSS(
+      #visual{width:13px;height:17px}
+      @media (color-gamut:srgb){#visual{width:27px}}
+      @media (color-gamut:p3){#visual{width:39px}}
+      @media (color-gamut:rec2020){#visual{width:51px}}
+      @media (dynamic-range:standard){#visual{height:31px}}
+      @media (dynamic-range:high){#visual{height:99px}}
+      @media not (color-gamut:p3){#visual{padding:3px}}
+      @media not (dynamic-range:high){#visual{margin:5px}}
+      @media not (color-gamut){#visual{padding:9px}}
+    )CSS";};
+    ios_detail::StyleTree style(source,{},{"app://visual.css"});
+    O display;
+    style.setOutputCapabilitiesLookup([&]{return display;});
+    style.add(1,Type::Panel);style.identity(1,"visual");
+    CHECK(style.viewport({800,600}));auto bare=style.resolve(1);
+    CHECK(bare.width==13.f);CHECK(bare.height==17.f);CHECK(!bare.padding||bare.padding->left==0.f);
+    CHECK((detail::nativeCssColorCapabilities()==A{true,false,false,true,false}));
+    style.setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
+    CHECK(style.refreshMediaEnvironment());auto sdr=style.resolve(1);
+    CHECK(sdr.width==13.f);CHECK(sdr.height==17.f);CHECK(sdr.padding->left==3.f);CHECK(sdr.margin->left==5.f);
+    display.visual={.rec2020=true,.highRange=true};CHECK(style.refreshMediaEnvironment());
+    sdr=style.resolve(1);CHECK(sdr.width==27.f);CHECK(sdr.height==31.f);CHECK(sdr.padding->left==3.f);CHECK(sdr.margin->left==5.f);
+    display={};CHECK(style.refreshMediaEnvironment());sdr=style.resolve(1);
+    CHECK(sdr.width==13.f);CHECK(sdr.height==17.f);CHECK(sdr.padding->left==3.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssEffectiveColorCapabilities() {
     using namespace ladybyte::ui;
     using A=ladybyte::css::MediaColorCapabilities;
@@ -6749,6 +6782,7 @@ int main() try {
   cssAppleForcedScenePaint();
   appleScreenOutputDepth();
   cssUnknownAppleScreenOutput();
+  cssNativeRendererColorCeiling();
   cssEffectiveColorCapabilities();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();

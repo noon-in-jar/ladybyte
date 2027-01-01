@@ -3,6 +3,7 @@
 
 #include "host_media.h"
 #include "host_output.h"
+#include <ladybyte/ui/detail/native_css_color.h>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_dialog.h>
@@ -250,6 +251,9 @@ namespace ladybyte::application {
       SDL_ShowOpenFileDialog(selectedDialog,raw,window,filtered?&raw->filter:nullptr,filtered?1:0,nullptr,options.multiple);
 #endif
     };
+    // This host presents the Cairo/SDL authored CSS pipeline. Set its
+    // capability independently of the current window's display facts.
+    ui_.setRendererColorCapabilities(ui::detail::nativeCssColorCapabilities());
     ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
     detail::refreshHostMedia(ui_);
     detail::refreshWindowOutput(*windowOutput_,ui_,nativeWindow);

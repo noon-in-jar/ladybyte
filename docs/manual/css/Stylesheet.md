@@ -479,12 +479,22 @@ keywords are invalid for these discrete features. Host or renderer
 updates trigger the shared ordinary/rich/pseudo, registered-property,
 layer and font-selection cascade without viewport resizing.
 
-Native renderer/device providers are a separate stage. At this point
-native graphics use 8-bit sRGB channels and wide CSS color values
-can be mapped into sRGB; display HDR/P3 support does not prove that
-the app can present those colors or brightness. Do not infer HDR
-from display bit depth. Until actual capabilities are established,
-prefer unconditional base declarations. Web uses browser media queries.
+The current native authored CSS renderer supplies an independent sRGB,
+standard-range ceiling. In the SDL host, Cairo renders into RGB24 and
+uploads XRGB8888 through the window surface. AppKit projects the same
+mapped byte sRGB channels using native sRGB colors; UIKit uses the
+standard component range of its native extended-sRGB color constructor
+([Apple documentation](https://developer.apple.com/documentation/uikit/uicolor/colorwithred%3Agreen%3Ablue%3Aalpha%3A)).
+OS-owned native control colors and video playback are not used to
+infer authored CSS presentation capability. Even with a capable HDR
+Rec.2020 screen, the current authored CSS renderer cannot match the
+P3, Rec.2020 or high-range queries; their negations match when the
+renderer limitation is known. A standalone layout context does not
+claim a renderer. Missing actual display evidence can still leave
+sRGB/standard range unknown, including on the headless SDL dummy
+driver. Actual display providers are the next stage; use unconditional
+base declarations for unknown capabilities. Web uses browser media
+queries.
 The video-specific features are deferred until the video presentation
 pipeline is audited.
 

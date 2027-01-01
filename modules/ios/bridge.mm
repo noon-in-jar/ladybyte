@@ -6,6 +6,7 @@
 #import "uikit_dropdown.h"
 #import "uikit_style.h"
 #include "../ui/portable/bridge.h"
+#include <ladybyte/ui/detail/native_css_color.h>
 #include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
@@ -2059,6 +2060,9 @@ namespace ladybyte::ui::ios_detail {
     // UIScreen/traits expose scale, gamut and other display metadata, but
     // no reliable current output depth or color-table entry count. Leave the
     // output lookup absent; a UIKit/Metal layer's format is not screen depth.
+    // Native controls may have system-owned paint, but authored CSS colors
+    // are mapped to the shared SDR sRGB byte representation.
+    next->setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
     next->setMediaResolutionLookup([]()->std::optional<double> {
       UIView* surface=portable_detail::host;
       if(!surface)return {};

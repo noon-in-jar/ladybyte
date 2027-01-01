@@ -1749,3 +1749,44 @@ TEST_CASE("Unsupported SDL output cannot acquire depth from a dummy display form
   application::detail::refreshWindowOutput(sampler,context,nullptr);
   CHECK_FALSE(context.needsLayout());CHECK_FALSE(context.needsRedraw());
 }
+
+TEST_CASE("SDL authored CSS renderer independently limits gamut and dynamic range") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto& panel=host.createElement<ui::Panel>();panel.setId("visual");
+  const auto sheet=R"CSS(
+    #visual{width:13px;height:17px}
+    @media (color-gamut:srgb){#visual{width:27px}}
+    @media (color-gamut:p3){#visual{width:39px}}
+    @media (color-gamut:rec2020){#visual{width:51px}}
+    @media (dynamic-range:standard){#visual{height:31px}}
+    @media (dynamic-range:high){#visual{height:99px}}
+    @media not (color-gamut:p3){#visual{padding:3px}}
+    @media not (dynamic-range:high){#visual{margin:5px}}
+    @media not (color-gamut){#visual{padding:9px}}
+    @media not (dynamic-range){#visual{height:77px}}
+  )CSS";
+  // A standalone layout Context has no presentation pipeline.
+  ui::Context standalone;standalone.resize({800,600});
+  auto& bare=standalone.createElement<ui::Panel>();bare.setId("visual");
+  standalone.setStyleSheet(sheet);standalone.layout();
+  CHECK(bare.style().width==13.f);CHECK(bare.style().height==17.f);
+  CHECK(bare.style().padding.left==0.f);CHECK((!bare.style().margin||bare.style().margin->left==0.f));
+  // A real SDL/Cairo host has a known renderer, but dummy supplies no
+  // visual output. Renderer-only exclusions are known false.
+  context.setStyleSheet(sheet);context.layout();
+  CHECK(panel.style().width==13.f);CHECK(panel.style().height==17.f);
+  CHECK(panel.style().padding.left==3.f);
+  REQUIRE(panel.style().margin);CHECK(panel.style().margin->left==5.f);
+  // Even an HDR Rec.2020-capable display cannot widen the authored
+  // byte-sRGB Cairo/SDL presentation pipeline.
+  context.setHostOutputCapabilities({.visual={.rec2020=true,.highRange=true}});context.layout();
+  CHECK(panel.style().width==27.f);CHECK(panel.style().height==31.f);
+  CHECK(panel.style().padding.left==3.f);
+  CHECK(panel.style().margin->left==5.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(panel.style().width==13.f);CHECK(panel.style().height==17.f);
+  CHECK(panel.style().padding.left==3.f);CHECK(panel.style().margin->left==5.f);
+}
