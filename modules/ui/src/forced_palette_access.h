@@ -28,6 +28,7 @@ namespace ladybyte::ui::detail {
         result.rendererColor=context->rendererColorCapabilities_;
         result.video=context->videoColorCapabilities_;
         result.displayMode=context->hostDisplayMode_;
+        result.update=context->hostUpdateCapability_;
       }
       if(auto host=activeHost(context)) {
         result.forcedColors={true,host->contrast};

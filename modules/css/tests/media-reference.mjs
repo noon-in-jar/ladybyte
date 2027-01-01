@@ -107,6 +107,11 @@ try {
       '(display-mode:browser) and (width >= 1px)','(display-mode:standalone) or (display-mode:browser)',
       'not (display-mode:none)','not (display-mode:bogus)','not (min-display-mode:fullscreen)',
       'not (display-mode = browser)','not (display-mode:browser fullscreen)','not (display-mode:)',
+      '(update)','not (update)','(update:none)','(update:slow)','(update:fast)',
+      'not (update:none)','not (update:slow)','not (update:fast)','(UPDATE:FAST)',
+      '(update:fast) and (width >= 1px)','(update:slow) or (update:fast)',
+      'not (update:unknown)','not (update:1)','not (min-update:fast)','not (max-update:slow)',
+      'not (update = fast)','not (update > slow)','not (update:slow fast)','not (update:)',
       '(aspect-ratio < 1/calc(-1))','(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
@@ -142,12 +147,13 @@ try {
       video:['(video-color-gamut:srgb)','(video-color-gamut:p3)','(video-color-gamut:rec2020)',
         '(video-dynamic-range:standard)','(video-dynamic-range:high)'].map(observed),
       displayMode:["fullscreen","standalone","minimal-ui","browser","picture-in-picture","window-controls-overlay","tabbed","unframed"].find(v=>matchMedia("(display-mode:"+v+")").matches)||"unknown",
+      update:["none","slow","fast"].find(v=>matchMedia("(update:"+v+")").matches)||"unknown",
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
     });
   </script>`);
-  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set();
+  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set(),updateModes=new Set();
   for(const [size,extra] of [
     ["800,600",[]],["600,800",[]],["600,600",[]],
     ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]],
@@ -170,10 +176,11 @@ try {
     visualProfiles.add(result.visual.join("/"));
     videoProfiles.add(result.video.map(v=>v===null?"unknown":v).join("/"));
     displayModes.add(result.displayMode);
+    updateModes.add(result.update);
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
       result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
-      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode],{
+      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);
@@ -198,5 +205,6 @@ try {
   console.log("Observed browser gamut/range profiles:",[...visualProfiles].join(", "));
   console.log("Observed browser video gamut/range profiles:",[...videoProfiles].join(", "));
   console.log("Observed browser display modes:",[...displayModes].join(", "));
+  console.log("Observed browser update capabilities:",[...updateModes].join(", "));
   console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
 } finally {rmSync(dir,{recursive:true,force:true});}

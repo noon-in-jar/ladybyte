@@ -24,6 +24,10 @@ namespace ladybyte::css {
     WindowControlsOverlay, Tabbed, Unframed
   };
 
+  // Ability of the presentation to update already-rendered content,
+  // independent of refresh-rate numbers, motion preferences or geometry.
+  enum class MediaUpdate { None, Slow, Fast };
+
   enum class MediaPointer { None, Coarse, Fine };
   // Each fact may be unknown independently. In particular, detecting a
   // mouse does not establish that it is the primary pointing device.
@@ -98,6 +102,7 @@ namespace ladybyte::css {
     MediaColorCapabilities rendererColor;
     MediaVideoCapabilities video;
     std::optional<MediaDisplayMode> displayMode;
+    std::optional<MediaUpdate> update;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

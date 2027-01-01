@@ -7245,3 +7245,28 @@ TEST_CASE("Applied display mode recascades at a fixed viewport","[css]") {
   c.setHostDisplayMode({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Update capability recascades independently of motion and viewport","[css]") {
+  using namespace ui;using U=css::MediaUpdate;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("update-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #update-probe{width:var(--size);height:17px}
+    @media (update:slow){@property --size{syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (update:fast){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+      #update-probe{padding:9px} Panel#update-probe::before{content:"";width:12px;height:7px;background-color:green}}
+    @media not (update){#update-probe{height:91px}}
+  )CSS");
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  c.setHostUpdateCapability(U::Slow);c.layout();CHECK(p.style().width==27.f);
+  c.setHostUpdateCapability(U::Fast);c.layout();CHECK(p.style().width==39.f);
+  CHECK(p.style().padding.left==9.f);CHECK(p.style().generatedText[0].present);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostUpdateCapability(U::Fast);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostReducedMotion(true);c.layout();CHECK(p.style().width==39.f);
+  c.setHostUpdateCapability(U::None);CHECK(c.needsLayout());c.layout();
+  CHECK(p.style().width==13.f);CHECK(p.style().height==91.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostUpdateCapability({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

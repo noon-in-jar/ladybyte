@@ -193,6 +193,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostUpdateCapability(std::optional<css::MediaUpdate> capability) {
+    if(hostUpdateCapability_==capability)return;
+    hostUpdateCapability_=capability;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

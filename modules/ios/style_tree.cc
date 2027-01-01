@@ -106,12 +106,13 @@ namespace ladybyte::ui::ios_detail {
     if(mediaRulesSeen_&&rendererColorLookup_)media.rendererColor=rendererColorLookup_();
     if(mediaRulesSeen_&&videoColorLookup_)media.video=videoColorLookup_();
     if(mediaRulesSeen_&&displayModeLookup_)media.displayMode=displayModeLookup_();
+    if(mediaRulesSeen_&&updateCapabilityLookup_)media.update=updateCapabilityLookup_();
     if(mediaDark_!=media.preferredDark||mediaDppx_!=media.resolutionDppx||
         mediaReducedMotion_!=media.reducedMotion||mediaInput_!=media.input||
-        mediaAccessibility_!=media.accessibility||mediaOutput_!=media.output||mediaRendererColor_!=media.rendererColor||mediaVideoColor_!=media.video||mediaDisplayMode_!=media.displayMode) {
+        mediaAccessibility_!=media.accessibility||mediaOutput_!=media.output||mediaRendererColor_!=media.rendererColor||mediaVideoColor_!=media.video||mediaDisplayMode_!=media.displayMode||mediaUpdate_!=media.update) {
       propertyRegistry_.reset();
       mediaDark_=media.preferredDark;mediaDppx_=media.resolutionDppx;
-      mediaReducedMotion_=media.reducedMotion;mediaInput_=media.input;mediaAccessibility_=media.accessibility;mediaOutput_=media.output;mediaRendererColor_=media.rendererColor;mediaVideoColor_=media.video;mediaDisplayMode_=media.displayMode;
+      mediaReducedMotion_=media.reducedMotion;mediaInput_=media.input;mediaAccessibility_=media.accessibility;mediaOutput_=media.output;mediaRendererColor_=media.rendererColor;mediaVideoColor_=media.video;mediaDisplayMode_=media.displayMode;mediaUpdate_=media.update;
     }
     return media;
   }
@@ -126,10 +127,10 @@ namespace ladybyte::ui::ios_detail {
     const bool hostChanged=viewportMediaDark_!=media.preferredDark||viewportMediaDppx_!=media.resolutionDppx||
       viewportMediaReducedMotion_!=media.reducedMotion||viewportMediaInput_!=media.input||
       viewportMediaAccessibility_!=media.accessibility||viewportMediaOutput_!=media.output||
-      viewportMediaRendererColor_!=media.rendererColor||viewportMediaVideoColor_!=media.video||viewportMediaDisplayMode_!=media.displayMode;
+      viewportMediaRendererColor_!=media.rendererColor||viewportMediaVideoColor_!=media.video||viewportMediaDisplayMode_!=media.displayMode||viewportMediaUpdate_!=media.update;
     viewportMediaDark_=media.preferredDark;viewportMediaDppx_=media.resolutionDppx;
     viewportMediaReducedMotion_=media.reducedMotion;viewportMediaInput_=media.input;
-    viewportMediaAccessibility_=media.accessibility;viewportMediaOutput_=media.output;viewportMediaRendererColor_=media.rendererColor;viewportMediaVideoColor_=media.video;viewportMediaDisplayMode_=media.displayMode;
+    viewportMediaAccessibility_=media.accessibility;viewportMediaOutput_=media.output;viewportMediaRendererColor_=media.rendererColor;viewportMediaVideoColor_=media.video;viewportMediaDisplayMode_=media.displayMode;viewportMediaUpdate_=media.update;
     return hostChanged;
   }
 

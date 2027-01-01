@@ -586,6 +586,32 @@ A bare UI context does not assume any presentation mode. Web delegates to actual
 queries, not the requested manifest mode. Use unconditional base
 declarations when the presentation is unknown.
 
+## Display update media conditions
+
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#update)
+distinguishes a presentation whose rendered content cannot change
+(`none`), one where changes are not smooth enough for animation (`slow`),
+and an updating presentation without unusual speed constraints (`fast`).
+The discrete values are exclusive. Boolean `(update)` is false for
+`none` and true for `slow` or `fast`; a missing observation remains
+unknown even under negation.
+
+```css
+@media (update: slow) { .indicator { transition-duration: 0s; } }
+@media (update: none) { .interactive-hint { display: none; } }
+```
+
+The typed native Context and Apple style tree support live applied
+capability snapshots; changing the capability recascades registered
+properties and generated content independently of viewport or the
+user's motion preference. The host must supply an actual capability
+(including `none` for a verified static print output). The media type,
+resolution, nominal display refresh rate and reduced-motion preference
+alone are not an update-capability measurement. Current native host
+providers are a subsequent stage; standalone contexts and unsupported
+hosts remain unknown. Web delegates to browser media queries; Chromium
+screen and print emulation exercise actual browser style changes.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes

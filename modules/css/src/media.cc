@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -49,6 +49,7 @@ namespace ladybyte::css {
       if(s=="video-color-gamut")return Feature::VideoColorGamut;
       if(s=="video-dynamic-range")return Feature::VideoDynamicRange;
       if(s=="display-mode")return Feature::DisplayMode;
+      if(s=="update")return Feature::Update;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -370,6 +371,7 @@ namespace ladybyte::css {
         if(f==Feature::VideoColorGamut)return videoColorGamut(0);
         if(f==Feature::VideoDynamicRange)return videoDynamicRange(0);
         if(f==Feature::DisplayMode)return env.displayMode?T::True:T::Unknown;
+        if(f==Feature::Update)return env.update?truth(*env.update!=MediaUpdate::None):T::Unknown;
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -414,6 +416,15 @@ namespace ladybyte::css {
           else if(*word=="unframed")mode=D::Unframed;
           if(!mode||!env.displayMode)return T::Unknown;
           return truth(*mode==*env.displayMode);
+        }
+        if(f==Feature::Update){
+          using U=MediaUpdate;
+          std::optional<U> capability;
+          if(*word=="none")capability=U::None;
+          else if(*word=="slow")capability=U::Slow;
+          else if(*word=="fast")capability=U::Fast;
+          if(!capability||!env.update)return T::Unknown;
+          return truth(*capability==*env.update);
         }
         if(f==Feature::ColorScheme&&env.preferredDark){
           if(*word!="light"&&*word!="dark")return T::Unknown;

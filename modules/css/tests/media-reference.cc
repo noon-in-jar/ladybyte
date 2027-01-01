@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -82,6 +82,19 @@ int main(int argc,char** argv){
     else if(mode=="tabbed")env.displayMode=D::Tabbed;
     else if(mode=="unframed")env.displayMode=D::Unframed;
     else if(mode!="unknown")return 2;
+  }
+  if(argc>=30){
+    using U=ladybyte::css::MediaUpdate;
+    const auto capability=std::string_view(argv[29]);
+    if(capability=="none")env.update=U::None;
+    else if(capability=="slow")env.update=U::Slow;
+    else if(capability=="fast")env.update=U::Fast;
+    else if(capability!="unknown")return 2;
+  }
+  if(argc>=31){
+    const auto type=std::string_view(argv[30]);
+    if(type=="print")env.type=ladybyte::css::MediaType::Print;
+    else if(type!="screen")return 2;
   }
   std::string query;
   while(std::getline(std::cin,query))

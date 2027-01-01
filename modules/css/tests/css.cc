@@ -2934,3 +2934,45 @@ TEST_CASE("Display mode is a discrete applied presentation snapshot") {
   CHECK(matchesMediaQuery("(display-mode:fullscreen) or (width:300px)",env));
   CHECK_FALSE(matchesMediaQuery("(display-mode:fullscreen) and (width:300px)",env));
 }
+
+TEST_CASE("Update media describes actual presentation update ability") {
+  using U=MediaUpdate;
+  MediaEnvironment env{{800,600}};
+  const std::pair<U,const char*> modes[]{{U::None,"none"},{U::Slow,"slow"},{U::Fast,"fast"}};
+  CHECK_FALSE(matchesMediaQuery("(update)",env));
+  CHECK_FALSE(matchesMediaQuery("not (update)",env));
+  for(auto [mode,name]:modes) {
+    const auto query=std::string("(update:")+name+")";
+    CAPTURE(name);
+    CHECK_FALSE(matchesMediaQuery(query,env));
+    CHECK_FALSE(matchesMediaQuery("not "+query,env));
+  }
+  for(auto [mode,name]:modes) {
+    env.update=mode;
+    CHECK(matchesMediaQuery("(update)",env)==(mode!=U::None));
+    CHECK(matchesMediaQuery("not (update)",env)==(mode==U::None));
+    for(auto [other,word]:modes) {
+      CAPTURE(name,word);
+      const auto query=std::string("(update:")+word+")";
+      CHECK(matchesMediaQuery(query,env)==(mode==other));
+      CHECK(matchesMediaQuery("not "+query,env)==(mode!=other));
+    }
+  }
+  env.update=U::Slow;env.reducedMotion=false;
+  CHECK(matchesMediaQuery("(UPDATE:SLOW) and (width:800px)",env));
+  CHECK(matchesMediaQuery("(update:slow) or (update:fast)",env));
+  env.viewport={300,200};env.reducedMotion=true;
+  CHECK(matchesMediaQuery("(update:slow)",env));
+  for(auto q:{"not (update:unknown)","not (update:1)","not (update:)",
+       "not (min-update:fast)","not (max-update:slow)","not (update = fast)",
+       "not (update > slow)","not (update:slow fast)","not (update:\"fast\")"})
+    CHECK_FALSE(matchesMediaQuery(q,env));
+  env.update.reset();
+  CHECK(matchesMediaQuery("(update:fast) or (width:300px)",env));
+  CHECK_FALSE(matchesMediaQuery("(update:fast) and (width:300px)",env));
+  // A verified static print output explicitly supplies None. Merely
+  // selecting the media type is not a native print provider.
+  env.type=MediaType::Print;CHECK_FALSE(matchesMediaQuery("print and (update:none)",env));
+  env.update=U::None;CHECK(matchesMediaQuery("print and (update:none)",env));
+  CHECK(matchesMediaQuery("not (update)",env));CHECK_FALSE(matchesMediaQuery("screen and (update:none)",env));
+}

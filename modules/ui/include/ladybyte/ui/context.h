@@ -152,6 +152,8 @@ namespace ladybyte::ui {
       void setVideoColorCapabilities(css::MediaVideoCapabilities);
       /// Applied presentation mode; absent for hosts without a reliable snapshot.
       void setHostDisplayMode(std::optional<css::MediaDisplayMode>);
+      /// Actual presentation update capability, absent when unverified.
+      void setHostUpdateCapability(std::optional<css::MediaUpdate>);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -264,6 +266,7 @@ namespace ladybyte::ui {
       css::MediaColorCapabilities rendererColorCapabilities_;
       css::MediaVideoCapabilities videoColorCapabilities_;
       std::optional<css::MediaDisplayMode> hostDisplayMode_;
+      std::optional<css::MediaUpdate> hostUpdateCapability_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;

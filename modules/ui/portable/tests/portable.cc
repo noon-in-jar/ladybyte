@@ -4746,6 +4746,35 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssUpdateCapability() {
+    using namespace ladybyte::ui;using U=ladybyte::css::MediaUpdate;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #update-probe{width:var(--size);height:17px}
+      @media (update:slow){@property --size{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (update:fast){
+        @property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        #update-probe{padding:9px} Panel#update-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media not (update){#update-probe{height:91px}}
+    )CSS";},{},{"app://update.css"});
+    std::optional<U> capability;
+    bool reduce=false;
+    style.setReducedMotionLookup([&]{return reduce;});
+    style.setUpdateCapabilityLookup([&]{return capability;});
+    style.add(1,Type::Panel);style.identity(1,"update-probe");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    capability=U::Slow;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    capability=U::Fast;auto wide=style.resolve(1);
+    CHECK(wide.width==39.f);CHECK(wide.padding->left==9.f);CHECK(wide.generatedText[0].present);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    reduce=true;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==39.f);
+    capability=U::None;CHECK(style.refreshMediaEnvironment());
+    auto staticOutput=style.resolve(1);CHECK(staticOutput.width==13.f);CHECK(staticOutput.height==91.f);
+    CHECK(!staticOutput.generatedText[0].present);
+    capability.reset();CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssDisplayMode() {
     using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -6918,6 +6947,7 @@ int main() try {
   cssEffectiveColorCapabilities();
   cssVideoColorCapabilities();
   cssDisplayMode();
+  cssUpdateCapability();
   appleDisplayModeProviders();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();

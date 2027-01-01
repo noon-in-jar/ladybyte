@@ -17,6 +17,12 @@ try {
   const resources=join(workspace,"resources"),config=join(workspace,"resources.toml"),site=join(workspace,"site");
   mkdirSync(resources);writeFileSync(config,'[resources]\nroot="resources"\n[[package]]\nname="app"\n');
   writeFileSync(join(resources,"main.css"),`
+    @property --update-width {syntax:"<length>";inherits:false;initial-value:13px}
+    Panel#update-target{width:var(--update-width);height:17px}
+    @media (update:slow){@property --update-width{syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (update:fast){@property --update-width{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#update-target::before{content:"";display:block;width:12px;height:7px;background-color:green}}
+    @media not (update){Panel#update-target{height:91px}}
     @property --input-width {syntax:"<length>";inherits:false;initial-value:13px}
     Panel#target{width:var(--input-width);height:40px}
     @media (prefers-contrast:no-preference){@property --input-width{syntax:"<length>";inherits:false;initial-value:15px}}
@@ -83,6 +89,7 @@ try {
       const semanticField=node(22,8,"semantic-field",8),semanticSystem=node(23,3,"semantic-system",8);
       const buttonReference=node(24,0,"button-reference",0),fieldReference=node(25,0,"field-reference",0);
       const linkReference=node(26,0,"link-reference",0),disabledReference=node(27,0,"disabled-reference",0);
+      const updateTarget=node(28,0,"update-target",0);
       semanticDisabled.disabled=true;
       hint.placeholder="Hint";resetHint.placeholder="Reset hint";grayReference.placeholder="Gray";
       dialog.showModal();
@@ -94,6 +101,19 @@ try {
       adapter.apply(5,"boundary","",1);
       adapter.apply(5,"scopeInline",'@media (prefers-reduced-transparency:reduce){:scope{padding:9px;& > Label{color:red}}}'+
         '@media (prefers-reduced-transparency:no-preference){:scope{padding:3px;& > Label{color:blue}}}',0);adapter.apply(5,"finishScope","",0);
+      window.readUpdate=()=>{
+        const queries=["(update)","not (update)","(update:none)","(update:slow)","(update:fast)",
+          "not (update:none)","not (update:slow)","not (update:fast)","screen and (update:fast)",
+          "print and (update:none)","not (min-update:fast)","not (update = fast)"];
+        const match=q=>matchMedia(q).matches;
+        const type=match("print")?"print":"screen";
+        const capability=["none","slow","fast"].find(v=>match("(update:"+v+")"))||"unknown";
+        return {type,capability,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,
+          font:parseFloat(getComputedStyle(document.documentElement).fontSize),
+          width:getComputedStyle(updateTarget).width,height:getComputedStyle(updateTarget).height,
+          before:getComputedStyle(updateTarget,"::before").content,
+          results:queries.map(q=>[q,match(q)])};
+      };
       window.readAccessibility=()=>{
         const queries=["(prefers-contrast)","(prefers-contrast:no-preference)","(prefers-contrast:more)",
           "(prefers-contrast:less)","(prefers-contrast:custom)","not (prefers-contrast)",
@@ -252,6 +272,35 @@ try {
   const restored=await snapshot();verify(restored);
   assert.deepEqual(restored,initial,"Original media and cascade state must be restored");
   console.log("Chromium actual emulated accessibility preference changes: all four contrast and both transparency states, forced colors and direct pseudo opt-outs; fixed viewport, native media reference and live cascade passed");
+  async function updateSnapshot(){
+    const result=await call("Runtime.evaluate",{expression:
+      "(async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return window.readUpdate()})()",
+      returnByValue:true,awaitPromise:true},sessionId);
+    assert.ok(!result.exceptionDetails,JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  }
+  function verifyUpdate(s,type,capability){
+    assert.equal(s.type,type);assert.equal(s.capability,capability);
+    const native=spawnSync(probe,[String(s.w),String(s.h),String(s.dpr),"light","no-preference",
+      String(s.font),"unknown","unknown","unknown","unknown","unknown","unknown","unknown","none",
+      ...Array(3+5+5).fill("unknown"),"unknown",s.capability,s.type],
+      {input:s.results.map(([q])=>q).join("\n")+"\n",encoding:"utf8"});
+    assert.equal(native.status,0,native.stderr);
+    assert.deepEqual(native.stdout.trim().split("\n"),s.results.map(([,match])=>match?"1":"0"));
+    assert.equal(s.width,capability==="fast"?"39px":capability==="slow"?"27px":"13px");
+    assert.equal(s.height,capability==="none"?"91px":"17px");
+    assert.equal(s.before,capability==="fast"?'""':"none");
+  }
+  const screen=await updateSnapshot();verifyUpdate(screen,"screen","fast");
+  // Browser's actual print media behavior, not an injected update value.
+  await call("Emulation.setEmulatedMedia",{media:"print",features:[]},sessionId);
+  const print=await updateSnapshot();verifyUpdate(print,"print","none");
+  assert.deepEqual([print.w,print.h],[screen.w,screen.h]);
+  await call("Emulation.setEmulatedMedia",{media:"screen",features:[]},sessionId);
+  const resumed=await updateSnapshot();verifyUpdate(resumed,"screen","fast");
+  assert.deepEqual(resumed,screen);
+  console.log("Chromium screen/print update media and live packaged registration/generated cascade passed");
+
 } finally {
   clearTimeout(timeout);
   if(child?.pid&&child.exitCode===null&&child.signalCode===null){
