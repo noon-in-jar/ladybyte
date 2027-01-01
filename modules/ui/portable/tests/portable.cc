@@ -4897,6 +4897,52 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssEnvironmentBlendingWithoutProvider() {
+    using namespace ladybyte::ui;using B=ladybyte::css::MediaEnvironmentBlending;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      #medium{width:13px;height:17px;background-color:transparent}
+      @media (environment-blending:opaque){#medium{width:21px}}
+      @media (environment-blending:additive){#medium{width:27px}}
+      @media (environment-blending:subtractive){#medium{width:39px}}
+      @media (environment-blending){#medium{height:29px}}
+      @media not (environment-blending){#medium{padding:9px}}
+      @media not (environment-blending:opaque){#medium{margin:5px}}
+    )CSS";},{},{"app://medium-default.css"});
+    // Known screen profile, backing scale, native shell, and accessibility
+    // preferences do not identify optical characteristics of the medium.
+    style.setMediaResolutionLookup([]()->std::optional<double>{return 2.;});
+    style.setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
+    style.setOutputCapabilitiesLookup([]{
+      return ladybyte::css::MediaOutputCapabilities{.visual={.p3=true,.highRange=true}};
+    });
+    style.setDisplayModeLookup([]()->std::optional<ladybyte::css::MediaDisplayMode>{
+      return ladybyte::css::MediaDisplayMode::Standalone;});
+    style.setAccessibilityPreferencesLookup([]{
+      return ladybyte::css::MediaAccessibilityPreferences{.reducedTransparency=true};
+    });
+    style.add(1,Type::Panel);style.identity(1,"medium");
+    auto unknown=[&] {
+      const auto resolved=style.resolve(1);
+      CHECK(resolved.width==13.f);CHECK(resolved.height==17.f);
+      CHECK(!resolved.padding||resolved.padding->left==0.f);
+      CHECK(!resolved.margin||resolved.margin->left==0.f);
+    };
+    CHECK(style.viewport({800,600}));unknown();
+    CHECK(!style.refreshMediaEnvironment());
+    style.inlineStyle(1,"background-color:#112233");unknown();
+    CHECK(style.viewport({400,250}));unknown();
+    std::optional<B> verified;
+    style.setEnvironmentBlendingLookup([&]{return verified;});
+    for(auto [value,width]:std::initializer_list<std::pair<B,float>>{
+        {B::Opaque,21.f},{B::Additive,27.f},{B::Subtractive,39.f}}) {
+      verified=value;CHECK(style.refreshMediaEnvironment());
+      CHECK(style.resolve(1).width==width);CHECK(style.resolve(1).height==29.f);
+      CHECK(!style.refreshMediaEnvironment());
+    }
+    style.setEnvironmentBlendingLookup({});CHECK(style.refreshMediaEnvironment());unknown();
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssEnvironmentBlending() {
     using namespace ladybyte::ui;using B=ladybyte::css::MediaEnvironmentBlending;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7098,6 +7144,7 @@ int main() try {
   cssOverflowCapabilities();
   cssInvertedColors();
   cssEnvironmentBlending();
+  cssEnvironmentBlendingWithoutProvider();
   cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();
   appleRootOverflowProviders();

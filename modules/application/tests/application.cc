@@ -2049,3 +2049,44 @@ TEST_CASE("SDL software window does not infer actual output inversion from autho
   REQUIRE(host.renderIfNeeded().has_value());
   CHECK(p.style().height==17.f);
 }
+
+TEST_CASE("SDL software presentation does not establish a physical environment blending mode") {
+  using B=css::MediaEnvironmentBlending;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  REQUIRE(std::string_view(SDL_GetCurrentVideoDriver())=="dummy");
+  auto* mode=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(native));REQUIRE(mode);
+  CHECK(mode->w>0);CHECK(mode->h>0);
+  auto& p=host.createElement<ui::Panel>();p.setId("medium");
+  context.setStyleSheet(R"CSS(
+    #medium{width:13px;height:17px;background-color:transparent}
+    @media (environment-blending:opaque){#medium{width:21px}}
+    @media (environment-blending:additive){#medium{width:27px}}
+    @media (environment-blending:subtractive){#medium{width:39px}}
+    @media (environment-blending){#medium{height:29px}}
+    @media not (environment-blending){#medium{padding:9px}}
+    @media not (environment-blending:opaque){#medium{margin:5px}}
+  )CSS");
+  const auto unknown=[&] {
+    CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+    CHECK(p.style().padding.left==0.f);
+    CHECK((!p.style().margin||p.style().margin->left==0.f));
+  };
+  context.layout();unknown();
+  auto first=host.renderIfNeeded();REQUIRE(first);CHECK(*first);unknown();
+  p.setCss("background-color:#112233");context.layout();unknown();
+  context.setHostReducedMotion(true);context.layout();unknown();
+  REQUIRE(SDL_SetWindowSize(native,400,250));context.invalidatePaint();
+  auto resized=host.renderIfNeeded();REQUIRE(resized);CHECK(*resized);unknown();
+  for(auto [value,width]:std::initializer_list<std::pair<B,float>>{
+      {B::Opaque,21.f},{B::Additive,27.f},{B::Subtractive,39.f}}) {
+    context.setHostEnvironmentBlending(value);context.layout();
+    CHECK(p.style().width==width);CHECK(p.style().height==29.f);
+    REQUIRE(host.renderIfNeeded().has_value());
+    CHECK(p.style().width==width);CHECK(p.style().height==29.f);
+  }
+  context.setHostEnvironmentBlending({});context.layout();unknown();
+  REQUIRE(host.renderIfNeeded().has_value());unknown();
+}
