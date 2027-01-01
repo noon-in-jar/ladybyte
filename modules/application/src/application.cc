@@ -255,6 +255,12 @@ namespace ladybyte::application {
     // This host presents the Cairo/SDL authored CSS pipeline. Set its
     // capability independently of the current window's display facts.
     ui_.setRendererColorCapabilities(ui::detail::nativeCssColorCapabilities());
+    // The SDL UI host implements both root scroll axes in its own
+    // renderer, including on mobile and software surfaces. This is a
+    // fixed UA capability, not a physical display fact, scrollbar
+    // visibility, or the current root's opt-in overflow style. Do not
+    // resample it on layout or override explicit embedding host facts.
+    ui_.setHostOverflowCapabilities({css::MediaOverflowBlock::Scroll,css::MediaOverflowInline::Scroll});
     ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
     detail::refreshHostMedia(ui_);
     detail::refreshWindowOutput(*windowOutput_,ui_,nativeWindow);

@@ -3,6 +3,24 @@
 #include <ladybyte/css/media.h>
 
 namespace ladybyte::ui::portable_detail {
+  // Root presentation topology, independent of authored CSS overflow,
+  // content measurement, scroller visibility and window geometry.
+  enum class AppleRootOverflowModel { Unknown, WidthConstrainedScroll, FixedSafeArea };
+  inline css::MediaOverflowCapabilities appleRootOverflowCapabilities(
+      AppleRootOverflowModel model, bool associated) noexcept {
+    if(!associated)return {};
+    using B=css::MediaOverflowBlock;using I=css::MediaOverflowInline;
+    switch(model) {
+      // AppKit always lays out the document at clip width and permits
+      // vertical expansion. It explicitly resets horizontal offsets.
+      case AppleRootOverflowModel::WidthConstrainedScroll:return {B::Scroll,I::None};
+      // UIKit mounts directly into the safe-area host with constraints,
+      // not into a root scrolling or paginated presentation.
+      case AppleRootOverflowModel::FixedSafeArea:return {B::None,I::None};
+      default:return {};
+    }
+  }
+
   // Native AppKit window style, not window geometry or its zoom state.
   struct MacPresentationFacts {
     bool attached{},onscreen{},miniaturized{},fullscreen{};

@@ -2075,6 +2075,22 @@ namespace ladybyte::ui::ios_detail {
     next->setDisplayModeLookup([] {
       return portable_detail::readUIKitDisplayMode(portable_detail::host?portable_detail::host.window:nil);
     });
+    next->setOverflowCapabilitiesLookup([]()->css::MediaOverflowCapabilities {
+      if(!NSThread.isMainThread)return {};
+      using namespace portable_detail;
+      // The app host is either the controller view or its direct startup
+      // sibling container. Neither is a scroll view. Nested text/list
+      // controls and arbitrary external embedding are not root scrolling.
+      UIView* surface=host;
+      UIWindow* window=surface?surface.window:nil;
+      UIWindowScene* scene=window.windowScene;
+      UIView* controllerView=window.rootViewController.viewIfLoaded;
+      const bool associated=surface&&window&&scene&&
+        [scene.windows containsObject:window]&&controllerView&&
+        controllerView.window==window&&(surface==controllerView||surface.superview==controllerView)&&
+        ![surface isKindOfClass:UIScrollView.class]&&![controllerView isKindOfClass:UIScrollView.class];
+      return appleRootOverflowCapabilities(AppleRootOverflowModel::FixedSafeArea,associated);
+    });
     next->setMediaResolutionLookup([]()->std::optional<double> {
       UIView* surface=portable_detail::host;
       if(!surface)return {};

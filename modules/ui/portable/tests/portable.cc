@@ -4746,6 +4746,37 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void appleRootOverflowProviders() {
+    using namespace ladybyte::ui;using namespace ladybyte::ui::portable_detail;
+    using M=AppleRootOverflowModel;using B=ladybyte::css::MediaOverflowBlock;using I=ladybyte::css::MediaOverflowInline;
+    for(auto model:{M::Unknown,M::WidthConstrainedScroll,M::FixedSafeArea})
+      CHECK((appleRootOverflowCapabilities(model,false)==ladybyte::css::MediaOverflowCapabilities{}));
+    CHECK((appleRootOverflowCapabilities(M::Unknown,true)==ladybyte::css::MediaOverflowCapabilities{}));
+    CHECK((appleRootOverflowCapabilities(M::WidthConstrainedScroll,true)==ladybyte::css::MediaOverflowCapabilities{B::Scroll,I::None}));
+    CHECK((appleRootOverflowCapabilities(M::FixedSafeArea,true)==ladybyte::css::MediaOverflowCapabilities{B::None,I::None}));
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --w{syntax:"<length>";inherits:false;initial-value:13px}
+      #root{width:var(--w);height:17px}
+      @media (overflow-block:scroll){@property --w{syntax:"<length>";inherits:false;initial-value:27px}
+        :root{overflow:hidden} Panel#root::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (overflow-block:none){@property --w{syntax:"<length>";inherits:false;initial-value:39px}}
+      @media (overflow-inline:none){#root{height:31px}}
+      @media (overflow-inline:scroll){#root{height:91px}}
+    )CSS";},{},{"app://overflow-host.css"});
+    M model=M::WidthConstrainedScroll;bool associated=false;
+    style.setOverflowCapabilitiesLookup([&]{return appleRootOverflowCapabilities(model,associated);});
+    style.add(1,Type::Panel);style.identity(1,"root");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    associated=true;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    CHECK(style.resolve(1).height==31.f);CHECK(style.resolve(1).generatedText[0].present);
+    CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.viewport({600,800}));CHECK(style.resolve(1).width==27.f);CHECK(style.resolve(1).height==31.f);
+    model=M::FixedSafeArea;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==39.f);
+    CHECK(style.resolve(1).height==31.f);CHECK(!style.resolve(1).generatedText[0].present);
+    associated=false;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssUpdateCapabilityWithoutProvider() {
     using namespace ladybyte::ui;using U=ladybyte::css::MediaUpdate;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7011,6 +7042,7 @@ int main() try {
   cssOverflowCapabilities();
   cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();
+  appleRootOverflowProviders();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();

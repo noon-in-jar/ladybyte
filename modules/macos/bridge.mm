@@ -2386,6 +2386,16 @@ namespace ladybyte::ui::appkit_detail {
     next->setDisplayModeLookup([] {
       return readMacDisplayMode(host?host.window:nil);
     });
+    next->setOverflowCapabilitiesLookup([]()->css::MediaOverflowCapabilities {
+      if(!NSThread.isMainThread)return {};
+      // The exact bound root scroller and width-constrained document
+      // are the UA policy. Never derive this from hasVerticalScroller,
+      // the clip/document sizes or an authored overflow declaration.
+      NSWindow* window=host?host.window:nil;
+      const bool associated=window&&window.contentView==host&&
+        rootScroll&&rootScroll.superview==host&&document&&rootScroll.documentView==document;
+      return appleRootOverflowCapabilities(AppleRootOverflowModel::WidthConstrainedScroll,associated);
+    });
     next->setMediaResolutionLookup([]()->std::optional<double> {
       NSWindow* window=host?host.window:nil;
       if(!window)return {};

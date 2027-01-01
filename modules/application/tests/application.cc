@@ -1971,3 +1971,39 @@ TEST_CASE("SDL host does not infer update speed from a mutable window surface") 
   context.setHostUpdateCapability({});context.layout();unknown();
   REQUIRE(host.renderIfNeeded().has_value());unknown();
 }
+
+TEST_CASE("SDL root scroll affordance queries are independent of authored overflow") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  REQUIRE(SDL_SetWindowSize(native,300,200));
+  auto& root=host.createElement<ui::Panel>();root.setId("root");
+  auto& child=root.createElement<ui::Element>();child.setId("overflow-content");
+  context.setStyleSheet(R"CSS(
+    #overflow-content{width:1000px;height:1000px}
+    @media (overflow-block:scroll) and (overflow-inline:scroll){
+      #overflow-content{padding:9px}
+    }
+    @media (overflow-block:paged){#overflow-content{padding:20px}}
+    @media (overflow-inline:none){#overflow-content{margin:8px}}
+  )CSS");
+  // Root opt-in remains entirely an author choice. The renderer's
+  // capability is stable even while actual scroll ranges are zero.
+  root.setCss("overflow:hidden");
+  context.layout();CHECK(child.style().padding.left==9.f);
+  CHECK(root.scrollLimit()==(math::Vec2{0,0}));
+  root.setCss("overflow:auto");context.layout();
+  CHECK(child.style().padding.left==9.f);
+  CHECK(root.scrollLimit().x>0);CHECK(root.scrollLimit().y>0);
+  CHECK(root.scrollTo({50,60}));context.layout();
+  CHECK(root.scrollOffset()==(math::Vec2{50,60}));
+  root.setCss("overflow:auto;scrollbar-width:none");context.layout();
+  CHECK(child.style().padding.left==9.f);CHECK(root.scrollLimit().x>0);CHECK(root.scrollLimit().y>0);
+  CHECK(root.scrollOffset()==(math::Vec2{50,60}));
+  child.setCss("width:10px;height:10px");context.layout();
+  CHECK(root.scrollLimit()==(math::Vec2{0,0}));CHECK(child.style().padding.left==9.f);
+  REQUIRE(host.renderIfNeeded().has_value());CHECK(child.style().padding.left==9.f);
+  REQUIRE(SDL_SetWindowSize(native,400,250));context.invalidatePaint();
+  REQUIRE(host.renderIfNeeded().has_value());CHECK(child.style().padding.left==9.f);
+}
