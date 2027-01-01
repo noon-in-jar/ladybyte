@@ -125,6 +125,8 @@ namespace ladybyte::ui::ios_detail {
       void setInvertedColorsLookup(InvertedColorsLookup lookup){invertedColorsLookup_=std::move(lookup);propertyRegistry_.reset();}
       using EnvironmentBlendingLookup=std::function<std::optional<css::MediaEnvironmentBlending>()>;
       void setEnvironmentBlendingLookup(EnvironmentBlendingLookup lookup){environmentBlendingLookup_=std::move(lookup);propertyRegistry_.reset();}
+      using NavControlsLookup=std::function<std::optional<css::MediaNavControls>()>;
+      void setNavControlsLookup(NavControlsLookup lookup){navControlsLookup_=std::move(lookup);propertyRegistry_.reset();}
       /// Refresh host media preferences even when the viewport is unchanged.
       /// True tells the bridge to reapply the entire retained tree.
       bool refreshMediaEnvironment();
@@ -279,6 +281,7 @@ namespace ladybyte::ui::ios_detail {
       OverflowCapabilitiesLookup overflowCapabilitiesLookup_;
       InvertedColorsLookup invertedColorsLookup_;
       EnvironmentBlendingLookup environmentBlendingLookup_;
+      NavControlsLookup navControlsLookup_;
       mutable std::optional<bool> mediaDark_;
       mutable std::optional<double> mediaDppx_;
       mutable std::optional<bool> mediaReducedMotion_;
@@ -292,6 +295,7 @@ namespace ladybyte::ui::ios_detail {
       mutable css::MediaOverflowCapabilities mediaOverflow_;
       mutable std::optional<bool> mediaInvertedColors_;
       mutable std::optional<css::MediaEnvironmentBlending> mediaEnvironmentBlending_;
+      mutable std::optional<css::MediaNavControls> mediaNavControls_;
       // Track the last bridge viewport notification separately: resolving
       // one widget must not consume the full-tree host-change signal.
       std::optional<bool> viewportMediaDark_;
@@ -307,6 +311,7 @@ namespace ladybyte::ui::ios_detail {
       css::MediaOverflowCapabilities viewportMediaOverflow_;
       std::optional<bool> viewportMediaInvertedColors_;
       std::optional<css::MediaEnvironmentBlending> viewportMediaEnvironmentBlending_;
+      std::optional<css::MediaNavControls> viewportMediaNavControls_;
       css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;

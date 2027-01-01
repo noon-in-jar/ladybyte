@@ -7343,3 +7343,26 @@ TEST_CASE("Host environment blending recascades registered and generated styles 
   c.setHostEnvironmentBlending({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Host nav controls recascade registered and generated styles at fixed viewport","[css]") {
+  using namespace ui;using N=css::MediaNavControls;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("nav-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #nav-probe{width:var(--size);height:17px}
+    @media (nav-controls){#nav-probe{height:29px}}
+    @media not (nav-controls){#nav-probe{height:19px}}
+    @media (nav-controls:none){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (nav-controls:back){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+      Panel#nav-probe::before{content:"";width:12px;height:7px;background-color:green}}
+  )CSS");
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  c.setHostNavControls(N::None);c.layout();CHECK(p.style().width==21.f);CHECK(p.style().height==19.f);
+  c.setHostNavControls(N::Back);c.layout();CHECK(p.style().width==27.f);CHECK(p.style().height==29.f);CHECK(p.style().generatedText[0].present);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostNavControls(N::Back);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostNavControls(N::None);c.layout();CHECK(p.style().width==21.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostNavControls({});c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

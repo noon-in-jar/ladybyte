@@ -4968,6 +4968,31 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssNavControls() {
+    using namespace ladybyte::ui;using B=ladybyte::css::MediaNavControls;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #nav-probe{width:var(--size);height:17px;background-color:white}
+      @media (nav-controls){#nav-probe{height:29px}}
+      @media (nav-controls:none){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (nav-controls:back){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+        Panel#nav-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media not (nav-controls){#nav-probe{height:19px}}
+    )CSS";},{},{"app://nav.css"});
+    std::optional<B> mode;
+    style.setNavControlsLookup([&]{return mode;});
+    style.add(1,Type::Panel);style.identity(1,"nav-probe");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    mode=B::None;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==21.f);CHECK(style.resolve(1).height==19.f);
+    mode=B::Back;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    CHECK(style.resolve(1).height==29.f);CHECK(style.resolve(1).generatedText[0].present);
+    CHECK(!style.refreshMediaEnvironment());
+    mode=B::None;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==21.f);
+    CHECK(style.resolve(1).height==19.f);CHECK(!style.resolve(1).generatedText[0].present);
+    mode.reset();CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);CHECK(style.resolve(1).width==13.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssDisplayMode() {
     using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7144,6 +7169,7 @@ int main() try {
   cssOverflowCapabilities();
   cssInvertedColors();
   cssEnvironmentBlending();
+  cssNavControls();
   cssEnvironmentBlendingWithoutProvider();
   cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();

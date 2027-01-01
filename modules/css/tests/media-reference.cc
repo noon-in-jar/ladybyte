@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -120,6 +120,13 @@ int main(int argc,char** argv){
     if(value=="opaque")env.environmentBlending=B::Opaque;
     else if(value=="additive")env.environmentBlending=B::Additive;
     else if(value=="subtractive")env.environmentBlending=B::Subtractive;
+    else if(value!="unknown")return 2;
+  }
+  if(argc>=36){
+    using N=ladybyte::css::MediaNavControls;
+    const auto value=std::string_view(argv[35]);
+    if(value=="none")env.navControls=N::None;
+    else if(value=="back")env.navControls=N::Back;
     else if(value!="unknown")return 2;
   }
   std::string query;

@@ -221,6 +221,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostNavControls(std::optional<css::MediaNavControls> controls) {
+    if(hostNavControls_==controls)return;
+    hostNavControls_=controls;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

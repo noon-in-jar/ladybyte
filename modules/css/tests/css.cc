@@ -3090,3 +3090,30 @@ TEST_CASE("Environment blending queries describe physical output medium, not aut
   e.environmentBlending=B::Opaque;
   CHECK(matchesMediaQuery("print and (environment-blending:opaque)",e));
 }
+
+TEST_CASE("Nav controls queries distinguish discoverable Back from none and unknown") {
+  using N=MediaNavControls;
+  MediaEnvironment e{{800,600}};
+  e.displayMode=MediaDisplayMode::Standalone;
+  for(auto q:{"(nav-controls)","not (nav-controls)","(nav-controls:none)",
+      "not (nav-controls:none)","(nav-controls:back)","not (nav-controls:back)"})
+    CHECK_FALSE(matchesMediaQuery(q,e));
+  for(auto mode:{N::None,N::Back}){
+    e.navControls=mode;
+    const bool back=mode==N::Back;
+    CHECK(matchesMediaQuery("(nav-controls)",e)==back);
+    CHECK(matchesMediaQuery("not (nav-controls)",e)==!back);
+    CHECK(matchesMediaQuery("(nav-controls:none)",e)==!back);
+    CHECK(matchesMediaQuery("(NAV-CONTROLS:BACK)",e)==back);
+    CHECK(matchesMediaQuery("not (nav-controls:none)",e)==back);
+    CHECK(matchesMediaQuery("not (nav-controls:back)",e)==!back);
+    for(auto q:{"not (nav-controls:back-button)","not (navigation-controls:back)",
+        "not (nav-controls:1)","not (nav-controls:back none)","not (nav-controls:)",
+        "not (min-nav-controls:back)","not (max-nav-controls:none)",
+        "not (nav-controls = back)","not (nav-controls > none)"})
+      CHECK_FALSE(matchesMediaQuery(q,e));
+  }
+  e.navControls.reset();
+  CHECK(matchesMediaQuery("(nav-controls:back) or (width:800px)",e));
+  CHECK_FALSE(matchesMediaQuery("(nav-controls:back) and (width:800px)",e));
+}

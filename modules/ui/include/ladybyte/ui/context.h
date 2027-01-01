@@ -160,6 +160,8 @@ namespace ladybyte::ui {
       void setHostInvertedColors(std::optional<bool>);
       /// Actual display medium; does not change window transparency or paint.
       void setHostEnvironmentBlending(std::optional<css::MediaEnvironmentBlending>);
+      /// Discoverable host-provided Back controls, not app-authored navigation.
+      void setHostNavControls(std::optional<css::MediaNavControls>);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -276,6 +278,7 @@ namespace ladybyte::ui {
       css::MediaOverflowCapabilities hostOverflowCapabilities_;
       std::optional<bool> hostInvertedColors_;
       std::optional<css::MediaEnvironmentBlending> hostEnvironmentBlending_;
+      std::optional<css::MediaNavControls> hostNavControls_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;
