@@ -13,6 +13,11 @@ namespace ladybyte::application::detail {
     if(window&&driver&&std::string_view(driver)=="cocoa")
       output=macOutputIdentity(window);
 #else
+    // No trustworthy per-output depth provider on Linux, Android or iOS.
+    // SDL display modes describe an application pixel format, Android
+    // Display.getPixelFormat() is fixed RGBA_8888, and X11 visuals, Wayland
+    // buffer formats and UIKit render formats do not establish monitor depth.
+    // Deliberately clear rather than sample the synthetic format or return 0.
     (void)window;
 #endif
     sampler.refresh(context,WindowOutputSampler::Clock::now(),output,[&](OutputIdentity key) {

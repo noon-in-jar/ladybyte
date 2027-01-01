@@ -4585,6 +4585,30 @@ namespace {
     CHECK((AppleScreenDepthFacts{Model::DirectGray,0x100000000LL,0x100000000LL}.capabilities()==Output{}));
   }
 
+  void cssUnknownAppleScreenOutput() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      #out{width:13px;height:17px}
+      @media (color){#out{width:27px}}
+      @media (color:0){#out{width:39px}}
+      @media not (color){#out{width:51px}}
+      @media (monochrome){#out{height:33px}}
+      @media (monochrome:0){#out{height:44px}}
+      @media not (monochrome){#out{height:55px}}
+      @media (color-index:0){#out{padding:3px}}
+      @media (color-index > 0){#out{padding:9px}}
+      @media not (color-index){#out{padding:5px}}
+    )CSS";},{},{"app://unknown.css"});
+    // No lookup is the contract for UIKit. Resolution and scale remain
+    // effective independently, with no inferred component precision.
+    style.setMediaResolutionLookup([]{return std::optional<double>{3};});
+    style.add(1,Type::Panel);style.identity(1,"out");
+    CHECK(style.viewport({400,800}));auto actual=style.resolve(1);
+    CHECK(actual.width==13.f);CHECK(actual.height==17.f);
+    CHECK(!actual.padding||actual.padding->left==0.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssOutputMediaCapabilities() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Output=ladybyte::css::MediaOutputCapabilities;
@@ -6693,6 +6717,7 @@ int main() try {
   cssAppleForcedPseudoPaint();
   cssAppleForcedScenePaint();
   appleScreenOutputDepth();
+  cssUnknownAppleScreenOutput();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();

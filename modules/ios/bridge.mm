@@ -2056,6 +2056,9 @@ namespace ladybyte::ui::ios_detail {
     next->setInputCapabilitiesLookup([] {return portable_detail::nativeInputCapabilities;});
     portable_detail::nativeAccessibilityPreferences=portable_detail::readAppleAccessibilityPreferences();
     next->setAccessibilityPreferencesLookup([] {return portable_detail::nativeAccessibilityPreferences;});
+    // UIScreen/traits expose scale, gamut and other display metadata, but
+    // no reliable current output depth or color-table entry count. Leave the
+    // output lookup absent; a UIKit/Metal layer's format is not screen depth.
     next->setMediaResolutionLookup([]()->std::optional<double> {
       UIView* surface=portable_detail::host;
       if(!surface)return {};

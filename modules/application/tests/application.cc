@@ -1707,3 +1707,45 @@ TEST_CASE("Window output sampling refreshes on monitor changes without sharing o
   a.refresh(first,now+3s+2ms,11,reader);CHECK(reads==8);
   CHECK_FALSE(first.needsLayout());CHECK_FALSE(first.needsRedraw());
 }
+
+
+TEST_CASE("Unsupported SDL output cannot acquire depth from a dummy display format") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));
+  REQUIRE(native);
+  REQUIRE(std::string_view(SDL_GetCurrentVideoDriver())=="dummy");
+  auto* mode=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(native));
+  REQUIRE(mode);CHECK(mode->format!=SDL_PIXELFORMAT_UNKNOWN);
+  // The dummy display has a perfectly valid pixel format but no real
+  // output-device facts. Neither zero nor positive queries may match.
+  auto& panel=host.createElement<ui::Panel>();panel.setId("out");
+  context.setStyleSheet(R"CSS(
+    #out{width:13px;height:40px}
+    @media (color){#out{width:39px}}
+    @media (color:0){#out{width:27px}}
+    @media not (color){#out{margin-top:5px}}
+    @media (monochrome){#out{height:61px}}
+    @media (monochrome:0){#out{height:71px}}
+    @media not (monochrome){#out{margin-bottom:7px}}
+    @media (color-index > 0){#out{padding:9px}}
+    @media (color-index:0){#out{padding:3px}}
+    @media not (color-index){#out{padding:5px}}
+    @media (min-width:0px){#out{border-width:1px}}
+  )CSS");
+  context.setHostOutputCapabilities({8,0,0});context.layout();
+  CHECK(panel.style().width==39.f);CHECK(panel.style().height==71.f);
+  CHECK(panel.style().padding.left==5.f);
+  REQUIRE(host.renderIfNeeded().has_value());
+  CHECK(panel.style().width==13.f);CHECK(panel.style().height==40.f);
+  CHECK(panel.style().padding.left==0.f);
+  CHECK((!panel.style().margin||panel.style().margin->top==0.f));
+  CHECK((!panel.style().margin||panel.style().margin->bottom==0.f));
+  // Clearing unknown is idempotent, including an explicitly unavailable window.
+  application::detail::WindowOutputSampler sampler;
+  context.layout();graphics::DisplayList list;graphics::Canvas canvas(list);context.paint(canvas);
+  application::detail::refreshWindowOutput(sampler,context,nullptr);
+  CHECK_FALSE(context.needsLayout());CHECK_FALSE(context.needsRedraw());
+}

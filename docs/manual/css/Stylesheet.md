@@ -361,7 +361,8 @@ snapshot recascades ordinary/rich styles, generated content, layers,
 registered properties and font aliases without changing the viewport.
 Unchanged values do not request another layout. The typed evaluator
 and native/portable cascade are implemented. Windows SDL now supplies
-per-window output facts; remaining host providers are tracked separately.
+per-window output facts, as do AppKit and SDL Cocoa on macOS.
+The other audited native hosts leave unsupported output facts unknown.
 Do not equate the renderer's own texture format, CSS color calculation
 precision, app theme or display scale with physical output depth. Web uses
 actual browser media queries.
@@ -401,6 +402,55 @@ provider uses only Windows system libraries, and dummy/offscreen hosts
 remain unknown. Portable mapping and per-window sampling tests are
 covered; actual Windows SDK compilation and hardware runtime validation
 remain pending.
+
+### macOS desktop output acquisition
+
+AppKit and SDL Cocoa both read the current [NSScreen depth](https://developer.apple.com/documentation/appkit/nsscreen/depth)
+of the actual window's screen. Apple's depth functions report component
+sample precision and a color-space name. Known direct RGB and gray
+formats are classified separately; padding/alpha bits do not increase
+the color precision. Unknown, planar or inconsistent formats remain
+unknown; no indexed table count is guessed from the pixel depth.
+AppKit reacts to screen and backing-property changes, including display
+configuration changes; SDL uses per-window sampling. This is the OS
+screen format, not a measurement of physical panel or HDMI wire depth.
+Native Mac SDK/hardware validation remains pending.
+
+### Linux, Android and iOS: output-depth source audit
+
+On these hosts no portable, unprivileged API audited here establishes
+all or part of the active output's color-component depth, monochrome
+depth or palette-entry count reliably:
+
+- Linux X11 [visual types](https://www.x.org/releases/current/doc/xproto/x11protocol.pdf)
+  describe X screen/window pixel representations and colormaps, not the
+  active scanout of the particular monitor in a modern compositor.
+  Wayland [output and buffer protocols](https://wayland.freedesktop.org/docs/html/apa.html)
+  expose mode dimensions, refresh and client buffer formats; a buffer
+  format is not the connected monitor's active component depth.
+  DRM/KMS [max bpc](https://docs.kernel.org/gpu/drm-kms.html) limits
+  connector depth and EDID describes capabilities, not necessarily the
+  current negotiated precision. Do not read privileged/debugfs driver
+  state or infer a monitor from an arbitrary connector.
+- Android's [Display.getPixelFormat implementation](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-15.0.0_r5/core/java/android/view/Display.java)
+  returns a fixed RGBA_8888 value. Display mode, WCG/HDR support,
+  native-window or EGL buffer configuration do not give active
+  component depth or palette size. Use the actual window-associated
+  Display for future independent gamut/refresh-rate queries.
+- iOS [UIScreen](https://developer.apple.com/documentation/uikit/uiscreen)
+  and [display traits](https://developer.apple.com/documentation/uikit/uitraitcollection/displaygamut)
+  expose resolution, scale and gamut, but not current depth or palette
+  capacity. A UIKit/CoreGraphics/Metal pixel format is not evidence of
+  the screen's component precision; avoid a main-screen fallback.
+
+The SDL host clears the three facts on unsupported/headless video
+drivers; UIKit leaves its output lookup absent. Web uses browser media
+queries. Unknown facts do not match either positive or negated conditions,
+and are distinct from confirmed zero. Use a base stylesheet declaration
+as the fallback, not `@media not (color)` as an unknown-depth fallback.
+The native source audit is complete; the missing public providers and
+physical platform verification are tracked as limitations, not claimed
+implemented. Gamut and dynamic-range information is a separate stage.
 
 ## Contrast and reduced-transparency media conditions
 
