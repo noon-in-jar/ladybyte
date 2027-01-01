@@ -6,6 +6,7 @@
 #include "../inline_utf16.h"
 #include "../apple_media_input.h"
 #include "../apple_media_accessibility.h"
+#include "../apple_media_output.h"
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
@@ -4559,6 +4560,31 @@ namespace {
     CHECK(!usedBackgroundPaint(style.resolveUsed(1),true,false).scene);
   }
 
+  void appleScreenOutputDepth() {
+    using namespace ladybyte::ui::portable_detail;
+    using Output=ladybyte::css::MediaOutputCapabilities;
+    using Model=AppleScreenDepthModel;
+    CHECK(AppleScreenDepthFacts{}.capabilities()==Output{});
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,8,24}.capabilities()==Output{8,0,0}));
+    // Padding/alpha bits do not change reported component precision.
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,8,32}.capabilities()==Output{8,0,0}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,10,32}.capabilities()==Output{10,0,0}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,16,64}.capabilities()==Output{16,0,0}));
+    CHECK((AppleScreenDepthFacts{Model::DirectGray,1,1}.capabilities()==Output{0,1,0}));
+    CHECK((AppleScreenDepthFacts{Model::DirectGray,8,16}.capabilities()==Output{0,8,0}));
+    CHECK((AppleScreenDepthFacts{Model::Unknown,8,32}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::Unknown,8,8}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,8,8}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,8,23}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,0,32}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,-1,32}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,8,0}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectRGB,8,32,true}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectGray,9,8}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectGray,8,8,true}.capabilities()==Output{}));
+    CHECK((AppleScreenDepthFacts{Model::DirectGray,0x100000000LL,0x100000000LL}.capabilities()==Output{}));
+  }
+
   void cssOutputMediaCapabilities() {
     using namespace ladybyte::ui;using ladybyte::graphics::Color;
     using Output=ladybyte::css::MediaOutputCapabilities;
@@ -6666,6 +6692,7 @@ int main() try {
   cssAppleForcedRichPaint();
   cssAppleForcedPseudoPaint();
   cssAppleForcedScenePaint();
+  appleScreenOutputDepth();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();

@@ -1,6 +1,9 @@
 #pragma once
 
 #include "host_media.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace ladybyte::application::detail {
   using OutputIdentity=std::uintptr_t;
@@ -48,6 +51,9 @@ namespace ladybyte::application::detail {
 #if defined(_WIN32)
   OutputIdentity windowsOutputIdentity(SDL_Window*) noexcept;
   css::MediaOutputCapabilities readWindowsOutputCapabilities(OutputIdentity) noexcept;
+#elif defined(__APPLE__) && TARGET_OS_OSX
+  OutputIdentity macOutputIdentity(SDL_Window*) noexcept;
+  css::MediaOutputCapabilities readMacOutputCapabilities(SDL_Window*,OutputIdentity) noexcept;
 #endif
   void refreshWindowOutput(WindowOutputSampler&,ui::Context&,SDL_Window*);
 }

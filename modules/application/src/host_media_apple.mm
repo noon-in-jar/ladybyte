@@ -1,4 +1,4 @@
-#include "host_media.h"
+#include "host_output.h"
 
 #import <TargetConditionals.h>
 #if TARGET_OS_IPHONE
@@ -8,6 +8,9 @@
 #endif
 #include "../../ui/portable/apple_media_input_native.h"
 #include "../../ui/portable/apple_media_accessibility_native.h"
+#if TARGET_OS_OSX
+#include "../../ui/portable/apple_media_output_native.h"
+#endif
 
 namespace ladybyte::application::detail {
   std::optional<bool> readNativeReducedMotion() noexcept {
@@ -33,5 +36,20 @@ namespace ladybyte::application::detail {
   css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept {
     return ui::portable_detail::readAppleAccessibilityPreferences();
   }
+#if TARGET_OS_OSX
+  namespace {
+    NSWindow* cocoaWindow(SDL_Window* window) noexcept {
+      if(!window||!NSThread.isMainThread)return nil;
+      return (__bridge NSWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+        SDL_PROP_WINDOW_COCOA_WINDOW_POINTER,nullptr);
+    }
+  }
+  OutputIdentity macOutputIdentity(SDL_Window* window) noexcept {
+    return ui::portable_detail::macScreenIdentity(cocoaWindow(window));
+  }
+  css::MediaOutputCapabilities readMacOutputCapabilities(SDL_Window* window,OutputIdentity key) noexcept {
+    return ui::portable_detail::readMacScreenOutput(cocoaWindow(window),key);
+  }
+#endif
   void resetNativeHostMedia() noexcept {}
 }

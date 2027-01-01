@@ -3,6 +3,7 @@
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_media_accessibility_native.h"
+#include "../ui/portable/apple_media_output_native.h"
 #include "../ui/portable/apple_css_radius.h"
 #include "../ui/portable/apple_picker.h"
 #include "../ui/portable/apple_file_grant.h"
@@ -2373,6 +2374,10 @@ namespace ladybyte::ui::appkit_detail {
     next->setInputCapabilitiesLookup([] {return nativeInputCapabilities;});
     nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
     next->setAccessibilityPreferencesLookup([] {return nativeAccessibilityPreferences;});
+    next->setOutputCapabilitiesLookup([] {
+      NSWindow* window=host?host.window:nil;
+      return readMacScreenOutput(window,macScreenIdentity(window));
+    });
     next->setMediaResolutionLookup([]()->std::optional<double> {
       NSWindow* window=host?host.window:nil;
       if(!window)return {};
@@ -2468,11 +2473,16 @@ namespace ladybyte::ui::appkit_detail {
     for(id token in inputCapabilityObservers)
       [NSNotificationCenter.defaultCenter removeObserver:token];
     const auto inputEpoch=++inputCapabilityEpoch;
-    auto refreshInput=^(NSNotification*) {
+    auto refreshInput=^(NSNotification* note) {
       if(inputCapabilityEpoch!=inputEpoch||!observedHost||host!=observedHost||!styles)return;
+      const bool windowChange=[note.name isEqualToString:NSWindowDidChangeScreenNotification]||
+        [note.name isEqualToString:NSWindowDidChangeBackingPropertiesNotification];
+      if(windowChange&&note.object!=observedHost.window)return;
       try {
-        nativeInputCapabilities=readMacInputCapabilities();
-        nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
+        if(!windowChange) {
+          nativeInputCapabilities=readMacInputCapabilities();
+          nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
+        }
         if(styles->refreshMediaEnvironment())refreshStyles();
       }
       catch(const std::exception& e){NSLog(@"Ladybyte input capabilities: %s",e.what());}
@@ -2480,7 +2490,9 @@ namespace ladybyte::ui::appkit_detail {
     };
     NSMutableArray* inputTokens=[NSMutableArray array];
     for(NSNotificationName name in @[NSApplicationDidBecomeActiveNotification,
-                                    NSApplicationDidChangeScreenParametersNotification])
+                                    NSApplicationDidChangeScreenParametersNotification,
+                                    NSWindowDidChangeScreenNotification,
+                                    NSWindowDidChangeBackingPropertiesNotification])
       [inputTokens addObject:[NSNotificationCenter.defaultCenter addObserverForName:name object:nil
         queue:NSOperationQueue.mainQueue usingBlock:refreshInput]];
     inputCapabilityObservers=inputTokens;
