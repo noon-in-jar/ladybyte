@@ -16,6 +16,14 @@ namespace ladybyte::css {
   };
   enum class MediaType { Screen, Print };
 
+  // Applied host presentation, never inferred from viewport geometry or
+  // the requested manifest configuration. The last three are extensions
+  // from Manifest Incubations, not additional native window APIs.
+  enum class MediaDisplayMode {
+    Fullscreen, Standalone, MinimalUi, Browser, PictureInPicture,
+    WindowControlsOverlay, Tabbed, Unframed
+  };
+
   enum class MediaPointer { None, Coarse, Fine };
   // Each fact may be unknown independently. In particular, detecting a
   // mouse does not establish that it is the primary pointing device.
@@ -89,6 +97,7 @@ namespace ladybyte::css {
     MediaOutputCapabilities output;
     MediaColorCapabilities rendererColor;
     MediaVideoCapabilities video;
+    std::optional<MediaDisplayMode> displayMode;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

@@ -531,6 +531,30 @@ as unknown under all tested graphics profiles; the native evaluator also
 passes controlled positive, negative, and conflicting video evidence. Native
 provider integration remains deferred until a real media backend exists.
 
+## Display-mode media conditions
+
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#display-mode)
+defines a discrete applied presentation mode: fullscreen, standalone,
+minimal-ui, browser, or picture-in-picture. The evaluator also recognizes
+the separate [Manifest Incubations](https://wicg.github.io/manifest-incubations/#display-mode-extensions)
+extensions window-controls-overlay, tabbed and unframed; these do not
+implement new native window features.
+
+```css
+@media (display-mode: fullscreen) { .toolbar { padding: 8px; } }
+@media (display-mode: standalone) { .toolbar { padding: 16px; } }
+```
+
+The shared typed snapshot matches exactly one applied mode, independent
+of viewport size. Boolean syntax is true for a known mode, while an
+absent host observation remains unknown even under negation. Native
+Context and the shared Apple style tree recascade registered properties
+and generated content when the snapshot changes. Native host source
+integration is a separate pending stage; a bare UI context does not
+assume any presentation mode. Web delegates to actual browser media
+queries, not the requested manifest mode. Use unconditional base
+declarations when the presentation is unknown.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes

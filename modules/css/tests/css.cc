@@ -2892,3 +2892,45 @@ TEST_CASE("Video-prefixed media use only verified topology and effective present
       "not (video-color-gamut:srgb p3)","not (video-dynamic-range:1)"});
   env.video={};yes({"(video-color-gamut:srgb) or (color-gamut:srgb)"});
 }
+
+TEST_CASE("Display mode is a discrete applied presentation snapshot") {
+  using D=MediaDisplayMode;
+  MediaEnvironment env{{800,600}};
+  const std::pair<D,const char*> modes[]{
+    {D::Fullscreen,"fullscreen"},{D::Standalone,"standalone"},
+    {D::MinimalUi,"minimal-ui"},{D::Browser,"browser"},
+    {D::PictureInPicture,"picture-in-picture"},{D::WindowControlsOverlay,"window-controls-overlay"},
+    {D::Tabbed,"tabbed"},{D::Unframed,"unframed"}};
+  CHECK_FALSE(matchesMediaQuery("(display-mode)",env));
+  CHECK_FALSE(matchesMediaQuery("not (display-mode)",env));
+  for(auto [mode,name]:modes) {
+    const auto q=std::string("(display-mode:")+name+")";
+    CAPTURE(name);
+    CHECK_FALSE(matchesMediaQuery(q,env));
+    CHECK_FALSE(matchesMediaQuery("not "+q,env));
+  }
+  for(auto [mode,name]:modes) {
+    env.displayMode=mode;
+    CHECK(matchesMediaQuery("(display-mode)",env));
+    CHECK_FALSE(matchesMediaQuery("not (display-mode)",env));
+    for(auto [other,word]:modes) {
+      CAPTURE(name,word);
+      const auto q=std::string("(display-mode:")+word+")";
+      CHECK(matchesMediaQuery(q,env)==(mode==other));
+      CHECK(matchesMediaQuery("not "+q,env)==(mode!=other));
+    }
+  }
+  env.displayMode=D::Fullscreen;
+  CHECK(matchesMediaQuery("(DISPLAY-MODE:FULLSCREEN) and (width:800px)",env));
+  CHECK(matchesMediaQuery("(display-mode:browser) or (display-mode:fullscreen)",env));
+  env.viewport={300,200};
+  CHECK(matchesMediaQuery("(display-mode:fullscreen)",env));
+  for(auto q:{"not (display-mode:unknown)","not (display-mode:none)","not (display-mode:)",
+       "not (min-display-mode:fullscreen)","not (max-display-mode:fullscreen)",
+       "not (display-mode = fullscreen)","not (display-mode > standalone)",
+       "not (display-mode:fullscreen standalone)","not (display-mode:1)"})
+    CHECK_FALSE(matchesMediaQuery(q,env));
+  env.displayMode.reset();
+  CHECK(matchesMediaQuery("(display-mode:fullscreen) or (width:300px)",env));
+  CHECK_FALSE(matchesMediaQuery("(display-mode:fullscreen) and (width:300px)",env));
+}

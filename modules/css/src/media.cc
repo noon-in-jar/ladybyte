@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -48,6 +48,7 @@ namespace ladybyte::css {
       if(s=="dynamic-range")return Feature::DynamicRange;
       if(s=="video-color-gamut")return Feature::VideoColorGamut;
       if(s=="video-dynamic-range")return Feature::VideoDynamicRange;
+      if(s=="display-mode")return Feature::DisplayMode;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -368,6 +369,7 @@ namespace ladybyte::css {
         if(f==Feature::DynamicRange)return effectiveDynamicRange(0);
         if(f==Feature::VideoColorGamut)return videoColorGamut(0);
         if(f==Feature::VideoDynamicRange)return videoDynamicRange(0);
+        if(f==Feature::DisplayMode)return env.displayMode?T::True:T::Unknown;
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -398,6 +400,20 @@ namespace ladybyte::css {
           if(*word=="standard")return evaluate(0);
           if(*word=="high")return evaluate(1);
           return T::Unknown;
+        }
+        if(f==Feature::DisplayMode){
+          using D=MediaDisplayMode;
+          std::optional<D> mode;
+          if(*word=="fullscreen")mode=D::Fullscreen;
+          else if(*word=="standalone")mode=D::Standalone;
+          else if(*word=="minimal-ui")mode=D::MinimalUi;
+          else if(*word=="browser")mode=D::Browser;
+          else if(*word=="picture-in-picture")mode=D::PictureInPicture;
+          else if(*word=="window-controls-overlay")mode=D::WindowControlsOverlay;
+          else if(*word=="tabbed")mode=D::Tabbed;
+          else if(*word=="unframed")mode=D::Unframed;
+          if(!mode||!env.displayMode)return T::Unknown;
+          return truth(*mode==*env.displayMode);
         }
         if(f==Feature::ColorScheme&&env.preferredDark){
           if(*word!="light"&&*word!="dark")return T::Unknown;

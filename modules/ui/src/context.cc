@@ -186,6 +186,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostDisplayMode(std::optional<css::MediaDisplayMode> mode) {
+    if(hostDisplayMode_==mode)return;
+    hostDisplayMode_=mode;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

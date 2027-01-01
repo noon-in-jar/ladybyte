@@ -7221,3 +7221,27 @@ TEST_CASE("Video media changes recascade independently of graphics at fixed view
   c.setVideoColorCapabilities({});c.layout();CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Applied display mode recascades at a fixed viewport","[css]") {
+  using namespace ui;using D=css::MediaDisplayMode;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("mode");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #mode{width:var(--size);height:17px}
+    @media (display-mode:standalone){@property --size{syntax:"<length>";inherits:false;initial-value:27px}}
+    @media (display-mode:fullscreen){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+      #mode{padding:9px} Panel#mode::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (display-mode:browser){#mode{height:91px}}
+  )CSS");
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().padding.left==0.f);
+  c.setHostDisplayMode(D::Standalone);c.layout();CHECK(p.style().width==27.f);
+  c.setHostDisplayMode(D::Fullscreen);c.layout();CHECK(p.style().width==39.f);
+  CHECK(p.style().padding.left==9.f);CHECK(p.style().generatedText[0].present);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostDisplayMode(D::Fullscreen);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostDisplayMode(D::Browser);CHECK(c.needsLayout());c.layout();
+  CHECK(p.style().width==13.f);CHECK(p.style().height==91.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostDisplayMode({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -64,11 +64,24 @@ int main(int argc,char** argv){
     // measured intersection to both sides of the test-only evaluator.
     env.output.visual={flag(argv[18]),flag(argv[19]),flag(argv[20]),flag(argv[21]),flag(argv[22])};
     env.rendererColor=env.output.visual;
-    if(argc==28) {
+    if(argc>=28) {
       env.video.plane=ladybyte::css::MediaVideoPlane::Independent;
       env.video.renderer={flag(argv[23]),flag(argv[24]),flag(argv[25]),flag(argv[26]),flag(argv[27])};
       env.video.output=env.video.renderer;
     }
+  }
+  if(argc>=29){
+    using D=ladybyte::css::MediaDisplayMode;
+    const auto mode=std::string_view(argv[28]);
+    if(mode=="fullscreen")env.displayMode=D::Fullscreen;
+    else if(mode=="standalone")env.displayMode=D::Standalone;
+    else if(mode=="minimal-ui")env.displayMode=D::MinimalUi;
+    else if(mode=="browser")env.displayMode=D::Browser;
+    else if(mode=="picture-in-picture")env.displayMode=D::PictureInPicture;
+    else if(mode=="window-controls-overlay")env.displayMode=D::WindowControlsOverlay;
+    else if(mode=="tabbed")env.displayMode=D::Tabbed;
+    else if(mode=="unframed")env.displayMode=D::Unframed;
+    else if(mode!="unknown")return 2;
   }
   std::string query;
   while(std::getline(std::cin,query))

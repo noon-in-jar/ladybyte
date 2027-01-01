@@ -4693,6 +4693,32 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssDisplayMode() {
+    using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #mode{width:var(--size);height:17px}
+      @media (display-mode:standalone){@property --size{syntax:"<length>";inherits:false;initial-value:27px}}
+      @media (display-mode:fullscreen){
+        @property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        #mode{padding:9px} Panel#mode::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (display-mode:browser){#mode{height:91px}}
+    )CSS";},{},{"app://display.css"});
+    std::optional<D> mode;
+    style.setDisplayModeLookup([&]{return mode;});
+    style.add(1,Type::Panel);style.identity(1,"mode");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);
+    mode=D::Standalone;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    mode=D::Fullscreen;auto wide=style.resolve(1);
+    CHECK(wide.width==39.f);CHECK(wide.padding->left==9.f);CHECK(wide.generatedText[0].present);
+    CHECK(style.refreshMediaEnvironment());CHECK(!style.refreshMediaEnvironment());
+    mode=D::Browser;CHECK(style.refreshMediaEnvironment());
+    auto browser=style.resolve(1);CHECK(browser.width==13.f);CHECK(browser.height==91.f);
+    CHECK(!browser.generatedText[0].present);
+    mode.reset();CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssVideoColorCapabilities() {
     using namespace ladybyte::ui;
     using A=ladybyte::css::MediaColorCapabilities;
@@ -6838,6 +6864,7 @@ int main() try {
   cssNativeRendererColorCeiling();
   cssEffectiveColorCapabilities();
   cssVideoColorCapabilities();
+  cssDisplayMode();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
   cssRuntimeMediaGroups();
