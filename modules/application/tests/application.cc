@@ -1924,3 +1924,50 @@ TEST_CASE("Android presentation accepts only a coherent live Activity snapshot")
     CHECK_FALSE(classifyAndroidPresentation(true,flag,pip,pip));
   }
 }
+
+TEST_CASE("SDL host does not infer update speed from a mutable window surface") {
+  using U=css::MediaUpdate;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;
+  auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  REQUIRE(std::string_view(SDL_GetCurrentVideoDriver())=="dummy");
+  auto* mode=SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(native));REQUIRE(mode);
+  CHECK(mode->w>0);CHECK(mode->h>0);
+  // SDL dummy has a real software surface and a synthetic display mode.
+  // Its nominal rate may be unspecified; neither that nor successful
+  // drawing is evidence of physical static/slow/fast presentation.
+  auto& p=host.createElement<ui::Panel>();p.setId("update-probe");
+  context.setStyleSheet(R"CSS(
+    #update-probe{width:13px;height:17px}
+    @media (update:slow){#update-probe{width:27px}}
+    @media (update:fast){#update-probe{width:39px}}
+    @media (update:none){#update-probe{height:91px}}
+    @media (update){#update-probe{padding:9px}}
+    @media not (update){#update-probe{padding:3px}}
+    @media not (update:fast){#update-probe{margin:5px}}
+  )CSS");
+  auto unknown=[&] {
+    CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+    CHECK(p.style().padding.left==0.f);
+    CHECK((!p.style().margin||p.style().margin->left==0.f));
+  };
+  CAPTURE(mode->refresh_rate);
+  context.layout();unknown();
+  auto firstFrame=host.renderIfNeeded();REQUIRE(firstFrame);CHECK(*firstFrame);unknown();
+  context.setHostReducedMotion(true);context.layout();unknown();
+  REQUIRE(SDL_SetWindowSize(native,400,250));
+  context.invalidatePaint();
+  auto resizedFrame=host.renderIfNeeded();REQUIRE(resizedFrame);CHECK(*resizedFrame);unknown();
+  // Verified host facts may be supplied independently via the Context;
+  // automatic SDL sampling must not replace them with guessed values.
+  context.setHostUpdateCapability(U::Slow);context.layout();
+  CHECK(p.style().width==27.f);CHECK(p.style().padding.left==9.f);
+  REQUIRE(host.renderIfNeeded().has_value());CHECK(p.style().width==27.f);
+  context.setHostUpdateCapability(U::None);context.layout();
+  CHECK(p.style().height==91.f);CHECK(p.style().padding.left==3.f);
+  REQUIRE(host.renderIfNeeded().has_value());CHECK(p.style().height==91.f);
+  context.setHostUpdateCapability({});context.layout();unknown();
+  REQUIRE(host.renderIfNeeded().has_value());unknown();
+}

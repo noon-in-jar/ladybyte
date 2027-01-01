@@ -607,10 +607,26 @@ properties and generated content independently of viewport or the
 user's motion preference. The host must supply an actual capability
 (including `none` for a verified static print output). The media type,
 resolution, nominal display refresh rate and reduced-motion preference
-alone are not an update-capability measurement. Current native host
-providers are a subsequent stage; standalone contexts and unsupported
-hosts remain unknown. Web delegates to browser media queries; Chromium
-screen and print emulation exercise actual browser style changes.
+alone are not an update-capability measurement. The native source audit
+found no reliable automatic classification in the current hosts:
+
+| Source | Actual evidence and limitation |
+| --- | --- |
+| SDL/Cairo | Cairo renders a mutable RGB24 image and [SDL_UpdateWindowSurface](https://wiki.libsdl.org/SDL3/SDL_UpdateWindowSurface) submits changed pixels; that is not a measurement of whether the output can display smooth animation. [SDL_DisplayMode](https://wiki.libsdl.org/SDL3/SDL_DisplayMode) reports nominal mode timing or unspecified zero. |
+| Windows | [DEVMODE](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-devmodew) and [DXGI mode data](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/ns-dxgi1_2-dxgi_mode_desc1) describe refresh timing. SDL 3.2 Windows also approximates some fractional timing from DEVMODE. A mode timing is not panel response or end-to-end CSS presentation performance. |
+| macOS / iOS | AppKit/UIKit invalidate native views for repaint; [NSScreen](https://developer.apple.com/documentation/appkit/nsscreen/maximumframespersecond) and [UIScreen](https://developer.apple.com/documentation/uikit/uiscreen/maximumframespersecond) report supported maximum frame rates. SDL Cocoa may fall back to nominal CVDisplayLink timing, and SDL UIKit uses the screen maximum. [CADisplayLink](https://developer.apple.com/documentation/quartzcore/cadisplaylink) coordinates frame callbacks, not measured visual response. |
+| Android | [Display.Mode](https://developer.android.com/reference/android/view/Display.Mode#getRefreshRate()) reports mode refresh rate; SDL uses the Activity display's reported refresh rate. Neither that nor current mode identifies actual smooth content updates on e-ink or other unusual displays. |
+| Linux | SDL XRandR derives nominal mode timings; [Wayland output mode](https://wayland.freedesktop.org/docs/html/apa.html#protocol-spec-wl_output-event-mode) reports millihertz, potentially zero for virtual output. [DRM/KMS](https://docs.kernel.org/gpu/drm-kms.html) mode timings likewise do not prove optical response or end-to-end presentation speed. |
+
+There is no native static print presentation pipeline in the current
+framework. Neither a successful frame submission nor a zero refresh
+rate implies one of the three categories. Native automatic hosts therefore
+leave the fact unknown. A verified host integration can set
+`Context::setHostUpdateCapability` (SDL) or supply the internal Apple
+style-tree lookup; it must clear the observation when evidence is lost.
+The default styles remain usable in the unknown case. Web delegates to
+browser media queries; Chromium screen and print emulation exercise
+actual browser style changes.
 
 ## Contrast and reduced-transparency media conditions
 

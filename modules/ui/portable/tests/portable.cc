@@ -4746,6 +4746,41 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssUpdateCapabilityWithoutProvider() {
+    using namespace ladybyte::ui;using U=ladybyte::css::MediaUpdate;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      #probe{width:13px;height:17px}
+      @media (update:fast){#probe{width:39px}}
+      @media (update:slow){#probe{width:27px}}
+      @media (update:none){#probe{height:91px}}
+      @media (update){#probe{padding:9px}}
+      @media not (update){#probe{padding:3px}}
+      @media not (update:fast){#probe{height:77px}}
+    )CSS";},{},{"app://update-default.css"});
+    // Known display color/range, resolution, native shell and reduced
+    // motion are independent of whether the output can animate smoothly.
+    style.setMediaResolutionLookup([]()->std::optional<double>{return 2.;});
+    style.setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
+    style.setOutputCapabilitiesLookup([]{
+      return ladybyte::css::MediaOutputCapabilities{.visual={.p3=true,.highRange=true}};
+    });
+    style.setDisplayModeLookup([]()->std::optional<ladybyte::css::MediaDisplayMode>{
+      return ladybyte::css::MediaDisplayMode::Standalone;});
+    style.setReducedMotionLookup([]()->std::optional<bool>{return true;});
+    style.add(1,Type::Panel);style.identity(1,"probe");
+    CHECK(style.viewport({800,600}));auto unknown=style.resolve(1);
+    CHECK(unknown.width==13.f);CHECK(unknown.height==17.f);
+    CHECK(!unknown.padding||unknown.padding->left==0.f);
+    CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.viewport({400,250}));unknown=style.resolve(1);
+    CHECK(unknown.width==13.f);CHECK(unknown.height==17.f);
+    std::optional<U> verified=U::Fast;
+    style.setUpdateCapabilityLookup([&]{return verified;});
+    CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==39.f);
+    verified.reset();CHECK(style.refreshMediaEnvironment());unknown=style.resolve(1);
+    CHECK(unknown.width==13.f);CHECK(unknown.height==17.f);
+  }
+
   void cssUpdateCapability() {
     using namespace ladybyte::ui;using U=ladybyte::css::MediaUpdate;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -6948,6 +6983,7 @@ int main() try {
   cssVideoColorCapabilities();
   cssDisplayMode();
   cssUpdateCapability();
+  cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();
   cssOutputMediaCapabilities();
   cssAccessibilityMediaPreferences();
