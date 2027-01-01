@@ -7296,3 +7296,25 @@ TEST_CASE("Host overflow media changes recascade without authored overflow feedb
   c.setHostOverflowCapabilities({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Host inverted colors recascades registered and generated styles at fixed viewport","[css]") {
+  using namespace ui;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("inversion-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #inversion-probe{width:var(--size);height:17px}
+    @media (inverted-colors:inverted){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+      Panel#inversion-probe::before{content:"";width:12px;height:7px;background-color:green}}
+    @media not (inverted-colors){#inversion-probe{height:29px}}
+  )CSS");
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  c.setHostInvertedColors(true);c.layout();
+  CHECK(p.style().width==27.f);CHECK(p.style().height==17.f);CHECK(p.style().generatedText[0].present);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostInvertedColors(true);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostInvertedColors(false);c.layout();
+  CHECK(p.style().width==13.f);CHECK(p.style().height==29.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostInvertedColors({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

@@ -114,6 +114,8 @@ namespace ladybyte::css {
     std::optional<MediaDisplayMode> displayMode;
     std::optional<MediaUpdate> update;
     MediaOverflowCapabilities overflow;
+    // True only for full, non-content-aware output color inversion.
+    std::optional<bool> invertedColors;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

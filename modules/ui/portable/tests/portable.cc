@@ -4866,6 +4866,28 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssInvertedColors() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #inversion-probe{width:var(--size);height:17px}
+      @media (inverted-colors:inverted){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+        Panel#inversion-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media not (inverted-colors){#inversion-probe{height:29px}}
+    )CSS";},{},{"app://inversion.css"});
+    std::optional<bool> inverted;
+    style.setInvertedColorsLookup([&]{return inverted;});
+    style.add(1,Type::Panel);style.identity(1,"inversion-probe");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    inverted=true;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    CHECK(style.resolve(1).height==17.f);CHECK(style.resolve(1).generatedText[0].present);
+    CHECK(!style.refreshMediaEnvironment());
+    inverted=false;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==13.f);
+    CHECK(style.resolve(1).height==29.f);CHECK(!style.resolve(1).generatedText[0].present);
+    inverted.reset();CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssDisplayMode() {
     using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7040,6 +7062,7 @@ int main() try {
   cssDisplayMode();
   cssUpdateCapability();
   cssOverflowCapabilities();
+  cssInvertedColors();
   cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();
   appleRootOverflowProviders();

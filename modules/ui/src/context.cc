@@ -207,6 +207,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostInvertedColors(std::optional<bool> inverted) {
+    if(hostInvertedColors_==inverted)return;
+    hostInvertedColors_=inverted;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

@@ -3021,3 +3021,32 @@ TEST_CASE("Overflow media queries describe independent host affordances") {
   CHECK(matchesMediaQuery("print and (overflow-block:paged) and (overflow-inline:none)",e));
   e.viewport={600,800};CHECK(matchesMediaQuery("(overflow-block:paged)",e));
 }
+
+TEST_CASE("Inverted colors requires an independent full output inversion fact") {
+  MediaEnvironment e{{800,600}};
+  for(auto q:{"(inverted-colors)","not (inverted-colors)",
+      "(inverted-colors:none)","(inverted-colors:inverted)",
+      "not (inverted-colors:none)","not (inverted-colors:inverted)"})
+    CHECK_FALSE(matchesMediaQuery(q,e));
+  e.preferredDark=true;e.forcedColors.active=true;
+  e.accessibility.contrast=MediaContrast::More;
+  CHECK_FALSE(matchesMediaQuery("(inverted-colors)",e));
+  CHECK_FALSE(matchesMediaQuery("not (inverted-colors)",e));
+  for(bool inverted:{false,true}){
+    e.invertedColors=inverted;
+    CHECK(matchesMediaQuery("(inverted-colors)",e)==inverted);
+    CHECK(matchesMediaQuery("not (inverted-colors)",e)==!inverted);
+    CHECK(matchesMediaQuery("(inverted-colors:none)",e)==!inverted);
+    CHECK(matchesMediaQuery("(INVERTED-COLORS:INVERTED)",e)==inverted);
+    CHECK(matchesMediaQuery("not (inverted-colors:none)",e)==inverted);
+    CHECK(matchesMediaQuery("not (inverted-colors:inverted)",e)==!inverted);
+    for(auto q:{"not (inverted-colors:smart)","not (inverted-colors:1)",
+        "not (inverted-colors:inverted none)","not (inverted-colors:)",
+        "not (min-inverted-colors:inverted)","not (max-inverted-colors:none)",
+        "not (inverted-colors = inverted)","not (inverted-colors > none)"})
+      CHECK_FALSE(matchesMediaQuery(q,e));
+  }
+  e.invertedColors.reset();
+  CHECK(matchesMediaQuery("(inverted-colors:inverted) or (width:800px)",e));
+  CHECK_FALSE(matchesMediaQuery("(inverted-colors:inverted) and (width:800px)",e));
+}

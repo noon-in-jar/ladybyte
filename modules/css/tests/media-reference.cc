@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -107,6 +107,12 @@ int main(int argc,char** argv){
     if(inlineAxis=="none")env.overflow.inlineAxis=I::None;
     else if(inlineAxis=="scroll")env.overflow.inlineAxis=I::Scroll;
     else if(inlineAxis!="unknown")return 2;
+  }
+  if(argc>=34){
+    const auto value=std::string_view(argv[33]);
+    if(value=="inverted")env.invertedColors=true;
+    else if(value=="none")env.invertedColors=false;
+    else if(value!="unknown")return 2;
   }
   std::string query;
   while(std::getline(std::cin,query))

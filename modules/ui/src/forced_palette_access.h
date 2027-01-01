@@ -30,6 +30,7 @@ namespace ladybyte::ui::detail {
         result.displayMode=context->hostDisplayMode_;
         result.update=context->hostUpdateCapability_;
         result.overflow=context->hostOverflowCapabilities_;
+        result.invertedColors=context->hostInvertedColors_;
       }
       if(auto host=activeHost(context)) {
         result.forcedColors={true,host->contrast};

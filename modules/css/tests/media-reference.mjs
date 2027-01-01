@@ -118,7 +118,11 @@ try {
       'not (overflow-inline:none)','not (overflow-inline:scroll)','not (overflow-inline:paged)',
       'not (min-overflow-block:scroll)','not (overflow-inline = scroll)','(OVERFLOW-BLOCK:SCROLL)',
       '(overflow-block:scroll) and (overflow-inline:scroll)',
-      '(aspect-ratio < 1/calc(-1))' ,'(aspect-ratio:calc(4/3))',
+      '(inverted-colors)','not (inverted-colors)','(inverted-colors:none)','(inverted-colors:inverted)',
+      'not (inverted-colors:none)','not (inverted-colors:inverted)','(INVERTED-COLORS:INVERTED)',
+      'not (inverted-colors:smart)','not (min-inverted-colors:inverted)','not (inverted-colors = inverted)',
+      '(inverted-colors:inverted) or (width >= 1px)',
+      '(aspect-ratio < 1/calc(-1))'  ,'(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
     // Read the browser's own integer facts, not an assumed 8-bit device.
@@ -156,12 +160,13 @@ try {
       update:["none","slow","fast"].find(v=>matchMedia("(update:"+v+")").matches)||"unknown",
       overflowBlock:["none","scroll","paged"].find(v=>matchMedia("(overflow-block:"+v+")").matches)||"unknown",
       overflowInline:["none","scroll"].find(v=>matchMedia("(overflow-inline:"+v+")").matches)||"unknown",
+      invertedColors:["none","inverted"].find(v=>matchMedia("(inverted-colors:"+v+")").matches)||"unknown",
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
     });
   </script>`);
-  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set(),updateModes=new Set();
+  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set(),updateModes=new Set(),inversionModes=new Set();
   for(const [size,extra] of [
     ["800,600",[]],["600,800",[]],["600,600",[]],
     ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]],
@@ -176,7 +181,7 @@ try {
     assert.ok(match,rendered.stdout);
     const text=match[1].replaceAll("&lt;","<").replaceAll("&gt;",">")
       .replaceAll("&quot;",'"').replaceAll("&#39;","'").replaceAll("&amp;","&");
-    const result=JSON.parse(text);
+    const result=JSON.parse(text);inversionModes.add(result.invertedColors);
     assert.equal(result.targetColor,result.w>=700?"rgb(255, 0, 0)":"rgb(0, 0, 255)");
     assert.equal(result.targetWidth,result.w>=700?"9px":"15px");
     const flag=value=>value===null?"unknown":value?"1":"0";
@@ -188,7 +193,7 @@ try {
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
       result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
-      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update,"screen",result.overflowBlock,result.overflowInline],{
+      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update,"screen",result.overflowBlock,result.overflowInline,result.invertedColors],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);
@@ -214,5 +219,6 @@ try {
   console.log("Observed browser video gamut/range profiles:",[...videoProfiles].join(", "));
   console.log("Observed browser display modes:",[...displayModes].join(", "));
   console.log("Observed browser update capabilities:",[...updateModes].join(", "));
+  console.log("Observed browser inversion modes:",[...inversionModes].join(", "));
   console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
 } finally {rmSync(dir,{recursive:true,force:true});}
