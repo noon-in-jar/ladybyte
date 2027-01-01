@@ -158,6 +158,8 @@ namespace ladybyte::ui {
       void setHostOverflowCapabilities(css::MediaOverflowCapabilities);
       /// Actual full-output inversion, not dark mode or content-aware filters.
       void setHostInvertedColors(std::optional<bool>);
+      /// Actual display medium; does not change window transparency or paint.
+      void setHostEnvironmentBlending(std::optional<css::MediaEnvironmentBlending>);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -273,6 +275,7 @@ namespace ladybyte::ui {
       std::optional<css::MediaUpdate> hostUpdateCapability_;
       css::MediaOverflowCapabilities hostOverflowCapabilities_;
       std::optional<bool> hostInvertedColors_;
+      std::optional<css::MediaEnvironmentBlending> hostEnvironmentBlending_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;

@@ -3050,3 +3050,43 @@ TEST_CASE("Inverted colors requires an independent full output inversion fact") 
   CHECK(matchesMediaQuery("(inverted-colors:inverted) or (width:800px)",e));
   CHECK_FALSE(matchesMediaQuery("(inverted-colors:inverted) and (width:800px)",e));
 }
+
+TEST_CASE("Environment blending queries describe physical output medium, not author blending") {
+  using B=MediaEnvironmentBlending;
+  MediaEnvironment e{{800,600}};
+  for(auto q:{"(environment-blending)","not (environment-blending)",
+      "(environment-blending:opaque)","not (environment-blending:opaque)",
+      "(environment-blending:additive)","not (environment-blending:additive)",
+      "(environment-blending:subtractive)","not (environment-blending:subtractive)"})
+    CHECK_FALSE(matchesMediaQuery(q,e));
+  e.preferredDark=true;e.accessibility.reducedTransparency=true;e.forcedColors.active=true;
+  e.rendererColor.srgb=true;
+  CHECK_FALSE(matchesMediaQuery("(environment-blending)",e));
+  CHECK_FALSE(matchesMediaQuery("not (environment-blending)",e));
+  const std::pair<B,const char*> modes[]{{B::Opaque,"opaque"},{B::Additive,"additive"},{B::Subtractive,"subtractive"}};
+  for(auto [mode,name]:modes){
+    e.environmentBlending=mode;
+    CHECK(matchesMediaQuery("(environment-blending)",e));
+    CHECK_FALSE(matchesMediaQuery("not (environment-blending)",e));
+    for(auto [value,word]:modes){
+      const auto q=std::string("(environment-blending:")+word+")";
+      CHECK(matchesMediaQuery(q,e)==(mode==value));
+      CHECK(matchesMediaQuery("not "+q,e)==(mode!=value));
+    }
+    for(auto q:{"not (environment-blending:none)","not (environment-blending:1)",
+        "not (environment-blending:transparent)","not (environment-blending:additive subtractive)",
+        "not (environment-blending:)","not (environment-blending = opaque)",
+        "not (min-environment-blending:opaque)","not (max-environment-blending:additive)",
+        "not (environment-blending > subtractive)"})
+      CHECK_FALSE(matchesMediaQuery(q,e));
+  }
+  e.environmentBlending=B::Opaque;
+  CHECK(matchesMediaQuery("(ENVIRONMENT-BLENDING:OPAQUE)",e));
+  e.environmentBlending.reset();
+  CHECK(matchesMediaQuery("(environment-blending:opaque) or (width:800px)",e));
+  CHECK_FALSE(matchesMediaQuery("(environment-blending:opaque) and (width:800px)",e));
+  e.type=MediaType::Print;
+  CHECK_FALSE(matchesMediaQuery("print and (environment-blending:opaque)",e));
+  e.environmentBlending=B::Opaque;
+  CHECK(matchesMediaQuery("print and (environment-blending:opaque)",e));
+}

@@ -214,6 +214,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostEnvironmentBlending(std::optional<css::MediaEnvironmentBlending> mode) {
+    if(hostEnvironmentBlending_==mode)return;
+    hostEnvironmentBlending_=mode;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

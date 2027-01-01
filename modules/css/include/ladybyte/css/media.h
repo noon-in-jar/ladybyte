@@ -30,6 +30,7 @@ namespace ladybyte::css {
 
   // UA/output overflow affordances of the initial containing block.
   // Independent of authored overflow properties and current content size.
+  enum class MediaEnvironmentBlending { Opaque, Additive, Subtractive };
   enum class MediaOverflowBlock { None, Scroll, Paged };
   enum class MediaOverflowInline { None, Scroll };
   struct MediaOverflowCapabilities {
@@ -116,6 +117,8 @@ namespace ladybyte::css {
     MediaOverflowCapabilities overflow;
     // True only for full, non-content-aware output color inversion.
     std::optional<bool> invertedColors;
+    // Physical display medium, not alpha, material or authored blending.
+    std::optional<MediaEnvironmentBlending> environmentBlending;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

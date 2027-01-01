@@ -4897,6 +4897,31 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssEnvironmentBlending() {
+    using namespace ladybyte::ui;using B=ladybyte::css::MediaEnvironmentBlending;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #blend-probe{width:var(--size);height:17px;background-color:transparent}
+      @media (environment-blending){#blend-probe{height:29px}}
+      @media (environment-blending:opaque){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (environment-blending:additive){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+        Panel#blend-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (environment-blending:subtractive){@property --size{syntax:"<length>";inherits:false;initial-value:39px}}
+    )CSS";},{},{"app://blending.css"});
+    std::optional<B> mode;
+    style.setEnvironmentBlendingLookup([&]{return mode;});
+    style.add(1,Type::Panel);style.identity(1,"blend-probe");
+    CHECK(style.viewport({800,600}));CHECK(style.resolve(1).width==13.f);CHECK(style.resolve(1).height==17.f);
+    mode=B::Opaque;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==21.f);CHECK(style.resolve(1).height==29.f);
+    mode=B::Additive;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==27.f);
+    CHECK(style.resolve(1).height==29.f);CHECK(style.resolve(1).generatedText[0].present);
+    CHECK(!style.refreshMediaEnvironment());
+    mode=B::Subtractive;CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).width==39.f);
+    CHECK(style.resolve(1).height==29.f);CHECK(!style.resolve(1).generatedText[0].present);
+    mode.reset();CHECK(style.refreshMediaEnvironment());CHECK(style.resolve(1).height==17.f);CHECK(style.resolve(1).width==13.f);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssDisplayMode() {
     using namespace ladybyte::ui;using D=ladybyte::css::MediaDisplayMode;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7072,6 +7097,7 @@ int main() try {
   cssUpdateCapability();
   cssOverflowCapabilities();
   cssInvertedColors();
+  cssEnvironmentBlending();
   cssUpdateCapabilityWithoutProvider();
   appleDisplayModeProviders();
   appleRootOverflowProviders();

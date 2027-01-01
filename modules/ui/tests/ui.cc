@@ -7318,3 +7318,28 @@ TEST_CASE("Host inverted colors recascades registered and generated styles at fi
   c.setHostInvertedColors({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Host environment blending recascades registered and generated styles at fixed viewport","[css]") {
+  using namespace ui;using B=css::MediaEnvironmentBlending;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("blend-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #blend-probe{width:var(--size);height:17px;background-color:transparent}
+    @media (environment-blending){#blend-probe{height:29px}}
+    @media (environment-blending:opaque){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (environment-blending:additive){@property --size{syntax:"<length>";inherits:false;initial-value:27px}
+      Panel#blend-probe::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (environment-blending:subtractive){@property --size{syntax:"<length>";inherits:false;initial-value:39px}}
+  )CSS");
+  c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
+  c.setHostEnvironmentBlending(B::Opaque);c.layout();CHECK(p.style().width==21.f);CHECK(p.style().height==29.f);
+  c.setHostEnvironmentBlending(B::Additive);c.layout();
+  CHECK(p.style().width==27.f);CHECK(p.style().height==29.f);CHECK(p.style().generatedText[0].present);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostEnvironmentBlending(B::Additive);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostEnvironmentBlending(B::Subtractive);c.layout();
+  CHECK(p.style().width==39.f);CHECK(p.style().height==29.f);CHECK_FALSE(p.style().generatedText[0].present);
+  c.setHostEnvironmentBlending({});c.layout();CHECK(p.style().height==17.f);CHECK(p.style().width==13.f);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}
