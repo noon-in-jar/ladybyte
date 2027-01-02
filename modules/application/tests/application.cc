@@ -2176,3 +2176,47 @@ TEST_CASE("Owned SDL document has no document scripting but retains compiled C++
   context.setHostScripting({});context.layout();check(113.f,47.f);
   REQUIRE(host.renderIfNeeded().has_value());check(113.f,47.f);
 }
+
+TEST_CASE("SDL window geometry and safe area do not establish viewport separation") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  const auto id=static_cast<SDL_WindowID>(host.id().value);
+  auto* native=SDL_GetWindowFromID(id);REQUIRE(native);
+  REQUIRE(std::string_view(SDL_GetCurrentVideoDriver())=="dummy");
+  auto& root=host.createElement<ui::Panel>();root.setId("segment-shell");
+  root.createElement<ui::Panel>().setId("authored-left");
+  root.createElement<ui::Panel>().setId("authored-right");
+  context.setStyleSheet(R"CSS(
+    #segment-shell{width:113px;height:117px}
+    @media (horizontal-viewport-segments:1){#segment-shell{width:121px}}
+    @media (horizontal-viewport-segments >= 2){#segment-shell{width:139px}}
+    @media not (horizontal-viewport-segments){#segment-shell{width:199px}}
+    @media (vertical-viewport-segments:1){#segment-shell{height:119px}}
+    @media (vertical-viewport-segments >= 2){#segment-shell{height:129px}}
+    @media not (vertical-viewport-segments){#segment-shell{height:199px}}
+  )CSS");
+  auto check=[&](float w,float h){context.layout();CHECK(root.style().width==w);CHECK(root.style().height==h);};
+  check(113,117);REQUIRE(host.renderIfNeeded().has_value());check(113,117);
+  // A supplied safe area models edge occlusion, not an interior hinge.
+  auto metrics=context.viewportMetrics();metrics.safeArea={20,30,10,15};
+  context.setViewportMetrics(metrics);check(113,117);
+  REQUIRE(host.renderIfNeeded().has_value());check(113,117);
+  CHECK(context.viewportMetrics().safeArea==(ui::Insets{20,30,10,15}));
+  context.setHostViewportSegments({1,1});check(121,119);
+  context.setHostViewportSegments({2,1});check(139,119);
+  REQUIRE(host.renderIfNeeded().has_value());check(139,119);
+  // Process an actual SDL resize through the application's event route.
+  REQUIRE(SDL_SetWindowSize(native,400,650));
+  SDL_Event event{};event.window.windowID=id;event.type=SDL_EVENT_WINDOW_RESIZED;
+  REQUIRE(SDL_PushEvent(&event));
+  event={};event.type=SDL_EVENT_QUIT;REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run().has_value());
+  CHECK(context.viewportMetrics().size==(ui::Size{400,650}));
+  check(139,119);REQUIRE(host.renderIfNeeded().has_value());check(139,119);
+  context.setHostViewportSegments({1,2});check(121,129);
+  REQUIRE(host.renderIfNeeded().has_value());check(121,129);
+  context.setHostViewportSegments({{},2});check(113,129);
+  context.setHostViewportSegments({});check(113,117);
+  REQUIRE(host.renderIfNeeded().has_value());check(113,117);
+}
