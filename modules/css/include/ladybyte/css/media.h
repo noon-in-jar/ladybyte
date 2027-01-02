@@ -11,6 +11,13 @@ namespace ladybyte::css {
     bool operator==(const MediaSize&) const = default;
   };
 
+  // Actual logical viewport segment counts per physical axis. A fold/hinge
+  // may split a viewport; size, orientation and safe areas alone do not
+  // establish that topology. Missing or zero counts are unverified.
+  struct MediaViewportSegments {
+    std::optional<std::uint32_t> horizontal,vertical;
+    bool operator==(const MediaViewportSegments&) const = default;
+  };
   struct MediaViewportVariants {
     std::optional<MediaSize> small,large,dynamic;
   };
@@ -125,6 +132,7 @@ namespace ladybyte::css {
     std::optional<MediaEnvironmentBlending> environmentBlending;
     std::optional<MediaNavControls> navControls;
     std::optional<MediaScripting> scripting;
+    MediaViewportSegments segments;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

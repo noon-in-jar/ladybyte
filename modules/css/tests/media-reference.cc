@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36&&argc!=37)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36&&argc!=37&&argc!=39)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -136,6 +136,15 @@ int main(int argc,char** argv){
     else if(value=="initial-only")env.scripting=S::InitialOnly;
     else if(value=="enabled")env.scripting=S::Enabled;
     else if(value!="unknown")return 2;
+  }
+  if(argc>=39){
+    auto count=[](std::string_view text)->std::optional<std::uint32_t>{
+      if(text=="unknown")return {};
+      auto value=std::stoull(std::string(text));
+      if(value>std::numeric_limits<std::uint32_t>::max())throw std::out_of_range("segments");
+      return static_cast<std::uint32_t>(value);
+    };
+    env.segments={count(argv[37]),count(argv[38])};
   }
   std::string query;
   while(std::getline(std::cin,query))

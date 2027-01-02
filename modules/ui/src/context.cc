@@ -235,6 +235,15 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostViewportSegments(css::MediaViewportSegments segments) {
+    if(segments.horizontal==0)segments.horizontal.reset();
+    if(segments.vertical==0)segments.vertical.reset();
+    if(hostViewportSegments_==segments)return;
+    hostViewportSegments_=segments;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

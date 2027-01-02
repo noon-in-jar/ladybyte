@@ -135,7 +135,13 @@ try {
       'not (scripting:none)','not (scripting:initial-only)','not (scripting:enabled)','(SCRIPTING:ENABLED)',
       'not (scripting:javascript)','not (scripting:1)','not (min-scripting:enabled)',
       'not (scripting = enabled)','(scripting:enabled) or (width >= 1px)',
-      '(aspect-ratio < 1/calc(-1))'   ,'(aspect-ratio:calc(4/3))',
+      ...['horizontal-viewport-segments','vertical-viewport-segments'].flatMap(f=>[
+        '('+f+')','not ('+f+')','('+f+':0)','('+f+':1)','('+f+':2)','('+f+':-1)',
+        '(min-'+f+':1)','(max-'+f+':2)','('+f+' > -1)','('+f+' >= 2)','(0 < '+f+' <= 2)',
+        '('+f+':calc(0.5))','not ('+f+':1.0)','not ('+f+':1px)','not ('+f+':1e0)']),
+      '(horizontal-viewport-segments:2) and (vertical-viewport-segments:1)',
+      '(horizontal-viewport-segments:1) and (vertical-viewport-segments:2)',
+      '(aspect-ratio < 1/calc(-1))'    ,'(aspect-ratio:calc(4/3))',
       '(width:800px) or (invalid syntax','not layer'
     ];
     // Read the browser's own integer facts, not an assumed 8-bit device.
@@ -177,12 +183,13 @@ try {
       environmentBlending:["opaque","additive","subtractive"].find(v=>matchMedia("(environment-blending:"+v+")").matches)||"unknown",
       navControls:["none","back"].find(v=>matchMedia("(nav-controls:"+v+")").matches)||"unknown",
       scripting:["none","initial-only","enabled"].find(v=>matchMedia("(scripting:"+v+")").matches)||"unknown",
+      segments:['horizontal-viewport-segments','vertical-viewport-segments'].map(outputValue),
       targetColor:getComputedStyle(document.querySelector("#target")).color,
       targetWidth:getComputedStyle(document.querySelector("#target")).width,
       results:queries.map(q=>[q,matchMedia(q).matches])
     });
   </script>`);
-  let count=0,precisionDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set(),updateModes=new Set(),inversionModes=new Set(),blendingModes=new Set(),navModes=new Set(),scriptingModes=new Set();
+  let count=0,precisionDifferences=0,segmentPrefixDifferences=0;const pointerProfiles=new Set(),visualProfiles=new Set(),videoProfiles=new Set(),displayModes=new Set(),updateModes=new Set(),inversionModes=new Set(),blendingModes=new Set(),navModes=new Set(),scriptingModes=new Set(),segmentProfiles=new Set();
   for(const [size,extra] of [
     ["800,600",[]],["600,800",[]],["600,600",[]],
     ["800,600",["--force-device-scale-factor=2","--force-prefers-reduced-motion"]],["600,800",["--touch-events=enabled"]],
@@ -197,7 +204,7 @@ try {
     assert.ok(match,rendered.stdout);
     const text=match[1].replaceAll("&lt;","<").replaceAll("&gt;",">")
       .replaceAll("&quot;",'"').replaceAll("&#39;","'").replaceAll("&amp;","&");
-    const result=JSON.parse(text);inversionModes.add(result.invertedColors);blendingModes.add(result.environmentBlending);navModes.add(result.navControls);scriptingModes.add(result.scripting);
+    const result=JSON.parse(text);inversionModes.add(result.invertedColors);blendingModes.add(result.environmentBlending);navModes.add(result.navControls);scriptingModes.add(result.scripting);segmentProfiles.add(result.segments.join("/"));
     assert.equal(result.targetColor,result.w>=700?"rgb(255, 0, 0)":"rgb(0, 0, 255)");
     assert.equal(result.targetWidth,result.w>=700?"9px":"15px");
     const flag=value=>value===null?"unknown":value?"1":"0";
@@ -209,7 +216,7 @@ try {
     const evaluated=spawnSync(probe,[String(result.w),String(result.h),String(result.dpr),
       result.dark?"dark":"light",result.reduce?"reduce":"no-preference",String(result.font),
       result.primary,flag(result.hover),flag(result.anyCoarse),flag(result.anyFine),flag(result.anyHover),
-      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update,"screen",result.overflowBlock,result.overflowInline,result.invertedColors,result.environmentBlending,result.navControls,result.scripting],{
+      "unknown","unknown","none",...result.output.map(String),...result.visual.map(flag),...result.video.map(flag),result.displayMode,result.update,"screen",result.overflowBlock,result.overflowInline,result.invertedColors,result.environmentBlending,result.navControls,result.scripting,...result.segments.map(String)],{
       input:result.results.map(([query])=>query).join("\n")+"\n",
       encoding:"utf8",timeout:30000});
     assert.equal(evaluated.status,0,evaluated.stderr);
@@ -225,6 +232,14 @@ try {
         assert.equal(answers[i],"0");
         ++precisionDifferences;continue;
       }
+      // MQ5 defines segment counts as integer range features; the general
+      // range grammar includes min-/max-. This Chromium version exposes
+      // genuine counts and range operators but does not implement the
+      // legacy segment prefixes. Record only these exact observed gaps.
+      if(/^\((min-(horizontal|vertical)-viewport-segments:1|max-(horizontal|vertical)-viewport-segments:2)\)$/.test(query)&&
+          answers[i]==="1"&&!expected&&result.segments.every(v=>v===1)){
+        ++segmentPrefixDifferences;continue;
+      }
       assert.equal(answers[i],expected?"1":"0",
         `${result.w}×${result.h}, DPR ${result.dpr}: ${query}`);
       ++count;
@@ -238,6 +253,7 @@ try {
   console.log("Observed browser inversion modes:",[...inversionModes].join(", "));
   console.log("Observed browser environment blending:",[...blendingModes].join(", "));
   console.log("Observed browser nav-controls:",[...navModes].join(", "));
+  console.log("Observed browser viewport segments:",[...segmentProfiles].join(", "));
   console.log("Observed browser scripting:",[...scriptingModes].join(", "));
-  console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s)`);
+  console.log(`${count} Chromium media-query cases matched; conditional layer and registered-value ordering passed; ${precisionDifferences} tracked calculated-ratio precision difference(s); ${segmentPrefixDifferences} tracked browser viewport-segment prefix difference(s)`);
 } finally {rmSync(dir,{recursive:true,force:true});}

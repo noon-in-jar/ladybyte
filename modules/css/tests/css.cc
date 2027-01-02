@@ -3147,3 +3147,54 @@ TEST_CASE("Scripting media queries describe document script lifetime, not applic
   CHECK(matchesMediaQuery("(scripting:enabled) or (width:800px)",e));
   CHECK_FALSE(matchesMediaQuery("(scripting:enabled) and (width:800px)",e));
 }
+
+TEST_CASE("Viewport segment media queries use independently known physical axis counts") {
+  MediaEnvironment e{{800,600}};
+  for(auto feature:{"horizontal-viewport-segments","vertical-viewport-segments"}) {
+    auto query=[&](std::string value){return "("+std::string(feature)+value+")";};
+    for(auto suffix:{"",":1",":2",":0"," < 2"," > -1"}) {
+      CHECK_FALSE(matchesMediaQuery(query(suffix),e));
+      CHECK_FALSE(matchesMediaQuery("not "+query(suffix),e));
+    }
+    auto& axis=std::string_view(feature).starts_with("horizontal")?e.segments.horizontal:e.segments.vertical;
+    axis=0;
+    CHECK_FALSE(matchesMediaQuery(query(":0"),e));
+    CHECK_FALSE(matchesMediaQuery("not "+query(""),e));
+    for(std::uint32_t n:{1u,2u,3u}) {
+      axis=n;
+      CHECK(matchesMediaQuery(query(""),e));
+      CHECK_FALSE(matchesMediaQuery("not "+query(""),e));
+      CHECK(matchesMediaQuery(query(":"+std::to_string(n)),e));
+      CHECK(matchesMediaQuery(query(" >= 1"),e));
+      CHECK(matchesMediaQuery(query(" > -1"),e));
+      CHECK(matchesMediaQuery("(min-"+std::string(feature)+":1)",e));
+      CHECK(matchesMediaQuery("(max-"+std::string(feature)+":3)",e));
+      CHECK(matchesMediaQuery("(0 < "+std::string(feature)+" <= 3)",e));
+      CHECK(matchesMediaQuery("(3 >= "+std::string(feature)+" > 0)",e));
+      CHECK(matchesMediaQuery(query(":calc("+std::to_string(n)+" - .5)"),e));
+      CHECK_FALSE(matchesMediaQuery(query(":-1"),e));
+      CHECK_FALSE(matchesMediaQuery(query(":0"),e));
+      CHECK(matchesMediaQuery("not "+query(":-1"),e));
+      CHECK_FALSE(matchesMediaQuery(query(" < 0"),e));
+      for(auto suffix:{":1px",":1.0",":1e0",":two",":1 2",":calc(2px)"}) {
+        CHECK_FALSE(matchesMediaQuery(query(suffix),e));
+        CHECK_FALSE(matchesMediaQuery("not "+query(suffix),e));
+      }
+    }
+    axis.reset();
+  }
+  e.segments={2,{}};
+  CHECK(matchesMediaQuery("(horizontal-viewport-segments:2)",e));
+  CHECK_FALSE(matchesMediaQuery("not (vertical-viewport-segments:1)",e));
+  CHECK_FALSE(matchesMediaQuery("(horizontal-viewport-segments:2) and (vertical-viewport-segments:1)",e));
+  CHECK(matchesMediaQuery("(horizontal-viewport-segments:2) or (vertical-viewport-segments:1)",e));
+  e.segments={2,1};
+  CHECK(matchesMediaQuery("(horizontal-viewport-segments:2) and (vertical-viewport-segments:1)",e));
+  e.viewport={300,900};
+  CHECK(matchesMediaQuery("(horizontal-viewport-segments:2) and (vertical-viewport-segments:1)",e));
+  e.segments={1,2};
+  CHECK(matchesMediaQuery("(horizontal-viewport-segments:1) and (vertical-viewport-segments:2)",e));
+  e.segments={};e.type=MediaType::Print;
+  CHECK_FALSE(matchesMediaQuery("(horizontal-viewport-segments:1)",e));
+  CHECK_FALSE(matchesMediaQuery("not (vertical-viewport-segments)",e));
+}

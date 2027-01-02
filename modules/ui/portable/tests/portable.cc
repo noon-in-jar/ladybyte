@@ -5022,6 +5022,34 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssViewportSegments() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #segment-probe{width:var(--size);height:17px}
+      @media (horizontal-viewport-segments:1){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (horizontal-viewport-segments >= 2){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#segment-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (vertical-viewport-segments:1){#segment-probe{height:19px}}
+      @media (vertical-viewport-segments >=2){#segment-probe{height:29px}}
+    )CSS";},{},{"app://segment.css"});
+    ladybyte::css::MediaViewportSegments segments;
+    style.setViewportSegmentsLookup([&]{return segments;});
+    style.add(1,Type::Panel);style.identity(1,"segment-probe");
+    auto verify=[&](float w,float h,bool before){CHECK(style.resolve(1).width==w);CHECK(style.resolve(1).height==h);CHECK(style.resolve(1).generatedText[0].present==before);};
+    CHECK(style.viewport({800,600}));verify(13,17,false);
+    segments={1,1};CHECK(style.refreshMediaEnvironment());verify(21,19,false);
+    segments={2,1};CHECK(style.refreshMediaEnvironment());verify(39,19,true);
+    segments={1,2};CHECK(style.refreshMediaEnvironment());verify(21,29,false);
+    CHECK(!style.refreshMediaEnvironment());
+    segments={2,{}};CHECK(style.refreshMediaEnvironment());verify(39,17,true);
+    segments={0,2};CHECK(style.refreshMediaEnvironment());verify(13,29,false);
+    segments={{},2};CHECK(!style.refreshMediaEnvironment());
+    CHECK(style.viewport({390,844}));verify(13,29,false);
+    style.setViewportSegmentsLookup({});CHECK(style.refreshMediaEnvironment());verify(13,17,false);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssOwnedDocumentScripting() {
     using namespace ladybyte::ui;using S=ladybyte::css::MediaScripting;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7259,6 +7287,7 @@ int main() try {
   cssEnvironmentBlending();
   cssNavControls();
   cssScripting();
+  cssViewportSegments();
   cssOwnedDocumentScripting();
   cssNavControlsWithoutProvider();
   cssEnvironmentBlendingWithoutProvider();

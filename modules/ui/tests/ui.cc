@@ -7392,3 +7392,30 @@ TEST_CASE("Host scripting recascades registered and generated styles at fixed vi
   c.setHostScripting({});c.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==17.f);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Viewport segment host snapshots recascade at fixed viewport without inferring fold geometry","[css]") {
+  using namespace ui;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("segment-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #segment-probe{width:var(--size);height:17px}
+    @media (horizontal-viewport-segments:1){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (horizontal-viewport-segments >= 2){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#segment-probe::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (vertical-viewport-segments:1){#segment-probe{height:19px}}
+    @media (vertical-viewport-segments >= 2){#segment-probe{height:29px}}
+  )CSS");
+  auto verify=[&](float w,float h,bool before){c.layout();CHECK(p.style().width==w);CHECK(p.style().height==h);CHECK(p.style().generatedText[0].present==before);};
+  verify(13,17,false);
+  c.setHostViewportSegments({1,1});verify(21,19,false);
+  c.setHostViewportSegments({2,1});verify(39,19,true);
+  c.setHostViewportSegments({1,2});verify(21,29,false);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostViewportSegments({1,2});CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostViewportSegments({2,{}});verify(39,17,true);
+  c.setHostViewportSegments({0,2});verify(13,29,false);
+  c.setHostViewportSegments({{},2});CHECK_FALSE(c.needsLayout());
+  c.setHostViewportSegments({});verify(13,17,false);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

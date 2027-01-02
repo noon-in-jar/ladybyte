@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, Scripting, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, Scripting, HorizontalViewportSegments, VerticalViewportSegments, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -56,6 +56,8 @@ namespace ladybyte::css {
       if(s=="environment-blending")return Feature::EnvironmentBlending;
       if(s=="nav-controls")return Feature::NavControls;
       if(s=="scripting")return Feature::Scripting;
+      if(s=="horizontal-viewport-segments")return Feature::HorizontalViewportSegments;
+      if(s=="vertical-viewport-segments")return Feature::VerticalViewportSegments;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -68,7 +70,8 @@ namespace ladybyte::css {
       return {};
     }
     bool integerFeature(Feature f) {
-      return f==Feature::Color||f==Feature::Monochrome||f==Feature::ColorIndex;
+      return f==Feature::Color||f==Feature::Monochrome||f==Feature::ColorIndex||
+        f==Feature::HorizontalViewportSegments||f==Feature::VerticalViewportSegments;
     }
     bool rangeFeature(Feature f){
       return f==Feature::Width||f==Feature::Height||f==Feature::AspectRatio||f==Feature::Resolution||integerFeature(f);
@@ -251,6 +254,10 @@ namespace ladybyte::css {
           case Feature::Color:return outputInteger(env.output.colorBits);
           case Feature::Monochrome:return outputInteger(env.output.monochromeBits);
           case Feature::ColorIndex:return outputInteger(env.output.colorIndexEntries);
+          case Feature::HorizontalViewportSegments:
+            if(env.segments.horizontal.value_or(0)>0)return outputInteger(env.segments.horizontal);break;
+          case Feature::VerticalViewportSegments:
+            if(env.segments.vertical.value_or(0)>0)return outputInteger(env.segments.vertical);break;
           default:break;
         }
         return {};

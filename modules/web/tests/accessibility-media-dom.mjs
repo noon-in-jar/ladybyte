@@ -17,6 +17,13 @@ try {
   const resources=join(workspace,"resources"),config=join(workspace,"resources.toml"),site=join(workspace,"site");
   mkdirSync(resources);writeFileSync(config,'[resources]\nroot="resources"\n[[package]]\nname="app"\n');
   writeFileSync(join(resources,"main.css"),`
+    @property --segment-width {syntax:"<length>";inherits:false;initial-value:13px}
+    Panel#segment-target{width:var(--segment-width);height:17px}
+    @media (horizontal-viewport-segments:1){@property --segment-width{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (horizontal-viewport-segments >= 2){@property --segment-width{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#segment-target::before{content:"";display:block;width:12px;height:7px;background-color:green}}
+    @media (vertical-viewport-segments:1){Panel#segment-target{height:19px}}
+    @media (vertical-viewport-segments >= 2){Panel#segment-target{height:29px}}
     @property --update-width {syntax:"<length>";inherits:false;initial-value:13px}
     Panel#update-target{width:var(--update-width);height:17px}
     @media (update:slow){@property --update-width{syntax:"<length>";inherits:false;initial-value:27px}}
@@ -97,6 +104,7 @@ try {
       const buttonReference=node(24,0,"button-reference",0),fieldReference=node(25,0,"field-reference",0);
       const linkReference=node(26,0,"link-reference",0),disabledReference=node(27,0,"disabled-reference",0);
       const updateTarget=node(28,0,"update-target",0),overflowTarget=node(29,0,"overflow-target",0);
+      const segmentTarget=node(30,0,"segment-target",0);
       semanticDisabled.disabled=true;
       hint.placeholder="Hint";resetHint.placeholder="Reset hint";grayReference.placeholder="Gray";
       dialog.showModal();
@@ -108,6 +116,19 @@ try {
       adapter.apply(5,"boundary","",1);
       adapter.apply(5,"scopeInline",'@media (prefers-reduced-transparency:reduce){:scope{padding:9px;& > Label{color:red}}}'+
         '@media (prefers-reduced-transparency:no-preference){:scope{padding:3px;& > Label{color:blue}}}',0);adapter.apply(5,"finishScope","",0);
+      window.readSegments=()=>{
+        const match=q=>matchMedia(q).matches;
+        const features=["horizontal-viewport-segments","vertical-viewport-segments"];
+        const counts=features.map(f=>[1,2,3].find(n=>match("("+f+":"+n+")"))||"unknown");
+        const queries=features.flatMap(f=>["("+f+")","not ("+f+")","("+f+":1)","("+f+":2)","("+f+":3)",
+          "("+f+" >= 2)","(0 < "+f+" <= 3)","not ("+f+":-1)"]);
+        queries.push("(horizontal-viewport-segments:2) and (vertical-viewport-segments:1)",
+          "(horizontal-viewport-segments:1) and (vertical-viewport-segments:2)");
+        return {counts,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,
+          font:parseFloat(getComputedStyle(document.documentElement).fontSize),
+          width:getComputedStyle(segmentTarget).width,height:getComputedStyle(segmentTarget).height,
+          before:getComputedStyle(segmentTarget,"::before").content,results:queries.map(q=>[q,match(q)])};
+      };
       window.readUpdate=()=>{
         const queries=["(update)","not (update)","(update:none)","(update:slow)","(update:fast)",
           "not (update:none)","not (update:slow)","not (update:fast)","screen and (update:fast)",
@@ -327,6 +348,49 @@ try {
   const resumed=await updateSnapshot();verifyUpdate(resumed,"screen","fast");
   assert.deepEqual(resumed,screen);
   console.log("Chromium screen/print update and overflow media, author overflow independence and live packaged registration/generated cascade passed");
+
+  // Emulate a hardware divider, not a synthetic media feature value.
+  // The browser independently computes viewport segment counts and styles.
+  async function segmentSnapshot(){
+    const result=await call("Runtime.evaluate",{expression:
+      "(async()=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));return window.readSegments()})()",
+      returnByValue:true,awaitPromise:true},sessionId);
+    assert.ok(!result.exceptionDetails,JSON.stringify(result.exceptionDetails));
+    return result.result.value;
+  }
+  function verifySegments(s){
+    const [x,y]=s.counts;
+    const native=spawnSync(probe,[String(s.w),String(s.h),String(s.dpr),"light","no-preference",String(s.font),
+      "unknown","unknown","unknown","unknown","unknown","unknown","unknown","none",
+      ...Array(3+5+5).fill("unknown"),"unknown","unknown","screen",
+      ...Array(6).fill("unknown"),String(x),String(y)],
+      {input:s.results.map(([q])=>q).join("\n")+"\n",encoding:"utf8"});
+    assert.equal(native.status,0,native.stderr);
+    assert.deepEqual(native.stdout.trim().split("\n"),s.results.map(([,match])=>match?"1":"0"));
+    assert.equal(s.width,x===1?"21px":x>=2?"39px":"13px");
+    assert.equal(s.height,y===1?"19px":y>=2?"29px":"17px");
+    assert.equal(s.before,x>=2?'""':"none");
+  }
+  const segmentBaseline=await segmentSnapshot();verifySegments(segmentBaseline);
+  let geometrySupported=true;
+  try {
+    await call("Emulation.setDisplayFeaturesOverride",{features:[{orientation:"vertical",offset:Math.floor(segmentBaseline.w/2),maskLength:20}]},sessionId);
+  } catch(error) {
+    if(!String(error).includes("-32601"))throw error;
+    geometrySupported=false;console.log("Chromium display-feature geometry override unavailable; baseline only");
+  }
+  if(geometrySupported){
+    const splitX=await segmentSnapshot();verifySegments(splitX);
+    assert.deepEqual(splitX.counts,[2,1]);
+    assert.deepEqual([splitX.w,splitX.h],[segmentBaseline.w,segmentBaseline.h]);
+    await call("Emulation.setDisplayFeaturesOverride",{features:[{orientation:"horizontal",offset:Math.floor(segmentBaseline.h/2),maskLength:20}]},sessionId);
+    const splitY=await segmentSnapshot();verifySegments(splitY);
+    assert.deepEqual(splitY.counts,[1,2]);
+    assert.deepEqual([splitY.w,splitY.h],[segmentBaseline.w,segmentBaseline.h]);
+    await call("Emulation.clearDisplayFeaturesOverride",{},sessionId);
+    const clear=await segmentSnapshot();verifySegments(clear);assert.deepEqual(clear,segmentBaseline);
+    console.log("Chromium actual emulated hinge geometry changes segment media, fixed viewport, packaged CSS and native reference passed");
+  }
 
   // Separate static document: disabling script execution must not require a
   // page-side script to observe CSS. CDP reads the actual computed style.
