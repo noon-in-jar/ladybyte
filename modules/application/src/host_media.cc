@@ -83,6 +83,10 @@ namespace ladybyte::application::detail {
     const auto* driver=SDL_GetCurrentVideoDriver();
     const std::string_view video=driver?driver:"";
     context.setHostReducedData(video=="cocoa"||video=="uikit"?readNativeReducedData():std::optional<bool>{});
+#else
+    // Windows network cost/background-policy APIs and Linux metering
+    // portals don't establish a foreground content preference. Leave
+    // the default unknown and do not overwrite a verified host snapshot.
 #endif
     input.refresh(context, now, readSdlInputCapabilities);
     accessibility.refresh(context, now, readNativeAccessibilityPreferences);

@@ -2479,3 +2479,32 @@ TEST_CASE("Reduced-data host sampling expires stale facts and updates the fixed 
   data.reset();sampler.refresh(c,now+std::chrono::seconds(3),reader);verify(13,17);
   data=true;sampler.reset();sampler.refresh(c,now+std::chrono::seconds(3),reader);verify(31,17);
 }
+
+#if !defined(__APPLE__) && !defined(__ANDROID__)
+TEST_CASE("Desktop reduced-data stays unknown absent a verified host preference") {
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  auto& p=host.createElement<ui::Panel>();p.setId("desktop-data");
+  context.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #desktop-data{width:var(--size);height:17px}
+    @media (prefers-reduced-data:reduce){@property --size{syntax:"<length>";inherits:false;initial-value:31px}
+      Panel#desktop-data::before{content:"";width:12px;height:7px;background-color:green}}
+    @media not (prefers-reduced-data){#desktop-data{height:23px}}
+    @media (prefers-reduced-data:no-preference){#desktop-data{height:29px}}
+  )CSS");
+  auto verify=[&](float w,float h,bool generated){
+    REQUIRE(host.renderIfNeeded().has_value());
+    context.layout();CHECK(p.style().width==w);CHECK(p.style().height==h);
+    CHECK(p.style().generatedText[0].present==generated);
+  };
+  verify(13,17,false);
+  context.setHostReducedData(true);verify(31,17,true);
+  REQUIRE(SDL_SetWindowSize(native,430,310));context.invalidatePaint();verify(31,17,true);
+  context.setHostReducedData(false);verify(13,29,false);
+  REQUIRE(SDL_SetWindowSize(native,510,340));context.invalidatePaint();verify(13,29,false);
+  context.setHostReducedData({});verify(13,17,false);
+}
+#endif

@@ -695,6 +695,38 @@ The system Network framework is linked on Apple only. Portable lifecycle
 and cascade tests are covered; actual Apple SDK compilation and device
 verification remain pending.
 
+### Windows and Linux data-saving evidence
+
+The standard permits a user agent to choose a policy based on network
+cost, but Ladybyte does not automatically equate metering with a
+preference for reduced-data content. The public Windows
+[ConnectionCost](https://learn.microsoft.com/en-us/uwp/api/windows.networking.connectivity.connectioncost)
+and [INetworkCostManager](https://learn.microsoft.com/en-us/windows/win32/api/netlistmgr/nn-netlistmgr-inetworkcostmanager)
+APIs describe cost, subscription limits, roaming and background policy,
+not a separate foreground-content choice. Windows can mark a cellular
+network as metered by default or automatically, rather than through a
+user preference, as explained in
+[Metered connections in Windows](https://support.microsoft.com/en-us/windows/experience/connectivity-networking/metered-connections-in-windows).
+
+On Linux, [XDG NetworkMonitor](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.NetworkMonitor.html)
+and [GNetworkMonitor network-metered](https://docs.gtk.org/gio/property.NetworkMonitor.network-metered.html)
+report default-connection cost/limitations. An unmetered result may
+also mean the underlying information is unavailable.
+[NetworkManager's metered state](https://networkmanager.dev/docs/api/1.52.0/nm-dbus-types.html)
+may be configured, guessed from hardware/DHCP, or ambiguous with multiple
+routes; it is not an independent preference for foreground content.
+The documented [Settings portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Settings.html)
+does not define a standardized reduced-data key.
+
+Consequently Windows/Linux native windows leave the automatic condition
+unknown rather than guessing either value. Hosts with independent verified
+preference evidence may call `Context::setHostReducedData(true)` or
+`false`; that snapshot survives resize and rendering on these hosts.
+Clear it with `std::nullopt` when evidence is lost. No cost queries,
+privileged settings reads, network probes or extra dependencies are
+introduced. SDL software-window regression exercises the fallback and
+both explicit values. Actual desktop device verification remains pending.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes
