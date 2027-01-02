@@ -2259,3 +2259,101 @@ TEST_CASE("Owned SDL bitmap display reports grid zero without guessing scan mode
   context.setHostDisplayCharacteristics({});check(113,117);
   REQUIRE(host.renderIfNeeded().has_value());check(113,117);
 }
+
+TEST_CASE("Windows active scan paths require stable and unanimous output evidence") {
+  using namespace application::detail;
+  using S=css::MediaScan;
+  using Paths=std::vector<WindowsScanPath>;
+  CHECK(windowsScanOrdering(1)==S::Progressive);
+  CHECK(windowsScanOrdering(2)==S::Interlace);CHECK(windowsScanOrdering(3)==S::Interlace);
+  for(auto invalid:{0u,4u,0xffffffffu})CHECK_FALSE(windowsScanOrdering(invalid));
+  WindowsScanPath first{.sourceAdapter=1,.targetAdapter=2,.sourceId=3,.targetId=4,
+    .active=true,.available=true,.physical=true,.pathOrdering=1,.targetOrdering=1};
+  CHECK_FALSE(windowsScanConsensus(Paths{}));
+  CHECK(windowsScanConsensus(Paths{first})==S::Progressive);
+  auto other=first;other.targetId=5;
+  CHECK(windowsScanConsensus(Paths{first,other})==S::Progressive);
+  CHECK_FALSE(windowsScanConsensus(Paths{first,first}));
+  other.sourceId=9;CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other=first;other.targetId=5;other.pathOrdering=2;other.targetOrdering=2;
+  CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  first.pathOrdering=3;first.targetOrdering=3;
+  CHECK(windowsScanConsensus(Paths{first,other})==S::Interlace);
+  other.pathOrdering=1;CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other.pathOrdering=0;CHECK(windowsScanConsensus(Paths{first,other})==S::Interlace);
+  other.targetOrdering=0;CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other.targetOrdering.reset();CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other.pathOrdering=2;CHECK(windowsScanConsensus(Paths{first,other})==S::Interlace);
+  other.available=false;CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other.available=true;other.active=false;CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other.active=true;other.physical=false;CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other.physical=true;other.pathOrdering=4;CHECK_FALSE(windowsScanConsensus(Paths{first,other}));
+  other.pathOrdering=2;
+  std::optional<Paths> sample=Paths{first,other};
+  CHECK(stableWindowsScan(sample,sample)==S::Interlace);
+  CHECK_FALSE(stableWindowsScan(sample,{}));
+  auto changed=*sample;changed[1].signature[8]=99;
+  CHECK_FALSE(stableWindowsScan(sample,changed)); // same monitor/mode kind, different timing
+  changed=*sample;changed[1].targetAdapter=9;CHECK_FALSE(stableWindowsScan(sample,changed));
+  changed=*sample;changed.pop_back();CHECK_FALSE(stableWindowsScan(sample,changed));
+  changed=*sample;changed[0].available=false;CHECK_FALSE(stableWindowsScan(changed,changed));
+}
+
+TEST_CASE("Sampled output scan changes recascade while explicit embedding overrides survive") {
+  using namespace application::detail;using S=css::MediaScan;
+  using Output=css::MediaOutputCapabilities;using namespace std::chrono_literals;
+  WindowOutputSampler sampler;WindowOutputSampler::Clock::time_point now{};
+  ui::Context c;c.resize({800,600});
+  auto& p=c.createElement<ui::Panel>();p.setId("scan-sample");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #scan-sample{width:var(--size);height:17px}
+    @media (scan:progressive){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (scan:interlace){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#scan-sample::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (grid:0){#scan-sample{height:19px}}
+    @media not (scan){#scan-sample{height:29px}}
+  )CSS");
+  c.setHostDisplayCharacteristics({false,{}});
+  Output first{.scan=S::Progressive},second{.scan=S::Interlace};
+  int reads=0;
+  auto reader=[&](OutputIdentity key){++reads;return key==11?first:second;};
+  auto verify=[&](float w,float h,bool before){c.layout();CHECK(p.style().width==w);CHECK(p.style().height==h);CHECK(p.style().generatedText[0].present==before);};
+  verify(13,19,false);
+  sampler.refresh(c,now,11,reader);verify(21,19,false);
+  sampler.refresh(c,now+100ms,11,reader);CHECK(reads==1);verify(21,19,false);
+  sampler.refresh(c,now+200ms,22,reader);CHECK(reads==2);verify(39,19,true);
+  c.setHostDisplayCharacteristics({false,S::NotApplicable});verify(13,29,false);
+  second.scan=S::Progressive;
+  sampler.refresh(c,now+2s,22,reader);CHECK(reads==3);verify(13,29,false);
+  c.setHostDisplayCharacteristics({false,{}});verify(21,19,false);
+  sampler.refresh(c,now+2s,0,reader);CHECK(reads==3);verify(13,19,false);
+  sampler.refresh(c,now+2s,22,reader);CHECK(reads==4);verify(21,19,false);
+  second.scan.reset();sampler.reset();
+  sampler.refresh(c,now+2s,22,reader);CHECK(reads==5);verify(13,19,false);
+  CHECK(c.viewportMetrics().size==(ui::Size{800,600}));
+}
+
+TEST_CASE("Display mode events invalidate stale sampled scan facts before the next window render") {
+  using S=css::MediaScan;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(host.id().value));REQUIRE(native);
+  auto& p=host.createElement<ui::Panel>();p.setId("scan-event");
+  context.setStyleSheet(R"CSS(
+    #scan-event{width:13px;height:17px}
+    @media (scan:progressive){#scan-event{width:21px}}
+    @media (grid:0){#scan-event{height:19px}}
+  )CSS");
+  context.setHostOutputCapabilities({.scan=S::Progressive});context.layout();
+  CHECK(p.style().width==21.f);CHECK(p.style().height==19.f);
+  // The software display cannot verify any scan order. A real platform
+  // display notification triggers refresh without relying on a resize.
+  SDL_Event event{};event.type=SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED;
+  event.display.displayID=SDL_GetDisplayForWindow(native);REQUIRE(event.display.displayID);
+  REQUIRE(SDL_PushEvent(&event));
+  event={};event.type=SDL_EVENT_QUIT;REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run().has_value());
+  context.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==19.f);
+}

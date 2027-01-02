@@ -113,6 +113,8 @@ namespace ladybyte::css {
   struct MediaOutputCapabilities {
     std::optional<std::uint32_t> colorBits,monochromeBits,colorIndexEntries;
     MediaColorCapabilities visual;
+    // Verified active output scan ordering, independent of renderer type.
+    std::optional<MediaScan> scan;
     bool operator==(const MediaOutputCapabilities&) const = default;
   };
 

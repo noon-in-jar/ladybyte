@@ -3245,3 +3245,23 @@ TEST_CASE("Grid and scan media queries distinguish bitmap from fixed character c
   CHECK_FALSE(matchesMediaQuery("not (scan)",e));
   CHECK_FALSE(matchesMediaQuery("(grid:0)",e));
 }
+
+TEST_CASE("Verified actual output scan ordering is independent of grid and an explicit scan override") {
+  using S=MediaScan;
+  MediaEnvironment e{{800,600}};
+  e.output.scan=S::Interlace;
+  CHECK(matchesMediaQuery("(scan)",e));
+  CHECK(matchesMediaQuery("(scan:interlace)",e));
+  CHECK_FALSE(matchesMediaQuery("(scan:progressive)",e));
+  CHECK_FALSE(matchesMediaQuery("(grid:0)",e));
+  e.displayCharacteristics.grid=false;
+  CHECK(matchesMediaQuery("(grid:0) and (scan:interlace)",e));
+  e.displayCharacteristics.scan=S::Progressive;
+  CHECK(matchesMediaQuery("(scan:progressive)",e));
+  CHECK_FALSE(matchesMediaQuery("(scan:interlace)",e));
+  e.displayCharacteristics.scan=S::NotApplicable;
+  CHECK(matchesMediaQuery("not (scan)",e));CHECK(matchesMediaQuery("not (scan:interlace)",e));
+  CHECK_FALSE(matchesMediaQuery("not (scan:none)",e));
+  e.displayCharacteristics.scan.reset();CHECK(matchesMediaQuery("(scan:interlace)",e));
+  e.output={};CHECK_FALSE(matchesMediaQuery("not (scan)",e));CHECK(matchesMediaQuery("(grid:0)",e));
+}

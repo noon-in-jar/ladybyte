@@ -1,6 +1,9 @@
 #pragma once
 
 #include "host_media.h"
+#include <array>
+#include <span>
+#include <vector>
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -56,6 +59,51 @@ namespace ladybyte::application::detail {
     if(backend==LinuxDisplayBackend::X11&&intersects)return reported;
     if(backend==LinuxDisplayBackend::Wayland&&observed==reported)return reported;
     return 0;
+  }
+
+  // Stable value representation of an actual QueryDisplayConfig path.
+  // Raw ordering values follow DISPLAYCONFIG_SCANLINE_ORDERING (1=progressive,
+  // 2/3=interlace). Comparisons retain the actual signal/identity metadata
+  // so a topology change between reads cannot be mistaken for a valid sample.
+  struct WindowsScanPath {
+    std::uint64_t sourceAdapter{},targetAdapter{};
+    std::uint32_t sourceId{},targetId{};
+    bool active{},available{},physical{};
+    std::uint32_t pathOrdering{};
+    std::optional<std::uint32_t> targetOrdering;
+    std::array<std::uint64_t,25> signature{};
+    bool operator==(const WindowsScanPath&) const = default;
+  };
+  inline std::optional<css::MediaScan> windowsScanOrdering(std::uint32_t value) noexcept {
+    if(value==1)return css::MediaScan::Progressive;
+    if(value==2||value==3)return css::MediaScan::Interlace;
+    return {};
+  }
+  inline std::optional<css::MediaScan> windowsScanConsensus(std::span<const WindowsScanPath> paths) noexcept {
+    if(paths.empty())return {};
+    std::optional<css::MediaScan> result;
+    const auto& first=paths.front();
+    for(std::size_t i=0;i<paths.size();++i) {
+      const auto& p=paths[i];
+      if(!p.active||!p.available||!p.physical||
+         p.sourceAdapter!=first.sourceAdapter||p.sourceId!=first.sourceId)return {};
+      // A duplicate target cannot independently verify another output.
+      for(std::size_t j=0;j<i;++j)
+        if(p.targetAdapter==paths[j].targetAdapter&&p.targetId==paths[j].targetId)return {};
+      auto path=windowsScanOrdering(p.pathOrdering);
+      if(p.pathOrdering&&!path)return {};
+      auto observed=p.targetOrdering?windowsScanOrdering(*p.targetOrdering):path;
+      if(!observed||(path&&*path!=*observed))return {};
+      if(result&&*result!=*observed)return {};
+      result=observed;
+    }
+    return result;
+  }
+  inline std::optional<css::MediaScan> stableWindowsScan(
+      const std::optional<std::vector<WindowsScanPath>>& before,
+      const std::optional<std::vector<WindowsScanPath>>& after) noexcept {
+    if(!before||!after||*before!=*after)return {};
+    return windowsScanConsensus(*before);
   }
 
   // Windows can independently report the active display wire depth

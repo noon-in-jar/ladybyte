@@ -308,8 +308,12 @@ namespace ladybyte::application {
 
   void WindowUiHost::onEvent(const PlatformEvent& e) {
     using ui::Action;
-    if (dynamic_cast<const WindowHiddenEvent*>(&e)||dynamic_cast<const WindowMinimizedEvent*>(&e))
-      detail::refreshWindowDisplayMode(ui_,SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value)));
+    if (dynamic_cast<const WindowHiddenEvent*>(&e)||dynamic_cast<const WindowMinimizedEvent*>(&e)) {
+      auto* native=SDL_GetWindowFromID(static_cast<SDL_WindowID>(id_.value));
+      detail::refreshWindowDisplayMode(ui_,native);
+      windowOutput_->reset();
+      detail::refreshWindowOutput(*windowOutput_,ui_,native);
+    }
     if (dynamic_cast<const WindowFocusLostEvent*>(&e)
       || dynamic_cast<const WindowHiddenEvent*>(&e)) {
       ui_.dispatchEvent(ui::Input{Action::Cancel});
@@ -444,8 +448,22 @@ namespace ladybyte::application {
       manager_.shutdown();
       return std::unexpected(std::move(error));
     }
-    windowEvents_ = manager_.getContext()->getEventDispatcher().subscribe<WindowEvent>(
-      [this](const WindowEvent& event) {
+    windowEvents_ = manager_.getContext()->getEventDispatcher().subscribe<PlatformEvent>(
+      [this](const PlatformEvent& incoming) {
+        // A mode change may occur on the same monitor without moving or
+        // resizing a window. Invalidate all output snapshots on topology
+        // events, including mirrored/reassigned targets, before rendering.
+        if(dynamic_cast<const DisplayEvent*>(&incoming)) {
+          for(auto& host:hosts_) {
+            host->windowOutput_->reset();
+            detail::refreshWindowOutput(*host->windowOutput_,host->ui_,
+              SDL_GetWindowFromID(static_cast<SDL_WindowID>(host->id_.value)));
+          }
+          return;
+        }
+        const auto* window=dynamic_cast<const WindowEvent*>(&incoming);
+        if(!window)return;
+        const auto& event=*window;
         if (auto* close = dynamic_cast<const WindowCloseRequestedEvent*>(&event)) {
           if (auto* host = getWindow(event.windowId)) {
             host->nativeCloseRequested_ = true;

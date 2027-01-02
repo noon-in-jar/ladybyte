@@ -5111,6 +5111,33 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssOutputScanOverride() {
+    using namespace ladybyte::ui;using S=ladybyte::css::MediaScan;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #scan-source{width:var(--size);height:17px}
+      @media (scan:progressive){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (scan:interlace){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#scan-source::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (grid:0){#scan-source{height:19px}}
+      @media not (scan){#scan-source{height:29px}}
+    )CSS";},{},{"app://scan-source.css"});
+    ladybyte::css::MediaOutputCapabilities output;
+    auto display=detail::nativeBitmapDisplayCharacteristics();
+    style.setOutputCapabilitiesLookup([&]{return output;});
+    style.setDisplayCharacteristicsLookup([&]{return display;});
+    style.add(1,Type::Panel);style.identity(1,"scan-source");
+    auto verify=[&](float w,float h,bool before){CHECK(style.resolve(1).width==w);CHECK(style.resolve(1).height==h);CHECK(style.resolve(1).generatedText[0].present==before);};
+    CHECK(style.viewport({800,600}));verify(13,19,false);
+    output.scan=S::Progressive;CHECK(style.refreshMediaEnvironment());verify(21,19,false);
+    output.scan=S::Interlace;CHECK(style.refreshMediaEnvironment());verify(39,19,true);
+    display.scan=S::NotApplicable;CHECK(style.refreshMediaEnvironment());verify(13,29,false);
+    output.scan=S::Progressive;CHECK(style.refreshMediaEnvironment());verify(13,29,false);
+    display.scan.reset();CHECK(style.refreshMediaEnvironment());verify(21,19,false);
+    style.setOutputCapabilitiesLookup({});CHECK(style.refreshMediaEnvironment());verify(13,19,false);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssOwnedBitmapDisplay() {
     using namespace ladybyte::ui;using S=ladybyte::css::MediaScan;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7379,6 +7406,7 @@ int main() try {
   cssScripting();
   cssViewportSegments();
   cssDisplayCharacteristics();
+  cssOutputScanOverride();
   cssOwnedBitmapDisplay();
   cssViewportSegmentsWithoutProvider();
   cssOwnedDocumentScripting();

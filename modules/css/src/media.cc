@@ -378,6 +378,11 @@ namespace ladybyte::css {
         const auto contrast=env.forcedColors.paletteContrast.value_or(MediaContrast::Custom);
         return contrast==MediaContrast::NoPreference?MediaContrast::Custom:contrast;
       }
+      std::optional<MediaScan> effectiveScan()const {
+        // A verified embedding host may override the automatic output
+        // observation. Clearing that override returns to actual evidence.
+        return env.displayCharacteristics.scan?env.displayCharacteristics.scan:env.output.scan;
+      }
       T boolean(Feature f)const{
         if(rangeFeature(f)){auto v=actual(f);return v?truth(*v!=0):T::Unknown;}
         if(f==Feature::Orientation)return finiteSize(env.viewport)?T::True:T::Unknown;
@@ -394,8 +399,7 @@ namespace ladybyte::css {
         if(f==Feature::NavControls)return env.navControls?truth(*env.navControls!=MediaNavControls::None):T::Unknown;
         if(f==Feature::Scripting)return env.scripting?truth(*env.scripting!=MediaScripting::None):T::Unknown;
         if(f==Feature::Grid)return known(env.displayCharacteristics.grid);
-        if(f==Feature::Scan)return env.displayCharacteristics.scan?
-          truth(*env.displayCharacteristics.scan!=MediaScan::NotApplicable):T::Unknown;
+        if(f==Feature::Scan){auto scan=effectiveScan();return scan?truth(*scan!=MediaScan::NotApplicable):T::Unknown;}
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -419,8 +423,8 @@ namespace ladybyte::css {
         auto word=ident(value);if(!word)return T::Unknown;
         if(f==Feature::Scan){
           if(*word!="interlace"&&*word!="progressive")return T::Unknown;
-          if(!env.displayCharacteristics.scan)return T::Unknown;
-          return truth(*env.displayCharacteristics.scan==(*word=="interlace"?MediaScan::Interlace:MediaScan::Progressive));
+          auto scan=effectiveScan();if(!scan)return T::Unknown;
+          return truth(*scan==(*word=="interlace"?MediaScan::Interlace:MediaScan::Progressive));
         }
         if(f==Feature::Orientation&&finiteSize(env.viewport)){
           if(*word!="portrait"&&*word!="landscape")return T::Unknown;
