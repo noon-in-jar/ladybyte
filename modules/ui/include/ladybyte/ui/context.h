@@ -166,6 +166,8 @@ namespace ladybyte::ui {
       void setHostScripting(std::optional<css::MediaScripting>);
       /// Actual logical segments, independently known by physical axis.
       void setHostViewportSegments(css::MediaViewportSegments);
+      /// Verified character-cell/bitmap output and scan characteristics.
+      void setHostDisplayCharacteristics(css::MediaDisplayCharacteristics);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -285,6 +287,7 @@ namespace ladybyte::ui {
       std::optional<css::MediaNavControls> hostNavControls_;
       std::optional<css::MediaScripting> hostScripting_;
       css::MediaViewportSegments hostViewportSegments_;
+      css::MediaDisplayCharacteristics hostDisplayCharacteristics_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;

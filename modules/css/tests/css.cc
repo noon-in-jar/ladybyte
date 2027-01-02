@@ -3198,3 +3198,50 @@ TEST_CASE("Viewport segment media queries use independently known physical axis 
   CHECK_FALSE(matchesMediaQuery("(horizontal-viewport-segments:1)",e));
   CHECK_FALSE(matchesMediaQuery("not (vertical-viewport-segments)",e));
 }
+
+TEST_CASE("Grid and scan media queries distinguish bitmap from fixed character cells and verified scan modes") {
+  using S=MediaScan;
+  MediaEnvironment e{{800,600}};
+  for(auto q:{"(grid)","(grid:0)","(grid:1)","(scan)","(scan:interlace)","(scan:progressive)"}) {
+    CHECK_FALSE(matchesMediaQuery(q,e));CHECK_FALSE(matchesMediaQuery("not "+std::string(q),e));
+  }
+  for(bool grid:{false,true}) {
+    e.displayCharacteristics.grid=grid;
+    CHECK(matchesMediaQuery("(grid)",e)==grid);
+    CHECK(matchesMediaQuery("not (grid)",e)==!grid);
+    for(auto q:{"(grid:0)","(grid:-0)","(grid:+0)","(grid:00)","(grid:calc(.4))",
+        "(grid:calc(-.5))","(grid:calc(NaN))","(grid:min(0,1))"})
+      CHECK(matchesMediaQuery(q,e)==!grid);
+    for(auto q:{"(grid:1)","(grid:+1)","(grid:01)","(grid:calc(.5))","(grid:calc(1.4))",
+        "(grid:calc(10px / 10px))"})CHECK(matchesMediaQuery(q,e)==grid);
+    for(auto q:{"(grid:-1)","(grid:2)","(grid:0.0)","(grid:1e0)","(grid:0px)","(grid:calc(2))",
+        "(grid:calc(1.5))","(grid:calc(-.6))","(grid:calc(infinity))","(grid:calc(1px))",
+        "(grid=0)","(grid >= 0)","(min-grid:0)","(max-grid:1)","(grid:bitmap)"}) {
+      CHECK_FALSE(matchesMediaQuery(q,e));CHECK_FALSE(matchesMediaQuery("not "+std::string(q),e));
+    }
+  }
+  e.displayCharacteristics.grid.reset();
+  for(auto scan:{S::NotApplicable,S::Interlace,S::Progressive}) {
+    e.displayCharacteristics.scan=scan;
+    CHECK(matchesMediaQuery("(scan)",e)==(scan!=S::NotApplicable));
+    CHECK(matchesMediaQuery("not (scan)",e)==(scan==S::NotApplicable));
+    CHECK(matchesMediaQuery("(scan:interlace)",e)==(scan==S::Interlace));
+    CHECK(matchesMediaQuery("(SCAN:PROGRESSIVE)",e)==(scan==S::Progressive));
+    CHECK(matchesMediaQuery("not (scan:interlace)",e)==(scan!=S::Interlace));
+    CHECK(matchesMediaQuery("not (scan:progressive)",e)==(scan!=S::Progressive));
+    for(auto q:{"(scan:none)","(scan:unknown)","(scan:1)","(scan:progressive interlace)",
+        "(min-scan:progressive)","(scan = progressive)"}) {
+      CHECK_FALSE(matchesMediaQuery(q,e));CHECK_FALSE(matchesMediaQuery("not "+std::string(q),e));
+    }
+    CHECK_FALSE(matchesMediaQuery("not (grid:0)",e));
+  }
+  e.displayCharacteristics={false,S::Progressive};
+  CHECK(matchesMediaQuery("(grid:0) and (scan:progressive)",e));
+  CHECK_FALSE(matchesMediaQuery("(grid) or (scan:interlace)",e));
+  e.displayCharacteristics={true,{}};
+  CHECK(matchesMediaQuery("(grid) or (scan:progressive)",e));
+  CHECK_FALSE(matchesMediaQuery("(grid) and (scan:progressive)",e));
+  e.displayCharacteristics={};e.type=MediaType::Print;
+  CHECK_FALSE(matchesMediaQuery("not (scan)",e));
+  CHECK_FALSE(matchesMediaQuery("(grid:0)",e));
+}

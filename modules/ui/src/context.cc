@@ -244,6 +244,13 @@ namespace ladybyte::ui {
     layoutDirty_=paintDirty_=true;
   }
 
+  void Context::setHostDisplayCharacteristics(css::MediaDisplayCharacteristics characteristics) {
+    if(hostDisplayCharacteristics_==characteristics)return;
+    hostDisplayCharacteristics_=characteristics;
+    propertyRegistry_.reset();
+    layoutDirty_=paintDirty_=true;
+  }
+
   void Context::resize(Size size) {
     setViewportMetrics({size, {}});
   }

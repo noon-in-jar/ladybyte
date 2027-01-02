@@ -22,6 +22,16 @@ namespace ladybyte::css {
     std::optional<MediaSize> small,large,dynamic;
   };
   enum class MediaType { Screen, Print };
+  // Character-cell versus bitmap output is unrelated to CSS Grid layout.
+  // Scan describes a verified output scanning process, not refresh speed.
+  // NotApplicable is an explicitly established absence of a scanning
+  // process (no CSS keyword); nullopt remains unverified.
+  enum class MediaScan { NotApplicable, Interlace, Progressive };
+  struct MediaDisplayCharacteristics {
+    std::optional<bool> grid;
+    std::optional<MediaScan> scan;
+    bool operator==(const MediaDisplayCharacteristics&) const = default;
+  };
 
   // Applied host presentation, never inferred from viewport geometry or
   // the requested manifest configuration. The last three are extensions
@@ -133,6 +143,7 @@ namespace ladybyte::css {
     std::optional<MediaNavControls> navControls;
     std::optional<MediaScripting> scripting;
     MediaViewportSegments segments;
+    MediaDisplayCharacteristics displayCharacteristics;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

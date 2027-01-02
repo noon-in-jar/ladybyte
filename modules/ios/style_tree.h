@@ -131,6 +131,8 @@ namespace ladybyte::ui::ios_detail {
       void setScriptingLookup(ScriptingLookup lookup){scriptingLookup_=std::move(lookup);propertyRegistry_.reset();}
       using ViewportSegmentsLookup=std::function<css::MediaViewportSegments()>;
       void setViewportSegmentsLookup(ViewportSegmentsLookup lookup){viewportSegmentsLookup_=std::move(lookup);propertyRegistry_.reset();}
+      using DisplayCharacteristicsLookup=std::function<css::MediaDisplayCharacteristics()>;
+      void setDisplayCharacteristicsLookup(DisplayCharacteristicsLookup lookup){displayCharacteristicsLookup_=std::move(lookup);propertyRegistry_.reset();}
       /// Refresh host media preferences even when the viewport is unchanged.
       /// True tells the bridge to reapply the entire retained tree.
       bool refreshMediaEnvironment();
@@ -288,6 +290,7 @@ namespace ladybyte::ui::ios_detail {
       NavControlsLookup navControlsLookup_;
       ScriptingLookup scriptingLookup_;
       ViewportSegmentsLookup viewportSegmentsLookup_;
+      DisplayCharacteristicsLookup displayCharacteristicsLookup_;
       mutable std::optional<bool> mediaDark_;
       mutable std::optional<double> mediaDppx_;
       mutable std::optional<bool> mediaReducedMotion_;
@@ -304,6 +307,7 @@ namespace ladybyte::ui::ios_detail {
       mutable std::optional<css::MediaNavControls> mediaNavControls_;
       mutable std::optional<css::MediaScripting> mediaScripting_;
       mutable css::MediaViewportSegments mediaSegments_;
+      mutable css::MediaDisplayCharacteristics mediaDisplayCharacteristics_;
       // Track the last bridge viewport notification separately: resolving
       // one widget must not consume the full-tree host-change signal.
       std::optional<bool> viewportMediaDark_;
@@ -322,6 +326,7 @@ namespace ladybyte::ui::ios_detail {
       std::optional<css::MediaNavControls> viewportMediaNavControls_;
       std::optional<css::MediaScripting> viewportMediaScripting_;
       css::MediaViewportSegments viewportMediaSegments_;
+      css::MediaDisplayCharacteristics viewportMediaDisplayCharacteristics_;
       css::MediaEnvironment currentMediaEnvironment() const;
       bool preferredDark() const {return themeTokens_?themeTokens_->dark:preferredDarkLookup_?preferredDarkLookup_():false;}
       std::optional<Color> systemColor(int,detail::SystemColor,const BasicCssStyle&) const;

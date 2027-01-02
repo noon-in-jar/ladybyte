@@ -35,6 +35,7 @@ namespace ladybyte::ui::detail {
         result.navControls=context->hostNavControls_;
         result.scripting=context->hostScripting_;
         result.segments=context->hostViewportSegments_;
+        result.displayCharacteristics=context->hostDisplayCharacteristics_;
       }
       if(auto host=activeHost(context)) {
         result.forcedColors={true,host->contrast};

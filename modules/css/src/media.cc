@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, Scripting, HorizontalViewportSegments, VerticalViewportSegments, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, Scripting, HorizontalViewportSegments, VerticalViewportSegments, Grid, Scan, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -58,6 +58,8 @@ namespace ladybyte::css {
       if(s=="scripting")return Feature::Scripting;
       if(s=="horizontal-viewport-segments")return Feature::HorizontalViewportSegments;
       if(s=="vertical-viewport-segments")return Feature::VerticalViewportSegments;
+      if(s=="grid")return Feature::Grid;
+      if(s=="scan")return Feature::Scan;
       if(s=="prefers-color-scheme")return Feature::ColorScheme;
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
@@ -391,6 +393,9 @@ namespace ladybyte::css {
         if(f==Feature::EnvironmentBlending)return env.environmentBlending?T::True:T::Unknown;
         if(f==Feature::NavControls)return env.navControls?truth(*env.navControls!=MediaNavControls::None):T::Unknown;
         if(f==Feature::Scripting)return env.scripting?truth(*env.scripting!=MediaScripting::None):T::Unknown;
+        if(f==Feature::Grid)return known(env.displayCharacteristics.grid);
+        if(f==Feature::Scan)return env.displayCharacteristics.scan?
+          truth(*env.displayCharacteristics.scan!=MediaScan::NotApplicable):T::Unknown;
         if(f==Feature::ColorScheme)return env.preferredDark?T::True:T::Unknown;
         if(f==Feature::ReducedMotion)return known(env.reducedMotion);
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
@@ -404,7 +409,19 @@ namespace ladybyte::css {
         return T::Unknown;
       }
       T discrete(Feature f,Tokens value)const{
+        // <mq-boolean> is an integer restricted to 0 or 1, not a
+        // numeric range feature. Reuse the CSS integer math grammar.
+        if(f==Feature::Grid) {
+          auto v=integer(value);
+          if(!v||(*v!=0&&*v!=1)||!env.displayCharacteristics.grid)return T::Unknown;
+          return truth((*v==1)==*env.displayCharacteristics.grid);
+        }
         auto word=ident(value);if(!word)return T::Unknown;
+        if(f==Feature::Scan){
+          if(*word!="interlace"&&*word!="progressive")return T::Unknown;
+          if(!env.displayCharacteristics.scan)return T::Unknown;
+          return truth(*env.displayCharacteristics.scan==(*word=="interlace"?MediaScan::Interlace:MediaScan::Progressive));
+        }
         if(f==Feature::Orientation&&finiteSize(env.viewport)){
           if(*word!="portrait"&&*word!="landscape")return T::Unknown;
           return truth((*word=="portrait")==(env.viewport.height>=env.viewport.width));

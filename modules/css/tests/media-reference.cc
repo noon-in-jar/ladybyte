@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36&&argc!=37&&argc!=39)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36&&argc!=37&&argc!=39&&argc!=41)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -145,6 +145,17 @@ int main(int argc,char** argv){
       return static_cast<std::uint32_t>(value);
     };
     env.segments={count(argv[37]),count(argv[38])};
+  }
+  if(argc>=41){
+    using S=ladybyte::css::MediaScan;
+    auto grid=std::string_view(argv[39]),scan=std::string_view(argv[40]);
+    if(grid=="0")env.displayCharacteristics.grid=false;
+    else if(grid=="1")env.displayCharacteristics.grid=true;
+    else if(grid!="unknown")return 2;
+    if(scan=="interlace")env.displayCharacteristics.scan=S::Interlace;
+    else if(scan=="progressive")env.displayCharacteristics.scan=S::Progressive;
+    else if(scan=="not-applicable")env.displayCharacteristics.scan=S::NotApplicable;
+    else if(scan!="unknown")return 2;
   }
   std::string query;
   while(std::getline(std::cin,query))

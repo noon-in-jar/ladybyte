@@ -5083,6 +5083,33 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssDisplayCharacteristics() {
+    using namespace ladybyte::ui;using S=ladybyte::css::MediaScan;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #scan-probe{width:var(--size);height:17px}
+      @media (grid:0){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (grid){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#scan-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (scan:progressive){#scan-probe{height:19px}}
+      @media (scan:interlace){#scan-probe{height:29px}}
+      @media not (scan){#scan-probe{height:43px}}
+    )CSS";},{},{"app://scan.css"});
+    ladybyte::css::MediaDisplayCharacteristics measured;
+    style.setDisplayCharacteristicsLookup([&]{return measured;});
+    style.add(1,Type::Panel);style.identity(1,"scan-probe");
+    auto verify=[&](float w,float h,bool before){CHECK(style.resolve(1).width==w);CHECK(style.resolve(1).height==h);CHECK(style.resolve(1).generatedText[0].present==before);};
+    CHECK(style.viewport({800,600}));verify(13,17,false);
+    measured={false,S::Progressive};CHECK(style.refreshMediaEnvironment());verify(21,19,false);
+    measured={true,S::Interlace};CHECK(style.refreshMediaEnvironment());verify(39,29,true);
+    measured={true,S::NotApplicable};CHECK(style.refreshMediaEnvironment());verify(39,43,true);
+    CHECK(!style.refreshMediaEnvironment());
+    measured={{},S::Interlace};CHECK(style.refreshMediaEnvironment());verify(13,29,false);
+    measured={false,{}};CHECK(style.refreshMediaEnvironment());verify(21,17,false);
+    style.setDisplayCharacteristicsLookup({});CHECK(style.refreshMediaEnvironment());verify(13,17,false);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssOwnedDocumentScripting() {
     using namespace ladybyte::ui;using S=ladybyte::css::MediaScripting;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7321,6 +7348,7 @@ int main() try {
   cssNavControls();
   cssScripting();
   cssViewportSegments();
+  cssDisplayCharacteristics();
   cssViewportSegmentsWithoutProvider();
   cssOwnedDocumentScripting();
   cssNavControlsWithoutProvider();

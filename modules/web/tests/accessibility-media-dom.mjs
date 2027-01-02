@@ -24,6 +24,14 @@ try {
       Panel#segment-target::before{content:"";display:block;width:12px;height:7px;background-color:green}}
     @media (vertical-viewport-segments:1){Panel#segment-target{height:19px}}
     @media (vertical-viewport-segments >= 2){Panel#segment-target{height:29px}}
+    @property --display-width {syntax:"<length>";inherits:false;initial-value:13px}
+    Panel#display-target{width:var(--display-width);height:17px}
+    @media (grid:0){@property --display-width{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (grid){@property --display-width{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#display-target::before{content:"";display:block;width:12px;height:7px;background-color:green}}
+    @media (scan:progressive){Panel#display-target{height:19px}}
+    @media (scan:interlace){Panel#display-target{height:29px}}
+    @media not (scan){Panel#display-target{height:43px}}
     @property --update-width {syntax:"<length>";inherits:false;initial-value:13px}
     Panel#update-target{width:var(--update-width);height:17px}
     @media (update:slow){@property --update-width{syntax:"<length>";inherits:false;initial-value:27px}}
@@ -104,7 +112,7 @@ try {
       const buttonReference=node(24,0,"button-reference",0),fieldReference=node(25,0,"field-reference",0);
       const linkReference=node(26,0,"link-reference",0),disabledReference=node(27,0,"disabled-reference",0);
       const updateTarget=node(28,0,"update-target",0),overflowTarget=node(29,0,"overflow-target",0);
-      const segmentTarget=node(30,0,"segment-target",0);
+      const segmentTarget=node(30,0,"segment-target",0),displayTarget=node(31,0,"display-target",0);
       semanticDisabled.disabled=true;
       hint.placeholder="Hint";resetHint.placeholder="Reset hint";grayReference.placeholder="Gray";
       dialog.showModal();
@@ -135,18 +143,26 @@ try {
           "print and (update:none)","not (min-update:fast)","not (update = fast)",
           "(overflow-block)","not (overflow-block)","(overflow-block:none)","(overflow-block:scroll)","(overflow-block:paged)",
           "(overflow-inline)","not (overflow-inline)","(overflow-inline:none)","(overflow-inline:scroll)",
-          "not (overflow-inline:paged)","not (min-overflow-block:scroll)","not (overflow-inline = scroll)"];
+          "not (overflow-inline:paged)","not (min-overflow-block:scroll)","not (overflow-inline = scroll)",
+          "(grid)","not (grid)","(grid:0)","(grid:1)","(grid:-0)","(grid:calc(.4))","not (grid:2)","not (min-grid:0)",
+          "(scan)","not (scan)","(scan:interlace)","(scan:progressive)","not (scan:interlace)","not (scan:progressive)",
+          "not (scan:none)","not (scan=progressive)"];
         const match=q=>matchMedia(q).matches;
         const type=match("print")?"print":"screen";
         const capability=["none","slow","fast"].find(v=>match("(update:"+v+")"))||"unknown";
         const block=["none","scroll","paged"].find(v=>match("(overflow-block:"+v+")"))||"unknown";
         const inlineAxis=["none","scroll"].find(v=>match("(overflow-inline:"+v+")"))||"unknown";
-        return {type,capability,block,inlineAxis,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,
+        const grid=match("(grid:0)")?"0":match("(grid:1)")?"1":"unknown";
+        const scan=["interlace","progressive"].find(v=>match("(scan:"+v+")"))||
+          (match("not (scan)")&&match("not (scan:interlace)")&&match("not (scan:progressive)")?"not-applicable":"unknown");
+        return {type,capability,block,inlineAxis,grid,scan,w:innerWidth,h:innerHeight,dpr:devicePixelRatio,
           font:parseFloat(getComputedStyle(document.documentElement).fontSize),
           width:getComputedStyle(updateTarget).width,height:getComputedStyle(updateTarget).height,
           before:getComputedStyle(updateTarget,"::before").content,
           overflowWidth:getComputedStyle(overflowTarget).width,overflowHeight:getComputedStyle(overflowTarget).height,
           overflowBefore:getComputedStyle(overflowTarget,"::before").content,
+          displayWidth:getComputedStyle(displayTarget).width,displayHeight:getComputedStyle(displayTarget).height,
+          displayBefore:getComputedStyle(displayTarget,"::before").content,
           results:queries.map(q=>[q,match(q)])};
       };
       window.readAccessibility=()=>{
@@ -318,7 +334,8 @@ try {
     assert.equal(s.type,type);assert.equal(s.capability,capability);
     const native=spawnSync(probe,[String(s.w),String(s.h),String(s.dpr),"light","no-preference",
       String(s.font),"unknown","unknown","unknown","unknown","unknown","unknown","unknown","none",
-      ...Array(3+5+5).fill("unknown"),"unknown",s.capability,s.type,s.block,s.inlineAxis],
+      ...Array(3+5+5).fill("unknown"),"unknown",s.capability,s.type,s.block,s.inlineAxis,
+      ...Array(6).fill("unknown"),s.grid,s.scan],
       {input:s.results.map(([q])=>q).join("\n")+"\n",encoding:"utf8"});
     assert.equal(native.status,0,native.stderr);
     assert.deepEqual(native.stdout.trim().split("\n"),s.results.map(([,match])=>match?"1":"0"));
@@ -328,6 +345,9 @@ try {
     assert.equal(s.overflowWidth,s.block==="scroll"?"27px":s.block==="paged"?"39px":"13px");
     assert.equal(s.overflowHeight,s.inlineAxis==="scroll"?"91px":s.inlineAxis==="none"?"29px":"17px");
     assert.equal(s.overflowBefore,s.block==="scroll"?'""':"none");
+    assert.equal(s.displayWidth,s.grid==="0"?"21px":s.grid==="1"?"39px":"13px");
+    assert.equal(s.displayHeight,s.scan==="progressive"?"19px":s.scan==="interlace"?"29px":s.scan==="not-applicable"?"43px":"17px");
+    assert.equal(s.displayBefore,s.grid==="1"?'""':"none");
   }
   const screen=await updateSnapshot();verifyUpdate(screen,"screen","fast");
   assert.equal(screen.block,"scroll");assert.equal(screen.inlineAxis,"scroll");
@@ -348,6 +368,7 @@ try {
   const resumed=await updateSnapshot();verifyUpdate(resumed,"screen","fast");
   assert.deepEqual(resumed,screen);
   console.log("Chromium screen/print update and overflow media, author overflow independence and live packaged registration/generated cascade passed");
+  console.log("Chromium actual screen/print grid/scan:",screen.grid+"/"+screen.scan,print.grid+"/"+print.scan,"native reference and packaged CSS passed");
 
   // Emulate a hardware divider, not a synthetic media feature value.
   // The browser independently computes viewport segment counts and styles.

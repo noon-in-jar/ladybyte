@@ -117,12 +117,13 @@ namespace ladybyte::ui::ios_detail {
       if(media.segments.horizontal==0)media.segments.horizontal.reset();
       if(media.segments.vertical==0)media.segments.vertical.reset();
     }
+    if(mediaRulesSeen_&&displayCharacteristicsLookup_)media.displayCharacteristics=displayCharacteristicsLookup_();
     if(mediaDark_!=media.preferredDark||mediaDppx_!=media.resolutionDppx||
         mediaReducedMotion_!=media.reducedMotion||mediaInput_!=media.input||
-        mediaAccessibility_!=media.accessibility||mediaOutput_!=media.output||mediaRendererColor_!=media.rendererColor||mediaVideoColor_!=media.video||mediaDisplayMode_!=media.displayMode||mediaUpdate_!=media.update||mediaOverflow_!=media.overflow||mediaInvertedColors_!=media.invertedColors||mediaEnvironmentBlending_!=media.environmentBlending||mediaNavControls_!=media.navControls||mediaScripting_!=media.scripting||mediaSegments_!=media.segments) {
+        mediaAccessibility_!=media.accessibility||mediaOutput_!=media.output||mediaRendererColor_!=media.rendererColor||mediaVideoColor_!=media.video||mediaDisplayMode_!=media.displayMode||mediaUpdate_!=media.update||mediaOverflow_!=media.overflow||mediaInvertedColors_!=media.invertedColors||mediaEnvironmentBlending_!=media.environmentBlending||mediaNavControls_!=media.navControls||mediaScripting_!=media.scripting||mediaSegments_!=media.segments||mediaDisplayCharacteristics_!=media.displayCharacteristics) {
       propertyRegistry_.reset();
       mediaDark_=media.preferredDark;mediaDppx_=media.resolutionDppx;
-      mediaReducedMotion_=media.reducedMotion;mediaInput_=media.input;mediaAccessibility_=media.accessibility;mediaOutput_=media.output;mediaRendererColor_=media.rendererColor;mediaVideoColor_=media.video;mediaDisplayMode_=media.displayMode;mediaUpdate_=media.update;mediaOverflow_=media.overflow;mediaInvertedColors_=media.invertedColors;mediaEnvironmentBlending_=media.environmentBlending;mediaNavControls_=media.navControls;mediaScripting_=media.scripting;mediaSegments_=media.segments;
+      mediaReducedMotion_=media.reducedMotion;mediaInput_=media.input;mediaAccessibility_=media.accessibility;mediaOutput_=media.output;mediaRendererColor_=media.rendererColor;mediaVideoColor_=media.video;mediaDisplayMode_=media.displayMode;mediaUpdate_=media.update;mediaOverflow_=media.overflow;mediaInvertedColors_=media.invertedColors;mediaEnvironmentBlending_=media.environmentBlending;mediaNavControls_=media.navControls;mediaScripting_=media.scripting;mediaSegments_=media.segments;mediaDisplayCharacteristics_=media.displayCharacteristics;
     }
     return media;
   }
@@ -137,10 +138,10 @@ namespace ladybyte::ui::ios_detail {
     const bool hostChanged=viewportMediaDark_!=media.preferredDark||viewportMediaDppx_!=media.resolutionDppx||
       viewportMediaReducedMotion_!=media.reducedMotion||viewportMediaInput_!=media.input||
       viewportMediaAccessibility_!=media.accessibility||viewportMediaOutput_!=media.output||
-      viewportMediaRendererColor_!=media.rendererColor||viewportMediaVideoColor_!=media.video||viewportMediaDisplayMode_!=media.displayMode||viewportMediaUpdate_!=media.update||viewportMediaOverflow_!=media.overflow||viewportMediaInvertedColors_!=media.invertedColors||viewportMediaEnvironmentBlending_!=media.environmentBlending||viewportMediaNavControls_!=media.navControls||viewportMediaScripting_!=media.scripting||viewportMediaSegments_!=media.segments;
+      viewportMediaRendererColor_!=media.rendererColor||viewportMediaVideoColor_!=media.video||viewportMediaDisplayMode_!=media.displayMode||viewportMediaUpdate_!=media.update||viewportMediaOverflow_!=media.overflow||viewportMediaInvertedColors_!=media.invertedColors||viewportMediaEnvironmentBlending_!=media.environmentBlending||viewportMediaNavControls_!=media.navControls||viewportMediaScripting_!=media.scripting||viewportMediaSegments_!=media.segments||viewportMediaDisplayCharacteristics_!=media.displayCharacteristics;
     viewportMediaDark_=media.preferredDark;viewportMediaDppx_=media.resolutionDppx;
     viewportMediaReducedMotion_=media.reducedMotion;viewportMediaInput_=media.input;
-    viewportMediaAccessibility_=media.accessibility;viewportMediaOutput_=media.output;viewportMediaRendererColor_=media.rendererColor;viewportMediaVideoColor_=media.video;viewportMediaDisplayMode_=media.displayMode;viewportMediaUpdate_=media.update;viewportMediaOverflow_=media.overflow;viewportMediaInvertedColors_=media.invertedColors;viewportMediaEnvironmentBlending_=media.environmentBlending;viewportMediaNavControls_=media.navControls;viewportMediaScripting_=media.scripting;viewportMediaSegments_=media.segments;
+    viewportMediaAccessibility_=media.accessibility;viewportMediaOutput_=media.output;viewportMediaRendererColor_=media.rendererColor;viewportMediaVideoColor_=media.video;viewportMediaDisplayMode_=media.displayMode;viewportMediaUpdate_=media.update;viewportMediaOverflow_=media.overflow;viewportMediaInvertedColors_=media.invertedColors;viewportMediaEnvironmentBlending_=media.environmentBlending;viewportMediaNavControls_=media.navControls;viewportMediaScripting_=media.scripting;viewportMediaSegments_=media.segments;viewportMediaDisplayCharacteristics_=media.displayCharacteristics;
     return hostChanged;
   }
 

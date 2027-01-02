@@ -7419,3 +7419,30 @@ TEST_CASE("Viewport segment host snapshots recascade at fixed viewport without i
   c.setHostViewportSegments({});verify(13,17,false);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Verified grid and scan characteristics recascade independently at fixed viewport","[css]") {
+  using namespace ui;using S=css::MediaScan;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("scan-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #scan-probe{width:var(--size);height:17px}
+    @media (grid:0){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (grid){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#scan-probe::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (scan:progressive){#scan-probe{height:19px}}
+    @media (scan:interlace){#scan-probe{height:29px}}
+    @media not (scan){#scan-probe{height:43px}}
+  )CSS");
+  auto verify=[&](float w,float h,bool before){c.layout();CHECK(p.style().width==w);CHECK(p.style().height==h);CHECK(p.style().generatedText[0].present==before);};
+  verify(13,17,false);
+  c.setHostDisplayCharacteristics({false,S::Progressive});verify(21,19,false);
+  c.setHostDisplayCharacteristics({true,S::Interlace});verify(39,29,true);
+  c.setHostDisplayCharacteristics({true,S::NotApplicable});verify(39,43,true);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostDisplayCharacteristics({true,S::NotApplicable});CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostDisplayCharacteristics({{},S::Interlace});verify(13,29,false);
+  c.setHostDisplayCharacteristics({false,{}});verify(21,17,false);
+  c.setHostDisplayCharacteristics({});verify(13,17,false);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}
