@@ -168,6 +168,8 @@ namespace ladybyte::ui {
       void setHostViewportSegments(css::MediaViewportSegments);
       /// Verified character-cell/bitmap output and scan characteristics.
       void setHostDisplayCharacteristics(css::MediaDisplayCharacteristics);
+      /// Verified preference for reduced-data content; nullopt clears the snapshot.
+      void setHostReducedData(std::optional<bool>);
 
       /// Current theme for custom controls.
       const Theme& theme() const {
@@ -288,6 +290,7 @@ namespace ladybyte::ui {
       std::optional<css::MediaScripting> hostScripting_;
       css::MediaViewportSegments hostViewportSegments_;
       css::MediaDisplayCharacteristics hostDisplayCharacteristics_;
+      std::optional<bool> hostReducedData_;
       // Keep synthetic paint verification separate from the actual host
       // preference. Only an observed host palette can activate media mode.
       std::shared_ptr<const detail::ForcedPalette> forcedPalette_;

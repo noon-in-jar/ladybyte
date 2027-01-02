@@ -14,7 +14,7 @@ namespace ladybyte::css {
   namespace {
     using K=TokenKind;using T=MediaTruth;using Q=std::optional<T>;
     using Tokens=std::span<const Token>;
-    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, Scripting, HorizontalViewportSegments, VerticalViewportSegments, Grid, Scan, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
+    enum class Feature { Width, Height, AspectRatio, Orientation, Resolution, Color, Monochrome, ColorIndex, ColorGamut, DynamicRange, VideoColorGamut, VideoDynamicRange, DisplayMode, Update, OverflowBlock, OverflowInline, InvertedColors, EnvironmentBlending, NavControls, Scripting, HorizontalViewportSegments, VerticalViewportSegments, Grid, Scan, ColorScheme, ReducedMotion, Contrast, ReducedTransparency, ReducedData, ForcedColors, Pointer, Hover, AnyPointer, AnyHover };
     enum class Compare { Eq, Lt, Le, Gt, Ge };
     T truth(bool b){return b?T::True:T::False;}
     T negate(T a){return a==T::Unknown?a:truth(a==T::False);}
@@ -64,6 +64,7 @@ namespace ladybyte::css {
       if(s=="prefers-reduced-motion")return Feature::ReducedMotion;
       if(s=="prefers-contrast")return Feature::Contrast;
       if(s=="prefers-reduced-transparency")return Feature::ReducedTransparency;
+      if(s=="prefers-reduced-data")return Feature::ReducedData;
       if(s=="forced-colors")return Feature::ForcedColors;
       if(s=="pointer")return Feature::Pointer;
       if(s=="hover")return Feature::Hover;
@@ -405,6 +406,7 @@ namespace ladybyte::css {
         if(f==Feature::Contrast){auto contrast=effectiveContrast();return contrast?
           truth(*contrast!=MediaContrast::NoPreference):T::Unknown;}
         if(f==Feature::ReducedTransparency)return known(env.accessibility.reducedTransparency);
+        if(f==Feature::ReducedData)return known(env.reducedData);
         if(f==Feature::ForcedColors)return truth(env.forcedColors.active);
         if(f==Feature::Pointer)return primaryPointerPresence();
         if(f==Feature::AnyPointer)return anyPointerPresence();
@@ -526,6 +528,11 @@ namespace ladybyte::css {
           const auto actual=effectiveContrast();
           if(!contrast||!actual)return T::Unknown;
           return truth(*contrast==*actual);
+        }
+        if(f==Feature::ReducedData){
+          if(*word!="reduce"&&*word!="no-preference")return T::Unknown;
+          if(!env.reducedData)return T::Unknown;
+          return truth((*word=="reduce")==*env.reducedData);
         }
         if(f==Feature::ReducedTransparency){
           if(*word!="reduce"&&*word!="no-preference")return T::Unknown;

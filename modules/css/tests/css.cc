@@ -3265,3 +3265,30 @@ TEST_CASE("Verified actual output scan ordering is independent of grid and an ex
   e.displayCharacteristics.scan.reset();CHECK(matchesMediaQuery("(scan:interlace)",e));
   e.output={};CHECK_FALSE(matchesMediaQuery("not (scan)",e));CHECK(matchesMediaQuery("(grid:0)",e));
 }
+
+TEST_CASE("Reduced data is a discrete preference independent of motion and network facts") {
+  MediaEnvironment e{{800,600}};
+  const std::vector<std::string> invalid={
+    "(prefers-reduced-data:more)","(prefers-reduced-data:none)","(prefers-reduced-data:1)",
+    "(prefers-reduced-data:reduce no-preference)","(min-prefers-reduced-data:reduce)",
+    "(max-prefers-reduced-data:no-preference)","(prefers-reduced-data = reduce)",
+    "(prefers-reduced-data >= reduce)","(prefers-reduced-data:calc(1))"};
+  e.reducedMotion=true;e.accessibility.reducedTransparency=true;
+  for(auto state:{std::optional<bool>{},std::optional<bool>{false},std::optional<bool>{true}}){
+    e.reducedData=state;
+    CHECK(matchesMediaQuery("(prefers-reduced-data)",e)==(state==true));
+    CHECK(matchesMediaQuery("not (prefers-reduced-data)",e)==(state==false));
+    CHECK(matchesMediaQuery("(PREFERS-REDUCED-DATA:REDUCE)",e)==(state==true));
+    CHECK(matchesMediaQuery("(prefers-reduced-data:no-preference)",e)==(state==false));
+    CHECK(matchesMediaQuery("not (prefers-reduced-data:reduce)",e)==(state==false));
+    CHECK(matchesMediaQuery("not (prefers-reduced-data:no-preference)",e)==(state==true));
+    CHECK(matchesMediaQuery("(prefers-reduced-motion) and (prefers-reduced-data)",e)==(state==true));
+    CHECK(matchesMediaQuery("(prefers-reduced-motion) or (prefers-reduced-data)",e));
+    CHECK(matchesMediaQuery("(prefers-reduced-data:reduce), (width:800px)",e));
+    for(const auto& q:invalid){CHECK_FALSE(matchesMediaQuery(q,e));CHECK_FALSE(matchesMediaQuery("not "+q,e));}
+  }
+  e.reducedData=true;e.reducedMotion=false;
+  CHECK(matchesMediaQuery("(prefers-reduced-data) and (not (prefers-reduced-motion))",e));
+  e.type=MediaType::Print;
+  CHECK(matchesMediaQuery("print and (prefers-reduced-data:reduce)",e));
+}

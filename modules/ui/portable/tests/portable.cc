@@ -5111,6 +5111,31 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssReducedData() {
+    using namespace ladybyte::ui;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #data-probe{width:var(--size);height:17px}
+      @media (prefers-reduced-data:no-preference){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (prefers-reduced-data){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#data-probe::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (prefers-reduced-data:reduce){#data-probe{height:29px}}
+      @media not (prefers-reduced-data){#data-probe{height:43px}}
+    )CSS";},{},{"app://data.css"});
+    std::optional<bool> measured;
+    style.setReducedDataLookup([&]{return measured;});
+    style.add(1,Type::Panel);style.identity(1,"data-probe");
+    auto verify=[&](float w,float h,bool before){CHECK(style.resolve(1).width==w);CHECK(style.resolve(1).height==h);CHECK(style.resolve(1).generatedText[0].present==before);};
+    CHECK(style.viewport({800,600}));verify(13,17,false);
+    measured=false;CHECK(style.refreshMediaEnvironment());verify(21,43,false);
+    measured=true;verify(39,29,true);CHECK(style.refreshMediaEnvironment());
+    CHECK(!style.refreshMediaEnvironment());
+    measured.reset();CHECK(style.refreshMediaEnvironment());verify(13,17,false);
+    measured=false;CHECK(style.refreshMediaEnvironment());verify(21,43,false);
+    style.setReducedDataLookup({});CHECK(style.refreshMediaEnvironment());verify(13,17,false);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void appleCurrentScanEvidence() {
     using namespace ladybyte::ui::portable_detail;
     using S=ladybyte::css::MediaScan;
@@ -7448,6 +7473,7 @@ int main() try {
   cssScripting();
   cssViewportSegments();
   cssDisplayCharacteristics();
+  cssReducedData();
   appleCurrentScanEvidence();
   cssOutputScanOverride();
   cssOwnedBitmapDisplay();

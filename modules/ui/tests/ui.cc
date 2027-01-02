@@ -7446,3 +7446,27 @@ TEST_CASE("Verified grid and scan characteristics recascade independently at fix
   c.setHostDisplayCharacteristics({});verify(13,17,false);
   CHECK(c.viewportMetrics().size==Size{800,600});
 }
+
+TEST_CASE("Reduced data refreshes registered and generated native styles at fixed viewport","[css]") {
+  using namespace ui;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("data-probe");
+  c.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+    #data-probe{width:var(--size);height:17px}
+    @media (prefers-reduced-data:no-preference){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+    @media (prefers-reduced-data){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+      Panel#data-probe::before{content:"";width:12px;height:7px;background-color:green}}
+    @media (prefers-reduced-data:reduce){#data-probe{height:29px}}
+    @media not (prefers-reduced-data){#data-probe{height:43px}}
+  )CSS");
+  auto verify=[&](float w,float h,bool before){c.layout();CHECK(p.style().width==w);CHECK(p.style().height==h);CHECK(p.style().generatedText[0].present==before);};
+  verify(13,17,false);
+  c.setHostReducedData(false);verify(21,43,false);
+  c.setHostReducedData(true);verify(39,29,true);
+  graphics::DisplayList list;graphics::Canvas canvas(list);c.paint(canvas);
+  c.setHostReducedData(true);CHECK_FALSE(c.needsLayout());CHECK_FALSE(c.needsRedraw());
+  c.setHostReducedData({});verify(13,17,false);
+  c.setHostReducedData(false);verify(21,43,false);
+  CHECK(c.viewportMetrics().size==Size{800,600});
+}

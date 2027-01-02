@@ -146,6 +146,8 @@ namespace ladybyte::css {
     std::optional<MediaScripting> scripting;
     MediaViewportSegments segments;
     MediaDisplayCharacteristics displayCharacteristics;
+    // User/host preference for data-saving content. Unknown is not no-preference.
+    std::optional<bool> reducedData;
   };
 
   // Unknown features/values have three-valued logic inside a query; they

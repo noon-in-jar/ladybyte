@@ -628,6 +628,30 @@ The default styles remain usable in the unknown case. Web delegates to
 browser media queries; Chromium screen and print emulation exercise
 actual browser style changes.
 
+## Reduced-data media conditions
+
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-data)
+defines a preference for content that requires less data:
+
+```css
+@media (prefers-reduced-data: reduce) {
+  .download-heavy { display: none; }
+}
+```
+
+The discrete values are `reduce` and `no-preference`; the boolean
+query matches only `reduce`. Unknown matches neither value nor a lone
+negation. Invalid values, min/max prefixes and range syntax do not match.
+A host may pass a verified preference through
+`Context::setHostReducedData(std::optional<bool>)` or the internal Apple
+StyleTree lookup. Changes recompute the conditional cascade without
+resizing; clearing the snapshot restores the unknown state. Native
+automatic preference acquisition is tracked separately. A connection's
+speed, metering or power state alone is not a verified preference for
+data-saving content. The query itself does not cancel downloads or
+change content loading policy. Web delegates to browser CSS and support
+depends on the browser. Supply usable default styles for unknown hosts.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes

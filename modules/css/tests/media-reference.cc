@@ -5,7 +5,7 @@
 #include <string>
 
 int main(int argc,char** argv){
-  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36&&argc!=37&&argc!=39&&argc!=41)return 2;
+  if(argc!=7&&argc!=12&&argc!=14&&argc!=15&&argc!=18&&argc!=23&&argc!=28&&argc!=29&&argc!=30&&argc!=31&&argc!=33&&argc!=34&&argc!=35&&argc!=36&&argc!=37&&argc!=39&&argc!=41&&argc!=42)return 2;
   ladybyte::css::MediaEnvironment env{{std::stod(argv[1]),std::stod(argv[2])}};
   env.resolutionDppx=std::stod(argv[3]);
   env.preferredDark=std::string_view(argv[4])=="dark";
@@ -156,6 +156,12 @@ int main(int argc,char** argv){
     else if(scan=="progressive")env.displayCharacteristics.scan=S::Progressive;
     else if(scan=="not-applicable")env.displayCharacteristics.scan=S::NotApplicable;
     else if(scan!="unknown")return 2;
+  }
+  if(argc>=42){
+    auto reducedData=std::string_view(argv[41]);
+    if(reducedData=="reduce")env.reducedData=true;
+    else if(reducedData=="no-preference")env.reducedData=false;
+    else if(reducedData!="unknown")return 2;
   }
   std::string query;
   while(std::getline(std::cin,query))
