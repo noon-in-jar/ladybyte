@@ -22,6 +22,23 @@ namespace ladybyte::ui::portable_detail {
     }
     return result;
   }
+  // Current Quartz mode evidence. Keep the whole identity/flags/dimensions
+  // for the double sample, rather than merely comparing the scan bit.
+  struct MacScanModeFacts {
+    std::uintptr_t display{};
+    std::uint32_t mode{}, flags{};
+    std::size_t width{}, height{}, pixelWidth{}, pixelHeight{};
+    double refresh{};
+    bool active{}, usable{}, valid{}, interlaced{};
+    bool operator==(const MacScanModeFacts&) const = default;
+  };
+  inline std::optional<css::MediaScan> macCurrentScan(std::uintptr_t expected,
+      const MacScanModeFacts& before,const MacScanModeFacts& after) noexcept {
+    if(!expected||before.display!=expected||before!=after||!before.active||
+       !before.usable||!before.valid||!before.width||!before.height||
+       !before.pixelWidth||!before.pixelHeight)return {};
+    return before.interlaced?css::MediaScan::Interlace:css::MediaScan::Progressive;
+  }
   enum class AppleScreenDepthModel { Unknown, DirectRGB, DirectGray };
   // Only documented current screen depth, never a window backing store,
   // color profile gamut, supported maximum depth, or GPU texture format.

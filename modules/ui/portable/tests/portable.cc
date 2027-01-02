@@ -5111,6 +5111,48 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void appleCurrentScanEvidence() {
+    using namespace ladybyte::ui::portable_detail;
+    using S=ladybyte::css::MediaScan;
+    const MacScanModeFacts progressive{42,7,3,1920,1080,3840,2160,60.,true,true,true,false};
+    auto interlace=progressive;interlace.interlaced=true;interlace.flags|=64;
+    CHECK(macCurrentScan(42,progressive,progressive)==S::Progressive);
+    CHECK(macCurrentScan(42,interlace,interlace)==S::Interlace);
+    CHECK(!macCurrentScan(0,progressive,progressive));
+    CHECK(!macCurrentScan(43,progressive,progressive));
+    CHECK(!macCurrentScan(42,{},{}));
+    CHECK(!macCurrentScan(42,progressive,{}));
+    CHECK(!macCurrentScan(42,{},progressive));
+    CHECK(!macCurrentScan(42,progressive,interlace));
+    for(auto field:{&MacScanModeFacts::active,&MacScanModeFacts::usable,&MacScanModeFacts::valid}) {
+      auto invalid=progressive;invalid.*field=false;
+      CHECK(!macCurrentScan(42,invalid,invalid));
+      CHECK(!macCurrentScan(42,progressive,invalid));
+    }
+    for(auto field:{&MacScanModeFacts::width,&MacScanModeFacts::height,
+        &MacScanModeFacts::pixelWidth,&MacScanModeFacts::pixelHeight}) {
+      auto invalid=progressive;invalid.*field=0;
+      CHECK(!macCurrentScan(42,invalid,invalid));
+      CHECK(!macCurrentScan(42,progressive,invalid));
+      invalid.*field=123;
+      CHECK(!macCurrentScan(42,progressive,invalid));
+    }
+    auto changed=progressive;changed.display=43;
+    CHECK(!macCurrentScan(42,progressive,changed));
+    changed=progressive;changed.mode++;
+    CHECK(!macCurrentScan(42,progressive,changed));
+    changed=progressive;changed.flags^=4;
+    CHECK(!macCurrentScan(42,progressive,changed));
+    changed=progressive;changed.refresh=0.;
+    CHECK(!macCurrentScan(42,progressive,changed));
+    // A stable mode can report an unspecified refresh rate; that does not
+    // change explicit scan flags, and refresh is never itself a scan source.
+    CHECK(macCurrentScan(42,changed,changed)==S::Progressive);
+    changed.interlaced=true;
+    CHECK(macCurrentScan(42,changed,changed)==S::Interlace);
+    CHECK(!appleUIKitScreenOutput(true,AppleDisplayGamut::P3).scan);
+  }
+
   void cssOutputScanOverride() {
     using namespace ladybyte::ui;using S=ladybyte::css::MediaScan;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7406,6 +7448,7 @@ int main() try {
   cssScripting();
   cssViewportSegments();
   cssDisplayCharacteristics();
+  appleCurrentScanEvidence();
   cssOutputScanOverride();
   cssOwnedBitmapDisplay();
   cssViewportSegmentsWithoutProvider();
