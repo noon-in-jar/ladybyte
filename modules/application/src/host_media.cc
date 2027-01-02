@@ -79,6 +79,10 @@ namespace ladybyte::application::detail {
       const auto* driver=SDL_GetCurrentVideoDriver();
       return driver&&std::string_view(driver)=="android"?readNativeReducedData():std::optional<bool>{};
     });
+#elif defined(__APPLE__)
+    const auto* driver=SDL_GetCurrentVideoDriver();
+    const std::string_view video=driver?driver:"";
+    context.setHostReducedData(video=="cocoa"||video=="uikit"?readNativeReducedData():std::optional<bool>{});
 #endif
     input.refresh(context, now, readSdlInputCapabilities);
     accessibility.refresh(context, now, readNativeAccessibilityPreferences);

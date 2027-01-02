@@ -13,6 +13,7 @@
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_media_accessibility_native.h"
+#include "../ui/portable/apple_media_data_native.h"
 #include "../ui/portable/apple_media_output_native.h"
 #include "../ui/portable/apple_media_presentation_native.h"
 #include "../ui/portable/apple_picker.h"
@@ -192,6 +193,7 @@ namespace ladybyte::ui::portable_detail {
     std::uint64_t inputCapabilityEpoch=0;
     css::MediaInputCapabilities nativeInputCapabilities;
     css::MediaAccessibilityPreferences nativeAccessibilityPreferences;
+    AppleReducedDataObservation nativeDataObservation;
     __weak UIResponder* rememberedResponder=nil;
     bool rescanResponder=true;
     LBPointerHover* hoverTarget=nil;
@@ -1998,6 +2000,7 @@ namespace ladybyte::ui::ios_detail {
     portable_detail::mainThread();
     if (portable_detail::host && portable_detail::host != view)
       throw std::logic_error("The UIKit backend supports one active scene");
+    portable_detail::nativeDataObservation.stop();
     std::vector<std::string> uris;
     for (NSString* uri in globals) {
       NSData* bytes = [uri dataUsingEncoding:NSUTF8StringEncoding allowLossyConversion:NO];
@@ -2065,6 +2068,12 @@ namespace ladybyte::ui::ios_detail {
     next->setInputCapabilitiesLookup([] {return portable_detail::nativeInputCapabilities;});
     portable_detail::nativeAccessibilityPreferences=portable_detail::readAppleAccessibilityPreferences();
     next->setAccessibilityPreferencesLookup([] {return portable_detail::nativeAccessibilityPreferences;});
+    next->setReducedDataLookup([]()->std::optional<bool> {
+      auto* window=portable_detail::host?portable_detail::host.window:nil;
+      if(!window||window.hidden||!window.windowScene||
+          window.windowScene.activationState!=UISceneActivationStateForegroundActive)return {};
+      return portable_detail::nativeDataObservation.preference();
+    });
     // Only the actual UIWindowScene's screen supplies display gamut.
     // Component depth and palette capacity remain independently unknown.
     next->setOutputCapabilitiesLookup([] {
@@ -2217,6 +2226,11 @@ namespace ladybyte::ui::ios_detail {
     portable_detail::inputCapabilityObservers=inputTokens;
     // Close the registration/sample race; an unchanged snapshot is cheap.
     refreshInput(nil);
+    portable_detail::nativeDataObservation.start([observedHost] {
+      using namespace portable_detail;
+      if(!observedHost||host!=observedHost||!styles)return;
+      if(styles->refreshMediaEnvironment())refreshStyles();
+    });
   }
 
   void releaseHost() noexcept {
@@ -2226,6 +2240,7 @@ namespace ladybyte::ui::ios_detail {
         [NSNotificationCenter.defaultCenter removeObserver:portable_detail::reducedMotionObserver];
         portable_detail::reducedMotionObserver=nil;
       }
+      portable_detail::nativeDataObservation.stop();
       ++portable_detail::inputCapabilityEpoch;
       for(id token in portable_detail::inputCapabilityObservers)
         [NSNotificationCenter.defaultCenter removeObserver:token];

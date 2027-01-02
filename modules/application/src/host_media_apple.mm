@@ -9,6 +9,7 @@
 #endif
 #include "../../ui/portable/apple_media_input_native.h"
 #include "../../ui/portable/apple_media_accessibility_native.h"
+#include "../../ui/portable/apple_media_data_native.h"
 #if TARGET_OS_OSX || TARGET_OS_IOS
 #include "../../ui/portable/apple_media_output_native.h"
 #include "../../ui/portable/apple_media_presentation_native.h"
@@ -81,5 +82,17 @@ namespace ladybyte::application::detail {
     return ui::portable_detail::readUIKitScreenOutput(uiKitWindow(window),key);
   }
 #endif
+#if TARGET_OS_OSX || TARGET_OS_IOS
+  namespace { ui::portable_detail::AppleReducedDataObservation dataObservation; }
+  std::optional<bool> readNativeReducedData() noexcept {
+    try {
+      dataObservation.start();
+      return dataObservation.preference();
+    } catch(...) {return {};}
+  }
+  void resetNativeHostMedia() noexcept {dataObservation.stop();}
+#else
+  std::optional<bool> readNativeReducedData() noexcept {return {};}
   void resetNativeHostMedia() noexcept {}
+#endif
 }

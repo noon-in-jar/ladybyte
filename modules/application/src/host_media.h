@@ -13,7 +13,7 @@ namespace ladybyte::application::detail {
   // Unsupported or unreadable hosts return an absent value.
   std::optional<bool> readNativeReducedMotion() noexcept;
   void resetNativeHostMedia() noexcept;
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(__APPLE__)
   std::optional<bool> readNativeReducedData() noexcept;
 #endif
 

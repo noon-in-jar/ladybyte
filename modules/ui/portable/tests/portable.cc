@@ -6,6 +6,7 @@
 #include "../inline_utf16.h"
 #include "../apple_media_input.h"
 #include "../apple_media_accessibility.h"
+#include "../apple_media_data.h"
 #include "../apple_media_output.h"
 #include "../apple_media_presentation.h"
 #include <ladybyte/ui/detail/native_css_color.h>
@@ -41,6 +42,7 @@
 #include <map>
 #include <stdexcept>
 #include <vector>
+#include <thread>
 
 using namespace ladybyte::ui;
 
@@ -5111,6 +5113,47 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void appleDataPathEvidence() {
+    using namespace ladybyte::ui::portable_detail;
+    auto old=std::make_shared<AppleDataPathSnapshot>();
+    CHECK(old->active());CHECK(!old->preference());
+    CHECK(!old->observe(false,true));CHECK(!old->preference());
+    CHECK(!old->observe(true,{}));CHECK(!old->preference());
+    CHECK(old->observe(true,false));CHECK(old->preference()==false);
+    CHECK(!old->observe(true,false));
+    CHECK(old->observe(true,true));CHECK(old->preference()==true);
+    CHECK(old->observe(false,true));CHECK(!old->preference());
+    CHECK(old->observe(true,true));
+    // Route callback and host destruction may run on different queues.
+    std::thread writer([old]{
+      for(int i=0;i<1000;++i)old->observe(true,i%2==0);
+    });
+    old->cancel();writer.join();
+    CHECK(!old->active());CHECK(!old->preference());
+    CHECK(!old->observe(true,true));CHECK(!old->observe(true,false));
+    auto next=std::make_shared<AppleDataPathSnapshot>();
+    CHECK(!next->preference());CHECK(next->observe(true,false));CHECK(next->preference()==false);
+    CHECK(!old->observe(true,true));CHECK(next->preference()==false);
+    // Use the observed snapshot in the actual portable cascade.
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #data{width:var(--size);height:17px}
+      @media (prefers-reduced-data:reduce){@property --size{syntax:"<length>";inherits:false;initial-value:31px}
+        Panel#data::before{content:"";width:12px;height:7px;background-color:green}}
+      @media (prefers-reduced-data:no-preference){#data{height:23px}}
+    )CSS";},{},{"app://data-path.css"});
+    style.setReducedDataLookup([&]{return next->preference();});
+    style.add(1,Type::Panel);style.identity(1,"data");
+    auto verify=[&](float w,float h,bool generated){CHECK(style.resolve(1).width==w);CHECK(style.resolve(1).height==h);CHECK(style.resolve(1).generatedText[0].present==generated);};
+    CHECK(style.viewport({800,600}));verify(13,23,false);
+    CHECK(next->observe(true,true));CHECK(style.refreshMediaEnvironment());verify(31,17,true);
+    CHECK(next->observe(false,true));CHECK(style.refreshMediaEnvironment());verify(13,17,false);
+    CHECK(next->observe(true,true));CHECK(style.refreshMediaEnvironment());verify(31,17,true);
+    next->cancel();CHECK(style.refreshMediaEnvironment());verify(13,17,false);
+    next=std::make_shared<AppleDataPathSnapshot>();CHECK(!style.refreshMediaEnvironment());
+    CHECK(next->observe(true,false));CHECK(style.refreshMediaEnvironment());verify(13,23,false);
+  }
+
   void cssReducedData() {
     using namespace ladybyte::ui;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7474,6 +7517,7 @@ int main() try {
   cssViewportSegments();
   cssDisplayCharacteristics();
   cssReducedData();
+  appleDataPathEvidence();
   appleCurrentScanEvidence();
   cssOutputScanOverride();
   cssOwnedBitmapDisplay();

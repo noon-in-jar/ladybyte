@@ -6,6 +6,7 @@
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
 #include "../ui/portable/apple_media_accessibility_native.h"
+#include "../ui/portable/apple_media_data_native.h"
 #include "../ui/portable/apple_media_output_native.h"
 #include "../ui/portable/apple_media_presentation_native.h"
 #include "../ui/portable/apple_css_radius.h"
@@ -293,6 +294,7 @@ namespace ladybyte::ui::portable_detail {
     std::uint64_t inputCapabilityEpoch=0;
     css::MediaInputCapabilities nativeInputCapabilities;
     css::MediaAccessibilityPreferences nativeAccessibilityPreferences;
+    AppleReducedDataObservation nativeDataObservation;
     std::unique_ptr<MacInputObservation> inputDeviceObservation;
     bool layoutQueued = false;
     bool layingOut = false;
@@ -2378,6 +2380,11 @@ namespace ladybyte::ui::appkit_detail {
     next->setInputCapabilitiesLookup([] {return nativeInputCapabilities;});
     nativeAccessibilityPreferences=readAppleAccessibilityPreferences();
     next->setAccessibilityPreferencesLookup([] {return nativeAccessibilityPreferences;});
+    next->setReducedDataLookup([]()->std::optional<bool> {
+      auto* window=host?host.window:nil;
+      if(!window||!window.isVisible||window.isMiniaturized)return {};
+      return nativeDataObservation.preference();
+    });
     next->setOutputCapabilitiesLookup([] {
       NSWindow* window=host?host.window:nil;
       return readMacScreenOutput(window,macScreenIdentity(window));
@@ -2537,6 +2544,10 @@ namespace ladybyte::ui::appkit_detail {
     if(!inputDeviceObservation->start([refreshInput]{refreshInput(nil);}))
       inputDeviceObservation.reset();
     refreshInput(nil); // close the registration/sample race
+    nativeDataObservation.start([observedHost] {
+      if(!observedHost||host!=observedHost||!styles)return;
+      if(styles->refreshMediaEnvironment())refreshStyles();
+    });
   }
 
   void releaseHost() noexcept {
@@ -2547,6 +2558,7 @@ namespace ladybyte::ui::appkit_detail {
         [NSWorkspace.sharedWorkspace.notificationCenter removeObserver:reducedMotionObserver];
         reducedMotionObserver=nil;
       }
+      nativeDataObservation.stop();
       ++inputCapabilityEpoch;
       inputDeviceObservation.reset();
       for(id token in inputCapabilityObservers)

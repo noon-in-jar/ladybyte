@@ -49,7 +49,7 @@ target_compile_options(ladybyte-appkit PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fo
 target_compile_definitions(ladybyte-appkit PUBLIC LB_UI_APPKIT)
 target_include_directories(ladybyte-appkit PUBLIC "${modules}/ui/include" PRIVATE "${modules}/graphics/include")
 target_link_libraries(ladybyte-appkit PUBLIC appkit-events "-framework AppKit" "-framework Foundation"
-    PRIVATE ladybyte::css "-framework IOKit" "-framework CoreFoundation" "-framework QuartzCore" "-framework CoreGraphics" "-framework CoreText" "-framework UniformTypeIdentifiers")
+    PRIVATE ladybyte::css "-framework IOKit" "-framework CoreFoundation" "-framework QuartzCore" "-framework CoreGraphics" "-framework CoreText" "-framework UniformTypeIdentifiers" "-framework Network")
 add_executable(${app} MACOSX_BUNDLE main.mm)
 set_target_properties(${app} PROPERTIES CXX_STANDARD 23 OBJCXX_STANDARD 23
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"

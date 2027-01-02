@@ -672,6 +672,29 @@ permission prompt, or setting change is performed. Actual Android
 device testing and a supported source for the ambiguous status remain
 pending.
 
+On Apple platforms, the public
+[Network path monitor](https://developer.apple.com/documentation/network/nw_path_monitor_t)
+and [constrained path flag](https://developer.apple.com/documentation/network/nw_path_is_constrained%28_%3A%29?language=objc)
+observe whether the current app's default network path uses an interface
+in Low Data Mode (macOS 10.15+/iOS 13+). Only a satisfied path with that
+observed flag produces a preference: constrained is reduce, unconstrained
+is no-preference for that path. This is not a system-wide assertion about
+every interface, a particular remote endpoint, or Internet reachability.
+The unfiltered monitor neither opens connections nor requests network
+permissions. Unsatisfied, waiting, unavailable, and inactive hosts stay
+unknown, without guesses based on expense or network speed.
+
+SDL Cocoa/UIKit read the shared observation during the existing render
+loop; AppKit/UIKit native bridges refresh the actual cascade on path
+changes without waiting for resize. Each monitor has its own atomic
+snapshot; app suspension or host release invalidates it before cancellation,
+and renewed activation starts a fresh monitor. Late callbacks cannot revive
+the old snapshot or change a replacement host. Native bridge lookups
+require the current visible window (and foreground-active scene on iOS).
+The system Network framework is linked on Apple only. Portable lifecycle
+and cascade tests are covered; actual Apple SDK compilation and device
+verification remain pending.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes
