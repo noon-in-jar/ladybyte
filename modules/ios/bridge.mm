@@ -8,6 +8,7 @@
 #include "../ui/portable/bridge.h"
 #include <ladybyte/ui/detail/native_css_color.h>
 #include <ladybyte/ui/detail/native_css_scripting.h>
+#include <ladybyte/ui/detail/native_css_display.h>
 #include "../ui/portable/apple_canvas.h"
 #include "../ui/portable/apple_font_metrics.h"
 #include "../ui/portable/apple_media_input_native.h"
@@ -2075,6 +2076,9 @@ namespace ladybyte::ui::ios_detail {
     next->setRendererColorLookup([]{return detail::nativeCssColorCapabilities();});
     // The bridge owns a native widget document, not a script interpreter.
     next->setScriptingLookup([]{return detail::nativeDocumentScripting();});
+    // Native widget views use arbitrary spatial positions and font sizes.
+    // Do not conflate this with a physical scan claim.
+    next->setDisplayCharacteristicsLookup([]{return detail::nativeBitmapDisplayCharacteristics();});
     next->setDisplayModeLookup([] {
       return portable_detail::readUIKitDisplayMode(portable_detail::host?portable_detail::host.window:nil);
     });

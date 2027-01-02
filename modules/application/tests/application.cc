@@ -2220,3 +2220,42 @@ TEST_CASE("SDL window geometry and safe area do not establish viewport separatio
   context.setHostViewportSegments({});check(113,117);
   REQUIRE(host.renderIfNeeded().has_value());check(113,117);
 }
+
+TEST_CASE("Owned SDL bitmap display reports grid zero without guessing scan mode") {
+  using S=css::MediaScan;
+  REQUIRE(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER,"dummy",SDL_HINT_OVERRIDE));
+  application::Application app;auto result=app.createWindow();REQUIRE(result);
+  auto& host=**result;auto& context=host.ui();
+  const auto id=static_cast<SDL_WindowID>(host.id().value);
+  auto* native=SDL_GetWindowFromID(id);REQUIRE(native);
+  REQUIRE(std::string_view(SDL_GetCurrentVideoDriver())=="dummy");
+  auto& root=host.createElement<ui::Panel>();root.setId("bitmap");
+  auto& text=root.createElement<ui::Label>("Bitmap text");text.setCss("font-size:19px");
+  context.setStyleSheet(R"CSS(
+    @property --size{syntax:"<length>";inherits:false;initial-value:113px}
+    #bitmap{width:var(--size);height:117px}
+    @media (grid:0){@property --size{syntax:"<length>";inherits:false;initial-value:121px}}
+    @media (grid){@property --size{syntax:"<length>";inherits:false;initial-value:139px}}
+    @media (scan:progressive){#bitmap{height:119px}}
+    @media (scan:interlace){#bitmap{height:129px}}
+    @media not (scan){#bitmap{height:143px}}
+  )CSS");
+  auto check=[&](float w,float h){context.layout();CHECK(root.style().width==w);CHECK(root.style().height==h);};
+  check(121,117);REQUIRE(host.renderIfNeeded().has_value());check(121,117);
+  text.setCss("font-size:37px");check(121,117);
+  REQUIRE(host.renderIfNeeded().has_value());check(121,117);
+  context.setHostDisplayCharacteristics({true,S::Interlace});check(139,129);
+  REQUIRE(host.renderIfNeeded().has_value());check(139,129);
+  REQUIRE(SDL_SetWindowSize(native,400,650));
+  SDL_Event event{};event.window.windowID=id;event.type=SDL_EVENT_WINDOW_RESIZED;REQUIRE(SDL_PushEvent(&event));
+  event={};event.type=SDL_EVENT_QUIT;REQUIRE(SDL_PushEvent(&event));
+  REQUIRE(app.run().has_value());
+  CHECK(context.viewportMetrics().size==(ui::Size{400,650}));
+  check(139,129);REQUIRE(host.renderIfNeeded().has_value());check(139,129);
+  context.setHostDisplayCharacteristics({false,S::Progressive});check(121,119);
+  context.setHostDisplayCharacteristics({false,S::NotApplicable});check(121,143);
+  REQUIRE(host.renderIfNeeded().has_value());check(121,143);
+  context.setHostDisplayCharacteristics({{},S::Interlace});check(113,129);
+  context.setHostDisplayCharacteristics({});check(113,117);
+  REQUIRE(host.renderIfNeeded().has_value());check(113,117);
+}

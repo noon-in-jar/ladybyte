@@ -6,6 +6,7 @@
 #include "host_display_mode.h"
 #include <ladybyte/ui/detail/native_css_color.h>
 #include <ladybyte/ui/detail/native_css_scripting.h>
+#include <ladybyte/ui/detail/native_css_display.h>
 
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_dialog.h>
@@ -265,6 +266,9 @@ namespace ladybyte::application {
     // The owned native document pipeline never executes document scripts.
     // Set once; a verified explicit host snapshot may replace it.
     ui_.setHostScripting(ui::detail::nativeDocumentScripting());
+    // The owned renderer paints a bitmap, not a fixed character-cell
+    // terminal. This says nothing about the physical display's scan mode.
+    ui_.setHostDisplayCharacteristics(ui::detail::nativeBitmapDisplayCharacteristics());
     ui_.setHostDark(SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
     detail::refreshHostMedia(ui_);
     detail::refreshWindowOutput(*windowOutput_,ui_,nativeWindow);

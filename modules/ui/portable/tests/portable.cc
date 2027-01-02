@@ -10,6 +10,7 @@
 #include "../apple_media_presentation.h"
 #include <ladybyte/ui/detail/native_css_color.h>
 #include <ladybyte/ui/detail/native_css_scripting.h>
+#include <ladybyte/ui/detail/native_css_display.h>
 #include "basic_form.h"
 #include "toggle_form.h"
 #include "text_form.h"
@@ -5110,6 +5111,35 @@ namespace {
     CHECK(!style.refreshMediaEnvironment());
   }
 
+  void cssOwnedBitmapDisplay() {
+    using namespace ladybyte::ui;using S=ladybyte::css::MediaScan;
+    ios_detail::StyleTree style([](const std::string&){return R"CSS(
+      @property --size{syntax:"<length>";inherits:false;initial-value:13px}
+      #bitmap{width:var(--size);height:17px}
+      @media (grid:0){@property --size{syntax:"<length>";inherits:false;initial-value:21px}}
+      @media (grid){@property --size{syntax:"<length>";inherits:false;initial-value:39px}
+        Panel#bitmap::before{content:"";width:12px;height:7px;background-color:red}}
+      @media (scan:progressive){#bitmap{height:19px}}
+      @media (scan:interlace){#bitmap{height:29px}}
+      @media not (scan){#bitmap{height:43px}}
+    )CSS";},{},{"app://bitmap.css"});
+    style.add(1,Type::Panel);style.identity(1,"bitmap");
+    auto verify=[&](float w,float h,bool before){CHECK(style.resolve(1).width==w);CHECK(style.resolve(1).height==h);CHECK(style.resolve(1).generatedText[0].present==before);};
+    CHECK(style.viewport({800,600}));verify(13,17,false);
+    style.setDisplayCharacteristicsLookup([]{return detail::nativeBitmapDisplayCharacteristics();});
+    CHECK(style.refreshMediaEnvironment());verify(21,17,false);
+    CHECK(style.viewport({390,844}));verify(21,17,false);
+    CHECK(!style.refreshMediaEnvironment());
+    ladybyte::css::MediaDisplayCharacteristics measured{true,S::Interlace};
+    style.setDisplayCharacteristicsLookup([&]{return measured;});
+    CHECK(style.refreshMediaEnvironment());verify(39,29,true);
+    measured={false,S::Progressive};CHECK(style.refreshMediaEnvironment());verify(21,19,false);
+    measured={false,S::NotApplicable};CHECK(style.refreshMediaEnvironment());verify(21,43,false);
+    CHECK(style.viewport({844,390}));verify(21,43,false);
+    style.setDisplayCharacteristicsLookup({});CHECK(style.refreshMediaEnvironment());verify(13,17,false);
+    CHECK(!style.refreshMediaEnvironment());
+  }
+
   void cssOwnedDocumentScripting() {
     using namespace ladybyte::ui;using S=ladybyte::css::MediaScripting;
     ios_detail::StyleTree style([](const std::string&){return R"CSS(
@@ -7349,6 +7379,7 @@ int main() try {
   cssScripting();
   cssViewportSegments();
   cssDisplayCharacteristics();
+  cssOwnedBitmapDisplay();
   cssViewportSegmentsWithoutProvider();
   cssOwnedDocumentScripting();
   cssNavControlsWithoutProvider();

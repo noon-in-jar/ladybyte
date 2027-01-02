@@ -73,6 +73,7 @@ target_sources(ladybyte-ui PUBLIC
     include/ladybyte/ui/detail/media_css.h
     include/ladybyte/ui/detail/native_css_color.h
     include/ladybyte/ui/detail/native_css_scripting.h
+    include/ladybyte/ui/detail/native_css_display.h
     include/ladybyte/ui/detail/rich_css.h
     include/ladybyte/ui/imperative_contract.h
     include/ladybyte/ui/startup.h
