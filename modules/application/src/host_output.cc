@@ -1,5 +1,8 @@
 #include "host_output.h"
 #include <string_view>
+#if defined(__linux__) && !defined(__ANDROID__)
+#include "host_output_x11.h"
+#endif
 
 namespace ladybyte::application::detail {
   namespace {
@@ -77,7 +80,9 @@ namespace ladybyte::application::detail {
       auto result=readAndroidOutputCapabilities(window,key);
       return androidWindowIdentity(window)==key?result:css::MediaOutputCapabilities{};
 #elif defined(__linux__)
-      return withVisualOutput({},linuxOutputIdentity(window,sampler.observedDisplay())==key);
+      css::MediaOutputCapabilities result;
+      result.scan=x11::scan::current(window,static_cast<SDL_DisplayID>(key));
+      return linuxOutputIdentity(window,sampler.observedDisplay())==key?withVisualOutput(result,true):css::MediaOutputCapabilities{};
 #else
       (void)key;return css::MediaOutputCapabilities{};
 #endif

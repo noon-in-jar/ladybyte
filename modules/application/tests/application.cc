@@ -13,6 +13,7 @@
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "../src/host_media_portal.h"
 #include "../src/host_media_x11.h"
+#include "../src/host_output_x11.h"
 // Optional ABI assertions when the desktop's generated XCB headers are
 // already installed. No build dependency is introduced.
 #if __has_include(<xcb/xinput.h>)
@@ -516,6 +517,92 @@ TEST_CASE("XInput2 cursor evidence rejects master, direct touch, disabled and un
   CHECK_FALSE(localDisplay("localhost:10.0"));
   CHECK_FALSE(localDisplay("remote.example:0"));
   CHECK_FALSE(localDisplay(""));
+}
+
+TEST_CASE("X11 RandR scan evidence validates wire geometry, modes, connectors and stable active output") {
+  using namespace application::detail::x11;
+  using namespace application::detail::x11::scan;
+  using S=css::MediaScan;
+  using Packet=std::vector<std::byte>;
+  const auto put=[]<class T>(Packet& p,std::size_t at,T value){std::memcpy(p.data()+at,&value,sizeof value);};
+  const auto packet=[&](std::size_t bytes){Packet p(bytes);put(p,0,std::uint8_t{1});put(p,4,std::uint32_t((bytes-32)/4));return p;};
+  auto geometry=packet(32);put(geometry,8,Id{1});put(geometry,16,std::uint16_t{640});put(geometry,18,std::uint16_t{480});
+  auto translated=packet(32);put(translated,1,std::uint8_t{1});put(translated,12,std::int16_t{30});put(translated,14,std::int16_t{40});
+  auto attrs=packet(44);put(attrs,12,std::uint16_t{1});put(attrs,26,std::uint8_t{2});
+  auto w=scan::window(geometry,translated,attrs);REQUIRE(w);CHECK((w->bounds==Rect{30,40,640,480}));CHECK(w->root==1);
+  auto bad=attrs;put(bad,26,std::uint8_t{1});CHECK_FALSE(scan::window(geometry,translated,bad));
+  bad=translated;put(bad,1,std::uint8_t{0});CHECK_FALSE(scan::window(geometry,bad,attrs));
+  bad=geometry;put(bad,8,Id{0});CHECK_FALSE(scan::window(bad,translated,attrs));
+  bad=geometry;put(bad,16,std::uint16_t{0});CHECK_FALSE(scan::window(bad,translated,attrs));
+  auto resource=packet(32+8+8+64+8);put(resource,8,Stamp{22});put(resource,12,Stamp{23});
+  put(resource,16,std::uint16_t{2});put(resource,18,std::uint16_t{2});put(resource,20,std::uint16_t{2});put(resource,22,std::uint16_t{8});
+  put(resource,32,Id{11});put(resource,36,Id{12});put(resource,40,Id{21});put(resource,44,Id{22});
+  for(int i=0;i<2;++i){const std::size_t at=48+32*i;
+    put(resource,at,Id(31+i));put(resource,at+4,std::uint16_t{1920});put(resource,at+6,std::uint16_t{1080});
+    put(resource,at+8,std::uint32_t{148500000});
+    const std::array<std::uint16_t,7> timing{2000,2050,2200,0,1084,1089,1125};
+    for(std::size_t j=0;j<timing.size();++j)put(resource,at+12+2*j,timing[j]);
+    put(resource,at+26,std::uint16_t{4});put(resource,at+28,std::uint32_t(i?0x10:0));
+  }
+  auto r=resources(resource);REQUIRE(r);CHECK(r->config==23);CHECK(r->modes.size()==2);CHECK(r->modes[0].validTiming());CHECK(r->modes[1].flags==0x10);
+  bad=resource;put(bad,36,Id{11});CHECK_FALSE(resources(bad));
+  bad=resource;put(bad,80,Id{31});CHECK_FALSE(resources(bad));
+  bad=resource;put(bad,74,std::uint16_t{3});CHECK_FALSE(resources(bad));
+  bad=resource;bad.pop_back();CHECK_FALSE(resources(bad));
+  auto crtcPacket=[&](Id mode,Id id,std::int16_t x){auto p=packet(40);put(p,8,Stamp{22});put(p,12,x);
+    put(p,16,std::uint16_t{1920});put(p,18,std::uint16_t{1080});put(p,20,mode);put(p,24,std::uint16_t{1});
+    put(p,28,std::uint16_t{1});put(p,30,std::uint16_t{1});put(p,32,id);put(p,36,id);return p;};
+  auto c1=crtcPacket(31,21,0),c2=crtcPacket(32,22,1920);
+  auto first=crtc(c1,11),second=crtc(c2,12);REQUIRE(first);REQUIRE(second);
+  std::vector<Crtc> cs{*first,*second};const Rect screen{0,0,1920,1080};
+  auto chosen=candidate(*r,cs,screen,*w);REQUIRE(chosen);CHECK(chosen->crtc==11);CHECK(chosen->mode.flags==0);
+  auto spanning=*w;spanning.bounds.x=1800;CHECK_FALSE(candidate(*r,cs,screen,spanning));
+  CHECK_FALSE(candidate(*r,cs,{1,0,1920,1080},*w));
+  auto changed=cs;changed[1].bounds.x=100;CHECK_FALSE(candidate(*r,changed,screen,*w));
+  changed=cs;changed[0].outputs.push_back(22);CHECK_FALSE(candidate(*r,changed,screen,*w));
+  changed=cs;changed[1].outputs={21};CHECK_FALSE(candidate(*r,changed,screen,*w));
+  changed=cs;changed[0].mode=99;CHECK_FALSE(candidate(*r,changed,screen,*w));
+  changed=cs;changed[0].rotation=3;CHECK_FALSE(candidate(*r,changed,screen,*w));
+  changed=cs;changed[0].rotation=2;CHECK_FALSE(candidate(*r,changed,screen,*w));
+  auto invalid=*r;invalid.modes[0].clock=0;CHECK_FALSE(candidate(invalid,cs,screen,*w));
+  bad=c1;put(bad,1,std::uint8_t{1});CHECK_FALSE(crtc(bad,11));
+  bad=c1;put(bad,28,std::uint16_t{3});CHECK_FALSE(crtc(bad,11));
+  auto transform=packet(96);for(std::size_t i:{0u,4u,8u}){put(transform,8+4*i,std::int32_t{65536});put(transform,48+4*i,std::int32_t{65536});}
+  CHECK(fixedTransform(transform));bad=transform;put(bad,48,std::int32_t{32768});CHECK_FALSE(fixedTransform(bad));
+  bad=transform;put(bad,8,std::int32_t{32768});CHECK_FALSE(fixedTransform(bad));
+  bad=transform;put(bad,94,std::uint16_t{1});CHECK_FALSE(fixedTransform(bad));
+  auto pan=packet(36);put(pan,8,Stamp{23});CHECK(fixedPanning(pan,screen)==Stamp{23});
+  put(pan,16,std::uint16_t{1920});put(pan,18,std::uint16_t{1080});CHECK(fixedPanning(pan,screen)==Stamp{23});
+  put(pan,16,std::uint16_t{2000});CHECK_FALSE(fixedPanning(pan,screen));
+  bad=pan;put(bad,1,std::uint8_t{1});CHECK_FALSE(fixedPanning(bad,screen));
+  auto op=packet(36+4+4+4);put(op,8,Stamp{22});put(op,12,Id{11});
+  put(op,26,std::uint16_t{1});put(op,28,std::uint16_t{1});put(op,30,std::uint16_t{1});put(op,34,std::uint16_t{3});
+  put(op,36,Id{11});put(op,40,Id{31});auto o=output(op,21);REQUIRE(o);CHECK(o->crtc==11);CHECK(o->modes==std::vector<Id>{31});
+  bad=op;put(bad,24,std::uint8_t{1});CHECK_FALSE(output(bad,21));
+  bad=op;put(bad,36,Id{12});CHECK_FALSE(output(bad,21));
+  bad=op;put(bad,34,std::uint16_t{9});CHECK_FALSE(output(bad,21));
+  auto ed=packet(160);put(ed,1,std::uint8_t{8});put(ed,8,Id{19});put(ed,16,Id{128});
+  for(std::size_t i=1;i<7;++i)ed[32+i]=std::byte{255};ed.back()=std::byte{6};
+  auto evidence=edid(ed);REQUIRE(evidence);CHECK(evidence->size()==128);
+  bad=ed;bad[50]=std::byte{1};CHECK_FALSE(edid(bad));
+  bad=ed;put(bad,12,Id{128});CHECK_FALSE(edid(bad));
+  bad=ed;put(bad,1,std::uint8_t{16});CHECK_FALSE(edid(bad));
+  bad=ed;bad[158]=std::byte{1};CHECK_FALSE(edid(bad));
+  Snapshot a{*w,screen,*r,cs,*chosen,*o,*evidence,{23,23}};
+  CHECK(stableScan(a,a)==S::Progressive);auto b=a;b.selected.mode.flags=0x10;CHECK_FALSE(stableScan(b,b));
+  b.resources.modes[0].flags=0x10;CHECK(stableScan(b,b)==S::Interlace);
+  CHECK_FALSE(stableScan(a,b));CHECK_FALSE(stableScan(a,{}));
+  b=a;b.resources.config++;CHECK_FALSE(stableScan(a,b));b=a;b.window.bounds.x++;CHECK_FALSE(stableScan(a,b));
+  b=a;b.output.time++;CHECK_FALSE(stableScan(a,b));b=a;b.edid[10]=std::byte{1};CHECK_FALSE(stableScan(a,b));
+  b=a;b.output.crtc=12;CHECK_FALSE(stableScan(b,b));b=a;b.output.modes={32};CHECK_FALSE(stableScan(b,b));
+  b=a;b.edid.clear();CHECK_FALSE(stableScan(b,b));b=a;b.panning.pop_back();CHECK_FALSE(stableScan(b,b));
+}
+
+TEST_CASE("Optional RandR runtime resolves checked request symbols without probing absent screens") {
+  application::detail::x11::scan::ScanApi api;
+  if(!api.available())SKIP("Optional X11/RandR runtime missing");
+  CHECK(api.available());CHECK_FALSE(api.snapshot(nullptr,1,{0,0,640,480}));
+  CHECK_FALSE(application::detail::x11::scan::current(nullptr,1));
 }
 
 TEST_CASE("Optional XInput2 runtime resolves real checked XCB request symbols") {
