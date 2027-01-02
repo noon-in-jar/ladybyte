@@ -13,6 +13,21 @@ namespace ladybyte::application::detail {
   // Unsupported or unreadable hosts return an absent value.
   std::optional<bool> readNativeReducedMotion() noexcept;
   void resetNativeHostMedia() noexcept;
+#if defined(__ANDROID__)
+  std::optional<bool> readNativeReducedData() noexcept;
+#endif
+
+  // Android's per-caller background status can also be ENABLED solely
+  // because this UID is restricted. That value does not prove Data Saver.
+  inline std::optional<bool> androidReducedDataPreference(std::uint64_t before,
+                                                           std::uint64_t after) noexcept {
+    if(before!=after)return {};
+    switch(after&3u) {
+      case 1:return false; // RESTRICT_BACKGROUND_STATUS_DISABLED
+      case 2:return true;  // RESTRICT_BACKGROUND_STATUS_WHITELISTED
+      default:return {};  // absent, or ambiguous ENABLED
+    }
+  }
   css::MediaAccessibilityPreferences readNativeAccessibilityPreferences() noexcept;
 
   // One main-thread sample is shared by all SDL windows, including windows
@@ -45,6 +60,14 @@ namespace ladybyte::application::detail {
       template<class Reader>
       void refresh(ui::Context& context, Clock::time_point now, Reader&& reader) {
         context.setHostReducedMotion(sample(now, std::forward<Reader>(reader)));
+      }
+  };
+
+  class ReducedDataSampler : public HostMediaSampler<std::optional<bool>> {
+    public:
+      template<class Reader>
+      void refresh(ui::Context& context, Clock::time_point now, Reader&& reader) {
+        context.setHostReducedData(sample(now, std::forward<Reader>(reader)));
       }
   };
 

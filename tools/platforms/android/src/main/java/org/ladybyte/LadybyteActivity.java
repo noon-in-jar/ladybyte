@@ -1,6 +1,9 @@
 package org.ladybyte;
 
+import android.Manifest;
 import android.content.Context;
+import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.database.Cursor;
@@ -58,6 +61,37 @@ public class LadybyteActivity extends SDLActivity {
 
     public final long getLadybyteInversionSnapshot() {
         return inversion.read();
+    }
+
+    /** Read only the app's existing permission and public Data Saver status.
+     * No View calls, permission requests, network requests or setting changes
+     * on the SDL thread. A background-only UID ban is intentionally ambiguous. */
+    public final long getLadybyteReducedDataSnapshot() {
+        long before = presentation.read();
+        if ((before & 3L) == 0) return 0;
+        try {
+            if (checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) !=
+                    PackageManager.PERMISSION_GRANTED) return 0;
+            PackageManager packages = getPackageManager();
+            if (packages == null || packages.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+                    packages.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
+                    (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) ==
+                    Configuration.UI_MODE_TYPE_TELEVISION) return 0;
+            ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+            if (manager == null) return 0;
+            int status = manager.getRestrictBackgroundStatus();
+            if (before != presentation.read() ||
+                    checkSelfPermission(Manifest.permission.ACCESS_NETWORK_STATE) !=
+                    PackageManager.PERMISSION_GRANTED) return 0;
+            int code;
+            switch (status) {
+                case ConnectivityManager.RESTRICT_BACKGROUND_STATUS_DISABLED: code = 1; break;
+                case ConnectivityManager.RESTRICT_BACKGROUND_STATUS_WHITELISTED: code = 2; break;
+                // ENABLED also includes an individual UID-only background ban.
+                default: return 0;
+            }
+            return (before & ~3L) | code;
+        } catch (RuntimeException unavailable) { return 0; }
     }
 
     private void startInversionObservation() {

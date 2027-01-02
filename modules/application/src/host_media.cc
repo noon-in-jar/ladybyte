@@ -9,6 +9,9 @@
 namespace ladybyte::application::detail {
   namespace {
     ReducedMotionSampler motion;
+#if defined(__ANDROID__)
+    ReducedDataSampler data;
+#endif
     InputCapabilitySampler input;
     AccessibilityPreferenceSampler accessibility;
     ForcedPaletteSampler forced;
@@ -71,6 +74,12 @@ namespace ladybyte::application::detail {
   void refreshHostMedia(ui::Context& context) {
     const auto now = ReducedMotionSampler::Clock::now();
     motion.refresh(context, now, readNativeReducedMotion);
+#if defined(__ANDROID__)
+    data.refresh(context,now,[] {
+      const auto* driver=SDL_GetCurrentVideoDriver();
+      return driver&&std::string_view(driver)=="android"?readNativeReducedData():std::optional<bool>{};
+    });
+#endif
     input.refresh(context, now, readSdlInputCapabilities);
     accessibility.refresh(context, now, readNativeAccessibilityPreferences);
     forced.refresh(context,now,[] {
@@ -82,5 +91,11 @@ namespace ladybyte::application::detail {
     });
   }
 
-  void resetHostMedia() noexcept { motion.reset(); input.reset(); accessibility.reset(); forced.reset(); resetNativeHostMedia(); }
+  void resetHostMedia() noexcept {
+    motion.reset(); input.reset(); accessibility.reset(); forced.reset();
+#if defined(__ANDROID__)
+    data.reset();
+#endif
+    resetNativeHostMedia();
+  }
 }

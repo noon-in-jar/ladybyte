@@ -126,6 +126,13 @@ class Android(unittest.TestCase):
             activity = (java_dir / "LadybyteActivity.java").read_text()
             self.assertIn("getLadybytePresentationSnapshot()", activity)
             self.assertIn("getLadybyteInversionSnapshot()", activity)
+            self.assertIn("getLadybyteReducedDataSnapshot()", activity)
+            self.assertIn("Manifest.permission.ACCESS_NETWORK_STATE", activity)
+            self.assertIn("getRestrictBackgroundStatus()", activity)
+            self.assertIn("RESTRICT_BACKGROUND_STATUS_WHITELISTED", activity)
+            self.assertNotIn("case ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED", activity)
+            self.assertNotIn("android.permission.ACCESS_NETWORK_STATE",
+                (stage / "src/main/AndroidManifest.xml").read_text())
             self.assertIn("Settings.Secure.ACCESSIBILITY_DISPLAY_INVERSION_ENABLED", activity)
             self.assertIn("display.getDisplayId() == Display.DEFAULT_DISPLAY", activity)
             self.assertIn("stopInversionObservation();", activity)

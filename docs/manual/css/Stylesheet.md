@@ -652,6 +652,26 @@ data-saving content. The query itself does not cancel downloads or
 change content loading policy. Web delegates to browser CSS and support
 depends on the browser. Supply usable default styles for unknown hosts.
 
+Android supports an optional data-saving preference observation, without
+adding a manifest permission. If the host already has
+`android.permission.ACCESS_NETWORK_STATE`, the generated Activity uses
+the public [Data Saver API](https://developer.android.com/develop/connectivity/network-ops/data-saver).
+The stock project template does not request that permission. A live
+presentation is required; Android TV and unreadable/missing permission
+remain unknown. `RESTRICT_BACKGROUND_STATUS_DISABLED` observes Data Saver
+off; `WHITELISTED` confirms the device-wide restriction is active even
+though this app is exempt. `ENABLED` can also mean a UID-only background
+ban, as shown in the
+[AOSP network policy implementation](https://android.googlesource.com/platform/frameworks/base/+/HEAD/services/core/java/com/android/server/net/NetworkPolicyManagerService.java),
+so it remains unknown rather than pretending to establish device-wide
+Data Saver. No network type, speed, metering or power inference. The
+existing one-second native preference sampler re-reads the public
+status with coherent Activity and presentation checks; clearing absent
+or changing observations restores ordinary styles. No network request,
+permission prompt, or setting change is performed. Actual Android
+device testing and a supported source for the ambiguous status remain
+pending.
+
 ## Contrast and reduced-transparency media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/) includes

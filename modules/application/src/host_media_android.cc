@@ -252,5 +252,33 @@ namespace ladybyte::application::detail {
   std::optional<bool> readAndroidWindowInversion(SDL_Window* window) noexcept {
     return readAndroidWindowSnapshot(window,"getLadybyteInversionSnapshot",classifyAndroidInversion);
   }
+  std::optional<bool> readNativeReducedData() noexcept {
+    auto* env=static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    if(!env||env->ExceptionCheck())return {};
+    if(env->PushLocalFrame(8)<0) {
+      if(env->ExceptionCheck())env->ExceptionClear();
+      return {};
+    }
+    struct LocalFrame {
+      JNIEnv* env;
+      ~LocalFrame(){if(env->ExceptionCheck())env->ExceptionClear();env->PopLocalFrame(nullptr);}
+    } frame{env};
+    auto activity=static_cast<jobject>(SDL_GetAndroidActivity());
+    if(!activity||env->ExceptionCheck())return {};
+    auto cls=env->GetObjectClass(activity);
+    if(!cls||env->ExceptionCheck())return {};
+    auto getter=env->GetMethodID(cls,"getLadybyteReducedDataSnapshot","()J");
+    if(!getter||env->ExceptionCheck())return {};
+    auto before=env->CallLongMethod(activity,getter);
+    if(env->ExceptionCheck())return {};
+    auto current=static_cast<jobject>(SDL_GetAndroidActivity());
+    if(!current||env->ExceptionCheck()||!env->IsSameObject(current,activity))return {};
+    auto after=env->CallLongMethod(current,getter);
+    if(env->ExceptionCheck())return {};
+    auto finalActivity=static_cast<jobject>(SDL_GetAndroidActivity());
+    if(!finalActivity||env->ExceptionCheck()||!env->IsSameObject(finalActivity,activity))return {};
+    return androidReducedDataPreference(std::uint64_t(before),std::uint64_t(after));
+  }
+
   void resetNativeHostMedia() noexcept {}
 }

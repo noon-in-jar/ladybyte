@@ -2444,3 +2444,38 @@ TEST_CASE("Display mode events invalidate stale sampled scan facts before the ne
   REQUIRE(app.run().has_value());
   context.layout();CHECK(p.style().width==13.f);CHECK(p.style().height==19.f);
 }
+
+TEST_CASE("Android Data Saver excludes ambiguous UID restrictions and changing observations") {
+  using application::detail::androidReducedDataPreference;
+  constexpr std::uint64_t disabled=5,whitelisted=6,enabled=7,replaced=10;
+  CHECK(androidReducedDataPreference(disabled,disabled)==false);
+  CHECK(androidReducedDataPreference(whitelisted,whitelisted)==true);
+  CHECK_FALSE(androidReducedDataPreference(enabled,enabled));
+  CHECK_FALSE(androidReducedDataPreference(0,0));
+  CHECK_FALSE(androidReducedDataPreference(whitelisted,replaced));
+  CHECK_FALSE(androidReducedDataPreference(disabled,whitelisted));
+  CHECK_FALSE(androidReducedDataPreference(whitelisted,0));
+  CHECK_FALSE(androidReducedDataPreference(0,disabled));
+}
+
+TEST_CASE("Reduced-data host sampling expires stale facts and updates the fixed viewport") {
+  using application::detail::ReducedDataSampler;
+  using namespace ui;
+  Context c;c.resize({800,600});
+  auto& p=c.createElement<Panel>();p.setId("data-sampler");
+  c.setStyleSheet(R"CSS(
+    #data-sampler{width:13px;height:17px}
+    @media (prefers-reduced-data:reduce){#data-sampler{width:31px}}
+    @media (prefers-reduced-data:no-preference){#data-sampler{height:23px}}
+  )CSS");
+  ReducedDataSampler sampler;auto now=ReducedDataSampler::Clock::now();
+  std::optional<bool> data;int reads=0;
+  auto reader=[&]{++reads;return data;};
+  auto verify=[&](float w,float h){c.layout();CHECK(p.style().width==w);CHECK(p.style().height==h);};
+  sampler.refresh(c,now,reader);verify(13,17);
+  data=true;sampler.refresh(c,now+std::chrono::milliseconds(999),reader);verify(13,17);CHECK(reads==1);
+  sampler.refresh(c,now+std::chrono::seconds(1),reader);verify(31,17);CHECK(reads==2);
+  data=false;sampler.refresh(c,now+std::chrono::seconds(2),reader);verify(13,23);
+  data.reset();sampler.refresh(c,now+std::chrono::seconds(3),reader);verify(13,17);
+  data=true;sampler.reset();sampler.refresh(c,now+std::chrono::seconds(3),reader);verify(31,17);
+}
