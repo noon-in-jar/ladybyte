@@ -2,6 +2,11 @@
 #include <ladybyte/css/export.h>
 
 #include <cstdint>
+#include <cstddef>
+#include <map>
+#include <string>
+#include <variant>
+#include <vector>
 #include <optional>
 #include <string_view>
 
@@ -154,7 +159,40 @@ namespace ladybyte::css {
   // do not match at the outer boundary, even under a simple negation.
   enum class MediaTruth { False, True, Unknown };
 
+  struct Stylesheet;
+  struct CustomMediaDefinition {
+    // CSS extension names are decoded and case-sensitive, unlike built-in
+    // media feature names. The query string owns its original source.
+    std::string name;
+    std::variant<bool,std::string> query;
+  };
+  /// Parse an @custom-media prelude (without the at-keyword or semicolon).
+  LB_CSS_API std::optional<CustomMediaDefinition> parseCustomMediaDefinition(std::string_view);
+  // A missing name is undefined (including a cycle), not known false.
+  using CustomMediaValues=std::map<std::string,bool,std::less<>>;
+
+  /// Collect unconditional top-level definitions in source order before
+  /// evaluating media conditions. Later valid declarations replace earlier
+  /// ones, including declarations after a reference. No script API.
+  class LB_CSS_API CustomMediaRegistry {
+    public:
+      bool declare(std::string_view prelude);
+      std::size_t appendTopLevel(const Stylesheet&);
+      std::size_t size()const noexcept{return definitions_.size();}
+      CustomMediaValues resolve(const MediaEnvironment&)const;
+    private:
+      struct Entry {
+        CustomMediaDefinition definition;
+        std::vector<std::string> references;
+        std::size_t bytes{};
+      };
+      std::map<std::string,Entry,std::less<>> definitions_;
+      std::size_t bytes_{};
+  };
+
   /// Evaluate the supported media query list against a supplied host
   /// environment. Invalid queries are nonmatching list members.
   LB_CSS_API bool matchesMediaQuery(std::string_view,const MediaEnvironment&);
+  /// Reuse resolved definitions for all queries in one host snapshot.
+  LB_CSS_API bool matchesMediaQuery(std::string_view,const MediaEnvironment&,const CustomMediaValues&);
 }

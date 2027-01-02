@@ -3292,3 +3292,131 @@ TEST_CASE("Reduced data is a discrete preference independent of motion and netwo
   e.type=MediaType::Print;
   CHECK(matchesMediaQuery("print and (prefers-reduced-data:reduce)",e));
 }
+
+TEST_CASE("Custom media definitions parse extension names and typed boolean or list values") {
+  for(const auto& [source,name]:std::vector<std::pair<std::string,std::string>>{
+      {"--query (max-width:30em)","--query"},{"--query (color), (hover)","--query"},
+      {"--query not all and (hover:hover)","--query"},{"-- true","--"},
+      {"--foo/* */(width > 42px)","--foo"},{"--empty","--empty"},
+      {"--Case true","--Case"},{R"(--\43 ase true)","--Case"}}) {
+    CAPTURE(source);auto result=parseCustomMediaDefinition(source);
+    REQUIRE(result);CHECK(result->name==name);
+  }
+  auto yes=parseCustomMediaDefinition("--a TrUe");REQUIRE(yes);CHECK(std::get<bool>(yes->query));
+  auto no=parseCustomMediaDefinition("--a false");REQUIRE(no);CHECK_FALSE(std::get<bool>(no->query));
+  auto empty=parseCustomMediaDefinition("--empty /*comment*/");REQUIRE(empty);CHECK(std::get<std::string>(empty->query).empty());
+  auto list=parseCustomMediaDefinition("--a (color), (hover)");REQUIRE(list);CHECK(std::get<std::string>(list->query)=="(color), (hover)");
+  for(auto invalid:{"","query ()","query (max-width:30em)","--query(max-width:30em)",
+      "--query(max-width:30em) !","-query(max-width:30em)","--query true!","--query false true",
+      "--x true, screen","--x {color:red}","--x ; screen","@custom-media --x true"}) {
+    CAPTURE(invalid);CHECK_FALSE(parseCustomMediaDefinition(invalid));
+  }
+}
+
+TEST_CASE("Custom media values are logically grouped and use final case-sensitive declarations") {
+  CustomMediaRegistry registry;
+  REQUIRE(registry.declare("--choice (--wide) or (--small)"));
+  REQUIRE(registry.declare("--wide (width > 1000px)"));
+  REQUIRE(registry.declare("--small (width < 600px)"));
+  REQUIRE(registry.declare("--list (color), (hover)"));
+  REQUIRE(registry.declare("--Case true"));
+  REQUIRE(registry.declare("--case false"));
+  REQUIRE(registry.declare("--empty"));
+  REQUIRE(registry.declare("--missing-ref (--missing)"));
+  REQUIRE(registry.declare("-- --missing"));
+  REQUIRE(registry.declare("-- print"));
+  REQUIRE(registry.declare("--unknown (prefers-reduced-data)"));
+  MediaEnvironment env{{500,800}};
+  env.output.colorBits=8;env.input.primaryHover=false;
+  auto values=registry.resolve(env);
+  CHECK(matchesMediaQuery("(--choice)",env,values));
+  CHECK_FALSE(matchesMediaQuery("(--wide)",env,values));
+  CHECK(matchesMediaQuery("(--small)",env,values));
+  CHECK_FALSE(matchesMediaQuery("(--list) and (width > 1024px)",env,values));
+  CHECK(matchesMediaQuery("(--list)",env,values));
+  CHECK(matchesMediaQuery("(--Case)",env,values));
+  CHECK_FALSE(matchesMediaQuery("(--case)",env,values));
+  CHECK(matchesMediaQuery(R"((--\43 ase))",env,values));
+  CHECK(matchesMediaQuery("(--empty)",env,values));
+  CHECK_FALSE(matchesMediaQuery("(--missing-ref)",env,values));
+  CHECK(matchesMediaQuery("not (--missing-ref)",env,values));
+  CHECK_FALSE(matchesMediaQuery("not (--missing)",env,values));
+  CHECK(matchesMediaQuery("not (--unknown)",env,values)); // defined list does not match
+  CHECK_FALSE(matchesMediaQuery("(--)",env,values));
+  CHECK(matchesMediaQuery("not (--)",env,values));
+  for(auto invalid:{"(--Case:true)","(--Case = true)","(min---Case:1)","(--Case > 0)"}) {
+    CHECK_FALSE(matchesMediaQuery(invalid,env,values));
+    CHECK_FALSE(matchesMediaQuery("not "+std::string(invalid),env,values));
+  }
+  CHECK_FALSE(matchesMediaQuery("(--Case)",env)); // existing API has no registry
+  CHECK_FALSE(matchesMediaQuery("not (--Case)",env));
+  REQUIRE(registry.declare("--small false"));
+  CHECK_FALSE(registry.declare("--small true!")); // invalid override doesn't replace
+  values=registry.resolve(env);
+  CHECK_FALSE(matchesMediaQuery("(--choice)",env,values));
+  env.viewport={1200,800};values=registry.resolve(env);
+  CHECK(matchesMediaQuery("(--choice)",env,values));
+  CHECK(matchesMediaQuery("(--list) and (width > 1024px)",env,values));
+  env.type=MediaType::Print;values=registry.resolve(env);
+  CHECK(matchesMediaQuery("(--)",env,values));
+}
+
+TEST_CASE("All circular custom media definitions are undefined even across valid alternative query branches") {
+  CustomMediaRegistry registry;
+  REQUIRE(registry.declare("--a (--b), (--c), screen"));
+  REQUIRE(registry.declare("--b (--a)"));
+  REQUIRE(registry.declare("--c (--b)"));
+  REQUIRE(registry.declare("--self screen, (--self)"));
+  REQUIRE(registry.declare("--masked ((--masked) or (width > 0px))"));
+  REQUIRE(registry.declare("--ancestor (--a), screen"));
+  REQUIRE(registry.declare("--ordinary (width > 0px)"));
+  REQUIRE(registry.declare("--opaque unknown((--opaque))")); // no dependency in general-enclosed function
+  REQUIRE(registry.declare("--invalid-member (--invalid-member) and, screen"));
+  REQUIRE(registry.declare("--malformed-tail screen, (--malformed-tail), ([)]"));
+  REQUIRE(registry.declare("--bad-nested (not (--bad-nested) trailing)"));
+  MediaEnvironment env{{800,600}};
+  auto values=registry.resolve(env);
+  for(auto name:{"--a","--b","--c","--self","--masked","--malformed-tail"}) {
+    CAPTURE(name);CHECK_FALSE(values.contains(name));
+    CHECK_FALSE(matchesMediaQuery("("+std::string(name)+")",env,values));
+    CHECK_FALSE(matchesMediaQuery("not ("+std::string(name)+")",env,values));
+  }
+  CHECK(values.at("--ancestor"));CHECK(values.at("--ordinary"));
+  CHECK_FALSE(values.at("--opaque"));
+  CHECK(values.at("--invalid-member"));
+  CHECK_FALSE(values.at("--bad-nested"));
+  REQUIRE(registry.declare("--b true")); // replacing the critical edge removes the SCC
+  values=registry.resolve(env);
+  CHECK(values.at("--a"));CHECK(values.at("--b"));CHECK(values.at("--c"));
+  REQUIRE(registry.declare("--self false"));
+  values=registry.resolve(env);CHECK(values.contains("--self"));CHECK_FALSE(values.at("--self"));
+}
+
+TEST_CASE("Top-level custom media collection owns definitions and bounds graph size") {
+  CustomMediaRegistry registry;
+  auto sheet=parse(R"CSS(
+    @media (--narrow) { .test { color:red } }
+    @custom-media --narrow (width < 600px);
+    @custom-media --narrow true;
+    @custom-media --bad false true;
+    @layer base { @custom-media --nested true; }
+    @custom-media --block { .x {color:red} }
+  )CSS");
+  REQUIRE(sheet);CHECK(registry.appendTopLevel(*sheet)==2);
+  MediaEnvironment env{{800,600}};auto values=registry.resolve(env);
+  CHECK(values.at("--narrow"));CHECK_FALSE(values.contains("--bad"));
+  CHECK_FALSE(values.contains("--nested"));CHECK_FALSE(values.contains("--block"));
+  auto second=parse("@CUSTOM-MEDIA --narrow false; @custom-media --empty;");
+  REQUIRE(second);CHECK(registry.appendTopLevel(*second)==2);
+  values=registry.resolve(env);CHECK_FALSE(values.at("--narrow"));CHECK(values.at("--empty"));
+  // Forward chain and cycle graph are evaluated once per member, not
+  // expanded exponentially; enforce the explicit registry bound.
+  CustomMediaRegistry large;
+  for(int i=0;i<511;++i)
+    REQUIRE(large.declare("--n"+std::to_string(i)+" (--n"+std::to_string(i+1)+")"));
+  REQUIRE(large.declare("--n511 true"));
+  CHECK(large.size()==512);CHECK_FALSE(large.declare("--overflow true"));
+  auto resolved=large.resolve(env);CHECK(resolved.size()==512);CHECK(resolved.at("--n0"));
+  REQUIRE(large.declare("--n511 (--n0)"));CHECK(large.resolve(env).empty());
+  CHECK_FALSE(large.declare(std::string(65537,'x')));
+}

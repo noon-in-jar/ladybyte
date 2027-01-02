@@ -628,6 +628,35 @@ The default styles remain usable in the unknown case. Web delegates to
 browser media queries; Chromium screen and print emulation exercise
 actual browser style changes.
 
+## Custom media definitions (engine foundation)
+
+[Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#custom-mq)
+defines named conditions such as:
+
+```css
+@custom-media --compact (width < 600px);
+@custom-media --wide (width >= 1200px);
+@media (--compact) or (--wide) {
+  Panel { padding: 8px; }
+}
+```
+
+The shared CSS library now parses custom media definitions and resolves
+them through `css::CustomMediaRegistry`. Use `appendTopLevel(sheet)` in
+source order, `resolve(environment)` for reusable resolved values, and
+the three-argument `matchesMediaQuery` evaluator. Literal `true` and
+`false`, empty media lists, forward references and last valid definition
+wins are supported; names are case-sensitive, and cycles remain undefined.
+Undefined names stay unknown even under negation. A defined list
+evaluates to whether it matches, and aliases are logical boolean
+features, not textual substitutions. Explicit registry limits protect
+against unbounded aliases. Full document-wide stylesheet activation,
+conditional import/runtime scope, and Web handling are separate pending
+stages; the example is the intended authoring syntax, not yet a guarantee
+for generated application stylesheets. The tested Chromium build ignores
+the alias definition and the condition remains nonmatching; a separate
+Web compatibility implementation is required.
+
 ## Reduced-data media conditions
 
 [Media Queries Level 5](https://www.w3.org/TR/mediaqueries-5/#prefers-reduced-data)

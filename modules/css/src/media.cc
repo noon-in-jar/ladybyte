@@ -1,10 +1,13 @@
 #include <ladybyte/css/media.h>
+#include <ladybyte/css/ast.h>
 #include <ladybyte/css/lexer.h>
 #include <ladybyte/css/variables.h>
 #include <ladybyte/css/detail/math.h>
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <set>
 #include <limits>
 #include <span>
 #include <string>
@@ -30,6 +33,14 @@ namespace ladybyte::css {
       if(s.size()!=1||s.front().kind!=K::Identifier)return {};
       auto name=identifierName(s.front().text);
       if(name)for(auto& c:*name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+      return name;
+    }
+    std::optional<std::string> extensionName(Tokens s) {
+      if(s.size()!=1||s.front().kind!=K::Identifier)return {};
+      auto name=identifierName(s.front().text);
+      // MQ5 uses <extension-name>, including the bare -- identifier
+      // (unlike the custom-property grammar).
+      if(!name||!name->starts_with("--"))return {};
       return name;
     }
     bool keyword(const Token& t,std::string_view name){return ident(Tokens(&t,1))==name;}
@@ -144,9 +155,13 @@ namespace ladybyte::css {
       return {};
     }
 
+    using AliasLookup=std::function<T(std::string_view)>;
     struct Evaluator {
       std::string_view source;
       const MediaEnvironment& env;
+      const AliasLookup* aliases{};
+      std::vector<std::string>* aliasReferences{};
+
       detail::LengthContext lengths()const{
         auto variants=env.viewportVariants.value_or(MediaViewportVariants{
           env.viewport,env.viewport,env.viewport});
@@ -573,6 +588,10 @@ namespace ladybyte::css {
       // Evaluate a media feature, or unknown general-enclosed content.
       // A malformed recognized value must stay unknown under NOT.
       T mediaFeature(Tokens t)const{
+        if(auto name=extensionName(t)) {
+          if(aliasReferences)aliasReferences->push_back(*name);
+          return aliases?(*aliases)(*name):T::Unknown;
+        }
         if(auto word=ident(t)){
           auto f=feature(*word);return f?boolean(*f):T::Unknown;
         }
@@ -628,13 +647,17 @@ namespace ladybyte::css {
         auto inner=t.subspan(pos+1,*end-pos-1);pos=*end+1;
         if(inner.empty())return T::Unknown;
         if(inner.front().kind==K::OpenParen||keyword(inner.front(),"not")){
+          const auto saved=aliasReferences?aliasReferences->size():0;
           if(auto c=condition(inner,depth+1))return c;
+          if(aliasReferences)aliasReferences->resize(saved);
           if(inner.front().kind==K::OpenParen)return {}; // not a general-enclosed identifier
           return T::Unknown;
         }
         // A general-enclosed function can be a nested condition operand.
         if(inner.size()>1&&inner.front().kind==K::Identifier&&inner[1].kind==K::OpenParen&&adjacent(inner.front(),inner[1])){
+          const auto saved=aliasReferences?aliasReferences->size():0;
           if(auto c=condition(inner,depth+1))return c;
+          if(aliasReferences)aliasReferences->resize(saved);
         }
         return mediaFeature(inner);
       }
@@ -683,41 +706,182 @@ namespace ladybyte::css {
     };
   }
 
-  bool matchesMediaQuery(std::string_view source,const MediaEnvironment& env){
-    if(source.size()>65536)return false;
-    auto lexed=lex(source);if(!lexed||lexed->size()>4096)return false;
+  namespace {
+    std::optional<std::vector<Token>> prepareMediaList(std::string_view source) {
+      if(source.size()>65536)return {};
+      auto lexed=lex(source);if(!lexed||lexed->size()>4096)return {};
+      std::vector<Token> tokens;
+      for(const auto& token:*lexed)
+        if(token.kind!=K::Whitespace&&token.kind!=K::Comment&&token.kind!=K::End)tokens.push_back(token);
+      if(tokens.empty())return tokens; // empty list applies to all media
+      // CSS component-value parsing closes unterminated blocks at EOF.
+      // Keep malformed mismatched delimiters invalid, and bound recovery.
+      std::vector<K> pending;bool balanced=true;
+      for(const auto& token:tokens){
+        if(opens(token.kind)){
+          if(pending.size()>=64)return {};
+          pending.push_back(closeFor(token.kind));
+        }else if(closes(token.kind)){
+          if(pending.empty()||pending.back()!=token.kind){balanced=false;break;}
+          pending.pop_back();
+        }
+      }
+      if(balanced){
+        const auto end=lexed->back().range.end;
+        for(auto it=pending.rbegin();it!=pending.rend();++it){
+          const auto k=*it;const auto text=k==K::CloseParen?")":k==K::CloseBracket?"]":"}";
+          tokens.push_back({k,text,{end,end}});
+        }
+      }
+      return tokens;
+    }
+
+    bool matchMediaList(std::string_view source,const MediaEnvironment& env,const AliasLookup* aliases) {
+      auto prepared=prepareMediaList(source);if(!prepared)return false;
+      if(prepared->empty())return true;
+      const Evaluator evaluator{source,env,aliases};Tokens tokens(*prepared);
+      std::size_t start=0;
+      for(std::size_t i=0;i<tokens.size();++i) {
+        if(opens(tokens[i].kind)){auto end=blockEnd(tokens,i);if(!end)return false;i=*end;continue;}
+        if(tokens[i].kind==K::Comma) {
+          if(evaluator.query(tokens.subspan(start,i-start))==T::True)return true;
+          start=i+1;
+        }
+      }
+      return evaluator.query(tokens.subspan(start))==T::True;
+    }
+
+    // Discover references through the same boolean feature grammar,
+    // including branches which cannot match the current environment.
+    // General-enclosed strings/functions or invalid query members do not
+    // contribute dependencies.
+    std::vector<std::string> references(std::string_view source) {
+      auto prepared=prepareMediaList(source);if(!prepared||prepared->empty())return {};
+      MediaEnvironment env{};std::set<std::string> all;
+      std::vector<std::string> member;
+      const Evaluator evaluator{source,env,nullptr,&member};
+      auto add=[&](Tokens query) {
+        member.clear();
+        if(evaluator.query(query))all.insert(member.begin(),member.end());
+      };
+      Tokens tokens(*prepared);std::size_t start=0;
+      for(std::size_t i=0;i<tokens.size();++i) {
+        if(opens(tokens[i].kind)){auto end=blockEnd(tokens,i);if(!end)return {all.begin(),all.end()};i=*end;continue;}
+        if(tokens[i].kind==K::Comma){add(tokens.subspan(start,i-start));start=i+1;}
+      }
+      add(tokens.subspan(start));
+      return {all.begin(),all.end()};
+    }
+  }
+
+  std::optional<CustomMediaDefinition> parseCustomMediaDefinition(std::string_view prelude) {
+    if(prelude.size()>65536)return {};
+    auto lexed=lex(prelude);if(!lexed||lexed->size()>4096)return {};
     std::vector<Token> tokens;
     for(const auto& token:*lexed)
       if(token.kind!=K::Whitespace&&token.kind!=K::Comment&&token.kind!=K::End)tokens.push_back(token);
-    if(tokens.empty())return true; // empty media query list applies to all media
-    // CSS component-value parsing closes unterminated blocks at EOF.
-    // Keep malformed mismatched delimiters invalid, and bound recovery.
-    std::vector<K> pending;bool balanced=true;
-    for(const auto& token:tokens){
-      if(opens(token.kind)){
-        if(pending.size()>=64)return false;
-        pending.push_back(closeFor(token.kind));
-      }else if(closes(token.kind)){
-        if(pending.empty()||pending.back()!=token.kind){balanced=false;break;}
-        pending.pop_back();
-      }
+    if(tokens.empty())return {};
+    auto name=extensionName(Tokens(tokens).first(1));if(!name)return {};
+    // An adjacent opening parenthesis belongs to a function token, not a
+    // custom-media name. A comment/space separates the tokens.
+    if(tokens.size()>1&&tokens[1].kind==K::OpenParen&&adjacent(tokens[0],tokens[1]))return {};
+    if(tokens.size()==1)return CustomMediaDefinition{std::move(*name),std::string{}};
+    auto rhs=Tokens(tokens).subspan(1);
+    if(keyword(rhs.front(),"true")||keyword(rhs.front(),"false")) {
+      if(rhs.size()!=1)return {};
+      return CustomMediaDefinition{std::move(*name),keyword(rhs.front(),"true")};
     }
-    if(balanced){
-      const auto end=lexed->back().range.end;
-      for(auto it=pending.rbegin();it!=pending.rend();++it){
-        const auto k=*it;const auto text=k==K::CloseParen?")":k==K::CloseBracket?"]":"}";
-        tokens.push_back({k,text,{end,end}});
+    // Keep normal MQ error recovery (invalid list members are nonmatching),
+    // but a prelude itself cannot contain another top-level rule.
+    for(std::size_t i=0;i<rhs.size();++i) {
+      if(opens(rhs[i].kind)){
+        if(rhs[i].kind==K::OpenBrace)return {};
+        if(auto end=blockEnd(rhs,i)){i=*end;continue;}
+        break; // existing MQ parser handles EOF recovery/nonmatching
       }
+      if(rhs[i].kind==K::Semicolon||rhs[i].kind==K::AtKeyword||rhs[i].kind==K::CloseBrace)return {};
     }
-    Evaluator evaluator{source,env};Tokens t(tokens);
-    std::size_t start=0;
-    for(std::size_t i=0;i<t.size();++i){
-      if(opens(t[i].kind)){auto end=blockEnd(t,i);if(!end)return false;i=*end;continue;}
-      if(t[i].kind==K::Comma){
-        if(evaluator.query(t.subspan(start,i-start))==T::True)return true;
-        start=i+1;
+    const auto offset=rhs.front().range.begin.offset;
+    return CustomMediaDefinition{std::move(*name),std::string(prelude.substr(offset))};
+  }
+
+  bool CustomMediaRegistry::declare(std::string_view prelude) {
+    constexpr std::size_t maxDefinitions=512,maxBytes=2*1024*1024;
+    auto definition=parseCustomMediaDefinition(prelude);if(!definition)return false;
+    auto existing=definitions_.find(definition->name);
+    if(existing==definitions_.end()&&definitions_.size()>=maxDefinitions)return false;
+    const auto previous=existing==definitions_.end()?0:existing->second.bytes;
+    const auto bytes=prelude.size();
+    if(bytes_ - previous + bytes>maxBytes)return false;
+    std::vector<std::string> deps;
+    if(auto query=std::get_if<std::string>(&definition->query))deps=references(*query);
+    auto name=definition->name;
+    definitions_.insert_or_assign(std::move(name),Entry{std::move(*definition),std::move(deps),bytes});
+    bytes_=bytes_-previous+bytes;
+    return true;
+  }
+
+  std::size_t CustomMediaRegistry::appendTopLevel(const Stylesheet& sheet) {
+    std::size_t count=0;
+    for(const auto& node:sheet.rules) {
+      if(node.kind!=NodeKind::AtRule||node.hasBlock)continue;
+      auto name=identifierName(node.name);if(!name)continue;
+      for(auto& c:*name)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+      if(*name=="custom-media"&&declare(node.value))++count;
+    }
+    return count;
+  }
+
+  CustomMediaValues CustomMediaRegistry::resolve(const MediaEnvironment& env)const {
+    // Tarjan SCC in dependency order; bounded registry size also bounds
+    // recursion. All members of a cycle are undefined, even a member
+    // reached via a branch that would otherwise evaluate true.
+    struct Visit {std::size_t index,low;bool onStack=true;};
+    std::map<std::string,Visit,std::less<>> visited;
+    std::vector<std::string> stack;
+    CustomMediaValues values;
+    std::size_t index=0;
+    const AliasLookup resolve=[&](std::string_view name) {
+      auto found=values.find(name);
+      return found==values.end()?T::Unknown:truth(found->second);
+    };
+    auto visit=[&](auto&& self,const std::string& name)->void {
+      auto [it,_]=visited.emplace(name,Visit{index,index,true});++index;
+      auto& state=it->second;stack.push_back(name);
+      const auto& entry=definitions_.at(name);
+      for(const auto& dependency:entry.references) {
+        if(!definitions_.contains(dependency))continue;
+        auto seen=visited.find(dependency);
+        if(seen==visited.end()) {
+          self(self,dependency);
+          state.low=std::min(state.low,visited.at(dependency).low);
+        } else if(seen->second.onStack)state.low=std::min(state.low,seen->second.index);
       }
-    }
-    return evaluator.query(t.subspan(start))==T::True;
+      if(state.low!=state.index)return;
+      std::vector<std::string> component;
+      do {
+        component.push_back(std::move(stack.back()));stack.pop_back();
+        visited.at(component.back()).onStack=false;
+      } while(component.back()!=name);
+      if(component.size()!=1||std::ranges::find(entry.references,name)!=entry.references.end())return;
+      // Acyclic dependencies already resolved; collapse a defined list
+      // to its match boolean (unknown members alone never match it).
+      const auto& query=entry.definition.query;
+      if(auto value=std::get_if<bool>(&query))values.emplace(name,*value);
+      else values.emplace(name,matchMediaList(std::get<std::string>(query),env,&resolve));
+    };
+    for(const auto& [name,entry]:definitions_)if(!visited.contains(name))visit(visit,name);
+    return values;
+  }
+
+  bool matchesMediaQuery(std::string_view source,const MediaEnvironment& env) {
+    return matchMediaList(source,env,nullptr);
+  }
+  bool matchesMediaQuery(std::string_view source,const MediaEnvironment& env,const CustomMediaValues& values) {
+    const AliasLookup resolve=[&](std::string_view name) {
+      auto found=values.find(name);
+      return found==values.end()?T::Unknown:truth(found->second);
+    };
+    return matchMediaList(source,env,&resolve);
   }
 }
